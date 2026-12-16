@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { expect, fn, mocked, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { AppSettingsStaleStoreError, type ProviderEmbeddingDimResult } from '@/lib/actions'
 import {
   CORE_LOCAL_FILES,
   EMBEDDER_CATALOG,
@@ -10,9 +11,10 @@ import {
   type InstalledModelInfo,
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
-import { hydrateAppSettings, installedModelsStore } from '@/lib/stores'
+import { appSettingsStore, hydrateAppSettings, installedModelsStore } from '@/lib/stores'
 
 import { EmbedderDefaultCard } from './embedder-default-card'
+import type { ProviderModelPick } from './embedder-default-options'
 
 const [LOCAL_ENTRY] = EMBEDDER_CATALOG.models
 
@@ -49,6 +51,74 @@ const PROVIDER_WITH_EMBEDDING_MODELS = {
     { id: 'text-embedding-3-large', capabilities: { embedding: true } },
     { id: 'gpt-4o-mini', capabilities: { reasoning: true } },
   ],
+}
+
+const COMPAT_A = {
+  id: 'prov-compat-a',
+  type: 'openai-compatible',
+  displayName: 'Home llama.cpp',
+  apiKey: '',
+  endpoint: 'http://localhost:1234/v1',
+  favoriteModelIds: [],
+  cachedModels: [
+    { id: 'text-embedding-3-small', capabilities: { embedding: true } },
+    { id: 'text-embedding-3-large', capabilities: { embedding: true } },
+    { id: 'retired-embedder', capabilities: { embedding: true } },
+    { id: 'gpt-4o-mini', capabilities: { reasoning: true } },
+  ],
+  customModelIds: ['acme/custom-embed'],
+  capabilityOverrides: {
+    'retired-embedder': { embedding: false },
+    'acme/custom-embed': { embedding: true },
+  },
+}
+
+const COMPAT_B = {
+  id: 'prov-compat-b',
+  type: 'openai-compatible',
+  displayName: 'Office vLLM',
+  apiKey: '',
+  endpoint: 'http://10.0.0.5:8000/v1',
+  favoriteModelIds: [],
+  cachedModels: [
+    { id: 'text-embedding-3-small', capabilities: { embedding: true } },
+    { id: 'llama3:8b', capabilities: { embedding: true } },
+  ],
+}
+
+const ANTHROPIC = {
+  id: 'prov-anthropic',
+  type: 'anthropic',
+  displayName: 'Anthropic',
+  apiKey: 'sk-ant-test',
+  favoriteModelIds: [],
+  cachedModels: [{ id: 'claude-embed-preview', capabilities: { embedding: true } }],
+}
+
+const OK_PROBE: ProviderEmbeddingDimResult = { ok: true, dim: 1536, ms: 0 }
+
+/** What a landed provider commit leaves in the store, for an injected commit to apply. */
+async function storeProviderDefault(pick: ProviderModelPick): Promise<void> {
+  const current = appSettingsStore.getAppSettings()
+  await hydrateAppSettings(async () => ({
+    ...current,
+    embeddingProviderId: pick.providerId,
+    embeddingModelId: pick.modelId,
+    defaultStorySettings: { ...current.defaultStorySettings, embeddingBackend: 'provider' },
+  }))
+}
+
+function providerPicker(): HTMLElement {
+  return screen.getByRole('button', { name: t('settings:embedderDefault.modelSelectLabel') })
+}
+
+// Radix's SelectGroup is role="group", named by its SelectLabel: the provider's display name.
+async function pickProviderModel(group: string, modelId: string): Promise<void> {
+  await userEvent.click(
+    await screen.findByRole('button', { name: t('settings:embedderDefault.modelSelectLabel') }),
+  )
+  const options = await screen.findByRole('group', { name: group })
+  await userEvent.click(within(options).getByRole('option', { name: modelId }))
 }
 
 const noneInstalled = () => Promise.resolve([])
@@ -144,16 +214,6 @@ export const ProviderCapabilityFiltered: Story = {
   }),
 }
 
-export const ProviderFreeTextFallback: Story = {
-  args: { listInstalled: noneInstalled, onManage: fn() },
-  beforeEach: seed({
-    providers: [PROVIDER_WITH_EMBEDDING_MODELS],
-    embeddingProviderId: PROVIDER_WITH_EMBEDDING_MODELS.id,
-    embeddingModelId: 'text-embedding-3-custom-finetune',
-    defaultStorySettings: { embeddingBackend: 'provider' },
-  }),
-}
-
 export const ProviderEmpty: Story = {
   args: { listInstalled: noneInstalled, onManage: fn() },
   beforeEach: seed({ defaultStorySettings: { embeddingBackend: 'provider' } }),
@@ -188,18 +248,15 @@ export const ProviderProbeDeclaresUnknownDim: Story = {
   },
 }
 
-function deferredTest(): {
-  promise: Promise<EmbedderTestResult>
-  resolve: (result: EmbedderTestResult) => void
-} {
-  let resolve: (result: EmbedderTestResult) => void = () => {}
-  const promise = new Promise<EmbedderTestResult>((settle) => {
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((settle) => {
     resolve = settle
   })
   return { promise, resolve }
 }
 
-let localTestPending = deferredTest()
+let localTestPending = deferred<EmbedderTestResult>()
 
 export const LocalTestRecordsThroughTheInstall: Story = {
   args: {
@@ -208,7 +265,7 @@ export const LocalTestRecordsThroughTheInstall: Story = {
     testLocal: fn(() => localTestPending.promise),
   },
   beforeEach: () => {
-    localTestPending = deferredTest()
+    localTestPending = deferred<EmbedderTestResult>()
     return seed({
       embeddingModelId: LOCAL_ENTRY.id,
       defaultStorySettings: { embeddingBackend: 'local' },
@@ -316,5 +373,301 @@ export const LocalDefaultNotFlaggedWhileListing: Story = {
     expect(
       screen.getByRole('button', { name: t('settings:embedderDefault.testButton') }),
     ).toBeDisabled()
+  },
+}
+
+export const OnePickerGroupedByProvider: Story = {
+  args: { listInstalled: noneInstalled, commitProvider: fn(async () => OK_PROBE) },
+  beforeEach: seed({
+    providers: [COMPAT_A, COMPAT_B, ANTHROPIC],
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async ({ args }) => {
+    expect(
+      await screen.findByRole('heading', { level: 2, name: t('settings:embedderDefault.heading') }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('radiogroup', { name: t('settings:embedderDefault.providerLabel') }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: t('settings:embedderDefault.providerLabel') }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+
+    await userEvent.click(providerPicker())
+    const home = await screen.findByRole('group', { name: 'Home llama.cpp' })
+    const office = screen.getByRole('group', { name: 'Office vLLM' })
+    expect(screen.queryByRole('group', { name: 'Anthropic' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'claude-embed-preview' })).not.toBeInTheDocument()
+    for (const id of ['text-embedding-3-small', 'text-embedding-3-large', 'acme/custom-embed']) {
+      expect(within(home).getByRole('option', { name: id })).toBeInTheDocument()
+    }
+    expect(within(home).queryByRole('option', { name: 'retired-embedder' })).not.toBeInTheDocument()
+    expect(within(home).queryByRole('option', { name: 'gpt-4o-mini' })).not.toBeInTheDocument()
+
+    await userEvent.click(within(office).getByRole('option', { name: 'text-embedding-3-small' }))
+    await waitFor(() => expect(args.commitProvider).toHaveBeenCalledTimes(1))
+    expect(args.commitProvider).toHaveBeenCalledWith({
+      providerId: 'prov-compat-b',
+      modelId: 'text-embedding-3-small',
+    })
+  },
+}
+
+export const ColonModelIdCommitsUnderItsProvider: Story = {
+  args: { listInstalled: noneInstalled, commitProvider: fn(async () => OK_PROBE) },
+  beforeEach: seed({
+    providers: [COMPAT_A, COMPAT_B],
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async ({ args }) => {
+    await pickProviderModel('Office vLLM', 'llama3:8b')
+    await waitFor(() =>
+      expect(args.commitProvider).toHaveBeenCalledWith({
+        providerId: 'prov-compat-b',
+        modelId: 'llama3:8b',
+      }),
+    )
+  },
+}
+
+export const BackendToggleWritesNothing: Story = {
+  args: {
+    listInstalled: localInstalled,
+    commitLocal: fn(async () => {}),
+    commitProvider: fn(async () => OK_PROBE),
+  },
+  beforeEach: seed({
+    providers: [COMPAT_A],
+    embeddingModelId: LOCAL_ENTRY.id,
+    defaultStorySettings: { embeddingBackend: 'local' },
+  }),
+  play: async ({ args }) => {
+    await userEvent.click(
+      await screen.findByRole('radio', { name: t('settings:embedderDefault.backendProvider') }),
+    )
+    expect(
+      screen.getByRole('radio', { name: t('settings:embedderDefault.backendProvider') }),
+    ).toBeChecked()
+    expect(providerPicker()).toHaveTextContent(t('settings:embedderDefault.modelSelectPlaceholder'))
+    const stored = appSettingsStore.getAppSettings()
+    expect(stored.defaultStorySettings.embeddingBackend).toBe('local')
+    expect(stored.embeddingModelId).toBe(LOCAL_ENTRY.id)
+    expect(stored.embeddingProviderId).toBeNull()
+    expect(args.commitLocal).not.toHaveBeenCalled()
+    expect(args.commitProvider).not.toHaveBeenCalled()
+  },
+}
+
+let commitPending = deferred<ProviderEmbeddingDimResult>()
+
+export const HeldProbeDisablesTheCard: Story = {
+  args: { listInstalled: noneInstalled, commitProvider: fn(() => commitPending.promise) },
+  beforeEach: () => {
+    commitPending = deferred<ProviderEmbeddingDimResult>()
+    return seed({ providers: [COMPAT_A], defaultStorySettings: { embeddingBackend: 'provider' } })()
+  },
+  play: async ({ args }) => {
+    await pickProviderModel('Home llama.cpp', 'text-embedding-3-large')
+
+    expect(await screen.findByText(t('settings:embedderDefault.probing'))).toBeInTheDocument()
+    expect(args.commitProvider).toHaveBeenCalledWith({
+      providerId: 'prov-compat-a',
+      modelId: 'text-embedding-3-large',
+    })
+    expect(providerPicker()).toHaveTextContent('text-embedding-3-large')
+    expect(providerPicker()).toHaveAttribute('aria-disabled', 'true')
+    for (const name of [
+      t('settings:embedderDefault.backendLocal'),
+      t('settings:embedderDefault.backendProvider'),
+    ]) {
+      expect(screen.getByRole('radio', { name })).toHaveAttribute('aria-disabled', 'true')
+    }
+    expect(
+      screen.getByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    ).toBeDisabled()
+
+    await storeProviderDefault({ providerId: 'prov-compat-a', modelId: 'text-embedding-3-large' })
+    commitPending.resolve({ ok: true, dim: 1536, ms: 4 })
+
+    await waitFor(() =>
+      expect(screen.queryByText(t('settings:embedderDefault.probing'))).not.toBeInTheDocument(),
+    )
+    expect(providerPicker()).not.toHaveAttribute('aria-disabled', 'true')
+    expect(providerPicker()).toHaveTextContent('text-embedding-3-large')
+  },
+}
+
+export const FailedProbeKeepsTheDefault: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    commitLocal: fn(async () => {}),
+    commitProvider: fn(
+      async (): Promise<ProviderEmbeddingDimResult> => ({
+        ok: false,
+        kind: 'call',
+        message: 'HTTP 500 from /embeddings',
+      }),
+    ),
+  },
+  beforeEach: seed({
+    providers: [COMPAT_A],
+    embeddingModelId: LOCAL_ENTRY.id,
+    defaultStorySettings: { embeddingBackend: 'local' },
+  }),
+  play: async ({ args }) => {
+    await userEvent.click(
+      await screen.findByRole('radio', { name: t('settings:embedderDefault.backendProvider') }),
+    )
+    await pickProviderModel('Home llama.cpp', 'text-embedding-3-large')
+
+    expect(
+      await screen.findByText(t('settings:embedderDefault.testFailed.call')),
+    ).toBeInTheDocument()
+    expect(screen.getByText('HTTP 500 from /embeddings')).toBeInTheDocument()
+    expect(providerPicker()).toHaveTextContent('text-embedding-3-large')
+    const stored = appSettingsStore.getAppSettings()
+    expect(stored.defaultStorySettings.embeddingBackend).toBe('local')
+    expect(stored.embeddingModelId).toBe(LOCAL_ENTRY.id)
+    expect(stored.embeddingProviderId).toBeNull()
+    expect(args.commitLocal).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: t('settings:embedderDefault.retry') }))
+    await waitFor(() => expect(args.commitProvider).toHaveBeenCalledTimes(2))
+    expect(args.commitProvider).toHaveBeenLastCalledWith({
+      providerId: 'prov-compat-a',
+      modelId: 'text-embedding-3-large',
+    })
+  },
+}
+
+export const StaleCommitReadsAsSaved: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    commitProvider: fn(async (): Promise<ProviderEmbeddingDimResult> => {
+      throw new AppSettingsStaleStoreError()
+    }),
+  },
+  beforeEach: seed({
+    providers: [COMPAT_A],
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async () => {
+    await pickProviderModel('Home llama.cpp', 'text-embedding-3-small')
+    expect(await screen.findByText(t('settings:save.stale'))).toBeInTheDocument()
+    expect(
+      screen.queryByText(t('settings:embedderDefault.testFailed.init')),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: t('settings:embedderDefault.retry') }),
+    ).not.toBeInTheDocument()
+  },
+}
+
+export const LocalPickerEmptyOnStoredProvider: Story = {
+  args: { listInstalled: localInstalled, commitLocal: fn(async () => {}) },
+  beforeEach: seed({
+    providers: [COMPAT_A],
+    embeddingProviderId: 'prov-compat-a',
+    embeddingModelId: 'text-embedding-3-small',
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async ({ args }) => {
+    await userEvent.click(
+      await screen.findByRole('radio', { name: t('settings:embedderDefault.backendLocal') }),
+    )
+    // The install's radio only renders once the listing has landed, which is what could flag it.
+    const install = await screen.findByRole('radio', { name: LOCAL_ENTRY.displayName })
+    expect(install).not.toBeChecked()
+    expect(
+      screen.queryByText(
+        t('settings:embedderDefault.notInstalled', { id: 'text-embedding-3-small' }),
+      ),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    ).toBeDisabled()
+    expect(args.commitLocal).not.toHaveBeenCalled()
+
+    await userEvent.click(install)
+    await waitFor(() => expect(args.commitLocal).toHaveBeenCalledWith(LOCAL_ENTRY.id))
+  },
+}
+
+export const ToggleFollowsAStoredBackendChange: Story = {
+  args: { listInstalled: noneInstalled },
+  beforeEach: seed({
+    providers: [COMPAT_A],
+    embeddingModelId: LOCAL_ENTRY.id,
+    defaultStorySettings: { embeddingBackend: 'local' },
+  }),
+  play: async () => {
+    expect(
+      await screen.findByRole('radio', { name: t('settings:embedderDefault.backendLocal') }),
+    ).toBeChecked()
+
+    await storeProviderDefault({ providerId: 'prov-compat-a', modelId: 'text-embedding-3-small' })
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('radio', { name: t('settings:embedderDefault.backendProvider') }),
+      ).toBeChecked(),
+    )
+    expect(providerPicker()).toHaveTextContent('text-embedding-3-small')
+  },
+}
+
+export const ThrownCommitReadsAsInit: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    commitProvider: fn(async (): Promise<ProviderEmbeddingDimResult> => {
+      throw new Error('socket hang up')
+    }),
+  },
+  beforeEach: seed({
+    providers: [COMPAT_A],
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async () => {
+    await pickProviderModel('Home llama.cpp', 'text-embedding-3-small')
+    expect(
+      await screen.findByText(t('settings:embedderDefault.testFailed.init')),
+    ).toBeInTheDocument()
+    expect(screen.getByText('socket hang up')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: t('settings:embedderDefault.retry') }),
+    ).toBeInTheDocument()
+  },
+}
+
+export const StaleLocalCommitReadsAsSaved: Story = {
+  args: {
+    listInstalled: localInstalled,
+    commitLocal: fn(async () => {
+      throw new AppSettingsStaleStoreError()
+    }),
+  },
+  beforeEach: seed({ defaultStorySettings: { embeddingBackend: 'local' } }),
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('radio', { name: LOCAL_ENTRY.displayName }))
+    await waitFor(() => expect(args.commitLocal).toHaveBeenCalledWith(LOCAL_ENTRY.id))
+    expect(await screen.findByText(t('settings:save.stale'))).toBeInTheDocument()
+    expect(screen.queryByText(t('settings:save.failed'))).not.toBeInTheDocument()
+  },
+}
+
+export const FailedLocalCommitReadsAsFailed: Story = {
+  args: {
+    listInstalled: localInstalled,
+    commitLocal: fn(async () => {
+      throw new Error('disk I/O error')
+    }),
+  },
+  beforeEach: seed({ defaultStorySettings: { embeddingBackend: 'local' } }),
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('radio', { name: LOCAL_ENTRY.displayName }))
+    await waitFor(() => expect(args.commitLocal).toHaveBeenCalledWith(LOCAL_ENTRY.id))
+    expect(await screen.findByText(t('settings:save.failed'))).toBeInTheDocument()
+    expect(screen.queryByText(t('settings:save.stale'))).not.toBeInTheDocument()
   },
 }

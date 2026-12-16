@@ -320,9 +320,9 @@
     "localEmptyState": "No local models installed yet.",
     "manageLink": "Manage →",
     "providerLabel": "Provider",
-    "providerEmptyState": "No providers configured yet. Add one in Providers.",
+    "providerEmptyState": "No embedding models yet. Add one under Embedding models on an OpenAI-compatible provider in Providers.",
     "modelSelectLabel": "Embedding-capable models",
-    "modelSelectPlaceholder": "Pick a cached model",
+    "modelSelectPlaceholder": "Pick an embedding model",
     "modelIdLabel": "Model id",
     "modelIdPlaceholder": "text-embedding-3-small",
     "providerHint": "Provider embedding works with OpenAI-compatible endpoints only in v1.",
@@ -332,8 +332,10 @@
     "localListFailed": "Couldn't read your installed models. Open Embedding models to retry.",
     "localLoading": "Checking installed models…",
     "notInstalled": "{{id}} — not installed",
+    "probing": "Checking the model's dimension…",
+    "retry": "Retry",
     "testFailed": {
-      "init": "The embedder couldn’t start. Check the model or provider settings above.",
+      "init": "The embedder couldn’t start. Check the model’s install or its provider’s settings.",
       "call": "The embedder started but the test embed failed.",
       "endpoint-changed": "The provider changed while this ran. Try again."
     }

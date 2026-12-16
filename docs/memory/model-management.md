@@ -705,8 +705,9 @@ adjusting.
 
 App Settings exposes a `Test embedder` affordance per active
 embedder configuration (the local model on the Embedding models
-tab, the provider embedder on its Providers list). Tapping it runs
-init + a smoke-test embed and
+tab, the provider embedder on App Settings · Memory's
+[default-embedder card](../ui/screens/app-settings/app-settings.md#memory)).
+Tapping it runs init + a smoke-test embed and
 reports success or failure with diagnostics. Lets users verify
 proactively rather than waiting for the first turn-time use.
 For a local model the outcome is kept in its folder's `last-test.json`
@@ -922,9 +923,10 @@ the default embedder: the Embedding models rows carry no
 
 - Embedder backend default (`local | provider`).
 - The default-model selector: which installed local model (backend
-  `local`), or which provider and embedding-capable model (provider
-  dropdown grouped by configured providers, model dropdown filtered
-  to that provider) when backend is `provider`.
+  `local`), or which provider embedding model when backend is
+  `provider`: one picker grouped by provider, listing each provider's
+  Embedding models, whose pick commits only once its dimension probe
+  succeeds.
 - Per-type retrieval budgets (see
   [`retrieval.md → Per-type retrieval budgets`](./retrieval.md#per-type-retrieval-budgets)
   — already in scope).
@@ -946,9 +948,9 @@ past the lock.
   [`data-model.md`](../data-model.md#app-settings-storage) —
   `embedding_provider_id` is FK into `app_settings.providers[].id`,
   required when `embeddingBackend === 'provider'`. UI surfaces in
-  App Settings · Memory (provider dropdown grouped by configured
-  providers, model dropdown filtered to that provider's
-  embedding-capable models). Story Settings · Memory shows the
+  App Settings · Memory (one model picker grouped by provider,
+  listing each provider's embedding-capable models). Story
+  Settings · Memory shows the
   story's provider read-only and changes it only through
   `Switch embedder`.
 - **Per-story EP override.** Parked. The app-level `Execution
