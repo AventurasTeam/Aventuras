@@ -9,11 +9,13 @@ import {
   type StorySettings,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { logger } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import {
   commitProviderEmbedderDefault,
   ensureProviderEmbeddingDim,
+  probeEmbeddingDimAtRunTime,
   probeEmbeddingDimForProvider,
   probeProviderEmbeddingDim,
   setDefaultEffectiveDim,
@@ -751,5 +753,110 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
       providerId: 'prov-1',
       backend: 'provider',
     })
+  })
+})
+
+describe('probeEmbeddingDimAtRunTime (R17)', () => {
+  const NATIVE_UNTRUNCATED = {
+    backend: 'provider',
+    providerId: 'prov-1',
+    modelId: 'embed-1',
+    dim: null,
+    truncation: null,
+  }
+
+  beforeEach(async () => {
+    await addProvider(provider, ctx())
+  })
+
+  it('probes once under the run signal, stores the dimension and returns it', async () => {
+    const stored = appSettingsStore.getAppSettings().providers[0]
+    const signal = new AbortController().signal
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(
+      probeEmbeddingDimAtRunTime({ provider: stored, modelId: 'embed-1', signal }, ctx(), runTest),
+    ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
+
+    expect(runTest).toHaveBeenCalledTimes(1)
+    expect(runTest).toHaveBeenCalledWith(NATIVE_UNTRUNCATED, stored, signal)
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+    ])
+  })
+
+  it('returns the probed dimension, stores none and logs the refusal when the endpoint moves meanwhile', async () => {
+    const warn = vi.spyOn(logger, 'warn')
+    const stored = appSettingsStore.getAppSettings().providers[0]
+    const runTest = vi.fn<RunEmbedderProbe>(async () => {
+      await storeProviders([{ ...provider, endpoint: 'http://moved.test/v1', cachedModels: [] }], {
+        rehydrate: true,
+      })
+      return { ok: true, dim: 1536, ms: 12 }
+    })
+
+    await expect(
+      probeEmbeddingDimAtRunTime(
+        { provider: stored, modelId: 'embed-1', signal: new AbortController().signal },
+        ctx(),
+        runTest,
+      ),
+    ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
+
+    expect((await storedProviders())[0].cachedModels).toEqual([])
+    expect(warn).toHaveBeenCalledWith('embedder.run_probe_record_refused', {
+      providerId: 'prov-1',
+      modelId: 'embed-1',
+    })
+  })
+
+  it('returns the probed dimension, stores none and logs the failure when the provider is removed meanwhile', async () => {
+    const warn = vi.spyOn(logger, 'warn')
+    const stored = appSettingsStore.getAppSettings().providers[0]
+    const runTest = vi.fn<RunEmbedderProbe>(async () => {
+      await storeProviders([], { rehydrate: true })
+      return { ok: true, dim: 1536, ms: 12 }
+    })
+
+    await expect(
+      probeEmbeddingDimAtRunTime(
+        { provider: stored, modelId: 'embed-1', signal: new AbortController().signal },
+        ctx(),
+        runTest,
+      ),
+    ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
+
+    expect(await storedProviders()).toEqual([])
+    expect(warn).toHaveBeenCalledWith('embedder.run_probe_record_failed', {
+      providerId: 'prov-1',
+      modelId: 'embed-1',
+      error: 'App settings no longer hold provider prov-1',
+    })
+  })
+
+  it('returns a failed probe as it came and records nothing', async () => {
+    const warn = vi.spyOn(logger, 'warn')
+    const stored = appSettingsStore.getAppSettings().providers[0]
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({
+      ok: false,
+      kind: 'call',
+      message: 'HTTP 503',
+    }))
+
+    await expect(
+      probeEmbeddingDimAtRunTime(
+        { provider: stored, modelId: 'embed-1', signal: new AbortController().signal },
+        ctx(),
+        runTest,
+      ),
+    ).resolves.toEqual({ ok: false, kind: 'call', message: 'HTTP 503' })
+
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true } },
+    ])
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^embedder\.run_probe_record_/),
+      expect.anything(),
+    )
   })
 })

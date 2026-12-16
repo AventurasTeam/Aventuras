@@ -120,6 +120,7 @@ export {
   duplicateProfile,
   ensureProviderEmbeddingDim,
   normalizeAppSettingsRow,
+  probeEmbeddingDimAtRunTime,
   probeEmbeddingDimForProvider,
   probeProviderEmbeddingDim,
   quickWireModel,

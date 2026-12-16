@@ -28,6 +28,7 @@ import {
   deleteProfile,
   duplicateProfile,
   ensureProviderEmbeddingDim,
+  probeEmbeddingDimAtRunTime,
   probeProviderEmbeddingDim,
   quickWireModel,
   recordProviderEmbeddingDim,
@@ -221,6 +222,19 @@ const CASES = {
     const probe = stubProbe()
     expect(
       await ensureProviderEmbeddingDim({ providerId: PROVIDER.id, modelId: 'embed-a' }, c, probe),
+    ).toEqual({ ok: true, dim: 384, ms: 1 })
+    expect(probe).toHaveBeenCalledOnce()
+  },
+  probeEmbeddingDimAtRunTime: async (c) => {
+    // A run hands over the live store's provider value; embed-a has no cached dimension.
+    const probe = stubProbe()
+    const provider = appSettingsStore.getAppSettings().providers[0]
+    expect(
+      await probeEmbeddingDimAtRunTime(
+        { provider, modelId: 'embed-a', signal: new AbortController().signal },
+        c,
+        probe,
+      ),
     ).toEqual({ ok: true, dim: 384, ms: 1 })
     expect(probe).toHaveBeenCalledOnce()
   },

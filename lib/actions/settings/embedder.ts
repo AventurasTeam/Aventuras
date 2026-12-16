@@ -7,8 +7,10 @@ import {
   type ProviderInstanceWithStub,
 } from '@/lib/ai'
 import { appSettings, type SqlOp } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 import { testEmbedder, type EmbedderTestResult } from '@/lib/embedder'
 import { appSettingsStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import type { GuardedWriteResult } from './catalog-store'
 import { AppSettingsStaleReferenceError } from './errors'
@@ -210,5 +212,36 @@ export async function commitProviderEmbedderDefault(
     { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
     ctx,
   )
+  return result
+}
+
+/**
+ * R17's probe of a run's provider embedder with no known dimension: once, under the run's signal.
+ * A record refused or failed is logged and the probed dimension still returns, since the run's
+ * embeds check their vectors against it.
+ */
+export async function probeEmbeddingDimAtRunTime(
+  input: { provider: ProviderInstanceWithStub; modelId: string; signal: AbortSignal },
+  ctx: DbCtx,
+  runTest: RunEmbedderProbe = testEmbedder,
+): Promise<EmbedderTestResult> {
+  const { provider, modelId, signal } = input
+  const result = await probeEmbeddingDimForProvider(provider, modelId, { signal, runTest })
+  if (!result.ok) return result
+  try {
+    const stored = await recordProviderEmbeddingDim(
+      { providerId: provider.id, modelId, embeddingDim: result.dim, endpoint: provider.endpoint },
+      ctx,
+    )
+    if (stored === 'endpoint-changed') {
+      logger.warn('embedder.run_probe_record_refused', { providerId: provider.id, modelId })
+    }
+  } catch (error) {
+    logger.warn('embedder.run_probe_record_failed', {
+      providerId: provider.id,
+      modelId,
+      error: messageOf(error),
+    })
+  }
   return result
 }
