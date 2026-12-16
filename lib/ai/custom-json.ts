@@ -38,12 +38,18 @@ const RESPONSES = [
   'store',
   'include',
 ] as const
+// Gemini's JSON reads snake_case and camelCase field names alike: each spelling is reserved, and a
+// snake_case twin of an object the adapter builds goes whole, so no second config object is sent.
 const GEMINI = [
   'contents',
   'systemInstruction',
+  'system_instruction',
   'tools',
   'toolConfig',
+  'tool_config',
   'generationConfig.maxOutputTokens',
+  'generationConfig.max_output_tokens',
+  'generation_config',
 ] as const
 
 /** Per type, the custom JSON paths the merge drops, dotted from the body's root. */

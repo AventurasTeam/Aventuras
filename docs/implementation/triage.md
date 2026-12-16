@@ -1190,18 +1190,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `anthropic/` model, then sending that id the unconverted schema if it
   is refused.
 
-- **A snake_case Gemini key passes Google's reserved custom JSON
-  paths.** Google's reserved row in `lib/ai/custom-json.ts`
-  (`RESERVED_CUSTOM_JSON_PATHS`) lists camelCase paths only, as custom
-  JSON keys use each wire's own names
-  ([`patterns/model-settings.md` → Fields](../ui/patterns/model-settings.md#fields)).
-  A snake_case key (`system_instruction`,
-  `generation_config.max_output_tokens`) passes them and goes out beside
-  the adapter's camelCase field; how Gemini treats the duplicate is
-  unverified. Found at Slice 7.6's final review (2026-12-13). **Settled
-  by** 7.11's custom JSON field warning on a snake_case alias of a
-  reserved Google path.
-
 - **`customJson`'s data-model comment is vaguer than its rule.**
   [`data-model.md`](../data-model.md)'s profile shape calls it a
   "per-field merge over constructed payload", where
