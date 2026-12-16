@@ -436,8 +436,9 @@ describe('cutOff', () => {
     expect(entryMetadataSchema.safeParse({ ...base, cutOff: mark }).success).toBe(false)
   })
 
-  // The arms stay strict: only a max-output or window mark carries a model, and nothing else rides.
+  // The arms stay strict: only a window mark carries a model, and nothing else rides.
   it.each([
+    { cause: 'max-output', limit: 4096, modelRef: MODEL_REF },
     { cause: 'unknown', modelRef: MODEL_REF },
     { cause: 'interrupted', modelRef: MODEL_REF },
     { cause: 'window', limit: 65536, modelRef: MODEL_REF, model: 'seed/narrative' },

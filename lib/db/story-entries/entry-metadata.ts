@@ -79,11 +79,17 @@ export const entryMetadataSchema = z.object({
   cutOff: z
     .discriminatedUnion('cause', [
       z.strictObject({
-        cause: z.enum(['max-output', 'window']),
+        cause: z.literal('max-output'),
         outputTokens: z.number().optional(),
         limit: z.number(),
         fromOverride: z.literal(true).optional(),
+      }),
+      z.strictObject({
+        cause: z.literal('window'),
+        outputTokens: z.number().optional(),
+        limit: z.number(),
         modelRef: modelRefSchema.optional(),
+        fromOverride: z.literal(true).optional(),
       }),
       z.strictObject({
         cause: z.literal('unknown'),
