@@ -842,6 +842,109 @@ export const ViewAllFitsAFewCompactRows: Story = listFitsItsRows('compact')
 
 // ── View all ────────────────────────────────────────────────────────────────
 
+const CHIP = {
+  reasoning: t('settings:providers.models.sections.chips.reasoning'),
+  structured: t('settings:providers.models.sections.chips.structured'),
+  favorites: t('settings:providers.models.sections.chips.favoritesOnly'),
+}
+const NO_RESULTS = t('settings:providers.models.sections.noResults')
+const showing = (shown: number, total: number) =>
+  t('settings:providers.models.sections.showing', { shown, total })
+
+/** The shown Text rows' ids, in screen order. */
+const shownTextIds = () =>
+  Array.from(document.querySelectorAll('[data-testid^="model-row-text-"]'), (row) =>
+    row.getAttribute('data-testid')?.replace('model-row-text-', ''),
+  )
+
+/** `View all` replaces the inline favourites: its list leads with them, and each shows once. */
+export const ViewAllShowsTheFavouritesOnce: Story = {
+  args: { providerId: FILTERS.id },
+  beforeEach: seed([FILTERS]),
+  play: async () => {
+    await expandSection('text')
+    await waitFor(() => expect(shownTextIds()).toEqual(['m-02', 'm-07']), WAIT)
+    await openViewAll(12)
+    await waitFor(
+      () =>
+        expect(shownTextIds()).toEqual([
+          'm-02',
+          'm-07',
+          'm-01',
+          'm-03',
+          'm-04',
+          'm-05',
+          'm-06',
+          'm-08',
+          'm-09',
+          'm-10',
+          'm-11',
+          'm-12',
+        ]),
+      WAIT,
+    )
+    await expect(screen.getByText(showing(12, 12))).toBeVisible()
+  },
+}
+
+/** 🧠, ⚙ and ★ each narrow the list, and together; `Showing` counts the rows left. */
+export const ViewAllChipsFilterTheList: Story = {
+  args: { providerId: FILTERS.id },
+  beforeEach: seed([FILTERS]),
+  play: async () => {
+    await expandSection('text')
+    await openViewAll(12)
+    const chip = (name: string) => screen.getByRole('button', { name })
+    await userEvent.click(chip(CHIP.reasoning))
+    await waitFor(() => expect(shownTextIds()).toEqual(['m-01', 'm-03']), WAIT)
+    await expect(screen.getByText(showing(2, 12))).toBeVisible()
+    await userEvent.click(chip(CHIP.structured))
+    await waitFor(() => expect(shownTextIds()).toEqual(['m-03']), WAIT)
+    await expect(screen.getByText(showing(1, 12))).toBeVisible()
+    await userEvent.click(chip(CHIP.reasoning))
+    await waitFor(() => expect(shownTextIds()).toEqual(['m-02', 'm-03']), WAIT)
+    await userEvent.click(chip(CHIP.structured))
+    await userEvent.click(chip(CHIP.favorites))
+    await waitFor(() => expect(shownTextIds()).toEqual(['m-02', 'm-07']), WAIT)
+    await expect(screen.getByText(showing(2, 12))).toBeVisible()
+  },
+}
+
+/** A search that matches nothing reads the no-results line, and `Showing 0 of 12`. */
+export const ViewAllSaysWhenNothingMatches: Story = {
+  args: { providerId: FILTERS.id },
+  beforeEach: seed([FILTERS]),
+  play: async () => {
+    await expandSection('text')
+    await openViewAll(12)
+    expect(screen.queryByText(NO_RESULTS)).toBeNull()
+    await userEvent.type(await screen.findByRole('textbox', { name: SEARCH }, WAIT), 'zzz')
+    await expect(await screen.findByText(NO_RESULTS, {}, WAIT)).toBeVisible()
+    expect(shownTextIds()).toEqual([])
+    await expect(screen.getByText(showing(0, 12))).toBeVisible()
+  },
+}
+
+/** `↑ Collapse` brings back the inline favourites; `View all` then opens with no search left. */
+export const CollapseRestoresTheInlineFavourites: Story = {
+  args: { providerId: FILTERS.id },
+  beforeEach: seed([FILTERS]),
+  play: async () => {
+    await expandSection('text')
+    await openViewAll(12)
+    await userEvent.type(await screen.findByRole('textbox', { name: SEARCH }, WAIT), 'm-1')
+    await waitFor(() => expect(shownTextIds()).toEqual(['m-10', 'm-11', 'm-12']), WAIT)
+
+    await userEvent.click(screen.getByRole('button', { name: COLLAPSE }))
+    await waitFor(() => expect(shownTextIds()).toEqual(['m-02', 'm-07']), WAIT)
+    expect(screen.queryByRole('textbox', { name: SEARCH })).toBeNull()
+
+    await openViewAll(12)
+    await expect(await screen.findByRole('textbox', { name: SEARCH }, WAIT)).toHaveValue('')
+    await waitFor(() => expect(shownTextIds()).toHaveLength(12), WAIT)
+  },
+}
+
 /** Switching to and from `View all` keeps the add row's input: no remount, no refocus. */
 export const ViewAllKeepsTheOpenAddRow: Story = {
   args: { providerId: FILTERS.id },
@@ -911,6 +1014,26 @@ export const HighlightLastsUntilTheInputTakesFocus: Story = {
         ),
       WAIT,
     )
+  },
+}
+
+/** The highlight also clears when an add row already open takes focus. */
+export const HighlightClearsWhenTheOpenInputTakesFocus: Story = {
+  args: { highlight: true },
+  beforeEach: seed([SMALL]),
+  play: async () => {
+    await expandSection('text')
+    await userEvent.click(screen.getByRole('button', { name: ADD.open }))
+    const input = await screen.findByRole('textbox', { name: ADD.input }, WAIT)
+    await userEvent.click(screen.getByRole('button', { name: HIGHLIGHT }))
+    await waitFor(() => expect(screen.getByTestId('revealed')).toHaveTextContent('add'), WAIT)
+    const add = screen.getByTestId('model-section-text-add')
+    expect(input).not.toHaveFocus()
+    expect(add).toHaveAttribute('data-highlighted', 'true')
+
+    await userEvent.click(input)
+    await waitFor(() => expect(input).toHaveFocus(), WAIT)
+    await waitFor(() => expect(add).not.toHaveAttribute('data-highlighted'), WAIT)
   },
 }
 
