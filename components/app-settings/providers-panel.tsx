@@ -27,6 +27,7 @@ import {
   type ProviderType,
 } from '@/lib/ai'
 import { db, runInTransaction, type DbCtx, type ProviderInstance } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { generateId } from '@/lib/ids'
 import { appSettingsStore } from '@/lib/stores'
@@ -42,7 +43,7 @@ import type { ProvidersLanding } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
 import { useProviderDrafts } from './use-provider-drafts'
 import type { WindowWriteOutcome } from './window-editor'
-import { resolveProvidersLanding } from './window-landing'
+import { resolveProvidersLanding, type ProvidersLandingOutcome } from './window-landing'
 
 export type ProvidersPanelProps = {
   /** Each new `seq` applies its link once: `add=1` opens the type picker, a landing lands. */
@@ -239,6 +240,20 @@ type LandingDeps = {
   paneScroll: SettingsPaneScroll | null
 }
 
+type LandingTarget = Extract<
+  ProvidersLandingOutcome,
+  { kind: 'open-editor' | 'highlight-custom-id' }
+>
+
+/** Where a landing still current stopped short: its section, row or add control never showed. */
+function logLandingDropped(target: LandingTarget, cause: 'section' | 'row' | 'anchor'): void {
+  logger.warn('app.providers_landing_dropped', {
+    cause,
+    providerId: target.providerId,
+    ...(target.kind === 'open-editor' ? { modelId: target.modelId } : {}),
+  })
+}
+
 /** app-settings.md → Context window → Deep-link routing, on the stored providers as they stand. */
 async function runLanding(landing: ProvidersLanding, deps: LandingDeps): Promise<void> {
   const outcome = resolveProvidersLanding(landing, appSettingsStore.getAppSettings().providers)
@@ -261,16 +276,20 @@ async function runLanding(landing: ProvidersLanding, deps: LandingDeps): Promise
   await nextFrame()
   if (!deps.isCurrent()) return
   const section = await deps.textSection(outcome.providerId)
-  if (section === null || !deps.isCurrent()) return
+  if (!deps.isCurrent()) return
+  if (section === null) return logLandingDropped(outcome, 'section')
   if (!deps.cardWasOpen) await cardSettled()
   if (!deps.isCurrent()) return
   if (outcome.kind === 'highlight-custom-id') {
     const control = await section.highlightAddControl()
-    if (control !== null && deps.isCurrent()) deps.paneScroll?.scrollIntoView(control)
+    if (!deps.isCurrent()) return
+    if (control === null) return logLandingDropped(outcome, 'anchor')
+    deps.paneScroll?.scrollIntoView(control)
     return
   }
   const row = await section.revealRow(outcome.modelId)
-  if (row === null || !deps.isCurrent()) return
+  if (!deps.isCurrent()) return
+  if (row === null) return logLandingDropped(outcome, 'row')
   await nextFrame()
   if (!deps.isCurrent()) return
   deps.paneScroll?.scrollIntoView(row)

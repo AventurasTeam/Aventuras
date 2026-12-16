@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { View } from 'react-native'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 import {
   SettingsPaneScrollContext,
@@ -56,12 +56,21 @@ const compatibleAdds = vi.hoisted(() => [] as boolean[])
 const testAbort = vi.hoisted(() => new AbortController())
 const windowOutcomes = vi.hoisted(() => [] as string[])
 const customAdds = vi.hoisted(() => [] as boolean[])
+const VIEWS = vi.hoisted(() => ({ row: { fakeView: 'row' }, control: { fakeView: 'control' } }))
 const sectionLog = vi.hoisted(() => ({
   calls: [] as string[],
-  row: { fakeView: 'row' },
-  control: { fakeView: 'control' },
+  /** What `revealRow` resolves; null as a row a refresh dropped. */
+  row: VIEWS.row as object | null,
+  /** What `highlightAddControl` resolves; null as a control that never shows. */
+  control: VIEWS.control as object | null,
   /** Holds every fake section's `closeEditor()` open until it settles; null closes at once. */
   closeGate: null as Promise<void> | null,
+  /** Holds every fake section's `revealRow()` until it settles; null reveals at once. */
+  revealGate: null as Promise<void> | null,
+  /** False keeps every card's Text section from attaching its handle. */
+  textMounts: true,
+  /** Runs right after the pane scrolls a view. */
+  afterScroll: null as (() => void) | null,
 }))
 
 // The unit project can't load the cards' and the picker's chrome; each stub exposes the props the
@@ -88,7 +97,8 @@ vi.mock('./provider-card', async () => {
       expand: () => log('expand'),
       revealRow: async (modelId) => {
         log(`reveal ${modelId}`)
-        return sectionLog.row as unknown as View
+        await sectionLog.revealGate
+        return sectionLog.row as unknown as View | null
       },
       openEditor: (modelId) => log(`open ${modelId}`),
       closeEditor: async () => {
@@ -97,7 +107,7 @@ vi.mock('./provider-card', async () => {
       },
       highlightAddControl: async () => {
         log('highlight')
-        return sectionLog.control as unknown as View
+        return sectionLog.control as unknown as View | null
       },
       clearHighlight: () => log('clear'),
     }
@@ -105,7 +115,11 @@ vi.mock('./provider-card', async () => {
 
   function StubProviderCard(props: ProviderCardProps) {
     const id = props.provider.id
-    useImperativeHandle(props.sectionRefs?.text, () => fakeSection(id, 'text'), [id])
+    useImperativeHandle(
+      sectionLog.textMounts ? props.sectionRefs?.text : undefined,
+      () => fakeSection(id, 'text'),
+      [id],
+    )
     useImperativeHandle(props.sectionRefs?.embedding, () => fakeSection(id, 'embedding'), [id])
     const models = props.modelHandlers
     const recordWindow = (outcome: Promise<WindowWriteOutcome>) => {
@@ -346,7 +360,12 @@ beforeEach(() => {
   windowOutcomes.length = 0
   customAdds.length = 0
   sectionLog.calls.length = 0
+  sectionLog.row = VIEWS.row
+  sectionLog.control = VIEWS.control
   sectionLog.closeGate = null
+  sectionLog.revealGate = null
+  sectionLog.textMounts = true
+  sectionLog.afterScroll = null
   for (const write of Object.values(writes)) write.mockReset()
   ai.testProvider.mockReset()
   ai.testProvider.mockResolvedValue({ ok: true })
@@ -824,6 +843,9 @@ describe('ProvidersPanel — landings', () => {
 
   let toasts: ToastItem[] = []
   const shownToasts = () => toasts.map(({ severity, message }) => ({ severity, message }))
+  let warn: MockInstance<typeof logger.warn>
+  const dropLogs = () =>
+    warn.mock.calls.filter(([kind]) => kind === 'app.providers_landing_dropped')
 
   beforeEach(() => {
     toastStore.__reset()
@@ -831,6 +853,7 @@ describe('ProvidersPanel — landings', () => {
     toastStore.subscribe((next) => {
       toasts = next
     })
+    warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
   })
 
   function LandingHost({
@@ -854,9 +877,8 @@ describe('ProvidersPanel — landings', () => {
   function mountLanding({ active = true }: { active?: boolean } = {}) {
     const pane: SettingsPaneScroll = {
       scrollIntoView: vi.fn((view: View) => {
-        sectionLog.calls.push(
-          view === (sectionLog.row as unknown as View) ? 'pane row' : 'pane control',
-        )
+        sectionLog.calls.push(view === (VIEWS.row as unknown as View) ? 'pane row' : 'pane control')
+        sectionLog.afterScroll?.()
       }),
     }
     let request = NO_LANDING_REQUEST
@@ -958,16 +980,111 @@ describe('ProvidersPanel — landings', () => {
     await waitFor(() => expect(steps()).toContain('prov_local text open beta'))
   })
 
-  it('acts once per landing: a re-render with the same request does nothing more', async () => {
+  it('acts once per landing: a re-render or a card change after it does nothing more', async () => {
     await seed([LANDING_LOCAL])
     const h = mountLanding()
     h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
     await waitFor(() => expect(steps()).toContain('prov_local text open beta'))
     h.rerender()
+    await press('collapse all')
+    await press('rename prov_local')
     await settle()
-    expect(steps().filter((entry) => entry.includes('reveal'))).toEqual([
+    expect(steps()).toEqual([
       'prov_local text reveal beta',
+      'pane row',
+      'prov_local text open beta',
     ])
+  })
+
+  it('opens no editor when the tab stops showing between the scroll and the open', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    sectionLog.afterScroll = () => h.setActive(false)
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(steps()).toContain('pane row'))
+    await settle()
+    expect(steps()).toEqual(['prov_local text reveal beta', 'pane row'])
+  })
+
+  it('logs a landing whose row is gone by the time it reveals, and opens nothing', async () => {
+    await seed([LANDING_LOCAL])
+    sectionLog.row = null
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(dropLogs()).toHaveLength(1))
+    expect(dropLogs()).toEqual([
+      [
+        'app.providers_landing_dropped',
+        { cause: 'row', providerId: 'prov_local', modelId: 'beta' },
+      ],
+    ])
+    await settle()
+    expect(steps()).toEqual(['prov_local text reveal beta'])
+  })
+
+  it('logs a highlight landing whose add control never shows', async () => {
+    await seed([LANDING_LOCAL])
+    sectionLog.control = null
+    const h = mountLanding()
+    h.land({ kind: 'highlight-custom-id', providerId: 'prov_local' })
+    await waitFor(() => expect(dropLogs()).toHaveLength(1))
+    expect(dropLogs()).toEqual([
+      ['app.providers_landing_dropped', { cause: 'anchor', providerId: 'prov_local' }],
+    ])
+    expect(steps()).toEqual(['prov_local text highlight'])
+  })
+
+  it('logs a landing whose Text section never mounts, once its wait runs out', async () => {
+    await seed([LANDING_LOCAL])
+    sectionLog.textMounts = false
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await settle()
+    expect(dropLogs()).toEqual([])
+    await waitFor(() => expect(dropLogs()).toHaveLength(1), { timeout: 5000 })
+    expect(dropLogs()).toEqual([
+      [
+        'app.providers_landing_dropped',
+        { cause: 'section', providerId: 'prov_local', modelId: 'beta' },
+      ],
+    ])
+    expect(expanded('prov_local')).toBe('true')
+  }, 10_000)
+
+  it('logs only the current landing when a newer one replaced the first mid-reveal', async () => {
+    await seed([LANDING_LOCAL])
+    const revealing = Promise.withResolvers<void>()
+    sectionLog.revealGate = revealing.promise
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'alpha' })
+    await waitFor(() => expect(steps()).toContain('prov_local text reveal alpha'))
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(steps()).toContain('prov_local text reveal beta'))
+    sectionLog.row = null
+    revealing.resolve()
+    await waitFor(() => expect(dropLogs()).toHaveLength(1))
+    await settle()
+    expect(dropLogs()).toEqual([
+      [
+        'app.providers_landing_dropped',
+        { cause: 'row', providerId: 'prov_local', modelId: 'beta' },
+      ],
+    ])
+  })
+
+  it('logs nothing for a landing that ends because the tab stopped showing', async () => {
+    await seed([LANDING_LOCAL])
+    const revealing = Promise.withResolvers<void>()
+    sectionLog.revealGate = revealing.promise
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(steps()).toContain('prov_local text reveal beta'))
+    h.setActive(false)
+    sectionLog.row = null
+    revealing.resolve()
+    await settle()
+    expect(dropLogs()).toEqual([])
+    expect(steps()).toEqual(['prov_local text reveal beta'])
   })
 
   it('closes every open editor and waits for it to be gone before the next landing reveals', async () => {
