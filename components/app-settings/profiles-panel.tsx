@@ -1,0 +1,291 @@
+import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { View } from 'react-native'
+
+import type { OverflowMenuEntry } from '@/components/compounds/overflow-menu-entry'
+import type { ModelRef } from '@/components/compounds/provider-model-picker'
+import {
+  useSettingsPaneScroll,
+  type SettingsPaneScroll,
+} from '@/components/shells/settings-pane-scroll'
+import { Accordion } from '@/components/ui/accordion'
+import { Heading } from '@/components/ui/heading'
+import { Text } from '@/components/ui/text'
+import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
+import {
+  createProfile,
+  deleteProfile,
+  duplicateProfile,
+  resetProfiles,
+  type CreateProfileInput,
+  type DeleteProfileResult,
+  type ResetProfilesResult,
+} from '@/lib/actions'
+import { profileProblemsOf } from '@/lib/ai'
+import { db, runInTransaction, type DbCtx, type ModelProfile } from '@/lib/db'
+import { t } from '@/lib/i18n'
+import { appSettingsStore } from '@/lib/stores'
+
+import { AgentProfileCard } from './agent-profile-card'
+import { NarrativeProfileCard } from './narrative-profile-card'
+import { ProfileDraftSection } from './profile-draft-section'
+import { profilesLandingOf } from './profiles-landing'
+import { settingsWindowEditHref, type ProfilesLinkRequest } from './settings-links'
+import type { AppSettingsRailTabId } from './tabs'
+import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import { useMountRegistry } from './use-mount-registry'
+import { profilesAsDrafted, useProfileDrafts } from './use-profile-drafts'
+
+/** The tab's write-at-once controls' writers. */
+export type ProfilesPanelWriters = {
+  createProfile: (input: CreateProfileInput) => Promise<string>
+  duplicateProfile: (profileId: string, opts: { name: string }) => Promise<string>
+  deleteProfile: (profileId: string) => Promise<DeleteProfileResult>
+  resetProfiles: () => Promise<ResetProfilesResult>
+}
+
+type ProfilesPanelProps = {
+  /** Each new `seq` whose link is a Profiles one lands once. */
+  linkRequest: SettingsLinkRequest
+  /** Whether Profiles is the shown tab: a landing waits for it; leaving ends one under way. */
+  active: boolean
+  /** The guarded tab switch: an error state's `open Providers`. */
+  requestTab: (id: AppSettingsRailTabId) => void
+  ctx?: DbCtx
+  /** Replaces any of the writers; the rest stay bound to `ctx`. */
+  writers?: Partial<ProfilesPanelWriters>
+}
+
+const DEFAULT_CTX: DbCtx = { db, runInTransaction }
+
+// The longest a landing waits for its card's anchor to mount.
+const ANCHOR_WAIT_MS = 3000
+
+function defaultWriters(ctx: DbCtx): ProfilesPanelWriters {
+  return {
+    createProfile: (input) => createProfile(input, ctx),
+    duplicateProfile: (profileId, opts) => duplicateProfile(profileId, opts, ctx),
+    deleteProfile: (profileId) => deleteProfile(profileId, ctx),
+    resetProfiles: () => resetProfiles(ctx),
+  }
+}
+
+const withCardOpen =
+  (id: string) =>
+  (current: string[]): string[] =>
+    current.includes(id) ? current : [...current, id]
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => resolve())
+  })
+}
+
+type CardLandingDeps = {
+  isCurrent: () => boolean
+  openCard: (profileId: string) => void
+  anchor: (profileId: string) => Promise<View | null>
+  paneScroll: SettingsPaneScroll | null
+}
+
+/** Opens the card and scrolls its head into view; a landing a newer one replaced stops. */
+async function landOnCard(profileId: string, deps: CardLandingDeps): Promise<void> {
+  deps.openCard(profileId)
+  // The open renders first, so the pane measures the card where it now stands.
+  await nextFrame()
+  if (!deps.isCurrent()) return
+  const anchor = await deps.anchor(profileId)
+  if (anchor === null || !deps.isCurrent()) return
+  deps.paneScroll?.scrollIntoView(anchor)
+}
+
+/** The Profiles tab: the narrative card, the agent profiles, Assignments, and their save sections. */
+export function ProfilesPanel({
+  linkRequest,
+  active,
+  requestTab,
+  ctx = DEFAULT_CTX,
+  writers,
+}: ProfilesPanelProps): ReactElement {
+  const storedProfiles = appSettingsStore.useAppSettings((s) => s.profiles)
+  const providers = appSettingsStore.useAppSettings((s) => s.providers)
+  const drafts = useProfileDrafts(storedProfiles)
+  const [openCards, setOpenCards] = useState<string[]>([])
+  const [focusRequests, setFocusRequests] = useState<Readonly<Record<string, number>>>({})
+  const [pendingLanding, setPendingLanding] = useState<{
+    seq: number
+    request: ProfilesLinkRequest
+  } | null>(null)
+  const paneScroll = useSettingsPaneScroll()
+  const navigate = useSurfaceNavigate()
+  const cardAnchors = useMountRegistry<View>(ANCHOR_WAIT_MS)
+  const landingRun = useRef(0)
+  const landedSeq = useRef<number | null>(null)
+  // eslint-disable-next-line unused-imports/no-unused-vars -- read by the ⋯ entries, New profile and Reset to defaults
+  const write: ProfilesPanelWriters = { ...defaultWriters(ctx), ...writers }
+
+  // Applied once per arrival; the request the panel mounted with has been applied already.
+  const seenSeq = useRef(linkRequest.seq)
+  useEffect(() => {
+    if (linkRequest.seq === seenSeq.current) return
+    seenSeq.current = linkRequest.seq
+    const { link } = linkRequest
+    if (link.tab !== 'profiles' || link.request === null) return
+    setPendingLanding({ seq: linkRequest.seq, request: link.request })
+  }, [linkRequest])
+
+  useEffect(() => {
+    if (pendingLanding === null || !active || landedSeq.current === pendingLanding.seq) return
+    landedSeq.current = pendingLanding.seq
+    const run = ++landingRun.current
+    const landing = profilesLandingOf(pendingLanding.request, appSettingsStore.getAppSettings())
+    if (landing === null) return
+    const isCurrent = () => run === landingRun.current
+    if (landing.kind === 'card') {
+      void landOnCard(landing.profileId, {
+        isCurrent,
+        // The narrative card is always open; only an agent card has an Accordion value.
+        openCard: (id) => {
+          const profile = appSettingsStore.getAppSettings().profiles.find((p) => p.id === id)
+          if (profile?.kind === 'agent') setOpenCards(withCardOpen(id))
+        },
+        anchor: (id) => cardAnchors.waitFor(id),
+        paneScroll,
+      })
+    }
+  }, [pendingLanding, active, cardAnchors, paneScroll])
+
+  // Leaving the tab ends a landing still on its way.
+  useEffect(() => {
+    if (!active) landingRun.current++
+  }, [active])
+
+  // Keyed by profile id: a profile that leaves the store takes its keys with it.
+  useEffect(() => {
+    const ids = new Set(storedProfiles.map((profile) => profile.id))
+    setOpenCards((current) => keepKnownIds(current, ids))
+    setFocusRequests((current) => keepKnownKeys(current, ids))
+  }, [storedProfiles])
+
+  const narrative = storedProfiles.find((profile) => profile.kind === 'narrative')
+  const agents = storedProfiles.filter((profile) => profile.kind === 'agent')
+  const shown = narrative === undefined ? agents : [narrative, ...agents]
+  const sectionIds = [...new Set([...shown.map((profile) => profile.id), ...drafts.held.keys()])]
+  const draftedProfiles = profilesAsDrafted(storedProfiles, drafts.held)
+  const openProviders = () => requestTab('providers')
+  const setWindow = (ref: ModelRef) => navigate(settingsWindowEditHref(ref.providerId, ref.modelId))
+
+  const headAction: ReactNode = null
+  const newProfileAction: ReactNode = null
+  const menuFor = (profile: ModelProfile): readonly OverflowMenuEntry[] => []
+  const assignmentsRegion: ReactNode = null
+
+  return (
+    <View testID="profiles-panel" className="gap-6">
+      <View className="flex-row items-center gap-3">
+        <Heading level={2} size="base" className="flex-1">
+          {t('settings:profiles.title')}
+        </Heading>
+        {headAction}
+      </View>
+
+      {narrative === undefined ? null : (
+        <View>
+          <View
+            ref={cardAnchors.refFor(narrative.id)}
+            testID={`profile-anchor-${narrative.id}`}
+            collapsable={false}
+          />
+          <NarrativeProfileCard
+            profile={narrative}
+            draft={drafts.draftFor(narrative)}
+            onDraftChange={(next) => drafts.setDraft(narrative, next)}
+            problem={profileProblemsOf(narrative, providers)}
+            onOpenProviders={openProviders}
+            onSetWindow={setWindow}
+          />
+        </View>
+      )}
+
+      <View className="gap-3">
+        <View className="flex-row items-center gap-2">
+          <Heading level={3} size="sm" className="flex-1">
+            {t('settings:profiles.agents.heading', { count: agents.length })}
+          </Heading>
+          {newProfileAction}
+        </View>
+        {agents.length === 0 ? (
+          <Text size="sm" variant="muted">
+            {t('settings:profiles.agents.empty')}
+          </Text>
+        ) : (
+          <Accordion type="multiple" value={openCards} onValueChange={setOpenCards}>
+            {agents.map((profile) => (
+              <Fragment key={profile.id}>
+                {/* Zero height: the pane centres a card's head here, whatever the card's height.
+                    Android flattens a layout-only view away, and a measure needs a node. */}
+                <View
+                  ref={cardAnchors.refFor(profile.id)}
+                  testID={`profile-anchor-${profile.id}`}
+                  collapsable={false}
+                />
+                <AgentProfileCard
+                  profile={profile}
+                  draft={drafts.draftFor(profile)}
+                  onDraftChange={(next) => drafts.setDraft(profile, next)}
+                  problem={profileProblemsOf(profile, providers)}
+                  draftedProfiles={draftedProfiles}
+                  menu={menuFor(profile)}
+                  focusNameRequest={focusRequests[profile.id] ?? 0}
+                  onOpenProviders={openProviders}
+                  onSetWindow={setWindow}
+                />
+              </Fragment>
+            ))}
+          </Accordion>
+        )}
+      </View>
+
+      {assignmentsRegion}
+
+      {sectionIds.map((id, rank) => {
+        const profile = storedProfiles.find((candidate) => candidate.id === id)
+        const held = drafts.held.get(id)
+        if (profile !== undefined) {
+          return (
+            <ProfileDraftSection
+              key={id}
+              stored={profile}
+              held={held}
+              draftedProfiles={draftedProfiles}
+              rank={rank}
+              onReset={drafts.resetDraft}
+            />
+          )
+        }
+        return held === undefined ? null : (
+          <ProfileDraftSection
+            key={id}
+            held={held}
+            draftedProfiles={draftedProfiles}
+            rank={rank}
+            onReset={drafts.resetDraft}
+          />
+        )
+      })}
+    </View>
+  )
+}
+
+function keepKnownIds(current: string[], ids: ReadonlySet<string>): string[] {
+  const kept = current.filter((id) => ids.has(id))
+  return kept.length === current.length ? current : kept
+}
+
+function keepKnownKeys(
+  current: Readonly<Record<string, number>>,
+  ids: ReadonlySet<string>,
+): Readonly<Record<string, number>> {
+  const entries = Object.entries(current)
+  const kept = entries.filter(([id]) => ids.has(id))
+  return kept.length === entries.length ? current : Object.fromEntries(kept)
+}
