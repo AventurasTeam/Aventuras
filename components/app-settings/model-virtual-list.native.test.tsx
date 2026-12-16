@@ -14,11 +14,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelVirtualListHandle } from './model-virtual-list-types'
 import { ModelVirtualList } from './model-virtual-list.native'
 
+type ScrollEvent = { nativeEvent: { contentOffset: { x: number; y: number } } }
+
 type CapturedProps = {
   data: readonly string[]
   style?: unknown
   keyExtractor: (item: string) => string
   getItemLayout?: (data: unknown, index: number) => unknown
+  onScroll?: (event: ScrollEvent) => void
+  onScrollBeginDrag?: (event: ScrollEvent) => void
+  onMomentumScrollBegin?: (event: ScrollEvent) => void
   renderItem: (info: { item: string; index: number }) => ReactElement<{
     onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void
   }>
@@ -47,10 +52,11 @@ vi.mock('react-native', async (importOriginal) => {
 
 const ITEMS = Array.from({ length: 469 }, (_, index) => `model-${index}`)
 
-function renderList(handle = createRef<ModelVirtualListHandle>()) {
+function renderList(handle = createRef<ModelVirtualListHandle>(), onUserScroll?: () => void) {
   render(
     <ModelVirtualList
       ref={handle}
+      onUserScroll={onUserScroll}
       items={ITEMS}
       keyOf={(item) => item}
       renderItem={() => <></>}
@@ -301,5 +307,26 @@ describe('the native model list', () => {
     layOutFirstRow(38.5)
 
     expect(flatList.scrollToIndex.mock.calls.map(([call]) => call.index)).toEqual([300, 120, 120])
+  })
+
+  it("reports a drag as the user's scroll, and no programmatic scroll", () => {
+    const scrolled = (y: number): ScrollEvent => ({ nativeEvent: { contentOffset: { x: 0, y } } })
+    // As FlatList does: a scrollToIndex emits scroll events, never a drag's.
+    flatList.scrollToIndex.mockImplementation(() => {
+      captured().onScroll?.(scrolled(11550))
+      captured().onMomentumScrollBegin?.(scrolled(11550))
+    })
+    const onUserScroll = vi.fn()
+    const handle = renderList(createRef<ModelVirtualListHandle>(), onUserScroll)
+
+    handle.current?.scrollToIndex(300)
+    layOutFirstRow(38.5)
+
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
+    expect(onUserScroll).not.toHaveBeenCalled()
+
+    act(() => captured().onScrollBeginDrag?.(scrolled(11550)))
+
+    expect(onUserScroll).toHaveBeenCalledTimes(1)
   })
 })
