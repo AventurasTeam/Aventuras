@@ -576,7 +576,10 @@ export const AddCustomKeepsTextTypedWhileItRuns: Story = {
   },
 }
 
-/** hit-slop.ts: the cancel `×`'s side slop of 10 stops short of `Add`, which has none. */
+/**
+ * hit-slop.ts: the cancel `×`'s side slop of 10 stops short of `Add`, which has none. NativeWind's
+ * native rem is 14 px where the web's is 16, so native's 10 dp is over 11 here.
+ */
 export const AddRowCancelSlopStaysClearOfAdd: Story = {
   globals: PHONE_360,
   beforeEach: seed([SMALL]),
@@ -589,7 +592,7 @@ export const AddRowCancelSlopStaysClearOfAdd: Story = {
       await screen.findByRole('button', { name: ADD.submit }, WAIT)
     ).getBoundingClientRect()
     const cancel = screen.getByRole('button', { name: ADD.cancel }).getBoundingClientRect()
-    expect(cancel.left - submit.right).toBeGreaterThanOrEqual(10)
+    expect(cancel.left - submit.right).toBeGreaterThanOrEqual(12)
   },
 }
 

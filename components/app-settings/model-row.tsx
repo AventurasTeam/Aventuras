@@ -222,11 +222,12 @@ export function ModelRow({
         <View className="shrink-0 flex-row items-center gap-2 self-stretch">{embeddingSlot}</View>
       ) : null}
       {row.custom && onRemove !== undefined ? (
-        // hit-slop.ts: past the gap-2, so its 10 px side slop stays clear of the chip's 4.
+        // hit-slop.ts: its 10 side slop and the chip's 4 need 14 dp, which native's 14 px rem makes
+        // gap-2 plus ml-2.
         <IconAction
           icon={X}
           size="sm"
-          className="ml-1.5"
+          className="ml-2"
           label={t('settings:providers.models.row.remove', { model: row.id })}
           onPress={() => removeOnce(onRemove)}
         />

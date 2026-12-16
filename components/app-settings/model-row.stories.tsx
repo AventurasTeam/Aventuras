@@ -406,8 +406,9 @@ export const NarrowPhoneKeepsEveryControl: Story = {
 }
 
 /**
- * hit-slop.ts: no two slops overlap, or Android hands the overlap to the later sibling and a tap on
- * the chip's right edge removes the row. The chip's side slop is 4 and the `×`'s is 10.
+ * hit-slop.ts: no two slops overlap, or Android hands the overlap to the later sibling and a tap by
+ * the chip's right edge removes the row. The chip's side slop is 4 and the `×`'s is 10, so native
+ * needs a 14 dp gap; NativeWind's native rem is 14 px where the web's is 16, so that is 16 here.
  */
 export const RemoveSlopStaysClearOfTheChip: Story = {
   globals: PHONE_360,
@@ -420,6 +421,6 @@ export const RemoveSlopStaysClearOfTheChip: Story = {
     const remove = within(row)
       .getByRole('button', { name: removeName(CUSTOM_MODEL) })
       .getBoundingClientRect()
-    expect(remove.left - chip.right).toBeGreaterThanOrEqual(14)
+    expect(remove.left - chip.right).toBeGreaterThanOrEqual(16)
   },
 }
