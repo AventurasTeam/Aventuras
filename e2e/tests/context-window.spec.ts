@@ -22,6 +22,7 @@ import { home } from '../locators/home'
 import { memoryBanner } from '../locators/memory-banner'
 import { reader } from '../locators/reader'
 import { appSettings } from '../locators/settings'
+import { storyLeave } from '../locators/story-leave'
 import { toast } from '../locators/toast'
 
 // architecture.md → Model context window, at the seams unit tests miss (testing.md → Coverage):
@@ -238,6 +239,60 @@ test.describe('context window — a turn over a configured window', () => {
     mock.releaseStructured()
     await expect.poll(() => runOutcome(refresh), { timeout: 20_000 }).toBe('completed')
     await expect(reader.setWindow(entry)).toBeEnabled()
+  })
+
+  test("a window cut-off notice's Set window opens the window editor while a run on the story is in flight", async () => {
+    const page = app.window
+    const branchId = await currentBranchId(page, 'story_hero')
+    const { runOutcome } = passProbe(
+      () => page,
+      () => mock,
+    )
+    const refreshCalls = () => mock.requests.filter((r) => r.agent === 'suggestion-refresh').length
+    expect(await storedWindow(page, SEED_MODEL)).toBe(RAISED_WINDOW)
+
+    // The server claims a prompt past the raised window, so the cut reads as the window's while
+    // the pre-send estimate still passes the check.
+    mock.setNarrative('E2E-WINDOW-CUT-R1 the ford rises past the stirrups, and the')
+    mock.cutNextNarrative()
+    mock.reportNextPromptTokens(40_000)
+    await reader.composer(page).fill('E2E-WINDOW-CUT-U1 I urge the horse on.')
+    await reader.send(page).click()
+    const replyId = await pollEntryIdOf(page, branchId, 'E2E-WINDOW-CUT-R1')
+    await waitForTurnTerminal(page)
+    const [cutOff] = await metadataFields(page, 'id = ?', [replyId], ['$.cutOff'])
+    expect(JSON.parse(cutOff as string)).toMatchObject({
+      cause: 'window',
+      limit: RAISED_WINDOW,
+      modelRef: { providerId: SEED_PROVIDER, modelId: SEED_MODEL },
+    })
+    await expect(reader.cutOffNotice(page, replyId, 'window', RAISED_WINDOW)).toBeVisible()
+
+    // A suggestion refresh's prompt fits the raised window, so the mock holds it: the story is busy.
+    const before = refreshCalls()
+    mock.holdNextStructured('suggestion-refresh')
+    await reader.suggestionRefreshAny(page).click()
+    const refresh = await heldRun(
+      page,
+      { kind: 'suggestion-refresh', storyId: 'story_hero', calls: refreshCalls },
+      before,
+    )
+
+    await reader.setWindow(reader.row(page, replyId)).click()
+    // App Settings opens above the busy story: a leave guard holding the push would keep the URL
+    // on the reader.
+    await page.waitForURL(/\/settings/)
+    const editor = appSettings.windowEditor(page, SEED_MODEL)
+    await expect(editor).toBeVisible()
+    await expect(storyLeave.dialog(page)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(editor).toBeHidden()
+    await chrome.back(page).click()
+    await page.waitForURL(/\/reader-composer\//)
+    expect(await runOutcome(refresh)).toBeNull()
+
+    mock.releaseStructured()
+    await expect.poll(() => runOutcome(refresh), { timeout: 20_000 }).toBe('completed')
   })
 })
 
