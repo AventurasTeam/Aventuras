@@ -16,6 +16,7 @@ export {
   generationWindow,
   generationWindowOf,
   primePromptCount,
+  windowFigures,
   type ContextWindowFailure,
   type GenerationWindow,
   type WindowFigures,

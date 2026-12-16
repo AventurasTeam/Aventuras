@@ -63,8 +63,8 @@ export function ModelVirtualList<T>({
   })
 
   const onFirstRowLayout = (event: LayoutChangeEvent) => {
-    const measured = event.nativeEvent.layout.height
-    if (measured > 0) setMeasuredRowHeight(measured)
+    const layoutHeight = event.nativeEvent.layout.height
+    if (layoutHeight > 0) setMeasuredRowHeight(layoutHeight)
   }
 
   return (

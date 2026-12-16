@@ -1,18 +1,13 @@
-import { resolveModelCapabilities, type WindowFigures } from '@/lib/ai'
+import { windowFigures, type WindowFigures } from '@/lib/ai'
 import type { ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
 /** The chip's figure is derived from these where it is read (generationWindowOf). */
 export type RowWindow = WindowFigures
 
-/** The chip's state for one model; an id such as `constructor` reads only its own keys. */
+/** The chip's state for one model: the figures generationWindow reads. */
 export function rowWindow(provider: ProviderInstance, modelId: string): RowWindow {
-  const overrides = provider.contextWindowOverrides
-  return {
-    configured:
-      overrides !== undefined && Object.hasOwn(overrides, modelId) ? overrides[modelId] : undefined,
-    detected: resolveModelCapabilities(provider.id, modelId, [provider])?.contextWindow,
-  }
+  return windowFigures([provider], provider.id, modelId)
 }
 
 function oneDecimal(value: number): number {

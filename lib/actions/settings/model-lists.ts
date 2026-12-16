@@ -30,11 +30,15 @@ function withIdAdded(elem: SQL, list: ModelList, modelId: string): SQL {
     END`
 }
 
+function withoutId(elem: SQL, list: ModelList, modelId: string): SQL {
+  return sql`json_set(${elem}, ${LIST_PATH[list]}, json((
+    SELECT json_group_array(lst.value) FROM json_each(${listOf(elem, list)}) lst
+    WHERE lst.value <> ${modelId})))`
+}
+
 function withIdRemoved(elem: SQL, list: ModelList, modelId: string): SQL {
   return sql`CASE WHEN ${listHas(elem, list, modelId)}
-    THEN json_set(${elem}, ${LIST_PATH[list]}, json((
-      SELECT json_group_array(lst.value) FROM json_each(${listOf(elem, list)}) lst
-      WHERE lst.value <> ${modelId})))
+    THEN ${withoutId(elem, list, modelId)}
     ELSE ${elem} END`
 }
 
@@ -120,7 +124,7 @@ export async function removeCustomModelId(
     providerId,
     modelId,
     (elem) => sql`CASE WHEN ${listHas(elem, 'customModelIds', modelId)}
-      THEN ${withIdRemoved(withUnlistedEntryDropped(elem, modelId), 'customModelIds', modelId)}
+      THEN ${withoutId(withUnlistedEntryDropped(elem, modelId), 'customModelIds', modelId)}
       ELSE ${elem} END`,
     ctx,
   )

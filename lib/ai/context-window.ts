@@ -53,19 +53,28 @@ export function generationWindowOf({ configured, detected }: WindowFigures): Gen
   return { tokens: null, source: 'unknown' }
 }
 
+/** The stored window figures of `modelId` on `providerId`. */
+export function windowFigures(
+  providers: readonly ProviderInstance[],
+  providerId: string,
+  modelId: string,
+): WindowFigures {
+  const overrides = providers.find((p) => p.id === providerId)?.contextWindowOverrides
+  return {
+    // hasOwn: a model id such as `constructor` must not read Object.prototype.
+    configured:
+      overrides !== undefined && Object.hasOwn(overrides, modelId) ? overrides[modelId] : undefined,
+    detected: resolveModelCapabilities(providerId, modelId, providers)?.contextWindow,
+  }
+}
+
 /** The window of `modelId` on `providerId`, from its stored figures (generationWindowOf). */
 export function generationWindow(
   providers: readonly ProviderInstance[],
   providerId: string,
   modelId: string,
 ): GenerationWindow {
-  const overrides = providers.find((p) => p.id === providerId)?.contextWindowOverrides
-  return generationWindowOf({
-    // hasOwn: a model id such as `constructor` must not read Object.prototype.
-    configured:
-      overrides !== undefined && Object.hasOwn(overrides, modelId) ? overrides[modelId] : undefined,
-    detected: resolveModelCapabilities(providerId, modelId, providers)?.contextWindow,
-  })
+  return generationWindowOf(windowFigures(providers, providerId, modelId))
 }
 
 /** The check's refusal, or a recognized overflow; callWithRetry returns its failure at once. */

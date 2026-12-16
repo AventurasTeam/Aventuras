@@ -182,10 +182,10 @@ export function WindowEditor({
     running.current = false
     setBusy(null)
     const sameSession = isOpen.current && session.current === started
-    if (outcome !== 'failed') {
-      if (sameSession) void editor.current?.close()
-    } else if (sameSession) setFailed(true)
-    else toast.error(t(FAILED_AFTER_CLOSE[kind]))
+    if (outcome === 'failed') {
+      if (sameSession) setFailed(true)
+      else toast.error(t(FAILED_AFTER_CLOSE[kind]))
+    } else if (sameSession) void editor.current?.close()
   }
 
   const save = () => {

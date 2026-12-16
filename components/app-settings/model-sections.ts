@@ -32,7 +32,6 @@ export type TextModelSection = AvailableModelSection<'text'>
 export type EmbeddingModelSection =
   | AvailableModelSection<'embedding'>
   | { kind: 'embedding'; available: false }
-export type ModelSectionData = TextModelSection | EmbeddingModelSection
 
 export type ProviderModelSections = { text: TextModelSection; embedding: EmbeddingModelSection }
 
