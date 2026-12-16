@@ -46,7 +46,7 @@ import type { WindowWriteOutcome } from './window-editor'
 import { resolveProvidersLanding, type ProvidersLandingOutcome } from './window-landing'
 
 export type ProvidersPanelProps = {
-  /** Each new `seq` applies its link once: `add=1` opens the type picker, a landing lands. */
+  /** Each new `seq` applies its link's request once: the type picker opens, or a landing lands. */
   linkRequest: SettingsLinkRequest
   /** Whether the Providers tab is the shown one: a landing waits for it, a highlight ends without it. */
   active: boolean
@@ -329,9 +329,10 @@ export function ProvidersPanel({
   useEffect(() => {
     if (linkRequest.seq === seenSeq.current) return
     seenSeq.current = linkRequest.seq
-    const { link } = linkRequest
-    if (link.addProvider) setPickerOpen(true)
-    if (link.landing !== null) setPendingLanding({ seq: linkRequest.seq, landing: link.landing })
+    const { request } = linkRequest.link
+    if (request === null) return
+    if (request.kind === 'add-provider') setPickerOpen(true)
+    else setPendingLanding({ seq: linkRequest.seq, landing: request })
   }, [linkRequest])
 
   useEffect(() => {

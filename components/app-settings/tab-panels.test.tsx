@@ -61,7 +61,7 @@ function data(overrides: Partial<AppSettingsPanelData> = {}): AppSettingsPanelDa
   return {
     requestTab: vi.fn(),
     activeTab: 'providers',
-    linkRequest: { seq: 3, link: { tab: 'providers', addProvider: true, landing: null } },
+    linkRequest: { seq: 3, link: { tab: 'providers', request: { kind: 'add-provider' } } },
     ...overrides,
   }
 }
@@ -90,7 +90,7 @@ describe('APP_SETTINGS_PANELS', () => {
     (activeTab, shown) => {
       const linkRequest = {
         seq: 7,
-        link: { tab: 'profiles', addProvider: false, landing: null },
+        link: { tab: 'profiles', request: null },
       } as const
       render(renderAppSettingsPanel('providers', data({ activeTab, linkRequest })))
       expect(screen.getByTestId('panel').textContent).toBe(`providers 7 ${shown}`)

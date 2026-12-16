@@ -691,7 +691,7 @@ export const HighlightLastsUntilTheInputTakesFocus: Story = {
 const PHONE = { viewport: { value: 'phone390' } }
 const NO_LINK: SettingsLinkRequest = {
   seq: 0,
-  link: { tab: null, addProvider: false, landing: null },
+  link: { tab: null, request: null },
 }
 const LANDING_GROUPS: readonly RailGroup<'providers'>[] = [
   {
@@ -722,7 +722,7 @@ function LandingHost() {
     landingDriver.land = (landing) =>
       setLinkRequest((current) => ({
         seq: current.seq + 1,
-        link: { tab: 'providers', addProvider: false, landing },
+        link: { tab: 'providers', request: landing },
       }))
     return () => {
       landingDriver.land = null

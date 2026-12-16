@@ -20,20 +20,23 @@ export type SettingsLinkParamKey = (typeof SETTINGS_LINK_PARAM_KEYS)[number]
 /** As expo-router hands them over: a repeated parameter arrives as an array. */
 export type SettingsLinkParams = Partial<Record<SettingsLinkParamKey, string | string[]>>
 
-/** What a Providers link asks for beyond the tab (C6). */
+/** Where a Providers link lands beyond the tab (C6). */
 export type ProvidersLanding =
   | { kind: 'edit-window'; providerId: string; modelId: string }
   | { kind: 'highlight-custom-id'; providerId: string }
 
+/** The one thing a Providers link asks for: `add=1` opens the add-provider picker. */
+export type ProvidersLinkRequest = { kind: 'add-provider' } | ProvidersLanding
+
 /**
  * `tab` is a rail tab, or null for anything else: unknown, `composer`, `translation`, missing.
- * On `tab=providers`, `addProvider` is `add=1` (open the add-provider picker) and `landing` what
- * the link asks for; a link missing `providerId` or `modelId`, or naming an `edit` or `highlight`
- * value not known here, lands on the tab with none (C6).
+ * On `tab=providers`, `request` is the link's landing, else `add=1`'s picker, else null. A link
+ * missing `providerId`, an `edit=window` missing `modelId`, or an `edit` or `highlight` value not
+ * known here names no landing (C6).
  */
 export type SettingsLink =
-  | { tab: Exclude<AppSettingsRailTabId, 'providers'> | null; addProvider: false; landing: null }
-  | { tab: 'providers'; addProvider: boolean; landing: ProvidersLanding | null }
+  | { tab: Exclude<AppSettingsRailTabId, 'providers'> | null; request: null }
+  | { tab: 'providers'; request: ProvidersLinkRequest | null }
 
 export type SettingsWindowEditHref =
   `/settings?tab=providers&providerId=${string}&modelId=${string}&edit=window`
@@ -66,12 +69,10 @@ function readProvidersLanding(params: SettingsLinkParams): ProvidersLanding | nu
 export function readSettingsLink(params: SettingsLinkParams): SettingsLink {
   const raw = firstValue(params.tab)
   const tab = isAppSettingsRailTabId(raw) ? raw : null
-  if (tab !== 'providers') return { tab, addProvider: false, landing: null }
-  return {
-    tab,
-    addProvider: firstValue(params.add) === '1',
-    landing: readProvidersLanding(params),
-  }
+  if (tab !== 'providers') return { tab, request: null }
+  const landing = readProvidersLanding(params)
+  if (landing !== null) return { tab, request: landing }
+  return { tab, request: firstValue(params.add) === '1' ? { kind: 'add-provider' } : null }
 }
 
 export function settingsTabHref<T extends AppSettingsRailTabId>(tab: T): `/settings?tab=${T}` {

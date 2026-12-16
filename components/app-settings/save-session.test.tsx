@@ -1188,7 +1188,7 @@ describe('useAppSettingsTabs — requestTab', () => {
 })
 
 describe('useAppSettingsTabs — links', () => {
-  const ADD_LINK: SettingsLink = { tab: 'providers', addProvider: true, landing: null }
+  const ADD_LINK: SettingsLink = { tab: 'providers', request: { kind: 'add-provider' } }
   const WINDOW_LINK_PARAMS: SettingsLinkParams = {
     tab: 'providers',
     providerId: 'prov_a',
@@ -1197,8 +1197,7 @@ describe('useAppSettingsTabs — links', () => {
   }
   const WINDOW_LINK: SettingsLink = {
     tab: 'providers',
-    addProvider: false,
-    landing: { kind: 'edit-window', providerId: 'prov_a', modelId: 'org/model:v1' },
+    request: { kind: 'edit-window', providerId: 'prov_a', modelId: 'org/model:v1' },
   }
   const WINDOW_LINK_KEYS: SettingsLinkParamKey[] = ['tab', 'providerId', 'modelId', 'edit']
 
@@ -1272,7 +1271,7 @@ describe('useAppSettingsTabs — links', () => {
     expect(h.tabs().activeTab).toBe('profiles')
     expect(h.tabs().linkRequest).toEqual({
       seq: 1,
-      link: { tab: 'profiles', addProvider: false, landing: null },
+      link: { tab: 'profiles', request: null },
     })
     expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab', 'add'])
   })
@@ -1397,6 +1396,22 @@ describe('useAppSettingsTabs — links', () => {
     expect(first).toEqual({ seq: 1, link: WINDOW_LINK })
     expect(h.tabs().linkRequest).toEqual({ seq: 2, link: WINDOW_LINK })
     expect(h.clearParams.mock.calls).toEqual([[WINDOW_LINK_KEYS], [WINDOW_LINK_KEYS]])
+    expect(h.params()).toEqual({})
+  })
+
+  it('hands over a link naming add=1 and a landing as the landing alone, consuming both', () => {
+    const h = mountTabs()
+
+    h.arrive({ ...WINDOW_LINK_PARAMS, add: '1' })
+
+    expect(h.tabs().linkRequest).toEqual({ seq: 1, link: WINDOW_LINK })
+    expect(h.clearParams).toHaveBeenCalledExactlyOnceWith([
+      'tab',
+      'add',
+      'providerId',
+      'modelId',
+      'edit',
+    ])
     expect(h.params()).toEqual({})
   })
 

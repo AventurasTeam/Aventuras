@@ -188,7 +188,7 @@ describe('links that land nowhere', () => {
   ] as [string, SettingsLinkParams][])(
     'read %s as no landing, so nothing resolves',
     (_label, params) => {
-      expect(readSettingsLink(params).landing).toBeNull()
+      expect(readSettingsLink(params).request).toBeNull()
     },
   )
 })

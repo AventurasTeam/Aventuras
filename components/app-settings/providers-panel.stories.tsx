@@ -43,10 +43,10 @@ const BLANK_NAME_REASON = t('settings:providers.panel.fault', {
 // The label carries the platform's shortcut hint after the word.
 const SAVE = new RegExp(`^${t('saveBar.save')}`)
 const SIMULATE_ADD_LINK = 'Simulate an add link'
-const ADD_LINK: SettingsLink = { tab: 'providers', addProvider: true, landing: null }
+const ADD_LINK: SettingsLink = { tab: 'providers', request: { kind: 'add-provider' } }
 const NO_LINK_REQUEST: SettingsLinkRequest = {
   seq: 0,
-  link: { tab: null, addProvider: false, landing: null },
+  link: { tab: null, request: null },
 }
 
 const seed = (providers: ProviderInstance[]) => async () => {

@@ -34,7 +34,7 @@ export type AppSettingsTabs = {
 
 const NO_LINK_REQUEST: SettingsLinkRequest = {
   seq: 0,
-  link: { tab: null, addProvider: false, landing: null },
+  link: { tab: null, request: null },
 }
 
 function presentKeys(params: SettingsLinkParams): SettingsLinkParamKey[] {

@@ -23,7 +23,7 @@ import type { ProviderCardProps, ProviderCardRefreshOutcome } from './provider-c
 import { providerFaultReason, providerFieldLabel } from './provider-card-reasons'
 import { ProvidersPanel } from './providers-panel'
 import { AppSettingsSaveSessionProvider, useAppSettingsSaveSession } from './save-session'
-import type { ProvidersLanding, SettingsLink } from './settings-links'
+import { readSettingsLink, type ProvidersLanding, type SettingsLink } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
 import type { WindowWriteOutcome } from './window-editor'
 
@@ -280,10 +280,10 @@ const LOCAL: ProviderInstance = {
 }
 const CTX: DbCtx = { db, runInTransaction }
 
-const NO_LINK: SettingsLink = { tab: null, addProvider: false, landing: null }
-const ADD_LINK: SettingsLink = { tab: 'providers', addProvider: true, landing: null }
+const NO_LINK: SettingsLink = { tab: null, request: null }
+const ADD_LINK: SettingsLink = { tab: 'providers', request: { kind: 'add-provider' } }
 // A link to another tab still moves `seq`; Providers has nothing to do for it.
-const OTHER_TAB_LINK: SettingsLink = { tab: 'profiles', addProvider: false, landing: null }
+const OTHER_TAB_LINK: SettingsLink = { tab: 'profiles', request: null }
 
 function linkRequest(seq: number, link: SettingsLink = ADD_LINK): SettingsLinkRequest {
   return { seq, link }
@@ -888,7 +888,11 @@ describe('ProvidersPanel — landings', () => {
       view.rerender(<LandingHost request={request} active={isActive} pane={pane} />)
     return {
       land: (landing: ProvidersLanding) => {
-        request = { seq: request.seq + 1, link: { tab: 'providers', addProvider: false, landing } }
+        request = { seq: request.seq + 1, link: { tab: 'providers', request: landing } }
+        update()
+      },
+      follow: (link: SettingsLink) => {
+        request = { seq: request.seq + 1, link }
         update()
       },
       setActive: (next: boolean) => {
@@ -960,6 +964,22 @@ describe('ProvidersPanel — landings', () => {
       expect(steps()).toEqual([])
     },
   )
+
+  it('lands a link that names both a landing and add=1, opening no picker', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    h.follow(
+      readSettingsLink({
+        tab: 'providers',
+        add: '1',
+        providerId: 'prov_local',
+        highlight: 'custom-id',
+      }),
+    )
+    await waitFor(() => expect(steps()).toEqual(['prov_local text highlight', 'pane control']))
+    await settle()
+    expect(attr('add', 'data-open')).toBe('false')
+  })
 
   it('highlights the add control and scrolls the pane to it', async () => {
     await seed([LANDING_LOCAL])

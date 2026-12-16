@@ -24,80 +24,74 @@ describe('readSettingsLink', () => {
   it.each(['memory', 'embedding-models'] as const)(
     'lands the %s tab that links already push',
     (tab) => {
-      expect(readSettingsLink({ tab })).toEqual({ tab, addProvider: false, landing: null })
+      expect(readSettingsLink({ tab })).toEqual({ tab, request: null })
     },
   )
 
   it('lands the providers tab with nothing else', () => {
     expect(readSettingsLink({ tab: 'providers' })).toEqual({
       tab: 'providers',
-      addProvider: false,
-      landing: null,
+      request: null,
     })
   })
 
   it.each(['nope', 'composer', 'translation', 'Providers', ''])(
     'reads the tab %j as no tab, without throwing',
     (tab) => {
-      expect(readSettingsLink({ tab })).toEqual({ tab: null, addProvider: false, landing: null })
+      expect(readSettingsLink({ tab })).toEqual({ tab: null, request: null })
     },
   )
 
   it('reads no tab when none is given', () => {
-    expect(readSettingsLink({})).toEqual({ tab: null, addProvider: false, landing: null })
+    expect(readSettingsLink({})).toEqual({ tab: null, request: null })
   })
 
   it('ignores a parameter it does not know, without throwing', () => {
     const withTab: Record<string, string> = { tab: 'memory', foo: '1' }
     const alone: Record<string, string> = { foo: '1' }
-    expect(readSettingsLink(withTab)).toEqual({ tab: 'memory', addProvider: false, landing: null })
-    expect(readSettingsLink(alone)).toEqual({ tab: null, addProvider: false, landing: null })
+    expect(readSettingsLink(withTab)).toEqual({ tab: 'memory', request: null })
+    expect(readSettingsLink(alone)).toEqual({ tab: null, request: null })
   })
 
   it('opens the add picker for add=1 on Providers', () => {
     expect(readSettingsLink({ tab: 'providers', add: '1' })).toEqual({
       tab: 'providers',
-      addProvider: true,
-      landing: null,
+      request: { kind: 'add-provider' },
     })
   })
 
   it('ignores add=1 alone or on another tab', () => {
-    expect(readSettingsLink({ add: '1' })).toEqual({ tab: null, addProvider: false, landing: null })
+    expect(readSettingsLink({ add: '1' })).toEqual({ tab: null, request: null })
     expect(readSettingsLink({ tab: 'profiles', add: '1' })).toEqual({
       tab: 'profiles',
-      addProvider: false,
-      landing: null,
+      request: null,
     })
   })
 
   it.each(['0', 'true', ''])('ignores add=%j on Providers', (add) => {
     expect(readSettingsLink({ tab: 'providers', add })).toEqual({
       tab: 'providers',
-      addProvider: false,
-      landing: null,
+      request: null,
     })
   })
 
   it('reads the first value of a repeated parameter', () => {
     expect(readSettingsLink({ tab: ['profiles', 'memory'] })).toEqual({
       tab: 'profiles',
-      addProvider: false,
-      landing: null,
+      request: null,
     })
     expect(readSettingsLink({ tab: ['providers'], add: ['1', '0'] })).toEqual({
       tab: 'providers',
-      addProvider: true,
-      landing: null,
+      request: { kind: 'add-provider' },
     })
-    expect(readSettingsLink({ tab: [] })).toEqual({ tab: null, addProvider: false, landing: null })
+    expect(readSettingsLink({ tab: [] })).toEqual({ tab: null, request: null })
     expect(
       readSettingsLink({
         tab: 'providers',
         providerId: ['prov_a', 'prov_b'],
         modelId: ['m-1', 'm-2'],
         edit: ['window', 'other'],
-      }).landing,
+      }).request,
     ).toEqual({ kind: 'edit-window', providerId: 'prov_a', modelId: 'm-1' })
   })
 
@@ -106,8 +100,7 @@ describe('readSettingsLink', () => {
       readSettingsLink({ tab: 'providers', providerId: 'prov_a', modelId: 'm-1', edit: 'window' }),
     ).toEqual({
       tab: 'providers',
-      addProvider: false,
-      landing: { kind: 'edit-window', providerId: 'prov_a', modelId: 'm-1' },
+      request: { kind: 'edit-window', providerId: 'prov_a', modelId: 'm-1' },
     })
   })
 
@@ -116,8 +109,7 @@ describe('readSettingsLink', () => {
       readSettingsLink({ tab: 'providers', providerId: 'prov_a', highlight: 'custom-id' }),
     ).toEqual({
       tab: 'providers',
-      addProvider: false,
-      landing: { kind: 'highlight-custom-id', providerId: 'prov_a' },
+      request: { kind: 'highlight-custom-id', providerId: 'prov_a' },
     })
   })
 
@@ -134,8 +126,7 @@ describe('readSettingsLink', () => {
     (_label, params) => {
       expect(readSettingsLink({ tab: 'providers', ...params })).toEqual({
         tab: 'providers',
-        addProvider: false,
-        landing: null,
+        request: null,
       })
     },
   )
@@ -144,25 +135,36 @@ describe('readSettingsLink', () => {
     const landing = { providerId: 'prov_a', modelId: 'm-1', edit: 'window' }
     expect(readSettingsLink({ tab: 'profiles', ...landing })).toEqual({
       tab: 'profiles',
-      addProvider: false,
-      landing: null,
+      request: null,
     })
-    expect(readSettingsLink(landing)).toEqual({ tab: null, addProvider: false, landing: null })
+    expect(readSettingsLink(landing)).toEqual({ tab: null, request: null })
   })
 
-  it('reads add=1 beside a landing', () => {
-    expect(
-      readSettingsLink({
+  it.each([
+    [
+      'highlight=custom-id',
+      { providerId: 'prov_a', highlight: 'custom-id' },
+      { kind: 'highlight-custom-id', providerId: 'prov_a' },
+    ],
+    [
+      'edit=window',
+      { providerId: 'prov_a', modelId: 'm-1', edit: 'window' },
+      { kind: 'edit-window', providerId: 'prov_a', modelId: 'm-1' },
+    ],
+  ] as [string, SettingsLinkParams, object][])(
+    'reads the %s landing alone when the link names add=1 as well',
+    (_label, params, landing) => {
+      expect(readSettingsLink({ tab: 'providers', add: '1', ...params })).toEqual({
         tab: 'providers',
-        add: '1',
-        providerId: 'prov_a',
-        highlight: 'custom-id',
-      }),
-    ).toEqual({
-      tab: 'providers',
-      addProvider: true,
-      landing: { kind: 'highlight-custom-id', providerId: 'prov_a' },
-    })
+        request: landing,
+      })
+    },
+  )
+
+  it('reads add=1 beside a landing the link names incompletely as the picker', () => {
+    expect(
+      readSettingsLink({ tab: 'providers', add: '1', providerId: 'prov_a', edit: 'window' }),
+    ).toEqual({ tab: 'providers', request: { kind: 'add-provider' } })
   })
 
   it('reads edit=window over highlight=custom-id when a link names both', () => {
@@ -173,7 +175,7 @@ describe('readSettingsLink', () => {
         modelId: 'm-1',
         edit: 'window',
         highlight: 'custom-id',
-      }).landing,
+      }).request,
     ).toEqual({ kind: 'edit-window', providerId: 'prov_a', modelId: 'm-1' })
   })
 })
@@ -184,8 +186,7 @@ describe('settings link builders', () => {
     expect(href).toBe('/settings?tab=providers&add=1')
     expect(readSettingsLink(paramsOf(href))).toEqual({
       tab: 'providers',
-      addProvider: true,
-      landing: null,
+      request: { kind: 'add-provider' },
     })
   })
 
@@ -194,8 +195,7 @@ describe('settings link builders', () => {
     expect(href).toBe('/settings?tab=profiles')
     expect(readSettingsLink(paramsOf(href))).toEqual({
       tab: 'profiles',
-      addProvider: false,
-      landing: null,
+      request: null,
     })
   })
 
@@ -221,8 +221,7 @@ describe('settings link builders', () => {
       const href = settingsWindowEditHref(AWKWARD_PROVIDER_ID, modelId)
       expect(readSettingsLink(paramsOf(href))).toEqual({
         tab: 'providers',
-        addProvider: false,
-        landing: { kind: 'edit-window', providerId: AWKWARD_PROVIDER_ID, modelId },
+        request: { kind: 'edit-window', providerId: AWKWARD_PROVIDER_ID, modelId },
       })
     },
   )
@@ -233,8 +232,7 @@ describe('settings link builders', () => {
       const href = settingsCustomIdHref(providerId)
       expect(readSettingsLink(paramsOf(href))).toEqual({
         tab: 'providers',
-        addProvider: false,
-        landing: { kind: 'highlight-custom-id', providerId },
+        request: { kind: 'highlight-custom-id', providerId },
       })
     },
   )
