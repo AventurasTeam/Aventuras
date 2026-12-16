@@ -50,8 +50,8 @@ export type ProvidersPanelProps = {
   /** Each new `seq` applies its link's request once: the type picker opens, or a landing lands. */
   linkRequest: SettingsLinkRequest
   /**
-   * Whether Providers is the shown tab: a landing waits for it, and leaving the tab ends a landing
-   * under way and the highlight one left.
+   * Whether Providers is the shown tab: a landing waits for it; leaving ends a landing and its
+   * highlight.
    */
   active: boolean
   ctx?: DbCtx

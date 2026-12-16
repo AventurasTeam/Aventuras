@@ -710,10 +710,7 @@ export const PhoneCloseWaitsForAnExitAlreadyUnderWay: Story = {
   },
 }
 
-/**
- * The first `close()` resolved with the Sheet gone: at or below where its bottom rose to, or out
- * of the document; and none rose after it.
- */
+/** First `close()` resolved with the Sheet gone (below its risen bottom, or out), none after. */
 async function expectCloseResolvedWithNoSheetLeft() {
   let restBottom = Number.POSITIVE_INFINITY
   let watching = true
@@ -749,8 +746,8 @@ export const PhoneCloseRightAfterThePressWaitsForTheSheet: Story = {
 }
 
 /**
- * Phone: a `close()` in the task of the press, before sheet.tsx presents, waits the same way: the
- * editor can't see whether the present went out, so the Sheet rises, then leaves.
+ * Phone: a `close()` in the press's task, before sheet.tsx presents, waits likewise: the editor
+ * can't see if the present went out, so the Sheet rises, then leaves.
  */
 export const PhoneCloseBeforeThePresentWaitsForTheSheet: Story = {
   globals: PHONE,

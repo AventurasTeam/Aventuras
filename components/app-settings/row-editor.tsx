@@ -25,8 +25,8 @@ export type RowEditorHandle = {
   close: () => Promise<void>
   /**
    * Resolves once nothing of the editor is on screen or on its way, closing nothing: at once for
-   * the Popover or no Sheet; else when the phone Sheet's exit ends, the editor unmounts, or a tier
-   * change cuts the exit short.
+   * the Popover or no Sheet; else when the phone Sheet's exit ends, it unmounts, or a tier change
+   * cuts it short.
    */
   whenGone: () => Promise<void>
 }
@@ -168,8 +168,8 @@ function SheetArm({
   const [open, changeOpen] = useReportedOpen(onOpenChange)
   // gorhom renders the content only while its modal is presented.
   const presented = useRef(false)
-  // A close while opening may follow sheet.tsx's present, and the Sheet still rises and leaves,
-  // or precede it and show nothing. No telling which from here: it waits for the content.
+  // A close while opening may follow sheet.tsx's present (the Sheet still rises and leaves) or
+  // precede it (nothing shows); no telling which, so it waits for the content.
   const closeOnPresent = useRef(false)
   const latestChange = useRef(changeOpen)
   useLayoutEffect(() => {

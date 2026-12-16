@@ -66,8 +66,8 @@ export type PushSetWindowDeps = {
   readConfig: () => ResolveModelConfig
   push: (href: SetWindowHref) => void
   /**
-   * The reader's leave guard: runs `proceed` at once, or once the edit answers clean, saves or
-   * discards; never on Cancel, while the reader is held, or once the screen loses focus.
+   * The reader's edit guard: runs `proceed` at once, or once the edit answers clean, saves or
+   * discards; never on Cancel, while the reader is held, or after the screen loses focus.
    */
   guard: (proceed: () => void) => void
   branchId: string

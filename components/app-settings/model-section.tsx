@@ -58,20 +58,15 @@ export type ModelListHandlers = {
 export type ModelSectionHandle = {
   expand: () => void
   /**
-   * Expands, opens `View all` if the row isn't inline, clears search and chips (NO_MODEL_FILTER),
-   * and scrolls a windowed list to it (the caller scrolls the pane); resolves its View once
-   * mounted, or null.
+   * Expands, opens `View all` if needed, resets the filter, and scrolls a windowed list to the row
+   * (the caller scrolls the pane); resolves its View once mounted, or null.
    */
   revealRow: (modelId: string) => Promise<View | null>
   openEditor: (modelId: string) => void
-  /**
-   * Closes the open editor; resolves once every editor exit under way has ended, a phone Sheet's
-   * included, whoever closed it, or after MOUNT_WAIT_MS at most.
-   */
+  /** Closes the open editor; resolves once every exit under way ends, MOUNT_WAIT_MS at most. */
   closeEditor: () => Promise<void>
   /**
-   * Expands and resolves the add control's View; it shows highlighted until `clearHighlight` or
-   * the input takes focus.
+   * Expands and resolves the add control's View, highlighted until `clearHighlight` or input focus.
    */
   highlightAddControl: () => Promise<View | null>
   clearHighlight: () => void

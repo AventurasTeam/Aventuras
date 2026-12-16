@@ -29,10 +29,9 @@ export type ProvidersLanding =
 export type ProvidersLinkRequest = { kind: 'add-provider' } | ProvidersLanding
 
 /**
- * `tab` is a rail tab, or null for anything else: unknown, `composer`, `translation`, missing.
- * On `tab=providers`, `request` is the link's landing, else `add=1`'s picker, else null. A link
- * missing `providerId`, an `edit=window` missing `modelId`, or an `edit` or `highlight` value not
- * known here names no landing (C6).
+ * `tab` is a rail tab, else null. On `tab=providers`, `request` is the landing, else `add=1`'s
+ * picker, else null; a link missing `providerId` or an `edit=window`'s `modelId`, or with an
+ * unknown `edit` or `highlight`, names no landing (C6).
  */
 export type SettingsLink =
   | { tab: Exclude<AppSettingsRailTabId, 'providers'> | null; request: null }

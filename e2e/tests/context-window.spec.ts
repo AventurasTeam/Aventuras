@@ -192,9 +192,8 @@ test.describe('context window — a turn over a configured window', () => {
     expect(await storedWindow(page, SEED_MODEL)).toBe(WINDOW)
 
     await reader.setWindow(entry).click()
-    // Reaching App Settings shows no guard held the push, on an idle story. With a run in flight
-    // only the fix action's own push is tested (system-entry-actions.test.tsx), not the reader's
-    // handler around it; the toast's busy case is below.
+    // Idle story: reaching App Settings shows no guard held the push. system-entry-actions.test.tsx
+    // covers only the fix action's push with a run in flight; the toast's busy case is below.
     await page.waitForURL(/\/settings/)
     await expect(appSettings.providersTab(page)).toHaveAttribute('aria-selected', 'true')
     const editor = appSettings.windowEditor(page, SEED_MODEL)
