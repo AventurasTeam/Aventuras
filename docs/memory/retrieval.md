@@ -727,7 +727,7 @@ truncation isn't worth the quality tail.
 
 #### Schema
 
-A new immutable per-story field:
+A new per-story field:
 
 ```
 stories.settings.effectiveDim?: number
@@ -738,8 +738,8 @@ stories.settings.effectiveDim?: number
 - `<N>` — store and query at N dim, truncated from the model's
   native output. Set at story creation; **locked thereafter** with
   the same lock semantics as `embedding_model_id` (not a per-swap
-  picker in v1; cross-model swap drop rules live in
-  [Edge cases](#edge-cases)).
+  picker in v1; an embedder swap or re-index only drops it when the
+  target can't serve it, per [Edge cases](#edge-cases)).
 
 #### Capability flags — provider-side
 
@@ -991,8 +991,8 @@ relabel` path is already user-attested-only. Effective dim
   (`matryoshkaSupported !== true`), or has `nativeDim ≤ effectiveDim`
   — preventing silent truncation of a non-Matryoshka target — and Phase
   2 (`setEmbeddingTargetOp`) deletes `stories.settings.effectiveDim`
-  whenever `targetConfig.truncation === null` so Phase 1 and Phase 2
-  never diverge.
+  whenever the target is `local` or `targetConfig.truncation === null`
+  so Phase 1 and Phase 2 never diverge.
 
 ---
 
