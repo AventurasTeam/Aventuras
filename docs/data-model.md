@@ -2023,7 +2023,7 @@ app_settings.providers: Array<{
   customHeaders?: Record<string, string>     // header name → value, sent on every call to this provider (catalog fetch, Test, generation, embedding) over the app's fixed headers, so a name the user sets wins. Names are valid HTTP header names, non-empty and unique ignoring case, and none a browser request drops without an error (the Fetch spec's forbidden request-header names, any starting Proxy- or Sec-, User-Agent and Access-Control-Request-Private-Network, ignoring case), refused on both platforms since desktop would send every call without it. Values are printable ASCII, tab allowed. Saved whole, never merged key by key, so a deleted header stays deleted. Values are redacted in diagnostics by header name; see docs/observability.md → Header redaction
   embedBatchTokenLimit?: number              // positive integer; max estimated o200k_base tokens packed into one provider embedding HTTP request (unset = 64,000; requests also cap at 96 rows). User-authored: survives catalog refreshes and endpoint edits; orthogonal to per-model maxInputTokens. See docs/memory/model-management.md → Embed failure is blocking
   favoriteModelIds: string[]                 // user's working set; floats to top of selectors
-  cachedModels?: Array<{                     // result of /models fetch + native embeddingDim probe; detected/probed facts only, never a user's choice (those live in capabilityOverrides). A refresh keeps the fetched ids plus stored entries for customModelIds. Wiped (with cachedAt) when the provider's normalized endpoint changes; survives offline restarts otherwise. See docs/architecture.md → Detection for what each provider type publishes
+  cachedModels?: Array<{                     // result of /models fetch + native embeddingDim probe; detected/probed facts only, never a user's choice (those live in capabilityOverrides). A refresh keeps the fetched ids plus stored entries for customModelIds. Wiped (with cachedAt) when the provider's normalized endpoint changes; removing a custom id drops that id's entry when it carries no listed flag. Survives offline restarts otherwise. See docs/architecture.md → Detection for what each provider type publishes
     id: string
     listed?: true                            // set by a catalog fetch on each id it listed, a custom id among them; every landed refresh sets it afresh, so a custom id's kept entry and a probe-appended one carry none. A fetched list (Reset to defaults below) is cachedAt set plus at least one flagged entry; an entry stored before the flag reads as unknown until the next refresh
     capabilities?: {
@@ -2037,7 +2037,7 @@ app_settings.providers: Array<{
       contextWindow?: number                 // generation window as the server published it (max_model_len or meta.n_ctx on OpenAI-compatible types, Anthropic's max_input_tokens, Google's inputTokenLimit, OpenRouter's and NanoGPT's context_length). Detected only: a fresh value replaces it, a fetch without one keeps it on the same endpoint, and `Clear detected` removes it. See docs/architecture.md → Model context window
     }
   }>
-  customModelIds?: string[]                  // user-added model ids not in the fetched catalog (custom OpenAI-compatible deployments, fine-tunes). Picker walks cachedModels + customModelIds; user overrides in contextWindowOverrides and capabilityOverrides apply identically to listed and custom ids.
+  customModelIds?: string[]                  // user-added model ids (custom OpenAI-compatible deployments, fine-tunes, or a listed id added under Text models to move it out of Embedding models). Picker walks cachedModels + customModelIds; user overrides in contextWindowOverrides and capabilityOverrides apply identically to listed and custom ids.
   contextWindowOverrides?: Record<string, number>  // user-set generation window per model id, listed or custom; wins over detected contextWindow and survives catalog refresh and endpoint edits
   capabilityOverrides?: Record<string, {     // user-set capability overrides per model id, listed or custom; wins over cachedModels[].capabilities via resolveModelCapabilities and survives catalog refresh and endpoint edits. Explicit `false` disables a detected-on flag (absent key = inherit detected; empty per-model objects are pruned).
     reasoning?: boolean
@@ -2440,11 +2440,17 @@ story_entries.metadata: {
   reasoningEstimate?: number        // o200k count of the streamed reasoning, written only when the provider reported no reasoning figure (or 0 beside streamed reasoning); authored, never inherited. See "Reasoning text persistence" below
   cutOff?:                          // this reply ended early inside the prose; authored, never inherited. See "Cut-off mark" below
     | {
-        cause: 'max-output' | 'window'
+        cause: 'max-output'
         outputTokens?: number       // as the provider reported
-        limit: number               // the max output the call sent, or the model's window, that the cause names
-        fromOverride?: true         // max-output only: the call's settings came from the story's narrative override, not the profile; absent = the profile (tolerated on pre-M7.1 window rows)
-        modelRef?: { providerId: string; modelId: string }  // window only: the provider and model whose window was reached, routing `Set window` across restarts; absent on pre-M7.1 entries
+        limit: number               // the max output the call sent
+        fromOverride?: true         // the call's settings came from the story's narrative override, not the profile; absent = the profile
+      }
+    | {
+        cause: 'window'
+        outputTokens?: number
+        limit: number               // the model's window
+        modelRef?: { providerId: string; modelId: string }  // the provider and model whose window was reached, routing `Set window` across restarts; absent on pre-M7.1 entries
+        fromOverride?: true         // tolerated on pre-M7.1 rows only; the writer omits it
       }
     | {
         cause: 'unknown'            // no limit the call knew of was reached

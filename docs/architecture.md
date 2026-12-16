@@ -1217,7 +1217,8 @@ the stored entries whose id is among the provider's `customModelIds`.
 Editing the provider's normalized `endpoint` or running
 `Clear model cache` wipes `cachedModels` and `cachedAt` together, and a
 fetch or a dimension probe still running against the old endpoint
-writes nothing.
+writes nothing. Removing a custom id drops that id's entry alone, and
+only when the last fetch didn't list it.
 
 User-set capability flags — `toolCalling`, `reasoning`,
 `structuredOutput`, `embedding`, `matryoshkaSupported`,
