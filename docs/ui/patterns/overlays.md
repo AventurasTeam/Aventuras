@@ -536,7 +536,7 @@ namespace.
 - `<PopoverContent dismissable?>` — `boolean`, default `true`.
   `false` holds the popover open against an outside press, Android
   back (which it then swallows) and, on web, Escape and focus leaving
-  it, as Sheet's `dismissable` does: set it for a pending save.
+  it: set it for a pending save, as Sheet's `dismissable` is set.
   `TriggerRef.close()` still closes it, and so does a trigger press on
   web, where no overlay covers the trigger.
 - `ariaLabel?: string` / `ariaLabelledBy?: string` /
