@@ -69,10 +69,10 @@ const withCardOpen =
 // The window editor shows its own failure, so its writes toast none, and it reads only the status.
 function windowWrite(
   kind: 'set-window' | 'clear-detected-window',
-  providerId: string,
+  detail: { providerId: string; modelId: string },
   write: () => Promise<void>,
 ): Promise<WindowWriteOutcome> {
-  return runImmediateWrite(kind, write, { providerId, toastFailure: false }).then(
+  return runImmediateWrite(kind, write, { ...detail, toastFailure: false }).then(
     (result) => result.status,
   )
 }
@@ -90,29 +90,31 @@ function customIdWrite(
 
 /** One card's model controls, each a write at once through the settings writers. */
 function modelHandlersFor(providerId: string, ctx: DbCtx): ModelListHandlers {
-  const detail = { providerId }
   return {
     toggleFavorite: async (modelId, favorite) => {
       const write = favorite ? addFavoriteModel : removeFavoriteModel
-      await runImmediateWrite('toggle-favorite', () => write(providerId, modelId, ctx), detail)
+      await runImmediateWrite('toggle-favorite', () => write(providerId, modelId, ctx), {
+        providerId,
+        modelId,
+      })
     },
     changeCapability: async (modelId, change) => {
       await runImmediateWrite(
         'set-capability',
         () => setCapabilityOverride(providerId, modelId, change, ctx),
-        detail,
+        { providerId, modelId },
       )
     },
     saveWindow: (modelId, tokens) =>
-      windowWrite('set-window', providerId, () =>
+      windowWrite('set-window', { providerId, modelId }, () =>
         setContextWindowOverride(providerId, modelId, tokens, ctx),
       ),
     windowSecondary: (modelId, action) =>
       action === 'clear-detected'
-        ? windowWrite('clear-detected-window', providerId, () =>
+        ? windowWrite('clear-detected-window', { providerId, modelId }, () =>
             clearDetectedContextWindow(providerId, modelId, ctx),
           )
-        : windowWrite('set-window', providerId, () =>
+        : windowWrite('set-window', { providerId, modelId }, () =>
             setContextWindowOverride(providerId, modelId, null, ctx),
           ),
     // In order, so a failed override leaves no row in the wrong section.
@@ -121,7 +123,7 @@ function modelHandlersFor(providerId: string, ctx: DbCtx): ModelListHandlers {
         const result = await runImmediateWrite(
           'add-custom-model',
           () => customIdWrite(step, providerId, plan.modelId, ctx),
-          detail,
+          { providerId, modelId: plan.modelId, step: step.kind },
         )
         if (result.status === 'failed') return false
       }
@@ -131,7 +133,7 @@ function modelHandlersFor(providerId: string, ctx: DbCtx): ModelListHandlers {
       await runImmediateWrite(
         'remove-custom-model',
         () => removeCustomModelId(providerId, modelId, ctx),
-        detail,
+        { providerId, modelId },
       )
     },
   }

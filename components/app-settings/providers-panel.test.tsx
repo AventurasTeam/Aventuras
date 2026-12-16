@@ -661,25 +661,49 @@ describe('ProvidersPanel — model list writes', () => {
     },
   )
 
-  it.each([
+  type WindowControl = [control: string, writer: keyof typeof writes, kind: string]
+  type WindowResult = [
+    label: string,
+    outcome: WindowWriteOutcome,
+    toasted: unknown[],
+    error: () => Error | undefined,
+  ]
+  const WINDOW_CONTROLS: WindowControl[] = [
+    ['save window', 'setContextWindowOverride', 'set-window'],
+    ['reset window', 'setContextWindowOverride', 'set-window'],
+    ['clear window', 'setContextWindowOverride', 'set-window'],
+    ['clear detected', 'clearDetectedContextWindow', 'clear-detected-window'],
+  ]
+  const STALE_TOAST = {
+    severity: 'warning',
+    message: "Saved, but the app's copy is stale. Restart the app to see it.",
+  }
+  const WINDOW_RESULTS: WindowResult[] = [
     ['lands', 'ok', [], () => undefined],
-    [
-      'leaves the store stale',
-      'stale',
-      [{ severity: 'warning', message: t('settings:save.stale') }],
-      () => new AppSettingsStaleStoreError(),
-    ],
+    ['leaves the store stale', 'stale', [STALE_TOAST], () => new AppSettingsStaleStoreError()],
     ['fails', 'failed', [], () => new Error('disk I/O error')],
-  ] as [string, WindowWriteOutcome, unknown[], () => Error | undefined][])(
-    'a window save that %s resolves %s for the editor, with no failure toast',
-    async (_label, outcome, toasted, error) => {
+  ]
+
+  it.each(
+    WINDOW_CONTROLS.flatMap((control) =>
+      WINDOW_RESULTS.map((result): [...WindowControl, ...WindowResult] => [...control, ...result]),
+    ),
+  )(
+    '%s through %s (%s) that %s resolves %s for the editor, with no failure toast',
+    async (control, writer, kind, _label, outcome, toasted, error) => {
       await seed([LOCAL])
       const thrown = error()
-      if (thrown !== undefined) writes.setContextWindowOverride.mockRejectedValue(thrown)
+      if (thrown !== undefined) writes[writer].mockRejectedValue(thrown)
       mount()
-      await press('save window prov_local')
+      await press(`${control} prov_local`)
       await waitFor(() => expect(windowOutcomes).toEqual([outcome]))
+      expect(writes[writer]).toHaveBeenCalledTimes(1)
       expect(shownToasts()).toEqual(toasted)
+      if (outcome !== 'failed') return
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        'action_layer.app_settings_write_failed',
+        { kind, providerId: 'prov_local', modelId: 'm1', error: 'disk I/O error' },
+      )
     },
   )
 
@@ -732,17 +756,58 @@ describe('ProvidersPanel — model list writes', () => {
     expect(writes.setCapabilityOverride).not.toHaveBeenCalled()
   })
 
-  it('toasts a failed favourite write', async () => {
-    await seed([LOCAL])
-    writes.addFavoriteModel.mockRejectedValue(new Error('disk I/O error'))
-    mount()
-    await press('favorite prov_local')
-    await waitFor(() =>
-      expect(shownToasts()).toEqual([
-        { severity: 'error', message: t('settings:immediate.failed.toggleFavorite') },
-      ]),
-    )
-  })
+  it.each([
+    ['favorite', 'addFavoriteModel', "Couldn't update the favorites.", { kind: 'toggle-favorite' }],
+    [
+      'unfavorite',
+      'removeFavoriteModel',
+      "Couldn't update the favorites.",
+      { kind: 'toggle-favorite' },
+    ],
+    [
+      'badge',
+      'setCapabilityOverride',
+      "Couldn't change the model's capability.",
+      { kind: 'set-capability' },
+    ],
+    [
+      'remove',
+      'removeCustomModelId',
+      "Couldn't remove the model id.",
+      { kind: 'remove-custom-model' },
+    ],
+    [
+      'add text',
+      'setCapabilityOverride',
+      "Couldn't add the model id.",
+      { kind: 'add-custom-model', modelId: 'm2', step: 'override' },
+    ],
+    [
+      'add text',
+      'addCustomModelId',
+      "Couldn't add the model id.",
+      { kind: 'add-custom-model', modelId: 'm2', step: 'add-custom' },
+    ],
+    [
+      'add embedding',
+      'addCustomModelId',
+      "Couldn't add the model id.",
+      { kind: 'add-custom-model', modelId: 'e1', step: 'add-custom' },
+    ],
+  ] as [string, keyof typeof writes, string, { kind: string; modelId?: string }][])(
+    '%s whose %s fails toasts its copy and logs the model',
+    async (control, writer, copy, logged) => {
+      await seed([LOCAL])
+      writes[writer].mockRejectedValue(new Error('disk I/O error'))
+      mount()
+      await press(`${control} prov_local`)
+      await waitFor(() => expect(shownToasts()).toEqual([{ severity: 'error', message: copy }]))
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        'action_layer.app_settings_write_failed',
+        { providerId: 'prov_local', modelId: 'm1', error: 'disk I/O error', ...logged },
+      )
+    },
+  )
 })
 
 describe('ProvidersPanel — landings', () => {

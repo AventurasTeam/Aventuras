@@ -105,6 +105,61 @@ describe('runImmediateWrite', () => {
     expect(logger.warn).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['lands', 'debug', 'action_layer.app_settings_write', async () => undefined, {}],
+    [
+      'leaves the store stale',
+      'warn',
+      'action_layer.app_settings_write_stale',
+      async () => {
+        throw new AppSettingsStaleStoreError()
+      },
+      {},
+    ],
+    [
+      'fails',
+      'error',
+      'action_layer.app_settings_write_failed',
+      async () => {
+        throw new Error('disk full')
+      },
+      { error: 'disk full' },
+    ],
+  ] as [string, 'debug' | 'warn' | 'error', string, () => Promise<void>, object][])(
+    'logs the model and the step of a per-model write that %s',
+    async (_label, level, kind, write, extra) => {
+      await runImmediateWrite('add-custom-model', write, {
+        providerId: 'prov_a',
+        modelId: 'org/model:v1',
+        step: 'override',
+      })
+      expect(logger[level]).toHaveBeenCalledExactlyOnceWith(kind, {
+        kind: 'add-custom-model',
+        providerId: 'prov_a',
+        modelId: 'org/model:v1',
+        step: 'override',
+        ...extra,
+      })
+    },
+  )
+
+  it('logs a per-model write with no step as its model alone', async () => {
+    await runImmediateWrite(
+      'toggle-favorite',
+      async () => {
+        throw new Error('disk full')
+      },
+      { providerId: 'prov_a', modelId: 'm-1' },
+    )
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith('action_layer.app_settings_write_failed', {
+      kind: 'toggle-favorite',
+      providerId: 'prov_a',
+      modelId: 'm-1',
+      error: 'disk full',
+    })
+    expect(shown()).toEqual([{ severity: 'error', message: "Couldn't update the favorites." }])
+  })
+
   it("redacts a provider's key out of the logged failure", async () => {
     registerProviderSecrets({ apiKey: 'AIzaSecretKey123' })
     await runImmediateWrite(

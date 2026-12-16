@@ -18,6 +18,10 @@ export type ImmediateWriteKind =
 
 export type ImmediateWriteDetail<T> = {
   providerId: string
+  /** The model a per-model control writes, logged with the write. */
+  modelId?: string
+  /** Which write of a control that runs several in turn this is, logged with the write. */
+  step?: string
   /** Names a resolved write's outcome in its log, for a write that can resolve writing nothing. */
   outcomeOf?: (value: T) => string
   /** Default true; false for a surface that shows its own inline error. */
@@ -50,9 +54,14 @@ const FAILED_COPY = {
 export async function runImmediateWrite<T>(
   kind: ImmediateWriteKind,
   write: () => Promise<T>,
-  { providerId, outcomeOf, toastFailure = true }: ImmediateWriteDetail<T>,
+  { providerId, modelId, step, outcomeOf, toastFailure = true }: ImmediateWriteDetail<T>,
 ): Promise<ImmediateWriteResult<T>> {
-  const fields = { kind, providerId }
+  const fields = {
+    kind,
+    providerId,
+    ...(modelId === undefined ? {} : { modelId }),
+    ...(step === undefined ? {} : { step }),
+  }
   const outcome = await attempt(write)
   if (outcome.ok) {
     logger.debug(
