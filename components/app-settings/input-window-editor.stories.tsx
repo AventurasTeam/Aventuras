@@ -148,12 +148,13 @@ export const ClearRemovesTheFigure: Story = {
   },
 }
 
-/** A fraction is no window: the error shows and Save stays off. */
+/** A fraction is no window: the error shows, Save stays off and Enter writes nothing. */
 export const RefusesAFraction: Story = {
   play: async ({ args }) => {
     await waitForTier('desktop', WAIT)
     const dialog = await openEditor()
-    await userEvent.type(within(dialog).getByLabelText(COPY.label), '1.5')
+    // Enter runs the same guard as Save: a refused figure writes nothing.
+    await userEvent.type(within(dialog).getByLabelText(COPY.label), '1.5{Enter}')
     await expect(within(dialog).getByText(COPY.invalid)).toBeVisible()
     expect(isDisabled(within(dialog).getByRole('button', { name: COPY.save }))).toBe(true)
     await expect(args.onWrite).not.toHaveBeenCalled()
@@ -217,6 +218,136 @@ export const AWriteFailingAfterTheEditorClosedToasts: Story = {
 
       heldWrite.resolve('failed')
       await waitFor(() => expect(toasts.read()).toEqual([['error', COPY.setFailed]]), WAIT)
+    } finally {
+      toasts.stop()
+    }
+  },
+}
+
+const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** overlays.md: a pending save holds the Popover against an outside press and Escape. */
+export const AHeldSaveRefusesAnOutsideClose: Story = {
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    await userEvent.type(within(dialog).getByLabelText(COPY.label), '4096')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledWith(4_096), WAIT)
+
+    await userEvent.click(document.body)
+    await userEvent.keyboard('{Escape}')
+    await settle()
+    expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
+
+    heldWrite.resolve('ok')
+    await expectClosed()
+  },
+}
+
+/** A stale store means the write landed (C2): the editor closes as it does on `ok`. */
+export const AStaleStoreClosesItAsSaved: Story = {
+  args: { onWrite: fn(async (): Promise<WindowWriteOutcome> => 'stale') },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    await userEvent.type(within(dialog).getByLabelText(COPY.label), '512')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await expectClosed()
+    await expect(args.onWrite).toHaveBeenCalledWith(512)
+  },
+}
+
+/** Clear and Save are one write at a time: Clear is off while a Save runs. */
+export const ClearIsOffWhileASaveRuns: Story = {
+  args: { maxInputTokens: 512, onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    const field = within(dialog).getByLabelText(COPY.label)
+    await userEvent.clear(field)
+    await userEvent.type(field, '1024')
+    const clear = within(dialog).getByRole('button', { name: COPY.clear })
+    expect(isDisabled(clear)).toBe(false)
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledWith(1_024), WAIT)
+    await waitFor(() => expect(isDisabled(clear)).toBe(true), WAIT)
+
+    heldWrite.resolve('ok')
+    await expectClosed()
+  },
+}
+
+/** A writer that rejects is a failed write: the editor stays open with the error. */
+export const ARejectingWriterKeepsItOpen: Story = {
+  args: {
+    onWrite: fn(async (): Promise<WindowWriteOutcome> => {
+      throw new Error('disk full')
+    }),
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    await userEvent.type(within(dialog).getByLabelText(COPY.label), '512')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await expect(await within(dialog).findByText(COPY.writeFailed, {}, WAIT)).toBeVisible()
+    await expect(dialog).toBeVisible()
+  },
+}
+
+/** A write that lands after the editor closed and reopened leaves the new session open. */
+export const AWriteLandingAfterAReopenLeavesTheNewEditorOpen: Story = {
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const first = await openEditor()
+    await userEvent.type(within(first).getByLabelText(COPY.label), '4096')
+    await userEvent.click(within(first).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledWith(4_096), WAIT)
+    // A held editor still closes on a press of its trigger.
+    await userEvent.click(screen.getByTestId('model-input-window-chip'))
+    await expectClosed()
+    const reopened = await openEditor()
+
+    heldWrite.resolve('ok')
+    await settle()
+
+    expect(screen.getByRole('dialog', { name: COPY.title })).toBe(reopened)
+  },
+}
+
+/** Its failure toasts, as one after a close does, and shows no line in the new session. */
+export const AWriteFailingAfterAReopenToasts: Story = {
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const toasts = watchToasts()
+    try {
+      const first = await openEditor()
+      await userEvent.type(within(first).getByLabelText(COPY.label), '4096')
+      await userEvent.click(within(first).getByRole('button', { name: COPY.save }))
+      await waitFor(() => expect(args.onWrite).toHaveBeenCalledWith(4_096), WAIT)
+      await userEvent.click(screen.getByTestId('model-input-window-chip'))
+      await expectClosed()
+      const reopened = await openEditor()
+
+      heldWrite.resolve('failed')
+
+      await waitFor(() => expect(toasts.read()).toEqual([['error', COPY.setFailed]]), WAIT)
+      expect(within(reopened).queryByText(COPY.writeFailed)).toBeNull()
     } finally {
       toasts.stop()
     }
