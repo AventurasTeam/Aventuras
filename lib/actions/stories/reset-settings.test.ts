@@ -477,7 +477,7 @@ describe('resetStorySettings', () => {
     expect(Object.hasOwn(recovered.settings!, 'effectiveDim')).toBe(false)
   })
 
-  // Mirrors setEmbeddingTargetOp's flip: truncation is provider-only, so on local
+  // Mirrors the swap engine's flip to local: truncation is provider-only, so on local
   // both keys would describe nothing while still reading as live settings.
   it('drops the provider-only keys when the repaired backend is local', async () => {
     const { db, sqlite, runInTransaction } = await createTestDb()

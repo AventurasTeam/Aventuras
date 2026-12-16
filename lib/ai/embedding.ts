@@ -56,7 +56,7 @@ function buildEmbeddingModel(
   })
 
   const openaiCompatible = createOpenAICompatible({
-    // The generation adapter's fixed name: the SDK reads `providerOptions` under it.
+    // Matches the generation registry's fixed adapter name.
     name: 'openaiCompatible',
     apiKey: provider.apiKey,
     baseURL: requireEndpoint(provider),
@@ -100,9 +100,8 @@ export function packEmbedBatches(
 function embedFailure(err: unknown): EmbedderInitError | EmbedderCallError {
   const { error } = classifyProviderError(err)
   const message = error.detail ?? error.reason
-  // Auth failure is a config problem, not a transient call failure — the
-  // session can't embed at all until the key is fixed, so it surfaces at
-  // Test Embedder like any other init error (see lib/embedder/types.ts).
+  // Auth is a config problem, not a transient call failure: nothing embeds until the key is
+  // fixed, so it surfaces as an init error (lib/embedder/types.ts).
   if (error.reason === 'auth') return new EmbedderInitError(message, err)
   return new EmbedderCallError(message, err)
 }
@@ -129,7 +128,7 @@ export async function embedViaProvider(
   const providerOptions =
     dimensions != null ? { providerOptions: { openaiCompatible: { dimensions } } } : {}
 
-  // C5: one signal per SDK call, composed here; React Native has no AbortSignal.any.
+  // C5: the app composes its own signals, one per SDK call.
   const batch = linkedAbort(opts.abortSignal)
   const vectors = new Array<Float32Array>(texts.length)
   const run: { next: number; done: number; failure?: { error: unknown } } = { next: 0, done: 0 }

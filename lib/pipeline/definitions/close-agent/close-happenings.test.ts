@@ -882,7 +882,6 @@ describe('the range embed bound', () => {
 })
 
 describe('the run-time dim probe in the range embed', () => {
-  /** A pair to embed on a provider-backed story whose model has no cached dimension. */
   async function seedUnprobedPair(): Promise<void> {
     await seedPair()
     await fx.ctx.db

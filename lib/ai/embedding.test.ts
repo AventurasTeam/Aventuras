@@ -229,7 +229,7 @@ describe('embedViaProvider', () => {
       return embeddingsResponse([[0.1, 0.2, 0.3, 0.4]])
     })
 
-    // The adapter's name is fixed, so a host-shaped display name can't move the option's key.
+    // The adapter name matches the generation registry's, whatever the display name.
     await embedViaProvider(
       { ...provider, displayName: 'api.openai.com' },
       'text-embedding-3-small',
@@ -580,7 +580,7 @@ describe('embedViaProvider under a runtime with no AbortSignal.any', () => {
 
 describe('embed call capture', () => {
   const KEY = 'sk-embed-redaction-probe-0007'
-  // At the 20-character floor, so the value joins the matched set as well as hiding by name.
+  // 20 characters: the floor for a value to join the known-secret set.
   const PROXY_VALUE = 'proxy-token-20-chars'
 
   beforeEach(() => {

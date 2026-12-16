@@ -201,12 +201,11 @@ async function* embedRange(
       if (phase.abortSignal.aborted) return { status: 'aborted' }
       throw error
     }
-    // A stop during the listing or the probe outranks a resolution failure the stopped close would
-    // raise.
+    // A stop during the listing or the probe outranks a resolution failure it would raise.
     if (phase.abortSignal.aborted) return { status: 'aborted' }
     if ('status' in resolved) return resolved
     deps = resolved
-    // generation-pipeline.md → Writes: vec0 rows and flags outside the delta log, on the run's handle.
+    // generation-pipeline.md → Writes: vec0 rows and flags sit outside the delta log.
     sync = await runSyncStage({
       branchIds: [branchId],
       abortSignal: bounded.signal,

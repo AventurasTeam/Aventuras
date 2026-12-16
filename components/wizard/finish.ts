@@ -273,10 +273,8 @@ export async function finishWizard(
     { embeddingBackend: appDefaults.defaultStorySettings.embeddingBackend ?? 'local' },
     embeddingCapabilities,
   )
-  // Clamped, not rejected: the disclosure is hidden on a non-applicable model and
-  // collapsed by default, so a working state carrying a dim above the CURRENT
-  // model's native ceiling would fail an invisible field. Degrading to native
-  // matches what the embed service produces either way.
+  // Clamped, not rejected: the disclosure is collapsed by default, so a dim at or above native
+  // (a model swapped mid-session) would fail a field nobody saw.
   const effectiveDim = clampEffectiveDim(
     visible ? s.effectiveDim : null,
     embeddingCapabilities?.embeddingDim,

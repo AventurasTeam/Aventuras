@@ -48,7 +48,7 @@ const PROVIDER_CHANGED: ProviderEmbeddingDimResult = {
 const pendingDimensionProbes = new Map<string, Promise<ProviderEmbeddingDimResult>>()
 
 /**
- * The defaults' one `UPDATE`, unrun, so onboarding's exit can compose it into its own transaction.
+ * The defaults' one `UPDATE`, unrun, so a caller can compose it into its own transaction.
  * A backend, provider id or model id other than the row's drops the default `effectiveDim`,
  * compared in SQL, where `SET` reads the row as it was.
  */
@@ -167,8 +167,8 @@ export async function probeProviderEmbeddingDim(
     throw error
   }
   if (stored === 'landed') return result
-  // The writer reports a provider gone after its pre-check as endpoint-changed, and its re-read
-  // has dropped it from the store by then.
+  // The writer reports a provider gone after its pre-check as endpoint-changed; when its re-read
+  // succeeds, the store has already dropped it.
   const held = appSettingsStore
     .getAppSettings()
     .providers.some((candidate) => candidate.id === provider.id)

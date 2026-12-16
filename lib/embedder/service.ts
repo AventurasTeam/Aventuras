@@ -62,22 +62,14 @@ async function embedRaw(
 
 /**
  * Embed `texts` and return unit-norm vectors at the model's native dim, or at
- * `config.truncation.effectiveDim` (provider Matryoshka) when set.
+ * `config.truncation.effectiveDim` (provider Matryoshka) when set. Every vector is L2-normalized
+ * here (after truncation) so vec0's L2 KNN stays rank-equivalent to cosine.
  *
- * Every returned vector is L2-normalized here so vec0's L2 KNN stays
- * rank-equivalent to cosine — truncation runs before normalization, so a
- * Matryoshka-truncated vector is still unit-norm. Local vectors arrive
- * unit-norm and pass the idempotent guard untouched; provider vectors are
- * normalized as needed.
- *
- * `intent` selects the local model's document/query prefix (provider backends
- * are prefix-free in v1). `opts.provider` is required for provider-backend configs
- * (the facade stays store-free) and throws EmbedderInitError when missing.
- *
- * Dim reconciliation is the CALLER's job: `config.dim` must already be the
- * effective NATIVE dim (resolve-config threads `providerDim`). A provider
- * `dim` of `null` means not yet probed, so the returned dim is accepted as-is
- * before any Matryoshka truncation is applied on top.
+ * `intent` selects the local model's document/query prefix (provider backends are prefix-free in
+ * v1). `opts.provider` is required for provider configs (the facade stays store-free); missing
+ * throws EmbedderInitError. Dim reconciliation is the CALLER's job: `config.dim` must already be
+ * the effective NATIVE dim (resolve-config threads `providerDim`); a provider `dim` of `null`
+ * (not yet probed) accepts the returned dim as-is before any truncation.
  */
 export async function embedTexts(
   config: EmbedderConfig,
@@ -207,10 +199,9 @@ export async function embedRowsToVecOps(
 }
 
 /**
- * Probe the configured embedder with one short string, catching typed failures
- * into a result union — never throws. `provider` is required for provider
- * configs (see embedTexts); `signal` ends the embed it runs; `actionId` is the run's, absent
- * outside a run.
+ * Probe the configured embedder with one short string, catching typed failures into a result
+ * union — never throws. `provider` is required for provider configs (see embedTexts); `signal`
+ * ends the embed it runs; `actionId` is the run's, absent outside a run.
  */
 export async function testEmbedder(
   config: EmbedderConfig,

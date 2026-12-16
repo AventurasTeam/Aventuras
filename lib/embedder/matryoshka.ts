@@ -4,11 +4,8 @@ import type { ProviderCapabilities, StorySettings } from '@/lib/db'
 // the estimate never reads as open-ended.
 export const PROJECTED_CHAPTERS = 30
 
-// Midpoint of the 1.5-3k happenings projected for a PROJECTED_CHAPTERS-length
-// story (docs/memory/retrieval.md#scale-assumptions). Happenings dominate the
-// embedded corpus — awareness rows are not embedded, and chapters / entities /
-// lore / threads are comparatively negligible — so the storage preview scales
-// off this single count, the same per-happening scaling the doc's estimate uses.
+// Midpoint of the 1.5-3k happenings projected for PROJECTED_CHAPTERS
+// (docs/memory/retrieval.md#scale-assumptions); they dominate the embedded corpus.
 export const PROJECTED_ROWS = 2250
 
 const MOBILE_MIN_DIM = 512

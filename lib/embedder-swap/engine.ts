@@ -391,8 +391,7 @@ export async function relabelModel(
       )
     }
   }
-  // The read guard above holds the dim unchanged, so only a flip to local, which can't truncate,
-  // drops it.
+  // The read guard holds the dim unchanged, so only a flip to local (can't truncate) drops it.
   ops.push(
     setEmbeddingTargetOp(storyId, target, deps.now(), {
       dropEffectiveDim: target.backend !== 'provider',

@@ -42,10 +42,8 @@ export function MemoryCostDisclosure({
 
   const [expanded, setExpanded] = useState(false)
 
-  // Pre-selection, once per wizard session. Two gates, both load-bearing: the PERSISTED
-  // `touched` flag survives step-nav remounts so a deliberate Native pick is not re-suggested,
-  // and the ref stops the effect re-firing within one mount (a desktop suggestion is null, and
-  // writing null marks touched).
+  // Once per wizard session: persisted `touched` survives step-nav remounts (keeps a Native pick);
+  // the ref stops a re-fire within one mount (a null desktop suggestion also marks touched).
   const preselectedRef = useRef(false)
   useEffect(() => {
     if (!visible || touched || preselectedRef.current) return

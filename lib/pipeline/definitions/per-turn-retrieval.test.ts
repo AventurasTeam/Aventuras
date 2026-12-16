@@ -550,8 +550,7 @@ describe('retrieval phase — embedder config', () => {
 
     const { result } = await runRetrievalPhase()
 
-    // toEqual, not toMatchObject: only `detail` separates this from the config-resolution
-    // failure above.
+    // toEqual, not toMatchObject: only `detail` separates this from the config-resolution failure.
     expect(result).toEqual({
       status: 'failed',
       error: {

@@ -101,8 +101,8 @@ vi.mock('@/lib/embedder', async (importOriginal) => {
 })
 
 // Wrapped, not replaced, like the embedder spies above: one test reads what reaches the provider
-// call, and every other test keeps the real one. Mocked at the module that defines it: a mock on
-// the '@/lib/ai' barrel never reaches the embedder's lazy `import('@/lib/ai')`.
+// call, and every other test keeps the real one. Mocked at the defining module so the barrel and
+// the embedder's lazy `import('@/lib/ai')` both resolve the wrapped function.
 vi.mock('@/lib/ai/embedding', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return {

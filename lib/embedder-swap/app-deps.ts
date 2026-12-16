@@ -329,9 +329,8 @@ type StorySwapResolveInput = {
 }
 
 /**
- * The story's effectiveDim as `target` can serve it (retrieval.md → Edge cases): a cross-model
- * target keeps it only as a Matryoshka provider model, and a target whose known native dim is at
- * or below it drops to native, the story's own model included.
+ * The story's effectiveDim as `target` can serve it (retrieval.md → Edge cases): cross-model, only a
+ * Matryoshka provider model keeps it; a known native dim at or below it drops to native.
  */
 function targetEffectiveDim(
   settings: StorySettings,
@@ -461,10 +460,9 @@ async function revalidateAgainstStoredVectors(
 }
 
 /**
- * The embed surface a retrieval pass needs, resolved off the open story. Unlike
- * the drain's, both calls take a signal: a turn blocks on them, so a stalled
- * provider has to be interruptible rather than parking the turn indefinitely.
- * `actionId` attributes their provider calls to the run; a caller outside a run passes none.
+ * The embed surface a retrieval pass needs, resolved off the open story. Both calls take a signal:
+ * a turn blocks on them, so a stalled provider must be interruptible. `actionId` attributes
+ * provider calls to the run; a caller outside a run passes none.
  */
 export function composeRetrievalEmbedDeps(
   config: EmbedderConfig,

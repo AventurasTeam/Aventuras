@@ -217,8 +217,7 @@ const CASES = {
     expect(await duplicateProfile(AGENT.id, { name: 'Agent tasks (copy)' }, c)).toMatch(/^prof_/)
   },
   ensureProviderEmbeddingDim: async (c) => {
-    // embed-a is listed with no cached dimension, so this probes and writes, not answers from the
-    // store.
+    // embed-a has no cached dimension, so this probes and writes rather than answering from store.
     const probe = stubProbe()
     expect(
       await ensureProviderEmbeddingDim({ providerId: PROVIDER.id, modelId: 'embed-a' }, c, probe),
@@ -338,9 +337,8 @@ const CASES = {
   },
 } satisfies Record<string, Case>
 
-// Out of the table by design: the boot normalize writes before the first load, the recovery
-// screen's reset returns its hydrate result, the op builders run nothing, the value-form probe
-// writes nothing, and the error classes.
+// Out of the table by design: boot normalize writes before the first load, the recovery reset
+// returns its hydrate result, op builders and the value-form probe write nothing, error classes.
 const EXCLUDED = [
   'AppSettingsStaleReferenceError',
   'AppSettingsStaleStoreError',

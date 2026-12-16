@@ -1122,9 +1122,8 @@ describe('finishWizard', () => {
 
   it('drops a working-state dim above the probed model native dim to native', async () => {
     const { db, ctx } = await setup()
-    // The app default moved to a model with a smaller native dim after the pick
-    // was made; the disclosure is collapsed by default, so nothing on screen
-    // would have corrected it before Finish.
+    // A stale working-state dim (4096) above the probed native (1536) resolves to native;
+    // the collapsed disclosure means nothing on screen would have corrected it.
     const probedDefaults: FinishAppDefaults = {
       ...MATRYOSHKA_PROVIDER_DEFAULTS,
       providers: [

@@ -35,9 +35,8 @@ export async function* retrievalPhase(
 
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
 
-  // One bound over the run-time dim probe, the reads and the pass: a provider that accepts the
-  // connection and stalls would otherwise park the turn forever holding the hard gate, with the
-  // pill still offering a Cancel that reaches nothing.
+  // One bound over probe, reads and pass: a provider that connects then stalls would park the
+  // turn forever holding the hard gate, with a Cancel that reaches nothing.
   const bounded = boundedSignal(ctx.abortSignal, EMBED_TIMEOUT_MS)
   try {
     return yield* boundedRetrieval(ctx, working.set, bounded)

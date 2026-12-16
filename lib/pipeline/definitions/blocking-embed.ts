@@ -15,8 +15,8 @@ export function embedderInitFailure(detail: string): PhaseFailure {
 
 /**
  * The story's embedder and the dim it reads at, or the init failure that ends the run. A provider
- * model with no known dim is probed once under `signal`, attributed to the run's `actionId`. A failed read of the installed models
- * rejects: it says nothing about whether the model is there.
+ * model with no known dim is probed once under `signal`, attributed to the run's `actionId`. A
+ * failed read of the installed models rejects: it says nothing about whether the model is there.
  */
 export async function resolveStoryEmbedder(
   storyId: string,
