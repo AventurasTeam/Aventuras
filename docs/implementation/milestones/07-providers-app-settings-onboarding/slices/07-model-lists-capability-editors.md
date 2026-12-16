@@ -744,31 +744,115 @@ that array.
 
 ## Open questions
 
-- **Per-section refresh.** Canon says a head's `Refresh` refreshes only
-  its category, but one `/models` call returns both and C2's writer
-  stores a whole fetch. Recommended: either head runs the provider's
-  refresh, with the canon line edited. Developer, at planning.
-- **Moving a model into Text.** Canon lists `embedding` among the
-  click-toggled flags but gives it no badge, and the wireframe shows
-  none. C2 settles the Embedding add (the id and its override in one
-  write). The Text add's two ordered writes in Scope are this doc's
-  route for a listed model the id pattern files under Embedding. R26's
-  picker reads C2's merge, so the override this add writes brings the
-  model into the generation slots' picker; without it the model stays
-  in Embedding and out of that picker. Developer, at planning: keep the
-  Text half, or drop it and the canon sentence describing it.
-- **A probe-only row after its remove.** That a removed custom id's row
-  stays while the catalog lists it is settled. A custom id whose only
-  cached entry a probe stored also keeps its row, without `×`, until
-  the next refresh drops it, so the click seems only to hide `×`.
-  Dropping that entry at once would need a writer C2 doesn't have (7.3)
-  and a record of which entries the last fetch returned. Recommended:
-  accept it, since the launch refresh clears the row. Developer, at
-  planning.
-- **The editor's anchor in a virtualized list.** Whether the Popover
-  closes when its row leaves the window or follows it is the
-  implementer's call, after the first task.
+None open. The per-section refresh, moving a model into Text, the
+probe-only row after its remove and the editor's anchor in a
+virtualized list are settled under
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Shipped as one PR, about 75 non-docs files, under CodeRabbit's cap.
+
+### First task
+
+Route 1: a bounded-height list with its own scroll, nested in the
+settings pane's `ScrollView`. On the slot AVD (`Aventuras_Slot_1`,
+Android 16, dev client) with OpenRouter's public catalog of 469 models,
+22 rows were mounted at rest, 44 after list swipes and 43 after a
+programmatic scroll to row 300, which showed the row centred; the list
+and the pane both scrolled by touch, and a Sheet opened from row 300.
+RN logs its nested-VirtualizedList dev error once per launch, as
+expected under route 1. Re-checked at the end of the slice with the
+real section and editor: row 300's window chip opened the editor as a
+bottom Sheet.
+
+The planned native fallback for a far `scrollToIndex` (jump to the
+estimated offset, retry five times) did not reach row 300: without
+`getItemLayout`, FlatList caps its tail spacer at the highest measured
+cell, so each retry renders about one more viewport. The developer
+chose a uniform row height (below).
+
+### Developer decisions
+
+- **The native list scrolls by one measured row height (Q1).** The
+  native model list gives FlatList `getItemLayout` with one uniform row
+  height, measured from the first rendered row (the estimate until
+  then), so `scrollToIndex` is exact and instant. Model rows stay
+  single-line by design, 7.12's Embedding-row `🪆` badge and
+  input-window chip included; [Slice
+  7.12](./12-provider-embedding-embedder-block.md) says so. A
+  `scrollToIndex` asked before the first row has measured is held and
+  re-issued once it has.
+- **One refresh per provider (D1).** One `/models` call returns both
+  categories and C2 stores a whole fetch, so 7.4's
+  `Models · <age> · ⟳` row stays the card's one refresh and the section
+  heads show name and count. The Acceptance criterion "a head's refresh
+  disables both heads" is 7.4's shared-row plays plus one play that a
+  `superseded` refresh after an endpoint wipe leaves the sections
+  reading the store. Canon and the wireframe say so.
+- **Moving a model into Text (D2).** Kept: a Text add of an id that
+  resolves as embedding first writes the override that makes it
+  resolve as text, then adds the id.
+- **Removing a custom id drops its unlisted cached entry (D3).**
+  `removeCustomModelId` also drops the id's `cachedModels` entry when
+  it carries no `listed` flag, in the same statement; a listed entry
+  stays, and so do its favourite and overrides. This replaces Scope's
+  "writes nothing else" and Scope: out's "a writer that drops one
+  cached entry: none". Residual, accepted: a dimension probe in flight
+  when the remove lands appends the entry back.
+- **How a consumed link reaches its panel (D4, a C11 deviation).**
+  `useAppSettingsTabs` hands each applied link to the panels as
+  `linkRequest: { seq, link }` in panel data; 7.11's `slot` /
+  `profileId` landings read the same request with no further route
+  edit.
+- **The route reads its link keys decoded once (Q2).** expo-router
+  stores route params decoded once and `useLocalSearchParams` decodes
+  them again, so a model id holding `%` and two hex digits landed as a
+  different id. The Settings route reads the link keys from React
+  Navigation's `useRoute().params`; the builders stay plain
+  `encodeURIComponent`. This is a second edit to the route beyond
+  D4's, for that one purpose. External `aventuras://` links decode a
+  third time, which is in the [triage inbox](../../../triage.md).
+- **The cut-off notice's bridge shape (D5).** Canon's
+  (`reader-document.md → Bridge contract`), not this doc's: the
+  document calls `onSetWindow(cutOff.modelRef)` and renders `Set
+window` with its own `t()`; no label prop. The Acceptance criterion's
+  "calls the entry-scoped handler with its entry id" became "with the
+  entry's `modelRef`". On native an absent `modelRef` crosses expo-dom's
+  bridge as `null`, which `setWindowHref` accepts.
+- **The toast's leave check holds the story busy (Q3, provisional).**
+  The E2E presses the truncation toast's `Set window` while a held
+  classifier pass keeps the story busy, so its "no leave dialog" check
+  can fail; the reader entry's busy case is pinned by a unit test.
+- **The closing Android pass (Q4).** The live refusal and the streamed
+  reply after `Retry` were not run on the AVD: the seeded story's local
+  embedder isn't installed there, and installing it needs the
+  developer's licence acceptance. `Set window` on the seeded refusal
+  opened the editor Sheet with no leave prompt, a raised figure saved
+  and Back returned to the entry; the desktop E2E covers the full flow.
+
+### Implementer choices
+
+- **The pane scroll handle (I2).** `SettingsShell` provides
+  `SettingsPaneScrollContext` (`scrollIntoView`) per pane; 7.11's
+  scrolled-into-view landings can reuse it.
+- **The chip label (I3).** Decimal first (a whole multiple of 1,000),
+  then binary (a whole multiple of 1,024), else decimal. This corrects
+  the chip sentence in Scope, which would label 128,000 (125 × 1,024)
+  `125k` beside `Server reports 128,000`.
+- **The editor in a virtualized list (I5).** It closes when the user
+  scrolls its list (never on a programmatic scroll) and when the shown
+  rows' ids or order change.
+- **`View all` replaces the inline favourites while open.** The full
+  list leads with the favourites, so no model renders twice; canon's
+  `Provider list` and the wireframe say so.
+- **A landing closes every open editor,** the user's own included, and
+  on phone opens the next Sheet only after the first one's exit.
+- **The window editor holds open while a write runs.** `RowEditor`
+  takes `holdOpen`, which makes the Sheet and the Popover refuse an
+  outside dismissal; a write that fails after the editor closed anyway
+  toasts. 7.12's editors mount in `RowEditor` and can reuse it.
+- **The row's `×` keeps its hit slop off the window chip.** NativeWind's
+  rem is 14 px on native, so the `×` sits `ml-2` past `gap-2`; on the
+  AVD a tap just inside the chip's right edge removed the row before
+  the fix and opens the editor after it.

@@ -1544,9 +1544,13 @@ slice-planning gate forces its resolution before that slice is planned.
   says horizontal slop stays bounded so adjacent controls in `gap-2`
   rows never overlap, but `components/ui/hit-slop.ts:17-35` gives
   `IconAction` sm and md 10 and 8 px of horizontal slop, more than half
-  of `gap-2` (8 px). Found at Slice 7.7's review (2026-12-16).
-  **Settled by** shrinking the slop, widening the gaps, or rewording
-  the doc to what the code does.
+  of `gap-2` (8 px). On native the gap is narrower still: NativeWind's
+  rem is 14 px there, so `gap-2` is 7 dp and two neighbouring 4 dp chip
+  slops overlap by 1 dp; the arithmetic in `hit-slop.ts:9-10` assumes a
+  16 px rem. Slice 7.7 widened its own model row's `×` gap after an
+  Android tap on a chip's edge removed the row. Found at Slice 7.7's
+  review (2026-12-16). **Settled by** shrinking the slop, widening the
+  gaps, or rewording the doc to what the code does.
 
 - **A reader-surface story comment misstates `useSystemEntryActions`.**
   `components/reader/reader-surface.stories.tsx:1674` says the hook
@@ -1554,3 +1558,12 @@ slice-planning gate forces its resolution before that slice is planned.
   was false before Slice 7.7 and is more so with `Set window`. Found at
   its review (2026-12-16). **Settled by** rewording or deleting the
   comment.
+
+- **Android keeps announcing a `Button` as busy after it loads.** A
+  `Button` with no `accessibilityLabel` keeps the "busy" content
+  description `components/ui/button.tsx:105` sets while it loads,
+  because React Native's `BaseViewManager.updateViewContentDescription`
+  writes a content description only when its list is non-empty. Seen on
+  Slice 7.7's `+ Add custom model id` submit after an add finished
+  (2026-12-16). **Settled by** clearing the description when loading
+  ends, or giving loading buttons an explicit label.
