@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 
+import type { CapabilityOverrideChange } from '@/lib/actions'
 import type { CachedModel, ProviderCapabilities, ProviderInstance } from '@/lib/db'
 
 import {
@@ -10,6 +11,7 @@ import {
   NO_MODEL_FILTER,
   planCustomIdAdd,
   planCustomIdRemove,
+  type CustomIdAddPlan,
   type ModelFilter,
   type ModelRowData,
 } from './model-sections'
@@ -402,6 +404,27 @@ describe('planCustomIdAdd', () => {
       modelId: 'constructor',
       writes: [{ kind: 'add-custom' }],
     })
+  })
+})
+
+describe('CustomIdAddPlan — the write sequences its type admits', () => {
+  type Writes = Extract<CustomIdAddPlan, { ok: true }>['writes']
+  type Override = { kind: 'override'; change: CapabilityOverrideChange }
+  type Add = { kind: 'add-custom' }
+  type AddEmbedding = { kind: 'add-custom'; override: { embedding: true } }
+
+  it('admits the id alone, the id as embedding, or an override and then the id', () => {
+    expectTypeOf<readonly [Add]>().toExtend<Writes>()
+    expectTypeOf<readonly [AddEmbedding]>().toExtend<Writes>()
+    expectTypeOf<readonly [Override, Add]>().toExtend<Writes>()
+  })
+
+  it('refuses no write, an override alone, the id before its override, or a re-marked id', () => {
+    expectTypeOf<readonly []>().not.toExtend<Writes>()
+    expectTypeOf<readonly [Override]>().not.toExtend<Writes>()
+    expectTypeOf<readonly [Add, Override]>().not.toExtend<Writes>()
+    expectTypeOf<readonly [Add, Add]>().not.toExtend<Writes>()
+    expectTypeOf<readonly [Override, AddEmbedding]>().not.toExtend<Writes>()
   })
 })
 

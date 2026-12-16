@@ -116,13 +116,19 @@ export function filterModelRows(
   )
 }
 
-export type CustomIdWrite =
-  | { kind: 'override'; change: CapabilityOverrideChange }
-  | { kind: 'add-custom'; override?: { embedding: true } }
+type OverrideWrite = { kind: 'override'; change: CapabilityOverrideChange }
+type AddCustomWrite = { kind: 'add-custom'; override?: { embedding: true } }
+export type CustomIdWrite = OverrideWrite | AddCustomWrite
 
 export type CustomIdAddPlan =
   | { ok: false; reason: 'empty' | 'duplicate' | 'unavailable' }
-  | { ok: true; modelId: string; writes: readonly CustomIdWrite[] }
+  | {
+      ok: true
+      modelId: string
+      writes:
+        | readonly [AddCustomWrite]
+        | readonly [OverrideWrite, { kind: 'add-custom'; override?: never }]
+    }
 
 /**
  * The writes, in order, that add a typed id as a custom row of `section`. Under Text, an embedding
