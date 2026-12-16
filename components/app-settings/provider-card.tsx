@@ -700,6 +700,7 @@ export function ProviderCard({
               provider={provider}
               kind="embedding"
               handlers={modelHandlers}
+              wireDirty={providerDraftTouchesWire(provider, draft)}
               testID="model-section-embedding"
               ref={sectionRefs?.embedding}
             />

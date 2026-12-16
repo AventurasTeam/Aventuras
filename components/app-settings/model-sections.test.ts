@@ -176,6 +176,43 @@ describe('buildModelSections — rows', () => {
   )
 })
 
+describe('buildModelSections — an entry a probe appended', () => {
+  it('keeps a custom id at its place once a probe appends its unlisted entry', () => {
+    const provider = compatible({
+      cachedModels: [
+        listed('listed-embed', { embedding: true }),
+        { id: 'my-b', capabilities: { embedding: true, embeddingDim: 768 } },
+      ],
+      customModelIds: ['my-a', 'my-b'],
+      capabilityOverrides: { 'my-a': { embedding: true }, 'my-b': { embedding: true } },
+    })
+    expect(embeddingIds(provider)).toEqual(['listed-embed', 'my-a', 'my-b'])
+    expect(rowOf(provider, 'my-b')).toEqual({
+      id: 'my-b',
+      custom: true,
+      favorite: false,
+      detected: { embedding: true, embeddingDim: 768 },
+      override: { embedding: true },
+    })
+  })
+
+  it('keeps an unlisted entry that is no custom id among the cached ones', () => {
+    const provider = compatible({
+      cachedModels: [{ id: 'probed' }, listed('z')],
+      customModelIds: ['x'],
+    })
+    expect(textIds(provider)).toEqual(['probed', 'z', 'x'])
+  })
+
+  it('moves a custom id to its listed place once a fetch lists it', () => {
+    const provider = compatible({
+      cachedModels: [listed('z'), listed('my-b')],
+      customModelIds: ['my-a', 'my-b'],
+    })
+    expect(textIds(provider)).toEqual(['z', 'my-b', 'my-a'])
+  })
+})
+
 describe('buildModelSections — favourites and View all', () => {
   it('lists a section of 10 whole, favourites first, with no View all', () => {
     const provider = compatible({

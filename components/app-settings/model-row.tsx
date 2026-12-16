@@ -44,7 +44,7 @@ type TextModelRowProps = ModelRowShared & {
 
 type EmbeddingModelRowProps = ModelRowShared & {
   section: 'embedding'
-  /** After the id: the Matryoshka badge and input-window chip (M7). */
+  /** After the id: the Matryoshka badge and the input-window chip. */
   embeddingSlot?: ReactNode
   rowWindow?: never
   onBadgeChange?: never

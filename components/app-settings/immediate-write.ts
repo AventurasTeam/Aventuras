@@ -15,6 +15,8 @@ export type ImmediateWriteKind =
   | 'clear-detected-window'
   | 'add-custom-model'
   | 'remove-custom-model'
+  | 'set-matryoshka'
+  | 'set-input-window'
 
 export type ImmediateWriteDetail<T> = {
   providerId: string
@@ -44,6 +46,8 @@ const FAILED_COPY = {
   'clear-detected-window': 'settings:immediate.failed.clearDetectedWindow',
   'add-custom-model': 'settings:immediate.failed.addCustomModel',
   'remove-custom-model': 'settings:immediate.failed.removeCustomModel',
+  'set-matryoshka': 'settings:immediate.failed.setMatryoshka',
+  'set-input-window': 'settings:immediate.failed.setInputWindow',
 } as const satisfies Record<ImmediateWriteKind, string>
 
 /**

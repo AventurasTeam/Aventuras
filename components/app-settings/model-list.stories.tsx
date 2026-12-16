@@ -17,7 +17,7 @@ import { pressSheetScrim } from '@/components/ui/sheet-scrim-probe'
 import { Text } from '@/components/ui/text'
 import { Toaster } from '@/components/ui/toast'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
-import type { CapabilityOverrideChange } from '@/lib/actions'
+import type { CapabilityOverrideChange, ProviderEmbeddingDimResult } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, type ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
@@ -194,6 +194,11 @@ function handlers(overrides: Partial<ModelListHandlers> = {}): ModelListHandlers
     windowSecondary: fn(async () => 'ok' as const),
     addCustomId: fn(async () => true),
     removeCustomId: fn(async () => {}),
+    probeEmbeddingDim: fn(
+      async (): Promise<ProviderEmbeddingDimResult> => ({ ok: true, dim: 768, ms: 4 }),
+    ),
+    writeMatryoshka: fn(async () => 'ok' as const),
+    writeInputWindow: fn(async () => 'ok' as const),
     ...overrides,
   }
 }
@@ -1484,5 +1489,108 @@ export const LandingOnAGoneProviderToasts: Story = {
       'aria-expanded',
       'false',
     )
+  },
+}
+
+// ── The embedding row's editors ────────────────────────────────────────────
+
+// A listed embedding model and two custom ids no list holds, so a probe appends an unlisted entry.
+const EMBEDS: ProviderInstance = {
+  id: 'prov_embeds',
+  type: 'openai-compatible',
+  displayName: 'Embeds',
+  apiKey: '',
+  endpoint: 'http://localhost:7000/v1',
+  favoriteModelIds: [],
+  cachedModels: [
+    { id: 'listed-embed', listed: true, capabilities: { embedding: true, embeddingDim: 1024 } },
+  ],
+  cachedAt: Date.UTC(2026, 11, 1),
+  customModelIds: ['my-a', 'my-b'],
+  capabilityOverrides: { 'my-a': { embedding: true }, 'my-b': { embedding: true } },
+}
+const PROBE_NOW = t('settings:providers.matryoshka.probeNow')
+const matryoshkaTitle = (model: string) => t('settings:providers.matryoshka.title', { model })
+const inputWindowTitle = (model: string) => t('settings:providers.inputWindow.title', { model })
+
+const embeddingRowIds = () =>
+  Array.from(document.querySelectorAll('[data-testid^="model-row-embedding-"]')).map((row) =>
+    row.getAttribute('data-testid')?.replace('model-row-embedding-', ''),
+  )
+
+async function openMatryoshkaOf(modelId: string): Promise<HTMLElement> {
+  await userEvent.click(
+    within(await findRow('embedding', modelId)).getByTestId('model-matryoshka-badge'),
+  )
+  const dialog = await screen.findByRole('dialog', { name: matryoshkaTitle(modelId) }, WAIT)
+  await waitFor(() => expect(dialog).toBeVisible(), WAIT)
+  return dialog
+}
+
+/** The probe as the store sees it: C2's writer appends the id's entry with its dimension, unlisted. */
+function probingHandlers(providerId: string, dim: number): ModelListHandlers {
+  return handlers({
+    probeEmbeddingDim: fn(async (modelId: string): Promise<ProviderEmbeddingDimResult> => {
+      await rewriteStored(providerId, (provider) => ({
+        ...provider,
+        cachedModels: [
+          ...(provider.cachedModels ?? []),
+          { id: modelId, capabilities: { embedding: true, embeddingDim: dim } },
+        ],
+      }))
+      return { ok: true, dim, ms: 3 }
+    }),
+  })
+}
+
+/** `Probe now` on a custom id no list holds: the row keeps its place and the editor stays open. */
+export const ProbeNowKeepsItsEditorOpenOnACustomId: Story = {
+  args: { providerId: EMBEDS.id, kind: 'embedding', handlers: probingHandlers(EMBEDS.id, 768) },
+  beforeEach: seed([EMBEDS]),
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('embedding')
+    const dialog = await openMatryoshkaOf('my-b')
+    await userEvent.click(within(dialog).getByRole('button', { name: PROBE_NOW }))
+    await expect(
+      await within(dialog).findByText('Native dim: 768 (probed)', {}, WAIT),
+    ).toBeVisible()
+    await expect(args.handlers.probeEmbeddingDim).toHaveBeenCalledTimes(1)
+    await expect(args.handlers.probeEmbeddingDim).toHaveBeenCalledWith('my-b')
+    await settle()
+    await expect(screen.getByRole('dialog', { name: matryoshkaTitle('my-b') })).toBeVisible()
+    expect(embeddingRowIds()).toEqual(['listed-embed', 'my-a', 'my-b'])
+  },
+}
+
+let heldProbe = Promise.withResolvers<ProviderEmbeddingDimResult>()
+
+/** Probes the play settles: a running probe holds its editor open against an outside press. */
+function heldProbeHandlers(): ModelListHandlers {
+  return handlers({ probeEmbeddingDim: fn(() => heldProbe.promise) })
+}
+
+/** One editor at a time: opening the input-window editor closes a Matryoshka editor held open. */
+export const OpeningTheWindowEditorClosesTheMatryoshkaEditor: Story = {
+  args: { providerId: EMBEDS.id, kind: 'embedding', handlers: heldProbeHandlers() },
+  beforeEach: async () => {
+    heldProbe = Promise.withResolvers<ProviderEmbeddingDimResult>()
+    await seed([EMBEDS])()
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('embedding')
+    const matryoshka = await openMatryoshkaOf('my-a')
+    await userEvent.click(within(matryoshka).getByRole('button', { name: PROBE_NOW }))
+    await userEvent.click(
+      within(await findRow('embedding', 'my-a')).getByTestId('model-input-window-chip'),
+    )
+    const inputWindow = await screen.findByRole('dialog', { name: inputWindowTitle('my-a') }, WAIT)
+    await waitFor(() => expect(inputWindow).toBeVisible(), WAIT)
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: matryoshkaTitle('my-a') })).toBeNull(),
+      WAIT,
+    )
+    heldProbe.resolve({ ok: false, kind: 'call', message: 'released' })
   },
 }

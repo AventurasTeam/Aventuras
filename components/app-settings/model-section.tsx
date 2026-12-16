@@ -20,11 +20,14 @@ import { isComposing } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
-import type { CapabilityOverrideChange } from '@/lib/actions'
+import type { CapabilityOverrideChange, ProviderEmbeddingDimResult } from '@/lib/actions'
 import type { ProviderInstance } from '@/lib/db'
+import type { MatryoshkaOverrideWrite } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+import { InputWindowEditor } from './input-window-editor'
+import { MatryoshkaEditor } from './matryoshka-editor'
 import { ModelRow } from './model-row'
 import {
   buildModelSections,
@@ -54,6 +57,10 @@ export type ModelListHandlers = {
   /** Runs the plan's writes in order; resolves whether all landed (a stale store counts). */
   addCustomId: (plan: Extract<CustomIdAddPlan, { ok: true }>) => Promise<boolean>
   removeCustomId: (modelId: string) => Promise<void>
+  /** C7's stored probe of the model's native dimension, with the provider as stored. */
+  probeEmbeddingDim: (modelId: string) => Promise<ProviderEmbeddingDimResult>
+  writeMatryoshka: (modelId: string, change: MatryoshkaOverrideWrite) => Promise<WindowWriteOutcome>
+  writeInputWindow: (modelId: string, tokens: number | null) => Promise<WindowWriteOutcome>
 }
 
 export type ModelSectionHandle = {
@@ -77,6 +84,8 @@ export type ModelSectionProps = {
   provider: ProviderInstance
   kind: ModelSectionKind
   handlers: ModelListHandlers
+  /** The card's key, endpoint or custom headers are dirty (providerDraftTouchesWire); default false. */
+  wireDirty?: boolean
   testID?: string
   ref?: Ref<ModelSectionHandle>
 }
@@ -146,6 +155,7 @@ export function ModelSection({
   provider,
   kind,
   handlers,
+  wireDirty = false,
   testID,
   ref,
 }: ModelSectionProps): ReactElement {
@@ -230,15 +240,21 @@ export function ModelSection({
     clearHighlight: () => setHighlighted(false),
   }))
 
+  // One editor at a time, on phone and under `holdOpen` too: a second open closes the first.
   // layout.md → Stacking: a Sheet still leaving holds the next, whoever closed it (Save, back).
-  const editorOpenChanged = (modelId: string, open: boolean) => {
+  const editorOpenChanged = (key: string, open: boolean) => {
     const state = editors.current
     if (open) {
-      state.openId = modelId
+      const previous = state.openId
+      if (previous !== null && previous !== key) {
+        const exit = editorFor(previous)?.close()
+        if (exit !== undefined) trackExit(state, exit)
+      }
+      state.openId = key
       return
     }
-    if (state.openId === modelId) state.openId = null
-    const exit = editorFor(modelId)?.whenGone()
+    if (state.openId === key) state.openId = null
+    const exit = editorFor(key)?.whenGone()
     if (exit !== undefined) trackExit(state, exit)
   }
 
@@ -299,6 +315,35 @@ export function ModelSection({
     submit()
   }
 
+  // Two editors on one row: each registers under its own key, so the section tracks which is open.
+  const embeddingSlot = (row: ModelRowData): ReactElement => {
+    const matryoshkaKey = `${row.id}:matryoshka`
+    const windowKey = `${row.id}:window`
+    return (
+      <>
+        <MatryoshkaEditor
+          modelId={row.id}
+          detected={row.detected}
+          override={row.override}
+          // Probed, never overridden: detection's figure is the merged one.
+          nativeDim={row.detected?.embeddingDim}
+          probeDisabledReason={wireDirty ? t('settings:providers.matryoshka.saveFirst') : null}
+          onProbe={() => handlers.probeEmbeddingDim(row.id)}
+          onWrite={(change) => handlers.writeMatryoshka(row.id, change)}
+          editorRef={editorRef(matryoshkaKey)}
+          onEditorOpenChange={(open) => editorOpenChanged(matryoshkaKey, open)}
+        />
+        <InputWindowEditor
+          modelId={row.id}
+          maxInputTokens={row.override?.maxInputTokens}
+          onWrite={(tokens) => handlers.writeInputWindow(row.id, tokens)}
+          editorRef={editorRef(windowKey)}
+          onEditorOpenChange={(open) => editorOpenChanged(windowKey, open)}
+        />
+      </>
+    )
+  }
+
   const renderRow = (row: ModelRowData) => {
     const shared = {
       row,
@@ -319,7 +364,7 @@ export function ModelSection({
             onEditorOpenChange={(open) => editorOpenChanged(row.id, open)}
           />
         ) : (
-          <ModelRow {...shared} section="embedding" />
+          <ModelRow {...shared} section="embedding" embeddingSlot={embeddingSlot(row)} />
         )}
       </View>
     )

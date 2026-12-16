@@ -189,6 +189,8 @@ describe('runImmediateWrite', () => {
     ['clear-detected-window', "Couldn't clear the detected context window."],
     ['add-custom-model', "Couldn't add the model id."],
     ['remove-custom-model', "Couldn't remove the model id."],
+    ['set-matryoshka', "Couldn't save the Matryoshka settings."],
+    ['set-input-window', "Couldn't save the input window."],
   ]
 
   it.each(FAILURE_COPY)('shows the %s failure copy', async (kind, copy) => {

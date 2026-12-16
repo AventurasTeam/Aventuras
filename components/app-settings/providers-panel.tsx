@@ -13,6 +13,7 @@ import {
   addProvider,
   clearDetectedContextWindow,
   clearModelCache,
+  probeProviderEmbeddingDim,
   refreshProviderCatalog,
   removeCustomModelId,
   removeFavoriteModel,
@@ -34,7 +35,7 @@ import { appSettingsStore } from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
 import { AddProviderControl } from './add-provider'
-import { runImmediateWrite } from './immediate-write'
+import { runImmediateWrite, type ImmediateWriteKind } from './immediate-write'
 import type { ModelListHandlers, ModelSectionHandle } from './model-section'
 import type { CustomIdWrite } from './model-sections'
 import { ProviderCard, type ProviderCardRefreshOutcome } from './provider-card'
@@ -71,9 +72,14 @@ const withCardOpen =
   (current: string[]): string[] =>
     current.includes(id) ? current : [...current, id]
 
-// The window editor shows its own failure, so its writes toast none, and it reads only the status.
-function windowWrite(
-  kind: 'set-window' | 'clear-detected-window',
+type EditorWriteKind = Extract<
+  ImmediateWriteKind,
+  'set-window' | 'clear-detected-window' | 'set-matryoshka' | 'set-input-window'
+>
+
+// A row editor shows its own failure, so its writes toast none, and it reads only the status.
+function editorWrite(
+  kind: EditorWriteKind,
   detail: { providerId: string; modelId: string },
   write: () => Promise<void>,
 ): Promise<WindowWriteOutcome> {
@@ -111,15 +117,15 @@ function modelHandlersFor(providerId: string, ctx: DbCtx): ModelListHandlers {
       )
     },
     saveWindow: (modelId, tokens) =>
-      windowWrite('set-window', { providerId, modelId }, () =>
+      editorWrite('set-window', { providerId, modelId }, () =>
         setContextWindowOverride(providerId, modelId, tokens, ctx),
       ),
     windowSecondary: (modelId, action) =>
       action === 'clear-detected'
-        ? windowWrite('clear-detected-window', { providerId, modelId }, () =>
+        ? editorWrite('clear-detected-window', { providerId, modelId }, () =>
             clearDetectedContextWindow(providerId, modelId, ctx),
           )
-        : windowWrite('set-window', { providerId, modelId }, () =>
+        : editorWrite('set-window', { providerId, modelId }, () =>
             setContextWindowOverride(providerId, modelId, null, ctx),
           ),
     // In order, so a failed override leaves no row in the wrong section.
@@ -141,6 +147,20 @@ function modelHandlersFor(providerId: string, ctx: DbCtx): ModelListHandlers {
         { providerId, modelId },
       )
     },
+    probeEmbeddingDim: (modelId) => probeProviderEmbeddingDim({ providerId, modelId }, ctx),
+    writeMatryoshka: (modelId, change) =>
+      editorWrite('set-matryoshka', { providerId, modelId }, () =>
+        setCapabilityOverride(providerId, modelId, change, ctx),
+      ),
+    writeInputWindow: (modelId, tokens) =>
+      editorWrite('set-input-window', { providerId, modelId }, () =>
+        setCapabilityOverride(
+          providerId,
+          modelId,
+          tokens === null ? { remove: ['maxInputTokens'] } : { set: { maxInputTokens: tokens } },
+          ctx,
+        ),
+      ),
   }
 }
 

@@ -39,7 +39,11 @@ function rowsOf(provider: ProviderInstance): ModelRowData[] {
   const custom = new Set(provider.customModelIds)
   const favorites = new Set(provider.favoriteModelIds)
   const overrides = provider.capabilityOverrides
-  const ids = new Set([...(provider.cachedModels ?? []).map((model) => model.id), ...custom])
+  // A probe appends an unlisted entry: a custom id keeps its place, so its open editor stays.
+  const cachedIds = (provider.cachedModels ?? [])
+    .filter((model) => model.listed === true || !custom.has(model.id))
+    .map((model) => model.id)
+  const ids = new Set([...cachedIds, ...custom])
   return [...ids].map((id) => ({
     id,
     custom: custom.has(id),
@@ -67,7 +71,10 @@ const resolvedOf = (row: ModelRowData) => mergeModelCapabilities(row.detected, r
 
 const isEmbeddingRow = (row: ModelRowData): boolean => resolvedOf(row)?.embedding === true
 
-/** One row per id, `cachedModels` then `customModelIds`, filed by C2's merge into its section. */
+/**
+ * One row per id: listed `cachedModels`, then `customModelIds` (an unlisted entry of a custom id at
+ * its custom place), filed by C2's merge into its section.
+ */
 export function buildModelSections(provider: ProviderInstance): ProviderModelSections {
   const rows = rowsOf(provider)
   return {
