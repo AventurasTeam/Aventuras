@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -326,6 +326,21 @@ describe('probeProviderEmbeddingDim', () => {
       expect(await storedProviders()).toEqual([])
     },
   )
+
+  it('rejects with AppSettingsStaleStoreError, the dimension in the row, when the store re-read fails (C2)', async () => {
+    await addProvider(provider, ctx())
+    // The re-read fails while the providers column still lands: the schema rejects this density.
+    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(probeProviderEmbeddingDim(EMBED_1, ctx(), runTest)).rejects.toBeInstanceOf(
+      AppSettingsStaleStoreError,
+    )
+
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+    ])
+  })
 
   it('stores one entry on a provider with no cached models and leaves it unfetched (C10)', async () => {
     await addProvider(
