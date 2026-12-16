@@ -5,8 +5,8 @@ import type { ModelVirtualListProps } from './model-virtual-list-types'
 
 export { MODEL_LIST_HEIGHT, MODEL_ROW_ESTIMATE } from './model-virtual-list-types'
 
-// One viewport either side; FlatList also pins its first screenful (~40 rows here), and its default
-// of 21 viewports would mount most catalogs whole.
+// One viewport either side, plus the `initialNumToRender` rows FlatList never unmounts: ~40 rows
+// in all here. Its default of 21 viewports would mount most catalogs whole.
 const WINDOW_SIZE = 3
 
 const styles = StyleSheet.create({ list: { flexGrow: 0, flexShrink: 0 } })
