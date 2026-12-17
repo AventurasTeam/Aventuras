@@ -727,8 +727,8 @@ draft names.
 `nvidia-nim`), the action still runs but the result is a single
 narrative profile with no model + empty assignments. The dialog warns
 explicitly that the type has no recommended defaults: the reset clears
-every agent profile and assignment and leaves the narrative profile
-without a model, to configure by hand afterwards. Destructive CTA copy
+every agent profile and assignment and starts the narrative profile
+over, with no model and no settings, to configure by hand afterwards. Destructive CTA copy
 stays the same. **No default provider set** takes the same path, with
 its own copy saying no default provider is set.
 

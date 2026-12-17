@@ -1290,7 +1290,7 @@ const RESET_COPY = {
     "OpenAI-compatible has no recommended defaults — reset will clear all agent profiles and assignments. You'll need to configure manually after reset.",
   noDefaultProvider:
     "No default provider is set, so there are no recommended defaults — reset will clear all agent profiles and assignments. You'll need to configure manually after reset.",
-  narrativeKept: 'The narrative profile stays, with no model.',
+  narrativeStartsOver: 'The narrative profile starts over, with no model and no settings.',
   dirtyReason: 'Save or discard your changes on this tab first.',
   failed: "Couldn't reset the profiles.",
 }
@@ -1309,7 +1309,7 @@ async function expectBody(dialog: HTMLElement, shown: string[], absent: string[]
   }
 }
 
-/** OpenAI-compatible has no entry: the no-defaults copy, the narrative profile kept. */
+/** OpenAI-compatible has no entry: the no-defaults copy, the narrative profile starting over. */
 export const ResetCopyForATypeWithoutDefaults: Story = {
   beforeEach: [resetWrites, seed({ defaultProviderId: LOCAL.id })],
   render: () => <PanelHost writers={profileWriters('land')} />,
@@ -1318,7 +1318,7 @@ export const ResetCopyForATypeWithoutDefaults: Story = {
     const dialog = await openResetDialog()
     await expectBody(
       dialog,
-      [RESET_COPY.discarded, RESET_COPY.noDefaults, RESET_COPY.narrativeKept],
+      [RESET_COPY.discarded, RESET_COPY.noDefaults, RESET_COPY.narrativeStartsOver],
       [RESET_COPY.replaced],
     )
   },
@@ -1333,7 +1333,7 @@ export const ResetCopyWithNoDefaultProvider: Story = {
     const dialog = await openResetDialog()
     await expectBody(
       dialog,
-      [RESET_COPY.discarded, RESET_COPY.noDefaultProvider, RESET_COPY.narrativeKept],
+      [RESET_COPY.discarded, RESET_COPY.noDefaultProvider, RESET_COPY.narrativeStartsOver],
       [RESET_COPY.noDefaults, RESET_COPY.replaced],
     )
   },

@@ -37,13 +37,13 @@ function bodyLines(copy: ResetDialogCopy): string[] {
       return [
         discarded,
         t('settings:profiles.reset.noDefaults', { type: typeName(copy.providerType) }),
-        t('settings:profiles.reset.narrativeKept'),
+        t('settings:profiles.reset.narrativeStartsOver'),
       ]
     case 'no-default-provider':
       return [
         discarded,
         t('settings:profiles.reset.noDefaultProvider'),
-        t('settings:profiles.reset.narrativeKept'),
+        t('settings:profiles.reset.narrativeStartsOver'),
       ]
   }
 }

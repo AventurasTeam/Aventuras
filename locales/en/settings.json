@@ -321,7 +321,7 @@
       "seedsWithoutModel": "Profiles whose model {{type}} doesn't list will start with no model.",
       "noDefaults": "{{type}} has no recommended defaults — reset will clear all agent profiles and assignments. You'll need to configure manually after reset.",
       "noDefaultProvider": "No default provider is set, so there are no recommended defaults — reset will clear all agent profiles and assignments. You'll need to configure manually after reset.",
-      "narrativeKept": "The narrative profile stays, with no model.",
+      "narrativeStartsOver": "The narrative profile starts over, with no model and no settings.",
       "confirm": "Reset Profiles",
       "failed": "Couldn't reset the profiles."
     }
