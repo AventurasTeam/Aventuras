@@ -13,7 +13,7 @@ import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/st
 
 import { buildProfileSeedOps, resetProfiles } from './provider-defaults'
 
-// The shipped table is empty, so only a non-empty stand-in shows that the fallback is read.
+// A stand-in with ids the shipped table lacks, so a seed carrying them shows the fallback was read.
 const FIXTURE_TABLE = vi.hoisted(
   (): ProviderDefaultsTable => ({
     anthropic: {

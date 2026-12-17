@@ -1232,11 +1232,11 @@ slice-planning gate forces its resolution before that slice is planned.
   English ships. Filed from Slice 7.10 (2026-12-14). **Settled by** a
   macOS check once a second UI language ships.
 
-- **The component inventory lacks rows for five shipped compounds.**
+- **The component inventory lacks rows for four shipped compounds.**
   [`component-inventory.md`](../ui/component-inventory.md) has no row
   for `EmbeddingModelsPanel`, `EmbedderDefaultCard`,
-  `ProviderSetupForm`, `RemoveLocalModelDialog` or `ExpandableRow`,
-  all in `components/compounds/` and all shipped before Slice 7.10.
+  `RemoveLocalModelDialog` or `ExpandableRow`, all in
+  `components/compounds/` and all shipped before Slice 7.10.
   Filed from Slice 7.10 (2026-12-14). **Settled by** a row for each
   under Compounds — shipped.
 
