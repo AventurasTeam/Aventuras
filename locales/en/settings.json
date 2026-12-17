@@ -251,7 +251,7 @@
       "modelNotInCatalog": "Model {{model}} no longer in provider's catalog"
     },
     "dirty": {
-      "field": "{{name}} {{field}}",
+      "field": "{{name}} profile {{field}}",
       "fields": {
         "name": "name",
         "description": "description",

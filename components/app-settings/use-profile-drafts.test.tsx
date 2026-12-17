@@ -149,10 +149,19 @@ describe('useProfileDrafts with its sections', () => {
     edit(FAST, (draft) => withTemperature(0.4)({ ...draft, name: 'Fast' }))
     expect(probe().drafts.held.get(FAST.id)?.lastSeen).toEqual(FAST)
     expect(probe().session.snapshot.dirtyFields).toEqual([
-      'Fast tasks name',
-      'Fast tasks temperature',
+      'Fast tasks profile name',
+      'Fast tasks profile temperature',
     ])
     expect(probe().session.snapshot.invalidReason).toBeUndefined()
+  })
+
+  it('reads a field named like its profile apart from the name', () => {
+    mount()
+    edit(HEAVY, (draft) => ({
+      ...draft,
+      form: { ...draft.form, settings: { ...draft.form.settings, reasoning: 'low' } },
+    }))
+    expect(probe().session.snapshot.dirtyFields).toEqual(['Heavy reasoning profile reasoning'])
   })
 
   it('names its profile in a fault reason, so the bar says which card it means', () => {
@@ -198,7 +207,7 @@ describe('useProfileDrafts with its sections', () => {
 
     expect(probe().drafts.held.has(HEAVY.id)).toBe(true)
     const reason = "Heavy reasoning was deleted, so its unsaved edits can't be saved. Discard them."
-    expect(probe().session.snapshot.dirtyFields).toEqual(['Heavy reasoning temperature'])
+    expect(probe().session.snapshot.dirtyFields).toEqual(['Heavy reasoning profile temperature'])
     expect(probe().session.snapshot.invalidReason).toBe(reason)
 
     let outcome: unknown
@@ -246,7 +255,10 @@ describe('useProfileDrafts with its sections', () => {
     edit(FAST, withTemperature(0.4))
     await storeProfiles([NARRATIVE, { ...FAST, name: 'Quick' }, HEAVY])
     // The draft still holds the old name, so saving it would rename the profile back: dirty too.
-    expect(probe().session.snapshot.dirtyFields).toEqual(['Quick name', 'Quick temperature'])
+    expect(probe().session.snapshot.dirtyFields).toEqual([
+      'Quick profile name',
+      'Quick profile temperature',
+    ])
   })
 
   it('commits the draft as one profile patch against the stored profile, then resets', async () => {

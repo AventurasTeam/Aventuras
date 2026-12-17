@@ -27,7 +27,7 @@ type ProfileDraftSectionProps = (
   onReset: (profileId: string) => void
 }
 
-/** A dirty field as the save bar lists it: `Fast tasks temperature`. */
+/** A dirty field as the save bar lists it: `Fast tasks profile temperature`. */
 export function profileFieldLabel(field: ProfileDraftField, profileName: string): string {
   return t('settings:profiles.dirty.field', {
     name: profileName,
