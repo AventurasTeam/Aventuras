@@ -616,8 +616,9 @@ User-creatable, named, with description. Listed as a collapsible
 [Accordion](../../patterns/accordion.md) (card-style composition —
 each profile is its own bordered card), collapsed by default except a
 profile just created and the profile a settings link lands on; a card
-opens on create as panel state, so leaving the tab and returning
-collapses it. Each card holds the profile's name and description
+opens on create as panel state, which lasts while App Settings stays
+open (switching tabs keeps it) and resets when the screen is left.
+Each card holds the profile's name and description
 fields, then the
 [model settings form](../../patterns/model-settings.md#which-fields-an-owner-shows)
 for an agent profile.
@@ -639,9 +640,12 @@ offers:
   per the
   [deletion-semantics design](../../../data-model.md#app-settings-storage):
   the confirm-with-impact dialog enumerates affected agents by name,
-  those whose stored assignment is this profile, or says none uses it,
-  and on confirm those assignments are **unset** (not auto-reassigned
-  to another profile, not falling back to narrative). A stored row
+  of the rows [Assignments](#assignments) shows, those whose stored
+  assignment is this profile, or says none uses it. On confirm every
+  assignment naming the profile is **unset** (not auto-reassigned to
+  another profile, not falling back to narrative), so the assignments
+  of agents without a row (`translation`, `retrieval`) are unset
+  silently, unnamed in the dialog. A stored row
   whose unsaved pick names another profile keeps that pick, and the
   dialog says so. A row that names the profile only in the unsaved
   Assignments draft gets its own line: the unsaved pick is dropped, and
