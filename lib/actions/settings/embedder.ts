@@ -13,7 +13,7 @@ import { appSettingsStore } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 
 import type { GuardedWriteResult } from './catalog-store'
-import { AppSettingsStaleReferenceError } from './errors'
+import { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
 import { jsonArg, jsonMergeObject } from './json-write'
 import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
 import { recordProviderEmbeddingDim } from './providers'
@@ -207,12 +207,22 @@ export async function commitProviderEmbedderDefault(
   ctx: DbCtx,
   runTest: RunEmbedderProbe = testEmbedder,
 ): Promise<ProviderEmbeddingDimResult> {
-  const result = await ensureProviderEmbeddingDim(input, ctx, runTest)
+  const commit = () =>
+    setEmbedderDefaults(
+      { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
+      ctx,
+    )
+  let result: ProviderEmbeddingDimResult
+  try {
+    result = await ensureProviderEmbeddingDim(input, ctx, runTest)
+  } catch (error) {
+    // The dimension landed and only the store re-read failed: the default still moves, or a
+    // restart would bring the old one back beside the new dimension.
+    if (error instanceof AppSettingsStaleStoreError) await commit()
+    throw error
+  }
   if (!result.ok) return result
-  await setEmbedderDefaults(
-    { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
-    ctx,
-  )
+  await commit()
   return result
 }
 
