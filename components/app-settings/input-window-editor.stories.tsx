@@ -419,8 +419,6 @@ export const AnEditDuringAHeldSaveKeepsTheEditorOpenOnStale: Story = {
   },
 }
 
-// ── A write landing after a reopen ─────────────────────────────────────────
-
 /** The editor over a stored figure that each landed write changes, as the store's re-read does. */
 function StoringHarness({ maxInputTokens: initial, onWrite, ...props }: InputWindowEditorProps) {
   const [maxInputTokens, setMaxInputTokens] = useState(initial)

@@ -19,9 +19,8 @@ import {
 import { home } from '../locators/home'
 import { appSettings } from '../locators/settings'
 
-// Memory card probes before it commits; a turn probes an unknown dimension once, through the
-// boot-wired probe. Both go over the renderer transport, which no cheaper layer reaches
-// (docs/testing.md).
+// The card's probe-before-commit and a turn's boot-wired run-time probe, over the renderer
+// transport no cheaper layer reaches (docs/testing.md).
 
 const PROVIDER = 'prov_local'
 const EMBED_MODEL = 'e2e/mock-embed:v1'
@@ -74,8 +73,7 @@ async function cachedEmbeddingDim(page: Page): Promise<number | undefined> {
 const isProbe = (request: { input: string[] }): boolean =>
   JSON.stringify(request.input) === JSON.stringify(PROBE_INPUT)
 
-// The seed stores `prov_local` beside its local default; cleared, only the pick's commit sets it.
-// Runs before launch.
+// Before launch: clears the seed's `prov_local`, so only the pick's commit can set the id.
 function clearAppEmbeddingProviderId(dbPath: string): void {
   const db = new DatabaseSync(dbPath)
   try {

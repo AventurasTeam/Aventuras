@@ -248,11 +248,9 @@ async function readHeldDimension(held: SQL, db: DbCtx['db']): Promise<number | n
 }
 
 /**
- * A dimension record that landed but could not re-read the store (C2): the default moves only if
- * the row still holds the dimension at the endpoint probed (as `normalizeEndpoint` reads it),
- * checked inside the commit's own batch (a NULL into the `providers` NOT NULL column rolls the
- * batch back whole). A refused commit writes nothing; a landed one resolves ok once the store
- * re-reads, stale only if it can't.
+ * After a landed record's failed re-read (C2): the default moves only if the row holds the dim at
+ * the probed endpoint, checked in the commit's own batch (a NULL `providers` rolls it back whole).
+ * Refused writes nothing; landed resolves ok once the store re-reads, stale only if it can't.
  */
 async function commitAfterStaleRecord(
   input: ProviderEmbeddingDimInput,
