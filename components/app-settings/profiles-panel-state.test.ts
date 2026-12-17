@@ -585,4 +585,17 @@ describe('duplicateNameOf', () => {
       ),
     ).toBe('Fast tasks (copy 3)')
   })
+
+  it('counts past a taken list made only of copies', () => {
+    expect(
+      duplicateNameOf('Fast tasks', ['Fast tasks (copy)', 'Fast tasks (copy 2)'], copyName),
+    ).toBe('Fast tasks (copy 3)')
+  })
+
+  it('gives up on a copy name that ignores the count, rather than looping', () => {
+    const countless = (base: string) => `${base} (copy)`
+    expect(duplicateNameOf('Fast tasks', ['Fast tasks', 'Fast tasks (copy)'], countless)).toBe(
+      'Fast tasks (copy)',
+    )
+  })
 })

@@ -269,8 +269,11 @@ export function duplicateNameOf(
   taken: readonly string[],
   copyName: (base: string, n: number) => string,
 ): string {
-  for (let n = 1; ; n += 1) {
+  // Distinct names leave one of the first taken.length + 1 free; a locale's plural form without
+  // {{count}} repeats one name, which would otherwise never end the loop.
+  for (let n = 1; n <= taken.length + 1; n += 1) {
     const candidate = copyName(name, n)
     if (!taken.some((other) => namesClash(other, candidate))) return candidate
   }
+  return copyName(name, 1)
 }
