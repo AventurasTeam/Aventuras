@@ -1318,6 +1318,53 @@ export const SwapGateLateResultForAnotherTargetChangesNothing: Story = {
   },
 }
 
+const APP_DEFAULT_ROW = `swap-candidate-provider:prov_local:${APP_DEFAULT}`
+
+// The app default moves to another model and back, so the target leaves the candidates and returns.
+async function moveTheDefaultAwayAndBack(): Promise<void> {
+  await seedEmbeddingDefault(APP_DEFAULT, 'provider', null)
+  await screen.findByTestId(APP_DEFAULT_ROW)
+  await seedEmbeddingDefault(PROVIDER_MODEL, 'provider', null)
+}
+
+export const SwapGateReturningTargetProbesAfreshAndDropsTheOldAnswer: Story = {
+  ...gateStory(),
+  play: async ({ args }) => {
+    await openProviderOptions()
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.back') }))
+    await moveTheDefaultAwayAndBack()
+    await openProviderOptions()
+    expect(args.ensureDimension).toHaveBeenCalledTimes(2)
+
+    // The first request was made before the target left, so its answer changes nothing.
+    releaseProbe(PROBE_OK)
+    await scriptedEnsure.mock.results[0]?.value
+    await userEvent.click(screen.getByText(t('storySettings:swap.optionsBody')))
+    expect(screen.getByText(t('storySettings:swap.probing'))).toBeInTheDocument()
+    expectCommitsDisabled()
+
+    releaseProbe(PROBE_OK)
+    await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
+  },
+}
+
+export const SwapGateReturningTargetDropsItsEarlierReady: Story = {
+  ...gateStory({ [PROVIDER_MODEL]: [PROBE_OK] }),
+  play: async ({ args }) => {
+    await openProviderOptions()
+    await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
+
+    // The options pane stays on the target, so it shows again on return with no pick between.
+    await moveTheDefaultAwayAndBack()
+    await screen.findByTestId('swap-keep')
+    expectCommitsDisabled()
+
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.back') }))
+    await openProviderOptions()
+    expect(args.ensureDimension).toHaveBeenCalledTimes(2)
+  },
+}
+
 export const SwapGateSettleWhileClosedShowsOnReopen: Story = {
   ...gateStory(),
   play: async ({ args }) => {
