@@ -157,7 +157,10 @@ export function profileDraftFault(
   return null
 }
 
-function storedAssignment(stored: Readonly<Record<string, string>>, agent: LiveAgentId) {
+export function storedAssignment(
+  stored: Readonly<Record<string, string>>,
+  agent: LiveAgentId,
+): string | null {
   return Object.hasOwn(stored, agent) ? stored[agent] : null
 }
 

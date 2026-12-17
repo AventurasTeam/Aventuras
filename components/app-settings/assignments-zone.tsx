@@ -16,6 +16,7 @@ import {
   assignmentFault,
   assignmentOps,
   loreMgmtToolCallingOff,
+  storedAssignment,
   type AssignmentsDraft,
 } from './profiles-panel-state'
 import { useAppSettingsSection } from './save-session'
@@ -40,10 +41,6 @@ const ZONE_RANK = Number.MAX_SAFE_INTEGER
 
 function agentLabel(agent: LiveAgentId): string {
   return t(`settings:profiles.assignments.agent.${agent}`)
-}
-
-function storedOf(stored: Readonly<Record<string, string>>, agent: LiveAgentId): string | null {
-  return Object.hasOwn(stored, agent) ? stored[agent] : null
 }
 
 // A landing is a go-to: web moves keyboard focus (the pane has scrolled), native the reader's.
@@ -151,7 +148,8 @@ export function AssignmentsZone({
     reset: () => onDraftChange({}),
   })
 
-  const valueOf = (agent: LiveAgentId): string | null => draft[agent] ?? storedOf(stored, agent)
+  const valueOf = (agent: LiveAgentId): string | null =>
+    draft[agent] ?? storedAssignment(stored, agent)
 
   // A row picked back to its stored profile leaves the draft, so it follows the store again.
   const pick = (agent: LiveAgentId, profileId: string) => {
@@ -160,7 +158,7 @@ export function AssignmentsZone({
       const drafted = draft[other]
       if (other !== agent && drafted !== undefined) next[other] = drafted
     }
-    if (profileId !== storedOf(stored, agent)) next[agent] = profileId
+    if (profileId !== storedAssignment(stored, agent)) next[agent] = profileId
     onDraftChange(next)
   }
 

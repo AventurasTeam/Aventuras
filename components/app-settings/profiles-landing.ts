@@ -1,6 +1,7 @@
 import type { LiveAgentId } from '@/lib/ai'
 import type { ModelProfile } from '@/lib/db'
 
+import { storedAssignment } from './profiles-panel-state'
 import type { ProfilesLinkRequest } from './settings-links'
 
 /** Where a Profiles link lands: a profile's card, or an agent's Assignments row. */
@@ -23,8 +24,8 @@ export function profilesLandingOf(
     const narrative = config.profiles.find((profile) => profile.kind === 'narrative')
     return narrative === undefined ? null : { kind: 'card', profileId: narrative.id }
   }
-  const assigned = Object.hasOwn(config.assignments, slot) ? config.assignments[slot] : undefined
-  return assigned !== undefined && isStored(assigned)
+  const assigned = storedAssignment(config.assignments, slot)
+  return assigned !== null && isStored(assigned)
     ? { kind: 'card', profileId: assigned }
     : { kind: 'assignment-row', agent: slot }
 }
