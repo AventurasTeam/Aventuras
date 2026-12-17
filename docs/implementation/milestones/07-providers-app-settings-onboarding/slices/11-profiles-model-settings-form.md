@@ -976,10 +976,14 @@ reasoning`; reasoning unset, `low`, `high`, everything else unset.
 - **The profile writers check the stored row, not the store**
   _(developer, at CodeRabbit's review)_: `resetProfiles` refuses when the
   row's default provider (its id, type or checkable ids) differs from the
-  store's view; Duplicate copies the saved source inside its batch;
-  Delete takes the live agents its confirm named and refuses when the
-  row's differ, then shows the reloaded impact. A refusal writes nothing,
-  reloads the store and throws `AppSettingsStaleViewError`.
+  store's view, or when the row's profiles aren't the ids its confirm
+  counted, then shows the reloaded count; Duplicate copies the saved
+  source inside its batch; Delete takes the live agents its confirm named
+  and refuses when the row's differ, then shows the reloaded impact. A
+  refusal writes nothing, reloads the store and throws
+  `AppSettingsStaleViewError`. A refusal whose store reload failed can't
+  show its reason inline, so a Save reports it as a failure toast, a
+  taken name with its own.
 - **Landings parse in the shell's reader.** `readSettingsLink` gains a
   `profiles` arm (`slot`, `profileId` winning), and
   `profilesLandingOf(request, config)` resolves the parsed request;
