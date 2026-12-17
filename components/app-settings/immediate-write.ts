@@ -1,4 +1,9 @@
-import { AppSettingsStaleStoreError } from '@/lib/actions'
+import {
+  AppSettingsStaleReferenceError,
+  AppSettingsStaleStoreError,
+  AppSettingsStaleViewError,
+  ProfileNameTakenError,
+} from '@/lib/actions'
 import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { attempt, messageOf } from '@/lib/thrown'
@@ -64,10 +69,20 @@ const FAILED_COPY = {
   'reset-profiles': 'settings:immediate.failed.resetProfiles',
 } as const satisfies Record<ImmediateWriteKind, string>
 
+function isReloadedRefusal(error: unknown): boolean {
+  return (
+    (error instanceof ProfileNameTakenError ||
+      error instanceof AppSettingsStaleViewError ||
+      error instanceof AppSettingsStaleReferenceError) &&
+    error.storeReloaded
+  )
+}
+
 /**
  * Runs a write-at-once control's write; never rejects. A stale store means the write landed (C2),
  * so it gets the session's stale toast, never a failure: a user told an add failed adds again.
- * Success toasts nothing, since the card shows the change.
+ * A refusal (nothing written, the store re-read to show why) resolves failed but logs a warning,
+ * not an error. Success toasts nothing, since the card shows the change.
  */
 export async function runImmediateWrite<T, K extends ImmediateWriteKind>(
   kind: K,
@@ -108,9 +123,8 @@ export async function runImmediateWrite<T, K extends ImmediateWriteKind>(
     const copy = failureCopy?.(error)
     if (copy !== null) toast.error(copy ?? t(FAILED_COPY[kind]))
   }
-  logger.error('action_layer.app_settings_write_failed', {
-    ...fields,
-    error: redactSecretsInText(messageOf(error)),
-  })
+  const logged = { ...fields, error: redactSecretsInText(messageOf(error)) }
+  if (isReloadedRefusal(error)) logger.warn('action_layer.app_settings_write_refused', logged)
+  else logger.error('action_layer.app_settings_write_failed', logged)
   return { status: 'failed', error }
 }

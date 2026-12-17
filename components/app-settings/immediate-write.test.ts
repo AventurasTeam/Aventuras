@@ -1,6 +1,12 @@
 import { afterEach, assertType, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AppSettingsStaleStoreError, type CatalogRefreshResult } from '@/lib/actions'
+import {
+  AppSettingsStaleReferenceError,
+  AppSettingsStaleStoreError,
+  AppSettingsStaleViewError,
+  ProfileNameTakenError,
+  type CatalogRefreshResult,
+} from '@/lib/actions'
 import { __resetHttpCallKnownSecrets, logger, registerProviderSecrets } from '@/lib/diagnostics'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
@@ -122,6 +128,98 @@ describe('runImmediateWrite', () => {
     expect(logger.warn).not.toHaveBeenCalled()
   })
 
+  it.each<[string, () => Error, string]>([
+    [
+      'a taken name',
+      () => new ProfileNameTakenError(['Scout']),
+      'Another profile has the name "Scout"',
+    ],
+    [
+      'a stale view',
+      () => new AppSettingsStaleViewError('the confirmed live agents'),
+      'App settings changed since the store was read: the confirmed live agents',
+    ],
+    [
+      'a stale reference',
+      () => new AppSettingsStaleReferenceError({ profileIds: ['prof_a'] }),
+      'App settings no longer hold profile prof_a',
+    ],
+  ])(
+    'logs a write refused for %s as a warning, with the failure toast',
+    async (_label, refusal, message) => {
+      const error = refusal()
+      const result = await runImmediateWrite(
+        'delete-profile',
+        async () => {
+          throw error
+        },
+        { profileId: 'prof_a' },
+      )
+      expect(result).toEqual({ status: 'failed', error })
+      expect(shown()).toEqual([{ severity: 'error', message: "Couldn't delete the profile." }])
+      expect(vi.mocked(logger.warn).mock.calls).toStrictEqual([
+        [
+          'action_layer.app_settings_write_refused',
+          { kind: 'delete-profile', profileId: 'prof_a', error: message },
+        ],
+      ])
+      expect(logger.error).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each<[string, () => Error, string]>([
+    [
+      'a taken name',
+      () => new ProfileNameTakenError(['Scout'], { storeReloaded: false }),
+      'Another profile has the name "Scout"',
+    ],
+    [
+      'a stale view',
+      () => new AppSettingsStaleViewError('the default provider', { storeReloaded: false }),
+      'App settings changed since the store was read: the default provider',
+    ],
+    [
+      'a stale reference',
+      () =>
+        new AppSettingsStaleReferenceError({ profileIds: ['prof_a'] }, { storeReloaded: false }),
+      'App settings no longer hold profile prof_a',
+    ],
+  ])(
+    'logs a refusal for %s whose re-read failed as a failure',
+    async (_label, refusal, message) => {
+      const error = refusal()
+      const result = await runImmediateWrite(
+        'reset-profiles',
+        async () => {
+          throw error
+        },
+        {},
+      )
+      expect(result).toEqual({ status: 'failed', error })
+      expect(shown()).toEqual([{ severity: 'error', message: "Couldn't reset the profiles." }])
+      expect(vi.mocked(logger.error).mock.calls).toStrictEqual([
+        ['action_layer.app_settings_write_failed', { kind: 'reset-profiles', error: message }],
+      ])
+      expect(logger.warn).not.toHaveBeenCalled()
+    },
+  )
+
+  it("redacts a provider's key out of a logged refusal", async () => {
+    registerProviderSecrets({ apiKey: 'sk-refusedSecret456' })
+    await runImmediateWrite(
+      'set-default-provider',
+      async () => {
+        throw new AppSettingsStaleViewError('key sk-refusedSecret456')
+      },
+      { providerId: 'prov_a' },
+    )
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith('action_layer.app_settings_write_refused', {
+      kind: 'set-default-provider',
+      providerId: 'prov_a',
+      error: 'App settings changed since the store was read: key ***',
+    })
+  })
+
   it.each([
     ['lands', 'debug', 'action_layer.app_settings_write', async () => undefined, {}],
     [
@@ -141,6 +239,15 @@ describe('runImmediateWrite', () => {
         throw new Error('disk full')
       },
       { error: 'disk full' },
+    ],
+    [
+      'is refused',
+      'warn',
+      'action_layer.app_settings_write_refused',
+      async () => {
+        throw new AppSettingsStaleReferenceError({ providerIds: ['prov_a'] })
+      },
+      { error: 'App settings no longer hold provider prov_a' },
     ],
   ] as [string, 'debug' | 'warn' | 'error', string, () => Promise<void>, object][])(
     'logs the model and the step of a per-model write that %s',
