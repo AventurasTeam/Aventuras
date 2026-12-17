@@ -79,6 +79,9 @@ const declineStoryUpgrade: DeclineEmbeddingUpgradeFn = (storyId, modelId) =>
 const startStorySwapNow = (storyId: string, target: EmbeddingTarget) =>
   startStorySwap(storyId, target, ctx)
 
+const relabelStoryNow = (storyId: string, target: EmbeddingTarget) =>
+  relabelStory(storyId, target, ctx)
+
 type MemoryPanelProps = {
   storyId: string
   settings: StorySettings
@@ -90,6 +93,8 @@ type MemoryPanelProps = {
   reindexNow?: (storyId: string) => Promise<unknown>
   /** Injectable seam for stories/tests — defaults to lib/embedder-swap's startStorySwap. */
   startSwap?: (storyId: string, target: EmbeddingTarget) => Promise<unknown>
+  /** Injectable seam for stories/tests — defaults to lib/embedder-swap's relabelStory. */
+  relabel?: (storyId: string, target: EmbeddingTarget) => Promise<unknown>
   /** Defaults to ensureProviderEmbeddingDim(input, ctx). */
   ensureDimension?: (input: ProviderEmbeddingDimInput) => Promise<ProviderEmbeddingDimResult>
   /** Defaults to `embedderPlatformKey()`; null (an unknown platform) hides the EP line. */
@@ -211,6 +216,7 @@ export function MemoryPanel({
   declineUpgrade = declineStoryUpgrade,
   reindexNow = reindexStoryNow,
   startSwap = startStorySwapNow,
+  relabel = relabelStoryNow,
   ensureDimension = ensureDimensionNow,
   platformKey = embedderPlatformKey(),
   active,
@@ -370,13 +376,21 @@ export function MemoryPanel({
 
   // Re-index now is ungated, and a dimension the gate saw can be wiped before a commit.
   const ensureTargetDimension = useCallback(
-    async (target: EmbeddingTarget) => {
-      if (target.backend !== 'provider' || target.providerId == null) return
-      const result = await ensureDimension({
-        providerId: target.providerId,
-        modelId: target.modelId,
-      })
-      if (result.ok) return
+    async (target: EmbeddingTarget): Promise<'ready' | 'stale'> => {
+      if (target.backend !== 'provider' || target.providerId == null) return 'ready'
+      let result: ProviderEmbeddingDimResult
+      try {
+        result = await ensureDimension({
+          providerId: target.providerId,
+          modelId: target.modelId,
+        })
+      } catch (error) {
+        if (!(error instanceof AppSettingsStaleStoreError)) throw error
+        // As in the gate: the dimension landed, so this is C2's "saved, but stale".
+        toast.warning(t('settings:save.stale'))
+        return 'stale'
+      }
+      if (result.ok) return 'ready'
       // init toasts as the embedder failing to start; the other kinds as a failed action.
       throw result.kind === 'init'
         ? new EmbedderInitError(result.message)
@@ -476,8 +490,9 @@ export function MemoryPanel({
       if (disabled) return
       embedderSwapStore.closeDialog()
       try {
-        await ensureTargetDimension(target)
-        await relabelStory(storyId, target, ctx)
+        // Relabel's dimension guard reads the target's dim from the store, which a stale one lacks.
+        if ((await ensureTargetDimension(target)) === 'stale') return
+        await relabel(storyId, target)
       } catch (error) {
         if (error instanceof RelabelBlockedError)
           toast.info(t('storySettings:memory.relabelBlocked'))
@@ -488,7 +503,7 @@ export function MemoryPanel({
         void refreshEmbeddingStatus(storyId)
       }
     },
-    [storyId, reportEngineFailure, ensureTargetDimension, disabled],
+    [storyId, reportEngineFailure, ensureTargetDimension, disabled, relabel],
   )
 
   const handleDismissDialog = useCallback(() => {

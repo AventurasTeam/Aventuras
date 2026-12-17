@@ -66,6 +66,7 @@ const COPY = {
   filesMissing: 'The current embedding model is missing files: tokenizer.json.',
   switchTargetUnavailable:
     "The model you picked can't be used right now. Check it in App Settings · Embedding models.",
+  saveStale: "Saved, but the app's copy is stale. Restart the app to see it.",
 }
 
 function buildSettings(overrides: Partial<StorySettings> = {}): StorySettings {
@@ -1413,14 +1414,13 @@ export const SwapGateCachedDimensionNeedsNoProbe: Story = {
   },
 }
 
+// The probe's dimension landed and only the store's re-read failed.
+const staleEnsure = fn(async (): Promise<ProviderEmbeddingDimResult> => {
+  throw new AppSettingsStaleStoreError()
+})
+
 export const SwapGateStaleStoreIsNotAFailure: Story = {
-  // The probe's dimension landed and only the store's re-read failed.
-  ...gateStory(
-    {},
-    fn(async (): Promise<ProviderEmbeddingDimResult> => {
-      throw new AppSettingsStaleStoreError()
-    }),
-  ),
+  ...gateStory({}, staleEnsure),
   play: async () => {
     await openProviderOptions()
     await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
@@ -1434,9 +1434,85 @@ export const SwapGateStaleStoreIsNotAFailure: Story = {
   },
 }
 
-function reindexNowProbeStory(
-  failure: ProviderEmbeddingDimResult,
-): Pick<Story, 'args' | 'beforeEach'> {
+const PROBE_INIT_FAILED: ProviderEmbeddingDimResult = {
+  ok: false,
+  kind: 'init',
+  message: 'Provider prov_local is not configured',
+}
+
+// 'stale': the re-check's dimension landed and only the store's re-read failed.
+type RecheckAnswer = ProviderEmbeddingDimResult | 'stale'
+
+function recheckSeam(answer: RecheckAnswer): MemoryPanelProps['ensureDimension'] {
+  return answer === 'stale' ? staleEnsure : scriptedEnsure
+}
+
+function scriptRecheck(answer: RecheckAnswer): void {
+  scriptProbes(answer === 'stale' ? {} : { [PROVIDER_MODEL]: [answer] })
+}
+
+async function expectStaleWarning(): Promise<void> {
+  expect(await screen.findByText(COPY.saveStale)).toBeInTheDocument()
+  expect(currentToasts().find((item) => item.message === COPY.saveStale)?.severity).toBe('warning')
+  expect(screen.queryByText(COPY.actionFailed)).not.toBeInTheDocument()
+}
+
+// The cached dimension reads ready at pick time, so ensureDimension answers the commit's re-check.
+function commitRecheckStory(answer: RecheckAnswer): Pick<Story, 'args' | 'beforeEach'> {
+  return {
+    args: {
+      storyId: STORY_ID,
+      settings: buildSettings(),
+      listInstalled,
+      ensureDimension: recheckSeam(answer),
+      startSwap: fn(async (): Promise<unknown> => undefined),
+      relabel: fn(async (): Promise<unknown> => undefined),
+    },
+    beforeEach: async () => {
+      resetStores()
+      embeddingStatusStore.setStatus(STORY_ID, 0)
+      scriptRecheck(answer)
+      await seedEmbeddingDefault(PROVIDER_MODEL, 'provider', 1536)
+      openEmbedderSwapDialog(STORY_ID)
+    },
+  }
+}
+
+async function commitProviderTarget(action: 'swap-reindex' | 'swap-relabel'): Promise<void> {
+  await openProviderOptions()
+  // Enabled in the pick's own render: the gate read the cached dimension, no probe.
+  expect(screen.getByTestId(action)).not.toBeDisabled()
+  await userEvent.click(screen.getByTestId(action))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+}
+
+const LARGE_TARGET = {
+  modelId: 'text-embedding-3-large',
+  backend: 'provider',
+  providerId: 'prov_local',
+} as const
+
+export const SwitchStaleRecheckWarnsAndSwitches: Story = {
+  ...commitRecheckStory('stale'),
+  play: async ({ args }) => {
+    await commitProviderTarget('swap-reindex')
+    await expectStaleWarning()
+    expect(args.ensureDimension).toHaveBeenCalledTimes(1)
+    expect(args.startSwap).toHaveBeenCalledWith(STORY_ID, LARGE_TARGET)
+  },
+}
+
+export const RelabelStaleRecheckWarnsAndDoesNotRun: Story = {
+  ...commitRecheckStory('stale'),
+  play: async ({ args }) => {
+    await commitProviderTarget('swap-relabel')
+    await expectStaleWarning()
+    expect(args.ensureDimension).toHaveBeenCalledTimes(1)
+    expect(args.relabel).not.toHaveBeenCalled()
+  },
+}
+
+function reindexNowProbeStory(answer: RecheckAnswer): Pick<Story, 'args' | 'beforeEach'> {
   return {
     args: {
       storyId: STORY_ID,
@@ -1446,24 +1522,30 @@ function reindexNowProbeStory(
         embedding_model_id: PROVIDER_MODEL,
       }),
       listInstalled,
-      ensureDimension: scriptedEnsure,
+      ensureDimension: recheckSeam(answer),
       reindexNow: fn(async (): Promise<unknown> => undefined),
     },
     beforeEach: async () => {
       resetStores()
       embeddingStatusStore.setStatus(STORY_ID, 0)
-      scriptProbes({ [PROVIDER_MODEL]: [failure] })
+      scriptRecheck(answer)
       await seedEmbeddingDefault(PROVIDER_MODEL, 'provider', null)
     },
   }
 }
 
+export const ReindexNowStaleRecheckWarnsAndRuns: Story = {
+  ...reindexNowProbeStory('stale'),
+  play: async ({ args }) => {
+    await confirmReindex()
+    await expectStaleWarning()
+    expect(args.ensureDimension).toHaveBeenCalledTimes(1)
+    expect(args.reindexNow).toHaveBeenCalledWith(STORY_ID)
+  },
+}
+
 export const ReindexNowInitProbeFailureNamesTheEmbedder: Story = {
-  ...reindexNowProbeStory({
-    ok: false,
-    kind: 'init',
-    message: 'Provider prov_local is not configured',
-  }),
+  ...reindexNowProbeStory(PROBE_INIT_FAILED),
   play: async ({ args }) => {
     await confirmReindex()
     expect(await screen.findByText(COPY.initFailed)).toBeInTheDocument()
