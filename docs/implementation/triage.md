@@ -1666,3 +1666,32 @@ the iframe … Received URL: unknown due to CORS`
   badges. Found at Slice 7.11's planning (2026-12-16). **Settled by** a
   three-state badge for both flags, as `toolCalling` has, or one
   reading of an absent flag across the badges, the form and canon.
+
+- **The `'Narrative'` profile name is spelled out in more than one
+  place.** `DEFAULT_NARRATIVE_PROFILE` sets `name: 'Narrative'`
+  (`lib/db/app-settings/app-settings-defaults.ts:20`), and the defaults
+  seed declares its own `NARRATIVE_NAME = 'Narrative'`
+  (`lib/actions/settings/provider-defaults.ts:27`); the turn fixtures
+  repeat it too (`lib/actions/turns/__tests__/fixtures.ts:68`). The
+  interim `quickWireModel`'s copy went with it in Slice 7.11. The two
+  production copies must agree, since the seed's duplicate-name check
+  treats the narrative profile's name as taken. Found at Slice 7.11's
+  implementation (2026-12-17). **Settled by** one exported constant in
+  `lib/db` that both read.
+
+- **The App Settings wireframe's custom JSON help text is stale.**
+  `docs/ui/screens/app-settings/app-settings.html:993` ends "JSON-validated;
+  provider may reject invalid keys.", where
+  [`model-settings.md`](../ui/patterns/model-settings.md) and the shipped
+  help string say the JSON is merged over the request body in the
+  provider's own names and name the keys never sent. Found at Slice
+  7.11's implementation (2026-12-17). **Settled by** the wireframe's
+  help text following the shipped string.
+
+- **`data-model.md`'s no-defaults reset still describes a global
+  banner.** The `Undefined`, or no default provider, case ends "global
+  banner aggregates" (`docs/data-model.md:2175-2176`), while
+  [`app-settings.md`](../ui/screens/app-settings/app-settings.md#per-profile-error-states)
+  says App Settings hosts no banner and the aggregate lives on the story
+  list. Found at Slice 7.11's implementation (2026-12-17). **Settled by**
+  that sentence naming the story list's banner, or dropping the clause.
