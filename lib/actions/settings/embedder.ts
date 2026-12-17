@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { eq, sql, type SQL } from 'drizzle-orm'
 
 import { boundedSignal } from '@/lib/abort'
 import {
@@ -6,7 +6,7 @@ import {
   resolveModelCapabilities,
   type ProviderInstanceWithStub,
 } from '@/lib/ai'
-import { appSettings, type SqlOp } from '@/lib/db'
+import { APP_SETTINGS_SINGLETON_ID, appSettings, type SqlOp } from '@/lib/db'
 import { makeLogger } from '@/lib/diagnostics'
 import { testEmbedder, type EmbedderTestResult } from '@/lib/embedder'
 import { appSettingsStore } from '@/lib/stores'
@@ -15,7 +15,7 @@ import { messageOf } from '@/lib/thrown'
 import type { GuardedWriteResult } from './catalog-store'
 import { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
 import { jsonArg, jsonMergeObject } from './json-write'
-import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
+import { appSettingsUpdateOp, persistAppSettingsOps, rehydrateOrThrowStale } from './persist'
 import { recordProviderEmbeddingDim } from './providers'
 import type { DbCtx } from '../types'
 
@@ -201,28 +201,89 @@ export async function ensureProviderEmbeddingDim(
   return probe
 }
 
+/**
+ * The embedding dimension the row holds for `modelId` under the provider, at `endpoint`, or NULL.
+ * One scalar subquery, so a read and the commit's guard test the same thing.
+ */
+function heldDimensionSql(providerId: string, modelId: string, endpoint: string | undefined): SQL {
+  return sql`(SELECT json_extract(m.value, '$.capabilities.embeddingDim')
+    FROM json_each(${appSettings.providers}) p, json_each(p.value, '$.cachedModels') m
+    WHERE json_extract(p.value, '$.id') = ${providerId}
+      AND json_extract(p.value, '$.endpoint') IS ${endpoint ?? null}
+      AND json_extract(m.value, '$.id') = ${modelId}
+      AND json_extract(m.value, '$.capabilities.embeddingDim') > 0
+    LIMIT 1)`
+}
+
+async function readHeldDimension(held: SQL, db: DbCtx['db']): Promise<number | null> {
+  const [row] = await db
+    .select({ dim: sql<number | null>`${held}` })
+    .from(appSettings)
+    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  return row?.dim ?? null
+}
+
+/**
+ * A dimension record that landed but could not re-read the store (C2): the default moves only if
+ * the row still holds the dimension at the endpoint probed, checked inside the commit's own batch
+ * (a NULL into the `providers` NOT NULL column rolls the batch back whole). A refused commit
+ * writes nothing; a landed one resolves ok once the store re-reads, stale only if it can't.
+ */
+async function commitAfterStaleRecord(
+  input: ProviderEmbeddingDimInput,
+  probedEndpoint: string | undefined,
+  ctx: DbCtx,
+): Promise<ProviderEmbeddingDimResult> {
+  const held = heldDimensionSql(input.providerId, input.modelId, probedEndpoint)
+  const guard = appSettingsUpdateOp(ctx.db, {
+    providers: sql`CASE WHEN ${held} IS NOT NULL THEN ${appSettings.providers} ELSE NULL END`,
+  })
+  try {
+    await ctx.runInTransaction([
+      guard,
+      ...setEmbedderDefaultsOps(
+        { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
+        ctx.db,
+      ),
+    ])
+  } catch (error) {
+    // Told apart by the row, never the error text, which differs between the SQLite drivers.
+    const dim = await readHeldDimension(held, ctx.db).catch(() => 'unread' as const)
+    if (dim === null) return PROVIDER_CHANGED
+    throw error
+  }
+  const dim = await readHeldDimension(held, ctx.db).catch(() => null)
+  await rehydrateOrThrowStale(ctx)
+  // The probe's own timing died with its stale error.
+  if (dim === null) throw new AppSettingsStaleStoreError()
+  return { ok: true, dim, ms: 0 }
+}
+
 /** C7's probe before commit: the default moves only once its dimension is stored. */
 export async function commitProviderEmbedderDefault(
   input: ProviderEmbeddingDimInput,
   ctx: DbCtx,
   runTest: RunEmbedderProbe = testEmbedder,
 ): Promise<ProviderEmbeddingDimResult> {
-  const commit = () =>
-    setEmbedderDefaults(
-      { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
-      ctx,
-    )
+  const probedEndpoint = appSettingsStore
+    .getAppSettings()
+    .providers.find((provider) => provider.id === input.providerId)?.endpoint
   let result: ProviderEmbeddingDimResult
   try {
     result = await ensureProviderEmbeddingDim(input, ctx, runTest)
   } catch (error) {
     // A stale store after the record usually means the dimension landed: move the default, or a
     // restart restores the old one beside the new dimension. Otherwise R17 re-probes.
-    if (error instanceof AppSettingsStaleStoreError) await commit()
+    if (error instanceof AppSettingsStaleStoreError) {
+      return commitAfterStaleRecord(input, probedEndpoint, ctx)
+    }
     throw error
   }
   if (!result.ok) return result
-  await commit()
+  await setEmbedderDefaults(
+    { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
+    ctx,
+  )
   return result
 }
 

@@ -755,39 +755,118 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
     expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-1')
   })
 
-  it('still commits the pick, then rejects stale, when the store re-read fails after the dimension landed (C2)', async () => {
-    const [{ appearance }] = await db
-      .select({ appearance: appSettings.appearance })
-      .from(appSettings)
-    let writes = 0
-    // Only the dimension's write is followed by a failing re-read (the schema rejects this
-    // density), so the stale error can come from nowhere but the dimension step.
-    const staleOnTheFirstWrite: typeof runInTransaction = async (ops) => {
-      writes += 1
-      if (writes === 2) await db.update(appSettings).set({ appearance })
-      await runInTransaction(ops)
-      if (writes === 1)
-        await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+  describe('when the dimension record cannot re-read the store (C2)', () => {
+    const MOVED = 'http://moved.test/v1'
+    const breakStoreReads = () =>
+      db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+
+    /**
+     * The first write (the dimension's record) is followed by a failing re-read; with `mendTo`,
+     * the second write (the default's commit) finds the row readable again.
+     */
+    function staleAfterTheRecord(mendTo?: typeof appSettings.$inferSelect.appearance) {
+      let writes = 0
+      const run: typeof runInTransaction = async (ops) => {
+        writes += 1
+        if (writes === 2 && mendTo !== undefined) {
+          await db.update(appSettings).set({ appearance: mendTo })
+        }
+        await runInTransaction(ops)
+        if (writes === 1) await breakStoreReads()
+      }
+      return run
     }
-    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
 
-    await expect(
-      commitProviderEmbedderDefault(
-        EMBED_1,
-        { db, runInTransaction: staleOnTheFirstWrite },
-        runTest,
-      ),
-    ).rejects.toBeInstanceOf(AppSettingsStaleStoreError)
+    const probed = () => vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
 
-    expect(writes).toBe(2)
-    expect(await storedPointers()).toEqual({
-      modelId: 'embed-1',
-      providerId: 'prov-1',
-      backend: 'provider',
+    it('moves the default and resolves ok when the row holds the dimension and the store re-reads', async () => {
+      const [{ appearance }] = await db
+        .select({ appearance: appSettings.appearance })
+        .from(appSettings)
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: staleAfterTheRecord(appearance) },
+          probed(),
+        ),
+      ).resolves.toEqual({ ok: true, dim: 1536, ms: 0 })
+
+      expect(await storedPointers()).toEqual({
+        modelId: 'embed-1',
+        providerId: 'prov-1',
+        backend: 'provider',
+      })
+      expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-1')
+      expect(
+        appSettingsStore.getAppSettings().providers[0].cachedModels?.[0].capabilities?.embeddingDim,
+      ).toBe(1536)
     })
-    expect((await storedProviders())[0].cachedModels).toEqual([
-      { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
-    ])
+
+    it('writes nothing and reports the endpoint changed when the row does not hold the dimension', async () => {
+      let failNextSelect = false
+      const flaky = new Proxy(db, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver)
+          if (prop === 'select' && failNextSelect) {
+            failNextSelect = false
+            return () => {
+              throw new Error('read-back failed')
+            }
+          }
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+      let writes = 0
+      const moved: typeof runInTransaction = async (ops) => {
+        writes += 1
+        if (writes === 1) {
+          // The endpoint moves in SQL before the record's statement, which then matches nothing.
+          await db.run(
+            sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', ${MOVED})`,
+          )
+          await breakStoreReads()
+          failNextSelect = true
+        }
+        await runInTransaction(ops)
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(EMBED_1, { db: flaky, runInTransaction: moved }, probed()),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'endpoint-changed',
+        message: 'The provider changed while probing',
+      })
+
+      expect(await storedPointers()).toEqual({
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        backend: 'local',
+      })
+      expect((await storedProviders())[0].cachedModels).toEqual([
+        { id: 'embed-1', capabilities: { embedding: true } },
+      ])
+    })
+
+    it('rejects stale with the default written when the commit’s own re-read fails too', async () => {
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: staleAfterTheRecord() },
+          probed(),
+        ),
+      ).rejects.toBeInstanceOf(AppSettingsStaleStoreError)
+
+      expect(await storedPointers()).toEqual({
+        modelId: 'embed-1',
+        providerId: 'prov-1',
+        backend: 'provider',
+      })
+      expect((await storedProviders())[0].cachedModels).toEqual([
+        { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+      ])
+    })
   })
 
   it('commits a model whose dimension is already stored, without probing', async () => {
