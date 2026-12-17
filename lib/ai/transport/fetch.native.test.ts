@@ -1,3 +1,5 @@
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
+import { embedMany, generateText } from 'ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createFetchWithCapture } from './fetch'
@@ -29,10 +31,39 @@ class WhatwgShapedRequest extends Request {
   }
 }
 
+const NodeResponse = Response
+
+// The global Response is whatwg-fetch's too: one built from a string has no `body`.
+class WhatwgShapedResponse extends NodeResponse {}
+Object.defineProperty(WhatwgShapedResponse.prototype, 'body', { get: () => undefined })
+
+// expo/fetch's FetchResponse: a readable body, and a clone() that throws.
+function expoResponse(body: string | null, status = 200): Response {
+  const response = new NodeResponse(body, {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+  Object.defineProperty(response, 'clone', {
+    value: () => {
+      throw new Error('Not implemented')
+    },
+  })
+  return response
+}
+
+function openAICompatible() {
+  return createOpenAICompatible({
+    name: 'local',
+    baseURL: 'http://10.0.2.2:4319/v1',
+    fetch: createFetchWithCapture({ source: 'unit-test' }),
+  })
+}
+
 describe('createFetchWithCapture over the native transport', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.stubGlobal('Request', WhatwgShapedRequest)
+    vi.stubGlobal('Response', WhatwgShapedResponse)
   })
 
   afterEach(() => {
@@ -88,5 +119,66 @@ describe('createFetchWithCapture over the native transport', () => {
     expect(sink.beginCall).toHaveBeenCalledWith(
       expect.objectContaining({ method: 'POST', requestBody: merged }),
     )
+  })
+
+  describe('when a non-streamed reply cannot be cloned', () => {
+    it('parses an embedding reply in full, and logs the body it read', async () => {
+      const reply =
+        '{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.25,0.5,0.75]}],"model":"m"}'
+      expoFetch.mockResolvedValueOnce(expoResponse(reply))
+
+      const { embeddings } = await embedMany({
+        model: openAICompatible().embeddingModel('m'),
+        values: ['probe'],
+        maxRetries: 0,
+      })
+
+      expect(embeddings).toEqual([[0.25, 0.5, 0.75]])
+      expect(sink.completeCall).toHaveBeenCalledWith(
+        'call-1',
+        expect.objectContaining({ status: 200, responseBody: reply, streamed: false }),
+      )
+    })
+
+    it('parses a non-streamed generation reply in full', async () => {
+      expoFetch.mockResolvedValueOnce(
+        expoResponse(
+          '{"id":"c","object":"chat.completion","created":0,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"the reply"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}',
+        ),
+      )
+
+      const { text } = await generateText({
+        model: openAICompatible()('m'),
+        prompt: 'P',
+        maxRetries: 0,
+      })
+
+      expect(text).toBe('the reply')
+    })
+
+    it('hands back a 204 with no body', async () => {
+      expoFetch.mockResolvedValueOnce(expoResponse(null, 204))
+
+      const response = await createFetchWithCapture({ source: 'unit-test' })(CHAT_URL, {
+        method: 'POST',
+        body: '{}',
+      })
+
+      expect(response.status).toBe(204)
+      expect(response.body ?? null).toBeNull()
+    })
+
+    it("keeps a refusal's JSON body for the SDK's error", async () => {
+      const refusal = '{"error":{"message":"the model refuses this request"}}'
+      expoFetch.mockResolvedValueOnce(expoResponse(refusal, 400))
+
+      await expect(
+        generateText({ model: openAICompatible()('m'), prompt: 'P', maxRetries: 0 }),
+      ).rejects.toMatchObject({
+        statusCode: 400,
+        message: 'the model refuses this request',
+        responseBody: refusal,
+      })
+    })
   })
 })

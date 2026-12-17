@@ -41,12 +41,27 @@ function cloneOrNull(response: Response): Response | null {
   }
 }
 
+function streamOf(text: string): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(text))
+      controller.close()
+    },
+  })
+}
+
 function rebuildResponse(body: string, from: Response): Response {
-  return new Response(BODYLESS_STATUSES.has(from.status) ? null : body, {
+  const bodyless = BODYLESS_STATUSES.has(from.status)
+  const rebuilt = new Response(bodyless ? null : body, {
     status: from.status,
     statusText: from.statusText,
     headers: from.headers,
   })
+  // React Native's whatwg-fetch Response has no `body`; the AI SDK reads JSON replies from it.
+  if (!bodyless && rebuilt.body == null) {
+    Object.defineProperty(rebuilt, 'body', { value: streamOf(body) })
+  }
+  return rebuilt
 }
 
 function methodOf(input: RequestInfo | URL, init: RequestInit): string {
@@ -164,8 +179,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
 
       const captureResponse = cloneOrNull(response)
       if (captureResponse === null) {
-        // No second copy available, so consume the original and hand the caller a
-        // rebuilt one — non-streaming handlers only ever read text/json.
+        // No second copy available, so consume the original and hand the caller a rebuilt one.
         const responseBody = await response.text()
         httpCallSink.completeCall(id, {
           status: response.status,
