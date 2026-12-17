@@ -4,7 +4,8 @@ import { View } from 'react-native'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 
-export type ProbeFailure = { kind: 'init' | 'call' | 'endpoint-changed'; message: string }
+/** `save` is a settings write that threw; the rest are a probe's result kinds. */
+export type ProbeFailure = { kind: 'init' | 'call' | 'endpoint-changed' | 'save'; message: string }
 
 export function ProbeFailureText({ failure }: { failure: ProbeFailure }): ReactElement {
   return (

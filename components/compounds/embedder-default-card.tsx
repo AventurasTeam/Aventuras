@@ -140,7 +140,8 @@ async function providerCommitOutcome(
     modelId: pick.modelId,
     error: message,
   })
-  return { status: 'failed', pick, failure: { kind: 'init', message } }
+  // Probes return their failures, so a throw here is a write that didn't land.
+  return { status: 'failed', pick, failure: { kind: 'save', message } }
 }
 
 async function testOutcome(

@@ -696,11 +696,11 @@ export const ToggleFollowsAStoredBackendChange: Story = {
   },
 }
 
-export const ThrownCommitReadsAsInit: Story = {
+export const ThrownCommitReadsAsASaveFailure: Story = {
   args: {
     listInstalled: noneInstalled,
     commitProvider: fn(async (): Promise<ProviderEmbeddingDimResult> => {
-      throw new Error('socket hang up')
+      throw new Error('database is locked')
     }),
   },
   beforeEach: seed({
@@ -710,9 +710,12 @@ export const ThrownCommitReadsAsInit: Story = {
   play: async () => {
     await pickProviderModel('Home llama.cpp', 'text-embedding-3-small')
     expect(
-      await screen.findByText(t('settings:embedderDefault.testFailed.init')),
+      await screen.findByText(t('settings:embedderDefault.testFailed.save')),
     ).toBeInTheDocument()
-    expect(screen.getByText('socket hang up')).toBeInTheDocument()
+    expect(
+      screen.queryByText(t('settings:embedderDefault.testFailed.init')),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('database is locked')).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: t('settings:embedderDefault.retry') }),
     ).toBeInTheDocument()
