@@ -255,7 +255,7 @@ export type MockLlm = {
    */
   failNextEmbeddings: (status?: number) => void
   /** Every served embeddings request, in order; chat calls stay in `requests`. */
-  embeddingRequests: { model: string; input: string[] }[]
+  readonly embeddingRequests: readonly { model: string; input: string[] }[]
   /** Every completion request received, in order. */
   requests: MockRequest[]
   /**
