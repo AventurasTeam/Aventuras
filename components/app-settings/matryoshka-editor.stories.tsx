@@ -101,7 +101,7 @@ async function expectClosed() {
   await waitFor(() => expect(screen.queryByRole('dialog', { name: COPY.title })).toBeNull(), WAIT)
 }
 
-/** A write as the plan states it: `remove` sorted, empty parts dropped. */
+/** The write in a form to compare: `remove` sorted, empty parts dropped. */
 function writeOf(onWrite: MatryoshkaEditorProps['onWrite'], index = 0): MatryoshkaOverrideWrite {
   const call = mocked(onWrite).mock.calls[index]
   if (call === undefined) throw new Error(`onWrite has no call ${index}`)

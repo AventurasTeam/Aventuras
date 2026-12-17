@@ -56,7 +56,10 @@ export type ModelListHandlers = {
   /** Runs the plan's writes in order; resolves whether all landed (a stale store counts). */
   addCustomId: (plan: Extract<CustomIdAddPlan, { ok: true }>) => Promise<boolean>
   removeCustomId: (modelId: string) => Promise<void>
-  /** Card's key, endpoint or custom headers are dirty (providerDraftTouchesWire); default no. */
+  /**
+   * Probes the stored provider and stores the dimension; a failure resolves, and a stale store
+   * throws `AppSettingsStaleStoreError` once the dimension landed.
+   */
   probeEmbeddingDim: (modelId: string) => Promise<ProviderEmbeddingDimResult>
   writeMatryoshka: (modelId: string, change: MatryoshkaOverrideWrite) => Promise<WindowWriteOutcome>
   writeInputWindow: (modelId: string, tokens: number | null) => Promise<WindowWriteOutcome>

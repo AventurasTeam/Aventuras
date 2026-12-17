@@ -72,8 +72,9 @@ const resolvedOf = (row: ModelRowData) => mergeModelCapabilities(row.detected, r
 const isEmbeddingRow = (row: ModelRowData): boolean => resolvedOf(row)?.embedding === true
 
 /**
- * One row per id: listed `cachedModels`, then `customModelIds` (an unlisted entry of a custom id at
- * its custom place), filed by C2's merge into its section.
+ * One row per id: `cachedModels` entries, listed or not (a probe appends one for any id), then
+ * `customModelIds`; a custom id with only an unlisted entry keeps its custom place. Filed by C2's
+ * merge into its section.
  */
 export function buildModelSections(provider: ProviderInstance): ProviderModelSections {
   const rows = rowsOf(provider)

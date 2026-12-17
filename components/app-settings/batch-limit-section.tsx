@@ -31,7 +31,8 @@ export function BatchLimitSection({ stored, held, rank, onReset }: BatchLimitSec
     rank,
     providerId,
     dirtyFields: dirty ? [fieldLabel(base.displayName)] : [],
-    // Diffed against the live store row, so the patch never carries a stale copy of its other fields.
+    // The props and `lastSeen` can lag the store: diffed against the live row, the patch is what
+    // the draft needs now, not a set or removal judged against a stale copy.
     getOps: () =>
       held === undefined
         ? []
