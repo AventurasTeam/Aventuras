@@ -151,7 +151,7 @@ async function expectParity(target: Target, modelId: string): Promise<void> {
     sends.set(level, (await sentTemperature(target, modelId, 0.7, level)) !== undefined)
   }
   for (const level of LEVELS) {
-    const verdict = temperatureSendOf(target.provider.type, modelId, level)
+    const verdict = temperatureSendOf(target.provider.type, modelId, level, undefined)
     const at = `${target.provider.type} ${modelId} at ${level ?? 'unset'} (${verdict})`
     expect(verdict === 'sent', `${at}: sent or not`).toBe(sends.get(level))
     if (verdict === 'dropped') {

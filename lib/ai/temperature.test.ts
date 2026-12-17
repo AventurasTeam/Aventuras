@@ -47,7 +47,18 @@ describe('temperatureSendOf', () => {
     ['nvidia-nim', 'qwen/qwen3-235b-a22b', 'high', 'sent'],
     ['openai-compatible', 'local-model', 'high', 'sent'],
   ] as const)('%s %s at %s: %s', (type, modelId, level, expected) => {
-    expect(temperatureSendOf(type, modelId, level)).toBe(expected)
+    expect(temperatureSendOf(type, modelId, level, undefined)).toBe(expected)
+  })
+
+  // A model flagged off gets no level, so it samples as it does unset.
+  it.each([
+    ['anthropic', 'claude-sonnet-4-6', 'high', false, 'sent'],
+    ['anthropic', 'claude-sonnet-4-6', 'high', undefined, 'dropped-while-reasoning'],
+    ['anthropic', 'claude-sonnet-4-6', 'high', true, 'dropped-while-reasoning'],
+    ['openai', 'gpt-5.4', 'none', false, 'dropped-while-reasoning'],
+    ['openai', 'gpt-5.4', 'none', true, 'sent'],
+  ] as const)('%s %s at %s, reasoning flag %s: %s', (type, modelId, level, flag, expected) => {
+    expect(temperatureSendOf(type, modelId, level, flag)).toBe(expected)
   })
 
   it('is exported from the lib/ai barrel', () => {

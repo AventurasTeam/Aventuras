@@ -365,19 +365,18 @@ export function ModelSettingsForm({
     onChange({ ...value, settings: withSetting(settings, key, next) })
 
   const temperatureMax = temperatureMaxOf(provider?.type)
-  // As the wire sends it: a model flagged off gets no level whatever is stored (buildCallSettings).
-  const sentReasoning = capabilities?.reasoning === false ? undefined : settings.reasoning
+  const reasoningFlaggedOff = capabilities?.reasoning === false
   const temperatureSend: TemperatureSend =
     model === null || provider === undefined
       ? 'sent'
-      : temperatureSendOf(provider.type, model.modelId, sentReasoning)
+      : temperatureSendOf(provider.type, model.modelId, settings.reasoning, capabilities?.reasoning)
   const cap =
     temperatureSend === 'sent' &&
     settings.temperature !== undefined &&
     settings.temperature > temperatureMax
       ? { max: temperatureMax, value: settings.temperature }
       : null
-  const temperatureLine = temperatureNote(temperatureSend, capabilities?.reasoning === false, cap)
+  const temperatureLine = temperatureNote(temperatureSend, reasoningFlaggedOff, cap)
   const temperatureOff = temperatureSend !== 'sent'
   const noneMayFail =
     settings.reasoning === 'none' &&

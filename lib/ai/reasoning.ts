@@ -18,6 +18,14 @@ export const _everyStoredLevelInSdk: [MissingFromSdk] extends [never]
   ? true
   : ['REASONING_LEVELS holds a level the SDK lacks', MissingFromSdk] = true
 
+/** The level a call sends: undefined when the model's resolved reasoning flag is false. */
+export function sentReasoningOf(
+  level: ReasoningLevel | undefined,
+  reasoningCapability: boolean | undefined,
+): ReasoningLevel | undefined {
+  return reasoningCapability === false ? undefined : level
+}
+
 /** On at every level but `none`; `none` is a value sent, asking the model not to reason. */
 export function isReasoningOn(level: ReasoningLevel | undefined): boolean {
   return level !== undefined && level !== 'none'

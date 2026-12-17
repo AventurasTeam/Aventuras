@@ -114,6 +114,7 @@ export {
   REASONING_LEVELS,
   reasoningCapabilityOf,
   reasoningIsEnforced,
+  sentReasoningOf,
   type ReasoningCapability,
   type ReasoningLevel,
 } from './reasoning'

@@ -1,4 +1,5 @@
 import type { ReasoningLevel } from '../db'
+import { sentReasoningOf } from './reasoning'
 import type { ProviderInstanceWithStub } from './types'
 
 type ProviderTypeWithStub = ProviderInstanceWithStub['type']
@@ -90,21 +91,23 @@ function openAiSend(modelId: string, reasoning: ReasoningLevel | undefined): Tem
 }
 
 /**
- * Whether the adapter sends a set temperature for this model at this reasoning level. `reasoning` is
- * the level the call sends: undefined for a model whose reasoning flag is false, whatever is stored.
+ * Whether the adapter sends a set temperature for this model, given the stored reasoning level and
+ * the model's resolved reasoning flag, which sends no level when false.
  */
 export function temperatureSendOf(
   type: ProviderTypeWithStub,
   modelId: string,
   reasoning: ReasoningLevel | undefined,
+  reasoningCapability: boolean | undefined,
 ): TemperatureSend {
+  const sent = sentReasoningOf(reasoning, reasoningCapability)
   switch (type) {
     // The dev stub calls the Anthropic adapter.
     case 'anthropic':
     case 'stub':
-      return anthropicSend(modelId, reasoning)
+      return anthropicSend(modelId, sent)
     case 'openai':
-      return openAiSend(modelId, reasoning)
+      return openAiSend(modelId, sent)
     case 'google':
     case 'openrouter':
     case 'nanogpt':
