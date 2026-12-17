@@ -324,7 +324,7 @@ function useProfileDelete({
 
 type ResetPhase = 'idle' | 'pending' | 'failed'
 
-/** `Reset to defaults` and its confirm; the copy follows the store while idle, then freezes. */
+/** `Reset to defaults` and its confirm; the copy follows the store except while a reset is pending. */
 function ResetProfilesControl({
   resetProfiles,
   onLanded,
@@ -350,13 +350,13 @@ function ResetProfilesControl({
 
   const runReset = async () => {
     if (dialog === null || dialog.phase === 'pending') return
-    setDialog({ confirmedCopy: dialog.confirmedCopy ?? liveCopy, phase: 'pending' })
+    setDialog({ confirmedCopy: liveCopy, phase: 'pending' })
     const result = await runImmediateWrite('reset-profiles', resetProfiles, {
       toastFailure: false,
       outcomeOf: (value) => value.path,
     })
     if (result.status === 'failed') {
-      setDialog((current) => (current === null ? null : { ...current, phase: 'failed' }))
+      setDialog((current) => (current === null ? null : { confirmedCopy: null, phase: 'failed' }))
       return
     }
     onLanded()
