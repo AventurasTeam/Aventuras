@@ -10,7 +10,6 @@ import {
   deleteImpactOf,
   duplicateNameOf,
   loreMgmtToolCallingOff,
-  namesClash,
   ownerOfProfile,
   profileCardDraftOf,
   profileDraftDirtyFields,
@@ -353,14 +352,6 @@ describe('profileDraftFault', () => {
       kind: 'form',
       reason: { kind: 'custom-json', detail: 'unparseable' },
     })
-  })
-})
-
-describe('namesClash', () => {
-  it('compares trimmed and ignoring case', () => {
-    expect(namesClash('Fast tasks ', 'fast tasks')).toBe(true)
-    expect(namesClash('Fast tasks', 'Fast task')).toBe(false)
-    expect(namesClash('   ', '')).toBe(true)
   })
 })
 

@@ -15,10 +15,9 @@ import {
 import { isComposing } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
+import { sameProfileName } from '@/lib/ai'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-
-import { namesClash } from './profiles-panel-state'
 
 type NewProfileForm = { name: string; description: string }
 
@@ -27,7 +26,7 @@ const PANEL_CLASS = cn('sm:max-w-[400px]', Platform.select({ web: 'max-w-[400px]
 
 function nameFaultOf(name: string, takenNames: readonly string[]): 'empty' | 'taken' | null {
   if (name.trim() === '') return 'empty'
-  return takenNames.some((taken) => namesClash(taken, name)) ? 'taken' : null
+  return takenNames.some((taken) => sameProfileName(taken, name)) ? 'taken' : null
 }
 
 /** app-settings.md → Agent profiles: `+ New profile`. Props only; the host mounts it per open. */

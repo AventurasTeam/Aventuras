@@ -11,6 +11,7 @@ import {
   LIVE_AGENT_IDS,
   modelSettingsOf,
   resolveModelCapabilities,
+  sameProfileName,
   type LiveAgentId,
   type ModelSettingsOwner,
 } from '@/lib/ai'
@@ -127,11 +128,6 @@ export function profileDraftToPatch(
   return { ...(hasSet ? { set } : {}), ...(remove.length > 0 ? { remove } : {}) }
 }
 
-/** Profile names compare trimmed and ignoring case; whitespace alone is an empty name. */
-export function namesClash(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase()
-}
-
 /** The first reason the draft can't be written, judging only what changed; null when it can. */
 export function profileDraftFault(
   profile: ModelProfile,
@@ -142,7 +138,9 @@ export function profileDraftFault(
   if (dirty.includes('name')) {
     const name = draft.name.trim()
     if (name === '') return { kind: 'name-empty' }
-    if (ctx.profiles.some((other) => other.id !== profile.id && namesClash(other.name, name))) {
+    if (
+      ctx.profiles.some((other) => other.id !== profile.id && sameProfileName(other.name, name))
+    ) {
       return { kind: 'name-taken' }
     }
   }
@@ -273,7 +271,7 @@ export function duplicateNameOf(
   // {{count}} repeats one name, which would otherwise never end the loop.
   for (let n = 1; n <= taken.length + 1; n += 1) {
     const candidate = copyName(name, n)
-    if (!taken.some((other) => namesClash(other, candidate))) return candidate
+    if (!taken.some((other) => sameProfileName(other, candidate))) return candidate
   }
   return copyName(name, 1)
 }
