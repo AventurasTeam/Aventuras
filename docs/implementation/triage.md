@@ -1530,7 +1530,7 @@ slice-planning gate forces its resolution before that slice is planned.
   `e2e/tests/provider-models.spec.ts:24` (Slice 7.7),
   `app-settings-providers.spec.ts:44-56`, `catalog-cors.spec.ts:87`,
   `settings-corrupt.spec.ts:43` and, from Slice 7.12,
-  `provider-embedder.spec.ts:56-71` (its `cachedEmbeddingDim`) each
+  `provider-embedder.spec.ts:57-72` (its `cachedEmbeddingDim`) each
   query `app_settings.providers` and parse it by hand. Found at Slice
   7.7's review (2026-12-16). **Settled by** one reader in
   `e2e/harness/db.ts` that the five specs share.
@@ -1773,7 +1773,7 @@ the iframe … Received URL: unknown due to CORS`
   `default_story_settings`, a data-model change for a design session.
 
 - **Story Settings shows a stale save as an error.**
-  `components/story-settings/memory-panel.tsx:462` and
+  `components/story-settings/memory-panel.tsx:475` and
   `components/embedder/embedding-upgrade-host.tsx:157` show
   `storySettings:save.stale` with `toast.error`, while every App
   Settings surface shows its stale copy as `toast.warning` and
