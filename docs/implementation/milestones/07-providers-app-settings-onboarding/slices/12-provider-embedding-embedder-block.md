@@ -1084,4 +1084,258 @@ change amends the scope above.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Shipped as two stacked PRs by layer: the lib layer and the wizard
+(#884), then the UI, the E2E spec and the docs on top.
+
+### Developer decisions
+
+- **E2E coverage (D1).** Settled at planning under
+  [Open questions](#open-questions) → **No E2E for provider
+  embedding**. `startMockLlm` serves an opt-in `POST …/embeddings`
+  (`serveEmbeddings`, `failNextEmbeddings`, `embeddingRequests`),
+  documented in `testing.md → Mock LLM`, and
+  `e2e/tests/provider-embedder.spec.ts` runs the Memory card's failed
+  and retried probe and a turn whose run-time probe goes out once,
+  first. The failure the spec arms is a `400`: the AI SDK retries a
+  `5xx` on its own unless the call sets `maxRetries: 0`.
+- **A re-probe below a story's effective dim (D2).** Settled at
+  planning under [Open questions](#open-questions) → **A re-probe
+  below a story's effective dim**. `storySwapResolveInput`
+  (`lib/embedder-swap/app-deps.ts`) resolves `effectiveDim` to `null`
+  for any target whose known native dimension is `≤` it, the story's
+  own model included, and Phase 2 removes the key for a target with no
+  truncation (`setEmbeddingTargetOp`'s `dropEffectiveDim`). The
+  probe's write touches no story. Canon: `retrieval.md → Edge cases`
+  and `story-settings.md → Embedder`.
+- **The phone-tier native default (D3).** Found writing the plan. An
+  absent `default_story_settings.effectiveDim` means the platform
+  suggestion, so on phone a `Native` pick on the Memory card's
+  effective-dim row removes the key, and the row then shows the
+  suggestion the phone wizard pre-selects. Accepted for this slice;
+  the follow-up is in `docs/implementation/triage.md` → **App
+  Settings · Memory can't store a native effective-dim default on
+  phone**.
+- **A stored provider default that isn't listed.** Asked while the
+  Memory card was in review; the developer's answer ("Q72: 1") mirrors canon's
+  local rule. A stored provider default whose provider and model aren't
+  in the grouped picker's list stays stored, the picker shows no
+  selection, a line under it reads `<model> (<provider>) — not
+available`, and `Test embedder` stays disabled until a listed model is
+  picked or that model is listed again. Canon: `app-settings.md →
+Memory`, provider bullet.
+- **The run-time probe is attributed (ANSWER B).** Asked while the
+  run-time probe was built: the contract in `observability.md` says every HTTP call during a run
+  carries the run's action id, and the slice text said the probes run
+  outside one. The run-time probe's `/embeddings` call and its two warns
+  carry the run's action id; the out-of-run probes (the Memory card, the
+  swap gate, `Probe now`) pass none.
+- **The manual runs used the mock, not a real server (provisional).**
+  None of the developer's router presets serves embeddings, so Steps 3-6
+  ran against the E2E harness mock's `/embeddings` route (below), and
+  "Steps 3-6 against a real OpenAI-compatible embeddings server" is an
+  optional pending check for the developer, non-blocking. If a preset
+  that serves embeddings appears before the final review, the runs
+  repeat against it.
+
+### Implementer choices
+
+- **The backend toggle writes nothing by itself (IC1).** Settled at
+  planning under [Open questions](#open-questions) → **The card's
+  backend toggle**. A pick commits: a local model at once, a provider
+  model after its probe (`commitProviderEmbedderDefault`). While the
+  toggle differs from the stored backend the picker shows no selection
+  and the effective-dim row hides. Canon's "Switching backend to
+  `local` … clears `effectiveDim`" is the other backend's pick
+  committing, which `setEmbedderDefaultsOps`' SQL drop handles. 7.5's
+  local side changed only here: switching to local no longer commits
+  the first install. The toggle also resets the Test result and bumps
+  its token, so an in-flight Test can't land on the other side, and
+  provider Test is disabled while a pick is probing, failed or stale.
+- **Probe result kinds (IC4).** Settled at planning under
+  [Open questions](#open-questions) → **The probe's refusal reason**.
+  `endpoint-changed` stays its own kind, since
+  `runGuardedProviderWrite` reports any failed read-back that way, and
+  its copy reads "The provider changed while this ran. Try again." A
+  provider removed mid-probe is a caught `init` failure, never a
+  rejection. This departs from the brief's "returns a `call` failure";
+  its intent, never ok, holds. The value form never records, so 7.13
+  sees only `init` and `call`.
+- **The run-time probe's seam (IC7).** `lib/embedder-swap` exports its
+  live provider lookup as `embeddingProviderFor`, and
+  `resolveStoryEmbedder` hands that value to the boot-wired slot in
+  `lib/pipeline/definitions/run-time-embedding-probe.ts`, since 7.15's
+  fence keeps the store out of `blocking-embed.ts`. Per-turn retrieval
+  and the close compose one
+  `boundedSignal(phaseSignal, EMBED_TIMEOUT_MS)` before the resolve,
+  spanning the probe, the reads and the pass; whichever of this slice
+  and 7b.2 lands second keeps its capture stages on that one bound. A
+  failed run-time probe stays `init`, as the slice's acceptance
+  criterion says, and a probe the 300 s bound cuts off reads `init` too
+  (pending for the developer, below).
+- **The batch limit's own section (IC8).** `Embedding batch limit`
+  registers as `provider:${id}:batch`, its drafts held in the Providers
+  panel by provider id (`useBatchLimitDrafts`), outside
+  `ProviderCardDraft`, which would leak it into
+  `providerDraftTouchesWire` and `providerWireFault`. Its patch omits
+  an unchanged key, so the session's dev collision check meets no
+  `undefined`-valued `set`.
+- **`Probe now` keeps its editor open (IC9).** `rowsOf`
+  (`components/app-settings/model-sections.ts`) keeps a probe-appended
+  cached entry of a custom id at the custom id's position, so the
+  probe's write doesn't reorder the rows and close its own editor. The
+  row's two editors register under `${rowId}:matryoshka` and
+  `${rowId}:window`, and opening one closes the other. `RowEditor`
+  skips its close focus-return when focus already sits in another
+  dialog, since on web Radix would otherwise hand focus back to the old
+  trigger after the new popover mounted and dismiss it.
+- **The swap gate (IC10).** `MemoryPanel` takes `ensureDimension` and
+  keeps the gate's state per target key: a result lands only for the
+  request that started it and only while its target is a candidate,
+  and closing the dialog drops nothing, so a reopened dialog shows what
+  settled. A cached dimension reads ready at once. A target whose
+  cached dimension is gone is probed again on a re-pick: canon
+  (`retrieval.md → Capability flags — provider-side`: a failed probe
+  blocks selection and reports the typed error inline) overrode the
+  plan's "a ready target starts no second probe". A stale store after
+  the probe's write reads ready and toasts the stale copy with
+  `toast.warning`, never as a failure (C2). The gate probes under the
+  generation gate too: skipping it there would leave a seated target
+  probing with nothing running once the gate lifts.
+  `ensureTargetDimension` maps an `init` failure to `EmbedderInitError`,
+  so `Re-index this story now`'s toast names the embedder.
+- **A relabel onto a non-Matryoshka target (IC11 edge).** A relabel
+  onto a provider model that is not Matryoshka and has a known native
+  dimension refuses a story whose stored vectors are truncated
+  (`RelabelDimMismatchError`). With no stored vectors the read guard
+  doesn't run, so the relabel keeps the dimension.
+
+### Decisions from PR 1's review
+
+CodeRabbit's rulings on #884 that constrain later work:
+
+- Custom-header changes don't wipe a provider's cached dimensions:
+  the wipe keys on the normalized endpoint only, and a header wipe would
+  change `milestone.md → The endpoint wipe`. Triaged, with the
+  silent same-size case (a swapped upstream model that returns the same
+  dimension stores incompatible vectors).
+- A swap resume trusts the staged rows across a dim-family change.
+  Pre-existing; triaged.
+- A failed run-time probe stays `init`, per the acceptance criterion
+  that a failing probe returns the init failure whose detail holds the
+  probe's message, after one call.
+- Pending for the developer: a probe the 300 s bound cuts off reads
+  `init` as well.
+
+### Pending
+
+- Whether canon's batch-limit `NumberInput` becomes a numeric `Input`
+  (the Providers panel's batch limit field builds an `Input`). Open with
+  the developer.
+- Android: a provider embed call fails on Hermes (Records → Android
+  check). Found by the manual run, not fixed in it.
+- Optional: Steps 3-6 against a real OpenAI-compatible embeddings
+  server.
+
+### Mutation checks
+
+Each check copied the file aside, mutated it, ran the tests and
+restored it with `cp`. The named test failed while mutated and passed
+once restored.
+
+| Mutation                                                         | File                                                       | Failed                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<` as `≤` in `validateCustomDim`                                | `lib/embedder/matryoshka.ts`                               | `validateCustomDim > rejects the native dim itself and anything above it`                                                                                                                                                                                                                                           |
+| `<` as `≤` in `clampEffectiveDim`                                | `lib/embedder/matryoshka.ts`                               | `clampEffectiveDim > resolves native, above native, an unknown native and null to null`                                                                                                                                                                                                                             |
+| The conditional `effectiveDim` spread put back                   | `lib/db/stories/story-settings-defaults.ts`                | `a native pick commits no effectiveDim over a stored default of 512`, `a pick the clamp turns to native commits no effectiveDim over a stored default`, `drops a stored default effectiveDim when the story resolves to native`, `repairs a story on native vectors to no effectiveDim over a template holding one` |
+| The sibling abort removed                                        | `lib/ai/embedding.ts`                                      | `aborts the sibling in flight when a chunk answers 500, and rejects as a call error` (timed out at 5000 ms)                                                                                                                                                                                                         |
+| The action id dropped at per-turn retrieval                      | `lib/pipeline/definitions/per-turn-retrieval.ts`           | `composes the embed deps under the run's action id`                                                                                                                                                                                                                                                                 |
+| The action id dropped at the close's range embed                 | `lib/pipeline/definitions/close-agent/close-happenings.ts` | `composes the production embed deps under the run's action id`                                                                                                                                                                                                                                                      |
+| The endpoint out of the dedupe key                               | `lib/actions/settings/embedder.ts`                         | `does not join a pending probe once the endpoint changed`                                                                                                                                                                                                                                                           |
+| The landed check on the writer's result                          | `lib/actions/settings/embedder.ts`                         | both `fails as endpoint-changed and stores no dimension when the endpoint moves … while it probes` cases                                                                                                                                                                                                            |
+| The catch of the record's throw                                  | `lib/actions/settings/embedder.ts`                         | `fails as init, never rejecting, when the provider is removed with the store re-read while it probes`                                                                                                                                                                                                               |
+| The drop inside `setEmbedderDefaultsOps`' statement              | `lib/actions/settings/embedder.ts`                         | the four `removes` rows of `setEmbedderDefaultsOps, its statement run on its own`                                                                                                                                                                                                                                   |
+| The success check before the commit                              | `lib/actions/settings/embedder.ts`                         | the two `leaves the stored default as it was when …` cases of `commitProviderEmbedderDefault (probe, then commit)`                                                                                                                                                                                                  |
+| R17's config returns the unprobed `null` dim                     | `lib/pipeline/definitions/blocking-embed.ts`               | `probes once with the live provider value and the story model, and resolves at the probed dim`                                                                                                                                                                                                                      |
+| The cross-model condition                                        | `lib/embedder-swap/app-deps.ts`                            | `drops it on another model that is not Matryoshka`, `drops it on a model whose Matryoshka support the user turned off`                                                                                                                                                                                              |
+| The native comparison                                            | `lib/embedder-swap/app-deps.ts`                            | `drops it on another Matryoshka model whose native dim is 512` and both D2 own-model cases                                                                                                                                                                                                                          |
+| The native comparison's same-model branch                        | `lib/embedder-swap/app-deps.ts`                            | both `drops it on the story's own model once its known native dim is … (D2)` cases                                                                                                                                                                                                                                  |
+| The `truncation === null` drop in Phase 2                        | `lib/embedder-swap/engine.ts`                              | `11. phase 2 onto a provider target whose config has no truncation drops effectiveDim`, `11c. a same-model re-index the target now serves natively drops effectiveDim (D2)`                                                                                                                                         |
+| The swap dialog's probe gate off                                 | `components/embedder/swap-dialog.tsx`                      | story `ProbingProviderTargetGatesCommits`                                                                                                                                                                                                                                                                           |
+| A settle writes to every target key                              | `components/story-settings/memory-panel.tsx`               | story `SwapGateLateResultForAnotherTargetChangesNothing`                                                                                                                                                                                                                                                            |
+| `init` rethrown as a plain `Error`                               | `components/story-settings/memory-panel.tsx`               | story `ReindexNowInitProbeFailureNamesTheEmbedder`                                                                                                                                                                                                                                                                  |
+| The run-time probe left unwired at boot                          | `lib/boot/bootstrap.ts`                                    | E2E `provider-embedder.spec.ts` › `probes once, first, then completes and stores the dimension`                                                                                                                                                                                                                     |
+| The `ready` early return put back                                | `components/story-settings/memory-panel.tsx`               | story `SwapGateWipedCacheReprobesOnRepick`                                                                                                                                                                                                                                                                          |
+| `toast.warning` back to `toast.error`                            | `components/story-settings/memory-panel.tsx`               | story `SwapGateStaleStoreIsNotAFailure`                                                                                                                                                                                                                                                                             |
+| `bounded.dispose()` emptied from the retrieval phase's `finally` | `lib/pipeline/definitions/per-turn-retrieval.ts`           | `disposes the bound when a failed probe ends the phase before the pass`                                                                                                                                                                                                                                             |
+| `bounded.dispose()` emptied from `embedRange`'s `finally`        | `lib/pipeline/definitions/close-agent/close-happenings.ts` | `disposes the bound once the embed ends`                                                                                                                                                                                                                                                                            |
+| `rowsOf` without its filter                                      | `components/app-settings/model-sections.ts`                | `keeps a custom id at its place …` and story `ProbeNowKeepsItsEditorOpenOnACustomId`                                                                                                                                                                                                                                |
+| The one-open-editor close removed from `editorOpenChanged`       | `components/app-settings/model-section.tsx`                | story `OpeningTheWindowEditorClosesTheMatryoshkaEditor`                                                                                                                                                                                                                                                             |
+| `providerId` dropped from the batch limit's discard call         | `components/app-settings/batch-limit-section.tsx`          | `discards A's limit by A's provider id and leaves B's key dirty`                                                                                                                                                                                                                                                    |
+
+### Records
+
+- **Desktop check.** 2026-12-17, dev slot 2, run against the E2E
+  harness mock's `/embeddings` route (`serveEmbeddings({ dim: 768 })`,
+  a scratch launcher beside the dev mock), not a real server: a second
+  OpenAI-compatible provider, `Embed mock`, with the dummy key
+  `sk-manual-redaction-check-7-12` and the embedding id
+  `manual/embed-768`; generation stayed on the seeded provider and
+  `pnpm mock`. Memory card: after the pick the card showed "Checking the
+  model's dimension…" with `Test embedder` disabled, then kept the pick
+  with no error and `Test embedder` enabled. The stored default read
+  `["provider", "<the provider's id>", "manual/embed-768"]` and the
+  provider's cached entry held `embeddingDim` 768. A new Adventure story
+  and one turn: the turn's run was `per-turn` with `action_id`
+  `act_c89e2847-…`. The call log held three `/embeddings` calls: the
+  card's probe and the creation drain's embed of the lead, both with
+  `actionId: null`, and the turn's retrieval embed carrying the turn's id;
+  every `authorization` read `***`. After `Clear model cache` the cached
+  entry was gone and the default stayed. The next turn (`act_1b44e7c7-…`)
+  made two calls under its id, the probe first, then the retrieval
+  embed; the reply appeared and the dimension read 768 again. The call
+  log snippet's by-name `__r('lib/diagnostics/core/store.ts')` threw
+  `Requiring unknown module` in this Metro build, so the run looked the
+  numeric id up through `__r.getModules()` by `verboseName`. Optional
+  check: after another `Clear model cache`, Story Settings → Memory →
+  `Switch embedder` on a seeded local-embedder story, picking
+  `manual/embed-768` enabled `Re-index this story` after one probe and
+  stored 768 again; the mock answers too fast to catch the dialog's
+  probing line, and the run cancelled before any re-index.
+- **Android check.** 2026-12-17, the slot's AVD. The installed debug APK
+  dated from 2026-11-22, before 7.10, so the run rebuilt an x86_64 debug
+  APK and installed it. It failed, on the app, not on the mock. The Memory
+  card showed "Checking the model's dimension…", then "The embedder
+  started but the test embed failed." with `APICallError: Invalid JSON
+response ← JSONParseError … Text: .`, the same against the harness mock
+  and against a plain server that sets `Content-Length`, though the
+  server answered 200 with the vectors. In the running Hermes runtime
+  `expo/fetch` returned the full body when called alone, and
+  `createFetchWithCapture` alone returned it; `embedViaProvider` failed
+  with and without a signal. The cause: `rebuildResponse`
+  (`lib/ai/transport/fetch.ts`) rebuilds a non-streamed response
+  because expo's `clone()` throws, and the rebuilt `Response` has no
+  `body` on native (`new Response('abc').body == null`), while
+  `@ai-sdk/provider-utils` 5.0.87 reads a JSON response through
+  `readResponseWithSizeLimit`, which returns nothing for a `null` body.
+  Unit and web runs can't see it. A turn on a provider-backed story
+  (its default written into the device database, since the pick can't
+  commit) ended in the "The embedder failed, so memory retrieval
+  couldn't run." card, `logcat` showing `retrieval.embed_failed` with
+  reason `call` and `pipeline.phase_failed` with `errorKind: 'embedder'`
+  and the same detail. `logcat` held no `AbortSignal` or `TypeError`. The
+  turn's reply never appeared, so the packed call and its composed
+  signal on Hermes are unverified.
+- **Wizard Memory cost on Android.** A provider default with a
+  Matryoshka override (128, 256, 512) and a native 768: the disclosure
+  listed those rungs, `768 dim (native)` and `Custom…`, with 512
+  suggested. With `Custom…` selected, its numeric field focused and `3`
+  typed, collapsing the disclosure left the soft keyboard up (it
+  switched to the text layout), moved focus to the Title field, and
+  typing then went to the Title, not to the hidden field. The hidden
+  field kept `3`, and the header read `3 dim` throughout.
+- **E2E.** The whole dev suite passed at `630c4f766`: 291 passed, 3
+  skipped (the existing environment-conditional skips). It includes the
+  four specs: `provider-embedder` 2, `embedder-swap` 1,
+  `retrieval-embed-failure` 2, `embedding-upgrade-prompt` 3.
+- **With Milestone 7b / 7c.** 7b.2, 7b.3 and 7c.8 had not landed, so
+  those criteria did not apply.
