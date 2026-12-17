@@ -1695,20 +1695,3 @@ the iframe … Received URL: unknown due to CORS`
   says App Settings hosts no banner and the aggregate lives on the story
   list. Found at Slice 7.11's implementation (2026-12-17). **Settled by**
   that sentence naming the story list's banner, or dropping the clause.
-
-- **`resetProfiles` picks the default provider from the store, not the
-  row.** It reads `defaultProviderId` and the provider from
-  `appSettingsStore.getAppSettings()`
-  (`lib/actions/settings/provider-defaults.ts:121`) and only then
-  opens the transaction. The reference guard it runs checks that the
-  provider still sits in the `providers` column
-  (`lib/actions/settings/persist.ts:80`, called at
-  `provider-defaults.ts:132`), not that it is still the stored default,
-  and the no-defaults paths (`:124`, `:129`) take no guard at all. A
-  default-provider change that commits while its store refresh fails
-  leaves the store on the previous provider; that provider still exists,
-  so the reset replaces the profiles and assignments from it. Found at
-  Slice 7.11's PR review (2026-12-17). **Settled by** the reset
-  transaction guarding the selected provider's id against the stored
-  `defaultProviderId` column, or reading the default from the row inside
-  it.
