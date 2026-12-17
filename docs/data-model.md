@@ -2075,7 +2075,7 @@ type ModelSettings = {
 app_settings.profiles: Array<{
   id: string                                 // stable UUID
   kind: 'narrative' | 'agent'                // narrative is special-cased: always present, undeletable; the defaults hold one with no model, and a stored row without one gains it before the settings load
-  name: string                               // 'Narrative' / 'Fast tasks' / 'Heavy reasoning' / etc.
+  name: string                               // 'Narrative' / 'Fast tasks' / 'Heavy reasoning' / etc. Unique among the profiles, compared trimmed and ignoring case; every writer refuses a clash, nothing written (see below)
   description?: string                       // user-authored, agent profiles only
   modelRef?: { providerId: string; modelId: string }  // composite — disambiguates same modelId across providers. Unset until a model is picked; a call resolving to a profile without one fails `no-model-selected` at pre-flight
 } & ModelSettings>
@@ -2097,6 +2097,18 @@ per-slot rules are
 bare model id string — the same model id can exist on multiple
 provider instances (e.g. two Anthropic keys, two OpenAI-compatible
 endpoints). The composite resolves unambiguously.
+
+A profile's `name` is unique among the profiles, compared trimmed and
+ignoring case: the Assignments dropdown lists profiles by name, and
+the defaults seed resolves its matrix by name. Each writer that sets
+one (create, duplicate, a Save's rename) refuses a clash inside its
+own transaction, against the stored row, so two writes from stale
+views can't both land one name; the defaults seed throws on an entry
+that repeats one. The SQL comparison folds ASCII case only, so two
+names differing only in non-ASCII case can still land from a stale
+view, a known limit filed in
+[`implementation/triage.md`](./implementation/triage.md) (a profile
+name differing only by non-ASCII case).
 
 **Assignments — which profile each agent uses.**
 
@@ -2160,8 +2172,9 @@ defaults` — it has no presence in the hot render path.
   narrative + agent profiles (fresh UUIDs at seed time). Replace
   `app_settings.assignments` with the seeded matrix (profile-name
   → newly-generated id resolution). A role whose default model is
-  absent from the provider's fetched list seeds that profile without
-  a model rather than pointing at a model that isn't there. An empty
+  absent from the provider's fetched list, and not among its custom
+  ids (which count as listed), seeds that profile without a model
+  rather than pointing at a model that isn't there. An empty
   list is unknown, not wrong: only a list a catalog fetch stored
   (`cachedAt` set, and at least one cached model the fetch flagged
   `listed`) can show a model absent, so after `Clear model cache` or an

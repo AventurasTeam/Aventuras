@@ -32,8 +32,13 @@ const MAX_OUTPUT_ARGS = {
   placeholder: DEFAULT_HINT,
 }
 
+type ControlledProps = SliderProps & {
+  /** Adds Reset, which puts the value back while the input keeps focus, as native Discard does. */
+  resettable?: boolean
+}
+
 // Holds the value as a host form does, and reports each change to the story's spy.
-function Controlled(props: SliderProps) {
+function Controlled({ resettable = false, ...props }: ControlledProps) {
   const [value, setValue] = useState(props.value)
   return (
     <View className="w-full max-w-xl gap-2">
@@ -46,26 +51,11 @@ function Controlled(props: SliderProps) {
           props.onValueChange(next)
         }}
       />
-    </View>
-  )
-}
-
-// A host that puts its value back while the input keeps focus, as a native Discard tap does.
-function ControlledWithReset(props: SliderProps) {
-  const [value, setValue] = useState(props.value)
-  return (
-    <View className="w-full max-w-xl gap-2">
-      <Slider
-        {...props}
-        value={value}
-        onValueChange={(next) => {
-          setValue(next)
-          props.onValueChange(next)
-        }}
-      />
-      <Button variant="secondary" onPress={() => setValue(props.value)}>
-        <Text>{RESET}</Text>
-      </Button>
+      {resettable ? (
+        <Button variant="secondary" onPress={() => setValue(props.value)}>
+          <Text>{RESET}</Text>
+        </Button>
+      ) : null}
     </View>
   )
 }
@@ -99,6 +89,7 @@ const textbox = (canvas: RoleQueries, name: string) =>
   canvas.getByRole('textbox', { name }) as HTMLInputElement
 const track = (canvas: RoleQueries, name: string) =>
   canvas.getByRole('slider', { name }) as HTMLInputElement
+const hiddenFromReaders = (element: HTMLElement) => element.closest('[aria-hidden="true"]') !== null
 
 export const InRange: Story = {
   args: { ...TEMPERATURE_ARGS, value: 0.7 },
@@ -107,6 +98,7 @@ export const InRange: Story = {
     await expect(track(canvas, TEMPERATURE).value).toBe('0.7')
     await expect(track(canvas, TEMPERATURE)).toHaveAttribute('aria-valuetext', '0.7')
     await expect(canvas.getByText(markText())).not.toBeVisible()
+    await expect(hiddenFromReaders(canvas.getByText(markText()))).toBe(true)
   },
 }
 
@@ -137,8 +129,10 @@ export const PastRangeWithMark: Story = {
   play: async ({ canvas }) => {
     await expect(textbox(canvas, MAX_OUTPUT)).toHaveValue('65536')
     await expect(track(canvas, MAX_OUTPUT).value).toBe('32768')
+    await expect(track(canvas, MAX_OUTPUT)).toHaveAttribute('aria-valuenow', '32768')
     await expect(track(canvas, MAX_OUTPUT)).toHaveAttribute('aria-valuetext', '65536')
     await expect(canvas.getByText(markText())).toBeVisible()
+    await expect(hiddenFromReaders(canvas.getByText(markText()))).toBe(false)
   },
 }
 
@@ -237,6 +231,38 @@ export const DraggingReplacesAPastRangeValue: Story = {
   },
 }
 
+/** A drag drops typed text for good: the thumb back on the value it reported shows that value. */
+export const DraggingDropsTypedText: Story = {
+  args: { ...TEMPERATURE_ARGS, value: 0.7 },
+  play: async ({ canvas }) => {
+    const input = textbox(canvas, TEMPERATURE)
+    const slider = track(canvas, TEMPERATURE)
+    await userEvent.clear(input)
+    await userEvent.type(input, '3')
+    await expect(input).toHaveValue('3')
+    fireEvent.change(slider, { target: { value: '1.5' } })
+    await waitFor(() => expect(input).toHaveValue('1.5'))
+    fireEvent.change(slider, { target: { value: '2' } })
+    await waitFor(() => expect(slider).toHaveAttribute('aria-valuetext', '2'))
+    await expect(input).toHaveValue('2')
+  },
+}
+
+export const EnterCommitsTypedText: Story = {
+  args: { ...TEMPERATURE_ARGS, value: 0.7 },
+  play: async ({ canvas }) => {
+    const input = textbox(canvas, TEMPERATURE)
+    await userEvent.clear(input)
+    await userEvent.type(input, '3')
+    await expect(input).toHaveValue('3')
+    // RN Web blurs the input after Enter, and a blur commits too: held off, only Enter commits.
+    Object.defineProperty(input, 'blur', { value: () => undefined, configurable: true })
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(input).toHaveValue('2'))
+    await expect(document.activeElement).toBe(input)
+  },
+}
+
 export const CommaDecimalReadsAsDot: Story = {
   args: { ...TEMPERATURE_ARGS, value: 0.7 },
   play: async ({ canvas, args }) => {
@@ -264,6 +290,20 @@ export const UnparseableTextRevertsOnBlur: Story = {
   },
 }
 
+/** Blur over text that doesn't parse restores the value from before typing, not a parsed prefix. */
+export const ParsedPrefixThenJunkRevertsOnBlur: Story = {
+  args: { ...TEMPERATURE_ARGS, value: 0.7 },
+  play: async ({ canvas, args }) => {
+    const input = textbox(canvas, TEMPERATURE)
+    await userEvent.clear(input)
+    await userEvent.type(input, '0.5x')
+    await expect(args.onValueChange).toHaveBeenLastCalledWith(0.5)
+    input.blur()
+    await waitFor(() => expect(input).toHaveValue('0.7'))
+    await expect(args.onValueChange).toHaveBeenLastCalledWith(0.7)
+  },
+}
+
 /** A stored value above the cap stays as stored until the user types over it. */
 export const FocusWithoutTypingKeepsAValuePastMax: Story = {
   args: { ...TEMPERATURE_ARGS, max: 1, value: 1.5 },
@@ -279,7 +319,7 @@ export const FocusWithoutTypingKeepsAValuePastMax: Story = {
 /** The host's value replaces typed text the input still holds, and a later blur reports nothing. */
 export const HostResetReplacesTypedText: Story = {
   args: { ...MAX_OUTPUT_ARGS, value: 4096 },
-  render: (args) => <ControlledWithReset {...args} />,
+  render: (args) => <Controlled {...args} resettable />,
   play: async ({ canvas, args }) => {
     const input = textbox(canvas, MAX_OUTPUT)
     await userEvent.clear(input)
@@ -292,6 +332,28 @@ export const HostResetReplacesTypedText: Story = {
     ;(args.onValueChange as ReturnType<typeof fn>).mockClear()
     input.blur()
     await expect(input).toHaveValue('4096')
+    await expect(args.onValueChange).not.toHaveBeenCalled()
+  },
+}
+
+/** After the host moves the value, blur over text that doesn't parse restores the host's value. */
+export const HostResetThenJunkRevertsToTheResetValue: Story = {
+  args: { ...MAX_OUTPUT_ARGS, value: 4096 },
+  render: (args) => <Controlled {...args} resettable />,
+  play: async ({ canvas, args }) => {
+    const input = textbox(canvas, MAX_OUTPUT)
+    await userEvent.clear(input)
+    await userEvent.type(input, '8192')
+    input.blur()
+    await userEvent.clear(input)
+    await userEvent.type(input, '40000')
+    fireEvent.click(canvas.getByRole('button', { name: RESET }))
+    await waitFor(() => expect(input).toHaveValue('4096'))
+    await userEvent.type(input, 'x')
+    await expect(input).toHaveValue('4096x')
+    ;(args.onValueChange as ReturnType<typeof fn>).mockClear()
+    input.blur()
+    await waitFor(() => expect(input).toHaveValue('4096'))
     await expect(args.onValueChange).not.toHaveBeenCalled()
   },
 }
@@ -319,7 +381,7 @@ export const TabletWidth: Story = {
   },
 }
 
-/** Five digits, the widest value max output takes, fit the phone input. */
+/** Five digits fit: the phone input is sized for them. */
 export const PhoneWidth: Story = {
   args: { ...MAX_OUTPUT_ARGS, value: 65536 },
   globals: { viewport: { value: 'mobile1' } },

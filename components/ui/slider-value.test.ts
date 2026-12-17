@@ -35,6 +35,31 @@ describe('parseSliderText', () => {
       expect(parseSliderText(text)).toBe('invalid')
     },
   )
+
+  describe('with thousands commas', () => {
+    it.each([
+      ['1,000', 1000],
+      ['128,000', 128000],
+      ['1,000,000', 1000000],
+      ['-1,000', -1000],
+      ['32768', 32768],
+      [' 4096 ', 4096],
+    ])('reads %s as %s', (text, expected) => {
+      expect(parseSliderText(text, 'thousands')).toBe(expected)
+    })
+
+    it.each(['1,5', '12,34', '1,0000', '1,000.5', ',000', '1,,000', '1000,000'])(
+      'refuses %s',
+      (text) => {
+        expect(parseSliderText(text, 'thousands')).toBe('invalid')
+      },
+    )
+  })
+
+  it('reads a comma as a decimal point unless thousands are asked for', () => {
+    expect(parseSliderText('0,7', 'decimal')).toBe(0.7)
+    expect(parseSliderText('1,000', 'decimal')).toBe(1)
+  })
 })
 
 describe('commitSliderText', () => {
@@ -68,6 +93,14 @@ describe('commitSliderText', () => {
 
   it('commits a comma decimal as a dot', () => {
     expect(commitSliderText('0,5', 0.7, TEMPERATURE)).toBe(0.5)
+  })
+
+  it('commits grouped thousands as one number past the range', () => {
+    expect(commitSliderText('128,000', 4096, MAX_OUTPUT, 'thousands')).toBe(128000)
+  })
+
+  it('keeps the previous value for a comma out of thousands grouping', () => {
+    expect(commitSliderText('1,5', 4096, MAX_OUTPUT, 'thousands')).toBe(4096)
   })
 })
 

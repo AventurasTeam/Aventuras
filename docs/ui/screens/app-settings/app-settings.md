@@ -434,7 +434,9 @@ own.
 
 **Deep-link routing (`Set window`).** Every `Set window` surface
 (reader failure entries, `ai_reply` window cut-off notices, suggestion
-strip failures, Story Settings · Memory, and the truncation toast)
+strip failures, Story Settings · Memory, the window line of a profile
+card's [model settings form](../../patterns/model-settings.md#fields),
+and the truncation toast)
 pushes `/settings?tab=providers&providerId=<id>&modelId=<id>&edit=window`
 (or `/settings?tab=providers` when a legacy pre-M7.1 entry has no
 `modelRef` and its fallback slot is unconfigured). Providers consumes
@@ -600,8 +602,8 @@ Always visible at the top, "big" — narrative is the storyteller, the
 single most-edited profile. Always present: a fresh install, a skipped
 onboarding or a reset with no defaults leaves it with no model, and
 its card shows `No model selected` until one is picked
-([Per-profile error states](#per-profile-error-states)). Cannot be
-deleted; can be reconfigured.
+([Per-profile error states](#per-profile-error-states)). It has no
+`⋯` menu, so nothing deletes it; it can be reconfigured.
 
 Its fields are the
 [model settings form](../../patterns/model-settings.md#fields) for a
@@ -612,44 +614,96 @@ and custom JSON. The model picker sets `modelRef: {providerId, modelId}`.
 
 User-creatable, named, with description. Listed as a collapsible
 [Accordion](../../patterns/accordion.md) (card-style composition —
-each profile is its own bordered card). Each profile carries the
+each profile is its own bordered card), collapsed by default except a
+profile just created and the profile a settings link lands on; a card
+opens on create as panel state, which lasts while App Settings stays
+open (switching tabs keeps it) and resets when App Settings closes.
+Each card holds the profile's name and description
+fields, then the
 [model settings form](../../patterns/model-settings.md#which-fields-an-owner-shows)
 for an agent profile.
 
-`+ New profile` adds a profile (name + description + standard fields).
-Profile `⋯` menu offers rename, duplicate, delete. Delete is permitted
-even when agents are assigned to the profile, per the
-[deletion-semantics design](../../../data-model.md#app-settings-storage):
-the confirm-with-impact dialog enumerates affected agents by name,
-and on confirm the assignments are **unset** (not auto-reassigned to
-another profile, not falling back to narrative). Affected agents
-surface as "No profile assigned" in the Assignments section and as
-system-entry errors at next pipeline use.
+`+ New profile` opens a dialog with a name and a description. The name
+is required and unique among the profiles, compared trimmed and
+ignoring case (on a card, against the other profiles' names as they
+will be saved, a drafted rename included). `Create` writes the profile
+at once, an agent profile with no model and no settings, and opens its
+card with the picker showing `No model selected`. The profile `⋯` menu
+offers:
 
-The narrative profile is `kind: 'narrative'` and cannot be deleted —
-blocker dialog applies.
+- **Rename** — opens the card and focuses its name field; the new name
+  is a draft, saved with the tab.
+- **Duplicate** — copies the saved profile at once under
+  `<name> (copy)`, counted up (`(copy 2)`, …) when that name is taken.
+  Disabled, with its reason, while the card has unsaved edits.
+- **Delete** — permitted even when agents are assigned to the profile,
+  per the
+  [deletion-semantics design](../../../data-model.md#app-settings-storage):
+  the confirm-with-impact dialog enumerates affected agents by name,
+  of the rows [Assignments](#assignments) shows, those whose stored
+  assignment is this profile, or, when no row stored or drafted names
+  it, says no agent on the tab uses it. On confirm every
+  assignment naming the profile is **unset** (not auto-reassigned to
+  another profile, not falling back to narrative), so the assignments
+  of agents without a row (`translation`, `retrieval`) are unset
+  silently, unnamed in the dialog. A stored row
+  whose unsaved pick names another profile keeps that pick, and the
+  dialog says so. A row that names the profile only in the unsaved
+  Assignments draft gets its own line: the unsaved pick is dropped, and
+  the row goes back to its stored profile, or to No profile assigned
+  when nothing is stored. Affected agents surface as "No profile
+  assigned" in the Assignments section and as system-entry errors at
+  next pipeline use. While the delete runs both buttons disable and
+  the dialog stays; a failure shows `Couldn't delete the profile.`
+  inline. The delete is bound to the agents the dialog named: when the
+  stored assignments of the rows Assignments shows no longer match,
+  the delete is refused with nothing written, and the dialog shows the
+  impact as it now stands with
+  `Its assignments changed since this opened. Check the list above, then delete again.`
+  A delete that finds the profile already deleted elsewhere closes as
+  done.
+
+**Names are unique when written, too.** `Create`, Duplicate and a Save
+carrying a rename each refuse, with nothing written, a name another
+stored profile has, compared trimmed and ignoring case, so two writes
+made from out-of-date views can't both land one name, short of names
+differing only in non-ASCII case
+([App settings storage](../../../data-model.md#app-settings-storage));
+a swap within one Save still writes. The refusal reads as the name being
+taken: New profile's dialog stays open with the fault on its name
+field, Duplicate toasts that another profile has the name, and a
+refused Save keeps its drafts while the card shows its name-taken fault
+([Save session](#save-session)).
 
 **Default agent profile set** seeded by
 [Onboarding](../onboarding/onboarding.md#what-gets-seeded-silently)
 and by the page-level [`Reset to defaults`](#reset-profiles-to-defaults)
 action — both source from the
 [`PROVIDER_DEFAULTS` code constant](../../../data-model.md#app-settings-storage).
-For the canonical native provider types this seeds `Fast tasks`
-(cheap routine agents) and `Heavy reasoning` (lore-mgmt at chapter
-close). The names and exact assignment matrix are placeholder shapes
-in the wireframe; final templates land with implementation. User can
-rename / delete / extend after seeding.
+Anthropic, OpenAI, Google, OpenRouter and NanoGPT have an entry;
+NVIDIA NIM and OpenAI-compatible have none and take the no-defaults
+path. Each entry seeds the narrative profile (reasoning unset),
+`Fast tasks` (routine agents, reasoning `low`) and `Heavy reasoning`
+(`lore-mgmt` at chapter close, reasoning `high`), every other setting
+unset. The model ids live in the constant: they change faster than
+these docs. User can rename / delete / extend after seeding.
 
 ### Assignments
 
-Each agent dropdown picks a profile. Agents currently in the system:
+Each agent's row is a dropdown over the agent profiles, by name. A row
+whose assignment is unset, or names a profile no longer stored, reads
+`⚠ No profile assigned`; with no agent profiles at all, it says to
+create one. Save writes each changed row on its own. Agents currently
+in the system:
 
 - `classifier` — every reply
 - `translation` — pipeline phase; hidden until translation ships
   ([Layout](#layout))
 - `suggestion` — next-turn suggestion pane
-- `lore-mgmt` — chapter close. A warning shows here when the assigned
-  model's `toolCalling` is off, since a close can't start on it
+- `lore-mgmt` — chapter close. A warning shows here when the model of
+  the profile the row holds, as drafted on its card, resolves
+  `toolCalling` off, the user's capability override included, since a
+  close can't start on it; an unknown flag shows none
   ([`chapter-close.md → Tool calling`](../../../memory/chapter-close.md#tool-calling)).
 - `retrieval` — retrieval phase; hidden until a pipeline reads it
   ([Layout](#layout))
@@ -660,9 +714,9 @@ Default assignment seeded by
 and by the page-level [`Reset to defaults`](#reset-profiles-to-defaults)
 action — both source from
 [`PROVIDER_DEFAULTS`](../../../data-model.md#app-settings-storage).
-Typical native-provider matrix: all → `Fast tasks` except
-`lore-mgmt` → `Heavy reasoning`. Placeholder split — finalized with
-implementation.
+Every entry's matrix: all → `Fast tasks` except `lore-mgmt` →
+`Heavy reasoning`, `translation` and `retrieval` included, inert until
+a pipeline reads them.
 
 Image generation is **deferred** as a feature; no `imageGen` agent
 entry until the feature lands. Tracked in
@@ -682,21 +736,38 @@ Gated behind an [AlertDialog](../../patterns/alert-dialog.md)
 confirm. Dialog body enumerates impact: how many current profiles
 will be discarded, that all current assignments will be replaced,
 and which provider type the new defaults source from. Destructive
-CTA copy: `Reset Profiles`. Cancel is the safe default.
+CTA copy: `Reset Profiles`. Cancel is the safe default. While the
+reset runs both buttons disable and the dialog stays
+([`alert-dialog.md → Busy`](../../patterns/alert-dialog.md#busy)); a
+failure shows inline. `Reset to defaults` itself is disabled, with its
+reason, while the tab has unsaved edits: a reset replaces every row a
+draft names.
+
+The reset is bound to what the dialog showed: the default provider
+(its id, its type and the model ids it can check, below) and the
+profiles it counted. When the stored settings differ, the reset is
+refused with nothing written, and the dialog shows its copy as the
+settings now stand with
+`Your profiles or default provider changed since this opened. Check the details above, then reset again.`
 
 **When the default provider has no `PROVIDER_DEFAULTS` entry**
-(e.g. `openai-compatible`, where the right model varies per
-deployment), the action still runs but the result is a single
-empty narrative profile + empty assignments. The dialog warns
-explicitly: `<provider type> has no recommended defaults — reset
-will clear all profiles and assignments. You'll need to configure
-manually after reset.` Destructive CTA copy stays the same. **No
-default provider set** takes the same path, and the dialog says why.
+(`openai-compatible`, where the right model varies per deployment, and
+`nvidia-nim`), the action still runs but the result is a single
+narrative profile with no model + empty assignments. The dialog warns
+explicitly that the type has no recommended defaults: the reset clears
+every agent profile and assignment and starts the narrative profile
+over, with no model and no settings, to configure by hand afterwards. Destructive CTA copy
+stays the same. **No default provider set** takes the same path, with
+its own copy saying no default provider is set.
 
 A role whose recommended model is absent from the provider's fetched
 list seeds its profile without a model (`No model selected`); with no
 fetched list the defaults seed as written
 ([`data-model.md → App settings storage`](../../../data-model.md#app-settings-storage)).
+So the dialog adds a line saying the profiles whose model the provider
+doesn't list will seed without one only when the provider has a
+fetched list and an entry's model is in neither its listed models nor
+its custom ids; with no fetched list it adds nothing.
 
 The button mirrors the standard
 [`Reset to defaults` semantic](../../../data-model.md#app-settings-storage)
@@ -707,24 +778,28 @@ Profiles surface's specific affordance for that semantic.
 ### Per-profile error states
 
 Profiles render their own error state when broken — red border /
-error icon / inline error text:
+error icon / inline error text, on the card's head and envelope, the
+narrative card's included. Read from the saved profile, a card shows
+the first of these that applies:
 
-- "Provider key missing — open Providers"
-- "Model `gpt-4o` no longer in provider's catalog" — only when the
-  provider has a fetched list to check against, the same test the
-  [model picker's](../../patterns/provider-model-picker.md#trigger)
-  broken mark uses, so a card and its picker agree. A provider with
-  no fetched list marks nothing.
-- "No model selected"
-- "Provider missing" — the profile's `modelRef.providerId` references
-  a deleted provider (per the
-  [deletion-semantics design](../../../data-model.md#app-settings-storage)).
-  Same row-level vocabulary; warning-tone Tag in place of the provider
-  name, tappable to the profile edit dialog.
+1. "No model selected" — the profile has no `modelRef`.
+2. "Provider missing" — the profile's `modelRef.providerId` references
+   a deleted provider (per the
+   [deletion-semantics design](../../../data-model.md#app-settings-storage)).
+3. "Provider key missing — open Providers" — the provider's type needs
+   a key (every type but OpenAI-compatible, whose key is optional) and
+   its key is empty; `open Providers` switches to the Providers tab.
+4. "Model `gpt-4o` no longer in provider's catalog" — only when the
+   provider has a fetched list to check against, the same test the
+   [model picker's](../../patterns/provider-model-picker.md#trigger)
+   broken mark uses, so a card and its picker agree. A provider with
+   no fetched list marks nothing, and a model among the provider's
+   custom ids counts as listed.
 
 Agent rows in **Assignments** likewise carry a warning indicator when
-`assignments[agentId]` is unset post-profile-delete: "⚠ No profile
-assigned" in place of the profile name, tappable to a profile picker.
+`assignments[agentId]` is unset or names a profile no longer stored:
+"⚠ No profile assigned" in place of the profile name; the row's
+dropdown picks a profile.
 
 The [ProviderModelPicker](../../patterns/provider-model-picker.md)
 trigger renders its own broken-state Tag inline when the model
@@ -732,7 +807,9 @@ reference is the broken element — `⚠ Provider missing` or
 `⚠ <modelId>` depending on which side broke — composing within the
 profile card's overall red-border envelope. Both render together;
 the card's envelope says "this profile is broken," the picker's
-trigger Tag says "specifically, the model reference."
+trigger Tag says "specifically, the model reference." The card's
+state reads the saved profile; the trigger's Tag follows the unsaved
+model.
 
 App Settings shows these states on the cards and rows themselves and
 hosts no banner. The aggregate `N profiles have configuration errors`
@@ -1342,13 +1419,15 @@ reader's `Fix profile`.
 
 - **Form tabs:** Providers, Profiles, Memory, Composer. On Providers a
   card's display name, key, endpoint, custom headers and embedding
-  batch limit ride the session; on Profiles a profile's name, model and
-  model settings, and the Assignments zone; on Memory and Composer the
+  batch limit ride the session; on Profiles a profile's name,
+  description, model and model settings, and the Assignments zone; on
+  Memory and Composer the
   Story Defaults fields, and on Memory the lore cap too.
 - **Instant tabs:** Embedding models, Appearance, Language, Data,
   About, Diagnostics.
 - **Write-at-once controls on form tabs:** adding a provider or
-  profile, deleting one behind a confirm, favorites, capability
+  profile, duplicating a profile, deleting one behind a confirm,
+  favorites, capability
   badges, custom model ids, the window and Matryoshka popovers,
   refresh, `Test`, `Set as default`,
   reset, and Memory's embedder card with its effective-dimension row.
@@ -1356,6 +1435,14 @@ reader's `Fix profile`.
   at a provider or profile no longer stored refuses the save with its
   reason, so the reference is never written back. Deleting a provider
   discards its card's draft.
+- **A refused write writes nothing.** A Save the stored settings
+  refuse (a reference they no longer hold, a profile name another
+  profile has) keeps its drafts, and the reloaded settings show the
+  reason inline. When that reload fails nothing can show the reason,
+  so the refusal reports as a failure: a Save toasts
+  `Couldn't save. Nothing was changed.`, or for a taken name that
+  another profile already has it, and the Profiles tab's delete and
+  reset dialogs show their failure line.
 - **Refresh waits for a save.** A card's refresh is disabled while its
   key, endpoint or custom headers are dirty: refresh fetches with the
   stored values, `Test` with the typed ones.

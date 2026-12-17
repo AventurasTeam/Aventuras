@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { ProfilesPanel } from './profiles-panel'
 import type { ProvidersPanelProps } from './providers-panel'
 import {
   APP_SETTINGS_PANELS,
@@ -16,8 +17,12 @@ vi.mock('./providers-panel', () => ({
     <p data-testid="panel">{`providers ${linkRequest.seq} ${active ? 'shown' : 'hidden'}`}</p>
   ),
 }))
-vi.mock('./panels/profiles-tab-panel', () => ({
-  ProfilesTabPanel: () => <p data-testid="panel">profiles</p>,
+vi.mock('./profiles-panel', () => ({
+  ProfilesPanel: ({ linkRequest, active, requestTab }: Parameters<typeof ProfilesPanel>[0]) => (
+    <button type="button" data-testid="panel" onClick={() => requestTab('providers')}>
+      {`profiles ${linkRequest.seq} ${active ? 'shown' : 'hidden'}`}
+    </button>
+  ),
 }))
 vi.mock('./panels/about-tab-panel', () => ({
   AboutTabPanel: () => <p data-testid="panel">about</p>,
@@ -47,7 +52,7 @@ vi.mock('@/components/compounds/embedder-default-card', () => ({
 
 const BODY: Record<AppSettingsRailTabId, string> = {
   providers: 'providers 3 shown',
-  profiles: 'profiles',
+  profiles: 'profiles 3 hidden',
   'embedding-models': 'embedding models',
   memory: 'embedder default',
   appearance: 'appearance',
@@ -96,6 +101,27 @@ describe('APP_SETTINGS_PANELS', () => {
       expect(screen.getByTestId('panel').textContent).toBe(`providers 7 ${shown}`)
     },
   )
+
+  it.each([
+    ['profiles', 'shown'],
+    ['providers', 'hidden'],
+    [null, 'hidden'],
+  ] as [AppSettingsRailTabId | null, string][])(
+    'passes the link request to the Profiles panel, read as active tab %s: %s',
+    (activeTab, shown) => {
+      const linkRequest = { seq: 7, link: { tab: 'profiles', request: null } } as const
+      render(renderAppSettingsPanel('profiles', data({ activeTab, linkRequest })))
+      expect(screen.getByTestId('panel').textContent).toBe(`profiles 7 ${shown}`)
+    },
+  )
+
+  it("routes the Profiles panel's tab change through requestTab", () => {
+    const requestTab = vi.fn()
+    render(renderAppSettingsPanel('profiles', data({ requestTab })))
+    fireEvent.click(screen.getByTestId('panel'))
+    expect(requestTab).toHaveBeenCalledTimes(1)
+    expect(requestTab).toHaveBeenCalledWith('providers')
+  })
 
   it("routes Memory's Manage to Embedding models through requestTab", () => {
     const requestTab = vi.fn()

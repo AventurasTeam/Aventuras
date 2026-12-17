@@ -24,10 +24,13 @@ import { jsonMergeObject, jsonRewriteArrayElementById } from './json-write'
 import {
   appSettingsUpdateOp,
   missingReferences,
+  referenceGuard,
   rehydrateOrThrowStale,
-  runReferenceGuarded,
+  runGuarded,
+  type BatchGuard,
   type References,
 } from './persist'
+import { profileNameGuard } from './profile-name-guard'
 
 /**
  * One change a save session commits. None adds or removes an array element: adding and deleting
@@ -95,6 +98,24 @@ function planOps(ops: readonly AppSettingsOp[]): { planned: PlannedOp[]; refs: R
   return { planned, refs }
 }
 
+// A later rename of one profile replaces an earlier one, as its statement does in SQL.
+function renamesOf(planned: readonly PlannedOp[]): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const op of planned) {
+    if (op.kind === 'patch-profile' && op.applied.patch.set.name !== undefined) {
+      names.set(op.profileId, op.applied.element.name)
+    }
+  }
+  return names
+}
+
+function guardsOf(planned: readonly PlannedOp[], refs: References): BatchGuard[] {
+  const renames = [...renamesOf(planned)].map(([id, name]) => ({ id, name }))
+  return renames.length === 0
+    ? [referenceGuard(refs)]
+    : [referenceGuard(refs), profileNameGuard(renames)]
+}
+
 function opStatement(db: DbCtx['db'], op: PlannedOp): SqlOp {
   switch (op.kind) {
     case 'patch-provider': {
@@ -126,7 +147,8 @@ function opStatement(db: DbCtx['db'], op: PlannedOp): SqlOp {
 /**
  * A save session's commit: every op in one transaction, then one re-read. A reference to a provider
  * or profile no longer stored throws `AppSettingsStaleReferenceError` with nothing written, whether
- * the store or only the row has lost it; a write that landed with a failed re-read throws
+ * the store or only the row has lost it; a rename the row's names refuse throws
+ * `ProfileNameTakenError`, nothing written; a write that landed with a failed re-read throws
  * `AppSettingsStaleStoreError`.
  */
 export async function commitAppSettingsOps(
@@ -135,8 +157,8 @@ export async function commitAppSettingsOps(
 ): Promise<void> {
   if (ops.length === 0) return
   const { planned, refs } = planOps(ops)
-  await runReferenceGuarded(
-    refs,
+  await runGuarded(
+    guardsOf(planned, refs),
     planned.map((op) => opStatement(ctx.db, op)),
     ctx,
   )

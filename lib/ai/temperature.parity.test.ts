@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module'
+
 import { anthropicModelCatalog } from '@ai-sdk/anthropic/internal'
 import { openaiModelCatalog } from '@ai-sdk/openai/internal'
 import { generateText } from 'ai'
@@ -151,7 +153,7 @@ async function expectParity(target: Target, modelId: string): Promise<void> {
     sends.set(level, (await sentTemperature(target, modelId, 0.7, level)) !== undefined)
   }
   for (const level of LEVELS) {
-    const verdict = temperatureSendOf(target.provider.type, modelId, level)
+    const verdict = temperatureSendOf(target.provider.type, modelId, level, undefined)
     const at = `${target.provider.type} ${modelId} at ${level ?? 'unset'} (${verdict})`
     expect(verdict === 'sent', `${at}: sent or not`).toBe(sends.get(level))
     if (verdict === 'dropped') {
@@ -172,6 +174,19 @@ afterAll(() => {
   globalThis.AI_SDK_LOG_WARNINGS = logWarnings
 })
 
+const versionOf = (name: string): unknown =>
+  (createRequire(import.meta.url)(`${name}/package.json`) as { version?: unknown }).version
+
+describe('the adapter versions the undocumented rows were copied from', () => {
+  // A bump must re-check ANTHROPIC_UNDOCUMENTED and OPENAI_UNDOCUMENTED first.
+  it.each([
+    ['@ai-sdk/anthropic', '4.0.113'],
+    ['@ai-sdk/openai', '4.0.128'],
+  ])('%s is %s', (name, version) => {
+    expect(versionOf(name)).toBe(version)
+  })
+})
+
 describe('temperatureSendOf agrees with the adapters it mirrors', () => {
   it("enumerates the packages' documented rows", () => {
     expect(Object.keys(anthropicModelCatalog)).toContain('claude-opus-5-5')
@@ -184,8 +199,10 @@ describe('temperatureSendOf agrees with the adapters it mirrors', () => {
     ...ANTHROPIC_UNLISTED,
   ])('anthropic %s', (modelId) => expectParity(ANTHROPIC, modelId))
 
-  it('the stub, which calls the Anthropic adapter as one fixed model', () =>
-    expectParity(STUB, 'happy'))
+  it.each(['happy', 'claude-opus-5-5'])(
+    'the stub given %s, which calls the Anthropic adapter as one fixed model',
+    (modelId) => expectParity(STUB, modelId),
+  )
 
   it.each([...OPENAI_CATALOG_IDS, ...OPENAI_UNDOCUMENTED, ...OPENAI_UNLISTED])(
     'openai %s',
@@ -197,6 +214,11 @@ describe('temperatureMaxOf agrees with the adapters', () => {
   it('the Anthropic adapter sends 1.5 as 1', async () => {
     expect(await sentTemperature(ANTHROPIC, 'claude-opus-4-1', 1.5, undefined)).toBe(1)
     expect(temperatureMaxOf('anthropic')).toBe(1)
+  })
+
+  it('the stub, through the Anthropic adapter, sends 1.5 as 1', async () => {
+    expect(await sentTemperature(STUB, 'happy', 1.5, undefined)).toBe(1)
+    expect(temperatureMaxOf('stub')).toBe(1)
   })
 
   it('an OpenAI-compatible server gets 2 as set', async () => {

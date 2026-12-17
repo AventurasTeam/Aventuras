@@ -41,7 +41,7 @@ type ProviderSource = {
   name: string
   models: ModelEntry[]
   /** false: no catalog fetch stored a list, so nothing reads as missing from it (R25). */
-  hasFetchedList?: boolean
+  hasFetchedList: boolean
 }
 
 type ProviderModelPickerProps = {
@@ -421,7 +421,7 @@ function ProviderModelPicker({
     if (!value) return null
     const provider = providers.find((p) => p.id === value.providerId)
     if (!provider) return 'provider-missing'
-    if (provider.hasFetchedList === false) return null
+    if (!provider.hasFetchedList) return null
     if (!provider.models.some((m) => m.id === value.modelId)) return 'model-not-in-catalog'
     return null
   }, [value, providers])
@@ -450,8 +450,7 @@ function ProviderModelPicker({
           const provider = providers.find((p) => p.id === favRef.providerId)
           const providerName = provider?.name ?? favRef.providerId
           const modelEntry = provider?.models.find((m) => m.id === favRef.modelId)
-          const brokenFavorite =
-            provider != null && provider.hasFetchedList !== false && modelEntry == null
+          const brokenFavorite = provider != null && provider.hasFetchedList && modelEntry == null
           if (
             !matchesQuery(
               favRef.modelId,

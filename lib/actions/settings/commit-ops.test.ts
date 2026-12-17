@@ -635,6 +635,97 @@ describe('the in-batch reference guard', () => {
   })
 })
 
+describe('commitAppSettingsOps — profile names', () => {
+  const renameProfile = (profileId: string, name: string): AppSettingsOp => ({
+    kind: 'patch-profile',
+    profileId,
+    patch: { set: { name } },
+  })
+
+  const rowNames = () => rowColumn<ModelProfile[]>('profiles').map((p) => [p.id, p.name])
+
+  it("refuses a rename to another profile's name, trimmed and ignoring case, writing nothing", async () => {
+    const before = rawRow()
+
+    await expect(commit([renameProfile('prof-a', ' agent B ')])).rejects.toMatchObject({
+      name: 'ProfileNameTakenError',
+      names: [' agent B '],
+    })
+
+    expect(rawRow()).toEqual(before)
+  })
+
+  it('refuses a rename to a name the row took after the store read it, and reloads the store', async () => {
+    t.sqlite.exec(`UPDATE app_settings SET profiles = json_set(profiles, '$[2].name', 'Scout')`)
+    const before = rawRow()
+
+    await expect(commit([renameProfile('prof-a', 'scout')])).rejects.toMatchObject({
+      name: 'ProfileNameTakenError',
+      names: ['scout'],
+    })
+
+    expect(rawRow()).toEqual(before)
+    expect(appSettingsStore.getAppSettings().profiles.map((p) => p.name)).toEqual([
+      'Narrative',
+      'Agent A',
+      'Scout',
+    ])
+  })
+
+  it('writes two profiles swapping names in one commit', async () => {
+    await commit([renameProfile('prof-a', 'Agent B'), renameProfile('prof-b', 'Agent A')])
+
+    expect(rowNames()).toEqual([
+      ['prof-n', 'Narrative'],
+      ['prof-a', 'Agent B'],
+      ['prof-b', 'Agent A'],
+    ])
+  })
+
+  it("writes a rename that only changes the case of the profile's own name", async () => {
+    await commit([renameProfile('prof-a', 'AGENT A')])
+
+    expect(rowProfile('prof-a').name).toBe('AGENT A')
+  })
+
+  it('judges only the names the commit writes, not a clash it leaves alone', async () => {
+    t.sqlite.exec(`UPDATE app_settings SET profiles = json_set(profiles, '$[2].name', 'agent a')`)
+    expect(await rehydrateAppSettings(t.db)).toEqual({ status: 'ok' })
+
+    await commit([renameProfile('prof-n', 'Story')])
+
+    expect(rowNames()).toEqual([
+      ['prof-n', 'Story'],
+      ['prof-a', 'Agent A'],
+      ['prof-b', 'agent a'],
+    ])
+  })
+
+  it('names the later of two renames of one profile, which the batch leaves', async () => {
+    const before = rawRow()
+
+    await expect(
+      commit([renameProfile('prof-a', 'Scout'), renameProfile('prof-a', 'agent b')]),
+    ).rejects.toMatchObject({ name: 'ProfileNameTakenError', names: ['agent b'] })
+
+    expect(rawRow()).toEqual(before)
+  })
+
+  it('names, of a swap with a third rename onto one of its names, only the clashing pair', async () => {
+    const before = rawRow()
+
+    await expect(
+      commit([
+        renameProfile('prof-a', 'Agent B'),
+        renameProfile('prof-b', 'Agent A'),
+        renameProfile('prof-n', 'agent a'),
+      ]),
+    ).rejects.toMatchObject({ name: 'ProfileNameTakenError', names: ['Agent A', 'agent a'] })
+
+    expect(rawRow()).toEqual(before)
+  })
+})
+
 describe('the redaction set, through updateProvider', () => {
   const NEW_KEY = 'sk-rotated-key-0002'
 
@@ -666,7 +757,9 @@ describe('the redaction set, through updateProvider', () => {
 
 describe('deleteProfile, then a commit (Definition of done, Profiles)', () => {
   it('leaves classifier and suggestion unset after a commit that changes only lore-mgmt', async () => {
-    expect(await deleteProfile('prof-a', ctx)).toStrictEqual({
+    expect(
+      await deleteProfile('prof-a', { liveAgents: ['classifier', 'suggestion'] }, ctx),
+    ).toStrictEqual({
       status: 'deleted',
       unsetAgents: ['classifier', 'suggestion'],
     })

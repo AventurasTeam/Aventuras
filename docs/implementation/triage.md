@@ -372,17 +372,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a re-read that throws on a missing row and logs under
   its own key.
 
-- **The interim provider form's custom add skips the listed-id
-  guard.** `components/compounds/provider-setup-form.tsx` (:30-32, :71-79)
-  calls `addCustomModelId` for any id, so a model the fetched list
-  already names is stored as a custom id too, where Story Settings'
-  add selects it without a write. Pre-existing. Found at Slice 7.3's
-  review (2026-12-05). **Settled by** the form's removal: Slice 7.7's
-  custom-id control on 7.4's provider cards already replaces it on
-  Providers, and Slice 7.11 removes the form from Profiles; the
-  standing rule puts no stopgap in the interim form. Delete this item
-  when 7.11 lands.
-
 - **No settings write touches `app_settings.updated_at`.** The column
   (`lib/db/app-settings/app-settings.table.ts:53`) keeps the value the
   singleton insert or the seed gave it through every write: no writer
@@ -1243,11 +1232,11 @@ slice-planning gate forces its resolution before that slice is planned.
   English ships. Filed from Slice 7.10 (2026-12-14). **Settled by** a
   macOS check once a second UI language ships.
 
-- **The component inventory lacks rows for five shipped compounds.**
+- **The component inventory lacks rows for four shipped compounds.**
   [`component-inventory.md`](../ui/component-inventory.md) has no row
   for `EmbeddingModelsPanel`, `EmbedderDefaultCard`,
-  `ProviderSetupForm`, `RemoveLocalModelDialog` or `ExpandableRow`,
-  all in `components/compounds/` and all shipped before Slice 7.10.
+  `RemoveLocalModelDialog` or `ExpandableRow`, all in
+  `components/compounds/` and all shipped before Slice 7.10.
   Filed from Slice 7.10 (2026-12-14). **Settled by** a row for each
   under Compounds — shipped.
 
@@ -1649,15 +1638,65 @@ the iframe … Received URL: unknown due to CORS`
   Slice 7.11's implementation (2026-12-16). **Settled by** the row
   gaining the Tag, or canon reworded to what the row shows.
 
-- **CI's comment on skipped fonts is no longer true.**
-  `.github/workflows/ci.yml:15-17` skips `playwright install-deps`
-  because "it only added fonts no test renders", but the Slider and model
-  settings form stories now assert that text fits the phone-width input
-  by measured font metrics (`fitsInInput` in
-  `components/ui/slider.stories.tsx:87`, `placeholderFits` in
-  `components/compounds/model-settings-form.stories.tsx:308`; `no limit`
-  measured 44.4 px in 46 px of room in local Chromium with Liberation
-  Sans). If CI resolves a wider fallback font, those plays go red.
-  Pre-existing comment. Found at Slice 7.11's implementation
-  (2026-12-16). **Settled by** the CI result: green keeps the comment
-  reworded, red pins a font in the stories or installs fonts.
+- **Capability badges read an absent `reasoning` or `structuredOutput`
+  as off; the model settings form reads it as unknown.** A Text row's
+  `🧠` and `⚙` draw an undetected flag with no override as off
+  (`components/app-settings/capability-badge.ts:45-53`), and a press
+  flips it against `detected ?? false` (`:40-41`), so it cycles absent
+  → `true` → absent and never stores `false`, per the two-state rule in
+  [`app-settings.md → Models — split by capability`](../ui/screens/app-settings/app-settings.md#models--split-by-capability).
+  The form and the wire read the same absent flag as unknown: reasoning
+  shows with the capability-unavailable note, and `Native` takes no
+  sent-anyway hint. OpenAI, NVIDIA NIM, OpenAI-compatible and custom ids
+  never detect either flag, so the form's `Reasoning: not supported`
+  state and the `Native` hint can't be reached there through the
+  badges. Found at Slice 7.11's planning (2026-12-16). **Settled by** a
+  three-state badge for both flags, as `toolCalling` has, or one
+  reading of an absent flag across the badges, the form and canon.
+
+- **The `'Narrative'` profile name is spelled out in more than one
+  place.** `DEFAULT_NARRATIVE_PROFILE` sets `name: 'Narrative'`
+  (`lib/db/app-settings/app-settings-defaults.ts:20`), and the defaults
+  seed declares its own `NARRATIVE_NAME = 'Narrative'`
+  (`lib/actions/settings/provider-defaults.ts:40`); the turn fixtures
+  repeat it too (`lib/actions/turns/__tests__/fixtures.ts:68`). The
+  interim `quickWireModel`'s copy went with it in Slice 7.11. The two
+  production copies must agree, since the seed's duplicate-name check
+  treats the narrative profile's name as taken. Found at Slice 7.11's
+  implementation (2026-12-17). **Settled by** one exported constant in
+  `lib/db` that both read.
+
+- **`data-model.md`'s no-defaults reset still describes a global
+  banner.** The `Undefined`, or no default provider, case ends "global
+  banner aggregates" (`docs/data-model.md:2175-2176`), while
+  [`app-settings.md`](../ui/screens/app-settings/app-settings.md#per-profile-error-states)
+  says App Settings hosts no banner and the aggregate lives on the story
+  list. Found at Slice 7.11's implementation (2026-12-17). **Settled by**
+  that sentence naming the story list's banner, or dropping the clause.
+
+- **A profile name differing only by non-ASCII case can land from a
+  stale view.** The write-time guard compares `lower(trim(name))` in
+  SQLite (`lib/actions/settings/profile-name-guard.ts`), and SQLite's
+  `lower()` folds ASCII case only, while the panel's check,
+  `sameProfileName` (`lib/ai/profile-names.ts:2`), folds with
+  JavaScript's Unicode `toLowerCase`. So `Éclair` beside `éclair` lands
+  only when the create or rename comes from a stale view of the
+  profiles: the current panel refuses it, and the guard refuses every
+  ASCII-case race. Kept as is by the developer (Q81: B). Found at Slice
+  7.11's PR review (2026-12-17). **Settled by** ICU in SQLite, or a
+  stored normalised name the guard compares, a profile schema change.
+
+- **`BranchDeleteConfirm`'s accessible description may run its lines
+  together.** `components/reader/branch-delete-confirm.tsx:71-72` builds
+  the AlertDialog's description from separate `Text` children, the
+  second prefixed with `\n\n`, and Testing Library's accessible
+  description joins such children with no space: seen on Slice 7.11's
+  profile delete confirm, built from this template ("…profile.This
+  can't be undone."). The branch confirm's plays match each line with
+  `stringContaining` (`components/reader/branch-delete-confirm.stories.tsx:50-51`),
+  so they pass either way. What a real screen reader says is
+  unverified. Slice 7.11's two dialogs that copied the template now pass
+  one joined string. Pre-existing. Found at Slice 7.11's review
+  (2026-12-17). **Settled by** a screen-reader check on web and
+  Android, then one joined string here too, or the template kept if
+  readers pause between the lines.

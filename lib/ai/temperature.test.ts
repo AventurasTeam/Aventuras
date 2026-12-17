@@ -23,6 +23,8 @@ describe('temperatureSendOf', () => {
     ['anthropic', 'claude-sonnet-4-6-20270101', undefined, 'sent'],
     ['anthropic', 'claude-2.1', 'high', 'dropped-while-reasoning'],
     ['anthropic', 'mistral-large', undefined, 'sent'],
+    ['anthropic', 'claude-3-haiku-20240307', undefined, 'sent'],
+    ['anthropic', 'claude-3-haiku-20240307', 'high', 'dropped-while-reasoning'],
     ['stub', 'happy', undefined, 'sent'],
     ['stub', 'happy', 'high', 'dropped-while-reasoning'],
     ['openai', 'gpt-6.2-astra', undefined, 'dropped'],
@@ -47,8 +49,30 @@ describe('temperatureSendOf', () => {
     ['nvidia-nim', 'qwen/qwen3-235b-a22b', 'high', 'sent'],
     ['openai-compatible', 'local-model', 'high', 'sent'],
   ] as const)('%s %s at %s: %s', (type, modelId, level, expected) => {
-    expect(temperatureSendOf(type, modelId, level)).toBe(expected)
+    expect(temperatureSendOf(type, modelId, level, undefined)).toBe(expected)
   })
+
+  // A model flagged off gets no level, so it samples as it does unset.
+  it.each([
+    ['anthropic', 'claude-sonnet-4-6', 'high', false, 'sent'],
+    ['anthropic', 'claude-sonnet-4-6', 'high', undefined, 'dropped-while-reasoning'],
+    ['anthropic', 'claude-sonnet-4-6', 'high', true, 'dropped-while-reasoning'],
+    ['openai', 'gpt-5.4', 'none', false, 'dropped-while-reasoning'],
+    ['openai', 'gpt-5.4', 'none', true, 'sent'],
+  ] as const)('%s %s at %s, reasoning flag %s: %s', (type, modelId, level, flag, expected) => {
+    expect(temperatureSendOf(type, modelId, level, flag)).toBe(expected)
+  })
+
+  // The stub calls claude-3-haiku-20240307 whatever scenario id it is given.
+  it.each([
+    [undefined, 'sent'],
+    ['high', 'dropped-while-reasoning'],
+  ] as const)(
+    'the stub given a Claude id answers at %s for the model it calls: %s',
+    (level, expected) => {
+      expect(temperatureSendOf('stub', 'claude-opus-5-5', level, undefined)).toBe(expected)
+    },
+  )
 
   it('is exported from the lib/ai barrel', () => {
     expect(sendFromBarrel).toBe(temperatureSendOf)

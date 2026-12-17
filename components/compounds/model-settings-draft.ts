@@ -11,9 +11,11 @@ export type ModelSettingsDraft = {
   customJsonText: string
 }
 
+type BoundedField = 'temperature' | 'maxOutput' | 'timeout'
+
 export type DraftInvalidReason =
   | { kind: 'custom-json'; detail: 'unparseable' | 'not-object' }
-  | { kind: 'out-of-bounds'; field: 'temperature' | 'maxOutput' | 'timeout' }
+  | { kind: 'out-of-bounds'; field: BoundedField }
 
 export type ParsedModelSettings = { model: ModelRef | null; settings: ModelSettings }
 
@@ -26,17 +28,16 @@ export type SettingsPatch = {
   remove: (keyof ModelSettings)[]
 }
 
-type BoundedField = 'temperature' | 'maxOutput' | 'timeout'
-
-// In form order, so the first reason names the field highest on the card.
-const BOUNDED_FIELDS: readonly BoundedField[] = ['temperature', 'maxOutput', 'timeout']
-
 // patterns/model-settings.md → Fields: temperature's range is the schema's; a token count or a
 // number of seconds is a positive whole number, with no upper bound (the slider's custom mark).
 const IN_BOUNDS: Readonly<Record<BoundedField, (value: number) => boolean>> = {
   temperature: (value) => value >= 0 && value <= 2,
   maxOutput: (value) => Number.isSafeInteger(value) && value > 0,
   timeout: (value) => Number.isInteger(value) && value > 0,
+}
+
+function isBounded(field: keyof ModelSettings): field is BoundedField {
+  return Object.hasOwn(IN_BOUNDS, field)
 }
 
 export function draftOf(model: ModelRef | null, settings: ModelSettings): ModelSettingsDraft {
@@ -72,11 +73,11 @@ export function parseDraft(
   owner: ModelSettingsOwner,
   stored: ModelSettings,
 ): ParseDraftResult {
-  const shown = ownerFieldsOf(owner)
-  for (const field of BOUNDED_FIELDS) {
+  // In shown order, so the first reason names the field highest on the card.
+  for (const field of ownerFieldsOf(owner).filter(isBounded)) {
     const value = draft.settings[field]
-    if (value === undefined || value === stored[field] || !shown.includes(field)) continue
-    if (!Number.isFinite(value) || !IN_BOUNDS[field](value)) {
+    if (value === undefined || value === stored[field]) continue
+    if (!IN_BOUNDS[field](value)) {
       return { ok: false, reason: { kind: 'out-of-bounds', field } }
     }
   }

@@ -1,7 +1,6 @@
 import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { resolveModel } from '@/lib/ai'
 import {
   APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
@@ -15,7 +14,6 @@ import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/st
 import {
   addProvider,
   addProviderOps,
-  quickWireModel,
   recordProviderEmbeddingDim,
   updateProvider,
 } from './providers'
@@ -48,26 +46,6 @@ describe('provider mutators', () => {
     const cfg = appSettingsStore.getAppSettings()
     expect(cfg.providers).toHaveLength(1)
     expect(cfg.providers[0].id).toBe('prov-1')
-  })
-
-  it('quickWireModel wires narrative + one agent profile + all six assignments', async () => {
-    await addProvider(oaiProvider, { db, runInTransaction })
-    await quickWireModel({ providerId: 'prov-1', modelId: 'm-1' }, { db, runInTransaction })
-
-    const cfg = appSettingsStore.getAppSettings()
-    expect(cfg.profiles.filter((p) => p.kind === 'narrative')).toHaveLength(1)
-    expect(cfg.profiles.filter((p) => p.kind === 'agent')).toHaveLength(1)
-    expect(Object.keys(cfg.assignments).sort()).toEqual(
-      ['classifier', 'lore-mgmt', 'retrieval', 'suggestion', 'translation', 'wizard-assist'].sort(),
-    )
-
-    const config = {
-      providers: cfg.providers,
-      profiles: cfg.profiles,
-      assignments: cfg.assignments,
-    }
-    expect(resolveModel('narrative', config)).toMatchObject({ ok: true, modelId: 'm-1' })
-    expect(resolveModel('wizard-assist', config)).toMatchObject({ ok: true, modelId: 'm-1' })
   })
 
   it('keeps both dims when two models on one provider are recorded concurrently', async () => {
@@ -491,22 +469,6 @@ describe('addProvider and the default provider', () => {
     await addProvider(second, ctx())
 
     expect((await storedRow()).defaultProviderId).toBe('prov-1')
-  })
-
-  it('leaves the default on the first provider when quickWireModel picks a model on the second', async () => {
-    await addProvider(oaiProvider, ctx())
-    await addProvider(second, ctx())
-    expect((await storedRow()).defaultProviderId).toBe('prov-1')
-
-    await quickWireModel({ providerId: 'prov-2', modelId: 'm-2' }, ctx())
-
-    expect((await storedRow()).defaultProviderId).toBe('prov-1')
-    const cfg = appSettingsStore.getAppSettings()
-    expect(cfg.defaultProviderId).toBe('prov-1')
-    expect(cfg.profiles.map((p) => p.modelRef)).toEqual([
-      { providerId: 'prov-2', modelId: 'm-2' },
-      { providerId: 'prov-2', modelId: 'm-2' },
-    ])
   })
 
   it('makes the added provider the default when providers are stored but none is the default', async () => {

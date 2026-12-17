@@ -26,8 +26,8 @@ export function isStoryOverrideTarget(target: ResolveTarget): target is StoryOve
 }
 
 /**
- * The agents some call resolves, in the Assignments zone's row order. `translation` and
- * `retrieval` have no caller yet, so the Profiles tab gives them no row.
+ * The agents some call resolves. `translation` has no caller yet (M8), nor `retrieval` until a
+ * retrieval mode calls a model (parked).
  */
 export const LIVE_AGENT_IDS = [
   'classifier',

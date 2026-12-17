@@ -114,6 +114,7 @@ export {
   REASONING_LEVELS,
   reasoningCapabilityOf,
   reasoningIsEnforced,
+  sentReasoningOf,
   type ReasoningCapability,
   type ReasoningLevel,
 } from './reasoning'
@@ -122,4 +123,5 @@ export { droppedCustomJsonPaths, RESERVED_CUSTOM_JSON_PATHS } from './custom-jso
 export { LIVE_AGENT_IDS, type LiveAgentId } from './agents'
 export { ownerFieldsOf, type ModelSettingsOwner } from './model-settings'
 export { profileProblemsOf, type ProfileProblem } from './profile-health'
+export { sameProfileName } from './profile-names'
 export { temperatureMaxOf, temperatureSendOf, type TemperatureSend } from './temperature'

@@ -11,7 +11,7 @@ export type ProfileProblem =
 /**
  * The first problem that applies, in the order no-model, provider-missing, key-missing,
  * model-not-in-catalog, or null. Only OpenAI-compatible takes no key; a model is checked against a
- * fetched list's listed ids plus the custom ids, and with no fetched list nothing is missing.
+ * fetched list's listed ids plus the custom ids, and with no fetched list nothing is missing (R25).
  */
 export function profileProblemsOf(
   profile: Pick<ModelProfile, 'modelRef'>,

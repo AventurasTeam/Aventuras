@@ -59,7 +59,7 @@ one form edits both, with the fields per owner fixed by canon's owner
 table. Today nothing edits a profile: the Profiles tab holds 7.4's
 cut-down interim picker, whose `quickWireModel` replaces every profile
 with one narrative and one agent profile and assigns all six agents to
-it (`lib/actions/settings/providers.ts:129-158`); 7.4 has already
+it (`lib/actions/settings/providers.ts:122-153`); 7.4 has already
 stopped it writing the default provider (C3). By the time this slice
 starts, 7.3 has every write it needs, `upsertProfile` gone (C2), 7.4
 the shell and the per-tab session, 7.6 the settings on the wire and 7.7
@@ -188,7 +188,7 @@ a track and a numeric input inline with each other.
 - The input renders whatever the value is, never swapping elements as
   the state changes (the adornment lesson): the custom mark is a stable
   element whose visibility toggles.
-- Widths: the input is 80 px, and 50 px below a 1024 px container
+- Widths: the input is 80 px, and 60 px below a 1024 px container
   ([`app-settings.md → Mobile expression`](../../../../ui/screens/app-settings/app-settings.md#mobile-expression)).
 
 **The owner table.** In `lib/ai/model-settings.ts`, beside
@@ -226,8 +226,9 @@ session; the host wraps it
   Favouriting and adding a custom id call C2's writers by id at once,
   outside any session, as app-level data
   ([`story-settings.md → Agent overrides`](../../../../ui/screens/story-settings/story-settings.md#agent-overrides-empty-by-default));
-  a failure logs and toasts as `models-panel.tsx` does today. A draft
-  with no model shows the picker's placeholder.
+  a failure logs and toasts, and a stale store reads as landed, with
+  the stale warning toast, never as a failure (C2's immediate-write
+  rule). A draft with no model shows the picker's placeholder.
 - **An empty model list is unknown in the picker too (R25).** Canon
   draws the trigger's broken tag and the card's error state together
   ([`app-settings.md → Per-profile error states`](../../../../ui/screens/app-settings/app-settings.md#per-profile-error-states)),
@@ -240,10 +241,11 @@ session; the host wraps it
   (`provider-model-picker.tsx:413-420`) and a favourite's broken mark
   (`:446`) apply only when it isn't `false`, so after
   `Clear model cache`, an endpoint change or a probe on an empty cache
-  neither shows. A source built without the field keeps today's
-  behaviour.
+  neither shows. The field is a required `boolean` (made so at the
+  slice review), so every source says which.
 - **Temperature.** Slider, 0 to 2, step 0.05, no past-range mode; its
-  maximum per provider is an Open question below.
+  maximum follows the drafted model's provider (D2 in
+  [Implementation notes](#implementation-notes)).
 - **Max output.** Slider, 256 to 32,768, step 256, past-range on; a
   positive whole number. Beneath it the window line, from
   `generationWindow(providers, providerId, modelId)`:
@@ -297,9 +299,11 @@ pure and exported for 7.14:
   profile with none), `settings` (the `ModelSettings` less `customJson`)
   and `customJsonText`.
 - `draftOf(model, settings)`: custom JSON pretty-printed, unset as `''`.
-- `parseDraft(draft, owner)`: the model and the settings, or an invalid
-  reason (the custom JSON, a number outside its bounds). A field the
-  owner doesn't show, or the capability hides, passes through untouched.
+- `parseDraft(draft, owner, stored)`: the model and the settings, or an
+  invalid reason (the custom JSON, a number outside its bounds). Only a
+  number that differs from `stored` is judged, so a stored value outside
+  the form's bounds saves beside other changes. A field the owner
+  doesn't show, or the capability hides, passes through untouched.
 - `settingsPatch(stored, parsed)`: the keys to set and the keys to
   remove, the shape of C2's patch writers; `customJson` is set whole or
   removed, never merged (C2).
@@ -321,8 +325,9 @@ profile card, the Assignments zone and the dialogs below.
   name and description fields, then the form with
   `{ kind: 'agent-profile' }`. Open state keyed by profile id is pruned
   when a profile goes (the id-leak lesson).
-- **The session (C3).** One section per card, its dirty label the
-  profile's name; one section for Assignments, a dirty label per row.
+- **The session (C3).** One section per card, a dirty label per
+  changed field (`<profile name> profile <field>`); one section for
+  Assignments, a dirty label per row.
   A card's operation is C2's profile patch by id: name, description,
   `modelRef` and the `settingsPatch` keys. Invalid reasons, each named
   for its card: an empty name, a name another profile has, the form's
@@ -349,8 +354,8 @@ profile card, the Assignments zone and the dialogs below.
   `<name> (copy)` through `t()`, counted up when taken. Disabled, with
   its reason, while that card has unsaved edits.
 - **`⋯` Delete.** `ProfileDeleteConfirm`, an AlertDialog with props
-  only, modelled on `ChapterDeleteConfirm`
-  (`components/chapters/chapter-delete-confirm.tsx`): `Delete <name>?`;
+  only, modelled on `BranchDeleteConfirm`
+  (`components/reader/branch-delete-confirm.tsx`): `Delete <name>?`;
   the agents whose assignment it unsets, by name, from the stored
   assignments and the rows the tab shows, or a line saying none uses
   it; `Cancel` and `Delete profile`. Pending (`busy`, both buttons
@@ -366,8 +371,8 @@ profile card, the Assignments zone and the dialogs below.
   no entry; a no-default-provider variant of it. The panel picks the copy
   from the default provider's type and `PROVIDER_DEFAULTS` before the
   confirm. When that provider has a fetched list (C10's predicate) and
-  an entry's model id is in neither its cached models nor its custom
-  ids, the body adds that the profiles whose model the provider doesn't
+  an entry's model id is not among `checkableModelIds` (the fetch's
+  listed entries plus the custom ids), the body adds that the profiles whose model the provider doesn't
   list will seed without one. With no fetched list (after
   `Clear model cache` or an endpoint change) the defaults seed as
   written and the body adds nothing (R25, C10), which is the split
@@ -388,8 +393,8 @@ profile card, the Assignments zone and the dialogs below.
      key; the link switches to Providers;
   4. `model-not-in-catalog`, Model `<id>` no longer in the provider's
      catalog: the provider has a fetched list (C10's predicate, read
-     from 7.3, not restated) and the id is in neither its cached models
-     nor `customModelIds`. An empty list is unknown, not wrong (R25,
+     from 7.3, not restated) and the id is not among
+     `checkableModelIds` (listed entries plus `customModelIds`). An empty list is unknown, not wrong (R25,
      C10): with none, the rule never fires, custom ids or a probed
      entry notwithstanding. The picker's trigger reads the same
      predicate through `hasFetchedList` (above), so the two read
@@ -419,7 +424,7 @@ override picker and 7.13's banner can read the same list.
 **Landings (C6).** This slice adds `slot` and `profileId` to the
 shell's parameter reader, which applies them once and clears them (7.4),
 and the Profiles panel resolves them with a pure
-`profilesLandingOf(params, config)`:
+`profilesLandingOf(request, config)`, `request` the parsed link:
 
 - `profileId=<id>`: that profile's card, opened and scrolled into view;
   the narrative card when it's the narrative profile. Ignored when no
@@ -467,11 +472,12 @@ any, are effort levels (R3); structured output stays unset (R2).
 **Removals (C12).**
 
 - The interim picker 7.4 mounted on Profiles, with
-  `components/compounds/provider-setup-form.tsx`, its stories, its
-  entry in `scripts/compiler-bailouts.baseline.json` (`:11` today) and
-  the `settings:providers.*` locale keys only it reads.
+  `components/compounds/provider-setup-form.tsx`, its stories and
+  the `settings:providers.*` locale keys only it reads (its baseline
+  entry was already gone, 7.3).
 - `quickWireModel` and `setAssignments`
-  (`lib/actions/settings/providers.ts:122-158`), their exports from
+  (`lib/actions/settings/providers.ts:115-153` before this slice:
+  `setAssignments` `:115-120`, `quickWireModel` `:122-153`), their exports from
   `lib/actions/settings/index.ts` and `lib/actions/index.ts`, and their
   tests in `lib/actions/settings/providers.test.ts`. `setAssignments`
   goes, replaced by C2's per-slot operation (C12). `upsertProfile` is
@@ -730,9 +736,11 @@ lands the rulings (C12) and is made here only where that pass hasn't.
   (the names `Narrative`, `Fast tasks`, `Heavy reasoning`, the
   developer's ids, `lore-mgmt` on `Heavy reasoning`); the same entry
   with an empty fetched list seeding every profile with its model as
-  written (R25); and a fetched list lacking only `Heavy reasoning`'s id
-  seeding that profile alone without a model, its `lore-mgmt`
-  assignment kept.
+  written (R25); and a fetched list lacking `claude-opus-5-5` seeding
+  `Narrative` and `Heavy reasoning` without a model, `Fast tasks` keeping
+  its id and `lore-mgmt` its assignment (every shipped entry reuses one
+  id across two roles, so a list lacking only `Heavy reasoning`'s id
+  can't be built from the table).
 
 **Removals.**
 
@@ -741,10 +749,10 @@ lands the rulings (C12) and is made here only where that pass hasn't.
 
 **Gates.** `pnpm typecheck`, `pnpm lint`, `pnpm format:check`,
 `pnpm compiler:check`, `pnpm lint:docs` and `pnpm test:run` pass.
-`pnpm compiler:check` is the one that proves the baseline edit: it
-fails on a baseline file that no longer bails, which a deleted
-`provider-setup-form.tsx` is, and on a new bail-out in this slice's
-components.
+`pnpm compiler:check` fails on a new bail-out in this slice's
+components. There is no baseline edit to prove: 7.3 already removed
+`provider-setup-form.tsx`'s entry from
+`scripts/compiler-bailouts.baseline.json`.
 
 **E2E.** `e2e/tests/app-settings-profiles.spec.ts`, on the seeded
 dataset, three launches since their setups conflict:
@@ -774,11 +782,10 @@ dataset, three launches since their setups conflict:
   land, `suggestion` stays unassigned, and `wizard-assist` still holds
   `Seed Classifier`.
 - **Reset.** A seed helper adds a native provider of a type with an
-  entry, as the default, its endpoint on the mock so the launch refresh
-  never leaves the machine, and the entry's model ids as custom ids, so
-  every id reads as listed whether or not the refresh stores a list
-  (the mock answers only `/chat/completions` unless a spec opts in;
-  with no list R25 seeds as written anyway). Confirming
+  entry, as the default, its endpoint the closed one
+  (`E2E_CLOSED_ENDPOINT`), so the launch refresh never leaves the machine
+  and no list is stored, and R25 seeds the entry's ids as written, with
+  no custom ids to add. Confirming
   `Reset Profiles`: the DB holds the three profiles by name with the
   entry's ids, written as literals in the spec, and the matrix by name.
 
@@ -830,123 +837,231 @@ removes `setAssignments` and `quickWireModel` from it.
 
 ## Open questions
 
-- **The defaults' model ids, and NIM** (developer, at this slice's
-  planning). The ids for each native type's narrative, `Fast tasks` and
-  `Heavy reasoning` entries, whether NVIDIA NIM gets an entry, and
-  whether the matrix stays canon's. They go in Implementation notes and
-  the canon edits above. A native type left without an entry takes the
-  no-defaults path, and onboarding lands its `Finish` on Profiles, where
-  the narrative card asks for a model (R6, 7.13).
-- **Temperature's range per provider.** `data-model.md` says Anthropic
-  caps at 1 and canon's slider runs to 2. Lean: the slider's maximum is
-  1 on an Anthropic provider and 2 elsewhere, and a stored value above
-  it shows in the input with a hint that the provider caps it, without
-  rewriting it. Settled at planning; the canon edit follows it.
-- **A model that takes no temperature** (raised at Slice 7.1's
-  planning, 2026-12-03). `@ai-sdk/anthropic` 4.0.113, which 7.1
-  installs, marks every Claude 5.x model and Opus 4.7 and 4.8 as
-  refusing sampler params (`sampling: false`), and drops a set
-  temperature from the request with only a console warning; the API
-  refuses those params on these models. The developer's direction: the
-  form shows that, rather than offering a temperature that does
-  nothing. Open: where the signal comes from (the adapter's table is
-  7.6's to read and expose, through a capability or a helper in
-  `lib/ai`), what the control does on such a model (hidden or
-  disabled with a note, and a stored value kept, as for reasoning
-  under a model flagged off), and the canon edit to
-  `patterns/model-settings.md`, whose temperature row has no such
-  state.
-  An id the adapter doesn't recognise also has its temperature dropped,
-  so the form's answer here covers it too, with the signal from 7.6
-  ([An Anthropic id the adapter doesn't recognise](./06-provider-adapters.md#open-questions)).
-  **From 7.6's planning (developer, 2026-12-09):** 7.6 adds no helper
-  and no wrapper, and looks the user's id up as sent. Three facts for
-  the answer. `getModelCapabilities(id)` in `@ai-sdk/anthropic/internal`
-  gives `isKnownModel` and `rejectsSamplingParameters`, true where the
-  row's `sampling` is `false` (every listed 5.x row and Opus 4.7 and
-  4.8) or `"unknown"` (the generic row an unrecognised `claude-` id
-  takes, which drops temperature too). The raw row value (`true`,
-  `false`, `"unknown"`, or a `{ condition: … }` object on the rows that
-  take sampling only without thinking) is
-  `getAnthropicLanguageModelEntry(id).capabilities.language.sampling.temperature`,
-  which `/internal` also exports. Neither is the package's stable API.
-  On Anthropic any thinking
-  type drops temperature and top P with a warning, and the rows that
-  take them only without thinking (the 4.5 and 4.6 families) keep them
-  only with reasoning off. OpenAI's adapter drops both on its reasoning
-  models unless the level is `none` on a model that allows sampling
-  there. So whether a temperature goes out depends on the type, the
-  model and the level, and the signal's shape is this slice's form
-  design.
-- **A model that enforces reasoning.** 7.6's reasoning module reads a
-  third capability, `enforced` (NanoGPT's `:thinking` ids,
-  `reasoningCapabilityOf`). The wire sends the stored level as it is:
-  7.6 ports no clamp and no `ENFORCED_REASONING_FLOOR` (developer,
-  2026-12-09), so a stored `none` goes out as `none` and the `:thinking`
-  id reasons anyway, server-side. Canon's control has no state for it.
-  Lean: show the control, and under a stored `none` note that this
-  model always reasons, without rewriting the stored value. 7.6's
-  manual turn records what NanoGPT does with `none` on such an id
-  ([Implementation notes](./06-provider-adapters.md#implementation-notes));
-  a refusal there reopens this. It wasn't refused, but it reported 0
-  reasoning tokens (`qwen/qwen3.6-35b-a3b:thinking`), so whether such an
-  id reasons under `none`, and so whether the note is true, is open;
-  routed here at Slice 7.6's slice review (2026-12-13). Settled at planning against 7.6 as
-  shipped; the canon edit follows it.
-- **A new profile's model reference, against a session commit's.**
-  7.3's `createProfile` stores a `modelRef` naming a provider the store
-  doesn't hold, and `duplicateProfile` copies the source's as it is,
-  while `commitAppSettingsOps` refuses the same reference in a profile
-  patch with `AppSettingsStaleReferenceError`. `+ New profile` passes
-  no model, so the gap opens only if the dialog or Duplicate hands one
-  over. Decide whether the immediate writers check the reference as a
-  commit does. Found at Slice 7.3's review (2026-12-05).
-- **Duplicate profile names in a defaults entry.** 7.3's
-  `buildProfileSeedOps` resolves `defaultAssignments` by name, and an
-  entry holding two agent profiles of one name resolves to the later
-  one with no error, where an unknown name throws. Filling
-  `PROVIDER_DEFAULTS`, decide whether a repeated name throws too, with
-  a test. Found at Slice 7.3's review (2026-12-05).
-
-- **A profile section's patch carries no `undefined` value** (from
-  Slice 7.4's Implementation notes). App Settings' session counts every
-  key of a patch's `set` as written in its dev collision check
-  (`components/app-settings/save-session.tsx`, `patchKeys`), while C2's
-  apply skips a key whose value is `undefined`, so a profile section
-  that sets an unchanged key to `undefined` can refuse a save in dev as
-  a false collision. Default: the sections omit an unchanged key, as
-  7.4's provider sections do (`providerDraftToPatch`). Routed here at
-  Slice 7.4's review (2026-12-06).
-
-- **Which ids the reset dialog and the health rule count.** The reset
-  dialog's body and `model-not-in-catalog` above count a model as
-  listed when it is among the provider's cached models or custom ids,
-  every cached entry included. 7.3's `resetProfiles` counts only the
-  entries a fetch flagged `listed`, plus the custom ids, through
-  `checkableModelIds` in `lib/ai`: a removed custom id's leftover entry,
-  or one a probe appended, reads as listed to the dialog and the health
-  rule while the reset seeds that default without a model. Default:
-  both read `checkableModelIds`, so the dialog's line matches the seed.
-  Found at Slice 7.3's review (2026-12-05).
-
-- **Google under `Native` is unproven.** Since 7.6's Q43, `force-on` on
-  Google sends the schema as Zod writes it: `@ai-sdk/google` 4.0.130
-  puts it in `generationConfig.responseJsonSchema`, rewriting only
-  `const` to `enum`, and no Google `force-on` call has run
-  ([Implementation notes](./06-provider-adapters.md#implementation-notes)).
-  Google documents a keyword it doesn't support as ignored, but schema
-  complexity as a cause of a 400, and the periodic pass with places is
-  95 properties nested 5 deep. It ignores `pattern`, so a blank chapter
-  title can come back and cost a parse retry. This slice's `Native`
-  control is the first UI route to Google `force-on`. **Settled by**
-  five `generateContent` calls on a current Gemini model, each with the
-  body the adapter captures for one schema: the periodic pass with
-  places, the wizard's cast (`oneOf`), the fallback classifier with
-  suggestions, chapter metadata (`pattern`) and the opening
-  (`enum: [0]`). A 200 whose reply parses settles it; a 400 calls for
-  converting the schema for Google too, or a fix to that schema. Routed
-  here at Slice 7.6's slice review (developer, 2026-12-13).
+None open. Each question this doc carried was decided during the run;
+the answers are in [Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Decided at planning (developer), unless a line says otherwise.
+
+**The Slider.**
+
+- **Web is a range input.** `components/ui/slider.web.tsx` renders
+  `<input type="range">`; the native `slider.tsx` wraps
+  `@react-native-community/slider` 5.1.2 and web never imports it. The
+  package's web build has no focus, keyboard handling or `aria-value*`,
+  so it fails the arrow-key acceptance check; the brief's "no usable web
+  path" fallback applied. The install moved nothing else in the
+  lockfile.
+- **The phone input is 60 px.** _Provisional (coordinator, with
+  Chromium measurements):_ at 54 px the placeholders clipped (`default`
+  42.0 px, `no limit` 44.4 px against 40 px of room; `300 s` 34.3 px
+  fits), and 60 px leaves 46 px, which fits both and five digits. The
+  slot AVD under Roboto fits `32768`, `65536`, `128000` and all three
+  placeholders at 60 px. Canon's Mobile expression and the wireframe say 60. These plays measure font metrics and CI installs no fonts;
+  CI's Storybook job passed them on both PRs with the runner's default
+  fonts, so CI's comment on skipped fonts was reworded and its triage
+  item closed.
+- **The native accessible value always carries a text.** The AVD showed
+  that handing RN's `accessibilityValue` a null text clears the
+  SeekBar's content description and never rebuilds it from the label,
+  so a slider going from unset to set lost its accessible name until
+  remount. `slider.tsx` always passes a text (the placeholder when
+  unset, the value when set); keying the slider on its state would
+  remount it mid-drag and break the gesture. A slider with neither a
+  placeholder nor a value sends an empty text, which Android reads as
+  "Label, "; no caller does that today.
+- **Value 0 on native** returns the thumb to the start; verified on the
+  AVD (type `0` after `1.5`).
+
+**Temperature.**
+
+- **D2: the range follows the drafted model's provider.** Maximum 1 on
+  an `anthropic` provider (the dev `stub` runs on that adapter), 2
+  elsewhere and with no model drafted. A stored value above it shows as
+  stored with a cap hint and is never rewritten; typing above clamps on
+  blur. OpenRouter's `anthropic/` ids keep 2: what OpenRouter does above
+  1 is unverified.
+- **D3: `temperatureSendOf` in `lib/ai`** answers `sent`, `dropped` or
+  `dropped-while-reasoning` for a type, a model id and the sent level;
+  the form disables the control with a note and keeps the stored value.
+  It is an app-side table because the adapters' own tables are only in
+  their unstable `/internal` subpaths (about 650 KB of second adapter
+  copies), and a unit test checks it against both
+  `@ai-sdk/anthropic` 4.0.113's and `@ai-sdk/openai` 4.0.128's tables,
+  so an SDK bump that moves a row fails there. Production code never
+  imports `/internal`. Callers pass the level the call sends: undefined
+  under a false reasoning flag.
+
+**Reasoning, structured output and custom JSON.**
+
+- **D4 (reopened after the probe, decided B): a hedged note, shown
+  under a stored `none` on any `reasoningIsEnforced` id.** The probe ran
+  on NanoGPT on 2026-12-16: `qwen/qwen3.6-35b-a3b:thinking` reports 0
+  reasoning tokens and no reasoning text under `none` against 706 tokens
+  under `high`, so `none` turns it off, while `z-ai/glm-5.3:thinking`
+  refuses `none` outright ("GLM 5.3 always thinks and does not support
+  disabling reasoning.") and returns no text. Neither "this model always
+  reasons" nor no note is true of both, so the note says some
+  always-reasoning models refuse `none` and the call fails. It is a note
+  only: the stored value stays, nothing blocks, and it shows for Qwen
+  too. The probe keys came from the developer's key files, not slot 0's
+  database.
+- **D5: Google under `Native` is settled.** On `gemini-3.5-flash-lite`,
+  2026-12-16, all five `force-on` schemas (periodic pass with places,
+  wizard cast, fallback classifier with suggestions, chapter metadata,
+  opening) returned 200 and parsed, after transient 503s; no 400. The
+  `SENDS_STRICT_SCHEMA.google` fix was not needed and not made.
+- **D6: Gemini's snake_case spellings are reserved on the wire.**
+  Google's `RESERVED_CUSTOM_JSON_PATHS` row gains `system_instruction`,
+  `tool_config`, `generationConfig.max_output_tokens` and
+  `generation_config` whole _(ruling: no second config object is ever
+  sent beside the adapter's `generationConfig`; users write the wire's
+  camelCase, `generationConfig.topK`)_. The merge drops them and the
+  form's warning names them through `droppedCustomJsonPaths`, so the
+  form holds no rule of its own. Not covered, filed to triage: the app
+  sends `safetySettings` on every Google call, and snake_case twins
+  inside `generationConfig` (`top_p`, `thinking_config`,
+  `response_json_schema`) still go out beside the adapter's camelCase.
+- **Profile sections omit an unchanged key** from a patch's `set`
+  (7.4's `providerDraftToPatch` rule), so no profile section sets a key
+  to `undefined` and trips the dev collision count.
+
+**The defaults (D7).**
+
+- **Entries for `anthropic`, `openai`, `google`, `openrouter` and
+  `nanogpt`; none for `nvidia-nim`** (several listed models 404 or hang
+  on the developer's account), which takes the no-defaults path.
+  Canon's matrix as final: `Narrative`, `Fast tasks` and `Heavy
+reasoning`, every agent on `Fast tasks` but `lore-mgmt` on `Heavy
+reasoning`; reasoning unset, `low`, `high`, everything else unset.
+  Ids, in the order Narrative / Fast tasks / Heavy reasoning: anthropic
+  `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-opus-5-5`; openai
+  `gpt-6.2-sol` / `gpt-6-luna` / `gpt-6.2-sol`; google
+  `gemini-pro-latest` / `gemini-flash-lite-latest` / `gemini-pro-latest`;
+  openrouter `z-ai/glm-5.3` / `~deepseek/deepseek-flash-latest` /
+  `~deepseek/deepseek-flash-latest`; nanogpt `z-ai/glm-5.3:thinking` /
+  `deepseek/deepseek-v4-flash-latest` / `deepseek/deepseek-v4-flash-latest`.
+- **How far the ids were checked.** Anthropic's and Google's were
+  listed exactly by the live `/models` (14 and 44 ids). OpenAI's were
+  checked against the SDK table only (no key). OpenRouter's and
+  NanoGPT's came from their public lists at planning; a keyed NanoGPT
+  catalog lists only the account's selection, so some users' defaults
+  seed without a model, by design (C10).
+- **Deviation: the partial-list seed test.** Every entry reuses one id
+  across two roles, so "a list lacking only `Heavy reasoning`'s id" can't
+  be built from shipped data; the test uses a list lacking
+  `claude-opus-5-5` (Narrative and Heavy seed without a model, Fast tasks
+  keeps its id).
+- **A repeated name in an entry throws** in `buildProfileSeedOps`
+  (`Narrative` included), as an unknown name does; names compare after
+  trim and lowercase.
+- **Reset's ids are `checkableModelIds`.** The reset dialog's
+  seed-without-a-model line and `model-not-in-catalog` read the fetch's
+  listed entries plus custom ids, and only with a fetched list, as
+  `resetProfiles` does.
+
+**Profiles tab.**
+
+- **Dirty labels are per field** (`<profile name> profile <field>`, as
+  `save-sessions.md` shows them; `profile` added at the slice review),
+  one per Assignments row, as 7.4's provider sections have them; the
+  brief's one label per card was dropped.
+- **Names are unique among the names that get saved** _(ruling)_: each
+  card checks its drafted name against every other profile under its
+  drafted name (a held draft's, else the stored one), so two cards
+  renamed to one name block Save and a swap saves. `+ New profile`
+  checks stored names, since it writes at once.
+- **Names are also unique at write time** _(developer, at CodeRabbit's
+  review)_: `createProfile`, `duplicateProfile` and the profile patch
+  commit refuse a clashing name inside their own batch (the in-batch
+  guard of PR #800, trimmed and case-insensitive), so two concurrent
+  writes can't both land one name; a swap in one commit still writes.
+  The panel's pre-checks stay for the inline line; a write-time refusal
+  shows as name-taken (New profile's dialog, a Duplicate toast, the
+  card's fault for a rename Save). SQLite's `lower()` folds ASCII case
+  only, so two names differing only in non-ASCII case can land from a
+  stale view. _(Developer ruling:)_ both checks stay, the SQL's ASCII
+  fold and the panel's Unicode one; the limit is documented and filed
+  in triage.
+- **The profile writers check the stored row, not the store.**
+  _(Developer, at CodeRabbit's review:)_ `resetProfiles` refuses when
+  the row's default provider (its id, type or checkable ids) differs
+  from the store's view. _(Coordinator, applying that rule to
+  CodeRabbit's later rounds:)_ Duplicate copies the saved source inside
+  its batch; Delete takes the live agents its confirm named and refuses
+  when the row's differ; Reset also refuses when the row's profiles
+  aren't the ids its confirm counted. A refusal writes nothing and
+  reloads the store; the dialog then shows the reloaded impact or copy
+  with a line saying what changed _(slice review)_, and a delete whose
+  profile the reload no longer holds closes as landed. A refusal whose
+  store reload failed can't show its reason, so a Save reports it as a
+  failure toast, a taken name with its own, and a dialog shows its
+  failure line.
+- **Departure: `AppSettingsStaleViewError`** _(worker, recorded, not a
+  ruling)_. The developer's ruling named the stale-store or the
+  stale-reference error for the reset's refusal. Neither fits: the
+  stale-store error means the write landed (C2), and the reference
+  error names ids no longer stored. The delete's and the reset's
+  refusals throw `AppSettingsStaleViewError` instead, meaning nothing
+  was written because the row moved on from the store's view; a reset
+  whose default provider is no longer stored still throws the
+  reference error.
+- **Landings parse in the shell's reader.** `readSettingsLink` gains a
+  `profiles` arm (`slot`, `profileId` winning), and
+  `profilesLandingOf(request, config)` resolves the parsed request;
+  panels never see raw parameters. `slot=narrative` lands by
+  `kind === 'narrative'`.
+- **`settingsSlotHref(slot)` takes `LiveAgentId | 'narrative'`.**
+  `translation` and `retrieval` have no Assignments row and the landing
+  ignores them, so the builder refuses them in the type. Carried
+  forward: Slice 7.14's `Fix profile` is the caller this touches; see its
+  open question,
+  [`Fix profile` on a slot with no row](./14-story-overrides-fix-actions.md#open-questions).
+- **The delete confirm names only the rows Assignments shows**, as
+  `LIVE_AGENT_IDS`; an inert `translation` or `retrieval` assignment is
+  unset silently. _Provisional (coordinator):_ its lines read the stored
+  assignments. "Unsets the assignment of ..." names every row whose
+  stored profile is this one, even one drafted elsewhere ("Your unsaved
+  pick ... stays" says so); a draft-only row pointing at it gets its own
+  line (the unsaved pick is dropped and the row goes back to its stored
+  profile, or to No profile assigned). A kept pick reads awkwardly beside
+  the first line ("shows No profile assigned until you pick another
+  profile" and then "stays"): true of the stored state, left as is.
+- **The reset says the narrative profile starts over**, with no model and
+  no settings, as `data-model.md`'s no-defaults reset has it. It does
+  not stay: 7.3's seed recreates it with a new id.
+- **An error card's `open Providers` and the window line's `Set window`**
+  go through the navigate-away guard; neither uses `router.setParams`.
+- **A new profile's model reference is not checked** by the immediate
+  writers (`+ New profile` passes none; a duplicate of a profile whose
+  provider is gone shows `provider-missing`, as its source does): the
+  commit's refusal guards a draft writing a reference back after a
+  delete, a race neither writer has.
+- **Capability icons through the override merge stay 7.14's** _(ruling,
+  at CodeRabbit's finding on the picker)_: the picker's capability
+  search reads the detected flags, as it did when it moved from Story
+  Settings unchanged.
+
+**Verification record.**
+
+- **Storybook locally** ran under `taskset -c 0-5`, in four shards (all
+  187 files green): the single-process run aborts partway on a many-core
+  box with the signature of the triage entry on Chromium's
+  `ERR_INSUFFICIENT_RESOURCES`, in a different unrelated file each time.
+  _Provisional (coordinator):_ a repeat failure in a file this slice
+  touches would have held the gate. CI's storybook job is the gate.
+- **The AVD** (slot AVD, after the dev-client rebuild): dragging and
+  typing move the thumb and the input; the phone picker opens as the
+  tall Sheet (canon, `sheetSize: 'tall'`); the dirty label reads
+  `1 unsaved change — Seed Narrative temperature`.
+- **Desktop smoke** through the `electron-app` MCP, six checks: the tab
+  renders, Save writes `temperature: 0.7`, `Set window` lands on
+  Providers' window editor, create then delete, reset with the
+  no-defaults copy, zero console errors.
+- **E2E** (`app-settings-profiles.spec.ts`): the edit launch holds
+  `per-turn-classifier-suggestions` rather than `force-on`, as an unnamed
+  call is never held; the new and delete launch seeds settings on `Seed
+Classifier` before Duplicate and picks a distinct custom id; the reset
+  launch's default sits on the closed endpoint with no custom ids. Dialog
+  lines resolve through the locale.

@@ -13,16 +13,20 @@ import {
   sliderValueText,
   snapToStep,
   thumbValueOf,
+  type SliderComma,
 } from './slider-value'
 import { Text } from './text'
 
 export type SliderProps = {
+  /** Typed text shows only while the host echoes back the value it reported, else this shows. */
   value: number | undefined
   onValueChange: (next: number | undefined) => void
   min: number
   max: number
   step: number
   allowPastRange?: boolean
+  /** How a typed comma reads; `'thousands'` suits a whole-number field. Defaults to `'decimal'`. */
+  comma?: SliderComma
   placeholder?: string
   /** Accessible name of both the track and the input. */
   label: string
@@ -43,11 +47,16 @@ export type SliderTrackProps = {
   muted: boolean
   disabled: boolean
   label: string
+  /** The disabled reason while disabled; native reads it out, web's row tooltip shows it. */
+  hint: string | undefined
   /** Read out in place of the thumb's number, which pins a value past the range; see sliderValueText. */
   valueText: string | undefined
   onTrackChange: (raw: number) => void
   testID: string | undefined
 }
+
+/** Text typed since the last commit, the value it reported, and the value before typing began. */
+type TypedDraft = { text: string; value: number | undefined; before: number | undefined }
 
 // app-settings.md → Mobile expression; the tier stands in for the container (forms.md →
 // Implementation note).
@@ -61,6 +70,7 @@ export function SliderField({
   max,
   step,
   allowPastRange = false,
+  comma = 'decimal',
   placeholder,
   label,
   disabled = false,
@@ -70,26 +80,28 @@ export function SliderField({
   renderTrack,
 }: SliderProps & { renderTrack: (track: SliderTrackProps) => ReactNode }): ReactElement {
   const wide = useTier() === 'desktop'
-  // The text typed since the last commit and the value it reported. A host that moves the value
-  // elsewhere (a native Discard tap leaves the input focused) makes it stale: the value shows.
-  const [draft, setDraft] = useState<{ text: string; value: number | undefined } | null>(null)
-  const typed = draft !== null && draft.value === value ? draft.text : null
+  // A host that moves the value elsewhere (a native Discard tap leaves the input focused) makes
+  // the draft stale: the value shows.
+  const [draft, setDraft] = useState<TypedDraft | null>(null)
+  const typed = draft !== null && draft.value === value ? draft : null
   const bounds = { min, max, allowPastRange }
+  const hint = disabled ? disabledReason : undefined
   const showMark = allowPastRange && isPastRange(value, bounds)
 
   const report = (next: number | undefined) => {
     if (next !== value) onValueChange(next)
   }
   const handleChangeText = (text: string) => {
-    const next = commitSliderText(text, value, bounds)
-    setDraft({ text, value: next })
+    const next = commitSliderText(text, value, bounds, comma)
+    setDraft({ text, value: next, before: typed === null ? value : typed.before })
     report(next)
   }
   // A focus that types nothing commits nothing: a stored value past the range stays as stored.
+  // Text that doesn't parse restores the value from before typing, not a prefix a keystroke sent.
   const commitTyped = () => {
     setDraft(null)
     if (typed === null) return
-    report(commitSliderText(typed, value, bounds))
+    report(commitSliderText(typed.text, typed.before, bounds, comma))
   }
   const handleTrackChange = (raw: number) => {
     setDraft(null)
@@ -97,7 +109,7 @@ export function SliderField({
   }
 
   return (
-    <ReasonTooltip reason={disabled ? disabledReason : undefined}>
+    <ReasonTooltip reason={hint}>
       <View testID={testID} className="flex-row items-center gap-2">
         <View className="min-w-0 flex-1 justify-center">
           {renderTrack({
@@ -108,6 +120,7 @@ export function SliderField({
             muted: value === undefined,
             disabled,
             label,
+            hint,
             valueText: sliderValueText(value, placeholder),
             onTrackChange: handleTrackChange,
             testID: testID === undefined ? undefined : `${testID}-track`,
@@ -115,14 +128,14 @@ export function SliderField({
         </View>
         <Input
           testID={testID === undefined ? undefined : `${testID}-input`}
-          value={typed ?? formatSliderValue(value)}
+          value={typed === null ? formatSliderValue(value) : typed.text}
           onChangeText={handleChangeText}
           onBlur={commitTyped}
           onSubmitEditing={commitTyped}
           placeholder={placeholder}
           aria-label={label}
           aria-invalid={ariaInvalid}
-          accessibilityHint={disabled ? disabledReason : undefined}
+          accessibilityHint={hint}
           editable={!disabled}
           keyboardType="decimal-pad"
           autoCorrect={false}

@@ -251,6 +251,15 @@ function fieldOf(part: string): Promise<HTMLElement> {
   return screen.findByTestId(`form-${part}`, {}, WAIT)
 }
 
+// toHaveBeenLastCalledWith reads a key holding undefined as absent, so this reads the keys.
+function lastSettingsKeys(onChange: HostProps['onChange']): string[] {
+  const last = (onChange as ReturnType<typeof fn>).mock.lastCall?.[0] as
+    | ModelSettingsDraft
+    | undefined
+  if (last === undefined) throw new Error('onChange was never called')
+  return Object.keys(last.settings)
+}
+
 async function sliderInput(part: string, label: string): Promise<HTMLElement> {
   return within(await fieldOf(part)).getByRole('textbox', { name: label })
 }
@@ -575,12 +584,58 @@ export const CompatClampsAndKeepsPastRange: Story = {
   },
 }
 
-/** Anthropic's adapter clamps above 1, so its slider stops there. */
+/** Max output and timeout read a comma as a thousands separator; temperature, as a decimal point. */
+export const WholeNumberFieldsReadThousandsCommas: Story = {
+  args: { initial: draft(LOCAL_A) },
+  play: async ({ args }) => {
+    const maxOutput = await sliderInput('maxOutput', COPY.maxOutput)
+    await userEvent.clear(maxOutput)
+    await userEvent.type(maxOutput, '128,000')
+    // Typing commits each keystroke, so the value lands before blur commits it again.
+    expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A, { maxOutput: 128_000 }))
+    await userEvent.tab()
+    expect(maxOutput).toHaveValue('128000')
+    await expect(typeAndBlur('timeout', COPY.timeout, '1,000')).resolves.toHaveValue('1000')
+    await expect(typeAndBlur('temperature', COPY.temperature, '0,7')).resolves.toHaveValue('0.7')
+    expect(args.onChange).toHaveBeenLastCalledWith(
+      draft(LOCAL_A, { temperature: 0.7, maxOutput: 128_000, timeout: 1000 }),
+    )
+  },
+}
+
+/** Text that doesn't parse restores the value from before typing on blur, not a parsed prefix. */
+function revertsOnBlur(text: string): Story {
+  return {
+    args: { initial: draft(LOCAL_A, { maxOutput: 4096 }) },
+    play: async ({ args }) => {
+      await expect(typeAndBlur('maxOutput', COPY.maxOutput, text)).resolves.toHaveValue('4096')
+      expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A, { maxOutput: 4096 }))
+    },
+  }
+}
+
+export const UngroupedCommaRevertsOnBlur = revertsOnBlur('1,5')
+export const ShortThousandsGroupRevertsOnBlur = revertsOnBlur('128,00')
+export const TrailingJunkRevertsOnBlur = revertsOnBlur('12a')
+
+/** Anthropic's adapter clamps above 1, so its slider stops there; 1 itself needs no cap hint. */
 export const AnthropicClampsToOne: Story = {
   args: { initial: draft(SONNET_46) },
   play: async ({ args }) => {
     await expect(typeAndBlur('temperature', COPY.temperature, '1.5')).resolves.toHaveValue('1')
     expect(args.onChange).toHaveBeenLastCalledWith(draft(SONNET_46, { temperature: 1 }))
+    const atTheCap = t('modelSettings.temperature.capHint', { max: 1, value: 1 })
+    expect(within(await fieldOf('temperature')).queryByText(atTheCap)).not.toBeInTheDocument()
+  },
+}
+
+/** An emptied input drops its key from the draft rather than holding undefined. */
+export const ClearingASliderDropsItsField: Story = {
+  args: { initial: draft(LOCAL_A, { temperature: 0.7, timeout: 60 }) },
+  play: async ({ args }) => {
+    await userEvent.clear(await sliderInput('temperature', COPY.temperature))
+    expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A, { timeout: 60 }))
+    expect(lastSettingsKeys(args.onChange)).toStrictEqual(['timeout'])
   },
 }
 
@@ -693,6 +748,7 @@ export const Disabled: Story = {
 
 // ── Structured output ─────────────────────────────────────────────────────
 
+/** The model reports no structured-output flag: unknown is no reported lack, so no hint shows. */
 export const NativeWritesForceOnAndInThePromptAuto: Story = {
   args: { initial: draft(LOCAL_A) },
   play: async ({ args }) => {
@@ -700,6 +756,11 @@ export const NativeWritesForceOnAndInThePromptAuto: Story = {
     expect(within(segment).getByRole('radio', { name: COPY.inPrompt })).toBeChecked()
     await userEvent.click(within(segment).getByRole('radio', { name: COPY.native }))
     expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A, { structuredOutput: 'force-on' }))
+    await waitFor(
+      () => expect(within(segment).getByRole('radio', { name: COPY.native })).toBeChecked(),
+      WAIT,
+    )
+    expect(within(segment).queryByText(COPY.sentAnyway)).not.toBeInTheDocument()
     await userEvent.click(within(segment).getByRole('radio', { name: COPY.inPrompt }))
     expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A, { structuredOutput: 'auto' }))
   },
@@ -798,6 +859,7 @@ export const ReasoningPicksALevelAndUnsets: Story = {
     expect(args.onChange).toHaveBeenLastCalledWith(draft(THINKER, { reasoning: 'high' }))
     await pickReasoning(COPY.providerDefault)
     expect(args.onChange).toHaveBeenLastCalledWith(draft(THINKER))
+    expect(lastSettingsKeys(args.onChange)).toStrictEqual([])
     expect(args.onChange).toHaveBeenCalledTimes(2)
   },
 }

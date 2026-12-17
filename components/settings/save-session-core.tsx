@@ -52,7 +52,8 @@ export type SaveOutcome =
 /**
  * How the session reads a commit's throw. `stale-store`: written, only the re-read failed.
  * `unreadable`: written, the stored result no longer parses. `stale-reference`: refused whole
- * because a draft names something gone. `failed`: anything else.
+ * because a draft names something gone, or something the row no longer admits; the reloaded
+ * store shows why. `failed`: anything else.
  */
 export type CommitErrorKind = 'stale-store' | 'unreadable' | 'stale-reference' | 'failed'
 

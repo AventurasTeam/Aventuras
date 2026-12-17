@@ -2,7 +2,15 @@ import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet'
 import * as RadioGroupBase from '@rn-primitives/radio-group'
 import * as SelectBase from '@rn-primitives/select'
 import { Check, ChevronDown, ChevronDownIcon, ChevronUpIcon } from 'lucide-react-native'
-import { Fragment, useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import { Platform, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native'
 // rn-primitives Content stamps onStartShouldSetResponder={() => true},
 // which competes with RN's JS-side ScrollView pan claim. Gesture-handler's
@@ -535,6 +543,9 @@ export type SelectProps = {
     selected: SelectOption | undefined
     placeholder: string | undefined
   }) => ReactNode
+
+  /** The dropdown trigger, for a caller that focuses it (a landing). Ignored in segment/radio. */
+  triggerRef?: Ref<View>
 }
 
 export function resolveMode(
@@ -711,6 +722,7 @@ function DropdownBranch({
   size,
   renderRow,
   renderTrigger,
+  triggerRef,
 }: SelectProps) {
   const selected = options.find((o) => o.value === value)
   const resolvedSheetSize: ContentSheetSize =
@@ -728,6 +740,8 @@ function DropdownBranch({
           A caller-supplied renderTrigger has already composed its own
           (often richer) accessible content and owns that name. */}
       <Trigger
+        // The trigger is a View on both platforms; the primitive's handle only adds open and close.
+        ref={triggerRef as Ref<SelectBase.TriggerRef> | undefined}
         className={className}
         disabled={disabled}
         size={size}
