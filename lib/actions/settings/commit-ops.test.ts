@@ -701,6 +701,16 @@ describe('commitAppSettingsOps — profile names', () => {
     ])
   })
 
+  it('names the later of two renames of one profile, which the batch leaves', async () => {
+    const before = rawRow()
+
+    await expect(
+      commit([renameProfile('prof-a', 'Scout'), renameProfile('prof-a', 'agent b')]),
+    ).rejects.toMatchObject({ name: 'ProfileNameTakenError', names: ['agent b'] })
+
+    expect(rawRow()).toEqual(before)
+  })
+
   it('names, of a swap with a third rename onto one of its names, only the clashing pair', async () => {
     const before = rawRow()
 
