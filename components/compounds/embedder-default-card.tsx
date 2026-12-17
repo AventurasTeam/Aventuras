@@ -365,11 +365,10 @@ export function EmbedderDefaultCard({
       return
     }
     // A refresh that already holds the pick means the store is not stale after all.
-    const live = storedEmbedderOf(appSettingsStore.getAppSettings())
-    const caughtUp =
-      live.backend === 'provider' &&
-      live.providerId === pick.providerId &&
-      live.modelId === pick.modelId
+    const caughtUp = sameEmbedder(storedEmbedderOf(appSettingsStore.getAppSettings()), {
+      backend: 'provider',
+      ...pick,
+    })
     setProviderPick(next.status === 'stale' && caughtUp ? IDLE_PICK : next)
   }
 
