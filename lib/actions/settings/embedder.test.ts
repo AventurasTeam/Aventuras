@@ -342,6 +342,49 @@ describe('probeProviderEmbeddingDim', () => {
     ])
   })
 
+  it('reports the endpoint changed, storing nothing, when a failed read-back and re-read leave no dimension at the probed endpoint', async () => {
+    await addProvider(provider, ctx())
+    let failNextSelect = false
+    const flaky = new Proxy(db, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver)
+        if (prop === 'select' && failNextSelect) {
+          failNextSelect = false
+          return () => {
+            throw new Error('read-back failed')
+          }
+        }
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const movedBeforeTheWrite: typeof runInTransaction = async (ops) => {
+      // The endpoint moves in SQL before the record's statement, which then matches nothing.
+      await db.run(
+        sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', 'http://moved.test/v1')`,
+      )
+      await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+      failNextSelect = true
+      await runInTransaction(ops)
+    }
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(
+      probeProviderEmbeddingDim(
+        EMBED_1,
+        { db: flaky, runInTransaction: movedBeforeTheWrite },
+        runTest,
+      ),
+    ).resolves.toEqual({
+      ok: false,
+      kind: 'endpoint-changed',
+      message: 'The provider changed while probing',
+    })
+
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true } },
+    ])
+  })
+
   it('stores one entry on a provider with no cached models and leaves it unfetched (C10)', async () => {
     await addProvider(
       {
