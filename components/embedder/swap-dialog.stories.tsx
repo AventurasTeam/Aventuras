@@ -1,14 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { StrictMode, useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { embeddingTargetKey } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
-import { SwapDialog, type SwapCandidate, type SwapDialogProps } from './swap-dialog'
+import {
+  SwapDialog,
+  type SwapCandidate,
+  type SwapDialogProps,
+  type SwapTargetProbe,
+} from './swap-dialog'
 
 const LOCAL_SOURCE = t('storySettings:swap.sourceLocal')
 const PROVIDER_SOURCE = 'OpenAI-compatible'
@@ -46,6 +51,23 @@ const handlers = {
   onDismiss: fn(),
 }
 
+const PROVIDER_KEY = 'provider:prov-openai-compat:text-embedding-3-small'
+const PROVIDER_TARGET = {
+  modelId: 'text-embedding-3-small',
+  backend: 'provider',
+  providerId: 'prov-openai-compat',
+} as const
+const PROBE_FAILURE = 'Embedding endpoint answered 500'
+
+const providerProbe = (probe: SwapTargetProbe): ReadonlyMap<string, SwapTargetProbe> =>
+  new Map([[PROVIDER_KEY, probe]])
+
+async function openProviderOptions(): Promise<void> {
+  await userEvent.click(screen.getByTestId(`swap-candidate-${PROVIDER_KEY}`))
+  await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.next') }))
+  await screen.findByTestId('swap-keep')
+}
+
 // No `tags: ['autodocs']` — every story sets `open: true` to show the
 // modal state directly, so autodocs would render overlapping modals on
 // the docs page. Same rationale as embedder-download-dialog.stories.tsx.
@@ -57,6 +79,17 @@ const meta: Meta<typeof SwapDialog> = {
 
 export default meta
 type Story = StoryObj<typeof meta>
+
+// Through render rather than args, so the Map reaches the dialog as built.
+function withProbes(
+  probes: ReadonlyMap<string, SwapTargetProbe>,
+  args: Partial<SwapDialogProps> = {},
+): Pick<Story, 'args' | 'render'> {
+  return {
+    args: { open: true, candidates, ...handlers, ...args },
+    render: (storyArgs) => <SwapDialog {...storyArgs} targetProbes={probes} />,
+  }
+}
 
 export const PickPane: Story = {
   args: { open: true, candidates, ...handlers },
@@ -122,7 +155,8 @@ export const KeepFires: Story = {
 }
 
 export const RelabelShowsDisclaimer: Story = {
-  args: { open: true, candidates, ...handlers },
+  // A provider target's commits wait on its probe.
+  ...withProbes(providerProbe({ status: 'ready' })),
   play: async ({ args }) => {
     await userEvent.click(
       screen.getByTestId('swap-candidate-provider:prov-openai-compat:text-embedding-3-small'),
@@ -278,8 +312,6 @@ export const ReopenResetsPickPane: Story = {
   },
 }
 
-const PROVIDER_KEY = 'provider:prov-openai-compat:text-embedding-3-small'
-
 // Owns `candidates` so a play can land the provider row after the dialog has opened.
 function CandidatesHarness(props: Omit<SwapDialogProps, 'open' | 'onDismiss' | 'candidates'>) {
   const [list, setList] = useState(() => candidates.slice(0, 2))
@@ -370,5 +402,99 @@ export const ManyCandidatesKeepActionsPinned: Story = {
     const after = [next, cancel].map((el) => el.getBoundingClientRect().top)
     expect(after[0]).toBeCloseTo(before[0], 0)
     expect(after[1]).toBeCloseTo(before[1], 0)
+  },
+}
+
+export const ProbingProviderTargetGatesCommits: Story = {
+  ...withProbes(providerProbe({ status: 'probing' })),
+  play: async () => {
+    await openProviderOptions()
+    expect(
+      within(screen.getByRole('alertdialog')).getByText(t('storySettings:swap.probing')),
+    ).toBeInTheDocument()
+    const reindex = screen.getByTestId('swap-reindex')
+    expect(reindex).toBeDisabled()
+    // RN-Web drops accessibilityHint, so the reason reaches the page as the tooltip's title.
+    expect(reindex.closest('[title]')).toHaveAttribute('title', t('storySettings:swap.probing'))
+    expect(screen.getByTestId('swap-relabel')).toBeDisabled()
+    expect(screen.getByTestId('swap-keep')).not.toBeDisabled()
+  },
+}
+
+export const ProviderTargetWithNoEntryReadsAsProbing: Story = {
+  args: { open: true, candidates, ...handlers },
+  play: async () => {
+    await openProviderOptions()
+    expect(screen.getByText(t('storySettings:swap.probing'))).toBeInTheDocument()
+    expect(screen.getByTestId('swap-reindex')).toBeDisabled()
+    expect(screen.getByTestId('swap-relabel')).toBeDisabled()
+    expect(screen.getByTestId('swap-keep')).not.toBeDisabled()
+  },
+}
+
+export const FailedProbeShowsTheErrorAndKeepsCommitsDisabled: Story = {
+  ...withProbes(
+    providerProbe({ status: 'failed', failure: { kind: 'call', message: PROBE_FAILURE } }),
+  ),
+  play: async () => {
+    await openProviderOptions()
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByText(PROBE_FAILURE)).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(t('settings:embedderDefault.testFailed.call')),
+    ).toBeInTheDocument()
+    expect(within(dialog).queryByText(t('storySettings:swap.probing'))).not.toBeInTheDocument()
+    expect(screen.getByTestId('swap-reindex')).toBeDisabled()
+    expect(screen.getByTestId('swap-relabel')).toBeDisabled()
+    expect(screen.getByTestId('swap-keep')).not.toBeDisabled()
+  },
+}
+
+export const ReadyProbeEnablesCommits: Story = {
+  ...withProbes(providerProbe({ status: 'ready' })),
+  play: async ({ args }) => {
+    await openProviderOptions()
+    expect(screen.queryByText(t('storySettings:swap.probing'))).not.toBeInTheDocument()
+    expect(screen.getByTestId('swap-relabel')).not.toBeDisabled()
+    await userEvent.click(screen.getByTestId('swap-reindex'))
+    await waitFor(() => expect(args.onReindex).toHaveBeenCalledWith(PROVIDER_TARGET))
+  },
+}
+
+export const ReadyProbeStillHonorsTheGenerationGate: Story = {
+  // Blocked rows can't be picked, so the target arrives by the open's seat.
+  ...withProbes(providerProbe({ status: 'ready' }), {
+    initialTargetKey: PROVIDER_KEY,
+    disabled: true,
+    disabledReason: t('generationGate.inFlight'),
+  }),
+  play: async () => {
+    const reindex = await screen.findByTestId('swap-reindex')
+    expect(reindex).toBeDisabled()
+    expect(reindex.closest('[title]')).toHaveAttribute('title', t('generationGate.inFlight'))
+    expect(screen.getByTestId('swap-relabel')).toBeDisabled()
+  },
+}
+
+export const LocalTargetIsNeverGated: Story = {
+  ...withProbes(new Map()),
+  play: async () => {
+    await userEvent.click(screen.getByTestId('swap-candidate-local:bge-small'))
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.next') }))
+    expect(await screen.findByTestId('swap-reindex')).not.toBeDisabled()
+    expect(screen.getByTestId('swap-relabel')).not.toBeDisabled()
+    expect(screen.queryByText(t('storySettings:swap.probing'))).not.toBeInTheDocument()
+  },
+}
+
+// The host reruns a failed probe on the next press, so a press on the picked row must reach it.
+export const RepickingTheSameTargetAnnouncesItAgain: Story = {
+  args: { open: true, candidates, ...handlers, onTargetSelected: fn() },
+  play: async ({ args }) => {
+    const row = screen.getByTestId(`swap-candidate-${PROVIDER_KEY}`)
+    await userEvent.click(row)
+    await userEvent.click(row)
+    expect(args.onTargetSelected).toHaveBeenCalledTimes(2)
+    expect(args.onTargetSelected).toHaveBeenLastCalledWith(PROVIDER_TARGET)
   },
 }
