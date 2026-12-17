@@ -105,6 +105,7 @@ export const InRange: Story = {
   play: async ({ canvas }) => {
     await expect(textbox(canvas, TEMPERATURE)).toHaveValue('0.7')
     await expect(track(canvas, TEMPERATURE).value).toBe('0.7')
+    await expect(track(canvas, TEMPERATURE)).toHaveAttribute('aria-valuetext', '0.7')
     await expect(canvas.getByText(markText())).not.toBeVisible()
   },
 }
@@ -120,11 +121,23 @@ export const UnsetWithPlaceholder: Story = {
   },
 }
 
+/** The track reads the value, not the placeholder, from the first edit on. */
+export const TypingIntoUnsetReadsTheValue: Story = {
+  args: { ...TEMPERATURE_ARGS, value: undefined },
+  play: async ({ canvas }) => {
+    const slider = track(canvas, TEMPERATURE)
+    await userEvent.type(textbox(canvas, TEMPERATURE), '1.2')
+    await waitFor(() => expect(slider).toHaveAttribute('aria-valuetext', '1.2'))
+    await expect(track(canvas, TEMPERATURE)).toBe(slider)
+  },
+}
+
 export const PastRangeWithMark: Story = {
   args: { ...MAX_OUTPUT_ARGS, value: 65536 },
   play: async ({ canvas }) => {
     await expect(textbox(canvas, MAX_OUTPUT)).toHaveValue('65536')
     await expect(track(canvas, MAX_OUTPUT).value).toBe('32768')
+    await expect(track(canvas, MAX_OUTPUT)).toHaveAttribute('aria-valuetext', '65536')
     await expect(canvas.getByText(markText())).toBeVisible()
   },
 }

@@ -10,6 +10,7 @@ import {
   commitSliderText,
   formatSliderValue,
   isPastRange,
+  sliderValueText,
   snapToStep,
   thumbValueOf,
 } from './slider-value'
@@ -42,7 +43,7 @@ export type SliderTrackProps = {
   muted: boolean
   disabled: boolean
   label: string
-  /** Read out in place of the thumb's number while unset. */
+  /** Read out in place of the thumb's number, which pins a value past the range; see sliderValueText. */
   valueText: string | undefined
   onTrackChange: (raw: number) => void
   testID: string | undefined
@@ -107,7 +108,7 @@ export function SliderField({
             muted: value === undefined,
             disabled,
             label,
-            valueText: value === undefined ? placeholder : undefined,
+            valueText: sliderValueText(value, placeholder),
             onTrackChange: handleTrackChange,
             testID: testID === undefined ? undefined : `${testID}-track`,
           })}

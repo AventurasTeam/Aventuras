@@ -48,6 +48,14 @@ export function formatSliderValue(value: number | undefined): string {
   return value === undefined ? '' : String(value)
 }
 
+/** What a screen reader reads as the value: the placeholder while unset, else what the input shows. */
+export function sliderValueText(
+  value: number | undefined,
+  placeholder: string | undefined,
+): string | undefined {
+  return value === undefined ? placeholder : formatSliderValue(value)
+}
+
 function clamp(value: number, bounds: Range): number {
   return Math.min(bounds.max, Math.max(bounds.min, value))
 }

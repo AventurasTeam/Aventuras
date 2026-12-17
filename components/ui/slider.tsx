@@ -46,7 +46,8 @@ function NativeTrack({
       maximumTrackTintColor={theme.colors['--border-strong']}
       thumbTintColor={fill}
       accessibilityLabel={label}
-      accessibilityValue={valueText === undefined ? undefined : { text: valueText }}
+      // Android clears the whole content description when this goes undefined; a text rebuilds it.
+      accessibilityValue={{ text: valueText ?? '' }}
       testID={testID}
     />
   )
