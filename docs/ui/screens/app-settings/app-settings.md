@@ -666,8 +666,10 @@ offers:
 **Names are unique when written, too.** `Create`, Duplicate and a Save
 carrying a rename each refuse, with nothing written, a name another
 stored profile has, compared trimmed and ignoring case, so two writes
-made from out-of-date views can't both land one name; a swap within
-one Save still writes. The refusal reads as the name being
+made from out-of-date views can't both land one name, short of names
+differing only in non-ASCII case
+([App settings storage](../../../data-model.md#app-settings-storage));
+a swap within one Save still writes. The refusal reads as the name being
 taken: New profile's dialog stays open with the fault on its name
 field, Duplicate toasts that another profile has the name, and a
 refused Save keeps its drafts while the card shows its name-taken fault
