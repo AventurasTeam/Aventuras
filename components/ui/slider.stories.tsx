@@ -355,7 +355,7 @@ export const TabletWidth: Story = {
   },
 }
 
-/** Five digits, the widest value max output takes, fit the phone input. */
+/** Five digits fit: the phone input is sized for them. */
 export const PhoneWidth: Story = {
   args: { ...MAX_OUTPUT_ARGS, value: 65536 },
   globals: { viewport: { value: 'mobile1' } },

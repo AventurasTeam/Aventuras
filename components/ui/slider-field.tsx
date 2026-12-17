@@ -17,6 +17,7 @@ import {
 import { Text } from './text'
 
 export type SliderProps = {
+  /** Typed text shows only while the host echoes back the value it reported, else this shows. */
   value: number | undefined
   onValueChange: (next: number | undefined) => void
   min: number

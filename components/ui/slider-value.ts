@@ -2,7 +2,7 @@ export type SliderBounds = { min: number; max: number; allowPastRange: boolean }
 
 type Range = Pick<SliderBounds, 'min' | 'max'>
 
-// Number() alone takes hex and `Infinity`; the input takes plain decimals only.
+// Number() alone takes hex and `Infinity`; the input takes decimals, with an optional exponent.
 const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 
 /** Text → number; `''` → undefined; unparseable → 'invalid'. A comma decimal reads as a dot. */
@@ -15,7 +15,7 @@ export function parseSliderText(text: string): number | undefined | 'invalid' {
   return Number.isFinite(value) ? value : 'invalid'
 }
 
-/** The value a blur commits: clamped unless past-range is allowed; 'invalid' keeps `previous`. */
+/** What typed text commits: clamped unless past range is allowed; unparseable keeps `previous`. */
 export function commitSliderText(
   text: string,
   previous: number | undefined,
