@@ -535,3 +535,96 @@ export const FocusStaysInTheEditorWhenProbeNowDisables: Story = {
     await expect(toggle).toHaveFocus()
   },
 }
+
+const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** A rung typed while Save runs is not what the write stored: the editor stays open on it. */
+export const AnEditDuringAHeldSaveKeepsTheEditorOpen: Story = {
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    await userEvent.click(within(dialog).getByRole('switch', { name: COPY.enable }))
+    const field = within(dialog).getByLabelText(COPY.dims)
+    await userEvent.type(field, '256')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledTimes(1), WAIT)
+    await userEvent.type(field, ' 512')
+
+    heldWrite.resolve('ok')
+    await settle()
+    expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
+    await expect(field).toHaveValue('256 512')
+  },
+}
+
+/** The switch is part of the draft: flipping it during a held Save keeps the editor open too. */
+export const FlippingTheSwitchDuringAHeldSaveKeepsTheEditorOpen: Story = {
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    const toggle = within(dialog).getByRole('switch', { name: COPY.enable })
+    await userEvent.click(toggle)
+    await userEvent.type(within(dialog).getByLabelText(COPY.dims), '256')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledTimes(1), WAIT)
+    await userEvent.click(toggle)
+
+    heldWrite.resolve('ok')
+    await settle()
+    expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
+    expect(within(dialog).queryByLabelText(COPY.dims)).toBeNull()
+  },
+}
+
+/** The same holds when the held write is the secondary action. */
+export const AnEditDuringAHeldResetKeepsTheEditorOpen: Story = {
+  args: {
+    override: { matryoshkaSupported: true, matryoshkaDims: [256] },
+    onWrite: fn(() => heldWrite.promise),
+  },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    const field = within(dialog).getByLabelText(COPY.dims)
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.clear }))
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledTimes(1), WAIT)
+    await userEvent.type(field, ' 128')
+
+    heldWrite.resolve('ok')
+    await settle()
+    expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
+  },
+}
+
+/** A stale outcome means the write landed: an edit made meanwhile still keeps the editor open. */
+export const AnEditDuringAHeldSaveKeepsTheEditorOpenOnStale: Story = {
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    await userEvent.click(within(dialog).getByRole('switch', { name: COPY.enable }))
+    const field = within(dialog).getByLabelText(COPY.dims)
+    await userEvent.type(field, '256')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledTimes(1), WAIT)
+    await userEvent.type(field, ' 512')
+
+    heldWrite.resolve('stale')
+    await settle()
+    expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
+  },
+}

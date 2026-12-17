@@ -353,3 +353,67 @@ export const AWriteFailingAfterAReopenToasts: Story = {
     }
   },
 }
+
+/** An edit typed while Save runs is not what the write stored: the editor stays open on it. */
+export const AnEditDuringAHeldSaveKeepsTheEditorOpen: Story = {
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    const field = within(dialog).getByLabelText(COPY.label)
+    await userEvent.type(field, '512')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledWith(512), WAIT)
+    await userEvent.type(field, '4')
+
+    heldWrite.resolve('ok')
+    await settle()
+    expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
+    await expect(field).toHaveValue('5124')
+  },
+}
+
+/** The same holds when the held write is a Clear. */
+export const AnEditDuringAHeldClearKeepsTheEditorOpen: Story = {
+  args: { maxInputTokens: 512, onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    const field = within(dialog).getByLabelText(COPY.label)
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.clear }))
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledWith(null), WAIT)
+    await userEvent.type(field, '1')
+
+    heldWrite.resolve('ok')
+    await settle()
+    expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
+    await expect(field).toHaveValue('5121')
+  },
+}
+
+/** A stale outcome means the write landed: an edit made meanwhile still keeps the editor open. */
+export const AnEditDuringAHeldSaveKeepsTheEditorOpenOnStale: Story = {
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    const field = within(dialog).getByLabelText(COPY.label)
+    await userEvent.type(field, '512')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledWith(512), WAIT)
+    await userEvent.type(field, '4')
+
+    heldWrite.resolve('stale')
+    await settle()
+    expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
+  },
+}

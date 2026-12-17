@@ -235,6 +235,8 @@ export function MatryoshkaEditor({
   const storedOn = (override?.matryoshkaSupported ?? detected?.matryoshkaSupported) === true
   const [enabled, setEnabled] = useState(storedOn)
   const [draft, setDraft] = useState(() => badge.rungs.join(', '))
+  // What the switch and field hold right now, for a write to compare against its start.
+  const live = useRef({ enabled: storedOn, draft: badge.rungs.join(', ') })
   const [busy, setBusy] = useState<MatryoshkaWrite | null>(null)
   const [failed, setFailed] = useState(false)
   const [probe, setProbe] = useState<ProbeState>(IDLE)
@@ -253,13 +255,23 @@ export function MatryoshkaEditor({
   const fieldError = enabled && !parsed.ok && parsed.reason !== 'empty' ? invalidReason : undefined
   const name = badgeName(badge, nativeDim)
 
+  const editEnabled = (next: boolean) => {
+    live.current = { ...live.current, enabled: next }
+    setEnabled(next)
+  }
+
+  const editDraft = (next: string) => {
+    live.current = { ...live.current, draft: next }
+    setDraft(next)
+  }
+
   // Each open starts from what's stored, with no error left from the last one.
   const changeOpen = (open: boolean) => {
     isOpen.current = open
     if (open) {
       session.current += 1
-      setEnabled(storedOn)
-      setDraft(badge.rungs.join(', '))
+      editEnabled(storedOn)
+      editDraft(badge.rungs.join(', '))
       setFailed(false)
       if (!probing.current) setProbe(IDLE)
     }
@@ -280,6 +292,7 @@ export function MatryoshkaEditor({
     if (writing.current) return
     writing.current = true
     const started = session.current
+    const startedDraft = live.current
     keepFocus()
     setBusy(kind)
     setFailed(false)
@@ -295,7 +308,13 @@ export function MatryoshkaEditor({
     if (outcome === 'failed') {
       if (sameSession) setFailed(true)
       else toast.error(t('settings:immediate.failed.setMatryoshka'))
-    } else if (sameSession) void editor.current?.close()
+    } else if (
+      sameSession &&
+      live.current.enabled === startedDraft.enabled &&
+      live.current.draft === startedDraft.draft
+    ) {
+      void editor.current?.close()
+    }
   }
 
   const save = () => {
@@ -391,7 +410,7 @@ export function MatryoshkaEditor({
             label={t('settings:providers.matryoshka.enable')}
             hint={t('settings:providers.matryoshka.disclaimer')}
             checked={enabled}
-            onCheckedChange={setEnabled}
+            onCheckedChange={editEnabled}
           />
         </View>
         {enabled ? (
@@ -405,7 +424,7 @@ export function MatryoshkaEditor({
                 nativeID={fieldId}
                 aria-label={t('settings:providers.matryoshka.dimsLabel')}
                 value={draft}
-                onChangeText={setDraft}
+                onChangeText={editDraft}
                 placeholder={t('settings:providers.matryoshka.dimsPlaceholder')}
                 autoCapitalize="none"
                 autoCorrect={false}

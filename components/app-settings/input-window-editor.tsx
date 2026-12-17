@@ -110,6 +110,8 @@ export function InputWindowEditor({
   const session = useRef(0)
   const fieldId = useId()
   const [draft, setDraft] = useState('')
+  // What the field holds right now, for a write to compare against the draft it started from.
+  const liveDraft = useRef('')
   const [busy, setBusy] = useState<InputWindowWrite | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -124,12 +126,17 @@ export function InputWindowEditor({
   const saveEnabled = windowSaveEnabled(draft, maxInputTokens)
   const invalidReason = t('settings:providers.inputWindow.invalid')
 
+  const editDraft = (next: string) => {
+    liveDraft.current = next
+    setDraft(next)
+  }
+
   // Each open starts from the stored figure, with no error left from the last one.
   const changeOpen = (open: boolean) => {
     isOpen.current = open
     if (open) {
       session.current += 1
-      setDraft(maxInputTokens === undefined ? '' : String(maxInputTokens))
+      editDraft(maxInputTokens === undefined ? '' : String(maxInputTokens))
       setFailed(false)
     }
     onEditorOpenChange?.(open)
@@ -139,6 +146,7 @@ export function InputWindowEditor({
     if (running.current) return
     running.current = true
     const started = session.current
+    const startedDraft = liveDraft.current
     // Chromium blurs a button the moment it disables; the field outlives the write.
     if (Platform.OS === 'web') document.getElementById(fieldId)?.focus()
     setBusy(kind)
@@ -155,7 +163,7 @@ export function InputWindowEditor({
     if (outcome === 'failed') {
       if (sameSession) setFailed(true)
       else toast.error(t('settings:immediate.failed.setInputWindow'))
-    } else if (sameSession) void editor.current?.close()
+    } else if (sameSession && liveDraft.current === startedDraft) void editor.current?.close()
   }
 
   const save = () => {
@@ -212,7 +220,7 @@ export function InputWindowEditor({
           nativeID={fieldId}
           aria-label={t('settings:providers.inputWindow.label')}
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={editDraft}
           inputMode="numeric"
           keyboardType="number-pad"
           autoCorrect={false}
