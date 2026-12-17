@@ -348,6 +348,7 @@ export function EmbedderDefaultCard({
   const onBackendChange = (next: string) => {
     if (next !== 'local' && next !== 'provider') return
     commitRun.current += 1
+    localRun.current += 1
     testRun.current += 1
     setToggle({ stored: backend, shown: next })
     setProviderPick(IDLE_PICK)

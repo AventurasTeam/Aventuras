@@ -785,6 +785,36 @@ export const ALateLocalFailureDoesNotReplaceALaterPicksOutcome: Story = {
   },
 }
 
+/** A local pick's failure landing after a backend toggle is not the new list's notice. */
+export const ALateLocalFailureAfterABackendToggleShowsNothing: Story = {
+  args: {
+    listInstalled: mixedInstalled,
+    commitLocal: fn(() => heldLocalCommit.promise),
+  },
+  beforeEach: () => {
+    heldLocalCommit = deferred()
+    return seed({
+      providers: [COMPAT_A],
+      defaultStorySettings: { embeddingBackend: 'local' },
+    })()
+  },
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('radio', { name: CUSTOM }))
+    await waitFor(() => expect(args.commitLocal).toHaveBeenCalledWith(CUSTOM))
+    await userEvent.click(
+      screen.getByRole('radio', { name: t('settings:embedderDefault.backendProvider') }),
+    )
+    await userEvent.click(
+      screen.getByRole('radio', { name: t('settings:embedderDefault.backendLocal') }),
+    )
+    await screen.findByRole('radio', { name: CUSTOM })
+
+    heldLocalCommit.reject(new Error('disk I/O error'))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(screen.queryByText(t('settings:save.failed'))).not.toBeInTheDocument()
+  },
+}
+
 export const LocalTestResultClearsOnToggle: Story = {
   args: {
     listInstalled: localInstalled,
