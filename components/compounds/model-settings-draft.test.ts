@@ -128,7 +128,7 @@ describe('parseDraft', () => {
     })
   })
 
-  it('saves around a stored timeout below the bounds and a max output of 100000', () => {
+  it('saves around a stored timeout below the bounds, keeping a large in-bounds max output', () => {
     const stored: ModelSettings = { timeout: 0.5, maxOutput: 100000 }
     expect(parseDraft(changed(stored, { temperature: 0.7 }), AGENT, stored)).toStrictEqual({
       ok: true,
@@ -186,10 +186,18 @@ describe('parseDraft', () => {
   })
 
   it('names the first invalid field in form order', () => {
-    const draft = { ...changed({}, { temperature: 3, timeout: -1 }), customJsonText: '[' }
-    expect(parseDraft(draft, AGENT, {})).toStrictEqual({
+    const all = {
+      ...changed({}, { temperature: 3, maxOutput: 0, timeout: -1 }),
+      customJsonText: '[',
+    }
+    expect(parseDraft(all, AGENT, {})).toStrictEqual({
       ok: false,
       reason: { kind: 'out-of-bounds', field: 'temperature' },
+    })
+    const belowTemperature = { ...changed({}, { maxOutput: 0, timeout: -1 }), customJsonText: '[' }
+    expect(parseDraft(belowTemperature, AGENT, {})).toStrictEqual({
+      ok: false,
+      reason: { kind: 'out-of-bounds', field: 'maxOutput' },
     })
   })
 })
@@ -251,6 +259,33 @@ describe('settingsPatch', () => {
       set: { temperature: 0.9 },
       remove: [],
     })
+  })
+
+  it("reads a stored profile row's settings, leaving its identity and unset keys out", () => {
+    const stored: ModelProfile = {
+      id: 'prof-1',
+      kind: 'agent',
+      name: 'Fast tasks',
+      description: 'Quick calls',
+      modelRef: MODEL,
+      temperature: undefined,
+      timeout: 60,
+    }
+    expect(settingsPatch(stored, { timeout: 60, maxOutput: 2048 })).toStrictEqual({
+      set: { maxOutput: 2048 },
+      remove: [],
+    })
+  })
+
+  it('leaves identity and unset keys in the parsed settings out', () => {
+    const parsed: ModelProfile = {
+      id: 'prof-1',
+      kind: 'agent',
+      name: 'Fast tasks',
+      temperature: undefined,
+      timeout: 60,
+    }
+    expect(settingsPatch({ timeout: 60 }, parsed)).toStrictEqual({ set: {}, remove: [] })
   })
 
   it('holds no undefined value in set', () => {
