@@ -965,6 +965,21 @@ reasoning`; reasoning unset, `low`, `high`, everything else unset.
   drafted name (a held draft's, else the stored one), so two cards
   renamed to one name block Save and a swap saves. `+ New profile`
   checks stored names, since it writes at once.
+- **Names are also unique at write time** _(developer, at CodeRabbit's
+  review)_: `createProfile`, `duplicateProfile` and the profile patch
+  commit refuse a clashing name inside their own batch (the in-batch
+  guard of PR #800, trimmed and case-insensitive), so two concurrent
+  writes can't both land one name; a swap in one commit still writes.
+  The panel's pre-checks stay for the inline line; a write-time refusal
+  shows as name-taken (New profile's dialog, a Duplicate toast, the
+  card's fault for a rename Save). SQLite's `lower()` folds ASCII only.
+- **The profile writers check the stored row, not the store**
+  _(developer, at CodeRabbit's review)_: `resetProfiles` refuses when the
+  row's default provider (its id, type or checkable ids) differs from the
+  store's view; Duplicate copies the saved source inside its batch;
+  Delete takes the live agents its confirm named and refuses when the
+  row's differ, then shows the reloaded impact. A refusal writes nothing,
+  reloads the store and throws `AppSettingsStaleViewError`.
 - **Landings parse in the shell's reader.** `readSettingsLink` gains a
   `profiles` arm (`slot`, `profileId` winning), and
   `profilesLandingOf(request, config)` resolves the parsed request;
