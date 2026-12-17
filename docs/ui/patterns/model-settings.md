@@ -183,7 +183,8 @@ unset and `In the prompt` behave alike.
 
 **Typed commas.** Max output and timeout read a comma as a thousands
 separator (`128,000` is 128000), and text with a comma out of that
-grouping doesn't parse; temperature reads it as a decimal point (`0,7`).
+grouping doesn't parse, so blur puts back the value from before typing;
+temperature reads it as a decimal point (`0,7`).
 
 ## Which fields an owner shows
 

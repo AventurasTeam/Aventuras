@@ -67,9 +67,10 @@ value outside the range is kept, the thumb pinned at the nearer end
 and a stable `✎ custom` mark shown, and without it blur clamps. A
 typed comma is a decimal point, or with `comma="thousands"` a thousands
 separator between groups of three digits (`128,000`), where text with
-any other comma doesn't parse. The input is 80 px wide, 60 px below a
-1024 px container. On Android the native module needs a dev-client
-rebuild.
+any other comma doesn't parse. Each keystroke reports what parses, and
+blur over text that doesn't parse puts back the value from before
+typing. The input is 80 px wide, 60 px below a 1024 px container. On
+Android the native module needs a dev-client rebuild.
 
 ### Primitives — needs revision
 
