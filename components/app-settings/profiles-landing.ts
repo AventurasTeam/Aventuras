@@ -1,4 +1,4 @@
-import { LIVE_AGENT_IDS, type LiveAgentId } from '@/lib/ai'
+import type { LiveAgentId } from '@/lib/ai'
 import type { ModelProfile } from '@/lib/db'
 
 import type { ProfilesLinkRequest } from './settings-links'
@@ -7,10 +7,6 @@ import type { ProfilesLinkRequest } from './settings-links'
 export type ProfilesLanding =
   | { kind: 'card'; profileId: string }
   | { kind: 'assignment-row'; agent: LiveAgentId }
-
-function isLiveAgentId(value: string): value is LiveAgentId {
-  return (LIVE_AGENT_IDS as readonly string[]).includes(value)
-}
 
 /** C6's two Profiles links against the stored profiles and assignments; null ignores the link. */
 export function profilesLandingOf(
@@ -27,7 +23,6 @@ export function profilesLandingOf(
     const narrative = config.profiles.find((profile) => profile.kind === 'narrative')
     return narrative === undefined ? null : { kind: 'card', profileId: narrative.id }
   }
-  if (!isLiveAgentId(slot)) return null
   const assigned = Object.hasOwn(config.assignments, slot) ? config.assignments[slot] : undefined
   return assigned !== undefined && isStored(assigned)
     ? { kind: 'card', profileId: assigned }

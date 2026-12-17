@@ -1,4 +1,4 @@
-import type { LiveAgentId } from '@/lib/ai'
+import { LIVE_AGENT_IDS, type LiveAgentId } from '@/lib/ai'
 
 import { isAppSettingsRailTabId, type AppSettingsRailTabId } from './tabs'
 
@@ -32,16 +32,19 @@ export type ProvidersLanding =
 /** The one thing a Providers link asks for: `add=1` opens the add-provider picker. */
 export type ProvidersLinkRequest = { kind: 'add-provider' } | ProvidersLanding
 
+/** The slots a Profiles link lands on: an agent with an Assignments row, or the narrative card. */
+export type ProfilesLinkSlot = LiveAgentId | 'narrative'
+
 /** What a Profiles link asks for: a profile's card, or a slot's profile or Assignments row (C6). */
 export type ProfilesLinkRequest =
   | { kind: 'profile'; profileId: string }
-  | { kind: 'slot'; slot: string }
+  | { kind: 'slot'; slot: ProfilesLinkSlot }
 
 /**
  * `tab` is a rail tab, else null. On `tab=providers`, `request` is the landing, else `add=1`'s
  * picker, else null; a link missing `providerId` or an `edit=window`'s `modelId`, or with an
  * unknown `edit` or `highlight`, names no landing. On `tab=profiles`, `request` is a non-empty
- * `profileId`, else a non-empty `slot`, any string the panel then resolves, else null (C6).
+ * `profileId`, else a `slot` that is a `ProfilesLinkSlot`, else null (C6).
  */
 export type SettingsLink =
   | { tab: Exclude<AppSettingsRailTabId, 'providers' | 'profiles'> | null; request: null }
@@ -77,11 +80,20 @@ function readProvidersLanding(params: SettingsLinkParams): ProvidersLanding | nu
     : null
 }
 
+const PROFILES_LINK_SLOTS: ReadonlySet<string> = new Set<ProfilesLinkSlot>([
+  'narrative',
+  ...LIVE_AGENT_IDS,
+])
+
+function isProfilesLinkSlot(value: string | undefined): value is ProfilesLinkSlot {
+  return value !== undefined && PROFILES_LINK_SLOTS.has(value)
+}
+
 function readProfilesRequest(params: SettingsLinkParams): ProfilesLinkRequest | null {
   const profileId = nonEmptyValue(params.profileId)
   if (profileId !== undefined) return { kind: 'profile', profileId }
-  const slot = nonEmptyValue(params.slot)
-  return slot === undefined ? null : { kind: 'slot', slot }
+  const slot = firstValue(params.slot)
+  return isProfilesLinkSlot(slot) ? { kind: 'slot', slot } : null
 }
 
 /** Never throws: an unknown tab or parameter reads as absent. */
@@ -122,6 +134,6 @@ export function settingsProfileHref(profileId: string): SettingsProfileHref {
 }
 
 /** A slot's assigned profile, else its Assignments row; `narrative` lands on the narrative card. */
-export function settingsSlotHref(slot: LiveAgentId | 'narrative'): SettingsSlotHref {
+export function settingsSlotHref(slot: ProfilesLinkSlot): SettingsSlotHref {
   return `${settingsTabHref('profiles')}&slot=${encodeURIComponent(slot)}`
 }

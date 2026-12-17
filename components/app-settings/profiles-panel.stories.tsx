@@ -31,7 +31,7 @@ import { toastStore, type ToastItem } from '@/lib/toast'
 import { ProfilesPanel, type ProfilesPanelWriters } from './profiles-panel'
 import { AppSettingsSaveSessionProvider } from './save-session'
 import { AppSettingsSaveBar } from './save-session-chrome'
-import type { SettingsLink } from './settings-links'
+import type { ProfilesLinkSlot, SettingsLink } from './settings-links'
 import type { AppSettingsRailTabId } from './tabs'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
 
@@ -144,7 +144,7 @@ const profileLink = (profileId: string): SettingsLink => ({
   request: { kind: 'profile', profileId },
 })
 
-const slotLink = (slot: string): SettingsLink => ({
+const slotLink = (slot: ProfilesLinkSlot): SettingsLink => ({
   tab: 'profiles',
   request: { kind: 'slot', slot },
 })

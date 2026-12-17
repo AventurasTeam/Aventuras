@@ -9,6 +9,7 @@ import {
   settingsSlotHref,
   settingsTabHref,
   settingsWindowEditHref,
+  type ProfilesLinkRequest,
   type SettingsLinkParams,
 } from './settings-links'
 import { APP_SETTINGS_RAIL_TAB_IDS } from './tabs'
@@ -190,8 +191,8 @@ describe('readSettingsLink — Profiles', () => {
     })
   })
 
-  it.each(['lore-mgmt', 'narrative', 'translation', 'not-an-agent'])(
-    'reads slot=%s as a slot landing, leaving which slots land to the panel',
+  it.each(['narrative', 'classifier', 'suggestion', 'lore-mgmt', 'wizard-assist'])(
+    'reads slot=%s as a slot landing',
     (slot) => {
       expect(readSettingsLink({ tab: 'profiles', slot })).toEqual({
         tab: 'profiles',
@@ -200,18 +201,43 @@ describe('readSettingsLink — Profiles', () => {
     },
   )
 
-  it('reads profileId over slot when a link names both', () => {
-    expect(readSettingsLink({ tab: 'profiles', profileId: 'prof_x', slot: 'classifier' })).toEqual({
-      tab: 'profiles',
-      request: { kind: 'profile', profileId: 'prof_x' },
-    })
-  })
+  it.each(['translation', 'retrieval', 'not-an-agent', 'imageGen', 'Classifier', 'constructor'])(
+    'drops slot=%s, which no Profiles card or row answers, and lands on the tab alone',
+    (slot) => {
+      expect(readSettingsLink({ tab: 'profiles', slot })).toEqual({
+        tab: 'profiles',
+        request: null,
+      })
+    },
+  )
+
+  it.each(['classifier', 'translation'])(
+    'reads profileId over slot=%s when a link names both',
+    (slot) => {
+      expect(readSettingsLink({ tab: 'profiles', profileId: 'prof_x', slot })).toEqual({
+        tab: 'profiles',
+        request: { kind: 'profile', profileId: 'prof_x' },
+      })
+    },
+  )
 
   it('reads an empty profileId beside a slot as the slot', () => {
     expect(readSettingsLink({ tab: 'profiles', profileId: '', slot: 'classifier' })).toEqual({
       tab: 'profiles',
       request: { kind: 'slot', slot: 'classifier' },
     })
+    expect(readSettingsLink({ tab: 'profiles', profileId: '', slot: 'translation' })).toEqual({
+      tab: 'profiles',
+      request: null,
+    })
+  })
+
+  // Pinned at typecheck: an unused @ts-expect-error fails `tsc`.
+  it('types a slot request as a slot Profiles lands on', () => {
+    assertType<ProfilesLinkRequest>({ kind: 'slot', slot: 'wizard-assist' })
+    assertType<ProfilesLinkRequest>({ kind: 'slot', slot: 'narrative' })
+    // @ts-expect-error — translation has no Assignments row, so the reader drops it.
+    assertType<ProfilesLinkRequest>({ kind: 'slot', slot: 'translation' })
   })
 
   it.each([
@@ -250,6 +276,9 @@ describe('readSettingsLink — Profiles', () => {
     expect(
       readSettingsLink({ tab: 'profiles', slot: ['suggestion', 'classifier'] }).request,
     ).toEqual({ kind: 'slot', slot: 'suggestion' })
+    expect(
+      readSettingsLink({ tab: 'profiles', slot: ['translation', 'classifier'] }).request,
+    ).toBeNull()
   })
 })
 

@@ -14,7 +14,6 @@ const CONFIG = {
     classifier: 'prof_fast',
     'lore-mgmt': 'prof_heavy',
     suggestion: 'prof_deleted',
-    translation: 'prof_fast',
     narrative: 'prof_fast',
   },
 }
@@ -70,12 +69,5 @@ describe('profilesLandingOf', () => {
     expect(
       profilesLandingOf({ kind: 'slot', slot: 'narrative' }, { ...CONFIG, profiles: [FAST] }),
     ).toBeNull()
-  })
-
-  it('ignores a slot with no row, assigned or not, and an unknown slot', () => {
-    expect(profilesLandingOf({ kind: 'slot', slot: 'translation' }, CONFIG)).toBeNull()
-    expect(profilesLandingOf({ kind: 'slot', slot: 'retrieval' }, CONFIG)).toBeNull()
-    expect(profilesLandingOf({ kind: 'slot', slot: 'imageGen' }, CONFIG)).toBeNull()
-    expect(profilesLandingOf({ kind: 'slot', slot: 'constructor' }, CONFIG)).toBeNull()
   })
 })
