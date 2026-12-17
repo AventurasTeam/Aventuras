@@ -849,7 +849,7 @@ Decided at planning (developer), unless a line says otherwise.
   so it fails the arrow-key acceptance check; the brief's "no usable web
   path" fallback applied. The install moved nothing else in the
   lockfile.
-- **The phone input is 60 px.** _Provisional (developer, with
+- **The phone input is 60 px.** _Provisional (coordinator, with
   Chromium measurements):_ at 54 px the placeholders clipped (`default`
   42.0 px, `no limit` 44.4 px against 40 px of room; `300 s` 34.3 px
   fits), and 60 px leaves 46 px, which fits both and five digits. The
@@ -978,7 +978,7 @@ reasoning`; reasoning unset, `low`, `high`, everything else unset.
   [`Fix profile` on a slot with no row](./14-story-overrides-fix-actions.md#open-questions).
 - **The delete confirm names only the rows Assignments shows**, as
   `LIVE_AGENT_IDS`; an inert `translation` or `retrieval` assignment is
-  unset silently. _Provisional (developer):_ its lines read the stored
+  unset silently. _Provisional (coordinator):_ its lines read the stored
   assignments. "Unsets the assignment of ..." names every row whose
   stored profile is this one, even one drafted elsewhere ("Your unsaved
   pick ... stays" says so); a draft-only row pointing at it gets its own
@@ -1007,7 +1007,7 @@ reasoning`; reasoning unset, `low`, `high`, everything else unset.
   187 files green): the single-process run aborts partway on a many-core
   box with the signature of the triage entry on Chromium's
   `ERR_INSUFFICIENT_RESOURCES`, in a different unrelated file each time.
-  _Provisional (developer):_ a repeat failure in a file this slice
+  _Provisional (coordinator):_ a repeat failure in a file this slice
   touches would have held the gate. CI's storybook job is the gate.
 - **The AVD** (slot AVD, after the dev-client rebuild): dragging and
   typing move the thumb and the input; the phone picker opens as the
