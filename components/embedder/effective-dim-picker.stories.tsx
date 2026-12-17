@@ -308,3 +308,28 @@ export const LadderChangeShowsTheRetainedDimOverAnAbandonedDraft: Story = {
     expect(args.onChange).toHaveBeenCalledTimes(2)
   },
 }
+
+// A native change that clamps the value to what the last pick replaced isn't a failed write
+// falling back: the draft typed since goes, as on any host reset.
+export const NativeChangeClearsADraftTypedSinceThePick: Story = {
+  args: {
+    initial: null,
+    capabilitiesAfter: { matryoshkaSupported: true, matryoshkaDims: [256, 512], embeddingDim: 768 },
+  },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('Custom…'))
+    const draft = await screen.findByTestId('memory-cost-custom')
+    await userEvent.click(draft)
+    await userEvent.paste('900')
+    expect(args.onChange).toHaveBeenLastCalledWith(900)
+    await userEvent.type(draft, 'x')
+    await waitFor(() => expect(args.onCustomInvalidChange).toHaveBeenLastCalledWith(true))
+
+    await userEvent.click(screen.getByTestId('change-capabilities'))
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: /^768 dim \(native\)/ })).toBeChecked(),
+    )
+    expect(screen.queryByTestId('memory-cost-custom')).not.toBeInTheDocument()
+    await waitFor(() => expect(args.onCustomInvalidChange).toHaveBeenLastCalledWith(false))
+  },
+}
