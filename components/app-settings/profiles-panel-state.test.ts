@@ -227,6 +227,17 @@ describe('profileDraftToPatch', () => {
     expect(profileDraftToPatch(HEAVY, cleared)).toStrictEqual({ remove: ['modelRef'] })
   })
 
+  it('writes a draft that only clears fields as removes, with no set', () => {
+    const draft: ProfileCardDraft = {
+      name: 'Fast tasks',
+      description: '',
+      form: { model: null, settings: { reasoning: 'low' }, customJsonText: ' ' },
+    }
+    expect(profileDraftToPatch(FAST, draft)).toStrictEqual({
+      remove: ['description', 'modelRef', 'timeout', 'customJson'],
+    })
+  })
+
   it('sets a changed custom JSON whole, never merged key by key', () => {
     const draft = withCustomJson(profileCardDraftOf(FAST), '{"top_k": 50}')
     expect(profileDraftToPatch(FAST, draft)).toStrictEqual({ set: { customJson: { top_k: 50 } } })
