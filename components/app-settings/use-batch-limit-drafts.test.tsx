@@ -192,6 +192,13 @@ describe('the batch limit in the Providers save session', () => {
     expect(probe().session.snapshot.dirtyFields).toEqual([])
   })
 
+  it('is clean for a draft whose digits differ but whose figure is the stored one', async () => {
+    await storeProviders([{ ...LOCAL, embedBatchTokenLimit: 8192 }, REMOTE])
+    mount()
+    setLimit('prov_local', '08192')
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+  })
+
   it.each([
     ['0', 'Local llama.cpp: The embedding batch limit must be at least 1 token.'],
     ['1.5', 'Local llama.cpp: The embedding batch limit is a whole number of tokens, digits only.'],
@@ -261,6 +268,14 @@ describe('the batch limit in the Providers save session', () => {
     mount()
     setLimit('prov_local', '')
     expect(probe().limits.held.has('prov_local')).toBe(true)
+    await storeProviders([REMOTE])
+    expect(probe().limits.held.has('prov_local')).toBe(false)
+  })
+
+  it('drops a held limit that only re-spells the stored figure once its provider leaves', async () => {
+    await storeProviders([{ ...LOCAL, embedBatchTokenLimit: 8192 }, REMOTE])
+    mount()
+    setLimit('prov_local', '08192')
     await storeProviders([REMOTE])
     expect(probe().limits.held.has('prov_local')).toBe(false)
   })

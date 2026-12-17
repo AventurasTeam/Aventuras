@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import type { ProviderInstance } from '@/lib/db'
 
-import { batchLimitDraftOf, batchLimitFault, batchLimitPatch } from './batch-limit-draft'
+import {
+  batchLimitDirty,
+  batchLimitDraftOf,
+  batchLimitFault,
+  batchLimitPatch,
+} from './batch-limit-draft'
 
 const LOCAL: ProviderInstance = {
   id: 'prov_local',
@@ -65,5 +70,29 @@ describe('batchLimitPatch', () => {
     for (const patch of [batchLimitPatch(LOCAL, '8192'), batchLimitPatch(LIMITED, '')]) {
       expect(Object.values(patch?.set ?? {})).not.toContain(undefined)
     }
+  })
+})
+
+describe('batchLimitDirty', () => {
+  it.each(['4096', ' 4096 ', '04096'])('is clean for %j over a stored 4096', (raw) => {
+    expect(batchLimitDirty(LIMITED, raw)).toBe(false)
+  })
+
+  it.each(['', '   '])('is clean for the empty draft %j over an unset limit', (raw) => {
+    expect(batchLimitDirty(LOCAL, raw)).toBe(false)
+  })
+
+  it.each(['8192', '1'])('is dirty for the changed figure %j', (raw) => {
+    expect(batchLimitDirty(LIMITED, raw)).toBe(true)
+    expect(batchLimitDirty(LOCAL, raw)).toBe(true)
+  })
+
+  it('is dirty for a draft that clears a stored limit', () => {
+    expect(batchLimitDirty(LIMITED, '')).toBe(true)
+  })
+
+  it.each(['0', '1.5', 'abc', '99999999999999999'])('keeps the faulty draft %j dirty', (raw) => {
+    expect(batchLimitDirty(LIMITED, raw)).toBe(true)
+    expect(batchLimitDirty(LOCAL, raw)).toBe(true)
   })
 })

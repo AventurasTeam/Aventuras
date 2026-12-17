@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 import type { ProviderInstance } from '@/lib/db'
 
-import { batchLimitDraftOf } from './batch-limit-draft'
+import { batchLimitDirty, batchLimitDraftOf } from './batch-limit-draft'
 
 export type HeldBatchLimitDraft = { draft: string; lastSeen: ProviderInstance }
 
@@ -49,7 +49,7 @@ function followStore(
   for (const [id, entry] of held) {
     const live = stored.find((provider) => provider.id === id)
     if (live === entry.lastSeen) continue
-    if (live === undefined && entry.draft.trim() !== batchLimitDraftOf(entry.lastSeen)) continue
+    if (live === undefined && batchLimitDirty(entry.lastSeen, entry.draft)) continue
     if (next === null) next = new Map(held)
     if (live === undefined) next.delete(id)
     else next.set(id, { draft: entry.draft, lastSeen: live })

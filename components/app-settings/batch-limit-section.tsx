@@ -3,7 +3,7 @@ import type { ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 
-import { batchLimitDraftOf, batchLimitFault, batchLimitPatch } from './batch-limit-draft'
+import { batchLimitDirty, batchLimitFault, batchLimitPatch } from './batch-limit-draft'
 import { useAppSettingsSection } from './save-session'
 import type { HeldBatchLimitDraft } from './use-batch-limit-drafts'
 
@@ -24,7 +24,7 @@ type BatchLimitSectionProps = (
 export function BatchLimitSection({ stored, held, rank, onReset }: BatchLimitSectionProps): null {
   const base = stored ?? held.lastSeen
   const providerId = base.id
-  const dirty = held !== undefined && held.draft.trim() !== batchLimitDraftOf(base)
+  const dirty = held !== undefined && batchLimitDirty(base, held.draft)
   useAppSettingsSection({
     id: `provider:${providerId}:batch`,
     tab: 'providers',

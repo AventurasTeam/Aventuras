@@ -18,6 +18,17 @@ export function batchLimitFault(raw: string): BatchLimitFault | null {
 }
 
 /**
+ * Whether the draft is an edit: a faulty one always is, so validation still blocks Save; a valid
+ * one only when its figure differs from the stored one (`08192` over a stored `8192` is no edit).
+ */
+export function batchLimitDirty(provider: ProviderInstance, raw: string): boolean {
+  const text = raw.trim()
+  if (batchLimitFault(text) !== null) return true
+  const stored = provider.embedBatchTokenLimit
+  return text === '' ? stored !== undefined : Number(text) !== stored
+}
+
+/**
  * Save's provider patch, or null when nothing changed or the draft is faulty. An unchanged limit
  * is left out, never set to `undefined`: the session's collision check counts every `set` key.
  */
