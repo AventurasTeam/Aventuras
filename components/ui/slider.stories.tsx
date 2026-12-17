@@ -99,6 +99,7 @@ const textbox = (canvas: RoleQueries, name: string) =>
   canvas.getByRole('textbox', { name }) as HTMLInputElement
 const track = (canvas: RoleQueries, name: string) =>
   canvas.getByRole('slider', { name }) as HTMLInputElement
+const hiddenFromReaders = (element: HTMLElement) => element.closest('[aria-hidden="true"]') !== null
 
 export const InRange: Story = {
   args: { ...TEMPERATURE_ARGS, value: 0.7 },
@@ -107,6 +108,7 @@ export const InRange: Story = {
     await expect(track(canvas, TEMPERATURE).value).toBe('0.7')
     await expect(track(canvas, TEMPERATURE)).toHaveAttribute('aria-valuetext', '0.7')
     await expect(canvas.getByText(markText())).not.toBeVisible()
+    await expect(hiddenFromReaders(canvas.getByText(markText()))).toBe(true)
   },
 }
 
@@ -137,8 +139,10 @@ export const PastRangeWithMark: Story = {
   play: async ({ canvas }) => {
     await expect(textbox(canvas, MAX_OUTPUT)).toHaveValue('65536')
     await expect(track(canvas, MAX_OUTPUT).value).toBe('32768')
+    await expect(track(canvas, MAX_OUTPUT)).toHaveAttribute('aria-valuenow', '32768')
     await expect(track(canvas, MAX_OUTPUT)).toHaveAttribute('aria-valuetext', '65536')
     await expect(canvas.getByText(markText())).toBeVisible()
+    await expect(hiddenFromReaders(canvas.getByText(markText()))).toBe(false)
   },
 }
 
@@ -234,6 +238,38 @@ export const DraggingReplacesAPastRangeValue: Story = {
     await waitFor(() => expect(args.onValueChange).toHaveBeenLastCalledWith(8192))
     await expect(textbox(canvas, MAX_OUTPUT)).toHaveValue('8192')
     await expect(mark).not.toBeVisible()
+  },
+}
+
+/** A drag drops typed text for good: the thumb back on the value it reported shows that value. */
+export const DraggingDropsTypedText: Story = {
+  args: { ...TEMPERATURE_ARGS, value: 0.7 },
+  play: async ({ canvas }) => {
+    const input = textbox(canvas, TEMPERATURE)
+    const slider = track(canvas, TEMPERATURE)
+    await userEvent.clear(input)
+    await userEvent.type(input, '3')
+    await expect(input).toHaveValue('3')
+    fireEvent.change(slider, { target: { value: '1.5' } })
+    await waitFor(() => expect(input).toHaveValue('1.5'))
+    fireEvent.change(slider, { target: { value: '2' } })
+    await waitFor(() => expect(slider).toHaveAttribute('aria-valuetext', '2'))
+    await expect(input).toHaveValue('2')
+  },
+}
+
+export const EnterCommitsTypedText: Story = {
+  args: { ...TEMPERATURE_ARGS, value: 0.7 },
+  play: async ({ canvas }) => {
+    const input = textbox(canvas, TEMPERATURE)
+    await userEvent.clear(input)
+    await userEvent.type(input, '3')
+    await expect(input).toHaveValue('3')
+    // RN Web blurs the input after Enter, and a blur commits too: held off, only Enter commits.
+    Object.defineProperty(input, 'blur', { value: () => undefined, configurable: true })
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(input).toHaveValue('2'))
+    await expect(document.activeElement).toBe(input)
   },
 }
 
