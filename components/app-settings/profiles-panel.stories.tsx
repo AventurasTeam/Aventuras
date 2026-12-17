@@ -703,6 +703,39 @@ export const PickingAProfileMarksTheRowDirty: Story = {
   },
 }
 
+/** The warning reads the lore-mgmt profile's model as drafted on its card, before Save. */
+export const LoreWarningFollowsTheDraftedModel: Story = {
+  beforeEach: seed({
+    providers: [LOCAL_TOOLS_OFF],
+    assignments: { classifier: FAST.id, 'lore-mgmt': FAST.id },
+  }),
+  render: () => <PanelHost onCommit={recordCommit} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const warning = t('settings:profiles.assignments.loreToolsOff')
+    expect(within(await rowOf('lore-mgmt')).queryByText(warning)).toBeNull()
+
+    const fast = await cardOf(FAST)
+    await toggleCard(fast, FAST)
+    await expectOpen(fast)
+    await userEvent.click(
+      within(fast).getByRole('button', {
+        name: t('modelPicker.selectedModel', { modelId: 'qwen-b' }),
+      }),
+    )
+    const picker = await screen.findByRole('dialog', { name: t('modelPicker.placeholder') }, WAIT)
+    await userEvent.click(within(picker).getByRole('option', { name: /qwen-c/ }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
+
+    await waitFor(
+      async () => expect(within(await rowOf('lore-mgmt')).getByText(warning)).toBeVisible(),
+      WAIT,
+    )
+    expect(within(await rowOf('classifier')).queryByText(warning)).toBeNull()
+    expect(committed).toStrictEqual([])
+  },
+}
+
 /** A row picked back to its stored profile holds no draft: a later reload shows the new stored one. */
 export const PickingBackLeavesNoDraft: Story = {
   beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
