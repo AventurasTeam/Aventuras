@@ -475,6 +475,20 @@ describe('probeProviderEmbeddingDim', () => {
     ])
   })
 
+  it('leaves no timer pending once the probe settles', async () => {
+    await addProvider(provider, ctx())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(probeProviderEmbeddingDim(EMBED_1, ctx(), runTest)).resolves.toEqual({
+      ok: true,
+      dim: 1536,
+      ms: 12,
+    })
+
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('fails a probe still running at 30 seconds as a timed-out call, storing nothing', async () => {
     await addProvider(provider, ctx())
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -672,6 +686,16 @@ describe('setEmbedderDefaultsOps, its statement run on its own', () => {
       },
     ],
     [
+      'a model named where the stored local default had none removes it',
+      {
+        modelId: null,
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 512 },
+      },
+      { backend: 'local', providerId: null, modelId: LOCAL_MODEL },
+      { modelId: LOCAL_MODEL, providerId: null, defaults: { embeddingBackend: 'local' } },
+    ],
+    [
       'a stored provider backend switched to local alone removes it',
       {
         modelId: 'embed-1',
@@ -829,6 +853,27 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
     expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-1')
   })
 
+  it('rejects with the record’s own error, writing nothing, when the dimension record fails', async () => {
+    const diskError = new Error('disk I/O error')
+    const failing: typeof runInTransaction = async () => {
+      throw diskError
+    }
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(
+      commitProviderEmbedderDefault(EMBED_1, { db, runInTransaction: failing }, runTest),
+    ).rejects.toBe(diskError)
+
+    expect(await storedPointers()).toEqual({
+      modelId: LOCAL_MODEL,
+      providerId: null,
+      backend: 'local',
+    })
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true } },
+    ])
+  })
+
   describe('when the dimension record cannot re-read the store (C2)', () => {
     const MOVED = 'http://moved.test/v1'
     const breakStoreReads = () =>
@@ -969,6 +1014,49 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
         backend: 'local',
       })
       expect((await storedProviders())[0].cachedModels).toEqual([
+        { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+      ])
+    })
+
+    it('writes nothing and reports the endpoint changed when the endpoint moves between the row confirming the dimension and the commit', async () => {
+      const [{ appearance }] = await db
+        .select({ appearance: appSettings.appearance })
+        .from(appSettings)
+      let writes = 0
+      const movedBeforeTheCommit: typeof runInTransaction = async (ops) => {
+        writes += 1
+        if (writes === 2) {
+          await db.update(appSettings).set({ appearance })
+          await db.run(
+            sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', ${MOVED})`,
+          )
+        }
+        await runInTransaction(ops)
+        if (writes === 1) await breakStoreReads()
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: movedBeforeTheCommit },
+          probed(),
+        ),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'endpoint-changed',
+        message: 'The provider changed while probing',
+      })
+
+      // The second write is the commit's own batch, which its guard rolled back whole.
+      expect(writes).toBe(2)
+      expect(await storedPointers()).toEqual({
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        backend: 'local',
+      })
+      const [stored] = await storedProviders()
+      expect(stored.endpoint).toBe(MOVED)
+      expect(stored.cachedModels).toEqual([
         { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
       ])
     })
