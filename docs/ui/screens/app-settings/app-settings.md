@@ -617,7 +617,7 @@ User-creatable, named, with description. Listed as a collapsible
 each profile is its own bordered card), collapsed by default except a
 profile just created and the profile a settings link lands on; a card
 opens on create as panel state, which lasts while App Settings stays
-open (switching tabs keeps it) and resets when the screen is left.
+open (switching tabs keeps it) and resets when App Settings closes.
 Each card holds the profile's name and description
 fields, then the
 [model settings form](../../patterns/model-settings.md#which-fields-an-owner-shows)
@@ -653,7 +653,25 @@ offers:
   the row goes back to its stored profile, or to No profile assigned
   when nothing is stored. Affected agents surface as "No profile
   assigned" in the Assignments section and as system-entry errors at
-  next pipeline use.
+  next pipeline use. While the delete runs both buttons disable and
+  the dialog stays; a failure shows `Couldn't delete the profile.`
+  inline. The delete is bound to the agents the dialog named: when the
+  stored assignments of the rows Assignments shows no longer match,
+  the delete is refused with nothing written, and the dialog shows the
+  impact as it now stands with
+  `Its assignments changed since this opened. Check the list above, then delete again.`
+  A delete that finds the profile already deleted elsewhere closes as
+  done.
+
+**Names are unique when written, too.** `Create`, Duplicate and a Save
+carrying a rename each refuse, with nothing written, a name another
+stored profile has, compared trimmed and ignoring case, so two writes
+made from out-of-date views can't both land one name; a swap within
+one Save still writes. The refusal reads as the name being
+taken: New profile's dialog stays open with the fault on its name
+field, Duplicate toasts that another profile has the name, and a
+refused Save keeps its drafts while the card shows its name-taken fault
+([Save session](#save-session)).
 
 **Default agent profile set** seeded by
 [Onboarding](../onboarding/onboarding.md#what-gets-seeded-silently)
@@ -722,6 +740,13 @@ reset runs both buttons disable and the dialog stays
 failure shows inline. `Reset to defaults` itself is disabled, with its
 reason, while the tab has unsaved edits: a reset replaces every row a
 draft names.
+
+The reset is bound to what the dialog showed: the default provider
+(its id, its type and the model ids it can check, below) and the
+profiles it counted. When the stored settings differ, the reset is
+refused with nothing written, and the dialog shows its copy as the
+settings now stand with
+`Your profiles or default provider changed since this opened. Check the details above, then reset again.`
 
 **When the default provider has no `PROVIDER_DEFAULTS` entry**
 (`openai-compatible`, where the right model varies per deployment, and
@@ -1408,6 +1433,14 @@ reader's `Fix profile`.
   at a provider or profile no longer stored refuses the save with its
   reason, so the reference is never written back. Deleting a provider
   discards its card's draft.
+- **A refused write writes nothing.** A Save the stored settings
+  refuse (a reference they no longer hold, a profile name another
+  profile has) keeps its drafts, and the reloaded settings show the
+  reason inline. When that reload fails nothing can show the reason,
+  so the refusal reports as a failure: a Save toasts
+  `Couldn't save. Nothing was changed.`, or for a taken name that
+  another profile already has it, and the Profiles tab's delete and
+  reset dialogs show their failure line.
 - **Refresh waits for a save.** A card's refresh is disabled while its
   key, endpoint or custom headers are dirty: refresh fetches with the
   stored values, `Test` with the typed ones.
