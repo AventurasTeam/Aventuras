@@ -62,7 +62,6 @@ export type { InputPressure, InputWindow, InputWindowSource } from './input-wind
 
 export {
   PROJECTED_CHAPTERS,
-  PROJECTED_ROWS,
   clampEffectiveDim,
   dimLadder,
   disclosureVisible,

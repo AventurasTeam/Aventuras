@@ -6,7 +6,7 @@ export const PROJECTED_CHAPTERS = 30
 
 // Midpoint of the 1.5-3k happenings projected for PROJECTED_CHAPTERS
 // (docs/memory/retrieval.md#scale-assumptions); they dominate the embedded corpus.
-export const PROJECTED_ROWS = 2250
+const PROJECTED_ROWS = 2250
 
 const MOBILE_MIN_DIM = 512
 
