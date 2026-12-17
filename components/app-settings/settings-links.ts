@@ -1,4 +1,4 @@
-import type { AgentId } from '@/lib/ai'
+import type { LiveAgentId } from '@/lib/ai'
 
 import { isAppSettingsRailTabId, type AppSettingsRailTabId } from './tabs'
 
@@ -122,6 +122,6 @@ export function settingsProfileHref(profileId: string): SettingsProfileHref {
 }
 
 /** A slot's assigned profile, else its Assignments row; `narrative` lands on the narrative card. */
-export function settingsSlotHref(slot: AgentId | 'narrative'): SettingsSlotHref {
+export function settingsSlotHref(slot: LiveAgentId | 'narrative'): SettingsSlotHref {
   return `${settingsTabHref('profiles')}&slot=${encodeURIComponent(slot)}`
 }

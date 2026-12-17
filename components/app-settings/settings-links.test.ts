@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { assertType, describe, expect, it } from 'vitest'
 
 import {
   readSettingsLink,
@@ -317,6 +317,14 @@ describe('settings link builders', () => {
   it('builds the slot link', () => {
     expect(settingsSlotHref('lore-mgmt')).toBe('/settings?tab=profiles&slot=lore-mgmt')
     expect(settingsSlotHref('narrative')).toBe('/settings?tab=profiles&slot=narrative')
+  })
+
+  // Pinned at typecheck: an unused @ts-expect-error fails `tsc`.
+  it('builds slot links only for the slots Profiles lands on', () => {
+    // @ts-expect-error — translation has no Assignments row, so the link would land nowhere.
+    assertType<Parameters<typeof settingsSlotHref>[0]>('translation')
+    // @ts-expect-error — nor has retrieval.
+    assertType<Parameters<typeof settingsSlotHref>[0]>('retrieval')
   })
 
   it('builds the profile link with the id encoded', () => {
