@@ -1378,6 +1378,31 @@ export const AStaleStoreCatchingUpWithThePickClearsTheNotice: Story = {
   },
 }
 
+/** A refresh that held the pick before the commit settled stale leaves no stale state behind. */
+export const AStoreRefreshedBeforeTheStaleResultLeavesNoStaleNotice: Story = {
+  args: { listInstalled: noneInstalled, commitProvider: fn(() => commitPending.promise) },
+  beforeEach: () => {
+    commitPending = deferred<ProviderEmbeddingDimResult>()
+    return seedMatryoshka('nomic-embed-v2', {})()
+  },
+  play: async ({ args }) => {
+    await screen.findByTestId(DIM_ROW)
+    await pickProviderModel('Matryoshka server', 'nomic-embed-v3')
+    expect(await screen.findByText(t('settings:embedderDefault.probing'))).toBeInTheDocument()
+    await waitFor(() => expect(args.commitProvider).toHaveBeenCalledTimes(1))
+
+    await storeProviderDefault({ providerId: 'prov-matryoshka', modelId: 'nomic-embed-v3' })
+    commitPending.reject(new AppSettingsStaleStoreError())
+
+    await waitFor(() =>
+      expect(screen.queryByText(t('settings:embedderDefault.probing'))).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByText(t('settings:save.stale'))).not.toBeInTheDocument()
+    await waitFor(() => expect(testButton()).not.toBeDisabled())
+    expect(await screen.findByTestId(DIM_ROW)).toBeInTheDocument()
+  },
+}
+
 export const FailedPickDropsTheStoredModelsTestResult: Story = {
   args: {
     listInstalled: noneInstalled,
