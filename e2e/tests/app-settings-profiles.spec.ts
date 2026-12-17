@@ -87,6 +87,16 @@ async function anchorSuggestions(
   return (JSON.parse(raw) as { nextTurnSuggestions?: PersistedSuggestions }).nextTurnSuggestions
 }
 
+async function latestReplyContent(page: Page, branchId: string): Promise<string | undefined> {
+  const rows = await queryApp(
+    page,
+    `SELECT content FROM story_entries WHERE branch_id = ? AND kind = 'ai_reply'
+     ORDER BY position DESC LIMIT 1`,
+    [branchId],
+  )
+  return rows[0]?.[0] as string | undefined
+}
+
 const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'
 const CLASSIFIER_SHAPE = 'per-turn-classifier-suggestions'
@@ -183,7 +193,7 @@ test.describe('a profile edited, sent and unset', () => {
         .poll(async () => (await anchorSuggestions(page, branchId))?.items, { timeout: 15_000 })
         .toEqual([{ categoryId: 'act', text: CHIP }])
       expect((await anchorSuggestions(page, branchId))?.source).toBe('classifier')
-      await expect(page.getByText('E2E-PROFILES-REPLY', { exact: false })).toBeVisible()
+      await expect.poll(() => latestReplyContent(page, branchId)).toBe(REPLY)
       await waitForTurnTerminal(page)
 
       for (const call of classifierCalls()) {
