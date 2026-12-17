@@ -6,8 +6,11 @@ import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storyboo
 import { Toaster } from '@/components/ui/toast'
 import type { InstalledModelInfo } from '@/hooks/use-installed-models'
 import {
+  AppSettingsStaleStoreError,
   StorySettingsStaleStoreError,
   type DeclineEmbeddingUpgradeFn,
+  type ProviderEmbeddingDimInput,
+  type ProviderEmbeddingDimResult,
   type UpdateStorySettingsResult,
 } from '@/lib/actions'
 import {
@@ -206,7 +209,8 @@ const pendingListInstalled = () => new Promise<InstalledModelInfo[]>(() => {})
 async function seedEmbeddingDefault(
   embeddingModelId: string | null,
   embeddingBackend: 'local' | 'provider' = 'provider',
-  embeddingDim = 384,
+  // null caches no dimension, so a pick of the model reaches the panel's ensureDimension.
+  embeddingDim: number | null = 384,
 ) {
   const result = await hydrateAppSettings(async () => ({
     ...APP_SETTINGS_DEFAULTS,
@@ -218,10 +222,10 @@ async function seedEmbeddingDefault(
         apiKey: '',
         endpoint: 'http://localhost:1234/v1',
         favoriteModelIds: [],
-        // A cached dim short-circuits ensureProviderEmbeddingDim, which would otherwise probe
-        // this endpoint for real whenever a provider row is selected.
+        // A cached dim reads as ready at once; without one, a story that doesn't inject
+        // ensureDimension would probe this endpoint for real whenever a provider row is picked.
         cachedModels:
-          embeddingModelId == null
+          embeddingModelId == null || embeddingDim == null
             ? []
             : [{ id: embeddingModelId, capabilities: { embeddingDim } }],
       },
@@ -1179,6 +1183,251 @@ export const PreseatNeverSeatsTheProviderCopyOfALocalDefault: Story = {
     expect(providerRow).toHaveAttribute('aria-checked', 'false')
     expect(screen.queryByTestId('swap-reindex')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: t('storySettings:swap.next') })).toBeDisabled()
+  },
+}
+
+const PROVIDER_ROW = `swap-candidate-provider:prov_local:${PROVIDER_MODEL}`
+const PROBE_OK: ProviderEmbeddingDimResult = { ok: true, dim: 1536, ms: 4 }
+const PROBE_FAILURE = 'Embedding endpoint answered 500'
+const PROBE_CALL_FAILED: ProviderEmbeddingDimResult = {
+  ok: false,
+  kind: 'call',
+  message: PROBE_FAILURE,
+}
+
+// Per model id: a call takes the model's next scripted answer, and with none left waits for
+// releaseProbe, which answers the oldest waiting call.
+const probeScript = new Map<string, ProviderEmbeddingDimResult[]>()
+const heldProbes: ((result: ProviderEmbeddingDimResult) => void)[] = []
+const scriptedEnsure = fn(
+  (input: ProviderEmbeddingDimInput): Promise<ProviderEmbeddingDimResult> => {
+    const next = probeScript.get(input.modelId)?.shift()
+    if (next !== undefined) return Promise.resolve(next)
+    return new Promise((resolve) => {
+      heldProbes.push(resolve)
+    })
+  },
+)
+
+function scriptProbes(
+  answers: Readonly<Record<string, readonly ProviderEmbeddingDimResult[]>> = {},
+): void {
+  probeScript.clear()
+  heldProbes.length = 0
+  for (const [modelId, results] of Object.entries(answers)) probeScript.set(modelId, [...results])
+}
+
+function releaseProbe(result: ProviderEmbeddingDimResult): void {
+  const answer = heldProbes.shift()
+  if (answer === undefined) throw new Error('no probe is waiting')
+  answer(result)
+}
+
+// The story sits on local MiniLM, so the app default's provider copy is a switch target, here
+// with no cached dimension.
+function gateStory(
+  answers: Readonly<Record<string, readonly ProviderEmbeddingDimResult[]>> = {},
+  ensureDimension: MemoryPanelProps['ensureDimension'] = scriptedEnsure,
+): Pick<Story, 'args' | 'beforeEach'> {
+  return {
+    args: { storyId: STORY_ID, settings: buildSettings(), listInstalled, ensureDimension },
+    beforeEach: async () => {
+      resetStores()
+      embeddingStatusStore.setStatus(STORY_ID, 0)
+      scriptProbes(answers)
+      await seedEmbeddingDefault(PROVIDER_MODEL, 'provider', null)
+      openEmbedderSwapDialog(STORY_ID)
+    },
+  }
+}
+
+async function openProviderOptions(row = PROVIDER_ROW): Promise<void> {
+  await userEvent.click(await screen.findByTestId(row))
+  await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.next') }))
+  await screen.findByTestId('swap-keep')
+}
+
+function expectCommitsDisabled(): void {
+  expect(screen.getByTestId('swap-reindex')).toBeDisabled()
+  expect(screen.getByTestId('swap-relabel')).toBeDisabled()
+  expect(screen.getByTestId('swap-keep')).not.toBeDisabled()
+}
+
+export const SwapGateHeldProbeShowsProbing: Story = {
+  ...gateStory(),
+  play: async ({ args }) => {
+    await openProviderOptions()
+    expect(
+      within(screen.getByRole('alertdialog')).getByText(t('storySettings:swap.probing')),
+    ).toBeInTheDocument()
+    expectCommitsDisabled()
+
+    // A second pick of a target still probing starts nothing.
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.back') }))
+    await openProviderOptions()
+    expect(args.ensureDimension).toHaveBeenCalledTimes(1)
+    expect(args.ensureDimension).toHaveBeenCalledWith({
+      providerId: 'prov_local',
+      modelId: 'text-embedding-3-large',
+    })
+    expectCommitsDisabled()
+  },
+}
+
+export const SwapGateFailedProbeRerunsOnRepick: Story = {
+  ...gateStory({ [PROVIDER_MODEL]: [PROBE_CALL_FAILED, PROBE_OK] }),
+  play: async ({ args }) => {
+    await openProviderOptions()
+    expect(
+      await within(screen.getByRole('alertdialog')).findByText(PROBE_FAILURE),
+    ).toBeInTheDocument()
+    expectCommitsDisabled()
+
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.back') }))
+    await openProviderOptions()
+    await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
+    expect(screen.getByTestId('swap-relabel')).not.toBeDisabled()
+    expect(screen.queryByText(PROBE_FAILURE)).not.toBeInTheDocument()
+    expect(args.ensureDimension).toHaveBeenCalledTimes(2)
+  },
+}
+
+export const SwapGateLateResultForAnotherTargetChangesNothing: Story = {
+  // The panel offers the app default as its one provider candidate, so target B arrives by moving
+  // the default; B's probe answers at once, A's waits for the play.
+  ...gateStory({ [APP_DEFAULT]: [PROBE_OK] }),
+  play: async ({ args }) => {
+    await openProviderOptions()
+    expect(screen.getByText(t('storySettings:swap.probing'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.back') }))
+
+    await seedEmbeddingDefault(APP_DEFAULT, 'provider', null)
+    await openProviderOptions(`swap-candidate-provider:prov_local:${APP_DEFAULT}`)
+    await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
+
+    releaseProbe(PROBE_CALL_FAILED)
+    // The panel's settle was attached first, so it has run once this resolves.
+    await scriptedEnsure.mock.results[0]?.value
+    // An act-wrapped press drains any render that settle queued before the reads below.
+    await userEvent.click(screen.getByText(t('storySettings:swap.optionsBody')))
+    expect(screen.getByTestId('swap-reindex')).not.toBeDisabled()
+    expect(screen.getByTestId('swap-relabel')).not.toBeDisabled()
+    expect(screen.queryByText(PROBE_FAILURE)).not.toBeInTheDocument()
+    expect(args.ensureDimension).toHaveBeenCalledTimes(2)
+  },
+}
+
+export const SwapGateSettleWhileClosedShowsOnReopen: Story = {
+  ...gateStory(),
+  play: async ({ args }) => {
+    await openProviderOptions()
+    expect(screen.getByText(t('storySettings:swap.probing'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.cancel') }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+
+    releaseProbe(PROBE_OK)
+    await scriptedEnsure.mock.results[0]?.value
+
+    await waitFor(() => expect(switchEmbedderButton()).not.toBeDisabled())
+    await userEvent.click(switchEmbedderButton())
+    await openProviderOptions()
+    await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
+    expect(screen.queryByText(t('storySettings:swap.probing'))).not.toBeInTheDocument()
+    // The settled answer shows; the re-pick asked for no second probe.
+    expect(args.ensureDimension).toHaveBeenCalledTimes(1)
+  },
+}
+
+export const SwapGateCachedDimensionNeedsNoProbe: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings(),
+    listInstalled,
+    ensureDimension: scriptedEnsure,
+  },
+  beforeEach: async () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    scriptProbes()
+    await seedEmbeddingDefault(PROVIDER_MODEL, 'provider', 1536)
+    openEmbedderSwapDialog(STORY_ID)
+  },
+  play: async ({ args }) => {
+    await openProviderOptions()
+    // No waitFor: a cached dimension is ready in the pick's own render.
+    expect(screen.getByTestId('swap-reindex')).not.toBeDisabled()
+    expect(screen.queryByText(t('storySettings:swap.probing'))).not.toBeInTheDocument()
+    expect(args.ensureDimension).not.toHaveBeenCalled()
+  },
+}
+
+export const SwapGateStaleStoreIsNotAFailure: Story = {
+  // The probe's dimension landed and only the store's re-read failed.
+  ...gateStory(
+    {},
+    fn(async (): Promise<ProviderEmbeddingDimResult> => {
+      throw new AppSettingsStaleStoreError()
+    }),
+  ),
+  play: async () => {
+    await openProviderOptions()
+    await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
+    expect(await screen.findByText(t('settings:save.stale'))).toBeInTheDocument()
+    expect(
+      screen.queryByText(t('settings:embedderDefault.testFailed.init')),
+    ).not.toBeInTheDocument()
+  },
+}
+
+function reindexNowProbeStory(
+  failure: ProviderEmbeddingDimResult,
+): Pick<Story, 'args' | 'beforeEach'> {
+  return {
+    args: {
+      storyId: STORY_ID,
+      settings: buildSettings({
+        embeddingBackend: 'provider',
+        embedding_provider_id: 'prov_local',
+        embedding_model_id: PROVIDER_MODEL,
+      }),
+      listInstalled,
+      ensureDimension: scriptedEnsure,
+      reindexNow: fn(async (): Promise<unknown> => undefined),
+    },
+    beforeEach: async () => {
+      resetStores()
+      embeddingStatusStore.setStatus(STORY_ID, 0)
+      scriptProbes({ [PROVIDER_MODEL]: [failure] })
+      await seedEmbeddingDefault(PROVIDER_MODEL, 'provider', null)
+    },
+  }
+}
+
+export const ReindexNowInitProbeFailureNamesTheEmbedder: Story = {
+  ...reindexNowProbeStory({
+    ok: false,
+    kind: 'init',
+    message: 'Provider prov_local is not configured',
+  }),
+  play: async ({ args }) => {
+    await confirmReindex()
+    expect(await screen.findByText(COPY.initFailed)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.actionFailed)).not.toBeInTheDocument()
+    expect(args.ensureDimension).toHaveBeenCalledWith({
+      providerId: 'prov_local',
+      modelId: 'text-embedding-3-large',
+    })
+    expect(args.reindexNow).not.toHaveBeenCalled()
+  },
+}
+
+export const ReindexNowCallProbeFailureToastsActionFailed: Story = {
+  ...reindexNowProbeStory(PROBE_CALL_FAILED),
+  play: async ({ args }) => {
+    await confirmReindex()
+    expect(await screen.findByText(COPY.actionFailed)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.initFailed)).not.toBeInTheDocument()
+    expect(args.reindexNow).not.toHaveBeenCalled()
   },
 }
 

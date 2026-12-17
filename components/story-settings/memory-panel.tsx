@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import { ReindexConfirmDialog } from '@/components/embedder/reindex-confirm-dialog'
-import { SwapDialog, type SwapCandidate } from '@/components/embedder/swap-dialog'
+import {
+  SwapDialog,
+  type SwapCandidate,
+  type SwapTargetProbe,
+} from '@/components/embedder/swap-dialog'
 import { swapResumeDisabledReason } from '@/components/embedder/swap-preflight-copy'
 import { SwapPreflightNotice } from '@/components/embedder/swap-preflight-notice'
 import { Button } from '@/components/ui/button'
@@ -12,22 +16,28 @@ import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-install
 import { useSwapPreflight } from '@/hooks/use-swap-preflight'
 import { useSwapResumeActions } from '@/hooks/use-swap-resume-actions'
 import {
+  AppSettingsStaleStoreError,
   declineEmbeddingUpgrade,
   ensureProviderEmbeddingDim,
   StorySettingsStaleStoreError,
   StorySettingsUnreadableError,
   type DeclineEmbeddingUpgradeFn,
+  type ProviderEmbeddingDimInput,
+  type ProviderEmbeddingDimResult,
 } from '@/lib/actions'
+import { resolveModelCapabilities } from '@/lib/ai'
 import {
   db,
   embeddingTargetKey,
   runInTransaction,
   sameEmbeddingTarget,
   type EmbeddingTarget,
+  type ProviderInstance,
   type StorySettings,
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
+  EmbedderInitError,
   embedderPlatformKey,
   isInstalledModelReady,
   providerEmbeddingBlock,
@@ -80,12 +90,113 @@ type MemoryPanelProps = {
   reindexNow?: (storyId: string) => Promise<unknown>
   /** Injectable seam for stories/tests — defaults to lib/embedder-swap's startStorySwap. */
   startSwap?: (storyId: string, target: EmbeddingTarget) => Promise<unknown>
+  /** Defaults to ensureProviderEmbeddingDim(input, ctx). */
+  ensureDimension?: (input: ProviderEmbeddingDimInput) => Promise<ProviderEmbeddingDimResult>
   /** Defaults to `embedderPlatformKey()`; null (an unknown platform) hides the EP line. */
   platformKey?: EmbedderPlatformKey | null
   /** Whether the Memory tab is shown; each false→true change rescans the installed models. */
   active: boolean
   disabled?: boolean
   disabledReason?: string
+}
+
+type EnsureDimension = NonNullable<MemoryPanelProps['ensureDimension']>
+
+const ensureDimensionNow: EnsureDimension = (input) => ensureProviderEmbeddingDim(input, ctx)
+
+const PROBING: SwapTargetProbe = { status: 'probing' }
+const READY: SwapTargetProbe = { status: 'ready' }
+
+function probeOutcome(result: ProviderEmbeddingDimResult): SwapTargetProbe {
+  if (result.ok) return READY
+  return { status: 'failed', failure: { kind: result.kind, message: result.message } }
+}
+
+/**
+ * The swap gate's probe state per target key. A result lands only for the request that started
+ * it and only while its target is a candidate, so a late result never moves another target's
+ * actions; closing the dialog drops nothing, so a reopened dialog shows what settled.
+ */
+function useSwapTargetProbes(
+  storyId: string,
+  candidates: readonly SwapCandidate[],
+  providers: readonly ProviderInstance[],
+  ensureDimension: EnsureDimension,
+): {
+  targetProbes: ReadonlyMap<string, SwapTargetProbe>
+  probeTarget: (target: EmbeddingTarget) => void
+} {
+  const probesRef = useRef<ReadonlyMap<string, SwapTargetProbe>>(new Map())
+  const [targetProbes, setTargetProbes] = useState<ReadonlyMap<string, SwapTargetProbe>>(
+    () => new Map(),
+  )
+  // A key's in-flight request; a pruned key loses its token, so that request's result is dropped.
+  const inFlight = useRef(new Map<string, number>())
+  const lastToken = useRef(0)
+
+  const publish = useCallback((change: (probes: Map<string, SwapTargetProbe>) => void) => {
+    const next = new Map(probesRef.current)
+    change(next)
+    probesRef.current = next
+    setTargetProbes(next)
+  }, [])
+
+  useEffect(() => {
+    const keys = new Set(candidates.map((candidate) => embeddingTargetKey(candidate.target)))
+    for (const key of [...inFlight.current.keys()]) {
+      if (!keys.has(key)) inFlight.current.delete(key)
+    }
+    if ([...probesRef.current.keys()].every((key) => keys.has(key))) return
+    publish((probes) => {
+      for (const key of [...probes.keys()]) {
+        if (!keys.has(key)) probes.delete(key)
+      }
+    })
+  }, [candidates, publish])
+
+  const probeTarget = useCallback(
+    (target: EmbeddingTarget) => {
+      const { providerId, modelId } = target
+      if (target.backend !== 'provider' || providerId == null) return
+      const key = embeddingTargetKey(target)
+      if (resolveModelCapabilities(providerId, modelId, providers)?.embeddingDim != null) {
+        inFlight.current.delete(key)
+        publish((probes) => probes.set(key, READY))
+        return
+      }
+      // A failed target reruns on a pick; a probing or ready one has its answer coming or in.
+      if (inFlight.current.has(key) || probesRef.current.get(key)?.status === 'ready') return
+      const token = ++lastToken.current
+      inFlight.current.set(key, token)
+      publish((probes) => probes.set(key, PROBING))
+      const current = () => inFlight.current.get(key) === token
+      const settle = (probe: SwapTargetProbe) => {
+        if (!current()) return
+        inFlight.current.delete(key)
+        publish((probes) => probes.set(key, probe))
+      }
+      ensureDimension({ providerId, modelId }).then(
+        (result) => settle(probeOutcome(result)),
+        (error: unknown) => {
+          // The dimension landed and only the store's re-read failed: C2's "saved, but stale".
+          if (error instanceof AppSettingsStaleStoreError) {
+            if (current()) toast.error(t('settings:save.stale'))
+            settle(READY)
+            return
+          }
+          logger.warn('embedder.swap_target_dim_probe_failed', {
+            storyId,
+            modelId,
+            error: messageOf(error),
+          })
+          settle({ status: 'failed', failure: { kind: 'init', message: messageOf(error) } })
+        },
+      )
+    },
+    [storyId, providers, ensureDimension, publish],
+  )
+
+  return { targetProbes, probeTarget }
 }
 
 /**
@@ -101,6 +212,7 @@ export function MemoryPanel({
   declineUpgrade = declineStoryUpgrade,
   reindexNow = reindexStoryNow,
   startSwap = startStorySwapNow,
+  ensureDimension = ensureDimensionNow,
   platformKey = embedderPlatformKey(),
   active,
   disabled = false,
@@ -217,6 +329,13 @@ export function MemoryPanel({
     ]
   }, [installed, providers, appEmbeddingProviderId, appEmbeddingModelId, storyTarget])
 
+  const { targetProbes, probeTarget } = useSwapTargetProbes(
+    storyId,
+    candidates,
+    providers,
+    ensureDimension,
+  )
+
   const preselectModelId = embedderSwapStore.useSwap((s) =>
     s.dialog?.storyId === storyId ? s.dialog.preselectModelId : undefined,
   )
@@ -250,27 +369,21 @@ export function MemoryPanel({
     cancelSwap: handleCancelSwap,
   } = useSwapResumeActions(storyId)
 
-  const ensureTargetDimension = useCallback(async (target: EmbeddingTarget) => {
-    if (target.backend !== 'provider' || target.providerId == null) return
-    const result = await ensureProviderEmbeddingDim(
-      { providerId: target.providerId, modelId: target.modelId },
-      ctx,
-    )
-    if (!result.ok) throw new Error(result.message)
-  }, [])
-
-  const handleTargetSelected = useCallback(
-    (target: EmbeddingTarget) => {
-      if (disabled) return
-      void ensureTargetDimension(target).catch((error: unknown) => {
-        logger.warn('embedder.swap_target_dim_probe_failed', {
-          storyId,
-          modelId: target.modelId,
-          error: messageOf(error),
-        })
+  // Re-index now is ungated, and a dimension the gate saw can be wiped before a commit.
+  const ensureTargetDimension = useCallback(
+    async (target: EmbeddingTarget) => {
+      if (target.backend !== 'provider' || target.providerId == null) return
+      const result = await ensureDimension({
+        providerId: target.providerId,
+        modelId: target.modelId,
       })
+      if (result.ok) return
+      // init toasts as the embedder failing to start; the other kinds as a failed action.
+      throw result.kind === 'init'
+        ? new EmbedderInitError(result.message)
+        : new Error(result.message)
     },
-    [storyId, ensureTargetDimension, disabled],
+    [ensureDimension],
   )
 
   const openReindexConfirm = useCallback(() => {
@@ -462,7 +575,8 @@ export function MemoryPanel({
         open={dialogOpen}
         candidates={candidates}
         initialTargetKey={initialTargetKey}
-        onTargetSelected={handleTargetSelected}
+        targetProbes={targetProbes}
+        onTargetSelected={probeTarget}
         onReindex={(target) => void handleReindexTarget(target)}
         onKeep={handleKeep}
         onRelabel={(target) => void handleRelabel(target)}
