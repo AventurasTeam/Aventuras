@@ -17,7 +17,13 @@ import { t } from '@/lib/i18n'
 
 import type { DeleteImpact } from './profiles-panel-state'
 
-export type ProfileDeleteConfirmPhase = 'idle' | 'pending' | 'failed'
+/** `refused`: nothing written, since the stored assignments changed; the impact is redone. */
+export type ProfileDeleteConfirmPhase = 'idle' | 'pending' | 'failed' | 'refused'
+
+const ALERT_COPY = {
+  failed: 'settings:profiles.delete.failed',
+  refused: 'settings:profiles.delete.refused',
+} as const
 
 const agentLabelOf = (agent: LiveAgentId) => t(`settings:profiles.assignments.agent.${agent}`)
 
@@ -88,10 +94,10 @@ export function ProfileDeleteConfirm({
             <Text size="sm">{`\n\n${t('settings:profiles.delete.consequence')}`}</Text>
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {phase === 'failed' ? (
+        {phase === 'failed' || phase === 'refused' ? (
           <View role="alert" accessibilityLiveRegion="assertive" collapsable={false}>
             <Text size="sm" className="text-danger">
-              {t('settings:profiles.delete.failed')}
+              {t(ALERT_COPY[phase])}
             </Text>
           </View>
         ) : null}

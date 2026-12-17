@@ -25,6 +25,8 @@ import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
 import {
+  AppSettingsStaleReferenceError,
+  AppSettingsStaleViewError,
   createProfile,
   deleteProfile,
   duplicateProfile,
@@ -267,6 +269,20 @@ function deleteLanded(result: ImmediateWriteResult<DeleteProfileResult>): boolea
   return result.status === 'ok' && result.value.status !== 'refused-narrative'
 }
 
+// A writer's refusal wrote nothing and re-read the store to show why; one whose re-read failed
+// can't show it, so it reads as the failure it is.
+function deleteRefused(error: unknown): boolean {
+  return error instanceof AppSettingsStaleViewError && error.storeReloaded
+}
+
+function resetRefused(error: unknown): boolean {
+  return (
+    (error instanceof AppSettingsStaleViewError ||
+      error instanceof AppSettingsStaleReferenceError) &&
+    error.storeReloaded
+  )
+}
+
 /** `⋯ Delete` and its confirm. A landed delete drops the card's draft and the rows naming it. */
 function useProfileDelete({
   write,
@@ -293,10 +309,11 @@ function useProfileDelete({
       { profileId, toastFailure: false, outcomeOf: (value) => value.status },
     )
     if (!deleteLanded(result)) {
-      // A refused delete re-read the store, so the confirm names the impact as it now stands.
+      // From the store, which a refusal re-read unless that re-read failed.
       const { assignments, profiles } = appSettingsStore.getAppSettings()
       const impact = deleteImpactOf(profileId, assignments, assignmentsDraft, profiles)
-      setTarget((current) => (current === null ? null : { ...current, impact, phase: 'failed' }))
+      const phase = result.status === 'failed' && deleteRefused(result.error) ? 'refused' : 'failed'
+      setTarget((current) => (current === null ? null : { ...current, impact, phase }))
       return
     }
     dropDraft(profileId)
@@ -373,7 +390,8 @@ function ResetProfilesControl({
       outcomeOf: (value) => value.path,
     })
     if (result.status === 'failed') {
-      setDialog((current) => (current === null ? null : { phase: 'failed' }))
+      const phase = resetRefused(result.error) ? 'refused' : 'failed'
+      setDialog((current) => (current === null ? null : { phase }))
       return
     }
     onLanded()

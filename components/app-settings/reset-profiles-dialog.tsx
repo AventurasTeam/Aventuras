@@ -48,7 +48,13 @@ function bodyLines(copy: ResetDialogCopy): string[] {
   }
 }
 
-export type ResetProfilesDialogPhase = 'idle' | 'pending' | 'failed'
+/** `refused`: nothing written, since the profiles or default provider changed; the copy is redone. */
+export type ResetProfilesDialogPhase = 'idle' | 'pending' | 'failed' | 'refused'
+
+const ALERT_COPY = {
+  failed: 'settings:profiles.reset.failed',
+  refused: 'settings:profiles.reset.refused',
+} as const
 
 /**
  * app-settings.md → Reset Profiles to defaults. Props only: the host passes the copy, live until a
@@ -87,10 +93,10 @@ export function ResetProfilesDialog({
             ))}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {phase === 'failed' ? (
+        {phase === 'failed' || phase === 'refused' ? (
           <View role="alert" accessibilityLiveRegion="assertive" collapsable={false}>
             <Text size="sm" className="text-danger">
-              {t('settings:profiles.reset.failed')}
+              {t(ALERT_COPY[phase])}
             </Text>
           </View>
         ) : null}

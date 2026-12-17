@@ -310,7 +310,8 @@
       "draftOnlyUnset": "Your unsaved pick for {{agent}} is dropped. It goes back to No profile assigned.",
       "consequence": "This can't be undone.",
       "confirm": "Delete profile",
-      "failed": "Couldn't delete the profile."
+      "failed": "Couldn't delete the profile.",
+      "refused": "Its assignments changed since this opened. Check the list above, then delete again."
     },
     "reset": {
       "button": "Reset to defaults",
@@ -325,7 +326,8 @@
       "noDefaultProvider": "No default provider is set, so there are no recommended defaults — reset will clear all agent profiles and assignments. You'll need to configure manually after reset.",
       "narrativeStartsOver": "The narrative profile starts over, with no model and no settings.",
       "confirm": "Reset Profiles",
-      "failed": "Couldn't reset the profiles."
+      "failed": "Couldn't reset the profiles.",
+      "refused": "Your profiles or default provider changed since this opened. Check the details above, then reset again."
     }
   },
   "immediate": {

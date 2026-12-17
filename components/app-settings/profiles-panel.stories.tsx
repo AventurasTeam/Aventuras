@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import {
+  AppSettingsStaleReferenceError,
   AppSettingsStaleViewError,
   ProfileNameTakenError,
   type AppSettingsOp,
@@ -1475,7 +1476,7 @@ export const DeleteFailureStaysOpen: Story = {
 
 const confirmedDeletes: { profileId: string; liveAgents: readonly LiveAgentId[] }[] = []
 
-/** A delete the write refuses for an assignment made since: the confirm names the new impact. */
+/** A delete the write refuses for an assignment made since: it says so, over the new impact. */
 export const DeleteRefusedOnAChangedImpact: Story = {
   beforeEach: [
     resetWrites,
@@ -1509,9 +1510,9 @@ export const DeleteRefusedOnAChangedImpact: Story = {
       ),
     )
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
-    await expect(within(dialog).findByRole('alert', {}, WAIT)).resolves.toHaveTextContent(
-      "Couldn't delete the profile.",
-    )
+    const alert = await within(dialog).findByRole('alert', {}, WAIT)
+    expect(alert).toHaveTextContent(t('settings:profiles.delete.refused'))
+    expect(alert).not.toHaveTextContent(t('settings:profiles.delete.failed'))
     await waitFor(
       () =>
         expect(dialog).toHaveAccessibleDescription(
@@ -1527,6 +1528,34 @@ export const DeleteRefusedOnAChangedImpact: Story = {
       'true',
     )
     expect(screen.getByTestId(`profile-card-${HEAVY.id}`)).toBeInTheDocument()
+  },
+}
+
+/** A refusal whose store re-read failed can't show why, so it reads as the failure it is. */
+export const DeleteRefusalWithoutAReReadFails: Story = {
+  beforeEach: [resetWrites, seed({ assignments: { suggestion: HEAVY.id } })],
+  render: () => (
+    <PanelHost
+      writers={{
+        ...profileWriters('land'),
+        deleteProfile: async (profileId) => {
+          writeLog.delete.push(profileId)
+          throw new AppSettingsStaleViewError('the live agents assigned to the profile', {
+            storeReloaded: false,
+          })
+        },
+      }}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pickCardMenuEntry(HEAVY, 'Delete')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
+    const alert = await within(dialog).findByRole('alert', {}, WAIT)
+    expect(alert).toHaveTextContent(t('settings:profiles.delete.failed'))
+    expect(alert).not.toHaveTextContent(t('settings:profiles.delete.refused'))
+    expect(writeLog.delete).toEqual([HEAVY.id])
   },
 }
 
@@ -1755,7 +1784,7 @@ export const ResetFailureStaysOpen: Story = {
 
 const LATE_PROFILE: ModelProfile = { id: 'prof_late', kind: 'agent', name: 'Late' }
 
-/** A reset the write refuses for a profile the count missed: it fails, and the count is redone. */
+/** A reset the write refuses for a profile the count missed: it says so, over the redone count. */
 export const ResetRefusedOnAChangedDiscardSet: Story = {
   beforeEach: [resetWrites, seed({ defaultProviderId: LOCAL.id })],
   render: () => (
@@ -1778,9 +1807,9 @@ export const ResetRefusedOnAChangedDiscardSet: Story = {
     const dialog = await openResetDialog()
     await expectBody(dialog, [RESET_COPY.discarded])
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reset Profiles' }))
-    await expect(within(dialog).findByRole('alert', {}, WAIT)).resolves.toHaveTextContent(
-      RESET_COPY.failed,
-    )
+    const alert = await within(dialog).findByRole('alert', {}, WAIT)
+    expect(alert).toHaveTextContent(t('settings:profiles.reset.refused'))
+    expect(alert).not.toHaveTextContent(RESET_COPY.failed)
     await waitFor(
       () =>
         expectBody(dialog, ['Your 4 current profiles will be discarded.'], [RESET_COPY.discarded]),
@@ -1791,6 +1820,62 @@ export const ResetRefusedOnAChangedDiscardSet: Story = {
       'aria-disabled',
       'true',
     )
+  },
+}
+
+/** A reset refused because its default provider left the row: the refusal, over the new copy. */
+export const ResetRefusedWhenTheDefaultProviderLeft: Story = {
+  beforeEach: [resetWrites, seed({ defaultProviderId: LOCAL.id })],
+  render: () => (
+    <PanelHost
+      writers={{
+        ...profileWriters('land'),
+        resetProfiles: async ({ profileIds }) => {
+          writeLog.reset.push(profileIds)
+          await restoreWith((current) => ({ ...current, providers: [], defaultProviderId: null }))
+          throw new AppSettingsStaleReferenceError({ providerIds: [LOCAL.id] })
+        },
+      }}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openResetDialog()
+    await expectBody(dialog, [RESET_COPY.noDefaults], [RESET_COPY.noDefaultProvider])
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset Profiles' }))
+    const alert = await within(dialog).findByRole('alert', {}, WAIT)
+    expect(alert).toHaveTextContent(t('settings:profiles.reset.refused'))
+    await waitFor(
+      () => expectBody(dialog, [RESET_COPY.noDefaultProvider], [RESET_COPY.noDefaults]),
+      WAIT,
+    )
+  },
+}
+
+/** A refused reset whose store re-read failed can't show why, so it reads as a failure. */
+export const ResetRefusalWithoutAReReadFails: Story = {
+  beforeEach: [resetWrites, seed({ defaultProviderId: LOCAL.id })],
+  render: () => (
+    <PanelHost
+      writers={{
+        ...profileWriters('land'),
+        resetProfiles: async ({ profileIds }) => {
+          writeLog.reset.push(profileIds)
+          throw new AppSettingsStaleViewError('the profiles the reset discards', {
+            storeReloaded: false,
+          })
+        },
+      }}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openResetDialog()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset Profiles' }))
+    const alert = await within(dialog).findByRole('alert', {}, WAIT)
+    expect(alert).toHaveTextContent(RESET_COPY.failed)
+    expect(alert).not.toHaveTextContent(t('settings:profiles.reset.refused'))
+    expect(writeLog.reset).toHaveLength(1)
   },
 }
 
