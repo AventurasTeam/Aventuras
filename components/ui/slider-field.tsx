@@ -13,6 +13,7 @@ import {
   sliderValueText,
   snapToStep,
   thumbValueOf,
+  type SliderComma,
 } from './slider-value'
 import { Text } from './text'
 
@@ -24,6 +25,8 @@ export type SliderProps = {
   max: number
   step: number
   allowPastRange?: boolean
+  /** How a typed comma reads; `'thousands'` suits a whole-number field. Defaults to `'decimal'`. */
+  comma?: SliderComma
   placeholder?: string
   /** Accessible name of both the track and the input. */
   label: string
@@ -64,6 +67,7 @@ export function SliderField({
   max,
   step,
   allowPastRange = false,
+  comma = 'decimal',
   placeholder,
   label,
   disabled = false,
@@ -85,7 +89,7 @@ export function SliderField({
     if (next !== value) onValueChange(next)
   }
   const handleChangeText = (text: string) => {
-    const next = commitSliderText(text, value, bounds)
+    const next = commitSliderText(text, value, bounds, comma)
     setDraft({ text, value: next })
     report(next)
   }
@@ -93,7 +97,7 @@ export function SliderField({
   const commitTyped = () => {
     setDraft(null)
     if (typed === null) return
-    report(commitSliderText(typed, value, bounds))
+    report(commitSliderText(typed, value, bounds, comma))
   }
   const handleTrackChange = (raw: number) => {
     setDraft(null)

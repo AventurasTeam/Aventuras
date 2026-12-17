@@ -426,6 +426,7 @@ export function ModelSettingsForm({
                 max={MAX_OUTPUT.max}
                 step={MAX_OUTPUT.step}
                 allowPastRange
+                comma="thousands"
                 placeholder={t('modelSettings.maxOutput.placeholder')}
                 label={t('modelSettings.maxOutput.label')}
                 disabled={disabled}
@@ -464,6 +465,7 @@ export function ModelSettingsForm({
               max={TIMEOUT.max}
               step={TIMEOUT.step}
               allowPastRange
+              comma="thousands"
               placeholder={t(
                 isNarrativeOwner(owner)
                   ? 'modelSettings.timeout.placeholderNarrative'

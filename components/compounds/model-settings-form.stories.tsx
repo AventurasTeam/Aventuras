@@ -584,6 +584,25 @@ export const CompatClampsAndKeepsPastRange: Story = {
   },
 }
 
+/** Max output and timeout read a comma as a thousands separator; temperature, as a decimal point. */
+export const WholeNumberFieldsReadThousandsCommas: Story = {
+  args: { initial: draft(LOCAL_A) },
+  play: async ({ args }) => {
+    const maxOutput = await sliderInput('maxOutput', COPY.maxOutput)
+    await userEvent.clear(maxOutput)
+    await userEvent.type(maxOutput, '128,000')
+    // Typing commits each keystroke, so the value lands before blur commits it again.
+    expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A, { maxOutput: 128_000 }))
+    await userEvent.tab()
+    expect(maxOutput).toHaveValue('128000')
+    await expect(typeAndBlur('timeout', COPY.timeout, '1,000')).resolves.toHaveValue('1000')
+    await expect(typeAndBlur('temperature', COPY.temperature, '0,7')).resolves.toHaveValue('0.7')
+    expect(args.onChange).toHaveBeenLastCalledWith(
+      draft(LOCAL_A, { temperature: 0.7, maxOutput: 128_000, timeout: 1000 }),
+    )
+  },
+}
+
 /** Anthropic's adapter clamps above 1, so its slider stops there; 1 itself needs no cap hint. */
 export const AnthropicClampsToOne: Story = {
   args: { initial: draft(SONNET_46) },
