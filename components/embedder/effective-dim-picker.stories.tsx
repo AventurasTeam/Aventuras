@@ -5,11 +5,15 @@ import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
-import type { ProviderCapabilities } from '@/lib/db'
+import type { DisclosureCaps } from '@/lib/embedder'
 
 import { EffectiveDimPicker } from './effective-dim-picker'
 
-const CAPS = { matryoshkaSupported: true, matryoshkaDims: [512, 1024], embeddingDim: 1536 }
+const CAPS: DisclosureCaps = {
+  matryoshkaSupported: true,
+  matryoshkaDims: [512, 1024],
+  embeddingDim: 1536,
+}
 
 type HarnessProps = {
   initial: number | null
@@ -18,7 +22,7 @@ type HarnessProps = {
   /** Hold each write until `Land next write`, oldest first. */
   queued?: boolean
   /** What `Change capabilities` swaps in, `value` left alone. */
-  capabilitiesAfter?: ProviderCapabilities
+  capabilitiesAfter?: DisclosureCaps
   onChange: (dim: number | null) => void
   onCustomInvalidChange: (invalid: boolean) => void
 }
@@ -33,7 +37,7 @@ function Harness({
 }: HarnessProps) {
   const [value, setValue] = useState(initial)
   const [queue, setQueue] = useState<(number | null)[]>([])
-  const [capabilities, setCapabilities] = useState<ProviderCapabilities>(CAPS)
+  const [capabilities, setCapabilities] = useState<DisclosureCaps>(CAPS)
   return (
     <View className="w-[480px] gap-4 rounded-md bg-bg-base p-6">
       <EffectiveDimPicker

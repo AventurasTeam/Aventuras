@@ -20,10 +20,16 @@ export function dimLadder(capabilities: ProviderCapabilities | undefined): numbe
   return [...new Set(rungs)].sort((a, b) => a - b)
 }
 
+/** What the effective-dim lever needs from a model; `disclosureVisible` also wants a non-empty ladder. */
+export type DisclosureCaps = ProviderCapabilities & {
+  matryoshkaSupported: true
+  embeddingDim: number
+}
+
 export function disclosureVisible(
   settings: Pick<StorySettings, 'embeddingBackend'>,
   capabilities: ProviderCapabilities | undefined,
-): boolean {
+): capabilities is DisclosureCaps {
   return (
     settings.embeddingBackend === 'provider' &&
     capabilities?.matryoshkaSupported === true &&

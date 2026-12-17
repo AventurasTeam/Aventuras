@@ -3,20 +3,20 @@ import { Pressable, View } from 'react-native'
 
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
-import type { ProviderCapabilities } from '@/lib/db'
 import {
   PROJECTED_CHAPTERS,
   dimLadder,
   storagePreviewBytes,
   validateCustomDim,
   type CustomDimResult,
+  type DisclosureCaps,
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export type EffectiveDimPickerProps = {
-  /** Visible per `disclosureVisible`: Matryoshka, `embeddingDim` known, a non-empty ladder. */
-  capabilities: ProviderCapabilities
+  /** Narrowed by `disclosureVisible`, which also requires a non-empty ladder. */
+  capabilities: DisclosureCaps
   /** null = native. */
   value: number | null
   suggestion: number | null
@@ -41,9 +41,9 @@ function previewLabel(dim: number): string {
 
 function customErrorText(
   failure: Extract<CustomDimResult, { ok: false }>,
-  nativeDim: number | undefined,
+  nativeDim: number,
 ): string {
-  return failure.reason === 'not-below-native' && nativeDim != null
+  return failure.reason === 'not-below-native'
     ? t('wizard:memoryCost.customErrorTooLarge', { native: nativeDim })
     : t('wizard:memoryCost.customError')
 }
@@ -185,7 +185,7 @@ export function EffectiveDimPicker({
           label={t('wizard:memoryCost.nativeOption', { dim: nativeDim })}
           selected={!customActive && value == null}
           suggested={suggestion == null}
-          preview={nativeDim != null ? previewLabel(nativeDim) : undefined}
+          preview={previewLabel(nativeDim)}
           onSelect={() => selectDim(null)}
         />
         <RadioRow

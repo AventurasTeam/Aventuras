@@ -74,6 +74,7 @@ export {
 } from './matryoshka'
 export type {
   CustomDimResult,
+  DisclosureCaps,
   MatryoshkaFooterAction,
   MatryoshkaOverrideWrite,
   RungParseResult,

@@ -51,7 +51,7 @@ export function MemoryCostDisclosure({
     wizardStore.setEffectiveDim(preselection)
   }, [visible, touched, preselection])
 
-  if (!visible || capabilities == null) return null
+  if (!visible) return null
 
   const headerSelection =
     effectiveDim != null
