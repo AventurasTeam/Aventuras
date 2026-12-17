@@ -942,6 +942,15 @@ Canon and hygiene:
   agents) and sends an assignment naming a gone profile
   (`profile-missing`) to the Assignments row. A difference in what 7.11
   shipped moves the matching bullet here.
+- **`Fix profile` on a slot with no row** (from Slice 7.11's
+  Implementation notes). 7.11 narrowed `settingsSlotHref(slot)`
+  (`components/app-settings/settings-links.ts`) to
+  `LiveAgentId | 'narrative'`: `translation` and `retrieval` have no
+  Assignments row, and `profilesLandingOf` ignores them. The table above
+  has `Fix profile` firing on `profile-missing` and `provider-missing`
+  "on any slot". Decide, before planning, what the action does for a
+  `translation` or `retrieval` slot: no link (the failure shows without
+  one), or a link to the tab without a landing, as `tab=profiles` alone.
 - **The row's scroll into view** inside the shell's detail pane: the
   shell holds the scroller, and whether it needs a handle for this is the
   implementer's to settle at planning.
