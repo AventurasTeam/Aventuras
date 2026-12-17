@@ -1494,7 +1494,8 @@ export const LandingOnAGoneProviderToasts: Story = {
 
 // ── The embedding row's editors ────────────────────────────────────────────
 
-// A listed embedding model and two custom ids no list holds, so a probe appends an unlisted entry.
+// A listed embedding model whose detected rungs the user overrode, and two custom ids no list
+// holds, so a probe appends an unlisted entry.
 const EMBEDS: ProviderInstance = {
   id: 'prov_embeds',
   type: 'openai-compatible',
@@ -1503,16 +1504,32 @@ const EMBEDS: ProviderInstance = {
   endpoint: 'http://localhost:7000/v1',
   favoriteModelIds: [],
   cachedModels: [
-    { id: 'listed-embed', listed: true, capabilities: { embedding: true, embeddingDim: 1024 } },
+    {
+      id: 'listed-embed',
+      listed: true,
+      capabilities: {
+        embedding: true,
+        embeddingDim: 1024,
+        matryoshkaSupported: true,
+        matryoshkaDims: [256, 512],
+      },
+    },
   ],
   cachedAt: Date.UTC(2026, 11, 1),
   customModelIds: ['my-a', 'my-b'],
   capabilityOverrides: {
+    'listed-embed': { matryoshkaDims: [128] },
     'my-a': { embedding: true, maxInputTokens: 512 },
     'my-b': { embedding: true },
   },
 }
 const PROBE_NOW = t('settings:providers.matryoshka.probeNow')
+const MATRYOSHKA = {
+  enable: t('settings:providers.matryoshka.enable'),
+  dims: t('settings:providers.matryoshka.dimsLabel'),
+  resetToDetected: t('settings:providers.matryoshka.resetToDetected'),
+  clear: t('settings:providers.matryoshka.clear'),
+}
 const matryoshkaTitle = (model: string) => t('settings:providers.matryoshka.title', { model })
 const inputWindowTitle = (model: string) => t('settings:providers.inputWindow.title', { model })
 
@@ -1643,5 +1660,31 @@ export const EmbeddingRowWiresItsEditorsToItsModel: Story = {
     )
     await waitFor(() => expect(args.handlers.writeInputWindow).toHaveBeenCalledTimes(1), WAIT)
     expect(args.handlers.writeInputWindow).toHaveBeenCalledWith('my-a', 1024)
+  },
+}
+
+/** The row hands its editor its own detection and override: the user's rungs over detected ones. */
+export const EmbeddingRowHandsItsEditorItsMatryoshkaState: Story = {
+  args: { providerId: EMBEDS.id, kind: 'embedding' },
+  beforeEach: seed([EMBEDS]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('embedding')
+    const badge = within(await findRow('embedding', 'listed-embed')).getByTestId(
+      'model-matryoshka-badge',
+    )
+    await expect(badge).toHaveAttribute('aria-label', 'Matryoshka · 128 (set by you)')
+
+    const dialog = await openMatryoshkaOf('listed-embed')
+    await expect(within(dialog).getByText('Native dim: 1024 (probed)')).toBeVisible()
+    await expect(within(dialog).getByRole('switch', { name: MATRYOSHKA.enable })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await expect(within(dialog).getByLabelText(MATRYOSHKA.dims)).toHaveValue('128')
+    await expect(
+      within(dialog).getByRole('button', { name: MATRYOSHKA.resetToDetected }),
+    ).toBeVisible()
+    expect(within(dialog).queryByRole('button', { name: MATRYOSHKA.clear })).toBeNull()
   },
 }
