@@ -172,6 +172,19 @@ describe('providerEmbeddingOptions', () => {
       ).toEqual(['llama.cpp'])
     })
 
+    it('numbers groups that still share a label after the host, in provider order', () => {
+      const options = providerEmbeddingOptions([
+        twin({ id: 'a', endpoint: 'http://h.test/v1' }),
+        twin({ id: 'b', endpoint: 'http://h.test/v1' }),
+        twin({ id: 'c', endpoint: 'http://other.test/v1' }),
+      ])
+      expect(options.map((option) => [option.value, option.group])).toEqual([
+        ['["a","nomic-embed"]', 'llama.cpp (h.test) · 1'],
+        ['["b","nomic-embed"]', 'llama.cpp (h.test) · 2'],
+        ['["c","nomic-embed"]', 'llama.cpp (other.test)'],
+      ])
+    })
+
     it('keeps every option value apart', () => {
       const values = providerEmbeddingOptions([
         twin({ id: 'a', endpoint: 'http://one.test/v1' }),

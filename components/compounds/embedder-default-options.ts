@@ -50,17 +50,28 @@ export function providerEmbeddingOptions(providers: readonly ProviderInstance[])
     nameCounts.set(provider.displayName, (nameCounts.get(provider.displayName) ?? 0) + 1)
   }
 
-  return entries.flatMap(({ provider, modelIds }) => {
-    // Two groups of one name can't be told apart, so each says which endpoint it is. An endpoint
-    // with no parseable host (the validator refuses it) falls back to the provider's type.
-    const group =
-      (nameCounts.get(provider.displayName) ?? 0) > 1
-        ? `${provider.displayName} (${endpointHost(provider.endpoint) ?? provider.type})`
-        : provider.displayName
+  // Two groups of one name can't be told apart, so each says which endpoint it is. An endpoint
+  // with no parseable host (the validator refuses it) falls back to the provider's type.
+  const hosted = entries.map((entry) => ({
+    ...entry,
+    group:
+      (nameCounts.get(entry.provider.displayName) ?? 0) > 1
+        ? `${entry.provider.displayName} (${endpointHost(entry.provider.endpoint) ?? entry.provider.type})`
+        : entry.provider.displayName,
+  }))
+  // The same name on the same host still collides, so those groups are numbered in provider order.
+  const groupCounts = new Map<string, number>()
+  for (const { group } of hosted) groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1)
+  const seen = new Map<string, number>()
+
+  return hosted.flatMap(({ provider, modelIds, group }) => {
+    const ordinal = (seen.get(group) ?? 0) + 1
+    seen.set(group, ordinal)
+    const label = (groupCounts.get(group) ?? 0) > 1 ? `${group} · ${ordinal}` : group
     return modelIds.map((modelId) => ({
       value: providerModelOptionValue({ providerId: provider.id, modelId }),
       label: modelId,
-      group,
+      group: label,
     }))
   })
 }
