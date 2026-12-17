@@ -603,6 +603,21 @@ export const WholeNumberFieldsReadThousandsCommas: Story = {
   },
 }
 
+/** Text that doesn't parse restores the value from before typing on blur, not a parsed prefix. */
+function revertsOnBlur(text: string): Story {
+  return {
+    args: { initial: draft(LOCAL_A, { maxOutput: 4096 }) },
+    play: async ({ args }) => {
+      await expect(typeAndBlur('maxOutput', COPY.maxOutput, text)).resolves.toHaveValue('4096')
+      expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A, { maxOutput: 4096 }))
+    },
+  }
+}
+
+export const UngroupedCommaRevertsOnBlur = revertsOnBlur('1,5')
+export const ShortThousandsGroupRevertsOnBlur = revertsOnBlur('128,00')
+export const TrailingJunkRevertsOnBlur = revertsOnBlur('12a')
+
 /** Anthropic's adapter clamps above 1, so its slider stops there; 1 itself needs no cap hint. */
 export const AnthropicClampsToOne: Story = {
   args: { initial: draft(SONNET_46) },

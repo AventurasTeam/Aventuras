@@ -55,6 +55,9 @@ export type SliderTrackProps = {
   testID: string | undefined
 }
 
+/** Text typed since the last commit, the value it reported, and the value before typing began. */
+type TypedDraft = { text: string; value: number | undefined; before: number | undefined }
+
 // app-settings.md → Mobile expression; the tier stands in for the container (forms.md →
 // Implementation note).
 const WIDE_INPUT_STYLE = { width: 80 } as const
@@ -77,10 +80,10 @@ export function SliderField({
   renderTrack,
 }: SliderProps & { renderTrack: (track: SliderTrackProps) => ReactNode }): ReactElement {
   const wide = useTier() === 'desktop'
-  // The text typed since the last commit and the value it reported. A host that moves the value
-  // elsewhere (a native Discard tap leaves the input focused) makes it stale: the value shows.
-  const [draft, setDraft] = useState<{ text: string; value: number | undefined } | null>(null)
-  const typed = draft !== null && draft.value === value ? draft.text : null
+  // A host that moves the value elsewhere (a native Discard tap leaves the input focused) makes
+  // the draft stale: the value shows.
+  const [draft, setDraft] = useState<TypedDraft | null>(null)
+  const typed = draft !== null && draft.value === value ? draft : null
   const bounds = { min, max, allowPastRange }
   const hint = disabled ? disabledReason : undefined
   const showMark = allowPastRange && isPastRange(value, bounds)
@@ -90,14 +93,15 @@ export function SliderField({
   }
   const handleChangeText = (text: string) => {
     const next = commitSliderText(text, value, bounds, comma)
-    setDraft({ text, value: next })
+    setDraft({ text, value: next, before: typed === null ? value : typed.before })
     report(next)
   }
   // A focus that types nothing commits nothing: a stored value past the range stays as stored.
+  // Text that doesn't parse restores the value from before typing, not a prefix a keystroke sent.
   const commitTyped = () => {
     setDraft(null)
     if (typed === null) return
-    report(commitSliderText(typed, value, bounds, comma))
+    report(commitSliderText(typed.text, typed.before, bounds, comma))
   }
   const handleTrackChange = (raw: number) => {
     setDraft(null)
@@ -124,7 +128,7 @@ export function SliderField({
         </View>
         <Input
           testID={testID === undefined ? undefined : `${testID}-input`}
-          value={typed ?? formatSliderValue(value)}
+          value={typed === null ? formatSliderValue(value) : typed.text}
           onChangeText={handleChangeText}
           onBlur={commitTyped}
           onSubmitEditing={commitTyped}

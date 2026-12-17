@@ -290,6 +290,20 @@ export const UnparseableTextRevertsOnBlur: Story = {
   },
 }
 
+/** Blur over text that doesn't parse restores the value from before typing, not a parsed prefix. */
+export const ParsedPrefixThenJunkRevertsOnBlur: Story = {
+  args: { ...TEMPERATURE_ARGS, value: 0.7 },
+  play: async ({ canvas, args }) => {
+    const input = textbox(canvas, TEMPERATURE)
+    await userEvent.clear(input)
+    await userEvent.type(input, '0.5x')
+    await expect(args.onValueChange).toHaveBeenLastCalledWith(0.5)
+    input.blur()
+    await waitFor(() => expect(input).toHaveValue('0.7'))
+    await expect(args.onValueChange).toHaveBeenLastCalledWith(0.7)
+  },
+}
+
 /** A stored value above the cap stays as stored until the user types over it. */
 export const FocusWithoutTypingKeepsAValuePastMax: Story = {
   args: { ...TEMPERATURE_ARGS, max: 1, value: 1.5 },
@@ -318,6 +332,28 @@ export const HostResetReplacesTypedText: Story = {
     ;(args.onValueChange as ReturnType<typeof fn>).mockClear()
     input.blur()
     await expect(input).toHaveValue('4096')
+    await expect(args.onValueChange).not.toHaveBeenCalled()
+  },
+}
+
+/** After the host moves the value, blur over text that doesn't parse restores the host's value. */
+export const HostResetThenJunkRevertsToTheResetValue: Story = {
+  args: { ...MAX_OUTPUT_ARGS, value: 4096 },
+  render: (args) => <Controlled {...args} resettable />,
+  play: async ({ canvas, args }) => {
+    const input = textbox(canvas, MAX_OUTPUT)
+    await userEvent.clear(input)
+    await userEvent.type(input, '8192')
+    input.blur()
+    await userEvent.clear(input)
+    await userEvent.type(input, '40000')
+    fireEvent.click(canvas.getByRole('button', { name: RESET }))
+    await waitFor(() => expect(input).toHaveValue('4096'))
+    await userEvent.type(input, 'x')
+    await expect(input).toHaveValue('4096x')
+    ;(args.onValueChange as ReturnType<typeof fn>).mockClear()
+    input.blur()
+    await waitFor(() => expect(input).toHaveValue('4096'))
     await expect(args.onValueChange).not.toHaveBeenCalled()
   },
 }
