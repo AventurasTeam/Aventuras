@@ -1,10 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useState } from 'react'
 import { View } from 'react-native'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+import type { ProviderCapabilities } from '@/lib/db'
 import { wizardStore } from '@/lib/stores'
 
-import { MemoryCostDisclosure } from './memory-cost-disclosure'
+import { MemoryCostDisclosure, type MemoryCostDisclosureProps } from './memory-cost-disclosure'
 
 // Native 1536 with two rungs below it. `embeddingDim` lands only once a probe has
 // run; without it the disclosure stays hidden.
@@ -263,5 +267,51 @@ export const CollapsingKeepsAnInvalidDraftBlocking: Story = {
     await toggle()
     expect(screen.getByTestId('memory-cost-custom')).toHaveValue('abc')
     expect(screen.getByText('Enter a positive whole number.')).toBeVisible()
+  },
+}
+
+function CapabilitiesSwap({
+  capabilitiesAfter,
+  ...props
+}: MemoryCostDisclosureProps & { capabilitiesAfter: ProviderCapabilities }) {
+  const [capabilities, setCapabilities] = useState(props.capabilities)
+  return (
+    <View className="gap-4">
+      <MemoryCostDisclosure {...props} capabilities={capabilities} />
+      <Button testID="change-capabilities" onPress={() => setCapabilities(capabilitiesAfter)}>
+        <Text>Change capabilities</Text>
+      </Button>
+    </View>
+  )
+}
+
+// A model whose native dim falls to or below the pick: Finish stores native, so the section shows it.
+export const NativeBelowThePickReadsNativeAndLeavesFinishOpen: Story = {
+  globals: DESKTOP,
+  beforeEach: () => {
+    wizardStore.reset()
+    wizardStore.setEffectiveDim(512)
+  },
+  render: (args) => (
+    <CapabilitiesSwap
+      {...args}
+      capabilitiesAfter={{
+        matryoshkaSupported: true,
+        matryoshkaDims: [128, 256],
+        embeddingDim: 384,
+      }}
+    />
+  ),
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: /^Memory cost/ }))
+    expect(await screen.findByRole('radio', { name: /^512 dim/ })).toBeChecked()
+
+    await userEvent.click(screen.getByTestId('change-capabilities'))
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: /^384 dim \(native\)/ })).toBeChecked(),
+    )
+    expect(screen.getByText(header('using model native dim'))).toBeInTheDocument()
+    expect(screen.queryByTestId('memory-cost-custom')).not.toBeInTheDocument()
+    expect(wizardStore.getWizard().customDimInvalid).toBe(false)
   },
 }

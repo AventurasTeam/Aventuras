@@ -245,3 +245,22 @@ export const BlurCommitReselectingCustomWritesItsValidDraft: Story = {
     expect(screen.getByTestId('memory-cost-custom')).toHaveValue('768')
   },
 }
+
+// Finish and the card store a dim at or above native as native; a host value never raises the flag.
+export const HostValueAtOrAboveNativeReadsAsNative: Story = {
+  args: {
+    initial: 512,
+    capabilitiesAfter: { matryoshkaSupported: true, matryoshkaDims: [128, 256], embeddingDim: 384 },
+  },
+  play: async ({ args }) => {
+    expect(screen.getByRole('radio', { name: /^512 dim/ })).toBeChecked()
+    await userEvent.click(screen.getByTestId('change-capabilities'))
+
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: /^384 dim \(native\)/ })).toBeChecked(),
+    )
+    expect(screen.queryByTestId('memory-cost-custom')).not.toBeInTheDocument()
+    expect(args.onCustomInvalidChange).not.toHaveBeenCalledWith(true)
+    expect(args.onChange).not.toHaveBeenCalled()
+  },
+}

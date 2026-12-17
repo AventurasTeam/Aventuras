@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import {
   PROJECTED_CHAPTERS,
+  clampEffectiveDim,
   dimLadder,
   storagePreviewBytes,
   validateCustomDim,
@@ -17,7 +18,7 @@ import { cn } from '@/lib/utils'
 export type EffectiveDimPickerProps = {
   /** Narrowed by `disclosureVisible`, which also requires a non-empty ladder. */
   capabilities: DisclosureCaps
-  /** null = native. */
+  /** null = native; a dim at or above native reads as native, as Finish stores it. */
   value: number | null
   suggestion: number | null
   /** Receives only valid dims (or null); an unparseable custom draft calls nothing. */
@@ -96,7 +97,7 @@ function RadioRow({ label, selected, suggested, preview, onSelect }: RadioRowPro
 
 export function EffectiveDimPicker({
   capabilities,
-  value,
+  value: hostValue,
   suggestion,
   onChange,
   commitCustomOn,
@@ -105,6 +106,7 @@ export function EffectiveDimPicker({
 }: EffectiveDimPickerProps): ReactElement {
   const ladder = dimLadder(capabilities)
   const nativeDim = capabilities.embeddingDim
+  const value = clampEffectiveDim(hostValue, nativeDim)
   const isOffLadder = (dim: number | null): dim is number => dim != null && !ladder.includes(dim)
 
   const [customOpen, setCustomOpen] = useState(false)

@@ -53,9 +53,11 @@ export function MemoryCostDisclosure({
 
   if (!visible) return null
 
+  // What Finish stores: a dim at or above native (the model changed under the pick) is native.
+  const shownDim = clampEffectiveDim(effectiveDim, nativeDim)
   const headerSelection =
-    effectiveDim != null
-      ? t('wizard:memoryCost.headerDim', { dim: effectiveDim })
+    shownDim != null
+      ? t('wizard:memoryCost.headerDim', { dim: shownDim })
       : t('wizard:memoryCost.headerNative')
 
   return (
@@ -85,7 +87,7 @@ export function MemoryCostDisclosure({
 
         <EffectiveDimPicker
           capabilities={capabilities}
-          value={effectiveDim}
+          value={shownDim}
           suggestion={suggestion}
           commitCustomOn="change"
           onChange={wizardStore.setEffectiveDim}
