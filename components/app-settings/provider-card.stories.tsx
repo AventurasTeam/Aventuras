@@ -13,6 +13,7 @@ import { __resetHttpCallKnownSecrets, logger, registerProviderSecrets } from '@/
 import { relativeTimeLabel, t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+import { batchLimitDraftOf } from './batch-limit-draft'
 import type { ModelListHandlers } from './model-section'
 import {
   ProviderCard,
@@ -150,6 +151,12 @@ const MATRYOSHKA = {
   saveFirst: t('settings:providers.matryoshka.saveFirst'),
   title: (model: string) => t('settings:providers.matryoshka.title', { model }),
 }
+const BATCH = {
+  heading: t('settings:providers.batchLimit.heading'),
+  label: t('settings:providers.batchLimit.label'),
+  help: t('settings:providers.batchLimit.help'),
+}
+const NOT_POSITIVE = 'The embedding batch limit must be at least 1 token.'
 
 function headerLabel(provider: ProviderInstance): string {
   return t('settings:providers.card.headerLabel', {
@@ -204,6 +211,7 @@ function CardHarness({
   const [open, setOpen] = useState<string[]>(initialExpanded ? [provider.id] : [])
   const [focusNameRequest, setFocusNameRequest] = useState(0)
   const [mounted, setMounted] = useState(true)
+  const [batchLimitDraft, setBatchLimitDraft] = useState(() => batchLimitDraftOf(initialProvider))
   return (
     <View className={cn('gap-3', frame === 'wide' ? 'w-[720px]' : 'w-full max-w-[600px]')}>
       <TierMark />
@@ -236,6 +244,8 @@ function CardHarness({
             provider={provider}
             draft={draft}
             onDraftChange={setDraft}
+            batchLimitDraft={batchLimitDraft}
+            onBatchLimitDraftChange={setBatchLimitDraft}
             focusNameRequest={focusNameRequest}
             onRename={() => {
               setOpen((ids) => (ids.includes(provider.id) ? ids : [...ids, provider.id]))
@@ -1343,5 +1353,52 @@ export const ProbeNowIgnoresARename: Story = {
     await waitForTier('desktop', WAIT)
     const probe = await openMatryoshkaEditor(EMBEDDER, 'nomic-embed-text')
     await expect(probe).not.toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+// ── Embedding batch limit ──────────────────────────────────────────────────
+
+/** A native type doesn't embed in v1, so its card has no batch limit. */
+export const BatchLimitIsAbsentOnANativeCard: Story = {
+  play: async () => {
+    await expect(inCard().getByRole('textbox', { name: FIELD.name })).toBeVisible()
+    expect(inCard().queryByRole('button', { name: BATCH.heading })).toBeNull()
+  },
+}
+
+/** Collapsed below Custom headers; open, one field with its default, its fault and its help. */
+export const BatchLimitOnACompatibleCard: Story = {
+  args: { provider: OLLAMA, isDefault: false },
+  play: async () => {
+    const c = inCard(OLLAMA)
+    const disclosure = c.getByRole('button', { name: BATCH.heading })
+    await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+    expect(c.queryByRole('textbox', { name: BATCH.label })).toBeNull()
+    const headers = c.getByRole('button', { name: FIELD.headers })
+    expect(disclosure.getBoundingClientRect().top).toBeGreaterThan(
+      headers.getBoundingClientRect().top,
+    )
+
+    await userEvent.click(disclosure)
+    const field = await c.findByRole('textbox', { name: BATCH.label }, WAIT)
+    await expect(field).toHaveValue('')
+    await expect(field).toHaveAttribute('placeholder', '64,000 (default)')
+    await expect(c.getByText(BATCH.help)).toBeVisible()
+
+    await userEvent.type(field, '0')
+    await expect(await c.findByText(NOT_POSITIVE, {}, WAIT)).toBeVisible()
+    await userEvent.clear(field)
+    await userEvent.type(field, '8192')
+    await expect(field).toHaveValue('8192')
+    expect(c.queryByText(NOT_POSITIVE)).toBeNull()
+  },
+}
+
+/** The summary names a stored limit. */
+export const BatchLimitSummaryShowsTheStoredFigure: Story = {
+  args: { provider: { ...OLLAMA, embedBatchTokenLimit: 8192 }, isDefault: false },
+  play: async () => {
+    const disclosure = inCard(OLLAMA).getByRole('button', { name: BATCH.heading })
+    await expect(within(disclosure).getByText('· 8,192 tokens')).toBeVisible()
   },
 }

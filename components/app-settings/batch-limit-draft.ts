@@ -1,0 +1,32 @@
+import type { ProviderPatch } from '@/lib/actions'
+import type { ProviderInstance } from '@/lib/db'
+
+export type BatchLimitFault = 'not-integer' | 'not-positive'
+
+const DIGITS = /^\d+$/
+
+export function batchLimitDraftOf(provider: ProviderInstance): string {
+  return provider.embedBatchTokenLimit === undefined ? '' : String(provider.embedBatchTokenLimit)
+}
+
+/** An empty draft clears the limit back to the default, so it is no fault. */
+export function batchLimitFault(raw: string): BatchLimitFault | null {
+  const text = raw.trim()
+  if (text === '') return null
+  if (!DIGITS.test(text)) return 'not-integer'
+  return Number(text) === 0 ? 'not-positive' : null
+}
+
+/**
+ * Save's provider patch, or null when nothing changed or the draft is faulty. An unchanged limit
+ * is left out, never set to `undefined`: the session's collision check counts every `set` key.
+ */
+export function batchLimitPatch(provider: ProviderInstance, raw: string): ProviderPatch | null {
+  const text = raw.trim()
+  if (batchLimitFault(text) !== null) return null
+  if (text === '') {
+    return provider.embedBatchTokenLimit === undefined ? null : { remove: ['embedBatchTokenLimit'] }
+  }
+  const limit = Number(text)
+  return limit === provider.embedBatchTokenLimit ? null : { set: { embedBatchTokenLimit: limit } }
+}

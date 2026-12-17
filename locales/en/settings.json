@@ -253,6 +253,17 @@
       "clear": "Clear",
       "writeFailed": "Couldn't update the input window. Try again."
     },
+    "batchLimit": {
+      "heading": "Embedding batch limit",
+      "summary": "· {{tokens, number}} tokens",
+      "label": "Max tokens per request",
+      "placeholder": "64,000 (default)",
+      "help": "Counts are estimated with o200k_base, and a request also caps at 96 items. Lower the limit for a tight self-hosted server (llama.cpp run with -b 8192, say); a single item over it is still sent alone.",
+      "faults": {
+        "not-integer": "The embedding batch limit is a whole number of tokens, digits only.",
+        "not-positive": "The embedding batch limit must be at least 1 token."
+      }
+    },
     "landing": {
       "modelNotInText": "{{model}} isn't a text model on {{provider}}.",
       "providerGone": "The provider that link named no longer exists."

@@ -139,6 +139,7 @@ vi.mock('./provider-card', async () => {
         data-testid={`card-${id}`}
         data-default={String(props.isDefault)}
         data-focus={String(props.focusNameRequest)}
+        data-batch={props.batchLimitDraft}
       >
         <button type="button" onClick={props.onSetDefault}>{`default ${id}`}</button>
         <button type="button" onClick={props.onClearModelCache}>
@@ -241,6 +242,9 @@ vi.mock('./provider-card', async () => {
         </button>
         <button type="button" onClick={() => recordWindow(models.writeInputWindow('m1', null))}>
           {`clear input window ${id}`}
+        </button>
+        <button type="button" onClick={() => props.onBatchLimitDraftChange('8192')}>
+          {`limit ${id}`}
         </button>
       </div>
     )
@@ -436,6 +440,25 @@ describe('ProvidersPanel', () => {
     expect(attr('card-prov_anthropic', 'data-default')).toBe('false')
     expect(attr('card-prov_local', 'data-default')).toBe('true')
     expect(expanded('prov_local')).toBe('false')
+  })
+
+  it("holds a card's batch limit draft and lists it in the session", async () => {
+    await seed([LOCAL])
+    mount()
+    expect(attr('card-prov_local', 'data-batch')).toBe('')
+    await press('limit prov_local')
+    expect(attr('card-prov_local', 'data-batch')).toBe('8192')
+    expect(attr('session', 'data-fields')).toBe('Local llama.cpp: Embedding batch limit')
+  })
+
+  it("lists a card's own fields before its batch limit", async () => {
+    await seed([LOCAL])
+    mount()
+    await press('limit prov_local')
+    await press('edit prov_local')
+    expect(attr('session', 'data-fields')).toBe(
+      'Local llama.cpp: Display name|Local llama.cpp: Embedding batch limit',
+    )
   })
 
   it('adds a native type at once, named past the names in use, and opens its card', async () => {
