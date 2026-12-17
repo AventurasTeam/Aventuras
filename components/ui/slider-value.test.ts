@@ -5,6 +5,7 @@ import {
   formatSliderValue,
   isPastRange,
   parseSliderText,
+  sliderValueText,
   snapToStep,
   thumbValueOf,
 } from './slider-value'
@@ -128,5 +129,27 @@ describe('formatSliderValue', () => {
 
   it('shows a decimal as typed', () => {
     expect(formatSliderValue(0.75)).toBe('0.75')
+  })
+})
+
+describe('sliderValueText', () => {
+  it('reads unset as the placeholder', () => {
+    expect(sliderValueText(undefined, 'Provider default')).toBe('Provider default')
+  })
+
+  it('reads unset with no placeholder as nothing', () => {
+    expect(sliderValueText(undefined, undefined)).toBeUndefined()
+  })
+
+  it('reads a set value as its number, not the placeholder', () => {
+    expect(sliderValueText(0.7, 'Provider default')).toBe('0.7')
+  })
+
+  it('reads zero as a number', () => {
+    expect(sliderValueText(0, 'Provider default')).toBe('0')
+  })
+
+  it('reads a value past the range as itself, not the pinned thumb', () => {
+    expect(sliderValueText(65536, 'Provider default')).toBe('65536')
   })
 })
