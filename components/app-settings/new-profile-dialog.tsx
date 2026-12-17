@@ -21,6 +21,14 @@ import { cn } from '@/lib/utils'
 
 type NewProfileForm = { name: string; description: string }
 
+export type NewProfileInput = { name: string; description?: string }
+
+/**
+ * `ok` and `stale` landed (the dialog closes); `failed` wrote nothing (it stays open);
+ * `name-taken` wrote nothing for a name another profile has (it stays open, the name refused).
+ */
+export type CreateOutcome = 'ok' | 'stale' | 'failed' | 'name-taken'
+
 // The web panel fills the viewport less its inset below `sm` (dialog.tsx), so web caps it bare.
 const PANEL_CLASS = cn('sm:max-w-[400px]', Platform.select({ web: 'max-w-[400px]' }))
 
@@ -39,14 +47,7 @@ export function NewProfileDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   takenNames: readonly string[]
-  /**
-   * `ok` and `stale` landed (the dialog closes); `failed` wrote nothing (it stays open);
-   * `name-taken` wrote nothing for a name another profile has (it stays open, the name refused).
-   */
-  onCreate: (input: {
-    name: string
-    description?: string
-  }) => Promise<'ok' | 'stale' | 'failed' | 'name-taken'>
+  onCreate: (input: NewProfileInput) => Promise<CreateOutcome>
 }): ReactElement {
   // react-hook-form 7 keeps method references as values change, so compiled memos can go stale.
   'use no memo'

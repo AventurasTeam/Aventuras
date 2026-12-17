@@ -45,7 +45,7 @@ import { AgentProfileCard } from './agent-profile-card'
 import { AssignmentsZone, type AssignmentRowHandle } from './assignments-zone'
 import { runImmediateWrite, type ImmediateWriteResult } from './immediate-write'
 import { NarrativeProfileCard } from './narrative-profile-card'
-import { NewProfileDialog } from './new-profile-dialog'
+import { NewProfileDialog, type CreateOutcome, type NewProfileInput } from './new-profile-dialog'
 import { ProfileDeleteConfirm, type ProfileDeleteConfirmPhase } from './profile-delete-confirm'
 import { ProfileDraftSection } from './profile-draft-section'
 import { profilesLandingOf } from './profiles-landing'
@@ -144,9 +144,6 @@ async function landOnRow(agent: LiveAgentId, deps: RowLandingDeps): Promise<void
   if (handle === null || !deps.isCurrent()) return
   handle.scrollIntoViewAndFocus()
 }
-
-type NewProfileInput = { name: string; description?: string }
-type CreateOutcome = 'ok' | 'stale' | 'failed' | 'name-taken'
 
 function copyNameOf(base: string, n: number): string {
   return t('settings:profiles.duplicate.copyName', { name: base, count: n })
