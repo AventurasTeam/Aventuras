@@ -17,7 +17,7 @@ export type ProviderDefaultsTable = Readonly<
 const FAST_TASKS = 'Fast tasks'
 const HEAVY_REASONING = 'Heavy reasoning'
 
-// Every agent on Fast tasks but the chapter close's lore-mgmt; a new agent fails typecheck here.
+// A new agent fails typecheck here.
 const DEFAULT_ASSIGNMENTS = {
   classifier: FAST_TASKS,
   translation: FAST_TASKS,
@@ -51,8 +51,8 @@ function typeDefaults(ids: {
 }
 
 /**
- * Onboarding's seed and `Reset Profiles`' source, by provider type. NVIDIA NIM and
- * OpenAI-compatible have no entry and take the no-defaults path (C10).
+ * `Reset Profiles`' source, by provider type; onboarding seeds from it too (Slice 7.13). NVIDIA NIM
+ * and OpenAI-compatible have no entry and take the no-defaults path (C10).
  */
 export const PROVIDER_DEFAULTS: ProviderDefaultsTable = {
   anthropic: typeDefaults({

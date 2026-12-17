@@ -112,10 +112,9 @@ function deleteImpactGuard(profileId: string, liveAgents: readonly LiveAgentId[]
 }
 
 /**
- * Removes an agent profile and every assignment naming it in one statement, both matched in SQL
- * so a slot without a row assigned since the store was read is unset too. `liveAgents` is the
- * confirm's list: when the row's live agents on the profile differ, it throws
- * `AppSettingsStaleViewError`, nothing written. `unsetAgents` is the store's view.
+ * Removes an agent profile and every assignment naming it, matched in SQL. When the row's live
+ * agents on it differ from the confirm's `liveAgents`, throws `AppSettingsStaleViewError`, nothing
+ * written. `unsetAgents` is the store's view.
  */
 export async function deleteProfile(
   profileId: string,

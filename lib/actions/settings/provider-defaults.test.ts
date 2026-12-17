@@ -24,7 +24,8 @@ import { recordProviderEmbeddingDim, updateProvider } from './providers'
 
 let t: Awaited<ReturnType<typeof createTestDb>>
 const ctx = () => ({ db: t.db, runInTransaction: t.runInTransaction })
-// What the confirm counted: the store's profiles as it opens.
+// What the confirm counted: the panel counts the store's profiles when Reset is pressed, reading
+// them in the same render.
 const shown = () => ({ profileIds: appSettingsStore.getAppSettings().profiles.map((p) => p.id) })
 
 beforeEach(async () => {

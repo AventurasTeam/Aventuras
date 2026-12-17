@@ -39,8 +39,8 @@ type ProfileSeed = { profiles: ModelProfile[]; assignments: Record<string, strin
 
 const NARRATIVE_NAME = 'Narrative'
 
-// Assignments resolve by name, and the Profiles tab refuses a name another profile has ignoring
-// case, so a repeated name would seed a profile that can't be assigned or saved.
+// The tab and the writers treat names as equal trimmed and ignoring case, so a repeat would seed
+// two profiles the user can't tell apart.
 function assertNamesUnique(entry: ProviderTypeDefaults): void {
   const seen: string[] = []
   for (const name of [NARRATIVE_NAME, ...entry.agentProfiles.map((profile) => profile.name)]) {
@@ -188,12 +188,9 @@ function discardSetGuard(profileIds: readonly string[]): BatchGuard {
 }
 
 /**
- * `Reset Profiles to defaults`: re-seeds both columns from the stored default provider's type.
- * No default provider, or one no longer stored, takes the no-defaults path with no source type.
- * `profileIds` are the profiles the confirm counted. Nothing is written when the row no longer
- * holds the default the store showed, what the seed reads from its provider, or those profiles:
- * a provider gone throws `AppSettingsStaleReferenceError`, any other change
- * `AppSettingsStaleViewError`.
+ * `Reset Profiles to defaults`: re-seeds from the default provider's type. When the row's default
+ * id, type or checkable ids differ from the store's, or its profile ids from `profileIds`, throws
+ * `AppSettingsStaleViewError` (provider gone: `AppSettingsStaleReferenceError`), nothing written.
  */
 export async function resetProfiles(
   confirmed: { profileIds: readonly string[] },

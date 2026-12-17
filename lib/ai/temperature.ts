@@ -118,7 +118,7 @@ export function temperatureSendOf(
   }
 }
 
-/** The slider's maximum for a model of this provider type; no model drafted → 2. */
+/** The slider's maximum for a model of this provider type; an unknown type → 2. */
 export function temperatureMaxOf(type: ProviderTypeWithStub | undefined): 1 | 2 {
   // @ai-sdk/anthropic clamps a temperature above 1 to 1 on every model.
   return type === 'anthropic' || type === 'stub' ? 1 : 2
