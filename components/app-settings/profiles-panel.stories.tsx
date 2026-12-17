@@ -812,7 +812,7 @@ export const SlotLandingOpensTheAssignedCard: Story = {
   },
 }
 
-// ── The tab's immediate writes: fake writers, their log and gate (Tasks 17–19) ─────────────
+// ── The tab's immediate writes: fake writers, their log and gate ──────────────────────────
 
 const NEW_ID = 'prof_new'
 const COPY_ID = 'prof_copy'
@@ -943,7 +943,7 @@ async function dirtyCardName(profile: ModelProfile): Promise<void> {
   )
 }
 
-// ── + New profile, ⋯ Rename, ⋯ Duplicate (Task 17) ─────────────────────────────────────────
+// ── + New profile, ⋯ Rename, ⋯ Duplicate ──────────────────────────────────────────────
 
 /** A taken name is refused inline; Create writes once, waits out its write, reveals the card. */
 export const NewProfileWritesOnce: Story = {
@@ -957,7 +957,7 @@ export const NewProfileWritesOnce: Story = {
     const create = within(dialog).getByRole('button', { name: 'Create' })
     expect(create).toHaveAttribute('aria-disabled', 'true')
 
-    // Review Focus 1: edge whitespace and case don't make a name new.
+    // Edge whitespace and case don't make a name new.
     await userEvent.type(name, ' fast TASKS ')
     await expect(
       within(dialog).findByText('Another profile has this name.', {}, WAIT),
@@ -973,7 +973,7 @@ export const NewProfileWritesOnce: Story = {
       ' Quick checks ',
     )
     await waitFor(() => expect(create).not.toHaveAttribute('aria-disabled', 'true'), WAIT)
-    // Review Focus 5: the second press lands while the first write runs.
+    // The second press lands while the first write runs.
     await userEvent.click(create)
     await userEvent.click(create, { pointerEventsCheck: 0 })
     await waitFor(
@@ -1070,7 +1070,7 @@ export const DuplicateWritesOnce: Story = {
         expect(writeLog.duplicate).toEqual([{ profileId: FAST.id, name: 'Fast tasks (copy 2)' }]),
       WAIT,
     )
-    // Review Focus 5: while the copy runs, its entry is off.
+    // While the copy runs, its entry is off.
     await openCardMenu(FAST)
     const duplicate = await menuEntry('Duplicate')
     expect(duplicate).toHaveAttribute('aria-disabled', 'true')
