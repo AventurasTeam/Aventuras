@@ -178,7 +178,7 @@ export function EffectiveDimPicker({
     if (commitCustomOn === 'blur') applyDraft(customRaw)
   }
 
-  const customError = customActive && !draft.ok ? customErrorText(draft, nativeDim) : null
+  const customError = customInvalid ? customErrorText(draft, nativeDim) : null
 
   return (
     <View testID={testID} className="gap-3">
