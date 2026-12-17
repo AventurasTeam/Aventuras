@@ -32,11 +32,15 @@ type DetailFields<T> = {
   step?: string
   /** Names a resolved write's outcome in its log, for a write that can resolve writing nothing. */
   outcomeOf?: (value: T) => string
-  /** Default true; false for a surface that shows its own inline error. */
-  toastFailure?: boolean
-  /** A failure toast's text for this error: `null` shows none, `undefined` the kind's own. */
-  failureCopy?: (error: unknown) => string | null | undefined
-}
+} & (
+  | {
+      /** Default true; false for a surface that shows its own inline error. */
+      toastFailure?: true
+      /** A failure toast's text for this error: `null` shows none, `undefined` the kind's own. */
+      failureCopy?: (error: unknown) => string | null | undefined
+    }
+  | { toastFailure: false; failureCopy?: never }
+)
 
 /** A provider control's write names its provider; a profile control's, the profile if it has one. */
 export type ImmediateWriteDetail<

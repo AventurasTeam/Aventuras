@@ -49,6 +49,21 @@ describe('ImmediateWriteDetail', () => {
     // @ts-expect-error — a profile write touches no provider.
     assertType<ImmediateWriteDetail<void, 'delete-profile'>>({ providerId: 'prov_a' })
   })
+
+  it('takes failure copy only from a write that toasts its failure', () => {
+    assertType<ImmediateWriteDetail<void, 'create-profile'>>({ failureCopy: () => null })
+    assertType<ImmediateWriteDetail<void, 'reset-profiles'>>({ toastFailure: false })
+    assertType<ImmediateWriteDetail<void, 'set-window'>>({
+      providerId: 'prov_a',
+      toastFailure: true,
+      failureCopy: () => undefined,
+    })
+    // @ts-expect-error — a write that toasts no failure would never show the copy.
+    assertType<ImmediateWriteDetail<void, 'reset-profiles'>>({
+      toastFailure: false,
+      failureCopy: () => null,
+    })
+  })
 })
 
 describe('runImmediateWrite', () => {
