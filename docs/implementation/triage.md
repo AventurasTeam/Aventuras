@@ -1695,3 +1695,15 @@ the iframe … Received URL: unknown due to CORS`
   says App Settings hosts no banner and the aggregate lives on the story
   list. Found at Slice 7.11's implementation (2026-12-17). **Settled by**
   that sentence naming the story list's banner, or dropping the clause.
+
+- **A profile name differing only by non-ASCII case can land from a
+  stale view.** The write-time guard compares `lower(trim(name))` in
+  SQLite (`lib/actions/settings/profile-name-guard.ts`), and SQLite's
+  `lower()` folds ASCII case only, while the panel's `namesClash`
+  (`components/app-settings/profiles-panel-state.ts:131`) folds with
+  JavaScript's Unicode `toLowerCase`. So `Éclair` beside `éclair` lands
+  only when the create or rename comes from a stale view of the
+  profiles: the current panel refuses it, and the guard refuses every
+  ASCII-case race. Kept as is by the developer (Q81: B). Found at Slice
+  7.11's PR review (2026-12-17). **Settled by** ICU in SQLite, or a
+  stored normalised name the guard compares, a profile schema change.
