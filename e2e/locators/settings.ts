@@ -12,8 +12,8 @@ import { copyPattern, escapeRegExp, t } from '../harness/i18n'
 
 // A key the locale lacks resolves to itself, so a locator built on it would time out reading as a
 // product bug; the provider card's and the add step's keys fail here instead.
-function knownCopy(key: string): string {
-  const text = t(key)
+function knownCopy(key: string, options?: Record<string, unknown>): string {
+  const text = t(key, options)
   if (text === key || text === key.slice(key.indexOf(':') + 1)) {
     throw new Error(`${key} is not in locales/en: no control carries that name`)
   }
@@ -61,6 +61,8 @@ const PROFILES_COPY = {
   duplicate: 'settings:profiles.duplicate.menu',
   delete: 'settings:profiles.delete.menu',
   deleteConfirm: 'settings:profiles.delete.confirm',
+  deleteUnsets: 'settings:profiles.delete.agents',
+  deleteDraftOnlyBack: 'settings:profiles.delete.draftOnlyBack',
   reset: 'settings:profiles.reset.button',
   resetConfirm: 'settings:profiles.reset.confirm',
   modelPlaceholder: 'common:modelSettings.model.placeholder',
@@ -367,6 +369,28 @@ export const appSettings = {
 
   profileDeleteConfirm: (dialog: Locator): Locator =>
     dialog.getByRole('button', { name: knownCopy(PROFILES_COPY.deleteConfirm), exact: true }),
+
+  // The confirm's impact lines, one text each: the agents whose stored row the delete unsets.
+  profileDeleteUnsets: (dialog: Locator, agents: readonly LiveAgentId[]): Locator =>
+    dialog.getByText(
+      knownCopy(PROFILES_COPY.deleteUnsets, {
+        count: agents.length,
+        agents: agents
+          .map((agent) => knownCopy(`settings:profiles.assignments.agent.${agent}`))
+          .join(', '),
+      }),
+      { exact: true },
+    ),
+
+  // A row only the unsaved draft gave the profile, going back to its stored profile.
+  profileDeleteDraftOnlyBack: (dialog: Locator, agent: LiveAgentId, backTo: string): Locator =>
+    dialog.getByText(
+      knownCopy(PROFILES_COPY.deleteDraftOnlyBack, {
+        agent: knownCopy(`settings:profiles.assignments.agent.${agent}`),
+        profile: backTo,
+      }),
+      { exact: true },
+    ),
 
   resetProfiles: (page: Page): Locator =>
     page.getByRole('button', { name: knownCopy(PROFILES_COPY.reset), exact: true }),

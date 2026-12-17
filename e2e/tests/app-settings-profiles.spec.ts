@@ -326,19 +326,17 @@ test.describe('new, duplicate and delete beside an unsaved Assignments draft', (
       expect(fresh).not.toHaveProperty('modelRef')
     })
 
-    await test.step('⋯ Delete on Doomed names the agents it unsets, and lands at once', async () => {
+    await test.step('⋯ Delete on Doomed unsets its stored row, drops the unsaved one, at once', async () => {
       const card = appSettings.profileCard(page, DOOMED_ID)
       await appSettings.profileCardMenu(card, DOOMED_NAME).click()
       await appSettings.profileDeleteItem(page).click()
       const dialog = appSettings.profileDeleteDialog(page)
       // `suggestion` is stored on it and goes unassigned; only the unsaved `wizard-assist` row
       // names it, so that pick drops back to the stored Seed Classifier.
-      await expect(dialog).toContainText(
-        'Unsets the assignment of Suggestion. It shows No profile assigned until you pick another profile.',
-      )
-      await expect(dialog).toContainText(
-        'Your unsaved pick for Wizard assist is dropped. It goes back to Seed Classifier.',
-      )
+      await expect(appSettings.profileDeleteUnsets(dialog, ['suggestion'])).toBeVisible()
+      await expect(
+        appSettings.profileDeleteDraftOnlyBack(dialog, 'wizard-assist', CLASSIFIER_NAME),
+      ).toBeVisible()
       await appSettings.profileDeleteConfirm(dialog).click()
       await expect(dialog).toBeHidden()
       await expect
