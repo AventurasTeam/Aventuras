@@ -18,6 +18,8 @@ import { cn } from '@/lib/utils'
 export type EffectiveDimPickerProps = {
   /** Narrowed by `disclosureVisible`, which also requires a non-empty ladder. */
   capabilities: DisclosureCaps
+  /** The model the dim is for; a change starts the picker afresh, with no draft or pending pick. */
+  modelKey: string
   /** null = native; a dim at or above native reads as native, as Finish stores it. */
   value: number | null
   suggestion: number | null
@@ -97,6 +99,7 @@ function RadioRow({ label, selected, suggested, preview, onSelect }: RadioRowPro
 
 export function EffectiveDimPicker({
   capabilities,
+  modelKey,
   value: hostValue,
   suggestion,
   onChange,
@@ -121,6 +124,14 @@ export function EffectiveDimPicker({
     caps: string
     typed: boolean
   } | null>(null)
+  const [syncedModelKey, setSyncedModelKey] = useState(modelKey)
+  if (modelKey !== syncedModelKey) {
+    setSyncedModelKey(modelKey)
+    setPending([])
+    setFallback(null)
+    setCustomOpen(false)
+    setCustomRaw(isOffLadder(value) ? String(value) : '')
+  }
   // A capabilities change can put the retained dim off the ladder: the field shows it, unless
   // Custom… is open with a draft typed. Ahead of the value sync, so a host reset there wins.
   const ladderKey = ladder.join(',')

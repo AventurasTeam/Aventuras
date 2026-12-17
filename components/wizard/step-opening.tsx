@@ -183,6 +183,7 @@ export function StepOpening({ onSetupAssist, assist }: StepOpeningProps) {
       <MemoryCostDisclosure
         embeddingBackend={embeddingBackend}
         capabilities={memoryCapabilities}
+        modelKey={JSON.stringify([embeddingProviderId, embeddingModelId])}
         defaultEffectiveDim={defaultEffectiveDim}
       />
 

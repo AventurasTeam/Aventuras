@@ -28,7 +28,12 @@ const meta: Meta<typeof MemoryCostDisclosure> = {
   title: 'Compounds/Wizard/MemoryCostDisclosure',
   component: MemoryCostDisclosure,
   parameters: { layout: 'centered' },
-  args: { embeddingBackend: 'provider', capabilities: CAPS, defaultEffectiveDim: undefined },
+  args: {
+    embeddingBackend: 'provider',
+    capabilities: CAPS,
+    modelKey: '["prov","nomic-embed"]',
+    defaultEffectiveDim: undefined,
+  },
   decorators: [
     (Story) => (
       <View className="w-[560px] rounded-md bg-bg-base p-6">

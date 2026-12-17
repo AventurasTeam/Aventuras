@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fireEvent, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
@@ -24,6 +24,8 @@ type HarnessProps = {
   queued?: boolean
   /** What `Change capabilities` swaps in, `value` left alone. */
   capabilitiesAfter?: DisclosureCaps
+  /** What `Change model` sets the value to, as a host's reset to the new model's default. */
+  valueForNextModel?: number | null
   onChange: (dim: number | null) => void
   onCustomInvalidChange: (invalid: boolean) => void
 }
@@ -34,16 +36,19 @@ function Harness({
   outside,
   queued = false,
   capabilitiesAfter,
+  valueForNextModel = null,
   onChange,
   onCustomInvalidChange,
 }: HarnessProps) {
   const [value, setValue] = useState(initial)
+  const [modelKey, setModelKey] = useState('model-a')
   const [queue, setQueue] = useState<(number | null)[]>([])
   const [capabilities, setCapabilities] = useState<DisclosureCaps>(CAPS)
   return (
     <View className="w-[480px] gap-4 rounded-md bg-bg-base p-6">
       <EffectiveDimPicker
         capabilities={capabilities}
+        modelKey={modelKey}
         value={value}
         suggestion={null}
         commitCustomOn={commitCustomOn}
@@ -62,6 +67,15 @@ function Harness({
         onPress={() => capabilitiesAfter && setCapabilities(capabilitiesAfter)}
       >
         <Text>Change capabilities</Text>
+      </Button>
+      <Button
+        testID="change-model"
+        onPress={() => {
+          setModelKey('model-b')
+          setValue(valueForNextModel)
+        }}
+      >
+        <Text>Change model</Text>
       </Button>
       <Button
         testID="land-next-write"
@@ -331,5 +345,27 @@ export const NativeChangeClearsADraftTypedSinceThePick: Story = {
     )
     expect(screen.queryByTestId('memory-cost-custom')).not.toBeInTheDocument()
     await waitFor(() => expect(args.onCustomInvalidChange).toHaveBeenLastCalledWith(false))
+  },
+}
+
+// Another model with the same capabilities whose default equals what the last pick replaced isn't
+// a failed write falling back: a draft typed for the old model goes.
+export const ModelChangeClearsADraftTypedForTheOldModel: Story = {
+  args: { initial: 512, commitCustomOn: 'blur', valueForNextModel: 512 },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('Custom…'))
+    const draft = await screen.findByTestId('memory-cost-custom')
+    await userEvent.type(draft, '300')
+    await userEvent.tab()
+    expect(args.onChange).toHaveBeenLastCalledWith(300)
+    await userEvent.click(draft)
+    await userEvent.clear(draft)
+    await userEvent.type(draft, '400')
+
+    // fireEvent keeps focus in the field, as a model change from outside the card would.
+    fireEvent.click(screen.getByTestId('change-model'))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^512 dim/ })).toBeChecked())
+    expect(screen.queryByTestId('memory-cost-custom')).not.toBeInTheDocument()
+    expect(args.onChange).toHaveBeenCalledTimes(1)
   },
 }

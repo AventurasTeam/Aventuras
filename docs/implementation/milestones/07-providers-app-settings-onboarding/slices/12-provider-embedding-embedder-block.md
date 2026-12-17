@@ -193,7 +193,9 @@ editor all import them from there. Each changes to canon's rule
   `commitCustomOn` says when a typed `Custom…` dim reaches `onChange`:
   the wizard takes every valid keystroke, while the card, which writes
   each one, takes it once the field blurs, so a draft that ends invalid
-  writes nothing. The
+  writes nothing. Its `modelKey` names the model the dim is for: a
+  change starts the picker afresh, so a draft typed for one model never
+  carries to the next. The
   wizard's store writes, its touched flag and the custom draft's invalid
   flag stay in the disclosure.
 - `finish.ts:212-235` clamps through `disclosureVisible`: the committed

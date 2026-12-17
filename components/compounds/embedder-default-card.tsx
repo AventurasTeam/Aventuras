@@ -585,6 +585,7 @@ export function EmbedderDefaultCard({
               <EffectiveDimPicker
                 testID="embedder-default-effective-dim"
                 capabilities={dimRowCaps}
+                modelKey={storedPair === null ? '' : providerModelOptionValue(storedPair)}
                 value={dimValue}
                 suggestion={suggestion}
                 // Each onChange is a stored write: a typed dim lands once, when it's committed.

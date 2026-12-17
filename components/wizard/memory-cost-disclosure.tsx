@@ -21,6 +21,8 @@ import { cn } from '@/lib/utils'
 export type MemoryCostDisclosureProps = {
   embeddingBackend: StorySettings['embeddingBackend']
   capabilities: ProviderCapabilities | undefined
+  /** The app default embedder the capabilities are for. */
+  modelKey: string
   /** `default_story_settings.effectiveDim`; pre-selected when `1 ≤ d < nativeDim`. */
   defaultEffectiveDim: number | undefined
 }
@@ -28,6 +30,7 @@ export type MemoryCostDisclosureProps = {
 export function MemoryCostDisclosure({
   embeddingBackend,
   capabilities,
+  modelKey,
   defaultEffectiveDim,
 }: MemoryCostDisclosureProps) {
   const visible = disclosureVisible({ embeddingBackend }, capabilities)
@@ -87,6 +90,7 @@ export function MemoryCostDisclosure({
 
         <EffectiveDimPicker
           capabilities={capabilities}
+          modelKey={modelKey}
           value={shownDim}
           suggestion={suggestion}
           commitCustomOn="change"
