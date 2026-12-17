@@ -251,6 +251,7 @@ export function EmbedderDefaultCard({
 
   const commitRun = useRef(0)
   const [providerPick, setProviderPick] = useState<ProviderPickState>(IDLE_PICK)
+  const localRun = useRef(0)
   const [localNotice, setLocalNotice] = useState<SaveNoticeKind | null>(null)
 
   const testRun = useRef(0)
@@ -337,10 +338,13 @@ export function EmbedderDefaultCard({
   }
 
   const onLocalPick = async (modelId: string) => {
+    localRun.current += 1
+    const run = localRun.current
     setLocalNotice(null)
-    setLocalNotice(
-      await saveNotice(() => commitLocal(modelId), 'embedder.default_save_failed', { modelId }),
-    )
+    const notice = await saveNotice(() => commitLocal(modelId), 'embedder.default_save_failed', {
+      modelId,
+    })
+    if (run === localRun.current) setLocalNotice(notice)
   }
 
   const onBackendChange = (next: string) => {

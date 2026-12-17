@@ -758,6 +758,33 @@ export const FailedLocalCommitReadsAsFailed: Story = {
   },
 }
 
+let heldLocalCommit = deferred<void>()
+
+/** A failure of an earlier pick that lands after a later pick succeeded is not the card's state. */
+export const ALateLocalFailureDoesNotReplaceALaterPicksOutcome: Story = {
+  args: {
+    listInstalled: mixedInstalled,
+    commitLocal: fn((modelId: string) =>
+      modelId === CUSTOM ? heldLocalCommit.promise : Promise.resolve(),
+    ),
+  },
+  beforeEach: () => {
+    heldLocalCommit = deferred()
+    return seed({ defaultStorySettings: { embeddingBackend: 'local' } })()
+  },
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByRole('radio', { name: CUSTOM }))
+    await waitFor(() => expect(args.commitLocal).toHaveBeenCalledWith(CUSTOM))
+    await userEvent.click(screen.getByRole('radio', { name: LOCAL_ENTRY.displayName }))
+    await waitFor(() => expect(args.commitLocal).toHaveBeenCalledWith(LOCAL_ENTRY.id))
+
+    heldLocalCommit.reject(new Error('disk I/O error'))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(screen.queryByText(t('settings:save.failed'))).not.toBeInTheDocument()
+    expect(screen.queryByText(t('settings:save.stale'))).not.toBeInTheDocument()
+  },
+}
+
 export const LocalTestResultClearsOnToggle: Story = {
   args: {
     listInstalled: localInstalled,
