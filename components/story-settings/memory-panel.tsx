@@ -193,7 +193,7 @@ function useSwapTargetProbes(
             modelId,
             error: messageOf(error),
           })
-          settle({ status: 'failed', failure: { kind: 'init', message: messageOf(error) } })
+          settle({ status: 'failed', failure: { kind: 'save', message: messageOf(error) } })
         },
       )
     },

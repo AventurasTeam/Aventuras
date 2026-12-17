@@ -71,7 +71,7 @@ type ProviderPickState =
 type TestState =
   | { status: 'idle' }
   | { status: 'running' }
-  | { status: 'done'; result: ProviderEmbeddingDimResult }
+  | { status: 'done'; result: ProviderEmbeddingDimResult | ({ ok: false } & ProbeFailure) }
   | { status: 'stale' }
 
 type SaveNoticeKind = 'stale' | 'failed'
@@ -165,7 +165,7 @@ async function testOutcome(
   if (outcome.error instanceof AppSettingsStaleStoreError) return { status: 'stale' }
   const message = messageOf(outcome.error)
   logger.error('embedder.default_test_failed', { ...fields, error: message })
-  return { status: 'done', result: { ok: false, kind: 'init', message } }
+  return { status: 'done', result: { ok: false, kind: 'save', message } }
 }
 
 async function saveNotice(

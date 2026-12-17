@@ -30,6 +30,7 @@ const COPY = {
   writeFailed: t('settings:providers.matryoshka.writeFailed'),
   callFailed: t('settings:embedderDefault.testFailed.call'),
   initFailed: t('settings:embedderDefault.testFailed.init'),
+  saveFailed: t('settings:embedderDefault.testFailed.save'),
   stale: t('settings:save.stale'),
   probing: t('settings:providers.matryoshka.probing'),
   setMatryoshkaFailed: t('settings:immediate.failed.setMatryoshka'),
@@ -458,8 +459,8 @@ export const AHeldProbeShowsItsLineAndHoldsTheEditor: Story = {
   },
 }
 
-/** A probe that throws anything but a stale store reads as an `init` failure, with its message. */
-export const AThrowingProbeShowsAnInitFailure: Story = {
+/** A probe that throws anything but a stale store failed its record's save, so it reads as one. */
+export const AThrowingProbeReadsAsASaveFailure: Story = {
   args: {
     initialNativeDim: undefined,
     onProbe: fn(async (): Promise<ProviderEmbeddingDimResult> => {
@@ -472,8 +473,9 @@ export const AThrowingProbeShowsAnInitFailure: Story = {
     try {
       const dialog = await openEditor()
       await userEvent.click(within(dialog).getByRole('button', { name: COPY.probeNow }))
-      await expect(await within(dialog).findByText(COPY.initFailed, {}, WAIT)).toBeVisible()
+      await expect(await within(dialog).findByText(COPY.saveFailed, {}, WAIT)).toBeVisible()
       await expect(within(dialog).getByText('provider row vanished')).toBeVisible()
+      expect(within(dialog).queryByText(COPY.initFailed)).toBeNull()
       expect(toasts.read()).toEqual([])
     } finally {
       toasts.stop()

@@ -1458,6 +1458,28 @@ export const SwapGateStaleStoreIsNotAFailure: Story = {
   },
 }
 
+/** Only the probe's dimension record can throw past a stale store: a failed save, not an embedder. */
+export const SwapGateThrowingProbeReadsAsASaveFailure: Story = {
+  ...gateStory(
+    {},
+    fn(async (): Promise<ProviderEmbeddingDimResult> => {
+      throw new Error('database is locked')
+    }),
+  ),
+  play: async () => {
+    await openProviderOptions()
+    const dialog = screen.getByRole('alertdialog')
+    expect(
+      await within(dialog).findByText(t('settings:embedderDefault.testFailed.save')),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('database is locked')).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText(t('settings:embedderDefault.testFailed.init')),
+    ).not.toBeInTheDocument()
+    expectCommitsDisabled()
+  },
+}
+
 const PROBE_INIT_FAILED: ProviderEmbeddingDimResult = {
   ok: false,
   kind: 'init',

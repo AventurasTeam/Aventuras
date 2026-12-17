@@ -157,7 +157,7 @@ async function probeOutcome(
     }
     const message = redactSecretsInText(messageOf(error))
     logger.error('action_layer.app_settings_probe_failed', { modelId, error: message })
-    return { status: 'failed', failure: { kind: 'init', message } }
+    return { status: 'failed', failure: { kind: 'save', message } }
   }
 }
 

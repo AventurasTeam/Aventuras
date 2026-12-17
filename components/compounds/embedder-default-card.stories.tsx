@@ -278,6 +278,34 @@ export const ProviderTestReadsStaleStoreAsSaved: Story = {
   },
 }
 
+/** The provider Test throws only when its dimension record's save fails. */
+export const ProviderTestThrowingReadsAsASaveFailure: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    probeProvider: fn(async (): Promise<ProviderEmbeddingDimResult> => {
+      throw new Error('database is locked')
+    }),
+  },
+  beforeEach: seed({
+    providers: [PROVIDER_WITH_EMBEDDING_MODELS],
+    embeddingProviderId: PROVIDER_WITH_EMBEDDING_MODELS.id,
+    embeddingModelId: 'text-embedding-3-small',
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async () => {
+    await userEvent.click(
+      await screen.findByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    )
+    expect(
+      await screen.findByText(t('settings:embedderDefault.testFailed.save')),
+    ).toBeInTheDocument()
+    expect(screen.getByText('database is locked')).toBeInTheDocument()
+    expect(
+      screen.queryByText(t('settings:embedderDefault.testFailed.init')),
+    ).not.toBeInTheDocument()
+  },
+}
+
 let probePending = deferred<ProviderEmbeddingDimResult>()
 
 export const TestResultForAnOldDefaultIsDropped: Story = {
