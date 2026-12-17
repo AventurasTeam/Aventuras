@@ -1507,7 +1507,10 @@ const EMBEDS: ProviderInstance = {
   ],
   cachedAt: Date.UTC(2026, 11, 1),
   customModelIds: ['my-a', 'my-b'],
-  capabilityOverrides: { 'my-a': { embedding: true }, 'my-b': { embedding: true } },
+  capabilityOverrides: {
+    'my-a': { embedding: true, maxInputTokens: 512 },
+    'my-b': { embedding: true },
+  },
 }
 const PROBE_NOW = t('settings:providers.matryoshka.probeNow')
 const matryoshkaTitle = (model: string) => t('settings:providers.matryoshka.title', { model })
@@ -1592,5 +1595,53 @@ export const OpeningTheWindowEditorClosesTheMatryoshkaEditor: Story = {
       WAIT,
     )
     heldProbe.resolve({ ok: false, kind: 'call', message: 'released' })
+  },
+}
+
+/** The row hands its own id and stored window to its two editors, and each saves under that id. */
+export const EmbeddingRowWiresItsEditorsToItsModel: Story = {
+  args: { providerId: EMBEDS.id, kind: 'embedding' },
+  beforeEach: seed([EMBEDS]),
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('embedding')
+    const chip = within(await findRow('embedding', 'my-a')).getByTestId('model-input-window-chip')
+    expect(chip).toHaveAttribute(
+      'aria-label',
+      t('settings:providers.inputWindow.chipSet', { tokens: 512 }),
+    )
+
+    const matryoshka = await openMatryoshkaOf('my-a')
+    await userEvent.click(
+      within(matryoshka).getByRole('switch', { name: t('settings:providers.matryoshka.enable') }),
+    )
+    await userEvent.type(
+      within(matryoshka).getByLabelText(t('settings:providers.matryoshka.dimsLabel')),
+      '256',
+    )
+    await userEvent.click(
+      within(matryoshka).getByRole('button', { name: t('settings:providers.matryoshka.save') }),
+    )
+    await waitFor(() => expect(args.handlers.writeMatryoshka).toHaveBeenCalledTimes(1), WAIT)
+    expect(args.handlers.writeMatryoshka).toHaveBeenCalledWith('my-a', {
+      set: { matryoshkaSupported: true, matryoshkaDims: [256] },
+    })
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: matryoshkaTitle('my-a') })).toBeNull(),
+      WAIT,
+    )
+
+    await userEvent.click(chip)
+    const inputWindow = await screen.findByRole('dialog', { name: inputWindowTitle('my-a') }, WAIT)
+    await waitFor(() => expect(inputWindow).toBeVisible(), WAIT)
+    const field = within(inputWindow).getByLabelText(t('settings:providers.inputWindow.label'))
+    expect(field).toHaveValue('512')
+    await userEvent.clear(field)
+    await userEvent.type(field, '1024')
+    await userEvent.click(
+      within(inputWindow).getByRole('button', { name: t('settings:providers.inputWindow.save') }),
+    )
+    await waitFor(() => expect(args.handlers.writeInputWindow).toHaveBeenCalledTimes(1), WAIT)
+    expect(args.handlers.writeInputWindow).toHaveBeenCalledWith('my-a', 1024)
   },
 }
