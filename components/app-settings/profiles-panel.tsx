@@ -324,7 +324,7 @@ function useProfileDelete({
 
 type ResetPhase = 'idle' | 'pending' | 'failed'
 
-/** `Reset to defaults` and its confirm; the copy is read from the store as the confirm opens. */
+/** `Reset to defaults` and its confirm; the copy follows the store while idle, then freezes. */
 function ResetProfilesControl({
   resetProfiles,
   onLanded,
@@ -334,22 +334,23 @@ function ResetProfilesControl({
 }): ReactElement {
   // One App Settings tab is dirty at a time: while Profiles shows, each dirty field is its own.
   const dirty = useAppSettingsSaveSession().snapshot.dirtyFields.length > 0
-  const [dialog, setDialog] = useState<{ copy: ResetDialogCopy; phase: ResetPhase } | null>(null)
+  const providers = appSettingsStore.useAppSettings((s) => s.providers)
+  const profiles = appSettingsStore.useAppSettings((s) => s.profiles)
+  const defaultProviderId = appSettingsStore.useAppSettings((s) => s.defaultProviderId)
+  const liveCopy = resetDialogCopyOf(
+    { providers: [...providers], profiles: [...profiles], defaultProviderId },
+    PROVIDER_DEFAULTS,
+  )
+  const [dialog, setDialog] = useState<{
+    confirmedCopy: ResetDialogCopy | null
+    phase: ResetPhase
+  } | null>(null)
 
-  const ask = () => {
-    const { providers, profiles, defaultProviderId } = appSettingsStore.getAppSettings()
-    setDialog({
-      copy: resetDialogCopyOf(
-        { providers: [...providers], profiles: [...profiles], defaultProviderId },
-        PROVIDER_DEFAULTS,
-      ),
-      phase: 'idle',
-    })
-  }
+  const ask = () => setDialog({ confirmedCopy: null, phase: 'idle' })
 
   const runReset = async () => {
     if (dialog === null || dialog.phase === 'pending') return
-    setDialog({ ...dialog, phase: 'pending' })
+    setDialog({ confirmedCopy: dialog.confirmedCopy ?? liveCopy, phase: 'pending' })
     const result = await runImmediateWrite('reset-profiles', resetProfiles, {
       toastFailure: false,
       outcomeOf: (value) => value.path,
@@ -379,7 +380,7 @@ function ResetProfilesControl({
           onOpenChange={(open) => {
             if (!open) setDialog(null)
           }}
-          copy={dialog.copy}
+          copy={dialog.confirmedCopy ?? liveCopy}
           phase={dialog.phase}
           onReset={() => void runReset()}
         />

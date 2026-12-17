@@ -1408,6 +1408,29 @@ export const ResetCopyWithoutAFetchedList: Story = {
   },
 }
 
+/** A catalog refresh landing while the confirm is open updates its copy without reopening it. */
+export const ResetCopyFollowsTheCatalogWhileOpen: Story = {
+  beforeEach: [
+    resetWrites,
+    seed({ providers: [LOCAL, ANTHROPIC_NO_KEY], defaultProviderId: ANTHROPIC_NO_KEY.id }),
+  ],
+  render: () => <PanelHost writers={profileWriters('land')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openResetDialog()
+    await expectBody(dialog, [RESET_COPY.source], [RESET_COPY.seedsWithoutModel])
+
+    await restoreWith((current) => ({ ...current, providers: [LOCAL, CLAUDE_LISTED] }))
+    await waitFor(
+      () =>
+        expect(dialog).toHaveAccessibleDescription(
+          expect.stringContaining(RESET_COPY.seedsWithoutModel),
+        ),
+      WAIT,
+    )
+  },
+}
+
 /** A reset replaces every profile a draft edits, so a dirty tab holds it off with its reason. */
 export const ResetWaitsForACleanTab: Story = {
   beforeEach: [resetWrites, seed({ defaultProviderId: LOCAL.id })],
