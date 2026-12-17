@@ -191,7 +191,7 @@ const CASES = {
     expect(await createProfile({ name: 'Fresh' }, c)).toMatch(/^prof_/)
   },
   deleteProfile: async (c) => {
-    expect(await deleteProfile(AGENT.id, c)).toEqual({
+    expect(await deleteProfile(AGENT.id, { liveAgents: ['classifier', 'suggestion'] }, c)).toEqual({
       status: 'deleted',
       unsetAgents: ['classifier', 'suggestion'],
     })

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { LiveAgentId } from '@/lib/ai'
 import {
   APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
@@ -39,6 +40,8 @@ const HEAVY: ModelProfile = {
 }
 const SPARE: ModelProfile = { id: 'prof_spare-fixture', kind: 'agent', name: 'Spare' }
 const ASSIGNMENTS = { classifier: FAST.id, suggestion: FAST.id, 'lore-mgmt': HEAVY.id }
+const FAST_IMPACT = { liveAgents: ['classifier', 'suggestion'] } as const
+const NO_IMPACT = { liveAgents: [] } as const
 
 let t: Awaited<ReturnType<typeof createTestDb>>
 
@@ -307,7 +310,7 @@ describe('deleteProfile', () => {
   it('removes an agent profile and both of its assignments in one write', async () => {
     const { ctx: counting, runInTransaction } = counted()
 
-    expect(await deleteProfile(FAST.id, counting)).toStrictEqual({
+    expect(await deleteProfile(FAST.id, FAST_IMPACT, counting)).toStrictEqual({
       status: 'deleted',
       unsetAgents: ['classifier', 'suggestion'],
     })
@@ -325,7 +328,7 @@ describe('deleteProfile', () => {
   })
 
   it('removes an unassigned profile, unsetting nothing', async () => {
-    expect(await deleteProfile(SPARE.id, ctx())).toStrictEqual({
+    expect(await deleteProfile(SPARE.id, NO_IMPACT, ctx())).toStrictEqual({
       status: 'deleted',
       unsetAgents: [],
     })
@@ -334,17 +337,17 @@ describe('deleteProfile', () => {
     expect(rowAssignments()).toStrictEqual(ASSIGNMENTS)
   })
 
-  it('matches in SQL: slots assigned and a profile added since the store was read', async () => {
+  it('matches in SQL: a slot without a row assigned, and a profile added, since the store was read', async () => {
     const LATE: ModelProfile = { id: 'prof_late-fixture', kind: 'agent', name: 'Late' }
     t.sqlite
       .prepare(
         `UPDATE app_settings SET
-           assignments = json_set(assignments, '$."wizard-assist"', ?, '$.retrieval', ?),
+           assignments = json_set(assignments, '$.translation', ?, '$.retrieval', ?),
            profiles = json_insert(profiles, '$[#]', json(?))`,
       )
       .run(FAST.id, SPARE.id, JSON.stringify(LATE))
 
-    expect(await deleteProfile(FAST.id, ctx())).toStrictEqual({
+    expect(await deleteProfile(FAST.id, FAST_IMPACT, ctx())).toStrictEqual({
       status: 'deleted',
       unsetAgents: ['classifier', 'suggestion'],
     })
@@ -353,11 +356,49 @@ describe('deleteProfile', () => {
     expect(rowProfiles()).toStrictEqual([NARRATIVE, HEAVY, SPARE, LATE])
   })
 
+  it('deletes whatever order the confirmed agents come in', async () => {
+    await deleteProfile(FAST.id, { liveAgents: ['suggestion', 'classifier'] }, ctx())
+
+    expect(rowAssignments()).toStrictEqual({ 'lore-mgmt': HEAVY.id })
+  })
+
+  it.each<[string, string, readonly LiveAgentId[]]>([
+    [
+      'a live agent assigned to the profile since the confirm',
+      `UPDATE app_settings SET assignments = json_set(assignments, '$."wizard-assist"', '${FAST.id}')`,
+      ['classifier', 'suggestion'],
+    ],
+    [
+      'a confirmed agent assigned elsewhere since the confirm',
+      `UPDATE app_settings SET assignments = json_set(assignments, '$.classifier', '${HEAVY.id}')`,
+      ['classifier', 'suggestion'],
+    ],
+    ['a confirm that named fewer agents than are stored', 'SELECT 1', ['classifier']],
+    [
+      'a confirm that named an agent stored elsewhere',
+      'SELECT 1',
+      ['classifier', 'suggestion', 'lore-mgmt'],
+    ],
+  ])('refuses %s, writing nothing and reloading the store', async (_label, change, liveAgents) => {
+    t.sqlite.exec(change)
+    const before = row()
+
+    await expect(deleteProfile(FAST.id, { liveAgents }, ctx())).rejects.toHaveProperty(
+      'name',
+      'AppSettingsStaleViewError',
+    )
+
+    expect(row()).toStrictEqual(before)
+    expect(appSettingsStore.getAppSettings().assignments).toStrictEqual(
+      JSON.parse(before.assignments),
+    )
+  })
+
   it('refuses the narrative profile, writing nothing', async () => {
     const before = row()
     const { ctx: counting, runInTransaction } = counted()
 
-    expect(await deleteProfile(NARRATIVE.id, counting)).toStrictEqual({
+    expect(await deleteProfile(NARRATIVE.id, NO_IMPACT, counting)).toStrictEqual({
       status: 'refused-narrative',
     })
 
@@ -369,7 +410,9 @@ describe('deleteProfile', () => {
     const before = row()
     const { ctx: counting, runInTransaction } = counted()
 
-    expect(await deleteProfile('prof_gone', counting)).toStrictEqual({ status: 'missing' })
+    expect(await deleteProfile('prof_gone', NO_IMPACT, counting)).toStrictEqual({
+      status: 'missing',
+    })
 
     expect(runInTransaction).not.toHaveBeenCalled()
     expect(row()).toStrictEqual(before)
@@ -390,7 +433,7 @@ describe('the profile writers under a failed re-read', () => {
     ],
     [
       'deleteProfile',
-      () => deleteProfile(FAST.id, ctx()),
+      () => deleteProfile(FAST.id, FAST_IMPACT, ctx()),
       () => expect(rowProfiles().map((profile) => profile.id)).not.toContain(FAST.id),
     ],
   ]

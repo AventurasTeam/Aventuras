@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 
+import { LIVE_AGENT_IDS, type LiveAgentId } from '@/lib/ai'
 import {
   AGENT_IDS,
   type AgentId,
@@ -10,14 +11,14 @@ import {
 import { generateId } from '@/lib/ids'
 import { appSettingsStore } from '@/lib/stores'
 
-import { AppSettingsStaleReferenceError } from './errors'
+import { AppSettingsStaleReferenceError, AppSettingsStaleViewError } from './errors'
 import { jsonArg } from './json-write'
 import {
   appSettingsUpdateOp,
-  persistAppSettingsOps,
   referenceGuard,
   rehydrateOrThrowStale,
   runGuarded,
+  type BatchGuard,
 } from './persist'
 import { profileNameGuard } from './profile-name-guard'
 import type { DbCtx } from '../types'
@@ -87,17 +88,48 @@ export async function duplicateProfile(
   return id
 }
 
+function sameAgents(a: readonly LiveAgentId[], b: readonly LiveAgentId[]): boolean {
+  return a.length === b.length && a.every((agent) => b.includes(agent))
+}
+
+// The live agents only: `translation` and `retrieval` have no row, so the confirm never names them
+// and the delete unsets them silently.
+function deleteImpactGuard(profileId: string, liveAgents: readonly LiveAgentId[]): BatchGuard {
+  const assigned = sql`SELECT a.key FROM json_each(${appSettings.assignments}) a
+    WHERE a.value = ${profileId} AND a.key IN (SELECT value FROM json_each(${jsonArg(LIVE_AGENT_IDS)}))`
+  const confirmed = sql`SELECT value FROM json_each(${jsonArg(liveAgents)})`
+  return {
+    at: 'before',
+    violated: sql`EXISTS (${assigned} EXCEPT ${confirmed}) OR EXISTS (${confirmed} EXCEPT ${assigned})`,
+    refusal: (row, cause) => {
+      const stored = LIVE_AGENT_IDS.filter((agent) => row.assignments[agent] === profileId)
+      return sameAgents(stored, liveAgents)
+        ? null
+        : new AppSettingsStaleViewError(`the live agents assigned to profile ${profileId}`, {
+            cause,
+          })
+    },
+  }
+}
+
 /**
  * Removes an agent profile and every assignment naming it in one statement, both matched in SQL
- * so a slot assigned since the store was read is unset too. `unsetAgents` is the store's view.
+ * so a slot without a row assigned since the store was read is unset too. `liveAgents` is the
+ * confirm's list: when the row's live agents on the profile differ, it throws
+ * `AppSettingsStaleViewError`, nothing written. `unsetAgents` is the store's view.
  */
-export async function deleteProfile(profileId: string, ctx: DbCtx): Promise<DeleteProfileResult> {
+export async function deleteProfile(
+  profileId: string,
+  confirmed: { liveAgents: readonly LiveAgentId[] },
+  ctx: DbCtx,
+): Promise<DeleteProfileResult> {
   const { profiles, assignments } = appSettingsStore.getAppSettings()
   const profile = profiles.find((p) => p.id === profileId)
   if (profile === undefined) return { status: 'missing' }
   if (profile.kind === 'narrative') return { status: 'refused-narrative' }
   const unsetAgents = AGENT_IDS.filter((agent) => assignments[agent] === profileId)
-  await persistAppSettingsOps(
+  await runGuarded(
+    [deleteImpactGuard(profileId, confirmed.liveAgents)],
     [
       appSettingsUpdateOp(ctx.db, {
         profiles: sql`(SELECT json_group_array(json(p.value))
@@ -110,5 +142,6 @@ export async function deleteProfile(profileId: string, ctx: DbCtx): Promise<Dele
     ],
     ctx,
   )
+  await rehydrateOrThrowStale(ctx)
   return { status: 'deleted', unsetAgents }
 }

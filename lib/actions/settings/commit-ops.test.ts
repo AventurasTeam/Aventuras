@@ -747,7 +747,9 @@ describe('the redaction set, through updateProvider', () => {
 
 describe('deleteProfile, then a commit (Definition of done, Profiles)', () => {
   it('leaves classifier and suggestion unset after a commit that changes only lore-mgmt', async () => {
-    expect(await deleteProfile('prof-a', ctx)).toStrictEqual({
+    expect(
+      await deleteProfile('prof-a', { liveAgents: ['classifier', 'suggestion'] }, ctx),
+    ).toStrictEqual({
       status: 'deleted',
       unsetAgents: ['classifier', 'suggestion'],
     })

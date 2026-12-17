@@ -66,7 +66,11 @@ import { profilesAsDrafted, useProfileDrafts } from './use-profile-drafts'
 export type ProfilesPanelWriters = {
   createProfile: (input: CreateProfileInput) => Promise<string>
   duplicateProfile: (profileId: string, opts: { name: string }) => Promise<string>
-  deleteProfile: (profileId: string) => Promise<DeleteProfileResult>
+  /** `liveAgents`: the agents the confirm named, whose stored assignment the delete unsets. */
+  deleteProfile: (
+    profileId: string,
+    confirmed: { liveAgents: readonly LiveAgentId[] },
+  ) => Promise<DeleteProfileResult>
   resetProfiles: () => Promise<ResetProfilesResult>
 }
 
@@ -91,7 +95,7 @@ function defaultWriters(ctx: DbCtx): ProfilesPanelWriters {
   return {
     createProfile: (input) => createProfile(input, ctx),
     duplicateProfile: (profileId, opts) => duplicateProfile(profileId, opts, ctx),
-    deleteProfile: (profileId) => deleteProfile(profileId, ctx),
+    deleteProfile: (profileId, confirmed) => deleteProfile(profileId, confirmed, ctx),
     resetProfiles: () => resetProfiles(ctx),
   }
 }
@@ -267,13 +271,13 @@ function useProfileDelete({
 
   const runDelete = async () => {
     if (target === null || target.phase === 'pending') return
-    const { profileId } = target
+    const { profileId, impact } = target
     setTarget({ ...target, phase: 'pending' })
-    const result = await runImmediateWrite('delete-profile', () => write.deleteProfile(profileId), {
-      profileId,
-      toastFailure: false,
-      outcomeOf: (value) => value.status,
-    })
+    const result = await runImmediateWrite(
+      'delete-profile',
+      () => write.deleteProfile(profileId, { liveAgents: impact.stored }),
+      { profileId, toastFailure: false, outcomeOf: (value) => value.status },
+    )
     if (!deleteLanded(result)) {
       setTarget((current) => (current === null ? null : { ...current, phase: 'failed' }))
       return
