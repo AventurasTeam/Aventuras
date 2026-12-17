@@ -372,17 +372,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a re-read that throws on a missing row and logs under
   its own key.
 
-- **The interim provider form's custom add skips the listed-id
-  guard.** `components/compounds/provider-setup-form.tsx` (:30-32, :71-79)
-  calls `addCustomModelId` for any id, so a model the fetched list
-  already names is stored as a custom id too, where Story Settings'
-  add selects it without a write. Pre-existing. Found at Slice 7.3's
-  review (2026-12-05). **Settled by** the form's removal: Slice 7.7's
-  custom-id control on 7.4's provider cards already replaces it on
-  Providers, and Slice 7.11 removes the form from Profiles; the
-  standing rule puts no stopgap in the interim form. Delete this item
-  when 7.11 lands.
-
 - **No settings write touches `app_settings.updated_at`.** The column
   (`lib/db/app-settings/app-settings.table.ts:53`) keeps the value the
   singleton insert or the seed gave it through every write: no writer

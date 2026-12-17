@@ -17,7 +17,7 @@ import {
   rehydrateOrThrowStale,
   runReferenceGuarded,
 } from './persist'
-import { addProvider, quickWireModel, setAssignments, setDefaultProvider } from './providers'
+import { addProvider, setDefaultProvider } from './providers'
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>
 type Row = Record<string, unknown>
@@ -219,20 +219,6 @@ describe('the providers.ts writers under a failed re-read', () => {
       'setDefaultProvider',
       () => setDefaultProvider('prov-1', ctx()),
       (r) => expect(r.default_provider_id).toBe('prov-1'),
-    ],
-    [
-      'setAssignments',
-      () => setAssignments({ classifier: 'prof-x' }, ctx()),
-      (r) => expect(JSON.parse(r.assignments as string)).toEqual({ classifier: 'prof-x' }),
-    ],
-    [
-      'quickWireModel',
-      () => quickWireModel({ providerId: 'prov-1', modelId: 'm-1' }, ctx()),
-      (r) =>
-        expect(JSON.parse(r.profiles as string)).toMatchObject([
-          { kind: 'narrative', modelRef: { providerId: 'prov-1', modelId: 'm-1' } },
-          { kind: 'agent', modelRef: { providerId: 'prov-1', modelId: 'm-1' } },
-        ]),
     ],
   ]
 

@@ -28,7 +28,6 @@ import {
   duplicateProfile,
   ensureProviderEmbeddingDim,
   probeProviderEmbeddingDim,
-  quickWireModel,
   recordProviderEmbeddingDim,
   refreshCatalogsAtLaunch,
   refreshProviderCatalog,
@@ -38,7 +37,6 @@ import {
   setAccentOverride,
   setAppearanceDensity,
   setAppearanceThemeId,
-  setAssignments,
   setCapabilityOverride,
   setContextWindowOverride,
   setDebugLevelEnabled,
@@ -217,9 +215,6 @@ const CASES = {
     ).toEqual({ ok: true, dim: 384, ms: 1 })
     expect(probe).toHaveBeenCalledOnce()
   },
-  quickWireModel: async (c) => {
-    await quickWireModel({ providerId: PROVIDER.id, modelId: 'm-listed' }, c)
-  },
   recordProviderEmbeddingDim: async (c) => {
     expect(
       await recordProviderEmbeddingDim(
@@ -254,9 +249,6 @@ const CASES = {
   },
   setAppearanceThemeId: async (c) => {
     await setAppearanceThemeId('dark', c)
-  },
-  setAssignments: async (c) => {
-    await setAssignments({ classifier: AGENT.id }, c)
   },
   setCapabilityOverride: async (c) => {
     await setCapabilityOverride(PROVIDER.id, 'm-listed', { set: { toolCalling: false } }, c)

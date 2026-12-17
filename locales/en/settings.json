@@ -24,11 +24,6 @@
     "diagnostics": "Diagnostics"
   },
   "providers": {
-    "intro": "Pick a model from any of your providers to use for narrative and agent tasks.",
-    "modelLabel": "Model",
-    "modelPlaceholder": "Pick a model",
-    "quickWire": "Use this model for narrative and agent tasks",
-    "quickWired": "Wired. You can create a story now.",
     "types": {
       "anthropic": "Anthropic",
       "openai": "OpenAI",

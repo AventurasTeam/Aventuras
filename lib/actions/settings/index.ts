@@ -45,9 +45,7 @@ export {
 export {
   addProvider,
   addProviderOps,
-  quickWireModel,
   recordProviderEmbeddingDim,
-  setAssignments,
   setDefaultProvider,
   updateProvider,
 } from './providers'
