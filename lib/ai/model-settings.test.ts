@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
+import { ownerFieldsOf as ownerFieldsFromBarrel } from '@/lib/ai'
+
 import type { ModelOverride, ModelProfile } from '../db'
 import { STORY_OVERRIDE_TARGETS } from './agents'
-import { modelSettingsOf, overrideFieldsOf, overrideSettingsOf } from './model-settings'
+import {
+  modelSettingsOf,
+  overrideFieldsOf,
+  overrideSettingsOf,
+  ownerFieldsOf,
+} from './model-settings'
 
 const EVERY_SETTING = {
   temperature: 0.7,
@@ -74,5 +81,57 @@ describe('overrideSettingsOf', () => {
 
   it.each(STORY_OVERRIDE_TARGETS)('copies a reasoning level onto the %s override', (target) => {
     expect(overrideSettingsOf(target, { reasoning: 'none' })).toStrictEqual({ reasoning: 'none' })
+  })
+})
+
+// patterns/model-settings.md → Which fields an owner shows.
+describe('ownerFieldsOf', () => {
+  it('leaves structured output off the narrative profile', () => {
+    expect(ownerFieldsOf({ kind: 'narrative-profile' })).toStrictEqual([
+      'temperature',
+      'maxOutput',
+      'reasoning',
+      'timeout',
+      'customJson',
+    ])
+  })
+
+  it('gives an agent profile structured output', () => {
+    expect(ownerFieldsOf({ kind: 'agent-profile' })).toStrictEqual([
+      'temperature',
+      'maxOutput',
+      'reasoning',
+      'timeout',
+      'structuredOutput',
+      'customJson',
+    ])
+  })
+
+  it('leaves structured output off the narrative override', () => {
+    expect(ownerFieldsOf({ kind: 'override', target: 'narrative' })).toStrictEqual([
+      'temperature',
+      'maxOutput',
+      'reasoning',
+      'timeout',
+      'customJson',
+    ])
+  })
+
+  it.each(['classifier', 'translation', 'suggestion', 'lore-mgmt', 'retrieval'] as const)(
+    'gives the %s override structured output',
+    (target) => {
+      expect(ownerFieldsOf({ kind: 'override', target })).toStrictEqual([
+        'temperature',
+        'maxOutput',
+        'reasoning',
+        'timeout',
+        'structuredOutput',
+        'customJson',
+      ])
+    },
+  )
+
+  it('is exported from the lib/ai barrel', () => {
+    expect(ownerFieldsFromBarrel).toBe(ownerFieldsOf)
   })
 })

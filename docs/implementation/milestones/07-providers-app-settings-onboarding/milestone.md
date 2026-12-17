@@ -416,7 +416,14 @@ and the schema rejects `null`, so nothing can be removed.
   back whole, and 7.3 reloads the store before it throws, so the tab's
   own invalid reason then shows; the same typed error comes from the
   JS check that finds the store doesn't hold the element; the session reports it as `invalid`, not as a failed
-  save.
+  save. A refusal is its own class, refused with nothing written and
+  never shown as landed: besides the stale reference, Slice 7.11 adds
+  `ProfileNameTakenError` (a name another profile has) and
+  `AppSettingsStaleViewError` (the row no longer holds what the store
+  showed when the write was built: a delete's or a reset's confirmed
+  impact). Each says whether its reload succeeded: a surface that shows
+  the reason from the reloaded store (a save's invalid reason, a
+  dialog's reloaded impact) reports a failure instead when it didn't.
 - **Immediate writers.** Add provider (exists, `providers.ts:40-45`;
   its statement builder is exported so onboarding can compose it),
   `createProfile` and `duplicateProfile`, favourites and custom model

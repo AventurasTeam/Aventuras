@@ -3,7 +3,9 @@
   "save": {
     "saved": "Saved.",
     "stale": "Saved, but the app's copy is stale. Restart the app to see it.",
-    "failed": "Couldn't save. Nothing was changed."
+    "failed": "Couldn't save. Nothing was changed.",
+    "nameTaken_one": "Couldn't save. Another profile already has the name {{names}}.",
+    "nameTaken_other": "Couldn't save. Other profiles already have the names {{names}}."
   },
   "sections": {
     "generation": "Generation",
@@ -24,11 +26,6 @@
     "diagnostics": "Diagnostics"
   },
   "providers": {
-    "intro": "Pick a model from any of your providers to use for narrative and agent tasks.",
-    "modelLabel": "Model",
-    "modelPlaceholder": "Pick a model",
-    "quickWire": "Use this model for narrative and agent tasks",
-    "quickWired": "Wired. You can create a story now.",
     "types": {
       "anthropic": "Anthropic",
       "openai": "OpenAI",
@@ -269,6 +266,122 @@
       "providerGone": "The provider that link named no longer exists."
     }
   },
+  "profiles": {
+    "title": "Profiles",
+    "narrative": {
+      "title": "Narrative profile"
+    },
+    "agents": {
+      "heading": "Agent profiles · {{count}}",
+      "empty": "No agent profiles yet."
+    },
+    "card": {
+      "headerLabel": "{{name}} profile",
+      "menuLabel": "More actions for {{name}}",
+      "name": "Name",
+      "description": "Description",
+      "descriptionPlaceholder": "What this profile is for",
+      "fault": "{{name}}: {{reason}}",
+      "faults": {
+        "nameEmpty": "The name is empty.",
+        "nameTaken": "Another profile already has this name.",
+        "providerGone": "The model's provider was removed. Pick another model.",
+        "customJsonUnparseable": "The custom JSON isn't valid JSON.",
+        "customJsonNotObject": "The custom JSON must be an object.",
+        "outOfBounds": {
+          "temperature": "Temperature must be between 0 and 2.",
+          "maxOutput": "Max output must be a positive whole number.",
+          "timeout": "Timeout must be a positive whole number of seconds."
+        }
+      }
+    },
+    "problem": {
+      "noModel": "No model selected",
+      "providerMissing": "Provider missing",
+      "keyMissing": "Provider key missing —",
+      "openProviders": "open Providers",
+      "modelNotInCatalog": "Model {{model}} no longer in provider's catalog"
+    },
+    "dirty": {
+      "field": "{{name}} profile {{field}}",
+      "fields": {
+        "name": "name",
+        "description": "description",
+        "model": "model",
+        "temperature": "temperature",
+        "maxOutput": "max output",
+        "reasoning": "reasoning",
+        "timeout": "timeout",
+        "structuredOutput": "structured output",
+        "customJson": "custom JSON"
+      },
+      "gone": "{{name}} was deleted, so its unsaved edits can't be saved. Discard them."
+    },
+    "assignments": {
+      "title": "Assignments",
+      "intro": "Each agent runs on the profile you pick.",
+      "agent": {
+        "classifier": "Classifier",
+        "suggestion": "Suggestion",
+        "lore-mgmt": "Lore management",
+        "wizard-assist": "Wizard assist"
+      },
+      "unassigned": "⚠ No profile assigned",
+      "noProfiles": "No agent profiles yet. Create one above to assign it.",
+      "loreToolsOff": "⚠ This model's tool calling is off, so a chapter close can't start on it.",
+      "dirty": "{{agent}} assignment",
+      "gone": "{{agent}}: its profile was deleted. Pick another or discard."
+    },
+    "create": {
+      "button": "New profile",
+      "title": "New agent profile",
+      "intro": "It starts with no model; pick one on its card.",
+      "name": "Name",
+      "description": "Description",
+      "nameRequired": "Enter a name.",
+      "nameTaken": "Another profile has this name.",
+      "confirm": "Create"
+    },
+    "rename": {
+      "menu": "Rename"
+    },
+    "duplicate": {
+      "menu": "Duplicate",
+      "copyName_one": "{{name}} (copy)",
+      "copyName_other": "{{name}} (copy {{count}})",
+      "dirtyReason": "Save or discard this profile's changes first."
+    },
+    "delete": {
+      "menu": "Delete",
+      "title": "Delete {{name}}?",
+      "agents_one": "Unsets the assignment of {{agents}}. It shows No profile assigned until you pick another profile.",
+      "agents_other": "Unsets the assignments of {{agents}}. They show No profile assigned until you pick another profile.",
+      "agentsNone": "No agent on this tab uses this profile.",
+      "keptPick": "Your unsaved pick for {{agent}}, {{profile}}, stays.",
+      "draftOnlyBack": "Your unsaved pick for {{agent}} is dropped. It goes back to {{profile}}.",
+      "draftOnlyUnset": "Your unsaved pick for {{agent}} is dropped. It goes back to No profile assigned.",
+      "consequence": "This can't be undone.",
+      "confirm": "Delete profile",
+      "failed": "Couldn't delete the profile.",
+      "refused": "Its assignments changed since this opened. Check the list above, then delete again."
+    },
+    "reset": {
+      "button": "Reset to defaults",
+      "dirtyReason": "Save or discard your changes on this tab first.",
+      "title": "Reset Profiles to defaults?",
+      "discarded_one": "Your {{count}} current profile will be discarded.",
+      "discarded_other": "Your {{count}} current profiles will be discarded.",
+      "assignmentsReplaced": "All current assignments will be replaced.",
+      "source": "The new defaults come from {{type}}.",
+      "seedsWithoutModel": "Profiles whose model {{type}} doesn't list will start with no model.",
+      "noDefaults": "{{type}} has no recommended defaults — reset will clear all agent profiles and assignments. You'll need to configure manually after reset.",
+      "noDefaultProvider": "No default provider is set, so there are no recommended defaults — reset will clear all agent profiles and assignments. You'll need to configure manually after reset.",
+      "narrativeStartsOver": "The narrative profile starts over, with no model and no settings.",
+      "confirm": "Reset Profiles",
+      "failed": "Couldn't reset the profiles.",
+      "refused": "Your profiles or default provider changed since this opened. Check the details above, then reset again."
+    }
+  },
   "immediate": {
     "failed": {
       "addProvider": "Couldn't add the provider.",
@@ -282,7 +395,12 @@
       "addCustomModel": "Couldn't add the model id.",
       "removeCustomModel": "Couldn't remove the model id.",
       "setMatryoshka": "Couldn't save the Matryoshka settings.",
-      "setInputWindow": "Couldn't save the input window."
+      "setInputWindow": "Couldn't save the input window.",
+      "createProfile": "Couldn't create the profile.",
+      "duplicateProfile": "Couldn't duplicate the profile.",
+      "duplicateProfileNameTaken": "Couldn't duplicate the profile. Another profile has the name {{name}}.",
+      "deleteProfile": "Couldn't delete the profile.",
+      "resetProfiles": "Couldn't reset the profiles."
     }
   },
   "embedding": {

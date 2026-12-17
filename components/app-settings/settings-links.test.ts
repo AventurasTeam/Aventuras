@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { assertType, describe, expect, it } from 'vitest'
 
 import {
   readSettingsLink,
   SETTINGS_LINK_PARAM_KEYS,
   settingsAddProviderHref,
   settingsCustomIdHref,
+  settingsProfileHref,
+  settingsSlotHref,
   settingsTabHref,
   settingsWindowEditHref,
+  type ProfilesLinkRequest,
   type SettingsLinkParams,
 } from './settings-links'
 import { APP_SETTINGS_RAIL_TAB_IDS } from './tabs'
@@ -180,6 +183,105 @@ describe('readSettingsLink', () => {
   })
 })
 
+describe('readSettingsLink — Profiles', () => {
+  it('reads profileId as that profile’s card', () => {
+    expect(readSettingsLink({ tab: 'profiles', profileId: 'prof_x' })).toEqual({
+      tab: 'profiles',
+      request: { kind: 'profile', profileId: 'prof_x' },
+    })
+  })
+
+  it.each(['narrative', 'classifier', 'suggestion', 'lore-mgmt', 'wizard-assist'])(
+    'reads slot=%s as a slot landing',
+    (slot) => {
+      expect(readSettingsLink({ tab: 'profiles', slot })).toEqual({
+        tab: 'profiles',
+        request: { kind: 'slot', slot },
+      })
+    },
+  )
+
+  it.each(['translation', 'retrieval', 'not-an-agent', 'imageGen', 'Classifier', 'constructor'])(
+    'drops slot=%s, which no Profiles card or row answers, and lands on the tab alone',
+    (slot) => {
+      expect(readSettingsLink({ tab: 'profiles', slot })).toEqual({
+        tab: 'profiles',
+        request: null,
+      })
+    },
+  )
+
+  it.each(['classifier', 'translation'])(
+    'reads profileId over slot=%s when a link names both',
+    (slot) => {
+      expect(readSettingsLink({ tab: 'profiles', profileId: 'prof_x', slot })).toEqual({
+        tab: 'profiles',
+        request: { kind: 'profile', profileId: 'prof_x' },
+      })
+    },
+  )
+
+  it('reads an empty profileId beside a slot as the slot', () => {
+    expect(readSettingsLink({ tab: 'profiles', profileId: '', slot: 'classifier' })).toEqual({
+      tab: 'profiles',
+      request: { kind: 'slot', slot: 'classifier' },
+    })
+    expect(readSettingsLink({ tab: 'profiles', profileId: '', slot: 'translation' })).toEqual({
+      tab: 'profiles',
+      request: null,
+    })
+  })
+
+  // Pinned at typecheck: an unused @ts-expect-error fails `tsc`.
+  it('types a slot request as a slot Profiles lands on', () => {
+    assertType<ProfilesLinkRequest>({ kind: 'slot', slot: 'wizard-assist' })
+    assertType<ProfilesLinkRequest>({ kind: 'slot', slot: 'narrative' })
+    // @ts-expect-error — translation has no Assignments row, so the reader drops it.
+    assertType<ProfilesLinkRequest>({ kind: 'slot', slot: 'translation' })
+  })
+
+  it.each([
+    ['an empty slot', { slot: '' }],
+    ['an empty profileId', { profileId: '' }],
+    ['neither', {}],
+  ] as [string, SettingsLinkParams][])(
+    'lands on Profiles with nothing else for %s',
+    (_label, params) => {
+      expect(readSettingsLink({ tab: 'profiles', ...params })).toEqual({
+        tab: 'profiles',
+        request: null,
+      })
+    },
+  )
+
+  it('reads no Profiles landing on another tab or with no tab', () => {
+    expect(readSettingsLink({ tab: 'providers', profileId: 'prof_x', slot: 'classifier' })).toEqual(
+      {
+        tab: 'providers',
+        request: null,
+      },
+    )
+    expect(readSettingsLink({ tab: 'memory', slot: 'classifier' })).toEqual({
+      tab: 'memory',
+      request: null,
+    })
+    expect(readSettingsLink({ profileId: 'prof_x' })).toEqual({ tab: null, request: null })
+  })
+
+  it('reads the first value of a repeated profileId or slot', () => {
+    expect(readSettingsLink({ tab: 'profiles', profileId: ['prof_a', 'prof_b'] }).request).toEqual({
+      kind: 'profile',
+      profileId: 'prof_a',
+    })
+    expect(
+      readSettingsLink({ tab: 'profiles', slot: ['suggestion', 'classifier'] }).request,
+    ).toEqual({ kind: 'slot', slot: 'suggestion' })
+    expect(
+      readSettingsLink({ tab: 'profiles', slot: ['translation', 'classifier'] }).request,
+    ).toBeNull()
+  })
+})
+
 describe('settings link builders', () => {
   it('builds the add-provider link, which reads back as Providers with the picker', () => {
     const href = settingsAddProviderHref()
@@ -237,6 +339,49 @@ describe('settings link builders', () => {
     },
   )
 
+  it('builds the profile link', () => {
+    expect(settingsProfileHref('prof_x')).toBe('/settings?tab=profiles&profileId=prof_x')
+  })
+
+  it('builds the slot link', () => {
+    expect(settingsSlotHref('lore-mgmt')).toBe('/settings?tab=profiles&slot=lore-mgmt')
+    expect(settingsSlotHref('narrative')).toBe('/settings?tab=profiles&slot=narrative')
+  })
+
+  // Pinned at typecheck: an unused @ts-expect-error fails `tsc`.
+  it('builds slot links only for the slots Profiles lands on', () => {
+    // @ts-expect-error — translation has no Assignments row, so the link would land nowhere.
+    assertType<Parameters<typeof settingsSlotHref>[0]>('translation')
+    // @ts-expect-error — nor has retrieval.
+    assertType<Parameters<typeof settingsSlotHref>[0]>('retrieval')
+  })
+
+  it('builds the profile link with the id encoded', () => {
+    expect(settingsProfileHref('prof/a:b c')).toBe(
+      '/settings?tab=profiles&profileId=prof%2Fa%3Ab%20c',
+    )
+  })
+
+  it.each(['prof/a:b~c', AWKWARD_PROVIDER_ID, 'prof%41', 'prof%2Fx'])(
+    'round-trips the profile id %s through its link',
+    (profileId) => {
+      expect(readSettingsLink(paramsOf(settingsProfileHref(profileId)))).toEqual({
+        tab: 'profiles',
+        request: { kind: 'profile', profileId },
+      })
+    },
+  )
+
+  it.each(['narrative', 'classifier', 'suggestion', 'lore-mgmt', 'wizard-assist'] as const)(
+    'round-trips the slot %s through its link',
+    (slot) => {
+      expect(readSettingsLink(paramsOf(settingsSlotHref(slot)))).toEqual({
+        tab: 'profiles',
+        request: { kind: 'slot', slot },
+      })
+    },
+  )
+
   it('names the parameters the reader consumes, for the route to clear', () => {
     expect(SETTINGS_LINK_PARAM_KEYS).toEqual([
       'tab',
@@ -245,6 +390,8 @@ describe('settings link builders', () => {
       'modelId',
       'edit',
       'highlight',
+      'slot',
+      'profileId',
     ])
   })
 })

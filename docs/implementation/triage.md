@@ -372,17 +372,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a re-read that throws on a missing row and logs under
   its own key.
 
-- **The interim provider form's custom add skips the listed-id
-  guard.** `components/compounds/provider-setup-form.tsx` (:30-32, :71-79)
-  calls `addCustomModelId` for any id, so a model the fetched list
-  already names is stored as a custom id too, where Story Settings'
-  add selects it without a write. Pre-existing. Found at Slice 7.3's
-  review (2026-12-05). **Settled by** the form's removal: Slice 7.7's
-  custom-id control on 7.4's provider cards already replaces it on
-  Providers, and Slice 7.11 removes the form from Profiles; the
-  standing rule puts no stopgap in the interim form. Delete this item
-  when 7.11 lands.
-
 - **No settings write touches `app_settings.updated_at`.** The column
   (`lib/db/app-settings/app-settings.table.ts:53`) keeps the value the
   singleton insert or the seed gave it through every write: no writer
@@ -1190,18 +1179,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `anthropic/` model, then sending that id the unconverted schema if it
   is refused.
 
-- **A snake_case Gemini key passes Google's reserved custom JSON
-  paths.** Google's reserved row in `lib/ai/custom-json.ts`
-  (`RESERVED_CUSTOM_JSON_PATHS`) lists camelCase paths only, as custom
-  JSON keys use each wire's own names
-  ([`patterns/model-settings.md` → Fields](../ui/patterns/model-settings.md#fields)).
-  A snake_case key (`system_instruction`,
-  `generation_config.max_output_tokens`) passes them and goes out beside
-  the adapter's camelCase field; how Gemini treats the duplicate is
-  unverified. Found at Slice 7.6's final review (2026-12-13). **Settled
-  by** 7.11's custom JSON field warning on a snake_case alias of a
-  reserved Google path.
-
 - **`customJson`'s data-model comment is vaguer than its rule.**
   [`data-model.md`](../data-model.md)'s profile shape calls it a
   "per-field merge over constructed payload", where
@@ -1255,11 +1232,11 @@ slice-planning gate forces its resolution before that slice is planned.
   English ships. Filed from Slice 7.10 (2026-12-14). **Settled by** a
   macOS check once a second UI language ships.
 
-- **The component inventory lacks rows for five shipped compounds.**
+- **The component inventory lacks rows for four shipped compounds.**
   [`component-inventory.md`](../ui/component-inventory.md) has no row
   for `EmbeddingModelsPanel`, `EmbedderDefaultCard`,
-  `ProviderSetupForm`, `RemoveLocalModelDialog` or `ExpandableRow`,
-  all in `components/compounds/` and all shipped before Slice 7.10.
+  `RemoveLocalModelDialog` or `ExpandableRow`, all in
+  `components/compounds/` and all shipped before Slice 7.10.
   Filed from Slice 7.10 (2026-12-14). **Settled by** a row for each
   under Compounds — shipped.
 
@@ -1598,6 +1575,132 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7.7's `+ Add custom model id` submit after an add finished
   (2026-12-16). **Settled by** clearing the description when loading
   ends, or giving loading buttons an explicit label.
+
+- **Google custom JSON aliases beyond Slice 7.11's reserved spellings
+  stay unreserved.** `GEMINI` in `lib/ai/custom-json.ts:43-53` reserves
+  `system_instruction`, `tool_config`,
+  `generationConfig.max_output_tokens` and `generation_config` whole,
+  but not `safety_settings`, while the app sends `safetySettings` on
+  every Google call (`lib/ai/provider-options.ts:36-41`; the adapter
+  places it at `node_modules/@ai-sdk/google/dist/index.js:3715`). The
+  snake_case twins nested inside `generationConfig` (`top_p`,
+  `thinking_config`, `response_json_schema`) go out beside the
+  adapter's `topP`, `thinkingConfig` and `responseJsonSchema`
+  (`index.js:3696-3711`). How Gemini treats the duplicate field is
+  unverified. Found at Slice 7.11's implementation (2026-12-16).
+  **Settled by** a probe of a duplicate field against Gemini, then
+  reserving the aliases or leaving them to the user.
+
+- **`reasoningIsEnforced` flags a NanoGPT `:thinking` id whose reasoning
+  `none` turns off.** `lib/ai/reasoning.ts:28-33` treats any NanoGPT id
+  ending in `-thinking` or `:thinking` as always reasoning. Slice 7.11's
+  probe (2026-12-16, NanoGPT, the app's `streamText`):
+  `qwen/qwen3.6-35b-a3b:thinking` at `none` reported 0 reasoning chars
+  and 0 reasoning tokens against 2619 chars and 706 tokens at `high`,
+  while `z-ai/glm-5.3:thinking` refused `none` outright ("GLM 5.3 always
+  thinks and does not support disabling reasoning."). The form's hedged
+  note (`modelSettings.reasoning.noneMayFail`, `locales/en/common.json:412`)
+  shows on both. Found at Slice 7.11's implementation (2026-12-16).
+  **Settled by** a per-id signal that separates the two, or keeping the
+  hedge.
+
+- **The whole Storybook vitest project aborts on many-core machines.**
+  On a 24-core box (Slice 7.11's Task 6 debugging, 2026-12-16), with
+  `VITEST_PW_DEBUG=1` and `DEBUG=vitest:browser:pool`, Chromium refuses
+  a burst of requests with `net::ERR_INSUFFICIENT_RESOURCES`: module
+  scripts and the tester iframes' own navigations, across several
+  sessions within about 300 ms. A failed iframe navigation lands on a
+  cross-origin error page, so the orchestrator throws `Cannot connect to
+the iframe … Received URL: unknown due to CORS`
+  (`node_modules/@vitest/browser/dist/client/__vitest_browser__/orchestrator-DM4mHHP0.js:170`),
+  which ends the run, and queued files never run. Reproduced on main
+  `d9486b402` (3 of 4 full runs failed, with 35, 95 and 121 refused
+  requests) and on the branch without its new stories (1 of 4). Failures
+  track fast runs (died 70-127 s in; passing runs took 144-217 s).
+  vitest opens `min(12, cpus - 1)` tester sessions
+  (`node_modules/vitest/dist/chunks/cli-api.Cjt90eJu.js:2392`): 12 here,
+  3 on CI's 4-vCPU runner, which is green. `maxWorkers: 6`, Chromium's
+  `--disable-features=MojoIpcz` and `taskset -c 0-5` did not fix it (two
+  full runs still aborted). Unknown: which Chromium limit is hit, the
+  per-process 2700 outstanding-requests cap or a failed response-buffer
+  allocation. [The lesson on zero-failed-test files](lessons-learned/storybook-load-flake-zero-failed-tests.md)
+  names a different cause, and this evidence does not settle the
+  mechanism. Pre-existing. Found at Slice 7.11's implementation
+  (2026-12-16). **Settled by** a fix to the session count or a retry for
+  the refused burst, and the lesson revisited against it.
+
+- **The provider model picker's broken favourite has no accessible name
+  and no warning Tag.** A broken favourite row
+  (`components/compounds/provider-model-picker.tsx:161-164`) shows only
+  a warning icon, where
+  [`provider-model-picker.md`](../ui/patterns/provider-model-picker.md)
+  (line 264) asks for the trigger's warning Tag. Slice 7.14 owns the
+  picker's other two departures but not this row. Pre-existing. Found at
+  Slice 7.11's implementation (2026-12-16). **Settled by** the row
+  gaining the Tag, or canon reworded to what the row shows.
+
+- **Capability badges read an absent `reasoning` or `structuredOutput`
+  as off; the model settings form reads it as unknown.** A Text row's
+  `🧠` and `⚙` draw an undetected flag with no override as off
+  (`components/app-settings/capability-badge.ts:45-53`), and a press
+  flips it against `detected ?? false` (`:40-41`), so it cycles absent
+  → `true` → absent and never stores `false`, per the two-state rule in
+  [`app-settings.md → Models — split by capability`](../ui/screens/app-settings/app-settings.md#models--split-by-capability).
+  The form and the wire read the same absent flag as unknown: reasoning
+  shows with the capability-unavailable note, and `Native` takes no
+  sent-anyway hint. OpenAI, NVIDIA NIM, OpenAI-compatible and custom ids
+  never detect either flag, so the form's `Reasoning: not supported`
+  state and the `Native` hint can't be reached there through the
+  badges. Found at Slice 7.11's planning (2026-12-16). **Settled by** a
+  three-state badge for both flags, as `toolCalling` has, or one
+  reading of an absent flag across the badges, the form and canon.
+
+- **The `'Narrative'` profile name is spelled out in more than one
+  place.** `DEFAULT_NARRATIVE_PROFILE` sets `name: 'Narrative'`
+  (`lib/db/app-settings/app-settings-defaults.ts:20`), and the defaults
+  seed declares its own `NARRATIVE_NAME = 'Narrative'`
+  (`lib/actions/settings/provider-defaults.ts:40`); the turn fixtures
+  repeat it too (`lib/actions/turns/__tests__/fixtures.ts:68`). The
+  interim `quickWireModel`'s copy went with it in Slice 7.11. The two
+  production copies must agree, since the seed's duplicate-name check
+  treats the narrative profile's name as taken. Found at Slice 7.11's
+  implementation (2026-12-17). **Settled by** one exported constant in
+  `lib/db` that both read.
+
+- **`data-model.md`'s no-defaults reset still describes a global
+  banner.** The `Undefined`, or no default provider, case ends "global
+  banner aggregates" (`docs/data-model.md:2175-2176`), while
+  [`app-settings.md`](../ui/screens/app-settings/app-settings.md#per-profile-error-states)
+  says App Settings hosts no banner and the aggregate lives on the story
+  list. Found at Slice 7.11's implementation (2026-12-17). **Settled by**
+  that sentence naming the story list's banner, or dropping the clause.
+
+- **A profile name differing only by non-ASCII case can land from a
+  stale view.** The write-time guard compares `lower(trim(name))` in
+  SQLite (`lib/actions/settings/profile-name-guard.ts`), and SQLite's
+  `lower()` folds ASCII case only, while the panel's check,
+  `sameProfileName` (`lib/ai/profile-names.ts:2`), folds with
+  JavaScript's Unicode `toLowerCase`. So `Éclair` beside `éclair` lands
+  only when the create or rename comes from a stale view of the
+  profiles: the current panel refuses it, and the guard refuses every
+  ASCII-case race. Kept as is by the developer (Q81: B). Found at Slice
+  7.11's PR review (2026-12-17). **Settled by** ICU in SQLite, or a
+  stored normalised name the guard compares, a profile schema change.
+
+- **`BranchDeleteConfirm`'s accessible description may run its lines
+  together.** `components/reader/branch-delete-confirm.tsx:71-72` builds
+  the AlertDialog's description from separate `Text` children, the
+  second prefixed with `\n\n`, and Testing Library's accessible
+  description joins such children with no space: seen on Slice 7.11's
+  profile delete confirm, built from this template ("…profile.This
+  can't be undone."). The branch confirm's plays match each line with
+  `stringContaining` (`components/reader/branch-delete-confirm.stories.tsx:50-51`),
+  so they pass either way. What a real screen reader says is
+  unverified. Slice 7.11's two dialogs that copied the template now pass
+  one joined string. Pre-existing. Found at Slice 7.11's review
+  (2026-12-17). **Settled by** a screen-reader check on web and
+  Android, then one joined string here too, or the template kept if
+  readers pause between the lines.
 
 - **A custom-header change keeps a provider's cached embedding
   dimensions.** The endpoint wipe clears `cachedModels` only when the

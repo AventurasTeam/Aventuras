@@ -28,12 +28,46 @@ Used by:
   and capability icons; the open picker carries type-to-search,
   cross-provider Favorites, grouped provider sections, and a
   sticky-footer custom-add composer.
-- **temperature** — 0–2 slider.
-- **max output** — slider with `[✎ custom]` for direct numeric input
-  beyond the slider's range. A muted line beneath gives the model's
+- **temperature** — slider, step 0.05, from 0 to 1 on an Anthropic
+  model and from 0 to 2 on any other, or with no model picked: the
+  Anthropic adapter clamps anything above 1. A stored value above the
+  maximum shows as stored, the thumb at the end, and while the call
+  sends temperature a hint says the provider caps it at 1 (a disabled
+  control shows its note instead); the form never rewrites it. A value
+  typed above the maximum clamps on blur. Whether a call sends it at
+  all depends on the provider type, the model and the reasoning level
+  the call sends (no level at all on a model whose reasoning flag reads
+  off), since the Anthropic and OpenAI adapters drop it on some models
+  without an error:
+  - The model takes no temperature → control disabled, with a note
+    that it isn't sent to this model. On Anthropic that is every Claude
+    5.x model, Opus 4.7 and 4.8, and a `claude-` id the adapter doesn't
+    recognise; on OpenAI a reasoning model that refuses sampling.
+  - The model takes it only while it doesn't reason → control disabled
+    while the call reasons, with a note that it isn't sent while
+    reasoning is on and that reasoning `none` sends it. On Anthropic
+    that is every other Claude model, and an id without `claude-` in it,
+    which the adapter treats as a legacy model, at any level but `none`,
+    since the app never asks the adapter to keep temperature with
+    thinking; on OpenAI a reasoning model that takes temperature at
+    `none`, at any level but `none`, unset included. When the model's reasoning flag
+    reads off, no level is sent and none can be chosen, so the note is
+    the plain one that no temperature is sent to this model.
+  - Otherwise, and on every other provider type → control enabled.
+
+  The stored value stays while the control is disabled. The rule is
+  `temperatureSendOf` in `lib/ai`, a table a test keeps in step with
+  the adapters' own.
+
+- **max output** — slider from 256 to 32,768, step 256, with
+  `[✎ custom]`: a whole number typed beyond the range is kept, the
+  thumb pinned at the nearer end. A muted line beneath, while the form
+  holds a model whose provider is stored, gives the model's
   [context window](../screens/app-settings/app-settings.md#context-window)
   and its source (`Context window 65,536 · detected`, `· set by you`),
-  or `Context window unknown · set it in Providers`. Max output is not
+  or `Context window unknown · set it in Providers`. Every state of the
+  line carries a `Set window` link to that model's window editor on
+  Providers, where the host offers it (a profile card does). Max output is not
   checked against the window: it is a ceiling, and calls are checked
   on the prompt alone. A server that reserves max output within the
   window (vLLM) refuses a call whose prompt plus it overflows, and a
@@ -41,7 +75,7 @@ Used by:
   where a call falls back to a default (a close step and the boundary
   call send 16,384) the user sets max output to fit
   ([`chapter-close.md → When a task stops`](../../memory/chapter-close.md#when-a-task-stops)).
-- **reasoning** — an effort level: `Provider default` (unset; no
+- **reasoning** — a dropdown `Select` of effort levels: `Provider default` (unset; no
   reasoning field is sent), then `none`, `minimal`, `low`, `medium`,
   `high`, `xhigh`, `max`. A stored `none` is sent, asking the model not
   to reason; it is not the same as unset. Each provider type maps the
@@ -55,24 +89,35 @@ Used by:
   **Conditional** rendering rules:
   - Provider known + model supports → control visible.
   - Provider known + model doesn't → control hidden, info text
-    `Reasoning: not supported`. A model flagged off gets no reasoning
-    field whatever level is stored, so a level the user can't see
-    never goes out.
+    `Reasoning: not supported` with a line that no level is sent to
+    this model: a model flagged off gets no reasoning field whatever
+    level is stored, so a level the user can't see never goes out.
   - Capability data unavailable → control visible, info text
     `Reasoning: capability data unavailable — the level applies if the model supports it`.
+  - Model the app treats as always reasoning (its id's reasoning
+    capability is `enforced`; today NanoGPT ids ending `:thinking` or
+    `-thinking`, a trailing `:<suffix>` after it included) → control
+    visible as usual; under a stored `none`, a hedged note that some
+    always-reasoning models refuse `none` and the
+    call fails (the app can't tell which). It is a note only: the stored value stays, and nothing is
+    blocked or rewritten.
 
   The rules follow the model the form holds, so picking another model
   re-evaluates them; the stored value stays.
 
-- **timeout** — 5–300s per-attempt slider, `[✎ custom]` for outliers.
-  Unset by default: no limit on streamed narrative replies; 300 s per
-  attempt on agent calls (`generateStructured` and `generateToolStep`,
-  so two provider attempts stay within ~10 minutes; see
+- **timeout** — 5–300 s per-attempt slider, step 5, `[✎ custom]` for
+  outliers, a positive whole number of seconds. Unset by default: no
+  limit on streamed narrative replies; 300 s per attempt on agent calls
+  (`generateStructured` and `generateToolStep`, so two provider
+  attempts stay within ~10 minutes; see
   [`generation-pipeline.md → Two retry tiers`](../../generation-pipeline.md#two-retry-tiers-both-at-phase-level)).
+  The unset input's placeholder says which: `no limit` on a narrative
+  owner, `300 s` on an agent owner.
 - **structured output** — agents only; not on narrative. Two options:
   `In the prompt` (stores `auto`; a stored `force-off` shows as it) and
   `Native` (stores `force-on`), which applies even on a model whose
-  `structuredOutput` capability reads `false`
+  `structuredOutput` capability reads `false`, where a hint under the
+  control says it is sent anyway
   ([`app-settings.md → Override semantic`](../screens/app-settings/app-settings.md#override-semantic--trust-the-user)).
   How each reaches the wire:
   [`architecture.md → Structured output`](../../architecture.md#structured-output--the-json-contract-is-not-pack-content).
@@ -107,15 +152,39 @@ Used by:
   drop logs at debug with its path. The list, each path dotted from the
   body's root, is `RESERVED_CUSTOM_JSON_PATHS` in `lib/ai`:
 
-  | Wire             | Provider types                                     | Reserved paths                                                                                                 |
-  | ---------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-  | Chat Completions | OpenAI-compatible, NanoGPT, NVIDIA NIM, OpenRouter | `model`, `messages`, `tools`, `tool_choice`, `stream`, `stream_options`, `max_tokens`, `max_completion_tokens` |
-  | Messages         | Anthropic                                          | `model`, `messages`, `system`, `tools`, `tool_choice`, `stream`, `max_tokens`                                  |
-  | Responses        | OpenAI                                             | `model`, `input`, `instructions`, `tools`, `tool_choice`, `stream`, `max_output_tokens`, `store`, `include`    |
-  | Gemini           | Google                                             | `contents`, `systemInstruction`, `tools`, `toolConfig`, `generationConfig.maxOutputTokens`                     |
+  | Wire             | Provider types                                     | Reserved paths                                                                                                                                                                             |
+  | ---------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | Chat Completions | OpenAI-compatible, NanoGPT, NVIDIA NIM, OpenRouter | `model`, `messages`, `tools`, `tool_choice`, `stream`, `stream_options`, `max_tokens`, `max_completion_tokens`                                                                             |
+  | Messages         | Anthropic                                          | `model`, `messages`, `system`, `tools`, `tool_choice`, `stream`, `max_tokens`                                                                                                              |
+  | Responses        | OpenAI                                             | `model`, `input`, `instructions`, `tools`, `tool_choice`, `stream`, `max_output_tokens`, `store`, `include`                                                                                |
+  | Gemini           | Google                                             | `contents`, `systemInstruction`, `system_instruction`, `tools`, `toolConfig`, `tool_config`, `generationConfig.maxOutputTokens`, `generationConfig.max_output_tokens`, `generation_config` |
 
-  The merge runs before the call is captured, so a captured body is the
-  body sent. JSON-validated; warning if invalid.
+  A wire's reserved paths cover each spelling the wire accepts: Gemini
+  reads `system_instruction` as it reads `systemInstruction`, so both
+  are reserved, and `generation_config` is reserved whole (no second
+  config object is ever sent; write the wire's camelCase
+  `generationConfig`). The merge runs before the call is captured, so a
+  captured body is the body sent.
+
+  The help text under the field lists the reserved paths for the
+  drafted model's provider type, or says they depend on the provider
+  while no model is picked or its provider is gone. An inline warning
+  names each path of the typed object the merge would drop, read from
+  the merge's own
+  `droppedCustomJsonPaths`; the value still saves as typed. Text that
+  isn't a JSON object (an array, a scalar, unparseable) shows a warning
+  and refuses the save; an emptied field unsets the payload.
+
+**Unset.** A slider left unset shows an empty input with its
+placeholder, its track muted and the thumb at the start; clearing the
+input unsets the field, as `Provider default` does for reasoning and
+an emptied payload for custom JSON. Structured output has no unset:
+unset and `In the prompt` behave alike.
+
+**Typed commas.** Max output and timeout read a comma as a thousands
+separator (`128,000` is 128000), and text with a comma out of that
+grouping doesn't parse, so blur puts back the value from before typing;
+temperature reads it as a decimal point (`0,7`).
 
 ## Which fields an owner shows
 

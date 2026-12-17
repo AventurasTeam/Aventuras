@@ -439,7 +439,8 @@ action consults.
 - **Narrative profile** — created with `kind: 'narrative'`, name
   `Narrative`, fields sourced from `PROVIDER_DEFAULTS[type].narrative`.
   It is left without a model when the type has no entry (OAI-compat
-  never does; the right model varies per deployment) or when the
+  never does, the right model varying per deployment, nor does NVIDIA
+  NIM) or when the
   entry's model is absent from the fetched list, and the user picks
   one in Settings after onboarding
   ([Where Finish lands](#where-finish-lands)). One exception: an
@@ -447,21 +448,25 @@ action consults.
   embedding model gives the narrative profile that model, and seeds
   the agents too (below), so setup needs nothing more.
 - **Agent profiles** — created from `PROVIDER_DEFAULTS[type].agentProfiles`.
-  For canonical native providers: `Fast tasks` (cheap routine agents)
-  and `Heavy reasoning` (chapter-close work). OAI-compat: no agent
+  For a type with an entry: `Fast tasks` (routine agents, reasoning
+  `low`) and `Heavy reasoning` (chapter-close work, reasoning `high`).
+  Of the wizard's picks OpenRouter and NanoGPT have an entry; NVIDIA
+  NIM has none, so it seeds no agent profiles. OAI-compat: no agent
   profiles seeded; user creates them after onboarding — except on the
   one-model path, which seeds a single agent profile, `Default`, on
   that same model.
 - **Assignments** — every agent in the
   [agent registry](../../../data-model.md#app-settings-storage)
   gets wired per `PROVIDER_DEFAULTS[type].defaultAssignments`
-  (resolves profile names to the just-generated profile UUIDs).
-  Includes `wizard-assist` (backs all AI calls fired from the
-  [Story creation wizard](../wizard/wizard.md)), seeded to
-  the `Fast tasks` profile by default on native providers. OAI-compat:
-  empty assignment matrix; agents surface broken-state until the user
-  configures profiles and assigns them — except on the one-model path,
-  which assigns every agent in the registry to `Default`.
+  (resolves profile names to the just-generated profile UUIDs). On a
+  type with an entry every agent goes to `Fast tasks` but `lore-mgmt`,
+  which goes to `Heavy reasoning`; that includes `wizard-assist` (backs
+  all AI calls fired from the
+  [Story creation wizard](../wizard/wizard.md)). NVIDIA NIM and
+  OAI-compat: empty assignment matrix; agents surface broken-state
+  until the user configures profiles and assigns them — except on
+  OAI-compat's one-model path, which assigns every agent in the
+  registry to `Default`.
 - **Embedder default** (Step 4) — when the user finishes Step 4
   with a curated pick or provider pick:
   - `app_settings.embedding_model_id` set to the chosen model id,
@@ -474,12 +479,11 @@ action consults.
   - When Step 4 is skipped, no embedder defaults seed; the Story
     list banner notes embedder needs setup.
 
-> **Note:** the specific profile names (`Fast tasks` /
-> `Heavy reasoning`), the per-agent assignment matrix, and the
-> auto-pick model for each native provider are **placeholder
-> shapes** for the wireframe. The final templates land alongside
-> implementation when we've benchmarked which models / parameter
-> envelopes actually fit each agent's job.
+`PROVIDER_DEFAULTS` has entries for Anthropic, OpenAI, Google,
+OpenRouter and NanoGPT, each with the set and matrix above and every
+other setting unset; NVIDIA NIM and OAI-compat have none. The model
+ids live in the constant (`lib/ai/provider-defaults.ts`), not in these
+docs: provider catalogs change faster than they do.
 
 The user discovers any of this only by visiting
 [App Settings · Profiles](../app-settings/app-settings.md#generation--profiles)
@@ -556,13 +560,6 @@ Schema-side changes settled in this pass:
   [`data-model.md → App settings storage`](../../../data-model.md#app-settings-storage);
   UI surface in
   [App Settings · Providers](../app-settings/app-settings.md#generation--providers).
-
-Open implementation TODO (not a decision):
-
-- **Default-model auto-picks per native type** — each of OpenRouter
-  / NanoGPT / NVIDIA NIM needs a hardcoded default model id the
-  Narrative profile gets seeded with. Lives with implementation
-  (model availability shifts faster than docs).
 
 ## Screen-specific open questions
 

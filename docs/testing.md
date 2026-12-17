@@ -1026,9 +1026,12 @@ caches on `main`.
 
 No job runs `playwright install-deps`. The pinned `ubuntu-24.04` image
 already carries every library Chromium and Electron load, and Xvfb, so
-the step only added fonts no test renders, through an apt mirror that
-twice stalled for 7 to 9 minutes. On a new image, check that again: a
-missing library fails the launch loudly rather than the suite quietly.
+the step only added fonts, through an apt mirror that twice stalled for
+7 to 9 minutes. The stories that measure whether text fits (the
+Slider's and the model settings form's phone-width inputs) pass with
+the image's default fonts. On a new image, check both again: a missing
+library fails the launch loudly rather than the suite quietly, but a
+wider default font fails only those stories.
 
 ## Known limitations and open questions
 

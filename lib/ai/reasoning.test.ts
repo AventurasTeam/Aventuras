@@ -5,6 +5,7 @@ import {
   REASONING_LEVELS as BARREL_LEVELS,
   reasoningCapabilityOf as barrelCapabilityOf,
   reasoningIsEnforced as barrelIsEnforced,
+  sentReasoningOf as barrelSentReasoningOf,
   type ReasoningCapability,
   type ReasoningLevel,
 } from '@/lib/ai'
@@ -14,6 +15,7 @@ import {
   REASONING_LEVELS,
   reasoningCapabilityOf,
   reasoningIsEnforced,
+  sentReasoningOf,
 } from './reasoning'
 
 describe('isReasoningOn', () => {
@@ -91,11 +93,30 @@ describe('reasoningCapabilityOf', () => {
   })
 })
 
+describe('sentReasoningOf', () => {
+  it.each(REASONING_LEVELS)('sends no level for a stored %s on a model flagged off', (level) => {
+    expect(sentReasoningOf(level, false)).toBeUndefined()
+  })
+
+  it.each([
+    ['high', true, 'high'],
+    ['none', true, 'none'],
+    ['high', undefined, 'high'],
+    ['none', undefined, 'none'],
+    [undefined, true, undefined],
+    [undefined, false, undefined],
+    [undefined, undefined, undefined],
+  ] as const)('sends %s at a reasoning flag of %s as %s', (level, flag, sent) => {
+    expect(sentReasoningOf(level, flag)).toBe(sent)
+  })
+})
+
 describe('the lib/ai barrel', () => {
   it('exports the vocabulary', () => {
     expect(BARREL_LEVELS).toBe(REASONING_LEVELS)
     expect(barrelIsReasoningOn).toBe(isReasoningOn)
     expect(barrelIsEnforced).toBe(reasoningIsEnforced)
+    expect(barrelSentReasoningOf).toBe(sentReasoningOf)
     const capability: ReasoningCapability = barrelCapabilityOf('nanogpt', 'm', undefined)
     expect(capability).toBe('supported')
   })

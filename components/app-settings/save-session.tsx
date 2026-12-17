@@ -11,6 +11,7 @@ import {
   AppSettingsStaleReferenceError,
   AppSettingsStaleStoreError,
   commitAppSettingsOps,
+  ProfileNameTakenError,
   type AppSettingsOp,
 } from '@/lib/actions'
 import type { DbCtx } from '@/lib/db'
@@ -84,7 +85,11 @@ export function mergeAppSettingsOps(
 
 export function classifyAppSettingsCommitError(error: unknown): CommitErrorKind {
   if (error instanceof AppSettingsStaleStoreError) return 'stale-store'
-  if (error instanceof AppSettingsStaleReferenceError) return 'stale-reference'
+  // A name the row's other profiles took is refused whole too; the reloaded store shows the clash.
+  // Unreloaded, the store can't show either reason, so the save reports a failure.
+  if (error instanceof AppSettingsStaleReferenceError || error instanceof ProfileNameTakenError) {
+    return error.storeReloaded ? 'stale-reference' : 'failed'
+  }
   return 'failed'
 }
 
@@ -188,7 +193,10 @@ function reportSaveFailed(error: unknown): void {
     ...cause,
   })
   if (stale) toast.warning(t('settings:save.stale'))
-  else toast.error(t('settings:save.failed'))
+  else if (error instanceof ProfileNameTakenError) {
+    const { names } = error
+    toast.error(t('settings:save.nameTaken', { count: names.length, names: names.join(', ') }))
+  } else toast.error(t('settings:save.failed'))
 }
 
 /** The route's session: the real commit, its toasts and its logs. Pass a stable `ctx`. */

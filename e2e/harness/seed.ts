@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
-import { SOURCE_TABLES, type ReasoningLevel } from '@/lib/db'
+import {
+  modelProfileSchema,
+  providerInstanceSchema,
+  SOURCE_TABLES,
+  type AgentId,
+  type ProviderInstance,
+  type ReasoningLevel,
+} from '@/lib/db'
 
 const REPO_ROOT = join(__dirname, '..', '..')
 
@@ -80,13 +87,13 @@ export function setProviderApiKey(dbPath: string, apiKey: string): void {
 }
 
 // Add a custom model id to every openai-compatible provider, so the Models tab offers a second id
-// that can't be confused with the one the seeded profile resolves to. `providerSources` merges
-// customModelIds into the picker catalog, so no cachedModels entry is needed. Runs before launch.
+// that can't be confused with the one the seeded profile resolves to. The picker's
+// `providerSources` (components/compounds/provider-model-picker-sources.ts) merges customModelIds
+// into its catalog, so no cachedModels entry is needed. Runs before launch.
 export function addProviderCustomModel(dbPath: string, modelId: string): void {
   updateProviders<{ type: string; customModelIds?: string[] }>(dbPath, (providers) => {
     const targets = providers.filter((provider) => provider.type === 'openai-compatible')
-    // Writing the providers back untouched would surface much later as a timeout
-    // on the picker option, reading as a selector bug rather than a seed gap.
+    // Untouched write-back would surface later as a picker-option timeout, not a seed gap.
     if (targets.length === 0) {
       throw new Error(`cannot add ${modelId}: the fixture has no openai-compatible provider`)
     }
@@ -311,6 +318,70 @@ export function setProfileReasoning(
   updateProfile(dbPath, profileId, (profile) => {
     profile.reasoning = level
   })
+}
+
+/** Append an agent profile with no model, assigned to `assignTo` when given. Runs before launch. */
+export function addAgentProfile(
+  dbPath: string,
+  profile: { id: string; name: string; assignTo?: AgentId },
+): void {
+  const db = new DatabaseSync(dbPath)
+  try {
+    const row = db
+      .prepare(`SELECT profiles, assignments FROM app_settings WHERE id = 'singleton'`)
+      .get() as { profiles: string; assignments: string }
+    const profiles = JSON.parse(row.profiles) as { id: string }[]
+    // A second row under one id would read as the first to every lookup by id.
+    if (profiles.some((existing) => existing.id === profile.id)) {
+      throw new Error(`cannot add ${profile.id}: the fixture already has it`)
+    }
+    profiles.push(modelProfileSchema.parse({ id: profile.id, kind: 'agent', name: profile.name }))
+    const assignments = JSON.parse(row.assignments) as Record<string, string>
+    if (profile.assignTo !== undefined) assignments[profile.assignTo] = profile.id
+    db.prepare(`UPDATE app_settings SET profiles = ?, assignments = ? WHERE id = 'singleton'`).run(
+      JSON.stringify(profiles),
+      JSON.stringify(assignments),
+    )
+  } finally {
+    db.close()
+  }
+}
+
+/**
+ * Append a provider and make it `default_provider_id`. Parsed through the stored schema, since a
+ * row it refuses boots into the settings recovery screen. Runs before launch.
+ */
+export function addDefaultProvider(
+  dbPath: string,
+  provider: { id: string; type: ProviderInstance['type']; endpoint: string; apiKey?: string },
+): void {
+  updateProviders<ProviderInstance>(dbPath, (providers) => {
+    if (providers.some((existing) => existing.id === provider.id)) {
+      throw new Error(`cannot add ${provider.id}: the fixture already has it`)
+    }
+    providers.push(
+      providerInstanceSchema.parse({
+        id: provider.id,
+        type: provider.type,
+        displayName: `E2E ${provider.type}`,
+        apiKey: provider.apiKey ?? '',
+        endpoint: provider.endpoint,
+        favoriteModelIds: [],
+      }),
+    )
+  })
+  const db = new DatabaseSync(dbPath)
+  try {
+    const { changes } = db
+      .prepare(`UPDATE app_settings SET default_provider_id = ? WHERE id = 'singleton'`)
+      .run(provider.id)
+    // Unwritten, a reset reads the seeded openai-compatible default and takes the no-defaults path.
+    if (changes !== 1) {
+      throw new Error(`cannot set the default provider: expected 1 row, updated ${changes}`)
+    }
+  } finally {
+    db.close()
+  }
 }
 
 // Before launch: a no-op today (the seed already leaves entities stale), kept

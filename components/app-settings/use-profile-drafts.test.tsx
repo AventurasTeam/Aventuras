@@ -1,0 +1,300 @@
+// @vitest-environment jsdom
+import { act, cleanup, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { AppSettingsOp } from '@/lib/actions'
+import { APP_SETTINGS_DEFAULTS, type ModelProfile, type ProviderInstance } from '@/lib/db'
+import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
+
+import { ProfileDraftSection } from './profile-draft-section'
+import { profileCardDraftOf, type ProfileCardDraft } from './profiles-panel-state'
+import {
+  AppSettingsSaveSessionProvider,
+  useAppSettingsSaveSession,
+  type AppSettingsSaveSessionApi,
+} from './save-session'
+import { profilesAsDrafted, useProfileDrafts, type ProfileDrafts } from './use-profile-drafts'
+
+const LOCAL: ProviderInstance = {
+  id: 'prov_local',
+  type: 'openai-compatible',
+  displayName: 'Local llama.cpp',
+  apiKey: '',
+  endpoint: 'http://localhost:1234/v1',
+  favoriteModelIds: [],
+}
+const NARRATIVE: ModelProfile = {
+  id: 'prof_narrative',
+  kind: 'narrative',
+  name: 'Narrative',
+  modelRef: { providerId: 'prov_local', modelId: 'qwen-a' },
+}
+// A stored timeout past the form's bounds, as an earlier build could write it.
+const FAST: ModelProfile = {
+  id: 'prof_fast',
+  kind: 'agent',
+  name: 'Fast tasks',
+  modelRef: { providerId: 'prov_local', modelId: 'qwen-b' },
+  timeout: 900,
+}
+const HEAVY: ModelProfile = {
+  id: 'prof_heavy',
+  kind: 'agent',
+  name: 'Heavy reasoning',
+  modelRef: { providerId: 'prov_local', modelId: 'qwen-c' },
+}
+
+type Probe = { drafts: ProfileDrafts; session: AppSettingsSaveSessionApi }
+let latest: Probe | null = null
+
+function probe(): Probe {
+  if (latest === null) throw new Error('the harness has not rendered')
+  return latest
+}
+
+/** The Profiles panel's draft holder and sections, without its cards. */
+function Sections() {
+  const stored = appSettingsStore.useAppSettings((s) => s.profiles)
+  const drafts = useProfileDrafts(stored)
+  latest = { drafts, session: useAppSettingsSaveSession() }
+  const ids = [...new Set([...stored.map((profile) => profile.id), ...drafts.held.keys()])]
+  const draftedProfiles = profilesAsDrafted(stored, drafts.held)
+  return (
+    <>
+      {ids.map((id, rank) => {
+        const profile = stored.find((candidate) => candidate.id === id)
+        const held = drafts.held.get(id)
+        if (profile !== undefined) {
+          return (
+            <ProfileDraftSection
+              key={id}
+              stored={profile}
+              held={held}
+              draftedProfiles={draftedProfiles}
+              rank={rank}
+              onReset={drafts.resetDraft}
+            />
+          )
+        }
+        return held === undefined ? null : (
+          <ProfileDraftSection
+            key={id}
+            held={held}
+            draftedProfiles={draftedProfiles}
+            rank={rank}
+            onReset={drafts.resetDraft}
+          />
+        )
+      })}
+    </>
+  )
+}
+
+async function storeProfiles(profiles: ModelProfile[]): Promise<void> {
+  await act(async () => {
+    expect(
+      await hydrateAppSettings(async () => ({
+        ...APP_SETTINGS_DEFAULTS,
+        providers: [LOCAL],
+        profiles,
+      })),
+    ).toEqual({ status: 'ok' })
+  })
+}
+
+function mount(onCommit = vi.fn(async (_ops: AppSettingsOp[]) => {})) {
+  render(
+    <AppSettingsSaveSessionProvider onCommit={onCommit}>
+      <Sections />
+    </AppSettingsSaveSessionProvider>,
+  )
+  return onCommit
+}
+
+function edit(
+  profile: ModelProfile,
+  change: (draft: ProfileCardDraft) => ProfileCardDraft,
+): ProfileCardDraft {
+  const next = change(probe().drafts.draftFor(profile))
+  act(() => probe().drafts.setDraft(profile, next))
+  return next
+}
+
+const withTemperature =
+  (temperature: number) =>
+  (draft: ProfileCardDraft): ProfileCardDraft => ({
+    ...draft,
+    form: { ...draft.form, settings: { ...draft.form.settings, temperature } },
+  })
+
+beforeEach(async () => {
+  latest = null
+  await storeProfiles([NARRATIVE, FAST, HEAVY])
+})
+afterEach(() => {
+  cleanup()
+  resetAllStores()
+})
+
+describe('useProfileDrafts with its sections', () => {
+  it('shows the stored values and holds nothing until an edit', () => {
+    mount()
+    expect(probe().drafts.held.size).toBe(0)
+    expect(probe().drafts.draftFor(FAST)).toEqual(profileCardDraftOf(FAST))
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+  })
+
+  it('holds an edit and lists each changed field under the profile name', () => {
+    mount()
+    edit(FAST, (draft) => withTemperature(0.4)({ ...draft, name: 'Fast' }))
+    expect(probe().drafts.held.get(FAST.id)?.lastSeen).toEqual(FAST)
+    expect(probe().session.snapshot.dirtyFields).toEqual([
+      'Fast tasks profile name',
+      'Fast tasks profile temperature',
+    ])
+    expect(probe().session.snapshot.invalidReason).toBeUndefined()
+  })
+
+  it('reads a field named like its profile apart from the name', () => {
+    mount()
+    edit(HEAVY, (draft) => ({
+      ...draft,
+      form: { ...draft.form, settings: { ...draft.form.settings, reasoning: 'low' } },
+    }))
+    expect(probe().session.snapshot.dirtyFields).toEqual(['Heavy reasoning profile reasoning'])
+  })
+
+  it('names its profile in a fault reason, so the bar says which card it means', () => {
+    mount()
+    edit(HEAVY, (draft) => ({ ...draft, name: ' fast TASKS' }))
+    expect(probe().session.snapshot.invalidReason).toBe(
+      'Heavy reasoning: Another profile already has this name.',
+    )
+  })
+
+  it('refuses two cards drafted to one name, though no stored profile has it', () => {
+    mount()
+    edit(FAST, (draft) => ({ ...draft, name: 'Quick' }))
+    edit(HEAVY, (draft) => ({ ...draft, name: ' quick ' }))
+    expect(probe().session.snapshot.invalidReason).toBe(
+      'Fast tasks: Another profile already has this name.',
+    )
+  })
+
+  it('lets two cards swap names: the names saved stay unique', async () => {
+    const onCommit = mount()
+    edit(FAST, (draft) => ({ ...draft, name: 'Heavy reasoning' }))
+    edit(HEAVY, (draft) => ({ ...draft, name: 'fast tasks' }))
+    expect(probe().session.snapshot.invalidReason).toBeUndefined()
+    await act(async () => {
+      await probe().session.save()
+    })
+    expect(onCommit).toHaveBeenCalledTimes(1)
+    expect(onCommit.mock.calls[0][0]).toStrictEqual([
+      {
+        kind: 'patch-profile',
+        profileId: 'prof_fast',
+        patch: { set: { name: 'Heavy reasoning' } },
+      },
+      { kind: 'patch-profile', profileId: 'prof_heavy', patch: { set: { name: 'fast tasks' } } },
+    ])
+  })
+
+  it('keeps a dirty draft whose profile left the store: invalid, named, cleared by Discard', async () => {
+    const onCommit = mount()
+    edit(HEAVY, withTemperature(0.3))
+    await storeProfiles([NARRATIVE, FAST])
+
+    expect(probe().drafts.held.has(HEAVY.id)).toBe(true)
+    const reason = "Heavy reasoning was deleted, so its unsaved edits can't be saved. Discard them."
+    expect(probe().session.snapshot.dirtyFields).toEqual(['Heavy reasoning profile temperature'])
+    expect(probe().session.snapshot.invalidReason).toBe(reason)
+
+    let outcome: unknown
+    await act(async () => {
+      outcome = await probe().session.save()
+    })
+    expect(outcome).toEqual({ status: 'invalid', reason })
+    expect(onCommit).not.toHaveBeenCalled()
+
+    act(() => probe().session.discard())
+    expect(probe().drafts.held.size).toBe(0)
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+  })
+
+  it('drops a dirty draft and its section on dropDraft, so a delete made here leaves nothing', async () => {
+    mount()
+    edit(HEAVY, withTemperature(0.3))
+    act(() => probe().drafts.dropDraft(HEAVY.id))
+    expect(probe().drafts.held.has(HEAVY.id)).toBe(false)
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+    await storeProfiles([NARRATIVE, FAST])
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+    expect(probe().session.snapshot.invalidReason).toBeUndefined()
+  })
+
+  it('drops a clean held draft once its profile leaves the store', async () => {
+    mount()
+    act(() => probe().drafts.setDraft(HEAVY, profileCardDraftOf(HEAVY)))
+    expect(probe().drafts.held.has(HEAVY.id)).toBe(true)
+    await storeProfiles([NARRATIVE, FAST])
+    expect(probe().drafts.held.has(HEAVY.id)).toBe(false)
+  })
+
+  it('tells a held draft that matches the store from a dirty one', () => {
+    mount()
+    expect(probe().drafts.isDirty(FAST.id)).toBe(false)
+    act(() => probe().drafts.setDraft(FAST, profileCardDraftOf(FAST)))
+    expect(probe().drafts.isDirty(FAST.id)).toBe(false)
+    edit(FAST, withTemperature(0.4))
+    expect(probe().drafts.isDirty(FAST.id)).toBe(true)
+  })
+
+  it('labels a held draft by its profile’s name as the store now has it', async () => {
+    mount()
+    edit(FAST, withTemperature(0.4))
+    await storeProfiles([NARRATIVE, { ...FAST, name: 'Quick' }, HEAVY])
+    // The draft still holds the old name, so saving it would rename the profile back: dirty too.
+    expect(probe().session.snapshot.dirtyFields).toEqual([
+      'Quick profile name',
+      'Quick profile temperature',
+    ])
+  })
+
+  it('commits the draft as one profile patch against the stored profile, then resets', async () => {
+    // As commitAppSettingsOps does: the store reloads before the commit resolves.
+    const onCommit = mount(
+      vi.fn(async (_ops: AppSettingsOp[]) => {
+        await hydrateAppSettings(async () => ({
+          ...APP_SETTINGS_DEFAULTS,
+          providers: [LOCAL],
+          profiles: [NARRATIVE, { ...FAST, temperature: 0.4 }, HEAVY],
+        }))
+      }),
+    )
+    edit(FAST, withTemperature(0.4))
+
+    let outcome: unknown
+    await act(async () => {
+      outcome = await probe().session.save()
+    })
+
+    expect(onCommit).toHaveBeenCalledTimes(1)
+    // The stored timeout of 900 is outside the form's bounds and unchanged: not judged, not sent.
+    expect(onCommit.mock.calls[0][0]).toStrictEqual([
+      { kind: 'patch-profile', profileId: 'prof_fast', patch: { set: { temperature: 0.4 } } },
+    ])
+    expect(outcome).toEqual({ status: 'committed', stillDirty: false, storeStale: false })
+    expect(probe().drafts.held.size).toBe(0)
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+  })
+
+  it('re-derives a reset draft from the store', () => {
+    mount()
+    edit(FAST, withTemperature(0.4))
+    act(() => probe().drafts.resetDraft(FAST.id))
+    expect(probe().drafts.held.has(FAST.id)).toBe(false)
+    expect(probe().drafts.draftFor(FAST)).toEqual(profileCardDraftOf(FAST))
+    expect(probe().session.snapshot.dirtyFields).toEqual([])
+  })
+})

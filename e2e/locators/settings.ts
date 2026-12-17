@@ -2,17 +2,18 @@ import type { Locator, Page } from '@playwright/test'
 
 import type { BadgeCapability, BadgeVisual } from '@/components/app-settings/capability-badge'
 import type { ModelSectionKind } from '@/components/app-settings/model-sections'
-import type { ProviderType } from '@/lib/ai'
-import type { ReaderFontScale } from '@/lib/db'
+import type { LiveAgentId, ProviderType } from '@/lib/ai'
+import type { ReaderFontScale, ReasoningLevel } from '@/lib/db'
 import type { DensitySetting } from '@/lib/density'
 import type { CuratedAccentSlot, ThemeNameKey } from '@/lib/themes'
 
+import { storySettings } from './story-settings'
 import { copyPattern, escapeRegExp, t } from '../harness/i18n'
 
 // A key the locale lacks resolves to itself, so a locator built on it would time out reading as a
 // product bug; the provider card's and the add step's keys fail here instead.
-function knownCopy(key: string): string {
-  const text = t(key)
+function knownCopy(key: string, options?: Record<string, unknown>): string {
+  const text = t(key, options)
   if (text === key || text === key.slice(key.indexOf(':') + 1)) {
     throw new Error(`${key} is not in locales/en: no control carries that name`)
   }
@@ -50,6 +51,30 @@ type ThemeOptionKey = 'system' | (ThemeNameKey extends `settings:themes.${infer 
 const EMBEDDER_BACKEND_KEY = {
   local: 'settings:embedderDefault.backendLocal',
   provider: 'settings:embedderDefault.backendProvider',
+} as const
+
+// The Profiles controls' copy in one table, so a renamed key changes once; knownCopy fails on any
+// key the locale lacks.
+const PROFILES_COPY = {
+  newProfile: 'settings:profiles.create.button',
+  newProfileTitle: 'settings:profiles.create.title',
+  newProfileName: 'settings:profiles.create.name',
+  newProfileCreate: 'settings:profiles.create.confirm',
+  cardHeader: 'settings:profiles.card.headerLabel',
+  cardMenu: 'settings:profiles.card.menuLabel',
+  cardName: 'settings:profiles.card.name',
+  duplicate: 'settings:profiles.duplicate.menu',
+  delete: 'settings:profiles.delete.menu',
+  deleteConfirm: 'settings:profiles.delete.confirm',
+  deleteUnsets: 'settings:profiles.delete.agents',
+  deleteDraftOnlyBack: 'settings:profiles.delete.draftOnlyBack',
+  reset: 'settings:profiles.reset.button',
+  resetConfirm: 'settings:profiles.reset.confirm',
+  modelPlaceholder: 'common:modelSettings.model.placeholder',
+  reasoning: 'common:modelSettings.reasoning.label',
+  timeout: 'common:modelSettings.timeout.label',
+  customJson: 'common:modelSettings.customJson.label',
+  customJsonInput: 'common:modelSettings.customJson.field',
 } as const
 
 // App Settings controls resolve through i18n keys (docs/testing.md → Selector strategy, Tier 2);
@@ -293,6 +318,140 @@ export const appSettings = {
       name: knownCopy('settings:providers.add.endpoint.confirm'),
       exact: true,
     }),
+
+  // Tier 3, card scope anchor: the narrative card and every agent card repeat the form's names.
+  profileCard: (page: Page, profileId: string): Locator =>
+    page.getByTestId(`profile-card-${profileId}`),
+
+  // The accordion trigger, named for the saved profile; `aria-expanded` says whether it is open.
+  profileCardHeader: (card: Locator, name: string): Locator => {
+    knownCopy(PROFILES_COPY.cardHeader)
+    return card.getByRole('button', { name: t(PROFILES_COPY.cardHeader, { name }), exact: true })
+  },
+
+  profileCardMenu: (card: Locator, name: string): Locator => {
+    knownCopy(PROFILES_COPY.cardMenu)
+    return card.getByRole('button', { name: t(PROFILES_COPY.cardMenu, { name }), exact: true })
+  },
+
+  // The menu portals out of the card, so its entries are page-scoped.
+  profileDuplicateItem: (page: Page): Locator =>
+    page.getByRole('menuitem', { name: knownCopy(PROFILES_COPY.duplicate), exact: true }),
+
+  profileDeleteItem: (page: Page): Locator =>
+    page.getByRole('menuitem', { name: knownCopy(PROFILES_COPY.delete), exact: true }),
+
+  profileNameField: (card: Locator): Locator =>
+    card.getByRole('textbox', { name: knownCopy(PROFILES_COPY.cardName), exact: true }),
+
+  // The picker's trigger while the profile has no model.
+  profileNoModel: (card: Locator): Locator =>
+    card.getByRole('button', { name: knownCopy(PROFILES_COPY.modelPlaceholder), exact: true }),
+
+  // Named by the placeholder until a model is picked, `Selected model <id>` after.
+  profileModelTrigger: (card: Locator): Locator =>
+    card.getByRole('button', { name: knownCopy(PROFILES_COPY.modelPlaceholder), exact: true }).or(
+      card.getByRole('button', {
+        name: copyPattern('modelPicker.selectedModel', { texts: ['modelId'] }),
+      }),
+    ),
+
+  // The picker's overlay is the one Story Settings' rows open.
+  profileModelSearch: storySettings.modelPickerSearch,
+  profileModelOption: storySettings.modelPickerOption,
+
+  // A dropdown Select is named by its label whatever its value (select.tsx).
+  profileReasoning: (card: Locator): Locator =>
+    card.getByRole('button', { name: knownCopy(PROFILES_COPY.reasoning), exact: true }),
+
+  // The listbox portals out of the card; only one Select is open at a time.
+  profileReasoningOption: (page: Page, level: ReasoningLevel): Locator =>
+    page.getByRole('option', {
+      name: knownCopy(`common:modelSettings.reasoning.level.${level}`),
+      exact: true,
+    }),
+
+  // The slider's number input; the track beside it is a `slider` of the same name.
+  profileTimeout: (card: Locator): Locator =>
+    card.getByRole('textbox', { name: knownCopy(PROFILES_COPY.timeout), exact: true }),
+
+  profileCustomJsonToggle: (card: Locator): Locator =>
+    card.getByRole('button', { name: knownCopy(PROFILES_COPY.customJson), exact: true }),
+
+  profileCustomJson: (card: Locator): Locator =>
+    card.getByRole('textbox', { name: knownCopy(PROFILES_COPY.customJsonInput), exact: true }),
+
+  newProfile: (page: Page): Locator =>
+    page.getByRole('button', { name: knownCopy(PROFILES_COPY.newProfile), exact: true }),
+
+  // Told from the `⋯` Popover, a dialog too, by its title.
+  newProfileDialog: (page: Page): Locator =>
+    page
+      .getByRole('dialog')
+      .filter({ has: page.getByText(knownCopy(PROFILES_COPY.newProfileTitle), { exact: true }) }),
+
+  newProfileName: (dialog: Locator): Locator =>
+    dialog.getByRole('textbox', { name: knownCopy(PROFILES_COPY.newProfileName), exact: true }),
+
+  newProfileCreate: (dialog: Locator): Locator =>
+    dialog.getByRole('button', { name: knownCopy(PROFILES_COPY.newProfileCreate), exact: true }),
+
+  // The delete confirm and the reset dialog are both alertdialogs; each is told by its button.
+  profileDeleteDialog: (page: Page): Locator =>
+    page.getByRole('alertdialog').filter({
+      has: page.getByRole('button', { name: knownCopy(PROFILES_COPY.deleteConfirm), exact: true }),
+    }),
+
+  profileDeleteConfirm: (dialog: Locator): Locator =>
+    dialog.getByRole('button', { name: knownCopy(PROFILES_COPY.deleteConfirm), exact: true }),
+
+  // The confirm's impact lines, one text each: the agents whose stored row the delete unsets.
+  profileDeleteUnsets: (dialog: Locator, agents: readonly LiveAgentId[]): Locator =>
+    dialog.getByText(
+      knownCopy(PROFILES_COPY.deleteUnsets, {
+        count: agents.length,
+        agents: agents
+          .map((agent) => knownCopy(`settings:profiles.assignments.agent.${agent}`))
+          .join(', '),
+      }),
+      { exact: true },
+    ),
+
+  // A row only the unsaved draft gave the profile, going back to its stored profile.
+  profileDeleteDraftOnlyBack: (dialog: Locator, agent: LiveAgentId, backTo: string): Locator =>
+    dialog.getByText(
+      knownCopy(PROFILES_COPY.deleteDraftOnlyBack, {
+        agent: knownCopy(`settings:profiles.assignments.agent.${agent}`),
+        profile: backTo,
+      }),
+      { exact: true },
+    ),
+
+  resetProfiles: (page: Page): Locator =>
+    page.getByRole('button', { name: knownCopy(PROFILES_COPY.reset), exact: true }),
+
+  resetProfilesDialog: (page: Page): Locator =>
+    page.getByRole('alertdialog').filter({
+      has: page.getByRole('button', { name: knownCopy(PROFILES_COPY.resetConfirm), exact: true }),
+    }),
+
+  resetProfilesConfirm: (dialog: Locator): Locator =>
+    dialog.getByRole('button', { name: knownCopy(PROFILES_COPY.resetConfirm), exact: true }),
+
+  // Tier 3, repeated-row scope anchor: every row's trigger is a dropdown over the same profiles.
+  assignmentRow: (page: Page, agent: LiveAgentId): Locator =>
+    page.getByTestId(`assignment-row-${agent}`),
+
+  assignmentTrigger: (row: Locator, agent: LiveAgentId): Locator =>
+    row.getByRole('button', {
+      name: knownCopy(`settings:profiles.assignments.agent.${agent}`),
+      exact: true,
+    }),
+
+  // Options are named by profile name; the listbox portals out of the row. Exact: `Seed
+  // Classifier` is inside `Seed Classifier (copy)`.
+  assignmentOption: (page: Page, profileName: string): Locator =>
+    page.getByRole('option', { name: profileName, exact: true }),
 
   // Tier 3, repeated-row scope anchor: every story's status row repeats the same link.
   storyStatusOpenSettings: (page: Page, storyId: string): Locator =>

@@ -40,6 +40,8 @@ type ProviderSource = {
   id: string
   name: string
   models: ModelEntry[]
+  /** false: no catalog fetch stored a list, so nothing reads as missing from it (R25). */
+  hasFetchedList: boolean
 }
 
 type ProviderModelPickerProps = {
@@ -156,7 +158,11 @@ function PickerRow({ row, onFavoriteToggle }: PickerRowProps) {
   return (
     <View className="w-full flex-row items-center gap-2">
       <FavoriteToggle isFavorite={isFavorite} onToggle={() => onFavoriteToggle(modelRef)} />
-      {brokenFavorite ? <Icon as={TriangleAlert} size="sm" className="text-warning" /> : null}
+      {brokenFavorite ? (
+        <View testID="model-picker-broken-favorite">
+          <Icon as={TriangleAlert} size="sm" className="text-warning" />
+        </View>
+      ) : null}
       <View className="min-w-0 flex-1 flex-col">
         <Text size="sm" className="text-fg-primary" numberOfLines={1}>
           {modelRef.modelId}
@@ -415,6 +421,7 @@ function ProviderModelPicker({
     if (!value) return null
     const provider = providers.find((p) => p.id === value.providerId)
     if (!provider) return 'provider-missing'
+    if (!provider.hasFetchedList) return null
     if (!provider.models.some((m) => m.id === value.modelId)) return 'model-not-in-catalog'
     return null
   }, [value, providers])
@@ -443,7 +450,7 @@ function ProviderModelPicker({
           const provider = providers.find((p) => p.id === favRef.providerId)
           const providerName = provider?.name ?? favRef.providerId
           const modelEntry = provider?.models.find((m) => m.id === favRef.modelId)
-          const brokenFavorite = provider != null && modelEntry == null
+          const brokenFavorite = provider != null && provider.hasFetchedList && modelEntry == null
           if (
             !matchesQuery(
               favRef.modelId,
