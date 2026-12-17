@@ -231,9 +231,13 @@ editor all import them from there. Each changes to canon's rule
     (`recordProviderEmbeddingDim` as 7.3 leaves it), passing the
     endpoint of the provider value it probed with. The writer reports
     whether it landed or found the endpoint changed (C2). On
-    endpoint-changed the probe returns a typed `call` failure saying the
-    endpoint changed while it probed, never ok: a silent refusal would
-    read as success to everything above it. The writer still throws on a
+    endpoint-changed the probe returns a typed `endpoint-changed`
+    failure, never ok: a silent refusal would read as success to
+    everything above it. The writer reports a refresh or a
+    `Clear model cache` landing between its write and its read-back the
+    same way, so the kind's copy covers any concurrent change: "The
+    provider changed while this ran. Try again." (planning, IC4). The
+    writer still throws on a
     provider the store no longer holds (C7); the probe catches that and
     returns a typed `init` failure saying the provider was removed, so
     the card, the `🪆` editor and the swap picker each get a result to
@@ -357,9 +361,11 @@ In `lib/ai/embedding.ts` and `lib/embedder/service.ts`, per
   (`lib/embedder-swap/app-deps.ts:387-408`) takes it beside the config
   and threads it into both its embed functions. Per-turn retrieval
   (`per-turn-retrieval.ts:108`) passes `ctx.actionId`, and the close's
-  range embed (`close-happenings.ts:59`) passes `phase.actionId`. The
-  drain, the swap engine, `Test embedder` and the probes run outside a
-  run and pass none: unattributed by construction
+  range embed (`close-happenings.ts:59`) passes `phase.actionId`. R17's
+  run-time probe runs inside a run: it carries the run's action id on
+  its embed call and its warns. The drain, the swap engine,
+  `Test embedder` and the stored and UI probes run outside a run and
+  pass none: unattributed by construction
   ([`observability.md → actionId threading`](../../../../observability.md#actionid-threading)).
 
 ### The swap rule
@@ -373,7 +379,10 @@ bulk re-index and cross-model swap:
   resolves `effectiveDim` to `null` when the target is local, isn't
   Matryoshka (`matryoshkaSupported !== true` through C2's merge), or has
   a known native dimension `≤ effectiveDim`. A target naming the story's
-  own model keeps it: a re-index, the run's own config, the drain.
+  own model keeps it (a re-index, the run's own config, the drain)
+  unless that model's known native dimension is now `≤ effectiveDim`,
+  which resolves it to `null` too: the native comparison applies to
+  every target (planning, D2).
 - `setEmbeddingTargetOp` (`lib/db/stories/settings-ops.ts:158-174`)
   removes `effectiveDim` whenever the flip's target config has
   `truncation === null`. Today only a local target drops it. Phase 2
@@ -530,16 +539,35 @@ The PR makes these edits (C12):
   card, as
   [`app-settings.md → Memory`](../../../../ui/screens/app-settings/app-settings.md#memory)
   has it, not on its Providers list.
-- [`retrieval.md → Capability flags — provider-side`](../../../../memory/retrieval.md#capability-flags--provider-side)
-  and
-  [`data-model.md → App settings storage`](../../../../data-model.md#app-settings-storage):
-  the `maxInputTokens` notes that say what "M7.1 writes" read in the
-  present tense, wherever the canon batch left them.
+- [`model-management.md → Embedder config — where it lives in Settings`](../../../../memory/model-management.md#embedder-config--where-it-lives-in-settings)
+  and its Open items: App Settings · Memory's provider selection is one
+  picker grouped by provider, not a provider dropdown and a model
+  dropdown (planning, IC15).
+- [`retrieval.md → Edge cases`](../../../../memory/retrieval.md#edge-cases)
+  and the effective-dim row in
+  [`story-settings.md → Embedder`](../../../../ui/screens/story-settings/story-settings.md#embedder):
+  a same-model re-index keeps the stored `effectiveDim` unless the
+  model's known native dimension is now `≤` it, which drops it to
+  native (planning, D2).
+- [`testing.md → Mock LLM`](../../../../testing.md#mock-llm): the
+  harness's opt-in `/embeddings` route (planning, D1).
+- [`app-settings.md → Models — split by capability`](../../../../ui/screens/app-settings/app-settings.md#models--split-by-capability):
+  `Probe now` is disabled while the card has unsaved endpoint, API-key
+  or custom-header edits, as milestone C3's refresh read has it
+  (planning).
 - Code comments: `lib/db/stories/settings-ops.ts:153-156` ("dim
   selection is wizard-only until M7"); `blocking-embed.ts:10` and
   `:27-28`, which say an unprobed provider fails the run; the
   `embedViaProvider` docblock and its `maxParallelCalls` comment
-  (`embedding.ts:51-59,76-77`).
+  (`embedding.ts:51-59,76-77`); and, found at planning, the probe
+  dedupe comment in `lib/actions/settings/providers.ts` (the key it
+  names), the locked-dim comment in `storySwapResolveInput`
+  (`lib/embedder-swap/app-deps.ts`) and the "(M7)" pointer on
+  `embeddingSlot` in `components/app-settings/model-row.tsx`.
+
+The `maxInputTokens` notes that said what "M7.1 writes", in
+`retrieval.md` and `data-model.md`, were already gone at planning: the
+canon batch removed them.
 
 ## Scope: out
 
@@ -650,7 +678,8 @@ on the test DB:
   typed failure.
 - `probeProviderEmbeddingDim` stores the dimension on the stored
   provider. When the stub changes the stored endpoint while it runs,
-  no dimension is stored and the probe returns a `call` failure, not ok.
+  no dimension is stored and the probe returns an `endpoint-changed`
+  failure, not ok.
   When the stub removes the provider from the store while it runs, the
   probe resolves to an `init` failure and doesn't reject.
 - A probe on a provider with no cached models stores the one entry with
@@ -738,11 +767,15 @@ and `testEmbedder` returns an `init` failure carrying its message.
   native 1024) keeps 512; a target not Matryoshka resolves no
   truncation; a target with native 512 resolves none; a local target
   resolves none; A itself keeps 512; B with an override
-  `matryoshkaSupported: false` resolves none.
+  `matryoshkaSupported: false` resolves none. With A's cached native
+  dimension now 512, A itself resolves none, and again at 384; with it
+  unknown, A keeps 512 (D2).
 - `lib/embedder-swap/engine.test.ts`: Phase 2 to a provider target whose
   config has no truncation leaves no `effectiveDim` key in the stored
   settings, and with truncation 512 keeps it; relabel to a provider
-  target keeps it, and relabel to a local target removes it.
+  target keeps it, and relabel to a local target removes it; a
+  same-model re-index after A's native dimension dropped to 384 leaves
+  no key (D2).
 
 **App Settings · Memory.** `components/compounds/embedder-default-card.stories.tsx`,
 plays, with the card's probe and commit injected as its test already
@@ -807,6 +840,15 @@ plays:
   `e2e/tests/retrieval-embed-failure.spec.ts` and
   `e2e/tests/embedding-upgrade-prompt.spec.ts` pass unchanged.
 
+**E2E (D1).** `e2e/tests/provider-embedder.spec.ts`, DB-first: with
+the mock's `/embeddings` failing the next request, a provider pick on
+App Settings · Memory shows the error, and `app_settings`' embedder
+pointers and stored backend are unchanged; `Retry` commits them, and
+the provider's cached entry carries the served dimension. A turn on a
+story switched to the provider embedder with no cached dimension sends
+exactly one probe, first among its embed requests, completes, and
+stores the dimension.
+
 **With Slice 7.16.** If 7.16 has landed, its `memory-panel.stories.tsx`
 plays pass with the probe gate in place.
 
@@ -868,17 +910,23 @@ removed beside this slice's resolve and action-id edits:
 - **Storybook, browser project.** The disclosure, the card, the `🪆`
   editor and the window chip, the swap dialog and the Memory panel's
   probe gate.
-- **E2E.** None new: the mock LLM serves no `/embeddings` route and the
-  E2E embedder is the local model. The three specs above guard the swap
-  flows and the embed failure path. See Open questions.
+- **E2E.** `e2e/tests/provider-embedder.spec.ts`, over an opt-in
+  `/embeddings` route in the mock LLM (`e2e/harness/mock-llm.ts`): the
+  Memory card's probe failing (nothing committed), then committing
+  through `Retry` with the served dimension cached; and a turn on a
+  story switched to the provider embedder with no cached dimension,
+  probing once before its embeds, completing and storing the
+  dimension. The three specs above still guard the swap flows and the
+  embed failure path. Resolved at planning (D1); see Open questions.
 - **Manual.** The desktop and Android runs above.
 - **Mutation check.** Most likely to pass vacuously, break each once:
   `<` against `≤` in `validateCustomDim` and `clampEffectiveDim`; the
   unconditional `effectiveDim` override in `buildStorySettings`; the
   endpoint in the dedupe key; the landed check on the dimension
   writer's result; the success check before the commit; the
-  cross-model condition and the native comparison in
-  `resolveStorySwapConfig`; the `truncation === null` drop in Phase 2;
+  cross-model condition, the native comparison and its same-model
+  branch (D2) in `resolveStorySwapConfig`; the `truncation === null`
+  drop in Phase 2;
   the sibling abort; the action id at each of the two call sites; the
   swap picker's per-target result check; the drop inside
   `setEmbedderDefaultsOps`'s statement; the probed `dim` on R17's
@@ -924,6 +972,10 @@ change amends the scope above.
   fetch, Storybook, and the manual runs above. The alternative is an
   `/embeddings` route in the mock LLM, which would let an E2E prove the
   probe, a provider turn and its attribution; planning weighs it.
+  Resolved at planning (D1): the route and one spec,
+  `e2e/tests/provider-embedder.spec.ts` (Tests → E2E), since the
+  run-time probe and the provider embed path are a seam only a running
+  app reaches, where a regression would be silent.
 - **The card's backend toggle.** Default: it writes nothing by itself,
   as above, so a failed probe never leaves a default with no model.
   Canon's "Switching backend to `local` ... clears" can also be read as
@@ -975,7 +1027,11 @@ change amends the scope above.
   drops an unlisted probed entry as C1's merge does, or the provider
   leaving the row, shows "endpoint changed" though it didn't; a retry
   lands. Default: the rebuilt probe tells them apart, or its copy
-  covers both. Found at Slice 7.3's review (2026-12-05).
+  covers both. Found at Slice 7.3's review (2026-12-05). Resolved at
+  planning (IC4): `endpoint-changed` stays its own kind and its copy
+  covers any concurrent change ("The provider changed while this ran.
+  Try again."); a provider removed mid-probe is a caught `init`
+  failure.
 
 - **The default embedder card's heading has no heading role.**
   `components/compounds/embedder-default-card.tsx` renders its section
@@ -1019,7 +1075,12 @@ change amends the scope above.
   declares the larger one, and Story Settings reads
   `<N> dim (Matryoshka)`. Found at Slice 7.16's review
   (2026-12-15). Default: the probe's write, or the next re-index, drops
-  an `effectiveDim` the new native dimension can't serve.
+  an `effectiveDim` the new native dimension can't serve. Resolved at
+  planning (D2): the next re-index drops it. [The swap rule](#the-swap-rule)'s
+  native comparison applies to the story's own model too, so a known
+  native dimension `≤ effectiveDim` resolves no truncation and Phase 2
+  removes the key. The probe's write touches no story, and runs are
+  unchanged: they already read at the native dimension.
 
 ## Implementation notes
 

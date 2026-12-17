@@ -1560,13 +1560,14 @@ slice-planning gate forces its resolution before that slice is planned.
   its review (2026-12-16). **Settled by** rewording or deleting the
   comment.
 
-- **Four E2E specs read the stored providers each their own way.**
+- **Five E2E specs read the stored providers each their own way.**
   `e2e/tests/provider-models.spec.ts:24` (Slice 7.7),
-  `app-settings-providers.spec.ts:44-56`, `catalog-cors.spec.ts:87`
-  and `settings-corrupt.spec.ts:43` each query
-  `app_settings.providers` and parse it by hand. Found at Slice 7.7's
-  review (2026-12-16). **Settled by** one reader in
-  `e2e/harness/db.ts` that the four specs share.
+  `app-settings-providers.spec.ts:44-56`, `catalog-cors.spec.ts:87`,
+  `settings-corrupt.spec.ts:43` and, from Slice 7.12,
+  `provider-embedder.spec.ts:56-71` (its `cachedEmbeddingDim`) each
+  query `app_settings.providers` and parse it by hand. Found at Slice
+  7.7's review (2026-12-16). **Settled by** one reader in
+  `e2e/harness/db.ts` that the five specs share.
 
 - **The Providers landing's card settle is a copied timing.**
   `components/app-settings/providers-panel.tsx:64` waits a local 250 ms
@@ -1661,3 +1662,26 @@ slice-planning gate forces its resolution before that slice is planned.
   rungs. The shared effective-dim picker carries the copy into App
   Settings · Memory. Found at Slice 7.12's review (2026-12-16).
   **Settled by** rewording the value (C11 allows rewording).
+
+- **App Settings · Memory can't store a native effective-dim default
+  on phone.** An absent `default_story_settings.effectiveDim` means the
+  platform suggestion
+  ([`app-settings.md → Memory`](../ui/screens/app-settings/app-settings.md#memory),
+  [`wizard.md → Memory cost — Matryoshka effective dim`](../ui/screens/wizard/wizard.md#memory-cost--matryoshka-effective-dim)),
+  and on phone the suggestion is a rung. So a `Native` pick on the
+  Memory card's effective-dim row removes the key, the phone wizard
+  pre-selects the rung anyway, and the row then shows the suggestion.
+  Desktop is unaffected, and each story can still pick native in the
+  wizard. Accepted at Slice 7.12's planning (2026-12-16, its D3).
+  **Settled by** an explicit stored value for native in
+  `default_story_settings`, a data-model change for a design session.
+
+- **Story Settings shows a stale save as an error.**
+  `components/story-settings/memory-panel.tsx:462` and
+  `components/embedder/embedding-upgrade-host.tsx:157` show
+  `storySettings:save.stale` with `toast.error`, while every App
+  Settings surface shows its stale copy as `toast.warning` and
+  [C2](./milestones/07-providers-app-settings-onboarding/milestone.md#c2--settings-writes)
+  says a stale store is never a failure. Pre-existing. Found at Slice
+  7.12's implementation (2026-12-17). **Settled by** a ruling on the level of
+  Story Settings' stale write.

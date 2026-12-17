@@ -351,7 +351,7 @@ truncation: null`). A successful probe persists `embeddingDim`
   immediately and re-validates the draft rungs; a failure surfaces the
   typed error inline without closing or clearing draft input. Disabled
   with `Save provider changes before probing` while the provider card
-  has unsaved endpoint or API-key edits.
+  has unsaved endpoint, API-key or custom-header edits.
 - **Enable switch + assertion disclaimer** — `Supports Matryoshka
 truncation` (`SwitchRow`) paired with muted warning copy: _"Only
   enable if this model was trained for Matryoshka representation
@@ -995,7 +995,12 @@ overhead)` when the default narrative profile's model has a known
     default lands without a cached `embeddingDim`. Switching backend
     to `local` or picking a different `(providerId, modelId)` clears
     `app_settings.default_story_settings.effectiveDim` so a prior
-    model's dim never carries over.
+    model's dim never carries over. A stored default whose
+    `(providerId, modelId)` isn't in the list (its embedding override
+    turned off, its endpoint cleared, or a refresh dropped its cached
+    id) stays stored and reads `<model> (<provider>) — not available`
+    under the picker, with `Test embedder` disabled until a listed model
+    is picked or that model is listed again.
 
   `Test embedder` button next to the picker runs init + smoke-test
   embed against whatever's currently selected.

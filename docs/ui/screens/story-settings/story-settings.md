@@ -760,7 +760,8 @@ the action row):
   `countStoryEmbeddableRows` on open, showing the same human-friendly
   `modelLabel`, stating nothing is deleted and cancel semantics) and
   runs the stage-then-flip flow with `target = current model`
-  (keeping any locked `effectiveDim`). Disabled during in-flight
+  (keeping any locked `effectiveDim` unless the model's known native
+  dimension is now `≤` it). Disabled during in-flight
   generation, active swap/re-index, pending swap marker, **or when
   the current embedder is broken or still loading**. Its reasons
   apply in the order generation, running re-index, stored marker,
