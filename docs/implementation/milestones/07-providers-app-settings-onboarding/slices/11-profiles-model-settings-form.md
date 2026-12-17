@@ -854,8 +854,10 @@ Decided at planning (developer), unless a line says otherwise.
   42.0 px, `no limit` 44.4 px against 40 px of room; `300 s` 34.3 px
   fits), and 60 px leaves 46 px, which fits both and five digits. The
   slot AVD under Roboto fits `32768`, `65536`, `128000` and all three
-  placeholders at 60 px. Canon's Mobile expression and the wireframe say 60. These plays measure font metrics and CI installs no fonts, so a
-  wider CI fallback font turns them red; a triage item tracks it.
+  placeholders at 60 px. Canon's Mobile expression and the wireframe say 60. These plays measure font metrics and CI installs no fonts;
+  CI's Storybook job passed them on both PRs with the runner's default
+  fonts, so CI's comment on skipped fonts was reworded and its triage
+  item closed.
 - **The native accessible value always carries a text.** The AVD showed
   that handing RN's `accessibilityValue` a null text clears the
   SeekBar's content description and never rebuilds it from the label,

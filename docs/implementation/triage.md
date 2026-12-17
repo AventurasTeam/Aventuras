@@ -1638,19 +1638,6 @@ the iframe … Received URL: unknown due to CORS`
   Slice 7.11's implementation (2026-12-16). **Settled by** the row
   gaining the Tag, or canon reworded to what the row shows.
 
-- **CI's comment on skipped fonts is no longer true.**
-  `.github/workflows/ci.yml:15-17` skips `playwright install-deps`
-  because "it only added fonts no test renders", but the Slider and model
-  settings form stories now assert that text fits the phone-width input
-  by measured font metrics (`fitsInInput` in
-  `components/ui/slider.stories.tsx:87`, `placeholderFits` in
-  `components/compounds/model-settings-form.stories.tsx:308`; `no limit`
-  measured 44.4 px in 46 px of room in local Chromium with Liberation
-  Sans). If CI resolves a wider fallback font, those plays go red.
-  Pre-existing comment. Found at Slice 7.11's implementation
-  (2026-12-16). **Settled by** the CI result: green keeps the comment
-  reworded, red pins a font in the stories or installs fonts.
-
 - **Capability badges read an absent `reasoning` or `structuredOutput`
   as off; the model settings form reads it as unknown.** A Text row's
   `🧠` and `⚙` draw an undetected flag with no override as off
