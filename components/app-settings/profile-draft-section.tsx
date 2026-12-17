@@ -79,7 +79,7 @@ export function ProfileDraftSection({
       held === undefined
         ? []
         : opsFor(profileId, liveProfile(profileId) ?? held.lastSeen, held.draft),
-    // The commit's reload empties a diff against the store, so the after-commit check reads the draft.
+    // The commit's reload empties a store diff, so the after-commit check reads the draft.
     getDraftSnapshot: () => held?.draft,
     invalidReason:
       held !== undefined && fields.length > 0

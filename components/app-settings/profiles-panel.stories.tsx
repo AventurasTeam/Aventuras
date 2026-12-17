@@ -370,7 +370,7 @@ export const AgentProfilesAccordionPhone: Story = {
   play: () => accordionPlay('phone'),
 }
 
-/** An edit rides the session under the card's name; a taken name is refused inline and on the bar. */
+/** An edit rides the session under the card's name; a taken name is refused inline and on bar. */
 export const CardEditListsItsFields: Story = {
   beforeEach: seed(),
   play: async () => {
@@ -473,7 +473,7 @@ export const TwoCardsSwapNames: Story = {
   },
 }
 
-/** The bar lists dirty cards in the order they show, not by id (Heavy reasoning shows first here). */
+/** The bar lists dirty cards in the order they show, not by id (Heavy reasoning is first). */
 export const DirtyCardsListInDisplayOrder: Story = {
   beforeEach: seed({ profiles: [NARRATIVE, HEAVY, FAST] }),
   play: async () => {
@@ -565,7 +565,7 @@ export const LandingWaitsForTheTab: Story = {
   },
 }
 
-/** A second link reaches the mounted panel: same panel node, the first card's draft and open state kept. */
+/** A second link reaches the mounted panel: same node, the first card's draft and open kept. */
 export const NewParametersLandWithoutRemount: Story = {
   beforeEach: seed(),
   render: () => (
@@ -736,7 +736,7 @@ export const LoreWarningFollowsTheDraftedModel: Story = {
   },
 }
 
-/** A row picked back to its stored profile holds no draft: a later reload shows the new stored one. */
+/** A row picked back to its stored profile holds no draft: a later reload shows the new one. */
 export const PickingBackLeavesNoDraft: Story = {
   beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
   play: async () => {
@@ -1123,9 +1123,8 @@ export const DuplicateWritesOnce: Story = {
 // ── ⋯ Delete ───────────────────────────────────────────────────────────────────────────────
 
 /**
- * The confirm says which agents it unsets and which unsaved picks it drops (and where each goes
- * back to), and waits out its write; once it lands, the card's draft and the drafted row naming
- * it go, and the tab is clean.
+ * The confirm names the agents it unsets and the unsaved picks it drops, and waits out its write;
+ * once landed, the card's draft and the drafted row naming it go, and the tab is clean.
  */
 export const DeleteNamesItsAgentsAndWaits: Story = {
   beforeEach: [
@@ -1477,10 +1476,7 @@ export const ResetFailureStaysOpen: Story = {
   },
 }
 
-/**
- * A held row the store came to match is clean, so Reset is open; the reset removes the profile
- * the row names, and the landed reset clears the draft, so the tab stays clean.
- */
+/** A held row the store came to match is clean, so Reset is open; the landed reset clears it. */
 export const ResetLeavesTheTabClean: Story = {
   beforeEach: [
     resetWrites,

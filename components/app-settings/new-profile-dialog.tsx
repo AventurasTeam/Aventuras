@@ -93,7 +93,7 @@ export function NewProfileDialog({
   return (
     <Dialog
       open={open}
-      // A running create can't be called back, so closing waits for it (overlays.md → Dialog — Busy).
+      // A running create can't be called back; closing waits (overlays.md → Dialog — Busy).
       onOpenChange={(next) => {
         if (!next && creating) return
         onOpenChange(next)

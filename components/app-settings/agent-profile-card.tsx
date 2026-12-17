@@ -87,7 +87,7 @@ function nameErrorOf(fault: ProfileDraftFault | null): string | undefined {
   return profileFaultReason(fault)
 }
 
-/** One agent profile's `AccordionItem`: render it inside an `Accordion`, whose `value` says which are open. */
+/** One agent profile's `AccordionItem`: render it inside an `Accordion` (its `value` = open). */
 export function AgentProfileCard({
   profile,
   draft,

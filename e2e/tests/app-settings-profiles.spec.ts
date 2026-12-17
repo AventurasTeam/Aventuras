@@ -25,10 +25,8 @@ import { reader } from '../locators/reader'
 import { saveSession } from '../locators/save-session'
 import { appSettings } from '../locators/settings'
 
-// App Settings · Profiles on the seeded database. Only a running app shows a saved profile's
-// settings reaching the wire, and the tab's immediate writes landing beside an unsaved Assignments
-// draft; the form, the dialogs and the panel's rules are covered in Storybook and unit tests
-// (docs/testing.md → Coverage).
+// Only a running app shows saved settings reaching the wire and immediate writes landing beside an
+// unsaved Assignments draft; the rest is Storybook/unit (docs/testing.md → Coverage).
 
 const SEED_PROVIDER = 'prov_local'
 const SEED_MODEL = 'seed/narrative'

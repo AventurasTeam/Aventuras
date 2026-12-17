@@ -46,7 +46,7 @@ function storedOf(stored: Readonly<Record<string, string>>, agent: LiveAgentId):
   return Object.hasOwn(stored, agent) ? stored[agent] : null
 }
 
-// A landing is a go-to: web moves keyboard focus (the pane has scrolled), native the screen reader's.
+// A landing is a go-to: web moves keyboard focus (the pane has scrolled), native the reader's.
 function focusTrigger(node: View): void {
   if (Platform.OS === 'web') {
     ;(node as unknown as Partial<HTMLElement>).focus?.({ preventScroll: true })
