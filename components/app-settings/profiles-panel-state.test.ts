@@ -416,7 +416,7 @@ describe('deleteImpactOf', () => {
         {},
         [FAST, HEAVY],
       ),
-    ).toStrictEqual({ stored: ['suggestion', 'wizard-assist'], draftOnly: [] })
+    ).toStrictEqual({ stored: ['suggestion', 'wizard-assist'], draftOnly: [], keptPicks: [] })
   })
 
   it('leaves out translation and retrieval, which have no row on the tab', () => {
@@ -425,7 +425,7 @@ describe('deleteImpactOf', () => {
         FAST,
         HEAVY,
       ]),
-    ).toStrictEqual({ stored: [], draftOnly: [] })
+    ).toStrictEqual({ stored: [], draftOnly: [], keptPicks: [] })
   })
 
   it('puts a row drafted onto the profile in draftOnly, backTo its stored profile’s name', () => {
@@ -442,6 +442,7 @@ describe('deleteImpactOf', () => {
         { agent: 'classifier', backTo: 'Fast tasks' },
         { agent: 'lore-mgmt', backTo: null },
       ],
+      keptPicks: [],
     })
   })
 
@@ -451,7 +452,11 @@ describe('deleteImpactOf', () => {
         FAST,
         HEAVY,
       ]),
-    ).toStrictEqual({ stored: [], draftOnly: [{ agent: 'suggestion', backTo: null }] })
+    ).toStrictEqual({
+      stored: [],
+      draftOnly: [{ agent: 'suggestion', backTo: null }],
+      keptPicks: [],
+    })
   })
 
   it('counts a row drafted onto the profile it is stored as under stored only', () => {
@@ -460,18 +465,56 @@ describe('deleteImpactOf', () => {
         FAST,
         HEAVY,
       ]),
-    ).toStrictEqual({ stored: ['suggestion'], draftOnly: [] })
+    ).toStrictEqual({ stored: ['suggestion'], draftOnly: [], keptPicks: [] })
   })
 
-  it('names a stored row drafted to unset, and skips one drafted onto another profile', () => {
+  it('names a stored row drafted to unset under stored, with nothing kept', () => {
+    expect(
+      deleteImpactOf('prof_heavy', { suggestion: 'prof_heavy' }, { suggestion: null }, [
+        FAST,
+        HEAVY,
+      ]),
+    ).toStrictEqual({ stored: ['suggestion'], draftOnly: [], keptPicks: [] })
+  })
+
+  it('names a stored row drafted onto another profile, and says its pick stays', () => {
     expect(
       deleteImpactOf(
         'prof_heavy',
         { suggestion: 'prof_heavy', classifier: 'prof_heavy' },
-        { suggestion: null, classifier: 'prof_fast' },
+        { suggestion: 'prof_fast' },
         [FAST, HEAVY],
       ),
-    ).toStrictEqual({ stored: ['suggestion'], draftOnly: [] })
+    ).toStrictEqual({
+      stored: ['classifier', 'suggestion'],
+      draftOnly: [],
+      keptPicks: [{ agent: 'suggestion', profile: 'Fast tasks' }],
+    })
+  })
+
+  it('keeps no pick for a draft naming a profile that is gone or the narrative one', () => {
+    expect(
+      deleteImpactOf(
+        'prof_heavy',
+        { suggestion: 'prof_heavy', classifier: 'prof_heavy' },
+        { suggestion: 'prof_gone', classifier: NARRATIVE.id },
+        [NARRATIVE, FAST, HEAVY],
+      ),
+    ).toStrictEqual({ stored: ['classifier', 'suggestion'], draftOnly: [], keptPicks: [] })
+  })
+
+  it('has a draft row stored on the narrative profile go back to nothing', () => {
+    expect(
+      deleteImpactOf('prof_heavy', { suggestion: NARRATIVE.id }, { suggestion: 'prof_heavy' }, [
+        NARRATIVE,
+        FAST,
+        HEAVY,
+      ]),
+    ).toStrictEqual({
+      stored: [],
+      draftOnly: [{ agent: 'suggestion', backTo: null }],
+      keptPicks: [],
+    })
   })
 })
 

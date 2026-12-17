@@ -193,17 +193,26 @@ export function assignmentsAfterDelete(
   return dropped ? kept : draft
 }
 
+/** A row only the unsaved draft gives the profile: the draft pick goes, and the row reads `backTo`. */
+export type DeleteDraftOnlyRow = {
+  agent: LiveAgentId
+  /** The stored agent profile's name the row goes back to; `null` when none is stored. */
+  backTo: string | null
+}
+
+/** A row stored on the profile but drafted onto another agent profile: the draft pick stays. */
+export type DeleteKeptPick = { agent: LiveAgentId; profile: string }
+
 export type DeleteImpact = {
-  /** Agents whose stored assignment the delete unsets and whose row then reads unset. */
+  /** Agents whose stored assignment the delete unsets, whatever their rows' drafts say. */
   stored: LiveAgentId[]
-  /** Rows only the unsaved draft names: the draft pick goes, and the row reads `backTo`. */
-  draftOnly: { agent: LiveAgentId; backTo: string | null }[]
+  draftOnly: DeleteDraftOnlyRow[]
+  keptPicks: DeleteKeptPick[]
 }
 
 /**
  * What a delete made on the tab does to the Assignments rows, live agents only (`translation` and
- * `retrieval` have no row). A stored row drafted onto another profile keeps showing that pick, so
- * the delete changes nothing it shows and it is left out.
+ * `retrieval` have no row). Names are looked up among agent profiles, the only ones a row offers.
  */
 export function deleteImpactOf(
   profileId: string,
@@ -211,16 +220,19 @@ export function deleteImpactOf(
   draft: AssignmentsDraft,
   profiles: readonly ModelProfile[],
 ): DeleteImpact {
-  const impact: DeleteImpact = { stored: [], draftOnly: [] }
+  const impact: DeleteImpact = { stored: [], draftOnly: [], keptPicks: [] }
+  const agentProfileName = (id: string | null | undefined) =>
+    profiles.find((profile) => profile.kind === 'agent' && profile.id === id)?.name ?? null
   for (const agent of LIVE_AGENT_IDS) {
     const storedId = storedAssignment(stored, agent)
     const drafted = Object.hasOwn(draft, agent) ? (draft[agent] ?? null) : undefined
     if (storedId === profileId) {
-      if (drafted === undefined || drafted === null || drafted === profileId)
-        impact.stored.push(agent)
+      impact.stored.push(agent)
+      const keptName =
+        drafted === undefined || drafted === profileId ? null : agentProfileName(drafted)
+      if (keptName !== null) impact.keptPicks.push({ agent, profile: keptName })
     } else if (drafted === profileId) {
-      const backTo = profiles.find((profile) => profile.id === storedId)?.name ?? null
-      impact.draftOnly.push({ agent, backTo })
+      impact.draftOnly.push({ agent, backTo: agentProfileName(storedId) })
     }
   }
   return impact

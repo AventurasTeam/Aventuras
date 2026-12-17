@@ -1177,11 +1177,45 @@ export const DeleteDraftOnlyRowWithNothingStored: Story = {
     )
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    expect(writeLog.delete).toEqual([HEAVY.id])
+    await waitFor(() => expect(screen.queryByTestId(`profile-card-${HEAVY.id}`)).toBeNull(), WAIT)
     await waitFor(
       async () => expect(await triggerOf('lore-mgmt')).toHaveTextContent('⚠ No profile assigned'),
       WAIT,
     )
     await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull(), WAIT)
+  },
+}
+
+/** A stored row drafted onto another profile is still unset in the store, and its pick stays. */
+export const DeleteNamesAStoredRowWhoseDraftStays: Story = {
+  beforeEach: [resetWrites, seed({ assignments: { suggestion: HEAVY.id } })],
+  render: () => <PanelHost writers={profileWriters('land')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pick('suggestion', FAST)
+    await pickCardMenuEntry(HEAVY, 'Delete')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
+    await expect(dialog).toHaveAccessibleDescription(
+      expect.stringContaining(
+        'Unsets the assignment of Suggestion. It shows No profile assigned until you pick another profile.',
+      ),
+    )
+    await expect(dialog).toHaveAccessibleDescription(
+      expect.stringContaining('Your unsaved pick for Suggestion, Fast tasks, stays.'),
+    )
+    await expect(dialog).not.toHaveAccessibleDescription(
+      expect.stringContaining('No agent is assigned'),
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    expect(writeLog.delete).toEqual([HEAVY.id])
+    await waitFor(() => expect(screen.queryByTestId(`profile-card-${HEAVY.id}`)).toBeNull(), WAIT)
+    // The pick stays, now differing from the unset store, so the tab still has it to save.
+    expect(await triggerOf('suggestion')).toHaveTextContent('Fast tasks')
+    await expectBarLists(
+      t('settings:profiles.assignments.dirty', { agent: agentLabel('suggestion') }),
+    )
   },
 }
 

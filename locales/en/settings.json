@@ -303,6 +303,7 @@
       "agents_one": "Unsets the assignment of {{agents}}. It shows No profile assigned until you pick another profile.",
       "agents_other": "Unsets the assignments of {{agents}}. They show No profile assigned until you pick another profile.",
       "agentsNone": "No agent is assigned to this profile.",
+      "keptPick": "Your unsaved pick for {{agent}}, {{profile}}, stays.",
       "draftOnlyBack": "Your unsaved pick for {{agent}} is dropped. It goes back to {{profile}}.",
       "draftOnlyUnset": "Your unsaved pick for {{agent}} is dropped. It goes back to No profile assigned.",
       "consequence": "This can't be undone.",

@@ -43,11 +43,7 @@ import { AssignmentsZone, type AssignmentRowHandle } from './assignments-zone'
 import { runImmediateWrite, type ImmediateWriteResult } from './immediate-write'
 import { NarrativeProfileCard } from './narrative-profile-card'
 import { NewProfileDialog } from './new-profile-dialog'
-import {
-  ProfileDeleteConfirm,
-  type ProfileDeleteConfirmPhase,
-  type ProfileDeleteDraftOnlyRow,
-} from './profile-delete-confirm'
+import { ProfileDeleteConfirm, type ProfileDeleteConfirmPhase } from './profile-delete-confirm'
 import { ProfileDraftSection } from './profile-draft-section'
 import { profilesLandingOf } from './profiles-landing'
 import {
@@ -55,6 +51,7 @@ import {
   deleteImpactOf,
   duplicateNameOf,
   type AssignmentsDraft,
+  type DeleteImpact,
 } from './profiles-panel-state'
 import { settingsWindowEditHref, type ProfilesLinkRequest } from './settings-links'
 import type { AppSettingsRailTabId } from './tabs'
@@ -239,8 +236,7 @@ function useProfileCreateAndCopy({
 type DeleteTarget = {
   profileId: string
   name: string
-  agents: readonly LiveAgentId[]
-  draftOnly: readonly ProfileDeleteDraftOnlyRow[]
+  impact: DeleteImpact
   phase: ProfileDeleteConfirmPhase
 }
 
@@ -300,8 +296,7 @@ function useProfileDelete({
         setTarget({
           profileId: profile.id,
           name: profile.name,
-          agents: impact.stored,
-          draftOnly: impact.draftOnly,
+          impact,
           phase: 'idle',
         })
       },
@@ -314,8 +309,9 @@ function useProfileDelete({
             if (!open) setTarget(null)
           }}
           profileName={target.name}
-          agents={target.agents}
-          draftOnly={target.draftOnly}
+          agents={target.impact.stored}
+          keptPicks={target.impact.keptPicks}
+          draftOnly={target.impact.draftOnly}
           phase={target.phase}
           onDelete={() => void runDelete()}
         />

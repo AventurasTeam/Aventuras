@@ -15,19 +15,16 @@ import { Text } from '@/components/ui/text'
 import type { LiveAgentId } from '@/lib/ai'
 import { t } from '@/lib/i18n'
 
-export type ProfileDeleteConfirmPhase = 'idle' | 'pending' | 'failed'
+import type { DeleteDraftOnlyRow, DeleteKeptPick } from './profiles-panel-state'
 
-export type ProfileDeleteDraftOnlyRow = {
-  agent: LiveAgentId
-  /** The stored profile's name the row goes back to; `null` when nothing is stored. */
-  backTo: string | null
-}
+export type ProfileDeleteConfirmPhase = 'idle' | 'pending' | 'failed'
 
 const agentLabelOf = (agent: LiveAgentId) => t(`settings:profiles.assignments.agent.${agent}`)
 
 function impactLines(
   agents: readonly LiveAgentId[],
-  draftOnly: readonly ProfileDeleteDraftOnlyRow[],
+  keptPicks: readonly DeleteKeptPick[],
+  draftOnly: readonly DeleteDraftOnlyRow[],
 ): string[] {
   const lines: string[] = []
   if (agents.length > 0) {
@@ -37,6 +34,9 @@ function impactLines(
         agents: agents.map(agentLabelOf).join(', '),
       }),
     )
+  }
+  for (const { agent, profile } of keptPicks) {
+    lines.push(t('settings:profiles.delete.keptPick', { agent: agentLabelOf(agent), profile }))
   }
   for (const { agent, backTo } of draftOnly) {
     lines.push(
@@ -58,6 +58,7 @@ export function ProfileDeleteConfirm({
   onOpenChange,
   profileName,
   agents,
+  keptPicks,
   draftOnly,
   phase,
   onDelete,
@@ -67,8 +68,10 @@ export function ProfileDeleteConfirm({
   profileName: string
   /** Agents whose stored assignment the delete unsets, already filtered to live agents. */
   agents: readonly LiveAgentId[]
+  /** Stored rows whose unsaved pick of another profile stays through the delete. */
+  keptPicks: readonly DeleteKeptPick[]
   /** Rows only the unsaved Assignments draft gives the profile; the delete drops that pick. */
-  draftOnly: readonly ProfileDeleteDraftOnlyRow[]
+  draftOnly: readonly DeleteDraftOnlyRow[]
   phase: ProfileDeleteConfirmPhase
   onDelete: () => void
 }): ReactElement {
@@ -87,7 +90,7 @@ export function ProfileDeleteConfirm({
             {t('settings:profiles.delete.title', { name: profileName })}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {impactLines(agents, draftOnly).map((line, index) => (
+            {impactLines(agents, keptPicks, draftOnly).map((line, index) => (
               <Text key={line} size="sm">
                 {index === 0 ? line : `\n\n${line}`}
               </Text>
