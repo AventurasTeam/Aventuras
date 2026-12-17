@@ -654,9 +654,9 @@ describe('setEmbedderDefaultsOps, its statement run on its own', () => {
       { modelId: 'embed-1', providerId: 'prov-2', defaults: { embeddingBackend: 'provider' } },
     ],
     [
-      'a switch to the local backend removes it, and stores no provider id',
+      'a switch to the local backend naming no provider removes it, and stores no provider id',
       PROVIDER_DEFAULT_AT_512,
-      { backend: 'local', providerId: null, modelId: LOCAL_MODEL },
+      { backend: 'local', modelId: LOCAL_MODEL },
       { modelId: LOCAL_MODEL, providerId: null, defaults: { embeddingBackend: 'local' } },
     ],
     [
