@@ -272,6 +272,19 @@ describe('the batch limit in the Providers save session', () => {
     expect(probe().limits.held.has('prov_local')).toBe(false)
   })
 
+  it('follows a rename in the store, so a draft whose provider then leaves names the new name', async () => {
+    mount()
+    setLimit('prov_local', '8192')
+    await storeProviders([{ ...LOCAL, displayName: 'Local 2' }, REMOTE])
+    expect(probe().limits.held.get('prov_local')?.lastSeen.displayName).toBe('Local 2')
+    await storeProviders([REMOTE])
+
+    expect(probe().session.snapshot.dirtyFields).toEqual(['Local 2: Embedding batch limit'])
+    expect(probe().session.snapshot.invalidReason).toBe(
+      "Local 2 was removed, so its unsaved edits can't be saved. Discard them.",
+    )
+  })
+
   it('drops a held limit that only re-spells the stored figure once its provider leaves', async () => {
     await storeProviders([{ ...LOCAL, embedBatchTokenLimit: 8192 }, REMOTE])
     mount()

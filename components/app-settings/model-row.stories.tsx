@@ -438,6 +438,8 @@ export const NarrowPhoneEmbeddingRowKeepsEveryControl: Story = {
     }
     // touch.md: a phone row is at least 44 px, so Android keeps each control's hit slop.
     expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    // And one line at that floor: a native list gives every row the first row's measured height.
+    expect(row.getBoundingClientRect().height).toBeLessThanOrEqual(45)
   },
 }
 

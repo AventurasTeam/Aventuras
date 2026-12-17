@@ -1617,6 +1617,9 @@ export const OpeningTheWindowEditorClosesTheMatryoshkaEditor: Story = {
       () => expect(screen.queryByRole('dialog', { name: matryoshkaTitle('my-a') })).toBeNull(),
       WAIT,
     )
+    await settle(300)
+    expect(screen.getByRole('dialog', { name: inputWindowTitle('my-a') })).toBe(inputWindow)
+    await expect(inputWindow).toBeVisible()
     heldProbe.resolve({ ok: false, kind: 'call', message: 'released' })
   },
 }
