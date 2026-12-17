@@ -1,10 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assertType, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppSettingsStaleStoreError, type CatalogRefreshResult } from '@/lib/actions'
 import { __resetHttpCallKnownSecrets, logger, registerProviderSecrets } from '@/lib/diagnostics'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
-import { runImmediateWrite, type ImmediateWriteKind } from './immediate-write'
+import {
+  runImmediateWrite,
+  type ImmediateWriteDetail,
+  type ImmediateWriteKind,
+} from './immediate-write'
 
 const STALE = "Saved, but the app's copy is stale. Restart the app to see it."
 
@@ -26,6 +30,19 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   __resetHttpCallKnownSecrets()
+})
+
+// Pinned at typecheck: an unused @ts-expect-error fails `tsc`.
+describe('ImmediateWriteDetail', () => {
+  it('makes a provider write name its provider, and a profile write name none', () => {
+    assertType<ImmediateWriteDetail<void, 'clear-model-cache'>>({ providerId: 'prov_a' })
+    // @ts-expect-error — a provider write's log would not say which provider it wrote.
+    assertType<ImmediateWriteDetail<void, 'clear-model-cache'>>({})
+    assertType<ImmediateWriteDetail<void, 'delete-profile'>>({ profileId: 'prof_a' })
+    assertType<ImmediateWriteDetail<void, 'reset-profiles'>>({})
+    // @ts-expect-error — a profile write touches no provider.
+    assertType<ImmediateWriteDetail<void, 'delete-profile'>>({ providerId: 'prov_a' })
+  })
 })
 
 describe('runImmediateWrite', () => {

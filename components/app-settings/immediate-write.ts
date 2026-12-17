@@ -4,7 +4,7 @@ import { t } from '@/lib/i18n'
 import { attempt, messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
-export type ImmediateWriteKind =
+type ProviderWriteKind =
   | 'add-provider'
   | 'set-default-provider'
   | 'clear-model-cache'
@@ -15,16 +15,12 @@ export type ImmediateWriteKind =
   | 'clear-detected-window'
   | 'add-custom-model'
   | 'remove-custom-model'
-  | 'create-profile'
-  | 'duplicate-profile'
-  | 'delete-profile'
-  | 'reset-profiles'
 
-export type ImmediateWriteDetail<T> = {
-  /** The provider a provider control writes, logged with the write. */
-  providerId?: string
-  /** The profile a profile control writes, logged with the write. */
-  profileId?: string
+type ProfileWriteKind = 'create-profile' | 'duplicate-profile' | 'delete-profile' | 'reset-profiles'
+
+export type ImmediateWriteKind = ProviderWriteKind | ProfileWriteKind
+
+type DetailFields<T> = {
   /** The model a per-model control writes, logged with the write. */
   modelId?: string
   /** Which write of a control that runs several in turn this is, logged with the write. */
@@ -34,6 +30,15 @@ export type ImmediateWriteDetail<T> = {
   /** Default true; false for a surface that shows its own inline error. */
   toastFailure?: boolean
 }
+
+/** A provider control's write names its provider; a profile control's, the profile if it has one. */
+export type ImmediateWriteDetail<
+  T,
+  K extends ImmediateWriteKind = ImmediateWriteKind,
+> = DetailFields<T> &
+  (K extends ProfileWriteKind
+    ? { providerId?: never; profileId?: string }
+    : { providerId: string; profileId?: never })
 
 export type ImmediateWriteResult<T> =
   | { status: 'ok'; value: T }
@@ -62,11 +67,19 @@ const FAILED_COPY = {
  * so it gets the session's stale toast, never a failure: a user told an add failed adds again.
  * Success toasts nothing, since the card shows the change.
  */
-export async function runImmediateWrite<T>(
-  kind: ImmediateWriteKind,
+export async function runImmediateWrite<T, K extends ImmediateWriteKind>(
+  kind: K,
   write: () => Promise<T>,
-  { providerId, profileId, modelId, step, outcomeOf, toastFailure = true }: ImmediateWriteDetail<T>,
+  detail: ImmediateWriteDetail<T, K>,
 ): Promise<ImmediateWriteResult<T>> {
+  const {
+    providerId,
+    profileId,
+    modelId,
+    step,
+    outcomeOf,
+    toastFailure = true,
+  }: ImmediateWriteDetail<T> = detail
   const fields = {
     kind,
     ...(providerId === undefined ? {} : { providerId }),
