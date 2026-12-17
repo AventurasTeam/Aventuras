@@ -29,11 +29,34 @@ export function parseProviderModelOptionValue(value: string): ProviderModelPick 
   return { providerId, modelId }
 }
 
+// A regex, not `URL`: a React Native URL has not always implemented `host`.
+const AUTHORITY = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i
+
+/** `host[:port]` of an endpoint, without credentials, path, query or fragment; null if it has none. */
+function endpointHost(endpoint: string | undefined): string | null {
+  const authority = AUTHORITY.exec((endpoint ?? '').trim())?.[1]
+  const host = authority?.slice(authority.lastIndexOf('@') + 1)
+  return host === undefined || host === '' ? null : host
+}
+
 /** Each embedding-capable provider's Embedding models, grouped under its display name. */
 export function providerEmbeddingOptions(providers: readonly ProviderInstance[]): SelectOption[] {
+  const listed = providers.filter(
+    (provider) => nonBlankId(provider.id) && providerEmbeddingBlock(provider) === null,
+  )
+  const nameCounts = new Map<string, number>()
+  for (const provider of listed) {
+    nameCounts.set(provider.displayName, (nameCounts.get(provider.displayName) ?? 0) + 1)
+  }
+
   const options: SelectOption[] = []
-  for (const provider of providers) {
-    if (!nonBlankId(provider.id) || providerEmbeddingBlock(provider) !== null) continue
+  for (const provider of listed) {
+    // Two groups of one name can't be told apart, so each says which endpoint it is; a provider
+    // with no host in its endpoint (a native type's default) says its type.
+    const group =
+      (nameCounts.get(provider.displayName) ?? 0) > 1
+        ? `${provider.displayName} (${endpointHost(provider.endpoint) ?? provider.type})`
+        : provider.displayName
     const ids = new Set([
       ...(provider.cachedModels ?? []).map((model) => model.id),
       ...(provider.customModelIds ?? []),
@@ -44,7 +67,7 @@ export function providerEmbeddingOptions(providers: readonly ProviderInstance[])
       options.push({
         value: providerModelOptionValue({ providerId: provider.id, modelId }),
         label: modelId,
-        group: provider.displayName,
+        group,
       })
     }
   }

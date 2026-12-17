@@ -93,6 +93,68 @@ describe('providerEmbeddingOptions', () => {
     })
   })
 
+  describe('when two providers share a display name', () => {
+    const groupsOf = (providers: readonly ProviderInstance[]) => [
+      ...new Set(providerEmbeddingOptions(providers).map((option) => option.group)),
+    ]
+    const twin = (fields: Partial<ProviderInstance>) =>
+      home({ displayName: 'llama.cpp', cachedModels: [embedder('nomic-embed')], ...fields })
+
+    it('suffixes each colliding group with its endpoint host and port', () => {
+      expect(
+        groupsOf([
+          twin({ id: 'a', endpoint: 'http://localhost:1234/v1' }),
+          twin({ id: 'b', endpoint: 'https://gpu.example.com/v1/' }),
+        ]),
+      ).toEqual(['llama.cpp (localhost:1234)', 'llama.cpp (gpu.example.com)'])
+    })
+
+    it('leaves a unique name unsuffixed beside a colliding pair', () => {
+      expect(
+        groupsOf([
+          twin({ id: 'a', endpoint: 'http://one.test/v1' }),
+          twin({ id: 'b', endpoint: 'http://two.test/v1' }),
+          twin({ id: 'c', displayName: 'Office vLLM', endpoint: 'http://three.test/v1' }),
+        ]),
+      ).toEqual(['llama.cpp (one.test)', 'llama.cpp (two.test)', 'Office vLLM'])
+    })
+
+    it('shows no credentials, path, query or fragment of the endpoint', () => {
+      expect(
+        groupsOf([
+          twin({ id: 'a', endpoint: 'http://user:pa55@secret.test:8080/v1?key=sk-123#frag' }),
+          twin({ id: 'b', endpoint: 'http://other.test/v1' }),
+        ]),
+      ).toEqual(['llama.cpp (secret.test:8080)', 'llama.cpp (other.test)'])
+    })
+
+    it('falls back to the provider type for an endpoint with no host', () => {
+      expect(
+        groupsOf([
+          twin({ id: 'a', endpoint: 'not a url' }),
+          twin({ id: 'b', endpoint: 'http://other.test/v1' }),
+        ]),
+      ).toEqual(['llama.cpp (openai-compatible)', 'llama.cpp (other.test)'])
+    })
+
+    it('counts only the providers the picker lists', () => {
+      expect(
+        groupsOf([
+          twin({ id: 'a', endpoint: 'http://one.test/v1' }),
+          { ...ANTHROPIC, displayName: 'llama.cpp' },
+        ]),
+      ).toEqual(['llama.cpp'])
+    })
+
+    it('keeps every option value apart', () => {
+      const values = providerEmbeddingOptions([
+        twin({ id: 'a', endpoint: 'http://one.test/v1' }),
+        twin({ id: 'b', endpoint: 'http://two.test/v1' }),
+      ]).map((option) => option.value)
+      expect(new Set(values).size).toBe(2)
+    })
+  })
+
   it('offers no group for a provider type that cannot embed', () => {
     const options = providerEmbeddingOptions([
       home({ cachedModels: [embedder('nomic-embed')] }),
