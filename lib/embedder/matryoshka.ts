@@ -45,8 +45,7 @@ export function suggestedDim(
   if (platform === 'desktop') return null
   const atOrAboveFloor = ladder.filter((dim) => dim >= MOBILE_MIN_DIM)
   if (atOrAboveFloor.length > 0) return Math.min(...atOrAboveFloor)
-  // No curated dim reaches the mobile floor: the storage-reduction intent still
-  // favors the smallest device footprint, but never below what the model offers.
+  // Every rung is below the mobile floor: the largest is the one nearest it.
   return ladder.length > 0 ? Math.max(...ladder) : null
 }
 
@@ -114,7 +113,7 @@ export function parseMatryoshkaRungs(raw: string, nativeDim: number | undefined)
   return { ok: true, rungs: unique }
 }
 
-/** Structurally a `CapabilityOverrideChange` (lib/actions), which lib/embedder can't import. */
+/** The Matryoshka keys of a `CapabilityOverrideChange` (lib/actions). */
 export type MatryoshkaOverrideWrite = {
   set?: { matryoshkaSupported?: boolean; matryoshkaDims?: number[] }
   remove?: ('matryoshkaSupported' | 'matryoshkaDims')[]
