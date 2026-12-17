@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { profileProblemsOf as problemsFromBarrel } from '@/lib/ai'
 
 import type { ProviderInstance } from '../db'
-import { profileProblemsOf } from './profile-health'
+import { profileProblemsOf, type ProfileProblem } from './profile-health'
 
 function provider(
   patch: Partial<ProviderInstance> & Pick<ProviderInstance, 'id' | 'type'>,
@@ -36,19 +36,27 @@ describe('profileProblemsOf', () => {
     })
   })
 
-  it.each(['', '   '])('reports key-missing on a native type whose key is %j', (apiKey) => {
-    const anthropic = provider({ id: 'prov-a', type: 'anthropic', apiKey })
+  it.each<[ProviderInstance['type'], ProfileProblem | null]>([
+    ['anthropic', { kind: 'key-missing', providerId: 'prov-a' }],
+    ['openai', { kind: 'key-missing', providerId: 'prov-a' }],
+    ['google', { kind: 'key-missing', providerId: 'prov-a' }],
+    ['openrouter', { kind: 'key-missing', providerId: 'prov-a' }],
+    ['nanogpt', { kind: 'key-missing', providerId: 'prov-a' }],
+    ['nvidia-nim', { kind: 'key-missing', providerId: 'prov-a' }],
+    ['openai-compatible', null],
+  ])('reports, for %s with an empty key, %j', (type, problem) => {
+    const keyless = provider({ id: 'prov-a', type, apiKey: '' })
+
+    expect(profileProblemsOf(ref('prov-a', 'some-model'), [keyless])).toEqual(problem)
+  })
+
+  it('reads a key of only spaces as missing', () => {
+    const anthropic = provider({ id: 'prov-a', type: 'anthropic', apiKey: '   ' })
 
     expect(profileProblemsOf(ref('prov-a', 'claude-x'), [anthropic])).toEqual({
       kind: 'key-missing',
       providerId: 'prov-a',
     })
-  })
-
-  it('reports nothing on an OpenAI-compatible provider with an empty key', () => {
-    const local = provider({ id: 'prov-local', type: 'openai-compatible', apiKey: '' })
-
-    expect(profileProblemsOf(ref('prov-local', 'local-model'), [local])).toBeNull()
   })
 
   it("reports model-not-in-catalog for an id a fetched list doesn't hold", () => {
