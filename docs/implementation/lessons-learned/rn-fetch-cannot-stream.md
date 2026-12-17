@@ -68,9 +68,13 @@ than clone where the body is finite (read the text, hand back a fresh
 `Response` with a body stream of its own, since a `Response` built on
 native has no `body` either; `rebuildResponse` in
 `lib/ai/transport/fetch.ts`), and give the stream up to its real
-consumer where it is not. Teeing works too, but it puts a synthetic
-response in the hot path of every call on the platform hardest to
-test.
+consumer where it is not. A rebuilt `Response` without that stream
+fails every non-streamed AI SDK call on native in its own disguise:
+the SDK reads JSON from `body`, finds none, parses an empty string,
+and throws `Invalid JSON response` (`JSON parsing failed: Text: .`),
+while a refusal such as a 400 loses its message. Teeing works too,
+but it puts a synthetic response in the hot path of every call on the
+platform hardest to test.
 
 Guard the response's emptiness check as `!= null`, not `!== null`.
 The whatwg body is `undefined`, so a strict comparison declares a

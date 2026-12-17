@@ -768,17 +768,6 @@ slice-planning gate forces its resolution before that slice is planned.
   checking canon's upgrade-prompt rule for a non-catalog model, then a
   test either way.
 
-- **Wizard assist calls fail on Android.** On the
-  slot AVD's debug build, every wizard assist call (Suggest setting,
-  Refine, lore) failed with an `APICallError` reading "Invalid JSON
-  response", from a JSON parse error at the end of the input
-  (`provider.wizard_assist_failed`), while the mock logged non-streamed
-  200 replies carrying the structured value. A llama.cpp router endpoint
-  failed the same way, so the cause is in the app's Android path, not the
-  mock. The error state renders correctly. Not traced. Found at Slice
-  7.8's device run (2026-12-07). **Settled by** tracing where the reply
-  body is lost between the Android fetch and the AI SDK.
-
 - **Slot detection by component identity breaks after a Fast Refresh.**
   `components/ui/alert-dialog.tsx`'s `partitionActions` finds the footer
   with `child.type === AlertDialogFooter`, and
@@ -1714,7 +1703,11 @@ the iframe … Received URL: unknown due to CORS`
   vectors from an incompatible space are stored silently. That silent
   case belongs to a broader gap: the app can't tell that a different
   model now sits behind an unchanged model id and endpoint, header or
-  not. Found at Slice 7.12's review (2026-12-16). **Settled by** a
+  not. An endpoint saved while a run embeds is the same gap: the run
+  keeps the dimension it resolved (or probed) and each embed reads the
+  provider live (milestone 7's C4), so a successor of another size
+  fails the embed while one of the same size stores its vectors
+  silently. Found at Slice 7.12's review (2026-12-16). **Settled by** a
   ruling on whether a header change joins the endpoint wipe and the
   probe record's guard, and on detecting a swapped upstream model at
   all.
@@ -1752,7 +1745,7 @@ the iframe … Received URL: unknown due to CORS`
 
 - **The `embedder.*` event list is stale.**
   [`observability.md → Subsystem emission inventory`](../observability.md#subsystem-emission-inventory)
-  names three `embedder.*` kinds; the code emits about thirty-five.
+  names three `embedder.*` kinds; the code emits fifty-seven.
   Pre-existing drift. Found at Slice 7.12's review (2026-12-16).
   **Settled by** regenerating the list from the code or pointing at a
   source of truth.
@@ -1799,8 +1792,44 @@ the iframe … Received URL: unknown due to CORS`
   the row after it.
 
 - **Two hyphenated words in App Settings' canon render with a space.**
-  `docs/ui/screens/app-settings/app-settings.md:829` ("warn-and-" /
-  "confirm") and `:1408` ("random-" / "access") break a hyphenated
+  `docs/ui/screens/app-settings/app-settings.md:906` ("warn-and-" /
+  "confirm") and `:1495` ("random-" / "access") break a hyphenated
   word across lines, so each renders as "warn-and- confirm" and
   "random- access". Pre-existing. Found at Slice 7.12's review
   (2026-12-17). **Settled by** rejoining each word on one line.
+
+- **A wizard assist error's `Details` crashes on Android.** Tapping
+  `Details` under a failed assist call (seen on Suggest tone)
+  on the slot AVD's debug build raised a render error,
+  `_domNode.scrollIntoView is not a function`, from `useRevealOnOpen`
+  in `components/compounds/entry-card-system.tsx:53`: `domNode`'s
+  `instanceof HTMLElement` check passes on native, where the node has
+  no `scrollIntoView`. The file's comment says it renders only inside a
+  web document, but `components/wizard/ai-assist.tsx` imports its
+  `DetailsDisclosure` for every platform. Pre-existing. Found at Slice
+  7.12's review (2026-12-17). **Settled by** a native-safe reveal, or
+  a disclosure the wizard can use on native.
+
+- **The window editor drops an edit made during its pending write.**
+  `components/app-settings/window-editor.tsx:188` closes on an `ok` or
+  `stale` write even when the draft changed while the write was
+  pending, so the newer edit is lost; Slice 7.12's two editors compare
+  the live draft and stay open. The same editor, closed and reopened
+  while its write is pending, also seeds from the store as it was
+  before the write, and nothing refills it when the write lands. Both
+  are pre-existing; Slice 7.12 fixed the same two cases in its own
+  editors. Found at Slice 7.12's review (2026-12-17). **Settled by**
+  carrying both fixes over, or the write lifecycle the three row
+  editors could share.
+
+- **Three loose types the embedder code builds on.**
+  `EmbeddingTarget.providerId?: string | null`
+  (`lib/db/stories/settings-ops.ts`) lets `null` and `undefined` both
+  mean absent, and the swap gate silently skips a provider target with
+  either; `buildStorySettings`' `effectiveDim?: number | null`
+  (`lib/db/stories/story-settings-defaults.ts`) does the same; the E2E
+  mock's `requests: MockRequest[]` (`e2e/harness/mock-llm.ts`) is
+  mutable where every spec only reads it. Pre-existing, per
+  [`code-conventions.md → Type design`](../code-conventions.md#type-design).
+  Found at Slice 7.12's review (2026-12-17). **Settled by** one
+  absent value for each, and a `readonly` request log.
