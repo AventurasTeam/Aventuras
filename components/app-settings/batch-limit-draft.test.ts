@@ -26,9 +26,12 @@ describe('batchLimitFault', () => {
     expect(batchLimitFault(raw)).toBeNull()
   })
 
-  it.each(['1.5', '-5', 'abc', '8 192', '1e4'])('refuses %j as no whole number', (raw) => {
-    expect(batchLimitFault(raw)).toBe('not-integer')
-  })
+  it.each(['1.5', '-5', 'abc', '8 192', '1e4', '99999999999999999'])(
+    'refuses %j as no whole number',
+    (raw) => {
+      expect(batchLimitFault(raw)).toBe('not-integer')
+    },
+  )
 
   it.each(['0', '000'])('refuses %j as not positive', (raw) => {
     expect(batchLimitFault(raw)).toBe('not-positive')
@@ -54,7 +57,7 @@ describe('batchLimitPatch', () => {
     expect(batchLimitPatch(LOCAL, '')).toBeNull()
   })
 
-  it.each(['0', '1.5'])('writes nothing for the faulty draft %j', (raw) => {
+  it.each(['0', '1.5', '99999999999999999'])('writes nothing for the faulty draft %j', (raw) => {
     expect(batchLimitPatch(LIMITED, raw)).toBeNull()
   })
 

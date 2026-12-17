@@ -13,7 +13,7 @@ export function batchLimitDraftOf(provider: ProviderInstance): string {
 export function batchLimitFault(raw: string): BatchLimitFault | null {
   const text = raw.trim()
   if (text === '') return null
-  if (!DIGITS.test(text)) return 'not-integer'
+  if (!DIGITS.test(text) || !Number.isSafeInteger(Number(text))) return 'not-integer'
   return Number(text) === 0 ? 'not-positive' : null
 }
 

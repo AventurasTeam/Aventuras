@@ -647,6 +647,24 @@ describe('ProvidersPanel', () => {
     )
   })
 
+  it('keeps a dirty batch limit’s save section after its provider leaves the store', async () => {
+    await seed([LOCAL])
+    mount()
+    await press('limit prov_local')
+    expect(attr('session', 'data-fields')).toBe('Local llama.cpp: Embedding batch limit')
+    expect(attr('session', 'data-reason')).toBe('')
+
+    await act(async () => {
+      await seed([])
+    })
+
+    expect(screen.getByText(t('settings:providers.panel.empty'))).toBeTruthy()
+    expect(attr('session', 'data-fields')).toBe('Local llama.cpp: Embedding batch limit')
+    expect(attr('session', 'data-reason')).toBe(
+      t('settings:providers.panel.gone', { name: LOCAL.displayName }),
+    )
+  })
+
   // Ids sort opposite to the stored order, so an id-ordered bar reads backwards.
   const BRAVO: ProviderInstance = { ...ANTHROPIC, id: 'prov_b', displayName: 'Bravo' }
   const ALPHA: ProviderInstance = { ...ANTHROPIC, id: 'prov_a', displayName: 'Alpha' }
