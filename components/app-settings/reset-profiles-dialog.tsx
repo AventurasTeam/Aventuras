@@ -15,6 +15,7 @@ import { Text } from '@/components/ui/text'
 import type { ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
+import { DescriptionLines } from './profile-delete-confirm'
 import type { ResetDialogCopy } from './reset-profiles-copy'
 
 function typeName(type: ProviderInstance['type']): string {
@@ -86,8 +87,7 @@ export function ResetProfilesDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{t('settings:profiles.reset.title')}</AlertDialogTitle>
           <AlertDialogDescription>
-            {/* One string: an accessible description runs separate Texts' lines together. */}
-            <Text size="sm">{bodyLines(copy).join('\n\n')}</Text>
+            <DescriptionLines lines={bodyLines(copy)} />
           </AlertDialogDescription>
         </AlertDialogHeader>
         {phase === 'failed' || phase === 'refused' ? (

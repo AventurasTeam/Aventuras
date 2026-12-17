@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { Fragment, type ReactElement } from 'react'
 import { View } from 'react-native'
 
 import {
@@ -54,6 +54,23 @@ function impactLines({ stored, keptPicks, draftOnly }: DeleteImpact): string[] {
   return lines
 }
 
+/**
+ * A line per Text, so each stays findable on its own, with bare breaks between: the accessible
+ * description trims each Text's own text, which would run the lines together.
+ */
+export function DescriptionLines({ lines }: { lines: readonly string[] }): ReactElement {
+  return (
+    <>
+      {lines.map((line, index) => (
+        <Fragment key={line}>
+          {index === 0 ? null : '\n\n'}
+          <Text size="sm">{line}</Text>
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
 /** app-settings.md → Agent profiles: the delete's confirm-with-impact. Props only. */
 export function ProfileDeleteConfirm({
   open,
@@ -86,10 +103,9 @@ export function ProfileDeleteConfirm({
             {t('settings:profiles.delete.title', { name: profileName })}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {/* One string: an accessible description runs separate Texts' lines together. */}
-            <Text size="sm">
-              {[...impactLines(impact), t('settings:profiles.delete.consequence')].join('\n\n')}
-            </Text>
+            <DescriptionLines
+              lines={[...impactLines(impact), t('settings:profiles.delete.consequence')]}
+            />
           </AlertDialogDescription>
         </AlertDialogHeader>
         {phase === 'failed' || phase === 'refused' ? (

@@ -1673,8 +1673,9 @@ export const DeleteFailureStaysOpen: Story = {
     await expect(dialog).toHaveAccessibleDescription(
       expect.stringContaining('No agent on this tab uses this profile.'),
     )
-    // The lines read apart, not run together.
+    // The lines read apart, not run together, and each is its own element, as E2E finds them.
     await expect(dialog).toHaveAccessibleDescription(/profile\.\s+This can't be undone\./)
+    expect(within(dialog).getByText('No agent on this tab uses this profile.')).toBeInTheDocument()
     expect(within(dialog).queryByRole('alert')).toBeNull()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
     await expect(within(dialog).findByRole('alert', {}, WAIT)).resolves.toHaveTextContent(
@@ -1862,8 +1863,9 @@ export const ResetCopyForATypeWithoutDefaults: Story = {
       [RESET_COPY.discarded, RESET_COPY.noDefaults, RESET_COPY.narrativeStartsOver],
       [RESET_COPY.replaced],
     )
-    // The lines read apart, not run together.
+    // The lines read apart, not run together, and each is its own element.
     await expect(dialog).toHaveAccessibleDescription(/discarded\.\s+OpenAI-compatible has/)
+    expect(within(dialog).getByText(RESET_COPY.discarded)).toBeInTheDocument()
   },
 }
 
