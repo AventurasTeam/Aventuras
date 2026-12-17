@@ -1456,6 +1456,8 @@ export const DeleteFailureStaysOpen: Story = {
     await expect(dialog).toHaveAccessibleDescription(
       expect.stringContaining('No agent on this tab uses this profile.'),
     )
+    // The lines read apart, not run together.
+    await expect(dialog).toHaveAccessibleDescription(/profile\.\s+This can't be undone\./)
     expect(within(dialog).queryByRole('alert')).toBeNull()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
     await expect(within(dialog).findByRole('alert', {}, WAIT)).resolves.toHaveTextContent(
@@ -1643,6 +1645,8 @@ export const ResetCopyForATypeWithoutDefaults: Story = {
       [RESET_COPY.discarded, RESET_COPY.noDefaults, RESET_COPY.narrativeStartsOver],
       [RESET_COPY.replaced],
     )
+    // The lines read apart, not run together.
+    await expect(dialog).toHaveAccessibleDescription(/discarded\.\s+OpenAI-compatible has/)
   },
 }
 

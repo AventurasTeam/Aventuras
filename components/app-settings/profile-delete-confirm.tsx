@@ -86,12 +86,10 @@ export function ProfileDeleteConfirm({
             {t('settings:profiles.delete.title', { name: profileName })}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {impactLines(impact).map((line, index) => (
-              <Text key={line} size="sm">
-                {index === 0 ? line : `\n\n${line}`}
-              </Text>
-            ))}
-            <Text size="sm">{`\n\n${t('settings:profiles.delete.consequence')}`}</Text>
+            {/* One string: an accessible description runs separate Texts' lines together. */}
+            <Text size="sm">
+              {[...impactLines(impact), t('settings:profiles.delete.consequence')].join('\n\n')}
+            </Text>
           </AlertDialogDescription>
         </AlertDialogHeader>
         {phase === 'failed' || phase === 'refused' ? (

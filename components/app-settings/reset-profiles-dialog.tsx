@@ -86,11 +86,8 @@ export function ResetProfilesDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{t('settings:profiles.reset.title')}</AlertDialogTitle>
           <AlertDialogDescription>
-            {bodyLines(copy).map((line, index) => (
-              <Text key={line} size="sm">
-                {index === 0 ? line : `\n\n${line}`}
-              </Text>
-            ))}
+            {/* One string: an accessible description runs separate Texts' lines together. */}
+            <Text size="sm">{bodyLines(copy).join('\n\n')}</Text>
           </AlertDialogDescription>
         </AlertDialogHeader>
         {phase === 'failed' || phase === 'refused' ? (
