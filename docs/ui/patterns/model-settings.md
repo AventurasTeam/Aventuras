@@ -31,12 +31,14 @@ Used by:
 - **temperature** — slider, step 0.05, from 0 to 1 on an Anthropic
   model and from 0 to 2 on any other, or with no model picked: the
   Anthropic adapter clamps anything above 1. A stored value above the
-  maximum shows as stored, the thumb at the end, with a hint that the
-  provider caps it at 1; the form never rewrites it. A value typed
-  above the maximum clamps on blur. Whether a call sends it at all
-  depends on the provider type, the model and the reasoning level the
-  call sends (none on a model flagged off), since the Anthropic and
-  OpenAI adapters drop it on some models without an error:
+  maximum shows as stored, the thumb at the end, and while the call
+  sends temperature a hint says the provider caps it at 1 (a disabled
+  control shows its note instead); the form never rewrites it. A value
+  typed above the maximum clamps on blur. Whether a call sends it at
+  all depends on the provider type, the model and the reasoning level
+  the call sends (no level at all on a model whose reasoning flag reads
+  off), since the Anthropic and OpenAI adapters drop it on some models
+  without an error:
   - The model takes no temperature → control disabled, with a note
     that it isn't sent to this model. On Anthropic that is every Claude
     5.x model, Opus 4.7 and 4.8, and a `claude-` id the adapter doesn't
@@ -44,10 +46,11 @@ Used by:
   - The model takes it only while it doesn't reason → control disabled
     while the call reasons, with a note that it isn't sent while
     reasoning is on and that reasoning `none` sends it. On Anthropic
-    that is every other Claude model at any level but `none`, since the
-    app never asks the adapter to keep temperature with thinking; on
-    OpenAI a reasoning model that takes temperature at `none`, at any
-    level but `none`, unset included. When the model's reasoning flag
+    that is every other Claude model, and an id without `claude-` in it,
+    which the adapter treats as a legacy model, at any level but `none`,
+    since the app never asks the adapter to keep temperature with
+    thinking; on OpenAI a reasoning model that takes temperature at
+    `none`, at any level but `none`, unset included. When the model's reasoning flag
     reads off, no level is sent and none can be chosen, so the note is
     the plain one that no temperature is sent to this model.
   - Otherwise, and on every other provider type → control enabled.
@@ -93,8 +96,9 @@ Used by:
     `Reasoning: capability data unavailable — the level applies if the model supports it`.
   - Model the app treats as always reasoning (its id's reasoning
     capability is `enforced`; today NanoGPT ids ending `:thinking` or
-    `-thinking`) → control visible as usual; under a stored `none`, a
-    hedged note that some always-reasoning models refuse `none` and the
+    `-thinking`, a trailing `:<suffix>` after it included) → control
+    visible as usual; under a stored `none`, a hedged note that some
+    always-reasoning models refuse `none` and the
     call fails (the app can't tell which). It is a note only: the stored value stays, and nothing is
     blocked or rewritten.
 
@@ -164,8 +168,9 @@ Used by:
 
   The help text under the field lists the reserved paths for the
   drafted model's provider type, or says they depend on the provider
-  while no model is picked. An inline warning names each path of the
-  typed object the merge would drop, read from the merge's own
+  while no model is picked or its provider is gone. An inline warning
+  names each path of the typed object the merge would drop, read from
+  the merge's own
   `droppedCustomJsonPaths`; the value still saves as typed. Text that
   isn't a JSON object (an array, a scalar, unparseable) shows a warning
   and refuses the save; an emptied field unsets the payload.

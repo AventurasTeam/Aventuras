@@ -981,7 +981,7 @@
                 <span class="hint">5&ndash;300s &middot; per attempt</span>
               </div>
               <div class="slider-row">
-                <div class="slider"><span class="slider-thumb" style="left: 20%;"></span></div>
+                <div class="slider"><span class="slider-thumb" style="left: 0%; background: var(--ink-faint);"></span></div>
                 <input class="slider-value-input" value="" placeholder="no limit" />
               </div>
             </div>
@@ -990,13 +990,12 @@
               <summary>Advanced &mdash; custom JSON payload</summary>
               <div class="body">
                 <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 8px;">
-                  Per-field override merged on top of the constructed request payload. Use for parameters not surfaced in UI (<code>top_k</code>, <code>seed</code>, <code>repetition_penalty</code>, etc.). JSON-validated; provider may reject invalid keys.
+                  Merged over the request body, in this provider's own names. Never sent: model, messages, system, tools, tool_choice, stream, max_tokens.
                 </div>
                 <textarea class="input-textarea" style="width: 100%; box-sizing: border-box;">{
   "top_k": 40,
   "seed": 12345
 }</textarea>
-                <div class="cta">&#9888; Use with caution.</div>
               </div>
             </details>
           </div>
@@ -1016,6 +1015,14 @@
               <span class="profile-overflow">&#8943;</span>
             </div>
             <div class="profile-body">
+              <div class="field-row">
+                <div class="field-label">name</div>
+                <input class="input-text" value="Fast tasks" />
+              </div>
+              <div class="field-row">
+                <div class="field-label">description</div>
+                <input class="input-text" value="cheap, quick &mdash; routine agent tasks" placeholder="What this profile is for" />
+              </div>
               <div class="field-row">
                 <div class="field-label">model</div>
                 <div>

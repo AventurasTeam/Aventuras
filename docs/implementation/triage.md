@@ -1666,15 +1666,6 @@ the iframe … Received URL: unknown due to CORS`
   implementation (2026-12-17). **Settled by** one exported constant in
   `lib/db` that both read.
 
-- **The App Settings wireframe's custom JSON help text is stale.**
-  `docs/ui/screens/app-settings/app-settings.html:993` ends "JSON-validated;
-  provider may reject invalid keys.", where
-  [`model-settings.md`](../ui/patterns/model-settings.md) and the shipped
-  help string say the JSON is merged over the request body in the
-  provider's own names and name the keys never sent. Found at Slice
-  7.11's implementation (2026-12-17). **Settled by** the wireframe's
-  help text following the shipped string.
-
 - **`data-model.md`'s no-defaults reset still describes a global
   banner.** The `Undefined`, or no default provider, case ends "global
   banner aggregates" (`docs/data-model.md:2175-2176`), while

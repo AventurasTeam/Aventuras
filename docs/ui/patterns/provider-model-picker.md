@@ -45,7 +45,7 @@ type ProviderSource = {
   id: string // providerId
   name: string // user-facing label (e.g. 'Anthropic (work)')
   models: ModelEntry[] // ordered as the provider returned them
-  hasFetchedList?: boolean // false = no catalog fetch stored a list: nothing reads as missing; absent = true
+  hasFetchedList: boolean // false = no catalog fetch stored a list: nothing reads as missing
 }
 
 type ProviderModelPickerProps = {
