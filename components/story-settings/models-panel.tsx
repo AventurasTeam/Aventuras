@@ -3,6 +3,11 @@ import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 
 import { ProviderModelPicker, type ModelRef } from '@/components/compounds/provider-model-picker'
+import {
+  providerFavorites,
+  providerListsModel,
+  providerSources,
+} from '@/components/compounds/provider-model-picker-sources'
 import { Heading } from '@/components/ui/heading'
 import { IconAction } from '@/components/ui/icon-action'
 import { Select } from '@/components/ui/select'
@@ -21,9 +26,6 @@ import {
   modelsDirtyTargets,
   overrideProviderMissing,
   pickedOverride,
-  providerFavorites,
-  providerListsModel,
-  providerSources,
   type ChainDescription,
 } from './models-panel-state'
 import { useStorySettingsSection } from './save-session'

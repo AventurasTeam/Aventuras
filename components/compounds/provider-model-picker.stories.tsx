@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { t } from '@/lib/i18n'
 
@@ -183,6 +183,65 @@ export const BrokenFavorite: Story = {
       ]}
     />
   ),
+}
+
+const MISSING_ID = 'claude-removed-model'
+const MISSING_FAVORITE: ModelRef = { providerId: 'anthropic', modelId: 'claude-deprecated-model' }
+
+function missingValueTrigger(): HTMLElement {
+  return screen.getByRole('button', {
+    name: t('modelPicker.selectedModel', { modelId: MISSING_ID }),
+  })
+}
+
+// Rows carry `<list id>-<rowId>` ids; the favourite twin is the `favorite-` one.
+async function favoriteRow(ref: ModelRef): Promise<HTMLElement> {
+  const suffix = `-favorite-${ref.providerId}-${ref.modelId}`
+  let row: HTMLElement | undefined
+  await waitFor(async () => {
+    row = screen
+      .getAllByRole('option', { name: new RegExp(ref.modelId) })
+      .find((el) => el.id.endsWith(suffix))
+    await expect(row).toBeDefined()
+  })
+  return row!
+}
+
+/** No catalog fetch stored a list: the value and the favourite read as plain values (R25). */
+export const NoFetchedListMarksNothing: Story = {
+  render: () => (
+    <DemoPicker
+      providers={[{ ...ANTHROPIC, hasFetchedList: false }]}
+      initialValue={{ providerId: 'anthropic', modelId: MISSING_ID }}
+      initialFavorites={[MISSING_FAVORITE]}
+    />
+  ),
+  play: async () => {
+    const trigger = missingValueTrigger()
+    await expect(within(trigger).queryByText(`⚠ ${MISSING_ID}`)).toBeNull()
+    await expect(within(trigger).getByText(MISSING_ID)).toBeInTheDocument()
+    await userEvent.click(trigger)
+    const row = await favoriteRow(MISSING_FAVORITE)
+    await expect(within(row).queryByTestId('model-picker-broken-favorite')).toBeNull()
+  },
+}
+
+/** With a fetched list, the same value and favourite read as missing from it. */
+export const FetchedListMarksMissingModel: Story = {
+  render: () => (
+    <DemoPicker
+      providers={[{ ...ANTHROPIC, hasFetchedList: true }]}
+      initialValue={{ providerId: 'anthropic', modelId: MISSING_ID }}
+      initialFavorites={[MISSING_FAVORITE]}
+    />
+  ),
+  play: async () => {
+    const trigger = missingValueTrigger()
+    await expect(within(trigger).getByText(`⚠ ${MISSING_ID}`)).toBeInTheDocument()
+    await userEvent.click(trigger)
+    const row = await favoriteRow(MISSING_FAVORITE)
+    await expect(within(row).getByTestId('model-picker-broken-favorite')).toBeInTheDocument()
+  },
 }
 
 // Stresses the inline composer's `Under:` panel scroll cap. With 10+

@@ -12,7 +12,28 @@ const FIELD_SLOTS = {
   customJson: 'all',
 } as const satisfies Record<keyof ModelSettings, 'all' | 'agents'>
 
+type FieldSlot = (typeof FIELD_SLOTS)[keyof typeof FIELD_SLOTS]
+
 const FIELDS = Object.keys(FIELD_SLOTS) as (keyof ModelSettings)[]
+
+/** Who holds a set of call settings: one of the two profile kinds, or a story's override. */
+export type ModelSettingsOwner =
+  | { kind: 'narrative-profile' }
+  | { kind: 'agent-profile' }
+  | { kind: 'override'; target: StoryOverrideTarget }
+
+// No default: a slot value FIELD_SLOTS gains is a type error here until each owner's answer is set.
+function slotHolds(slot: FieldSlot, owner: ModelSettingsOwner): boolean {
+  switch (slot) {
+    case 'all':
+      return true
+    case 'agents':
+      return (
+        owner.kind === 'agent-profile' ||
+        (owner.kind === 'override' && owner.target !== 'narrative')
+      )
+  }
+}
 
 /** An owner's call settings: a profile's or an override's, without their identity, unset dropped. */
 export function modelSettingsOf(owner: ModelSettings): ModelSettings {
@@ -23,7 +44,13 @@ export function modelSettingsOf(owner: ModelSettings): ModelSettings {
 
 /** The fields a story's override for `target` holds. */
 export function overrideFieldsOf(target: StoryOverrideTarget): readonly (keyof ModelSettings)[] {
-  return FIELDS.filter((field) => FIELD_SLOTS[field] === 'all' || target !== 'narrative')
+  return FIELDS.filter((field) => slotHolds(FIELD_SLOTS[field], { kind: 'override', target }))
+}
+
+/** The fields `owner` shows, in `FIELD_SLOTS` order; an override's are `overrideFieldsOf`'s. */
+export function ownerFieldsOf(owner: ModelSettingsOwner): readonly (keyof ModelSettings)[] {
+  if (owner.kind === 'override') return overrideFieldsOf(owner.target)
+  return FIELDS.filter((field) => slotHolds(FIELD_SLOTS[field], owner))
 }
 
 /** `settings` limited to the fields `target`'s override holds, as copied when it's made. */

@@ -80,13 +80,13 @@ export function setProviderApiKey(dbPath: string, apiKey: string): void {
 }
 
 // Add a custom model id to every openai-compatible provider, so the Models tab offers a second id
-// that can't be confused with the one the seeded profile resolves to. `providerSources` merges
-// customModelIds into the picker catalog, so no cachedModels entry is needed. Runs before launch.
+// that can't be confused with the one the seeded profile resolves to. The picker's
+// `providerSources` (components/compounds/provider-model-picker-sources.ts) merges customModelIds
+// into its catalog, so no cachedModels entry is needed. Runs before launch.
 export function addProviderCustomModel(dbPath: string, modelId: string): void {
   updateProviders<{ type: string; customModelIds?: string[] }>(dbPath, (providers) => {
     const targets = providers.filter((provider) => provider.type === 'openai-compatible')
-    // Writing the providers back untouched would surface much later as a timeout
-    // on the picker option, reading as a selector bug rather than a seed gap.
+    // Untouched write-back would surface later as a picker-option timeout, not a seed gap.
     if (targets.length === 0) {
       throw new Error(`cannot add ${modelId}: the fixture has no openai-compatible provider`)
     }

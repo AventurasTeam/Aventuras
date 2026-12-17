@@ -1462,10 +1462,12 @@ expression itself.
   stacked rule subsumes the override (no label column to shrink);
   on wide containers, main settings rows beside the editors stay
   at 120 px.
-- **Slider numeric inputs shrink** from 80 → 50 px on tablet and
+- **Slider numeric inputs shrink** from 80 → 60 px on tablet and
   phone via the same `< 1024 px` @container. Slider track
-  takes the freed space (it has `flex: 1`); inputs hold 3-4
-  chars max ("0.8", "4096", "low", "60s") so 50 px fits cleanly.
+  takes the freed space (it has `flex: 1`); 60 px fits five
+  digits ("32768", or a custom "65536" past max output's range)
+  and the unset placeholders (`default`, `no limit`, `300 s`) at
+  the input's text size.
 - **API key row wraps on narrow tiers.** The status text plus
   Add/Test (or Edit/Test) action buttons sit inline when room
   allows; below combined width the buttons drop below the status

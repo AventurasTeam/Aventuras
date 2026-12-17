@@ -40,9 +40,13 @@ const RESPONSES = [
 const GEMINI = [
   'contents',
   'systemInstruction',
+  'system_instruction',
   'tools',
   'toolConfig',
+  'tool_config',
   'generationConfig.maxOutputTokens',
+  'generationConfig.max_output_tokens',
+  'generation_config',
 ]
 
 // Bodies shaped as each wire's adapter builds them.
@@ -302,6 +306,15 @@ describe('one rule', () => {
       { contents: [], generationConfig: { maxOutputTokens: 1, topK: 7 }, safetySettings: [] },
     ],
     ['google', GEMINI_BODY, { generationConfig: null, safetySettings: [] }],
+    [
+      'google',
+      GEMINI_BODY,
+      {
+        system_instruction: 'x',
+        generation_config: { top_k: 7 },
+        safetySettings: [],
+      },
+    ],
   ] as const)(
     'on %s, the merge leaves out exactly what droppedCustomJsonPaths returns',
     (type, body, customJson) => {
@@ -315,4 +328,42 @@ describe('one rule', () => {
       }
     },
   )
+})
+
+// Gemini's JSON takes snake_case and camelCase field names alike, so an alias is reserved as its
+// twin is.
+describe("Google's snake_case and mixed spellings", () => {
+  it.each([
+    ['system_instruction', { system_instruction: { parts: [{ text: 'x' }] } }, GEMINI_BODY],
+    ['tool_config', { tool_config: { function_calling_config: { mode: 'ANY' } } }, GEMINI_BODY],
+    [
+      'generationConfig.max_output_tokens',
+      { generationConfig: { max_output_tokens: 9 } },
+      GEMINI_BODY,
+    ],
+  ])('drops %s and names it', (path, customJson, merged) => {
+    expect(droppedCustomJsonPaths('google', customJson)).toEqual([path])
+    expect(mergeCustomJson('google', GEMINI_BODY, customJson)).toEqual(merged)
+  })
+
+  // A second config object beside the adapter's generationConfig is never sent, whatever it holds.
+  it.each([
+    ['a sampler key', { generation_config: { top_k: 40 } }],
+    ['the output limit', { generation_config: { max_output_tokens: 9 } }],
+    ['a camelCase key', { generation_config: { maxOutputTokens: 9 } }],
+    ['a scalar', { generation_config: 4 }],
+  ])('drops generation_config whole when it holds %s', (_what, customJson) => {
+    expect(droppedCustomJsonPaths('google', customJson)).toEqual(['generation_config'])
+    expect(mergeCustomJson('google', GEMINI_BODY, customJson)).toEqual(GEMINI_BODY)
+  })
+
+  it('reserves the aliases on Google alone', () => {
+    expect(
+      droppedCustomJsonPaths('openai-compatible', {
+        system_instruction: 'x',
+        generation_config: 4,
+      }),
+    ).toEqual([])
+    expect(droppedCustomJsonPaths('anthropic', { tool_config: {} })).toEqual([])
+  })
 })
