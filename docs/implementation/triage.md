@@ -1658,7 +1658,7 @@ the iframe … Received URL: unknown due to CORS`
   place.** `DEFAULT_NARRATIVE_PROFILE` sets `name: 'Narrative'`
   (`lib/db/app-settings/app-settings-defaults.ts:20`), and the defaults
   seed declares its own `NARRATIVE_NAME = 'Narrative'`
-  (`lib/actions/settings/provider-defaults.ts:27`); the turn fixtures
+  (`lib/actions/settings/provider-defaults.ts:40`); the turn fixtures
   repeat it too (`lib/actions/turns/__tests__/fixtures.ts:68`). The
   interim `quickWireModel`'s copy went with it in Slice 7.11. The two
   production copies must agree, since the seed's duplicate-name check
