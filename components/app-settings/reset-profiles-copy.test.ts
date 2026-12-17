@@ -42,9 +42,9 @@ function claude(fields: Partial<ProviderInstance> = {}): ProviderInstance {
 }
 
 function copyFor(
-  providers: ProviderInstance[],
+  providers: readonly ProviderInstance[],
   defaultProviderId: string | null,
-  profiles: ModelProfile[] = PROFILES,
+  profiles: readonly ModelProfile[] = PROFILES,
 ) {
   return resetDialogCopyOf({ providers, profiles, defaultProviderId }, TABLE)
 }

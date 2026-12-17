@@ -15,23 +15,19 @@ import { Text } from '@/components/ui/text'
 import type { LiveAgentId } from '@/lib/ai'
 import { t } from '@/lib/i18n'
 
-import type { DeleteDraftOnlyRow, DeleteKeptPick } from './profiles-panel-state'
+import type { DeleteImpact } from './profiles-panel-state'
 
 export type ProfileDeleteConfirmPhase = 'idle' | 'pending' | 'failed'
 
 const agentLabelOf = (agent: LiveAgentId) => t(`settings:profiles.assignments.agent.${agent}`)
 
-function impactLines(
-  agents: readonly LiveAgentId[],
-  keptPicks: readonly DeleteKeptPick[],
-  draftOnly: readonly DeleteDraftOnlyRow[],
-): string[] {
+function impactLines({ stored, keptPicks, draftOnly }: DeleteImpact): string[] {
   const lines: string[] = []
-  if (agents.length > 0) {
+  if (stored.length > 0) {
     lines.push(
       t('settings:profiles.delete.agents', {
-        count: agents.length,
-        agents: agents.map(agentLabelOf).join(', '),
+        count: stored.length,
+        agents: stored.map(agentLabelOf).join(', '),
       }),
     )
   }
@@ -57,21 +53,15 @@ export function ProfileDeleteConfirm({
   open,
   onOpenChange,
   profileName,
-  agents,
-  keptPicks,
-  draftOnly,
+  impact,
   phase,
   onDelete,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   profileName: string
-  /** Agents whose stored assignment the delete unsets, already filtered to live agents. */
-  agents: readonly LiveAgentId[]
-  /** Stored rows whose unsaved pick of another profile stays through the delete. */
-  keptPicks: readonly DeleteKeptPick[]
-  /** Rows only the unsaved Assignments draft gives the profile; the delete drops that pick. */
-  draftOnly: readonly DeleteDraftOnlyRow[]
+  /** `deleteImpactOf`'s: the stored rows it unsets, the unsaved picks it keeps and drops. */
+  impact: DeleteImpact
   phase: ProfileDeleteConfirmPhase
   onDelete: () => void
 }): ReactElement {
@@ -90,7 +80,7 @@ export function ProfileDeleteConfirm({
             {t('settings:profiles.delete.title', { name: profileName })}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {impactLines(agents, keptPicks, draftOnly).map((line, index) => (
+            {impactLines(impact).map((line, index) => (
               <Text key={line} size="sm">
                 {index === 0 ? line : `\n\n${line}`}
               </Text>

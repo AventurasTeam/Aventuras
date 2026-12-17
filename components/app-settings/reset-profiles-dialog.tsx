@@ -48,7 +48,12 @@ function bodyLines(copy: ResetDialogCopy): string[] {
   }
 }
 
-/** app-settings.md → Reset Profiles to defaults. Props only: the host picks the copy as it opens. */
+export type ResetProfilesDialogPhase = 'idle' | 'pending' | 'failed'
+
+/**
+ * app-settings.md → Reset Profiles to defaults. Props only: the host passes the copy, live until a
+ * reset starts.
+ */
 export function ResetProfilesDialog({
   open,
   onOpenChange,
@@ -59,7 +64,7 @@ export function ResetProfilesDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   copy: ResetDialogCopy
-  phase: 'idle' | 'pending' | 'failed'
+  phase: ResetProfilesDialogPhase
   onReset: () => void
 }): ReactElement {
   const pending = phase === 'pending'

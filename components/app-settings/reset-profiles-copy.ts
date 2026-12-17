@@ -4,7 +4,7 @@ import {
   type ProviderDefaultsTable,
   type ProviderTypeDefaults,
 } from '@/lib/ai'
-import type { AppSettingsConfig, ProviderInstance } from '@/lib/db'
+import type { AppSettingsConfig, ModelProfile, ProviderInstance } from '@/lib/db'
 
 export type ResetDialogCopy =
   | {
@@ -28,7 +28,11 @@ function entryModelIds(entry: ProviderTypeDefaults): string[] {
  * default no longer stored reads as none, and a model reads as missing only from a fetched list.
  */
 export function resetDialogCopyOf(
-  config: Pick<AppSettingsConfig, 'providers' | 'profiles' | 'defaultProviderId'>,
+  config: {
+    providers: readonly ProviderInstance[]
+    profiles: readonly ModelProfile[]
+    defaultProviderId: AppSettingsConfig['defaultProviderId']
+  },
   table: ProviderDefaultsTable,
 ): ResetDialogCopy {
   const profileCount = config.profiles.length

@@ -380,13 +380,6 @@ describe('assignmentOps', () => {
     ])
     expect(assignmentOps(STORED, {})).toStrictEqual([])
   })
-
-  it('unsets a row drafted as null, and writes nothing for null over unset', () => {
-    expect(assignmentOps(STORED, { 'lore-mgmt': null })).toStrictEqual([
-      { kind: 'set-assignment', agent: 'lore-mgmt', profileId: null },
-    ])
-    expect(assignmentOps(STORED, { 'wizard-assist': null })).toStrictEqual([])
-  })
 })
 
 describe('assignmentsAfterDelete and assignmentFault', () => {
@@ -420,8 +413,9 @@ describe('assignmentsAfterDelete and assignmentFault', () => {
     ).toStrictEqual({ agent: 'suggestion', profileId: 'prof_gone_2' })
   })
 
-  it('finds nothing wrong with an unset row or rows naming stored profiles', () => {
-    expect(assignmentFault({ classifier: null, suggestion: 'prof_fast' }, [FAST])).toBeNull()
+  it('finds nothing wrong with untouched rows or rows naming stored profiles', () => {
+    expect(assignmentFault({}, [FAST])).toBeNull()
+    expect(assignmentFault({ suggestion: 'prof_fast' }, [FAST])).toBeNull()
   })
 })
 
@@ -480,15 +474,6 @@ describe('deleteImpactOf', () => {
   it('counts a row drafted onto the profile it is stored as under stored only', () => {
     expect(
       deleteImpactOf('prof_heavy', { suggestion: 'prof_heavy' }, { suggestion: 'prof_heavy' }, [
-        FAST,
-        HEAVY,
-      ]),
-    ).toStrictEqual({ stored: ['suggestion'], draftOnly: [], keptPicks: [] })
-  })
-
-  it('names a stored row drafted to unset under stored, with nothing kept', () => {
-    expect(
-      deleteImpactOf('prof_heavy', { suggestion: 'prof_heavy' }, { suggestion: null }, [
         FAST,
         HEAVY,
       ]),

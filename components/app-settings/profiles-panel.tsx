@@ -55,7 +55,7 @@ import {
   type DeleteImpact,
 } from './profiles-panel-state'
 import { resetDialogCopyOf, type ResetDialogCopy } from './reset-profiles-copy'
-import { ResetProfilesDialog } from './reset-profiles-dialog'
+import { ResetProfilesDialog, type ResetProfilesDialogPhase } from './reset-profiles-dialog'
 import { useAppSettingsSaveSession } from './save-session'
 import { settingsWindowEditHref, type ProfilesLinkRequest } from './settings-links'
 import type { AppSettingsRailTabId } from './tabs'
@@ -333,9 +333,7 @@ function useProfileDelete({
             if (!open) setTarget(null)
           }}
           profileName={target.name}
-          agents={target.impact.stored}
-          keptPicks={target.impact.keptPicks}
-          draftOnly={target.impact.draftOnly}
+          impact={target.impact}
           phase={target.phase}
           onDelete={() => void runDelete()}
         />
@@ -343,7 +341,9 @@ function useProfileDelete({
   }
 }
 
-type ResetPhase = 'idle' | 'pending' | 'failed'
+type ResetDialogState =
+  | { phase: Exclude<ResetProfilesDialogPhase, 'pending'> }
+  | { phase: 'pending'; confirmedCopy: ResetDialogCopy }
 
 /** `Reset to defaults` and its confirm; the copy follows the store except while a reset is pending. */
 function ResetProfilesControl({
@@ -358,20 +358,14 @@ function ResetProfilesControl({
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
   const profiles = appSettingsStore.useAppSettings((s) => s.profiles)
   const defaultProviderId = appSettingsStore.useAppSettings((s) => s.defaultProviderId)
-  const liveCopy = resetDialogCopyOf(
-    { providers: [...providers], profiles: [...profiles], defaultProviderId },
-    PROVIDER_DEFAULTS,
-  )
-  const [dialog, setDialog] = useState<{
-    confirmedCopy: ResetDialogCopy | null
-    phase: ResetPhase
-  } | null>(null)
+  const liveCopy = resetDialogCopyOf({ providers, profiles, defaultProviderId }, PROVIDER_DEFAULTS)
+  const [dialog, setDialog] = useState<ResetDialogState | null>(null)
 
-  const ask = () => setDialog({ confirmedCopy: null, phase: 'idle' })
+  const ask = () => setDialog({ phase: 'idle' })
 
   const runReset = async () => {
     if (dialog === null || dialog.phase === 'pending') return
-    setDialog({ confirmedCopy: liveCopy, phase: 'pending' })
+    setDialog({ phase: 'pending', confirmedCopy: liveCopy })
     // The profiles the copy counted, read in the same render.
     const confirmed = { profileIds: profiles.map((profile) => profile.id) }
     const result = await runImmediateWrite('reset-profiles', () => resetProfiles(confirmed), {
@@ -379,7 +373,7 @@ function ResetProfilesControl({
       outcomeOf: (value) => value.path,
     })
     if (result.status === 'failed') {
-      setDialog((current) => (current === null ? null : { confirmedCopy: null, phase: 'failed' }))
+      setDialog((current) => (current === null ? null : { phase: 'failed' }))
       return
     }
     onLanded()
@@ -403,7 +397,7 @@ function ResetProfilesControl({
           onOpenChange={(open) => {
             if (!open) setDialog(null)
           }}
-          copy={dialog.confirmedCopy ?? liveCopy}
+          copy={dialog.phase === 'pending' ? dialog.confirmedCopy : liveCopy}
           phase={dialog.phase}
           onReset={() => void runReset()}
         />

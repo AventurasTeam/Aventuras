@@ -151,14 +151,14 @@ export function AssignmentsZone({
     reset: () => onDraftChange({}),
   })
 
-  const valueOf = (agent: LiveAgentId): string | null =>
-    Object.hasOwn(draft, agent) ? (draft[agent] ?? null) : storedOf(stored, agent)
+  const valueOf = (agent: LiveAgentId): string | null => draft[agent] ?? storedOf(stored, agent)
 
-  // A row picked back to its stored profile leaves the draft, so a draft key is a changed row.
+  // A row picked back to its stored profile leaves the draft, so it follows the store again.
   const pick = (agent: LiveAgentId, profileId: string) => {
-    const next: Partial<Record<LiveAgentId, string | null>> = {}
+    const next: Partial<Record<LiveAgentId, string>> = {}
     for (const other of LIVE_AGENT_IDS) {
-      if (other !== agent && Object.hasOwn(draft, other)) next[other] = draft[other] ?? null
+      const drafted = draft[other]
+      if (other !== agent && drafted !== undefined) next[other] = drafted
     }
     if (profileId !== storedOf(stored, agent)) next[agent] = profileId
     onDraftChange(next)

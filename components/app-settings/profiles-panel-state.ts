@@ -27,8 +27,8 @@ export type ProfileDraftFault =
   | { kind: 'form'; reason: DraftInvalidReason }
   | { kind: 'provider-gone'; providerId: string }
 
-/** The rows the user touched, by agent; `null` unsets. An absent agent reads its stored value. */
-export type AssignmentsDraft = Readonly<Partial<Record<LiveAgentId, string | null>>>
+/** Each touched row's picked profile, by agent; an absent agent reads its stored value. */
+export type AssignmentsDraft = Readonly<Partial<Record<LiveAgentId, string>>>
 
 type ProfileRemoveKey = NonNullable<ProfilePatch['remove']>[number]
 
@@ -169,11 +169,9 @@ export function assignmentOps(
   draft: AssignmentsDraft,
 ): AppSettingsOp[] {
   return LIVE_AGENT_IDS.flatMap((agent): AppSettingsOp[] => {
-    if (!Object.hasOwn(draft, agent)) return []
-    const next = draft[agent] ?? null
-    return next === storedAssignment(stored, agent)
-      ? []
-      : [{ kind: 'set-assignment', agent, profileId: next }]
+    const next = draft[agent]
+    if (next === undefined || next === storedAssignment(stored, agent)) return []
+    return [{ kind: 'set-assignment', agent, profileId: next }]
   })
 }
 
@@ -183,10 +181,10 @@ export function assignmentsAfterDelete(
   deletedProfileId: string,
 ): AssignmentsDraft {
   let dropped = false
-  const kept: Partial<Record<LiveAgentId, string | null>> = {}
+  const kept: Partial<Record<LiveAgentId, string>> = {}
   for (const agent of LIVE_AGENT_IDS) {
-    if (!Object.hasOwn(draft, agent)) continue
-    const profileId = draft[agent] ?? null
+    const profileId = draft[agent]
+    if (profileId === undefined) continue
     if (profileId === deletedProfileId) dropped = true
     else kept[agent] = profileId
   }
@@ -205,9 +203,9 @@ export type DeleteKeptPick = { agent: LiveAgentId; profile: string }
 
 export type DeleteImpact = {
   /** Agents whose stored assignment the delete unsets, whatever their rows' drafts say. */
-  stored: LiveAgentId[]
-  draftOnly: DeleteDraftOnlyRow[]
-  keptPicks: DeleteKeptPick[]
+  readonly stored: readonly LiveAgentId[]
+  readonly draftOnly: readonly DeleteDraftOnlyRow[]
+  readonly keptPicks: readonly DeleteKeptPick[]
 }
 
 /**
@@ -220,22 +218,24 @@ export function deleteImpactOf(
   draft: AssignmentsDraft,
   profiles: readonly ModelProfile[],
 ): DeleteImpact {
-  const impact: DeleteImpact = { stored: [], draftOnly: [], keptPicks: [] }
-  const agentProfileName = (id: string | null | undefined) =>
+  const storedAgents: LiveAgentId[] = []
+  const draftOnly: DeleteDraftOnlyRow[] = []
+  const keptPicks: DeleteKeptPick[] = []
+  const agentProfileName = (id: string | null) =>
     profiles.find((profile) => profile.kind === 'agent' && profile.id === id)?.name ?? null
   for (const agent of LIVE_AGENT_IDS) {
     const storedId = storedAssignment(stored, agent)
-    const drafted = Object.hasOwn(draft, agent) ? (draft[agent] ?? null) : undefined
+    const drafted = draft[agent]
     if (storedId === profileId) {
-      impact.stored.push(agent)
+      storedAgents.push(agent)
       const keptName =
         drafted === undefined || drafted === profileId ? null : agentProfileName(drafted)
-      if (keptName !== null) impact.keptPicks.push({ agent, profile: keptName })
+      if (keptName !== null) keptPicks.push({ agent, profile: keptName })
     } else if (drafted === profileId) {
-      impact.draftOnly.push({ agent, backTo: agentProfileName(storedId) })
+      draftOnly.push({ agent, backTo: agentProfileName(storedId) })
     }
   }
-  return impact
+  return { stored: storedAgents, draftOnly, keptPicks }
 }
 
 /** The first touched row naming a profile no longer stored, in agent order. */
@@ -245,7 +245,7 @@ export function assignmentFault(
 ): { agent: LiveAgentId; profileId: string } | null {
   for (const agent of LIVE_AGENT_IDS) {
     const profileId = draft[agent]
-    if (profileId == null) continue
+    if (profileId === undefined) continue
     if (!profiles.some((profile) => profile.id === profileId)) return { agent, profileId }
   }
   return null
