@@ -224,6 +224,32 @@ describe('duplicateProfile', () => {
     ])
   })
 
+  it("copies the saved profile, not the store's copy of it, when they differ", async () => {
+    t.sqlite.exec(
+      `UPDATE app_settings SET profiles = json_set(profiles,
+         '$[1].modelRef', json('{"providerId":"prov-2","modelId":"m-saved"}'),
+         '$[1].temperature', 0.6)`,
+    )
+    expect(storeProfile(FAST.id)?.modelRef).toStrictEqual({
+      providerId: 'prov-1',
+      modelId: 'm-fast',
+    })
+
+    const id = await duplicateProfile(FAST.id, { name: 'Fast tasks (copy)' }, ctx())
+
+    expect(rowProfile(id)).toStrictEqual({
+      id,
+      kind: 'agent',
+      name: 'Fast tasks (copy)',
+      description: 'Cheap routine agents',
+      modelRef: { providerId: 'prov-2', modelId: 'm-saved' },
+      temperature: 0.6,
+      maxOutput: 2048,
+      structuredOutput: 'force-on',
+      customJson: { top_p: 0.9, stop: null },
+    })
+  })
+
   it('refuses a profile the row lost after the store read it, writing nothing', async () => {
     t.sqlite.exec(`UPDATE app_settings SET profiles = json_remove(profiles, '$[3]')`)
     const before = row()

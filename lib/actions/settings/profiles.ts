@@ -18,7 +18,6 @@ import {
   referenceGuard,
   rehydrateOrThrowStale,
   runGuarded,
-  type References,
 } from './persist'
 import { profileNameGuard } from './profile-name-guard'
 import type { DbCtx } from '../types'
@@ -35,16 +34,15 @@ export type DeleteProfileResult =
 // A key outside the schema throws rather than being stripped, as the patch builder's do.
 const newProfileSchema = modelProfileSchema.strict()
 
-// `id` and `kind` go after the fields, so no caller can name either. `refs` must still be in the
-// row, and the name free, when the profile lands, else nothing is written.
-async function appendAgentProfile(
-  fields: Record<string, unknown>,
-  refs: References,
-  ctx: DbCtx,
-): Promise<string> {
-  const profile = newProfileSchema.parse({ ...fields, id: generateId('prof'), kind: 'agent' })
+/**
+ * Appends an agent profile under a fresh id, with no `modelRef` unless the input gives one. A name
+ * another profile has, trimmed and ignoring case, throws `ProfileNameTakenError`, nothing written.
+ */
+export async function createProfile(input: CreateProfileInput, ctx: DbCtx): Promise<string> {
+  // `id` and `kind` go after the fields, so no caller can name either.
+  const profile = newProfileSchema.parse({ ...input, id: generateId('prof'), kind: 'agent' })
   await runGuarded(
-    [referenceGuard(refs), profileNameGuard([{ id: profile.id, name: profile.name }])],
+    [profileNameGuard([{ id: profile.id, name: profile.name }])],
     [
       appSettingsUpdateOp(ctx.db, {
         profiles: sql`json_insert(${appSettings.profiles}, '$[#]', ${jsonArg(profile)})`,
@@ -57,30 +55,36 @@ async function appendAgentProfile(
 }
 
 /**
- * Appends an agent profile under a fresh id, with no `modelRef` unless the input gives one. A name
- * another profile has, trimmed and ignoring case, throws `ProfileNameTakenError`, nothing written.
- */
-export async function createProfile(input: CreateProfileInput, ctx: DbCtx): Promise<string> {
-  return appendAgentProfile(input, { providerIds: [], profileIds: [] }, ctx)
-}
-
-/**
- * Appends a copy of every field but `id`, `kind` and `name`; the copy is always an agent profile.
- * Refuses a name as `createProfile` does.
+ * Appends a copy of the saved profile's every field but `id`, `kind` and `name`, read from the row
+ * in the batch; the copy is always an agent profile. Refuses a name as `createProfile` does.
  */
 export async function duplicateProfile(
   profileId: string,
   opts: { name: string },
   ctx: DbCtx,
 ): Promise<string> {
-  const source = appSettingsStore.getAppSettings().profiles.find((p) => p.id === profileId)
-  if (source === undefined) throw new AppSettingsStaleReferenceError({ profileIds: [profileId] })
-  const { id: _id, kind: _kind, name: _name, ...fields } = source
-  return appendAgentProfile(
-    { ...fields, name: opts.name },
-    { providerIds: [], profileIds: [profileId] },
+  if (!appSettingsStore.getAppSettings().profiles.some((p) => p.id === profileId)) {
+    throw new AppSettingsStaleReferenceError({ profileIds: [profileId] })
+  }
+  const id = generateId('prof')
+  // The row's copy, not the store's: a change whose re-read failed is already the saved profile.
+  const source = sql`(SELECT p.value FROM json_each(${appSettings.profiles}) p
+    WHERE json_extract(p.value, '$.id') = ${profileId})`
+  const copy = sql`json_set(${source}, '$.id', ${id}, '$.kind', 'agent', '$.name', ${opts.name})`
+  await runGuarded(
+    [
+      referenceGuard({ providerIds: [], profileIds: [profileId] }),
+      profileNameGuard([{ id, name: opts.name }]),
+    ],
+    [
+      appSettingsUpdateOp(ctx.db, {
+        profiles: sql`json_insert(${appSettings.profiles}, '$[#]', ${copy})`,
+      }),
+    ],
     ctx,
   )
+  await rehydrateOrThrowStale(ctx)
+  return id
 }
 
 /**
