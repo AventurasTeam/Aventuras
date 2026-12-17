@@ -86,8 +86,9 @@ export function mergeAppSettingsOps(
 export function classifyAppSettingsCommitError(error: unknown): CommitErrorKind {
   if (error instanceof AppSettingsStaleStoreError) return 'stale-store'
   // A name the row's other profiles took is refused whole too; the reloaded store shows the clash.
+  // Unreloaded, the store can't show either reason, so the save reports a failure.
   if (error instanceof AppSettingsStaleReferenceError || error instanceof ProfileNameTakenError) {
-    return 'stale-reference'
+    return error.storeReloaded ? 'stale-reference' : 'failed'
   }
   return 'failed'
 }
@@ -192,7 +193,9 @@ function reportSaveFailed(error: unknown): void {
     ...cause,
   })
   if (stale) toast.warning(t('settings:save.stale'))
-  else toast.error(t('settings:save.failed'))
+  else if (error instanceof ProfileNameTakenError) {
+    toast.error(t('settings:save.nameTaken', { names: error.names.join(', ') }))
+  } else toast.error(t('settings:save.failed'))
 }
 
 /** The route's session: the real commit, its toasts and its logs. Pass a stable `ctx`. */

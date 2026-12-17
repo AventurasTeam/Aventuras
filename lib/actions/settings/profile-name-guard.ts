@@ -35,7 +35,7 @@ export function profileNameGuard(named: readonly NamedProfile[]): BatchGuard {
         AND ${folded(sql`json_extract(other.value, '$.name')`)}
           = ${folded(sql`json_extract(mine.value, '$.name')`)}
       WHERE json_extract(mine.value, '$.id') IN (SELECT value FROM json_each(${jsonArg(ids)})))`,
-    refusal: (row, cause) => {
+    refusal: (row) => {
       const nameOf = new Map(named.map((profile) => [profile.id, profile.name]))
       const left = row.profiles.map((profile: ModelProfile) => ({
         id: profile.id,
@@ -46,10 +46,11 @@ export function profileNameGuard(named: readonly NamedProfile[]): BatchGuard {
       )
       return taken.length === 0
         ? null
-        : new ProfileNameTakenError(
-            taken.map((profile) => profile.name),
-            { cause },
-          )
+        : (options) =>
+            new ProfileNameTakenError(
+              taken.map((profile) => profile.name),
+              options,
+            )
     },
   }
 }

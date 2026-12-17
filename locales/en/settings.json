@@ -3,7 +3,8 @@
   "save": {
     "saved": "Saved.",
     "stale": "Saved, but the app's copy is stale. Restart the app to see it.",
-    "failed": "Couldn't save. Nothing was changed."
+    "failed": "Couldn't save. Nothing was changed.",
+    "nameTaken": "Couldn't save. Another profile already has the name {{names}}."
   },
   "sections": {
     "generation": "Generation",

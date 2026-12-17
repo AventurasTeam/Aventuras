@@ -448,3 +448,46 @@ describe('the profile writers under a failed re-read', () => {
     },
   )
 })
+
+describe('the profile writers refused under a failed re-read', () => {
+  const refusals: [string, () => void, () => Promise<unknown>, string][] = [
+    [
+      'createProfile, for a taken name',
+      () => {},
+      () => createProfile({ name: 'Spare' }, ctx()),
+      'ProfileNameTakenError',
+    ],
+    [
+      'duplicateProfile, for a source the row lost',
+      () => t.sqlite.exec(`UPDATE app_settings SET profiles = json_remove(profiles, '$[3]')`),
+      () => duplicateProfile(SPARE.id, { name: 'Copy' }, ctx()),
+      'AppSettingsStaleReferenceError',
+    ],
+    [
+      'deleteProfile, for a changed impact',
+      () => {},
+      () => deleteProfile(FAST.id, { liveAgents: ['classifier'] }, ctx()),
+      'AppSettingsStaleViewError',
+    ],
+  ]
+
+  it.each(refusals)(
+    '%s says the store was not reloaded, writing nothing',
+    async (_label, change, write, name) => {
+      change()
+      corruptAppearance()
+      const before = row()
+
+      await expect(write()).rejects.toMatchObject({ name, storeReloaded: false })
+
+      expect(row()).toStrictEqual(before)
+    },
+  )
+
+  it('says the store was reloaded when its re-read succeeds', async () => {
+    await expect(createProfile({ name: 'Spare' }, ctx())).rejects.toMatchObject({
+      name: 'ProfileNameTakenError',
+      storeReloaded: true,
+    })
+  })
+})

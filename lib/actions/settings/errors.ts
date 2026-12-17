@@ -10,14 +10,21 @@ export class AppSettingsStaleStoreError extends Error {
   }
 }
 
-/** A write named a provider or profile that is no longer stored; nothing was written. */
+/** A refusal's options; `storeReloaded` is false when the store's re-read after it failed. */
+export type RefusalOptions = { cause?: unknown; storeReloaded?: boolean }
+
+/**
+ * A write named a provider or profile that is no longer stored; nothing was written. Without
+ * `storeReloaded` the store may still hold what the row lost, so it can't show why.
+ */
 export class AppSettingsStaleReferenceError extends Error {
   readonly missingProviderIds: readonly string[]
   readonly missingProfileIds: readonly string[]
+  readonly storeReloaded: boolean
 
   constructor(
     missing: { providerIds?: readonly string[]; profileIds?: readonly string[] },
-    options?: { cause?: unknown },
+    options?: RefusalOptions,
   ) {
     const providerIds = missing.providerIds ?? []
     const profileIds = missing.profileIds ?? []
@@ -25,6 +32,7 @@ export class AppSettingsStaleReferenceError extends Error {
     this.name = 'AppSettingsStaleReferenceError'
     this.missingProviderIds = providerIds
     this.missingProfileIds = profileIds
+    this.storeReloaded = options?.storeReloaded ?? true
   }
 }
 
@@ -37,25 +45,32 @@ function describeMissing(providerIds: readonly string[], profileIds: readonly st
 
 /**
  * A write would leave a profile under a name another profile has, compared trimmed and ignoring
- * case; nothing was written, and the store was re-read. `names` are the refused ones as written.
+ * case; nothing was written, and the store re-read unless `storeReloaded` is false. `names` are
+ * the refused ones as written.
  */
 export class ProfileNameTakenError extends Error {
   readonly names: readonly string[]
+  readonly storeReloaded: boolean
 
-  constructor(names: readonly string[], options?: { cause?: unknown }) {
+  constructor(names: readonly string[], options?: RefusalOptions) {
     super(`Another profile has the name ${names.map((name) => `"${name}"`).join(', ')}`, options)
     this.name = 'ProfileNameTakenError'
     this.names = names
+    this.storeReloaded = options?.storeReloaded ?? true
   }
 }
 
 /**
  * The row no longer holds what the store showed when the write was built, so the write would
- * act on something the user didn't see; nothing was written, and the store was re-read.
+ * act on something the user didn't see; nothing was written, and the store re-read unless
+ * `storeReloaded` is false.
  */
 export class AppSettingsStaleViewError extends Error {
-  constructor(what: string, options?: { cause?: unknown }) {
+  readonly storeReloaded: boolean
+
+  constructor(what: string, options?: RefusalOptions) {
     super(`App settings changed since the store was read: ${what}`, options)
     this.name = 'AppSettingsStaleViewError'
+    this.storeReloaded = options?.storeReloaded ?? true
   }
 }

@@ -4,7 +4,11 @@ import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core'
 import { APP_SETTINGS_SINGLETON_ID, appSettings, type SqlOp } from '@/lib/db'
 import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
 
-import { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
+import {
+  AppSettingsStaleReferenceError,
+  AppSettingsStaleStoreError,
+  type RefusalOptions,
+} from './errors'
 import { jsonArg, jsonRewriteArrayElementById } from './json-write'
 import type { DbCtx } from '../types'
 
@@ -66,10 +70,10 @@ export type BatchGuard = {
   /** True when the batch must not land. */
   readonly violated: SQL
   /**
-   * This guard's error, judged from the row once the batch rolled back, or null when it held.
+   * Builds this guard's error, judged from the row once the batch rolled back; null when it held.
    * An `after` guard reads the row as the batch found it, so it applies the writes itself.
    */
-  readonly refusal: (row: GuardedRow, cause: unknown) => Error | null
+  readonly refusal: (row: GuardedRow) => ((options: RefusalOptions) => Error) | null
 }
 
 // A violated guard sets providers to NULL, which the column's NOT NULL refuses, rolling the whole
@@ -113,11 +117,12 @@ export async function runGuarded(
     const refusal =
       row === undefined
         ? null
-        : (guards.map((guard) => guard.refusal(row, error)).find((found) => found !== null) ?? null)
+        : (guards.map((guard) => guard.refusal(row)).find((found) => found !== null) ?? null)
     if (refusal === null) throw error
-    // The store then drops what the row lost, so the caller's own invalid reason shows.
-    await rehydrateAppSettings(ctx.db)
-    throw refusal
+    // The store then drops what the row lost, so the caller's own invalid reason shows; when the
+    // re-read fails the error says so, since the store can't show the reason.
+    const reread = await rehydrateAppSettings(ctx.db)
+    throw refusal({ cause: error, storeReloaded: reread.status === 'ok' })
   }
 }
 
@@ -127,9 +132,11 @@ export function referenceGuard(refs: References): BatchGuard {
     at: 'before',
     violated: sql`${anyMissing(refs.providerIds, appSettings.providers)}
       OR ${anyMissing(refs.profileIds, appSettings.profiles)}`,
-    refusal: (row, cause) => {
+    refusal: (row) => {
       const missing = missingReferences(refs, row)
-      return missing === null ? null : new AppSettingsStaleReferenceError(missing, { cause })
+      return missing === null
+        ? null
+        : (options) => new AppSettingsStaleReferenceError(missing, options)
     },
   }
 }

@@ -156,7 +156,7 @@ function defaultProviderGuard(
   return {
     at: 'before',
     violated: sql`${appSettings.defaultProviderId} IS NOT ${defaultProviderId} OR ${providerMoved}`,
-    refusal: (row, cause) => {
+    refusal: (row) => {
       const held = row.providers.find((p) => p.id === defaultProviderId)
       const same =
         row.defaultProviderId === defaultProviderId &&
@@ -165,7 +165,9 @@ function defaultProviderGuard(
           : held !== undefined &&
             held.type === provider.type &&
             sameIds(checkableModelIds(held), ids))
-      return same ? null : new AppSettingsStaleViewError('the default provider', { cause })
+      return same
+        ? null
+        : (options) => new AppSettingsStaleViewError('the default provider', options)
     },
   }
 }
