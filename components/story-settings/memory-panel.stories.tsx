@@ -1325,6 +1325,8 @@ export const SwapGateSettleWhileClosedShowsOnReopen: Story = {
     await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.cancel') }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
 
+    // A real OK probe has cached the dimension before it resolves.
+    await seedEmbeddingDefault(PROVIDER_MODEL, 'provider', 1536)
     releaseProbe(PROBE_OK)
     await scriptedEnsure.mock.results[0]?.value
 
@@ -1335,6 +1337,34 @@ export const SwapGateSettleWhileClosedShowsOnReopen: Story = {
     expect(screen.queryByText(t('storySettings:swap.probing'))).not.toBeInTheDocument()
     // The settled answer shows; the re-pick asked for no second probe.
     expect(args.ensureDimension).toHaveBeenCalledTimes(1)
+  },
+}
+
+// The first call caches the dimension as a real probe does; later calls wait for releaseProbe.
+const cachingEnsure = fn(
+  async (input: ProviderEmbeddingDimInput): Promise<ProviderEmbeddingDimResult> => {
+    if (cachingEnsure.mock.calls.length > 1) return scriptedEnsure(input)
+    await seedEmbeddingDefault(input.modelId, 'provider', 1536)
+    return PROBE_OK
+  },
+)
+
+export const SwapGateWipedCacheReprobesOnRepick: Story = {
+  ...gateStory({}, cachingEnsure),
+  play: async ({ args }) => {
+    await openProviderOptions()
+    await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
+    expect(args.ensureDimension).toHaveBeenCalledTimes(1)
+
+    // An endpoint change or Clear model cache in App Settings drops the cached dimension.
+    await seedEmbeddingDefault(PROVIDER_MODEL, 'provider', null)
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.back') }))
+    await openProviderOptions()
+    expect(
+      within(screen.getByRole('alertdialog')).getByText(t('storySettings:swap.probing')),
+    ).toBeInTheDocument()
+    expectCommitsDisabled()
+    expect(args.ensureDimension).toHaveBeenCalledTimes(2)
   },
 }
 
@@ -1373,6 +1403,9 @@ export const SwapGateStaleStoreIsNotAFailure: Story = {
     await openProviderOptions()
     await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
     expect(await screen.findByText(t('settings:save.stale'))).toBeInTheDocument()
+    expect(
+      currentToasts().find((item) => item.message === t('settings:save.stale'))?.severity,
+    ).toBe('warning')
     expect(
       screen.queryByText(t('settings:embedderDefault.testFailed.init')),
     ).not.toBeInTheDocument()

@@ -164,8 +164,8 @@ function useSwapTargetProbes(
         publish((probes) => probes.set(key, READY))
         return
       }
-      // A failed target reruns on a pick; a probing or ready one has its answer coming or in.
-      if (inFlight.current.has(key) || probesRef.current.get(key)?.status === 'ready') return
+      // A failed target reruns on a pick; a probing one has its answer coming.
+      if (inFlight.current.has(key)) return
       const token = ++lastToken.current
       inFlight.current.set(key, token)
       publish((probes) => probes.set(key, PROBING))
@@ -180,7 +180,7 @@ function useSwapTargetProbes(
         (error: unknown) => {
           // The dimension landed and only the store's re-read failed: C2's "saved, but stale".
           if (error instanceof AppSettingsStaleStoreError) {
-            if (current()) toast.error(t('settings:save.stale'))
+            if (current()) toast.warning(t('settings:save.stale'))
             settle(READY)
             return
           }
