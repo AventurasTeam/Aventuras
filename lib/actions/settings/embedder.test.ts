@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import {
   APP_SETTINGS_DEFAULTS,
@@ -59,16 +59,27 @@ describe('setEmbedderDefaults', () => {
     expect(cfg.defaultStorySettings.embeddingBackend).toBe('provider')
   })
 
-  it('local backend nulls providerId even if input.providerId is set', async () => {
-    await setEmbedderDefaults(
-      { backend: 'local', modelId: 'Xenova/all-MiniLM-L6-v2', providerId: 'prov-1' },
-      { db, runInTransaction },
-    )
-
-    const cfg = appSettingsStore.getAppSettings()
-    expect(cfg.embeddingModelId).toBe('Xenova/all-MiniLM-L6-v2')
-    expect(cfg.embeddingProviderId).toBeNull()
-    expect(cfg.defaultStorySettings.embeddingBackend).toBe('local')
+  it('takes a local default naming no provider, and a provider default naming both ids', () => {
+    expectTypeOf<{
+      backend: 'local'
+      modelId: null
+      providerId: null
+    }>().toExtend<EmbedderDefaultsInput>()
+    expectTypeOf<{
+      backend: 'local'
+      modelId: string
+      providerId: string
+    }>().not.toExtend<EmbedderDefaultsInput>()
+    expectTypeOf<{
+      backend: 'provider'
+      modelId: string
+      providerId: null
+    }>().not.toExtend<EmbedderDefaultsInput>()
+    expectTypeOf<{
+      backend: 'provider'
+      modelId: null
+      providerId: string
+    }>().not.toExtend<EmbedderDefaultsInput>()
   })
 
   it('switching backend local -> provider -> local nulls providerId appropriately', async () => {
@@ -631,7 +642,7 @@ describe('setEmbedderDefaultsOps, its statement run on its own', () => {
     [
       'a switch to the local backend removes it, and stores no provider id',
       PROVIDER_DEFAULT_AT_512,
-      { backend: 'local', providerId: 'prov-1', modelId: LOCAL_MODEL },
+      { backend: 'local', providerId: null, modelId: LOCAL_MODEL },
       { modelId: LOCAL_MODEL, providerId: null, defaults: { embeddingBackend: 'local' } },
     ],
     [
@@ -669,20 +680,6 @@ describe('setEmbedderDefaultsOps, its statement run on its own', () => {
       },
       { backend: 'local', providerId: null, modelId: 'embed-1' },
       { modelId: 'embed-1', providerId: null, defaults: { embeddingBackend: 'local' } },
-    ],
-    [
-      'a provider id passed with the local backend is stored as null, so the same local model keeps it',
-      {
-        modelId: LOCAL_MODEL,
-        providerId: null,
-        defaults: { embeddingBackend: 'local', effectiveDim: 512 },
-      },
-      { backend: 'local', providerId: 'prov-1', modelId: LOCAL_MODEL },
-      {
-        modelId: LOCAL_MODEL,
-        providerId: null,
-        defaults: { embeddingBackend: 'local', effectiveDim: 512 },
-      },
     ],
   ])('%s', async (_label, stored, input, expected) => {
     await storeDefaults(stored)

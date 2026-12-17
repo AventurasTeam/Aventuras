@@ -28,11 +28,9 @@ export type ProviderEmbeddingDimResult =
   | { ok: false; kind: 'endpoint-changed'; message: string }
 export type RunEmbedderProbe = typeof testEmbedder
 
-export type EmbedderDefaultsInput = {
-  backend: 'local' | 'provider'
-  modelId: string | null
-  providerId: string | null
-}
+export type EmbedderDefaultsInput =
+  | { backend: 'local'; modelId: string | null; providerId?: null }
+  | { backend: 'provider'; providerId: string; modelId: string }
 
 const PROVIDER_REMOVED: ProviderEmbeddingDimResult = {
   ok: false,
