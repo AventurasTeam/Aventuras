@@ -64,9 +64,12 @@ on native and an `<input type="range">` on web (`slider.web.tsx`),
 whose arrow keys step by `step`. Unset, the input is empty with its
 placeholder and the thumb sits at `min`; with `allowPastRange` a typed
 value outside the range is kept, the thumb pinned at the nearer end
-and a stable `✎ custom` mark shown, and without it blur clamps. The
-input is 80 px wide, 60 px below a 1024 px container. On Android the
-native module needs a dev-client rebuild.
+and a stable `✎ custom` mark shown, and without it blur clamps. A
+typed comma is a decimal point, or with `comma="thousands"` a thousands
+separator between groups of three digits (`128,000`), where text with
+any other comma doesn't parse. The input is 80 px wide, 60 px below a
+1024 px container. On Android the native module needs a dev-client
+rebuild.
 
 ### Primitives — needs revision
 

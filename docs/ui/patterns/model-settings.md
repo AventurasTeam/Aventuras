@@ -181,6 +181,10 @@ input unsets the field, as `Provider default` does for reasoning and
 an emptied payload for custom JSON. Structured output has no unset:
 unset and `In the prompt` behave alike.
 
+**Typed commas.** Max output and timeout read a comma as a thousands
+separator (`128,000` is 128000), and text with a comma out of that
+grouping doesn't parse; temperature reads it as a decimal point (`0,7`).
+
 ## Which fields an owner shows
 
 | Owner                | Structured output | Chapter close | Everything else |
