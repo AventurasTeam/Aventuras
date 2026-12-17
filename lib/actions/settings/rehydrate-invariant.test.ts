@@ -146,12 +146,12 @@ const stubProbe = () => vi.fn(async () => ({ ok: true as const, dim: 384, ms: 1 
 
 type Case = (c: DbCtx) => Promise<void>
 
-// One per function the settings barrel exports that writes the row. Each makes a change the store
-// must show, and none is refused.
 const shownProfiles = () => ({
   profileIds: appSettingsStore.getAppSettings().profiles.map((p) => p.id),
 })
 
+// One per function the settings barrel exports that writes the row. Each makes a change the store
+// must show, and none is refused.
 const CASES = {
   addCustomModelId: async (c) => {
     await addCustomModelId(PROVIDER.id, 'm-new-custom', c)
