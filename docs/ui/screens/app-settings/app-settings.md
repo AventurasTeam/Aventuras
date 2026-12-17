@@ -641,7 +641,8 @@ offers:
   [deletion-semantics design](../../../data-model.md#app-settings-storage):
   the confirm-with-impact dialog enumerates affected agents by name,
   of the rows [Assignments](#assignments) shows, those whose stored
-  assignment is this profile, or says none uses it. On confirm every
+  assignment is this profile, or, when no row stored or drafted names
+  it, says no agent on the tab uses it. On confirm every
   assignment naming the profile is **unset** (not auto-reassigned to
   another profile, not falling back to narrative), so the assignments
   of agents without a row (`translation`, `retrieval`) are unset

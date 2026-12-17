@@ -1173,7 +1173,7 @@ export const DeleteDraftOnlyRowWithNothingStored: Story = {
     )
     await expect(dialog).not.toHaveAccessibleDescription(expect.stringContaining('Unsets'))
     await expect(dialog).not.toHaveAccessibleDescription(
-      expect.stringContaining('No agent is assigned'),
+      expect.stringContaining('No agent on this tab uses this profile.'),
     )
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
@@ -1205,7 +1205,7 @@ export const DeleteNamesAStoredRowWhoseDraftStays: Story = {
       expect.stringContaining('Your unsaved pick for Suggestion, Fast tasks, stays.'),
     )
     await expect(dialog).not.toHaveAccessibleDescription(
-      expect.stringContaining('No agent is assigned'),
+      expect.stringContaining('No agent on this tab uses this profile.'),
     )
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
@@ -1252,7 +1252,7 @@ export const DeleteFailureStaysOpen: Story = {
     await pickCardMenuEntry(HEAVY, 'Delete')
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
     await expect(dialog).toHaveAccessibleDescription(
-      expect.stringContaining('No agent is assigned to this profile.'),
+      expect.stringContaining('No agent on this tab uses this profile.'),
     )
     expect(within(dialog).queryByRole('alert')).toBeNull()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
