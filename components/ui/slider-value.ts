@@ -2,15 +2,22 @@ export type SliderBounds = { min: number; max: number; allowPastRange: boolean }
 
 type Range = Pick<SliderBounds, 'min' | 'max'>
 
+/** What a typed comma is: a decimal point (`0,7`), or a thousands separator in threes (`128,000`). */
+export type SliderComma = 'decimal' | 'thousands'
+
 // Number() alone takes hex and `Infinity`; the input takes decimals, with an optional exponent.
 const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
+const GROUPED = /^[+-]?\d{1,3}(?:,\d{3})+$/
 
-/** Text → number; `''` → undefined; unparseable → 'invalid'. A comma decimal reads as a dot. */
-export function parseSliderText(text: string): number | undefined | 'invalid' {
+/** Text → number; `''` → undefined; unparseable → 'invalid', including a comma out of place. */
+export function parseSliderText(
+  text: string,
+  comma: SliderComma = 'decimal',
+): number | undefined | 'invalid' {
   const trimmed = text.trim()
   if (trimmed === '') return undefined
-  const normalized = trimmed.replace(',', '.')
-  if (!DECIMAL.test(normalized)) return 'invalid'
+  const normalized = normalizeComma(trimmed, comma)
+  if (normalized === undefined || !DECIMAL.test(normalized)) return 'invalid'
   const value = Number(normalized)
   return Number.isFinite(value) ? value : 'invalid'
 }
@@ -20,8 +27,9 @@ export function commitSliderText(
   text: string,
   previous: number | undefined,
   bounds: SliderBounds,
+  comma: SliderComma = 'decimal',
 ): number | undefined {
-  const parsed = parseSliderText(text)
+  const parsed = parseSliderText(text, comma)
   if (parsed === 'invalid') return previous
   if (parsed === undefined || bounds.allowPastRange) return parsed
   return clamp(parsed, bounds)
@@ -54,6 +62,12 @@ export function sliderValueText(
   placeholder: string | undefined,
 ): string | undefined {
   return value === undefined ? placeholder : formatSliderValue(value)
+}
+
+function normalizeComma(text: string, comma: SliderComma): string | undefined {
+  if (comma === 'decimal') return text.replace(',', '.')
+  if (!text.includes(',')) return text
+  return GROUPED.test(text) ? text.replaceAll(',', '') : undefined
 }
 
 function clamp(value: number, bounds: Range): number {
