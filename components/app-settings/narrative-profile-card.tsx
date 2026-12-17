@@ -5,7 +5,6 @@ import { ModelSettingsForm } from '@/components/compounds/model-settings-form'
 import type { ModelRef } from '@/components/compounds/provider-model-picker'
 import { Heading } from '@/components/ui/heading'
 import type { ModelSettingsOwner, ProfileProblem } from '@/lib/ai'
-import type { ModelProfile } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -13,7 +12,6 @@ import { ProfileProblemLine } from './agent-profile-card'
 import type { ProfileCardDraft } from './profiles-panel-state'
 
 type NarrativeProfileCardProps = {
-  profile: ModelProfile
   draft: ProfileCardDraft
   onDraftChange: (next: ProfileCardDraft) => void
   /** The stored profile's first problem; the picker's own tag follows the draft. */

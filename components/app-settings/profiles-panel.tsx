@@ -554,7 +554,6 @@ export function ProfilesPanel({
             collapsable={false}
           />
           <NarrativeProfileCard
-            profile={narrative}
             draft={drafts.draftFor(narrative)}
             onDraftChange={(next) => drafts.setDraft(narrative, next)}
             problem={profileProblemsOf(narrative, providers)}
