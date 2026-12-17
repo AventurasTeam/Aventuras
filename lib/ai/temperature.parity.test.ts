@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module'
+
 import { anthropicModelCatalog } from '@ai-sdk/anthropic/internal'
 import { openaiModelCatalog } from '@ai-sdk/openai/internal'
 import { generateText } from 'ai'
@@ -170,6 +172,19 @@ beforeAll(() => {
 })
 afterAll(() => {
   globalThis.AI_SDK_LOG_WARNINGS = logWarnings
+})
+
+const versionOf = (name: string): unknown =>
+  (createRequire(import.meta.url)(`${name}/package.json`) as { version?: unknown }).version
+
+describe('the adapter versions the undocumented rows were copied from', () => {
+  // A bump must re-check ANTHROPIC_UNDOCUMENTED and OPENAI_UNDOCUMENTED first.
+  it.each([
+    ['@ai-sdk/anthropic', '4.0.113'],
+    ['@ai-sdk/openai', '4.0.128'],
+  ])('%s is %s', (name, version) => {
+    expect(versionOf(name)).toBe(version)
+  })
 })
 
 describe('temperatureSendOf agrees with the adapters it mirrors', () => {
