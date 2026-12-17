@@ -1512,6 +1512,54 @@ export const RelabelStaleRecheckWarnsAndDoesNotRun: Story = {
   },
 }
 
+export const SwitchInitRecheckFailureNamesTheEmbedder: Story = {
+  ...commitRecheckStory(PROBE_INIT_FAILED),
+  play: async ({ args }) => {
+    await commitProviderTarget('swap-reindex')
+    expect(await screen.findByText(COPY.initFailed)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.actionFailed)).not.toBeInTheDocument()
+    expect(args.ensureDimension).toHaveBeenCalledWith({
+      providerId: 'prov_local',
+      modelId: 'text-embedding-3-large',
+    })
+    expect(args.startSwap).not.toHaveBeenCalled()
+  },
+}
+
+export const SwitchCallRecheckFailureToastsActionFailed: Story = {
+  ...commitRecheckStory(PROBE_CALL_FAILED),
+  play: async ({ args }) => {
+    await commitProviderTarget('swap-reindex')
+    expect(await screen.findByText(COPY.actionFailed)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.initFailed)).not.toBeInTheDocument()
+    expect(args.startSwap).not.toHaveBeenCalled()
+  },
+}
+
+export const RelabelInitRecheckFailureNamesTheEmbedder: Story = {
+  ...commitRecheckStory(PROBE_INIT_FAILED),
+  play: async ({ args }) => {
+    await commitProviderTarget('swap-relabel')
+    expect(await screen.findByText(COPY.initFailed)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.actionFailed)).not.toBeInTheDocument()
+    expect(args.ensureDimension).toHaveBeenCalledWith({
+      providerId: 'prov_local',
+      modelId: 'text-embedding-3-large',
+    })
+    expect(args.relabel).not.toHaveBeenCalled()
+  },
+}
+
+export const RelabelCallRecheckFailureToastsActionFailed: Story = {
+  ...commitRecheckStory(PROBE_CALL_FAILED),
+  play: async ({ args }) => {
+    await commitProviderTarget('swap-relabel')
+    expect(await screen.findByText(COPY.actionFailed)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.initFailed)).not.toBeInTheDocument()
+    expect(args.relabel).not.toHaveBeenCalled()
+  },
+}
+
 function reindexNowProbeStory(answer: RecheckAnswer): Pick<Story, 'args' | 'beforeEach'> {
   return {
     args: {
