@@ -1694,3 +1694,10 @@ slice-planning gate forces its resolution before that slice is planned.
   missed tap, a failed write, or a rewrite after the clear. Not
   reproduced. **Settled by** repeating the tap on a device and reading
   the row after it.
+
+- **Two hyphenated words in App Settings' canon render with a space.**
+  `docs/ui/screens/app-settings/app-settings.md:829` ("warn-and-" /
+  "confirm") and `:1408` ("random-" / "access") break a hyphenated
+  word across lines, so each renders as "warn-and- confirm" and
+  "random- access". Pre-existing. Found at Slice 7.12's review
+  (2026-12-17). **Settled by** rejoining each word on one line.
