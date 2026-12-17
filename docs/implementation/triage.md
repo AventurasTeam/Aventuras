@@ -1685,3 +1685,12 @@ slice-planning gate forces its resolution before that slice is planned.
   says a stale store is never a failure. Pre-existing. Found at Slice
   7.12's implementation (2026-12-17). **Settled by** a ruling on the level of
   Story Settings' stale write.
+
+- **`Clear model cache` did not take on Android.** In Slice 7.12's
+  Android check (2026-12-17, the slot's AVD, debug APK) a
+  `Clear model cache` tap left the pulled device database with the
+  provider's `cachedModels` still holding `embeddingDim 768`, so the
+  implementer emptied them by editing the database. Unexplained: a
+  missed tap, a failed write, or a rewrite after the clear. Not
+  reproduced. **Settled by** repeating the tap on a device and reading
+  the row after it.

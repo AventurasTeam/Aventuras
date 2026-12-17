@@ -1412,7 +1412,10 @@ failed while mutated and passed once restored.
   same APK with Metro serving the fixed bundle, against the harness
   mock's `/embeddings` and `pnpm mock` over `adb reverse`: with the
   stored default cleared and the provider's cached models emptied in the
-  device database, and the embed calls passed through a 4 s delay proxy
+  device database (a `Clear model cache` tap in the app first did not
+  take: the pulled database still held `embeddingDim 768`, and what
+  went wrong is unexplained, so the action itself is unchecked on
+  Android), and the embed calls passed through a 4 s delay proxy
   so the probing line could be caught, picking `manual/embed-768` showed
   "Checking the model's dimension…" with the picker and `Test embedder`
   disabled, then kept the pick with no error, `Test embedder` enabled and
