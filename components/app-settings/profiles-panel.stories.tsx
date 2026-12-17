@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import {
   SettingsPaneScrollContext,
@@ -12,6 +12,7 @@ import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import {
   AppSettingsStaleReferenceError,
+  AppSettingsStaleStoreError,
   AppSettingsStaleViewError,
   ProfileNameTakenError,
   type AppSettingsOp,
@@ -357,9 +358,12 @@ async function accordionPlay(tier: 'desktop' | 'phone') {
   expect(within(fast).getByText('Cheap routine agents')).toBeVisible()
   await expectCollapsed(fast)
   await expectCollapsed(heavy)
-  // The error line shows on the head, collapsed.
+  // The error line shows on the head, collapsed, and the card's border turns red.
   await expectProblem(orphan, t('settings:profiles.problem.providerMissing'))
+  // AccordionItem puts its className on a box inside the testID'd element.
+  expect(orphan.querySelector('.border-danger')).not.toBeNull()
   expect(within(fast).queryByTestId('profile-problem')).toBeNull()
+  expect(fast.querySelector('.border-danger')).toBeNull()
 
   await toggleCard(fast, FAST)
   await expectOpen(fast)
@@ -539,7 +543,8 @@ export const DirtyCardsListInDisplayOrder: Story = {
       field: nameField,
     })
     const fastLabel = t('settings:profiles.dirty.field', { name: 'Fast tasks', field: nameField })
-    await expectBarLists(fastLabel)
+    // Heavy reasoning was edited last, so its label publishes last.
+    await expectBarLists(heavyLabel)
     const bar = await screen.findByTestId('save-bar', {}, WAIT)
     const listed = within(bar).getByRole('status').textContent ?? ''
     expect(listed.indexOf(heavyLabel)).toBeGreaterThanOrEqual(0)
@@ -567,6 +572,51 @@ export const OpenStateForgetsAGoneProfile: Story = {
       profiles: [NARRATIVE, FAST, HEAVY],
     }))
     await expectCollapsed(await cardOf(HEAVY))
+  },
+}
+
+/** A collapsed card keeps its draft: the bar still lists the edit, and reopened it shows it. */
+export const CollapsingACardKeepsItsDraft: Story = {
+  beforeEach: seed(),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const fast = await cardOf(FAST)
+    await toggleCard(fast, FAST)
+    await expectOpen(fast)
+    await userEvent.type(within(fast).getByRole('textbox', { name: NAME }), ' 2')
+    const label = t('settings:profiles.dirty.field', {
+      name: 'Fast tasks',
+      field: t('settings:profiles.dirty.fields.name'),
+    })
+    await expectBarLists(label)
+
+    await toggleCard(fast, FAST)
+    await expectCollapsed(fast)
+    // Long enough for a collapse that wrongly reset the draft to have cleared the bar.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expectBarLists(label)
+    await toggleCard(fast, FAST)
+    await expectOpen(fast)
+    expect(within(fast).getByRole('textbox', { name: NAME })).toHaveValue('Fast tasks 2')
+  },
+}
+
+/** A dirty card whose profile leaves the store some other way keeps its section, refusing Save. */
+export const ADraftOfAProfileGoneElsewhereRefusesTheSave: Story = {
+  beforeEach: seed(),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await dirtyCardName(HEAVY)
+    await hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      providers: [LOCAL],
+      profiles: [NARRATIVE, FAST],
+    }))
+    await waitFor(() => expect(screen.queryByTestId(`profile-card-${HEAVY.id}`)).toBeNull(), WAIT)
+    const reason = t('settings:profiles.dirty.gone', { name: 'Heavy reasoning' })
+    const bar = await screen.findByTestId('save-bar', {}, WAIT)
+    await within(bar).findByRole('button', { name: reason }, WAIT)
+    expect(within(bar).getByRole('button', { name: SAVE })).toBeDisabled()
   },
 }
 
@@ -807,6 +857,65 @@ export const PickingBackLeavesNoDraft: Story = {
       WAIT,
     )
     expect(screen.queryByTestId('save-bar')).toBeNull()
+  },
+}
+
+/** Each changed row is its own dirty field: two rows changed, two labels, nothing else. */
+export const TwoChangedRowsListTwoLabels: Story = {
+  beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pick('classifier', HEAVY)
+    await pick('wizard-assist', HEAVY)
+    const wizardLabel = t('settings:profiles.assignments.dirty', {
+      agent: agentLabel('wizard-assist'),
+    })
+    await expectBarLists(wizardLabel)
+    const classifierLabel = t('settings:profiles.assignments.dirty', {
+      agent: agentLabel('classifier'),
+    })
+    const bar = await screen.findByTestId('save-bar', {}, WAIT)
+    expect(within(bar).getByRole('status').textContent).toBe(
+      `${t('saveBar.unsavedChanges', { count: 2 })} — ${classifierLabel}, ${wizardLabel}`,
+    )
+  },
+}
+
+/**
+ * Save reads the store, not the zone's last render: a re-read landing just before the press, still
+ * unrendered, that stores one row's pick leaves only the other row to write.
+ */
+export const AssignmentsSaveReadsTheStoreAtSaveTime: Story = {
+  beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
+  render: () => <PanelHost onCommit={recordCommit} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pick('classifier', HEAVY)
+    await pick('wizard-assist', HEAVY)
+    const bar = await screen.findByTestId('save-bar', {}, WAIT)
+    const save = within(bar).getByRole('button', { name: SAVE })
+    await waitFor(() => expect(save).toBeEnabled(), WAIT)
+    // The re-read applies a microtask ahead of the press, and React renders it a microtask after.
+    void hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      providers: [LOCAL_TOOLS_OFF],
+      profiles: [NARRATIVE, FAST, HEAVY],
+      assignments: { ...ASSIGNED, 'wizard-assist': HEAVY.id },
+    }))
+    await new Promise<void>((resolve) => {
+      queueMicrotask(() => {
+        expect(appSettingsStore.getAppSettings().assignments['wizard-assist']).toBe(HEAVY.id)
+        fireEvent.click(save)
+        resolve()
+      })
+    })
+    await waitFor(
+      () =>
+        expect(committed).toStrictEqual([
+          [{ kind: 'set-assignment', agent: 'classifier', profileId: HEAVY.id }],
+        ]),
+      WAIT,
+    )
   },
 }
 
@@ -1101,6 +1210,32 @@ export const NewProfileFailureKeepsTheDialog: Story = {
   },
 }
 
+/** Enter pressed again in the name field while the create runs writes nothing more. */
+export const NewProfileEnterTwiceWritesOnce: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => <PanelHost writers={profileWriters('hold')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await userEvent.click(await screen.findByRole('button', { name: 'New profile' }, WAIT))
+    const dialog = await screen.findByRole('dialog', { name: 'New agent profile' }, WAIT)
+    const name = within(dialog).getByRole('textbox', { name: 'Name' })
+    await userEvent.type(name, 'Scout')
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(writeLog.create).toEqual([{ name: 'Scout' }]), WAIT)
+    await userEvent.keyboard('{Enter}')
+    // Long enough for a second create that wrongly ran to have logged its call.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(writeLog.create).toHaveLength(1)
+
+    writeGate.release()
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: 'New agent profile' })).toBeNull(),
+      WAIT,
+    )
+    expect(writeLog.create).toHaveLength(1)
+  },
+}
+
 /** `⋯ Rename` opens the collapsed card with its name field focused, and the field keeps it. */
 export const RenameFocusesTheName: Story = {
   beforeEach: seed(),
@@ -1244,6 +1379,28 @@ export const NewProfileNameTakenWithoutAReRead: Story = {
       () => expect(within(dialog).queryByText('Another profile has this name.')).toBeNull(),
       WAIT,
     )
+  },
+}
+
+const staleCreate: ProfilesPanelWriters['createProfile'] = async (input) => {
+  writeLog.create.push(input)
+  throw new AppSettingsStaleStoreError()
+}
+
+/** A create that landed but whose re-read failed closes: the stale toast says so; no card opens. */
+export const NewProfileLandedStaleCloses: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => <PanelHost writers={{ ...profileWriters('land'), createProfile: staleCreate }} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const toasts = watchToasts()
+    await createScout()
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: 'New agent profile' })).toBeNull(),
+      WAIT,
+    )
+    expect(toasts()).toEqual([['warning', t('settings:save.stale')]])
+    expect(screen.queryByTestId(`profile-card-${NEW_ID}`)).toBeNull()
   },
 }
 
@@ -1441,6 +1598,66 @@ export const DeleteOpensOnceThePhoneMenuCloses: Story = {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
     await waitFor(() => expect(screen.queryByTestId(`profile-card-${HEAVY.id}`)).toBeNull(), WAIT)
+    expect(writeLog.delete).toEqual([HEAVY.id])
+  },
+}
+
+/**
+ * A delete that landed but whose re-read failed: the store still shows the profile, yet the
+ * confirm closes as landed, the card's draft goes, and the stale toast says so.
+ */
+export const DeleteLandedStaleCloses: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => (
+    <PanelHost
+      writers={{
+        ...profileWriters('land'),
+        deleteProfile: async (profileId) => {
+          writeLog.delete.push(profileId)
+          throw new AppSettingsStaleStoreError()
+        },
+      }}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await dirtyCardName(HEAVY)
+    const toasts = watchToasts()
+    await pickCardMenuEntry(HEAVY, 'Delete')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(toasts()).toEqual([['warning', t('settings:save.stale')]])
+    expect(writeLog.delete).toEqual([HEAVY.id])
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull(), WAIT)
+    expect(
+      within(await cardOf(HEAVY)).getByRole('textbox', { name: NAME, hidden: true }),
+    ).toHaveValue('Heavy reasoning')
+  },
+}
+
+/** A delete the writer found already gone (`missing`) closes as landed. */
+export const DeleteOfAMissingProfileCloses: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => (
+    <PanelHost
+      writers={{
+        ...profileWriters('land'),
+        deleteProfile: async (profileId) => {
+          writeLog.delete.push(profileId)
+          return { status: 'missing' }
+        },
+      }}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pickCardMenuEntry(HEAVY, 'Delete')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(writeLog.delete).toEqual([HEAVY.id])
   },
 }
@@ -1941,6 +2158,55 @@ export const ResetLeavesTheTabClean: Story = {
     const dialog = await openResetDialog()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reset Profiles' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    await waitFor(() => expect(screen.queryByTestId(`profile-card-${HEAVY.id}`)).toBeNull(), WAIT)
+    // A section publishes its dirty fields in an effect; give a held row time to show.
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(screen.queryByTestId('save-bar')).toBeNull()
+  },
+}
+
+/**
+ * A reset that landed but whose re-read failed closes, and its held rows go: once the store
+ * catches up, none of them names a profile the reset removed.
+ */
+export const ResetLandedStaleCloses: Story = {
+  beforeEach: [
+    resetWrites,
+    seed({ assignments: { 'wizard-assist': FAST.id }, defaultProviderId: LOCAL.id }),
+  ],
+  render: () => (
+    <PanelHost
+      writers={{
+        ...profileWriters('land'),
+        resetProfiles: async ({ profileIds }) => {
+          writeLog.reset.push(profileIds)
+          throw new AppSettingsStaleStoreError()
+        },
+      }}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    // A held row the store matches is clean, so Reset is open with a draft held.
+    await pick('wizard-assist', HEAVY)
+    await restoreWith((current) => ({
+      ...current,
+      assignments: { ...current.assignments, 'wizard-assist': HEAVY.id },
+    }))
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull(), WAIT)
+
+    const toasts = watchToasts()
+    const dialog = await openResetDialog()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset Profiles' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    expect(toasts()).toEqual([['warning', t('settings:save.stale')]])
+
+    // A later re-read shows what the reset wrote.
+    await restoreWith((current) => ({
+      ...current,
+      profiles: [{ id: 'prof_reset_narrative', kind: 'narrative', name: 'Narrative' }],
+      assignments: {},
+    }))
     await waitFor(() => expect(screen.queryByTestId(`profile-card-${HEAVY.id}`)).toBeNull(), WAIT)
     // A section publishes its dirty fields in an effect; give a held row time to show.
     await new Promise((resolve) => setTimeout(resolve, 500))
