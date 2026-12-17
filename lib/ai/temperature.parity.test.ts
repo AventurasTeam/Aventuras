@@ -184,8 +184,10 @@ describe('temperatureSendOf agrees with the adapters it mirrors', () => {
     ...ANTHROPIC_UNLISTED,
   ])('anthropic %s', (modelId) => expectParity(ANTHROPIC, modelId))
 
-  it('the stub, which calls the Anthropic adapter as one fixed model', () =>
-    expectParity(STUB, 'happy'))
+  it.each(['happy', 'claude-opus-5-5'])(
+    'the stub given %s, which calls the Anthropic adapter as one fixed model',
+    (modelId) => expectParity(STUB, modelId),
+  )
 
   it.each([...OPENAI_CATALOG_IDS, ...OPENAI_UNDOCUMENTED, ...OPENAI_UNLISTED])(
     'openai %s',
@@ -197,6 +199,11 @@ describe('temperatureMaxOf agrees with the adapters', () => {
   it('the Anthropic adapter sends 1.5 as 1', async () => {
     expect(await sentTemperature(ANTHROPIC, 'claude-opus-4-1', 1.5, undefined)).toBe(1)
     expect(temperatureMaxOf('anthropic')).toBe(1)
+  })
+
+  it('the stub, through the Anthropic adapter, sends 1.5 as 1', async () => {
+    expect(await sentTemperature(STUB, 'happy', 1.5, undefined)).toBe(1)
+    expect(temperatureMaxOf('stub')).toBe(1)
   })
 
   it('an OpenAI-compatible server gets 2 as set', async () => {

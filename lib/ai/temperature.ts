@@ -1,4 +1,5 @@
 import type { ReasoningLevel } from '../db'
+import { STUB_MODEL_ID } from './providers'
 import { sentReasoningOf } from './reasoning'
 import type { ProviderInstanceWithStub } from './types'
 
@@ -102,10 +103,10 @@ export function temperatureSendOf(
 ): TemperatureSend {
   const sent = sentReasoningOf(reasoning, reasoningCapability)
   switch (type) {
-    // The dev stub calls the Anthropic adapter.
     case 'anthropic':
-    case 'stub':
       return anthropicSend(modelId, sent)
+    case 'stub':
+      return anthropicSend(STUB_MODEL_ID, sent)
     case 'openai':
       return openAiSend(modelId, sent)
     case 'google':
