@@ -902,7 +902,8 @@ type WriteLog = {
   create: CreateProfileInput[]
   duplicate: { profileId: string; name: string }[]
   delete: string[]
-  reset: number
+  /** The profile ids each reset was confirmed with. */
+  reset: (readonly string[])[]
 }
 
 /** `hold` waits for `writeGate.release()`; `fail` rejects as a write that wrote nothing. */
@@ -916,12 +917,12 @@ function newWriteGate(): { held: Promise<void>; release: () => void } {
   return { held, release }
 }
 
-let writeLog: WriteLog = { create: [], duplicate: [], delete: [], reset: 0 }
+let writeLog: WriteLog = { create: [], duplicate: [], delete: [], reset: [] }
 let writeGate = newWriteGate()
 
 /** A write story's first `beforeEach`, ahead of its `seed`: an empty log and a shut gate. */
 function resetWrites() {
-  writeLog = { create: [], duplicate: [], delete: [], reset: 0 }
+  writeLog = { create: [], duplicate: [], delete: [], reset: [] }
   writeGate = newWriteGate()
 }
 
@@ -976,8 +977,8 @@ function profileWriters(mode: WriteMode): ProfilesPanelWriters {
       }))
       return { status: 'deleted', unsetAgents }
     },
-    resetProfiles: async () => {
-      writeLog.reset += 1
+    resetProfiles: async ({ profileIds }) => {
+      writeLog.reset.push(profileIds)
       await settle()
       await restoreWith((current) => ({
         ...current,
@@ -1697,7 +1698,7 @@ export const ResetWaitsForACleanTab: Story = {
     await userEvent.click(reset, { pointerEventsCheck: 0 })
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(writeLog.reset).toBe(0)
+    expect(writeLog.reset).toEqual([])
   },
 }
 
@@ -1712,14 +1713,14 @@ export const ResetWritesOnce: Story = {
     const confirm = within(dialog).getByRole('button', { name: 'Reset Profiles' })
     await userEvent.click(confirm)
     await userEvent.click(confirm, { pointerEventsCheck: 0 })
-    await waitFor(() => expect(writeLog.reset).toBe(1), WAIT)
+    await waitFor(() => expect(writeLog.reset).toEqual([[NARRATIVE.id, FAST.id, HEAVY.id]]), WAIT)
     expect(confirm).toHaveAttribute('aria-busy', 'true')
     for (const button of [cancel, confirm]) {
       expect(button).toHaveAttribute('aria-disabled', 'true')
     }
     await userEvent.keyboard('{Escape}')
     expect(dialog).toBeInTheDocument()
-    expect(writeLog.reset).toBe(1)
+    expect(writeLog.reset).toHaveLength(1)
 
     writeGate.release()
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
@@ -1748,7 +1749,48 @@ export const ResetFailureStaysOpen: Story = {
       'true',
     )
     expect(screen.getByTestId(`profile-card-${FAST.id}`)).toBeInTheDocument()
-    expect(writeLog.reset).toBe(1)
+    expect(writeLog.reset).toHaveLength(1)
+  },
+}
+
+const LATE_PROFILE: ModelProfile = { id: 'prof_late', kind: 'agent', name: 'Late' }
+
+/** A reset the write refuses for a profile the count missed: it fails, and the count is redone. */
+export const ResetRefusedOnAChangedDiscardSet: Story = {
+  beforeEach: [resetWrites, seed({ defaultProviderId: LOCAL.id })],
+  render: () => (
+    <PanelHost
+      writers={{
+        ...profileWriters('land'),
+        resetProfiles: async ({ profileIds }) => {
+          writeLog.reset.push(profileIds)
+          await restoreWith((current) => ({
+            ...current,
+            profiles: [...current.profiles, LATE_PROFILE],
+          }))
+          throw new AppSettingsStaleViewError('the profiles the reset discards')
+        },
+      }}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openResetDialog()
+    await expectBody(dialog, [RESET_COPY.discarded])
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset Profiles' }))
+    await expect(within(dialog).findByRole('alert', {}, WAIT)).resolves.toHaveTextContent(
+      RESET_COPY.failed,
+    )
+    await waitFor(
+      () =>
+        expectBody(dialog, ['Your 4 current profiles will be discarded.'], [RESET_COPY.discarded]),
+      WAIT,
+    )
+    expect(writeLog.reset).toEqual([[NARRATIVE.id, FAST.id, HEAVY.id]])
+    expect(within(dialog).getByRole('button', { name: 'Reset Profiles' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   },
 }
 

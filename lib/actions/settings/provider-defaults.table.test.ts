@@ -98,7 +98,12 @@ describe('the shipped table as the fallback', () => {
       cachedAt: 1,
     })
 
-    expect(await resetProfiles({ db: t.db, runInTransaction: t.runInTransaction })).toEqual({
+    expect(
+      await resetProfiles(
+        { profileIds: appSettingsStore.getAppSettings().profiles.map((p) => p.id) },
+        { db: t.db, runInTransaction: t.runInTransaction },
+      ),
+    ).toEqual({
       path: 'defaults',
       sourceType: 'anthropic',
     })

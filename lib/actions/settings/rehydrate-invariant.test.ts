@@ -148,6 +148,10 @@ type Case = (c: DbCtx) => Promise<void>
 
 // One per function the settings barrel exports that writes the row. Each makes a change the store
 // must show, and none is refused.
+const shownProfiles = () => ({
+  profileIds: appSettingsStore.getAppSettings().profiles.map((p) => p.id),
+})
+
 const CASES = {
   addCustomModelId: async (c) => {
     await addCustomModelId(PROVIDER.id, 'm-new-custom', c)
@@ -239,7 +243,10 @@ const CASES = {
   },
   resetProfiles: async (c) => {
     // OpenAI-compatible never has an entry (C10), so reset takes the no-defaults path.
-    expect(await resetProfiles(c)).toEqual({ path: 'no-defaults', sourceType: 'openai-compatible' })
+    expect(await resetProfiles(shownProfiles(), c)).toEqual({
+      path: 'no-defaults',
+      sourceType: 'openai-compatible',
+    })
   },
   setAccentOverride: async (c) => {
     await setAccentOverride('#16a34a', c)

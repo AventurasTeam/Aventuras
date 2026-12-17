@@ -72,7 +72,8 @@ export type ProfilesPanelWriters = {
     profileId: string,
     confirmed: { liveAgents: readonly LiveAgentId[] },
   ) => Promise<DeleteProfileResult>
-  resetProfiles: () => Promise<ResetProfilesResult>
+  /** `profileIds`: the profiles the confirm counted, which the reset discards. */
+  resetProfiles: (confirmed: { profileIds: readonly string[] }) => Promise<ResetProfilesResult>
 }
 
 type ProfilesPanelProps = {
@@ -97,7 +98,7 @@ function defaultWriters(ctx: DbCtx): ProfilesPanelWriters {
     createProfile: (input) => createProfile(input, ctx),
     duplicateProfile: (profileId, opts) => duplicateProfile(profileId, opts, ctx),
     deleteProfile: (profileId, confirmed) => deleteProfile(profileId, confirmed, ctx),
-    resetProfiles: () => resetProfiles(ctx),
+    resetProfiles: (confirmed) => resetProfiles(confirmed, ctx),
   }
 }
 
@@ -371,7 +372,9 @@ function ResetProfilesControl({
   const runReset = async () => {
     if (dialog === null || dialog.phase === 'pending') return
     setDialog({ confirmedCopy: liveCopy, phase: 'pending' })
-    const result = await runImmediateWrite('reset-profiles', resetProfiles, {
+    // The profiles the copy counted, read in the same render.
+    const confirmed = { profileIds: profiles.map((profile) => profile.id) }
+    const result = await runImmediateWrite('reset-profiles', () => resetProfiles(confirmed), {
       toastFailure: false,
       outcomeOf: (value) => value.path,
     })

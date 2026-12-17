@@ -24,6 +24,8 @@ import { recordProviderEmbeddingDim, updateProvider } from './providers'
 
 let t: Awaited<ReturnType<typeof createTestDb>>
 const ctx = () => ({ db: t.db, runInTransaction: t.runInTransaction })
+// What the confirm counted: the store's profiles as it opens.
+const shown = () => ({ profileIds: appSettingsStore.getAppSettings().profiles.map((p) => p.id) })
 
 beforeEach(async () => {
   t = await createTestDb()
@@ -370,7 +372,9 @@ describe('buildProfileSeedOps — a name an entry holds twice', () => {
     const before = rawSeed()
 
     await expect(
-      resetProfiles(ctx(), { table: tableWith([FAST, { ...FAST, description: 'Again' }]) }),
+      resetProfiles(shown(), ctx(), {
+        table: tableWith([FAST, { ...FAST, description: 'Again' }]),
+      }),
     ).rejects.toThrow('Provider defaults name "Fast tasks" twice')
 
     expect(rawSeed()).toEqual(before)
@@ -393,7 +397,7 @@ describe('resetProfiles', () => {
       defaultProviderId: ANTHROPIC.id,
     })
 
-    expect(await resetProfiles(ctx(), { table: TABLE })).toEqual({
+    expect(await resetProfiles(shown(), ctx(), { table: TABLE })).toEqual({
       path: 'defaults',
       sourceType: 'anthropic',
     })
@@ -428,7 +432,7 @@ describe('resetProfiles', () => {
       defaultProviderId: ANTHROPIC.id,
     })
 
-    await resetProfiles(ctx(), { table: TABLE })
+    await resetProfiles(shown(), ctx(), { table: TABLE })
 
     expect(seededModels()).toEqual([
       ['Narrative', 'claude-narrative'],
@@ -452,7 +456,7 @@ describe('resetProfiles', () => {
     expect(hasFetchedModelList(storedProvider(ANTHROPIC.id))).toBe(true)
     await clearModelCache(ANTHROPIC.id, ctx())
 
-    expect(await resetProfiles(ctx(), { table: TABLE })).toEqual({
+    expect(await resetProfiles(shown(), ctx(), { table: TABLE })).toEqual({
       path: 'defaults',
       sourceType: 'anthropic',
     })
@@ -482,7 +486,7 @@ describe('resetProfiles', () => {
       { id: 'embed-x', capabilities: { embedding: true, embeddingDim: 512 } },
     ])
 
-    await resetProfiles(ctx(), { table: TABLE })
+    await resetProfiles(shown(), ctx(), { table: TABLE })
 
     expect(seededModels()).toEqual(AS_WRITTEN)
   })
@@ -507,7 +511,7 @@ describe('resetProfiles', () => {
     ).toBe('landed')
     expect(storedProvider(ANTHROPIC.id).cachedAt).toBe(5)
 
-    await resetProfiles(ctx(), { table: TABLE })
+    await resetProfiles(shown(), ctx(), { table: TABLE })
 
     expect(seededModels()).toEqual(AS_WRITTEN)
   })
@@ -526,7 +530,7 @@ describe('resetProfiles', () => {
     ])
     expect(hasFetchedModelList(storedProvider(ANTHROPIC.id))).toBe(false)
 
-    await resetProfiles(ctx(), { table: TABLE })
+    await resetProfiles(shown(), ctx(), { table: TABLE })
 
     expect(seededModels()).toEqual(AS_WRITTEN)
   })
@@ -541,7 +545,7 @@ describe('resetProfiles', () => {
     expect(storedProvider(ANTHROPIC.id).cachedModels).toEqual([])
     expect(hasFetchedModelList(storedProvider(ANTHROPIC.id))).toBe(false)
 
-    await resetProfiles(ctx(), { table: TABLE })
+    await resetProfiles(shown(), ctx(), { table: TABLE })
 
     expect(seededModels()).toEqual(AS_WRITTEN)
   })
@@ -562,7 +566,7 @@ describe('resetProfiles', () => {
     await removeCustomModelId(ANTHROPIC.id, 'c9', ctx())
     expect(storedProvider(ANTHROPIC.id).cachedModels).toEqual([{ id: 'm1', listed: true }])
 
-    await resetProfiles(ctx(), { table })
+    await resetProfiles(shown(), ctx(), { table })
 
     expect(seededModels()).toEqual([
       ['Narrative', undefined],
@@ -574,7 +578,7 @@ describe('resetProfiles', () => {
   it('takes the no-defaults path with no default provider', async () => {
     await seedRow({ providers: [ANTHROPIC], defaultProviderId: null })
 
-    expect(await resetProfiles(ctx(), { table: TABLE })).toEqual({
+    expect(await resetProfiles(shown(), ctx(), { table: TABLE })).toEqual({
       path: 'no-defaults',
       sourceType: null,
     })
@@ -588,7 +592,7 @@ describe('resetProfiles', () => {
   it('takes the no-defaults path for a default whose type has no entry, naming that type', async () => {
     await seedRow({ providers: [LOCAL], defaultProviderId: LOCAL.id })
 
-    expect(await resetProfiles(ctx(), { table: TABLE })).toEqual({
+    expect(await resetProfiles(shown(), ctx(), { table: TABLE })).toEqual({
       path: 'no-defaults',
       sourceType: 'openai-compatible',
     })
@@ -602,7 +606,7 @@ describe('resetProfiles', () => {
   it('takes the no-defaults path, without throwing, for a default naming a provider no longer stored', async () => {
     await seedRow({ providers: [ANTHROPIC], defaultProviderId: 'prov-gone' })
 
-    expect(await resetProfiles(ctx(), { table: TABLE })).toEqual({
+    expect(await resetProfiles(shown(), ctx(), { table: TABLE })).toEqual({
       path: 'no-defaults',
       sourceType: null,
     })
@@ -616,7 +620,7 @@ describe('resetProfiles', () => {
     expect(storedProvider(ANTHROPIC.id).type).toBe('anthropic')
     const before = rawSeed()
 
-    await expect(resetProfiles(ctx(), { table: TABLE })).rejects.toMatchObject({
+    await expect(resetProfiles(shown(), ctx(), { table: TABLE })).rejects.toMatchObject({
       name: 'AppSettingsStaleReferenceError',
       missingProviderIds: [ANTHROPIC.id],
     })
@@ -674,7 +678,7 @@ describe('resetProfiles', () => {
       t.sqlite.exec(change)
       const before = rawSeed()
 
-      await expect(resetProfiles(ctx(), { table: TABLE })).rejects.toHaveProperty(
+      await expect(resetProfiles(shown(), ctx(), { table: TABLE })).rejects.toHaveProperty(
         'name',
         'AppSettingsStaleViewError',
       )
@@ -686,7 +690,7 @@ describe('resetProfiles', () => {
       await seedRow({ providers: [ANTHROPIC, LOCAL], defaultProviderId: ANTHROPIC.id })
       t.sqlite.exec(`UPDATE app_settings SET default_provider_id = '${LOCAL.id}'`)
 
-      await expect(resetProfiles(ctx(), { table: TABLE })).rejects.toThrow()
+      await expect(resetProfiles(shown(), ctx(), { table: TABLE })).rejects.toThrow()
 
       expect(appSettingsStore.getAppSettings().defaultProviderId).toBe(LOCAL.id)
     })
@@ -699,10 +703,58 @@ describe('resetProfiles', () => {
            '$[0].cachedModels', json('[{"id":"claude-heavy","listed":true},{"id":"claude-narrative","listed":true},{"id":"claude-fast","listed":true}]'))`,
       )
 
-      expect(await resetProfiles(ctx(), { table: TABLE })).toEqual({
+      expect(await resetProfiles(shown(), ctx(), { table: TABLE })).toEqual({
         path: 'defaults',
         sourceType: 'anthropic',
       })
+      expect(seededModels()).toEqual(AS_WRITTEN)
+    })
+  })
+
+  describe('a discard set the row changed after the confirm counted it', () => {
+    const LATE: ModelProfile = { id: 'prof-late', kind: 'agent', name: 'Late' }
+
+    it.each<[string, string, () => { profileIds: string[] }]>([
+      [
+        'a profile the confirm never counted',
+        `UPDATE app_settings SET profiles = json_insert(profiles, '$[#]', json('${JSON.stringify(LATE)}'))`,
+        () => ({ profileIds: [OLD_NARRATIVE.id, OLD_AGENT.id] }),
+      ],
+      [
+        'a counted profile gone from the row',
+        `UPDATE app_settings SET profiles = json_remove(profiles, '$[1]')`,
+        () => ({ profileIds: [OLD_NARRATIVE.id, OLD_AGENT.id] }),
+      ],
+      [
+        'a confirm that counted fewer profiles',
+        'SELECT 1',
+        () => ({ profileIds: [OLD_NARRATIVE.id] }),
+      ],
+      [
+        'a confirm that counted a profile never stored',
+        'SELECT 1',
+        () => ({ profileIds: [OLD_NARRATIVE.id, OLD_AGENT.id, LATE.id] }),
+      ],
+    ])('refuses %s, writing nothing and reloading the store', async (_label, change, confirmed) => {
+      await seedRow({ providers: [ANTHROPIC], defaultProviderId: ANTHROPIC.id })
+      t.sqlite.exec(change)
+      const before = rawSeed()
+
+      await expect(resetProfiles(confirmed(), ctx(), { table: TABLE })).rejects.toMatchObject({
+        name: 'AppSettingsStaleViewError',
+        storeReloaded: true,
+      })
+
+      expect(rawSeed()).toEqual(before)
+      const stored = (await storedSeed()).profiles.map((p) => p.id)
+      expect(appSettingsStore.getAppSettings().profiles.map((p) => p.id)).toEqual(stored)
+    })
+
+    it('resets whatever order the counted ids come in', async () => {
+      await seedRow({ providers: [ANTHROPIC], defaultProviderId: ANTHROPIC.id })
+
+      await resetProfiles({ profileIds: [OLD_AGENT.id, OLD_NARRATIVE.id] }, ctx(), { table: TABLE })
+
       expect(seededModels()).toEqual(AS_WRITTEN)
     })
   })
@@ -712,7 +764,7 @@ describe('resetProfiles', () => {
     // The re-read fails while the seed still lands: the schema rejects this density.
     t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
 
-    await expect(resetProfiles(ctx(), { table: TABLE })).rejects.toHaveProperty(
+    await expect(resetProfiles(shown(), ctx(), { table: TABLE })).rejects.toHaveProperty(
       'name',
       'AppSettingsStaleStoreError',
     )

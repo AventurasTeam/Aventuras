@@ -172,27 +172,46 @@ function defaultProviderGuard(
   }
 }
 
+/** Refuses a reset whose row holds another set of profiles than the confirm counted. */
+function discardSetGuard(profileIds: readonly string[]): BatchGuard {
+  const stored = sql`SELECT json_extract(p.value, '$.id') FROM json_each(${appSettings.profiles}) p`
+  const counted = sql`SELECT value FROM json_each(${jsonArg(profileIds)})`
+  return {
+    at: 'before',
+    violated: sql`EXISTS (${stored} EXCEPT ${counted}) OR EXISTS (${counted} EXCEPT ${stored})`,
+    refusal: (row) =>
+      sameIds(
+        row.profiles.map((profile) => profile.id),
+        profileIds,
+      )
+        ? null
+        : (options) => new AppSettingsStaleViewError('the profiles the reset discards', options),
+  }
+}
+
 /**
  * `Reset Profiles to defaults`: re-seeds both columns from the stored default provider's type.
  * No default provider, or one no longer stored, takes the no-defaults path with no source type.
- * Nothing is written when the row no longer holds the default the store showed, or what the seed
- * reads from its provider: a provider gone throws `AppSettingsStaleReferenceError`, any other
- * change `AppSettingsStaleViewError`.
+ * `profileIds` are the profiles the confirm counted. Nothing is written when the row no longer
+ * holds the default the store showed, what the seed reads from its provider, or those profiles:
+ * a provider gone throws `AppSettingsStaleReferenceError`, any other change
+ * `AppSettingsStaleViewError`.
  */
 export async function resetProfiles(
+  confirmed: { profileIds: readonly string[] },
   ctx: DbCtx,
   opts?: { table?: ProviderDefaultsTable },
 ): Promise<ResetProfilesResult> {
   const table = opts?.table ?? PROVIDER_DEFAULTS
   const { providers, defaultProviderId } = appSettingsStore.getAppSettings()
   const provider = providers.find((p) => p.id === defaultProviderId)
-  const guards =
-    provider === undefined
-      ? [defaultProviderGuard(defaultProviderId, provider)]
-      : [
-          referenceGuard({ providerIds: [provider.id], profileIds: [] }),
-          defaultProviderGuard(defaultProviderId, provider),
-        ]
+  const guards = [
+    ...(provider === undefined
+      ? []
+      : [referenceGuard({ providerIds: [provider.id], profileIds: [] })]),
+    defaultProviderGuard(defaultProviderId, provider),
+    discardSetGuard(confirmed.profileIds),
+  ]
   const ops =
     provider === undefined
       ? [appSettingsUpdateOp(ctx.db, unsetSeed())]
