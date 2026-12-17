@@ -33,19 +33,24 @@ import {
   type DeleteProfileResult,
   type ResetProfilesResult,
 } from '@/lib/actions'
-import { profileProblemsOf, type LiveAgentId } from '@/lib/ai'
+import { LIVE_AGENT_IDS, profileProblemsOf, type LiveAgentId } from '@/lib/ai'
 import { db, runInTransaction, type DbCtx, type ModelProfile } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 
 import { AgentProfileCard } from './agent-profile-card'
 import { AssignmentsZone, type AssignmentRowHandle } from './assignments-zone'
-import { runImmediateWrite } from './immediate-write'
+import { runImmediateWrite, type ImmediateWriteResult } from './immediate-write'
 import { NarrativeProfileCard } from './narrative-profile-card'
 import { NewProfileDialog } from './new-profile-dialog'
+import { ProfileDeleteConfirm, type ProfileDeleteConfirmPhase } from './profile-delete-confirm'
 import { ProfileDraftSection } from './profile-draft-section'
 import { profilesLandingOf } from './profiles-landing'
-import { duplicateNameOf, type AssignmentsDraft } from './profiles-panel-state'
+import {
+  assignmentsAfterDelete,
+  duplicateNameOf,
+  type AssignmentsDraft,
+} from './profiles-panel-state'
 import { settingsWindowEditHref, type ProfilesLinkRequest } from './settings-links'
 import type { AppSettingsRailTabId } from './tabs'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
@@ -226,6 +231,91 @@ function useProfileCreateAndCopy({
   }
 }
 
+type DeleteTarget = {
+  profileId: string
+  name: string
+  agents: readonly LiveAgentId[]
+  phase: ProfileDeleteConfirmPhase
+}
+
+// Live agents only: `translation` and `retrieval` have no row on the tab to name.
+function agentsServedBy(
+  profileId: string,
+  stored: Readonly<Record<string, string>>,
+  draft: AssignmentsDraft,
+): LiveAgentId[] {
+  return LIVE_AGENT_IDS.filter((agent) => stored[agent] === profileId || draft[agent] === profileId)
+}
+
+// `missing`: another surface deleted it first. `refused-narrative` can't come from an agent card.
+function deleteLanded(result: ImmediateWriteResult<DeleteProfileResult>): boolean {
+  if (result.status === 'stale') return true
+  return result.status === 'ok' && result.value.status !== 'refused-narrative'
+}
+
+/** `⋯ Delete` and its confirm. A landed delete drops the card's draft and the rows naming it. */
+function useProfileDelete({
+  write,
+  dropDraft,
+  assignmentsDraft,
+  setAssignmentsDraft,
+}: {
+  write: ProfilesPanelWriters
+  dropDraft: (profileId: string) => void
+  assignmentsDraft: AssignmentsDraft
+  setAssignmentsDraft: Dispatch<SetStateAction<AssignmentsDraft>>
+}): { entry: (profile: ModelProfile) => OverflowMenuEntry; confirmDialog: ReactNode } {
+  const storedAssignments = appSettingsStore.useAppSettings((s) => s.assignments)
+  const [target, setTarget] = useState<DeleteTarget | null>(null)
+
+  const runDelete = async () => {
+    if (target === null || target.phase === 'pending') return
+    const { profileId } = target
+    setTarget({ ...target, phase: 'pending' })
+    const result = await runImmediateWrite('delete-profile', () => write.deleteProfile(profileId), {
+      profileId,
+      toastFailure: false,
+      outcomeOf: (value) => value.status,
+    })
+    if (!deleteLanded(result)) {
+      setTarget((current) => (current === null ? null : { ...current, phase: 'failed' }))
+      return
+    }
+    dropDraft(profileId)
+    setAssignmentsDraft((current) => assignmentsAfterDelete(current, profileId))
+    setTarget(null)
+  }
+
+  return {
+    entry: (profile) => ({
+      key: 'delete',
+      label: t('settings:profiles.delete.menu'),
+      destructive: true,
+      opensSheet: true,
+      onPress: () =>
+        setTarget({
+          profileId: profile.id,
+          name: profile.name,
+          agents: agentsServedBy(profile.id, storedAssignments, assignmentsDraft),
+          phase: 'idle',
+        }),
+    }),
+    confirmDialog:
+      target === null ? null : (
+        <ProfileDeleteConfirm
+          open
+          onOpenChange={(open) => {
+            if (!open) setTarget(null)
+          }}
+          profileName={target.name}
+          agents={target.agents}
+          phase={target.phase}
+          onDelete={() => void runDelete()}
+        />
+      ),
+  }
+}
+
 /** The Profiles tab: the narrative card, the agent profiles, Assignments, and their save sections. */
 export function ProfilesPanel({
   linkRequest,
@@ -333,10 +423,23 @@ export function ProfilesPanel({
     setOpenCards,
     setFocusRequests,
   })
-  const newProfileAction: ReactNode = <NewProfileControl onCreate={createAndCopy.create} />
+  const profileDelete = useProfileDelete({
+    write,
+    dropDraft: drafts.dropDraft,
+    assignmentsDraft,
+    setAssignmentsDraft,
+  })
+  // The confirm portals; this slot is only its mount point.
+  const newProfileAction: ReactNode = (
+    <>
+      <NewProfileControl onCreate={createAndCopy.create} />
+      {profileDelete.confirmDialog}
+    </>
+  )
   const menuFor = (profile: ModelProfile): readonly OverflowMenuEntry[] => [
     createAndCopy.renameEntry(profile),
     createAndCopy.duplicateEntry(profile, drafts.isDirty(profile.id)),
+    profileDelete.entry(profile),
   ]
   const modelOf = (profileId: string): ModelRef | null => {
     const profile = storedProfiles.find((candidate) => candidate.id === profileId)

@@ -1086,3 +1086,118 @@ export const DuplicateWritesOnce: Story = {
     await expectScrolledTo(`profile-anchor-${COPY_ID}`)
   },
 }
+
+// ── ⋯ Delete ───────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The confirm names the agents a stored or a drafted row gives the profile and waits out its
+ * write; once it lands, the card's draft and the drafted row naming it go, and the tab is clean.
+ */
+export const DeleteNamesItsAgentsAndWaits: Story = {
+  beforeEach: [
+    resetWrites,
+    seed({
+      assignments: { classifier: FAST.id, suggestion: HEAVY.id, 'wizard-assist': FAST.id },
+    }),
+  ],
+  render: () => <PanelHost writers={profileWriters('hold')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await dirtyCardName(HEAVY)
+    await pick('wizard-assist', HEAVY)
+    await expectBarLists(
+      t('settings:profiles.assignments.dirty', { agent: agentLabel('wizard-assist') }),
+    )
+
+    await pickCardMenuEntry(HEAVY, 'Delete')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
+    await expect(dialog).toHaveAccessibleDescription(
+      expect.stringContaining(
+        'Unsets the assignments of Suggestion, Wizard assist. They show No profile assigned until you pick another profile.',
+      ),
+    )
+    await expect(dialog).not.toHaveAccessibleDescription(expect.stringContaining('Classifier'))
+    await expect(dialog).toHaveAccessibleDescription(
+      expect.stringContaining("This can't be undone."),
+    )
+
+    // A second press, Cancel and Escape all wait for the write.
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' })
+    const confirm = within(dialog).getByRole('button', { name: 'Delete profile' })
+    await userEvent.click(confirm)
+    await userEvent.click(confirm, { pointerEventsCheck: 0 })
+    await waitFor(() => expect(writeLog.delete).toEqual([HEAVY.id]), WAIT)
+    expect(confirm).toHaveAttribute('aria-busy', 'true')
+    for (const button of [cancel, confirm]) {
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+    }
+    await userEvent.click(cancel, { pointerEventsCheck: 0 })
+    await userEvent.keyboard('{Escape}')
+    expect(dialog).toBeInTheDocument()
+    expect(writeLog.delete).toHaveLength(1)
+
+    writeGate.release()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    await waitFor(() => expect(screen.queryByTestId(`profile-card-${HEAVY.id}`)).toBeNull(), WAIT)
+    // The drafted row reads its stored profile again; the stored one the delete unset reads unset.
+    await waitFor(
+      async () => expect(await triggerOf('wizard-assist')).toHaveTextContent('Fast tasks'),
+      WAIT,
+    )
+    expect(await triggerOf('suggestion')).toHaveTextContent('⚠ No profile assigned')
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull(), WAIT)
+  },
+}
+
+/** Phone: the ⋯ is a bottom Sheet, and the confirm opens once it has gone, not under it. */
+export const DeleteOpensOnceThePhoneMenuCloses: Story = {
+  globals: PHONE,
+  beforeEach: [resetWrites, seed({ assignments: { suggestion: HEAVY.id } })],
+  render: () => <PanelHost writers={profileWriters('land')} />,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await openCardMenu(HEAVY)
+    await userEvent.click(await menuEntry('Delete'))
+    // opensSheet: the press is held until the menu's Sheet finishes its exit.
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
+    await expect(dialog).toHaveAccessibleDescription(
+      expect.stringContaining(
+        'Unsets the assignment of Suggestion. It shows No profile assigned until you pick another profile.',
+      ),
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    await waitFor(() => expect(screen.queryByTestId(`profile-card-${HEAVY.id}`)).toBeNull(), WAIT)
+    expect(writeLog.delete).toEqual([HEAVY.id])
+  },
+}
+
+/** A delete that wrote nothing: the inline line shows, and Delete and Cancel stay live. */
+export const DeleteFailureStaysOpen: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => <PanelHost writers={profileWriters('fail')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pickCardMenuEntry(HEAVY, 'Delete')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
+    await expect(dialog).toHaveAccessibleDescription(
+      expect.stringContaining('No agent is assigned to this profile.'),
+    )
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
+    await expect(within(dialog).findByRole('alert', {}, WAIT)).resolves.toHaveTextContent(
+      "Couldn't delete the profile.",
+    )
+    expect(within(dialog).getByRole('button', { name: 'Delete profile' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(screen.getByTestId(`profile-card-${HEAVY.id}`)).toBeInTheDocument()
+    expect(writeLog.delete).toEqual([HEAVY.id])
+  },
+}
