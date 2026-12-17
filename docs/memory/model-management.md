@@ -704,9 +704,10 @@ adjusting.
 ### Test button
 
 App Settings exposes a `Test embedder` affordance per active
-embedder configuration (the local model on the Embedding models
-tab, the provider embedder on App Settings · Memory's
-[default-embedder card](../ui/screens/app-settings/app-settings.md#memory)).
+embedder configuration: a local model on the Embedding models tab,
+and the selected default, local or provider, on App Settings ·
+Memory's
+[default-embedder card](../ui/screens/app-settings/app-settings.md#memory).
 Tapping it runs init + a smoke-test embed and
 reports success or failure with diagnostics. Lets users verify
 proactively rather than waiting for the first turn-time use.

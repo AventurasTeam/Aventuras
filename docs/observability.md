@@ -1201,7 +1201,7 @@ The orchestrator builds a run-bound logger from the run's `actionId`
 (`makeLogger(actionId)`) and hands it to each phase as `PhaseContext.log`,
 so phase logs are attributed with no ceremony. For HTTP it threads
 `actionId` into the provider (`getModel(providerId, modelId, { actionId, … }, providers)`)
-and provider embedding calls (`embedViaProvider(..., actionId)`),
+and provider embedding calls (`embedViaProvider(provider, modelId, texts, { actionId, … })`),
 which the captured fetch stamps onto each `httpCallSink` call. The default
 module-level `logger` attributes **nothing** — attribution is opt-in, via
 a run-bound logger or an explicit `opts.actionId`. Code outside a run

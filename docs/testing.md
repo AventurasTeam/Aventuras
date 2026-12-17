@@ -661,8 +661,8 @@ must see the app fail arms a status no layer retries:
 `provider-embedder.spec.ts` arms `400`. That spec adds an embedding
 model to the fixture's provider (`addProviderEmbeddingModel` in
 `e2e/harness/seed.ts`) and switches the hero story to it
-(`setStoryProviderEmbedder`); it is the one spec whose embedder is a
-provider, and every other spec embeds with the local model
+(`setStoryProviderEmbedder`). A spec that doesn't switch its story so
+embeds with the local model
 ([Embedder in E2E](#embedder-in-e2e)).
 
 **Tool lanes.** A close's tool steps go to lanes of their own: a

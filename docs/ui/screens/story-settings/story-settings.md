@@ -754,6 +754,19 @@ the action row):
   `An embedder operation is already running for this story.`, or
   `A switch is already pending for this story.`); stays **enabled**
   when the current embedder is broken.
+- **The dialog's probe gate**, per
+  [`retrieval.md → Capability flags — provider-side`](../../../memory/retrieval.md#capability-flags--provider-side):
+  picking a provider target whose native `embeddingDim` isn't cached
+  probes it, and the options pane reads
+  `Checking this model's embedding dimension…` while
+  `Re-index this story` and `Skip and just relabel` stay disabled with
+  that reason; a failed probe shows its typed error inline and keeps
+  both disabled until a re-pick probes again.
+  `Keep on the current model` is never gated. A cached dimension reads
+  ready at once, and a result that settles while the dialog is closed
+  shows when it reopens. Both actions, and `Re-index this story now`,
+  check the dimension again before they run, so one wiped after the
+  gate passed still blocks them.
 - **`Re-index this story now`** (secondary action, confirm-gated per
   [`retrieval.md → Model swap UX`](../../../memory/retrieval.md#model-swap-ux)):
   opens `ReindexConfirmDialog` (fetching story-wide
