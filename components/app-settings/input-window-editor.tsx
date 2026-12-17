@@ -127,7 +127,7 @@ export function InputWindowEditor({
   const tokens = parseWindowInput(draft)
   const invalid = draft.trim() !== '' && tokens === null
   const saveEnabled = windowSaveEnabled(draft, maxInputTokens)
-  const invalidReason = t('settings:providers.inputWindow.invalid')
+  const invalidReason = invalid ? t('settings:providers.inputWindow.invalid') : undefined
 
   const editDraft = (next: string) => {
     liveDraft.current = next
@@ -206,7 +206,7 @@ export function InputWindowEditor({
             variant="primary"
             size={actionSize}
             disabled={!saveEnabled || busy === 'clear'}
-            disabledReason={invalid ? invalidReason : undefined}
+            disabledReason={invalidReason}
             loading={busy === 'save'}
             onPress={save}
           >
@@ -215,11 +215,7 @@ export function InputWindowEditor({
         </>
       }
     >
-      <FormRow
-        label={t('settings:providers.inputWindow.label')}
-        stacked
-        error={invalid ? invalidReason : undefined}
-      >
+      <FormRow label={t('settings:providers.inputWindow.label')} stacked error={invalidReason}>
         <Input
           nativeID={fieldId}
           aria-label={t('settings:providers.inputWindow.label')}
