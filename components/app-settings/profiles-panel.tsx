@@ -308,9 +308,10 @@ function useProfileDelete({
       () => write.deleteProfile(profileId, { liveAgents: impact.stored }),
       { profileId, toastFailure: false, outcomeOf: (value) => value.status },
     )
-    if (!deleteLanded(result)) {
+    const { assignments, profiles } = appSettingsStore.getAppSettings()
+    // A profile the store no longer holds was deleted, here or by another surface first.
+    if (!deleteLanded(result) && profiles.some((profile) => profile.id === profileId)) {
       // From the store, which a refusal re-read unless that re-read failed.
-      const { assignments, profiles } = appSettingsStore.getAppSettings()
       const impact = deleteImpactOf(profileId, assignments, assignmentsDraft, profiles)
       const phase = result.status === 'failed' && deleteRefused(result.error) ? 'refused' : 'failed'
       setTarget((current) => (current === null ? null : { ...current, impact, phase }))

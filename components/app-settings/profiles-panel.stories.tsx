@@ -1531,6 +1531,41 @@ export const DeleteRefusedOnAChangedImpact: Story = {
   },
 }
 
+/** Refused because another surface deleted the profile first: done, so it closes as a delete does. */
+export const DeleteAlreadyMadeElsewhereClosesAsDone: Story = {
+  beforeEach: [resetWrites, seed({ assignments: { suggestion: HEAVY.id } })],
+  render: () => (
+    <PanelHost
+      writers={{
+        ...profileWriters('land'),
+        deleteProfile: async (profileId) => {
+          writeLog.delete.push(profileId)
+          await restoreWith((current) => ({
+            ...current,
+            profiles: current.profiles.filter((profile) => profile.id !== profileId),
+            assignments: {},
+          }))
+          throw new AppSettingsStaleViewError('the live agents assigned to the profile')
+        },
+      }}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await dirtyCardName(HEAVY)
+    await pick('wizard-assist', HEAVY)
+    await pickCardMenuEntry(HEAVY, 'Delete')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(writeLog.delete).toEqual([HEAVY.id])
+    // The card's draft and the drafted row naming the profile went with it: nothing to save.
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(screen.queryByTestId('save-bar')).toBeNull()
+  },
+}
+
 /** A refusal whose store re-read failed can't show why, so it reads as the failure it is. */
 export const DeleteRefusalWithoutAReReadFails: Story = {
   beforeEach: [resetWrites, seed({ assignments: { suggestion: HEAVY.id } })],
