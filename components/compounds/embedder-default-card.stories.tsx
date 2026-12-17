@@ -1352,6 +1352,32 @@ export const StalePickDisablesTestUntilTheStoredModelIsPickedAgain: Story = {
   },
 }
 
+/** The store catching up with the stale pick (a later write refreshed it) lifts the stale state. */
+export const AStaleStoreCatchingUpWithThePickClearsTheNotice: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    commitProvider: fn(async (): Promise<ProviderEmbeddingDimResult> => {
+      throw new AppSettingsStaleStoreError()
+    }),
+  },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async () => {
+    await screen.findByTestId(DIM_ROW)
+    await pickProviderModel('Matryoshka server', 'nomic-embed-v3')
+    expect(await screen.findByText(t('settings:save.stale'))).toBeInTheDocument()
+    expect(testButton()).toBeDisabled()
+    expect(screen.queryByTestId(DIM_ROW)).not.toBeInTheDocument()
+
+    await storeProviderDefault({ providerId: 'prov-matryoshka', modelId: 'nomic-embed-v3' })
+
+    await waitFor(() =>
+      expect(screen.queryByText(t('settings:save.stale'))).not.toBeInTheDocument(),
+    )
+    await waitFor(() => expect(testButton()).not.toBeDisabled())
+    expect(screen.getByTestId(DIM_ROW)).toBeInTheDocument()
+  },
+}
+
 export const FailedPickDropsTheStoredModelsTestResult: Story = {
   args: {
     listInstalled: noneInstalled,

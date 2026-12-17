@@ -287,6 +287,18 @@ export function EmbedderDefaultCard({
     backend === 'provider' && nonBlankId(embeddingProviderId) && nonBlankId(embeddingModelId)
       ? { providerId: embeddingProviderId, modelId: embeddingModelId }
       : null
+  const storedPairProviderId = storedPair?.providerId
+  const storedPairModelId = storedPair?.modelId
+  // A stale pick says the store missed its write; a later refresh that holds the pick ends that.
+  useEffect(() => {
+    setProviderPick((current) =>
+      current.status === 'stale' &&
+      current.pick.providerId === storedPairProviderId &&
+      current.pick.modelId === storedPairModelId
+        ? IDLE_PICK
+        : current,
+    )
+  }, [storedPairProviderId, storedPairModelId])
   const storedListed =
     storedPair !== null &&
     providerOptions.some((option) => option.value === providerModelOptionValue(storedPair))
