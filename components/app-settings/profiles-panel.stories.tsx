@@ -1000,7 +1000,7 @@ export const NewProfileWritesOnce: Story = {
     expect(writeLog.create).toEqual([])
 
     await userEvent.clear(name)
-    await userEvent.type(name, 'Scout')
+    await userEvent.type(name, ' Scout ')
     await userEvent.type(
       within(dialog).getByRole('textbox', { name: 'Description' }),
       ' Quick checks ',
