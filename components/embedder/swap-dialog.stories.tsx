@@ -49,6 +49,7 @@ const handlers = {
   onKeep: fn(),
   onRelabel: fn(),
   onDismiss: fn(),
+  targetProbes: new Map<string, SwapTargetProbe>(),
 }
 
 const PROVIDER_KEY = 'provider:prov-openai-compat:text-embedding-3-small'
@@ -288,7 +289,13 @@ function ReopenHarness(props: Omit<SwapDialogProps, 'open' | 'onDismiss'>) {
 
 export const ReopenResetsPickPane: Story = {
   render: () => (
-    <ReopenHarness candidates={candidates} onReindex={fn()} onKeep={fn()} onRelabel={fn()} />
+    <ReopenHarness
+      candidates={candidates}
+      onReindex={fn()}
+      onKeep={fn()}
+      onRelabel={fn()}
+      targetProbes={new Map()}
+    />
   ),
   play: async () => {
     await userEvent.click(screen.getByTestId('swap-candidate-local:bge-small'))

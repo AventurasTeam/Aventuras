@@ -54,7 +54,7 @@ type SwapDialogProps = {
   disabled?: boolean
   disabledReason?: string
   /** By embeddingTargetKey; a provider target with no entry reads as probing. */
-  targetProbes?: ReadonlyMap<string, SwapTargetProbe>
+  targetProbes: ReadonlyMap<string, SwapTargetProbe>
 }
 
 type Stage = 'pick' | 'options'
@@ -63,10 +63,10 @@ const PROBING: SwapTargetProbe = { status: 'probing' }
 
 function probeOf(
   target: EmbeddingTarget,
-  probes: ReadonlyMap<string, SwapTargetProbe> | undefined,
+  probes: ReadonlyMap<string, SwapTargetProbe>,
 ): SwapTargetProbe | null {
   if (target.backend !== 'provider') return null
-  return probes?.get(embeddingTargetKey(target)) ?? PROBING
+  return probes.get(embeddingTargetKey(target)) ?? PROBING
 }
 
 export function SwapDialog({
