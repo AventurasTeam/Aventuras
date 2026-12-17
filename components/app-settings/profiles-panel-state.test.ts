@@ -210,6 +210,24 @@ describe('profileDraftToPatch', () => {
     })
   })
 
+  it('sets a model picked on a profile that had none', () => {
+    const bare: ModelProfile = { id: 'prof_new', kind: 'agent', name: 'New' }
+    const picked = withModel(profileCardDraftOf(bare), {
+      providerId: 'prov_local',
+      modelId: 'qwen-b',
+    })
+    expect(profileDraftDirtyFields(bare, picked)).toStrictEqual(['model'])
+    expect(profileDraftToPatch(bare, picked)).toStrictEqual({
+      set: { modelRef: { providerId: 'prov_local', modelId: 'qwen-b' } },
+    })
+  })
+
+  it('removes a model cleared from a profile that had one', () => {
+    const cleared = withModel(profileCardDraftOf(HEAVY), null)
+    expect(profileDraftDirtyFields(HEAVY, cleared)).toStrictEqual(['model'])
+    expect(profileDraftToPatch(HEAVY, cleared)).toStrictEqual({ remove: ['modelRef'] })
+  })
+
   it('sets a changed custom JSON whole, never merged key by key', () => {
     const draft = withCustomJson(profileCardDraftOf(FAST), '{"top_k": 50}')
     expect(profileDraftToPatch(FAST, draft)).toStrictEqual({ set: { customJson: { top_k: 50 } } })
@@ -550,7 +568,6 @@ describe('loreMgmtToolCallingOff', () => {
 })
 
 describe('duplicateNameOf', () => {
-  // The panel passes t('settings:profiles.duplicate.copyName', …); this returns its English.
   const copyName = (base: string, n: number) => (n === 1 ? `${base} (copy)` : `${base} (copy ${n})`)
 
   it('names the first copy (copy), then counts up past the names taken', () => {
