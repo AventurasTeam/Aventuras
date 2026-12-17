@@ -118,7 +118,7 @@ export async function probeEmbeddingDimForProvider(
  * Probes the stored provider under `EMBEDDING_PROBE_TIMEOUT_MS` and records the dimension against
  * the endpoint it probed. A provider removed or changed meanwhile is a failure to show, never a
  * rejection; `AppSettingsStaleStoreError` propagates, since the dimension landed (the row confirms
- * it first; a failed confirming read keeps the error).
+ * it first; a confirming read that fails counts as unconfirmed).
  */
 export async function probeProviderEmbeddingDim(
   input: ProviderEmbeddingDimInput,
@@ -169,8 +169,19 @@ export async function probeProviderEmbeddingDim(
       // A stale store can also follow a failed read-back, before landing was known: confirm from
       // the row, so a caller can rely on stale meaning the dimension landed.
       const held = heldDimensionSql(provider.id, input.modelId, provider.endpoint)
-      const dim = await readHeldDimension(held, ctx.db).catch(() => result.dim)
-      if (dim !== result.dim) return PROVIDER_CHANGED
+      const confirmed = await readHeldDimension(held, ctx.db).then(
+        (dim) => dim === result.dim,
+        (readError: unknown) => {
+          // A read that fails confirms nothing, so it can't stand for a landing.
+          makeLogger().warn('embedder.dimension_confirm_failed', {
+            providerId: provider.id,
+            modelId: input.modelId,
+            error: messageOf(readError),
+          })
+          return false
+        },
+      )
+      if (!confirmed) return PROVIDER_CHANGED
     }
     throw error
   }

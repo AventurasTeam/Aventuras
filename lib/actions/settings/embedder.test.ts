@@ -385,6 +385,40 @@ describe('probeProviderEmbeddingDim', () => {
     ])
   })
 
+  it('reports the endpoint changed, not stale, when the confirming read of a stale record also fails', async () => {
+    await addProvider(provider, ctx())
+    let failSelects = false
+    const unreadable = new Proxy(db, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver)
+        if (prop === 'select' && failSelects) {
+          return () => {
+            throw new Error('row unreadable')
+          }
+        }
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const unreadableAfterTheWrite: typeof runInTransaction = async (ops) => {
+      await runInTransaction(ops)
+      await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+      failSelects = true
+    }
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(
+      probeProviderEmbeddingDim(
+        EMBED_1,
+        { db: unreadable, runInTransaction: unreadableAfterTheWrite },
+        runTest,
+      ),
+    ).resolves.toEqual({
+      ok: false,
+      kind: 'endpoint-changed',
+      message: 'The provider changed while probing',
+    })
+  })
+
   it('stores one entry on a provider with no cached models and leaves it unfetched (C10)', async () => {
     await addProvider(
       {
