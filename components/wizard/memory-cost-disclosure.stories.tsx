@@ -103,12 +103,23 @@ export const ExpandedWithLadder: Story = {
   },
 }
 
+// 256 sits below the phone floor, so no suggestion picks it; the marker shows which tier ran.
 export const AppDefaultPreselectedOnPhone: Story = {
   globals: PHONE,
-  args: { defaultEffectiveDim: 512 },
+  args: {
+    capabilities: {
+      matryoshkaSupported: true,
+      matryoshkaDims: [256, 512, 1024],
+      embeddingDim: 1536,
+    },
+    defaultEffectiveDim: 256,
+  },
   play: async () => {
-    await waitFor(() => expect(wizardStore.getWizard().state.effectiveDim).toBe(512))
-    expect(await screen.findByText(header('512 dim'))).toBeInTheDocument()
+    await waitFor(() => expect(wizardStore.getWizard().state.effectiveDim).toBe(256))
+    expect(await screen.findByText(header('256 dim'))).toBeInTheDocument()
+    await toggle()
+    const suggested = screen.getByRole('radio', { name: /^512 dim/ })
+    expect(within(suggested).getByText('← suggested')).toBeInTheDocument()
   },
 }
 
@@ -118,6 +129,9 @@ export const AppDefaultPreselectedOnDesktop: Story = {
   play: async () => {
     await waitFor(() => expect(wizardStore.getWizard().state.effectiveDim).toBe(512))
     expect(await screen.findByText(header('512 dim'))).toBeInTheDocument()
+    await toggle()
+    const native = screen.getByRole('radio', { name: /^1536 dim \(native\)/ })
+    expect(within(native).getByText('← suggested')).toBeInTheDocument()
   },
 }
 
