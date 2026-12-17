@@ -218,8 +218,8 @@ export async function ensureProviderEmbeddingDim(
   return probe
 }
 
-// `normalizeEndpoint` in SQL: trim, then strip every trailing slash. SQLite's `trim` takes a
-// character set, so the whitespace JS trims is named; an unset endpoint reads as ''.
+// `normalizeEndpoint` in SQL, an unset endpoint read as ''. It trims ASCII whitespace alone, where
+// JS `trim` strips more; every save stores the endpoint JS-trimmed, so both agree on the row.
 const TRIMMED = sql`' ' || char(9, 10, 11, 12, 13)`
 function normalizedEndpointSql(endpoint: SQL | string | null): SQL {
   return sql`rtrim(trim(COALESCE(${endpoint}, ''), ${TRIMMED}), '/')`
@@ -249,9 +249,10 @@ async function readHeldDimension(held: SQL, db: DbCtx['db']): Promise<number | n
 
 /**
  * A dimension record that landed but could not re-read the store (C2): the default moves only if
- * the row still holds the dimension at the endpoint probed (as `normalizeEndpoint` reads it), checked inside the commit's own batch
- * (a NULL into the `providers` NOT NULL column rolls the batch back whole). A refused commit
- * writes nothing; a landed one resolves ok once the store re-reads, stale only if it can't.
+ * the row still holds the dimension at the endpoint probed (as `normalizeEndpoint` reads it),
+ * checked inside the commit's own batch (a NULL into the `providers` NOT NULL column rolls the
+ * batch back whole). A refused commit writes nothing; a landed one resolves ok once the store
+ * re-reads, stale only if it can't.
  */
 async function commitAfterStaleRecord(
   input: ProviderEmbeddingDimInput,
@@ -300,8 +301,8 @@ export async function commitProviderEmbedderDefault(
   try {
     result = await ensureProviderEmbeddingDim(input, ctx, runTest)
   } catch (error) {
-    // A stale store after the record usually means the dimension landed: move the default, or a
-    // restart restores the old one beside the new dimension. Otherwise R17 re-probes.
+    // Stale here means the row confirmed the dimension landed, so the pick still commits, its
+    // batch guarded against an endpoint moved since.
     if (error instanceof AppSettingsStaleStoreError) {
       return commitAfterStaleRecord(input, probedEndpoint, ctx)
     }

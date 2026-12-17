@@ -56,7 +56,6 @@ function buildEmbeddingModel(
   })
 
   const openaiCompatible = createOpenAICompatible({
-    // Matches the generation registry's fixed adapter name.
     name: 'openaiCompatible',
     apiKey: provider.apiKey,
     baseURL: requireEndpoint(provider),
@@ -128,7 +127,7 @@ export async function embedViaProvider(
   const providerOptions =
     dimensions != null ? { providerOptions: { openaiCompatible: { dimensions } } } : {}
 
-  // C5: the app composes its own signals, one per SDK call.
+  // C5: one composed signal reaches the SDK, shared by every chunk so a failure aborts the rest.
   const batch = linkedAbort(opts.abortSignal)
   const vectors = new Array<Float32Array>(texts.length)
   const run: { next: number; done: number; failure?: { error: unknown } } = { next: 0, done: 0 }
