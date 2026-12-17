@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm'
 
+import { sameProfileName } from '@/lib/ai'
 import { appSettings, type ModelProfile } from '@/lib/db'
 
 import { ProfileNameTakenError } from './errors'
@@ -9,14 +10,10 @@ import type { BatchGuard } from './persist'
 /** A profile a batch leaves under `name`: renamed, or added under a fresh id. */
 export type NamedProfile = { readonly id: string; readonly name: string }
 
-// SQLite's lower() and trim() fold ASCII case and spaces only, so every pair they call equal the
-// tab's toLowerCase/trim comparison does too: the refusal below always finds what the SQL refused.
+// SQLite's lower() and trim() fold ASCII case and spaces only, so a pair SQL calls equal is also
+// equal under sameProfileName: the refusal below always finds what the SQL refused.
 function folded(name: SQL): SQL {
   return sql`lower(trim(${name}))`
-}
-
-function sameName(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase()
 }
 
 /**
@@ -42,7 +39,7 @@ export function profileNameGuard(named: readonly NamedProfile[]): BatchGuard {
         name: nameOf.get(profile.id) ?? profile.name,
       }))
       const taken = named.filter((mine) =>
-        left.some((other) => other.id !== mine.id && sameName(other.name, mine.name)),
+        left.some((other) => other.id !== mine.id && sameProfileName(other.name, mine.name)),
       )
       return taken.length === 0
         ? null

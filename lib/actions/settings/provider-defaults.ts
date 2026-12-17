@@ -5,6 +5,7 @@ import {
   modelSettingsOf,
   overrideSettingsOf,
   PROVIDER_DEFAULTS,
+  sameProfileName,
   type ProviderDefaultsTable,
   type ProviderTypeDefaults,
 } from '@/lib/ai'
@@ -40,11 +41,12 @@ const NARRATIVE_NAME = 'Narrative'
 // Assignments resolve by name, and the Profiles tab refuses a name another profile has ignoring
 // case, so a repeated name would seed a profile that can't be assigned or saved.
 function assertNamesUnique(entry: ProviderTypeDefaults): void {
-  const seen = new Set<string>()
+  const seen: string[] = []
   for (const name of [NARRATIVE_NAME, ...entry.agentProfiles.map((profile) => profile.name)]) {
-    const folded = name.trim().toLowerCase()
-    if (seen.has(folded)) throw new Error(`Provider defaults name "${name}" twice`)
-    seen.add(folded)
+    if (seen.some((earlier) => sameProfileName(earlier, name))) {
+      throw new Error(`Provider defaults name "${name}" twice`)
+    }
+    seen.push(name)
   }
 }
 
