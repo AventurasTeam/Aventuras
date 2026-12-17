@@ -33,6 +33,7 @@ import {
 import { t } from '@/lib/i18n'
 import { appSettingsStore, type AppSettingsSnapshot } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
+import { toast } from '@/lib/toast'
 
 import {
   nonBlankId,
@@ -144,6 +145,17 @@ async function providerCommitOutcome(
   return { status: 'failed', pick, failure: { kind: 'save', message } }
 }
 
+// The card closed while the pick probed, so its inline failure has nowhere to show.
+function reportUnseenPickFailure(pick: ProviderModelPick, failure: ProbeFailure): void {
+  logger.warn('embedder.default_pick_failed_unseen', {
+    providerId: pick.providerId,
+    modelId: pick.modelId,
+    kind: failure.kind,
+    error: failure.message,
+  })
+  toast.error(t(`settings:embedderDefault.testFailed.${failure.kind}` as const))
+}
+
 async function testOutcome(
   run: () => Promise<ProviderEmbeddingDimResult>,
   fields: Record<string, unknown>,
@@ -249,6 +261,13 @@ export function EmbedderDefaultCard({
 
   const commitRun = useRef(0)
   const [providerPick, setProviderPick] = useState<ProviderPickState>(IDLE_PICK)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const localRun = useRef(0)
   const [localNotice, setLocalNotice] = useState<SaveNoticeKind | null>(null)
 
@@ -341,6 +360,10 @@ export function EmbedderDefaultCard({
     setProviderPick({ status: 'probing', pick })
     const next = await providerCommitOutcome(commitProvider, pick)
     if (run !== commitRun.current) return
+    if (!mounted.current) {
+      if (next.status === 'failed') reportUnseenPickFailure(pick, next.failure)
+      return
+    }
     // A refresh that already holds the pick means the store is not stale after all.
     const live = storedEmbedderOf(appSettingsStore.getAppSettings())
     const caughtUp =

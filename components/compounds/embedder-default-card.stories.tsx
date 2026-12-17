@@ -1,8 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, mocked, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { AppSettingsStaleStoreError, type ProviderEmbeddingDimResult } from '@/lib/actions'
+import { logger } from '@/lib/diagnostics'
 import {
   CORE_LOCAL_FILES,
   EMBEDDER_CATALOG,
@@ -12,8 +16,9 @@ import {
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings, installedModelsStore } from '@/lib/stores'
+import { toastStore, type ToastItem } from '@/lib/toast'
 
-import { EmbedderDefaultCard } from './embedder-default-card'
+import { EmbedderDefaultCard, type EmbedderDefaultCardProps } from './embedder-default-card'
 import type { ProviderModelPick } from './embedder-default-options'
 
 const [LOCAL_ENTRY] = EMBEDDER_CATALOG.models
@@ -177,6 +182,7 @@ const meta: Meta<typeof EmbedderDefaultCard> = {
   // The installed-models store is shared; a prior story's listing would show until this one lands.
   beforeEach: () => {
     installedModelsStore.__reset()
+    toastStore.__reset()
   },
   tags: ['autodocs'],
   decorators: [
@@ -604,6 +610,8 @@ export const FailedProbeKeepsTheDefault: Story = {
       await screen.findByText(t('settings:embedderDefault.testFailed.call')),
     ).toBeInTheDocument()
     expect(screen.getByText('HTTP 500 from /embeddings')).toBeInTheDocument()
+    // Shown inline, so not toasted as well.
+    expect(currentToasts()).toHaveLength(0)
     expect(providerPicker()).toHaveTextContent('text-embedding-3-large')
     const stored = appSettingsStore.getAppSettings()
     expect(stored.defaultStorySettings.embeddingBackend).toBe('local')
@@ -616,6 +624,60 @@ export const FailedProbeKeepsTheDefault: Story = {
     expect(args.commitProvider).toHaveBeenLastCalledWith({
       providerId: 'prov-compat-a',
       modelId: 'text-embedding-3-large',
+    })
+  },
+}
+
+// subscribe hands the listener the current queue synchronously.
+function currentToasts(): readonly ToastItem[] {
+  let items: readonly ToastItem[] = []
+  toastStore.subscribe((next) => {
+    items = next
+  })()
+  return items
+}
+
+function ClosableCard(props: EmbedderDefaultCardProps) {
+  const [open, setOpen] = useState(true)
+  return (
+    <View className="gap-4">
+      {open ? <EmbedderDefaultCard {...props} /> : null}
+      <Button testID="close-card" onPress={() => setOpen(false)}>
+        <Text>Close</Text>
+      </Button>
+    </View>
+  )
+}
+
+let closedCommit = deferred<ProviderEmbeddingDimResult>()
+
+export const APickFailingAfterTheCardClosedIsToasted: Story = {
+  args: { listInstalled: noneInstalled, commitProvider: fn(() => closedCommit.promise) },
+  beforeEach: () => {
+    closedCommit = deferred<ProviderEmbeddingDimResult>()
+    return seed({ providers: [COMPAT_A], defaultStorySettings: { embeddingBackend: 'provider' } })()
+  },
+  render: (args) => <ClosableCard {...args} />,
+  play: async () => {
+    // A spy from an earlier story may still be in place: count from here.
+    const warn = spyOn(logger, 'warn')
+    warn.mockClear()
+    await pickProviderModel('Home llama.cpp', 'text-embedding-3-large')
+    expect(await screen.findByText(t('settings:embedderDefault.probing'))).toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('close-card'))
+    expect(screen.queryByText(t('settings:embedderDefault.probing'))).not.toBeInTheDocument()
+
+    closedCommit.resolve({ ok: false, kind: 'call', message: 'HTTP 500 from /embeddings' })
+    await waitFor(() => expect(currentToasts()).toHaveLength(1))
+    expect(currentToasts()[0]).toMatchObject({
+      severity: 'error',
+      message: t('settings:embedderDefault.testFailed.call'),
+    })
+    expect(warn).toHaveBeenCalledWith('embedder.default_pick_failed_unseen', {
+      providerId: 'prov-compat-a',
+      modelId: 'text-embedding-3-large',
+      kind: 'call',
+      error: 'HTTP 500 from /embeddings',
     })
   },
 }
