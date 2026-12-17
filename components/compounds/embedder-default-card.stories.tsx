@@ -463,12 +463,9 @@ export const OnePickerGroupedByProvider: Story = {
     expect(
       await screen.findByRole('heading', { level: 2, name: t('settings:embedderDefault.heading') }),
     ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('radiogroup', { name: t('settings:embedderDefault.providerLabel') }),
-    ).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: t('settings:embedderDefault.providerLabel') }),
-    ).not.toBeInTheDocument()
+    // One grouped picker: no provider control of its own.
+    expect(screen.queryByRole('radiogroup', { name: 'Provider' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Provider' })).not.toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
 
     await userEvent.click(providerPicker())
