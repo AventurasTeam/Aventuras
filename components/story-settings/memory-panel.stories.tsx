@@ -1335,8 +1335,31 @@ export const SwapGateSettleWhileClosedShowsOnReopen: Story = {
     await openProviderOptions()
     await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
     expect(screen.queryByText(t('storySettings:swap.probing'))).not.toBeInTheDocument()
-    // The settled answer shows; the re-pick asked for no second probe.
+    // The cached dimension reads ready on the re-pick; no second probe.
     expect(args.ensureDimension).toHaveBeenCalledTimes(1)
+  },
+}
+
+export const SwapGateFailureSettledWhileClosedRerunsOnReopen: Story = {
+  // Nothing is cached, so the reopened dialog depends on the closed-dialog settle having landed.
+  ...gateStory(),
+  play: async ({ args }) => {
+    await openProviderOptions()
+    expect(screen.getByText(t('storySettings:swap.probing'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.cancel') }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+
+    probeScript.set(PROVIDER_MODEL, [PROBE_OK])
+    releaseProbe(PROBE_CALL_FAILED)
+    await scriptedEnsure.mock.results[0]?.value
+
+    await waitFor(() => expect(switchEmbedderButton()).not.toBeDisabled())
+    await userEvent.click(switchEmbedderButton())
+    await openProviderOptions()
+    // A settle dropped while closed would leave the target probing, so no re-pick could rerun it.
+    await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
+    expect(screen.queryByText(t('storySettings:swap.probing'))).not.toBeInTheDocument()
+    expect(args.ensureDimension).toHaveBeenCalledTimes(2)
   },
 }
 
