@@ -1,29 +1,28 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ProviderDefaultsTable } from '@/lib/ai'
+import type { ProviderDefaultsTable, ProviderTypeDefaults } from '@/lib/ai'
 import type { ModelProfile, ProviderInstance } from '@/lib/db'
 
 import { resetDialogCopyOf } from './reset-profiles-copy'
 
 // A fixture table: the shipped entries' ids are decided elsewhere and change apart from this rule.
-const TABLE: ProviderDefaultsTable = {
-  anthropic: {
-    narrative: { modelId: 'model-story' },
-    agentProfiles: [
-      {
-        name: 'Fast tasks',
-        description: 'Routine calls',
-        defaults: { modelId: 'model-fast', reasoning: 'low' },
-      },
-      {
-        name: 'Heavy reasoning',
-        description: 'Chapter close',
-        defaults: { modelId: 'model-story', reasoning: 'high' },
-      },
-    ],
-    defaultAssignments: { classifier: 'Fast tasks', 'lore-mgmt': 'Heavy reasoning' },
-  },
+const ANTHROPIC_ENTRY: ProviderTypeDefaults = {
+  narrative: { modelId: 'model-story' },
+  agentProfiles: [
+    {
+      name: 'Fast tasks',
+      description: 'Routine calls',
+      defaults: { modelId: 'model-fast', reasoning: 'low' },
+    },
+    {
+      name: 'Heavy reasoning',
+      description: 'Chapter close',
+      defaults: { modelId: 'model-story', reasoning: 'high' },
+    },
+  ],
+  defaultAssignments: { classifier: 'Fast tasks', 'lore-mgmt': 'Heavy reasoning' },
 }
+const TABLE: ProviderDefaultsTable = { anthropic: ANTHROPIC_ENTRY }
 
 const PROFILES: ModelProfile[] = [
   { id: 'prof_n', kind: 'narrative', name: 'Narrative' },
@@ -113,6 +112,43 @@ describe('resetDialogCopyOf', () => {
   it('adds the line when the fetched list lacks an entry model', () => {
     const partial = claude({ cachedAt: 1, cachedModels: [{ id: 'model-story', listed: true }] })
     expect(copyFor([partial], 'prov_claude')).toEqual({
+      kind: 'with-defaults',
+      providerType: 'anthropic',
+      profileCount: 3,
+      seedsWithoutModel: true,
+    })
+  })
+
+  it('adds the line when an entry model is cached only unflagged beside a fetched list', () => {
+    const unflagged = claude({
+      cachedAt: 1,
+      cachedModels: [{ id: 'model-story', listed: true }, { id: 'model-fast' }],
+    })
+    expect(copyFor([unflagged], 'prov_claude')).toEqual({
+      kind: 'with-defaults',
+      providerType: 'anthropic',
+      profileCount: 3,
+      seedsWithoutModel: true,
+    })
+  })
+
+  it('adds the line when only the narrative model is missing', () => {
+    const ownNarrative: ProviderDefaultsTable = {
+      anthropic: { ...ANTHROPIC_ENTRY, narrative: { modelId: 'model-narrative' } },
+    }
+    const listed = claude({
+      cachedAt: 1,
+      cachedModels: [
+        { id: 'model-story', listed: true },
+        { id: 'model-fast', listed: true },
+      ],
+    })
+    expect(
+      resetDialogCopyOf(
+        { providers: [listed], profiles: PROFILES, defaultProviderId: 'prov_claude' },
+        ownNarrative,
+      ),
+    ).toEqual({
       kind: 'with-defaults',
       providerType: 'anthropic',
       profileCount: 3,
