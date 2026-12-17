@@ -1,3 +1,5 @@
+import { getEventListeners } from 'node:events'
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -531,6 +533,37 @@ describe('embedViaProvider chunks in flight', () => {
     await settle()
     expect(network.sent()).toBe(2)
     expect(held.map((wire) => wire.request.signal.aborted)).toEqual([true, true])
+  })
+
+  it('sends no further chunk when the caller aborts while the chunks in flight still land', async () => {
+    const caller = new AbortController()
+    let bothSent!: () => void
+    const inFlight = new Promise<void>((resolve) => {
+      bothSent = resolve
+    })
+    // Answered whatever the signal says, so both chunks land and only the loop can hold the third.
+    const network = stubNetwork(async (wire) => {
+      if (network.sent() === 2) {
+        caller.abort()
+        bothSent()
+      }
+      await inFlight
+      return indexedResponse(wire)
+    })
+
+    await expect(
+      embedViaProvider(provider, 'm', texts(200), { abortSignal: caller.signal }),
+    ).rejects.toThrow('provider embedding aborted')
+    expect(network.sent()).toBe(2)
+  })
+
+  it("leaves no listener on the caller's signal once the call settles", async () => {
+    stubNetwork(indexedResponse)
+    const caller = new AbortController()
+
+    await embedViaProvider(provider, 'm', texts(192), { abortSignal: caller.signal })
+
+    expect(getEventListeners(caller.signal, 'abort')).toEqual([])
   })
 
   it('sends nothing under a signal that already aborted', async () => {
