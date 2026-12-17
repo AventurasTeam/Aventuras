@@ -154,6 +154,39 @@ describe('createProfile', () => {
   })
 })
 
+describe('createProfile — a name another profile has', () => {
+  it('refuses a stored name, trimmed and ignoring case, writing nothing', async () => {
+    const before = row()
+
+    await expect(createProfile({ name: ' fast TASKS ' }, ctx())).rejects.toMatchObject({
+      name: 'ProfileNameTakenError',
+      names: [' fast TASKS '],
+    })
+
+    expect(row()).toStrictEqual(before)
+  })
+
+  it('refuses a name the row took after the store read it, and reloads the store', async () => {
+    t.sqlite.exec(`UPDATE app_settings SET profiles = json_set(profiles, '$[3].name', 'Drafting')`)
+    expect(storeProfile(SPARE.id)?.name).toBe('Spare')
+    const before = row()
+
+    await expect(createProfile({ name: 'drafting' }, ctx())).rejects.toMatchObject({
+      name: 'ProfileNameTakenError',
+      names: ['drafting'],
+    })
+
+    expect(row()).toStrictEqual(before)
+    expect(storeProfile(SPARE.id)?.name).toBe('Drafting')
+  })
+
+  it("writes a name that only contains another profile's", async () => {
+    const id = await createProfile({ name: 'Fast tasks 2' }, ctx())
+
+    expect(rowProfile(id)).toStrictEqual({ id, kind: 'agent', name: 'Fast tasks 2' })
+  })
+})
+
 describe('duplicateProfile', () => {
   it('copies every field but id, kind and name under a fresh id, as an agent profile', async () => {
     const id = await duplicateProfile(FAST.id, { name: 'Fast tasks (copy)' }, ctx())
@@ -218,6 +251,28 @@ describe('duplicateProfile', () => {
     )
 
     expect(runInTransaction).not.toHaveBeenCalled()
+    expect(row()).toStrictEqual(before)
+  })
+})
+
+describe('duplicateProfile — a name another profile has', () => {
+  it('refuses a stored name, trimmed and ignoring case, writing nothing', async () => {
+    const before = row()
+
+    await expect(
+      duplicateProfile(FAST.id, { name: 'HEAVY reasoning ' }, ctx()),
+    ).rejects.toMatchObject({ name: 'ProfileNameTakenError', names: ['HEAVY reasoning '] })
+
+    expect(row()).toStrictEqual(before)
+  })
+
+  it("refuses the source's own name, writing nothing", async () => {
+    const before = row()
+
+    await expect(duplicateProfile(FAST.id, { name: 'fast tasks' }, ctx())).rejects.toMatchObject({
+      name: 'ProfileNameTakenError',
+    })
+
     expect(row()).toStrictEqual(before)
   })
 })

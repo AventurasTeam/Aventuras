@@ -304,6 +304,8 @@ const CASES = {
 const EXCLUDED = [
   'AppSettingsStaleReferenceError',
   'AppSettingsStaleStoreError',
+  'AppSettingsStaleViewError',
+  'ProfileNameTakenError',
   'addProviderOps',
   'buildProfileSeedOps',
   'normalizeAppSettingsRow',

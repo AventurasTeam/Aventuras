@@ -34,3 +34,28 @@ function describeMissing(providerIds: readonly string[], profileIds: readonly st
   if (profileIds.length > 0) parts.push(`profile ${profileIds.join(', ')}`)
   return parts.join(' and ')
 }
+
+/**
+ * A write would leave a profile under a name another profile has, compared trimmed and ignoring
+ * case; nothing was written, and the store was re-read. `names` are the refused ones as written.
+ */
+export class ProfileNameTakenError extends Error {
+  readonly names: readonly string[]
+
+  constructor(names: readonly string[], options?: { cause?: unknown }) {
+    super(`Another profile has the name ${names.map((name) => `"${name}"`).join(', ')}`, options)
+    this.name = 'ProfileNameTakenError'
+    this.names = names
+  }
+}
+
+/**
+ * The row no longer holds what the store showed when the write was built, so the write would
+ * act on something the user didn't see; nothing was written, and the store was re-read.
+ */
+export class AppSettingsStaleViewError extends Error {
+  constructor(what: string, options?: { cause?: unknown }) {
+    super(`App settings changed since the store was read: ${what}`, options)
+    this.name = 'AppSettingsStaleViewError'
+  }
+}

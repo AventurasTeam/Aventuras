@@ -15,10 +15,12 @@ import { jsonArg } from './json-write'
 import {
   appSettingsUpdateOp,
   persistAppSettingsOps,
+  referenceGuard,
   rehydrateOrThrowStale,
-  runReferenceGuarded,
+  runGuarded,
   type References,
 } from './persist'
+import { profileNameGuard } from './profile-name-guard'
 import type { DbCtx } from '../types'
 
 export type CreateProfileInput = { name: string; description?: string } & Partial<
@@ -34,15 +36,15 @@ export type DeleteProfileResult =
 const newProfileSchema = modelProfileSchema.strict()
 
 // `id` and `kind` go after the fields, so no caller can name either. `refs` must still be in the
-// row when the profile lands, else nothing is written.
+// row, and the name free, when the profile lands, else nothing is written.
 async function appendAgentProfile(
   fields: Record<string, unknown>,
   refs: References,
   ctx: DbCtx,
 ): Promise<string> {
   const profile = newProfileSchema.parse({ ...fields, id: generateId('prof'), kind: 'agent' })
-  await runReferenceGuarded(
-    refs,
+  await runGuarded(
+    [referenceGuard(refs), profileNameGuard([{ id: profile.id, name: profile.name }])],
     [
       appSettingsUpdateOp(ctx.db, {
         profiles: sql`json_insert(${appSettings.profiles}, '$[#]', ${jsonArg(profile)})`,
@@ -54,12 +56,18 @@ async function appendAgentProfile(
   return profile.id
 }
 
-/** Appends an agent profile under a fresh id, with no `modelRef` unless the input gives one. */
+/**
+ * Appends an agent profile under a fresh id, with no `modelRef` unless the input gives one. A name
+ * another profile has, trimmed and ignoring case, throws `ProfileNameTakenError`, nothing written.
+ */
 export async function createProfile(input: CreateProfileInput, ctx: DbCtx): Promise<string> {
   return appendAgentProfile(input, { providerIds: [], profileIds: [] }, ctx)
 }
 
-/** Appends a copy of every field but `id`, `kind` and `name`; the copy is always an agent profile. */
+/**
+ * Appends a copy of every field but `id`, `kind` and `name`; the copy is always an agent profile.
+ * Refuses a name as `createProfile` does.
+ */
 export async function duplicateProfile(
   profileId: string,
   opts: { name: string },
