@@ -57,10 +57,7 @@ const ALERT_COPY = {
   refused: 'settings:profiles.reset.refused',
 } as const
 
-/**
- * app-settings.md → Reset Profiles to defaults. Props only: the host passes the copy, live until a
- * reset starts.
- */
+/** app-settings.md → Reset Profiles to defaults. Host-fed copy, live until a reset starts. */
 export function ResetProfilesDialog({
   open,
   onOpenChange,

@@ -877,10 +877,7 @@ export const TwoChangedRowsListTwoLabels: Story = {
   },
 }
 
-/**
- * Save reads the store, not the zone's last render: a re-read landing just before the press, still
- * unrendered, that stores one row's pick leaves only the other row to write.
- */
+/** Save reads the store, not the last render: a stored-but-unrendered pick isn't written again. */
 export const AssignmentsSaveReadsTheStoreAtSaveTime: Story = {
   beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
   render: () => <PanelHost onCommit={recordCommit} />,
@@ -1747,7 +1744,7 @@ export const DeleteRefusedOnAChangedImpact: Story = {
   },
 }
 
-/** Refused because another surface deleted the profile first: done, so it closes as a delete does. */
+/** Refused since another surface deleted the profile first: done, so it closes as a delete does. */
 export const DeleteAlreadyMadeElsewhereClosesAsDone: Story = {
   beforeEach: [resetWrites, seed({ assignments: { suggestion: HEAVY.id } })],
   render: () => (

@@ -130,8 +130,7 @@ export async function runGuarded(
         ? null
         : (guards.map((guard) => guard.refusal(row)).find((found) => found !== null) ?? null)
     if (refusal === null) throw error
-    // The store then shows the row the refusal judged, so the caller's own reason shows; a failed
-    // re-read is flagged, since the store can't show it.
+    // The store must show the row the refusal judged, or the caller's own reason can't show.
     const reread = await rehydrateAppSettings(ctx.db)
     throw refusal({ cause: error, storeReloaded: reread.status === 'ok' })
   }

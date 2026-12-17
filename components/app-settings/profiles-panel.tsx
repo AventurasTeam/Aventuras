@@ -266,8 +266,7 @@ function deleteLanded(result: ImmediateWriteResult<DeleteProfileResult>): boolea
   return result.status === 'ok' && result.value.status !== 'refused-narrative'
 }
 
-// A writer's refusal wrote nothing and re-read the store to show why; one whose re-read failed
-// can't show it, so it reads as the failure it is.
+// A refusal reads as one only if its store re-read landed, so the store can show why.
 function deleteRefused(error: unknown): boolean {
   return error instanceof AppSettingsStaleViewError && error.storeReloaded
 }

@@ -51,8 +51,8 @@ function typeDefaults(ids: {
 }
 
 /**
- * `Reset Profiles`' source, by provider type; onboarding seeds from it too (Slice 7.13). NVIDIA NIM
- * and OpenAI-compatible have no entry and take the no-defaults path (C10).
+ * `Reset Profiles`' source, by provider type; onboarding will seed from it too (Slice 7.13).
+ * NVIDIA NIM and OpenAI-compatible have no entry and take the no-defaults path (C10).
  */
 export const PROVIDER_DEFAULTS: ProviderDefaultsTable = {
   anthropic: typeDefaults({

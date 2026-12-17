@@ -5,8 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Slider } from './slider'
 
-// The package ships native code the unit bundler can't load; what the row hands it is what this
-// file pins.
+// The package ships native code the unit bundler can't load; this file pins what the row hands it.
 const track = vi.hoisted(() => ({ props: undefined as Record<string, unknown> | undefined }))
 vi.mock('@react-native-community/slider', () => ({
   default: (props: Record<string, unknown>) => {
