@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite'
+
 import { expect, test, type Page } from '@playwright/test'
 
 import { vecTableName } from '@/lib/db'
@@ -17,8 +19,9 @@ import {
 import { home } from '../locators/home'
 import { appSettings } from '../locators/settings'
 
-// Memory card probes before it commits; a turn probes an unknown dimension once. Both go through
-// the boot-wired probe and renderer transport, which no cheaper layer reaches (docs/testing.md).
+// Memory card probes before it commits; a turn probes an unknown dimension once, through the
+// boot-wired probe. Both go over the renderer transport, which no cheaper layer reaches
+// (docs/testing.md).
 
 const PROVIDER = 'prov_local'
 const EMBED_MODEL = 'e2e/mock-embed:v1'
@@ -71,6 +74,22 @@ async function cachedEmbeddingDim(page: Page): Promise<number | undefined> {
 const isProbe = (request: { input: string[] }): boolean =>
   JSON.stringify(request.input) === JSON.stringify(PROBE_INPUT)
 
+// The seed stores `prov_local` beside its local default; cleared, only the pick's commit sets it.
+// Runs before launch.
+function clearAppEmbeddingProviderId(dbPath: string): void {
+  const db = new DatabaseSync(dbPath)
+  try {
+    const { changes } = db
+      .prepare(`UPDATE app_settings SET embedding_provider_id = NULL WHERE id = 'singleton'`)
+      .run()
+    if (changes !== 1) {
+      throw new Error(`cannot clear the embedder provider id: expected 1 row, updated ${changes}`)
+    }
+  } finally {
+    db.close()
+  }
+}
+
 test.describe('App Settings · Memory — a provider pick commits only after its probe', () => {
   let app: LaunchedApp
   let mock: MockLlm
@@ -83,6 +102,7 @@ test.describe('App Settings · Memory — a provider pick commits only after its
     mock.serveEmbeddings({ dim: EMBED_DIM })
     setProviderEndpoint(seeded.dbPath, mock.url)
     addProviderEmbeddingModel(seeded.dbPath, EMBED_MODEL)
+    clearAppEmbeddingProviderId(seeded.dbPath)
     app = await launchApp({ userDataDir, cleanupUserData: true })
   })
 
@@ -98,12 +118,13 @@ test.describe('App Settings · Memory — a provider pick commits only after its
     await expect(home.newStory(page)).toBeVisible({ timeout: 20_000 })
     const before = await embedderDefaults(page)
     expect(before.modelId, 'the seeded default is another model').not.toBe('e2e/mock-embed:v1')
+    expect(before.providerId, 'no provider id is stored at launch').toBeNull()
     expect(await cachedEmbeddingDim(page), 'no dimension is cached at launch').toBeUndefined()
 
     await appSettings.openFromHome(page).click()
     await appSettings.memoryTab(page).click()
     await appSettings.embedderBackend(page, 'provider').click()
-    // A 4xx, which no layer retries: the AI SDK retries a 5xx on its own.
+    // A 400, which no layer retries: the AI SDK retries a 408, 409, 429 or 5xx on its own.
     mock.failNextEmbeddings(400)
     await appSettings.embedderModelPicker(page).click()
     await appSettings.embedderModelOption(page, EMBED_MODEL).click()
@@ -184,6 +205,19 @@ test.describe('a turn on a provider embedder whose dimension is unknown', () => 
 
     const mark = mock.embeddingRequests.length
     await takeTurn(page, ACTION, REPLY_MARKER)
+    await expect
+      .poll(
+        async () =>
+          (
+            await queryApp(
+              page,
+              `SELECT outcome FROM pipeline_runs WHERE kind = 'per-turn' AND story_id = ?`,
+              [HERO_STORY],
+            )
+          ).flat(),
+        { timeout: 30_000, message: "the turn's run completes" },
+      )
+      .toEqual(['completed'])
 
     const turnRequests = mock.embeddingRequests.slice(mark)
     expect(turnRequests[0], "the turn's first embed request is the probe").toEqual({
