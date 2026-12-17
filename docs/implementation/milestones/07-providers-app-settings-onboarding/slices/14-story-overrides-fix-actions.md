@@ -200,7 +200,8 @@ no `Remove`, and no inspector or writer exists.
 - **The section's draft.** Each row holds a `ModelSettingsDraft`, made
   from the stored override or the copy at creation with 7.11's
   `draftOf` (`components/compounds/model-settings-draft.ts`). `getPatch`
-  builds `models` from each row through `parseDraft(draft, owner)`. Dirty
+  builds `models` from each row through `parseDraft(draft, owner, stored)`,
+  `stored` being the row's stored override settings. Dirty
   labels stay one per slot, comparing each row's parsed draft with the
   stored override as `modelsDirtyTargets` does today, so a changed
   setting marks the slot as a new model does, and Discard rolls the row
@@ -942,6 +943,13 @@ Canon and hygiene:
   agents) and sends an assignment naming a gone profile
   (`profile-missing`) to the Assignments row. A difference in what 7.11
   shipped moves the matching bullet here.
+- **`parseDraft` takes the stored settings** (a difference from 7.11's
+  doc as planned): `parseDraft(draft, owner, stored)` judges a number
+  only when it differs from `stored`, so a stored value outside the
+  form's bounds saves beside other changes. For an override this
+  session creates, decide at planning what `stored` is: the values it
+  copied, so a copied out-of-bounds value isn't refused, or none, so
+  every number is judged.
 - **`Fix profile` on a slot with no row** (from Slice 7.11's
   Implementation notes). 7.11 narrowed `settingsSlotHref(slot)`
   (`components/app-settings/settings-links.ts`) to
@@ -966,17 +974,15 @@ Canon and hygiene:
   (C10) now tells the two apart. Found at Slice 7.3's review
   (2026-12-05).
 
-- **A stale reference whose reload fails carries no reason.** This
-  slice's deletion makes a stale reference reachable: a provider deleted
-  in SQL after the store was read. Slice 7.3's `runReferenceGuarded`
-  (`lib/actions/settings/persist.ts:92-93`) discards its reload's status
-  and always throws `AppSettingsStaleReferenceError`, so when that
-  reload fails the store still holds the provider, its section publishes
-  no reason, and the save session's `invalid` outcome carries none: the
-  bar stays enabled and a second Save fails the same way, silently.
-  Should the writer report the reload's outcome (a C2 change), so the
-  session can show a fallback reason? Found at Slice 7.4's CodeRabbit
-  review (2026-12-06).
+- **A stale reference whose reload fails carries no reason.** Settled
+  for App Settings' save by Slice 7.11: `runGuarded`, which
+  `runReferenceGuarded` calls, throws its refusal with `storeReloaded`
+  set from the reload, and App Settings' save session reports an
+  unreloaded refusal as a failed save with the failure toast, the drafts
+  kept (C2). Left for this slice: a surface that calls a writer it
+  builds on `runGuarded` reads a refusal with `storeReloaded` false as
+  a failure, as the Profiles tab's delete and reset dialogs do. Found
+  at Slice 7.4's CodeRabbit review (2026-12-06).
 
 ## Implementation notes
 

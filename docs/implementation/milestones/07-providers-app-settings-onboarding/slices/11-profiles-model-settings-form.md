@@ -226,8 +226,9 @@ session; the host wraps it
   Favouriting and adding a custom id call C2's writers by id at once,
   outside any session, as app-level data
   ([`story-settings.md → Agent overrides`](../../../../ui/screens/story-settings/story-settings.md#agent-overrides-empty-by-default));
-  a failure logs and toasts as `models-panel.tsx` does today. A draft
-  with no model shows the picker's placeholder.
+  a failure logs and toasts, and a stale store reads as landed, with
+  the stale warning toast, never as a failure (C2's immediate-write
+  rule). A draft with no model shows the picker's placeholder.
 - **An empty model list is unknown in the picker too (R25).** Canon
   draws the trigger's broken tag and the card's error state together
   ([`app-settings.md → Per-profile error states`](../../../../ui/screens/app-settings/app-settings.md#per-profile-error-states)),
@@ -240,10 +241,11 @@ session; the host wraps it
   (`provider-model-picker.tsx:413-420`) and a favourite's broken mark
   (`:446`) apply only when it isn't `false`, so after
   `Clear model cache`, an endpoint change or a probe on an empty cache
-  neither shows. A source built without the field keeps today's
-  behaviour.
+  neither shows. The field is a required `boolean` (made so at the
+  slice review), so every source says which.
 - **Temperature.** Slider, 0 to 2, step 0.05, no past-range mode; its
-  maximum per provider is an Open question below.
+  maximum follows the drafted model's provider (D2 in
+  [Implementation notes](#implementation-notes)).
 - **Max output.** Slider, 256 to 32,768, step 256, past-range on; a
   positive whole number. Beneath it the window line, from
   `generationWindow(providers, providerId, modelId)`:
@@ -297,9 +299,11 @@ pure and exported for 7.14:
   profile with none), `settings` (the `ModelSettings` less `customJson`)
   and `customJsonText`.
 - `draftOf(model, settings)`: custom JSON pretty-printed, unset as `''`.
-- `parseDraft(draft, owner)`: the model and the settings, or an invalid
-  reason (the custom JSON, a number outside its bounds). A field the
-  owner doesn't show, or the capability hides, passes through untouched.
+- `parseDraft(draft, owner, stored)`: the model and the settings, or an
+  invalid reason (the custom JSON, a number outside its bounds). Only a
+  number that differs from `stored` is judged, so a stored value outside
+  the form's bounds saves beside other changes. A field the owner
+  doesn't show, or the capability hides, passes through untouched.
 - `settingsPatch(stored, parsed)`: the keys to set and the keys to
   remove, the shape of C2's patch writers; `customJson` is set whole or
   removed, never merged (C2).
@@ -322,7 +326,7 @@ profile card, the Assignments zone and the dialogs below.
   `{ kind: 'agent-profile' }`. Open state keyed by profile id is pruned
   when a profile goes (the id-leak lesson).
 - **The session (C3).** One section per card, a dirty label per
-  changed field (`<profile name> <field>`); one section for
+  changed field (`<profile name> profile <field>`); one section for
   Assignments, a dirty label per row.
   A card's operation is C2's profile patch by id: name, description,
   `modelRef` and the `settingsPatch` keys. Invalid reasons, each named
@@ -350,8 +354,8 @@ profile card, the Assignments zone and the dialogs below.
   `<name> (copy)` through `t()`, counted up when taken. Disabled, with
   its reason, while that card has unsaved edits.
 - **`⋯` Delete.** `ProfileDeleteConfirm`, an AlertDialog with props
-  only, modelled on `ChapterDeleteConfirm`
-  (`components/chapters/chapter-delete-confirm.tsx`): `Delete <name>?`;
+  only, modelled on `BranchDeleteConfirm`
+  (`components/reader/branch-delete-confirm.tsx`): `Delete <name>?`;
   the agents whose assignment it unsets, by name, from the stored
   assignments and the rows the tab shows, or a line saying none uses
   it; `Cancel` and `Delete profile`. Pending (`busy`, both buttons
@@ -959,9 +963,10 @@ reasoning`; reasoning unset, `low`, `high`, everything else unset.
 
 **Profiles tab.**
 
-- **Dirty labels are per field** (`<profile name> <field>`), one per
-  Assignments row, as `save-sessions.md` and 7.4's provider sections
-  have them; the brief's one label per card was dropped.
+- **Dirty labels are per field** (`<profile name> profile <field>`, as
+  `save-sessions.md` shows them; `profile` added at the slice review),
+  one per Assignments row, as 7.4's provider sections have them; the
+  brief's one label per card was dropped.
 - **Names are unique among the names that get saved** _(ruling)_: each
   card checks its drafted name against every other profile under its
   drafted name (a held draft's, else the stored one), so two cards
@@ -974,18 +979,34 @@ reasoning`; reasoning unset, `low`, `high`, everything else unset.
   writes can't both land one name; a swap in one commit still writes.
   The panel's pre-checks stay for the inline line; a write-time refusal
   shows as name-taken (New profile's dialog, a Duplicate toast, the
-  card's fault for a rename Save). SQLite's `lower()` folds ASCII only.
-- **The profile writers check the stored row, not the store**
-  _(developer, at CodeRabbit's review)_: `resetProfiles` refuses when the
-  row's default provider (its id, type or checkable ids) differs from the
-  store's view, or when the row's profiles aren't the ids its confirm
-  counted, then shows the reloaded count; Duplicate copies the saved
-  source inside its batch; Delete takes the live agents its confirm named
-  and refuses when the row's differ, then shows the reloaded impact. A
-  refusal writes nothing, reloads the store and throws
-  `AppSettingsStaleViewError`. A refusal whose store reload failed can't
-  show its reason inline, so a Save reports it as a failure toast, a
-  taken name with its own.
+  card's fault for a rename Save). SQLite's `lower()` folds ASCII case
+  only, so two names differing only in non-ASCII case can land from a
+  stale view. _(Developer ruling:)_ both checks stay, the SQL's ASCII
+  fold and the panel's Unicode one; the limit is documented and filed
+  in triage.
+- **The profile writers check the stored row, not the store.**
+  _(Developer, at CodeRabbit's review:)_ `resetProfiles` refuses when
+  the row's default provider (its id, type or checkable ids) differs
+  from the store's view. _(Coordinator, applying that rule to
+  CodeRabbit's later rounds:)_ Duplicate copies the saved source inside
+  its batch; Delete takes the live agents its confirm named and refuses
+  when the row's differ; Reset also refuses when the row's profiles
+  aren't the ids its confirm counted. A refusal writes nothing and
+  reloads the store; the dialog then shows the reloaded impact or copy
+  with a line saying what changed _(slice review)_, and a delete whose
+  profile the reload no longer holds closes as landed. A refusal whose
+  store reload failed can't show its reason, so a Save reports it as a
+  failure toast, a taken name with its own, and a dialog shows its
+  failure line.
+- **Departure: `AppSettingsStaleViewError`** _(worker, recorded, not a
+  ruling)_. The developer's ruling named the stale-store or the
+  stale-reference error for the reset's refusal. Neither fits: the
+  stale-store error means the write landed (C2), and the reference
+  error names ids no longer stored. The delete's and the reset's
+  refusals throw `AppSettingsStaleViewError` instead, meaning nothing
+  was written because the row moved on from the store's view; a reset
+  whose default provider is no longer stored still throws the
+  reference error.
 - **Landings parse in the shell's reader.** `readSettingsLink` gains a
   `profiles` arm (`slot`, `profileId` winning), and
   `profilesLandingOf(request, config)` resolves the parsed request;
