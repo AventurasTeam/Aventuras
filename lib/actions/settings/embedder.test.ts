@@ -899,6 +899,54 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
       ])
     })
 
+    it('moves the default when the endpoint only gained a trailing slash during the probe', async () => {
+      const [{ appearance }] = await db
+        .select({ appearance: appSettings.appearance })
+        .from(appSettings)
+      await storeProviders([{ ...provider, endpoint: 'http://x/v1' }], { rehydrate: true })
+      const respelled = vi.fn<RunEmbedderProbe>(async () => {
+        await storeProviders([{ ...provider, endpoint: 'http://x/v1/' }], { rehydrate: true })
+        return { ok: true, dim: 1536, ms: 12 }
+      })
+      let failNextSelect = false
+      const flaky = new Proxy(db, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver)
+          if (prop === 'select' && failNextSelect) {
+            failNextSelect = false
+            return () => {
+              throw new Error('read-back failed')
+            }
+          }
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+      let writes = 0
+      const mendedOnTheCommit: typeof runInTransaction = async (ops) => {
+        writes += 1
+        if (writes === 2) await db.update(appSettings).set({ appearance })
+        await runInTransaction(ops)
+        if (writes === 1) {
+          await breakStoreReads()
+          failNextSelect = true
+        }
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db: flaky, runInTransaction: mendedOnTheCommit },
+          respelled,
+        ),
+      ).resolves.toEqual({ ok: true, dim: 1536, ms: 0 })
+
+      expect(await storedPointers()).toEqual({
+        modelId: 'embed-1',
+        providerId: 'prov-1',
+        backend: 'provider',
+      })
+    })
+
     it('rejects stale with the default written when the commit’s own re-read fails too', async () => {
       await expect(
         commitProviderEmbedderDefault(

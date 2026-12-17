@@ -201,6 +201,13 @@ export async function ensureProviderEmbeddingDim(
   return probe
 }
 
+// `normalizeEndpoint` in SQL: trim, then strip every trailing slash. SQLite's `trim` takes a
+// character set, so the whitespace JS trims is named; an unset endpoint reads as ''.
+const TRIMMED = sql`' ' || char(9, 10, 11, 12, 13)`
+function normalizedEndpointSql(endpoint: SQL | string | null): SQL {
+  return sql`rtrim(trim(COALESCE(${endpoint}, ''), ${TRIMMED}), '/')`
+}
+
 /**
  * The embedding dimension the row holds for `modelId` under the provider, at `endpoint`, or NULL.
  * One scalar subquery, so a read and the commit's guard test the same thing.
@@ -209,7 +216,7 @@ function heldDimensionSql(providerId: string, modelId: string, endpoint: string 
   return sql`(SELECT json_extract(m.value, '$.capabilities.embeddingDim')
     FROM json_each(${appSettings.providers}) p, json_each(p.value, '$.cachedModels') m
     WHERE json_extract(p.value, '$.id') = ${providerId}
-      AND json_extract(p.value, '$.endpoint') IS ${endpoint ?? null}
+      AND ${normalizedEndpointSql(sql`json_extract(p.value, '$.endpoint')`)} = ${normalizedEndpointSql(endpoint ?? null)}
       AND json_extract(m.value, '$.id') = ${modelId}
       AND json_extract(m.value, '$.capabilities.embeddingDim') > 0
     LIMIT 1)`
@@ -225,7 +232,7 @@ async function readHeldDimension(held: SQL, db: DbCtx['db']): Promise<number | n
 
 /**
  * A dimension record that landed but could not re-read the store (C2): the default moves only if
- * the row still holds the dimension at the endpoint probed, checked inside the commit's own batch
+ * the row still holds the dimension at the endpoint probed (as `normalizeEndpoint` reads it), checked inside the commit's own batch
  * (a NULL into the `providers` NOT NULL column rolls the batch back whole). A refused commit
  * writes nothing; a landed one resolves ok once the store re-reads, stale only if it can't.
  */
