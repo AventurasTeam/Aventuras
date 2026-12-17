@@ -148,8 +148,9 @@ export function clearSwapTargetOp(storyId: string, nowMs: number): SqlOp {
  * Phase 2's flip, and relabel's. Writes backend, provider id and model id together: a model-id-only
  * flip leaves a provider model under the old local backend.
  *
- * `dropEffectiveDim` is each caller's call. Truncation is provider-only, so a flip to local drops
- * it; Phase 2 also drops it onto a target that can't serve it (retrieval.md → Edge cases).
+ * A local target always drops `effectiveDim`, since truncation is provider-only; on a provider
+ * target `dropEffectiveDim` decides (Phase 2 drops it onto one that can't serve it, retrieval.md →
+ * Edge cases).
  */
 export function setEmbeddingTargetOp(
   storyId: string,
@@ -164,7 +165,7 @@ export function setEmbeddingTargetOp(
       embedding_model_id: target.modelId,
       embeddingBackend: target.backend,
       embedding_provider_id: isProvider ? (target.providerId ?? null) : null,
-      ...(opts.dropEffectiveDim ? { effectiveDim: null } : {}),
+      ...(!isProvider || opts.dropEffectiveDim ? { effectiveDim: null } : {}),
     },
     nowMs,
   )
