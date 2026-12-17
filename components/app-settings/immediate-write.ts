@@ -15,9 +15,16 @@ export type ImmediateWriteKind =
   | 'clear-detected-window'
   | 'add-custom-model'
   | 'remove-custom-model'
+  | 'create-profile'
+  | 'duplicate-profile'
+  | 'delete-profile'
+  | 'reset-profiles'
 
 export type ImmediateWriteDetail<T> = {
-  providerId: string
+  /** The provider a provider control writes, logged with the write. */
+  providerId?: string
+  /** The profile a profile control writes, logged with the write. */
+  profileId?: string
   /** The model a per-model control writes, logged with the write. */
   modelId?: string
   /** Which write of a control that runs several in turn this is, logged with the write. */
@@ -44,6 +51,10 @@ const FAILED_COPY = {
   'clear-detected-window': 'settings:immediate.failed.clearDetectedWindow',
   'add-custom-model': 'settings:immediate.failed.addCustomModel',
   'remove-custom-model': 'settings:immediate.failed.removeCustomModel',
+  'create-profile': 'settings:immediate.failed.createProfile',
+  'duplicate-profile': 'settings:immediate.failed.duplicateProfile',
+  'delete-profile': 'settings:immediate.failed.deleteProfile',
+  'reset-profiles': 'settings:immediate.failed.resetProfiles',
 } as const satisfies Record<ImmediateWriteKind, string>
 
 /**
@@ -54,11 +65,12 @@ const FAILED_COPY = {
 export async function runImmediateWrite<T>(
   kind: ImmediateWriteKind,
   write: () => Promise<T>,
-  { providerId, modelId, step, outcomeOf, toastFailure = true }: ImmediateWriteDetail<T>,
+  { providerId, profileId, modelId, step, outcomeOf, toastFailure = true }: ImmediateWriteDetail<T>,
 ): Promise<ImmediateWriteResult<T>> {
   const fields = {
     kind,
-    providerId,
+    ...(providerId === undefined ? {} : { providerId }),
+    ...(profileId === undefined ? {} : { profileId }),
     ...(modelId === undefined ? {} : { modelId }),
     ...(step === undefined ? {} : { step }),
   }

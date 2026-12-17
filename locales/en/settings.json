@@ -295,7 +295,11 @@
       "setWindow": "Couldn't save the context window.",
       "clearDetectedWindow": "Couldn't clear the detected context window.",
       "addCustomModel": "Couldn't add the model id.",
-      "removeCustomModel": "Couldn't remove the model id."
+      "removeCustomModel": "Couldn't remove the model id.",
+      "createProfile": "Couldn't create the profile.",
+      "duplicateProfile": "Couldn't duplicate the profile.",
+      "deleteProfile": "Couldn't delete the profile.",
+      "resetProfiles": "Couldn't reset the profiles."
     }
   },
   "embedding": {

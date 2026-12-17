@@ -189,6 +189,10 @@ describe('runImmediateWrite', () => {
     ['clear-detected-window', "Couldn't clear the detected context window."],
     ['add-custom-model', "Couldn't add the model id."],
     ['remove-custom-model', "Couldn't remove the model id."],
+    ['create-profile', "Couldn't create the profile."],
+    ['duplicate-profile', "Couldn't duplicate the profile."],
+    ['delete-profile', "Couldn't delete the profile."],
+    ['reset-profiles', "Couldn't reset the profiles."],
   ]
 
   it.each(FAILURE_COPY)('shows the %s failure copy', async (kind, copy) => {
@@ -254,5 +258,53 @@ describe('runImmediateWrite', () => {
       providerId: 'prov_a',
       error: 'offline',
     })
+  })
+
+  it('logs a profile write by its profile, with no provider', async () => {
+    const result = await runImmediateWrite('duplicate-profile', async () => 'prof_copy', {
+      profileId: 'prof_a',
+    })
+    expect(result).toEqual({ status: 'ok', value: 'prof_copy' })
+    expect(vi.mocked(logger.debug).mock.calls).toStrictEqual([
+      ['action_layer.app_settings_write', { kind: 'duplicate-profile', profileId: 'prof_a' }],
+    ])
+  })
+
+  it('logs a write that names neither a provider nor a profile by its kind alone', async () => {
+    await runImmediateWrite('create-profile', async () => 'prof_new', {})
+    expect(vi.mocked(logger.debug).mock.calls).toStrictEqual([
+      ['action_layer.app_settings_write', { kind: 'create-profile' }],
+    ])
+  })
+
+  it('reports a profile write whose re-read failed as landed, never as a failure', async () => {
+    const result = await runImmediateWrite(
+      'delete-profile',
+      async () => {
+        throw new AppSettingsStaleStoreError()
+      },
+      { profileId: 'prof_a', toastFailure: false },
+    )
+    expect(result).toEqual({ status: 'stale' })
+    expect(shown()).toEqual([{ severity: 'warning', message: STALE }])
+    expect(vi.mocked(logger.warn).mock.calls).toStrictEqual([
+      ['action_layer.app_settings_write_stale', { kind: 'delete-profile', profileId: 'prof_a' }],
+    ])
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
+  it('logs a failed reset by its kind alone, and leaves the failure to its dialog', async () => {
+    const result = await runImmediateWrite(
+      'reset-profiles',
+      async () => {
+        throw new Error('disk full')
+      },
+      { toastFailure: false },
+    )
+    expect(result.status).toBe('failed')
+    expect(shown()).toEqual([])
+    expect(vi.mocked(logger.error).mock.calls).toStrictEqual([
+      ['action_layer.app_settings_write_failed', { kind: 'reset-profiles', error: 'disk full' }],
+    ])
   })
 })
