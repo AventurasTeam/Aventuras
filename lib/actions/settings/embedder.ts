@@ -216,8 +216,8 @@ export async function commitProviderEmbedderDefault(
   try {
     result = await ensureProviderEmbeddingDim(input, ctx, runTest)
   } catch (error) {
-    // The dimension landed and only the store re-read failed: the default still moves, or a
-    // restart would bring the old one back beside the new dimension.
+    // A stale store after the record usually means the dimension landed: move the default, or a
+    // restart restores the old one beside the new dimension. Otherwise R17 re-probes.
     if (error instanceof AppSettingsStaleStoreError) await commit()
     throw error
   }

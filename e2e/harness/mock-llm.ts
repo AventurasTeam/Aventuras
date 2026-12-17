@@ -323,7 +323,6 @@ export async function startMockLlm(): Promise<MockLlm> {
   let unheldThrow: { error: unknown } | undefined
   // Null until a spec opts in: /models and /key stay 404, as every non-chat path is.
   let openRouterCatalog: readonly MockCatalogModel[] | null = null
-  // Null until a spec opts in, as the catalog is: /embeddings stays 404.
   let embeddingDim: number | null = null
   let failEmbeddingsNext: number | null = null
   const embeddingRequests: { model: string; input: string[] }[] = []
@@ -527,7 +526,7 @@ export async function startMockLlm(): Promise<MockLlm> {
         return
       }
       const post = req.method === 'POST'
-      // Null unless a spec serves embeddings, so the route answers 404 until then.
+      // Null off the embeddings route, or until a spec serves it: /embeddings answers 404.
       const servedDim = post && req.url?.endsWith('/embeddings') === true ? embeddingDim : null
       if (servedDim === null && !(post && req.url?.endsWith('/chat/completions') === true)) {
         res.writeHead(404, cors).end()

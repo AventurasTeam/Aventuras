@@ -1530,7 +1530,7 @@ async function openMatryoshkaOf(modelId: string): Promise<HTMLElement> {
   return dialog
 }
 
-/** The probe as the store sees it: C2's writer appends the id's entry with its dimension, unlisted. */
+/** The probe as the store sees it: C2's writer appends the id's unlisted entry with its dim. */
 function probingHandlers(providerId: string, dim: number): ModelListHandlers {
   return handlers({
     probeEmbeddingDim: fn(async (modelId: string): Promise<ProviderEmbeddingDimResult> => {

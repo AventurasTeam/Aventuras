@@ -373,7 +373,7 @@ export const RemoveIgnoresAPressWhileItsWriteRuns: Story = {
   },
 }
 
-/** Embedding: the star, the id, the `🪆` badge and the input-window chip after it, and `×`, on one line. */
+/** Embedding: star, id, `🪆` badge, input-window chip and `×` on one line. */
 export const EmbeddingRowShowsTheBadgeAndChipOnOneLine: Story = {
   args: {
     section: 'embedding',

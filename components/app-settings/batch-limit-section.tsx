@@ -31,7 +31,7 @@ export function BatchLimitSection({ stored, held, rank, onReset }: BatchLimitSec
     rank,
     providerId,
     dirtyFields: dirty ? [fieldLabel(base.displayName)] : [],
-    // Read when the session asks, from the store: a probe or a refresh may have moved it since.
+    // Diffed against the live store row, so the patch never carries a stale copy of its other fields.
     getOps: () =>
       held === undefined
         ? []

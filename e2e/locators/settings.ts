@@ -89,8 +89,7 @@ export const appSettings = {
       exact: true,
     }),
 
-  // An option is labelled with its model id (its group names the provider); the listbox portals
-  // out of the card, so it is page-scoped.
+  // Options are named by model id; the listbox portals out of the card, so it is page-scoped.
   embedderModelOption: (page: Page, modelId: string): Locator =>
     page.getByRole('option', { name: modelId, exact: true }),
 

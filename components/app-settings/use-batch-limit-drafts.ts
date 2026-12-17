@@ -40,10 +40,7 @@ export function useBatchLimitDrafts(stored: readonly ProviderInstance[]): BatchL
   }
 }
 
-/**
- * Syncs each held draft's `lastSeen` to its stored provider; drops a clean draft whose provider is
- * gone (a dirty one stays). Returns `held` when unchanged.
- */
+/** Syncs each draft's `lastSeen` to its stored provider; drops a clean draft of a gone provider. */
 function followStore(
   held: ReadonlyMap<string, HeldBatchLimitDraft>,
   stored: readonly ProviderInstance[],

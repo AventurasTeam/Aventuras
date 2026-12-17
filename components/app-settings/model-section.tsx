@@ -57,7 +57,7 @@ export type ModelListHandlers = {
   /** Runs the plan's writes in order; resolves whether all landed (a stale store counts). */
   addCustomId: (plan: Extract<CustomIdAddPlan, { ok: true }>) => Promise<boolean>
   removeCustomId: (modelId: string) => Promise<void>
-  /** C7's stored probe of the model's native dimension, with the provider as stored. */
+  /** Card's key, endpoint or custom headers are dirty (providerDraftTouchesWire); default no. */
   probeEmbeddingDim: (modelId: string) => Promise<ProviderEmbeddingDimResult>
   writeMatryoshka: (modelId: string, change: MatryoshkaOverrideWrite) => Promise<WindowWriteOutcome>
   writeInputWindow: (modelId: string, tokens: number | null) => Promise<WindowWriteOutcome>

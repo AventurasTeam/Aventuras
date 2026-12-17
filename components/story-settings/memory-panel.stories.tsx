@@ -1341,7 +1341,6 @@ export const SwapGateSettleWhileClosedShowsOnReopen: Story = {
 }
 
 export const SwapGateFailureSettledWhileClosedRerunsOnReopen: Story = {
-  // Nothing is cached, so the reopened dialog depends on the closed-dialog settle having landed.
   ...gateStory(),
   play: async ({ args }) => {
     await openProviderOptions()

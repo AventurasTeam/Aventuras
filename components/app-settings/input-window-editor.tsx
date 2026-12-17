@@ -54,8 +54,8 @@ type InputWindowChipProps = Omit<PressableProps, 'children'> & {
 }
 
 /**
- * Rendered `asChild` under the editor's trigger. Unset shows no figure: the embedder's assumed
- * window is not the endpoint's answer (retrieval.md → Capability flags — provider-side).
+ * Rendered `asChild` under the editor's trigger. Unset shows no figure: the assumed window is not
+ * the endpoint's answer (retrieval.md → Capability flags — provider-side).
  */
 function InputWindowChip({ tokens, className, ...slotProps }: InputWindowChipProps) {
   const hitSlop = useChipHitSlop()
@@ -92,9 +92,8 @@ function InputWindowChip({ tokens, className, ...slotProps }: InputWindowChipPro
 }
 
 /**
- * An embedding row's input-window chip and its editor (app-settings.md → Context window). Writes
- * are the caller's and hold the editor open; `failed` shows an inline error, or toasts if the
- * editor already closed, reopened or not.
+ * An embedding row's input-window chip and editor (app-settings.md → Context window). Writes are
+ * the caller's and hold the editor open; `failed` shows inline, or toasts if it already closed.
  */
 export function InputWindowEditor({
   modelId,

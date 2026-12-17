@@ -113,9 +113,8 @@ function probeOutcome(result: ProviderEmbeddingDimResult): SwapTargetProbe {
 }
 
 /**
- * The swap gate's probe state per target key. A result lands only for the request that started
- * it and only while its target is a candidate, so a late result never moves another target's
- * actions; closing the dialog drops nothing, so a reopened dialog shows what settled.
+ * The swap gate's probe state per target key. A result lands only for its own request while its
+ * target is a candidate; closing the dialog drops nothing, so a reopen shows what settled.
  */
 function useSwapTargetProbes(
   storyId: string,

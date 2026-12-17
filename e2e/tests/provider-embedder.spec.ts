@@ -17,10 +17,8 @@ import {
 import { home } from '../locators/home'
 import { appSettings } from '../locators/settings'
 
-// A provider embedder end to end, against the mock's /embeddings route: the Memory card probes
-// before it commits, and a turn probes a dimension it doesn't know once, at run time. Both run
-// through the boot-wired probe and the renderer's transport, which no cheaper layer reaches
-// (docs/testing.md → Coverage).
+// Memory card probes before it commits; a turn probes an unknown dimension once. Both go through
+// the boot-wired probe and renderer transport, which no cheaper layer reaches (docs/testing.md).
 
 const PROVIDER = 'prov_local'
 const EMBED_MODEL = 'e2e/mock-embed:v1'

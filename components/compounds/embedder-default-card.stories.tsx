@@ -783,7 +783,6 @@ export const LocalTestResultClearsOnToggle: Story = {
   },
 }
 
-// A failed probe records nothing, so its result shows without a database write.
 export const ProviderTestResultClearsOnToggle: Story = {
   args: {
     listInstalled: localInstalled,
