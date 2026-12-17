@@ -176,7 +176,7 @@ Each provider carries:
   (`providerTypeSupportsEmbedding`: OpenAI-compatible alone in v1;
   omitted on every native type). Summary shows the configured figure when set
   (`▸ Embedding batch limit · 8,192 tokens`). Expands to one positive-
-  integer `NumberInput` (**Max tokens per request**, placeholder
+  integer numeric `Input` (**Max tokens per request**, placeholder
   `64,000 (default)`), writing `providers[].embedBatchTokenLimit`
   (clearing deletes the key back to the 64,000 default; survives catalog
   refreshes and endpoint edits). Helper text notes that counts are

@@ -1143,6 +1143,43 @@ Shipped as two stacked PRs by layer: the lib layer and the wizard
   the developer, non-blocking. If a preset
   that serves embeddings appears before the final review, the runs
   repeat against it.
+- **The capture wrapper's native rebuild is fixed in this slice.** The
+  first Android run found a bug that predates the slice:
+  `lib/ai/transport/fetch.ts`, last changed in M7.6 (#872) and untouched
+  by this branch, rebuilds a non-streamed response it can't clone
+  (expo/fetch's `clone()` throws `Not implemented`) as a global
+  `Response`. On Hermes that is whatwg-fetch's, which has no `body`, and
+  `@ai-sdk/provider-utils` 5.0.87 reads a JSON reply, and a refusal's
+  JSON, only from `body`, so it read `''`. The developer's answer
+  (DEVELOPER), in the developer's words "Q78: 1": fix it here, as one task
+  on PR 2. Measured in the AVD's Hermes runtime before the fix: a provider
+  embed through `embedViaProvider` and a non-streamed `generateText`
+  through `runProviderCall` (a structured request and a tool-step request
+  to `pnpm mock`) each failed `Invalid JSON response` with an empty
+  `responseBody`, and a `400` with a JSON error body surfaced as
+  `Bad Request` with its message and body lost. So on Android every
+  provider embed, structured call and tool step failed, and every
+  provider refusal lost its detail. The model catalog was unaffected (it
+  reads `.text()` itself), and so were streamed narrative calls (an event
+  stream is handed on as expo's own response). The fix gives the rebuilt
+  response a `ReadableStream` of the recorded text when the platform's
+  `Response` has no `body`; a bodyless status keeps none, and a platform
+  `Response` with a `body` (web, Electron, Node) is left as built, a path
+  those platforms never take since their `clone()` works. After the fix
+  the same four calls read their full bodies (the embed a 768-dim vector,
+  the refusal its own message and body).
+- **The batch limit stays a plain `Input`.** The Providers panel's batch
+  limit field is an `Input` over the string draft the panel holds (IC8,
+  section `provider:<id>:batch`), not canon's `NumberInput`. The
+  developer's answer (DEVELOPER), in the developer's words "Q75: 1": keep
+  it, and canon's
+  [`app-settings.md → Provider list`](../../../../ui/screens/app-settings/app-settings.md#provider-list)
+  now reads "one positive-integer numeric `Input`". The card's
+  `Disclosure` unmounts its body when collapsed and `NumberInput` keeps
+  its text in local state, so a typed invalid figure would come back
+  empty on reopen while the section still flags it; the string draft
+  survives the collapse and drives the inline fault and Save's invalid
+  reason.
 
 ### Implementer choices
 
@@ -1240,13 +1277,6 @@ constrain later work:
 
 ### Pending
 
-- Whether canon's batch-limit `NumberInput` becomes a numeric `Input`
-  (the Providers panel's batch limit field builds an `Input`). Open with
-  the developer.
-- Android: a provider embed call fails on Hermes ([Records](#records) → Android
-  check). The bug predates this slice; whether it is fixed here is
-  with the coordinator. [Acceptance criteria](#acceptance-criteria) →
-  **Manual**'s Android line is unmet until it is.
 - A probe the 300 s bound cuts off reads `init`, like any failed
   run-time probe. Held for the developer.
 - Optional: the desktop and Android manual checks against a real
@@ -1335,6 +1365,7 @@ failed while mutated and passed once restored.
 | The `customRaw === ''` guard dropped from the ladder-key sync (CodeRabbit's first finding)                                                                                                                                                                                   | `components/embedder/effective-dim-picker.tsx`                                                                                                                                                                                                     | story `CapabilitiesChangeKeepsATypedDraft`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | The catch of the record's throw replaced by a catch-all `return PROVIDER_REMOVED` (the final review)                                                                                                                                                                         | `lib/actions/settings/embedder.ts`                                                                                                                                                                                                                 | `rejects with AppSettingsStaleStoreError, the dimension in the row, when the store re-read fails (C2)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `abortSignal` dropped from each of the two composed embeds (the final review)                                                                                                                                                                                                | `lib/embedder-swap/app-deps.ts`                                                                                                                                                                                                                    | `hands both embeds' provider calls the provider, the caller's signal and the run's action id`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| The native rebuild's `body` stream removed (the old `rebuildResponse` restored, and its `if` made `if (false)`); `!bodyless` dropped from that `if`; `rebuilt.body == null` dropped from it                                                                                  | `lib/ai/transport/fetch.ts`                                                                                                                                                                                                                        | in `lib/ai/transport/fetch.native.test.ts`: `parses an embedding reply in full, and logs the body it read`, `parses a non-streamed generation reply in full`, `keeps a refusal's JSON body for the SDK's error`; `hands back a 204 with no body`; in `lib/ai/transport/fetch.test.ts`: `keeps the platform's own body on a rebuilt response that has one`                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ### Records
 
@@ -1367,37 +1398,36 @@ failed while mutated and passed once restored.
   log came later from the Android pick. The mock answers too fast to
   catch the dialog's probing line, and the run cancelled before any
   re-index.
-- **Android check.** 2026-12-17, the slot's AVD. The installed debug APK
-  dated from 2026-11-22, before 7.10, so the run rebuilt an x86_64 debug
-  APK and installed it. It failed, on the app, not on the mock. The Memory
-  card showed "Checking the model's dimension…", then "The embedder
-  started but the test embed failed." with
-  `APICallError: Invalid JSON response ← JSONParseError … Text: .`, the
-  same against the harness mock and against a plain server that sets `Content-Length`, though the
-  server answered 200 with the vectors. In the running Hermes runtime
-  `expo/fetch` returned the full body when called alone, and
-  `createFetchWithCapture` alone returned it; `embedViaProvider` failed
-  with and without a signal. The cause: `rebuildResponse`
-  (`lib/ai/transport/fetch.ts`) rebuilds a non-streamed response
-  because expo's `clone()` throws, and the rebuilt `Response` has no
-  `body` on native (`new Response('abc').body == null`), while
-  `@ai-sdk/provider-utils` 5.0.87 reads a JSON response through
-  `readResponseWithSizeLimit`, which returns nothing for a `null` body.
-  On desktop the browser `Response` clones, so the wrapper returns the
-  original response and `rebuildResponse` never runs there; only native,
-  where expo/fetch's `clone()` throws, takes the rebuild path, which is
-  why the desktop pass didn't hit it. The bug predates
-  this slice: `lib/ai/transport/fetch.ts` last changed in M7.6 and this
-  branch doesn't touch it, and main's `embedViaProvider` already went
-  through `createFetchWithCapture`. [Acceptance criteria](#acceptance-criteria)
-  → **Manual**'s Android line is unmet. A turn on a provider-backed story
-  (its default written into the device database, since the pick can't
-  commit) ended in the "The embedder failed, so memory retrieval
-  couldn't run." card, `logcat` showing `retrieval.embed_failed` with
-  reason `call` and `pipeline.phase_failed` with `errorKind: 'embedder'`
-  and the same detail. `logcat` held no `AbortSignal` or `TypeError`. The
-  turn's reply never appeared, so the packed call and its composed
-  signal on Hermes are unverified.
+- **Android check.** 2026-12-17, the slot's AVD, on the x86_64 debug APK
+  rebuilt for the first run (the installed one predated 7.10). The
+  first run failed on the app: the Memory card showed "Checking the
+  model's dimension…", then "The embedder started but the test embed
+  failed." with
+  `APICallError: Invalid JSON response ← JSONParseError … Text: .`,
+  though the mock answered 200 with the vectors, and a turn
+  ended in the "The embedder failed, so memory retrieval couldn't run."
+  card. The cause and its fix are under
+  [Developer decisions](#developer-decisions) → **The capture wrapper's
+  native rebuild is fixed in this slice**. The re-run after the fix, the
+  same APK with Metro serving the fixed bundle, against the harness
+  mock's `/embeddings` and `pnpm mock` over `adb reverse`: with the
+  stored default cleared and the provider's cached models emptied in the
+  device database, and the embed calls passed through a 4 s delay proxy
+  so the probing line could be caught, picking `manual/embed-768` showed
+  "Checking the model's dimension…" with the picker and `Test embedder`
+  disabled, then kept the pick with no error, `Test embedder` enabled and
+  the effective-dim row listing `768 dim (native)`. The stored default
+  read `manual/embed-768` on `prov_b07770b9-…`. A turn on a creative story
+  whose embedder is that provider model: the reply appeared, then the
+  suggestions, with no embedder card. The call log held the pick's
+  probe (`/embeddings`, 200, no action id), the turn's retrieval embed
+  (`/embeddings`, 200, `act_3ef4218e-…`), the streamed narrative call and
+  a non-streamed `/chat/completions` (200) under the same id.
+  `adb logcat -d -s ReactNativeJS` was empty, since this run's JS console
+  went to Metro; Metro's log held no `AbortSignal`, `TypeError`,
+  `retrieval.embed_failed`, `pipeline.phase_failed` or
+  `pipeline.run_aborted`, only `provider.catalog_refresh_failed` warns
+  for the embed mock, which serves no `/models`.
 - **Wizard Memory cost on Android.** A provider default with a
   Matryoshka override (128, 256, 512) and a native 768: the disclosure
   listed those rungs, `768 dim (native)` and `Custom…`, with 512
