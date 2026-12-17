@@ -113,6 +113,17 @@ export function EffectiveDimPicker({
   const [customRaw, setCustomRaw] = useState(() => (isOffLadder(value) ? String(value) : ''))
   // Picks handed to onChange whose `value` hasn't come back yet: a host may write asynchronously.
   const [pending, setPending] = useState<readonly (number | null)[]>([])
+  const intended = pending.length > 0 ? pending[pending.length - 1] : value
+  // A capabilities change can put the retained dim off the ladder: the field shows it, unless
+  // Custom… is open with a draft typed. Ahead of the value sync, so a host reset there wins.
+  const ladderKey = ladder.join(',')
+  const [syncedLadderKey, setSyncedLadderKey] = useState(ladderKey)
+  if (ladderKey !== syncedLadderKey) {
+    setSyncedLadderKey(ladderKey)
+    if (isOffLadder(intended) && (!customOpen || customRaw === '')) {
+      setCustomRaw(String(intended))
+    }
+  }
   // Synced during render, as NumberInput does. A `value` that isn't a pending pick landing came
   // from the host (a pre-selection, a model change), so the draft follows it instead of going stale.
   const [syncedValue, setSyncedValue] = useState(value)
@@ -127,16 +138,6 @@ export function EffectiveDimPicker({
       setCustomRaw(isOffLadder(value) ? String(value) : '')
     }
   }
-  // A capabilities change can push the retained value off the ladder with nothing typed to show
-  // for it; an empty draft is seeded, a typed one or one with writes in flight is left alone.
-  const ladderKey = ladder.join(',')
-  const [syncedLadderKey, setSyncedLadderKey] = useState(ladderKey)
-  if (ladderKey !== syncedLadderKey) {
-    setSyncedLadderKey(ladderKey)
-    if (isOffLadder(value) && customRaw === '' && pending.length === 0) {
-      setCustomRaw(String(value))
-    }
-  }
 
   const customActive = customOpen || isOffLadder(value)
   const draft = validateCustomDim(customRaw, nativeDim)
@@ -147,7 +148,6 @@ export function EffectiveDimPicker({
   }, [customInvalid, onCustomInvalidChange])
   useEffect(() => () => onCustomInvalidChange?.(false), [onCustomInvalidChange])
 
-  const intended = pending.length > 0 ? pending[pending.length - 1] : value
   const emit = (dim: number | null) => {
     if (dim === intended) return
     setPending((prev) => [...prev, dim])

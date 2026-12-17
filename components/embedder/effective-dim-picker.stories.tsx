@@ -169,6 +169,26 @@ export const CapabilitiesMakingTheValueOffLadderSeedTheDraft: Story = {
   },
 }
 
+export const CapabilitiesChangeSeedsABlankOpenDraft: Story = {
+  args: {
+    initial: 512,
+    capabilitiesAfter: {
+      matryoshkaSupported: true,
+      matryoshkaDims: [256, 1024],
+      embeddingDim: 3072,
+    },
+  },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('Custom…'))
+    await waitFor(() => expect(args.onCustomInvalidChange).toHaveBeenLastCalledWith(true))
+
+    await userEvent.click(screen.getByTestId('change-capabilities'))
+    expect(screen.getByTestId('memory-cost-custom')).toHaveValue('512')
+    await waitFor(() => expect(args.onCustomInvalidChange).toHaveBeenLastCalledWith(false))
+    expect(args.onChange).not.toHaveBeenCalled()
+  },
+}
+
 export const CapabilitiesChangeKeepsATypedDraft: Story = {
   args: {
     initial: 512,
@@ -262,5 +282,29 @@ export const HostValueAtOrAboveNativeReadsAsNative: Story = {
     expect(screen.queryByTestId('memory-cost-custom')).not.toBeInTheDocument()
     expect(args.onCustomInvalidChange).not.toHaveBeenCalledWith(true)
     expect(args.onChange).not.toHaveBeenCalled()
+  },
+}
+
+// A typed draft lives only while Custom… is the open choice; a ladder change shows the retained dim.
+export const LadderChangeShowsTheRetainedDimOverAnAbandonedDraft: Story = {
+  args: {
+    initial: 512,
+    commitCustomOn: 'blur',
+    capabilitiesAfter: { matryoshkaSupported: true, matryoshkaDims: [1024], embeddingDim: 1536 },
+  },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('Custom…'))
+    await userEvent.type(await screen.findByTestId('memory-cost-custom'), '300')
+    await userEvent.tab()
+    await userEvent.click(screen.getByText('512 dim'))
+    expect(args.onChange).toHaveBeenCalledTimes(2)
+    expect(args.onChange).toHaveBeenLastCalledWith(512)
+
+    await userEvent.click(screen.getByTestId('change-capabilities'))
+    const draft = await screen.findByTestId('memory-cost-custom')
+    expect(draft).toHaveValue('512')
+    await userEvent.click(draft)
+    await userEvent.tab()
+    expect(args.onChange).toHaveBeenCalledTimes(2)
   },
 }
