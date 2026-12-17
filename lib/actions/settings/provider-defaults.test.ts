@@ -625,6 +625,88 @@ describe('resetProfiles', () => {
     expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual([LOCAL.id])
   })
 
+  describe('a default the row changed after the store read it', () => {
+    const LISTED = withFetchedList(ANTHROPIC, ALL_LISTED)
+
+    it.each<[string, Partial<typeof appSettings.$inferInsert>, string]>([
+      [
+        'a default moved to another provider',
+        { providers: [ANTHROPIC, LOCAL], defaultProviderId: ANTHROPIC.id },
+        `UPDATE app_settings SET default_provider_id = '${LOCAL.id}'`,
+      ],
+      [
+        'a default set where the store shows none',
+        { providers: [ANTHROPIC], defaultProviderId: null },
+        `UPDATE app_settings SET default_provider_id = '${ANTHROPIC.id}'`,
+      ],
+      [
+        'a default cleared where the store shows one',
+        { providers: [ANTHROPIC], defaultProviderId: ANTHROPIC.id },
+        `UPDATE app_settings SET default_provider_id = NULL`,
+      ],
+      [
+        "a default's provider stored where the store shows it gone",
+        { providers: [ANTHROPIC], defaultProviderId: LOCAL.id },
+        `UPDATE app_settings SET providers = json_insert(providers, '$[#]', json('${JSON.stringify(LOCAL)}'))`,
+      ],
+      [
+        'a changed type on the default provider',
+        { providers: [ANTHROPIC], defaultProviderId: ANTHROPIC.id },
+        `UPDATE app_settings SET providers = json_set(providers, '$[0].type', 'openai')`,
+      ],
+      [
+        "a listed id dropped from the default provider's list",
+        { providers: [LISTED], defaultProviderId: ANTHROPIC.id },
+        `UPDATE app_settings SET providers = json_remove(providers, '$[0].cachedModels[2]')`,
+      ],
+      [
+        "a custom id added to the default provider's fetched list",
+        { providers: [LISTED], defaultProviderId: ANTHROPIC.id },
+        `UPDATE app_settings SET providers = json_set(providers, '$[0].customModelIds', json('["claude-custom"]'))`,
+      ],
+      [
+        "the default provider's list no longer fetched",
+        { providers: [LISTED], defaultProviderId: ANTHROPIC.id },
+        `UPDATE app_settings SET providers = json_remove(providers, '$[0].cachedAt')`,
+      ],
+    ])('refuses %s, writing nothing', async (_label, row, change) => {
+      await seedRow(row)
+      t.sqlite.exec(change)
+      const before = rawSeed()
+
+      await expect(resetProfiles(ctx(), { table: TABLE })).rejects.toHaveProperty(
+        'name',
+        'AppSettingsStaleViewError',
+      )
+
+      expect(rawSeed()).toEqual(before)
+    })
+
+    it('reloads the store as it refuses, so the dialog reads the moved default', async () => {
+      await seedRow({ providers: [ANTHROPIC, LOCAL], defaultProviderId: ANTHROPIC.id })
+      t.sqlite.exec(`UPDATE app_settings SET default_provider_id = '${LOCAL.id}'`)
+
+      await expect(resetProfiles(ctx(), { table: TABLE })).rejects.toThrow()
+
+      expect(appSettingsStore.getAppSettings().defaultProviderId).toBe(LOCAL.id)
+    })
+
+    it("resets when only what the seed doesn't read changed, the list reordered among it", async () => {
+      await seedRow({ providers: [LISTED], defaultProviderId: ANTHROPIC.id })
+      t.sqlite.exec(
+        `UPDATE app_settings SET providers = json_set(providers,
+           '$[0].displayName', 'Renamed',
+           '$[0].cachedModels', json('[{"id":"claude-heavy","listed":true},{"id":"claude-narrative","listed":true},{"id":"claude-fast","listed":true}]'))`,
+      )
+
+      expect(await resetProfiles(ctx(), { table: TABLE })).toEqual({
+        path: 'defaults',
+        sourceType: 'anthropic',
+      })
+      expect(seededModels()).toEqual(AS_WRITTEN)
+    })
+  })
+
   it('throws the stale-store error when the re-read fails, the seed on disk', async () => {
     await seedRow({ providers: [ANTHROPIC], defaultProviderId: ANTHROPIC.id })
     // The re-read fails while the seed still lands: the schema rejects this density.

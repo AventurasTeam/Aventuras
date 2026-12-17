@@ -1,3 +1,5 @@
+import { sql, type SQL } from 'drizzle-orm'
+
 import {
   checkableModelIds,
   modelSettingsOf,
@@ -6,15 +8,24 @@ import {
   type ProviderDefaultsTable,
   type ProviderTypeDefaults,
 } from '@/lib/ai'
-import { modelProfileSchema, type ModelProfile, type ProviderInstance, type SqlOp } from '@/lib/db'
+import {
+  appSettings,
+  modelProfileSchema,
+  type ModelProfile,
+  type ProviderInstance,
+  type SqlOp,
+} from '@/lib/db'
 import { generateId } from '@/lib/ids'
 import { appSettingsStore } from '@/lib/stores'
 
+import { AppSettingsStaleViewError } from './errors'
+import { jsonArg } from './json-write'
 import {
   appSettingsUpdateOp,
-  persistAppSettingsOps,
+  referenceGuard,
   rehydrateOrThrowStale,
-  runReferenceGuarded,
+  runGuarded,
+  type BatchGuard,
 } from './persist'
 import type { DbCtx } from '../types'
 
@@ -107,11 +118,64 @@ export function buildProfileSeedOps(
   return [appSettingsUpdateOp(db, seed)]
 }
 
+// `checkableModelIds` in SQL, as a set: listed entries and custom ids, none without a fetched list.
+function checkableIdsOf(provider: SQL): SQL {
+  const listed = sql`json_each(${provider}, '$.cachedModels') m
+    WHERE json_extract(m.value, '$.listed') = 1`
+  const fetched = sql`(json_extract(${provider}, '$.cachedAt') IS NOT NULL
+    AND EXISTS (SELECT 1 FROM ${listed}))`
+  // Wrapped: a bare UNION would bind to an EXCEPT written before it.
+  return sql`SELECT id FROM (
+    SELECT json_extract(m.value, '$.id') AS id FROM ${listed} AND ${fetched}
+    UNION SELECT c.value FROM json_each(${provider}, '$.customModelIds') c WHERE ${fetched})`
+}
+
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  const held = new Set(b)
+  return new Set(a).size === held.size && a.every((id) => held.has(id))
+}
+
+/**
+ * Refuses a seed built from a default the row no longer holds: `default_provider_id`, and that
+ * provider's type and checkable ids, or its absence, as the store showed them.
+ */
+function defaultProviderGuard(
+  defaultProviderId: string | null,
+  provider: ProviderInstance | undefined,
+): BatchGuard {
+  const stored = sql`(SELECT p.value FROM json_each(${appSettings.providers}) p
+    WHERE json_extract(p.value, '$.id') = ${defaultProviderId})`
+  const ids = provider === undefined ? [] : checkableModelIds(provider)
+  const wanted = sql`SELECT value FROM json_each(${jsonArg(ids)})`
+  const providerMoved =
+    provider === undefined
+      ? sql`${stored} IS NOT NULL`
+      : sql`json_extract(${stored}, '$.type') IS NOT ${provider.type}
+          OR EXISTS (${checkableIdsOf(stored)} EXCEPT ${wanted})
+          OR EXISTS (${wanted} EXCEPT ${checkableIdsOf(stored)})`
+  return {
+    at: 'before',
+    violated: sql`${appSettings.defaultProviderId} IS NOT ${defaultProviderId} OR ${providerMoved}`,
+    refusal: (row, cause) => {
+      const held = row.providers.find((p) => p.id === defaultProviderId)
+      const same =
+        row.defaultProviderId === defaultProviderId &&
+        (provider === undefined
+          ? held === undefined
+          : held !== undefined &&
+            held.type === provider.type &&
+            sameIds(checkableModelIds(held), ids))
+      return same ? null : new AppSettingsStaleViewError('the default provider', { cause })
+    },
+  }
+}
+
 /**
  * `Reset Profiles to defaults`: re-seeds both columns from the stored default provider's type.
  * No default provider, or one no longer stored, takes the no-defaults path with no source type.
- * A defaults seed whose provider the row no longer holds throws `AppSettingsStaleReferenceError`
- * with nothing written.
+ * Nothing is written when the row no longer holds the default the store showed, or what the seed
+ * reads from its provider: a provider gone throws `AppSettingsStaleReferenceError`, any other
+ * change `AppSettingsStaleViewError`.
  */
 export async function resetProfiles(
   ctx: DbCtx,
@@ -120,16 +184,21 @@ export async function resetProfiles(
   const table = opts?.table ?? PROVIDER_DEFAULTS
   const { providers, defaultProviderId } = appSettingsStore.getAppSettings()
   const provider = providers.find((p) => p.id === defaultProviderId)
-  if (provider === undefined) {
-    await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, unsetSeed())], ctx)
-    return { path: 'no-defaults', sourceType: null }
-  }
-  const ops = buildProfileSeedOps({ provider, table }, ctx.db)
-  if (table[provider.type] === undefined) {
-    await persistAppSettingsOps(ops, ctx)
-    return { path: 'no-defaults', sourceType: provider.type }
-  }
-  await runReferenceGuarded({ providerIds: [provider.id], profileIds: [] }, ops, ctx)
+  const guards =
+    provider === undefined
+      ? [defaultProviderGuard(defaultProviderId, provider)]
+      : [
+          referenceGuard({ providerIds: [provider.id], profileIds: [] }),
+          defaultProviderGuard(defaultProviderId, provider),
+        ]
+  const ops =
+    provider === undefined
+      ? [appSettingsUpdateOp(ctx.db, unsetSeed())]
+      : buildProfileSeedOps({ provider, table }, ctx.db)
+  await runGuarded(guards, ops, ctx)
   await rehydrateOrThrowStale(ctx)
-  return { path: 'defaults', sourceType: provider.type }
+  if (provider === undefined) return { path: 'no-defaults', sourceType: null }
+  return table[provider.type] === undefined
+    ? { path: 'no-defaults', sourceType: provider.type }
+    : { path: 'defaults', sourceType: provider.type }
 }
