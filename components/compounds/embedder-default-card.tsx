@@ -34,6 +34,7 @@ import { appSettingsStore, type AppSettingsSnapshot } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
 
 import {
+  nonBlankId,
   parseProviderModelOptionValue,
   providerEmbeddingOptions,
   providerModelOptionValue,
@@ -96,10 +97,6 @@ function probeProviderDefault(pick: ProviderModelPick): Promise<ProviderEmbeddin
 
 function setEffectiveDimDefault(dim: number | null): Promise<void> {
   return setDefaultEffectiveDim(dim, ctx)
-}
-
-function nonBlank(id: string | null): id is string {
-  return id != null && id.trim() !== ''
 }
 
 function storedEmbedderOf(settings: AppSettingsSnapshot): StoredEmbedder {
@@ -276,7 +273,8 @@ export function EmbedderDefaultCard({
     value: model.id,
     label: getCatalogEntry(model.id)?.displayName ?? model.id,
   }))
-  const storedLocalId = backend === 'local' && nonBlank(embeddingModelId) ? embeddingModelId : null
+  const storedLocalId =
+    backend === 'local' && nonBlankId(embeddingModelId) ? embeddingModelId : null
   const defaultInstall = readyInstalls.find((model) => model.id === storedLocalId)
   // Only a listing that has landed can say the stored default isn't there.
   const notInstalledId =
@@ -286,7 +284,7 @@ export function EmbedderDefaultCard({
 
   const providerOptions = providerEmbeddingOptions(providers)
   const storedPair: ProviderModelPick | null =
-    backend === 'provider' && nonBlank(embeddingProviderId) && nonBlank(embeddingModelId)
+    backend === 'provider' && nonBlankId(embeddingProviderId) && nonBlankId(embeddingModelId)
       ? { providerId: embeddingProviderId, modelId: embeddingModelId }
       : null
   const storedListed =

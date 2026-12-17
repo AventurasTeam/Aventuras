@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { CachedModel, ProviderInstance } from '@/lib/db'
 
 import {
+  nonBlankId,
   parseProviderModelOptionValue,
   providerEmbeddingOptions,
   providerModelOptionValue,
@@ -62,6 +63,34 @@ describe('providerEmbeddingOptions', () => {
         group: 'Home llama.cpp',
       },
     ])
+  })
+
+  it('offers no row for a blank model id, listed or custom', () => {
+    const provider = home({
+      cachedModels: [embedder(''), embedder('  '), embedder('nomic-embed')],
+      customModelIds: ['', '\t', 'acme/custom-embed'],
+      capabilityOverrides: {
+        '': { embedding: true },
+        '\t': { embedding: true },
+        'acme/custom-embed': { embedding: true },
+      },
+    })
+    expect(labelsOf([provider])).toEqual(['nomic-embed', 'acme/custom-embed'])
+  })
+
+  it('offers nothing under a blank provider id', () => {
+    expect(labelsOf([home({ id: ' ', cachedModels: [embedder('nomic-embed')] })])).toEqual([])
+  })
+
+  it('keeps a nonblank id verbatim, inner and outer spaces included', () => {
+    const options = providerEmbeddingOptions([
+      home({ cachedModels: [embedder('llama3:8b'), embedder('my model'), embedder(' padded ')] }),
+    ])
+    expect(options.map((option) => option.label)).toEqual(['llama3:8b', 'my model', ' padded '])
+    expect(parseProviderModelOptionValue(options[2]!.value)).toEqual({
+      providerId: 'prov_home',
+      modelId: ' padded ',
+    })
   })
 
   it('offers no group for a provider type that cannot embed', () => {
@@ -141,7 +170,20 @@ describe('the option value codec', () => {
     '{"providerId":"p","modelId":"m"}',
     '["","m"]',
     '["p",""]',
+    '["p"," "]',
+    '["p","\\t\\n"]',
+    '[" ","m"]',
   ])('reads %s as no pick', (value) => {
     expect(parseProviderModelOptionValue(value)).toBeNull()
+  })
+})
+
+describe('nonBlankId', () => {
+  it.each(['a', 'llama3:8b', 'with space', ' padded '])('accepts %j', (id) => {
+    expect(nonBlankId(id)).toBe(true)
+  })
+
+  it.each(['', ' ', '\t\n', null, undefined])('refuses %j', (id) => {
+    expect(nonBlankId(id)).toBe(false)
   })
 })

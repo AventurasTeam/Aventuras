@@ -5,6 +5,11 @@ import { providerEmbeddingBlock } from '@/lib/embedder'
 
 export type ProviderModelPick = { providerId: string; modelId: string }
 
+/** An id the card can store and select; the id itself is never trimmed. */
+export function nonBlankId(id: string | null | undefined): id is string {
+  return id != null && id.trim() !== ''
+}
+
 /** Two providers can list one model id, so the value names both. */
 export function providerModelOptionValue(pick: ProviderModelPick): string {
   return JSON.stringify([pick.providerId, pick.modelId])
@@ -20,7 +25,7 @@ export function parseProviderModelOptionValue(value: string): ProviderModelPick 
   if (!Array.isArray(parsed) || parsed.length !== 2) return null
   const [providerId, modelId]: unknown[] = parsed
   if (typeof providerId !== 'string' || typeof modelId !== 'string') return null
-  if (providerId === '' || modelId === '') return null
+  if (!nonBlankId(providerId) || !nonBlankId(modelId)) return null
   return { providerId, modelId }
 }
 
@@ -28,12 +33,13 @@ export function parseProviderModelOptionValue(value: string): ProviderModelPick 
 export function providerEmbeddingOptions(providers: readonly ProviderInstance[]): SelectOption[] {
   const options: SelectOption[] = []
   for (const provider of providers) {
-    if (providerEmbeddingBlock(provider) !== null) continue
+    if (!nonBlankId(provider.id) || providerEmbeddingBlock(provider) !== null) continue
     const ids = new Set([
       ...(provider.cachedModels ?? []).map((model) => model.id),
       ...(provider.customModelIds ?? []),
     ])
     for (const modelId of ids) {
+      if (!nonBlankId(modelId)) continue
       if (resolveModelCapabilities(provider.id, modelId, [provider])?.embedding !== true) continue
       options.push({
         value: providerModelOptionValue({ providerId: provider.id, modelId }),
