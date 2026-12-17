@@ -39,7 +39,7 @@ export function BatchLimitSection({ stored, held, rank, onReset }: BatchLimitSec
         : opsFor(providerId, liveProvider(providerId) ?? held.lastSeen, held.draft),
     // The commit's reload empties a diff against the store, so the after-commit check reads the draft.
     getDraftSnapshot: () => held?.draft,
-    invalidReason: held !== undefined && dirty ? invalidReasonOf(stored, held) : undefined,
+    invalidReason: dirty ? invalidReasonOf(stored, held) : undefined,
     reset: () => onReset(providerId),
   })
   return null
