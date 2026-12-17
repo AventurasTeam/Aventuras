@@ -10,12 +10,16 @@ export class AppSettingsStaleStoreError extends Error {
   }
 }
 
-/** A refusal's options; `storeReloaded` is false when the store's re-read after it failed. */
+/**
+ * A refusal's options. `storeReloaded` is false when the store's re-read after the refusal failed;
+ * it defaults to true, which also covers a refusal found in the store before any SQL, since the
+ * store already shows its reason.
+ */
 export type RefusalOptions = { cause?: unknown; storeReloaded?: boolean }
 
 /**
- * A write named a provider or profile that is no longer stored; nothing was written. Without
- * `storeReloaded` the store may still hold what the row lost, so it can't show why.
+ * A write named a provider or profile that is no longer stored; nothing was written. When
+ * `storeReloaded` is false the store may still hold what the row lost, so it can't show why.
  */
 export class AppSettingsStaleReferenceError extends Error {
   readonly missingProviderIds: readonly string[]
