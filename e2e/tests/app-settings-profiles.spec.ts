@@ -234,7 +234,7 @@ const RENAMED = 'E2E renamed profile'
 // A second id under the seeded provider, so the pick can't be confused with the seeded model.
 const PICKED_MODEL = 'e2e/profile-pick'
 
-test.describe('new, duplicate and delete beside an unsaved Assignments draft', () => {
+test.describe('new and duplicate, then delete beside an unsaved Assignments draft', () => {
   let app: LaunchedApp
   let userDataDir: string | undefined
 

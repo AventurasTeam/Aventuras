@@ -282,9 +282,7 @@ export const appSettings = {
       exact: true,
     }),
 
-  // Tier 3, card scope anchors: the narrative card and every agent card repeat the form's names.
-  narrativeProfileCard: (page: Page): Locator => page.getByTestId('narrative-profile-card'),
-
+  // Tier 3, card scope anchor: the narrative card and every agent card repeat the form's names.
   profileCard: (page: Page, profileId: string): Locator =>
     page.getByTestId(`profile-card-${profileId}`),
 
