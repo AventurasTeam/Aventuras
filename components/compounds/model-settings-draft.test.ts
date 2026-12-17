@@ -162,6 +162,18 @@ describe('parseDraft', () => {
     })
   })
 
+  it.each(['temperature', 'maxOutput', 'timeout'] as const)(
+    'refuses a changed %s that is not a finite number',
+    (field) => {
+      for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+        expect(parseDraft(changed({}, { [field]: value }), AGENT, {})).toStrictEqual({
+          ok: false,
+          reason: { kind: 'out-of-bounds', field },
+        })
+      }
+    },
+  )
+
   it.each([-0.1, 2.05])('refuses a changed temperature of %s', (temperature) => {
     expect(parseDraft(changed({}, { temperature }), AGENT, {})).toStrictEqual({
       ok: false,

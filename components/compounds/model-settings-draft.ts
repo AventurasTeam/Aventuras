@@ -76,7 +76,7 @@ export function parseDraft(
   for (const field of BOUNDED_FIELDS) {
     const value = draft.settings[field]
     if (value === undefined || value === stored[field] || !shown.includes(field)) continue
-    if (!Number.isFinite(value) || !IN_BOUNDS[field](value)) {
+    if (!IN_BOUNDS[field](value)) {
       return { ok: false, reason: { kind: 'out-of-bounds', field } }
     }
   }
