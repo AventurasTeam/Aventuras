@@ -39,7 +39,7 @@ type AssignmentsZoneProps = {
 // Above every card's rank (each card's position from 0), so the bar lists the zone last.
 const ZONE_RANK = Number.MAX_SAFE_INTEGER
 
-function agentLabel(agent: LiveAgentId): string {
+export function agentLabel(agent: LiveAgentId): string {
   return t(`settings:profiles.assignments.agent.${agent}`)
 }
 

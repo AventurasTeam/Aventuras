@@ -12,9 +12,9 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
-import type { LiveAgentId } from '@/lib/ai'
 import { t } from '@/lib/i18n'
 
+import { agentLabel } from './assignments-zone'
 import type { DeleteImpact } from './profiles-panel-state'
 
 /** `refused`: nothing written, since the stored assignments changed; the impact is redone. */
@@ -25,27 +25,25 @@ const ALERT_COPY = {
   refused: 'settings:profiles.delete.refused',
 } as const
 
-const agentLabelOf = (agent: LiveAgentId) => t(`settings:profiles.assignments.agent.${agent}`)
-
 function impactLines({ stored, keptPicks, draftOnly }: DeleteImpact): string[] {
   const lines: string[] = []
   if (stored.length > 0) {
     lines.push(
       t('settings:profiles.delete.agents', {
         count: stored.length,
-        agents: stored.map(agentLabelOf).join(', '),
+        agents: stored.map(agentLabel).join(', '),
       }),
     )
   }
   for (const { agent, profile } of keptPicks) {
-    lines.push(t('settings:profiles.delete.keptPick', { agent: agentLabelOf(agent), profile }))
+    lines.push(t('settings:profiles.delete.keptPick', { agent: agentLabel(agent), profile }))
   }
   for (const { agent, backTo } of draftOnly) {
     lines.push(
       backTo === null
-        ? t('settings:profiles.delete.draftOnlyUnset', { agent: agentLabelOf(agent) })
+        ? t('settings:profiles.delete.draftOnlyUnset', { agent: agentLabel(agent) })
         : t('settings:profiles.delete.draftOnlyBack', {
-            agent: agentLabelOf(agent),
+            agent: agentLabel(agent),
             profile: backTo,
           }),
     )
