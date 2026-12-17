@@ -849,6 +849,56 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
       ])
     })
 
+    it('writes nothing when the endpoint moves after the record landed and the read-back fails', async () => {
+      let failNextSelect = false
+      const flaky = new Proxy(db, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver)
+          if (prop === 'select' && failNextSelect) {
+            failNextSelect = false
+            return () => {
+              throw new Error('read-back failed')
+            }
+          }
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+      let writes = 0
+      const movedAfter: typeof runInTransaction = async (ops) => {
+        writes += 1
+        await runInTransaction(ops)
+        if (writes === 1) {
+          // The dimension is in the row, but under the endpoint that has since moved.
+          await db.run(
+            sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', ${MOVED})`,
+          )
+          await breakStoreReads()
+          failNextSelect = true
+        }
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db: flaky, runInTransaction: movedAfter },
+          probed(),
+        ),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'endpoint-changed',
+        message: 'The provider changed while probing',
+      })
+
+      expect(await storedPointers()).toEqual({
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        backend: 'local',
+      })
+      expect((await storedProviders())[0].cachedModels).toEqual([
+        { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+      ])
+    })
+
     it('rejects stale with the default written when the commit’s own re-read fails too', async () => {
       await expect(
         commitProviderEmbedderDefault(

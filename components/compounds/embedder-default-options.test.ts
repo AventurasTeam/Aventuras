@@ -128,6 +128,19 @@ describe('providerEmbeddingOptions', () => {
       ).toEqual(['llama.cpp (secret.test:8080)', 'llama.cpp (other.test)'])
     })
 
+    it.each([
+      ['http://h.test?key=sk-1', 'llama.cpp (h.test)'],
+      ['http://h.test#frag', 'llama.cpp (h.test)'],
+      ['http://h.test:9?k=1', 'llama.cpp (h.test:9)'],
+    ])('stops the host at a query or fragment with no path, in %s', (endpoint, group) => {
+      expect(
+        groupsOf([
+          twin({ id: 'a', endpoint }),
+          twin({ id: 'b', endpoint: 'http://other.test/v1' }),
+        ])[0],
+      ).toBe(group)
+    })
+
     it('falls back to the provider type for an endpoint with no host', () => {
       expect(
         groupsOf([
@@ -142,6 +155,19 @@ describe('providerEmbeddingOptions', () => {
         groupsOf([
           twin({ id: 'a', endpoint: 'http://one.test/v1' }),
           { ...ANTHROPIC, displayName: 'llama.cpp' },
+        ]),
+      ).toEqual(['llama.cpp'])
+    })
+
+    it('does not suffix a name whose twin offers no embedding model', () => {
+      expect(
+        groupsOf([
+          twin({ id: 'a', endpoint: 'http://one.test/v1' }),
+          twin({
+            id: 'b',
+            endpoint: 'http://two.test/v1',
+            cachedModels: [{ id: 'qwen-chat', capabilities: { reasoning: true } }],
+          }),
         ]),
       ).toEqual(['llama.cpp'])
     })

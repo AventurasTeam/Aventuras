@@ -252,10 +252,14 @@ async function commitAfterStaleRecord(
     if (dim === null) return PROVIDER_CHANGED
     throw error
   }
-  const dim = await readHeldDimension(held, ctx.db).catch(() => null)
   await rehydrateOrThrowStale(ctx)
-  // The probe's own timing died with its stale error.
-  if (dim === null) throw new AppSettingsStaleStoreError()
+  // The probe's own timing died with its stale error; the dimension is the rehydrated store's.
+  const dim = resolveModelCapabilities(
+    input.providerId,
+    input.modelId,
+    appSettingsStore.getAppSettings().providers,
+  )?.embeddingDim
+  if (dim == null) throw new AppSettingsStaleStoreError()
   return { ok: true, dim, ms: 0 }
 }
 

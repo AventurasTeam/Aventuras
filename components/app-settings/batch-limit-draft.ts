@@ -22,10 +22,7 @@ export function batchLimitFault(raw: string): BatchLimitFault | null {
  * one only when its figure differs from the stored one (`08192` over a stored `8192` is no edit).
  */
 export function batchLimitDirty(provider: ProviderInstance, raw: string): boolean {
-  const text = raw.trim()
-  if (batchLimitFault(text) !== null) return true
-  const stored = provider.embedBatchTokenLimit
-  return text === '' ? stored !== undefined : Number(text) !== stored
+  return batchLimitFault(raw) !== null || batchLimitPatch(provider, raw) !== null
 }
 
 /**
