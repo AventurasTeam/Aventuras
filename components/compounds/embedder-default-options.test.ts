@@ -185,6 +185,34 @@ describe('providerEmbeddingOptions', () => {
       ])
     })
 
+    it('keeps the final labels unique when a provider is named like a numbered group', () => {
+      const a = twin({ id: 'a', displayName: 'Local', endpoint: 'http://h.test/v1' })
+      const b = twin({ id: 'b', displayName: 'Local', endpoint: 'http://h.test/v1' })
+      const literal = twin({
+        id: 'c',
+        displayName: 'Local (h.test) · 1',
+        endpoint: 'http://other.test/v1',
+      })
+      const groupById = (providers: ProviderInstance[]) =>
+        Object.fromEntries(
+          providerEmbeddingOptions(providers).map((option) => [
+            JSON.parse(option.value)[0],
+            option.group,
+          ]),
+        )
+
+      expect(groupById([a, b, literal])).toEqual({
+        a: 'Local (h.test) · 1',
+        b: 'Local (h.test) · 2',
+        c: 'Local (h.test) · 1 · 2',
+      })
+      expect(groupById([literal, a, b])).toEqual({
+        c: 'Local (h.test) · 1',
+        a: 'Local (h.test) · 1 · 2',
+        b: 'Local (h.test) · 2',
+      })
+    })
+
     it('keeps every option value apart', () => {
       const values = providerEmbeddingOptions([
         twin({ id: 'a', endpoint: 'http://one.test/v1' }),
