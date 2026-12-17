@@ -10,7 +10,13 @@ import {
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
-import type { AppSettingsOp, CreateProfileInput } from '@/lib/actions'
+import {
+  AppSettingsStaleViewError,
+  ProfileNameTakenError,
+  type AppSettingsOp,
+  type CreateProfileInput,
+} from '@/lib/actions'
+import type { LiveAgentId } from '@/lib/ai'
 import {
   AGENT_IDS,
   APP_SETTINGS_DEFAULTS,
@@ -20,6 +26,7 @@ import {
 } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings, type AppSettingsSnapshot } from '@/lib/stores'
+import { toastStore, type ToastItem } from '@/lib/toast'
 
 import { ProfilesPanel, type ProfilesPanelWriters } from './profiles-panel'
 import { AppSettingsSaveSessionProvider } from './save-session'
@@ -151,17 +158,24 @@ type PanelHostProps = {
   links?: readonly LinkButton[]
   writers?: Partial<ProfilesPanelWriters>
   onCommit?: (ops: AppSettingsOp[]) => Promise<void>
+  onSaveFailed?: (error: unknown) => void
   /** Starts with Profiles not the shown tab; a button shows it. */
   inactive?: boolean
 }
 
 /** The tab as the route hosts it: one session, the panel in a scroller, the bar below. */
-function PanelHost({ links = [], writers, onCommit = noCommit, inactive = false }: PanelHostProps) {
+function PanelHost({
+  links = [],
+  writers,
+  onCommit = noCommit,
+  onSaveFailed,
+  inactive = false,
+}: PanelHostProps) {
   const [linkRequest, setLinkRequest] = useState(NO_LINK_REQUEST)
   const [requestedTab, setRequestedTab] = useState<AppSettingsRailTabId | null>(null)
   const [active, setActive] = useState(!inactive)
   return (
-    <AppSettingsSaveSessionProvider onCommit={onCommit}>
+    <AppSettingsSaveSessionProvider onCommit={onCommit} onSaveFailed={onSaveFailed}>
       <SettingsPaneScrollContext.Provider value={RECORDING_PANE}>
         <View style={{ height: 640 }}>
           <TierMark />
@@ -470,6 +484,40 @@ export const TwoCardsSwapNames: Story = {
       },
       { kind: 'patch-profile', profileId: 'prof_heavy', patch: { set: { name: 'fast tasks' } } },
     ])
+  },
+}
+
+// Another writer's profile, landed in the row before the save: the store re-reads it on refusal.
+const SCOUT: ModelProfile = { id: 'prof_scout', kind: 'agent', name: 'scout' }
+
+const refusedCommits = fn(async (_ops: AppSettingsOp[]) => {
+  await restoreWith((current) => ({ ...current, profiles: [...current.profiles, SCOUT] }))
+  throw new ProfileNameTakenError(['Scout'])
+})
+const saveFailed = fn((_error: unknown) => {})
+
+/** A rename the write refuses for a name taken since: the card shows it taken, its draft kept. */
+export const RenameSaveRefusedAtWrite: Story = {
+  beforeEach: async () => {
+    refusedCommits.mockClear()
+    saveFailed.mockClear()
+    await seed()()
+  },
+  render: () => <PanelHost onCommit={refusedCommits} onSaveFailed={saveFailed} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const fast = await renameCard(FAST, 'Scout')
+    const bar = await screen.findByTestId('save-bar', {}, WAIT)
+    const save = within(bar).getByRole('button', { name: SAVE })
+    await waitFor(() => expect(save).toBeEnabled(), WAIT)
+    await userEvent.click(save)
+    await waitFor(() => expect(refusedCommits).toHaveBeenCalledTimes(1), WAIT)
+    await within(bar).findByRole('button', { name: nameTakenBy(FAST) }, WAIT)
+    expect(within(bar).getByRole('button', { name: SAVE })).toBeDisabled()
+    expect(within(fast).getByText(t('settings:profiles.card.faults.nameTaken'))).toBeVisible()
+    expect(within(fast).getByRole('textbox', { name: NAME })).toHaveValue('Scout')
+    // Refused, not failed: no save-failed report.
+    expect(saveFailed).not.toHaveBeenCalled()
   },
 }
 
@@ -1120,6 +1168,126 @@ export const DuplicateWritesOnce: Story = {
   },
 }
 
+/** The toasts shown from now on, as `[severity, message]`. */
+function watchToasts(): () => [string, string][] {
+  toastStore.__reset()
+  let shown: ToastItem[] = []
+  toastStore.subscribe((next) => {
+    shown = next
+  })
+  return () => shown.map((item) => [item.severity, item.message])
+}
+
+async function createScout(): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole('button', { name: 'New profile' }, WAIT))
+  const dialog = await screen.findByRole('dialog', { name: 'New agent profile' }, WAIT)
+  await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Scout')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+  await waitFor(() => expect(writeLog.create).toEqual([{ name: 'Scout' }]), WAIT)
+  return dialog
+}
+
+async function expectNameRefused(dialog: HTMLElement, toasts: () => [string, string][]) {
+  await expect(
+    within(dialog).findByText('Another profile has this name.', {}, WAIT),
+  ).resolves.toBeVisible()
+  const create = within(dialog).getByRole('button', { name: 'Create' })
+  await waitFor(() => expect(create).not.toHaveAttribute('aria-busy', 'true'), WAIT)
+  expect(create).toHaveAttribute('aria-disabled', 'true')
+  expect(screen.getByRole('dialog', { name: 'New agent profile' })).toBeInTheDocument()
+  expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('Scout')
+  expect(screen.queryByTestId(`profile-card-${NEW_ID}`)).toBeNull()
+  // The name field says it; no toast repeats it.
+  expect(toasts()).toEqual([])
+}
+
+const refusingCreate =
+  (reRead: boolean): ProfilesPanelWriters['createProfile'] =>
+  async (input) => {
+    writeLog.create.push(input)
+    if (reRead) {
+      await restoreWith((current) => ({ ...current, profiles: [...current.profiles, SCOUT] }))
+    }
+    throw new ProfileNameTakenError([input.name])
+  }
+
+/** A create the write refuses for a name taken since: the dialog shows it taken and stays. */
+export const NewProfileNameTakenAtWrite: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => (
+    <PanelHost writers={{ ...profileWriters('land'), createProfile: refusingCreate(true) }} />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const toasts = watchToasts()
+    await expectNameRefused(await createScout(), toasts)
+  },
+}
+
+/** The refusal shows even when the store couldn't re-read the profile that took the name. */
+export const NewProfileNameTakenWithoutAReRead: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => (
+    <PanelHost writers={{ ...profileWriters('land'), createProfile: refusingCreate(false) }} />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const toasts = watchToasts()
+    const dialog = await createScout()
+    await expectNameRefused(dialog, toasts)
+    // A name of its own clears the refusal.
+    const name = within(dialog).getByRole('textbox', { name: 'Name' })
+    await userEvent.type(name, ' 2')
+    await waitFor(
+      () => expect(within(dialog).queryByText('Another profile has this name.')).toBeNull(),
+      WAIT,
+    )
+  },
+}
+
+const FAST_COPY_LATE: ModelProfile = {
+  id: 'prof_fast_copy_late',
+  kind: 'agent',
+  name: 'fast tasks (copy)',
+}
+
+/** A copy the write refuses for a name taken since: its toast says why, and no card opens. */
+export const DuplicateNameTakenAtWrite: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => (
+    <PanelHost
+      writers={{
+        ...profileWriters('land'),
+        duplicateProfile: async (profileId, { name }) => {
+          writeLog.duplicate.push({ profileId, name })
+          await restoreWith((current) => ({
+            ...current,
+            profiles: [...current.profiles, FAST_COPY_LATE],
+          }))
+          throw new ProfileNameTakenError([name])
+        },
+      }}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const toasts = watchToasts()
+    await pickCardMenuEntry(FAST, 'Duplicate')
+    await waitFor(
+      () =>
+        expect(toasts()).toEqual([
+          [
+            'error',
+            "Couldn't duplicate the profile. Another profile has the name Fast tasks (copy).",
+          ],
+        ]),
+      WAIT,
+    )
+    expect(writeLog.duplicate).toEqual([{ profileId: FAST.id, name: 'Fast tasks (copy)' }])
+    expect(screen.queryByTestId(`profile-card-${COPY_ID}`)).toBeNull()
+  },
+}
+
 // ── ⋯ Delete ───────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -1301,6 +1469,63 @@ export const DeleteFailureStaysOpen: Story = {
     )
     expect(screen.getByTestId(`profile-card-${HEAVY.id}`)).toBeInTheDocument()
     expect(writeLog.delete).toEqual([HEAVY.id])
+  },
+}
+
+const confirmedDeletes: { profileId: string; liveAgents: readonly LiveAgentId[] }[] = []
+
+/** A delete the write refuses for an assignment made since: the confirm names the new impact. */
+export const DeleteRefusedOnAChangedImpact: Story = {
+  beforeEach: [
+    resetWrites,
+    () => {
+      confirmedDeletes.length = 0
+    },
+    seed({ assignments: { suggestion: HEAVY.id } }),
+  ],
+  render: () => (
+    <PanelHost
+      writers={{
+        ...profileWriters('land'),
+        deleteProfile: async (profileId, { liveAgents }) => {
+          confirmedDeletes.push({ profileId, liveAgents })
+          await restoreWith((current) => ({
+            ...current,
+            assignments: { ...current.assignments, classifier: HEAVY.id },
+          }))
+          throw new AppSettingsStaleViewError('the live agents assigned to the profile')
+        },
+      }}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pickCardMenuEntry(HEAVY, 'Delete')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
+    await expect(dialog).toHaveAccessibleDescription(
+      expect.stringContaining(
+        'Unsets the assignment of Suggestion. It shows No profile assigned until you pick another profile.',
+      ),
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
+    await expect(within(dialog).findByRole('alert', {}, WAIT)).resolves.toHaveTextContent(
+      "Couldn't delete the profile.",
+    )
+    await waitFor(
+      () =>
+        expect(dialog).toHaveAccessibleDescription(
+          expect.stringContaining(
+            'Unsets the assignments of Classifier, Suggestion. They show No profile assigned until you pick another profile.',
+          ),
+        ),
+      WAIT,
+    )
+    expect(confirmedDeletes).toEqual([{ profileId: HEAVY.id, liveAgents: ['suggestion'] }])
+    expect(within(dialog).getByRole('button', { name: 'Delete profile' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(screen.getByTestId(`profile-card-${HEAVY.id}`)).toBeInTheDocument()
   },
 }
 

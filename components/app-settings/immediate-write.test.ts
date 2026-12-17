@@ -241,6 +241,44 @@ describe('runImmediateWrite', () => {
     })
   })
 
+  it.each<[string, string | null, { severity: string; message: string }[]]>([
+    [
+      'the copy a caller picks for the error',
+      'Another profile has that name.',
+      [{ severity: 'error', message: 'Another profile has that name.' }],
+    ],
+    ['no failure when the caller picks none', null, []],
+  ])('toasts %s, and still logs it', async (_label, picked, toasted) => {
+    const error = new Error('name taken')
+    const failureCopy = vi.fn((_error: unknown) => picked)
+    const result = await runImmediateWrite(
+      'duplicate-profile',
+      async () => {
+        throw error
+      },
+      { profileId: 'prof_a', failureCopy },
+    )
+    expect(result).toEqual({ status: 'failed', error })
+    expect(failureCopy).toHaveBeenCalledExactlyOnceWith(error)
+    expect(shown()).toEqual(toasted)
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith('action_layer.app_settings_write_failed', {
+      kind: 'duplicate-profile',
+      profileId: 'prof_a',
+      error: 'name taken',
+    })
+  })
+
+  it("falls back to the kind's copy for an error the caller picks undefined for", async () => {
+    await runImmediateWrite(
+      'create-profile',
+      async () => {
+        throw new Error('disk full')
+      },
+      { failureCopy: () => undefined },
+    )
+    expect(shown()).toEqual([{ severity: 'error', message: "Couldn't create the profile." }])
+  })
+
   it('still toasts a stale store for a caller that shows its own failures', async () => {
     const result = await runImmediateWrite(
       'clear-detected-window',

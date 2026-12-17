@@ -11,6 +11,7 @@ import {
   AppSettingsStaleReferenceError,
   AppSettingsStaleStoreError,
   commitAppSettingsOps,
+  ProfileNameTakenError,
   type AppSettingsOp,
 } from '@/lib/actions'
 import type { DbCtx } from '@/lib/db'
@@ -84,7 +85,10 @@ export function mergeAppSettingsOps(
 
 export function classifyAppSettingsCommitError(error: unknown): CommitErrorKind {
   if (error instanceof AppSettingsStaleStoreError) return 'stale-store'
-  if (error instanceof AppSettingsStaleReferenceError) return 'stale-reference'
+  // A name the row's other profiles took is refused whole too; the reloaded store shows the clash.
+  if (error instanceof AppSettingsStaleReferenceError || error instanceof ProfileNameTakenError) {
+    return 'stale-reference'
+  }
   return 'failed'
 }
 

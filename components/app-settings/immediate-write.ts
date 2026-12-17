@@ -29,6 +29,8 @@ type DetailFields<T> = {
   outcomeOf?: (value: T) => string
   /** Default true; false for a surface that shows its own inline error. */
   toastFailure?: boolean
+  /** A failure toast's text for this error: `null` shows none, `undefined` the kind's own. */
+  failureCopy?: (error: unknown) => string | null | undefined
 }
 
 /** A provider control's write names its provider; a profile control's, the profile if it has one. */
@@ -79,6 +81,7 @@ export async function runImmediateWrite<T, K extends ImmediateWriteKind>(
     step,
     outcomeOf,
     toastFailure = true,
+    failureCopy,
   }: ImmediateWriteDetail<T> = detail
   const fields = {
     kind,
@@ -101,7 +104,10 @@ export async function runImmediateWrite<T, K extends ImmediateWriteKind>(
     logger.warn('action_layer.app_settings_write_stale', fields)
     return { status: 'stale' }
   }
-  if (toastFailure) toast.error(t(FAILED_COPY[kind]))
+  if (toastFailure) {
+    const copy = failureCopy?.(error)
+    if (copy !== null) toast.error(copy ?? t(FAILED_COPY[kind]))
+  }
   logger.error('action_layer.app_settings_write_failed', {
     ...fields,
     error: redactSecretsInText(messageOf(error)),

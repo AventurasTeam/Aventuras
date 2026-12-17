@@ -28,6 +28,7 @@ import {
   createProfile,
   deleteProfile,
   duplicateProfile,
+  ProfileNameTakenError,
   resetProfiles,
   type CreateProfileInput,
   type DeleteProfileResult,
@@ -142,7 +143,7 @@ async function landOnRow(agent: LiveAgentId, deps: RowLandingDeps): Promise<void
 }
 
 type NewProfileInput = { name: string; description?: string }
-type CreateOutcome = 'ok' | 'stale' | 'failed'
+type CreateOutcome = 'ok' | 'stale' | 'failed' | 'name-taken'
 
 function copyNameOf(base: string, n: number): string {
   return t('settings:profiles.duplicate.copyName', { name: base, count: n })
@@ -197,9 +198,15 @@ function useProfileCreateAndCopy({
   const [copying, setCopying] = useState<readonly string[]>([])
 
   const create = async (input: NewProfileInput): Promise<CreateOutcome> => {
-    const result = await runImmediateWrite('create-profile', () => write.createProfile(input), {})
+    const result = await runImmediateWrite('create-profile', () => write.createProfile(input), {
+      // The dialog says so on its name field.
+      failureCopy: (error) => (error instanceof ProfileNameTakenError ? null : undefined),
+    })
     // A stale create's id never came back, so no card opens; the stale toast covers it.
     if (result.status === 'ok') revealCard(result.value)
+    if (result.status === 'failed' && result.error instanceof ProfileNameTakenError) {
+      return 'name-taken'
+    }
     return result.status
   }
 
@@ -211,7 +218,13 @@ function useProfileCreateAndCopy({
     const result = await runImmediateWrite(
       'duplicate-profile',
       () => write.duplicateProfile(profile.id, { name }),
-      { profileId: profile.id },
+      {
+        profileId: profile.id,
+        failureCopy: (error) =>
+          error instanceof ProfileNameTakenError
+            ? t('settings:immediate.failed.duplicateProfileNameTaken', { name })
+            : undefined,
+      },
     )
     setCopying((current) => current.filter((id) => id !== profile.id))
     if (result.status === 'ok') revealCard(result.value)
@@ -279,7 +292,10 @@ function useProfileDelete({
       { profileId, toastFailure: false, outcomeOf: (value) => value.status },
     )
     if (!deleteLanded(result)) {
-      setTarget((current) => (current === null ? null : { ...current, phase: 'failed' }))
+      // A refused delete re-read the store, so the confirm names the impact as it now stands.
+      const { assignments, profiles } = appSettingsStore.getAppSettings()
+      const impact = deleteImpactOf(profileId, assignments, assignmentsDraft, profiles)
+      setTarget((current) => (current === null ? null : { ...current, impact, phase: 'failed' }))
       return
     }
     dropDraft(profileId)

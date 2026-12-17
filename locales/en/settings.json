@@ -340,6 +340,7 @@
       "removeCustomModel": "Couldn't remove the model id.",
       "createProfile": "Couldn't create the profile.",
       "duplicateProfile": "Couldn't duplicate the profile.",
+      "duplicateProfileNameTaken": "Couldn't duplicate the profile. Another profile has the name {{name}}.",
       "deleteProfile": "Couldn't delete the profile.",
       "resetProfiles": "Couldn't reset the profiles."
     }

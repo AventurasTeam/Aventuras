@@ -40,8 +40,14 @@ export function NewProfileDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   takenNames: readonly string[]
-  /** `ok` and `stale` landed (the dialog closes); `failed` wrote nothing (it stays open). */
-  onCreate: (input: { name: string; description?: string }) => Promise<'ok' | 'stale' | 'failed'>
+  /**
+   * `ok` and `stale` landed (the dialog closes); `failed` wrote nothing (it stays open);
+   * `name-taken` wrote nothing for a name another profile has (it stays open, the name refused).
+   */
+  onCreate: (input: {
+    name: string
+    description?: string
+  }) => Promise<'ok' | 'stale' | 'failed' | 'name-taken'>
 }): ReactElement {
   // react-hook-form 7 keeps method references as values change, so compiled memos can go stale.
   'use no memo'
@@ -50,9 +56,11 @@ export function NewProfileDialog({
   })
   const name = useWatch({ control, name: 'name' })
   const [creating, setCreating] = useState(false)
+  // Kept, so the refusal shows even when the store couldn't re-read the name that took it.
+  const [refusedName, setRefusedName] = useState<string | null>(null)
   const nameRef = useRef<TextInput>(null)
 
-  const fault = nameFaultOf(name, takenNames)
+  const fault = nameFaultOf(name, refusedName === null ? takenNames : [...takenNames, refusedName])
   const reason =
     fault === 'empty'
       ? t('settings:profiles.create.nameRequired')
@@ -61,13 +69,15 @@ export function NewProfileDialog({
         : undefined
 
   const submit = handleSubmit(async (values) => {
+    const trimmed = values.name.trim()
     const description = values.description.trim()
     const outcome = await onCreate({
-      name: values.name.trim(),
+      name: trimmed,
       ...(description === '' ? {} : { description }),
     })
     setCreating(false)
-    if (outcome !== 'failed') onOpenChange(false)
+    if (outcome === 'name-taken') setRefusedName(trimmed)
+    if (outcome === 'ok' || outcome === 'stale') onOpenChange(false)
   })
 
   const create = () => {

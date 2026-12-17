@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi, type Moc
 import { type SaveOutcome, type SessionPart } from '@/components/settings/save-session-core'
 import {
   AppSettingsStaleReferenceError,
+  ProfileNameTakenError,
   AppSettingsStaleStoreError,
   commitAppSettingsOps,
   type AppSettingsOp,
@@ -717,13 +718,16 @@ describe('mergeAppSettingsOps', () => {
 })
 
 describe('classifyAppSettingsCommitError', () => {
-  it('names the stale-store and stale-reference errors and calls anything else failed', () => {
+  it('names the stale-store error, reads a refused reference or name as stale-reference, and calls anything else failed', () => {
     expect(classifyAppSettingsCommitError(new AppSettingsStaleStoreError())).toBe('stale-store')
     expect(
       classifyAppSettingsCommitError(
         new AppSettingsStaleReferenceError({ providerIds: ['prov_a'] }),
       ),
     ).toBe('stale-reference')
+    expect(classifyAppSettingsCommitError(new ProfileNameTakenError(['Scout']))).toBe(
+      'stale-reference',
+    )
     expect(classifyAppSettingsCommitError(new Error('disk I/O error'))).toBe('failed')
     expect(classifyAppSettingsCommitError('a string')).toBe('failed')
   })
