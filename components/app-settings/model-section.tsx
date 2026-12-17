@@ -38,7 +38,6 @@ import {
   type CustomIdAddPlan,
   type ModelFilter,
   type ModelRowData,
-  type ModelSectionKind,
 } from './model-sections'
 import { MODEL_LIST_HEIGHT, MODEL_ROW_ESTIMATE, ModelVirtualList } from './model-virtual-list'
 import type { ModelVirtualListHandle } from './model-virtual-list-types'
@@ -82,13 +81,17 @@ export type ModelSectionHandle = {
 
 export type ModelSectionProps = {
   provider: ProviderInstance
-  kind: ModelSectionKind
   handlers: ModelListHandlers
-  /** The card's key, endpoint or custom headers are dirty (providerDraftTouchesWire); default false. */
-  wireDirty?: boolean
   testID?: string
   ref?: Ref<ModelSectionHandle>
-}
+} & (
+  | { kind: 'text' }
+  | {
+      kind: 'embedding'
+      /** The card's key, endpoint or custom headers are dirty (providerDraftTouchesWire). */
+      wireDirty: boolean
+    }
+)
 
 // lists.md → Threshold: the full list windows its rows only above this.
 const VIRTUALIZE_ABOVE = 100
@@ -151,14 +154,9 @@ function refusalLine(refusal: Refusal, modelId: string, typeName: string): strin
  * collapsed to its head; open, the inline rows, `View all` with search and chips above
  * INLINE_SECTION_MAX, and the custom-id add. Every write is the caller's and commits at once.
  */
-export function ModelSection({
-  provider,
-  kind,
-  handlers,
-  wireDirty = false,
-  testID,
-  ref,
-}: ModelSectionProps): ReactElement {
+export function ModelSection(props: ModelSectionProps): ReactElement {
+  const { provider, kind, handlers, testID, ref } = props
+  const wireDirty = props.kind === 'embedding' && props.wireDirty
   const isPhone = useTier() === 'phone'
   const section = useMemo(() => buildModelSections(provider)[kind], [provider, kind])
   const [expanded, setExpanded] = useState(false)

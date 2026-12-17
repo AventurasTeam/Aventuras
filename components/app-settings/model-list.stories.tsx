@@ -305,7 +305,7 @@ function SectionHarness({
           <ModelSection
             ref={section}
             provider={provider}
-            kind={kind}
+            {...(kind === 'text' ? { kind } : { kind, wireDirty: false })}
             handlers={bound}
             testID={`model-section-${kind}`}
           />
