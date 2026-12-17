@@ -704,21 +704,17 @@ const ASSIGNED = {
   'lore-mgmt': HEAVY.id,
 }
 
-const agentLabel = (agent: 'classifier' | 'suggestion' | 'lore-mgmt' | 'wizard-assist') =>
-  t(`settings:profiles.assignments.agent.${agent}`)
+const agentLabel = (agent: LiveAgentId) => t(`settings:profiles.assignments.agent.${agent}`)
 
-async function rowOf(agent: 'classifier' | 'suggestion' | 'lore-mgmt' | 'wizard-assist') {
+async function rowOf(agent: LiveAgentId) {
   return screen.findByTestId(`assignment-row-${agent}`, {}, WAIT)
 }
 
-async function triggerOf(agent: 'classifier' | 'suggestion' | 'lore-mgmt' | 'wizard-assist') {
+async function triggerOf(agent: LiveAgentId) {
   return within(await rowOf(agent)).getByRole('button', { name: agentLabel(agent) })
 }
 
-async function pick(
-  agent: 'classifier' | 'suggestion' | 'lore-mgmt' | 'wizard-assist',
-  profile: ModelProfile,
-) {
+async function pick(agent: LiveAgentId, profile: ModelProfile) {
   await userEvent.click(await triggerOf(agent))
   await userEvent.click(await screen.findByRole('option', { name: profile.name }, WAIT))
   await waitFor(() => expect(screen.queryByRole('option')).toBeNull(), WAIT)
