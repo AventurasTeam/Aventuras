@@ -766,7 +766,10 @@ the action row):
   ready at once, and a result that settles while the dialog is closed
   shows when it reopens. Both actions, and `Re-index this story now`,
   check the dimension again before they run, so one wiped after the
-  gate passed still blocks them.
+  gate passed still blocks them. A check whose dimension landed while
+  the app's copy went stale shows the stale warning, never a failure;
+  the re-index then runs, and the relabel doesn't, since its dimension
+  guard needs the app's copy.
 - **`Re-index this story now`** (secondary action, confirm-gated per
   [`retrieval.md → Model swap UX`](../../../memory/retrieval.md#model-swap-ux)):
   opens `ReindexConfirmDialog` (fetching story-wide

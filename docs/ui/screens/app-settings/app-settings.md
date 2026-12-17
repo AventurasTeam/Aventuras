@@ -1069,7 +1069,8 @@ overhead)` when the default narrative profile's model has a known
     runs `ensureProviderEmbeddingDim` **before** committing; while
     probing, shows an inline probing state, and if the probe fails,
     blocks committing and surfaces the typed error inline so no active
-    default lands without a cached `embeddingDim`. Switching backend
+    default lands without a cached `embeddingDim`; a failure that lands
+    after the card has closed is toasted instead. Switching backend
     to `local` or picking a different `(providerId, modelId)` clears
     `app_settings.default_story_settings.effectiveDim` so a prior
     model's dim never carries over. A stored default whose
@@ -1091,7 +1092,10 @@ overhead)` when the default narrative profile's model has a known
   [Memory cost section](../wizard/wizard.md#memory-cost--matryoshka-effective-dim)
   (user-asserted/declared ladder + `<nativeDim> dim (native)` +
   `Custom…` (`1 ≤ N < nativeDim`) + storage preview), bound to
-  `app_settings.default_story_settings.effectiveDim`. Hidden for
+  `app_settings.default_story_settings.effectiveDim`. A typed
+  `Custom…` dim is written once the field loses focus (or on Enter),
+  so a draft that ends invalid writes nothing; picking `Custom…` with a
+  valid draft writes it at once. Hidden for
   non-Matryoshka models, unprobed models, models with no rungs
   `< nativeDim`, and `local` backends. Default pre-selection follows
   the wizard's platform-aware rule (mobile → smallest rung `≥ 512`,
