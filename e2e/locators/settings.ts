@@ -47,6 +47,11 @@ const ACCENT_SWATCH_HEX = {
 // A theme option is named by its display name: System, or a theme's nameKey through t().
 type ThemeOptionKey = 'system' | (ThemeNameKey extends `settings:themes.${infer K}` ? K : never)
 
+const EMBEDDER_BACKEND_KEY = {
+  local: 'settings:embedderDefault.backendLocal',
+  provider: 'settings:embedderDefault.backendProvider',
+} as const
+
 // App Settings controls resolve through i18n keys (docs/testing.md → Selector strategy, Tier 2);
 // card/row anchors are Tier 3.
 export const appSettings = {
@@ -62,6 +67,39 @@ export const appSettings = {
 
   embeddingModelsTab: (page: Page): Locator =>
     page.getByRole('tab', { name: t('settings:tabs.embeddingModels') }),
+
+  memoryTab: (page: Page): Locator =>
+    page.getByRole('tab', { name: knownCopy('settings:tabs.memory'), exact: true }),
+
+  // The default-embedder card's backend toggle: a segment Select renders a radiogroup named by its
+  // label, each option a radio named by its text.
+  embedderBackend: (page: Page, backend: keyof typeof EMBEDDER_BACKEND_KEY): Locator =>
+    page
+      .getByRole('radiogroup', {
+        name: knownCopy('settings:embedderDefault.backendLabel'),
+        exact: true,
+      })
+      .getByRole('radio', { name: knownCopy(EMBEDDER_BACKEND_KEY[backend]), exact: true }),
+
+  // The provider backend's one picker, grouped by provider; a dropdown Select is named by its
+  // label whatever its value (select.tsx).
+  embedderModelPicker: (page: Page): Locator =>
+    page.getByRole('button', {
+      name: knownCopy('settings:embedderDefault.modelSelectLabel'),
+      exact: true,
+    }),
+
+  // An option is labelled with its model id (its group names the provider); the listbox portals
+  // out of the card, so it is page-scoped.
+  embedderModelOption: (page: Page, modelId: string): Locator =>
+    page.getByRole('option', { name: modelId, exact: true }),
+
+  // A failed probe's copy for its kind, shown inline on the card.
+  embedderProbeFailure: (page: Page, kind: 'init' | 'call' | 'endpoint-changed'): Locator =>
+    page.getByText(knownCopy(`settings:embedderDefault.testFailed.${kind}`), { exact: true }),
+
+  embedderProbeRetry: (page: Page): Locator =>
+    page.getByRole('button', { name: knownCopy('settings:embedderDefault.retry'), exact: true }),
 
   // Tier 3, repeated-card scope anchor: every card repeats the same control names.
   providerCard: (page: Page, providerId: string): Locator =>
