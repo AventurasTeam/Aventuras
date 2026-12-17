@@ -75,6 +75,7 @@
     "@native-html/css-processor": "^2.0.1",
     "@native-html/transient-render-engine": "^12.0.1",
     "@openrouter/ai-sdk-provider": "^3.1.0",
+    "@react-native-community/slider": "5.1.2",
     "@react-navigation/bottom-tabs": "^7.15.5",
     "@react-navigation/elements": "^2.9.14",
     "@react-navigation/native": "^7.1.33",

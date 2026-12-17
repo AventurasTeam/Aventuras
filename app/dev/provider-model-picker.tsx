@@ -19,6 +19,7 @@ const ANTHROPIC: ProviderSource = {
     { id: 'claude-sonnet-4-6', capabilities: { reasoning: true, structured: true } },
     { id: 'claude-haiku-4-5', capabilities: { reasoning: true } },
   ],
+  hasFetchedList: true,
 }
 
 const OPENAI: ProviderSource = {
@@ -29,6 +30,7 @@ const OPENAI: ProviderSource = {
     { id: 'gpt-5-mini', capabilities: { structured: true } },
     { id: 'gpt-4o-mini', capabilities: { structured: true } },
   ],
+  hasFetchedList: true,
 }
 
 const OPENROUTER: ProviderSource = {
@@ -39,6 +41,7 @@ const OPENROUTER: ProviderSource = {
     { id: 'openai/gpt-5' },
     { id: 'meta/llama-3.1-70b' },
   ],
+  hasFetchedList: true,
 }
 
 export default function ProviderModelPickerDevRoute() {

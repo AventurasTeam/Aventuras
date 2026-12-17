@@ -366,6 +366,71 @@
     "noProviders": "No providers configured. Add one in App Settings → Providers.",
     "noMatch": "No models match \"{{query}}\"."
   },
+  "modelSettings": {
+    "model": {
+      "label": "Model",
+      "placeholder": "No model selected"
+    },
+    "temperature": {
+      "label": "Temperature",
+      "placeholder": "default",
+      "capHint": "This provider caps temperature at {{max}}, so {{value}} is sent as {{max}}.",
+      "notSent": "This model takes no temperature, so none is sent.",
+      "notSentWhileReasoning": "Not sent while the model reasons. Set reasoning to None to send it."
+    },
+    "maxOutput": {
+      "label": "Max output",
+      "placeholder": "default",
+      "hint": "Tokens per reply"
+    },
+    "window": {
+      "known": "Context window {{tokens, number}} · {{source}}",
+      "unknown": "Context window unknown · set it in Providers",
+      "setWindow": "Set window"
+    },
+    "timeout": {
+      "label": "Timeout",
+      "hint": "Seconds per attempt",
+      "placeholderNarrative": "no limit",
+      "placeholderAgent": "300 s"
+    },
+    "reasoning": {
+      "label": "Reasoning",
+      "providerDefault": "Provider default",
+      "level": {
+        "none": "None",
+        "minimal": "Minimal",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Extra high",
+        "max": "Max"
+      },
+      "notSupported": "Reasoning: not supported",
+      "notSent": "No reasoning level is sent to this model.",
+      "unavailable": "Reasoning: capability data unavailable — the level applies if the model supports it",
+      "noneMayFail": "Some always-reasoning models refuse None, and the call fails."
+    },
+    "structuredOutput": {
+      "label": "Structured output",
+      "inPrompt": "In the prompt",
+      "native": "Native",
+      "sentAnyway": "Sent anyway: the model reports no native structured output."
+    },
+    "customJson": {
+      "label": "Advanced — custom JSON payload",
+      "field": "Custom JSON",
+      "help": "Merged over the request body, in this provider's own names. Never sent: {{paths}}.",
+      "helpNoModel": "Merged over the request body. Which keys are never sent depends on the provider.",
+      "reserved": "Not sent: {{paths}}. The app sets these itself.",
+      "invalid": {
+        "unparseable": "Not valid JSON.",
+        "notObject": "Custom JSON must be an object, not an array or a single value."
+      }
+    },
+    "staleWrite": "Saved, but the app's copy is stale. Restart the app to see it.",
+    "writeFailed": "Couldn't update the provider's model list."
+  },
   "toolbar": {
     "searchScope": "Search scope",
     "searchScopeFields": "Searches: {{fields}}"
@@ -464,5 +529,8 @@
   },
   "toast": {
     "dismiss": "Dismiss"
+  },
+  "slider": {
+    "custom": "✎ custom"
   }
 }

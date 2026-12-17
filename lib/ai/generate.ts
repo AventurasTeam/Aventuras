@@ -44,6 +44,7 @@ import {
   type PromptSectionsInput,
 } from './prompt-sections'
 import { providerOptionsOf, type CallProviderOptions } from './provider-options'
+import { sentReasoningOf } from './reasoning'
 import {
   describeReplyCutOff,
   isCutOff,
@@ -84,13 +85,13 @@ export function profileTimeoutMs(seconds: number | undefined): number | undefine
 }
 
 // The one ModelSettings → call-settings mapping. No `timeout`: the SDK builds AbortSignal.timeout,
-// which RN lacks. A model flagged off gets no level, whatever level is stored.
+// which RN lacks.
 export function buildCallSettings(
   params: ModelSettings,
   providerType: ProviderInstance['type'],
   reasoningCapability: boolean | undefined,
 ): CallSettings {
-  const reasoning = reasoningCapability === false ? undefined : params.reasoning
+  const reasoning = sentReasoningOf(params.reasoning, reasoningCapability)
   const providerOptions = providerOptionsOf(providerType, reasoning)
   return {
     ...(params.temperature !== undefined ? { temperature: params.temperature } : {}),

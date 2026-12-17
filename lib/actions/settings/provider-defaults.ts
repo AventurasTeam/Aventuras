@@ -1,20 +1,34 @@
+import { sql, type SQL } from 'drizzle-orm'
+
 import {
   checkableModelIds,
   modelSettingsOf,
   overrideSettingsOf,
   PROVIDER_DEFAULTS,
+  sameProfileName,
   type ProviderDefaultsTable,
   type ProviderTypeDefaults,
 } from '@/lib/ai'
-import { modelProfileSchema, type ModelProfile, type ProviderInstance, type SqlOp } from '@/lib/db'
+import {
+  appSettings,
+  modelProfileSchema,
+  type ModelProfile,
+  type ProviderInstance,
+  type SqlOp,
+} from '@/lib/db'
 import { generateId } from '@/lib/ids'
 import { appSettingsStore } from '@/lib/stores'
 
+import { AppSettingsStaleViewError } from './errors'
+import { jsonArg } from './json-write'
 import {
   appSettingsUpdateOp,
-  persistAppSettingsOps,
+  idSetsDiffer,
+  referenceGuard,
   rehydrateOrThrowStale,
-  runReferenceGuarded,
+  runGuarded,
+  sameIds,
+  type BatchGuard,
 } from './persist'
 import type { DbCtx } from '../types'
 
@@ -24,10 +38,24 @@ export type ResetProfilesResult =
 
 type ProfileSeed = { profiles: ModelProfile[]; assignments: Record<string, string> }
 
+const NARRATIVE_NAME = 'Narrative'
+
+// The tab and the writers treat names as equal trimmed and ignoring case, so a repeat would seed
+// two profiles the user can't tell apart.
+function assertNamesUnique(entry: ProviderTypeDefaults): void {
+  const seen: string[] = []
+  for (const name of [NARRATIVE_NAME, ...entry.agentProfiles.map((profile) => profile.name)]) {
+    if (seen.some((earlier) => sameProfileName(earlier, name))) {
+      throw new Error(`Provider defaults name "${name}" twice`)
+    }
+    seen.push(name)
+  }
+}
+
 function unsetSeed(): ProfileSeed {
   return {
     profiles: [
-      modelProfileSchema.parse({ id: generateId('prof'), kind: 'narrative', name: 'Narrative' }),
+      modelProfileSchema.parse({ id: generateId('prof'), kind: 'narrative', name: NARRATIVE_NAME }),
     ],
     assignments: {},
   }
@@ -38,6 +66,7 @@ function entrySeed(
   providerId: string,
   modelIds: readonly string[],
 ): ProfileSeed {
+  assertNamesUnique(entry)
   const listed = new Set(modelIds)
   // An empty list is unknown, not wrong (R25): only a list that lacks the model leaves it unset.
   const modelRefOf = (modelId: string) =>
@@ -47,7 +76,7 @@ function entrySeed(
     ...modelRefOf(entry.narrative.modelId),
     id: generateId('prof'),
     kind: 'narrative',
-    name: 'Narrative',
+    name: NARRATIVE_NAME,
   })
   const agents = entry.agentProfiles.map(({ name, description, defaults }) =>
     modelProfileSchema.parse({
@@ -76,7 +105,8 @@ function entrySeed(
 
 /**
  * The profiles and assignments a provider's type seeds, as one `UPDATE` replacing both columns;
- * runs nothing. A type with no entry seeds one unset narrative profile and no assignments.
+ * runs nothing. A type with no entry seeds one unset narrative profile and no assignments. Throws
+ * on an entry that names a profile twice (trimmed, ignoring case) or assigns an unknown name.
  */
 export function buildProfileSeedOps(
   input: {
@@ -92,29 +122,99 @@ export function buildProfileSeedOps(
   return [appSettingsUpdateOp(db, seed)]
 }
 
+// `checkableModelIds` in SQL, as a set: listed entries and custom ids, none without a fetched list.
+function checkableIdsOf(provider: SQL): SQL {
+  const listed = sql`json_each(${provider}, '$.cachedModels') m
+    WHERE json_extract(m.value, '$.listed') = 1`
+  const fetched = sql`(json_extract(${provider}, '$.cachedAt') IS NOT NULL
+    AND EXISTS (SELECT 1 FROM ${listed}))`
+  // Wrapped: a bare UNION would bind to an EXCEPT written before it.
+  return sql`SELECT id FROM (
+    SELECT json_extract(m.value, '$.id') AS id FROM ${listed} AND ${fetched}
+    UNION SELECT c.value FROM json_each(${provider}, '$.customModelIds') c WHERE ${fetched})`
+}
+
 /**
- * `Reset Profiles to defaults`: re-seeds both columns from the stored default provider's type.
- * No default provider, or one no longer stored, takes the no-defaults path with no source type.
- * A defaults seed whose provider the row no longer holds throws `AppSettingsStaleReferenceError`
- * with nothing written.
+ * Refuses a seed built from a default the row no longer holds: `default_provider_id`, and that
+ * provider's type and checkable ids, or its absence, as the store showed them.
+ */
+function defaultProviderGuard(
+  defaultProviderId: string | null,
+  provider: ProviderInstance | undefined,
+): BatchGuard {
+  const stored = sql`(SELECT p.value FROM json_each(${appSettings.providers}) p
+    WHERE json_extract(p.value, '$.id') = ${defaultProviderId})`
+  const ids = provider === undefined ? [] : checkableModelIds(provider)
+  const wanted = sql`SELECT value FROM json_each(${jsonArg(ids)})`
+  const providerMoved =
+    provider === undefined
+      ? sql`${stored} IS NOT NULL`
+      : sql`json_extract(${stored}, '$.type') IS NOT ${provider.type}
+          OR ${idSetsDiffer(checkableIdsOf(stored), wanted)}`
+  return {
+    at: 'before',
+    violated: sql`${appSettings.defaultProviderId} IS NOT ${defaultProviderId} OR ${providerMoved}`,
+    refusal: (row) => {
+      const held = row.providers.find((p) => p.id === defaultProviderId)
+      const same =
+        row.defaultProviderId === defaultProviderId &&
+        (provider === undefined
+          ? held === undefined
+          : held !== undefined &&
+            held.type === provider.type &&
+            sameIds(checkableModelIds(held), ids))
+      return same
+        ? null
+        : (options) => new AppSettingsStaleViewError('the default provider', options)
+    },
+  }
+}
+
+/** Refuses a reset whose row holds another set of profiles than the confirm counted. */
+function discardSetGuard(profileIds: readonly string[]): BatchGuard {
+  const stored = sql`SELECT json_extract(p.value, '$.id') FROM json_each(${appSettings.profiles}) p`
+  const counted = sql`SELECT value FROM json_each(${jsonArg(profileIds)})`
+  return {
+    at: 'before',
+    violated: idSetsDiffer(stored, counted),
+    refusal: (row) =>
+      sameIds(
+        row.profiles.map((profile) => profile.id),
+        profileIds,
+      )
+        ? null
+        : (options) => new AppSettingsStaleViewError('the profiles the reset discards', options),
+  }
+}
+
+/**
+ * `Reset Profiles to defaults`: re-seeds from the default provider's type. When the row's default
+ * id, type or checkable ids differ from the store's, or its profile ids from `profileIds`, throws
+ * `AppSettingsStaleViewError` (provider gone: `AppSettingsStaleReferenceError`), nothing written.
  */
 export async function resetProfiles(
+  confirmed: { profileIds: readonly string[] },
   ctx: DbCtx,
   opts?: { table?: ProviderDefaultsTable },
 ): Promise<ResetProfilesResult> {
   const table = opts?.table ?? PROVIDER_DEFAULTS
   const { providers, defaultProviderId } = appSettingsStore.getAppSettings()
   const provider = providers.find((p) => p.id === defaultProviderId)
-  if (provider === undefined) {
-    await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, unsetSeed())], ctx)
-    return { path: 'no-defaults', sourceType: null }
-  }
-  const ops = buildProfileSeedOps({ provider, table }, ctx.db)
-  if (table[provider.type] === undefined) {
-    await persistAppSettingsOps(ops, ctx)
-    return { path: 'no-defaults', sourceType: provider.type }
-  }
-  await runReferenceGuarded({ providerIds: [provider.id], profileIds: [] }, ops, ctx)
+  const guards = [
+    ...(provider === undefined
+      ? []
+      : [referenceGuard({ providerIds: [provider.id], profileIds: [] })]),
+    defaultProviderGuard(defaultProviderId, provider),
+    discardSetGuard(confirmed.profileIds),
+  ]
+  const ops =
+    provider === undefined
+      ? [appSettingsUpdateOp(ctx.db, unsetSeed())]
+      : buildProfileSeedOps({ provider, table }, ctx.db)
+  await runGuarded(guards, ops, ctx)
   await rehydrateOrThrowStale(ctx)
-  return { path: 'defaults', sourceType: provider.type }
+  if (provider === undefined) return { path: 'no-defaults', sourceType: null }
+  return table[provider.type] === undefined
+    ? { path: 'no-defaults', sourceType: provider.type }
+    : { path: 'defaults', sourceType: provider.type }
 }

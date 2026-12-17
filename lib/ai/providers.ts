@@ -18,6 +18,9 @@ import { type ProviderInstanceWithStub } from './types'
 /** OpenRouter's attribution referer; a test pins it to package.json's `homepage`. */
 export const APP_HOMEPAGE = 'https://github.com/AventurasTeam'
 
+/** The Anthropic model the dev stub calls, whatever scenario id it is given. */
+export const STUB_MODEL_ID = 'claude-3-haiku-20240307'
+
 export type ProviderModelOptions = {
   /** The call's resolved settings: the story override's when one stands for the slot. */
   readonly settings: ModelSettings
@@ -127,7 +130,7 @@ const ADAPTERS: { readonly [T in AdapterType]: Adapter<T> } = {
     return createAnthropic({
       apiKey: provider.apiKey || 'stub-key',
       fetch: captureFetch(makeScenarioFetch(modelId as StubScenario)),
-    })('claude-3-haiku-20240307')
+    })(STUB_MODEL_ID)
   },
 }
 

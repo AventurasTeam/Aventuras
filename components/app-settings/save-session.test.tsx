@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi, type Moc
 import { type SaveOutcome, type SessionPart } from '@/components/settings/save-session-core'
 import {
   AppSettingsStaleReferenceError,
+  ProfileNameTakenError,
   AppSettingsStaleStoreError,
   commitAppSettingsOps,
   type AppSettingsOp,
@@ -483,6 +484,49 @@ describe('AppSettingsSaveSession — save outcomes', () => {
     expect(rowProvider('prov_a').apiKey).toBe(PROV_A.apiKey)
   })
 
+  it.each<[string, string[], string]>([
+    ['one name', ['Scout'], "Couldn't save. Another profile already has the name Scout."],
+    [
+      'two names',
+      ['Scout', 'Quick'],
+      "Couldn't save. Other profiles already have the names Scout, Quick.",
+    ],
+  ])(
+    'toasts %s refused at commit whose store reload failed, keeping the draft',
+    async (_label, names, toasted) => {
+      const key = draftHandle()
+      const session = mountSession(keySection(PROV_A, key))
+      act(() => key.set(NEW_KEY))
+      const refusal = new ProfileNameTakenError(names, { storeReloaded: false })
+      commitSpy.mockRejectedValueOnce(refusal)
+
+      let outcome: SaveOutcome | undefined
+      await act(async () => {
+        outcome = await session.api().save()
+      })
+
+      expect(outcome).toEqual({ status: 'rejected', error: refusal })
+      expect(toastLines()).toEqual([['error', toasted]])
+      expect(session.api().snapshot.dirtyFields).toEqual(['Local: API key'])
+    },
+  )
+
+  it('keeps a name refused at commit whose store reloaded inline: no toast, the draft kept', async () => {
+    const key = draftHandle()
+    const session = mountSession(keySection(PROV_A, key))
+    act(() => key.set(NEW_KEY))
+    commitSpy.mockRejectedValueOnce(new ProfileNameTakenError(['Scout']))
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+
+    expect(outcome?.status).toBe('invalid')
+    expect(toastLines()).toEqual([])
+    expect(session.api().snapshot.dirtyFields).toEqual(['Local: API key'])
+  })
+
   it('logs what a section threw building its ops, beside the message naming the section', async () => {
     const errorLog = vi.spyOn(logger, 'error')
     function Broken() {
@@ -717,13 +761,26 @@ describe('mergeAppSettingsOps', () => {
 })
 
 describe('classifyAppSettingsCommitError', () => {
-  it('names the stale-store and stale-reference errors and calls anything else failed', () => {
+  it('names the stale-store error, reads a refused reference or name as stale-reference once the store reloaded, and calls anything else failed', () => {
     expect(classifyAppSettingsCommitError(new AppSettingsStaleStoreError())).toBe('stale-store')
     expect(
       classifyAppSettingsCommitError(
         new AppSettingsStaleReferenceError({ providerIds: ['prov_a'] }),
       ),
     ).toBe('stale-reference')
+    expect(classifyAppSettingsCommitError(new ProfileNameTakenError(['Scout']))).toBe(
+      'stale-reference',
+    )
+    expect(
+      classifyAppSettingsCommitError(
+        new ProfileNameTakenError(['Scout'], { storeReloaded: false }),
+      ),
+    ).toBe('failed')
+    expect(
+      classifyAppSettingsCommitError(
+        new AppSettingsStaleReferenceError({ providerIds: ['prov_a'] }, { storeReloaded: false }),
+      ),
+    ).toBe('failed')
     expect(classifyAppSettingsCommitError(new Error('disk I/O error'))).toBe('failed')
     expect(classifyAppSettingsCommitError('a string')).toBe('failed')
   })

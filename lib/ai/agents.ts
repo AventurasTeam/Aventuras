@@ -25,4 +25,17 @@ export function isStoryOverrideTarget(target: ResolveTarget): target is StoryOve
   return !GLOBAL_TARGET_IDS.has(target)
 }
 
+/**
+ * The agents some call resolves. `translation` has no caller yet (M8), nor `retrieval` until a
+ * retrieval mode calls a model (parked).
+ */
+export const LIVE_AGENT_IDS = [
+  'classifier',
+  'suggestion',
+  'lore-mgmt',
+  'wizard-assist',
+] as const satisfies readonly AgentId[]
+
+export type LiveAgentId = (typeof LIVE_AGENT_IDS)[number]
+
 export { AGENT_IDS, type AgentId }

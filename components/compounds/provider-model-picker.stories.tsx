@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { t } from '@/lib/i18n'
 
@@ -17,6 +17,7 @@ const ANTHROPIC: ProviderSource = {
     { id: 'claude-sonnet-4-6', capabilities: { reasoning: true, structured: true } },
     { id: 'claude-haiku-4-5', capabilities: { reasoning: true } },
   ],
+  hasFetchedList: true,
 }
 
 const OPENAI: ProviderSource = {
@@ -27,6 +28,7 @@ const OPENAI: ProviderSource = {
     { id: 'gpt-5-mini', capabilities: { structured: true } },
     { id: 'gpt-4o-mini', capabilities: { structured: true } },
   ],
+  hasFetchedList: true,
 }
 
 const OPENROUTER: ProviderSource = {
@@ -37,6 +39,7 @@ const OPENROUTER: ProviderSource = {
     { id: 'openai/gpt-5' },
     { id: 'meta/llama-3.1-70b' },
   ],
+  hasFetchedList: true,
 }
 
 // Stress-tests trigger + popover row truncation behavior. The long namespaced
@@ -56,6 +59,7 @@ const LONG_NAMES_PROVIDER: ProviderSource = {
     },
     { id: 'gpt-4-turbo-2024-04-09-preview-extended-context' },
   ],
+  hasFetchedList: true,
 }
 
 const ALL_PROVIDERS = [ANTHROPIC, OPENAI, OPENROUTER]
@@ -185,6 +189,65 @@ export const BrokenFavorite: Story = {
   ),
 }
 
+const MISSING_ID = 'claude-removed-model'
+const MISSING_FAVORITE: ModelRef = { providerId: 'anthropic', modelId: 'claude-deprecated-model' }
+
+function missingValueTrigger(): HTMLElement {
+  return screen.getByRole('button', {
+    name: t('modelPicker.selectedModel', { modelId: MISSING_ID }),
+  })
+}
+
+// Rows carry `<list id>-<rowId>` ids; the favourite twin is the `favorite-` one.
+async function favoriteRow(ref: ModelRef): Promise<HTMLElement> {
+  const suffix = `-favorite-${ref.providerId}-${ref.modelId}`
+  let row: HTMLElement | undefined
+  await waitFor(async () => {
+    row = screen
+      .getAllByRole('option', { name: new RegExp(ref.modelId) })
+      .find((el) => el.id.endsWith(suffix))
+    await expect(row).toBeDefined()
+  })
+  return row!
+}
+
+/** No catalog fetch stored a list: the value and the favourite read as plain values (R25). */
+export const NoFetchedListMarksNothing: Story = {
+  render: () => (
+    <DemoPicker
+      providers={[{ ...ANTHROPIC, hasFetchedList: false }]}
+      initialValue={{ providerId: 'anthropic', modelId: MISSING_ID }}
+      initialFavorites={[MISSING_FAVORITE]}
+    />
+  ),
+  play: async () => {
+    const trigger = missingValueTrigger()
+    await expect(within(trigger).queryByText(`⚠ ${MISSING_ID}`)).toBeNull()
+    await expect(within(trigger).getByText(MISSING_ID)).toBeInTheDocument()
+    await userEvent.click(trigger)
+    const row = await favoriteRow(MISSING_FAVORITE)
+    await expect(within(row).queryByTestId('model-picker-broken-favorite')).toBeNull()
+  },
+}
+
+/** With a fetched list, the same value and favourite read as missing from it. */
+export const FetchedListMarksMissingModel: Story = {
+  render: () => (
+    <DemoPicker
+      providers={[{ ...ANTHROPIC, hasFetchedList: true }]}
+      initialValue={{ providerId: 'anthropic', modelId: MISSING_ID }}
+      initialFavorites={[MISSING_FAVORITE]}
+    />
+  ),
+  play: async () => {
+    const trigger = missingValueTrigger()
+    await expect(within(trigger).getByText(`⚠ ${MISSING_ID}`)).toBeInTheDocument()
+    await userEvent.click(trigger)
+    const row = await favoriteRow(MISSING_FAVORITE)
+    await expect(within(row).getByTestId('model-picker-broken-favorite')).toBeInTheDocument()
+  },
+}
+
 // Stresses the inline composer's `Under:` panel scroll cap. With 10+
 // providers the panel hits its 180px max-height and the inner ScrollView
 // becomes the scroll surface — verify by opening the picker, tapping
@@ -194,6 +257,7 @@ const MANY_PROVIDERS: ProviderSource[] = Array.from({ length: 12 }, (_, i) => ({
   id: `provider-${i + 1}`,
   name: `Provider ${i + 1} ${['Anthropic', 'OpenAI', 'OpenRouter', 'Mistral', 'Cohere', 'Google'][i % 6]}`,
   models: [{ id: `model-${i + 1}-default` }, { id: `model-${i + 1}-mini` }],
+  hasFetchedList: true,
 }))
 
 export const ManyProvidersComposer: Story = {
@@ -251,6 +315,7 @@ const BULK_PROVIDER: ProviderSource = {
   id: 'bulk',
   name: 'Bulk Provider',
   models: Array.from({ length: 60 }, (_, i) => ({ id: `model-${String(i).padStart(2, '0')}` })),
+  hasFetchedList: true,
 }
 const BULK_SELECTED: ModelRef = { providerId: 'bulk', modelId: 'model-50' }
 

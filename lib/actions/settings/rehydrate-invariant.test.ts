@@ -30,7 +30,6 @@ import {
   ensureProviderEmbeddingDim,
   probeEmbeddingDimAtRunTime,
   probeProviderEmbeddingDim,
-  quickWireModel,
   recordProviderEmbeddingDim,
   refreshCatalogsAtLaunch,
   refreshProviderCatalog,
@@ -40,7 +39,6 @@ import {
   setAccentOverride,
   setAppearanceDensity,
   setAppearanceThemeId,
-  setAssignments,
   setCapabilityOverride,
   setContextWindowOverride,
   setDebugLevelEnabled,
@@ -151,6 +149,10 @@ const stubProbe = () => vi.fn(async () => ({ ok: true as const, dim: 384, ms: 1 
 
 type Case = (c: DbCtx) => Promise<void>
 
+const shownProfiles = () => ({
+  profileIds: appSettingsStore.getAppSettings().profiles.map((p) => p.id),
+})
+
 // One per function the settings barrel exports that writes the row. Each makes a change the store
 // must show, and none is refused.
 const CASES = {
@@ -208,7 +210,7 @@ const CASES = {
     expect(await createProfile({ name: 'Fresh' }, c)).toMatch(/^prof_/)
   },
   deleteProfile: async (c) => {
-    expect(await deleteProfile(AGENT.id, c)).toEqual({
+    expect(await deleteProfile(AGENT.id, { liveAgents: ['classifier', 'suggestion'] }, c)).toEqual({
       status: 'deleted',
       unsetAgents: ['classifier', 'suggestion'],
     })
@@ -244,9 +246,6 @@ const CASES = {
     ).toEqual({ ok: true, dim: 384, ms: 1 })
     expect(probe).toHaveBeenCalledOnce()
   },
-  quickWireModel: async (c) => {
-    await quickWireModel({ providerId: PROVIDER.id, modelId: 'm-listed' }, c)
-  },
   recordProviderEmbeddingDim: async (c) => {
     expect(
       await recordProviderEmbeddingDim(
@@ -271,7 +270,10 @@ const CASES = {
   },
   resetProfiles: async (c) => {
     // OpenAI-compatible never has an entry (C10), so reset takes the no-defaults path.
-    expect(await resetProfiles(c)).toEqual({ path: 'no-defaults', sourceType: 'openai-compatible' })
+    expect(await resetProfiles(shownProfiles(), c)).toEqual({
+      path: 'no-defaults',
+      sourceType: 'openai-compatible',
+    })
   },
   setAccentOverride: async (c) => {
     await setAccentOverride('#16a34a', c)
@@ -281,9 +283,6 @@ const CASES = {
   },
   setAppearanceThemeId: async (c) => {
     await setAppearanceThemeId('dark', c)
-  },
-  setAssignments: async (c) => {
-    await setAssignments({ classifier: AGENT.id }, c)
   },
   setCapabilityOverride: async (c) => {
     await setCapabilityOverride(PROVIDER.id, 'm-listed', { set: { toolCalling: false } }, c)
@@ -342,6 +341,8 @@ const CASES = {
 const EXCLUDED = [
   'AppSettingsStaleReferenceError',
   'AppSettingsStaleStoreError',
+  'AppSettingsStaleViewError',
+  'ProfileNameTakenError',
   'addProviderOps',
   'buildProfileSeedOps',
   'normalizeAppSettingsRow',

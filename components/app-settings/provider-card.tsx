@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react-native'
+import { RefreshCw } from 'lucide-react-native'
 import {
   useEffect,
   useId,
@@ -6,16 +6,15 @@ import {
   useRef,
   useState,
   type ReactElement,
-  type ReactNode,
   type Ref,
 } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { Platform, View } from 'react-native'
 
+import { Disclosure } from '@/components/compounds/disclosure'
 import { FormRow } from '@/components/compounds/form-row'
 import { OverflowMenu, type OverflowMenuEntry } from '@/components/compounds/overflow-menu'
 import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
 import { Input } from '@/components/ui/input'
 import { Tag } from '@/components/ui/tag'
@@ -172,48 +171,6 @@ function refreshFailureLine(failure: CatalogFailure): string {
     case 'timeout':
       return t('settings:providers.card.refresh.failed.timeout')
   }
-}
-
-function Disclosure({
-  label,
-  summary,
-  open,
-  onToggle,
-  isPhone,
-  children,
-}: {
-  label: string
-  summary?: string
-  open: boolean
-  onToggle: () => void
-  isPhone: boolean
-  children: ReactNode
-}) {
-  return (
-    <View className="rounded-md border border-border">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        aria-expanded={open}
-        onPress={onToggle}
-        className={cn(
-          'flex-row items-center gap-2 px-3 py-2',
-          isPhone ? 'min-h-touch' : 'min-h-control-md',
-        )}
-      >
-        <Icon as={open ? ChevronDown : ChevronRight} size="sm" className="text-fg-muted" />
-        <Text size="sm" className="font-medium">
-          {label}
-        </Text>
-        {summary !== undefined ? (
-          <Text size="xs" variant="muted" numberOfLines={1} className="flex-1 font-mono">
-            {summary}
-          </Text>
-        ) : null}
-      </Pressable>
-      {open ? <View className="gap-2 border-t border-border px-3 py-3">{children}</View> : null}
-    </View>
-  )
 }
 
 /** One provider's `AccordionItem`: render it inside an `Accordion`, whose `value` says which are open. */

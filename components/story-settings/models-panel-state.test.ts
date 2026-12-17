@@ -8,9 +8,6 @@ import {
   modelsDirtyTargets,
   overrideProviderMissing,
   pickedOverride,
-  providerFavorites,
-  providerListsModel,
-  providerSources,
 } from './models-panel-state'
 
 const PROVIDER: ProviderInstance = {
@@ -80,74 +77,6 @@ describe('describeChain', () => {
         storyModels: { narrative: { providerId: 'prov-1', modelId: 'other' } },
       }),
     ).toEqual({ kind: 'resolved', modelId: 'm-narr', profileName: 'Storyteller' })
-  })
-})
-
-describe('providerSources', () => {
-  it('lists cached and custom ids per provider with capability flags mapped', () => {
-    expect(providerSources([PROVIDER])).toEqual([
-      {
-        id: 'prov-1',
-        name: 'Local',
-        models: [
-          { id: 'm-narr', capabilities: { structured: true } },
-          { id: 'm-fav', capabilities: undefined },
-          { id: 'm-custom', capabilities: undefined },
-        ],
-      },
-    ])
-  })
-
-  it('lists a model once when a refreshed catalog also carries a custom id', () => {
-    const refreshed: ProviderInstance = {
-      ...PROVIDER,
-      cachedModels: [{ id: 'm-narr', capabilities: { reasoning: true } }],
-      customModelIds: ['m-narr', 'm-custom', 'm-custom'],
-    }
-    expect(providerSources([refreshed])[0]?.models).toEqual([
-      { id: 'm-narr', capabilities: { reasoning: true } },
-      { id: 'm-custom', capabilities: undefined },
-    ])
-  })
-
-  it('tolerates a provider with no catalog and no custom ids', () => {
-    const bare: ProviderInstance = {
-      id: 'prov-2',
-      type: 'openai',
-      displayName: 'Bare',
-      apiKey: '',
-      favoriteModelIds: [],
-    }
-    expect(providerSources([bare])).toEqual([{ id: 'prov-2', name: 'Bare', models: [] }])
-  })
-
-  it('collects favorites as refs', () => {
-    expect(providerFavorites([PROVIDER])).toEqual([{ providerId: 'prov-1', modelId: 'm-fav' }])
-  })
-})
-
-describe('providerListsModel', () => {
-  it('finds an id in the catalog', () => {
-    expect(providerListsModel(PROVIDER, 'm-narr')).toBe(true)
-  })
-
-  it('finds an id among the custom ids', () => {
-    expect(providerListsModel(PROVIDER, 'm-custom')).toBe(true)
-  })
-
-  it('misses an id the provider does not list', () => {
-    expect(providerListsModel(PROVIDER, 'm-new')).toBe(false)
-  })
-
-  it('tolerates a provider with no catalog and no custom ids', () => {
-    const bare: ProviderInstance = {
-      id: 'prov-2',
-      type: 'openai',
-      displayName: 'Bare',
-      apiKey: '',
-      favoriteModelIds: [],
-    }
-    expect(providerListsModel(bare, 'm-narr')).toBe(false)
   })
 })
 

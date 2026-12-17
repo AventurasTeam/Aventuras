@@ -16,8 +16,9 @@ import {
   persistAppSettingsOps,
   rehydrateOrThrowStale,
   runReferenceGuarded,
+  sameIds,
 } from './persist'
-import { addProvider, quickWireModel, setAssignments, setDefaultProvider } from './providers'
+import { addProvider, setDefaultProvider } from './providers'
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>
 type Row = Record<string, unknown>
@@ -185,6 +186,20 @@ describe('persistAppSettingsOps', () => {
   })
 })
 
+describe('sameIds', () => {
+  it.each<[string[], string[], boolean]>([
+    [['a', 'b'], ['b', 'a'], true],
+    [['a', 'a'], ['a'], true],
+    [[], [], true],
+    [['a'], ['b'], false],
+    [['a', 'b'], ['a', 'c'], false],
+    [['a', 'b'], ['a'], false],
+  ])('%j and %j: %s', (a, b, same) => {
+    expect(sameIds(a, b)).toBe(same)
+    expect(sameIds(b, a)).toBe(same)
+  })
+})
+
 describe('runReferenceGuarded', () => {
   it("keeps the batch's own error as the cause of the stale-reference error", async () => {
     const batchError = new Error('database is locked')
@@ -219,20 +234,6 @@ describe('the providers.ts writers under a failed re-read', () => {
       'setDefaultProvider',
       () => setDefaultProvider('prov-1', ctx()),
       (r) => expect(r.default_provider_id).toBe('prov-1'),
-    ],
-    [
-      'setAssignments',
-      () => setAssignments({ classifier: 'prof-x' }, ctx()),
-      (r) => expect(JSON.parse(r.assignments as string)).toEqual({ classifier: 'prof-x' }),
-    ],
-    [
-      'quickWireModel',
-      () => quickWireModel({ providerId: 'prov-1', modelId: 'm-1' }, ctx()),
-      (r) =>
-        expect(JSON.parse(r.profiles as string)).toMatchObject([
-          { kind: 'narrative', modelRef: { providerId: 'prov-1', modelId: 'm-1' } },
-          { kind: 'agent', modelRef: { providerId: 'prov-1', modelId: 'm-1' } },
-        ]),
     ],
   ]
 

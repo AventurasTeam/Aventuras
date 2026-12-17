@@ -14,8 +14,69 @@ export type ProviderDefaultsTable = Readonly<
   Partial<Record<ProviderInstance['type'], ProviderTypeDefaults>>
 >
 
-/** Onboarding's seed and `Reset Profiles`' source, by provider type. No entries yet (M7.11). */
-export const PROVIDER_DEFAULTS: ProviderDefaultsTable = {}
+const FAST_TASKS = 'Fast tasks'
+const HEAVY_REASONING = 'Heavy reasoning'
+
+// A new agent fails typecheck here.
+const DEFAULT_ASSIGNMENTS = {
+  classifier: FAST_TASKS,
+  translation: FAST_TASKS,
+  suggestion: FAST_TASKS,
+  'lore-mgmt': HEAVY_REASONING,
+  retrieval: FAST_TASKS,
+  'wizard-assist': FAST_TASKS,
+} as const satisfies Record<AgentId, string>
+
+function typeDefaults(ids: {
+  narrative: string
+  fast: string
+  heavy: string
+}): ProviderTypeDefaults {
+  return {
+    narrative: { modelId: ids.narrative },
+    agentProfiles: [
+      {
+        name: FAST_TASKS,
+        description: 'Cheap and quick, for routine agent tasks',
+        defaults: { modelId: ids.fast, reasoning: 'low' },
+      },
+      {
+        name: HEAVY_REASONING,
+        description: 'Deeper reasoning, for chapter close',
+        defaults: { modelId: ids.heavy, reasoning: 'high' },
+      },
+    ],
+    defaultAssignments: DEFAULT_ASSIGNMENTS,
+  }
+}
+
+/**
+ * `Reset Profiles`' source, by provider type; onboarding will seed from it too (Slice 7.13).
+ * NVIDIA NIM and OpenAI-compatible have no entry and take the no-defaults path (C10).
+ */
+export const PROVIDER_DEFAULTS: ProviderDefaultsTable = {
+  anthropic: typeDefaults({
+    narrative: 'claude-opus-5-5',
+    fast: 'claude-sonnet-5-5',
+    heavy: 'claude-opus-5-5',
+  }),
+  openai: typeDefaults({ narrative: 'gpt-6.2-sol', fast: 'gpt-6-luna', heavy: 'gpt-6.2-sol' }),
+  google: typeDefaults({
+    narrative: 'gemini-pro-latest',
+    fast: 'gemini-flash-lite-latest',
+    heavy: 'gemini-pro-latest',
+  }),
+  openrouter: typeDefaults({
+    narrative: 'z-ai/glm-5.3',
+    fast: '~deepseek/deepseek-flash-latest',
+    heavy: '~deepseek/deepseek-flash-latest',
+  }),
+  nanogpt: typeDefaults({
+    narrative: 'z-ai/glm-5.3:thinking',
+    fast: 'deepseek/deepseek-v4-flash-latest',
+    heavy: 'deepseek/deepseek-v4-flash-latest',
+  }),
+}
 
 /**
  * Whether a catalog fetch stored a list to check models against: `cachedAt` set and an entry

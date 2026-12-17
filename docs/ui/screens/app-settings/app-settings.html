@@ -285,10 +285,11 @@
            outside these editors stay at 120 px. */
         .profile-body .field-row,
         .narrative-card .field-row { grid-template-columns: 90px 1fr; gap: 10px; }
-        /* Slider numeric input shrinks from 80 → 50 px on narrow tiers
-           (content is 3-4 chars; wider boxes felt visually heavy). The
-           slider itself takes the freed space via flex: 1. */
-        .slider-value-input { width: 50px; }
+        /* Slider numeric input shrinks from 80 → 60 px on narrow tiers
+           (60 px fits five digits and the unset placeholders; wider boxes
+           felt visually heavy). The slider itself takes the freed space
+           via flex: 1. */
+        .slider-value-input { width: 60px; }
       }
       @container (max-width: 639px) {
         header.topbar { padding: 8px 12px; gap: 8px; }
@@ -941,13 +942,17 @@
               </div>
             </div>
 
+            <!-- Anthropic model at reasoning low: a thinking call, so the adapter drops temperature (patterns/model-settings.md → Fields). -->
             <div class="field-row">
               <div class="field-label">temperature
-                <span class="hint">0&ndash;1 &middot; sampling spread</span>
+                <span class="hint">0&ndash;1 on Anthropic, 0&ndash;2 elsewhere &middot; sampling spread</span>
               </div>
-              <div class="slider-row">
-                <div class="slider"><span class="slider-thumb" style="left: 80%;"></span></div>
-                <input class="slider-value-input" value="0.8" />
+              <div>
+                <div class="slider-row" style="opacity: 0.5;">
+                  <div class="slider"><span class="slider-thumb" style="left: 80%;"></span></div>
+                  <input class="slider-value-input" value="0.8" disabled />
+                </div>
+                <div class="ctx-info">Not sent while the model reasons. Set reasoning to None to send it.</div>
               </div>
             </div>
 
@@ -960,7 +965,7 @@
                   <div class="slider"><span class="slider-thumb" style="left: 50%;"></span></div>
                   <input class="slider-value-input" value="4096" />
                 </div>
-                <div class="ctx-info"><b>Context window:</b> 200,000 &middot; detected</div>
+                <div class="ctx-info"><b>Context window:</b> 200,000 &middot; detected &middot; <a href="#" data-tab-link="providers" style="color: var(--ink-faint);">Set window</a></div>
               </div>
             </div>
 
@@ -976,7 +981,7 @@
                 <span class="hint">5&ndash;300s &middot; per attempt</span>
               </div>
               <div class="slider-row">
-                <div class="slider"><span class="slider-thumb" style="left: 20%;"></span></div>
+                <div class="slider"><span class="slider-thumb" style="left: 0%; background: var(--ink-faint);"></span></div>
                 <input class="slider-value-input" value="" placeholder="no limit" />
               </div>
             </div>
@@ -985,13 +990,12 @@
               <summary>Advanced &mdash; custom JSON payload</summary>
               <div class="body">
                 <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 8px;">
-                  Per-field override merged on top of the constructed request payload. Use for parameters not surfaced in UI (<code>top_k</code>, <code>seed</code>, <code>repetition_penalty</code>, etc.). JSON-validated; provider may reject invalid keys.
+                  Merged over the request body, in this provider's own names. Never sent: model, messages, system, tools, tool_choice, stream, max_tokens.
                 </div>
                 <textarea class="input-textarea" style="width: 100%; box-sizing: border-box;">{
   "top_k": 40,
   "seed": 12345
 }</textarea>
-                <div class="cta">&#9888; Use with caution.</div>
               </div>
             </details>
           </div>
@@ -1011,6 +1015,14 @@
               <span class="profile-overflow">&#8943;</span>
             </div>
             <div class="profile-body">
+              <div class="field-row">
+                <div class="field-label">name</div>
+                <input class="input-text" value="Fast tasks" />
+              </div>
+              <div class="field-row">
+                <div class="field-label">description</div>
+                <input class="input-text" value="cheap, quick &mdash; routine agent tasks" placeholder="What this profile is for" />
+              </div>
               <div class="field-row">
                 <div class="field-label">model</div>
                 <div>
@@ -1041,7 +1053,7 @@
                     <div class="slider"><span class="slider-thumb" style="left: 12%;"></span></div>
                     <input class="slider-value-input" value="1024" />
                   </div>
-                  <div class="ctx-info"><b>Context window:</b> unknown &middot; set it in Providers</div>
+                  <div class="ctx-info"><b>Context window:</b> unknown &middot; set it in Providers &middot; <a href="#" data-tab-link="providers" style="color: var(--ink-faint);">Set window</a></div>
                 </div>
               </div>
               <div class="field-row">
@@ -1110,7 +1122,7 @@
               <span class="chevron">&#9662;</span>
               <span class="profile-name">Heavy reasoning</span>
               <span class="profile-desc">chapter-close lore-mgmt</span>
-              <span class="profile-err">&#9888; model removed from provider catalog</span>
+              <span class="profile-err">&#9888; Model claude-opus-4-7 no longer in provider's catalog</span>
               <span class="profile-overflow">&#8943;</span>
             </div>
           </div>

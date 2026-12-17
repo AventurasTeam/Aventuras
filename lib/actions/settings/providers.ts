@@ -1,16 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm'
 
 import { normalizeEndpoint } from '@/lib/ai'
-import {
-  AGENT_IDS,
-  type ModelProfile,
-  type ProviderInstance,
-  type SqlOp,
-  appSettings,
-  modelProfileSchema,
-  providerInstanceSchema,
-} from '@/lib/db'
-import { generateId } from '@/lib/ids'
+import { type ProviderInstance, type SqlOp, appSettings, providerInstanceSchema } from '@/lib/db'
 import { appSettingsStore } from '@/lib/stores'
 
 import { runGuardedProviderWrite, type GuardedWriteResult } from './catalog-store'
@@ -110,44 +101,4 @@ export async function recordProviderEmbeddingDim(
 
 export async function setDefaultProvider(id: string | null, ctx: DbCtx): Promise<void> {
   await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, { defaultProviderId: id })], ctx)
-}
-
-export async function setAssignments(
-  assignments: Record<string, string>,
-  ctx: DbCtx,
-): Promise<void> {
-  await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, { assignments })], ctx)
-}
-
-// "Use this model for narrative and agent tasks": fresh narrative + agent profiles, every agent on
-// the agent profile, replacing existing ones. Leaves the default provider to `Set as default`.
-export async function quickWireModel(
-  modelRef: { providerId: string; modelId: string },
-  ctx: DbCtx,
-): Promise<void> {
-  const narrative: ModelProfile = modelProfileSchema.parse({
-    id: generateId('prof'),
-    kind: 'narrative',
-    name: 'Narrative',
-    modelRef,
-  })
-  const agent: ModelProfile = modelProfileSchema.parse({
-    id: generateId('prof'),
-    kind: 'agent',
-    name: 'Agent tasks',
-    modelRef,
-    structuredOutput: 'auto',
-  })
-  const assignments: Record<string, string> = {}
-  for (const id of AGENT_IDS) assignments[id] = agent.id
-
-  await persistAppSettingsOps(
-    [
-      appSettingsUpdateOp(ctx.db, {
-        profiles: [narrative, agent],
-        assignments,
-      }),
-    ],
-    ctx,
-  )
 }
