@@ -17,12 +17,39 @@ import { t } from '@/lib/i18n'
 
 export type ProfileDeleteConfirmPhase = 'idle' | 'pending' | 'failed'
 
-function agentsLine(agents: readonly LiveAgentId[]): string {
-  if (agents.length === 0) return t('settings:profiles.delete.agentsNone')
-  return t('settings:profiles.delete.agents', {
-    count: agents.length,
-    agents: agents.map((agent) => t(`settings:profiles.assignments.agent.${agent}`)).join(', '),
-  })
+export type ProfileDeleteDraftOnlyRow = {
+  agent: LiveAgentId
+  /** The stored profile's name the row goes back to; `null` when nothing is stored. */
+  backTo: string | null
+}
+
+const agentLabelOf = (agent: LiveAgentId) => t(`settings:profiles.assignments.agent.${agent}`)
+
+function impactLines(
+  agents: readonly LiveAgentId[],
+  draftOnly: readonly ProfileDeleteDraftOnlyRow[],
+): string[] {
+  const lines: string[] = []
+  if (agents.length > 0) {
+    lines.push(
+      t('settings:profiles.delete.agents', {
+        count: agents.length,
+        agents: agents.map(agentLabelOf).join(', '),
+      }),
+    )
+  }
+  for (const { agent, backTo } of draftOnly) {
+    lines.push(
+      backTo === null
+        ? t('settings:profiles.delete.draftOnlyUnset', { agent: agentLabelOf(agent) })
+        : t('settings:profiles.delete.draftOnlyBack', {
+            agent: agentLabelOf(agent),
+            profile: backTo,
+          }),
+    )
+  }
+  if (lines.length === 0) lines.push(t('settings:profiles.delete.agentsNone'))
+  return lines
 }
 
 /** app-settings.md → Agent profiles: the delete's confirm-with-impact. Props only. */
@@ -31,14 +58,17 @@ export function ProfileDeleteConfirm({
   onOpenChange,
   profileName,
   agents,
+  draftOnly,
   phase,
   onDelete,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   profileName: string
-  /** Agents whose assignment the delete unsets, already filtered to live agents. */
+  /** Agents whose stored assignment the delete unsets, already filtered to live agents. */
   agents: readonly LiveAgentId[]
+  /** Rows only the unsaved Assignments draft gives the profile; the delete drops that pick. */
+  draftOnly: readonly ProfileDeleteDraftOnlyRow[]
   phase: ProfileDeleteConfirmPhase
   onDelete: () => void
 }): ReactElement {
@@ -57,7 +87,11 @@ export function ProfileDeleteConfirm({
             {t('settings:profiles.delete.title', { name: profileName })}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            <Text size="sm">{agentsLine(agents)}</Text>
+            {impactLines(agents, draftOnly).map((line, index) => (
+              <Text key={line} size="sm">
+                {index === 0 ? line : `\n\n${line}`}
+              </Text>
+            ))}
             <Text size="sm">{`\n\n${t('settings:profiles.delete.consequence')}`}</Text>
           </AlertDialogDescription>
         </AlertDialogHeader>

@@ -193,6 +193,39 @@ export function assignmentsAfterDelete(
   return dropped ? kept : draft
 }
 
+export type DeleteImpact = {
+  /** Agents whose stored assignment the delete unsets and whose row then reads unset. */
+  stored: LiveAgentId[]
+  /** Rows only the unsaved draft names: the draft pick goes, and the row reads `backTo`. */
+  draftOnly: { agent: LiveAgentId; backTo: string | null }[]
+}
+
+/**
+ * What a delete made on the tab does to the Assignments rows, live agents only (`translation` and
+ * `retrieval` have no row). A stored row drafted onto another profile keeps showing that pick, so
+ * the delete changes nothing it shows and it is left out.
+ */
+export function deleteImpactOf(
+  profileId: string,
+  stored: Readonly<Record<string, string>>,
+  draft: AssignmentsDraft,
+  profiles: readonly ModelProfile[],
+): DeleteImpact {
+  const impact: DeleteImpact = { stored: [], draftOnly: [] }
+  for (const agent of LIVE_AGENT_IDS) {
+    const storedId = storedAssignment(stored, agent)
+    const drafted = Object.hasOwn(draft, agent) ? (draft[agent] ?? null) : undefined
+    if (storedId === profileId) {
+      if (drafted === undefined || drafted === null || drafted === profileId)
+        impact.stored.push(agent)
+    } else if (drafted === profileId) {
+      const backTo = profiles.find((profile) => profile.id === storedId)?.name ?? null
+      impact.draftOnly.push({ agent, backTo })
+    }
+  }
+  return impact
+}
+
 /** The first touched row naming a profile no longer stored, in agent order. */
 export function assignmentFault(
   draft: AssignmentsDraft,

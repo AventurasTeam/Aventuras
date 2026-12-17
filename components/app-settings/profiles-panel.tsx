@@ -33,7 +33,7 @@ import {
   type DeleteProfileResult,
   type ResetProfilesResult,
 } from '@/lib/actions'
-import { LIVE_AGENT_IDS, profileProblemsOf, type LiveAgentId } from '@/lib/ai'
+import { profileProblemsOf, type LiveAgentId } from '@/lib/ai'
 import { db, runInTransaction, type DbCtx, type ModelProfile } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
@@ -43,11 +43,16 @@ import { AssignmentsZone, type AssignmentRowHandle } from './assignments-zone'
 import { runImmediateWrite, type ImmediateWriteResult } from './immediate-write'
 import { NarrativeProfileCard } from './narrative-profile-card'
 import { NewProfileDialog } from './new-profile-dialog'
-import { ProfileDeleteConfirm, type ProfileDeleteConfirmPhase } from './profile-delete-confirm'
+import {
+  ProfileDeleteConfirm,
+  type ProfileDeleteConfirmPhase,
+  type ProfileDeleteDraftOnlyRow,
+} from './profile-delete-confirm'
 import { ProfileDraftSection } from './profile-draft-section'
 import { profilesLandingOf } from './profiles-landing'
 import {
   assignmentsAfterDelete,
+  deleteImpactOf,
   duplicateNameOf,
   type AssignmentsDraft,
 } from './profiles-panel-state'
@@ -235,16 +240,8 @@ type DeleteTarget = {
   profileId: string
   name: string
   agents: readonly LiveAgentId[]
+  draftOnly: readonly ProfileDeleteDraftOnlyRow[]
   phase: ProfileDeleteConfirmPhase
-}
-
-// Live agents only: `translation` and `retrieval` have no row on the tab to name.
-function agentsServedBy(
-  profileId: string,
-  stored: Readonly<Record<string, string>>,
-  draft: AssignmentsDraft,
-): LiveAgentId[] {
-  return LIVE_AGENT_IDS.filter((agent) => stored[agent] === profileId || draft[agent] === profileId)
 }
 
 // `missing`: another surface deleted it first. `refused-narrative` can't come from an agent card.
@@ -266,6 +263,7 @@ function useProfileDelete({
   setAssignmentsDraft: Dispatch<SetStateAction<AssignmentsDraft>>
 }): { entry: (profile: ModelProfile) => OverflowMenuEntry; confirmDialog: ReactNode } {
   const storedAssignments = appSettingsStore.useAppSettings((s) => s.assignments)
+  const storedProfiles = appSettingsStore.useAppSettings((s) => s.profiles)
   const [target, setTarget] = useState<DeleteTarget | null>(null)
 
   const runDelete = async () => {
@@ -292,13 +290,21 @@ function useProfileDelete({
       label: t('settings:profiles.delete.menu'),
       destructive: true,
       opensSheet: true,
-      onPress: () =>
+      onPress: () => {
+        const impact = deleteImpactOf(
+          profile.id,
+          storedAssignments,
+          assignmentsDraft,
+          storedProfiles,
+        )
         setTarget({
           profileId: profile.id,
           name: profile.name,
-          agents: agentsServedBy(profile.id, storedAssignments, assignmentsDraft),
+          agents: impact.stored,
+          draftOnly: impact.draftOnly,
           phase: 'idle',
-        }),
+        })
+      },
     }),
     confirmDialog:
       target === null ? null : (
@@ -309,6 +315,7 @@ function useProfileDelete({
           }}
           profileName={target.name}
           agents={target.agents}
+          draftOnly={target.draftOnly}
           phase={target.phase}
           onDelete={() => void runDelete()}
         />

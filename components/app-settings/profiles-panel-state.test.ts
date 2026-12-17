@@ -7,6 +7,7 @@ import {
   assignmentFault,
   assignmentOps,
   assignmentsAfterDelete,
+  deleteImpactOf,
   duplicateNameOf,
   loreMgmtToolCallingOff,
   namesClash,
@@ -403,6 +404,74 @@ describe('assignmentsAfterDelete and assignmentFault', () => {
 
   it('finds nothing wrong with an unset row or rows naming stored profiles', () => {
     expect(assignmentFault({ classifier: null, suggestion: 'prof_fast' }, [FAST])).toBeNull()
+  })
+})
+
+describe('deleteImpactOf', () => {
+  it('lists the live agents whose stored assignment is the profile, in agent order', () => {
+    expect(
+      deleteImpactOf(
+        'prof_heavy',
+        { 'wizard-assist': 'prof_heavy', classifier: 'prof_fast', suggestion: 'prof_heavy' },
+        {},
+        [FAST, HEAVY],
+      ),
+    ).toStrictEqual({ stored: ['suggestion', 'wizard-assist'], draftOnly: [] })
+  })
+
+  it('leaves out translation and retrieval, which have no row on the tab', () => {
+    expect(
+      deleteImpactOf('prof_heavy', { translation: 'prof_heavy', retrieval: 'prof_heavy' }, {}, [
+        FAST,
+        HEAVY,
+      ]),
+    ).toStrictEqual({ stored: [], draftOnly: [] })
+  })
+
+  it('puts a row drafted onto the profile in draftOnly, backTo its stored profile’s name', () => {
+    expect(
+      deleteImpactOf(
+        'prof_heavy',
+        { classifier: 'prof_fast', suggestion: 'prof_heavy' },
+        { classifier: 'prof_heavy', 'lore-mgmt': 'prof_heavy' },
+        [FAST, HEAVY],
+      ),
+    ).toStrictEqual({
+      stored: ['suggestion'],
+      draftOnly: [
+        { agent: 'classifier', backTo: 'Fast tasks' },
+        { agent: 'lore-mgmt', backTo: null },
+      ],
+    })
+  })
+
+  it('has a draft row go back to nothing when its stored profile is gone', () => {
+    expect(
+      deleteImpactOf('prof_heavy', { suggestion: 'prof_gone' }, { suggestion: 'prof_heavy' }, [
+        FAST,
+        HEAVY,
+      ]),
+    ).toStrictEqual({ stored: [], draftOnly: [{ agent: 'suggestion', backTo: null }] })
+  })
+
+  it('counts a row drafted onto the profile it is stored as under stored only', () => {
+    expect(
+      deleteImpactOf('prof_heavy', { suggestion: 'prof_heavy' }, { suggestion: 'prof_heavy' }, [
+        FAST,
+        HEAVY,
+      ]),
+    ).toStrictEqual({ stored: ['suggestion'], draftOnly: [] })
+  })
+
+  it('names a stored row drafted to unset, and skips one drafted onto another profile', () => {
+    expect(
+      deleteImpactOf(
+        'prof_heavy',
+        { suggestion: 'prof_heavy', classifier: 'prof_heavy' },
+        { suggestion: null, classifier: 'prof_fast' },
+        [FAST, HEAVY],
+      ),
+    ).toStrictEqual({ stored: ['suggestion'], draftOnly: [] })
   })
 })
 

@@ -1090,8 +1090,9 @@ export const DuplicateWritesOnce: Story = {
 // ── ⋯ Delete ───────────────────────────────────────────────────────────────────────────────
 
 /**
- * The confirm names the agents a stored or a drafted row gives the profile and waits out its
- * write; once it lands, the card's draft and the drafted row naming it go, and the tab is clean.
+ * The confirm says which agents it unsets and which unsaved picks it drops (and where each goes
+ * back to), and waits out its write; once it lands, the card's draft and the drafted row naming
+ * it go, and the tab is clean.
  */
 export const DeleteNamesItsAgentsAndWaits: Story = {
   beforeEach: [
@@ -1111,11 +1112,18 @@ export const DeleteNamesItsAgentsAndWaits: Story = {
 
     await pickCardMenuEntry(HEAVY, 'Delete')
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
+    // Suggestion is stored on the profile; Wizard assist only in the unsaved draft.
     await expect(dialog).toHaveAccessibleDescription(
       expect.stringContaining(
-        'Unsets the assignments of Suggestion, Wizard assist. They show No profile assigned until you pick another profile.',
+        'Unsets the assignment of Suggestion. It shows No profile assigned until you pick another profile.',
       ),
     )
+    await expect(dialog).toHaveAccessibleDescription(
+      expect.stringContaining(
+        'Your unsaved pick for Wizard assist is dropped. It goes back to Fast tasks.',
+      ),
+    )
+    await expect(dialog).not.toHaveAccessibleDescription(expect.stringContaining('assignments of'))
     await expect(dialog).not.toHaveAccessibleDescription(expect.stringContaining('Classifier'))
     await expect(dialog).toHaveAccessibleDescription(
       expect.stringContaining("This can't be undone."),
@@ -1145,6 +1153,34 @@ export const DeleteNamesItsAgentsAndWaits: Story = {
       WAIT,
     )
     expect(await triggerOf('suggestion')).toHaveTextContent('⚠ No profile assigned')
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull(), WAIT)
+  },
+}
+
+/** A row drafted onto the profile with nothing stored goes back to No profile assigned. */
+export const DeleteDraftOnlyRowWithNothingStored: Story = {
+  beforeEach: [resetWrites, seed({ assignments: { classifier: FAST.id } })],
+  render: () => <PanelHost writers={profileWriters('land')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pick('lore-mgmt', HEAVY)
+    await pickCardMenuEntry(HEAVY, 'Delete')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Heavy reasoning?' }, WAIT)
+    await expect(dialog).toHaveAccessibleDescription(
+      expect.stringContaining(
+        'Your unsaved pick for Lore management is dropped. It goes back to No profile assigned.',
+      ),
+    )
+    await expect(dialog).not.toHaveAccessibleDescription(expect.stringContaining('Unsets'))
+    await expect(dialog).not.toHaveAccessibleDescription(
+      expect.stringContaining('No agent is assigned'),
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete profile' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    await waitFor(
+      async () => expect(await triggerOf('lore-mgmt')).toHaveTextContent('⚠ No profile assigned'),
+      WAIT,
+    )
     await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull(), WAIT)
   },
 }
