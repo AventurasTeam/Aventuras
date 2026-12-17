@@ -4,7 +4,8 @@
     "saved": "Saved.",
     "stale": "Saved, but the app's copy is stale. Restart the app to see it.",
     "failed": "Couldn't save. Nothing was changed.",
-    "nameTaken": "Couldn't save. Another profile already has the name {{names}}."
+    "nameTaken_one": "Couldn't save. Another profile already has the name {{names}}.",
+    "nameTaken_other": "Couldn't save. Other profiles already have the names {{names}}."
   },
   "sections": {
     "generation": "Generation",

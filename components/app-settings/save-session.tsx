@@ -194,7 +194,8 @@ function reportSaveFailed(error: unknown): void {
   })
   if (stale) toast.warning(t('settings:save.stale'))
   else if (error instanceof ProfileNameTakenError) {
-    toast.error(t('settings:save.nameTaken', { names: error.names.join(', ') }))
+    const { names } = error
+    toast.error(t('settings:save.nameTaken', { count: names.length, names: names.join(', ') }))
   } else toast.error(t('settings:save.failed'))
 }
 

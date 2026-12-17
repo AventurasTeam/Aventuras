@@ -484,24 +484,32 @@ describe('AppSettingsSaveSession — save outcomes', () => {
     expect(rowProvider('prov_a').apiKey).toBe(PROV_A.apiKey)
   })
 
-  it('toasts a name refused at commit whose store reload failed, keeping the draft', async () => {
-    const key = draftHandle()
-    const session = mountSession(keySection(PROV_A, key))
-    act(() => key.set(NEW_KEY))
-    const refusal = new ProfileNameTakenError(['Scout', 'Quick'], { storeReloaded: false })
-    commitSpy.mockRejectedValueOnce(refusal)
+  it.each<[string, string[], string]>([
+    ['one name', ['Scout'], "Couldn't save. Another profile already has the name Scout."],
+    [
+      'two names',
+      ['Scout', 'Quick'],
+      "Couldn't save. Other profiles already have the names Scout, Quick.",
+    ],
+  ])(
+    'toasts %s refused at commit whose store reload failed, keeping the draft',
+    async (_label, names, toasted) => {
+      const key = draftHandle()
+      const session = mountSession(keySection(PROV_A, key))
+      act(() => key.set(NEW_KEY))
+      const refusal = new ProfileNameTakenError(names, { storeReloaded: false })
+      commitSpy.mockRejectedValueOnce(refusal)
 
-    let outcome: SaveOutcome | undefined
-    await act(async () => {
-      outcome = await session.api().save()
-    })
+      let outcome: SaveOutcome | undefined
+      await act(async () => {
+        outcome = await session.api().save()
+      })
 
-    expect(outcome).toEqual({ status: 'rejected', error: refusal })
-    expect(toastLines()).toEqual([
-      ['error', "Couldn't save. Another profile already has the name Scout, Quick."],
-    ])
-    expect(session.api().snapshot.dirtyFields).toEqual(['Local: API key'])
-  })
+      expect(outcome).toEqual({ status: 'rejected', error: refusal })
+      expect(toastLines()).toEqual([['error', toasted]])
+      expect(session.api().snapshot.dirtyFields).toEqual(['Local: API key'])
+    },
+  )
 
   it('keeps a name refused at commit whose store reloaded inline: no toast, the draft kept', async () => {
     const key = draftHandle()
