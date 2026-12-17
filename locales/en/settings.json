@@ -267,6 +267,21 @@
         "customJson": "custom JSON"
       },
       "gone": "{{name}} was deleted, so its unsaved edits can't be saved. Discard them."
+    },
+    "assignments": {
+      "title": "Assignments",
+      "intro": "Each agent runs on the profile you pick.",
+      "agent": {
+        "classifier": "Classifier",
+        "suggestion": "Suggestion",
+        "lore-mgmt": "Lore management",
+        "wizard-assist": "Wizard assist"
+      },
+      "unassigned": "⚠ No profile assigned",
+      "noProfiles": "No agent profiles yet. Create one above to assign it.",
+      "loreToolsOff": "⚠ This model's tool calling is off, so a chapter close can't start on it.",
+      "dirty": "{{agent}} assignment",
+      "gone": "{{agent}}: its profile was deleted. Pick another or discard."
     }
   },
   "immediate": {

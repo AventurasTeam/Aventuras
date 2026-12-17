@@ -100,11 +100,18 @@ type Seed = Partial<
 /** What landings scrolled to, oldest first; each story's seed empties it. */
 const scrolled: Element[] = []
 
+/** What saves committed, oldest first; each story's seed empties it. */
+const committed: AppSettingsOp[][] = []
+const recordCommit = async (ops: AppSettingsOp[]) => {
+  committed.push(ops)
+}
+
 /** Defaults: LOCAL, and the narrative profile with Fast tasks and Heavy reasoning. */
 const seed =
   (state: Seed = {}) =>
   async () => {
     scrolled.length = 0
+    committed.length = 0
     await hydrateAppSettings(async () => ({
       ...APP_SETTINGS_DEFAULTS,
       providers: [LOCAL],
@@ -127,6 +134,11 @@ type LinkButton = { label: string; link: SettingsLink }
 const profileLink = (profileId: string): SettingsLink => ({
   tab: 'profiles',
   request: { kind: 'profile', profileId },
+})
+
+const slotLink = (slot: string): SettingsLink => ({
+  tab: 'profiles',
+  request: { kind: 'slot', slot },
 })
 
 const NO_LINK_REQUEST: SettingsLinkRequest = { seq: 0, link: { tab: null, request: null } }
@@ -577,5 +589,224 @@ export const NewParametersLandWithoutRemount: Story = {
     await expectScrolledTo(`profile-anchor-${HEAVY.id}`)
     expect(screen.getByTestId('profiles-panel')).toBe(panel)
     expect(within(fast).getByRole('textbox', { name: NAME })).toHaveValue('Fast tasks 2')
+  },
+}
+
+// Heavy reasoning's model has tool calling detected on and overridden off.
+const LOCAL_TOOLS_OFF: ProviderInstance = {
+  ...LOCAL,
+  cachedModels: [{ id: 'qwen-c', capabilities: { toolCalling: true } }],
+  capabilityOverrides: { 'qwen-c': { toolCalling: false } },
+}
+const ASSIGNED = {
+  classifier: FAST.id,
+  suggestion: 'prof_deleted',
+  'lore-mgmt': HEAVY.id,
+}
+
+const agentLabel = (agent: 'classifier' | 'suggestion' | 'lore-mgmt' | 'wizard-assist') =>
+  t(`settings:profiles.assignments.agent.${agent}`)
+
+async function rowOf(agent: 'classifier' | 'suggestion' | 'lore-mgmt' | 'wizard-assist') {
+  return screen.findByTestId(`assignment-row-${agent}`, {}, WAIT)
+}
+
+async function triggerOf(agent: 'classifier' | 'suggestion' | 'lore-mgmt' | 'wizard-assist') {
+  return within(await rowOf(agent)).getByRole('button', { name: agentLabel(agent) })
+}
+
+async function pick(
+  agent: 'classifier' | 'suggestion' | 'lore-mgmt' | 'wizard-assist',
+  profile: ModelProfile,
+) {
+  await userEvent.click(await triggerOf(agent))
+  await userEvent.click(await screen.findByRole('option', { name: profile.name }, WAIT))
+  await waitFor(() => expect(screen.queryByRole('option')).toBeNull(), WAIT)
+}
+
+async function assignmentRowsPlay(tier: 'desktop' | 'phone') {
+  await waitForTier(tier, WAIT)
+  for (const agent of ['classifier', 'suggestion', 'lore-mgmt', 'wizard-assist'] as const) {
+    expect(await rowOf(agent)).toBeVisible()
+  }
+  expect(screen.queryByTestId('assignment-row-translation')).toBeNull()
+  expect(screen.queryByTestId('assignment-row-retrieval')).toBeNull()
+
+  expect(await triggerOf('classifier')).toHaveTextContent('Fast tasks')
+  // Naming a deleted profile, and unset, both read as unassigned.
+  const unassigned = t('settings:profiles.assignments.unassigned')
+  expect(await triggerOf('suggestion')).toHaveTextContent(unassigned)
+  expect(await triggerOf('wizard-assist')).toHaveTextContent(unassigned)
+
+  const warning = t('settings:profiles.assignments.loreToolsOff')
+  expect(within(await rowOf('lore-mgmt')).getByText(warning)).toBeVisible()
+  expect(within(await rowOf('classifier')).queryByText(warning)).toBeNull()
+}
+
+/** The live agents' rows, an unassigned row and the lore-mgmt tool-calling warning. */
+export const AssignmentsZoneRowsAndWarning: Story = {
+  beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
+  play: () => assignmentRowsPlay('desktop'),
+}
+
+export const AssignmentsZoneRowsAndWarningPhone: Story = {
+  globals: PHONE,
+  beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
+  play: () => assignmentRowsPlay('phone'),
+}
+
+/** A pick is a draft on the bar, saved as one set op; picked back, the row is clean again. */
+export const PickingAProfileMarksTheRowDirty: Story = {
+  beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
+  render: () => <PanelHost onCommit={recordCommit} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await userEvent.click(await triggerOf('wizard-assist'))
+    // The narrative profile is never an assignment's option.
+    await screen.findByRole('option', { name: 'Fast tasks' }, WAIT)
+    expect(screen.queryByRole('option', { name: 'Narrative' })).toBeNull()
+    await userEvent.click(screen.getByRole('option', { name: 'Heavy reasoning' }))
+    await expectBarLists(
+      t('settings:profiles.assignments.dirty', { agent: agentLabel('wizard-assist') }),
+    )
+
+    // The warning follows the lore-mgmt row's pick, not the stored assignment.
+    await pick('lore-mgmt', FAST)
+    await waitFor(
+      async () =>
+        expect(
+          within(await rowOf('lore-mgmt')).queryByText(
+            t('settings:profiles.assignments.loreToolsOff'),
+          ),
+        ).toBeNull(),
+      WAIT,
+    )
+    await pick('lore-mgmt', HEAVY)
+
+    const bar = await screen.findByTestId('save-bar', {}, WAIT)
+    await userEvent.click(within(bar).getByRole('button', { name: SAVE }))
+    await waitFor(
+      () =>
+        expect(committed).toStrictEqual([
+          [{ kind: 'set-assignment', agent: 'wizard-assist', profileId: HEAVY.id }],
+        ]),
+      WAIT,
+    )
+
+    await pick('classifier', HEAVY)
+    await expectBarLists(
+      t('settings:profiles.assignments.dirty', { agent: agentLabel('classifier') }),
+    )
+    await pick('classifier', FAST)
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull(), WAIT)
+  },
+}
+
+/** A row picked back to its stored profile holds no draft: a later reload shows the new stored one. */
+export const PickingBackLeavesNoDraft: Story = {
+  beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pick('classifier', HEAVY)
+    await expectBarLists(
+      t('settings:profiles.assignments.dirty', { agent: agentLabel('classifier') }),
+    )
+    await pick('classifier', FAST)
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull(), WAIT)
+    await hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      providers: [LOCAL_TOOLS_OFF],
+      profiles: [NARRATIVE, FAST, HEAVY],
+      assignments: { ...ASSIGNED, classifier: HEAVY.id },
+    }))
+    await waitFor(
+      async () => expect(await triggerOf('classifier')).toHaveTextContent('Heavy reasoning'),
+      WAIT,
+    )
+    expect(screen.queryByTestId('save-bar')).toBeNull()
+  },
+}
+
+/** The bar lists the Assignments zone after every card, whatever was edited first. */
+export const AssignmentsListAfterTheCards: Story = {
+  beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pick('wizard-assist', HEAVY)
+    const fast = await cardOf(FAST)
+    await toggleCard(fast, FAST)
+    await expectOpen(fast)
+    await userEvent.type(within(fast).getByRole('textbox', { name: NAME }), ' 2')
+    const cardLabel = t('settings:profiles.dirty.field', {
+      name: 'Fast tasks',
+      field: t('settings:profiles.dirty.fields.name'),
+    })
+    const rowLabel = t('settings:profiles.assignments.dirty', {
+      agent: agentLabel('wizard-assist'),
+    })
+    await expectBarLists(cardLabel)
+    const bar = await screen.findByTestId('save-bar', {}, WAIT)
+    const listed = within(bar).getByRole('status').textContent ?? ''
+    expect(listed.indexOf(cardLabel)).toBeGreaterThanOrEqual(0)
+    expect(listed.indexOf(cardLabel)).toBeLessThan(listed.indexOf(rowLabel))
+  },
+}
+
+/** A dirty row whose profile leaves the store refuses the save, naming the row. */
+export const AssignmentNamingAGoneProfileIsInvalid: Story = {
+  beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pick('wizard-assist', FAST)
+    await hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      providers: [LOCAL_TOOLS_OFF],
+      profiles: [NARRATIVE, HEAVY],
+      assignments: { 'lore-mgmt': HEAVY.id },
+    }))
+    const reason = t('settings:profiles.assignments.gone', { agent: agentLabel('wizard-assist') })
+    const bar = await screen.findByTestId('save-bar', {}, WAIT)
+    await within(bar).findByRole('button', { name: reason }, WAIT)
+    expect(within(bar).getByRole('button', { name: SAVE })).toBeDisabled()
+  },
+}
+
+/** No agent profiles: each row says to create one, and offers no picker. */
+export const AssignmentsWithNoAgentProfiles: Story = {
+  beforeEach: seed({ profiles: [NARRATIVE] }),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    for (const agent of ['classifier', 'suggestion', 'lore-mgmt', 'wizard-assist'] as const) {
+      const row = await rowOf(agent)
+      expect(within(row).getByText(t('settings:profiles.assignments.noProfiles'))).toBeVisible()
+      expect(within(row).queryByRole('button', { name: agentLabel(agent) })).toBeNull()
+    }
+  },
+}
+
+const LAND_SUGGESTION = 'Land on the suggestion slot'
+const LAND_CLASSIFIER = 'Land on the classifier slot'
+
+/** A slot with no stored profile lands on its row: scrolled into view, its picker focused. */
+export const SlotLandingFocusesTheRow: Story = {
+  beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
+  render: () => <PanelHost links={[{ label: LAND_SUGGESTION, link: slotLink('suggestion') }]} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await userEvent.click(screen.getByRole('button', { name: LAND_SUGGESTION }))
+    await expectScrolledTo('assignment-row-suggestion')
+    await waitFor(async () => expect(await triggerOf('suggestion')).toHaveFocus(), WAIT)
+  },
+}
+
+/** A slot whose assignment names a stored profile lands on that profile's card. */
+export const SlotLandingOpensTheAssignedCard: Story = {
+  beforeEach: seed({ providers: [LOCAL_TOOLS_OFF], assignments: ASSIGNED }),
+  render: () => <PanelHost links={[{ label: LAND_CLASSIFIER, link: slotLink('classifier') }]} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await userEvent.click(screen.getByRole('button', { name: LAND_CLASSIFIER }))
+    await expectOpen(await cardOf(FAST))
+    await expectScrolledTo(`profile-anchor-${FAST.id}`)
   },
 }

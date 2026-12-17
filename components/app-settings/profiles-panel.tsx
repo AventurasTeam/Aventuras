@@ -1,4 +1,12 @@
-import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import { View } from 'react-native'
 
 import type { OverflowMenuEntry } from '@/components/compounds/overflow-menu-entry'
@@ -20,15 +28,17 @@ import {
   type DeleteProfileResult,
   type ResetProfilesResult,
 } from '@/lib/actions'
-import { profileProblemsOf } from '@/lib/ai'
+import { profileProblemsOf, type LiveAgentId } from '@/lib/ai'
 import { db, runInTransaction, type DbCtx, type ModelProfile } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 
 import { AgentProfileCard } from './agent-profile-card'
+import { AssignmentsZone, type AssignmentRowHandle } from './assignments-zone'
 import { NarrativeProfileCard } from './narrative-profile-card'
 import { ProfileDraftSection } from './profile-draft-section'
 import { profilesLandingOf } from './profiles-landing'
+import type { AssignmentsDraft } from './profiles-panel-state'
 import { settingsWindowEditHref, type ProfilesLinkRequest } from './settings-links'
 import type { AppSettingsRailTabId } from './tabs'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
@@ -98,6 +108,18 @@ async function landOnCard(profileId: string, deps: CardLandingDeps): Promise<voi
   deps.paneScroll?.scrollIntoView(anchor)
 }
 
+type RowLandingDeps = {
+  isCurrent: () => boolean
+  row: (agent: LiveAgentId) => Promise<AssignmentRowHandle | null>
+}
+
+/** Scrolls the agent's Assignments row into view and focuses its picker. */
+async function landOnRow(agent: LiveAgentId, deps: RowLandingDeps): Promise<void> {
+  const handle = await deps.row(agent)
+  if (handle === null || !deps.isCurrent()) return
+  handle.scrollIntoViewAndFocus()
+}
+
 /** The Profiles tab: the narrative card, the agent profiles, Assignments, and their save sections. */
 export function ProfilesPanel({
   linkRequest,
@@ -108,9 +130,11 @@ export function ProfilesPanel({
 }: ProfilesPanelProps): ReactElement {
   const storedProfiles = appSettingsStore.useAppSettings((s) => s.profiles)
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
+  const assignments = appSettingsStore.useAppSettings((s) => s.assignments)
   const drafts = useProfileDrafts(storedProfiles)
   const [openCards, setOpenCards] = useState<string[]>([])
   const [focusRequests, setFocusRequests] = useState<Readonly<Record<string, number>>>({})
+  const [assignmentsDraft, setAssignmentsDraft] = useState<AssignmentsDraft>({})
   const [pendingLanding, setPendingLanding] = useState<{
     seq: number
     request: ProfilesLinkRequest
@@ -118,6 +142,17 @@ export function ProfilesPanel({
   const paneScroll = useSettingsPaneScroll()
   const navigate = useSurfaceNavigate()
   const cardAnchors = useMountRegistry<View>(ANCHOR_WAIT_MS)
+  const rows = useMountRegistry<AssignmentRowHandle>(ANCHOR_WAIT_MS)
+  const rowDetach = useRef(new Map<LiveAgentId, () => void>())
+  // The zone's rows hand over a handle and null on unmount; the registry keeps one per agent.
+  const rowRef = useCallback(
+    (agent: LiveAgentId) => (handle: AssignmentRowHandle | null) => {
+      rowDetach.current.get(agent)?.()
+      rowDetach.current.delete(agent)
+      if (handle !== null) rowDetach.current.set(agent, rows.refFor(agent)(handle))
+    },
+    [rows],
+  )
   const landingRun = useRef(0)
   const landedSeq = useRef<number | null>(null)
   // eslint-disable-next-line unused-imports/no-unused-vars -- read by the ⋯ entries, New profile and Reset to defaults
@@ -151,8 +186,10 @@ export function ProfilesPanel({
         anchor: (id) => cardAnchors.waitFor(id),
         paneScroll,
       })
+    } else {
+      void landOnRow(landing.agent, { isCurrent, row: (agent) => rows.waitFor(agent) })
     }
-  }, [pendingLanding, active, cardAnchors, paneScroll])
+  }, [pendingLanding, active, cardAnchors, paneScroll, rows])
 
   // Leaving the tab ends a landing still on its way.
   useEffect(() => {
@@ -177,7 +214,23 @@ export function ProfilesPanel({
   const headAction: ReactNode = null
   const newProfileAction: ReactNode = null
   const menuFor = (profile: ModelProfile): readonly OverflowMenuEntry[] => []
-  const assignmentsRegion: ReactNode = null
+  const modelOf = (profileId: string): ModelRef | null => {
+    const profile = storedProfiles.find((candidate) => candidate.id === profileId)
+    if (profile === undefined) return null
+    const held = drafts.held.get(profileId)
+    return held === undefined ? (profile.modelRef ?? null) : held.draft.form.model
+  }
+  const assignmentsRegion: ReactNode = (
+    <AssignmentsZone
+      profiles={storedProfiles}
+      stored={assignments}
+      draft={assignmentsDraft}
+      onDraftChange={setAssignmentsDraft}
+      modelOf={modelOf}
+      providers={providers}
+      rowRef={rowRef}
+    />
+  )
 
   return (
     <View testID="profiles-panel" className="gap-6">
