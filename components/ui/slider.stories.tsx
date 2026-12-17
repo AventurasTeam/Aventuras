@@ -32,8 +32,13 @@ const MAX_OUTPUT_ARGS = {
   placeholder: DEFAULT_HINT,
 }
 
+type ControlledProps = SliderProps & {
+  /** Adds Reset, which puts the value back while the input keeps focus, as native Discard does. */
+  resettable?: boolean
+}
+
 // Holds the value as a host form does, and reports each change to the story's spy.
-function Controlled(props: SliderProps) {
+function Controlled({ resettable = false, ...props }: ControlledProps) {
   const [value, setValue] = useState(props.value)
   return (
     <View className="w-full max-w-xl gap-2">
@@ -46,26 +51,11 @@ function Controlled(props: SliderProps) {
           props.onValueChange(next)
         }}
       />
-    </View>
-  )
-}
-
-// A host that puts its value back while the input keeps focus, as a native Discard tap does.
-function ControlledWithReset(props: SliderProps) {
-  const [value, setValue] = useState(props.value)
-  return (
-    <View className="w-full max-w-xl gap-2">
-      <Slider
-        {...props}
-        value={value}
-        onValueChange={(next) => {
-          setValue(next)
-          props.onValueChange(next)
-        }}
-      />
-      <Button variant="secondary" onPress={() => setValue(props.value)}>
-        <Text>{RESET}</Text>
-      </Button>
+      {resettable ? (
+        <Button variant="secondary" onPress={() => setValue(props.value)}>
+          <Text>{RESET}</Text>
+        </Button>
+      ) : null}
     </View>
   )
 }
@@ -315,7 +305,7 @@ export const FocusWithoutTypingKeepsAValuePastMax: Story = {
 /** The host's value replaces typed text the input still holds, and a later blur reports nothing. */
 export const HostResetReplacesTypedText: Story = {
   args: { ...MAX_OUTPUT_ARGS, value: 4096 },
-  render: (args) => <ControlledWithReset {...args} />,
+  render: (args) => <Controlled {...args} resettable />,
   play: async ({ canvas, args }) => {
     const input = textbox(canvas, MAX_OUTPUT)
     await userEvent.clear(input)
