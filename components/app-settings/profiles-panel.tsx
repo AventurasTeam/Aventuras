@@ -33,7 +33,7 @@ import {
   type DeleteProfileResult,
   type ResetProfilesResult,
 } from '@/lib/actions'
-import { profileProblemsOf, type LiveAgentId } from '@/lib/ai'
+import { PROVIDER_DEFAULTS, profileProblemsOf, type LiveAgentId } from '@/lib/ai'
 import { db, runInTransaction, type DbCtx, type ModelProfile } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
@@ -53,6 +53,9 @@ import {
   type AssignmentsDraft,
   type DeleteImpact,
 } from './profiles-panel-state'
+import { resetDialogCopyOf, type ResetDialogCopy } from './reset-profiles-copy'
+import { ResetProfilesDialog } from './reset-profiles-dialog'
+import { useAppSettingsSaveSession } from './save-session'
 import { settingsWindowEditHref, type ProfilesLinkRequest } from './settings-links'
 import type { AppSettingsRailTabId } from './tabs'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
@@ -319,6 +322,72 @@ function useProfileDelete({
   }
 }
 
+type ResetPhase = 'idle' | 'pending' | 'failed'
+
+/** `Reset to defaults` and its confirm; the copy is read from the store as the confirm opens. */
+function ResetProfilesControl({
+  resetProfiles,
+  onLanded,
+}: {
+  resetProfiles: ProfilesPanelWriters['resetProfiles']
+  onLanded: () => void
+}): ReactElement {
+  // One App Settings tab is dirty at a time: while Profiles shows, each dirty field is its own.
+  const dirty = useAppSettingsSaveSession().snapshot.dirtyFields.length > 0
+  const [dialog, setDialog] = useState<{ copy: ResetDialogCopy; phase: ResetPhase } | null>(null)
+
+  const ask = () => {
+    const { providers, profiles, defaultProviderId } = appSettingsStore.getAppSettings()
+    setDialog({
+      copy: resetDialogCopyOf(
+        { providers: [...providers], profiles: [...profiles], defaultProviderId },
+        PROVIDER_DEFAULTS,
+      ),
+      phase: 'idle',
+    })
+  }
+
+  const runReset = async () => {
+    if (dialog === null || dialog.phase === 'pending') return
+    setDialog({ ...dialog, phase: 'pending' })
+    const result = await runImmediateWrite('reset-profiles', resetProfiles, {
+      toastFailure: false,
+      outcomeOf: (value) => value.path,
+    })
+    if (result.status === 'failed') {
+      setDialog((current) => (current === null ? null : { ...current, phase: 'failed' }))
+      return
+    }
+    onLanded()
+    setDialog(null)
+  }
+
+  return (
+    <>
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={dirty}
+        disabledReason={dirty ? t('settings:profiles.reset.dirtyReason') : undefined}
+        onPress={ask}
+      >
+        <Text>{t('settings:profiles.reset.button')}</Text>
+      </Button>
+      {dialog === null ? null : (
+        <ResetProfilesDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDialog(null)
+          }}
+          copy={dialog.copy}
+          phase={dialog.phase}
+          onReset={() => void runReset()}
+        />
+      )}
+    </>
+  )
+}
+
 /** The Profiles tab: the narrative card, the agent profiles, Assignments, and their save sections. */
 export function ProfilesPanel({
   linkRequest,
@@ -409,7 +478,13 @@ export function ProfilesPanel({
   const openProviders = () => requestTab('providers')
   const setWindow = (ref: ModelRef) => navigate(settingsWindowEditHref(ref.providerId, ref.modelId))
 
-  const headAction: ReactNode = null
+  // Every profile id changes in a reset, so a held row would name a profile the reset removed.
+  const headAction: ReactNode = (
+    <ResetProfilesControl
+      resetProfiles={write.resetProfiles}
+      onLanded={() => setAssignmentsDraft({})}
+    />
+  )
   // Shares the landings' run counter: a newer landing, or leaving the tab, ends a reveal.
   const revealCard = (profileId: string) => {
     const run = ++landingRun.current

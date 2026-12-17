@@ -309,6 +309,21 @@
       "consequence": "This can't be undone.",
       "confirm": "Delete profile",
       "failed": "Couldn't delete the profile."
+    },
+    "reset": {
+      "button": "Reset to defaults",
+      "dirtyReason": "Save or discard your changes on this tab first.",
+      "title": "Reset Profiles to defaults?",
+      "discarded_one": "Your {{count}} current profile will be discarded.",
+      "discarded_other": "Your {{count}} current profiles will be discarded.",
+      "assignmentsReplaced": "All current assignments will be replaced.",
+      "source": "The new defaults come from {{type}}.",
+      "seedsWithoutModel": "Profiles whose model {{type}} doesn't list will start with no model.",
+      "noDefaults": "{{type}} has no recommended defaults — reset will clear all agent profiles and assignments. You'll need to configure manually after reset.",
+      "noDefaultProvider": "No default provider is set, so there are no recommended defaults — reset will clear all agent profiles and assignments. You'll need to configure manually after reset.",
+      "narrativeKept": "The narrative profile stays, with no model.",
+      "confirm": "Reset Profiles",
+      "failed": "Couldn't reset the profiles."
     }
   },
   "immediate": {

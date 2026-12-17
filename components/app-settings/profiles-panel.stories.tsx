@@ -1271,3 +1271,208 @@ export const DeleteFailureStaysOpen: Story = {
     expect(writeLog.delete).toEqual([HEAVY.id])
   },
 }
+
+// ── Reset to defaults ────────────────────────────────────────────────────────────
+
+const CLAUDE_LISTED: ProviderInstance = {
+  ...ANTHROPIC_NO_KEY,
+  cachedAt: 1_700_000_000_000,
+  cachedModels: [{ id: 'not-a-default-model', listed: true }],
+}
+
+// `seed()` stores three profiles: Narrative, Fast tasks and Heavy reasoning.
+const RESET_COPY = {
+  discarded: 'Your 3 current profiles will be discarded.',
+  replaced: 'All current assignments will be replaced.',
+  source: 'The new defaults come from Anthropic.',
+  seedsWithoutModel: "Profiles whose model Anthropic doesn't list will start with no model.",
+  noDefaults:
+    "OpenAI-compatible has no recommended defaults — reset will clear all agent profiles and assignments. You'll need to configure manually after reset.",
+  noDefaultProvider:
+    "No default provider is set, so there are no recommended defaults — reset will clear all agent profiles and assignments. You'll need to configure manually after reset.",
+  narrativeKept: 'The narrative profile stays, with no model.',
+  dirtyReason: 'Save or discard your changes on this tab first.',
+  failed: "Couldn't reset the profiles.",
+}
+
+async function openResetDialog(): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole('button', { name: 'Reset to defaults' }, WAIT))
+  return screen.findByRole('alertdialog', { name: 'Reset Profiles to defaults?' }, WAIT)
+}
+
+async function expectBody(dialog: HTMLElement, shown: string[], absent: string[] = []) {
+  for (const line of shown) {
+    await expect(dialog).toHaveAccessibleDescription(expect.stringContaining(line))
+  }
+  for (const line of absent) {
+    await expect(dialog).not.toHaveAccessibleDescription(expect.stringContaining(line))
+  }
+}
+
+/** OpenAI-compatible has no entry: the no-defaults copy, the narrative profile kept. */
+export const ResetCopyForATypeWithoutDefaults: Story = {
+  beforeEach: [resetWrites, seed({ defaultProviderId: LOCAL.id })],
+  render: () => <PanelHost writers={profileWriters('land')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openResetDialog()
+    await expectBody(
+      dialog,
+      [RESET_COPY.discarded, RESET_COPY.noDefaults, RESET_COPY.narrativeKept],
+      [RESET_COPY.replaced],
+    )
+  },
+}
+
+/** No default provider: the no-default-provider copy. */
+export const ResetCopyWithNoDefaultProvider: Story = {
+  beforeEach: [resetWrites, seed({ defaultProviderId: null })],
+  render: () => <PanelHost writers={profileWriters('land')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openResetDialog()
+    await expectBody(
+      dialog,
+      [RESET_COPY.discarded, RESET_COPY.noDefaultProvider, RESET_COPY.narrativeKept],
+      [RESET_COPY.noDefaults, RESET_COPY.replaced],
+    )
+  },
+}
+
+/** A fetched list that lacks the entry's models: the seed-without-a-model line (R25). */
+export const ResetCopySeedsWithoutAModel: Story = {
+  beforeEach: [
+    resetWrites,
+    seed({ providers: [LOCAL, CLAUDE_LISTED], defaultProviderId: CLAUDE_LISTED.id }),
+  ],
+  render: () => <PanelHost writers={profileWriters('land')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openResetDialog()
+    await expectBody(dialog, [
+      RESET_COPY.discarded,
+      RESET_COPY.replaced,
+      RESET_COPY.source,
+      RESET_COPY.seedsWithoutModel,
+    ])
+  },
+}
+
+/** An empty cache is unknown, not wrong: the defaults seed as written, so no line (R25). */
+export const ResetCopyWithoutAFetchedList: Story = {
+  beforeEach: [
+    resetWrites,
+    seed({ providers: [LOCAL, ANTHROPIC_NO_KEY], defaultProviderId: ANTHROPIC_NO_KEY.id }),
+  ],
+  render: () => <PanelHost writers={profileWriters('land')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openResetDialog()
+    await expectBody(
+      dialog,
+      [RESET_COPY.discarded, RESET_COPY.replaced, RESET_COPY.source],
+      [RESET_COPY.seedsWithoutModel],
+    )
+  },
+}
+
+/** A reset replaces every profile a draft edits, so a dirty tab holds it off with its reason. */
+export const ResetWaitsForACleanTab: Story = {
+  beforeEach: [resetWrites, seed({ defaultProviderId: LOCAL.id })],
+  render: () => <PanelHost writers={profileWriters('land')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await dirtyCardName(FAST)
+    const reset = screen.getByRole('button', { name: 'Reset to defaults' })
+    await waitFor(() => expect(reset).toHaveAttribute('aria-disabled', 'true'), WAIT)
+    expect(reset.closest('[title]')).toHaveAttribute('title', RESET_COPY.dirtyReason)
+    await userEvent.click(reset, { pointerEventsCheck: 0 })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(writeLog.reset).toBe(0)
+  },
+}
+
+/** `Reset Profiles` waits out its write: one press writes once, and Escape can't leave. */
+export const ResetWritesOnce: Story = {
+  beforeEach: [resetWrites, seed({ defaultProviderId: LOCAL.id })],
+  render: () => <PanelHost writers={profileWriters('hold')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openResetDialog()
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' })
+    const confirm = within(dialog).getByRole('button', { name: 'Reset Profiles' })
+    await userEvent.click(confirm)
+    await userEvent.click(confirm, { pointerEventsCheck: 0 })
+    await waitFor(() => expect(writeLog.reset).toBe(1), WAIT)
+    expect(confirm).toHaveAttribute('aria-busy', 'true')
+    for (const button of [cancel, confirm]) {
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+    }
+    await userEvent.keyboard('{Escape}')
+    expect(dialog).toBeInTheDocument()
+    expect(writeLog.reset).toBe(1)
+
+    writeGate.release()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    await waitFor(() => expect(screen.queryByTestId(`profile-card-${FAST.id}`)).toBeNull(), WAIT)
+  },
+}
+
+/** A reset that wrote nothing: the inline line shows, and both buttons stay live. */
+export const ResetFailureStaysOpen: Story = {
+  beforeEach: [resetWrites, seed({ defaultProviderId: LOCAL.id })],
+  render: () => <PanelHost writers={profileWriters('fail')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openResetDialog()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset Profiles' }))
+    await expect(within(dialog).findByRole('alert', {}, WAIT)).resolves.toHaveTextContent(
+      RESET_COPY.failed,
+    )
+    expect(within(dialog).getByRole('button', { name: 'Reset Profiles' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(screen.getByTestId(`profile-card-${FAST.id}`)).toBeInTheDocument()
+    expect(writeLog.reset).toBe(1)
+  },
+}
+
+/**
+ * A held row the store came to match is clean, so Reset is open; the reset removes the profile
+ * the row names, and the landed reset clears the draft, so the tab stays clean.
+ */
+export const ResetLeavesTheTabClean: Story = {
+  beforeEach: [
+    resetWrites,
+    seed({ assignments: { 'wizard-assist': FAST.id }, defaultProviderId: LOCAL.id }),
+  ],
+  render: () => <PanelHost writers={profileWriters('land')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pick('wizard-assist', HEAVY)
+    await expectBarLists(
+      t('settings:profiles.assignments.dirty', { agent: agentLabel('wizard-assist') }),
+    )
+    // Another write stores the same pick: the held row now matches the store, so it is clean.
+    await restoreWith((current) => ({
+      ...current,
+      assignments: { ...current.assignments, 'wizard-assist': HEAVY.id },
+    }))
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull(), WAIT)
+
+    const dialog = await openResetDialog()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset Profiles' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    await waitFor(() => expect(screen.queryByTestId(`profile-card-${HEAVY.id}`)).toBeNull(), WAIT)
+    // A section publishes its dirty fields in an effect; give a held row time to show.
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(screen.queryByTestId('save-bar')).toBeNull()
+  },
+}
