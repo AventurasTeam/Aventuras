@@ -421,8 +421,9 @@ and the schema rejects `null`, so nothing can be removed.
   `ProfileNameTakenError` (a name another profile has) and
   `AppSettingsStaleViewError` (the row no longer holds what the store
   showed when the write was built: a delete's or a reset's confirmed
-  impact). Each says whether its reload succeeded; one that didn't
-  can't show its reason, so the surface reports a failure instead.
+  impact). Each says whether its reload succeeded: a surface that shows
+  the reason from the reloaded store (a save's invalid reason, a
+  dialog's reloaded impact) reports a failure instead when it didn't.
 - **Immediate writers.** Add provider (exists, `providers.ts:40-45`;
   its statement builder is exported so onboarding can compose it),
   `createProfile` and `duplicateProfile`, favourites and custom model
