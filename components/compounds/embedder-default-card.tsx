@@ -564,6 +564,8 @@ export function EmbedderDefaultCard({
                 capabilities={dimRowCaps}
                 value={dimValue}
                 suggestion={suggestion}
+                // Each onChange is a stored write: a typed dim lands once, when it's committed.
+                commitCustomOn="blur"
                 onChange={(dim) => void onPickDim(dim)}
               />
               <Text size="xs" variant="muted">

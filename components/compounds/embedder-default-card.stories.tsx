@@ -1063,7 +1063,7 @@ export const PhoneNativePickShowsTheSuggestion: Story = {
 }
 
 export const InvalidCustomDraftWritesNothing: Story = {
-  args: { listInstalled: noneInstalled, setEffectiveDim: fn(async () => {}) },
+  args: { listInstalled: noneInstalled, setEffectiveDim: fn(storeEffectiveDim) },
   beforeEach: seedMatryoshka('nomic-embed-v2', { effectiveDim: 512 }),
   play: async ({ args }) => {
     await screen.findByTestId(DIM_ROW)
@@ -1071,13 +1071,29 @@ export const InvalidCustomDraftWritesNothing: Story = {
 
     await userEvent.click(dimOption(t('wizard:memoryCost.customOption')))
     const draft = await within(screen.getByTestId(DIM_ROW)).findByRole('textbox')
-    await userEvent.clear(draft)
-    await userEvent.type(draft, '0')
+    // 1, 15 and 153 are valid dims on the way to the native-sized 1536.
+    await userEvent.type(draft, '1536')
+    await userEvent.tab()
 
-    expect(draft).toHaveValue('0')
-    expect(await screen.findByText(t('wizard:memoryCost.customError'))).toBeInTheDocument()
+    expect(draft).toHaveValue('1536')
+    expect(
+      screen.getByText(t('wizard:memoryCost.customErrorTooLarge', { native: 1536 })),
+    ).toBeInTheDocument()
     expect(args.setEffectiveDim).not.toHaveBeenCalled()
     expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(512)
+
+    await userEvent.clear(draft)
+    await userEvent.type(draft, '300')
+    expect(args.setEffectiveDim).not.toHaveBeenCalled()
+    await userEvent.tab()
+    await waitFor(() =>
+      expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(300),
+    )
+    // Focus and blur again with nothing changed: the committed draft isn't written twice.
+    await userEvent.click(draft)
+    await userEvent.tab()
+    expect(args.setEffectiveDim).toHaveBeenCalledTimes(1)
+    expect(args.setEffectiveDim).toHaveBeenCalledWith(300)
   },
 }
 

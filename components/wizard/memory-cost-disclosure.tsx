@@ -87,6 +87,7 @@ export function MemoryCostDisclosure({
           capabilities={capabilities}
           value={effectiveDim}
           suggestion={suggestion}
+          commitCustomOn="change"
           onChange={wizardStore.setEffectiveDim}
           onCustomInvalidChange={wizardStore.setCustomDimInvalid}
         />

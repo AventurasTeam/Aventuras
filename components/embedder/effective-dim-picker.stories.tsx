@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import type { DisclosureCaps } from '@/lib/embedder'
 
-import { EffectiveDimPicker } from './effective-dim-picker'
+import { EffectiveDimPicker, type EffectiveDimPickerProps } from './effective-dim-picker'
 
 const CAPS: DisclosureCaps = {
   matryoshkaSupported: true,
@@ -17,6 +17,7 @@ const CAPS: DisclosureCaps = {
 
 type HarnessProps = {
   initial: number | null
+  commitCustomOn: EffectiveDimPickerProps['commitCustomOn']
   /** What `Set from outside` writes. */
   outside: number | null
   /** Hold each write until `Land next write`, oldest first. */
@@ -29,6 +30,7 @@ type HarnessProps = {
 
 function Harness({
   initial,
+  commitCustomOn,
   outside,
   queued = false,
   capabilitiesAfter,
@@ -44,6 +46,7 @@ function Harness({
         capabilities={capabilities}
         value={value}
         suggestion={null}
+        commitCustomOn={commitCustomOn}
         onChange={(dim) => {
           onChange(dim)
           if (queued) setQueue((prev) => [...prev, dim])
@@ -78,7 +81,13 @@ const meta: Meta<typeof Harness> = {
   title: 'Compounds/Embedder/EffectiveDimPicker',
   component: Harness,
   parameters: { layout: 'centered' },
-  args: { initial: null, outside: null, onChange: fn(), onCustomInvalidChange: fn() },
+  args: {
+    initial: null,
+    commitCustomOn: 'change',
+    outside: null,
+    onChange: fn(),
+    onCustomInvalidChange: fn(),
+  },
 }
 
 export default meta
@@ -177,5 +186,62 @@ export const CapabilitiesChangeKeepsATypedDraft: Story = {
     await userEvent.click(screen.getByTestId('change-capabilities'))
     expect(screen.getByTestId('memory-cost-custom')).toHaveValue('abc')
     expect(args.onChange).not.toHaveBeenCalled()
+  },
+}
+
+export const BlurCommitWritesTheDraftOnBlurOnly: Story = {
+  args: { initial: 512, commitCustomOn: 'blur' },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('Custom…'))
+    const draft = await screen.findByTestId('memory-cost-custom')
+    await userEvent.type(draft, '768')
+    expect(args.onChange).not.toHaveBeenCalled()
+
+    await userEvent.tab()
+    expect(args.onChange).toHaveBeenCalledTimes(1)
+    expect(args.onChange).toHaveBeenCalledWith(768)
+  },
+}
+
+export const BlurCommitWritesTheDraftOnEnter: Story = {
+  args: { initial: 512, commitCustomOn: 'blur' },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('Custom…'))
+    await userEvent.type(await screen.findByTestId('memory-cost-custom'), '768{Enter}')
+    await waitFor(() => expect(args.onChange).toHaveBeenCalledTimes(1))
+    expect(args.onChange).toHaveBeenCalledWith(768)
+  },
+}
+
+export const BlurCommitInvalidDraftWritesNothing: Story = {
+  args: { initial: 512, commitCustomOn: 'blur' },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('Custom…'))
+    await userEvent.type(await screen.findByTestId('memory-cost-custom'), '1536')
+    await userEvent.tab()
+    expect(
+      screen.getByText(
+        "Enter a whole number below 1536, the model's native dim; for 1536 itself, pick native.",
+      ),
+    ).toBeInTheDocument()
+    expect(args.onChange).not.toHaveBeenCalled()
+  },
+}
+
+// Picking Custom… is a choice like picking a rung, so a valid draft it brings back is written at once.
+export const BlurCommitReselectingCustomWritesItsValidDraft: Story = {
+  args: { initial: 512, commitCustomOn: 'blur' },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('Custom…'))
+    await userEvent.type(await screen.findByTestId('memory-cost-custom'), '768')
+    await userEvent.tab()
+    await userEvent.click(screen.getByText('512 dim'))
+    await userEvent.click(screen.getByText('Custom…'))
+
+    expect(args.onChange).toHaveBeenCalledTimes(3)
+    expect(args.onChange).toHaveBeenNthCalledWith(1, 768)
+    expect(args.onChange).toHaveBeenNthCalledWith(2, 512)
+    expect(args.onChange).toHaveBeenNthCalledWith(3, 768)
+    expect(screen.getByTestId('memory-cost-custom')).toHaveValue('768')
   },
 }

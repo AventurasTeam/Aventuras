@@ -22,6 +22,11 @@ export type EffectiveDimPickerProps = {
   suggestion: number | null
   /** Receives only valid dims (or null); an unparseable custom draft calls nothing. */
   onChange: (dim: number | null) => void
+  /**
+   * When a typed `Custom…` dim reaches `onChange`: `change` on every valid keystroke, `blur` once
+   * the field loses focus (Enter blurs it). Picking `Custom…` hands over a valid draft in both.
+   */
+  commitCustomOn: 'change' | 'blur'
   /** Whether the `Custom…` draft is unparseable while it is the active choice. */
   onCustomInvalidChange?: (invalid: boolean) => void
   testID?: string
@@ -94,6 +99,7 @@ export function EffectiveDimPicker({
   value,
   suggestion,
   onChange,
+  commitCustomOn,
   onCustomInvalidChange,
   testID,
 }: EffectiveDimPickerProps): ReactElement {
@@ -163,7 +169,11 @@ export function EffectiveDimPicker({
 
   const onCustomChange = (raw: string) => {
     setCustomRaw(raw)
-    applyDraft(raw)
+    if (commitCustomOn === 'change') applyDraft(raw)
+  }
+
+  const onCustomBlur = () => {
+    if (commitCustomOn === 'blur') applyDraft(customRaw)
   }
 
   const customError = customActive && !draft.ok ? customErrorText(draft, nativeDim) : null
@@ -203,7 +213,8 @@ export function EffectiveDimPicker({
             testID="memory-cost-custom"
             value={customRaw}
             onChangeText={onCustomChange}
-            onFocus={openCustom}
+            onFocus={() => setCustomOpen(true)}
+            onBlur={onCustomBlur}
             keyboardType="number-pad"
             placeholder={t('wizard:memoryCost.customPlaceholder')}
             aria-label={t('wizard:memoryCost.customOption')}
