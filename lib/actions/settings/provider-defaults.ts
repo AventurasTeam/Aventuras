@@ -23,6 +23,7 @@ import { AppSettingsStaleViewError } from './errors'
 import { jsonArg } from './json-write'
 import {
   appSettingsUpdateOp,
+  idSetsDiffer,
   referenceGuard,
   rehydrateOrThrowStale,
   runGuarded,
@@ -149,8 +150,7 @@ function defaultProviderGuard(
     provider === undefined
       ? sql`${stored} IS NOT NULL`
       : sql`json_extract(${stored}, '$.type') IS NOT ${provider.type}
-          OR EXISTS (${checkableIdsOf(stored)} EXCEPT ${wanted})
-          OR EXISTS (${wanted} EXCEPT ${checkableIdsOf(stored)})`
+          OR ${idSetsDiffer(checkableIdsOf(stored), wanted)}`
   return {
     at: 'before',
     violated: sql`${appSettings.defaultProviderId} IS NOT ${defaultProviderId} OR ${providerMoved}`,
@@ -176,7 +176,7 @@ function discardSetGuard(profileIds: readonly string[]): BatchGuard {
   const counted = sql`SELECT value FROM json_each(${jsonArg(profileIds)})`
   return {
     at: 'before',
-    violated: sql`EXISTS (${stored} EXCEPT ${counted}) OR EXISTS (${counted} EXCEPT ${stored})`,
+    violated: idSetsDiffer(stored, counted),
     refusal: (row) =>
       sameIds(
         row.profiles.map((profile) => profile.id),

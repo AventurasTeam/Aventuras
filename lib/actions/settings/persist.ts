@@ -57,6 +57,11 @@ export function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return new Set(a).size === held.size && a.every((id) => held.has(id))
 }
 
+/** `sameIds` negated, in SQL: true when either query returns a value the other doesn't. */
+export function idSetsDiffer(a: SQL, b: SQL): SQL {
+  return sql`(EXISTS (${a} EXCEPT ${b}) OR EXISTS (${b} EXCEPT ${a}))`
+}
+
 function anyMissing(ids: readonly string[], column: AnyColumn): SQL {
   return sql`EXISTS (SELECT 1 FROM json_each(${jsonArg(ids)}) wanted WHERE NOT EXISTS (
     SELECT 1 FROM json_each(${column}) present

@@ -15,6 +15,7 @@ import { AppSettingsStaleReferenceError, AppSettingsStaleViewError } from './err
 import { jsonArg } from './json-write'
 import {
   appSettingsUpdateOp,
+  idSetsDiffer,
   referenceGuard,
   rehydrateOrThrowStale,
   runGuarded,
@@ -97,7 +98,7 @@ function deleteImpactGuard(profileId: string, liveAgents: readonly LiveAgentId[]
   const confirmed = sql`SELECT value FROM json_each(${jsonArg(liveAgents)})`
   return {
     at: 'before',
-    violated: sql`EXISTS (${assigned} EXCEPT ${confirmed}) OR EXISTS (${confirmed} EXCEPT ${assigned})`,
+    violated: idSetsDiffer(assigned, confirmed),
     refusal: (row) => {
       const stored = LIVE_AGENT_IDS.filter((agent) => row.assignments[agent] === profileId)
       return sameIds(stored, liveAgents)
