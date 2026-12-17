@@ -101,7 +101,7 @@ export function SliderField({
   }
 
   return (
-    <ReasonTooltip reason={disabled ? disabledReason : undefined}>
+    <ReasonTooltip reason={hint}>
       <View testID={testID} className="flex-row items-center gap-2">
         <View className="min-w-0 flex-1 justify-center">
           {renderTrack({
