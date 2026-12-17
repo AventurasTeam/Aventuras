@@ -248,7 +248,7 @@ export const BlurCommitInvalidDraftWritesNothing: Story = {
   },
 }
 
-// Picking Custom… is a choice like picking a rung, so a valid draft it brings back is written at once.
+// Picking Custom… is a choice, like a rung: a valid draft it brings back is written at once.
 export const BlurCommitReselectingCustomWritesItsValidDraft: Story = {
   args: { initial: 512, commitCustomOn: 'blur' },
   play: async ({ args }) => {
@@ -285,7 +285,7 @@ export const HostValueAtOrAboveNativeReadsAsNative: Story = {
   },
 }
 
-// A typed draft lives only while Custom… is the open choice; a ladder change shows the retained dim.
+// A draft lives only while Custom… is the open choice; a ladder change shows the retained dim.
 export const LadderChangeShowsTheRetainedDimOverAnAbandonedDraft: Story = {
   args: {
     initial: 512,

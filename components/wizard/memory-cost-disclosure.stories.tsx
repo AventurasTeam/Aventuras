@@ -285,7 +285,7 @@ function CapabilitiesSwap({
   )
 }
 
-// A model whose native dim falls to or below the pick: Finish stores native, so the section shows it.
+// Native falls to or below the pick: Finish stores native, so the section shows it.
 export const NativeBelowThePickReadsNativeAndLeavesFinishOpen: Story = {
   globals: DESKTOP,
   beforeEach: () => {

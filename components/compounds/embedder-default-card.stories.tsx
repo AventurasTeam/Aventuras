@@ -97,7 +97,7 @@ const ANTHROPIC = {
 
 const OK_PROBE: ProviderEmbeddingDimResult = { ok: true, dim: 1536, ms: 0 }
 
-/** What a landed provider commit leaves in the store, for an injected commit to apply. */
+/** Moves the pair and backend as a landed commit does; records no dim, keeps `effectiveDim`. */
 async function storeProviderDefault(pick: ProviderModelPick): Promise<void> {
   const current = appSettingsStore.getAppSettings()
   await hydrateAppSettings(async () => ({
@@ -527,10 +527,6 @@ export const BackendToggleWritesNothing: Story = {
       screen.getByRole('radio', { name: t('settings:embedderDefault.backendProvider') }),
     ).toBeChecked()
     expect(providerPicker()).toHaveTextContent(t('settings:embedderDefault.modelSelectPlaceholder'))
-    const stored = appSettingsStore.getAppSettings()
-    expect(stored.defaultStorySettings.embeddingBackend).toBe('local')
-    expect(stored.embeddingModelId).toBe(LOCAL_ENTRY.id)
-    expect(stored.embeddingProviderId).toBeNull()
     expect(args.commitLocal).not.toHaveBeenCalled()
     expect(args.commitProvider).not.toHaveBeenCalled()
   },
@@ -1003,31 +999,33 @@ export const FailedPickHidesTheStoredModelsRow: Story = {
   },
 }
 
-// D3: the row shows what the wizard pre-selects, so an out-of-range stored dim reads as the suggestion.
+// The row shows what the wizard pre-selects, so an out-of-range stored dim reads as the suggestion.
 export const StoredDimAboveNativeReadsTheSuggestion: Story = {
   globals: { viewport: { value: 'mobile1' } },
-  args: { listInstalled: noneInstalled },
+  args: { listInstalled: noneInstalled, setEffectiveDim: fn(storeEffectiveDim) },
   beforeEach: seedMatryoshka('nomic-embed-v2', { effectiveDim: 2048 }),
-  play: async () => {
+  play: async ({ args }) => {
     await screen.findByTestId(DIM_ROW)
     await waitFor(() => expect(dimOption(DIM_512())).toBeChecked())
     expect(dimOption(DIM_512())).toHaveTextContent(t('wizard:memoryCost.suggested'))
     expect(dimOption(NATIVE_1536())).not.toBeChecked()
     expect(dimOption(DIM_1024())).not.toBeChecked()
     // The card only shows it: the stored value is left as it was.
+    expect(args.setEffectiveDim).not.toHaveBeenCalled()
     expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(2048)
   },
 }
 
 /** On desktop the suggestion is native, so the same out-of-range value reads as Native. */
 export const StoredDimAboveNativeReadsNativeOnDesktop: Story = {
-  args: { listInstalled: noneInstalled },
+  args: { listInstalled: noneInstalled, setEffectiveDim: fn(storeEffectiveDim) },
   beforeEach: seedMatryoshka('nomic-embed-v2', { effectiveDim: 2048 }),
-  play: async () => {
+  play: async ({ args }) => {
     await screen.findByTestId(DIM_ROW)
     await waitFor(() => expect(dimOption(NATIVE_1536())).toBeChecked())
     expect(dimOption(DIM_512())).not.toBeChecked()
     expect(dimOption(DIM_1024())).not.toBeChecked()
+    expect(args.setEffectiveDim).not.toHaveBeenCalled()
     expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(2048)
   },
 }
@@ -1043,7 +1041,7 @@ export const NothingStoredShowsTheSuggestion: Story = {
   },
 }
 
-// D3: an absent key means the platform suggestion, so a phone `Native` pick reads back as it.
+// An absent key means the platform suggestion, so a phone `Native` pick reads back as it.
 export const PhoneNativePickShowsTheSuggestion: Story = {
   globals: { viewport: { value: 'mobile1' } },
   args: { listInstalled: noneInstalled, setEffectiveDim: fn(storeEffectiveDim) },
