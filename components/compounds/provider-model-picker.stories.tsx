@@ -17,6 +17,7 @@ const ANTHROPIC: ProviderSource = {
     { id: 'claude-sonnet-4-6', capabilities: { reasoning: true, structured: true } },
     { id: 'claude-haiku-4-5', capabilities: { reasoning: true } },
   ],
+  hasFetchedList: true,
 }
 
 const OPENAI: ProviderSource = {
@@ -27,6 +28,7 @@ const OPENAI: ProviderSource = {
     { id: 'gpt-5-mini', capabilities: { structured: true } },
     { id: 'gpt-4o-mini', capabilities: { structured: true } },
   ],
+  hasFetchedList: true,
 }
 
 const OPENROUTER: ProviderSource = {
@@ -37,6 +39,7 @@ const OPENROUTER: ProviderSource = {
     { id: 'openai/gpt-5' },
     { id: 'meta/llama-3.1-70b' },
   ],
+  hasFetchedList: true,
 }
 
 // Stress-tests trigger + popover row truncation behavior. The long namespaced
@@ -56,6 +59,7 @@ const LONG_NAMES_PROVIDER: ProviderSource = {
     },
     { id: 'gpt-4-turbo-2024-04-09-preview-extended-context' },
   ],
+  hasFetchedList: true,
 }
 
 const ALL_PROVIDERS = [ANTHROPIC, OPENAI, OPENROUTER]
@@ -253,6 +257,7 @@ const MANY_PROVIDERS: ProviderSource[] = Array.from({ length: 12 }, (_, i) => ({
   id: `provider-${i + 1}`,
   name: `Provider ${i + 1} ${['Anthropic', 'OpenAI', 'OpenRouter', 'Mistral', 'Cohere', 'Google'][i % 6]}`,
   models: [{ id: `model-${i + 1}-default` }, { id: `model-${i + 1}-mini` }],
+  hasFetchedList: true,
 }))
 
 export const ManyProvidersComposer: Story = {
@@ -310,6 +315,7 @@ const BULK_PROVIDER: ProviderSource = {
   id: 'bulk',
   name: 'Bulk Provider',
   models: Array.from({ length: 60 }, (_, i) => ({ id: `model-${String(i).padStart(2, '0')}` })),
+  hasFetchedList: true,
 }
 const BULK_SELECTED: ModelRef = { providerId: 'bulk', modelId: 'model-50' }
 
