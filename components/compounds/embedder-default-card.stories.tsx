@@ -1282,3 +1282,72 @@ export const StalePickDisablesTestUntilTheStoredModelIsPickedAgain: Story = {
     expect(screen.getByTestId(DIM_ROW)).toBeInTheDocument()
   },
 }
+
+export const FailedPickDropsTheStoredModelsTestResult: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    probeProvider: fn(
+      async (): Promise<ProviderEmbeddingDimResult> => ({ ok: true, dim: 768, ms: 4 }),
+    ),
+    commitProvider: fn(
+      async (): Promise<ProviderEmbeddingDimResult> => ({
+        ok: false,
+        kind: 'call',
+        message: 'HTTP 404 from /embeddings',
+      }),
+    ),
+  },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async () => {
+    const testOk = t('settings:embedderDefault.testOk', { dim: 768, ms: 4 })
+    await userEvent.click(
+      await screen.findByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    )
+    expect(await screen.findByText(testOk)).toBeInTheDocument()
+
+    await pickProviderModel('Matryoshka server', 'nomic-embed-v3')
+
+    expect(
+      await screen.findByText(t('settings:embedderDefault.testFailed.call')),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(testOk)).not.toBeInTheDocument()
+  },
+}
+
+let providerTestHeld = deferred<ProviderEmbeddingDimResult>()
+
+export const InFlightTestDoesNotLandAfterAPick: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    probeProvider: fn(() => providerTestHeld.promise),
+    commitProvider: fn(
+      async (): Promise<ProviderEmbeddingDimResult> => ({
+        ok: false,
+        kind: 'call',
+        message: 'HTTP 404 from /embeddings',
+      }),
+    ),
+  },
+  beforeEach: () => {
+    providerTestHeld = deferred<ProviderEmbeddingDimResult>()
+    return seedMatryoshka('nomic-embed-v2', {})()
+  },
+  play: async ({ args }) => {
+    await userEvent.click(
+      await screen.findByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    )
+    await waitFor(() => expect(args.probeProvider).toHaveBeenCalledTimes(1))
+
+    await pickProviderModel('Matryoshka server', 'nomic-embed-v3')
+    expect(
+      await screen.findByText(t('settings:embedderDefault.testFailed.call')),
+    ).toBeInTheDocument()
+    providerTestHeld.resolve({ ok: true, dim: 768, ms: 4 })
+    // A result landing now would render within a few ticks.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(
+      screen.queryByText(t('settings:embedderDefault.testOk', { dim: 768, ms: 4 })),
+    ).not.toBeInTheDocument()
+  },
+}

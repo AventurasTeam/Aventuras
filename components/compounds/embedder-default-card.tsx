@@ -324,6 +324,8 @@ export function EmbedderDefaultCard({
   const runProviderCommit = async (pick: ProviderModelPick) => {
     commitRun.current += 1
     const run = commitRun.current
+    testRun.current += 1
+    setTestState(IDLE_TEST)
     setProviderPick({ status: 'probing', pick })
     const next = await providerCommitOutcome(commitProvider, pick)
     if (run === commitRun.current) setProviderPick(next)
