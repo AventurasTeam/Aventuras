@@ -282,6 +282,25 @@
       "loreToolsOff": "⚠ This model's tool calling is off, so a chapter close can't start on it.",
       "dirty": "{{agent}} assignment",
       "gone": "{{agent}}: its profile was deleted. Pick another or discard."
+    },
+    "create": {
+      "button": "New profile",
+      "title": "New agent profile",
+      "intro": "It starts with no model; pick one on its card.",
+      "name": "Name",
+      "description": "Description",
+      "nameRequired": "Enter a name.",
+      "nameTaken": "Another profile has this name.",
+      "confirm": "Create"
+    },
+    "rename": {
+      "menu": "Rename"
+    },
+    "duplicate": {
+      "menu": "Duplicate",
+      "copyName_one": "{{name}} (copy)",
+      "copyName_other": "{{name}} (copy {{count}})",
+      "dirtyReason": "Save or discard this profile's changes first."
     }
   },
   "immediate": {

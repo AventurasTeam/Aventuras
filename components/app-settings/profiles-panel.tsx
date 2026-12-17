@@ -1,11 +1,14 @@
+import { Plus } from 'lucide-react-native'
 import {
   Fragment,
   useCallback,
   useEffect,
   useRef,
   useState,
+  type Dispatch,
   type ReactElement,
   type ReactNode,
+  type SetStateAction,
 } from 'react'
 import { View } from 'react-native'
 
@@ -16,7 +19,9 @@ import {
   type SettingsPaneScroll,
 } from '@/components/shells/settings-pane-scroll'
 import { Accordion } from '@/components/ui/accordion'
+import { Button } from '@/components/ui/button'
 import { Heading } from '@/components/ui/heading'
+import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
 import {
@@ -35,10 +40,12 @@ import { appSettingsStore } from '@/lib/stores'
 
 import { AgentProfileCard } from './agent-profile-card'
 import { AssignmentsZone, type AssignmentRowHandle } from './assignments-zone'
+import { runImmediateWrite } from './immediate-write'
 import { NarrativeProfileCard } from './narrative-profile-card'
+import { NewProfileDialog } from './new-profile-dialog'
 import { ProfileDraftSection } from './profile-draft-section'
 import { profilesLandingOf } from './profiles-landing'
-import type { AssignmentsDraft } from './profiles-panel-state'
+import { duplicateNameOf, type AssignmentsDraft } from './profiles-panel-state'
 import { settingsWindowEditHref, type ProfilesLinkRequest } from './settings-links'
 import type { AppSettingsRailTabId } from './tabs'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
@@ -120,6 +127,105 @@ async function landOnRow(agent: LiveAgentId, deps: RowLandingDeps): Promise<void
   handle.scrollIntoViewAndFocus()
 }
 
+type NewProfileInput = { name: string; description?: string }
+type CreateOutcome = 'ok' | 'stale' | 'failed'
+
+function copyNameOf(base: string, n: number): string {
+  return t('settings:profiles.duplicate.copyName', { name: base, count: n })
+}
+
+/** `+ New profile` and its dialog; the dialog mounts per open, so each open starts blank. */
+function NewProfileControl({
+  onCreate,
+}: {
+  onCreate: (input: NewProfileInput) => Promise<CreateOutcome>
+}): ReactElement {
+  const profiles = appSettingsStore.useAppSettings((s) => s.profiles)
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button variant="secondary" size="sm" onPress={() => setOpen(true)}>
+        <Icon as={Plus} size="sm" />
+        <Text>{t('settings:profiles.create.button')}</Text>
+      </Button>
+      {open ? (
+        <NewProfileDialog
+          open
+          onOpenChange={setOpen}
+          takenNames={profiles.map((profile) => profile.name)}
+          onCreate={onCreate}
+        />
+      ) : null}
+    </>
+  )
+}
+
+type ProfileCreateAndCopy = {
+  create: (input: NewProfileInput) => Promise<CreateOutcome>
+  renameEntry: (profile: ModelProfile) => OverflowMenuEntry
+  /** Off while the card is dirty, since the copy is of the saved profile, and while it runs. */
+  duplicateEntry: (profile: ModelProfile, dirty: boolean) => OverflowMenuEntry
+}
+
+/** The writes at once that add an agent profile, and Rename; a landed add is revealed. */
+function useProfileCreateAndCopy({
+  write,
+  revealCard,
+  setOpenCards,
+  setFocusRequests,
+}: {
+  write: ProfilesPanelWriters
+  /** Opens the card and scrolls it into view, as a landing does. */
+  revealCard: (profileId: string) => void
+  setOpenCards: Dispatch<SetStateAction<string[]>>
+  setFocusRequests: Dispatch<SetStateAction<Readonly<Record<string, number>>>>
+}): ProfileCreateAndCopy {
+  const [copying, setCopying] = useState<readonly string[]>([])
+
+  const create = async (input: NewProfileInput): Promise<CreateOutcome> => {
+    const result = await runImmediateWrite('create-profile', () => write.createProfile(input), {})
+    // A stale create's id never came back, so no card opens; the stale toast covers it.
+    if (result.status === 'ok') revealCard(result.value)
+    return result.status
+  }
+
+  const duplicate = async (profile: ModelProfile) => {
+    if (copying.includes(profile.id)) return
+    setCopying((current) => [...current, profile.id])
+    const taken = appSettingsStore.getAppSettings().profiles.map((stored) => stored.name)
+    const name = duplicateNameOf(profile.name, taken, copyNameOf)
+    const result = await runImmediateWrite(
+      'duplicate-profile',
+      () => write.duplicateProfile(profile.id, { name }),
+      { profileId: profile.id },
+    )
+    setCopying((current) => current.filter((id) => id !== profile.id))
+    if (result.status === 'ok') revealCard(result.value)
+  }
+
+  return {
+    create,
+    renameEntry: (profile) => ({
+      key: 'rename',
+      label: t('settings:profiles.rename.menu'),
+      onPress: () => {
+        setOpenCards(withCardOpen(profile.id))
+        setFocusRequests((current) => ({
+          ...current,
+          [profile.id]: (current[profile.id] ?? 0) + 1,
+        }))
+      },
+    }),
+    duplicateEntry: (profile, dirty) => ({
+      key: 'duplicate',
+      label: t('settings:profiles.duplicate.menu'),
+      disabled: dirty || copying.includes(profile.id),
+      disabledReason: dirty ? t('settings:profiles.duplicate.dirtyReason') : undefined,
+      onPress: () => void duplicate(profile),
+    }),
+  }
+}
+
 /** The Profiles tab: the narrative card, the agent profiles, Assignments, and their save sections. */
 export function ProfilesPanel({
   linkRequest,
@@ -155,7 +261,6 @@ export function ProfilesPanel({
   )
   const landingRun = useRef(0)
   const landedSeq = useRef<number | null>(null)
-  // eslint-disable-next-line unused-imports/no-unused-vars -- read by the ⋯ entries, New profile and Reset to defaults
   const write: ProfilesPanelWriters = { ...defaultWriters(ctx), ...writers }
 
   // Applied once per arrival; the request the panel mounted with has been applied already.
@@ -212,8 +317,27 @@ export function ProfilesPanel({
   const setWindow = (ref: ModelRef) => navigate(settingsWindowEditHref(ref.providerId, ref.modelId))
 
   const headAction: ReactNode = null
-  const newProfileAction: ReactNode = null
-  const menuFor = (profile: ModelProfile): readonly OverflowMenuEntry[] => []
+  // Shares the landings' run counter: a newer landing, or leaving the tab, ends a reveal.
+  const revealCard = (profileId: string) => {
+    const run = ++landingRun.current
+    void landOnCard(profileId, {
+      isCurrent: () => run === landingRun.current,
+      openCard: (id) => setOpenCards(withCardOpen(id)),
+      anchor: (id) => cardAnchors.waitFor(id),
+      paneScroll,
+    })
+  }
+  const createAndCopy = useProfileCreateAndCopy({
+    write,
+    revealCard,
+    setOpenCards,
+    setFocusRequests,
+  })
+  const newProfileAction: ReactNode = <NewProfileControl onCreate={createAndCopy.create} />
+  const menuFor = (profile: ModelProfile): readonly OverflowMenuEntry[] => [
+    createAndCopy.renameEntry(profile),
+    createAndCopy.duplicateEntry(profile, drafts.isDirty(profile.id)),
+  ]
   const modelOf = (profileId: string): ModelRef | null => {
     const profile = storedProfiles.find((candidate) => candidate.id === profileId)
     if (profile === undefined) return null

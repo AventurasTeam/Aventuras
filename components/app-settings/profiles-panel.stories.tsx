@@ -10,15 +10,16 @@ import {
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
-import type { AppSettingsOp } from '@/lib/actions'
+import type { AppSettingsOp, CreateProfileInput } from '@/lib/actions'
 import {
+  AGENT_IDS,
   APP_SETTINGS_DEFAULTS,
   type AppSettingsConfig,
   type ModelProfile,
   type ProviderInstance,
 } from '@/lib/db'
 import { t } from '@/lib/i18n'
-import { hydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore, hydrateAppSettings, type AppSettingsSnapshot } from '@/lib/stores'
 
 import { ProfilesPanel, type ProfilesPanelWriters } from './profiles-panel'
 import { AppSettingsSaveSessionProvider } from './save-session'
@@ -808,5 +809,280 @@ export const SlotLandingOpensTheAssignedCard: Story = {
     await userEvent.click(screen.getByRole('button', { name: LAND_CLASSIFIER }))
     await expectOpen(await cardOf(FAST))
     await expectScrolledTo(`profile-anchor-${FAST.id}`)
+  },
+}
+
+// ── The tab's immediate writes: fake writers, their log and gate (Tasks 17–19) ─────────────
+
+const NEW_ID = 'prof_new'
+const COPY_ID = 'prof_copy'
+
+type WriteLog = {
+  create: CreateProfileInput[]
+  duplicate: { profileId: string; name: string }[]
+  delete: string[]
+  reset: number
+}
+
+/** `hold` waits for `writeGate.release()`; `fail` rejects as a write that wrote nothing. */
+type WriteMode = 'land' | 'hold' | 'fail'
+
+function newWriteGate(): { held: Promise<void>; release: () => void } {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = () => resolve()
+  })
+  return { held, release }
+}
+
+let writeLog: WriteLog = { create: [], duplicate: [], delete: [], reset: 0 }
+let writeGate = newWriteGate()
+
+/** A write story's first `beforeEach`, ahead of its `seed`: an empty log and a shut gate. */
+function resetWrites() {
+  writeLog = { create: [], duplicate: [], delete: [], reset: 0 }
+  writeGate = newWriteGate()
+}
+
+/** Lands a fake write in the store, as the real writers' re-read does before they resolve. */
+async function restoreWith(
+  next: (current: AppSettingsSnapshot) => AppSettingsSnapshot,
+): Promise<void> {
+  const result = await hydrateAppSettings(async () => next(appSettingsStore.getAppSettings()))
+  if (result.status !== 'ok') throw new Error(`The fake write didn't land: ${result.error}`)
+}
+
+/** The panel's four writers, faked: each logs its call, then lands, waits or fails per `mode`. */
+function profileWriters(mode: WriteMode): ProfilesPanelWriters {
+  const settle = async () => {
+    if (mode === 'hold') await writeGate.held
+    if (mode === 'fail') throw new Error('disk full')
+  }
+  return {
+    createProfile: async (input) => {
+      writeLog.create.push(input)
+      await settle()
+      await restoreWith((current) => ({
+        ...current,
+        profiles: [...current.profiles, { ...input, id: NEW_ID, kind: 'agent' }],
+      }))
+      return NEW_ID
+    },
+    duplicateProfile: async (profileId, { name }) => {
+      writeLog.duplicate.push({ profileId, name })
+      await settle()
+      await restoreWith((current) => {
+        const source = current.profiles.find((profile) => profile.id === profileId)
+        if (source === undefined) throw new Error(`No profile ${profileId} to copy`)
+        return {
+          ...current,
+          profiles: [...current.profiles, { ...source, id: COPY_ID, kind: 'agent', name }],
+        }
+      })
+      return COPY_ID
+    },
+    deleteProfile: async (profileId) => {
+      writeLog.delete.push(profileId)
+      await settle()
+      const { assignments } = appSettingsStore.getAppSettings()
+      const unsetAgents = AGENT_IDS.filter((agent) => assignments[agent] === profileId)
+      await restoreWith((current) => ({
+        ...current,
+        profiles: current.profiles.filter((profile) => profile.id !== profileId),
+        assignments: Object.fromEntries(
+          Object.entries(current.assignments).filter(([, id]) => id !== profileId),
+        ),
+      }))
+      return { status: 'deleted', unsetAgents }
+    },
+    resetProfiles: async () => {
+      writeLog.reset += 1
+      await settle()
+      await restoreWith((current) => ({
+        ...current,
+        profiles: [{ id: 'prof_reset_narrative', kind: 'narrative', name: 'Narrative' }],
+        assignments: {},
+      }))
+      return { path: 'no-defaults', sourceType: null }
+    },
+  }
+}
+
+const menuLabelOf = (profile: ModelProfile) =>
+  t('settings:profiles.card.menuLabel', { name: profile.name })
+
+/** The card's ⋯, by its name: a Popover on desktop and tablet, a bottom Sheet on phone. */
+async function openCardMenu(profile: ModelProfile): Promise<void> {
+  const card = await cardOf(profile)
+  await userEvent.click(within(card).getByRole('button', { name: menuLabelOf(profile) }))
+}
+
+/** A ⋯ entry once shown: the Popover fades in; the phone Sheet rises a tick past the press. */
+async function menuEntry(name: string): Promise<HTMLElement> {
+  const entry = await screen.findByRole('menuitem', { name }, WAIT)
+  await waitFor(() => expect(entry).toBeVisible(), WAIT)
+  return entry
+}
+
+async function pickCardMenuEntry(profile: ModelProfile, name: string): Promise<void> {
+  await openCardMenu(profile)
+  await userEvent.click(await menuEntry(name))
+}
+
+/** Opens the card and types into its name: the card's draft, and so the tab, goes dirty. */
+async function dirtyCardName(profile: ModelProfile): Promise<void> {
+  const card = await cardOf(profile)
+  await toggleCard(card, profile)
+  await expectOpen(card)
+  await userEvent.type(within(card).getByRole('textbox', { name: NAME }), ' 2')
+  await expectBarLists(
+    t('settings:profiles.dirty.field', {
+      name: profile.name,
+      field: t('settings:profiles.dirty.fields.name'),
+    }),
+  )
+}
+
+// ── + New profile, ⋯ Rename, ⋯ Duplicate (Task 17) ─────────────────────────────────────────
+
+/** A taken name is refused inline; Create writes once, waits out its write, reveals the card. */
+export const NewProfileWritesOnce: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => <PanelHost writers={profileWriters('hold')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await userEvent.click(await screen.findByRole('button', { name: 'New profile' }, WAIT))
+    const dialog = await screen.findByRole('dialog', { name: 'New agent profile' }, WAIT)
+    const name = within(dialog).getByRole('textbox', { name: 'Name' })
+    const create = within(dialog).getByRole('button', { name: 'Create' })
+    expect(create).toHaveAttribute('aria-disabled', 'true')
+
+    // Review Focus 1: edge whitespace and case don't make a name new.
+    await userEvent.type(name, ' fast TASKS ')
+    await expect(
+      within(dialog).findByText('Another profile has this name.', {}, WAIT),
+    ).resolves.toBeVisible()
+    expect(create).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(create, { pointerEventsCheck: 0 })
+    expect(writeLog.create).toEqual([])
+
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Scout')
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: 'Description' }),
+      ' Quick checks ',
+    )
+    await waitFor(() => expect(create).not.toHaveAttribute('aria-disabled', 'true'), WAIT)
+    // Review Focus 5: the second press lands while the first write runs.
+    await userEvent.click(create)
+    await userEvent.click(create, { pointerEventsCheck: 0 })
+    await waitFor(
+      () => expect(writeLog.create).toEqual([{ name: 'Scout', description: 'Quick checks' }]),
+      WAIT,
+    )
+    expect(create).toHaveAttribute('aria-busy', 'true')
+    expect(create).toHaveAttribute('aria-disabled', 'true')
+
+    writeGate.release()
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: 'New agent profile' })).toBeNull(),
+      WAIT,
+    )
+    expect(writeLog.create).toHaveLength(1)
+    const card = await screen.findByTestId(`profile-card-${NEW_ID}`, {}, WAIT)
+    await expectOpen(card)
+    expect(within(card).getByRole('textbox', { name: NAME })).toHaveValue('Scout')
+    // Revealed as a landing is: the pane scrolled to the card, its picker shown and unset.
+    await expectScrolledTo(`profile-anchor-${NEW_ID}`)
+    expect(within(card).getByRole('button', { name: 'No model selected' })).toBeVisible()
+  },
+}
+
+/** A create that wrote nothing keeps the dialog and what was typed, for a retry. */
+export const NewProfileFailureKeepsTheDialog: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => <PanelHost writers={profileWriters('fail')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await userEvent.click(await screen.findByRole('button', { name: 'New profile' }, WAIT))
+    const dialog = await screen.findByRole('dialog', { name: 'New agent profile' }, WAIT)
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Scout')
+    const create = within(dialog).getByRole('button', { name: 'Create' })
+    await userEvent.click(create)
+    await waitFor(() => expect(writeLog.create).toEqual([{ name: 'Scout' }]), WAIT)
+    await waitFor(() => expect(create).not.toHaveAttribute('aria-busy', 'true'), WAIT)
+    expect(create).not.toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('dialog', { name: 'New agent profile' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveValue('Scout')
+    expect(screen.queryByTestId(`profile-card-${NEW_ID}`)).toBeNull()
+  },
+}
+
+/** `⋯ Rename` opens the collapsed card with its name field focused, and the field keeps it. */
+export const RenameFocusesTheName: Story = {
+  beforeEach: seed(),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const fast = await cardOf(FAST)
+    await expectCollapsed(fast)
+    await pickCardMenuEntry(FAST, 'Rename')
+    await expectOpen(fast)
+    await waitFor(
+      () => expect(within(fast).getByRole('textbox', { name: NAME })).toHaveFocus(),
+      WAIT,
+    )
+    // The closed menu hands focus back to its trigger a tick later; the field must keep it.
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(within(fast).getByRole('textbox', { name: NAME })).toHaveFocus()
+  },
+}
+
+/** Duplicate copies the saved profile, so a dirty card holds it off with its reason. */
+export const DuplicateWaitsForACleanCard: Story = {
+  beforeEach: [resetWrites, seed()],
+  render: () => <PanelHost writers={profileWriters('land')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await dirtyCardName(FAST)
+    await openCardMenu(FAST)
+    const duplicate = await menuEntry("Duplicate, Save or discard this profile's changes first.")
+    expect(duplicate).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(duplicate, { pointerEventsCheck: 0 })
+    expect(writeLog.duplicate).toEqual([])
+  },
+}
+
+const FAST_COPY_TAKEN: ModelProfile = {
+  id: 'prof_fast_copy',
+  kind: 'agent',
+  name: 'fast tasks (copy)',
+}
+
+/** The copy's name counts up past a taken one, case aside; the entry waits out its write. */
+export const DuplicateWritesOnce: Story = {
+  beforeEach: [resetWrites, seed({ profiles: [NARRATIVE, FAST, HEAVY, FAST_COPY_TAKEN] })],
+  render: () => <PanelHost writers={profileWriters('hold')} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pickCardMenuEntry(FAST, 'Duplicate')
+    await waitFor(
+      () =>
+        expect(writeLog.duplicate).toEqual([{ profileId: FAST.id, name: 'Fast tasks (copy 2)' }]),
+      WAIT,
+    )
+    // Review Focus 5: while the copy runs, its entry is off.
+    await openCardMenu(FAST)
+    const duplicate = await menuEntry('Duplicate')
+    expect(duplicate).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(duplicate, { pointerEventsCheck: 0 })
+    expect(writeLog.duplicate).toHaveLength(1)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull(), WAIT)
+
+    writeGate.release()
+    const copy = await screen.findByTestId(`profile-card-${COPY_ID}`, {}, WAIT)
+    await expectOpen(copy)
+    expect(within(copy).getByRole('textbox', { name: NAME })).toHaveValue('Fast tasks (copy 2)')
+    await expectScrolledTo(`profile-anchor-${COPY_ID}`)
   },
 }
