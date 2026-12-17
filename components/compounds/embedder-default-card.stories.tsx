@@ -1185,6 +1185,68 @@ export const InvalidCustomDraftWritesNothing: Story = {
   },
 }
 
+let rolledBackWrite = deferred<void>()
+
+export const AFailedCustomWriteKeepsADraftTypedSince: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    setEffectiveDim: fn((dim: number | null) =>
+      dim === 300 ? rolledBackWrite.promise : storeEffectiveDim(dim),
+    ),
+  },
+  beforeEach: () => {
+    rolledBackWrite = deferred<void>()
+    return seedMatryoshka('nomic-embed-v2', { effectiveDim: 512 })()
+  },
+  play: async ({ args }) => {
+    await screen.findByTestId(DIM_ROW)
+    await userEvent.click(dimOption(t('wizard:memoryCost.customOption')))
+    const draft = await within(screen.getByTestId(DIM_ROW)).findByRole('textbox')
+    await userEvent.type(draft, '300')
+    await userEvent.tab()
+    expect(args.setEffectiveDim).toHaveBeenCalledWith(300)
+
+    // A newer draft typed while the 300 write is pending, then that write fails.
+    await userEvent.click(draft)
+    await userEvent.clear(draft)
+    await userEvent.type(draft, '400')
+    rolledBackWrite.reject(new Error('database is locked'))
+    expect(await screen.findByText(t('settings:save.failed'))).toBeInTheDocument()
+    expect(within(screen.getByTestId(DIM_ROW)).getByRole('textbox')).toHaveValue('400')
+
+    await userEvent.tab()
+    await waitFor(() =>
+      expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(400),
+    )
+    expect(args.setEffectiveDim).toHaveBeenLastCalledWith(400)
+  },
+}
+
+export const AFailedCustomWriteWithNothingTypedSinceResets: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    setEffectiveDim: fn((dim: number | null) =>
+      dim === 300 ? rolledBackWrite.promise : storeEffectiveDim(dim),
+    ),
+  },
+  beforeEach: () => {
+    rolledBackWrite = deferred<void>()
+    return seedMatryoshka('nomic-embed-v2', { effectiveDim: 512 })()
+  },
+  play: async () => {
+    await screen.findByTestId(DIM_ROW)
+    await userEvent.click(dimOption(t('wizard:memoryCost.customOption')))
+    const draft = await within(screen.getByTestId(DIM_ROW)).findByRole('textbox')
+    await userEvent.type(draft, '300')
+    await userEvent.tab()
+
+    rolledBackWrite.reject(new Error('database is locked'))
+    expect(await screen.findByText(t('settings:save.failed'))).toBeInTheDocument()
+    await waitFor(() => expect(dimOption(DIM_512())).toBeChecked())
+    expect(within(screen.getByTestId(DIM_ROW)).queryByRole('textbox')).not.toBeInTheDocument()
+  },
+}
+
 let dimWriteHeld = deferred<void>()
 
 export const EffectiveDimWriteFailureShowsInline: Story = {

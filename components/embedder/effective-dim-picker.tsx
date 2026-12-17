@@ -114,6 +114,9 @@ export function EffectiveDimPicker({
   // Picks handed to onChange whose `value` hasn't come back yet: a host may write asynchronously.
   const [pending, setPending] = useState<readonly (number | null)[]>([])
   const intended = pending.length > 0 ? pending[pending.length - 1] : value
+  // What the last pick replaced, and whether a draft was typed since: a failed write falling back
+  // to it then keeps that newer draft rather than resetting to the host's value.
+  const [fallback, setFallback] = useState<{ to: number | null; typed: boolean } | null>(null)
   // A capabilities change can put the retained dim off the ladder: the field shows it, unless
   // Custom… is open with a draft typed. Ahead of the value sync, so a host reset there wins.
   const ladderKey = ladder.join(',')
@@ -132,8 +135,12 @@ export function EffectiveDimPicker({
     const landed = pending.indexOf(value)
     if (landed >= 0) {
       setPending(pending.slice(landed + 1))
+    } else if (fallback !== null && fallback.typed && value === fallback.to) {
+      setPending([])
+      setFallback(null)
     } else {
       setPending([])
+      setFallback(null)
       setCustomOpen(false)
       setCustomRaw(isOffLadder(value) ? String(value) : '')
     }
@@ -150,6 +157,7 @@ export function EffectiveDimPicker({
 
   const emit = (dim: number | null) => {
     if (dim === intended) return
+    setFallback({ to: intended, typed: false })
     setPending((prev) => [...prev, dim])
     onChange(dim)
   }
@@ -171,6 +179,7 @@ export function EffectiveDimPicker({
 
   const onCustomChange = (raw: string) => {
     setCustomRaw(raw)
+    if (fallback !== null && !fallback.typed) setFallback({ to: fallback.to, typed: true })
     if (commitCustomOn === 'change') applyDraft(raw)
   }
 
