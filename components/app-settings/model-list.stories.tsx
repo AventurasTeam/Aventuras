@@ -33,7 +33,8 @@ import {
   type ModelSectionKind,
 } from './model-sections'
 import { ProvidersPanel } from './providers-panel'
-import { AppSettingsSaveSessionProvider } from './save-session'
+import { AppSettingsSaveSessionProvider, useAppSettingsSaveSession } from './save-session'
+import { AppSettingsSaveBar } from './save-session-chrome'
 import type { ProvidersLanding } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
 import { ROW_SHIFT_QUIET_MS } from './use-row-shift-guard'
@@ -1527,8 +1528,13 @@ const PROBE_NOW = t('settings:providers.matryoshka.probeNow')
 const MATRYOSHKA = {
   enable: t('settings:providers.matryoshka.enable'),
   dims: t('settings:providers.matryoshka.dimsLabel'),
+  save: t('settings:providers.matryoshka.save'),
   resetToDetected: t('settings:providers.matryoshka.resetToDetected'),
   clear: t('settings:providers.matryoshka.clear'),
+}
+const INPUT_WINDOW = {
+  label: t('settings:providers.inputWindow.label'),
+  save: t('settings:providers.inputWindow.save'),
 }
 const matryoshkaTitle = (model: string) => t('settings:providers.matryoshka.title', { model })
 const inputWindowTitle = (model: string) => t('settings:providers.inputWindow.title', { model })
@@ -1686,5 +1692,102 @@ export const EmbeddingRowHandsItsEditorItsMatryoshkaState: Story = {
       within(dialog).getByRole('button', { name: MATRYOSHKA.resetToDetected }),
     ).toBeVisible()
     expect(within(dialog).queryByRole('button', { name: MATRYOSHKA.clear })).toBeNull()
+  },
+}
+
+// ── The editors and the Providers session ──────────────────────────────────
+
+/** The override writes as the store sees them: the keys set or removed under the model's id. */
+function overrideWritingHandlers(providerId: string): ModelListHandlers {
+  const write = async (modelId: string, change: CapabilityOverrideChange) => {
+    await rewriteStored(providerId, (provider) => {
+      const next = { ...provider.capabilityOverrides?.[modelId], ...change.set }
+      for (const key of change.remove ?? []) delete next[key]
+      return {
+        ...provider,
+        capabilityOverrides: { ...provider.capabilityOverrides, [modelId]: next },
+      }
+    })
+    return 'ok' as const
+  }
+  return handlers({
+    writeMatryoshka: fn(write),
+    writeInputWindow: fn((modelId: string, tokens: number | null) =>
+      write(
+        modelId,
+        tokens === null ? { remove: ['maxInputTokens'] } : { set: { maxInputTokens: tokens } },
+      ),
+    ),
+  })
+}
+
+/** The session's dirty fields, as the save bar reads them. */
+function SessionDirtyFields() {
+  const { dirtyFields } = useAppSettingsSaveSession().snapshot
+  return <Text testID="session-dirty-fields">{JSON.stringify(dirtyFields)}</Text>
+}
+
+/** The section inside the Providers tab's session, as LandingHost holds the tab, with its bar. */
+function SessionHarness(props: HarnessProps) {
+  return (
+    <AppSettingsSaveSessionProvider onCommit={async () => {}}>
+      <SectionHarness {...props} />
+      <SessionDirtyFields />
+      <AppSettingsSaveBar enabled />
+    </AppSettingsSaveSessionProvider>
+  )
+}
+
+async function expectSessionClean(): Promise<void> {
+  await settle()
+  await expect(screen.getByTestId('session-dirty-fields')).toHaveTextContent(/^\[\]$/)
+  expect(screen.queryByTestId('save-bar')).toBeNull()
+}
+
+/** C3: edited or saved, the 🪆 and input-window editors never dirty the Providers session. */
+export const EmbeddingEditorsLeaveTheProvidersSessionClean: Story = {
+  render: (args) => <SessionHarness {...args} />,
+  args: {
+    providerId: EMBEDS.id,
+    kind: 'embedding',
+    handlers: overrideWritingHandlers(EMBEDS.id),
+  },
+  beforeEach: seed([EMBEDS]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('embedding')
+
+    const matryoshka = await openMatryoshkaOf('my-a')
+    await userEvent.click(within(matryoshka).getByRole('switch', { name: MATRYOSHKA.enable }))
+    await userEvent.type(within(matryoshka).getByLabelText(MATRYOSHKA.dims), '256')
+    await expectSessionClean()
+    await userEvent.click(within(matryoshka).getByRole('button', { name: MATRYOSHKA.save }))
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: matryoshkaTitle('my-a') })).toBeNull(),
+      WAIT,
+    )
+
+    await userEvent.click(
+      within(await findRow('embedding', 'my-a')).getByTestId('model-input-window-chip'),
+    )
+    const inputWindow = await screen.findByRole('dialog', { name: inputWindowTitle('my-a') }, WAIT)
+    await waitFor(() => expect(inputWindow).toBeVisible(), WAIT)
+    const field = within(inputWindow).getByLabelText(INPUT_WINDOW.label)
+    await userEvent.clear(field)
+    await userEvent.type(field, '1024')
+    await expectSessionClean()
+    await userEvent.click(within(inputWindow).getByRole('button', { name: INPUT_WINDOW.save }))
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: inputWindowTitle('my-a') })).toBeNull(),
+      WAIT,
+    )
+
+    expect(storedProvider(EMBEDS.id)?.capabilityOverrides?.['my-a']).toEqual({
+      embedding: true,
+      maxInputTokens: 1024,
+      matryoshkaSupported: true,
+      matryoshkaDims: [256],
+    })
+    await expectSessionClean()
   },
 }
