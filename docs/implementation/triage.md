@@ -1685,3 +1685,18 @@ the iframe … Received URL: unknown due to CORS`
   ASCII-case race. Kept as is by the developer (Q81: B). Found at Slice
   7.11's PR review (2026-12-17). **Settled by** ICU in SQLite, or a
   stored normalised name the guard compares, a profile schema change.
+
+- **`BranchDeleteConfirm`'s accessible description may run its lines
+  together.** `components/reader/branch-delete-confirm.tsx:71-72` builds
+  the AlertDialog's description from separate `Text` children, the
+  second prefixed with `\n\n`, and Testing Library's accessible
+  description joins such children with no space: seen on Slice 7.11's
+  profile delete confirm, built from this template ("…profile.This
+  can't be undone."). The branch confirm's plays match each line with
+  `stringContaining` (`components/reader/branch-delete-confirm.stories.tsx:50-51`),
+  so they pass either way. What a real screen reader says is
+  unverified. Slice 7.11's two dialogs that copied the template now pass
+  one joined string. Pre-existing. Found at Slice 7.11's review
+  (2026-12-17). **Settled by** a screen-reader check on web and
+  Android, then one joined string here too, or the template kept if
+  readers pause between the lines.
