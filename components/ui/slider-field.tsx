@@ -43,6 +43,8 @@ export type SliderTrackProps = {
   muted: boolean
   disabled: boolean
   label: string
+  /** The disabled reason while disabled; native reads it out, web's row tooltip shows it. */
+  hint: string | undefined
   /** Read out in place of the thumb's number, which pins a value past the range; see sliderValueText. */
   valueText: string | undefined
   onTrackChange: (raw: number) => void
@@ -75,6 +77,7 @@ export function SliderField({
   const [draft, setDraft] = useState<{ text: string; value: number | undefined } | null>(null)
   const typed = draft !== null && draft.value === value ? draft.text : null
   const bounds = { min, max, allowPastRange }
+  const hint = disabled ? disabledReason : undefined
   const showMark = allowPastRange && isPastRange(value, bounds)
 
   const report = (next: number | undefined) => {
@@ -108,6 +111,7 @@ export function SliderField({
             muted: value === undefined,
             disabled,
             label,
+            hint,
             valueText: sliderValueText(value, placeholder),
             onTrackChange: handleTrackChange,
             testID: testID === undefined ? undefined : `${testID}-track`,
@@ -122,7 +126,7 @@ export function SliderField({
           placeholder={placeholder}
           aria-label={label}
           aria-invalid={ariaInvalid}
-          accessibilityHint={disabled ? disabledReason : undefined}
+          accessibilityHint={hint}
           editable={!disabled}
           keyboardType="decimal-pad"
           autoCorrect={false}
