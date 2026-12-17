@@ -16,6 +16,7 @@ import {
   persistAppSettingsOps,
   rehydrateOrThrowStale,
   runReferenceGuarded,
+  sameIds,
 } from './persist'
 import { addProvider, setDefaultProvider } from './providers'
 
@@ -182,6 +183,20 @@ describe('persistAppSettingsOps', () => {
       persistAppSettingsOps([appSettingsUpdateOp(t.db, { defaultProviderId: 'prov-1' })], ctx()),
     ).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
     expect(row().default_provider_id).toBe('prov-1')
+  })
+})
+
+describe('sameIds', () => {
+  it.each<[string[], string[], boolean]>([
+    [['a', 'b'], ['b', 'a'], true],
+    [['a', 'a'], ['a'], true],
+    [[], [], true],
+    [['a'], ['b'], false],
+    [['a', 'b'], ['a', 'c'], false],
+    [['a', 'b'], ['a'], false],
+  ])('%j and %j: %s', (a, b, same) => {
+    expect(sameIds(a, b)).toBe(same)
+    expect(sameIds(b, a)).toBe(same)
   })
 })
 

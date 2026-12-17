@@ -375,6 +375,11 @@ describe('deleteProfile', () => {
     ],
     ['a confirm that named fewer agents than are stored', 'SELECT 1', ['classifier']],
     [
+      'a confirm that named as many agents as are stored, one of them another',
+      `UPDATE app_settings SET assignments = json_set(assignments, '$.classifier', '${HEAVY.id}')`,
+      ['classifier'],
+    ],
+    [
       'a confirm that named an agent stored elsewhere',
       'SELECT 1',
       ['classifier', 'suggestion', 'lore-mgmt'],

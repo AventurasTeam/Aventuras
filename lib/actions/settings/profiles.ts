@@ -18,6 +18,7 @@ import {
   referenceGuard,
   rehydrateOrThrowStale,
   runGuarded,
+  sameIds,
   type BatchGuard,
 } from './persist'
 import { profileNameGuard } from './profile-name-guard'
@@ -88,10 +89,6 @@ export async function duplicateProfile(
   return id
 }
 
-function sameAgents(a: readonly LiveAgentId[], b: readonly LiveAgentId[]): boolean {
-  return a.length === b.length && a.every((agent) => b.includes(agent))
-}
-
 // The live agents only: `translation` and `retrieval` have no row, so the confirm never names them
 // and the delete unsets them silently.
 function deleteImpactGuard(profileId: string, liveAgents: readonly LiveAgentId[]): BatchGuard {
@@ -103,7 +100,7 @@ function deleteImpactGuard(profileId: string, liveAgents: readonly LiveAgentId[]
     violated: sql`EXISTS (${assigned} EXCEPT ${confirmed}) OR EXISTS (${confirmed} EXCEPT ${assigned})`,
     refusal: (row) => {
       const stored = LIVE_AGENT_IDS.filter((agent) => row.assignments[agent] === profileId)
-      return sameAgents(stored, liveAgents)
+      return sameIds(stored, liveAgents)
         ? null
         : (options) =>
             new AppSettingsStaleViewError(

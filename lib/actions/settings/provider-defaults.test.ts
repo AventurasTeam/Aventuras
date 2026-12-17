@@ -664,6 +664,11 @@ describe('resetProfiles', () => {
         `UPDATE app_settings SET providers = json_remove(providers, '$[0].cachedModels[2]')`,
       ],
       [
+        "a listed id on the default provider's list swapped for another",
+        { providers: [LISTED], defaultProviderId: ANTHROPIC.id },
+        `UPDATE app_settings SET providers = json_set(providers, '$[0].cachedModels[2].id', 'claude-other')`,
+      ],
+      [
         "a custom id added to the default provider's fetched list",
         { providers: [LISTED], defaultProviderId: ANTHROPIC.id },
         `UPDATE app_settings SET providers = json_set(providers, '$[0].customModelIds', json('["claude-custom"]'))`,
@@ -723,6 +728,11 @@ describe('resetProfiles', () => {
       [
         'a counted profile gone from the row',
         `UPDATE app_settings SET profiles = json_remove(profiles, '$[1]')`,
+        () => ({ profileIds: [OLD_NARRATIVE.id, OLD_AGENT.id] }),
+      ],
+      [
+        'a counted profile replaced by one the confirm never counted',
+        `UPDATE app_settings SET profiles = json_set(profiles, '$[1]', json('${JSON.stringify(LATE)}'))`,
         () => ({ profileIds: [OLD_NARRATIVE.id, OLD_AGENT.id] }),
       ],
       [

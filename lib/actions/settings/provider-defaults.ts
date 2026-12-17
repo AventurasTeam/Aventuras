@@ -26,6 +26,7 @@ import {
   referenceGuard,
   rehydrateOrThrowStale,
   runGuarded,
+  sameIds,
   type BatchGuard,
 } from './persist'
 import type { DbCtx } from '../types'
@@ -130,11 +131,6 @@ function checkableIdsOf(provider: SQL): SQL {
   return sql`SELECT id FROM (
     SELECT json_extract(m.value, '$.id') AS id FROM ${listed} AND ${fetched}
     UNION SELECT c.value FROM json_each(${provider}, '$.customModelIds') c WHERE ${fetched})`
-}
-
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-  const held = new Set(b)
-  return new Set(a).size === held.size && a.every((id) => held.has(id))
 }
 
 /**

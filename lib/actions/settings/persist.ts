@@ -51,6 +51,12 @@ export function missingReferences(refs: References, held: HeldElements): Referen
   return providerIds.length > 0 || profileIds.length > 0 ? { providerIds, profileIds } : null
 }
 
+/** Whether two id lists hold the same ids, ignoring order and repeats, as SQL's `EXCEPT` does. */
+export function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  const held = new Set(b)
+  return new Set(a).size === held.size && a.every((id) => held.has(id))
+}
+
 function anyMissing(ids: readonly string[], column: AnyColumn): SQL {
   return sql`EXISTS (SELECT 1 FROM json_each(${jsonArg(ids)}) wanted WHERE NOT EXISTS (
     SELECT 1 FROM json_each(${column}) present
