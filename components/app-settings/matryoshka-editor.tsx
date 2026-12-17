@@ -52,6 +52,7 @@ export type MatryoshkaEditorProps = {
 
 type MatryoshkaBadge = ReturnType<typeof matryoshkaBadge>
 type MatryoshkaWrite = 'save' | 'secondary'
+type MatryoshkaDraft = { enabled: boolean; draft: string }
 type ProbeState =
   | { status: 'idle' }
   | { status: 'running' }
@@ -119,6 +120,11 @@ function rungReason(result: Extract<RungParseResult, { ok: false }>): string {
 
 function sameRungs(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && a.every((rung, index) => rung === b[index])
+}
+
+function sameDraft(a: MatryoshkaDraft | null, b: MatryoshkaDraft | null): boolean {
+  if (a === null || b === null) return a === b
+  return a.enabled === b.enabled && a.draft === b.draft
 }
 
 /** The Save the footer offers, or null while the draft is invalid or matches what's stored. */
@@ -233,10 +239,13 @@ export function MatryoshkaEditor({
   const switchBoxId = useId()
   const badge = matryoshkaBadge(detected, override, nativeDim)
   const storedOn = (override?.matryoshkaSupported ?? detected?.matryoshkaSupported) === true
-  const [enabled, setEnabled] = useState(storedOn)
-  const [draft, setDraft] = useState(() => badge.rungs.join(', '))
-  // What the switch and field hold right now, for a write to compare against its start.
-  const live = useRef({ enabled: storedOn, draft: badge.rungs.join(', ') })
+  const stored: MatryoshkaDraft = { enabled: storedOn, draft: badge.rungs.join(', ') }
+  // Null until the user edits this session: the editor shows what's stored, so a write landing
+  // after a close and reopen shows in it instead of a pre-write copy a Save would write back.
+  const [edited, setEdited] = useState<MatryoshkaDraft | null>(null)
+  const { enabled, draft } = edited ?? stored
+  // The user's edit right now; a write compares it with its start, and a store change is no edit.
+  const live = useRef<MatryoshkaDraft | null>(null)
   const [busy, setBusy] = useState<MatryoshkaWrite | null>(null)
   const [failed, setFailed] = useState(false)
   const [probe, setProbe] = useState<ProbeState>(IDLE)
@@ -255,14 +264,10 @@ export function MatryoshkaEditor({
   const fieldError = enabled && !parsed.ok && parsed.reason !== 'empty' ? invalidReason : undefined
   const name = badgeName(badge, nativeDim)
 
-  const editEnabled = (next: boolean) => {
-    live.current = { ...live.current, enabled: next }
-    setEnabled(next)
-  }
-
-  const editDraft = (next: string) => {
-    live.current = { ...live.current, draft: next }
-    setDraft(next)
+  const edit = (change: Partial<MatryoshkaDraft>) => {
+    const next = { ...(live.current ?? stored), ...change }
+    live.current = next
+    setEdited(next)
   }
 
   // Each open starts from what's stored, with no error left from the last one.
@@ -270,8 +275,8 @@ export function MatryoshkaEditor({
     isOpen.current = open
     if (open) {
       session.current += 1
-      editEnabled(storedOn)
-      editDraft(badge.rungs.join(', '))
+      live.current = null
+      setEdited(null)
       setFailed(false)
       if (!probing.current) setProbe(IDLE)
     }
@@ -308,11 +313,7 @@ export function MatryoshkaEditor({
     if (outcome === 'failed') {
       if (sameSession) setFailed(true)
       else toast.error(t('settings:immediate.failed.setMatryoshka'))
-    } else if (
-      sameSession &&
-      live.current.enabled === startedDraft.enabled &&
-      live.current.draft === startedDraft.draft
-    ) {
+    } else if (sameSession && sameDraft(live.current, startedDraft)) {
       void editor.current?.close()
     }
   }
@@ -410,7 +411,7 @@ export function MatryoshkaEditor({
             label={t('settings:providers.matryoshka.enable')}
             hint={t('settings:providers.matryoshka.disclaimer')}
             checked={enabled}
-            onCheckedChange={editEnabled}
+            onCheckedChange={(next) => edit({ enabled: next })}
           />
         </View>
         {enabled ? (
@@ -424,7 +425,7 @@ export function MatryoshkaEditor({
                 nativeID={fieldId}
                 aria-label={t('settings:providers.matryoshka.dimsLabel')}
                 value={draft}
-                onChangeText={editDraft}
+                onChangeText={(next) => edit({ draft: next })}
                 placeholder={t('settings:providers.matryoshka.dimsPlaceholder')}
                 autoCapitalize="none"
                 autoCorrect={false}

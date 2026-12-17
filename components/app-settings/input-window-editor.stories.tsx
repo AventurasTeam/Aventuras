@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -6,7 +7,7 @@ import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { t } from '@/lib/i18n'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
-import { InputWindowEditor } from './input-window-editor'
+import { InputWindowEditor, type InputWindowEditorProps } from './input-window-editor'
 import type { WindowWriteOutcome } from './window-editor'
 
 // CI runs plays several times slower than local; every wait uses this.
@@ -415,5 +416,89 @@ export const AnEditDuringAHeldSaveKeepsTheEditorOpenOnStale: Story = {
     heldWrite.resolve('stale')
     await settle()
     expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
+  },
+}
+
+// ── A write landing after a reopen ─────────────────────────────────────────
+
+/** The editor over a stored figure that each landed write changes, as the store's re-read does. */
+function StoringHarness({ maxInputTokens: initial, onWrite, ...props }: InputWindowEditorProps) {
+  const [maxInputTokens, setMaxInputTokens] = useState(initial)
+  const write = async (tokens: number | null): Promise<WindowWriteOutcome> => {
+    const outcome = await onWrite(tokens)
+    if (outcome !== 'failed') setMaxInputTokens(tokens ?? undefined)
+    return outcome
+  }
+  return <InputWindowEditor {...props} maxInputTokens={maxInputTokens} onWrite={write} />
+}
+
+/** Saves `4096` and closes the editor on the chip while the write is held, then reopens it. */
+async function reopenOverAHeldSave(
+  onWrite: InputWindowEditorProps['onWrite'],
+): Promise<HTMLElement> {
+  const first = await openEditor()
+  await userEvent.type(within(first).getByLabelText(COPY.label), '4096')
+  await userEvent.click(within(first).getByRole('button', { name: COPY.save }))
+  await waitFor(() => expect(onWrite).toHaveBeenCalledWith(4_096), WAIT)
+  await userEvent.click(screen.getByTestId('model-input-window-chip'))
+  await expectClosed()
+  const reopened = await openEditor()
+  await expect(within(reopened).getByLabelText(COPY.label)).toHaveValue('')
+  return reopened
+}
+
+/** Reopened untouched before the held Save lands, the field follows the figure the write stored. */
+export const AnUntouchedReopenFollowsAWriteLandingUnderIt: Story = {
+  render: (args) => <StoringHarness {...args} />,
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const reopened = await reopenOverAHeldSave(args.onWrite)
+
+    heldWrite.resolve('ok')
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('model-input-window-chip')).toHaveAttribute(
+          'aria-label',
+          'Input window: 4,096 tokens, set by you',
+        ),
+      WAIT,
+    )
+    await waitFor(
+      () => expect(within(reopened).getByLabelText(COPY.label)).toHaveValue('4096'),
+      WAIT,
+    )
+    expect(isDisabled(within(reopened).getByRole('button', { name: COPY.save }))).toBe(true)
+    await expect(within(reopened).getByRole('button', { name: COPY.clear })).toBeVisible()
+  },
+}
+
+/** Reopened and edited before the held Save lands, the field keeps the user's figure. */
+export const AnEditedReopenKeepsItsEditWhenAWriteLandsUnderIt: Story = {
+  render: (args) => <StoringHarness {...args} />,
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const reopened = await reopenOverAHeldSave(args.onWrite)
+    await userEvent.type(within(reopened).getByLabelText(COPY.label), '2048')
+
+    heldWrite.resolve('ok')
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('model-input-window-chip')).toHaveAttribute(
+          'aria-label',
+          'Input window: 4,096 tokens, set by you',
+        ),
+      WAIT,
+    )
+    await settle()
+    await expect(within(reopened).getByLabelText(COPY.label)).toHaveValue('2048')
+    expect(isDisabled(within(reopened).getByRole('button', { name: COPY.save }))).toBe(false)
   },
 }

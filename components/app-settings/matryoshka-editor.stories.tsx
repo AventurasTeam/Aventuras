@@ -628,3 +628,108 @@ export const AnEditDuringAHeldSaveKeepsTheEditorOpenOnStale: Story = {
     expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
   },
 }
+
+// ── A write landing after a reopen ─────────────────────────────────────────
+
+/** The store's copy of the override as a landed write leaves it: keys set or removed, empty pruned. */
+function overrideAfter(
+  override: CapabilityOverride | undefined,
+  change: MatryoshkaOverrideWrite,
+): CapabilityOverride | undefined {
+  const next: CapabilityOverride = { ...override, ...change.set }
+  for (const key of change.remove ?? []) delete next[key]
+  return Object.keys(next).length > 0 ? next : undefined
+}
+
+/** The editor over a stored override that each landed write changes, as the store's re-read does. */
+function StoringHarness({ override: initial, onWrite, ...props }: HarnessProps) {
+  const [override, setOverride] = useState(initial)
+  const write = async (change: MatryoshkaOverrideWrite): Promise<WindowWriteOutcome> => {
+    const outcome = await onWrite(change)
+    if (outcome !== 'failed') setOverride((current) => overrideAfter(current, change))
+    return outcome
+  }
+  return <EditorHarness {...props} override={override} onWrite={write} />
+}
+
+/** Saves `256` and closes the editor on the badge while the write is held, then reopens it. */
+async function reopenOverAHeldSave(
+  onWrite: MatryoshkaEditorProps['onWrite'],
+): Promise<HTMLElement> {
+  const first = await openEditor()
+  await userEvent.click(within(first).getByRole('switch', { name: COPY.enable }))
+  await userEvent.type(within(first).getByLabelText(COPY.dims), '256')
+  await userEvent.click(within(first).getByRole('button', { name: COPY.save }))
+  await waitFor(() => expect(onWrite).toHaveBeenCalledTimes(1), WAIT)
+  await userEvent.click(screen.getByTestId('model-matryoshka-badge'))
+  await expectClosed()
+  const reopened = await openEditor()
+  await expect(within(reopened).getByRole('switch', { name: COPY.enable })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  )
+  return reopened
+}
+
+/** Reopened untouched before the held Save lands, the editor follows what the write stored. */
+export const AnUntouchedReopenFollowsAWriteLandingUnderIt: Story = {
+  render: (args) => <StoringHarness {...args} />,
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const reopened = await reopenOverAHeldSave(args.onWrite)
+
+    heldWrite.resolve('ok')
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('model-matryoshka-badge')).toHaveAttribute(
+          'aria-label',
+          'Matryoshka · 256 (set by you)',
+        ),
+      WAIT,
+    )
+    await waitFor(
+      () =>
+        expect(within(reopened).getByRole('switch', { name: COPY.enable })).toHaveAttribute(
+          'aria-checked',
+          'true',
+        ),
+      WAIT,
+    )
+    await expect(within(reopened).getByLabelText(COPY.dims)).toHaveValue('256')
+    expect(isDisabled(within(reopened).getByRole('button', { name: COPY.save }))).toBe(true)
+    await expect(within(reopened).getByRole('button', { name: COPY.clear })).toBeVisible()
+    await expect(args.onWrite).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** Reopened and edited before the held Save lands, the editor keeps the user's edit. */
+export const AnEditedReopenKeepsItsEditWhenAWriteLandsUnderIt: Story = {
+  render: (args) => <StoringHarness {...args} />,
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const reopened = await reopenOverAHeldSave(args.onWrite)
+    await userEvent.click(within(reopened).getByRole('switch', { name: COPY.enable }))
+    await userEvent.type(within(reopened).getByLabelText(COPY.dims), '128')
+
+    heldWrite.resolve('ok')
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('model-matryoshka-badge')).toHaveAttribute(
+          'aria-label',
+          'Matryoshka · 256 (set by you)',
+        ),
+      WAIT,
+    )
+    await settle()
+    await expect(within(reopened).getByLabelText(COPY.dims)).toHaveValue('128')
+    expect(isDisabled(within(reopened).getByRole('button', { name: COPY.save }))).toBe(false)
+  },
+}

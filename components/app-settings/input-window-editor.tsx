@@ -109,9 +109,12 @@ export function InputWindowEditor({
   // Counts opens: a write acts on the editor only if no close and reopen came between.
   const session = useRef(0)
   const fieldId = useId()
-  const [draft, setDraft] = useState('')
-  // What the field holds right now, for a write to compare against the draft it started from.
-  const liveDraft = useRef('')
+  // Null until the user edits this session: the field shows the stored figure, so a write landing
+  // after a close and reopen shows in it instead of the pre-write copy.
+  const [edited, setEdited] = useState<string | null>(null)
+  const draft = edited ?? (maxInputTokens === undefined ? '' : String(maxInputTokens))
+  // The user's edit right now; a write compares it with its start, and a store change is no edit.
+  const liveDraft = useRef<string | null>(null)
   const [busy, setBusy] = useState<InputWindowWrite | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -128,7 +131,7 @@ export function InputWindowEditor({
 
   const editDraft = (next: string) => {
     liveDraft.current = next
-    setDraft(next)
+    setEdited(next)
   }
 
   // Each open starts from the stored figure, with no error left from the last one.
@@ -136,7 +139,8 @@ export function InputWindowEditor({
     isOpen.current = open
     if (open) {
       session.current += 1
-      editDraft(maxInputTokens === undefined ? '' : String(maxInputTokens))
+      liveDraft.current = null
+      setEdited(null)
       setFailed(false)
     }
     onEditorOpenChange?.(open)
