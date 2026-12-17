@@ -984,6 +984,19 @@ Canon and hygiene:
   a failure, as the Profiles tab's delete and reset dialogs do. Found
   at Slice 7.4's CodeRabbit review (2026-12-06).
 
+- **A delete racing an embedder pick in flight.** Slice 7.12's
+  `commitProviderEmbedderDefault` (`lib/actions/settings/embedder.ts`)
+  probes, then writes the app's embedder default in a batch of its own
+  that doesn't check the provider still exists. The deletion's in-batch
+  guard refuses only a default already stored, so a delete landing
+  between that probe and the default's write leaves
+  `embedding_provider_id` naming the deleted provider, the reference
+  the blocker exists to prevent. Canon lets a reference fail at next use
+  (the wizard's gate reads `no-provider`, the Memory card reads
+  `— not available`). Decide at planning whether the commit's batch
+  also refuses a provider that's gone. Found at Slice 7.12's review
+  (2026-12-17).
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._
