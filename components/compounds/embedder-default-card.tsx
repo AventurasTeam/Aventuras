@@ -21,6 +21,7 @@ import { resolveModelCapabilities } from '@/lib/ai'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
+  clampEffectiveDim,
   dimLadder,
   disclosureVisible,
   getCatalogEntry,
@@ -111,14 +112,13 @@ function sameEmbedder(a: StoredEmbedder, b: StoredEmbedder): boolean {
   return a.backend === b.backend && a.providerId === b.providerId && a.modelId === b.modelId
 }
 
-/** The stored dim when the model serves it, native when it can't, the suggestion when unset. */
+/** What the wizard pre-selects: the stored dim when the model serves it, else the suggestion. */
 function shownEffectiveDim(
   stored: number | undefined,
   nativeDim: number | undefined,
   suggestion: number | null,
 ): number | null {
-  if (stored === undefined) return suggestion
-  return nativeDim !== undefined && stored < nativeDim ? stored : null
+  return clampEffectiveDim(stored ?? null, nativeDim) ?? suggestion
 }
 
 async function providerCommitOutcome(

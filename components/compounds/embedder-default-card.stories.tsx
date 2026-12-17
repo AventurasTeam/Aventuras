@@ -1003,19 +1003,32 @@ export const FailedPickHidesTheStoredModelsRow: Story = {
   },
 }
 
-export const StoredDimAboveNativeReadsNative: Story = {
+// D3: the row shows what the wizard pre-selects, so an out-of-range stored dim reads as the suggestion.
+export const StoredDimAboveNativeReadsTheSuggestion: Story = {
   globals: { viewport: { value: 'mobile1' } },
   args: { listInstalled: noneInstalled },
   beforeEach: seedMatryoshka('nomic-embed-v2', { effectiveDim: 2048 }),
   play: async () => {
     await screen.findByTestId(DIM_ROW)
-    // The phone suggestion is 512, so a stored 2048 reading as the suggestion would check it.
-    await waitFor(() =>
-      expect(dimOption(DIM_512())).toHaveTextContent(t('wizard:memoryCost.suggested')),
-    )
-    expect(dimOption(NATIVE_1536())).toBeChecked()
+    await waitFor(() => expect(dimOption(DIM_512())).toBeChecked())
+    expect(dimOption(DIM_512())).toHaveTextContent(t('wizard:memoryCost.suggested'))
+    expect(dimOption(NATIVE_1536())).not.toBeChecked()
+    expect(dimOption(DIM_1024())).not.toBeChecked()
+    // The card only shows it: the stored value is left as it was.
+    expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(2048)
+  },
+}
+
+/** On desktop the suggestion is native, so the same out-of-range value reads as Native. */
+export const StoredDimAboveNativeReadsNativeOnDesktop: Story = {
+  args: { listInstalled: noneInstalled },
+  beforeEach: seedMatryoshka('nomic-embed-v2', { effectiveDim: 2048 }),
+  play: async () => {
+    await screen.findByTestId(DIM_ROW)
+    await waitFor(() => expect(dimOption(NATIVE_1536())).toBeChecked())
     expect(dimOption(DIM_512())).not.toBeChecked()
     expect(dimOption(DIM_1024())).not.toBeChecked()
+    expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(2048)
   },
 }
 
