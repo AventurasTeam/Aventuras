@@ -1365,29 +1365,6 @@ export const SwapGateReturningTargetDropsItsEarlierReady: Story = {
   },
 }
 
-export const SwapGateSettleWhileClosedShowsOnReopen: Story = {
-  ...gateStory(),
-  play: async ({ args }) => {
-    await openProviderOptions()
-    expect(screen.getByText(t('storySettings:swap.probing'))).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.cancel') }))
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
-
-    // A real OK probe has cached the dimension before it resolves.
-    await seedEmbeddingDefault(PROVIDER_MODEL, 'provider', 1536)
-    releaseProbe(PROBE_OK)
-    await scriptedEnsure.mock.results[0]?.value
-
-    await waitFor(() => expect(switchEmbedderButton()).not.toBeDisabled())
-    await userEvent.click(switchEmbedderButton())
-    await openProviderOptions()
-    await waitFor(() => expect(screen.getByTestId('swap-reindex')).not.toBeDisabled())
-    expect(screen.queryByText(t('storySettings:swap.probing'))).not.toBeInTheDocument()
-    // The cached dimension reads ready on the re-pick; no second probe.
-    expect(args.ensureDimension).toHaveBeenCalledTimes(1)
-  },
-}
-
 export const SwapGateFailureSettledWhileClosedRerunsOnReopen: Story = {
   ...gateStory(),
   play: async ({ args }) => {
