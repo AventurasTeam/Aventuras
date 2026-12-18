@@ -765,7 +765,7 @@ imports a builder and never writes a link by hand.
 - **Links that exist today keep working.** The story-creation gate and
   the wizard's embed-failure button push `/settings?tab=memory` and
   `/settings?tab=embedding-models`
-  (`components/wizard/embedder-gate-blocked.tsx:22-31`). Both tabs stay
+  (`components/app-settings/settings-links.ts`, `embedderGateSettingsHref`). Both tabs stay
   in the rail (C3). The reader's fix for a missing provider on any slot,
   `Fix profile` by R8's amendment (the code shows `Fix default`), pushes
   `slot=<the failing slot>`.
