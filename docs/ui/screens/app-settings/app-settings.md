@@ -411,7 +411,10 @@ present (deleting `cachedModels[i].capabilities.contextWindow` back to
 override). Custom model ids carry the chip too: their figure is stored
 by model id on the provider, not on the catalog row. A write holds the
 editor open while it runs; one that fails shows its error in the
-editor, or as a toast when the editor closed before it failed.
+editor, or as a toast when the editor closed before it failed. One that
+lands closes the editor unless the figure was edited meanwhile. Until
+the user edits, the field shows the stored figure, so a write landing
+under a reopened editor shows in it.
 
 Lowering a figure below the model's maximum caps every role using the
 model: narrative calls past it are refused rather than shortened. A

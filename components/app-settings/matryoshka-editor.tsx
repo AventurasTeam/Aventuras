@@ -1,4 +1,4 @@
-import { useId, useImperativeHandle, useRef, useState, type ReactElement, type Ref } from 'react'
+import { useId, useRef, useState, type ReactElement, type Ref } from 'react'
 import {
   Platform,
   Pressable,
@@ -34,7 +34,7 @@ import { cn } from '@/lib/utils'
 
 import { matryoshkaBadge, matryoshkaSecondaryAction } from './matryoshka-badge'
 import { RowEditor, type RowEditorHandle } from './row-editor'
-import type { WindowWriteOutcome } from './window-editor'
+import { useRowEditorWrite, type RowEditorWriteOutcome } from './use-row-editor-write'
 
 export type MatryoshkaEditorProps = {
   modelId: string
@@ -45,7 +45,7 @@ export type MatryoshkaEditorProps = {
   /** Non-null disables `Probe now` with this copy (unsaved key, endpoint or headers). */
   probeDisabledReason: string | null
   onProbe: () => Promise<ProviderEmbeddingDimResult>
-  onWrite: (change: MatryoshkaOverrideWrite) => Promise<WindowWriteOutcome>
+  onWrite: (change: MatryoshkaOverrideWrite) => Promise<RowEditorWriteOutcome>
   editorRef?: Ref<RowEditorHandle>
   onEditorOpenChange?: (open: boolean) => void
 }
@@ -122,8 +122,7 @@ function sameRungs(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && a.every((rung, index) => rung === b[index])
 }
 
-function sameDraft(a: MatryoshkaDraft | null, b: MatryoshkaDraft | null): boolean {
-  if (a === null || b === null) return a === b
+function sameDraft(a: MatryoshkaDraft, b: MatryoshkaDraft): boolean {
   return a.enabled === b.enabled && a.draft === b.draft
 }
 
@@ -238,59 +237,11 @@ export function MatryoshkaEditor({
   onEditorOpenChange,
 }: MatryoshkaEditorProps): ReactElement {
   const actionSize = useTier() === 'phone' ? 'md' : 'sm'
-  const editor = useRef<RowEditorHandle>(null)
-  const writing = useRef(false)
   const probing = useRef(false)
-  const isOpen = useRef(false)
-  // Counts opens: a write acts on the editor only if no close and reopen came between.
-  const session = useRef(0)
   const fieldId = useId()
   const switchBoxId = useId()
   const badge = matryoshkaBadge(detected, override, nativeDim)
   const storedOn = (override?.matryoshkaSupported ?? detected?.matryoshkaSupported) === true
-  const stored: MatryoshkaDraft = { enabled: storedOn, draft: badge.rungs.join(', ') }
-  // Null until the user edits this session: the editor shows what's stored, so a write landing
-  // after a close and reopen shows in it instead of a pre-write copy a Save would write back.
-  const [edited, setEdited] = useState<MatryoshkaDraft | null>(null)
-  const { enabled, draft } = edited ?? stored
-  // The user's edit right now; a write compares it with its start, and a store change is no edit.
-  const live = useRef<MatryoshkaDraft | null>(null)
-  const [busy, setBusy] = useState<MatryoshkaWrite | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [probe, setProbe] = useState<ProbeState>(IDLE)
-
-  useImperativeHandle(editorRef, () => ({
-    open: () => editor.current?.open(),
-    close: () => editor.current?.close() ?? Promise.resolve(),
-    whenGone: () => editor.current?.whenGone() ?? Promise.resolve(),
-  }))
-
-  const parsed = parseMatryoshkaRungs(draft, nativeDim)
-  const saveAction = footerSave(enabled, storedOn, parsed, badge.rungs)
-  const secondary = matryoshkaSecondaryAction(detected, override)
-  const invalidReason = enabled && !parsed.ok ? rungReason(parsed) : undefined
-  // An empty draft disables Save with its reason; a red line before any typing would scold.
-  const fieldError = enabled && !parsed.ok && parsed.reason !== 'empty' ? invalidReason : undefined
-  const name = badgeName(badge, nativeDim)
-
-  const edit = (change: Partial<MatryoshkaDraft>) => {
-    const next = { ...(live.current ?? stored), ...change }
-    live.current = next
-    setEdited(next)
-  }
-
-  // Each open starts from what's stored, with no error left from the last one.
-  const changeOpen = (open: boolean) => {
-    isOpen.current = open
-    if (open) {
-      session.current += 1
-      live.current = null
-      setEdited(null)
-      setFailed(false)
-      if (!probing.current) setProbe(IDLE)
-    }
-    onEditorOpenChange?.(open)
-  }
 
   // Chromium blurs a button the moment it disables: the field takes focus, or with the switch off
   // and no field shown, the switch, which is always mounted.
@@ -302,30 +253,38 @@ export function MatryoshkaEditor({
     target?.focus()
   }
 
-  const write = async (kind: MatryoshkaWrite, change: MatryoshkaOverrideWrite) => {
-    if (writing.current) return
-    writing.current = true
-    const started = session.current
-    const startedDraft = live.current
-    keepFocus()
-    setBusy(kind)
-    setFailed(false)
-    let outcome: WindowWriteOutcome
-    try {
-      outcome = await onWrite(change)
-    } catch {
-      outcome = 'failed'
-    }
-    writing.current = false
-    setBusy(null)
-    const sameSession = isOpen.current && session.current === started
-    if (outcome === 'failed') {
-      if (sameSession) setFailed(true)
-      else toast.error(t('settings:immediate.failed.setMatryoshka'))
-    } else if (sameSession && sameDraft(live.current, startedDraft)) {
-      void editor.current?.close()
-    }
+  const writer = useRowEditorWrite<MatryoshkaDraft, MatryoshkaWrite>({
+    stored: { enabled: storedOn, draft: badge.rungs.join(', ') },
+    sameDraft,
+    failedAfterClose: () => t('settings:immediate.failed.setMatryoshka'),
+    keepFocus,
+    ref: editorRef,
+  })
+  const { editor, busy, failed } = writer
+  const { enabled, draft } = writer.draft
+  const [probe, setProbe] = useState<ProbeState>(IDLE)
+
+  const parsed = parseMatryoshkaRungs(draft, nativeDim)
+  const saveAction = footerSave(enabled, storedOn, parsed, badge.rungs)
+  const secondary = matryoshkaSecondaryAction(detected, override)
+  const invalidReason = enabled && !parsed.ok ? rungReason(parsed) : undefined
+  // An empty draft disables Save with its reason; a red line before any typing would scold.
+  const fieldError = enabled && !parsed.ok && parsed.reason !== 'empty' ? invalidReason : undefined
+  const name = badgeName(badge, nativeDim)
+
+  const edit = (change: Partial<MatryoshkaDraft>) => {
+    writer.edit((current) => ({ ...current, ...change }))
   }
+
+  // A probe still running keeps its line across a close and reopen.
+  const changeOpen = (open: boolean) => {
+    writer.changeOpen(open)
+    if (open && !probing.current) setProbe(IDLE)
+    onEditorOpenChange?.(open)
+  }
+
+  const write = (kind: MatryoshkaWrite, change: MatryoshkaOverrideWrite) =>
+    writer.run(kind, () => onWrite(change))
 
   const save = () => {
     if (saveAction === null) return
@@ -340,7 +299,9 @@ export function MatryoshkaEditor({
     const next = await probeOutcome(onProbe, modelId)
     probing.current = false
     // A reopen during the probe kept its running line, so only a closed editor misses the failure.
-    if (next.status === 'failed' && !isOpen.current) reportUnseenProbeFailure(modelId, next.failure)
+    if (next.status === 'failed' && !writer.isOpen()) {
+      reportUnseenProbeFailure(modelId, next.failure)
+    }
     setProbe(next)
   }
 

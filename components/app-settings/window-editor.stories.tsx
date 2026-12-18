@@ -921,3 +921,92 @@ export const ASaveFailingAfterAReopenToasts: Story = {
     }
   },
 }
+
+/** A figure typed while Save runs is not what the write stored: the editor stays open on it. */
+export const AnEditDuringAHeldSaveKeepsTheEditorOpen: Story = {
+  args: { onSave: fn(() => held.promise) },
+  beforeEach: holdWrites,
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    const field = within(dialog).getByLabelText(COPY.input)
+    await userEvent.type(field, '4096')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(4_096), WAIT)
+    await userEvent.type(field, '8')
+
+    held.resolve('ok')
+    await settle()
+    expect(screen.getByRole('dialog', { name: title() })).toBe(dialog)
+    await expect(field).toHaveValue('40968')
+  },
+}
+
+/** The editor over a provider that each landed write changes, as the store's re-read does. */
+function StoringHarness({ provider: initial, onSave, ...props }: HarnessProps) {
+  const [provider, setProvider] = useState(initial)
+  const save = async (tokens: number): Promise<WindowWriteOutcome> => {
+    const outcome = await onSave(tokens)
+    if (outcome !== 'failed') {
+      setProvider((current) => ({
+        ...current,
+        contextWindowOverrides: { ...current.contextWindowOverrides, [props.modelId]: tokens },
+      }))
+    }
+    return outcome
+  }
+  return <EditorHarness {...props} provider={provider} onSave={save} />
+}
+
+/** Saves `4096`, closes the editor while the write is held, then reopens it. */
+async function reopenOverAHeldSave(onSave: WindowEditorProps['onSave']): Promise<HTMLElement> {
+  const first = await openFromChip(CHIP.detected)
+  await userEvent.type(within(first).getByLabelText(COPY.input), '4096')
+  await userEvent.click(within(first).getByRole('button', { name: COPY.save }))
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith(4_096), WAIT)
+  closeThroughHandle()
+  await expectClosed()
+  const reopened = await openFromChip(CHIP.detected)
+  await expect(within(reopened).getByLabelText(COPY.input)).toHaveValue('')
+  return reopened
+}
+
+const SET_4096 = t('settings:providers.models.window.chip.configured', { tokens: 4_096 })
+
+/** Reopened untouched before the held Save lands, the field follows the figure the write stored. */
+export const AnUntouchedReopenFollowsAWriteLandingUnderIt: Story = {
+  render: (args) => <StoringHarness {...args} />,
+  args: { onSave: fn(() => held.promise) },
+  beforeEach: holdWrites,
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const reopened = await reopenOverAHeldSave(args.onSave)
+
+    held.resolve('ok')
+    await screen.findByRole('button', { name: SET_4096 }, WAIT)
+    await waitFor(
+      () => expect(within(reopened).getByLabelText(COPY.input)).toHaveValue('4096'),
+      WAIT,
+    )
+    expect(isDisabled(within(reopened).getByRole('button', { name: COPY.save }))).toBe(true)
+    await expect(within(reopened).getByRole('button', { name: COPY.resetToDetected })).toBeVisible()
+  },
+}
+
+/** Reopened and edited before the held Save lands, the field keeps the user's figure. */
+export const AnEditedReopenKeepsItsEditWhenAWriteLandsUnderIt: Story = {
+  render: (args) => <StoringHarness {...args} />,
+  args: { onSave: fn(() => held.promise) },
+  beforeEach: holdWrites,
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const reopened = await reopenOverAHeldSave(args.onSave)
+    await userEvent.type(within(reopened).getByLabelText(COPY.input), '2048')
+
+    held.resolve('ok')
+    await screen.findByRole('button', { name: SET_4096 }, WAIT)
+    await settle()
+    await expect(within(reopened).getByLabelText(COPY.input)).toHaveValue('2048')
+    expect(isDisabled(within(reopened).getByRole('button', { name: COPY.save }))).toBe(false)
+  },
+}

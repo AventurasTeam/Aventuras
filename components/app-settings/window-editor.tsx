@@ -1,4 +1,4 @@
-import { useId, useImperativeHandle, useRef, useState, type ReactElement, type Ref } from 'react'
+import { useId, type ReactElement, type Ref } from 'react'
 import {
   Platform,
   Pressable,
@@ -16,10 +16,10 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { generationWindowOf, type GenerationWindow } from '@/lib/ai'
 import { t } from '@/lib/i18n'
-import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
 import { RowEditor, type RowEditorHandle } from './row-editor'
+import { useRowEditorWrite, type RowEditorWriteOutcome } from './use-row-editor-write'
 import {
   parseWindowInput,
   windowChipLabel,
@@ -29,8 +29,7 @@ import {
   type WindowSecondaryAction,
 } from './window-chip'
 
-/** How a write ended; `stale` landed (C2), so it closes the editor as `ok` does. */
-export type WindowWriteOutcome = 'ok' | 'stale' | 'failed'
+export type WindowWriteOutcome = RowEditorWriteOutcome
 
 export type WindowEditorProps = {
   modelId: string
@@ -131,66 +130,31 @@ export function WindowEditor({
   ref,
 }: WindowEditorProps): ReactElement {
   const actionSize = useTier() === 'phone' ? 'md' : 'sm'
-  const editor = useRef<RowEditorHandle>(null)
-  const running = useRef(false)
-  const isOpen = useRef(false)
-  // Counts opens: a write acts on the editor only if no close and reopen came between.
-  const session = useRef(0)
   const fieldId = useId()
-  const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState<WindowWrite | null>(null)
-  const [failed, setFailed] = useState(false)
-
-  useImperativeHandle(ref, () => ({
-    open: () => editor.current?.open(),
-    close: () => editor.current?.close() ?? Promise.resolve(),
-    whenGone: () => editor.current?.whenGone() ?? Promise.resolve(),
-  }))
-
   const { configured, detected } = rowWindow
+  const writer = useRowEditorWrite<string, WindowWrite>({
+    stored: configured === undefined ? '' : String(configured),
+    failedAfterClose: (kind) => t(FAILED_AFTER_CLOSE[kind]),
+    keepFocus: () => {
+      if (Platform.OS === 'web') document.getElementById(fieldId)?.focus()
+    },
+    ref,
+  })
+  const { editor, draft, busy, failed } = writer
   const tokens = parseWindowInput(draft)
   const invalid = draft.trim() !== '' && tokens === null
   const saveEnabled = windowSaveEnabled(draft, configured)
   const secondary = windowSecondaryAction(configured, detected)
   const invalidReason = t('settings:providers.models.window.invalid')
 
-  // Each open starts from the stored figure, with no error left from the last one.
   const changeOpen = (open: boolean) => {
-    isOpen.current = open
-    if (open) {
-      session.current += 1
-      setDraft(configured === undefined ? '' : String(configured))
-      setFailed(false)
-    }
+    writer.changeOpen(open)
     onOpenChange?.(open)
-  }
-
-  const write = async (kind: WindowWrite, run: () => Promise<WindowWriteOutcome>) => {
-    if (running.current) return
-    running.current = true
-    const started = session.current
-    // Chromium blurs a button the moment it disables; the field outlives the write.
-    if (Platform.OS === 'web') document.getElementById(fieldId)?.focus()
-    setBusy(kind)
-    setFailed(false)
-    let outcome: WindowWriteOutcome
-    try {
-      outcome = await run()
-    } catch {
-      outcome = 'failed'
-    }
-    running.current = false
-    setBusy(null)
-    const sameSession = isOpen.current && session.current === started
-    if (outcome === 'failed') {
-      if (sameSession) setFailed(true)
-      else toast.error(t(FAILED_AFTER_CLOSE[kind]))
-    } else if (sameSession) void editor.current?.close()
   }
 
   const save = () => {
     if (tokens === null || !saveEnabled) return
-    void write('save', () => onSave(tokens))
+    void writer.run('save', () => onSave(tokens))
   }
 
   // RN-Web blurs after Enter whatever `submitBehavior` says, dropping focus out of the editor.
@@ -215,7 +179,7 @@ export function WindowEditor({
               size={actionSize}
               disabled={busy !== null && busy !== secondary}
               loading={busy === secondary}
-              onPress={() => void write(secondary, () => onSecondary(secondary))}
+              onPress={() => void writer.run(secondary, () => onSecondary(secondary))}
             >
               <Text>{t(SECONDARY_LABEL[secondary])}</Text>
             </Button>
@@ -242,7 +206,7 @@ export function WindowEditor({
           nativeID={fieldId}
           aria-label={t('settings:providers.models.window.inputLabel')}
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={(next) => writer.edit(() => next)}
           placeholder={detected === undefined ? undefined : String(detected)}
           inputMode="numeric"
           keyboardType="number-pad"

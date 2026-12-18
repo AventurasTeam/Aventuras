@@ -1,4 +1,4 @@
-import { useId, useImperativeHandle, useRef, useState, type ReactElement, type Ref } from 'react'
+import { useId, type ReactElement, type Ref } from 'react'
 import {
   Platform,
   Pressable,
@@ -15,18 +15,17 @@ import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
-import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
 import { RowEditor, type RowEditorHandle } from './row-editor'
+import { useRowEditorWrite, type RowEditorWriteOutcome } from './use-row-editor-write'
 import { parseWindowInput, windowChipLabel, windowSaveEnabled } from './window-chip'
-import type { WindowWriteOutcome } from './window-editor'
 
 export type InputWindowEditorProps = {
   modelId: string
   /** The user's `capabilityOverrides[modelId].maxInputTokens`; undefined = unset. */
   maxInputTokens: number | undefined
-  onWrite: (tokens: number | null) => Promise<WindowWriteOutcome>
+  onWrite: (tokens: number | null) => Promise<RowEditorWriteOutcome>
   editorRef?: Ref<RowEditorHandle>
   onEditorOpenChange?: (open: boolean) => void
 }
@@ -103,72 +102,29 @@ export function InputWindowEditor({
   onEditorOpenChange,
 }: InputWindowEditorProps): ReactElement {
   const actionSize = useTier() === 'phone' ? 'md' : 'sm'
-  const editor = useRef<RowEditorHandle>(null)
-  const running = useRef(false)
-  const isOpen = useRef(false)
-  // Counts opens: a write acts on the editor only if no close and reopen came between.
-  const session = useRef(0)
   const fieldId = useId()
-  // Null until the user edits this session: the field shows the stored figure, so a write landing
-  // after a close and reopen shows in it instead of the pre-write copy.
-  const [edited, setEdited] = useState<string | null>(null)
-  const draft = edited ?? (maxInputTokens === undefined ? '' : String(maxInputTokens))
-  // The user's edit right now; a write compares it with its start, and a store change is no edit.
-  const liveDraft = useRef<string | null>(null)
-  const [busy, setBusy] = useState<InputWindowWrite | null>(null)
-  const [failed, setFailed] = useState(false)
-
-  useImperativeHandle(editorRef, () => ({
-    open: () => editor.current?.open(),
-    close: () => editor.current?.close() ?? Promise.resolve(),
-    whenGone: () => editor.current?.whenGone() ?? Promise.resolve(),
-  }))
+  const writer = useRowEditorWrite<string, InputWindowWrite>({
+    stored: maxInputTokens === undefined ? '' : String(maxInputTokens),
+    failedAfterClose: () => t('settings:immediate.failed.setInputWindow'),
+    keepFocus: () => {
+      if (Platform.OS === 'web') document.getElementById(fieldId)?.focus()
+    },
+    ref: editorRef,
+  })
+  const { editor, draft, busy, failed } = writer
 
   const tokens = parseWindowInput(draft)
   const invalid = draft.trim() !== '' && tokens === null
   const saveEnabled = windowSaveEnabled(draft, maxInputTokens)
   const invalidReason = invalid ? t('settings:providers.inputWindow.invalid') : undefined
 
-  const editDraft = (next: string) => {
-    liveDraft.current = next
-    setEdited(next)
-  }
-
-  // Each open starts from the stored figure, with no error left from the last one.
   const changeOpen = (open: boolean) => {
-    isOpen.current = open
-    if (open) {
-      session.current += 1
-      liveDraft.current = null
-      setEdited(null)
-      setFailed(false)
-    }
+    writer.changeOpen(open)
     onEditorOpenChange?.(open)
   }
 
-  const write = async (kind: InputWindowWrite, value: number | null) => {
-    if (running.current) return
-    running.current = true
-    const started = session.current
-    const startedDraft = liveDraft.current
-    // Chromium blurs a button the moment it disables; the field outlives the write.
-    if (Platform.OS === 'web') document.getElementById(fieldId)?.focus()
-    setBusy(kind)
-    setFailed(false)
-    let outcome: WindowWriteOutcome
-    try {
-      outcome = await onWrite(value)
-    } catch {
-      outcome = 'failed'
-    }
-    running.current = false
-    setBusy(null)
-    const sameSession = isOpen.current && session.current === started
-    if (outcome === 'failed') {
-      if (sameSession) setFailed(true)
-      else toast.error(t('settings:immediate.failed.setInputWindow'))
-    } else if (sameSession && liveDraft.current === startedDraft) void editor.current?.close()
-  }
+  const write = (kind: InputWindowWrite, value: number | null) =>
+    writer.run(kind, () => onWrite(value))
 
   const save = () => {
     if (tokens === null || !saveEnabled) return
@@ -220,7 +176,7 @@ export function InputWindowEditor({
           nativeID={fieldId}
           aria-label={t('settings:providers.inputWindow.label')}
           value={draft}
-          onChangeText={editDraft}
+          onChangeText={(next) => writer.edit(() => next)}
           inputMode="numeric"
           keyboardType="number-pad"
           autoCorrect={false}

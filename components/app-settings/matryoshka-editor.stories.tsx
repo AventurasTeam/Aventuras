@@ -773,6 +773,28 @@ export const AnEditDuringAHeldSaveKeepsTheEditorOpenOnStale: Story = {
   },
 }
 
+/** An edit undone before the held Save lands leaves the draft the write stored: it closes. */
+export const AnEditUndoneDuringAHeldSaveClosesTheEditor: Story = {
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    await userEvent.click(within(dialog).getByRole('switch', { name: COPY.enable }))
+    const field = within(dialog).getByLabelText(COPY.dims)
+    await userEvent.type(field, '256')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledTimes(1), WAIT)
+    await userEvent.type(field, ' 5{Backspace}{Backspace}')
+    await expect(field).toHaveValue('256')
+
+    heldWrite.resolve('ok')
+    await expectClosed()
+  },
+}
+
 // ── A write landing after a reopen ─────────────────────────────────────────
 
 /** The store's copy of the override as a landed write leaves it: keys set or removed, empty pruned. */

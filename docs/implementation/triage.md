@@ -1810,18 +1810,6 @@ the iframe … Received URL: unknown due to CORS`
   7.12's review (2026-12-17). **Settled by** a native-safe reveal, or
   a disclosure the wizard can use on native.
 
-- **The window editor drops an edit made during its pending write.**
-  `components/app-settings/window-editor.tsx:188` closes on an `ok` or
-  `stale` write even when the draft changed while the write was
-  pending, so the newer edit is lost; Slice 7.12's two editors compare
-  the live draft and stay open. The same editor, closed and reopened
-  while its write is pending, also seeds from the store as it was
-  before the write, and nothing refills it when the write lands. Both
-  are pre-existing; Slice 7.12 fixed the same two cases in its own
-  editors. Found at Slice 7.12's review (2026-12-17). **Settled by**
-  carrying both fixes over, or the write lifecycle the three row
-  editors could share.
-
 - **Three loose types the embedder code builds on.**
   `EmbeddingTarget.providerId?: string | null`
   (`lib/db/stories/settings-ops.ts`) lets `null` and `undefined` both
