@@ -719,9 +719,9 @@ export const NodeHeaderNamesItsGroup: Story = {
     await userEvent.click(screen.getByRole('button', { name: 'Pick produce' }))
     const fruit = await screen.findByRole('group', { name: 'Fruit (2)' }, LIST_WAIT)
     await expect(within(fruit).getByRole('option', { name: 'Apple' })).toBeInTheDocument()
-    // A node header with no label stays unnamed, as before.
-    await screen.findByRole('option', { name: 'Leek' })
-    await expect(screen.queryByRole('group', { name: 'Vegetables' })).toBeNull()
+    // A node header with no label gets no group, as before.
+    const leek = await screen.findByRole('option', { name: 'Leek' })
+    await expect(leek.closest('[role="group"]')).toBeNull()
   },
 }
 
