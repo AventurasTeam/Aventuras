@@ -112,7 +112,7 @@ describe('toPipelineError', () => {
     expect('possibleCapabilityMismatch' in toPipelineError(undefinedHint, 'classifier')).toBe(false)
   })
 
-  // I15: the slot rides with the hint, so a hint's fix follows the call that failed.
+  // The slot rides with the hint, so a hint's fix follows the call that failed.
   it.each(['narrative', 'classifier', 'suggestion', 'lore-mgmt'] as const)(
     "carries the call's target %s beside a hint",
     (target) => {
