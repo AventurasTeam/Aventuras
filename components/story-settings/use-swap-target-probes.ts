@@ -8,7 +8,7 @@ import {
 } from '@/lib/actions'
 import { resolveModelCapabilities } from '@/lib/ai'
 import { embeddingTargetKey, type EmbeddingTarget, type ProviderInstance } from '@/lib/db'
-import { logger } from '@/lib/diagnostics'
+import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
@@ -97,7 +97,7 @@ export function useSwapTargetProbes(
           logger.warn('embedder.swap_target_dim_probe_failed', {
             storyId,
             modelId,
-            error: messageOf(error),
+            error: redactSecretsInText(messageOf(error)),
           })
           settle({ status: 'failed', failure: { kind: 'save', message: messageOf(error) } })
         },

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useSyncExternalStore } from 'react'
 import { View } from 'react-native'
-import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, mocked, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
 import { Toaster } from '@/components/ui/toast'
 import type { InstalledModelInfo } from '@/hooks/use-installed-models'
@@ -19,6 +19,7 @@ import {
   storySettingsSchema,
   type StorySettings,
 } from '@/lib/db'
+import { __resetHttpCallKnownSecrets, logger, registerProviderSecrets } from '@/lib/diagnostics'
 import { CORE_LOCAL_FILES, EmbedderInitError } from '@/lib/embedder'
 import { refreshInstalledModels, SwapConfigError } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
@@ -1477,6 +1478,40 @@ export const SwapGateThrowingProbeReadsAsASaveFailure: Story = {
       within(dialog).queryByText(t('settings:embedderDefault.testFailed.init')),
     ).not.toBeInTheDocument()
     expectCommitsDisabled()
+  },
+}
+
+const keyedThrowGate = gateStory(
+  {},
+  fn(async (): Promise<ProviderEmbeddingDimResult> => {
+    throw new Error('Incorrect API key sk-swap-gate-key')
+  }),
+)
+
+/** A thrown probe can carry the provider's key: its log redacts it. */
+export const SwapGateThrowingProbeLogsItsErrorRedacted: Story = {
+  ...keyedThrowGate,
+  beforeEach: [
+    ...[keyedThrowGate.beforeEach ?? []].flat(),
+    () => {
+      registerProviderSecrets({ apiKey: 'sk-swap-gate-key' })
+      return () => __resetHttpCallKnownSecrets()
+    },
+  ],
+  play: async () => {
+    const warn = spyOn(logger, 'warn')
+    warn.mockClear()
+    await openProviderOptions()
+    expect(
+      await within(screen.getByRole('alertdialog')).findByText(
+        t('settings:embedderDefault.testFailed.save'),
+      ),
+    ).toBeInTheDocument()
+    expect(warn).toHaveBeenCalledWith('embedder.swap_target_dim_probe_failed', {
+      storyId: STORY_ID,
+      modelId: PROVIDER_MODEL,
+      error: 'Incorrect API key ***',
+    })
   },
 }
 

@@ -11,7 +11,7 @@ import {
   type ProviderEmbedderCommitResult,
   type ProviderEmbeddingDimResult,
 } from '@/lib/actions'
-import { logger } from '@/lib/diagnostics'
+import { __resetHttpCallKnownSecrets, logger, registerProviderSecrets } from '@/lib/diagnostics'
 import {
   CORE_LOCAL_FILES,
   EMBEDDER_CATALOG,
@@ -712,6 +712,101 @@ export const APickFailingAfterTheCardClosedIsToasted: Story = {
       kind: 'call',
       error: 'HTTP 500 from /embeddings',
     })
+  },
+}
+
+// A provider's error, or a thrown write, can carry the key: every failure log redacts it.
+const KEY = 'sk-card-failure-key'
+const KEYED_MESSAGE = `Incorrect API key ${KEY}`
+const REDACTED_MESSAGE = 'Incorrect API key ***'
+const registerTheKey = () => {
+  registerProviderSecrets({ apiKey: KEY })
+  return () => __resetHttpCallKnownSecrets()
+}
+
+let keyedClosedCommit = deferred<ProviderEmbeddingDimResult>()
+
+export const AnUnseenPickFailureLogsItsErrorRedacted: Story = {
+  args: { listInstalled: noneInstalled, commitProvider: fn(() => keyedClosedCommit.promise) },
+  beforeEach: async () => {
+    keyedClosedCommit = deferred<ProviderEmbeddingDimResult>()
+    await seed({ providers: [COMPAT_A], defaultStorySettings: { embeddingBackend: 'provider' } })()
+    return registerTheKey()
+  },
+  render: (args) => <ClosableCard {...args} />,
+  play: async () => {
+    const warn = spyOn(logger, 'warn')
+    warn.mockClear()
+    await pickProviderModel('Home llama.cpp', 'text-embedding-3-large')
+    expect(await screen.findByText(t('settings:embedderDefault.probing'))).toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('close-card'))
+
+    keyedClosedCommit.resolve({ ok: false, kind: 'init', message: KEYED_MESSAGE })
+    await waitFor(() => expect(currentToasts()).toHaveLength(1))
+    expect(warn).toHaveBeenCalledWith('embedder.default_pick_failed_unseen', {
+      providerId: 'prov-compat-a',
+      modelId: 'text-embedding-3-large',
+      kind: 'init',
+      error: REDACTED_MESSAGE,
+    })
+  },
+}
+
+export const AThrownCommitLogsItsErrorRedacted: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    commitProvider: fn(async (): Promise<ProviderEmbeddingDimResult> => {
+      throw new Error(KEYED_MESSAGE)
+    }),
+  },
+  beforeEach: async () => {
+    await seed({ providers: [COMPAT_A], defaultStorySettings: { embeddingBackend: 'provider' } })()
+    return registerTheKey()
+  },
+  play: async () => {
+    const error = spyOn(logger, 'error')
+    error.mockClear()
+    await pickProviderModel('Home llama.cpp', 'text-embedding-3-small')
+    expect(
+      await screen.findByText(t('settings:embedderDefault.testFailed.save')),
+    ).toBeInTheDocument()
+    expect(error).toHaveBeenCalledWith('embedder.default_commit_failed', {
+      providerId: 'prov-compat-a',
+      modelId: 'text-embedding-3-small',
+      error: REDACTED_MESSAGE,
+    })
+  },
+}
+
+export const AThrownProviderTestLogsItsErrorRedacted: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    probeProvider: fn(async (): Promise<ProviderEmbeddingDimResult> => {
+      throw new Error(KEYED_MESSAGE)
+    }),
+  },
+  beforeEach: async () => {
+    await seed({
+      providers: [PROVIDER_WITH_EMBEDDING_MODELS],
+      embeddingProviderId: PROVIDER_WITH_EMBEDDING_MODELS.id,
+      embeddingModelId: 'text-embedding-3-small',
+      defaultStorySettings: { embeddingBackend: 'provider' },
+    })()
+    return registerTheKey()
+  },
+  play: async () => {
+    const error = spyOn(logger, 'error')
+    error.mockClear()
+    await userEvent.click(
+      await screen.findByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    )
+    expect(
+      await screen.findByText(t('settings:embedderDefault.testFailed.save')),
+    ).toBeInTheDocument()
+    expect(error).toHaveBeenCalledWith(
+      'embedder.default_test_failed',
+      expect.objectContaining({ error: REDACTED_MESSAGE }),
+    )
   },
 }
 

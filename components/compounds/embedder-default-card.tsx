@@ -21,7 +21,7 @@ import {
 } from '@/lib/actions'
 import { resolveModelCapabilities } from '@/lib/ai'
 import { db, runInTransaction } from '@/lib/db'
-import { logger } from '@/lib/diagnostics'
+import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import {
   clampEffectiveDim,
   dimLadder,
@@ -142,7 +142,7 @@ async function providerCommitOutcome(
   logger.error('embedder.default_commit_failed', {
     providerId: pick.providerId,
     modelId: pick.modelId,
-    error: message,
+    error: redactSecretsInText(message),
   })
   // Probes return their failures, so a throw here is a write that didn't land.
   return { status: 'failed', pick, failure: { kind: 'save', message } }
@@ -154,7 +154,7 @@ function reportUnseenPickFailure(pick: ProviderModelPick, failure: ProbeFailure)
     providerId: pick.providerId,
     modelId: pick.modelId,
     kind: failure.kind,
-    error: failure.message,
+    error: redactSecretsInText(failure.message),
   })
   toast.error(t(`settings:embedderDefault.testFailed.${failure.kind}` as const))
 }
@@ -167,7 +167,7 @@ async function testOutcome(
   if (outcome.ok) return { status: 'done', result: outcome.value }
   if (outcome.error instanceof AppSettingsStaleStoreError) return { status: 'stale' }
   const message = messageOf(outcome.error)
-  logger.error('embedder.default_test_failed', { ...fields, error: message })
+  logger.error('embedder.default_test_failed', { ...fields, error: redactSecretsInText(message) })
   return { status: 'done', result: { ok: false, kind: 'save', message } }
 }
 
