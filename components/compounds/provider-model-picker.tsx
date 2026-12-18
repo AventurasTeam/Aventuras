@@ -103,7 +103,7 @@ function matchesQuery(
   return false
 }
 
-// Canon's `⚙` is lucide Cog: Wrench means tool calling on App Settings' badges, Settings means app settings.
+// Canon's `⚙` is lucide Cog: the wrench glyph means tool calling on App Settings' badges, Settings means app settings.
 function CapabilityIcons({ capabilities }: { capabilities?: Capabilities }) {
   return (
     <View className="w-12 flex-row items-center justify-end gap-1">
