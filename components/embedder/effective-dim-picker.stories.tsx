@@ -26,6 +26,8 @@ type HarnessProps = {
   capabilitiesAfter?: DisclosureCaps
   /** What `Change model` sets the value to, as a host's reset to the new model's default. */
   valueForNextModel?: number | null
+  /** The capabilities `Change model` brings, if they differ. */
+  capabilitiesForNextModel?: DisclosureCaps
   onChange: (dim: number | null) => void
   onCustomInvalidChange: (invalid: boolean) => void
 }
@@ -37,6 +39,7 @@ function Harness({
   queued = false,
   capabilitiesAfter,
   valueForNextModel = null,
+  capabilitiesForNextModel,
   onChange,
   onCustomInvalidChange,
 }: HarnessProps) {
@@ -73,6 +76,7 @@ function Harness({
         onPress={() => {
           setModelKey('model-b')
           setValue(valueForNextModel)
+          if (capabilitiesForNextModel) setCapabilities(capabilitiesForNextModel)
         }}
       >
         <Text>Change model</Text>
@@ -366,6 +370,52 @@ export const ModelChangeClearsADraftTypedForTheOldModel: Story = {
     fireEvent.click(screen.getByTestId('change-model'))
     await waitFor(() => expect(screen.getByRole('radio', { name: /^512 dim/ })).toBeChecked())
     expect(screen.queryByTestId('memory-cost-custom')).not.toBeInTheDocument()
+    expect(args.onChange).toHaveBeenCalledTimes(1)
+  },
+}
+
+// Picks still queued for the old model never come back as pending once the model changes.
+export const ModelChangeDropsPicksQueuedForTheOldModel: Story = {
+  args: { initial: 512, commitCustomOn: 'blur', queued: true, valueForNextModel: 1024 },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('1024 dim'))
+    await userEvent.click(screen.getByText('Custom…'))
+    const draft = await screen.findByTestId('memory-cost-custom')
+    await userEvent.type(draft, '768')
+    await userEvent.tab()
+    expect(args.onChange).toHaveBeenCalledTimes(2)
+
+    await userEvent.click(screen.getByTestId('change-model'))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^1024 dim/ })).toBeChecked())
+    await userEvent.click(screen.getByText('Custom…'))
+    await userEvent.type(await screen.findByTestId('memory-cost-custom'), '768')
+    await userEvent.tab()
+    expect(args.onChange).toHaveBeenCalledTimes(3)
+    expect(args.onChange).toHaveBeenLastCalledWith(768)
+  },
+}
+
+// A queued pick off the new model's ladder isn't seeded as a draft that opening Custom… would write.
+export const ModelChangeSeedsNoDraftFromAQueuedPick: Story = {
+  args: {
+    initial: 512,
+    commitCustomOn: 'blur',
+    queued: true,
+    valueForNextModel: 512,
+    capabilitiesForNextModel: {
+      matryoshkaSupported: true,
+      matryoshkaDims: [256, 512],
+      embeddingDim: 2048,
+    },
+  },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('1024 dim'))
+    expect(args.onChange).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(screen.getByTestId('change-model'))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^512 dim/ })).toBeChecked())
+    await userEvent.click(screen.getByText('Custom…'))
+    expect(await screen.findByTestId('memory-cost-custom')).toHaveValue('')
     expect(args.onChange).toHaveBeenCalledTimes(1)
   },
 }

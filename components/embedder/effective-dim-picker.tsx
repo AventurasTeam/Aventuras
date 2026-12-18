@@ -124,9 +124,14 @@ export function EffectiveDimPicker({
     caps: string
     typed: boolean
   } | null>(null)
+  // Synced during render, as NumberInput does.
+  const [syncedValue, setSyncedValue] = useState(value)
   const [syncedModelKey, setSyncedModelKey] = useState(modelKey)
-  if (modelKey !== syncedModelKey) {
+  // A new model takes the host's value as it stands: picks queued for the old one never land.
+  const modelChanged = modelKey !== syncedModelKey
+  if (modelChanged) {
     setSyncedModelKey(modelKey)
+    setSyncedValue(value)
     setPending([])
     setFallback(null)
     setCustomOpen(false)
@@ -139,14 +144,13 @@ export function EffectiveDimPicker({
   const [syncedLadderKey, setSyncedLadderKey] = useState(ladderKey)
   if (ladderKey !== syncedLadderKey) {
     setSyncedLadderKey(ladderKey)
-    if (isOffLadder(intended) && (!customOpen || customRaw === '')) {
+    if (!modelChanged && isOffLadder(intended) && (!customOpen || customRaw === '')) {
       setCustomRaw(String(intended))
     }
   }
-  // Synced during render, as NumberInput does. A `value` that isn't a pending pick landing came
-  // from the host (a pre-selection, a model change), so the draft follows it instead of going stale.
-  const [syncedValue, setSyncedValue] = useState(value)
-  if (value !== syncedValue) {
+  // A `value` that isn't a pending pick landing came from the host (a pre-selection, a reset), so
+  // the draft follows it instead of going stale.
+  if (!modelChanged && value !== syncedValue) {
     setSyncedValue(value)
     const landed = pending.indexOf(value)
     if (landed >= 0) {
