@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 import type { StorySettings } from '@/lib/db'
 
 import { waitForTurnTerminal } from '../flows/turn'
-import { queryApp } from '../harness/db'
+import { currentBranchId, queryApp } from '../harness/db'
 import { installEmbedderModel } from '../harness/embedder'
 import { t } from '../harness/i18n'
 import { launchApp, type LaunchedApp } from '../harness/launch'
@@ -12,7 +12,9 @@ import {
   addProviderCustomModel,
   createSeededUserDataDir,
   removeUserDataDir,
+  setClassifierCadence,
   setProviderEndpoint,
+  setStoryModels,
 } from '../harness/seed'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
@@ -149,5 +151,120 @@ test.describe('story settings — narrative override reaches the wire', () => {
     })
     await waitForTurnTerminal(app.window)
     expect(lastNarrativeModel(mock)).toBe(SEED_MODEL)
+  })
+})
+
+// story-settings.md → An override row and generation-pipeline.md → Cut-off replies: an override's
+// own settings reach the wire, and the reader's fix for a slot the story overrides lands on the
+// row with its settings open. Seeded, so the row is stored before this visit.
+const SEEDED_OVERRIDE = { providerId: 'prov_local', modelId: OVERRIDE_MODEL }
+const REPLY_JSON = 'E2E-OVERRIDE-JSON-REPLY the ferryman names his price.'
+
+test.describe('story settings — an override row’s settings, and the fix that lands on it', () => {
+  let app: LaunchedApp
+  let mock: MockLlm
+  let userDataDir: string | undefined
+
+  test.beforeAll(async () => {
+    // Retrieval blocks ahead of narrative, so a turn without an installed embedder never reaches
+    // the reply.
+    test.setTimeout(180_000)
+    const seeded = createSeededUserDataDir()
+    userDataDir = seeded.userDataDir
+    await installEmbedderModel(userDataDir)
+    addProviderCustomModel(seeded.dbPath, OVERRIDE_MODEL)
+    setStoryModels(seeded.dbPath, HERO_STORY, { narrative: SEEDED_OVERRIDE })
+    // No pass chains under these turns, so each reads only its narrative's outcome.
+    setClassifierCadence(seeded.dbPath, HERO_STORY, 100)
+    mock = await startMockLlm()
+    mock.setNarrative(REPLY_JSON)
+    setProviderEndpoint(seeded.dbPath, mock.url)
+    app = await launchApp({ userDataDir, cleanupUserData: true })
+  })
+
+  test.afterAll(async () => {
+    await app?.close()
+    await mock?.close()
+    removeUserDataDir(userDataDir)
+  })
+
+  async function systemFailures(branchId: string): Promise<unknown[][]> {
+    return queryApp(
+      app.window,
+      `SELECT json_extract(metadata, '$.systemFailure.kind'),
+              json_extract(metadata, '$.systemFailure.failure')
+       FROM story_entries WHERE branch_id = ? AND kind = 'system'`,
+      [branchId],
+    )
+  }
+
+  test('custom JSON set on the override reaches the wire, and Fix story override lands on its row', async () => {
+    test.setTimeout(180_000)
+    const page = app.window
+
+    await test.step('the stored row opens collapsed; its custom JSON saves on the override', async () => {
+      await home.openStory(page, HERO_TITLE).click()
+      await expect(reader.composer(page)).toBeVisible({ timeout: 20_000 })
+      await storySettings.openFromReader(page).click()
+      await storySettings.modelsTab(page).click()
+      await expect(storySettings.modelsPanel(page)).toBeVisible()
+      const row = storySettings.modelRow(page, 'narrative')
+      const unset = t('storySettings:models.summary.unset')
+      await expect(row).toContainText(
+        t('storySettings:models.summary.line', {
+          temperature: unset,
+          maxOutput: unset,
+          timeout: unset,
+        }),
+      )
+      await expect(storySettings.overrideCustomJsonToggle(row)).toBeHidden()
+
+      await storySettings.overrideSettingsToggle(page, 'narrative').click()
+      await storySettings.overrideCustomJsonToggle(row).click()
+      await storySettings.overrideCustomJson(row).fill('{"seed": 7}')
+      await expect(storySettings.save(page)).toBeVisible()
+      await storySettings.save(page).click()
+      await expect(storySettings.save(page)).toBeHidden()
+      await expect
+        .poll(async () => (await readModels(app)).narrative)
+        .toEqual({ ...SEEDED_OVERRIDE, customJson: { seed: 7 } })
+    })
+
+    await test.step('the next narrative request carries the key', async () => {
+      await chrome.back(page).click()
+      await expect(reader.composer(page)).toBeVisible({ timeout: 10_000 })
+      await reader.composer(page).fill('E2E-OVERRIDE-JSON I ask the ferryman his price.')
+      await reader.send(page).click()
+      await expect(page.getByText('E2E-OVERRIDE-JSON-REPLY', { exact: false })).toBeVisible({
+        timeout: 30_000,
+      })
+      await waitForTurnTerminal(page)
+      expect(lastNarrativeModel(mock)).toBe(OVERRIDE_MODEL)
+      expect(lastNarrativeBody(mock)?.seed).toBe(7)
+    })
+
+    await test.step('a reply cut off before any text offers Fix story override, which lands on the row', async () => {
+      const branchId = await currentBranchId(page, HERO_STORY)
+      mock.setNarrative('')
+      mock.cutNextNarrative()
+      await reader.composer(page).fill('E2E-OVERRIDE-CUT I call across the ford.')
+      await reader.send(page).click()
+
+      // A call on the override names the override's setting.
+      await expect(reader.systemEntryFailure(page, 'replyCutOff.override.unknown')).toBeVisible({
+        timeout: 30_000,
+      })
+      expect(await systemFailures(branchId)).toEqual([['reply-cut-off', 'unknown']])
+      await expect(reader.fixStoryOverride(page)).toBeVisible()
+      await expect(reader.fixProfile(page)).toHaveCount(0)
+
+      await reader.fixStoryOverride(page).click()
+      await expect(storySettings.modelsPanel(page)).toBeVisible({ timeout: 10_000 })
+      const row = storySettings.modelRow(page, 'narrative')
+      // This mount started the stored row collapsed; open, so the landing opened it.
+      await expect(storySettings.overrideCustomJsonToggle(row)).toBeVisible()
+      await expect(row).toBeInViewport()
+      await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
+    })
   })
 })

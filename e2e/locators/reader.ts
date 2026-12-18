@@ -171,6 +171,7 @@ export const reader = {
       | 'memoryNoProfileAssigned'
       | 'memoryHeld'
       | 'replyCutOff.unknown'
+      | 'replyCutOff.override.unknown'
       | 'memoryCutOff.unknown',
   ): Locator => page.getByText(t(`reader:systemEntry.failure.${failure}`), { exact: false }),
   // The copy of a turn failure no kind-specific arm claims (describeTurnFailure).
@@ -203,6 +204,9 @@ export const reader = {
   // `Fix profile` is both a system entry's fix and a cut-off notice's link: scope it to a row.
   fixProfile: (page: Page): Locator =>
     page.getByRole('button', { name: t('reader:systemEntry.fixProfile') }),
+  // Every `Fix profile` reads this on a slot the story overrides (system-entry-actions.tsx).
+  fixStoryOverride: (page: Page): Locator =>
+    page.getByRole('button', { name: t('reader:systemEntry.fixOverride'), exact: true }),
   // A window failure's fix; a window cut-off notice's link shares the name, so it takes a row.
   setWindow: (entry: Locator): Locator =>
     entry.getByRole('button', { name: t('reader:systemEntry.setWindow'), exact: true }),

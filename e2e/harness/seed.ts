@@ -570,6 +570,16 @@ export function setChapterAutoClose(dbPath: string, storyId: string, on: boolean
   setStorySetting(dbPath, storyId, 'chapterAutoClose', on)
 }
 
+// Story Settings → Models' overrides, the whole `models` record as a Save writes it. Runs before
+// launch.
+export function setStoryModels(
+  dbPath: string,
+  storyId: string,
+  models: Record<string, unknown>,
+): void {
+  setStorySetting(dbPath, storyId, 'models', models)
+}
+
 /**
  * Flag `modelId` as able or unable to call tools on every provider that caches it, as a catalog's
  * detection would (architecture.md → Detection). Throws when none caches it: the flag would stay
