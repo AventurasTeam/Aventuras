@@ -264,6 +264,26 @@
     "landing": {
       "modelNotInText": "{{model}} isn't a text model on {{provider}}.",
       "providerGone": "The provider that link named no longer exists."
+    },
+    "delete": {
+      "blockerTitle": "Can't delete \"{{name}}\" yet",
+      "blockerDefault": "It's the default provider. Pick a different default in App Settings → Providers → Default before deleting it.",
+      "blockerAppEmbedder": "It's the default embedder for new stories. Pick another in App Settings → Memory before deleting it.",
+      "blockerStories_one": "The story {{titles}} embeds through it. Switch its embedder in Story Settings → Memory before deleting it.",
+      "blockerStories_other": "{{count}} stories embed through it: {{titles}}. Switch their embedders in Story Settings → Memory before deleting it.",
+      "confirmTitle": "Delete provider \"{{name}}\"?",
+      "confirm": "Delete provider",
+      "profiles_one": "{{count}} model profile uses this provider. Its model selection will fail at next use.",
+      "profiles_other": "{{count}} model profiles use this provider. Their model selection will fail at next use.",
+      "stories_one": "{{count}} story has model overrides on this provider: {{titles}}. Its overridden slots will fail at next use.",
+      "stories_other": "{{count}} stories have model overrides on this provider: {{titles}}. Their overridden slots will fail at next use.",
+      "noImpact": "This can't be undone.",
+      "quotedTitle": "\"{{title}}\"",
+      "untitled": "Untitled story",
+      "moreTitles": "+{{count}} more",
+      "ok": "OK",
+      "failed": "Couldn't delete the provider.",
+      "inspectFailed": "Couldn't check what uses this provider. Try again."
     }
   },
   "profiles": {
