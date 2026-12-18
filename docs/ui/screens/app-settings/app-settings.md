@@ -573,6 +573,11 @@ override's instead
     keeps settings), and fail `override-provider-missing` at pre-flight
     with `Fix story override`. No auto-delete, no fallback re-pointing.
 
+  The removed provider's unsaved edits on its card leave the Providers
+  session with it ([Save session](#save-session)): the save bar stops
+  counting the card and the tab's next Save writes nothing for that
+  id. `Cancel`, the blocker and a failed delete keep them.
+
 ### Default provider
 
 One configured provider can be marked default (⭐ badge on the row).

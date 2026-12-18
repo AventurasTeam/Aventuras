@@ -1116,6 +1116,15 @@ Click-time check; the overlay shows `AI is not configured.
 [Set up in Settings] [Cancel]`. Doesn't block manual wizard
 completion.
 
+`Set up in Settings` opens App Settings · Profiles at the
+`wizard-assist` agent
+([`app-settings.md → Assignments`](../app-settings/app-settings.md#assignments))
+when a provider is stored, and Providers with its add step open
+([`app-settings.md → Provider list`](../app-settings/app-settings.md#provider-list))
+when none is, since Assignments has nothing to offer without one. The
+choice is made at the press, so a provider added since the overlay
+opened counts.
+
 ### Cost
 
 Each generation, regenerate, and refine call costs tokens.

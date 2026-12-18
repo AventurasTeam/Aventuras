@@ -1851,3 +1851,100 @@ the iframe … Received URL: unknown due to CORS`
   its reason (PR #888, 2026-12-18). **Settled by** an `aria-description`
   (or a described-by line) on web in `Button` and the other primitives
   that take `disabledReason`, as its own change.
+
+- **The overlay list re-scrolls a hand-scrolled list when its sections
+  change under an active query.** In `SearchableOverlayList`, the
+  highlight effect (`components/ui/searchable-overlay-list.tsx`, the
+  `align: 'auto'` scroll that keeps the keyboard-highlighted row in
+  view) runs again whenever `items` changes while a query is typed, so
+  a list the user scrolled by hand jumps back to the highlighted row
+  whenever a consumer's `sections` change identity, a provider
+  refresh landing among them. Pre-existing. Found at Slice 7.14's
+  review (2026-12-18). **Settled by** the effect following the
+  highlight's own changes only, not a new `sections` identity.
+
+- **Two settings writers can point at a provider a delete just
+  removed.** `setDefaultProvider` (`lib/actions/settings/providers.ts`)
+  writes `default_provider_id` with no check that the provider is
+  still stored, and `setEmbedderDefaults`
+  (`lib/actions/settings/embedder.ts`) does the same for
+  `embedding_provider_id` on every caller but
+  `commitProviderEmbedderDefault`, whose batch now refuses a removed
+  provider. A write landing after `deleteProvider` leaves the default
+  or the app's embedder naming a gone provider: the delete's in-batch
+  guard covers only the other order. Found at Slice 7.14's review
+  (2026-12-18). **Settled by** a reference guard on both writers, in
+  `persist.ts`'s guarded shape.
+
+- **Story Settings links are still written by hand outside C6's
+  builders.** `components/app-settings/settings-links.ts` builds the
+  Models row's link (`storySettingsSlotHref`, which encodes the story
+  id), but 14 other `/story-settings/<id>` links are template strings
+  at their call sites, none encoding the id: the bare screen from
+  `app/chapter-timeline/[branchId].tsx`, `app/world/[branchId].tsx`,
+  `app/plot/[branchId].tsx`, `app/reader-composer/[branchId].tsx` and
+  `components/compounds/go-to-group.ts` (the Actions menu's Go to); the
+  `?tab=memory` link from those four routes, from
+  `components/reader/system-entry-actions.tsx` (the embed-failure fix),
+  `components/compounds/embedding-models-panel.tsx`,
+  `components/embedder/embedding-upgrade-host.tsx` and
+  `components/embedder/swap-resume-host.tsx`; and `?tab=about` from
+  `app/index.tsx`. Found at Slice 7.14's planning (2026-12-18).
+  **Settled by** a `storySettingsTabHref(storyId, tab)` builder beside
+  the slot one, and those call sites moved onto it.
+
+- **A removed provider reads as changed on the embedder commit's
+  stale path.** `commitAfterStaleRecord`
+  (`lib/actions/settings/embedder.ts`) returns `PROVIDER_CHANGED` when
+  its held-dimension check finds nothing, where the commit's normal
+  path now tells a removed provider (`PROVIDER_REMOVED`) from a moved
+  endpoint or dimension. Left by Slice 7.14's commit fix, which kept to
+  the normal path. Found at its review (2026-12-18). **Settled by** the
+  stale path reading the row as `heldDimensionRefusal` does.
+
+- **Two picker rows can share an id.** `pickerRowId`
+  (`components/compounds/provider-model-picker-scroll.ts`) joins the
+  source, provider id and model id with `-`, so `a-b` under provider
+  `c` and `a` under provider `b-c` collide, as the `rowId` it was
+  copied from did. A collision gives the substrate two rows one
+  highlight and selection key. Pre-existing. Found at Slice 7.14's
+  review (2026-12-18). **Settled by** an id that can't collide, such
+  as a JSON tuple.
+
+- **A narrative row with no override shows the run gate's reason
+  nowhere.** `SearchableOverlayList` adds the disabled-reason tooltip
+  only on Shape 1's trigger; the Shape 2 dialog ignores
+  `disabledReason`, and `ProviderModelPicker` renders its own trigger,
+  which shows none. During a run a Story Settings row with no override
+  has its picker disabled with no stated reason, where an override
+  row's fields carry the form's tooltips. Found at Slice 7.14's review
+  (2026-12-18). **Settled by** the picker's trigger wrapping itself in
+  the reason tooltip, as Shape 1's does.
+
+- **`CTX` in the Providers panel test can't tell the injected context
+  from the default.** `components/app-settings/providers-panel.test.tsx`
+  defines `CTX` deep-equal to the panel's `DEFAULT_CTX`, and
+  `toHaveBeenCalledWith(..., CTX)` compares deeply, so no such
+  assertion in the file would fail if the panel used its default
+  instead of the `ctx` prop. Found at Slice 7.14's review
+  (2026-12-18). **Settled by** a `CTX` of its own identity and
+  `toBe` on the call's argument.
+
+- **A phone Sheet row anchor can land off by a stale header metric.**
+  `initialScrollRowId` on the phone Sheet
+  (`SheetNativeList` in `components/ui/searchable-overlay-list.tsx`)
+  still goes through `scrollToLocation`, whose sticky-header offset
+  reads a header metric that can go stale after an index shift; the
+  section anchor now lands from the cells' own layouts instead. Low
+  impact on a fresh open. Found at Slice 7.14's device check
+  (2026-12-18). **Settled by** the row anchor landing from the cells'
+  layouts as the section anchor does.
+
+- **A dropped `aria-busy` key leaves a stale ", busy" on Android.**
+  The picker's `↻` hit it and always passes the boolean now; the same
+  shape remains in `components/ui/button.tsx`
+  (`aria-busy={loading ? true : undefined}`) and
+  `components/reader/peek/peek-head.tsx`
+  (`aria-busy={lead.pending || undefined}`). Not device-checked.
+  Found at Slice 7.14's device check (2026-12-18). **Settled by**
+  passing the boolean in both, after a device check.

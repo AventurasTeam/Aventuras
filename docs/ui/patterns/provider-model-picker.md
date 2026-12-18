@@ -31,13 +31,13 @@ type ModelRef = { providerId: string; modelId: string }
 
 type Capabilities = {
   reasoning?: boolean
-  structuredOutput?: boolean
+  structured?: boolean
   // additional v1 capability flags as defined
 }
 
 type ModelEntry = {
   id: string // modelId
-  capabilities?: Capabilities // absent = capability data unavailable
+  capabilities?: Capabilities // merged: detected flags under the provider's overrides; absent = no data
   offered?: false // false = kept for the trigger, listed nowhere; absent = offered
 }
 
@@ -58,7 +58,7 @@ type ProviderModelPickerProps = {
   onFavoriteToggle: (ref: ModelRef) => void
 
   onAddCustom: (ref: ModelRef) => void
-  onRefreshProvider?: (providerId: string) => void // section ⋯ Refresh; omitted = hidden
+  onRefreshProvider?: (providerId: string) => Promise<void> | void // section ↻; omitted = hidden; re-anchors once it settles
 
   capabilityKeywords: Record<string, keyof Capabilities>
   // i18n-sourced map: localized keyword → capability flag.
@@ -123,8 +123,8 @@ missing`. Click still opens the picker at the top of the list (no
   Trigger renders `⚠ <modelId>` with warning Tag
   wrapping the id. Click opens the picker scrolled to that
   provider's section by anchoring `initialScrollRowId` on its first
-  model row (opening at the top if that provider currently has 0
-  models). All other providers remain visible — never filtered,
+  offered model row (opening at the top if that provider currently
+  offers none). All other providers remain visible — never filtered,
   preserving
   [`searchable-overlay-list.md`](./searchable-overlay-list.md#filter-keyboard-focus--lifecycle)'s
   empty-query-on-open rule so the user can pick a replacement from
@@ -137,9 +137,13 @@ the broken state and route to fix.
 **Disabled state.** Uniform per
 [`principles.md → Edit restrictions during in-flight generation`](../principles.md#edit-restrictions-during-in-flight-generation).
 Trigger shows current value (no chevron animation, no hover state),
-can't open. Matches Input's edit-restriction treatment. If a
-pipeline begins while the picker is already open, the host drives
-the substrate's controlled `open` to `false` to force-close.
+can't open. Matches Input's edit-restriction treatment. If `disabled`
+turns true while the picker is open (a pipeline begins), the picker
+closes itself through the substrate's normal dismiss, so focus and the
+phone Sheet settle as on any close, and the value stays. On web focus
+goes to the picker's own wrapper, since the trigger it would return to
+is disabled. Hosts pass `disabled` as for the closed state; set false
+again, the trigger opens as before.
 
 ### Open surface — desktop / tablet (anchored popover, ~320–360 px)
 
@@ -151,13 +155,13 @@ the substrate's controlled `open` to `false` to force-close.
 │   ⭐ claude-sonnet-4-7   [Anthropic] 🧠⚙   │
 │   ⭐ gpt-5               [OpenAI]    🧠⚙   │
 ├────────────────────────────────────────────┤
-│ Anthropic                       (4)    ⋯  │ ← sticky section header
+│ Anthropic                       (4)    ↻  │ ← sticky section header
 │     claude-opus-4-7               🧠⚙ ☆   │
 │   ✓ claude-sonnet-4-7             🧠⚙ ⭐  │
 │     claude-sonnet-4-6             🧠⚙ ☆   │
 │     claude-haiku-4-5              🧠   ☆  │
 ├────────────────────────────────────────────┤
-│ OpenAI                          (3)    ⋯  │
+│ OpenAI                          (3)    ↻  │
 │     gpt-5                         🧠⚙ ⭐  │
 │     gpt-5-mini                       ⚙ ☆  │
 │     gpt-4o-mini                      ⚙ ☆  │
@@ -191,7 +195,10 @@ from the current selection: opening shows the full list with the
 current selection scroll-anchored mid-viewport via the substrate's
 `initialScrollRowId`. The anchor is the selection's provider-section
 row, not its Favorites-strip twin — the strip already sits at the
-top, so only the provider row moves anything.
+top, so only the provider row moves anything. A selection with no row
+of its own there (a model the list doesn't offer, or one its
+provider's list doesn't hold) anchors on that provider's first offered
+row instead; with none, the list opens at the top.
 
 ### Sections + rows
 
@@ -199,16 +206,24 @@ Provider sections are grouped in the order
 `app_settings.providers[]` declares (the same order App Settings ·
 Providers renders). Each section header carries `(N)` for
 visible-row count (= total when unfiltered, matching count when
-filtered) and a `⋯` glyph that opens an Actions menu.
+filtered) and, when the host passes `onRefreshProvider`, a `↻` button
+named `Refresh <provider>`. The Favorites header has neither.
 
-**Section header `⋯` menu.**
+**Section refresh `↻`.** Re-runs the provider's `/models` fetch
+through its catalog writer, which stores the list in App Settings at
+once, as the provider card's refresh does
+([`app-settings.md → Model fetching strategy`](../screens/app-settings/app-settings.md#model-fetching-strategy)).
+While that provider's refresh runs the button stays focusable but busy
+(`aria-busy`, dimmed) and a second press does nothing; disabling it
+would drop web focus. Once the refresh settles, the list scrolls that
+section's header to the top (explicit user action; mild context loss
+acceptable); a section with no visible row by then, filtered out or
+emptied by the refresh, leaves the list where it is. A direct button,
+not a menu: the header holds one action, and a menu would open a
+Popover inside the picker's own Popover or phone Sheet. Each `↻` is a
+focus stop inside the overlay's trap.
 
-- `Refresh fetch ↻` — re-runs the provider's `/models` fetch.
-  Scroll position anchors to the top of that provider's section on
-  refresh (explicit user action; mild context loss acceptable).
-
-Custom-add does NOT live in this menu — it lives in the sticky
-footer (below).
+Custom-add lives in the sticky footer (below), not the header.
 
 **Each model row** left-to-right:
 
@@ -219,6 +234,10 @@ footer (below).
    to fill and truncates on overflow.
 3. **Capability icons** — `🧠⚙` trailing-aligned in a reserved-width
    column so rows align even when a model has no capability data.
+   The flags are the merged ones: what the catalog detected, with the
+   user's overrides from App Settings · Providers over them, so an
+   override of `false` hides a detected icon and a custom id the user
+   flagged shows its icons.
 
 The currently-selected row carries a `bg-bg-sunken` surface tint via
 the substrate's `selectedRowIds` prop (see
@@ -406,8 +425,9 @@ placeholder). No `unavailable` glyph in rows — too noisy at scale.
 
 **Custom-added models.** Render as ordinary rows inside the
 assigned provider's section. No "custom" badge — the user typed it;
-flagging adds noise without resolving real ambiguity. Capability
-column blank.
+flagging adds noise without resolving real ambiguity. The capability
+column shows what the user set on the id in App Settings · Providers,
+blank otherwise.
 
 ## Per-tier dispatch
 
@@ -456,7 +476,17 @@ Stories cover:
 - **virtualization** — provider with 200+ models (router-type
   scenario); scroll smooth, sticky headers behave.
 - **disabled** — uniform disabled treatment with `disabledReason`
-  surfacing as web title-tooltip.
+  surfacing as web title-tooltip; `disabled` turning true while open
+  closes the list with the value unchanged and focus on the picker,
+  and the trigger can't reopen it until set false.
+- **section refresh** — `(N)` follows a filter; `↻` calls
+  `onRefreshProvider` with its provider and the list re-anchors to
+  that section's top once it settles; no `↻` without the prop; a
+  section filtered away by then leaves the list where it is.
+- **embedding models not offered** — a model whose merged
+  capabilities say embedding has no row in its section, in Favorites
+  or under a search; a value naming it shows plain; a typed custom add
+  of its id commits.
 
 Belongs in the same `Patterns/Form controls/` Storybook tree as
 Select and Autocomplete.
