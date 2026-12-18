@@ -129,17 +129,25 @@ describe('useAppBanner', () => {
   })
 
   it('reads a provider default without waiting for the listing', async () => {
+    const noEndpoint: ProviderInstance = {
+      id: 'prov_oc',
+      type: 'openai-compatible',
+      displayName: 'Local',
+      apiKey: '',
+      favoriteModelIds: [],
+    }
     await seed({
       ...CONFIGURED,
+      providers: [OPENROUTER, noEndpoint],
       embeddingModelId: 'text-embedding-3-small',
-      embeddingProviderId: 'prov_or',
+      embeddingProviderId: 'prov_oc',
       defaultStorySettings: {
         ...APP_SETTINGS_DEFAULTS.defaultStorySettings,
         embeddingBackend: 'provider',
       },
     })
     const { result } = renderHook(() => useAppBanner())
-    expect(result.current?.href).toBe('/settings?tab=memory')
+    expect(result.current?.href).toBe('/settings?tab=providers')
   })
 
   it('counts profile errors through the plurals and follows a settings write', async () => {
