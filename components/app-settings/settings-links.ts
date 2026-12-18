@@ -1,4 +1,4 @@
-import { LIVE_AGENT_IDS, type LiveAgentId } from '@/lib/ai'
+import { LIVE_AGENT_IDS, type LiveAgentId, type StoryOverrideTarget } from '@/lib/ai'
 
 import { isAppSettingsRailTabId, type AppSettingsRailTabId } from './tabs'
 
@@ -57,6 +57,7 @@ export type SettingsCustomIdHref =
   `/settings?tab=providers&providerId=${string}&highlight=custom-id`
 export type SettingsProfileHref = `/settings?tab=profiles&profileId=${string}`
 export type SettingsSlotHref = `/settings?tab=profiles&slot=${string}`
+export type StorySettingsSlotHref = `/story-settings/${string}?tab=models&slot=${string}`
 
 function firstValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
@@ -87,6 +88,11 @@ const PROFILES_LINK_SLOTS: ReadonlySet<string> = new Set<ProfilesLinkSlot>([
 
 function isProfilesLinkSlot(value: string | undefined): value is ProfilesLinkSlot {
   return value !== undefined && PROFILES_LINK_SLOTS.has(value)
+}
+
+/** The Profiles slot a story slot lands on; null for a slot with no Assignments row. */
+export function profilesLinkSlotOf(slot: StoryOverrideTarget): ProfilesLinkSlot | null {
+  return isProfilesLinkSlot(slot) ? slot : null
 }
 
 function readProfilesRequest(params: SettingsLinkParams): ProfilesLinkRequest | null {
@@ -136,4 +142,19 @@ export function settingsProfileHref(profileId: string): SettingsProfileHref {
 /** A slot's assigned profile, else its Assignments row; `narrative` lands on the narrative card. */
 export function settingsSlotHref(slot: ProfilesLinkSlot): SettingsSlotHref {
   return `${settingsTabHref('profiles')}&slot=${encodeURIComponent(slot)}`
+}
+
+/** The wizard's `Set up in Settings`: the wizard-assist slot, or Providers' add step with none. */
+export function wizardAssistSetupHref(
+  providerStored: boolean,
+): SettingsSlotHref | '/settings?tab=providers&add=1' {
+  return providerStored ? settingsSlotHref('wizard-assist') : settingsAddProviderHref()
+}
+
+/** A story's override row on Story Settings · Models, consumed once on arrival (C6). */
+export function storySettingsSlotHref(
+  storyId: string,
+  slot: StoryOverrideTarget,
+): StorySettingsSlotHref {
+  return `/story-settings/${encodeURIComponent(storyId)}?tab=models&slot=${encodeURIComponent(slot)}`
 }

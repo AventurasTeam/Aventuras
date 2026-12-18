@@ -32,6 +32,7 @@ import {
   StorySettingsSaveBar,
 } from '@/components/story-settings/save-session-chrome'
 import {
+  INITIAL_TAB_PARAM_STATE,
   STORY_SETTINGS_TAB_GROUPS,
   STORY_SETTINGS_TAB_IDS,
   syncTabParam,
@@ -157,9 +158,9 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
   // A navigation here with `?tab=` reuses this mounted screen, so the selection
   // follows the param as it changes, not just at mount.
   const [tabState, setTabState] = useState(() =>
-    syncTabParam({ selected: null, param: undefined }, tab),
+    syncTabParam(INITIAL_TAB_PARAM_STATE, tab, undefined),
   )
-  const syncedTabState = syncTabParam(tabState, tab)
+  const syncedTabState = syncTabParam(tabState, tab, undefined)
   if (syncedTabState !== tabState) setTabState(syncedTabState)
   const selectedTab = syncedTabState.selected
 

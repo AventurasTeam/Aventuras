@@ -1,6 +1,7 @@
 import { assertType, describe, expect, it } from 'vitest'
 
 import {
+  profilesLinkSlotOf,
   readSettingsLink,
   SETTINGS_LINK_PARAM_KEYS,
   settingsAddProviderHref,
@@ -9,6 +10,8 @@ import {
   settingsSlotHref,
   settingsTabHref,
   settingsWindowEditHref,
+  storySettingsSlotHref,
+  wizardAssistSetupHref,
   type ProfilesLinkRequest,
   type SettingsLinkParams,
 } from './settings-links'
@@ -393,5 +396,63 @@ describe('settings link builders', () => {
       'slot',
       'profileId',
     ])
+  })
+})
+
+// C6's Story Settings row and the wizard's chooser.
+describe('story settings and wizard links', () => {
+  it('builds the Models link with the slot', () => {
+    expect(storySettingsSlotHref('story_1', 'classifier')).toBe(
+      '/story-settings/story_1?tab=models&slot=classifier',
+    )
+    expect(storySettingsSlotHref('story_1', 'narrative')).toBe(
+      '/story-settings/story_1?tab=models&slot=narrative',
+    )
+  })
+
+  it('builds the Models link with the story id encoded', () => {
+    expect(storySettingsSlotHref('story/1 a?b#c', 'lore-mgmt')).toBe(
+      '/story-settings/story%2F1%20a%3Fb%23c?tab=models&slot=lore-mgmt',
+    )
+  })
+
+  it.each(['story/1 a?b#c&d', 'story%41', 'story_0b9f6c1e-7d8a-4c35-9a77-2f3e1d4c5b6a'])(
+    'round-trips the story id %s through the Models link',
+    (storyId) => {
+      const url = new URL(storySettingsSlotHref(storyId, 'translation'), 'http://localhost')
+      expect(decodeURIComponent(url.pathname)).toBe(`/story-settings/${storyId}`)
+      expect(Object.fromEntries(url.searchParams)).toEqual({ tab: 'models', slot: 'translation' })
+    },
+  )
+
+  // translation and retrieval have no Assignments row to land on.
+  it.each([
+    ['narrative', 'narrative'],
+    ['classifier', 'classifier'],
+    ['suggestion', 'suggestion'],
+    ['lore-mgmt', 'lore-mgmt'],
+    ['translation', null],
+    ['retrieval', null],
+  ] as const)('narrows the story slot %s to the Profiles slot %s', (slot, profilesSlot) => {
+    expect(profilesLinkSlotOf(slot)).toBe(profilesSlot)
+  })
+
+  it('sends the wizard to the wizard-assist slot with a provider stored', () => {
+    expect(wizardAssistSetupHref(true)).toBe('/settings?tab=profiles&slot=wizard-assist')
+  })
+
+  it("sends the wizard to Providers' add step with no provider stored", () => {
+    expect(wizardAssistSetupHref(false)).toBe('/settings?tab=providers&add=1')
+  })
+
+  it("lands the wizard's two links on what they ask for", () => {
+    expect(readSettingsLink(paramsOf(wizardAssistSetupHref(true)))).toEqual({
+      tab: 'profiles',
+      request: { kind: 'slot', slot: 'wizard-assist' },
+    })
+    expect(readSettingsLink(paramsOf(wizardAssistSetupHref(false)))).toEqual({
+      tab: 'providers',
+      request: { kind: 'add-provider' },
+    })
   })
 })
