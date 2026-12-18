@@ -198,7 +198,7 @@ test.describe('story settings — an override row’s settings, and the fix that
     )
   }
 
-  test('custom JSON set on the override reaches the wire, and Fix story override lands on its row', async () => {
+  test('custom JSON set on the override reaches the wire, and Fix story override opens Story Settings · Models on its row with the settings open', async () => {
     test.setTimeout(180_000)
     const page = app.window
 
@@ -243,7 +243,7 @@ test.describe('story settings — an override row’s settings, and the fix that
       expect(lastNarrativeBody(mock)?.seed).toBe(7)
     })
 
-    await test.step('a reply cut off before any text offers Fix story override, which lands on the row', async () => {
+    await test.step('a reply cut off before any text offers Fix story override, which opens the row’s settings on Models', async () => {
       const branchId = await currentBranchId(page, HERO_STORY)
       mock.setNarrative('')
       mock.cutNextNarrative()
@@ -264,6 +264,7 @@ test.describe('story settings — an override row’s settings, and the fix that
       // This mount started the stored row collapsed; open, so the landing opened it.
       await expect(storySettings.overrideCustomJsonToggle(row)).toBeVisible()
       await expect(row).toBeInViewport()
+      // No dialog on this path; the slot in the link and the guard are pinned by criteria 13 and 17.
       await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
     })
   })

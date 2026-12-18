@@ -153,7 +153,7 @@ test.describe('reader — a reply cut off at its length limit', () => {
     return raw == null ? null : JSON.parse(raw)
   }
 
-  test('a reply cut off before any text fails its turn, and Retry resends the held input', async () => {
+  test('a reply cut off before any text fails its turn; Fix profile opens Profiles and Back returns to the entry; Retry resends the held input', async () => {
     const page = app.window
     await home.openStory(page, 'The Veilstone Courier').click()
     await expect(reader.composer(page)).toBeVisible({ timeout: 20_000 })
@@ -179,7 +179,10 @@ test.describe('reader — a reply cut off at its length limit', () => {
       .poll(() => entryIdByContent(branchId, 'E2E-NOPROSE-USER'), { timeout: 5_000 })
       .toBeUndefined()
 
-    // The fix opens the failing slot's profile over the story; Back comes home to the entry.
+    // A cross-route open: Fix profile reaches App Settings · Profiles with no dialog on this path
+    // (the turn has already failed, so the leave guard has nothing to ask), and Back returns to the
+    // entry with its failure in place. The slot in the link is pinned by criterion 13's unit tests,
+    // the guard's absence by criterion 17's.
     await reader.fixProfile(page).click()
     await expect(appSettings.profilesTab(page)).toHaveAttribute('aria-selected', 'true')
     await expect(appSettings.narrativeProfileCard(page)).toBeInViewport()
