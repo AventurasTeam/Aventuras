@@ -1773,7 +1773,7 @@ the iframe … Received URL: unknown due to CORS`
   `default_story_settings`, a data-model change for a design session.
 
 - **Story Settings shows a stale save as an error.**
-  `components/story-settings/memory-panel.tsx:475` and
+  `components/story-settings/memory-panel.tsx:376` and
   `components/embedder/embedding-upgrade-host.tsx:157` show
   `storySettings:save.stale` with `toast.error`, while every App
   Settings surface shows its stale copy as `toast.warning` and
@@ -1840,11 +1840,12 @@ the iframe … Received URL: unknown due to CORS`
   `components/compounds/embedder-default-card.tsx` and
   `components/wizard/memory-cost-disclosure.tsx`; a probe result's
   `{ kind, message }` built in the card, `matryoshka-editor.tsx` and
-  `components/story-settings/memory-panel.tsx`; `rungsOf`
+  `components/story-settings/use-swap-target-probes.ts`; `rungsOf`
   (`components/app-settings/matryoshka-badge.ts`) repeating
   `dimLadder`'s filter, dedupe and sort; `PROBING` defined in both
-  `components/embedder/swap-dialog.tsx` and `memory-panel.tsx`; the
-  `^\d+$` check twice in `lib/embedder/matryoshka.ts` and once in
+  `components/embedder/swap-dialog.tsx` and
+  `use-swap-target-probes.ts`; the `^\d+$` check twice in
+  `lib/embedder/matryoshka.ts` and once in
   `components/app-settings/batch-limit-draft.ts`; and
   `runTimeEmbeddingProbeConfigured`, exported from `lib/pipeline` for
   tests only, without the `__` its sibling reset has. Found at Slice
