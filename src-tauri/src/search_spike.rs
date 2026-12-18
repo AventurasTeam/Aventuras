@@ -529,6 +529,128 @@ pub(crate) fn ddl_049_scoped(prefix: Option<&str>) -> String {
 }
 
 #[cfg(test)]
+/// S2: one chunk table for every corpus, reached through `search_sources`, with one nullable FK
+/// per corpus so deletes cascade. `scope` is the story token for every corpus here; R4 decides it.
+/// Lore and chapter text columns are placeholders until D6.
+pub(crate) fn ddl_049_sources(prefix: Option<&str>) -> String {
+    let prefix = prefix
+        .map(|p| format!(", prefix = '{p}'"))
+        .unwrap_or_default();
+    format!(
+        r#"
+CREATE TABLE search_sources (
+  id INTEGER PRIMARY KEY,
+  entry_id   TEXT REFERENCES story_entries(id) ON DELETE CASCADE,
+  lore_id    TEXT REFERENCES entries(id)       ON DELETE CASCADE,
+  chapter_id TEXT REFERENCES chapters(id)      ON DELETE CASCADE,
+  index_version INTEGER NOT NULL,
+  CHECK ((entry_id IS NOT NULL) + (lore_id IS NOT NULL) + (chapter_id IS NOT NULL) = 1)
+);
+CREATE UNIQUE INDEX idx_search_sources_entry ON search_sources(entry_id) WHERE entry_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_search_sources_lore ON search_sources(lore_id) WHERE lore_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_search_sources_chapter ON search_sources(chapter_id) WHERE chapter_id IS NOT NULL;
+CREATE TABLE search_vector_keys (
+  id INTEGER PRIMARY KEY,
+  hash BLOB NOT NULL UNIQUE,
+  orphaned_at INTEGER
+);
+CREATE TABLE search_chunks (
+  id INTEGER PRIMARY KEY,
+  source_id INTEGER NOT NULL REFERENCES search_sources(id) ON DELETE CASCADE,
+  ordinal INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  key_id INTEGER NOT NULL REFERENCES search_vector_keys(id),
+  scope TEXT NOT NULL,
+  UNIQUE (source_id, ordinal)
+);
+CREATE INDEX idx_search_chunks_key ON search_chunks(key_id);
+CREATE VIRTUAL TABLE search_chunks_fts USING fts5(
+  text, scope, content = 'search_chunks', content_rowid = 'id',
+  tokenize = 'unicode61 remove_diacritics 2'{prefix}
+);
+CREATE TRIGGER search_chunks_ai AFTER INSERT ON search_chunks BEGIN
+  INSERT INTO search_chunks_fts (rowid, text, scope) VALUES (new.id, new.text, new.scope);
+  UPDATE search_vector_keys SET orphaned_at = NULL WHERE id = new.key_id;
+END;
+CREATE TRIGGER search_chunks_ad AFTER DELETE ON search_chunks BEGIN
+  INSERT INTO search_chunks_fts (search_chunks_fts, rowid, text, scope) VALUES ('delete', old.id, old.text, old.scope);
+  UPDATE search_vector_keys SET orphaned_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+  WHERE id = old.key_id AND NOT EXISTS (SELECT 1 FROM search_chunks WHERE key_id = old.key_id);
+END;
+CREATE TRIGGER search_sources_entry_stale AFTER UPDATE OF content ON story_entries
+WHEN old.content IS NOT new.content
+BEGIN
+  DELETE FROM search_sources WHERE entry_id = new.id;
+END;
+CREATE TRIGGER search_sources_lore_stale AFTER UPDATE OF name, aliases, description, hidden_info ON entries
+WHEN old.name IS NOT new.name OR old.aliases IS NOT new.aliases
+  OR old.description IS NOT new.description OR old.hidden_info IS NOT new.hidden_info
+BEGIN
+  DELETE FROM search_sources WHERE lore_id = new.id;
+END;
+CREATE TRIGGER search_sources_chapter_stale AFTER UPDATE OF summary, keywords ON chapters
+WHEN old.summary IS NOT new.summary OR old.keywords IS NOT new.keywords
+BEGIN
+  DELETE FROM search_sources WHERE chapter_id = new.id;
+END;
+"#
+    )
+}
+
+#[cfg(test)]
+/// S2 with the one-FK rule in triggers instead of the CHECK, so a later corpus column only needs
+/// the triggers recreated. `cols` lists every corpus FK column.
+pub(crate) fn one_fk_triggers(cols: &[&str]) -> String {
+    let sum = cols
+        .iter()
+        .map(|c| format!("(new.{c} IS NOT NULL)"))
+        .collect::<Vec<_>>()
+        .join(" + ");
+    format!(
+        "DROP TRIGGER IF EXISTS search_sources_one_fk_ins;
+DROP TRIGGER IF EXISTS search_sources_one_fk_upd;
+CREATE TRIGGER search_sources_one_fk_ins BEFORE INSERT ON search_sources
+WHEN {sum} != 1
+BEGIN SELECT RAISE(ABORT, 'search_sources: exactly one source column'); END;
+CREATE TRIGGER search_sources_one_fk_upd BEFORE UPDATE ON search_sources
+WHEN {sum} != 1
+BEGIN SELECT RAISE(ABORT, 'search_sources: exactly one source column'); END;"
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn ddl_049_sources_trigger_rule(prefix: Option<&str>) -> String {
+    let ddl = ddl_049_sources(prefix).replace(
+        "  index_version INTEGER NOT NULL,\n  CHECK ((entry_id IS NOT NULL) + (lore_id IS NOT NULL) + (chapter_id IS NOT NULL) = 1)\n",
+        "  index_version INTEGER NOT NULL\n",
+    );
+    format!(
+        "{ddl}\n{}",
+        one_fk_triggers(&["entry_id", "lore_id", "chapter_id"])
+    )
+}
+
+/// 050 as specified in 02: every space's vectors in one rowid table.
+#[cfg(test)]
+pub(crate) fn ddl_050() -> &'static str {
+    "
+CREATE TABLE embedding_spaces (
+  id INTEGER PRIMARY KEY,
+  provider TEXT NOT NULL, model TEXT NOT NULL, revision TEXT NOT NULL,
+  dims INTEGER NOT NULL CHECK (dims BETWEEN 1 AND 8192),
+  created_at INTEGER NOT NULL,
+  UNIQUE (provider, model, revision, dims)
+);
+CREATE TABLE search_vectors (
+  key_id   INTEGER NOT NULL REFERENCES search_vector_keys(id) ON DELETE CASCADE,
+  space_id INTEGER NOT NULL REFERENCES embedding_spaces(id) ON DELETE CASCADE,
+  embedding BLOB NOT NULL,
+  PRIMARY KEY (key_id, space_id)
+);
+"
+}
+
+#[cfg(test)]
 pub(crate) fn space_ddl(id: i64, dims: i64) -> String {
     format!(
         "CREATE VIRTUAL TABLE vec_space_{id} USING vec0(key_id INTEGER PRIMARY KEY, embedding float[{dims}]);
@@ -1535,6 +1657,561 @@ mod tests {
                 );
             }
             pool.close().await;
+        }
+    }
+
+    async fn exec_sql(pool: &SqlitePool, sql: &str) {
+        sqlx::raw_sql(AssertSqlSafe(sql.to_owned()))
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    async fn try_sql(pool: &SqlitePool, sql: &str) -> Result<(), String> {
+        sqlx::raw_sql(AssertSqlSafe(sql.to_owned()))
+            .execute(pool)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    async fn eqp(pool: &SqlitePool, sql: &str) -> String {
+        sqlx::query(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
+            .fetch_all(pool)
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| r.get::<String, _>(3))
+            .collect::<Vec<_>>()
+            .join(" | ")
+    }
+
+    async fn seed_lore(pool: &SqlitePool, story: &str, id: &str, name: &str, description: &str) {
+        sqlx::query(
+            "INSERT INTO entries (id, story_id, name, type, description, created_at, updated_at)
+             VALUES (?, ?, ?, 'character', ?, 0, 0)",
+        )
+        .bind(id)
+        .bind(story)
+        .bind(name)
+        .bind(description)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    async fn seed_chapter(pool: &SqlitePool, story: &str, id: &str, entry: &str, summary: &str) {
+        sqlx::query(
+            "INSERT INTO chapters (id, story_id, number, start_entry_id, end_entry_id, entry_count, summary, created_at)
+             VALUES (?, ?, 1, ?, ?, 1, ?, 0)",
+        )
+        .bind(id)
+        .bind(story)
+        .bind(entry)
+        .bind(entry)
+        .bind(summary)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    /// One `search_sources` row for `col = id`, one chunk per text, keys shared by text.
+    async fn index_source(pool: &SqlitePool, col: &str, id: &str, texts: &[&str]) -> i64 {
+        let source: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+            "INSERT INTO search_sources ({col}, index_version) VALUES (?, 1) RETURNING id"
+        )))
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        for (i, text) in texts.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO search_vector_keys (hash) VALUES (?) ON CONFLICT (hash) DO NOTHING",
+            )
+            .bind(text.as_bytes())
+            .execute(pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO search_chunks (source_id, ordinal, text, key_id, scope)
+                 VALUES (?, ?, ?, (SELECT id FROM search_vector_keys WHERE hash = ?), 'st-s')",
+            )
+            .bind(source)
+            .bind(i as i64)
+            .bind(*text)
+            .bind(text.as_bytes())
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        source
+    }
+
+    async fn sources_for(pool: &SqlitePool, col: &str, id: &str) -> i64 {
+        sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT count(*) FROM search_sources WHERE {col} = ?"
+        )))
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    /// The query behind sync/device.rs's `every_story_and_pack_table_is_counted_or_excluded`.
+    async fn uncovered_sync_tables(pool: &SqlitePool) -> Vec<String> {
+        const NOT_COUNTED: &[&str] = &[
+            "world_state_changes",
+            "world_state_snapshots",
+            "background_images",
+            "kept_separate",
+            "style_reviews",
+            "pack_runtime_variables",
+        ];
+        let tables: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT m.name FROM sqlite_master m, pragma_table_info(m.name) c
+             WHERE m.type = 'table' AND c.name IN ('story_id', 'pack_id') AND m.name != 'stories'",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        let triggers: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'trigger'")
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        tables
+            .into_iter()
+            .filter(|t| !NOT_COUNTED.contains(&t.as_str()))
+            .filter(|t| {
+                !["ins", "upd", "del"]
+                    .iter()
+                    .all(|op| triggers.contains(&format!("sync_edit_{t}_{op}")))
+            })
+            .collect()
+    }
+
+    // R9: S2 (`search_sources`) cascades, staleness triggers, plans and the CHECK form of the
+    // one-FK rule. `cargo test search_spike::tests::r9 -- --nocapture`.
+    #[tokio::test]
+    async fn r9_search_sources_functional() {
+        register();
+        let pool = memory_pool().await;
+        run_migrations(&pool, 0, i64::MAX).await;
+        assert_eq!(one_i64(&pool, "PRAGMA foreign_keys").await, 1);
+        exec_sql(&pool, &ddl_049_sources(Some("3"))).await;
+        exec_sql(&pool, ddl_050()).await;
+        exec_sql(
+            &pool,
+            "INSERT INTO embedding_spaces VALUES (1, 'test', 'm', '1', 4, 0)",
+        )
+        .await;
+        assert_eq!(uncovered_sync_tables(&pool).await, Vec::<String>::new());
+
+        seed_story(&pool, "s").await;
+        seed_entry(&pool, "s", "e1", 1, "raw one").await;
+        seed_entry(&pool, "s", "e2", 2, "raw two").await;
+        seed_entry(&pool, "s", "e3", 3, "raw three").await;
+        seed_lore(&pool, "s", "l1", "Zhaelindra", "a sellsword").await;
+        seed_lore(&pool, "s", "l2", "Lantern", "an old lantern").await;
+        seed_chapter(&pool, "s", "c1", "e1", "the first chapter").await;
+        index_source(
+            &pool,
+            "entry_id",
+            "e1",
+            &["Zhaelindra drew her blade", "shared chunk"],
+        )
+        .await;
+        index_source(&pool, "entry_id", "e2", &["the lantern flickered"]).await;
+        index_source(&pool, "entry_id", "e3", &["a third entry"]).await;
+        index_source(&pool, "lore_id", "l1", &["Zhaelindra a sellsword"]).await;
+        // A lore copy's text matches a story chunk: one key, one vector.
+        index_source(&pool, "lore_id", "l2", &["shared chunk"]).await;
+        index_source(&pool, "chapter_id", "c1", &["the first chapter"]).await;
+        exec_sql(
+            &pool,
+            "INSERT INTO search_vectors SELECT id, 1, vec_f32('[1,0,0,0]') FROM search_vector_keys",
+        )
+        .await;
+        assert_eq!(
+            one_i64(&pool, "SELECT count(*) FROM search_sources").await,
+            6
+        );
+        assert_eq!(
+            one_i64(&pool, "SELECT count(*) FROM search_vectors").await,
+            6
+        );
+
+        // The child lookups a cascade or a staleness trigger runs must use the partial indexes.
+        for (col, idx) in [
+            ("entry_id", "idx_search_sources_entry"),
+            ("lore_id", "idx_search_sources_lore"),
+            ("chapter_id", "idx_search_sources_chapter"),
+        ] {
+            for sql in [
+                format!("SELECT id FROM search_sources WHERE {col} = ?"),
+                format!("DELETE FROM search_sources WHERE {col} = ?"),
+            ] {
+                let plan = eqp(&pool, &sql).await;
+                eprintln!("R9 plan: {sql} => {plan}");
+                assert!(plan.contains(idx), "{sql} => {plan}");
+            }
+        }
+        let story_join = "SELECT c.id FROM story_entries se
+             JOIN search_sources src ON src.entry_id = se.id
+             JOIN search_chunks c ON c.source_id = src.id
+             WHERE se.story_id = ?1 AND ((se.branch_id IS NULL AND se.position <= ?2)
+                OR (se.branch_id = ?3 AND se.position <= ?4))";
+        let lore_join = "SELECT c.id FROM entries e
+             JOIN search_sources src ON src.lore_id = e.id
+             JOIN search_chunks c ON c.source_id = src.id
+             WHERE e.story_id = ?1 AND e.branch_id IS ?2";
+        let fts_join = "SELECT c.id FROM search_chunks_fts
+             JOIN search_chunks c ON c.id = search_chunks_fts.rowid
+             JOIN search_sources src ON src.id = c.source_id
+             JOIN story_entries se ON se.id = src.entry_id
+             WHERE search_chunks_fts MATCH ?1 AND se.story_id = ?2
+               AND ((se.branch_id IS NULL AND se.position <= ?3))";
+        for (name, sql) in [
+            ("story join", story_join),
+            ("lore join", lore_join),
+            ("fts story join", fts_join),
+        ] {
+            let plan = eqp(&pool, sql).await;
+            eprintln!("R9 plan: {name} => {plan}");
+            assert!(!plan.contains("SCAN src"), "{name} => {plan}");
+        }
+
+        // No-op writes and writes to other columns keep every source.
+        for sql in [
+            "UPDATE story_entries SET content = content WHERE id = 'e1'",
+            "UPDATE entries SET name = name, description = description WHERE id = 'l1'",
+            "UPDATE entries SET state = '{}', mention_count = 3 WHERE id = 'l1'",
+            "UPDATE chapters SET summary = summary WHERE id = 'c1'",
+            "UPDATE chapters SET title = 'T' WHERE id = 'c1'",
+        ] {
+            exec_sql(&pool, sql).await;
+            assert_eq!(
+                one_i64(&pool, "SELECT count(*) FROM search_sources").await,
+                6,
+                "{sql}"
+            );
+        }
+
+        // A text edit in each corpus drops its source, chunks and FTS rows.
+        let zhael =
+            "SELECT count(*) FROM search_chunks_fts WHERE search_chunks_fts MATCH 'zhaelindra'";
+        assert_eq!(one_i64(&pool, zhael).await, 2);
+        exec_sql(
+            &pool,
+            "UPDATE entries SET description = 'a retired sellsword' WHERE id = 'l1'",
+        )
+        .await;
+        assert_eq!(sources_for(&pool, "lore_id", "l1").await, 0);
+        assert_eq!(one_i64(&pool, zhael).await, 1);
+        exec_sql(
+            &pool,
+            "UPDATE chapters SET keywords = '[\"blade\"]' WHERE id = 'c1'",
+        )
+        .await;
+        assert_eq!(sources_for(&pool, "chapter_id", "c1").await, 0);
+        exec_sql(
+            &pool,
+            "UPDATE story_entries SET content = 'edited' WHERE id = 'e2'",
+        )
+        .await;
+        assert_eq!(sources_for(&pool, "entry_id", "e2").await, 0);
+        assert_eq!(
+            one_i64(
+                &pool,
+                "SELECT count(*) FROM search_chunks_fts WHERE search_chunks_fts MATCH 'lantern'"
+            )
+            .await,
+            0
+        );
+
+        // Deletes cascade; the key the lore copy shared with e1 stays live.
+        exec_sql(&pool, "DELETE FROM entries WHERE id = 'l2'").await;
+        assert_eq!(sources_for(&pool, "lore_id", "l2").await, 0);
+        assert_eq!(
+            one_i64(
+                &pool,
+                "SELECT orphaned_at IS NULL FROM search_vector_keys WHERE hash = CAST('shared chunk' AS BLOB)"
+            )
+            .await,
+            1
+        );
+        exec_sql(&pool, "DELETE FROM story_entries WHERE id = 'e3'").await;
+        assert_eq!(sources_for(&pool, "entry_id", "e3").await, 0);
+        index_source(&pool, "chapter_id", "c1", &["the first chapter"]).await;
+        exec_sql(&pool, "DELETE FROM chapters WHERE id = 'c1'").await;
+        assert_eq!(sources_for(&pool, "chapter_id", "c1").await, 0);
+
+        // Rollback restores lore rows with INSERT OR REPLACE (rollbackService → addEntryStatement).
+        index_source(&pool, "lore_id", "l1", &["Zhaelindra a retired sellsword"]).await;
+        exec_sql(
+            &pool,
+            "INSERT OR REPLACE INTO entries (id, story_id, name, type, description, created_at, updated_at)
+             VALUES ('l1', 's', 'Zhaelindra', 'character', 'a retired sellsword', 0, 0)",
+        )
+        .await;
+        // REPLACE deletes the old row first, and the FK cascade fires, so the row is re-indexed
+        // even though its text is unchanged. Its keys survive, so no vector is lost.
+        assert_eq!(sources_for(&pool, "lore_id", "l1").await, 0);
+        assert_eq!(
+            one_i64(
+                &pool,
+                "SELECT count(*) FROM search_vector_keys WHERE hash = CAST('Zhaelindra a retired sellsword' AS BLOB)"
+            )
+            .await,
+            1
+        );
+
+        // GC deletes orphaned keys; their vectors go by cascade.
+        exec_sql(
+            &pool,
+            "DELETE FROM search_vector_keys WHERE orphaned_at IS NOT NULL",
+        )
+        .await;
+        assert_eq!(
+            one_i64(&pool, "SELECT count(*) FROM search_vectors").await,
+            one_i64(&pool, "SELECT count(*) FROM search_vector_keys WHERE id IN (SELECT key_id FROM search_vectors)").await
+        );
+        assert_eq!(
+            one_i64(
+                &pool,
+                "SELECT count(*) FROM search_vectors WHERE key_id NOT IN (SELECT id FROM search_vector_keys)"
+            )
+            .await,
+            0
+        );
+
+        // The story delete path (sync replace) cascades through every corpus.
+        seed_lore(&pool, "s", "l3", "Ash", "ash").await;
+        index_source(&pool, "lore_id", "l3", &["ash"]).await;
+        exec_sql(&pool, "DELETE FROM stories WHERE id = 's'").await;
+        for table in ["search_sources", "search_chunks", "search_chunks_fts"] {
+            assert_eq!(
+                one_i64(&pool, &format!("SELECT count(*) FROM {table}")).await,
+                0,
+                "{table}"
+            );
+        }
+        exec_sql(&pool, "DELETE FROM embedding_spaces").await;
+        assert_eq!(
+            one_i64(&pool, "SELECT count(*) FROM search_vectors").await,
+            0
+        );
+
+        // The CHECK form: zero or two source columns are refused.
+        seed_story(&pool, "t").await;
+        seed_entry(&pool, "t", "te", 1, "x").await;
+        seed_lore(&pool, "t", "tl", "X", "x").await;
+        assert!(
+            try_sql(
+                &pool,
+                "INSERT INTO search_sources (index_version) VALUES (1)"
+            )
+            .await
+            .is_err()
+        );
+        assert!(try_sql(
+            &pool,
+            "INSERT INTO search_sources (entry_id, lore_id, index_version) VALUES ('te', 'tl', 1)"
+        )
+        .await
+        .is_err());
+        // A fourth corpus column can be added, but the CHECK can't learn about it.
+        exec_sql(
+            &pool,
+            "ALTER TABLE search_sources ADD COLUMN beat_id TEXT REFERENCES story_beats(id) ON DELETE CASCADE",
+        )
+        .await;
+        exec_sql(
+            &pool,
+            "INSERT INTO story_beats (id, story_id, title) VALUES ('b1', 't', 'Beat')",
+        )
+        .await;
+        let beat = try_sql(
+            &pool,
+            "INSERT INTO search_sources (beat_id, index_version) VALUES ('b1', 1)",
+        )
+        .await;
+        eprintln!("R9 CHECK form, beat-only row after ADD COLUMN: {beat:?}");
+        assert!(beat.is_err());
+        assert_eq!(uncovered_sync_tables(&pool).await, Vec::<String>::new());
+    }
+
+    // R9: the one-FK rule as triggers, which a later corpus column can extend without a rebuild.
+    #[tokio::test]
+    async fn r9_one_fk_rule_as_triggers() {
+        register();
+        let pool = memory_pool().await;
+        run_migrations(&pool, 0, i64::MAX).await;
+        exec_sql(&pool, &ddl_049_sources_trigger_rule(Some("3"))).await;
+        assert_eq!(
+            one_i64(
+                &pool,
+                "SELECT count(*) FROM sqlite_master WHERE name = 'search_sources' AND sql LIKE '%CHECK%'"
+            )
+            .await,
+            0
+        );
+        seed_story(&pool, "s").await;
+        seed_entry(&pool, "s", "e1", 1, "x").await;
+        seed_lore(&pool, "s", "l1", "X", "x").await;
+
+        let none = try_sql(
+            &pool,
+            "INSERT INTO search_sources (index_version) VALUES (1)",
+        )
+        .await;
+        assert!(none.unwrap_err().contains("exactly one source column"));
+        assert!(try_sql(
+            &pool,
+            "INSERT INTO search_sources (entry_id, lore_id, index_version) VALUES ('e1', 'l1', 1)"
+        )
+        .await
+        .is_err());
+        exec_sql(
+            &pool,
+            "INSERT INTO search_sources (entry_id, index_version) VALUES ('e1', 1)",
+        )
+        .await;
+        assert!(
+            try_sql(
+                &pool,
+                "UPDATE search_sources SET lore_id = 'l1' WHERE entry_id = 'e1'"
+            )
+            .await
+            .is_err()
+        );
+
+        exec_sql(
+            &pool,
+            &format!(
+                "ALTER TABLE search_sources ADD COLUMN beat_id TEXT REFERENCES story_beats(id) ON DELETE CASCADE;
+                 CREATE UNIQUE INDEX idx_search_sources_beat ON search_sources(beat_id) WHERE beat_id IS NOT NULL;
+                 {}",
+                one_fk_triggers(&["entry_id", "lore_id", "chapter_id", "beat_id"])
+            ),
+        )
+        .await;
+        exec_sql(
+            &pool,
+            "INSERT INTO story_beats (id, story_id, title) VALUES ('b1', 's', 'Beat')",
+        )
+        .await;
+        exec_sql(
+            &pool,
+            "INSERT INTO search_sources (beat_id, index_version) VALUES ('b1', 1)",
+        )
+        .await;
+        assert!(try_sql(
+            &pool,
+            "INSERT INTO search_sources (beat_id, lore_id, index_version) VALUES ('b1', 'l1', 1)"
+        )
+        .await
+        .is_err());
+        let plan = eqp(&pool, "SELECT id FROM search_sources WHERE beat_id = ?").await;
+        assert!(plan.contains("idx_search_sources_beat"), "{plan}");
+        exec_sql(&pool, "DELETE FROM story_beats WHERE id = 'b1'").await;
+        assert_eq!(sources_for(&pool, "beat_id", "b1").await, 0);
+        assert_eq!(uncovered_sync_tables(&pool).await, Vec::<String>::new());
+    }
+
+    // R9: does a cascade's child lookup use the partial index? Time lore deletes with it and
+    // without it. `cargo test --release search_spike::tests::r9b -- --ignored --nocapture`.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn r9b_cascade_lookup_timing() {
+        register();
+        const ROWS: usize = 20_000;
+        const DELETES: usize = 500;
+        let (pool, path) = migrated_file_pool("r9b", 1).await;
+        exec_sql(&pool, &ddl_049_sources(None)).await;
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query(
+            "INSERT INTO stories (id, title, created_at, updated_at) VALUES ('s', 't', 0, 0)",
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let mut key = 0i64;
+        for i in 0..ROWS {
+            for (corpus, col) in [("e", "entry_id"), ("l", "lore_id")] {
+                let id = format!("{corpus}{i}");
+                let insert = if corpus == "e" {
+                    "INSERT INTO story_entries (id, story_id, type, content, position, created_at)
+                     VALUES (?, 's', 'narration', 'x', ?, 0)"
+                } else {
+                    "INSERT INTO entries (id, story_id, name, type, created_at, updated_at)
+                     VALUES (?, 's', ?, 'character', 0, 0)"
+                };
+                sqlx::query(insert)
+                    .bind(&id)
+                    .bind(i as i64)
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+                let source: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+                    "INSERT INTO search_sources ({col}, index_version) VALUES (?, 1) RETURNING id"
+                )))
+                .bind(&id)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+                key += 1;
+                sqlx::query("INSERT INTO search_vector_keys (id, hash) VALUES (?, ?)")
+                    .bind(key)
+                    .bind(key.to_le_bytes().to_vec())
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+                sqlx::query(
+                    "INSERT INTO search_chunks (source_id, ordinal, text, key_id, scope) VALUES (?, 0, 'x', ?, 'st-s')",
+                )
+                .bind(source)
+                .bind(key)
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            }
+        }
+        tx.commit().await.unwrap();
+        sqlx::query("ANALYZE").execute(&pool).await.unwrap();
+
+        let mut next = 0usize;
+        for label in ["with partial index", "index dropped"] {
+            if label == "index dropped" {
+                exec_sql(&pool, "DROP INDEX idx_search_sources_lore").await;
+            }
+            let mut times = Vec::new();
+            for _ in 0..DELETES {
+                let t = Instant::now();
+                sqlx::query("DELETE FROM entries WHERE id = ?")
+                    .bind(format!("l{next}"))
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+                times.push(t.elapsed());
+                next += 1;
+            }
+            let left = one_i64(
+                &pool,
+                "SELECT count(*) FROM search_sources WHERE lore_id IS NOT NULL",
+            )
+            .await;
+            eprintln!(
+                "R9b lore delete, {label:18} sources={} lore_left={left} median={:?} max={:?}",
+                ROWS * 2,
+                median(times.clone()),
+                times.iter().max().unwrap()
+            );
+            assert_eq!(left as usize, ROWS - next);
+        }
+        pool.close().await;
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
         }
     }
 }
