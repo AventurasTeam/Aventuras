@@ -19,8 +19,9 @@ export function toPipelineError(e: CallRetryError, target: ResolveTarget): Pipel
         kind: 'provider',
         reason: e.reason,
         ...(e.detail !== undefined ? { detail: e.detail } : {}),
+        // Only a hinted entry offers a fix, so the slot rides with the hint alone.
         ...(e.possibleCapabilityMismatch !== undefined
-          ? { possibleCapabilityMismatch: e.possibleCapabilityMismatch }
+          ? { possibleCapabilityMismatch: e.possibleCapabilityMismatch, target }
           : {}),
         ...(e.fromOverride !== undefined ? { fromOverride: e.fromOverride } : {}),
       }

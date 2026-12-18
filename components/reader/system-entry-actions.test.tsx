@@ -18,6 +18,7 @@ import {
   CHAPTER_CLOSE_KIND,
   CLASSIFIER_HELD,
   EMPTY_REPLY,
+  toPipelineError,
   type PipelineError,
   type RejectedStart,
   type TxResult,
@@ -1506,6 +1507,47 @@ describe('profileFixSlot', () => {
     expect(
       profileFixSlot({ kind: 'reply-cut-off', target: 'from-a-newer-build', pass: 'failed' }),
     ).toBe('classifier')
+  })
+
+  // generation-pipeline.md → Cut-off replies → Whose setting it was: a hint's fix follows the slot
+  // its call resolved, which a turn entry can't tell by itself.
+  it('takes the target a hinted provider error named, through the persisted schema', () => {
+    const meta = toSystemFailureMeta(
+      {
+        kind: 'provider',
+        reason: 'unknown',
+        detail: 'Bad Request: json_schema is not supported',
+        possibleCapabilityMismatch: { capability: 'structuredOutput', matched: 'json_schema' },
+        target: 'suggestion',
+      },
+      undefined,
+    )
+    expect(meta).toEqual({
+      kind: 'provider',
+      failure: 'structuredOutput',
+      detail: 'unknown: Bad Request: json_schema is not supported',
+      target: 'suggestion',
+    })
+    const parsed = entryMetadataSchema.parse({
+      sceneEntities: [],
+      currentLocationId: null,
+      worldTime: 0,
+      systemFailure: meta,
+    })
+    expect(profileFixSlot(parsed.systemFailure)).toBe('suggestion')
+  })
+
+  it("keeps the slot a hinted call resolved, from the call's error to its entry", () => {
+    const error = toPipelineError(
+      {
+        tier: 'provider',
+        reason: 'unknown',
+        possibleCapabilityMismatch: { capability: 'reasoning', matched: 'thinking' },
+      },
+      'lore-mgmt',
+    )
+    expect(profileFixSlot(toSystemFailureMeta(error, undefined))).toBe('lore-mgmt')
+    expect(profileFixSlot(toPassFailureMeta({ held: false, error }, undefined))).toBe('lore-mgmt')
   })
 })
 

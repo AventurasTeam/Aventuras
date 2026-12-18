@@ -38,6 +38,8 @@ export type PipelineError =
       possibleCapabilityMismatch?: CapabilityHint
       // Set with the hint: the call ran on the story's override, so the copy names its setting.
       fromOverride?: boolean
+      /** Set with the hint: the slot the failing call resolved, so the hint's fix follows it. */
+      target?: ResolveTarget
     }
   | { kind: 'phase-logic'; detail: string; phaseName?: string; subsystem?: string }
   | {

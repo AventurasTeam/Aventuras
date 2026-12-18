@@ -175,7 +175,8 @@ function failureTargetOf(error: PipelineError | undefined): string | undefined {
   if (
     error?.kind === 'config-resolver' ||
     error?.kind === 'reply-cut-off' ||
-    error?.kind === 'context-window'
+    error?.kind === 'context-window' ||
+    error?.kind === 'provider'
   )
     return error.target
   return undefined
@@ -569,8 +570,8 @@ function isStorySlot(target: string | undefined): target is StoryOverrideTarget 
 
 /**
  * The slot whose settings a failure entry's fix points at: the target its error named, else, for an
- * entry written without one or an error that names none (a capability hint), a pass's classifier,
- * a close's lore-mgmt and any other entry's narrative.
+ * entry written without one or an error that names none, a pass's classifier, a close's lore-mgmt
+ * and any other entry's narrative.
  */
 export function profileFixSlot(failure: SystemFailureMeta | undefined): StoryOverrideTarget {
   if (isStorySlot(failure?.target)) return failure.target

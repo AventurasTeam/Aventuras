@@ -211,8 +211,9 @@ export const entryMetadataSchema = z.object({
       kind: z.string(),
       failure: z.string().optional(),
       detail: z.string().optional(),
-      // The agent target the error named (config-resolver, cut-off, window): the slot a fix follows.
-      // Open, as `kind` is; absent on errors that name none and on entries written before it.
+      // The agent target the error named (config-resolver, cut-off, window, a provider's capability
+      // hint): the slot a fix follows. Open, as `kind` is; absent on errors that name none and on
+      // entries written before it.
       target: z.string().optional(),
       // A context-window or reply-cut-off failure's model; absent on other kinds and older entries.
       modelRef: modelRefSchema.optional(),
