@@ -123,6 +123,23 @@ describe('buildOnboardingProvider', () => {
     ])
   })
 
+  it("keeps the probed model's other detected capabilities beside the dimension", () => {
+    const provider = buildOnboardingProvider(
+      compatible(listed(CHAT, { id: 'text-embed-1', embedding: true, contextWindow: 8192 })),
+      'Local',
+      { modelId: 'text-embed-1', dim: 768 },
+    )
+
+    expect(provider.cachedModels).toStrictEqual([
+      { id: 'chat-a', capabilities: { contextWindow: 131_072, toolCalling: true }, listed: true },
+      {
+        id: 'text-embed-1',
+        capabilities: { embedding: true, contextWindow: 8192, embeddingDim: 768 },
+        listed: true,
+      },
+    ])
+  })
+
   it('appends a probed model the list lacks, unlisted', () => {
     const provider = buildOnboardingProvider(compatible(listed(CHAT, EMBED)), 'Local', {
       modelId: 'other-embed',
