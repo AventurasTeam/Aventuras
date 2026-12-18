@@ -349,7 +349,8 @@ Inside the Popover/Sheet:
   `Probe now` button calling `probeProviderEmbeddingDim` (`dim: null,
 truncation: null`). A successful probe persists `embeddingDim`
   immediately and re-validates the draft rungs; a failure surfaces the
-  typed error inline without closing or clearing draft input. Disabled
+  typed error inline without closing or clearing draft input, or as a
+  toast when the editor closed before it failed. Disabled
   with `Save provider changes before probing` while the provider card
   has unsaved endpoint, API-key or custom-header edits.
 - **Enable switch + assertion disclaimer** — `Supports Matryoshka

@@ -161,6 +161,15 @@ async function probeOutcome(
   }
 }
 
+function reportUnseenProbeFailure(modelId: string, failure: ProbeFailure): void {
+  logger.warn('embedder.matryoshka_probe_failed_unseen', {
+    modelId,
+    kind: failure.kind,
+    error: failure.message,
+  })
+  toast.error(t(`settings:embedderDefault.testFailed.${failure.kind}` as const))
+}
+
 type MatryoshkaChipProps = Omit<PressableProps, 'children'> & {
   badge: MatryoshkaBadge
   name: string
@@ -214,8 +223,8 @@ function MatryoshkaChip({
 
 /**
  * An embedding row's `🪆` badge and its editor (app-settings.md → Models — split by capability).
- * Writes and the probe are the caller's and hold the editor open; a failed write shows inline, or
- * toasts if the editor already closed, reopened or not.
+ * Writes and the probe are the caller's and hold the editor open. A failure shows inline, or toasts
+ * if the editor closed first: a write's even when it reopened, a probe's only if it stayed closed.
  */
 export function MatryoshkaEditor({
   modelId,
@@ -330,6 +339,8 @@ export function MatryoshkaEditor({
     setProbe({ status: 'running' })
     const next = await probeOutcome(onProbe, modelId)
     probing.current = false
+    // A reopen during the probe kept its running line, so only a closed editor misses the failure.
+    if (next.status === 'failed' && !isOpen.current) reportUnseenProbeFailure(modelId, next.failure)
     setProbe(next)
   }
 

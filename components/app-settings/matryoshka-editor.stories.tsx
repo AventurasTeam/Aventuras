@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
-import { View } from 'react-native'
-import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test'
+import { Pressable, View } from 'react-native'
+import { expect, fn, mocked, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
+import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { AppSettingsStaleStoreError, type ProviderEmbeddingDimResult } from '@/lib/actions'
 import type { CapabilityOverride, ProviderCapabilities } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 import type { MatryoshkaOverrideWrite } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { toastStore, type ToastItem } from '@/lib/toast'
@@ -513,6 +515,148 @@ export const AWriteFailingAfterTheEditorClosedToasts: Story = {
   },
 }
 
+const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const PROBE_500: ProviderEmbeddingDimResult = {
+  ok: false,
+  kind: 'call',
+  message: 'HTTP 500 from /embeddings',
+}
+const UNSEEN_PROBE = 'embedder.matryoshka_probe_failed_unseen'
+
+/** A spy on `logger.warn` counting from now: one from an earlier story may still be in place. */
+function watchWarnings() {
+  const warn = spyOn(logger, 'warn')
+  warn.mockClear()
+  return warn
+}
+
+/** A probe that fails after the editor closed has no inline line left to show, so it toasts. */
+export const AProbeFailingAfterTheEditorClosedToastsAndLogs: Story = {
+  args: { initialNativeDim: undefined, onProbe: fn(() => heldProbe.promise) },
+  beforeEach: () => {
+    heldProbe = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const toasts = watchToasts()
+    const warn = watchWarnings()
+    try {
+      const dialog = await openEditor()
+      await userEvent.click(within(dialog).getByRole('button', { name: COPY.probeNow }))
+      await waitFor(() => expect(args.onProbe).toHaveBeenCalledTimes(1), WAIT)
+      await userEvent.click(screen.getByTestId('model-matryoshka-badge'))
+      await expectClosed()
+
+      heldProbe.resolve(PROBE_500)
+      await waitFor(() => expect(toasts.read()).toEqual([['error', COPY.callFailed]]), WAIT)
+      await settle()
+      expect(toasts.read()).toEqual([['error', COPY.callFailed]])
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith(UNSEEN_PROBE, {
+        modelId: MODEL,
+        kind: 'call',
+        error: 'HTTP 500 from /embeddings',
+      })
+    } finally {
+      toasts.stop()
+    }
+  },
+}
+
+/** App Settings closing unmounts the editor mid-probe; its failure toasts the same way. */
+export const AProbeFailingAfterTheEditorUnmountedToasts: Story = {
+  args: { initialNativeDim: undefined, onProbe: fn(() => heldProbe.promise) },
+  beforeEach: () => {
+    heldProbe = deferred()
+  },
+  render: function Render(args) {
+    const [shown, setShown] = useState(true)
+    return (
+      <View className="w-full gap-2">
+        <Pressable testID="unmount-editor" onPress={() => setShown(false)}>
+          <Text>Unmount</Text>
+        </Pressable>
+        {shown ? <EditorHarness {...args} /> : null}
+      </View>
+    )
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const toasts = watchToasts()
+    const warn = watchWarnings()
+    try {
+      const dialog = await openEditor()
+      await userEvent.click(within(dialog).getByRole('button', { name: COPY.probeNow }))
+      await waitFor(() => expect(args.onProbe).toHaveBeenCalledTimes(1), WAIT)
+      await userEvent.click(screen.getByTestId('unmount-editor'))
+      await waitFor(() => expect(screen.queryByTestId('model-matryoshka-badge')).toBeNull(), WAIT)
+
+      heldProbe.resolve(PROBE_500)
+      await waitFor(() => expect(toasts.read()).toEqual([['error', COPY.callFailed]]), WAIT)
+      expect(warn).toHaveBeenCalledWith(UNSEEN_PROBE, expect.objectContaining({ kind: 'call' }))
+    } finally {
+      toasts.stop()
+    }
+  },
+}
+
+/** A failure that lands with the editor open shows inline only. */
+export const AProbeFailingWhileTheEditorIsOpenDoesNotToast: Story = {
+  args: { initialNativeDim: undefined, onProbe: fn(() => heldProbe.promise) },
+  beforeEach: () => {
+    heldProbe = deferred()
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const toasts = watchToasts()
+    const warn = watchWarnings()
+    try {
+      const dialog = await openEditor()
+      await userEvent.click(within(dialog).getByRole('button', { name: COPY.probeNow }))
+      await expect(await within(dialog).findByText(COPY.probing, {}, WAIT)).toBeVisible()
+
+      heldProbe.resolve(PROBE_500)
+      await expect(await within(dialog).findByText(COPY.callFailed, {}, WAIT)).toBeVisible()
+      await settle()
+      expect(toasts.read()).toEqual([])
+      expect(warn).not.toHaveBeenCalledWith(UNSEEN_PROBE, expect.anything())
+    } finally {
+      toasts.stop()
+    }
+  },
+}
+
+/** Reopened mid-probe, the editor shows the running line, so the failure lands inline there. */
+export const AProbeFailingAfterACloseAndReopenShowsInline: Story = {
+  args: { initialNativeDim: undefined, onProbe: fn(() => heldProbe.promise) },
+  beforeEach: () => {
+    heldProbe = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const toasts = watchToasts()
+    const warn = watchWarnings()
+    try {
+      const first = await openEditor()
+      await userEvent.click(within(first).getByRole('button', { name: COPY.probeNow }))
+      await waitFor(() => expect(args.onProbe).toHaveBeenCalledTimes(1), WAIT)
+      await userEvent.click(screen.getByTestId('model-matryoshka-badge'))
+      await expectClosed()
+      const dialog = await openEditor()
+      await expect(within(dialog).getByText(COPY.probing)).toBeVisible()
+
+      heldProbe.resolve(PROBE_500)
+      await expect(await within(dialog).findByText(COPY.callFailed, {}, WAIT)).toBeVisible()
+      await settle()
+      expect(toasts.read()).toEqual([])
+      expect(warn).not.toHaveBeenCalledWith(UNSEEN_PROBE, expect.anything())
+    } finally {
+      toasts.stop()
+    }
+  },
+}
+
 /** With no field to take it, focus lands on the switch when `Probe now` disables under it. */
 export const FocusStaysInTheEditorWhenProbeNowDisables: Story = {
   args: { initialNativeDim: undefined, onProbe: fn(() => heldProbe.promise) },
@@ -537,8 +681,6 @@ export const FocusStaysInTheEditorWhenProbeNowDisables: Story = {
     await expect(toggle).toHaveFocus()
   },
 }
-
-const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** A rung typed while Save runs is not what the write stored: the editor stays open on it. */
 export const AnEditDuringAHeldSaveKeepsTheEditorOpen: Story = {
