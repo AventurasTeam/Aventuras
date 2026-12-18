@@ -7,7 +7,6 @@ import { Toaster } from '@/components/ui/toast'
 import type { StorySettingsSessionPatch } from '@/lib/actions'
 import {
   APP_SETTINGS_DEFAULTS,
-  STORY_AGENT_IDS,
   STORY_SETTINGS_DEFAULTS,
   type ModelProfile,
   type ProviderInstance,
@@ -375,11 +374,16 @@ export const AddOverrideOffersStoryAgentsOnly: Story = {
     await screen.findByTestId('model-row-narrative')
     await userEvent.click(screen.getByRole('button', { name: COPY.addOverrideLabel }))
     const options = await screen.findAllByRole('option')
-    // Exactly the story agents: `wizard-assist` is global and has no story slot.
-    expect(options).toHaveLength(STORY_AGENT_IDS.length)
-    for (const agent of STORY_AGENT_IDS) {
+    // The story agents a pipeline reads: `wizard-assist` has no story slot, and `translation` and
+    // `retrieval` stay out until one reads them.
+    expect(options).toHaveLength(3)
+    for (const agent of ['classifier', 'suggestion', 'lore-mgmt'] as const) {
       const label = t(`storySettings:models.agent.${agent}`)
       expect(options.some((option) => option.textContent?.includes(label))).toBe(true)
+    }
+    for (const agent of ['translation', 'retrieval'] as const) {
+      const label = t(`storySettings:models.agent.${agent}`)
+      expect(options.some((option) => option.textContent?.includes(label))).toBe(false)
     }
     const classifier = screen.getByRole('option', { name: new RegExp(COPY.classifier) })
     // Each offer shows the chain it would override.

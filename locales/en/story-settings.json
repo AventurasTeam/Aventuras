@@ -197,6 +197,17 @@
     "addOverrideLabel": "Agent to override",
     "noProviders": "Add a provider in App Settings to pin models.",
     "providerWriteFailed": "Couldn't save that to the provider. Try again.",
+    "summary": {
+      "line": "temp {{temperature}} · max {{maxOutput}} · timeout {{timeout}}",
+      "unset": "default",
+      "seconds": "{{count}} s",
+      "tokens": "{{value, number}}"
+    },
+    "invalid": {
+      "customJsonUnparseable": "Custom JSON on the {{slot}} isn't valid JSON.",
+      "customJsonNotObject": "Custom JSON on the {{slot}} must be an object.",
+      "outOfBounds": "{{field}} on the {{slot}} is out of range."
+    },
     "agent": {
       "classifier": "Classifier",
       "translation": "Translation",
