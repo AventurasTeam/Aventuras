@@ -457,6 +457,42 @@ export const FailedProbeShowsTheErrorAndKeepsCommitsDisabled: Story = {
   },
 }
 
+// A disabled control is `pointer-events: none`, so this is the title a hover at its centre shows.
+function hoveredReason(control: HTMLElement): string | null {
+  const rect = control.getBoundingClientRect()
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+  return hit?.closest('[title]')?.getAttribute('title') ?? null
+}
+
+export const FailedProbeGivesTheDisabledCommitsItsReason: Story = {
+  ...withProbes(
+    providerProbe({ status: 'failed', failure: { kind: 'call', message: PROBE_FAILURE } }),
+  ),
+  play: async () => {
+    await openProviderOptions()
+    const reason = t('storySettings:swap.probeFailed')
+    for (const id of ['swap-reindex', 'swap-relabel']) {
+      const control = screen.getByTestId(id)
+      control.scrollIntoView({ block: 'center' })
+      expect(control).toBeDisabled()
+      expect(hoveredReason(control)).toBe(reason)
+    }
+    expect(screen.getByTestId('swap-keep').closest('[title]')).toBeNull()
+  },
+}
+
+export const ReadyProbeGivesTheCommitsNoReason: Story = {
+  ...withProbes(providerProbe({ status: 'ready' })),
+  play: async () => {
+    await openProviderOptions()
+    for (const id of ['swap-reindex', 'swap-relabel']) {
+      const control = screen.getByTestId(id)
+      expect(control).not.toBeDisabled()
+      expect(control.closest('[title]')).toBeNull()
+    }
+  },
+}
+
 export const ReadyProbeEnablesCommits: Story = {
   ...withProbes(providerProbe({ status: 'ready' })),
   play: async ({ args }) => {

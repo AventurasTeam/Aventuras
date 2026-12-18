@@ -305,11 +305,14 @@ function OptionsPane({
   const gated = probe !== null && probe.status !== 'ready'
   const commitDisabled = disabled || gated
   const probing = probe !== null && probe.status === 'probing'
+  const failed = probe !== null && probe.status === 'failed'
   const commitReason = disabled
     ? disabledReason
     : probing
       ? t('storySettings:swap.probing')
-      : undefined
+      : failed
+        ? t('storySettings:swap.probeFailed')
+        : undefined
   return (
     <>
       <AlertDialogHeader>
@@ -325,9 +328,7 @@ function OptionsPane({
             {t('storySettings:swap.probing')}
           </Text>
         ) : null}
-        {probe !== null && probe.status === 'failed' ? (
-          <ProbeFailureText failure={probe.failure} />
-        ) : null}
+        {failed ? <ProbeFailureText failure={probe.failure} /> : null}
 
         <View className="gap-1">
           <Button

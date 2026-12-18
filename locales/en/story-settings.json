@@ -57,6 +57,7 @@
     "relabelHint": "Update the recorded model without rebuilding any vectors.",
     "relabelDisclaimer": "This is your assertion that the underlying model is unchanged. If it differs, retrieval quality degrades silently.",
     "probing": "Checking this model's embedding dimension…",
+    "probeFailed": "This model's dimension check failed. Pick it again to retry.",
     "resumeTitle": "Re-index interrupted",
     "resumeBody": "Switching this story to {{model}} was interrupted, likely by a crash or force-quit. Resume to pick up where it left off, or cancel to keep this story on its current model.",
     "resume": "Resume",

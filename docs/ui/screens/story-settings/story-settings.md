@@ -761,7 +761,9 @@ the action row):
   `Checking this model's embedding dimension…` while
   `Re-index this story` and `Skip and just relabel` stay disabled with
   that reason; a failed probe shows its typed error inline and keeps
-  both disabled until a re-pick probes again.
+  both disabled, with the reason
+  `This model's dimension check failed. Pick it again to retry.`,
+  until a re-pick probes again.
   `Keep on the current model` is never gated. A cached dimension reads
   ready at once, and a result that settles while the dialog is closed
   shows when it reopens. Both actions, and `Re-index this story now`,

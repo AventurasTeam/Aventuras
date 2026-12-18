@@ -1850,3 +1850,15 @@ the iframe … Received URL: unknown due to CORS`
   tests only, without the `__` its sibling reset has. Found at Slice
   7.12's review (2026-12-17). **Settled by** one helper or constant for
   each.
+
+- **A disabled button's reason reaches no web assistive tech.**
+  `components/ui/button.tsx` passes `disabledReason` as a `title` on
+  its `ReasonTooltip` wrapper and as the Pressable's
+  `accessibilityHint`, which react-native-web drops (its
+  `createDOMProps` maps no hint), so on web the reason is a hover
+  tooltip only: no accessible description, and a disabled button takes
+  no focus to show it. App-wide and pre-existing; a play can assert
+  only the tooltip. Found while giving the swap dialog's failed probe
+  its reason (PR #888, 2026-12-18). **Settled by** an `aria-description`
+  (or a described-by line) on web in `Button` and the other primitives
+  that take `disabledReason`, as its own change.
