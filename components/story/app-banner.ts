@@ -28,11 +28,8 @@ export type BannerProblem =
   | { kind: 'slot'; slot: LiveAgentId }
 
 export type AppBanner =
-  | { kind: 'no-providers'; href: '/settings?tab=providers' }
-  | {
-      kind: 'no-embedder'
-      href: '/settings?tab=embedding-models' | '/settings?tab=providers' | '/settings?tab=memory'
-    }
+  | { kind: 'no-providers'; href: ReturnType<typeof settingsTabHref<'providers'>> }
+  | { kind: 'no-embedder'; href: ReturnType<typeof embedderGateSettingsHref> }
   | { kind: 'profile-errors'; count: number; href: SettingsProfileHref | SettingsSlotHref }
 
 /**
