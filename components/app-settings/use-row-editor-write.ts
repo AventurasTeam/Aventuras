@@ -35,10 +35,8 @@ export type RowEditorWrite<D, K extends string> = {
 }
 
 /**
- * A row editor's write lifecycle (app-settings.md → Context window): a write holds the editor
- * open, a failure shows inline or toasts once the editor closed, and a landed write closes it
- * unless the user edited meanwhile. The draft follows the store until the user edits, so a write
- * landing under a reopened editor shows in it instead of a pre-write copy a Save would write back.
+ * A row editor's write lifecycle (app-settings.md → Context window). The draft follows the store
+ * until an edit, so a reopen never shows a pre-write copy that a Save would write back.
  */
 export function useRowEditorWrite<D, K extends string>({
   stored,
