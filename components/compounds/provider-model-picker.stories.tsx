@@ -669,8 +669,12 @@ function landPendingRefresh() {
 
 // The refresh lands when the play says so: the source swaps, then the promise settles, as the
 // stored-provider writer rehydrates the store before it resolves.
-function RefreshDemo() {
-  const [providers, setProviders] = useState(REFRESH_PROVIDERS)
+function RefreshDemo({
+  initialProviders = REFRESH_PROVIDERS,
+}: {
+  initialProviders?: ProviderSource[]
+}) {
+  const [providers, setProviders] = useState(initialProviders)
   const [value, setValue] = useState<ModelRef | null>(null)
   const onRefreshProvider = useCallback((providerId: string) => {
     refreshProviderSpy(providerId)
@@ -800,6 +804,62 @@ export const SectionRefreshOfFilteredOutSectionPhone: Story = {
   globals: { viewport: { value: 'phone390' } },
   render: () => <RefreshDemo />,
   play: () => playRefreshOfFilteredOutSection({ phone: true }),
+}
+
+// A long section ahead of Beta, so a search's first match sits far above Beta's header.
+const LONG_AHEAD_PROVIDERS: ProviderSource[] = [
+  REFRESH_PROVIDERS[2]!,
+  { ...REFRESH_PROVIDERS[1]!, models: [{ id: 'beta-1' }, { id: 'beta-shared' }] },
+]
+
+// With a search active the substrate keeps the first match in view whenever the sections change,
+// so a press that rebuilt them would yank the list up and unmount the pressed header.
+async function playRefreshHoldsScrollAndFocus({ phone }: { phone: boolean }) {
+  resetRefreshHarness()
+  await waitForTier(phone ? 'phone' : 'desktop')
+  await userEvent.click(screen.getByRole('button', { name: t('modelPicker.placeholder') }))
+  const search = await screen.findByRole('combobox', undefined, LIST_WAIT)
+  await userEvent.type(search, 'shared')
+  const listbox = screen.getByRole('listbox')
+  await screen.findByRole('group', { name: sectionHeader('Gamma', 40) })
+  // Rows measure in as they mount and grow the list, so the bottom is re-sought until it holds.
+  await waitFor(async () => {
+    listbox.scrollTop = listbox.scrollHeight
+    const top = listbox.scrollTop
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await expect(listbox.scrollTop).toBe(top)
+    await expect(top + listbox.clientHeight).toBeGreaterThanOrEqual(listbox.scrollHeight - 1)
+  }, LIST_WAIT)
+  const scrolled = listbox.scrollTop
+  await expect(scrolled).toBeGreaterThan(500)
+  const beta = screen.getByRole('group', { name: sectionHeader('Beta', 1) })
+  const refresh = within(beta).getByRole('button', { name: refreshLabel('Beta') })
+
+  await userEvent.click(refresh)
+  await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'true'))
+  await expect(refreshProviderSpy).toHaveBeenCalledWith('beta')
+  // A negative check needs a settle window: the yank would land a frame or two after the press.
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await expect(listbox.scrollTop).toBe(scrolled)
+  await expect(document.activeElement).toBe(refresh)
+
+  // The refreshed catalog drops beta-shared, so under the filter Beta's section goes.
+  landPendingRefresh()
+  await waitFor(() =>
+    expect(screen.queryByRole('group', { name: sectionHeader('Beta', 1) })).toBeNull(),
+  )
+  await expect(refreshProviderSpy).toHaveBeenCalledTimes(1)
+}
+
+export const SectionRefreshHoldsScrollAndFocus: Story = {
+  render: () => <RefreshDemo initialProviders={LONG_AHEAD_PROVIDERS} />,
+  play: () => playRefreshHoldsScrollAndFocus({ phone: false }),
+}
+
+export const SectionRefreshHoldsScrollAndFocusPhone: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  render: () => <RefreshDemo initialProviders={LONG_AHEAD_PROVIDERS} />,
+  play: () => playRefreshHoldsScrollAndFocus({ phone: true }),
 }
 
 // No ThemeMatrix — picker portals through Popover / Sheet, escaping per-row theme scope.

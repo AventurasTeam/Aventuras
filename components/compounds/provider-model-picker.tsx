@@ -8,7 +8,17 @@ import {
   Star,
   TriangleAlert,
 } from 'lucide-react-native'
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+} from 'react'
 import { Platform, Pressable, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
@@ -416,7 +426,61 @@ function ProviderInlinePicker({ providers, value, onChange }: ProviderInlinePick
 
 const inlinePanelStyle = { maxHeight: INLINE_PANEL_MAX_HEIGHT } as const
 
-type SectionRefresh = { label: string; busy: boolean; onPress: () => void }
+type RefreshTracker = {
+  has: (providerId: string) => boolean
+  add: (providerId: string) => void
+  remove: (providerId: string) => void
+  subscribe: (listener: () => void) => () => void
+}
+
+// Busy state stays out of `sections`: rebuilt sections make the substrate re-follow a search's
+// highlighted row, which yanks the list away from the pressed header and drops its focus.
+function createRefreshTracker(): RefreshTracker {
+  const inFlight = new Set<string>()
+  const listeners = new Set<() => void>()
+  const notify = () => {
+    for (const listener of listeners) listener()
+  }
+  return {
+    has: (providerId) => inFlight.has(providerId),
+    add: (providerId) => {
+      inFlight.add(providerId)
+      notify()
+    },
+    remove: (providerId) => {
+      inFlight.delete(providerId)
+      notify()
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}
+
+type SectionRefresh = {
+  providerId: string
+  label: string
+  tracker: RefreshTracker
+  onRefresh: (providerId: string) => void
+}
+
+function SectionRefreshButton({ providerId, label, tracker, onRefresh }: SectionRefresh) {
+  const busy = useSyncExternalStore(tracker.subscribe, () => tracker.has(providerId))
+  return (
+    <IconAction
+      icon={RefreshCw}
+      label={label}
+      size="sm"
+      // Busy, not disabled: a button disabled under focus drops web focus to <body>.
+      aria-busy={busy || undefined}
+      className={busy ? 'opacity-50' : undefined}
+      onPress={() => onRefresh(providerId)}
+    />
+  )
+}
 
 function ProviderSectionHeader({ label, refresh }: { label: string; refresh?: SectionRefresh }) {
   return (
@@ -431,17 +495,7 @@ function ProviderSectionHeader({ label, refresh }: { label: string; refresh?: Se
       >
         {label}
       </Text>
-      {refresh ? (
-        <IconAction
-          icon={RefreshCw}
-          label={refresh.label}
-          size="sm"
-          // Busy, not disabled: a button disabled under focus drops web focus to <body>.
-          aria-busy={refresh.busy || undefined}
-          className={refresh.busy ? 'opacity-50' : undefined}
-          onPress={refresh.onPress}
-        />
-      ) : null}
+      {refresh ? <SectionRefreshButton {...refresh} /> : null}
     </View>
   )
 }
@@ -465,8 +519,13 @@ function ProviderModelPicker({
   const [open, setOpen] = useState(false)
   const [forcedCloses, setForcedCloses] = useState(0)
   const wrapperRef = useRef<View>(null)
-  const refreshesInFlight = useRef<Set<string>>(new Set())
-  const [refreshing, setRefreshing] = useState<ReadonlySet<string>>(() => new Set())
+  const [refreshTracker] = useState(createRefreshTracker)
+  // Read at press time, so a host passing a fresh callback each render doesn't rebuild `sections`.
+  const onRefreshRef = useRef(onRefreshProvider)
+  useEffect(() => {
+    onRefreshRef.current = onRefreshProvider
+  })
+  const canRefresh = onRefreshProvider !== undefined
   const [scrollRequest, setScrollRequest] = useState<ScrollRequest | undefined>(undefined)
 
   // Disabled state: a run that starts while the list is open closes it, and it stays shut.
@@ -493,20 +552,19 @@ function ProviderModelPicker({
 
   const refreshSection = useCallback(
     (providerId: string) => {
-      if (onRefreshProvider === undefined || refreshesInFlight.current.has(providerId)) return
-      refreshesInFlight.current.add(providerId)
-      setRefreshing(new Set(refreshesInFlight.current))
+      const refresh = onRefreshRef.current
+      if (refresh === undefined || refreshTracker.has(providerId)) return
+      refreshTracker.add(providerId)
       // The request names the section only: the substrate finds it among the sections rendered
       // once the refreshed list has landed. A rejection is the host's to report.
       void Promise.resolve()
-        .then(() => onRefreshProvider(providerId))
+        .then(() => refresh(providerId))
         .finally(() => {
-          refreshesInFlight.current.delete(providerId)
-          setRefreshing(new Set(refreshesInFlight.current))
+          refreshTracker.remove(providerId)
           setScrollRequest((prev) => ({ sectionId: providerId, key: (prev?.key ?? 0) + 1 }))
         })
     },
-    [onRefreshProvider],
+    [refreshTracker],
   )
 
   const favoritesByKey = useMemo(
@@ -619,13 +677,14 @@ function ProviderModelPicker({
           <ProviderSectionHeader
             label={label}
             refresh={
-              onRefreshProvider === undefined
-                ? undefined
-                : {
+              canRefresh
+                ? {
+                    providerId: provider.id,
                     label: t('modelPicker.refreshProvider', { name: provider.name }),
-                    busy: refreshing.has(provider.id),
-                    onPress: () => refreshSection(provider.id),
+                    tracker: refreshTracker,
+                    onRefresh: refreshSection,
                   }
+                : undefined
             }
           />
         ),
@@ -642,8 +701,8 @@ function ProviderModelPicker({
     favoritesByKey,
     query,
     capabilityKeywords,
-    onRefreshProvider,
-    refreshing,
+    canRefresh,
+    refreshTracker,
     refreshSection,
   ])
 
