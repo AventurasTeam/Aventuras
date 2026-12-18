@@ -8,15 +8,19 @@
   import { resolveSaveTarget } from '#lib/services/exportTarget.ts'
   import { errMessage } from '#lib/utils/error.ts'
 
+  type Scale = 'quick' | 'full' | 'retrieval'
+
   let open = $state(false)
   let running = $state(false)
   let lines = $state<string[]>([])
+  let lastScale = $state<Scale>('quick')
   let unlisten: UnlistenFn | undefined
 
   onDestroy(() => unlisten?.())
 
-  async function run(scale: 'quick' | 'full') {
+  async function run(scale: Scale) {
     running = true
+    lastScale = scale
     lines = []
     try {
       unlisten ??= await listen<string>('spike://progress', (e) => {
@@ -38,8 +42,8 @@
 
   async function saveResults() {
     try {
-      const text = await invoke<string>('spike_results')
-      const target = await resolveSaveTarget('spike-results.txt', [
+      const text = await invoke<string>('spike_results', { scale: lastScale })
+      const target = await resolveSaveTarget(`spike-results-${lastScale}.txt`, [
         { name: 'Text', extensions: ['txt'] },
       ])
       if (!target) return
@@ -62,13 +66,16 @@
       <button class="rounded border px-3 py-1" disabled={running} onclick={() => run('full')}>
         Full
       </button>
+      <button class="rounded border px-3 py-1" disabled={running} onclick={() => run('retrieval')}>
+        Retrieval
+      </button>
       <button class="rounded border px-3 py-1" onclick={saveResults}>Save results</button>
       <button class="ml-auto rounded border px-3 py-1" onclick={() => (open = false)}>Close</button>
     </div>
     <p class="text-muted-foreground text-xs">
       {running
         ? 'Running. Keep the screen on and the app in front.'
-        : 'Quick takes about a minute; Full can take 15+.'}
+        : `Quick takes about a minute; Full and Retrieval can take 15+. Save results saves ${lastScale}.`}
     </p>
     <pre
       class="flex-1 overflow-auto font-mono text-[10px] leading-tight whitespace-pre-wrap">{lines.join(

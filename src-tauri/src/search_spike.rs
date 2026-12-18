@@ -20,12 +20,39 @@ pub fn register() {
     });
 }
 
-fn results_path(app: &AppHandle) -> Result<PathBuf, String> {
+#[derive(Clone, Copy, PartialEq)]
+enum Scale {
+    Quick,
+    Full,
+    Retrieval,
+}
+
+impl Scale {
+    fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "quick" => Ok(Self::Quick),
+            "full" => Ok(Self::Full),
+            "retrieval" => Ok(Self::Retrieval),
+            _ => Err(format!("unknown scale {s}")),
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Quick => "quick",
+            Self::Full => "full",
+            Self::Retrieval => "retrieval",
+        }
+    }
+}
+
+/// One file per scale, so a run doesn't erase another scale's results.
+fn results_path(app: &AppHandle, scale: Scale) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_cache_dir()
         .map_err(err)?
-        .join("spike-results.txt"))
+        .join(format!("spike-results-{}.txt", scale.name())))
 }
 
 fn err<E: std::fmt::Display>(e: E) -> String {
@@ -35,23 +62,31 @@ fn err<E: std::fmt::Display>(e: E) -> String {
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
 /// Every line goes to the results file as it is written, so a run the OS kills keeps its lines.
+/// Without an app (the `#[ignore]` tests) lines go to stderr.
 struct Log {
-    app: AppHandle,
-    file: std::fs::File,
+    app: Option<AppHandle>,
+    file: Option<std::fs::File>,
 }
 
 impl Log {
     fn line(&mut self, l: impl Into<String>) {
         let l = l.into();
-        let _ = writeln!(self.file, "{l}");
-        let _ = self.file.flush();
-        let _ = self.app.emit("spike://progress", &l);
+        if let Some(file) = &mut self.file {
+            let _ = writeln!(file, "{l}");
+            let _ = file.flush();
+        }
+        match &self.app {
+            Some(app) => {
+                let _ = app.emit("spike://progress", &l);
+            }
+            None => eprintln!("{l}"),
+        }
     }
 }
 
 #[tauri::command]
-pub fn spike_results(app: AppHandle) -> Result<String, String> {
-    std::fs::read_to_string(results_path(&app)?).map_err(err)
+pub fn spike_results(app: AppHandle, scale: String) -> Result<String, String> {
+    std::fs::read_to_string(results_path(&app, Scale::parse(&scale)?)?).map_err(err)
 }
 
 /// Seeds throwaway databases under the cache dir, times checks 5b and 6b there, and appends
@@ -61,21 +96,27 @@ pub async fn spike_bench(app: AppHandle, scale: String, header: Vec<String>) -> 
     if RUNNING.swap(true, Ordering::SeqCst) {
         return Err("a bench is already running".into());
     }
-    let result = bench(app, scale == "full", header).await;
+    let result = match Scale::parse(&scale) {
+        Ok(scale) => bench(app, scale, header).await,
+        Err(e) => Err(e),
+    };
     RUNNING.store(false, Ordering::SeqCst);
     result
 }
 
-async fn bench(app: AppHandle, full: bool, header: Vec<String>) -> Result<(), String> {
+async fn bench(app: AppHandle, scale: Scale, header: Vec<String>) -> Result<(), String> {
     let dir = app.path().app_cache_dir().map_err(err)?.join("spike-bench");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(err)?;
-    let file = std::fs::File::create(results_path(&app)?).map_err(err)?;
-    let mut log = Log { app, file };
+    let file = std::fs::File::create(results_path(&app, scale)?).map_err(err)?;
+    let mut log = Log {
+        app: Some(app),
+        file: Some(file),
+    };
 
     log.line(format!(
         "spike bench, scale={} arch={} os={} cpus={} model={}",
-        if full { "full" } else { "quick" },
+        scale.name(),
         std::env::consts::ARCH,
         std::env::consts::OS,
         std::thread::available_parallelism()
@@ -88,6 +129,16 @@ async fn bench(app: AppHandle, full: bool, header: Vec<String>) -> Result<(), St
     }
     log.line(format!("model2vec: {}", model2vec_probe(&dir)));
 
+    if scale == Scale::Retrieval {
+        if let Err(e) = r8(&mut log, &dir, 10_000, &[256, 512, 1024, 1536, 3072]).await {
+            log.line(format!("R8 ERROR {e}"));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        log.line("done");
+        return Ok(());
+    }
+
+    let full = scale == Scale::Full;
     let story_chunks = if full { 10_000 } else { 2_000 };
     let dims_list: &[usize] = if full {
         &[256, 512, 1024, 1536, 3072]
@@ -631,7 +682,6 @@ pub(crate) fn ddl_049_sources_trigger_rule(prefix: Option<&str>) -> String {
 }
 
 /// 050 as specified in 02: every space's vectors in one rowid table.
-#[cfg(test)]
 pub(crate) fn ddl_050() -> &'static str {
     "
 CREATE TABLE embedding_spaces (
@@ -648,6 +698,344 @@ CREATE TABLE search_vectors (
   PRIMARY KEY (key_id, space_id)
 );
 "
+}
+
+/// R8 vector layouts. `PerSpace` is the spike's `key_id INTEGER PRIMARY KEY` table, one per space.
+#[derive(Clone, Copy, PartialEq)]
+enum VecLayout {
+    PerSpace,
+    Composite,
+}
+
+/// The space R8's second, always-present space uses: a local model2vec space.
+const R8_SECOND_DIMS: usize = 256;
+/// Vectors written per space before switching to the other, as a background fill would.
+const R8_BATCH: usize = 64;
+
+/// R8: 02's `search_vectors` against the spike's per-space table, in one run and harness. Both
+/// layouts hold two spaces, filled alternately per batch after the chunks are written, and must
+/// return the same top 50.
+async fn r8(
+    log: &mut Log,
+    dir: &Path,
+    story_chunks: usize,
+    dims_list: &[usize],
+) -> Result<(), String> {
+    for &dims in dims_list {
+        let mut reference: Option<Vec<i64>> = None;
+        for layout in [VecLayout::PerSpace, VecLayout::Composite] {
+            let name = match layout {
+                VecLayout::PerSpace => "per-space",
+                VecLayout::Composite => "search_vectors",
+            };
+            let path = dir.join(format!("r8-{dims}-{name}.db"));
+            let res = r8_layout(log, &path, dims, story_chunks, layout, name).await;
+            remove_db(&path);
+            match res {
+                Ok(ids) => match &reference {
+                    None => reference = Some(ids),
+                    Some(r) if *r != ids => {
+                        log.line(format!(
+                            "R8 dims={dims:4} {name:14} MISMATCH: top 50 differs from per-space"
+                        ));
+                    }
+                    Some(_) => {}
+                },
+                Err(e) => log.line(format!("R8 dims={dims:4} {name:14} ERROR {e}")),
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn r8_layout(
+    log: &mut Log,
+    path: &Path,
+    dims: usize,
+    story_chunks: usize,
+    layout: VecLayout,
+    name: &str,
+) -> Result<Vec<i64>, String> {
+    let pool = fresh_pool(path).await?;
+    sqlx::raw_sql(AssertSqlSafe(ddl_049(None)))
+        .execute(&pool)
+        .await
+        .map_err(err)?;
+    let space_ddl = match layout {
+        VecLayout::PerSpace => {
+            "CREATE TABLE vec_space_1 (key_id INTEGER PRIMARY KEY, embedding BLOB NOT NULL);
+             CREATE TABLE vec_space_2 (key_id INTEGER PRIMARY KEY, embedding BLOB NOT NULL);"
+                .to_string()
+        }
+        VecLayout::Composite => format!(
+            "{}
+             INSERT INTO embedding_spaces VALUES (1, 'bench', 'wide', '1', {dims}, 0);
+             INSERT INTO embedding_spaces VALUES (2, 'bench', 'local', '1', {R8_SECOND_DIMS}, 0);",
+            ddl_050()
+        ),
+    };
+    sqlx::raw_sql(AssertSqlSafe(space_ddl))
+        .execute(&pool)
+        .await
+        .map_err(err)?;
+
+    let t = Instant::now();
+    let mut tx = pool.begin().await.map_err(err)?;
+    sqlx::query("INSERT INTO stories (id, title, created_at, updated_at) VALUES ('s0', 't', 0, 0)")
+        .execute(&mut *tx)
+        .await
+        .map_err(err)?;
+    let mut key = 0i64;
+    for e in 0..story_chunks.div_ceil(3) {
+        let eid = format!("s0-e{e}");
+        sqlx::query(
+            "INSERT INTO story_entries (id, story_id, type, content, position, created_at)
+             VALUES (?, 's0', 'narration', 'x', ?, 0)",
+        )
+        .bind(&eid)
+        .bind(e as i64)
+        .execute(&mut *tx)
+        .await
+        .map_err(err)?;
+        sqlx::query("INSERT INTO search_entries VALUES (?, 1)")
+            .bind(&eid)
+            .execute(&mut *tx)
+            .await
+            .map_err(err)?;
+        for o in 0..3 {
+            key += 1;
+            sqlx::query("INSERT INTO search_vector_keys (id, hash) VALUES (?, ?)")
+                .bind(key)
+                .bind(key.to_le_bytes().to_vec())
+                .execute(&mut *tx)
+                .await
+                .map_err(err)?;
+            sqlx::query(
+                "INSERT INTO search_chunks (entry_id, ordinal, text, key_id) VALUES (?, ?, 'x', ?)",
+            )
+            .bind(&eid)
+            .bind(o)
+            .bind(key)
+            .execute(&mut *tx)
+            .await
+            .map_err(err)?;
+        }
+    }
+    tx.commit().await.map_err(err)?;
+
+    // Same seed and order in both layouts, so both hold identical vectors.
+    let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ dims as u64);
+    let mut tx = pool.begin().await.map_err(err)?;
+    let keys: Vec<i64> = (1..=key).collect();
+    for batch in keys.chunks(R8_BATCH) {
+        for (space, width) in [(1i64, dims), (2, R8_SECOND_DIMS)] {
+            for &k in batch {
+                let blob = f32_blob(&rng.normal_vec(width));
+                let q = match layout {
+                    VecLayout::PerSpace => sqlx::query(AssertSqlSafe(format!(
+                        "INSERT INTO vec_space_{space} (key_id, embedding) VALUES (?, ?)"
+                    )))
+                    .bind(k)
+                    .bind(blob),
+                    VecLayout::Composite => sqlx::query(
+                        "INSERT INTO search_vectors (key_id, space_id, embedding) VALUES (?, ?, ?)",
+                    )
+                    .bind(k)
+                    .bind(space)
+                    .bind(blob),
+                };
+                q.execute(&mut *tx).await.map_err(err)?;
+            }
+        }
+    }
+    tx.commit().await.map_err(err)?;
+    let build = t.elapsed();
+    sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+        .execute(&pool)
+        .await
+        .map_err(err)?;
+    let db_mb = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) as f64 / 1e6;
+
+    let q = f32_blob(&rng.normal_vec(dims));
+    // 01's segment form: one fixed predicate per segment, with an unbounded leaf bound to MAX.
+    let sql = match layout {
+        VecLayout::PerSpace => {
+            "SELECT c.id, vec_distance_cosine(v.embedding, ?1) AS d
+             FROM story_entries se
+             JOIN search_chunks c ON c.entry_id = se.id
+             JOIN vec_space_1 v ON v.key_id = c.key_id
+             WHERE se.story_id = ?2 AND (se.branch_id IS NULL AND se.position <= ?3)
+               AND ?4 = 1
+             ORDER BY d LIMIT 50"
+        }
+        VecLayout::Composite => {
+            "SELECT c.id, vec_distance_cosine(v.embedding, ?1) AS d
+             FROM story_entries se
+             JOIN search_chunks c ON c.entry_id = se.id
+             JOIN search_vectors v ON v.key_id = c.key_id AND v.space_id = ?4
+             WHERE se.story_id = ?2 AND (se.branch_id IS NULL AND se.position <= ?3)
+             ORDER BY d LIMIT 50"
+        }
+    };
+    let plan = query_plan(&pool, sql, &q, 1).await?;
+    let (first, med, max, ids) = timed_ids(&pool, sql, &q, 1).await?;
+    log.line(format!(
+        "R8 dims={dims:4} {name:14} chunks={key} build={build:.1?} db={db_mb:.0}MB first={first:.1?} median={med:.1?} max={max:.1?}"
+    ));
+    log.line(format!("   plan: {plan}"));
+
+    if layout == VecLayout::Composite {
+        r8_shortlists(log, &pool, dims, &q).await?;
+    }
+    pool.close().await;
+    Ok(ids)
+}
+
+async fn query_plan(pool: &SqlitePool, sql: &str, q: &[u8], space: i64) -> Result<String, String> {
+    let rows = sqlx::query(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")))
+        .bind(q)
+        .bind("s0")
+        .bind(i64::MAX)
+        .bind(space)
+        .fetch_all(pool)
+        .await
+        .map_err(err)?;
+    Ok(rows
+        .iter()
+        .map(|r| sqlx::Row::get::<String, _>(r, 3))
+        .collect::<Vec<_>>()
+        .join(" | "))
+}
+
+/// Times an R8 query (binds: query vector, story, max position, space) and returns its ids.
+async fn timed_ids(
+    pool: &SqlitePool,
+    sql: &str,
+    q: &[u8],
+    space: i64,
+) -> Result<(Duration, Duration, Duration, Vec<i64>), String> {
+    let fetch = || async {
+        let rows = sqlx::query(AssertSqlSafe(sql.to_owned()))
+            .bind(q)
+            .bind("s0")
+            .bind(i64::MAX)
+            .bind(space)
+            .fetch_all(pool)
+            .await
+            .map_err(err)?;
+        Ok::<Vec<i64>, String>(rows.iter().map(|r| sqlx::Row::get(r, 0)).collect())
+    };
+    let ids = fetch().await?;
+    if ids.len() != 50 {
+        return Err(format!("expected 50 rows, got {}", ids.len()));
+    }
+    let (first, med, max, _) = time_runs(|| async { fetch().await.map(|r| r.len()) }).await?;
+    Ok((first, med, max, ids))
+}
+
+/// R8's shortlist arm: a separate table per cheap vector, scanned for 200 keys, then those reranked
+/// against `search_vectors`. Filled after the main timing, so each table is contiguous.
+async fn r8_shortlists(
+    log: &mut Log,
+    pool: &SqlitePool,
+    dims: usize,
+    q: &[u8],
+) -> Result<(), String> {
+    let kinds: &[(&str, &str, &str, &str)] = &[
+        (
+            "int8",
+            "vec_quantize_int8(embedding, 'unit')",
+            "vec_quantize_int8(?, 'unit')",
+            "vec_distance_cosine(vec_int8(s.embedding), vec_int8(?1))",
+        ),
+        (
+            "binary",
+            "vec_quantize_binary(embedding)",
+            "vec_quantize_binary(?)",
+            "vec_distance_hamming(vec_bit(s.embedding), vec_bit(?1))",
+        ),
+        (
+            "prefix256",
+            "vec_normalize(vec_slice(embedding, 0, 256))",
+            "vec_normalize(vec_slice(?, 0, 256))",
+            "vec_distance_cosine(s.embedding, ?1)",
+        ),
+    ];
+    for &(kind, fill, quantize, distance) in kinds {
+        if kind == "prefix256" && dims <= 256 {
+            continue;
+        }
+        let table = format!("search_shortlist_{kind}");
+        let t = Instant::now();
+        sqlx::raw_sql(AssertSqlSafe(format!(
+            "CREATE TABLE {table} (
+               key_id   INTEGER NOT NULL REFERENCES search_vector_keys(id) ON DELETE CASCADE,
+               space_id INTEGER NOT NULL REFERENCES embedding_spaces(id) ON DELETE CASCADE,
+               embedding BLOB NOT NULL,
+               PRIMARY KEY (key_id, space_id)
+             );
+             INSERT INTO {table} SELECT key_id, space_id, {fill} FROM search_vectors WHERE space_id = 1;"
+        )))
+        .execute(pool)
+        .await
+        .map_err(err)?;
+        let fill_time = t.elapsed();
+        let bytes: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT sum(length(embedding)) FROM {table}"
+        )))
+        .fetch_one(pool)
+        .await
+        .map_err(err)?;
+        let short_q: Vec<u8> = sqlx::query_scalar(AssertSqlSafe(format!("SELECT {quantize}")))
+            .bind(q)
+            .fetch_one(pool)
+            .await
+            .map_err(err)?;
+        let stage1 = format!(
+            "SELECT c.id, c.key_id, {distance} AS d
+             FROM story_entries se
+             JOIN search_chunks c ON c.entry_id = se.id
+             JOIN {table} s ON s.key_id = c.key_id AND s.space_id = ?4
+             WHERE se.story_id = ?2 AND (se.branch_id IS NULL AND se.position <= ?3)
+             ORDER BY d LIMIT 200"
+        );
+        let (s_first, s_med, s_max, _) = time_runs(|| async {
+            let rows = sqlx::query(AssertSqlSafe(stage1.clone()))
+                .bind(&short_q)
+                .bind("s0")
+                .bind(i64::MAX)
+                .bind(1i64)
+                .fetch_all(pool)
+                .await
+                .map_err(err)?;
+            Ok(rows.len())
+        })
+        .await?;
+        let both = format!(
+            "WITH short AS ({stage1})
+             SELECT short.id, vec_distance_cosine(v.embedding, ?5) AS d
+             FROM short JOIN search_vectors v ON v.key_id = short.key_id AND v.space_id = ?4
+             ORDER BY d LIMIT 50"
+        );
+        let (first, med, max, rows) = time_runs(|| async {
+            let rows = sqlx::query(AssertSqlSafe(both.clone()))
+                .bind(&short_q)
+                .bind("s0")
+                .bind(i64::MAX)
+                .bind(1i64)
+                .bind(q)
+                .fetch_all(pool)
+                .await
+                .map_err(err)?;
+            Ok(rows.len())
+        })
+        .await?;
+        log.line(format!(
+            "R8 dims={dims:4} shortlist {kind:9} bytes={:.1}MB fill={fill_time:.1?} scan200 median={s_med:.1?} (first={s_first:.1?} max={s_max:.1?}) +rerank rows={rows} first={first:.1?} median={med:.1?} max={max:.1?}",
+            bytes as f64 / 1e6
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -2213,5 +2601,23 @@ mod tests {
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
         }
+    }
+
+    // R8 on desktop, through the bench's own code. `cargo test --release search_spike::tests::r8 -- --ignored --nocapture`.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn r8_search_vectors() {
+        register();
+        let dir = std::env::temp_dir().join("aventura-spike-r8");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut log = Log {
+            app: None,
+            file: None,
+        };
+        r8(&mut log, &dir, 10_000, &[256, 512, 1024, 1536, 3072])
+            .await
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
