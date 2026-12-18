@@ -623,10 +623,12 @@ function SheetNativeList<T>({
     }
     const sectionIndex = current.findIndex((section) => section.id === anchor.id)
     if (sectionIndex < 0 || current[sectionIndex]!.rows.length === 0) return
-    // Item 0 is the header itself, so no sticky offset is added: it lands at the very top.
+    // A sticky header's cell measures y 0 inside its sticky wrapper, so aim at the first row: the
+    // list subtracts the header's height from that row's offset, landing the header at the top.
+    const sticky = current.some((section) => section.sticky)
     listRef.current?.scrollToLocation({
       sectionIndex,
-      itemIndex: 0,
+      itemIndex: sticky ? 1 : 0,
       viewPosition: 0,
       animated: false,
     })
