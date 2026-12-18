@@ -7,7 +7,7 @@ import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { AppSettingsStaleStoreError, type ProviderEmbeddingDimResult } from '@/lib/actions'
 import type { CapabilityOverride, ProviderCapabilities } from '@/lib/db'
-import { logger } from '@/lib/diagnostics'
+import { __resetHttpCallKnownSecrets, logger, registerProviderSecrets } from '@/lib/diagnostics'
 import type { MatryoshkaOverrideWrite } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { toastStore, type ToastItem } from '@/lib/toast'
@@ -557,6 +557,42 @@ export const AProbeFailingAfterTheEditorClosedToastsAndLogs: Story = {
         modelId: MODEL,
         kind: 'call',
         error: 'HTTP 500 from /embeddings',
+      })
+    } finally {
+      toasts.stop()
+    }
+  },
+}
+
+/** A provider's error can echo the key: the unseen failure's log redacts it, as a thrown one's does. */
+export const AnUnseenProbeFailureLogsItsErrorRedacted: Story = {
+  args: { initialNativeDim: undefined, onProbe: fn(() => heldProbe.promise) },
+  beforeEach: () => {
+    heldProbe = deferred()
+    registerProviderSecrets({ apiKey: 'sk-unseen-probe-key' })
+    return () => __resetHttpCallKnownSecrets()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const toasts = watchToasts()
+    const warn = watchWarnings()
+    try {
+      const dialog = await openEditor()
+      await userEvent.click(within(dialog).getByRole('button', { name: COPY.probeNow }))
+      await waitFor(() => expect(args.onProbe).toHaveBeenCalledTimes(1), WAIT)
+      await userEvent.click(screen.getByTestId('model-matryoshka-badge'))
+      await expectClosed()
+
+      heldProbe.resolve({
+        ok: false,
+        kind: 'init',
+        message: 'Incorrect API key sk-unseen-probe-key',
+      })
+      await waitFor(() => expect(toasts.read()).toEqual([['error', COPY.initFailed]]), WAIT)
+      expect(warn).toHaveBeenCalledWith(UNSEEN_PROBE, {
+        modelId: MODEL,
+        kind: 'init',
+        error: 'Incorrect API key ***',
       })
     } finally {
       toasts.stop()

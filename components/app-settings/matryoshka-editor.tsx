@@ -164,7 +164,7 @@ function reportUnseenProbeFailure(modelId: string, failure: ProbeFailure): void 
   logger.warn('embedder.matryoshka_probe_failed_unseen', {
     modelId,
     kind: failure.kind,
-    error: failure.message,
+    error: redactSecretsInText(failure.message),
   })
   toast.error(t(`settings:embedderDefault.testFailed.${failure.kind}` as const))
 }
