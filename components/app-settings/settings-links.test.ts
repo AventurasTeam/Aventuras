@@ -1,6 +1,7 @@
 import { assertType, describe, expect, it } from 'vitest'
 
 import {
+  embedderGateSettingsHref,
   readSettingsLink,
   SETTINGS_LINK_PARAM_KEYS,
   settingsAddProviderHref,
@@ -9,6 +10,7 @@ import {
   settingsSlotHref,
   settingsTabHref,
   settingsWindowEditHref,
+  type EmbedderGateBlockReason,
   type ProfilesLinkRequest,
   type SettingsLinkParams,
 } from './settings-links'
@@ -394,4 +396,24 @@ describe('settings link builders', () => {
       'profileId',
     ])
   })
+})
+
+// Every refused reason: a reason the gate gains fails typecheck here until it is routed.
+const GATE_ROUTES = {
+  'model-not-installed': '/settings?tab=embedding-models',
+  'model-files-missing': '/settings?tab=embedding-models',
+  'provider-missing-endpoint': '/settings?tab=providers',
+  'no-model': '/settings?tab=memory',
+  'missing-local-integration': '/settings?tab=memory',
+  'no-provider': '/settings?tab=memory',
+  'provider-cannot-embed': '/settings?tab=memory',
+} as const satisfies Record<EmbedderGateBlockReason, ReturnType<typeof embedderGateSettingsHref>>
+
+describe('embedderGateSettingsHref', () => {
+  it.each(Object.keys(GATE_ROUTES) as EmbedderGateBlockReason[])(
+    'sends %s to the tab that holds its fix',
+    (reason) => {
+      expect(embedderGateSettingsHref(reason)).toBe(GATE_ROUTES[reason])
+    },
+  )
 })

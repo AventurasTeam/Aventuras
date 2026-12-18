@@ -1,4 +1,5 @@
 import { LIVE_AGENT_IDS, type LiveAgentId } from '@/lib/ai'
+import type { EmbedderGateResult } from '@/lib/embedder'
 
 import { isAppSettingsRailTabId, type AppSettingsRailTabId } from './tabs'
 
@@ -57,6 +58,7 @@ export type SettingsCustomIdHref =
   `/settings?tab=providers&providerId=${string}&highlight=custom-id`
 export type SettingsProfileHref = `/settings?tab=profiles&profileId=${string}`
 export type SettingsSlotHref = `/settings?tab=profiles&slot=${string}`
+export type EmbedderGateBlockReason = Extract<EmbedderGateResult, { usable: false }>['reason']
 
 function firstValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
@@ -136,4 +138,17 @@ export function settingsProfileHref(profileId: string): SettingsProfileHref {
 /** A slot's assigned profile, else its Assignments row; `narrative` lands on the narrative card. */
 export function settingsSlotHref(slot: ProfilesLinkSlot): SettingsSlotHref {
   return `${settingsTabHref('profiles')}&slot=${encodeURIComponent(slot)}`
+}
+
+/** Where a refused embedder gate is fixed (banners.md → Variants, the gate dialog). */
+export function embedderGateSettingsHref(
+  reason: EmbedderGateBlockReason,
+): '/settings?tab=embedding-models' | '/settings?tab=providers' | '/settings?tab=memory' {
+  if (reason === 'model-not-installed' || reason === 'model-files-missing') {
+    return settingsTabHref('embedding-models')
+  }
+  // The endpoint is edited on the provider's card; Memory's card would be a dead end.
+  if (reason === 'provider-missing-endpoint') return settingsTabHref('providers')
+  // Memory's card is the one control that picks the default embedder (R24).
+  return settingsTabHref('memory')
 }

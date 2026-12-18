@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 
+import { embedderGateSettingsHref } from '@/components/app-settings/settings-links'
 import { t } from '@/lib/i18n'
 import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
 
@@ -14,33 +15,16 @@ vi.mock('@/components/ui/button', () => ({}))
 vi.mock('@/components/ui/text', () => ({}))
 
 describe('embedGateAction', () => {
-  it.each(['model-not-installed', 'model-files-missing'] as const)(
-    'sends %s to Embedding models, under its own label',
-    (reason) => {
-      expect(embedGateAction(reason)).toEqual({
-        href: '/settings?tab=embedding-models',
-        labelKey: 'wizard:embedGate.openEmbeddingModels',
-      })
-    },
-  )
-
-  it('sends a missing endpoint to Providers', () => {
-    expect(embedGateAction('provider-missing-endpoint')).toEqual({
-      href: '/settings?tab=providers',
-      labelKey: 'wizard:embedGate.openProviders',
-    })
-  })
-
   it.each([
-    'no-model',
-    'no-provider',
-    'provider-cannot-embed',
-    'missing-local-integration',
-  ] as const)('sends %s to the Memory tab', (reason) => {
-    expect(embedGateAction(reason)).toEqual({
-      href: '/settings?tab=memory',
-      labelKey: 'wizard:embedGate.openSettings',
-    })
+    ['model-not-installed', 'wizard:embedGate.openEmbeddingModels'],
+    ['model-files-missing', 'wizard:embedGate.openEmbeddingModels'],
+    ['provider-missing-endpoint', 'wizard:embedGate.openProviders'],
+    ['no-model', 'wizard:embedGate.openSettings'],
+    ['no-provider', 'wizard:embedGate.openSettings'],
+    ['provider-cannot-embed', 'wizard:embedGate.openSettings'],
+    ['missing-local-integration', 'wizard:embedGate.openSettings'],
+  ] as const)('labels %s %s and routes it where the banner does', (reason, labelKey) => {
+    expect(embedGateAction(reason)).toEqual({ href: embedderGateSettingsHref(reason), labelKey })
   })
 })
 
