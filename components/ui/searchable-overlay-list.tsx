@@ -13,8 +13,10 @@ import {
 } from '@tanstack/react-virtual'
 import { Check, Search, X } from 'lucide-react-native'
 import {
+  createContext,
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -34,6 +36,7 @@ import {
   Pressable,
   StyleSheet,
   View,
+  type CellRendererProps,
   type LayoutChangeEvent,
   type SectionList,
   type TextInputKeyPressEvent,
@@ -568,6 +571,63 @@ const SCROLL_TO_ROW_RETRY_MS = 50
 
 type ListAnchor = { kind: 'row' | 'section'; id: string }
 
+// VirtualizedSectionList flattens each section to header, rows, footer, and keys a cell
+// `<section key>:<row key>` (`<section key>:header` for the header).
+function sectionAnchorTarget<T>(sections: Section<T>[], sectionId: string) {
+  // A sticky header's cell measures y 0 inside its sticky wrapper, so aim at the first row, less
+  // the header's height.
+  const sticky = sections.some((section) => section.sticky)
+  let flatIndex = 0
+  for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
+    const section = sections[sectionIndex]!
+    if (section.id === sectionId) {
+      if (section.rows.length === 0) return null
+      const itemIndex = sticky ? 1 : 0
+      return {
+        sectionIndex,
+        itemIndex,
+        flatIndex: flatIndex + itemIndex,
+        cellKey: `${section.id}:${sticky ? section.rows[0]!.id : 'header'}`,
+        headerKey: sticky ? `${section.id}:header` : undefined,
+      }
+    }
+    flatIndex += section.rows.length + 2
+  }
+  return null
+}
+
+type CellFrame = { index: number; y: number; height: number }
+type CellLayoutListener = {
+  onCellLayout: (cellKey: string, frame: CellFrame) => void
+  onCellUnmount: (cellKey: string) => void
+}
+const CellLayoutContext = createContext<CellLayoutListener | null>(null)
+
+// A cell's own layout fires when it mounts or moves, which a row's layout inside it doesn't.
+function LayoutReportingCell({
+  cellKey,
+  index,
+  item: _item,
+  onLayout,
+  children,
+  ...rest
+}: CellRendererProps<unknown>) {
+  const listener = useContext(CellLayoutContext)
+  useEffect(() => () => listener?.onCellUnmount(cellKey), [listener, cellKey])
+  return (
+    <View
+      {...rest}
+      onLayout={(e) => {
+        onLayout?.(e)
+        const { y, height } = e.nativeEvent.layout
+        listener?.onCellLayout(cellKey, { index, y, height })
+      }}
+    >
+      {children}
+    </View>
+  )
+}
+
 // Sheet variant: gorhom's BottomSheetSectionList registers with the sheet's gesture/keyboard
 // system — a plain SectionList's touches conflict with the drag and won't shrink for the keyboard.
 function SheetNativeList<T>({
@@ -591,6 +651,10 @@ function SheetNativeList<T>({
   // (open-animation padding and keyboard land late) until the user drags or types.
   const sectionsRef = useRef(sections)
   const anchorRef = useRef<ListAnchor | null>(null)
+  // A section anchor can apply before its target cell has laid out at its current index; until an
+  // apply reads that layout, each layout of the target re-applies it.
+  const landingRef = useRef(false)
+  const cellFramesRef = useRef(new Map<string, CellFrame>())
   const viewportHeightRef = useRef(0)
   const unlockedRef = useRef(false)
   const retryRef = useRef<{ anchor: ListAnchor; attempts: number } | null>(null)
@@ -621,14 +685,23 @@ function SheetNativeList<T>({
       })
       return
     }
-    const sectionIndex = current.findIndex((section) => section.id === anchor.id)
-    if (sectionIndex < 0 || current[sectionIndex]!.rows.length === 0) return
-    // A sticky header's cell measures y 0 inside its sticky wrapper, so aim at the first row: the
-    // list subtracts the header's height from that row's offset, landing the header at the top.
-    const sticky = current.some((section) => section.sticky)
+    const target = sectionAnchorTarget(current, anchor.id)
+    if (target == null) return
+    // The list ignores a cell's metrics once its index shifts until it lays out again, which a
+    // sticky header in its wrapper never does, so a measured target scrolls by these frames.
+    const frames = cellFramesRef.current
+    const cell = frames.get(target.cellKey)
+    const header = target.headerKey == null ? undefined : frames.get(target.headerKey)
+    if (cell?.index === target.flatIndex && (target.headerKey == null || header != null)) {
+      landingRef.current = false
+      listRef.current
+        ?.getScrollResponder()
+        ?.scrollTo({ y: cell.y - (header?.height ?? 0), animated: false })
+      return
+    }
     listRef.current?.scrollToLocation({
-      sectionIndex,
-      itemIndex: sticky ? 1 : 0,
+      sectionIndex: target.sectionIndex,
+      itemIndex: target.itemIndex,
       viewPosition: 0,
       animated: false,
     })
@@ -657,18 +730,25 @@ function SheetNativeList<T>({
     },
   )
 
-  // A refresh can put a newly keyed row first, unmeasured when the anchor applies, so the list
-  // guesses its offset; its first layout lands the anchor on the measured one.
-  const handleFirstRowLayout = useCallback(
-    (sectionId: string) => {
-      const anchor = anchorRef.current
-      if (anchor?.kind === 'section' && anchor.id === sectionId) applyAnchor()
-    },
+  const cellLayoutListener = useMemo<CellLayoutListener>(
+    () => ({
+      onCellLayout: (cellKey, frame) => {
+        cellFramesRef.current.set(cellKey, frame)
+        const anchor = anchorRef.current
+        if (!landingRef.current || anchor?.kind !== 'section') return
+        const target = sectionAnchorTarget(sectionsRef.current, anchor.id)
+        if (cellKey === target?.cellKey || cellKey === target?.headerKey) applyAnchor()
+      },
+      onCellUnmount: (cellKey) => {
+        cellFramesRef.current.delete(cellKey)
+      },
+    }),
     [applyAnchor],
   )
 
   const releaseAnchor = useCallback(() => {
     anchorRef.current = null
+    landingRef.current = false
     retryRef.current = null
   }, [])
 
@@ -679,6 +759,7 @@ function SheetNativeList<T>({
   useEffect(() => {
     if (pendingScrollRowId == null) return
     anchorRef.current = { kind: 'row', id: pendingScrollRowId }
+    landingRef.current = false
     onInitialScrollDone()
     applyAnchor()
   }, [pendingScrollRowId, onInitialScrollDone, applyAnchor])
@@ -687,6 +768,7 @@ function SheetNativeList<T>({
     if (pendingScrollSectionId == null) return
     if (hasRenderedSection(sectionsRef.current, pendingScrollSectionId)) {
       anchorRef.current = { kind: 'section', id: pendingScrollSectionId }
+      landingRef.current = true
       applyAnchor()
     }
     onScrollRequestDone()
@@ -713,32 +795,33 @@ function SheetNativeList<T>({
 
   const anySticky = sections.some((s) => s.sticky)
   return (
-    <BottomSheetSectionList
-      ref={listRef}
-      sections={sections.map((s) => ({ key: s.id, source: s, data: s.rows }))}
-      keyExtractor={(row) => row.id}
-      stickySectionHeadersEnabled={anySticky}
-      keyboardShouldPersistTaps="handled"
-      className={className}
-      style={style}
-      ItemSeparatorComponent={() => ROW_DIVIDER}
-      nativeID={listboxId}
-      accessibilityRole="list"
-      onLayout={(e) => {
-        const { height } = e.nativeEvent.layout
-        if (height === viewportHeightRef.current) return
-        viewportHeightRef.current = height
-        applyAnchor()
-      }}
-      onScrollBeginDrag={releaseAnchor}
-      onScrollToIndexFailed={handleScrollToIndexFailed}
-      renderSectionHeader={({ section }) =>
-        section.source.header != null ? renderHeader(section.source) : null
-      }
-      renderItem={({ item, index, section }) =>
-        renderItem(item, index === 0 ? () => handleFirstRowLayout(section.source.id) : undefined)
-      }
-    />
+    <CellLayoutContext.Provider value={cellLayoutListener}>
+      <BottomSheetSectionList
+        ref={listRef}
+        sections={sections.map((s) => ({ key: s.id, source: s, data: s.rows }))}
+        keyExtractor={(row) => row.id}
+        stickySectionHeadersEnabled={anySticky}
+        keyboardShouldPersistTaps="handled"
+        className={className}
+        style={style}
+        ItemSeparatorComponent={() => ROW_DIVIDER}
+        nativeID={listboxId}
+        accessibilityRole="list"
+        onLayout={(e) => {
+          const { height } = e.nativeEvent.layout
+          if (height === viewportHeightRef.current) return
+          viewportHeightRef.current = height
+          applyAnchor()
+        }}
+        onScrollBeginDrag={releaseAnchor}
+        onScrollToIndexFailed={handleScrollToIndexFailed}
+        renderSectionHeader={({ section }) =>
+          section.source.header != null ? renderHeader(section.source) : null
+        }
+        renderItem={({ item }) => renderItem(item)}
+        CellRendererComponent={LayoutReportingCell}
+      />
+    </CellLayoutContext.Provider>
   )
 }
 
