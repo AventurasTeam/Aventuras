@@ -1,12 +1,4 @@
-import {
-  Brain,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Star,
-  TriangleAlert,
-  Wrench,
-} from 'lucide-react-native'
+import { Brain, Check, ChevronDown, ChevronUp, Cog, Star, TriangleAlert } from 'lucide-react-native'
 import { useCallback, useId, useMemo, useState, type Ref } from 'react'
 import { Platform, Pressable, ScrollView, View } from 'react-native'
 
@@ -23,6 +15,8 @@ import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+
+import { initialScrollRowIdOf, pickerRowId } from './provider-model-picker-scroll'
 
 type ModelRef = { providerId: string; modelId: string }
 
@@ -86,10 +80,6 @@ const DEFAULT_CAPABILITY_KEYWORDS: Record<string, keyof Capabilities> = {
   structured: 'structured',
 }
 
-function rowId(source: 'favorite' | 'provider', ref: ModelRef): string {
-  return `${source}-${ref.providerId}-${ref.modelId}`
-}
-
 // Match query against the row text + capability-keyword whole-token contract.
 // `providerName` is included so typing "anth" collapses to Anthropic-namespaced rows.
 function matchesQuery(
@@ -113,11 +103,28 @@ function matchesQuery(
   return false
 }
 
+// Canon's `⚙` is lucide Cog: Wrench means tool calling on App Settings' badges, Settings means app settings.
 function CapabilityIcons({ capabilities }: { capabilities?: Capabilities }) {
   return (
     <View className="w-12 flex-row items-center justify-end gap-1">
-      {capabilities?.reasoning ? <Icon as={Brain} size="sm" className="text-fg-muted" /> : null}
-      {capabilities?.structured ? <Icon as={Wrench} size="sm" className="text-fg-muted" /> : null}
+      {capabilities?.reasoning ? (
+        <View
+          role="img"
+          aria-label={t('modelPicker.capability.reasoning')}
+          testID="model-picker-capability-reasoning"
+        >
+          <Icon as={Brain} size="sm" className="text-fg-muted" />
+        </View>
+      ) : null}
+      {capabilities?.structured ? (
+        <View
+          role="img"
+          aria-label={t('modelPicker.capability.structuredOutput')}
+          testID="model-picker-capability-structured"
+        >
+          <Icon as={Cog} size="sm" className="text-fg-muted" />
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -414,11 +421,11 @@ function ProviderModelPicker({
   const [query, setQuery] = useState('')
 
   const favoritesByKey = useMemo(
-    () => new Set(favorites.map((f) => rowId('provider', f))),
+    () => new Set(favorites.map((f) => pickerRowId('provider', f))),
     [favorites],
   )
 
-  // Determine if the current value is in a broken state per the trigger spec.
+  // Reads every entry, offered or not: a value stored on a model no list offers (R26) shows plain.
   const brokenState = useMemo<'provider-missing' | 'model-not-in-catalog' | null>(() => {
     if (!value) return null
     const provider = providers.find((p) => p.id === value.providerId)
@@ -438,8 +445,13 @@ function ProviderModelPicker({
   // listing both row ids tints both mirrors of the selection (per wireframe).
   const selectedRowIds = useMemo<string[] | undefined>(() => {
     if (!value) return undefined
-    return [rowId('favorite', value), rowId('provider', value)]
+    return [pickerRowId('favorite', value), pickerRowId('provider', value)]
   }, [value])
+
+  const initialScrollRowId = useMemo(
+    () => initialScrollRowIdOf(value, providers),
+    [value, providers],
+  )
 
   // Build the substrate's sections from providers + favorites, post-filter.
   const sections = useMemo<Section<PickerRowData>[]>(() => {
@@ -452,6 +464,8 @@ function ProviderModelPicker({
           const provider = providers.find((p) => p.id === favRef.providerId)
           const providerName = provider?.name ?? favRef.providerId
           const modelEntry = provider?.models.find((m) => m.id === favRef.modelId)
+          // Skipped, not drawn broken: the provider lists it, just never for a generation slot.
+          if (modelEntry?.offered === false) return null
           const brokenFavorite = provider != null && provider.hasFetchedList && modelEntry == null
           if (
             !matchesQuery(
@@ -465,7 +479,7 @@ function ProviderModelPicker({
             return null
           }
           return {
-            id: rowId('favorite', favRef),
+            id: pickerRowId('favorite', favRef),
             data: {
               modelRef: favRef,
               providerName,
@@ -490,16 +504,20 @@ function ProviderModelPicker({
     // Provider sections — order matches providers prop.
     for (const provider of providers) {
       const rows: Row<PickerRowData>[] = provider.models
-        .filter((m) => matchesQuery(m.id, provider.name, m.capabilities, query, capabilityKeywords))
+        .filter(
+          (m) =>
+            m.offered !== false &&
+            matchesQuery(m.id, provider.name, m.capabilities, query, capabilityKeywords),
+        )
         .map((m) => {
           const modelRef: ModelRef = { providerId: provider.id, modelId: m.id }
           return {
-            id: rowId('provider', modelRef),
+            id: pickerRowId('provider', modelRef),
             data: {
               modelRef,
               providerName: provider.name,
               capabilities: m.capabilities,
-              isFavorite: favoritesByKey.has(rowId('provider', modelRef)),
+              isFavorite: favoritesByKey.has(pickerRowId('provider', modelRef)),
               source: 'provider' as const,
             },
           }
@@ -572,8 +590,7 @@ function ProviderModelPicker({
         searchPlaceholder={t('modelPicker.searchPlaceholder')}
         sections={sections}
         selectedRowIds={selectedRowIds}
-        // The provider-section twin: the Favorites strip already sits at the top.
-        initialScrollRowId={value ? rowId('provider', value) : undefined}
+        initialScrollRowId={initialScrollRowId}
         matchTriggerWidth
         onQueryChange={setQuery}
         renderTrigger={renderTrigger}
