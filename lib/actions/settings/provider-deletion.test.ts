@@ -246,7 +246,7 @@ describe('inspectProviderDeletion', () => {
     })
   })
 
-  // I30: plain property guards, so one key of the wrong shape can't hide a blocker.
+  // Plain property guards, so one key of the wrong shape can't hide a blocker.
   it('blocks on a story whose other keys are the wrong shape', async () => {
     insertStory({
       id: 'story_odd',
@@ -339,7 +339,7 @@ describe('inspectProviderDeletion', () => {
     })
   })
 
-  // Review Focus 1: a blob of the wrong shape reads as nothing, and the scan goes on past it.
+  // A blob of the wrong shape reads as nothing, and the scan goes on past it.
   it('reads malformed or wrong-shaped settings as no blocker and no override, without throwing', async () => {
     const wrong: [string, unknown][] = [
       ['story_malformed', '{"embeddingBackend":"provider","embedding_provider_id":"prov_target"'],
@@ -491,6 +491,15 @@ describe('deleteProvider', () => {
         'a story embedding through another provider',
         () => {
           insertStory({ id: 'story_elsewhere', settings: embeddingThrough(OTHER.id) })
+        },
+      ],
+      [
+        'a local story with the provider id left over',
+        () => {
+          insertStory({
+            id: 'story_local',
+            settings: { embeddingBackend: 'local', embedding_provider_id: TARGET.id },
+          })
         },
       ],
       [
