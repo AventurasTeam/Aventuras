@@ -2,7 +2,11 @@
   "title": "Aventuras",
   "banner": {
     "aiNotConfigured": "AI generation not configured.",
-    "setUpProvider": "Set up a provider →"
+    "setUpProvider": "Set up a provider →",
+    "memoryNotConfigured": "Memory not configured — set up an embedder to create stories.",
+    "openSettings": "Open settings →",
+    "profileErrors_one": "{{count}} profile has configuration errors.",
+    "profileErrors_other": "{{count}} profiles have configuration errors."
   },
   "list": {
     "title": "Stories",

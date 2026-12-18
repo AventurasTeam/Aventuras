@@ -92,7 +92,7 @@ export const wizard = {
   // shell when no usable embedder resolves. The title is reason-independent, so
   // it's the stable assertion target.
   embedGateTitle: (page: Page): Locator =>
-    page.getByText(t('wizard:embedGate.title'), { exact: false }),
+    page.getByText(t('wizard:embedGate.title'), { exact: true }),
 
   // The gate's settings button when the fix is on Embedding models (model not installed, files
   // missing); a missing endpoint gets `openProviders`, every other reason `openSettings`.

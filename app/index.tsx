@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRouter, type Href } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 
-import { settingsTabHref } from '@/components/app-settings/settings-links'
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { readerHref } from '@/components/reader/reader-href'
 import { ScreenShell } from '@/components/shells/screen-shell'
@@ -278,9 +277,7 @@ export default function Index() {
         onSort={(sort: StorySort) => setQuery((q) => ({ ...q, sort }))}
         onNewStory={onNewStory}
         cardHandlers={cardHandlers}
-        banner={
-          <AppBannerHost onConfigureProvider={() => router.push(settingsTabHref('providers'))} />
-        }
+        banner={<AppBannerHost />}
       />
 
       <ConcurrentStatePrompt
