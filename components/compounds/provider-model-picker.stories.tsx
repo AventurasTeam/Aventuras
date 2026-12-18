@@ -656,15 +656,23 @@ const REFRESHED_MODELS: ModelEntry[] = [
 
 const refreshProviderSpy = fn()
 let landRefresh: (() => void) | null = null
+let settleRefreshUnchanged: (() => void) | null = null
 
 function resetRefreshHarness() {
   refreshProviderSpy.mockClear()
   landRefresh = null
+  settleRefreshUnchanged = null
 }
 
 function landPendingRefresh() {
   if (landRefresh === null) throw new Error('No refresh is pending')
   landRefresh()
+}
+
+// A refresh that stores nothing new: the promise settles and `providers` keeps its identity.
+function settlePendingRefreshUnchanged() {
+  if (settleRefreshUnchanged === null) throw new Error('No refresh is pending')
+  settleRefreshUnchanged()
 }
 
 // The refresh lands when the play says so: the source swaps, then the promise settles, as the
@@ -679,6 +687,7 @@ function RefreshDemo({
   const onRefreshProvider = useCallback((providerId: string) => {
     refreshProviderSpy(providerId)
     return new Promise<void>((resolve) => {
+      settleRefreshUnchanged = resolve
       landRefresh = () => {
         setProviders((prev) =>
           prev.map((p) => (p.id === providerId ? { ...p, models: REFRESHED_MODELS } : p)),
@@ -804,6 +813,41 @@ export const SectionRefreshOfFilteredOutSectionPhone: Story = {
   globals: { viewport: { value: 'phone390' } },
   render: () => <RefreshDemo />,
   play: () => playRefreshOfFilteredOutSection({ phone: true }),
+}
+
+// Nothing else re-renders the header here, so only the picker's own release clears `aria-busy`.
+async function playRefreshReleasesWithoutListChange({ phone }: { phone: boolean }) {
+  resetRefreshHarness()
+  await waitForTier(phone ? 'phone' : 'desktop')
+  await userEvent.click(screen.getByRole('button', { name: t('modelPicker.placeholder') }))
+  const beta = await screen.findByRole('group', { name: sectionHeader('Beta', 3) }, LIST_WAIT)
+  await userEvent.click(within(beta).getByRole('button', { name: refreshLabel('Beta') }))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: refreshLabel('Beta') })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    ),
+  )
+
+  settlePendingRefreshUnchanged()
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: refreshLabel('Beta') })).not.toHaveAttribute(
+      'aria-busy',
+    ),
+  )
+  await expect(screen.getByRole('group', { name: sectionHeader('Beta', 3) })).toBeInTheDocument()
+  await expect(refreshProviderSpy).toHaveBeenCalledTimes(1)
+}
+
+export const SectionRefreshReleasesWithoutListChange: Story = {
+  render: () => <RefreshDemo />,
+  play: () => playRefreshReleasesWithoutListChange({ phone: false }),
+}
+
+export const SectionRefreshReleasesWithoutListChangePhone: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  render: () => <RefreshDemo />,
+  play: () => playRefreshReleasesWithoutListChange({ phone: true }),
 }
 
 // A long section ahead of Beta, so a search's first match sits far above Beta's header.
