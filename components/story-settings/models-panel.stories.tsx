@@ -878,6 +878,8 @@ async function pickOpensPlay(tier: Tier) {
   await waitForTier(tier, WAIT)
   const row = await rowOf('narrative')
   expect(screen.queryByTestId('model-row-narrative-settings-toggle')).not.toBeInTheDocument()
+  // No override, no fields: an edit there would have no model to save under.
+  expect(screen.queryByTestId('model-row-narrative-form-temperature')).not.toBeInTheDocument()
   await pickModel(row, 'seed/fast')
   await expectExpanded('narrative', true)
   await expect(sliderInput('narrative', 'temperature', COPY.temperature)).resolves.toHaveValue(
@@ -947,6 +949,12 @@ async function oneSettingPlay(tier: Tier, onCommit: HarnessProps['onCommit']) {
   const bar = await screen.findByTestId('save-bar', {}, WAIT)
   expect(bar).toHaveTextContent(COPY.narrativeField)
   expect(bar).not.toHaveTextContent(COPY.classifierField)
+  // Collapsed, the summary shows what Save would write, not what is stored.
+  await userEvent.click(await settingsToggle('narrative'))
+  await expectExpanded('narrative', false)
+  expect(screen.getByTestId('model-row-narrative-summary')).toHaveTextContent(
+    'temp 0.5 · max 512 · timeout default',
+  )
   await save()
   await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(1), WAIT)
   expect(onCommit).toHaveBeenCalledWith({
