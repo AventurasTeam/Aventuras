@@ -14,6 +14,8 @@ import {
   type ReasoningLevel,
 } from '@/lib/db'
 
+import { installEmbedderModel } from './embedder'
+
 const REPO_ROOT = join(__dirname, '..', '..')
 
 // Remove a seeded temp dir; safe to call more than once (launchApp also removes
@@ -45,6 +47,20 @@ export function createSeededUserDataDir(): { userDataDir: string; dbPath: string
     throw err
   }
   return { userDataDir, dbPath }
+}
+
+/** A temp userData with no database (the app migrates and inserts the singleton, stamp null) and
+ *  the fixture embedder installed; removes the dir if the install rejects. */
+export async function createFreshUserDataDir(): Promise<{ userDataDir: string; dbPath: string }> {
+  const userDataDir = mkdtempSync(join(tmpdir(), 'aventuras-e2e-'))
+  try {
+    await installEmbedderModel(userDataDir)
+  } catch (err) {
+    removeUserDataDir(userDataDir)
+    throw err
+  }
+  // Where getDbFilePath() resolves under --user-data-dir; nothing is there until the app starts.
+  return { userDataDir, dbPath: join(userDataDir, 'aventuras.db') }
 }
 
 // Read, change and write back the providers blob; runs before launch so boot reads the result.
