@@ -90,8 +90,8 @@ export function buildStorySettings(
       creative: readonly SuggestionCategory[]
     }
   },
-  // Not folded into `app`: the dim is resolved per story from the wizard's
-  // Matryoshka pick, not copied off an app-level column like the two above.
+  // Not folded into `app`: the dim is per story (the wizard's Matryoshka pick, or the dim a
+  // repaired story carries), not copied off an app-level column like the two above.
   effectiveDim?: number | null,
 ): StorySettings {
   const appPalette = app.defaultSuggestionCategories[mode]
@@ -106,14 +106,11 @@ export function buildStorySettings(
     // the column carries no separate unset marker — so substitute the built-in
     // per-mode set rather than freezing emptiness into the story.
     suggestionCategories: appPalette.length > 0 ? appPalette : DEFAULT_SUGGESTION_CATEGORIES[mode],
-    // Both halves override unconditionally: defaultStorySettings is a template
-    // for the other fields, but the embedder selection has its own app-level
-    // columns, and a stale copy in the template must not outrank them.
+    // All three override unconditionally: a stale copy in the defaultStorySettings template
+    // must not outrank the app-level embedder columns or the story's own dim.
     embedding_model_id: app.embeddingModelId ?? STORY_SETTINGS_DEFAULTS.embedding_model_id,
     embedding_provider_id: app.embeddingProviderId ?? undefined,
-    // Omit when null so the field stays absent (native dim), not stored as a
-    // value the tightened positive-int schema would reject.
-    ...(effectiveDim != null ? { effectiveDim } : {}),
+    effectiveDim: effectiveDim ?? undefined,
   })
   // Zod keeps an `undefined` override as a present own property with no bindable form
   // in the key-scoped settings write. Pruned here so the overrides stay unconditional.

@@ -63,7 +63,8 @@ function makeEmbedRows(
     opts.beforeBatch?.(n, rows)
     calls.push(rows)
     if (opts.throwOnCall === n) throw new Error(`embed failed on batch ${n}`)
-    const dim = config.dim ?? DIM
+    const truncation = config.backend === 'provider' ? config.truncation : null
+    const dim = truncation?.effectiveDim ?? config.dim ?? DIM
     await ensureVecTables(dim, async (sql) => {
       sqlite.exec(sql)
     })
@@ -306,6 +307,19 @@ function hasPatch(ops: SqlOp[], predicate: PatchPredicate): boolean {
 
 function callsPatching(runSpy: ReturnType<typeof vi.fn>, predicate: PatchPredicate): SqlOp[][] {
   return opsOf(runSpy).filter((ops) => hasPatch(ops, predicate))
+}
+
+/** The story on provider model OLD at `effectiveDim`, as a Matryoshka story stores it. */
+function seedProviderStoryAt(sqlite: DatabaseSync, effectiveDim: number): void {
+  sqlite.prepare('UPDATE stories SET settings = ? WHERE id = ?').run(
+    JSON.stringify({
+      embedding_model_id: OLD,
+      embeddingBackend: 'provider',
+      embedding_provider_id: 'prov1',
+      effectiveDim,
+    }),
+    's1',
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -1093,5 +1107,151 @@ describe('embedder-swap engine', () => {
         targetConfig: cfg(NEW),
       }),
     ).rejects.toBeInstanceOf(SwapStoryMissingError)
+  })
+
+  it('11. phase 2 onto a provider target whose config has no truncation drops effectiveDim', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    seedProviderStoryAt(sqlite, 512)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    const result = await startSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: null,
+      targetConfig: {
+        backend: 'provider',
+        providerId: 'prov1',
+        modelId: NEW,
+        dim: DIM,
+        truncation: null,
+      },
+    })
+
+    expect(result).toBe('completed')
+    const s = storySettings(sqlite)
+    expect(s?.embedding_model_id).toBe(NEW)
+    expect(s).not.toHaveProperty('effectiveDim')
+  })
+
+  it('11b. phase 2 onto a provider target truncating to 512 keeps effectiveDim', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    seedProviderStoryAt(sqlite, 512)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    const result = await startSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: null,
+      targetConfig: {
+        backend: 'provider',
+        providerId: 'prov1',
+        modelId: NEW,
+        dim: 768,
+        truncation: { effectiveDim: 512, serverSide: true },
+      },
+    })
+
+    expect(result).toBe('completed')
+    const s = storySettings(sqlite)
+    expect(s?.embedding_model_id).toBe(NEW)
+    expect(s?.effectiveDim).toBe(512)
+    expect(idsForModel(sqlite, 'entities_vec_512', NEW)).toEqual(['e1', 'e2', 'e3'])
+    expect(idsForModel(sqlite, 'lore_vec_512', NEW)).toEqual(['l1'])
+    expect(
+      sqlite.prepare("SELECT 1 FROM sqlite_master WHERE name = 'entities_vec_768'").get(),
+    ).toBe(undefined)
+  })
+
+  it('11c. a same-model re-index the target now serves natively drops effectiveDim (D2)', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    seedProviderStoryAt(sqlite, 512)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    // The swap rule resolves the story's own model, now probed at native 384, with no truncation.
+    const result = await reindexStory(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: null,
+      targetConfig: {
+        backend: 'provider',
+        providerId: 'prov1',
+        modelId: OLD,
+        dim: DIM,
+        truncation: null,
+      },
+    })
+
+    expect(result).toBe('completed')
+    const s = storySettings(sqlite)
+    expect(s?.embedding_model_id).toBe(OLD)
+    expect(s).not.toHaveProperty('effectiveDim')
+  })
+
+  it('11d. relabel onto a provider target keeps effectiveDim', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    seedProviderStoryAt(sqlite, 512)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    await relabelModel(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      oldModelId: OLD,
+      target: { modelId: NEW, backend: 'provider', providerId: 'prov1' },
+    })
+
+    const s = storySettings(sqlite)
+    expect(s?.embedding_model_id).toBe(NEW)
+    expect(s?.effectiveDim).toBe(512)
+  })
+
+  it('11e. relabel onto a local target drops effectiveDim', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    seedProviderStoryAt(sqlite, 512)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    await relabelModel(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      oldModelId: OLD,
+      target: { modelId: NEW, backend: 'local' },
+    })
+
+    const s = storySettings(sqlite)
+    expect(s?.embedding_model_id).toBe(NEW)
+    expect(s).not.toHaveProperty('effectiveDim')
+  })
+
+  it('11f. phase 2 onto a local target drops effectiveDim', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    seedProviderStoryAt(sqlite, 512)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    const result = await startSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: null,
+      targetConfig: cfg(NEW),
+    })
+
+    expect(result).toBe('completed')
+    const s = storySettings(sqlite)
+    expect(s?.embeddingBackend).toBe('local')
+    expect(s).not.toHaveProperty('effectiveDim')
   })
 })

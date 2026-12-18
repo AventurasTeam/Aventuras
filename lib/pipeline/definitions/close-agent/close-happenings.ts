@@ -46,17 +46,20 @@ export function __setCloseEmbedDepsForTest(deps: CloseEmbedDeps | undefined): vo
 
 const TIMED_OUT = `embed timed out after ${EMBED_TIMEOUT_MS}ms`
 
-/** Per-turn retrieval's resolution, keyed by the run's story. */
-async function resolveCloseEmbedDeps(phase: PhaseContext): Promise<CloseEmbedDeps | PhaseFailure> {
+/** Per-turn retrieval's resolution, keyed by the run's story; `signal` bounds the dim probe. */
+async function resolveCloseEmbedDeps(
+  phase: PhaseContext,
+  signal: AbortSignal,
+): Promise<CloseEmbedDeps | PhaseFailure> {
   const { storyId } = phase
   if (storyId === null)
     return embedderInitFailure('embedder not configured: the close has no story')
   const settings = storiesStore.getStories().rows.find((row) => row.id === storyId)?.settings
   if (settings == null)
     return embedderInitFailure(`embedder not configured: story ${storyId} isn't loaded`)
-  const embedder = await resolveStoryEmbedder(storyId, settings)
+  const embedder = await resolveStoryEmbedder(storyId, settings, signal, phase.actionId)
   if ('status' in embedder) return embedder
-  const { embedRows, revalidateRows } = composeRetrievalEmbedDeps(embedder.config)
+  const { embedRows, revalidateRows } = composeRetrievalEmbedDeps(embedder.config, phase.actionId)
   return {
     embedRows,
     revalidateRows,
@@ -184,23 +187,25 @@ async function* embedRange(
   const { phase, branchId } = ctx
   const range = await readRangeHappenings(ctx)
   if (range.length < 2) return { status: 'completed' }
-  let deps: CloseEmbedDeps | PhaseFailure
-  try {
-    deps = testDeps ?? (await resolveCloseEmbedDeps(phase))
-  } catch (error) {
-    // A stopped close must end aborted, not failed, whatever the listing raised.
-    if (phase.abortSignal.aborted) return { status: 'aborted' }
-    throw error
-  }
-  // A stop during the listing outranks a resolution failure the stopped close would raise.
-  if (phase.abortSignal.aborted) return { status: 'aborted' }
-  if ('status' in deps) return deps
-
   const ids = range.map(({ id }) => id)
+  // One bound over the run-time dim probe and the sync stage.
   const bounded = boundedSignal(phase.abortSignal, EMBED_TIMEOUT_MS)
+  let deps: CloseEmbedDeps
   let sync: SyncStageResult
   try {
-    // generation-pipeline.md → Writes: vec0 rows and flags outside the delta log, on the run's handle.
+    let resolved: CloseEmbedDeps | PhaseFailure
+    try {
+      resolved = testDeps ?? (await resolveCloseEmbedDeps(phase, bounded.signal))
+    } catch (error) {
+      // A stopped close must end aborted, not failed, whatever the listing raised.
+      if (phase.abortSignal.aborted) return { status: 'aborted' }
+      throw error
+    }
+    // A stop during the listing or the probe outranks a resolution failure it would raise.
+    if (phase.abortSignal.aborted) return { status: 'aborted' }
+    if ('status' in resolved) return resolved
+    deps = resolved
+    // generation-pipeline.md → Writes: vec0 rows and flags sit outside the delta log.
     sync = await runSyncStage({
       branchIds: [branchId],
       abortSignal: bounded.signal,

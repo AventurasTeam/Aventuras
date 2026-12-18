@@ -1,15 +1,35 @@
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { APP_SETTINGS_DEFAULTS, APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
+import {
+  APP_SETTINGS_DEFAULTS,
+  APP_SETTINGS_SINGLETON_ID,
+  appSettings,
+  type ProviderInstance,
+  type StorySettings,
+} from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import {
+  __resetDiagnosticsGate,
+  clearBuffers,
+  configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
+} from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import {
+  commitProviderEmbedderDefault,
   ensureProviderEmbeddingDim,
+  probeEmbeddingDimAtRunTime,
+  probeEmbeddingDimForProvider,
   probeProviderEmbeddingDim,
+  setDefaultEffectiveDim,
   setEmbedderDefaults,
+  setEmbedderDefaultsOps,
+  type EmbedderDefaultsInput,
+  type RunEmbedderProbe,
 } from './embedder'
+import { AppSettingsStaleStoreError } from './errors'
 import { addProvider } from './providers'
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
@@ -21,6 +41,8 @@ beforeEach(async () => {
   await rehydrateAppSettings(db)
 })
 afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   resetAllStores()
 })
 
@@ -103,28 +125,127 @@ describe('setEmbedderDefaults', () => {
   })
 })
 
-describe('provider embedding dimension probes', () => {
-  const provider = {
-    id: 'prov-1',
-    type: 'openai-compatible' as const,
-    displayName: 'Provider',
-    apiKey: 'k',
-    endpoint: 'http://localhost:1234/v1',
+const provider: ProviderInstance = {
+  id: 'prov-1',
+  type: 'openai-compatible',
+  displayName: 'Provider',
+  apiKey: 'k',
+  endpoint: 'http://localhost:1234/v1',
+  favoriteModelIds: [],
+  cachedModels: [{ id: 'embed-1', capabilities: { embedding: true } }],
+}
+const EMBED_1 = { providerId: 'prov-1', modelId: 'embed-1' }
+
+const ctx = () => ({ db, runInTransaction })
+
+async function storeProviders(
+  providers: ProviderInstance[],
+  opts: { rehydrate: boolean },
+): Promise<void> {
+  await db
+    .update(appSettings)
+    .set({ providers })
+    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  if (opts.rehydrate) await rehydrateAppSettings(db)
+}
+
+async function storedProviders(): Promise<ProviderInstance[]> {
+  const [row] = await db.select({ providers: appSettings.providers }).from(appSettings)
+  return row.providers
+}
+
+/** A probe whose every call waits for `release`, then answers `dim`. */
+function heldProbe(dim = 1536) {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const runTest = vi.fn<RunEmbedderProbe>(async () => {
+    await gate
+    return { ok: true, dim, ms: 1 }
+  })
+  return { runTest, release: () => release() }
+}
+
+describe('probeEmbeddingDimForProvider (the value form)', () => {
+  const unsaved: ProviderInstance = {
+    id: 'prov-unsaved',
+    type: 'openai-compatible',
+    displayName: 'Typed in onboarding',
+    apiKey: 'sk-onboarding-typed-key',
+    endpoint: 'http://unsaved.test/v1',
     favoriteModelIds: [],
-    cachedModels: [{ id: 'embed-1', capabilities: { embedding: true } }],
   }
 
-  it('persists the native dimension returned by a successful probe', async () => {
-    await addProvider(provider, { db, runInTransaction })
-    const runTest = vi.fn(async () => ({ ok: true as const, dim: 1536, ms: 12 }))
+  it('probes a provider never stored, native and untruncated, writing nothing to the row or the store', async () => {
+    await addProvider(provider, ctx())
+    const [rowBefore] = await db.select().from(appSettings)
+    const storeBefore = appSettingsStore.getAppSettings()
+    const signal = new AbortController().signal
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1024, ms: 7 }))
 
     await expect(
-      probeProviderEmbeddingDim(
-        { providerId: 'prov-1', modelId: 'embed-1' },
-        { db, runInTransaction },
-        runTest,
-      ),
-    ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
+      probeEmbeddingDimForProvider(unsaved, 'embed-new', { signal, runTest }),
+    ).resolves.toEqual({ ok: true, dim: 1024, ms: 7 })
+
+    // dim: null declares the native dimension unknown; 0 would type-check and make the service
+    // reject every response.
+    expect(runTest).toHaveBeenCalledWith(
+      {
+        backend: 'provider',
+        providerId: 'prov-unsaved',
+        modelId: 'embed-new',
+        dim: null,
+        truncation: null,
+      },
+      unsaved,
+      signal,
+      undefined,
+    )
+    const [rowAfter] = await db.select().from(appSettings)
+    expect(rowAfter).toEqual(rowBefore)
+    expect(appSettingsStore.getAppSettings()).toEqual(storeBefore)
+  })
+
+  it.each<[number, string]>([
+    [0, 'The provider answered an embedding dimension of 0'],
+    [1.5, 'The provider answered an embedding dimension of 1.5'],
+    [-768, 'The provider answered an embedding dimension of -768'],
+  ])('fails as a call when the probe answers dimension %s', async (dim, message) => {
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim, ms: 3 }))
+
+    await expect(probeEmbeddingDimForProvider(unsaved, 'embed-new', { runTest })).resolves.toEqual({
+      ok: false,
+      kind: 'call',
+      message,
+    })
+  })
+
+  it('passes a failed probe through unchanged', async () => {
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({
+      ok: false,
+      kind: 'init',
+      message: 'HTTP 401: bad key',
+    }))
+
+    await expect(probeEmbeddingDimForProvider(unsaved, 'embed-new', { runTest })).resolves.toEqual({
+      ok: false,
+      kind: 'init',
+      message: 'HTTP 401: bad key',
+    })
+  })
+})
+
+describe('probeProviderEmbeddingDim', () => {
+  it('probes the stored provider under a signal and stores the native dimension', async () => {
+    await addProvider(provider, ctx())
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(probeProviderEmbeddingDim(EMBED_1, ctx(), runTest)).resolves.toEqual({
+      ok: true,
+      dim: 1536,
+      ms: 12,
+    })
 
     expect(runTest).toHaveBeenCalledWith(
       {
@@ -135,36 +256,25 @@ describe('provider embedding dimension probes', () => {
         truncation: null,
       },
       expect.objectContaining({ id: 'prov-1' }),
+      expect.any(AbortSignal),
+      // Outside a run: no action id to stamp on the probe's call.
+      undefined,
     )
-    expect(
-      appSettingsStore
-        .getAppSettings()
-        .providers[0].cachedModels?.find((model) => model.id === 'embed-1')?.capabilities,
-    ).toMatchObject({ embedding: true, embeddingDim: 1536 })
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+    ])
   })
 
-  it('uses a cached native dimension without probing again', async () => {
-    await addProvider(
-      {
-        ...provider,
-        cachedModels: [
-          {
-            id: 'embed-1',
-            capabilities: { embedding: true, embeddingDim: 768 },
-          },
-        ],
-      },
-      { db, runInTransaction },
-    )
-    const runTest = vi.fn()
+  it('fails as init without probing a provider the store does not hold', async () => {
+    const runTest = vi.fn<RunEmbedderProbe>()
 
     await expect(
-      ensureProviderEmbeddingDim(
-        { providerId: 'prov-1', modelId: 'embed-1' },
-        { db, runInTransaction },
-        runTest,
-      ),
-    ).resolves.toMatchObject({ ok: true, dim: 768 })
+      probeProviderEmbeddingDim({ providerId: 'prov-missing', modelId: 'embed-1' }, ctx(), runTest),
+    ).resolves.toEqual({
+      ok: false,
+      kind: 'init',
+      message: 'Provider prov-missing is not configured',
+    })
     expect(runTest).not.toHaveBeenCalled()
   })
 
@@ -174,50 +284,641 @@ describe('provider embedding dimension probes', () => {
   ])(
     'fails as endpoint-changed and stores no dimension when the endpoint moves %s while it probes',
     async (_label, rehydrate) => {
-      await addProvider(provider, { db, runInTransaction })
-      const moved = { ...provider, endpoint: 'http://moved.test/v1', cachedModels: [] }
-      const runTest = vi.fn(async () => {
-        await db
-          .update(appSettings)
-          .set({ providers: [moved] })
-          .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-        if (rehydrate) await rehydrateAppSettings(db)
-        return { ok: true as const, dim: 1536, ms: 12 }
+      await addProvider(provider, ctx())
+      const runTest = vi.fn<RunEmbedderProbe>(async () => {
+        await storeProviders(
+          [{ ...provider, endpoint: 'http://moved.test/v1', cachedModels: [] }],
+          {
+            rehydrate,
+          },
+        )
+        return { ok: true, dim: 1536, ms: 12 }
       })
 
-      await expect(
-        probeProviderEmbeddingDim(
-          { providerId: 'prov-1', modelId: 'embed-1' },
-          { db, runInTransaction },
-          runTest,
-        ),
-      ).resolves.toEqual({
+      await expect(probeProviderEmbeddingDim(EMBED_1, ctx(), runTest)).resolves.toEqual({
         ok: false,
         kind: 'endpoint-changed',
-        message: 'The provider endpoint changed while probing',
+        message: 'The provider changed while probing',
       })
 
-      const [row] = await db.select({ providers: appSettings.providers }).from(appSettings)
-      expect(row.providers[0].cachedModels).toEqual([])
+      expect((await storedProviders())[0].cachedModels).toEqual([])
     },
   )
 
+  it.each<[string, boolean]>([
+    ['with the store re-read', true],
+    ['from the row alone, the store left stale', false],
+  ])(
+    'fails as init, never rejecting, when the provider is removed %s while it probes',
+    async (_label, rehydrate) => {
+      await addProvider(provider, ctx())
+      const runTest = vi.fn<RunEmbedderProbe>(async () => {
+        await storeProviders([], { rehydrate })
+        return { ok: true, dim: 1536, ms: 12 }
+      })
+
+      await expect(probeProviderEmbeddingDim(EMBED_1, ctx(), runTest)).resolves.toEqual({
+        ok: false,
+        kind: 'init',
+        message: 'The provider was removed while probing',
+      })
+
+      expect(await storedProviders()).toEqual([])
+    },
+  )
+
+  it('rejects with AppSettingsStaleStoreError, the dimension in the row, when the store re-read fails (C2)', async () => {
+    await addProvider(provider, ctx())
+    // The re-read fails while the providers column still lands: the schema rejects this density.
+    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(probeProviderEmbeddingDim(EMBED_1, ctx(), runTest)).rejects.toBeInstanceOf(
+      AppSettingsStaleStoreError,
+    )
+
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+    ])
+  })
+
+  it('stores one entry on a provider with no cached models and leaves it unfetched (C10)', async () => {
+    await addProvider(
+      {
+        id: 'prov-1',
+        type: 'openai-compatible',
+        displayName: 'Provider',
+        apiKey: 'k',
+        endpoint: 'http://localhost:1234/v1',
+        favoriteModelIds: [],
+      },
+      ctx(),
+    )
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(probeProviderEmbeddingDim(EMBED_1, ctx(), runTest)).resolves.toEqual({
+      ok: true,
+      dim: 1536,
+      ms: 12,
+    })
+
+    const [stored] = await storedProviders()
+    expect(stored.cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+    ])
+    expect(stored).not.toHaveProperty('cachedAt')
+  })
+
   it('stores the dimension of a non-custom id the cache lacks once a fetch has landed', async () => {
-    await addProvider({ ...provider, cachedAt: 1000 }, { db, runInTransaction })
-    const runTest = vi.fn(async () => ({ ok: true as const, dim: 1536, ms: 12 }))
+    await addProvider({ ...provider, cachedAt: 1000 }, ctx())
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
 
     await expect(
       probeProviderEmbeddingDim(
         { providerId: 'prov-1', modelId: 'embed-unlisted' },
-        { db, runInTransaction },
+        ctx(),
         runTest,
       ),
     ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
 
-    const [row] = await db.select({ providers: appSettings.providers }).from(appSettings)
-    expect(row.providers[0].cachedModels).toEqual([
+    expect((await storedProviders())[0].cachedModels).toEqual([
       { id: 'embed-1', capabilities: { embedding: true } },
       { id: 'embed-unlisted', capabilities: { embedding: true, embeddingDim: 1536 } },
     ])
+  })
+
+  it('fails a probe still running at 30 seconds as a timed-out call, storing nothing', async () => {
+    await addProvider(provider, ctx())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const runTest = vi.fn<RunEmbedderProbe>(
+      (_config, _provider, signal) =>
+        new Promise<Awaited<ReturnType<RunEmbedderProbe>>>((resolve) => {
+          signal?.addEventListener('abort', () =>
+            resolve({ ok: false, kind: 'call', message: 'This operation was aborted' }),
+          )
+        }),
+    )
+
+    const pending = probeProviderEmbeddingDim(EMBED_1, ctx(), runTest)
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(runTest.mock.calls[0]?.[2]?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+
+    await expect(pending).resolves.toEqual({
+      ok: false,
+      kind: 'call',
+      message: 'The probe timed out after 30 seconds',
+    })
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true } },
+    ])
+  })
+})
+
+describe('ensureProviderEmbeddingDim', () => {
+  it('uses a cached native dimension without probing again', async () => {
+    await addProvider(
+      {
+        ...provider,
+        cachedModels: [{ id: 'embed-1', capabilities: { embedding: true, embeddingDim: 768 } }],
+      },
+      ctx(),
+    )
+    const runTest = vi.fn<RunEmbedderProbe>()
+
+    await expect(ensureProviderEmbeddingDim(EMBED_1, ctx(), runTest)).resolves.toEqual({
+      ok: true,
+      dim: 768,
+      ms: 0,
+    })
+    expect(runTest).not.toHaveBeenCalled()
+  })
+
+  it('probes once for two concurrent calls on one model', async () => {
+    await addProvider(provider, ctx())
+    const { runTest, release } = heldProbe()
+
+    const first = ensureProviderEmbeddingDim(EMBED_1, ctx(), runTest)
+    const second = ensureProviderEmbeddingDim(EMBED_1, ctx(), runTest)
+    release()
+
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { ok: true, dim: 1536, ms: 1 },
+      { ok: true, dim: 1536, ms: 1 },
+    ])
+    expect(runTest).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not join a pending probe once the endpoint changed', async () => {
+    await addProvider(provider, ctx())
+    const { runTest, release } = heldProbe()
+
+    const first = ensureProviderEmbeddingDim(EMBED_1, ctx(), runTest)
+    await storeProviders([{ ...provider, endpoint: 'http://moved.test/v1' }], { rehydrate: true })
+    const second = ensureProviderEmbeddingDim(EMBED_1, ctx(), runTest)
+    release()
+
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { ok: false, kind: 'endpoint-changed', message: 'The provider changed while probing' },
+      { ok: true, dim: 1536, ms: 1 },
+    ])
+    expect(runTest).toHaveBeenCalledTimes(2)
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+    ])
+  })
+
+  it('joins a pending probe when the endpoint only gained a trailing slash', async () => {
+    await addProvider({ ...provider, endpoint: 'http://x/v1' }, ctx())
+    const { runTest, release } = heldProbe()
+
+    const first = ensureProviderEmbeddingDim(EMBED_1, ctx(), runTest)
+    await storeProviders([{ ...provider, endpoint: 'http://x/v1/' }], { rehydrate: true })
+    const second = ensureProviderEmbeddingDim(EMBED_1, ctx(), runTest)
+    release()
+
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { ok: true, dim: 1536, ms: 1 },
+      { ok: true, dim: 1536, ms: 1 },
+    ])
+    expect(runTest).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps apart two provider and model pairs whose ids hold a colon', async () => {
+    await addProvider({ ...provider, id: 'p', cachedModels: [] }, ctx())
+    await addProvider({ ...provider, id: 'p:a', cachedModels: [] }, ctx())
+    const { runTest, release } = heldProbe()
+
+    const first = ensureProviderEmbeddingDim({ providerId: 'p', modelId: 'a:b' }, ctx(), runTest)
+    const second = ensureProviderEmbeddingDim({ providerId: 'p:a', modelId: 'b' }, ctx(), runTest)
+    release()
+
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      { ok: true, dim: 1536, ms: 1 },
+      { ok: true, dim: 1536, ms: 1 },
+    ])
+    expect(runTest).toHaveBeenCalledTimes(2)
+  })
+})
+
+const LOCAL_MODEL = 'Xenova/all-MiniLM-L6-v2'
+
+type StoredDefaults = {
+  modelId: string | null
+  providerId: string | null
+  defaults: Partial<StorySettings>
+}
+
+async function storeDefaults(stored: StoredDefaults): Promise<void> {
+  await db
+    .update(appSettings)
+    .set({
+      embeddingModelId: stored.modelId,
+      embeddingProviderId: stored.providerId,
+      defaultStorySettings: stored.defaults,
+    })
+    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+}
+
+async function storedDefaults(): Promise<StoredDefaults> {
+  const [row] = await db
+    .select({
+      modelId: appSettings.embeddingModelId,
+      providerId: appSettings.embeddingProviderId,
+      defaults: appSettings.defaultStorySettings,
+    })
+    .from(appSettings)
+  return row
+}
+
+const PROVIDER_DEFAULT_AT_512: StoredDefaults = {
+  modelId: 'embed-1',
+  providerId: 'prov-1',
+  defaults: { embeddingBackend: 'provider', effectiveDim: 512 },
+}
+
+describe('setEmbedderDefaultsOps, its statement run on its own', () => {
+  it.each<[string, StoredDefaults, EmbedderDefaultsInput, StoredDefaults]>([
+    [
+      'another model id removes the default effective dim',
+      PROVIDER_DEFAULT_AT_512,
+      { backend: 'provider', providerId: 'prov-1', modelId: 'embed-2' },
+      { modelId: 'embed-2', providerId: 'prov-1', defaults: { embeddingBackend: 'provider' } },
+    ],
+    [
+      'another provider id removes it',
+      PROVIDER_DEFAULT_AT_512,
+      { backend: 'provider', providerId: 'prov-2', modelId: 'embed-1' },
+      { modelId: 'embed-1', providerId: 'prov-2', defaults: { embeddingBackend: 'provider' } },
+    ],
+    [
+      'a switch to the local backend removes it, and stores no provider id',
+      PROVIDER_DEFAULT_AT_512,
+      { backend: 'local', providerId: 'prov-1', modelId: LOCAL_MODEL },
+      { modelId: LOCAL_MODEL, providerId: null, defaults: { embeddingBackend: 'local' } },
+    ],
+    [
+      'the same backend, provider and model keep it',
+      PROVIDER_DEFAULT_AT_512,
+      { backend: 'provider', providerId: 'prov-1', modelId: 'embed-1' },
+      PROVIDER_DEFAULT_AT_512,
+    ],
+    [
+      'a provider id where none was stored removes it',
+      {
+        modelId: 'embed-1',
+        providerId: null,
+        defaults: { embeddingBackend: 'provider', effectiveDim: 512 },
+      },
+      { backend: 'provider', providerId: 'prov-1', modelId: 'embed-1' },
+      { modelId: 'embed-1', providerId: 'prov-1', defaults: { embeddingBackend: 'provider' } },
+    ],
+    [
+      'an absent stored backend reads as local, so the same local model keeps it',
+      { modelId: LOCAL_MODEL, providerId: null, defaults: { effectiveDim: 512 } },
+      { backend: 'local', providerId: null, modelId: LOCAL_MODEL },
+      {
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 512 },
+      },
+    ],
+    [
+      'a stored provider backend switched to local alone removes it',
+      {
+        modelId: 'embed-1',
+        providerId: null,
+        defaults: { embeddingBackend: 'provider', effectiveDim: 512 },
+      },
+      { backend: 'local', providerId: null, modelId: 'embed-1' },
+      { modelId: 'embed-1', providerId: null, defaults: { embeddingBackend: 'local' } },
+    ],
+    [
+      'a provider id passed with the local backend is stored as null, so the same local model keeps it',
+      {
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 512 },
+      },
+      { backend: 'local', providerId: 'prov-1', modelId: LOCAL_MODEL },
+      {
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 512 },
+      },
+    ],
+  ])('%s', async (_label, stored, input, expected) => {
+    await storeDefaults(stored)
+
+    await runInTransaction(setEmbedderDefaultsOps(input, db))
+
+    expect(await storedDefaults()).toEqual(expected)
+  })
+})
+
+describe('setEmbedderDefaults over a stored default effective dim', () => {
+  it.each<[string, EmbedderDefaultsInput, number | undefined]>([
+    [
+      'another model id removes it',
+      { backend: 'provider', providerId: 'prov-1', modelId: 'embed-2' },
+      undefined,
+    ],
+    [
+      'a switch to the local backend removes it',
+      { backend: 'local', providerId: null, modelId: LOCAL_MODEL },
+      undefined,
+    ],
+    [
+      'the same backend, provider and model keep it',
+      { backend: 'provider', providerId: 'prov-1', modelId: 'embed-1' },
+      512,
+    ],
+  ])('%s, and the store re-reads the row', async (_label, input, effectiveDim) => {
+    await storeDefaults(PROVIDER_DEFAULT_AT_512)
+
+    await setEmbedderDefaults(input, ctx())
+
+    expect((await storedDefaults()).defaults.effectiveDim).toBe(effectiveDim)
+    expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(effectiveDim)
+    expect(appSettingsStore.getAppSettings().embeddingModelId).toBe(input.modelId)
+  })
+
+  it('throws AppSettingsStaleStoreError when the store cannot re-read the row it wrote', async () => {
+    // A provider the schema rejects: the write lands, the re-read fails.
+    await storeProviders([{ id: 'broken' } as unknown as ProviderInstance], { rehydrate: false })
+
+    await expect(
+      setEmbedderDefaults({ backend: 'local', providerId: null, modelId: LOCAL_MODEL }, ctx()),
+    ).rejects.toBeInstanceOf(AppSettingsStaleStoreError)
+    expect((await storedDefaults()).modelId).toBe(LOCAL_MODEL)
+  })
+})
+
+describe('setDefaultEffectiveDim', () => {
+  it('stores a dimension, and the store re-reads it', async () => {
+    await setDefaultEffectiveDim(512, ctx())
+
+    expect((await storedDefaults()).defaults.effectiveDim).toBe(512)
+    expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(512)
+  })
+
+  it('removes the key on null, leaving no null value behind', async () => {
+    await setDefaultEffectiveDim(512, ctx())
+
+    await setDefaultEffectiveDim(null, ctx())
+
+    const { defaults } = await storedDefaults()
+    expect(defaults).not.toHaveProperty('effectiveDim')
+    expect(appSettingsStore.getAppSettings().defaultStorySettings).not.toHaveProperty(
+      'effectiveDim',
+    )
+  })
+
+  it.each([0, -1, 1.5, Number.NaN, 9007199254740992])(
+    'rejects %s before writing anything',
+    async (dim) => {
+      await expect(setDefaultEffectiveDim(dim, ctx())).rejects.toThrow(
+        `Invalid effective dimension: ${dim}`,
+      )
+      expect((await storedDefaults()).defaults).not.toHaveProperty('effectiveDim')
+    },
+  )
+})
+
+describe('commitProviderEmbedderDefault (probe, then commit)', () => {
+  async function storedPointers() {
+    const { modelId, providerId, defaults } = await storedDefaults()
+    return { modelId, providerId, backend: defaults.embeddingBackend }
+  }
+
+  beforeEach(async () => {
+    await addProvider(provider, ctx())
+    await setEmbedderDefaults({ backend: 'local', modelId: LOCAL_MODEL, providerId: null }, ctx())
+  })
+
+  it('leaves the stored default as it was when the probe fails', async () => {
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({
+      ok: false,
+      kind: 'call',
+      message: 'HTTP 500',
+    }))
+
+    await expect(commitProviderEmbedderDefault(EMBED_1, ctx(), runTest)).resolves.toEqual({
+      ok: false,
+      kind: 'call',
+      message: 'HTTP 500',
+    })
+
+    expect(await storedPointers()).toEqual({
+      modelId: LOCAL_MODEL,
+      providerId: null,
+      backend: 'local',
+    })
+  })
+
+  it('leaves the stored default as it was when the record finds the provider changed', async () => {
+    const runTest = vi.fn<RunEmbedderProbe>(async () => {
+      await storeProviders([{ ...provider, endpoint: 'http://moved.test/v1' }], { rehydrate: true })
+      return { ok: true, dim: 1536, ms: 12 }
+    })
+
+    await expect(commitProviderEmbedderDefault(EMBED_1, ctx(), runTest)).resolves.toEqual({
+      ok: false,
+      kind: 'endpoint-changed',
+      message: 'The provider changed while probing',
+    })
+
+    expect(await storedPointers()).toEqual({
+      modelId: LOCAL_MODEL,
+      providerId: null,
+      backend: 'local',
+    })
+  })
+
+  it('commits the pick and its dimension when the probe succeeds', async () => {
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(commitProviderEmbedderDefault(EMBED_1, ctx(), runTest)).resolves.toEqual({
+      ok: true,
+      dim: 1536,
+      ms: 12,
+    })
+
+    expect(await storedPointers()).toEqual({
+      modelId: 'embed-1',
+      providerId: 'prov-1',
+      backend: 'provider',
+    })
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+    ])
+    expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-1')
+  })
+
+  it('commits a model whose dimension is already stored, without probing', async () => {
+    await storeProviders(
+      [
+        {
+          ...provider,
+          cachedModels: [{ id: 'embed-1', capabilities: { embedding: true, embeddingDim: 768 } }],
+        },
+      ],
+      { rehydrate: true },
+    )
+    const runTest = vi.fn<RunEmbedderProbe>()
+
+    await expect(commitProviderEmbedderDefault(EMBED_1, ctx(), runTest)).resolves.toEqual({
+      ok: true,
+      dim: 768,
+      ms: 0,
+    })
+
+    expect(runTest).not.toHaveBeenCalled()
+    expect(await storedPointers()).toEqual({
+      modelId: 'embed-1',
+      providerId: 'prov-1',
+      backend: 'provider',
+    })
+  })
+})
+
+describe('probeEmbeddingDimAtRunTime (R17)', () => {
+  const NATIVE_UNTRUNCATED = {
+    backend: 'provider',
+    providerId: 'prov-1',
+    modelId: 'embed-1',
+    dim: null,
+    truncation: null,
+  }
+
+  beforeEach(async () => {
+    await addProvider(provider, ctx())
+    clearBuffers()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+  })
+  afterEach(() => {
+    __resetDiagnosticsGate()
+    clearBuffers()
+  })
+
+  /** The run-time probe's record warns, as [level, kind, actionId, fields]. */
+  const recordWarns = () =>
+    getDiagnosticsSnapshot()
+      .logEntries.filter((entry) => entry.kind.startsWith('embedder.run_probe_record_'))
+      .map((entry) => [entry.level, entry.kind, entry.actionId, entry.fields])
+
+  it('probes once under the run signal, stores the dimension and returns it', async () => {
+    const stored = appSettingsStore.getAppSettings().providers[0]
+    const signal = new AbortController().signal
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(
+      probeEmbeddingDimAtRunTime(
+        { provider: stored, modelId: 'embed-1', signal, actionId: 'act_run' },
+        ctx(),
+        runTest,
+      ),
+    ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
+
+    expect(runTest).toHaveBeenCalledTimes(1)
+    expect(runTest).toHaveBeenCalledWith(NATIVE_UNTRUNCATED, stored, signal, 'act_run')
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+    ])
+  })
+
+  it('returns the probed dimension, stores none and logs the refusal when the endpoint moves meanwhile', async () => {
+    const stored = appSettingsStore.getAppSettings().providers[0]
+    const runTest = vi.fn<RunEmbedderProbe>(async () => {
+      await storeProviders([{ ...provider, endpoint: 'http://moved.test/v1', cachedModels: [] }], {
+        rehydrate: true,
+      })
+      return { ok: true, dim: 1536, ms: 12 }
+    })
+
+    await expect(
+      probeEmbeddingDimAtRunTime(
+        {
+          provider: stored,
+          modelId: 'embed-1',
+          signal: new AbortController().signal,
+          actionId: 'act_run',
+        },
+        ctx(),
+        runTest,
+      ),
+    ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
+
+    expect((await storedProviders())[0].cachedModels).toEqual([])
+    expect(recordWarns()).toEqual([
+      [
+        'warn',
+        'embedder.run_probe_record_refused',
+        'act_run',
+        { providerId: 'prov-1', modelId: 'embed-1' },
+      ],
+    ])
+  })
+
+  it('returns the probed dimension, stores none and logs the failure when the provider is removed meanwhile', async () => {
+    const stored = appSettingsStore.getAppSettings().providers[0]
+    const runTest = vi.fn<RunEmbedderProbe>(async () => {
+      await storeProviders([], { rehydrate: true })
+      return { ok: true, dim: 1536, ms: 12 }
+    })
+
+    await expect(
+      probeEmbeddingDimAtRunTime(
+        {
+          provider: stored,
+          modelId: 'embed-1',
+          signal: new AbortController().signal,
+          actionId: 'act_run',
+        },
+        ctx(),
+        runTest,
+      ),
+    ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
+
+    expect(await storedProviders()).toEqual([])
+    expect(recordWarns()).toEqual([
+      [
+        'warn',
+        'embedder.run_probe_record_failed',
+        'act_run',
+        {
+          providerId: 'prov-1',
+          modelId: 'embed-1',
+          error: 'App settings no longer hold provider prov-1',
+        },
+      ],
+    ])
+  })
+
+  it('returns a failed probe as it came and records nothing', async () => {
+    const stored = appSettingsStore.getAppSettings().providers[0]
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({
+      ok: false,
+      kind: 'call',
+      message: 'HTTP 503',
+    }))
+
+    await expect(
+      probeEmbeddingDimAtRunTime(
+        {
+          provider: stored,
+          modelId: 'embed-1',
+          signal: new AbortController().signal,
+          actionId: 'act_run',
+        },
+        ctx(),
+        runTest,
+      ),
+    ).resolves.toEqual({ ok: false, kind: 'call', message: 'HTTP 503' })
+
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true } },
+    ])
+    expect(recordWarns()).toEqual([])
   })
 })

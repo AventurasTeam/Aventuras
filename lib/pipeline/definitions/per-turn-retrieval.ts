@@ -22,7 +22,7 @@ import { resolveLeadLogged } from '@/lib/world'
 import { EMBED_TIMEOUT_MS, resolveStoryEmbedder } from './blocking-embed'
 import { readSceneSource } from './entry-reads'
 import { RETRIEVAL_INTERMEDIATE_KEY } from './intermediates'
-import { loadPerTurnWorkingSet } from './working-set'
+import { loadPerTurnWorkingSet, type PerTurnWorkingSet } from './working-set'
 import type { PhaseContext, PhaseEmittedEvent, PhaseResult } from '../types'
 
 export const RETRIEVAL_PHASE_NAME = 'retrieval'
@@ -30,22 +30,39 @@ export const RETRIEVAL_PHASE_NAME = 'retrieval'
 export async function* retrievalPhase(
   ctx: PhaseContext,
 ): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
-  const { branchId } = ctx
   const working = loadPerTurnWorkingSet(ctx, RETRIEVAL_PHASE_NAME)
   if (!working.ok) return working.result
-  const { open, entries, entities } = working.set
 
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
 
+  // One bound over probe, reads and pass: a provider that connects then stalls would park the
+  // turn forever holding the hard gate, with a Cancel that reaches nothing.
+  const bounded = boundedSignal(ctx.abortSignal, EMBED_TIMEOUT_MS)
+  try {
+    return yield* boundedRetrieval(ctx, working.set, bounded)
+  } finally {
+    bounded.dispose()
+  }
+}
+
+async function* boundedRetrieval(
+  ctx: PhaseContext,
+  set: PerTurnWorkingSet,
+  bounded: ReturnType<typeof boundedSignal>,
+): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
+  const { branchId } = ctx
+  const { open, entries, entities } = set
+
   let embedder: Awaited<ReturnType<typeof resolveStoryEmbedder>>
   try {
-    embedder = await resolveStoryEmbedder(open.storyId, open.settings)
+    embedder = await resolveStoryEmbedder(open.storyId, open.settings, bounded.signal, ctx.actionId)
   } catch (error) {
     // A cancelled turn must end aborted, not failed, whatever the listing raised.
     if (ctx.abortSignal.aborted) return { status: 'aborted' }
     throw error
   }
-  // A cancel during the listing outranks a resolution failure the cancelled turn would raise.
+  // A cancel during the listing or the probe outranks a resolution failure the cancelled turn
+  // would raise.
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
   if ('status' in embedder) return embedder
 
@@ -85,13 +102,8 @@ export async function* retrievalPhase(
     trailing: scanEntries,
   })
 
-  // A provider that accepts the connection and stalls would otherwise park the
-  // turn forever holding the hard gate, with the pill still offering a Cancel
-  // that reaches nothing.
-  const bounded = boundedSignal(ctx.abortSignal, EMBED_TIMEOUT_MS)
-  // finally, because runRetrieval rethrows anything outside the vector-invariant
-  // family: without it every non-embedder fault leaks an armed timer and an
-  // abort listener on the run signal.
+  // Disposed here as well as by the caller: left armed, the timer could fire before the failure
+  // mapping below reads expired() and turn a failed pass into a timeout.
   let outcome
   try {
     outcome = await runRetrieval(
@@ -114,7 +126,7 @@ export async function* retrievalPhase(
             })
           }
         },
-        ...composeRetrievalEmbedDeps(embedder.config),
+        ...composeRetrievalEmbedDeps(embedder.config, ctx.actionId),
       },
       {
         branchId,

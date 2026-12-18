@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { abortCauseOf, boundedSignal } from './abort'
+import { abortCauseOf, boundedSignal, linkedAbort } from './abort'
 
 describe('boundedSignal', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -98,5 +98,67 @@ describe('abortCauseOf under an AbortController that drops the reason', () => {
     expect(inner.signal.aborted).toBe(true)
     expect(inner.expired()).toBe(false)
     expect(abortCauseOf(inner.signal)).toBe('timeout')
+  })
+})
+
+describe('linkedAbort', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('aborts when the outer signal aborts', () => {
+    const outer = new AbortController()
+    const linked = linkedAbort(outer.signal)
+
+    outer.abort()
+
+    expect(linked.signal.aborted).toBe(true)
+  })
+
+  it('starts aborted under an outer signal that already aborted', () => {
+    const outer = new AbortController()
+    outer.abort()
+
+    expect(linkedAbort(outer.signal).signal.aborted).toBe(true)
+  })
+
+  // A chunk's failure aborts its siblings; the caller's signal stays live for the caller's checks.
+  it('aborts on its own abort() and leaves the outer signal alone', () => {
+    const outer = new AbortController()
+    const linked = linkedAbort(outer.signal)
+
+    linked.abort()
+
+    expect(linked.signal.aborted).toBe(true)
+    expect(outer.signal.aborted).toBe(false)
+  })
+
+  it('aborts on abort() with no outer signal', () => {
+    const linked = linkedAbort(undefined)
+
+    linked.abort()
+
+    expect(linked.signal.aborted).toBe(true)
+  })
+
+  it('stops following the outer signal once disposed', () => {
+    const outer = new AbortController()
+    const linked = linkedAbort(outer.signal)
+
+    linked.dispose()
+    outer.abort()
+
+    expect(linked.signal.aborted).toBe(false)
+  })
+
+  it('composes without AbortSignal.any, which React Native lacks', () => {
+    const any = vi.spyOn(AbortSignal, 'any').mockImplementation(() => {
+      throw new TypeError('AbortSignal.any is not a function')
+    })
+    const outer = new AbortController()
+    const linked = linkedAbort(outer.signal)
+
+    outer.abort()
+
+    expect(linked.signal.aborted).toBe(true)
+    expect(any).not.toHaveBeenCalled()
   })
 })

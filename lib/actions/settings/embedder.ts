@@ -1,45 +1,124 @@
-import { eq } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 
-import { APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
-import { testEmbedder } from '@/lib/embedder'
-import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
+import { boundedSignal } from '@/lib/abort'
+import {
+  normalizeEndpoint,
+  resolveModelCapabilities,
+  type ProviderInstanceWithStub,
+} from '@/lib/ai'
+import { appSettings, type SqlOp } from '@/lib/db'
+import { makeLogger } from '@/lib/diagnostics'
+import { testEmbedder, type EmbedderTestResult } from '@/lib/embedder'
+import { appSettingsStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
-import { jsonMergeObject } from './json-write'
+import type { GuardedWriteResult } from './catalog-store'
+import { AppSettingsStaleReferenceError } from './errors'
+import { jsonArg, jsonMergeObject } from './json-write'
+import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
 import { recordProviderEmbeddingDim } from './providers'
 import type { DbCtx } from '../types'
 
+/** Matches C1's catalog bound. */
+export const EMBEDDING_PROBE_TIMEOUT_MS = 30_000
+
 export type ProviderEmbeddingDimInput = { providerId: string; modelId: string }
 export type ProviderEmbeddingDimResult =
-  | Awaited<ReturnType<typeof testEmbedder>>
+  | EmbedderTestResult
   | { ok: false; kind: 'endpoint-changed'; message: string }
 export type RunEmbedderProbe = typeof testEmbedder
 
-const pendingDimensionProbes = new Map<string, Promise<ProviderEmbeddingDimResult>>()
-
-export async function setEmbedderDefaults(
-  input: { backend: 'local' | 'provider'; modelId: string | null; providerId: string | null },
-  ctx: DbCtx,
-): Promise<void> {
-  await ctx.runInTransaction([
-    ctx.db
-      .update(appSettings)
-      .set({
-        embeddingModelId: input.modelId,
-        embeddingProviderId: input.backend === 'provider' ? input.providerId : null,
-        defaultStorySettings: jsonMergeObject(appSettings.defaultStorySettings, {
-          embeddingBackend: input.backend,
-        }),
-      })
-      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-      .toSQL(),
-  ])
-
-  const result = await rehydrateAppSettings(ctx.db)
-  if (result.status !== 'ok') {
-    throw new Error(`Failed to rehydrate app settings: ${result.error}`)
-  }
+export type EmbedderDefaultsInput = {
+  backend: 'local' | 'provider'
+  modelId: string | null
+  providerId: string | null
 }
 
+const PROVIDER_REMOVED: ProviderEmbeddingDimResult = {
+  ok: false,
+  kind: 'init',
+  message: 'The provider was removed while probing',
+}
+const PROVIDER_CHANGED: ProviderEmbeddingDimResult = {
+  ok: false,
+  kind: 'endpoint-changed',
+  message: 'The provider changed while probing',
+}
+
+const pendingDimensionProbes = new Map<string, Promise<ProviderEmbeddingDimResult>>()
+
+/**
+ * The defaults' one `UPDATE`, unrun, so a caller can compose it into its own transaction.
+ * A backend, provider id or model id other than the row's drops the default `effectiveDim`,
+ * compared in SQL, where `SET` reads the row as it was.
+ */
+export function setEmbedderDefaultsOps(input: EmbedderDefaultsInput, db: DbCtx['db']): SqlOp[] {
+  const providerId = input.backend === 'provider' ? input.providerId : null
+  // IS NOT, not <>: both id columns are nullable, and <> against a NULL is never true.
+  const changed = sql`(COALESCE(json_extract(${appSettings.defaultStorySettings}, '$.embeddingBackend'), 'local') IS NOT ${input.backend}
+    OR ${appSettings.embeddingProviderId} IS NOT ${providerId}
+    OR ${appSettings.embeddingModelId} IS NOT ${input.modelId})`
+  const template = sql`CASE WHEN ${changed}
+    THEN json_remove(${appSettings.defaultStorySettings}, '$.effectiveDim')
+    ELSE ${appSettings.defaultStorySettings} END`
+  return [
+    appSettingsUpdateOp(db, {
+      embeddingModelId: input.modelId,
+      embeddingProviderId: providerId,
+      defaultStorySettings: sql`json_patch(${template}, ${jsonArg({ embeddingBackend: input.backend })})`,
+    }),
+  ]
+}
+
+export async function setEmbedderDefaults(input: EmbedderDefaultsInput, ctx: DbCtx): Promise<void> {
+  await persistAppSettingsOps(setEmbedderDefaultsOps(input, ctx.db), ctx)
+}
+
+/** The effective dim the wizard pre-selects; `null` removes it, leaving the platform suggestion. */
+export async function setDefaultEffectiveDim(dim: number | null, ctx: DbCtx): Promise<void> {
+  if (dim !== null && !(Number.isSafeInteger(dim) && dim > 0)) {
+    throw new Error(`Invalid effective dimension: ${dim}`)
+  }
+  await persistAppSettingsOps(
+    [
+      appSettingsUpdateOp(ctx.db, {
+        defaultStorySettings: jsonMergeObject(appSettings.defaultStorySettings, {
+          effectiveDim: dim,
+        }),
+      }),
+    ],
+    ctx,
+  )
+}
+
+/** C7's value form: native, untruncated, writes nothing. */
+export async function probeEmbeddingDimForProvider(
+  provider: ProviderInstanceWithStub,
+  modelId: string,
+  opts: { signal?: AbortSignal; runTest?: RunEmbedderProbe; actionId?: string } = {},
+): Promise<EmbedderTestResult> {
+  const runTest = opts.runTest ?? testEmbedder
+  const result = await runTest(
+    { backend: 'provider', providerId: provider.id, modelId, dim: null, truncation: null },
+    provider,
+    opts.signal,
+    opts.actionId,
+  )
+  if (result.ok && !(Number.isInteger(result.dim) && result.dim > 0)) {
+    return {
+      ok: false,
+      kind: 'call',
+      message: `The provider answered an embedding dimension of ${result.dim}`,
+    }
+  }
+  return result
+}
+
+/**
+ * Probes the stored provider under `EMBEDDING_PROBE_TIMEOUT_MS` and records the dimension against
+ * the endpoint it probed. A provider removed or changed meanwhile is a failure to show, never a
+ * rejection; `AppSettingsStaleStoreError` propagates, since the dimension landed.
+ */
 export async function probeProviderEmbeddingDim(
   input: ProviderEmbeddingDimInput,
   ctx: DbCtx,
@@ -52,49 +131,66 @@ export async function probeProviderEmbeddingDim(
     return { ok: false, kind: 'init', message: `Provider ${input.providerId} is not configured` }
   }
 
-  const result = await runTest(
-    {
-      backend: 'provider',
-      providerId: input.providerId,
-      modelId: input.modelId,
-      dim: null,
-      truncation: null,
-    },
-    provider,
-  )
-  if (!result.ok) return result
-  const stored = await recordProviderEmbeddingDim(
-    {
-      providerId: input.providerId,
-      modelId: input.modelId,
-      embeddingDim: result.dim,
-      endpoint: provider.endpoint,
-    },
-    ctx,
-  )
-  // A refusal is no stored dimension, so it can't read as `ok` to the caller.
-  if (stored === 'endpoint-changed') {
-    return {
-      ok: false,
-      kind: 'endpoint-changed',
-      message: 'The provider endpoint changed while probing',
-    }
+  const bounded = boundedSignal(undefined, EMBEDDING_PROBE_TIMEOUT_MS)
+  let result: EmbedderTestResult
+  try {
+    result = await probeEmbeddingDimForProvider(provider, input.modelId, {
+      signal: bounded.signal,
+      runTest,
+    })
+  } finally {
+    bounded.dispose()
   }
-  return result
+  if (!result.ok) {
+    return bounded.expired()
+      ? {
+          ok: false,
+          kind: 'call',
+          message: `The probe timed out after ${EMBEDDING_PROBE_TIMEOUT_MS / 1000} seconds`,
+        }
+      : result
+  }
+
+  let stored: GuardedWriteResult
+  try {
+    stored = await recordProviderEmbeddingDim(
+      {
+        providerId: provider.id,
+        modelId: input.modelId,
+        embeddingDim: result.dim,
+        endpoint: provider.endpoint,
+      },
+      ctx,
+    )
+  } catch (error) {
+    if (error instanceof AppSettingsStaleReferenceError) return PROVIDER_REMOVED
+    throw error
+  }
+  if (stored === 'landed') return result
+  // The writer reports a provider gone after its pre-check as endpoint-changed; when its re-read
+  // succeeds, the store has already dropped it.
+  const held = appSettingsStore
+    .getAppSettings()
+    .providers.some((candidate) => candidate.id === provider.id)
+  return held ? PROVIDER_CHANGED : PROVIDER_REMOVED
 }
 
+/**
+ * The cached dimension, read through the override merge, else one probe per provider, model and
+ * normalized endpoint, so a pick made right after an endpoint save never joins the old one's probe.
+ */
 export async function ensureProviderEmbeddingDim(
   input: ProviderEmbeddingDimInput,
   ctx: DbCtx,
   runTest: RunEmbedderProbe = testEmbedder,
 ): Promise<ProviderEmbeddingDimResult> {
-  const cached = appSettingsStore
-    .getAppSettings()
-    .providers.find((provider) => provider.id === input.providerId)
-    ?.cachedModels?.find((model) => model.id === input.modelId)?.capabilities?.embeddingDim
+  const { providers } = appSettingsStore.getAppSettings()
+  const cached = resolveModelCapabilities(input.providerId, input.modelId, providers)?.embeddingDim
   if (cached != null) return { ok: true, dim: cached, ms: 0 }
 
-  const key = `${input.providerId}:${input.modelId}`
+  const endpoint = providers.find((provider) => provider.id === input.providerId)?.endpoint
+  // A tuple, not a joined string: model ids and endpoints both hold ':'.
+  const key = JSON.stringify([input.providerId, input.modelId, normalizeEndpoint(endpoint)])
   const active = pendingDimensionProbes.get(key)
   if (active != null) return active
 
@@ -103,4 +199,60 @@ export async function ensureProviderEmbeddingDim(
   })
   pendingDimensionProbes.set(key, probe)
   return probe
+}
+
+/** C7's probe before commit: the default moves only once its dimension is stored. */
+export async function commitProviderEmbedderDefault(
+  input: ProviderEmbeddingDimInput,
+  ctx: DbCtx,
+  runTest: RunEmbedderProbe = testEmbedder,
+): Promise<ProviderEmbeddingDimResult> {
+  const result = await ensureProviderEmbeddingDim(input, ctx, runTest)
+  if (!result.ok) return result
+  await setEmbedderDefaults(
+    { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
+    ctx,
+  )
+  return result
+}
+
+/**
+ * R17's probe of a run's provider embedder with no known dimension: once, under the run's signal.
+ * A record refused or failed is logged and the probed dimension still returns, since the run's
+ * embeds check their vectors against it.
+ */
+export async function probeEmbeddingDimAtRunTime(
+  input: {
+    provider: ProviderInstanceWithStub
+    modelId: string
+    signal: AbortSignal
+    actionId: string
+  },
+  ctx: DbCtx,
+  runTest: RunEmbedderProbe = testEmbedder,
+): Promise<EmbedderTestResult> {
+  const { provider, modelId, signal, actionId } = input
+  const result = await probeEmbeddingDimForProvider(provider, modelId, {
+    signal,
+    runTest,
+    actionId,
+  })
+  if (!result.ok) return result
+  const log = makeLogger(actionId)
+  try {
+    const stored = await recordProviderEmbeddingDim(
+      { providerId: provider.id, modelId, embeddingDim: result.dim, endpoint: provider.endpoint },
+      ctx,
+    )
+    if (stored === 'endpoint-changed') {
+      log.warn('embedder.run_probe_record_refused', { providerId: provider.id, modelId })
+    }
+  } catch (error) {
+    log.warn('embedder.run_probe_record_failed', {
+      providerId: provider.id,
+      modelId,
+      error: messageOf(error),
+    })
+  }
+  return result
 }

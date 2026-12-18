@@ -35,8 +35,8 @@ export async function updateProvider(id: string, patch: ProviderPatch, ctx: DbCt
   await commitAppSettingsOps([{ kind: 'patch-provider', providerId: id, patch }], ctx)
 }
 
-// Upserts inside SQLite: probes dedup per `providerId:modelId`, so two probes on one provider run
-// concurrently and must not persist stale cachedModels snapshots.
+// Upserts inside SQLite: probes dedupe per provider, model and endpoint, so two probes on one
+// provider run concurrently and must not persist stale cachedModels snapshots.
 function upsertCachedModelCapabilities(
   elem: SQL,
   heldEndpoint: string | undefined,

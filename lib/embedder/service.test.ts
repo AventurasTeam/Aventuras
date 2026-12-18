@@ -128,7 +128,7 @@ describe('embedTexts routing + prefixing', () => {
     }
     const controller = new AbortController()
 
-    await embedTexts(config, ['hello'], 'document', undefined, controller.signal)
+    await embedTexts(config, ['hello'], 'document', { abortSignal: controller.signal })
 
     expect(embedLocal).toHaveBeenCalledWith(MINILM, ['hello'], controller.signal)
   })
@@ -143,16 +143,13 @@ describe('embedTexts routing + prefixing', () => {
       truncation: null,
     }
 
-    const result = await embedTexts(config, ['x'], 'document', provider)
+    const result = await embedTexts(config, ['x'], 'document', { provider })
 
-    expect(embedViaProvider).toHaveBeenCalledWith(
-      provider,
-      'm1',
-      ['x'],
-      undefined,
-      undefined,
-      undefined,
-    )
+    expect(embedViaProvider).toHaveBeenCalledWith(provider, 'm1', ['x'], {
+      actionId: undefined,
+      dimensions: undefined,
+      abortSignal: undefined,
+    })
     expect(normOf(result.vectors[0])).toBeCloseTo(1, 6)
     expect(Array.from(result.vectors[0])).toEqual([0.6, 0.8].map((n) => Math.fround(n)))
   })
@@ -167,6 +164,46 @@ describe('embedTexts routing + prefixing', () => {
     }
     await expect(embedTexts(config, ['x'])).rejects.toBeInstanceOf(EmbedderInitError)
     await expect(embedTexts(config, ['x'])).rejects.toThrow('provider instance not supplied')
+  })
+
+  it('forwards the action id and the signal to the provider call', async () => {
+    vi.mocked(embedViaProvider).mockResolvedValue({ vectors: [new Float32Array([3, 4])], dim: 2 })
+    const config: EmbedderConfig = {
+      backend: 'provider',
+      providerId: 'prov-1',
+      modelId: 'm1',
+      dim: 2,
+      truncation: null,
+    }
+    const controller = new AbortController()
+
+    await embedTexts(config, ['x'], 'document', {
+      provider,
+      actionId: 'act_1',
+      abortSignal: controller.signal,
+    })
+
+    expect(embedViaProvider).toHaveBeenCalledWith(provider, 'm1', ['x'], {
+      actionId: 'act_1',
+      dimensions: undefined,
+      abortSignal: controller.signal,
+    })
+  })
+
+  // C7, R21: while a model is marked for removal the local runtime refuses with this error, and
+  // every caller must meet it as it is.
+  it('passes a local init failure up as the same error', async () => {
+    const refused = new EmbedderInitError('model is being removed')
+    vi.mocked(embedLocal).mockRejectedValue(refused)
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: MINILM,
+      dim: 2,
+      documentPrefix: '',
+      queryPrefix: '',
+    }
+
+    await expect(embedTexts(config, ['x'])).rejects.toBe(refused)
   })
 })
 
@@ -195,7 +232,7 @@ describe('embedTexts dim verification', () => {
       truncation: null,
     }
 
-    await expect(embedTexts(config, ['a', 'b'], 'document', provider)).rejects.toThrow(
+    await expect(embedTexts(config, ['a', 'b'], 'document', { provider })).rejects.toThrow(
       'embedding count mismatch: expected 2 vectors, got 1',
     )
   })
@@ -210,7 +247,7 @@ describe('embedTexts dim verification', () => {
       truncation: null,
     }
 
-    const result = await embedTexts(config, ['a'], 'document', provider)
+    const result = await embedTexts(config, ['a'], 'document', { provider })
     expect(result.dim).toBe(2)
   })
 
@@ -248,7 +285,7 @@ describe('matryoshka truncation', () => {
       truncation: { effectiveDim: 4, serverSide: false },
     }
 
-    const { vectors, dim } = await embedTexts(config, ['x'], 'document', provider)
+    const { vectors, dim } = await embedTexts(config, ['x'], 'document', { provider })
 
     expect(dim).toBe(4)
     expect(vectors[0]).toHaveLength(4)
@@ -270,7 +307,7 @@ describe('matryoshka truncation', () => {
       truncation: { effectiveDim: 4096, serverSide: false },
     }
 
-    const { dim } = await embedTexts(config, ['x'], 'document', provider)
+    const { dim } = await embedTexts(config, ['x'], 'document', { provider })
 
     expect(dim).toBe(8)
   })
@@ -288,7 +325,7 @@ describe('matryoshka truncation', () => {
       truncation: null,
     }
 
-    const { dim } = await embedTexts(config, ['x'], 'document', provider)
+    const { dim } = await embedTexts(config, ['x'], 'document', { provider })
 
     expect(dim).toBe(8)
   })
@@ -306,9 +343,13 @@ describe('matryoshka truncation', () => {
       truncation: { effectiveDim: 4, serverSide: true },
     }
 
-    await embedTexts(config, ['x'], 'document', provider)
+    await embedTexts(config, ['x'], 'document', { provider })
 
-    expect(embedViaProvider).toHaveBeenCalledWith(provider, 'm', ['x'], undefined, 4, undefined)
+    expect(embedViaProvider).toHaveBeenCalledWith(provider, 'm', ['x'], {
+      actionId: undefined,
+      dimensions: 4,
+      abortSignal: undefined,
+    })
   })
 
   it('accepts an already-truncated vector when the server honors dimensions', async () => {
@@ -324,7 +365,7 @@ describe('matryoshka truncation', () => {
       truncation: { effectiveDim: 4, serverSide: true },
     }
 
-    const { vectors, dim } = await embedTexts(config, ['x'], 'document', provider)
+    const { vectors, dim } = await embedTexts(config, ['x'], 'document', { provider })
 
     expect(dim).toBe(4)
     expect(vectors[0]).toHaveLength(4)
@@ -344,10 +385,10 @@ describe('matryoshka truncation', () => {
       truncation: { effectiveDim: 4, serverSide: true },
     }
 
-    await expect(embedTexts(config, ['x'], 'document', provider)).rejects.toBeInstanceOf(
+    await expect(embedTexts(config, ['x'], 'document', { provider })).rejects.toBeInstanceOf(
       EmbedderCallError,
     )
-    await expect(embedTexts(config, ['x'], 'document', provider)).rejects.toThrow(
+    await expect(embedTexts(config, ['x'], 'document', { provider })).rejects.toThrow(
       'expected 8, got 6',
     )
   })
@@ -509,6 +550,41 @@ describe('testEmbedder', () => {
     const result = await testEmbedder(config)
     expect(result).toEqual({ ok: false, kind: 'init', message: 'session never came up' })
   })
+
+  it('hands the signal to the embed it runs', async () => {
+    vi.mocked(embedLocal).mockResolvedValue({ vectors: [unit([1, 0])], dim: 2, truncated: [] })
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: MINILM,
+      dim: 2,
+      documentPrefix: '',
+      queryPrefix: '',
+    }
+    const controller = new AbortController()
+
+    await testEmbedder(config, undefined, controller.signal)
+
+    expect(embedLocal).toHaveBeenCalledWith(MINILM, ['embedder health check'], controller.signal)
+  })
+
+  it("stamps the run's action id on the provider embed it runs", async () => {
+    vi.mocked(embedViaProvider).mockResolvedValue({ vectors: [new Float32Array([3, 4])], dim: 2 })
+    const config: EmbedderConfig = {
+      backend: 'provider',
+      providerId: 'prov-1',
+      modelId: 'm1',
+      dim: null,
+      truncation: null,
+    }
+
+    await testEmbedder(config, provider, undefined, 'act_run')
+
+    expect(embedViaProvider).toHaveBeenCalledWith(provider, 'm1', ['embedder health check'], {
+      actionId: 'act_run',
+      dimensions: undefined,
+      abortSignal: undefined,
+    })
+  })
 })
 
 describe('embedAndBuildVecOps — vector/row alignment', () => {
@@ -613,7 +689,7 @@ describe('truncation reporting', () => {
       { backend: 'provider', providerId: 'p1', modelId: 'm', dim: 2, truncation: null },
       ['long'],
       'document',
-      {} as never,
+      { provider: {} as never },
     )
 
     expect(result.truncated).toBeNull()
@@ -900,5 +976,42 @@ describe("a non-catalog install's prefix reaches the embed", () => {
       ['search_document: hello'],
       undefined,
     )
+  })
+})
+
+describe('the row embeds hand their options to the provider call', () => {
+  const config: EmbedderConfig = {
+    backend: 'provider',
+    providerId: 'prov-1',
+    modelId: 'm1',
+    dim: 2,
+    truncation: null,
+  }
+  const row: EmbeddedFieldRow = {
+    kind: 'entity',
+    id: 'e1',
+    branchId: 'b1',
+    fields: ['Kara', 'a scout'],
+  }
+  const exec = async () => {}
+
+  it('embedRowsToVecOps forwards the action id', async () => {
+    vi.mocked(embedViaProvider).mockResolvedValue({ vectors: [new Float32Array([3, 4])], dim: 2 })
+
+    await embedRowsToVecOps(config, [row], exec, { provider, actionId: 'act_1' })
+
+    expect(vi.mocked(embedViaProvider).mock.calls[0]?.[3]).toEqual({
+      actionId: 'act_1',
+      dimensions: undefined,
+      abortSignal: undefined,
+    })
+  })
+
+  it('embedAndBuildVecOps forwards its provider', async () => {
+    vi.mocked(embedViaProvider).mockResolvedValue({ vectors: [new Float32Array([3, 4])], dim: 2 })
+
+    await embedAndBuildVecOps(config, [row], exec, provider)
+
+    expect(vi.mocked(embedViaProvider).mock.calls[0]?.[0]).toBe(provider)
   })
 })

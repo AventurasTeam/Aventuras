@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { deleteStory } from '@/lib/actions'
+import { embedViaProvider } from '@/lib/ai'
 import {
   APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
@@ -96,6 +97,17 @@ vi.mock('@/lib/embedder', async (importOriginal) => {
     embedTexts: vi.fn(actual.embedTexts as typeof embedTexts),
     embedRowsToVecOps: vi.fn(actual.embedRowsToVecOps as typeof embedRowsToVecOps),
     createDrainController: vi.fn(actual.createDrainController as typeof createDrainController),
+  }
+})
+
+// Wrapped, not replaced, like the embedder spies above: one test reads what reaches the provider
+// call, and every other test keeps the real one. Mocked at the defining module so the barrel and
+// the embedder's lazy `import('@/lib/ai')` both resolve the wrapped function.
+vi.mock('@/lib/ai/embedding', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    embedViaProvider: vi.fn(actual.embedViaProvider as typeof embedViaProvider),
   }
 })
 
@@ -490,16 +502,12 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
   it('keeps the story locked effectiveDim rather than re-picking it', async () => {
     await seedStores(
       storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1', 512),
-      [cachedProvider('prov1', [{ id: TARGET_MODEL }])],
+      [cachedProvider('prov1', [{ id: PROVIDER_MODEL }])],
     )
 
     const resolution = resolveStorySwapConfig(
       's1',
-      {
-        modelId: TARGET_MODEL,
-        backend: 'provider',
-        providerId: 'prov1',
-      },
+      { modelId: PROVIDER_MODEL, backend: 'provider', providerId: 'prov1' },
       [],
     )
 
@@ -511,12 +519,12 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
 
   it('threads the probed provider native dimension into the resolved target config', async () => {
     await seedStores(
-      storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1', 2048),
+      storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1', 512),
       [
         cachedProvider('prov1', [
           {
             id: TARGET_MODEL,
-            capabilities: { embeddingDim: 1536, matryoshkaSupported: false },
+            capabilities: { embeddingDim: 1536, matryoshkaSupported: true },
           },
         ]),
       ],
@@ -524,11 +532,7 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
 
     const resolution = resolveStorySwapConfig(
       's1',
-      {
-        modelId: TARGET_MODEL,
-        backend: 'provider',
-        providerId: 'prov1',
-      },
+      { modelId: TARGET_MODEL, backend: 'provider', providerId: 'prov1' },
       [],
     )
 
@@ -536,7 +540,7 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
       ok: true,
       config: {
         dim: 1536,
-        truncation: { effectiveDim: 2048, serverSide: false },
+        truncation: { effectiveDim: 512, serverSide: true },
       },
     })
   })
@@ -549,6 +553,160 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
         installedModel(MINILM),
       ]),
     ).toEqual({ ok: false, reason: 'no-model' })
+  })
+})
+
+// retrieval.md → Edge cases. The story: provider model A (PROVIDER_MODEL) at effectiveDim 512.
+describe('the swap rule: what a target keeps of the story effective dim', () => {
+  const TO_A: EmbeddingTarget = {
+    modelId: PROVIDER_MODEL,
+    backend: 'provider',
+    providerId: 'prov1',
+  }
+  const TO_B: EmbeddingTarget = { modelId: TARGET_MODEL, backend: 'provider', providerId: 'prov1' }
+  const A_MATRYOSHKA_1536 = {
+    id: PROVIDER_MODEL,
+    capabilities: { matryoshkaSupported: true, embeddingDim: 1536 },
+  }
+
+  async function resolveFrom512(
+    models: Parameters<typeof cachedProvider>[1],
+    target: EmbeddingTarget,
+    capabilityOverrides?: ProviderInstance['capabilityOverrides'],
+  ) {
+    await seedStores(
+      storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1', 512),
+      [
+        {
+          ...cachedProvider('prov1', models),
+          ...(capabilityOverrides ? { capabilityOverrides } : {}),
+        },
+      ],
+    )
+    return resolveStorySwapConfig('s1', target, [installedModel(MINILM)])
+  }
+
+  it('keeps it on another Matryoshka model whose native dim is above it', async () => {
+    const resolution = await resolveFrom512(
+      [
+        A_MATRYOSHKA_1536,
+        { id: TARGET_MODEL, capabilities: { matryoshkaSupported: true, embeddingDim: 1024 } },
+      ],
+      TO_B,
+    )
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: {
+        modelId: TARGET_MODEL,
+        dim: 1024,
+        truncation: { effectiveDim: 512, serverSide: true },
+      },
+    })
+  })
+
+  it('drops it on another model that is not Matryoshka', async () => {
+    const resolution = await resolveFrom512(
+      [A_MATRYOSHKA_1536, { id: TARGET_MODEL, capabilities: { embeddingDim: 1024 } }],
+      TO_B,
+    )
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: { modelId: TARGET_MODEL, dim: 1024, truncation: null },
+    })
+  })
+
+  it('drops it on another Matryoshka model whose native dim is 512', async () => {
+    const resolution = await resolveFrom512(
+      [
+        A_MATRYOSHKA_1536,
+        { id: TARGET_MODEL, capabilities: { matryoshkaSupported: true, embeddingDim: 512 } },
+      ],
+      TO_B,
+    )
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: { modelId: TARGET_MODEL, dim: 512, truncation: null },
+    })
+  })
+
+  it('drops it on a local target, whose config carries no truncation', async () => {
+    const resolution = await resolveFrom512([A_MATRYOSHKA_1536], {
+      modelId: MINILM,
+      backend: 'local',
+    })
+
+    expect(resolution).toEqual({
+      ok: true,
+      config: { backend: 'local', modelId: MINILM, dim: 384, documentPrefix: '', queryPrefix: '' },
+    })
+  })
+
+  it("keeps it on the story's own model", async () => {
+    const resolution = await resolveFrom512([A_MATRYOSHKA_1536], TO_A)
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: {
+        modelId: PROVIDER_MODEL,
+        dim: 1536,
+        truncation: { effectiveDim: 512, serverSide: true },
+      },
+    })
+  })
+
+  it('drops it on a model whose Matryoshka support the user turned off', async () => {
+    const resolution = await resolveFrom512(
+      [
+        A_MATRYOSHKA_1536,
+        { id: TARGET_MODEL, capabilities: { matryoshkaSupported: true, embeddingDim: 1024 } },
+      ],
+      TO_B,
+      { [TARGET_MODEL]: { matryoshkaSupported: false } },
+    )
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: { modelId: TARGET_MODEL, dim: 1024, truncation: null },
+    })
+  })
+
+  it.each<[number]>([[512], [384]])(
+    "drops it on the story's own model once its known native dim is %s (D2)",
+    async (nativeDim) => {
+      const resolution = await resolveFrom512(
+        [
+          {
+            id: PROVIDER_MODEL,
+            capabilities: { matryoshkaSupported: true, embeddingDim: nativeDim },
+          },
+        ],
+        TO_A,
+      )
+
+      expect(resolution).toMatchObject({
+        ok: true,
+        config: { modelId: PROVIDER_MODEL, dim: nativeDim, truncation: null },
+      })
+    },
+  )
+
+  it("keeps it on the story's own model while its native dim is unknown", async () => {
+    const resolution = await resolveFrom512(
+      [{ id: PROVIDER_MODEL, capabilities: { matryoshkaSupported: true } }],
+      TO_A,
+    )
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: {
+        modelId: PROVIDER_MODEL,
+        dim: null,
+        truncation: { effectiveDim: 512, serverSide: true },
+      },
+    })
   })
 })
 
@@ -1643,13 +1801,11 @@ describe('composeRetrievalEmbedDeps', () => {
     // The whole argument list, because the intent is the load-bearing one: the
     // local model's query prefix is what puts these vectors in the same space as
     // the stored rows, and 'document' would degrade every similarity silently.
-    expect(embedTexts).toHaveBeenCalledWith(
-      LOCAL_CONFIG,
-      ['q1', 'q2'],
-      'query',
-      undefined,
-      undefined,
-    )
+    expect(embedTexts).toHaveBeenCalledWith(LOCAL_CONFIG, ['q1', 'q2'], 'query', {
+      provider: undefined,
+      abortSignal: undefined,
+      actionId: undefined,
+    })
   })
 
   it('resolves the provider instance a provider-backed config is served by', async () => {
@@ -1662,13 +1818,11 @@ describe('composeRetrievalEmbedDeps', () => {
 
     // Positive control against the `undefined` the local case asserts above: a
     // dropped providerFor() would send a provider embed with no instance to call.
-    expect(embedTexts).toHaveBeenCalledWith(
-      PROVIDER_CONFIG,
-      ['q1'],
-      'query',
-      expect.objectContaining({ id: 'prov1' }),
-      undefined,
-    )
+    expect(embedTexts).toHaveBeenCalledWith(PROVIDER_CONFIG, ['q1'], 'query', {
+      provider: expect.objectContaining({ id: 'prov1' }),
+      abortSignal: undefined,
+      actionId: undefined,
+    })
   })
 
   it('unwraps the ops from a row embed and keeps the raw-DDL seam', async () => {
@@ -1682,13 +1836,47 @@ describe('composeRetrievalEmbedDeps', () => {
 
     // execRaw, not the ops batch: vec0 CREATE VIRTUAL TABLE cannot run inside the
     // atomic transaction the sync stage then applies these ops in.
-    expect(embedRowsToVecOps).toHaveBeenCalledWith(
-      LOCAL_CONFIG,
-      rows,
-      execRaw,
-      undefined,
-      undefined,
+    expect(embedRowsToVecOps).toHaveBeenCalledWith(LOCAL_CONFIG, rows, execRaw, {
+      provider: undefined,
+      abortSignal: undefined,
+      actionId: undefined,
+    })
+  })
+
+  it("hands both embeds' provider calls the provider, the caller's signal and the run's action id", async () => {
+    await seedStores(storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1'), [
+      cachedProvider('prov1', [{ id: PROVIDER_MODEL }]),
+    ])
+    // The row embed creates its vec family through the raw-DDL bridge before building ops.
+    vi.stubGlobal('window', { aventurasDb: { exec: async () => {} } })
+    vi.mocked(embedViaProvider).mockResolvedValue({
+      vectors: [new Float32Array([0.6, 0.8])],
+      dim: 2,
+    })
+    const config: EmbedderConfig = {
+      backend: 'provider',
+      providerId: 'prov1',
+      modelId: PROVIDER_MODEL,
+      dim: 2,
+      truncation: null,
+    }
+    const deps = composeRetrievalEmbedDeps(config, 'act_1')
+    const { signal } = new AbortController()
+
+    await deps.embedTexts(['q1'], signal)
+    await deps.embedRows(
+      [{ kind: 'entity', id: 'ent_1', branchId: 'b1', fields: ['Kael', 'A knight.'] }],
+      signal,
     )
+
+    const [queryCall, rowCall] = vi.mocked(embedViaProvider).mock.calls
+    const [queryOpts, rowOpts] = [queryCall[3], rowCall[3]]
+    expect(queryCall[0]).toEqual(expect.objectContaining({ id: 'prov1' }))
+    expect(rowCall[0]).toEqual(expect.objectContaining({ id: 'prov1' }))
+    expect(queryOpts?.abortSignal).toBe(signal)
+    expect(rowOpts?.abortSignal).toBe(signal)
+    expect(queryOpts?.actionId).toBe('act_1')
+    expect(rowOpts?.actionId).toBe('act_1')
   })
 
   it('loads the dirty set across every vec family for the branches it is given', async () => {
@@ -2081,8 +2269,7 @@ describe('embedClassifierDescriptions', () => {
       expect.objectContaining({ backend: 'local', modelId: MINILM }),
       ['a knight', 'a sellsword'],
       'document',
-      undefined,
-      signal,
+      { provider: undefined, abortSignal: signal },
     )
   })
 
@@ -2093,7 +2280,7 @@ describe('embedClassifierDescriptions', () => {
 
     await embedClassifierDescriptions(['a knight'], signal)
 
-    expect(vi.mocked(embedTexts).mock.lastCall?.[4]).toBe(signal)
+    expect(vi.mocked(embedTexts).mock.lastCall?.[3]?.abortSignal).toBe(signal)
   })
 
   it('resolves the provider instance a provider-backed config is served by', async () => {
@@ -2110,8 +2297,7 @@ describe('embedClassifierDescriptions', () => {
       expect.objectContaining({ backend: 'provider', providerId: 'prov1' }),
       ['a knight'],
       'document',
-      expect.objectContaining({ id: 'prov1' }),
-      signal,
+      { provider: expect.objectContaining({ id: 'prov1' }), abortSignal: signal },
     )
   })
 

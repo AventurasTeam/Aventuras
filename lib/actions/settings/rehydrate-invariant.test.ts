@@ -23,10 +23,12 @@ import {
   clearDetectedContextWindow,
   clearModelCache,
   commitAppSettingsOps,
+  commitProviderEmbedderDefault,
   createProfile,
   deleteProfile,
   duplicateProfile,
   ensureProviderEmbeddingDim,
+  probeEmbeddingDimAtRunTime,
   probeProviderEmbeddingDim,
   recordProviderEmbeddingDim,
   refreshCatalogsAtLaunch,
@@ -40,6 +42,7 @@ import {
   setCapabilityOverride,
   setContextWindowOverride,
   setDebugLevelEnabled,
+  setDefaultEffectiveDim,
   setDefaultProvider,
   setDiagnosticsEnabled,
   setEmbedderDefaults,
@@ -191,6 +194,18 @@ const CASES = {
       c,
     )
   },
+  commitProviderEmbedderDefault: async (c) => {
+    // embed-a has no cached dimension, so the commit probes, records it, then moves the default.
+    const probe = stubProbe()
+    expect(
+      await commitProviderEmbedderDefault(
+        { providerId: PROVIDER.id, modelId: 'embed-a' },
+        c,
+        probe,
+      ),
+    ).toEqual({ ok: true, dim: 384, ms: 1 })
+    expect(probe).toHaveBeenCalledOnce()
+  },
   createProfile: async (c) => {
     expect(await createProfile({ name: 'Fresh' }, c)).toMatch(/^prof_/)
   },
@@ -204,11 +219,23 @@ const CASES = {
     expect(await duplicateProfile(AGENT.id, { name: 'Agent tasks (copy)' }, c)).toMatch(/^prof_/)
   },
   ensureProviderEmbeddingDim: async (c) => {
-    // embed-a is listed with no cached dimension, so this probes and writes, not answers from the
-    // store.
+    // embed-a has no cached dimension, so this probes and writes rather than answering from store.
     const probe = stubProbe()
     expect(
       await ensureProviderEmbeddingDim({ providerId: PROVIDER.id, modelId: 'embed-a' }, c, probe),
+    ).toEqual({ ok: true, dim: 384, ms: 1 })
+    expect(probe).toHaveBeenCalledOnce()
+  },
+  probeEmbeddingDimAtRunTime: async (c) => {
+    // A run hands over the live store's provider value; embed-a has no cached dimension.
+    const probe = stubProbe()
+    const provider = appSettingsStore.getAppSettings().providers[0]
+    expect(
+      await probeEmbeddingDimAtRunTime(
+        { provider, modelId: 'embed-a', signal: new AbortController().signal, actionId: 'act_inv' },
+        c,
+        probe,
+      ),
     ).toEqual({ ok: true, dim: 384, ms: 1 })
     expect(probe).toHaveBeenCalledOnce()
   },
@@ -266,6 +293,9 @@ const CASES = {
   setDebugLevelEnabled: async (c) => {
     await setDebugLevelEnabled(true, c)
   },
+  setDefaultEffectiveDim: async (c) => {
+    await setDefaultEffectiveDim(512, c)
+  },
   setDefaultProvider: async (c) => {
     await setDefaultProvider(null, c)
   },
@@ -306,8 +336,8 @@ const CASES = {
   },
 } satisfies Record<string, Case>
 
-// Out of the table by design: the boot normalize writes before the first load, the recovery
-// screen's reset returns its hydrate result, the op builders run nothing, and the error classes.
+// Out of the table by design: boot normalize writes before the first load, the recovery reset
+// returns its hydrate result, op builders and the value-form probe write nothing, error classes.
 const EXCLUDED = [
   'AppSettingsStaleReferenceError',
   'AppSettingsStaleStoreError',
@@ -316,7 +346,9 @@ const EXCLUDED = [
   'addProviderOps',
   'buildProfileSeedOps',
   'normalizeAppSettingsRow',
+  'probeEmbeddingDimForProvider',
   'resetAppSettings',
+  'setEmbedderDefaultsOps',
 ]
 
 describe('every settings writer re-reads the store', () => {

@@ -14,6 +14,7 @@ import {
   stories,
   storyEntries,
   wizardSessions,
+  type ProviderCapabilities,
   type SqlOp,
   type WizardCastDraft,
   type WizardCharacterDraft,
@@ -66,8 +67,8 @@ const EMBED_CTX: FinishEmbedCtx = {
 
 const PROVIDER_MODEL = 'text-embedding-3-large'
 
-// Provider backend on a Matryoshka-capable model — the only shape where an
-// effectiveDim is applicable and threaded into committed settings.
+// Provider backend on a Matryoshka-capable, probed model (native 1536) — the only
+// shape where an effectiveDim is applicable and threaded into committed settings.
 const MATRYOSHKA_PROVIDER_DEFAULTS: FinishAppDefaults = {
   defaultStorySettings: { embeddingBackend: 'provider' },
   embeddingModelId: PROVIDER_MODEL,
@@ -84,7 +85,11 @@ const MATRYOSHKA_PROVIDER_DEFAULTS: FinishAppDefaults = {
       cachedModels: [
         {
           id: PROVIDER_MODEL,
-          capabilities: { matryoshkaSupported: true, matryoshkaDims: [512, 1024, 2048] },
+          capabilities: {
+            matryoshkaSupported: true,
+            matryoshkaDims: [512, 1024],
+            embeddingDim: 1536,
+          },
         },
       ],
     },
@@ -102,6 +107,31 @@ const NON_MATRYOSHKA_PROVIDER_DEFAULTS: FinishAppDefaults = {
       cachedModels: [{ id: PROVIDER_MODEL, capabilities: { matryoshkaSupported: false } }],
     },
   ],
+}
+
+const PROBED_CAPS: ProviderCapabilities = {
+  matryoshkaSupported: true,
+  matryoshkaDims: [512, 1024],
+  embeddingDim: 1536,
+}
+
+// The provider default, its model carrying `capabilities`; the template may hold a stored dim.
+function providerDefaults(
+  capabilities: ProviderCapabilities,
+  defaultStorySettings: FinishAppDefaults['defaultStorySettings'] = {
+    embeddingBackend: 'provider',
+  },
+): FinishAppDefaults {
+  return {
+    ...MATRYOSHKA_PROVIDER_DEFAULTS,
+    defaultStorySettings,
+    providers: [
+      {
+        ...MATRYOSHKA_PROVIDER_DEFAULTS.providers[0],
+        cachedModels: [{ id: PROVIDER_MODEL, capabilities }],
+      },
+    ],
+  }
 }
 
 const LEAD_ID = 'char_11111111-1111-1111-1111-111111111111'
@@ -1076,7 +1106,7 @@ describe('finishWizard', () => {
     const { db, ctx } = await setup()
 
     const result = await finishWizard(
-      makeState({ title: 'Truncated', opening: { content: 'Once.' }, effectiveDim: 1024 }),
+      makeState({ title: 'Truncated', opening: { content: 'Once.' }, effectiveDim: 512 }),
       ctx,
       vi.fn(),
       MATRYOSHKA_PROVIDER_DEFAULTS,
@@ -1087,14 +1117,13 @@ describe('finishWizard', () => {
     expect(result.status).toBe('ok')
     const storyId = result.status === 'ok' ? result.storyId : ''
     const storyRow = (await db.select().from(stories).where(eq(stories.id, storyId)))[0]
-    expect(storyRow.settings!.effectiveDim).toBe(1024)
+    expect(storyRow.settings!.effectiveDim).toBe(512)
   })
 
   it('drops a working-state dim above the probed model native dim to native', async () => {
     const { db, ctx } = await setup()
-    // The app default moved to a model with a smaller native dim after the pick
-    // was made; the disclosure is collapsed by default, so nothing on screen
-    // would have corrected it before Finish.
+    // A stale working-state dim (4096) above the probed native (1536) resolves to native;
+    // the collapsed disclosure means nothing on screen would have corrected it.
     const probedDefaults: FinishAppDefaults = {
       ...MATRYOSHKA_PROVIDER_DEFAULTS,
       providers: [
@@ -1435,6 +1464,88 @@ describe('finishWizard', () => {
     // Cleanup threw, so the live row is intentionally left behind.
     const liveRows = await db.select().from(wizardSessions).where(eq(wizardSessions.id, 'live'))
     expect(liveRows).toHaveLength(1)
+  })
+})
+
+describe('finishWizard — the committed effective dim', () => {
+  async function finishWith(
+    appDefaults: FinishAppDefaults,
+    effectiveDim: number | null,
+    nowMs: number,
+  ) {
+    const { db, ctx } = await setup()
+    const result = await finishWizard(
+      makeState({ title: 'Dim', opening: { content: 'Once.' }, effectiveDim }),
+      ctx,
+      vi.fn(),
+      appDefaults,
+      EMBED_CTX,
+      nowMs,
+    )
+    expect(result.status).toBe('ok')
+    const storyId = result.status === 'ok' ? result.storyId : ''
+    const [row] = await db.select().from(stories).where(eq(stories.id, storyId))
+    return row.settings!
+  }
+
+  it('commits no effectiveDim while the default model is unprobed', async () => {
+    const settings = await finishWith(
+      providerDefaults({ matryoshkaSupported: true, matryoshkaDims: [512, 1024] }),
+      512,
+      8000,
+    )
+    expect(Object.hasOwn(settings, 'effectiveDim')).toBe(false)
+  })
+
+  it('commits no effectiveDim at the native dim itself', async () => {
+    const settings = await finishWith(
+      providerDefaults({ matryoshkaSupported: true, matryoshkaDims: [256], embeddingDim: 512 }),
+      512,
+      8100,
+    )
+    expect(Object.hasOwn(settings, 'effectiveDim')).toBe(false)
+  })
+
+  it('commits no effectiveDim on a local default backend', async () => {
+    const settings = await finishWith(APP_DEFAULTS, 512, 8200)
+    expect(Object.hasOwn(settings, 'effectiveDim')).toBe(false)
+  })
+
+  // The disclosure never showed (no rung below native), so a dim in the working state is stale.
+  it('commits no effectiveDim when no rung sits below the native dim', async () => {
+    const settings = await finishWith(
+      providerDefaults({ matryoshkaSupported: true, matryoshkaDims: [2048], embeddingDim: 1536 }),
+      512,
+      8300,
+    )
+    expect(Object.hasOwn(settings, 'effectiveDim')).toBe(false)
+  })
+
+  it('a native pick commits no effectiveDim over a stored default of 512', async () => {
+    const settings = await finishWith(
+      providerDefaults(PROBED_CAPS, { embeddingBackend: 'provider', effectiveDim: 512 }),
+      null,
+      8400,
+    )
+    expect(Object.hasOwn(settings, 'effectiveDim')).toBe(false)
+  })
+
+  it('a pick the clamp turns to native commits no effectiveDim over a stored default', async () => {
+    const settings = await finishWith(
+      providerDefaults(PROBED_CAPS, { embeddingBackend: 'provider', effectiveDim: 512 }),
+      1536,
+      8500,
+    )
+    expect(Object.hasOwn(settings, 'effectiveDim')).toBe(false)
+  })
+
+  it("the wizard's own pick outranks a stored default", async () => {
+    const settings = await finishWith(
+      providerDefaults(PROBED_CAPS, { embeddingBackend: 'provider', effectiveDim: 512 }),
+      1024,
+      8600,
+    )
+    expect(settings.effectiveDim).toBe(1024)
   })
 })
 

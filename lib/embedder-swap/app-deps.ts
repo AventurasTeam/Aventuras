@@ -1,7 +1,7 @@
 import { eq, sql, type SQL } from 'drizzle-orm'
 import { alias, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 
-import type { ProviderInstanceWithStub } from '@/lib/ai'
+import type { ModelCapabilities, ProviderInstanceWithStub } from '@/lib/ai'
 import { resolveModelCapabilities } from '@/lib/ai'
 import {
   branches,
@@ -328,6 +328,26 @@ type StorySwapResolveInput = {
   opts: Omit<EmbedderResolveOpts, 'installedLocal'>
 }
 
+/**
+ * The story's effectiveDim as `target` can serve it (retrieval.md → Edge cases): cross-model, only a
+ * Matryoshka provider model keeps it; a known native dim at or below it drops to native.
+ */
+function targetEffectiveDim(
+  settings: StorySettings,
+  target: EmbeddingTarget,
+  caps: ModelCapabilities | undefined,
+): number | undefined {
+  const dim = settings.effectiveDim
+  if (dim == null) return undefined
+  const crossModel =
+    target.modelId !== settings.embedding_model_id || target.backend !== settings.embeddingBackend
+  if (crossModel && (target.backend === 'local' || caps?.matryoshkaSupported !== true)) {
+    return undefined
+  }
+  if (caps?.embeddingDim != null && caps.embeddingDim <= dim) return undefined
+  return dim
+}
+
 function storySwapResolveInput(
   storyId: string,
   target: EmbeddingTarget,
@@ -345,13 +365,14 @@ function storySwapResolveInput(
       ? resolveModelCapabilities(providerId, target.modelId, app.providers)
       : undefined
   return {
-    // Target overrides backend/id/provider, else a provider model is looked up among the
-    // local installs. effectiveDim stays the story's locked dim (re-index never re-picks).
+    // Target overrides backend/id/provider, else a provider model is looked up among the local
+    // installs; effectiveDim is what the target can serve of the story's locked dim.
     story: {
       ...settings,
       embeddingBackend: target.backend,
       embedding_model_id: target.modelId,
       embedding_provider_id: providerId ?? undefined,
+      effectiveDim: targetEffectiveDim(settings, target, caps),
     },
     app: appEmbedderDefaults(app),
     opts:
@@ -383,8 +404,11 @@ export async function resolveStorySwapConfigLive(
   return resolveEmbedderConfigLive(input.story, input.app, input.opts, listInstalled)
 }
 
-// Live in a run too: snapshotting only in-run embeds would split one story's embeds by provider.
-function providerFor(config: EmbedderConfig): ProviderInstanceWithStub | undefined {
+/**
+ * The live provider a config's embeds go through; live in a run too, since snapshotting only
+ * in-run embeds would split one story's embeds by provider.
+ */
+export function embeddingProviderFor(config: EmbedderConfig): ProviderInstanceWithStub | undefined {
   if (config.backend !== 'provider') return undefined
   return appSettingsStore
     .getAppSettings()
@@ -396,10 +420,10 @@ function providerFor(config: EmbedderConfig): ProviderInstanceWithStub | undefin
 // from the config's own providerId. Only a swap's phase-2 sweep needs the dim its
 // staging landed on; the other two take the ops alone.
 const swapEmbedRows: SwapDeps['embedRows'] = (config, rows) =>
-  embedRowsToVecOps(config, rows, execRaw, providerFor(config))
+  embedRowsToVecOps(config, rows, execRaw, { provider: embeddingProviderFor(config) })
 
 const drainEmbedRows: DrainDeps['embedRows'] = async (config, rows) =>
-  (await embedRowsToVecOps(config, rows, execRaw, providerFor(config))).ops
+  (await embedRowsToVecOps(config, rows, execRaw, { provider: embeddingProviderFor(config) })).ops
 
 /**
  * Narrowed to the dim retrieval reads: a match in another dim family would clear the
@@ -436,11 +460,14 @@ async function revalidateAgainstStoredVectors(
 }
 
 /**
- * The embed surface a retrieval pass needs, resolved off the open story. Unlike
- * the drain's, both calls take a signal: a turn blocks on them, so a stalled
- * provider has to be interruptible rather than parking the turn indefinitely.
+ * The embed surface a retrieval pass needs, resolved off the open story. Both calls take a signal:
+ * a turn blocks on them, so a stalled provider must be interruptible. `actionId` attributes
+ * provider calls to the run; a caller outside a run passes none.
  */
-export function composeRetrievalEmbedDeps(config: EmbedderConfig): {
+export function composeRetrievalEmbedDeps(
+  config: EmbedderConfig,
+  actionId?: string,
+): {
   embedTexts: (
     texts: string[],
     abortSignal?: AbortSignal,
@@ -455,9 +482,19 @@ export function composeRetrievalEmbedDeps(config: EmbedderConfig): {
     // 'query' intent, not 'document': the local model's query prefix is what
     // puts the query vectors in the same space as the stored rows.
     embedTexts: (texts, abortSignal) =>
-      embedTexts(config, texts, 'query', providerFor(config), abortSignal),
+      embedTexts(config, texts, 'query', {
+        provider: embeddingProviderFor(config),
+        abortSignal,
+        actionId,
+      }),
     embedRows: async (rows, abortSignal) =>
-      (await embedRowsToVecOps(config, rows, execRaw, providerFor(config), abortSignal)).ops,
+      (
+        await embedRowsToVecOps(config, rows, execRaw, {
+          provider: embeddingProviderFor(config),
+          abortSignal,
+          actionId,
+        })
+      ).ops,
     loadStaleRows,
     revalidateRows: (rows) => revalidateAgainstStoredVectors(config, rows),
   }
@@ -484,7 +521,10 @@ export async function embedClassifierDescriptions(
   })
   // Re-read past the listing's await: a swap admitted while it ran owns the story now.
   if (!resolution.ok || isStorySwapPending(storyId)) return { vectors: [], dim: 0 }
-  return embedTexts(resolution.config, texts, 'document', providerFor(resolution.config), signal)
+  return embedTexts(resolution.config, texts, 'document', {
+    provider: embeddingProviderFor(resolution.config),
+    abortSignal: signal,
+  })
 }
 
 function composeSwapDeps(storyId: string, ctx: DbCtx): SwapDeps {

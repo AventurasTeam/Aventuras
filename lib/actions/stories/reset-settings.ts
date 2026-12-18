@@ -110,7 +110,7 @@ export async function resetStorySettings(
     )
     if (settings.embeddingBackend === 'local') {
       // Truncation is provider-only, so on local both keys describe nothing while
-      // still reading live — as `setEmbeddingTargetOp` has it on a flip to local.
+      // still reading live — as the swap engine drops them on a flip to local.
       delete settings.embedding_provider_id
       delete settings.effectiveDim
     }

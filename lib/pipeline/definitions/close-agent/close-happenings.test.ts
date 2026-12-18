@@ -11,6 +11,8 @@ import {
   lore,
   packFloat32,
   sourceHash,
+  stories,
+  STORY_SETTINGS_DEFAULTS,
   upsertVecOps,
   vecTableName,
   type EmbeddedFieldRow,
@@ -22,6 +24,7 @@ import {
   EmbedderInitError,
   listInstalledLocal,
 } from '@/lib/embedder'
+import type { composeRetrievalEmbedDeps } from '@/lib/embedder-swap'
 import { rehydrateStories, resetAllStores, storiesStore } from '@/lib/stores'
 
 import { __setCloseEmbedDepsForTest, embedRangeStep, type CloseEmbedDeps } from './close-happenings'
@@ -43,12 +46,27 @@ import {
   setCloseParts,
   setCloseRange,
 } from '../close-intermediates'
+import {
+  __resetRunTimeEmbeddingProbe,
+  configureRunTimeEmbeddingProbe,
+  type RunTimeEmbeddingProbe,
+} from '../run-time-embedding-probe'
 
-const { refreshEmbeddingStatusMock } = vi.hoisted(() => ({ refreshEmbeddingStatusMock: vi.fn() }))
+const { refreshEmbeddingStatusMock, composeRetrievalEmbedDepsMock } = vi.hoisted(() => ({
+  refreshEmbeddingStatusMock: vi.fn(),
+  composeRetrievalEmbedDepsMock: vi.fn<typeof composeRetrievalEmbedDeps>(),
+}))
 
 vi.mock('@/lib/embedder-swap', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
-  return { ...actual, refreshEmbeddingStatus: refreshEmbeddingStatusMock }
+  composeRetrievalEmbedDepsMock.mockImplementation(
+    actual.composeRetrievalEmbedDeps as typeof composeRetrievalEmbedDeps,
+  )
+  return {
+    ...actual,
+    refreshEmbeddingStatus: refreshEmbeddingStatusMock,
+    composeRetrievalEmbedDeps: composeRetrievalEmbedDepsMock,
+  }
 })
 
 // The range embed resolves the story's embedder live; no bridge exists here to list through.
@@ -308,9 +326,11 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers()
   refreshEmbeddingStatusMock.mockReset()
+  composeRetrievalEmbedDepsMock.mockClear()
   vi.mocked(listInstalledLocal).mockReset()
   __setCloseEmbedDepsForTest(undefined)
   __setCloseAgentSlots(undefined)
+  __resetRunTimeEmbeddingProbe()
   vectors.clear()
   resetAllStores()
 })
@@ -775,6 +795,30 @@ describe('the range embed', () => {
 
     await expect(runStep(phaseOf())).rejects.toThrow('ipc down')
   })
+
+  it("composes the production embed deps under the run's action id", async () => {
+    await seedPair()
+    await rehydrateStories(fx.ctx.db)
+    const stop = new AbortController()
+    // A stop inside the composition ends the step at its post-resolve check, before the deps run.
+    composeRetrievalEmbedDepsMock.mockImplementationOnce(() => {
+      stop.abort()
+      return {
+        embedTexts: async () => ({ vectors: [], dim: 0 }),
+        embedRows: async () => [],
+        loadStaleRows: async () => [],
+        revalidateRows: async (rows) => ({ staleRows: rows, freshOps: [] }),
+      }
+    })
+
+    expect(await runStep(phaseOf({ abortSignal: stop.signal }))).toEqual({ status: 'aborted' })
+
+    expect(composeRetrievalEmbedDepsMock).toHaveBeenCalledTimes(1)
+    expect(composeRetrievalEmbedDepsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ backend: 'local' }),
+      ACTION_ID,
+    )
+  })
 })
 
 describe('the range embed bound', () => {
@@ -832,6 +876,68 @@ describe('the range embed bound', () => {
 
     expect(await runStep(phaseOf())).toEqual({ status: 'completed' })
 
+    expect(armed).toBe(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('the run-time dim probe in the range embed', () => {
+  async function seedUnprobedPair(): Promise<void> {
+    await seedPair()
+    await fx.ctx.db
+      .update(stories)
+      .set({
+        settings: {
+          ...STORY_SETTINGS_DEFAULTS,
+          embeddingBackend: 'provider',
+          embedding_provider_id: 'prov_close',
+          embedding_model_id: 'embed-close',
+        },
+      })
+      .where(eq(stories.id, fx.storyId))
+    await rehydrateStories(fx.ctx.db)
+  }
+
+  it('probes an unprobed provider embedder under the range bound', async () => {
+    await seedUnprobedPair()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const probe = vi.fn<RunTimeEmbeddingProbe>(async (_provider, _modelId, signal) => {
+      vi.advanceTimersByTime(300_000)
+      return { ok: false, kind: 'call', message: signal.aborted ? 'bounded' : 'unbounded' }
+    })
+    configureRunTimeEmbeddingProbe(probe)
+
+    expect(await runStep(phaseOf())).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'embedder',
+        reason: 'init',
+        detail: 'embedder dim probe failed for model embed-close: bounded',
+        staleCount: null,
+      },
+    })
+    expect(probe).toHaveBeenCalledTimes(1)
+    expect(probe.mock.calls[0]?.[3]).toBe(ACTION_ID)
+  })
+
+  it('disposes the bound when a failed probe ends the step before the sync stage', async () => {
+    await seedUnprobedPair()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let armed = -1
+    configureRunTimeEmbeddingProbe(async () => {
+      armed = vi.getTimerCount()
+      return { ok: false, kind: 'call', message: 'HTTP 503' }
+    })
+
+    expect(await runStep(phaseOf())).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'embedder',
+        reason: 'init',
+        detail: 'embedder dim probe failed for model embed-close: HTTP 503',
+        staleCount: null,
+      },
+    })
     expect(armed).toBe(1)
     expect(vi.getTimerCount()).toBe(0)
   })

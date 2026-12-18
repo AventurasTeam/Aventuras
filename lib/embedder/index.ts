@@ -60,6 +60,25 @@ export {
 } from './input-window'
 export type { InputPressure, InputWindow, InputWindowSource } from './input-window'
 
+export {
+  PROJECTED_CHAPTERS,
+  PROJECTED_ROWS,
+  clampEffectiveDim,
+  dimLadder,
+  disclosureVisible,
+  parseMatryoshkaRungs,
+  planMatryoshkaWrite,
+  storagePreviewBytes,
+  suggestedDim,
+  validateCustomDim,
+} from './matryoshka'
+export type {
+  CustomDimResult,
+  MatryoshkaFooterAction,
+  MatryoshkaOverrideWrite,
+  RungParseResult,
+} from './matryoshka'
+
 export { resolveEmbedderGate } from './gate'
 export type { EmbedderGateResult } from './gate'
 
@@ -119,7 +138,7 @@ export {
 } from './local/model-cleanup'
 
 export { embedAndBuildVecOps, embedRowsToVecOps, embedTexts, testEmbedder } from './service'
-export type { EmbedIntent } from './service'
+export type { EmbedCallOptions, EmbedIntent } from './service'
 
 export { testInstalledModel } from './test-installed'
 export type { EmbedderTestResult } from './test-installed'

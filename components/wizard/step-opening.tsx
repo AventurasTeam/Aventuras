@@ -73,6 +73,9 @@ export function StepOpening({ onSetupAssist, assist }: StepOpeningProps) {
   const embeddingModelId = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
   const embeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
+  const defaultEffectiveDim = appSettingsStore.useAppSettings(
+    (s) => s.defaultStorySettings.effectiveDim,
+  )
   const memoryCapabilities =
     embeddingProviderId != null && embeddingModelId != null
       ? resolveModelCapabilities(embeddingProviderId, embeddingModelId, providers)
@@ -177,7 +180,11 @@ export function StepOpening({ onSetupAssist, assist }: StepOpeningProps) {
         </FormRow>
       </View>
 
-      <MemoryCostDisclosure embeddingBackend={embeddingBackend} capabilities={memoryCapabilities} />
+      <MemoryCostDisclosure
+        embeddingBackend={embeddingBackend}
+        capabilities={memoryCapabilities}
+        defaultEffectiveDim={defaultEffectiveDim}
+      />
 
       {/* wizard.md → Committed prose: accepting a candidate over a non-empty
           opening confirms first, the same guard genre and tone already use. */}

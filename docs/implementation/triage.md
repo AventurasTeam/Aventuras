@@ -819,7 +819,7 @@ slice-planning gate forces its resolution before that slice is planned.
   a pick among its copies: the model-size formatter
   (`components/compounds/curated-model-picker.tsx:10` copies
   `embedding-models-panel.tsx:102`, and
-  `components/wizard/memory-cost-disclosure.tsx`'s `formatStorage` is a
+  `components/embedder/effective-dim-picker.tsx`'s `formatStorage` is a
   third; the panel imports the picker, so neither can host it);
   `resolveBridge` (`lib/embedder/download/import-pick.ts:6` copies
   `lib/embedder/download/driver.ts:22`, and `lib/embedder/local/runtime.ts:21`
@@ -1700,3 +1700,61 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-17). **Settled by** a screen-reader check on web and
   Android, then one joined string here too, or the template kept if
   readers pause between the lines.
+
+- **A custom-header change keeps a provider's cached embedding
+  dimensions.** The endpoint wipe clears `cachedModels` only when the
+  normalized endpoint changes
+  ([milestone 7 → C2](milestones/07-providers-app-settings-onboarding/milestone.md#c2--settings-writes)),
+  and `recordProviderEmbeddingDim` compares endpoints, not headers. A
+  gateway that picks its upstream by a custom header keeps the old
+  upstream's dimension after a header save, so every embed fails the
+  size check loudly until `Clear model cache`. Found at Slice 7.12's
+  review (2026-12-16). **Settled by** a ruling on whether a header
+  change joins the endpoint wipe and the probe record's guard.
+
+- **A resumed swap counts staged rows whatever their dimension.** The
+  swap engine treats a row staged for the target model as done by
+  branch, row and target model alone. If the target's resolved
+  dimension family changes between staging and resume (a capability
+  change, a re-probe, a build whose swap rule differs), resume deletes
+  the old vectors and publishes the new family with those rows invisible
+  to retrieval until a full re-index
+  ([`retrieval.md → Model swap UX`](../memory/retrieval.md#model-swap-ux)).
+  Pre-existing; only a pending swap carried across such a change can hit
+  it. Found at Slice 7.12's review (2026-12-16). **Settled by** resume
+  validating or rebuilding staged rows for the family it will publish.
+
+- **A stop on the provider embed path surfaces as a call failure.**
+  `embedViaProvider` (`lib/ai/embedding.ts`) rejects a caller abort as
+  `EmbedderCallError`, never `EmbedderCancelledError`, so
+  `runSyncStage` (`lib/retrieval/sync.ts:93`) reports a stopped provider
+  embed as an embedder failure. Per-turn retrieval's check of its own
+  signal hides it there; a caller without that check would show the
+  `Switch embedder` failure for a plain stop. Pre-existing. Found at
+  Slice 7.12's review (2026-12-16). **Settled by** classifying a
+  caller abort on the provider path as cancelled.
+
+- **The dev seed stores a local embedder default with a provider id.**
+  `lib/db/devtools/seed-dataset.ts:2173-2175` seeds
+  `embeddingProviderId: 'prov_local'` beside a local default, a pair
+  `setEmbedderDefaults` never writes (it stores `null` for local). On
+  the seeded database, re-picking the same local model counts as a
+  change and would drop a stored default `effectiveDim`; the seed stores
+  none, so nothing shows today. Found at Slice 7.12's review
+  (2026-12-16). **Settled by** seeding `embeddingProviderId: null`.
+
+- **The `embedder.*` event list is stale.**
+  [`observability.md → Subsystem emission inventory`](../observability.md#subsystem-emission-inventory)
+  names three `embedder.*` kinds; the code emits about thirty-five.
+  Pre-existing drift. Found at Slice 7.12's review (2026-12-16).
+  **Settled by** regenerating the list from the code or pointing at a
+  source of truth.
+
+- **The `Custom…` caveat says "curated ladder".**
+  `locales/en/wizard.json` → `memoryCost.customCaveat` reads "the
+  model's curated ladder", while
+  [`wizard.md → Memory cost`](../ui/screens/wizard/wizard.md#memory-cost--matryoshka-effective-dim)
+  says "supported ladder", and the ladder is now the user-declared
+  rungs. The shared effective-dim picker carries the copy into App
+  Settings · Memory. Found at Slice 7.12's review (2026-12-16).
+  **Settled by** rewording the value (C11 allows rewording).

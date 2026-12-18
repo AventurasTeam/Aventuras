@@ -13,9 +13,18 @@ import { logger } from '@/lib/diagnostics'
 
 import { l2Normalize } from './local/pooling'
 import { embedLocal } from './local/runtime'
+import type { EmbedderTestResult } from './test-installed'
 import { EmbedderCallError, EmbedderInitError, type EmbedderConfig } from './types'
 
 export type EmbedIntent = 'document' | 'query'
+
+export type EmbedCallOptions = {
+  /** Required for a provider config: the facade reads no store. */
+  provider?: ProviderInstanceWithStub
+  abortSignal?: AbortSignal
+  /** The run's, stamped on the provider's captured calls; absent outside a run. */
+  actionId?: string
+}
 
 type RawEmbedding = { vectors: Float32Array[]; dim: number; truncated: number[] | null }
 
@@ -23,17 +32,17 @@ async function embedRaw(
   config: EmbedderConfig,
   texts: string[],
   intent: EmbedIntent,
-  provider: ProviderInstanceWithStub | undefined,
-  abortSignal?: AbortSignal,
+  opts: EmbedCallOptions,
 ): Promise<RawEmbedding> {
   if (config.backend === 'local') {
     const prefix = intent === 'query' ? config.queryPrefix : config.documentPrefix
     const prefixed = prefix === '' ? texts : texts.map((text) => prefix + text)
     // A local cancel lands at the runtime's next batch boundary, never
     // mid-inference: one ONNX run cannot be interrupted.
-    return embedLocal(config.modelId, prefixed, abortSignal)
+    return embedLocal(config.modelId, prefixed, opts.abortSignal)
   }
 
+  const { provider } = opts
   if (provider === undefined) {
     throw new EmbedderInitError('provider instance not supplied')
   }
@@ -43,46 +52,34 @@ async function embedRaw(
   const dimensions =
     config.truncation?.serverSide === true ? config.truncation.effectiveDim : undefined
   // null, not []: a provider neither reports truncation nor lets this side predict it.
-  const raw = await embedViaProvider(
-    provider,
-    config.modelId,
-    texts,
-    undefined,
+  const raw = await embedViaProvider(provider, config.modelId, texts, {
+    actionId: opts.actionId,
     dimensions,
-    abortSignal,
-  )
+    abortSignal: opts.abortSignal,
+  })
   return { ...raw, truncated: null }
 }
 
 /**
  * Embed `texts` and return unit-norm vectors at the model's native dim, or at
- * `config.truncation.effectiveDim` (provider Matryoshka) when set.
+ * `config.truncation.effectiveDim` (provider Matryoshka) when set. Every vector is L2-normalized
+ * here (after truncation) so vec0's L2 KNN stays rank-equivalent to cosine.
  *
- * Every returned vector is L2-normalized here so vec0's L2 KNN stays
- * rank-equivalent to cosine — truncation runs before normalization, so a
- * Matryoshka-truncated vector is still unit-norm. Local vectors arrive
- * unit-norm and pass the idempotent guard untouched; provider vectors are
- * normalized as needed.
- *
- * `intent` selects the local model's document/query prefix (provider backends
- * are prefix-free in v1). `provider` is required for provider-backend configs
- * (the facade stays store-free) and throws EmbedderInitError when missing.
- *
- * Dim reconciliation is the CALLER's job: `config.dim` must already be the
- * effective NATIVE dim (resolve-config threads `providerDim`). A provider
- * `dim` of `null` means not yet probed, so the returned dim is accepted as-is
- * before any Matryoshka truncation is applied on top.
+ * `intent` selects the local model's document/query prefix (provider backends are prefix-free in
+ * v1). `opts.provider` is required for provider configs (the facade stays store-free); missing
+ * throws EmbedderInitError. Dim reconciliation is the CALLER's job: `config.dim` must already be
+ * the effective NATIVE dim (resolve-config threads `providerDim`); a provider `dim` of `null`
+ * (not yet probed) accepts the returned dim as-is before any truncation.
  */
 export async function embedTexts(
   config: EmbedderConfig,
   texts: string[],
   intent: EmbedIntent = 'document',
-  provider?: ProviderInstanceWithStub,
-  abortSignal?: AbortSignal,
+  opts: EmbedCallOptions = {},
 ): Promise<{ vectors: Float32Array[]; dim: number; truncated: number[] | null }> {
   if (texts.length === 0) return { vectors: [], dim: 0, truncated: [] }
 
-  const raw = await embedRaw(config, texts, intent, provider, abortSignal)
+  const raw = await embedRaw(config, texts, intent, opts)
 
   // A malformed provider response with the wrong vector count would silently
   // misalign vectors onto rows downstream — reject it before that can happen.
@@ -138,7 +135,7 @@ export async function embedAndBuildVecOps(
   exec: (sql: string) => Promise<void>,
   provider?: ProviderInstanceWithStub,
 ): Promise<SqlOp[]> {
-  return (await embedRowsToVecOps(config, rows, exec, provider)).ops
+  return (await embedRowsToVecOps(config, rows, exec, { provider })).ops
 }
 
 /**
@@ -151,19 +148,12 @@ export async function embedRowsToVecOps(
   config: EmbedderConfig,
   rows: EmbeddedFieldRow[],
   exec: (sql: string) => Promise<void>,
-  provider?: ProviderInstanceWithStub,
-  abortSignal?: AbortSignal,
+  opts: EmbedCallOptions = {},
 ): Promise<{ ops: SqlOp[]; dim: number | null }> {
   if (rows.length === 0) return { ops: [], dim: null }
 
   const composites = rows.map((row) => compositeText(row.fields))
-  const { vectors, dim, truncated } = await embedTexts(
-    config,
-    composites,
-    'document',
-    provider,
-    abortSignal,
-  )
+  const { vectors, dim, truncated } = await embedTexts(config, composites, 'document', opts)
 
   // A cut is permanent and attributable here: source_hash covers the whole composite,
   // so revalidation reads the short vector as fresh forever (docs/memory/retrieval.md
@@ -209,19 +199,23 @@ export async function embedRowsToVecOps(
 }
 
 /**
- * Probe the configured embedder with one short string, catching typed failures
- * into a result union — never throws. `provider` is required for provider
- * configs (see embedTexts).
+ * Probe the configured embedder with one short string, catching typed failures into a result
+ * union — never throws. `provider` is required for provider configs (see embedTexts); `signal`
+ * ends the embed it runs; `actionId` is the run's, absent outside a run.
  */
 export async function testEmbedder(
   config: EmbedderConfig,
   provider?: ProviderInstanceWithStub,
-): Promise<
-  { ok: true; dim: number; ms: number } | { ok: false; kind: 'init' | 'call'; message: string }
-> {
+  signal?: AbortSignal,
+  actionId?: string,
+): Promise<EmbedderTestResult> {
   const start = Date.now()
   try {
-    const { dim } = await embedTexts(config, ['embedder health check'], 'document', provider)
+    const { dim } = await embedTexts(config, ['embedder health check'], 'document', {
+      provider,
+      abortSignal: signal,
+      actionId,
+    })
     return { ok: true, dim, ms: Date.now() - start }
   } catch (error) {
     if (error instanceof EmbedderInitError || error instanceof EmbedderCallError) {

@@ -39,13 +39,16 @@ import {
 } from '@/lib/i18n'
 import {
   __resetRegistry as __resetPipelineRegistry,
+  __resetRunTimeEmbeddingProbe,
   CHAPTER_CLOSE_KIND,
   getPipeline,
+  runTimeEmbeddingProbeConfigured,
 } from '@/lib/pipeline'
 import {
   __resetClassifierEmbedder,
   classifierEmbedder,
 } from '@/lib/pipeline/definitions/description-embedder'
+import { runTimeEmbeddingProbe } from '@/lib/pipeline/definitions/run-time-embedding-probe'
 import {
   __resetDeltaActionPort,
   holdBranchWriteExclusive,
@@ -69,6 +72,16 @@ import {
   setTruncationSetWindowHandler,
   type TruncationSetWindowHandler,
 } from './bootstrap'
+
+const { probeEmbeddingDimAtRunTimeMock } = vi.hoisted(() => ({
+  probeEmbeddingDimAtRunTimeMock: vi.fn(async () => ({ ok: true as const, dim: 384, ms: 1 })),
+}))
+
+// Only the run-time probe's wiring calls it, and nothing here probes a real endpoint.
+vi.mock('@/lib/actions', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  probeEmbeddingDimAtRunTime: probeEmbeddingDimAtRunTimeMock,
+}))
 
 let ctx: {
   db: Awaited<ReturnType<typeof createTestDb>>['db']
@@ -492,6 +505,29 @@ describe('runBootstrap', () => {
 
     expect(classifierEmbedder()).toBe(embedClassifierDescriptions)
     expect(getPipeline(PERIODIC_CLASSIFIER_KIND).kind).toBe(PERIODIC_CLASSIFIER_KIND)
+  })
+
+  it("wires the run-time embedding probe, handing it the run's action id", async () => {
+    __resetRunTimeEmbeddingProbe()
+    await seedRow()
+
+    await runBootstrap(ctx, BOOT)
+
+    expect(runTimeEmbeddingProbeConfigured()).toBe(true)
+    const provider: ProviderInstance = {
+      id: 'prov-1',
+      type: 'openai-compatible',
+      displayName: 'Local',
+      apiKey: 'k',
+      endpoint: 'http://localhost:1234/v1',
+      favoriteModelIds: [],
+    }
+    const signal = new AbortController().signal
+    await runTimeEmbeddingProbe()(provider, 'embed-1', signal, 'act_run')
+    expect(probeEmbeddingDimAtRunTimeMock).toHaveBeenCalledWith(
+      { provider, modelId: 'embed-1', signal, actionId: 'act_run' },
+      ctx,
+    )
   })
 
   it('registers the chapter close', async () => {
