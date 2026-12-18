@@ -37,7 +37,7 @@ export type ProviderEmbeddingDimResult =
   | EmbedderTestResult
   | { ok: false; kind: 'endpoint-changed'; message: string }
 export type RunEmbedderProbe = typeof testEmbedder
-/** `superseded`: a newer default write began while the pick probed; its dimension is stored, the default left alone. */
+/** `superseded`: a newer default write began mid-probe; the dim is stored, the default untouched. */
 export type ProviderEmbedderCommitResult =
   | ProviderEmbeddingDimResult
   | { ok: false; kind: 'superseded' }
@@ -95,7 +95,6 @@ export async function setEmbedderDefaults(input: EmbedderDefaultsInput, ctx: DbC
   await persistAppSettingsOps(setEmbedderDefaultsOps(input, ctx.db), ctx)
 }
 
-/** True when the row's default backend, provider id or model id isn't `input`'s. */
 function storedDefaultDiffers(input: EmbedderDefaultsInput): SQL {
   const providerId = input.backend === 'provider' ? input.providerId : null
   // IS NOT, not <>: both id columns are nullable, and <> against a NULL is never true.

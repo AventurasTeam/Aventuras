@@ -1358,7 +1358,7 @@ export const EffectiveDimStaleWriteReadsAsSaved: Story = {
   },
 }
 
-// The row named nomic-embed-v2 while the row's default had moved on, and the store's re-read failed.
+// The row named nomic-embed-v2 after the row's default moved on and the store's re-read failed.
 export const AnEffectiveDimRefusalReadsAsTheStaleCopy: Story = {
   args: {
     listInstalled: noneInstalled,
