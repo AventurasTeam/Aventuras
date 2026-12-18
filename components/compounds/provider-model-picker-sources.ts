@@ -73,7 +73,7 @@ export function providerFavorites(providers: readonly ProviderInstance[]): Model
   )
 }
 
-/** Whether a custom add of `modelId` is redundant: the picker already offers it. */
+/** Whether `modelId` survives without a custom write: a fetched list flags it, or it is already a custom id. */
 export function providerListsModel(provider: ProviderInstance, modelId: string): boolean {
   if (hasFetchedModelList(provider)) return checkableModelIds(provider).includes(modelId)
   return (provider.customModelIds ?? []).includes(modelId)

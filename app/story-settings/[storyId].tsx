@@ -166,7 +166,7 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
   const selectedTab = syncedTabState.selected
 
   // The one tab select: the param sync above and every press apply `selectTabState`, unguarded.
-  // Only a press writes the params back, slot cleared, so they change only on a navigation here.
+  // A press and a consumed landing write the params back; otherwise they change only on a navigation here.
   // `navigation.setParams`, not `router.setParams`: this handle is bound to this
   // route, where the global router targets whichever one is focused.
   const selectTab = useCallback(

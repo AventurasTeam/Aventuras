@@ -345,9 +345,9 @@ model picker's section refresh does, passes `{ sectionId, key }`.
 Each new `key` while open scrolls that section's header to the top of
 the list once, so a sticky header pins there with the section's first
 row in full view below it. The request resolves against the sections
-rendered when it applies, not when it was made. A section not rendered
-then (no visible rows), a request while closed, and a key already
-applied do nothing. It leaves `initialScrollRowId` alone: that still
+rendered when it applies, not when it was made. A section with no row
+to land on then (absent, or a header drawn alone), a request while
+closed, and a key already applied do nothing. It leaves `initialScrollRowId` alone: that still
 applies once per open, centred. The native lists hold the landing
 while layout settles: the inline list scrolls to the section's
 measured top, and the phone Sheet, where a sticky header measures at

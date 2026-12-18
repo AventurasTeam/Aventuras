@@ -127,7 +127,7 @@ type SearchableOverlayListProps<T> = {
   initialScrollRowId?: string
   /**
    * While open, each new `key` scrolls the section's header to the top once; ignored while closed,
-   * for a key already applied, or when the section isn't rendered.
+   * for a key already applied, or when the section has no rows to land on.
    */
   scrollRequest?: ScrollRequest
 
@@ -267,7 +267,7 @@ function useInitialScrollTarget<T>(
   return { target, clear, vetoOpening }
 }
 
-// A section with no rows renders nothing to scroll to.
+// A header-only section has no row to land on, so naming it scrolls nothing.
 function hasRenderedSection<T>(sections: Section<T>[], sectionId: string): boolean {
   return sections.some((section) => section.id === sectionId && section.rows.length > 0)
 }
@@ -452,12 +452,17 @@ function InlineNativeList<T>({
   const [targetFrame, setTargetFrame] = useState<{ id: string; y: number; height: number } | null>(
     null,
   )
-  // A scroll request's anchor and the layout it reads sit in refs, so they cost no render. It is
-  // re-applied as layout lands (a refreshed section's rows can measure after the request) until the
-  // user drags or types.
+  // Anchor state sits in refs (no render); re-applied as layout lands until a drag or type.
   const sectionTopsRef = useRef(new Map<string, number>())
   const extentRef = useRef({ viewport: 0, content: 0 })
   const sectionAnchorRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    const live = new Set(sections.map((section) => section.id))
+    for (const id of sectionTopsRef.current.keys()) {
+      if (!live.has(id)) sectionTopsRef.current.delete(id)
+    }
+  }, [sections])
 
   useEffect(() => {
     if (pendingScrollRowId == null) return
@@ -646,9 +651,7 @@ function SheetNativeList<T>({
   const listRef = useRef<SectionList<Row<T>>>(null)
   const { animatedScrollableStatus } = useBottomSheetInternal()
 
-  // Anchor state lives in refs so a list with nothing to anchor never re-renders. A row anchor
-  // centres, a section anchor pins its header to the top; either is re-applied on each resize
-  // (open-animation padding and keyboard land late) until the user drags or types.
+  // Anchors live in refs (no render); re-applied on each resize until the user drags or types.
   const sectionsRef = useRef(sections)
   const anchorRef = useRef<ListAnchor | null>(null)
   // A section anchor can apply before its target cell has laid out at its current index; until an
@@ -888,7 +891,7 @@ function RowListNative<T>({
   const renderHeader = (section: Section<T>, onLayout?: (e: LayoutChangeEvent) => void) => (
     <View
       onLayout={onLayout}
-      // A node header has no text of its own to read, so `headerLabel` names it.
+      // A node header's text isn't a plain string for the group's name, so `headerLabel` names it.
       accessibilityLabel={typeof section.header === 'string' ? undefined : section.headerLabel}
       className="bg-bg-overlay px-row-x-md py-1"
     >
