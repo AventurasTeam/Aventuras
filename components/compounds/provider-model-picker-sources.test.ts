@@ -155,7 +155,7 @@ describe('providerSources → capabilities through the merge', () => {
   })
 })
 
-// R26: every host fills a generation slot, so a model that resolves as embedding is offered nowhere.
+// R26: every host fills a generation slot, so an embedding-resolved model is offered nowhere.
 describe('providerSources → embedding models are not offered', () => {
   it('marks a detected embedding model not offered and leaves a text model offered', () => {
     const provider: ProviderInstance = {

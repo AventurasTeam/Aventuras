@@ -179,10 +179,8 @@ test.describe('reader — a reply cut off at its length limit', () => {
       .poll(() => entryIdByContent(branchId, 'E2E-NOPROSE-USER'), { timeout: 5_000 })
       .toBeUndefined()
 
-    // A cross-route open: Fix profile reaches App Settings · Profiles with no dialog on this path
-    // (the turn has already failed, so the leave guard has nothing to ask), and Back returns to the
-    // entry with its failure in place. The slot in the link is pinned by criterion 13's unit tests,
-    // the guard's absence by criterion 17's.
+    // Cross-route open with no dialog (the turn already failed; the leave guard has nothing to ask).
+    // Link slot pinned by criterion 13's unit tests, guard absence by 17's.
     await reader.fixProfile(page).click()
     await expect(appSettings.profilesTab(page)).toHaveAttribute('aria-selected', 'true')
     await expect(appSettings.narrativeProfileCard(page)).toBeInViewport()

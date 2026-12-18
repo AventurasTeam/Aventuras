@@ -221,8 +221,6 @@ export const AddLinkWhileDirtyKeepsTheDraft: Story = {
   },
 }
 
-// ── ⋯ Remove ───────────────────────────────────────────────────────────────
-
 const SPARE: ProviderInstance = {
   id: 'prov_spare',
   type: 'openai-compatible',
@@ -250,7 +248,7 @@ function resetDeletionLog() {
   deletionLog.remove = []
 }
 
-/** `inspect` answers `inspection`; `remove` answers `removal`, landing a `deleted` in the store first. */
+/** `inspect` answers `inspection`; `remove` answers `removal`, landing a `deleted` in the store. */
 function fakeDeletion(
   inspection: ProviderDeletionInspection,
   removal: DeleteProviderResult = { status: 'deleted' },

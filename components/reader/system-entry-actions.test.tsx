@@ -1783,8 +1783,7 @@ describe('the fix-action table', () => {
   })
 })
 
-// Criteria 15 and 16: the reader's strip and cut-off notice, driven as
-// app/reader-composer/[branchId].tsx calls them.
+// Criteria 15 and 16: the strip and cut-off notice, driven as reader-composer/[branchId].tsx does.
 describe("the reader's strip and notice", () => {
   const MODEL = { providerId: 'prov_local', modelId: 'qwen3-32b' }
   const noWindow = async () => {}

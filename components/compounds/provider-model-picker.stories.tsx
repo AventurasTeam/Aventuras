@@ -816,9 +816,8 @@ async function playRefreshOfFilteredOutSection({ phone }: { phone: boolean }) {
   const beta = await screen.findByRole('group', { name: sectionHeader('Beta', 1) })
   await userEvent.click(within(beta).getByRole('button', { name: refreshLabel('Beta') }))
   await waitFor(() => expect(refreshProviderSpy).toHaveBeenCalledWith('beta'))
-  // The highlight moves down into Gamma, which scrolls the list away from the top: a fault that
-  // scrolls to the top would show. A search keeps its highlighted row in view, so scrolling by hand
-  // would be pulled back.
+  // The highlight moves down into Gamma, so a fault that scrolls to the top shows; scrolling by
+  // hand would be pulled back, since a search keeps its highlighted row in view.
   const listbox = screen.getByRole('listbox')
   await screen.findByRole('group', { name: sectionHeader('Gamma', 40) })
   await userEvent.click(search)

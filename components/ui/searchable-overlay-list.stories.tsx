@@ -551,8 +551,8 @@ const FAR_SECTIONS: Section<Item>[] = Array.from({ length: 6 }, (_, s) => ({
 })).concat([{ id: 'group-empty', header: 'Group empty', sticky: true, rows: [] }])
 const FAR_SECTION = { id: 'group-3', header: 'Group 3', firstRow: 'Group 3 row 0' }
 
-// F2 asks for group 3, F3 resends the request held with the same key, F4 asks for a section the
-// list doesn't hold, F5 for one that has a header and no rows. Capture-phase listeners, so the search keeps focus and the overlay stays open.
+// F2 group 3, F3 resend same key, F4 absent section, F5 header-only section. Capture-phase
+// listeners keep search focus and the overlay open.
 function ScrollRequestDemo() {
   const [request, setRequest] = useState<ScrollRequest | undefined>(undefined)
   const tier = useTier()
@@ -736,7 +736,7 @@ export const NodeHeaderNamesItsGroup: Story = {
     await userEvent.click(screen.getByRole('button', { name: 'Pick produce' }))
     const fruit = await screen.findByRole('group', { name: 'Fruit (2)' }, LIST_WAIT)
     await expect(within(fruit).getByRole('option', { name: 'Apple' })).toBeInTheDocument()
-    // A node header with no label gets no group, as before.
+    // A node header with no label gets no group.
     const leek = await screen.findByRole('option', { name: 'Leek' })
     await expect(leek.closest('[role="group"]')).toBeNull()
   },

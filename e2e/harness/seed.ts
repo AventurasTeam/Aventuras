@@ -570,8 +570,7 @@ export function setChapterAutoClose(dbPath: string, storyId: string, on: boolean
   setStorySetting(dbPath, storyId, 'chapterAutoClose', on)
 }
 
-// Story Settings → Models' overrides, the whole `models` record as a Save writes it. Runs before
-// launch.
+// Story Settings → Models: the whole `models` record as a Save writes it. Runs before launch.
 export function setStoryModels(
   dbPath: string,
   storyId: string,

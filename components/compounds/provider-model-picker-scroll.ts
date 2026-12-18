@@ -6,9 +6,8 @@ export function pickerRowId(source: 'favorite' | 'provider', ref: ModelRef): str
 
 /**
  * Where an opening list anchors (provider-model-picker.md → Trigger); undefined opens at the top.
- * Always a provider-section row: the Favorites strip already sits at the top. A value the list
- * doesn't hold or offer (R26), or one on a provider with no fetched list, takes its provider's first
- * offered row.
+ * Always a provider-section row (Favorites already sits at the top). A value the list doesn't hold
+ * or offer (R26), or on a provider with no fetched list, takes its provider's first offered row.
  */
 export function initialScrollRowIdOf(
   value: ModelRef | null,

@@ -519,8 +519,8 @@ function InlineNativeList<T>({
     if (sectionAnchorRef.current === sectionId) applySectionAnchor()
   }
 
-  // The initial scroll measures into state only while it's pending, so lists without one never
-  // re-render on layout. Sections render as Fragments so a header's or row's y is relative to the content.
+  // Measured into state only while the initial scroll is pending, so other lists never re-render
+  // on layout. Fragments keep a header's or row's y relative to the content.
   const measuring = pendingScrollRowId != null
   return (
     <GHScrollView
@@ -1224,8 +1224,8 @@ function VirtualizedRowList<T>({
       <div style={virtualTrackStyle(virtualizer.getTotalSize())}>
         {sectionRuns(virtualItems, items).map(({ sectionId, label, slots }) =>
           label != null ? (
-            // actions-menu.md → Keyboard & ARIA: each section is a named group. `contents` leaves the
-            // slots positioned on the track, and Chromium still exposes the group.
+            // actions-menu.md → Keyboard & ARIA: each section is a named group. `contents` leaves
+            // the slots positioned on the track; Chromium still exposes the group.
             <div key={sectionId} role="group" aria-label={label} style={GROUP_STYLE}>
               {slots.map(renderSlot)}
             </div>

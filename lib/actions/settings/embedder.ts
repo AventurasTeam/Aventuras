@@ -297,7 +297,7 @@ function heldDimensionSql(providerId: string, modelId: string, endpoint: string 
     LIMIT 1)`
 }
 
-/** Moves the default only while the row holds `held`: a NULL `providers` rolls the batch back whole. */
+/** Moves the default only while the row holds `held`; a NULL `providers` rolls the batch back. */
 function heldDimensionCommitOps(
   input: ProviderEmbeddingDimInput,
   held: SQL,
@@ -373,9 +373,8 @@ async function commitAfterStaleRecord(
 }
 
 /**
- * C7's probe before commit: the default moves only once its dimension is stored, and only if no
- * newer default write began meanwhile (`superseded`, the dimension still stored). The commit's
- * batch refuses a provider removed or changed since, writing nothing.
+ * C7's probe before commit: the default moves only once its dimension is stored and no newer
+ * default write began meanwhile (`superseded`). A provider removed or changed since is refused.
  */
 export async function commitProviderEmbedderDefault(
   input: ProviderEmbeddingDimInput,

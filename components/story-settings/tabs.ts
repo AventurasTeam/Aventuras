@@ -62,8 +62,8 @@ function parseLandingSlot(value: string | undefined): StoryOverrideTarget | null
 }
 
 /**
- * The one tab select. Every selection writes the landing, empty unless it carries a slot, and only
- * Models takes one; the params are left for the next sync to record.
+ * The one tab select: every selection rewrites the landing, and only Models keeps a slot. The
+ * params are left for the next sync to record.
  */
 function selectTabState(
   state: TabParamState,
@@ -74,9 +74,8 @@ function selectTabState(
 }
 
 /**
- * Folds `?tab=` and `?slot=` into the state. Only a changed param moves it: the params mirror the
- * selection, so unchanged ones never override the user and return `state` itself, which lets a
- * render-time sync settle. A change that names a tab selects it through `selectTabState`.
+ * Only a changed `?tab=` / `?slot=` moves the state; unchanged ones return `state` itself so a
+ * render-time sync settles. A change naming a tab selects it through `selectTabState`.
  */
 function syncTabParam(
   state: TabParamState,

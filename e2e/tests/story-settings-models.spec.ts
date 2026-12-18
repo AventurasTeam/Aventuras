@@ -154,9 +154,8 @@ test.describe('story settings — narrative override reaches the wire', () => {
   })
 })
 
-// story-settings.md → An override row and generation-pipeline.md → Cut-off replies: an override's
-// own settings reach the wire, and the reader's fix for a slot the story overrides lands on the
-// row with its settings open. Seeded, so the row is stored before this visit.
+// story-settings.md → An override row; generation-pipeline.md → Cut-off replies: override settings
+// reach the wire and the reader's fix lands on the row, settings open. Seeded: row pre-stored.
 const SEEDED_OVERRIDE = { providerId: 'prov_local', modelId: OVERRIDE_MODEL }
 const REPLY_JSON = 'E2E-OVERRIDE-JSON-REPLY the ferryman names his price.'
 

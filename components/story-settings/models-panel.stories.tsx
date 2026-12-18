@@ -1062,10 +1062,7 @@ export const InvalidCustomJsonRefusesTheSavePhone: Story = {
   play: ({ args }) => invalidCustomJsonPlay('phone', args.onCommit),
 }
 
-/**
- * Criterion 7: a run starting closes an open picker (the picker's own force-close) and gates the
- * form with its reason; the settings toggle, navigation only, stays live.
- */
+/** Criterion 7: a run closes an open picker and gates the form with its reason; toggle stays on. */
 async function disablingPlay(tier: Tier) {
   await waitForTier(tier, WAIT)
   const narrative = await rowOf('narrative')

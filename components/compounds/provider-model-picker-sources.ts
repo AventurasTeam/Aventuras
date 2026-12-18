@@ -46,7 +46,7 @@ export function providerSources(providers: readonly ProviderInstance[]): Provide
     // A stored list counts only what the card checks (C10); without one, every entry stays.
     const checkable = hasFetchedList ? new Set(checkableModelIds(provider)) : null
     const cached = provider.cachedModels ?? []
-    // One map per provider rather than resolveModelCapabilities per model: catalogs run to hundreds.
+    // One map per provider, not resolveModelCapabilities per model: catalogs run to hundreds.
     const detected = new Map<string, ProviderCapabilities | undefined>()
     for (const model of cached) {
       if (!detected.has(model.id)) detected.set(model.id, model.capabilities)
@@ -73,7 +73,7 @@ export function providerFavorites(providers: readonly ProviderInstance[]): Model
   )
 }
 
-/** Whether `modelId` survives without a custom write: a fetched list flags it, or it is already a custom id. */
+/** Whether `modelId` survives without a custom write: a fetched list has it, or it is custom. */
 export function providerListsModel(provider: ProviderInstance, modelId: string): boolean {
   if (hasFetchedModelList(provider)) return checkableModelIds(provider).includes(modelId)
   return (provider.customModelIds ?? []).includes(modelId)

@@ -33,12 +33,12 @@ export type ChainDescription =
 
 export type OverrideRow = {
   draft: ModelSettingsDraft
-  /** What `parseDraft` judges against: the saved override's settings, else the copy made at creation. */
+  /** What `parseDraft` judges against: the saved settings, else the copy made at creation. */
   baseline: ModelSettings
 }
 export type OverrideRows = Partial<Record<StoryOverrideTarget, OverrideRow>>
 
-// The App Settings chain beneath any override: what the sentinel shows, and what an override copies.
+// Shared by the sentinel display and the copy a new override starts from.
 function resolveChain(target: StoryOverrideTarget, config: ResolveModelConfig): ResolveModelResult {
   return resolveModel(target, { ...config, storyModels: undefined })
 }
@@ -81,9 +81,7 @@ export function rowsOf(stored: StorySettings['models']): OverrideRows {
 
 /**
  * The row a model pick leaves on `target` (story-settings.md → An override row). An existing row
- * keeps its settings and baseline, a broken-provider one too. A new one copies what the chain
- * resolves to, limited to the slot's fields, and is judged against that copy; a broken chain
- * copies nothing.
+ * keeps its settings and baseline; a new one copies the chain's slot fields (none if broken).
  */
 export function overrideRowFromPick(
   target: StoryOverrideTarget,
@@ -189,7 +187,7 @@ export function overrideSummary(settings: ModelSettings): string {
 
 const LIVE_AGENTS: ReadonlySet<string> = new Set(LIVE_AGENT_IDS)
 
-/** Agents `Add override` still offers: a pipeline reads them, and no row or pending row holds one. */
+/** Agents `Add override` still offers: a pipeline reads them, and no row or pending row has one. */
 export function availableAgents(
   models: Partial<Record<StoryOverrideTarget, unknown>>,
   pending: readonly StoryAgentId[],

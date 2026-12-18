@@ -524,9 +524,8 @@ export async function retryCloseEntry(deps: {
   )
 }
 
-// Shared by the bubble (Retry beside the fix) and the suggestion strip (fix alone). Widened past
-// ConfigFailureKind: the bubble reads a persisted `z.string()`, and an unknown value takes a
-// missing provider's fix.
+// Bubble (Retry beside the fix) and suggestion strip (fix alone). Widened past ConfigFailureKind:
+// the bubble reads a persisted `z.string()`; an unknown value takes a missing provider's fix.
 export function useConfigFixAction(
   failure: ConfigFailureKind | (string & {}) | undefined,
   storyId: string | null,
@@ -574,9 +573,8 @@ function isStorySlot(target: string | undefined): target is StoryOverrideTarget 
 }
 
 /**
- * The slot whose settings a failure entry's fix points at: the target its error named, else, for an
- * entry written without one or an error that names none, a pass's classifier, a close's lore-mgmt
- * and any other entry's narrative.
+ * The slot a failure entry's fix points at: its error's target, else a pass's classifier, a close's
+ * lore-mgmt, or narrative.
  */
 export function profileFixSlot(failure: SystemFailureMeta | undefined): StoryOverrideTarget {
   if (isStorySlot(failure?.target)) return failure.target
@@ -586,10 +584,9 @@ export function profileFixSlot(failure: SystemFailureMeta | undefined): StoryOve
 }
 
 /**
- * `Fix profile` to the slot's profile, or `Fix story override` to the slot's row on Story Settings
- * when the story overrides the slot now (generation-pipeline.md → Cut-off replies → Whose setting
- * it was). Memoized on whether the slot is overridden, not on the models object: the reader hands
- * it to every row, so a fresh identity would re-render each per chunk.
+ * `Fix profile`, or `Fix story override` when the story overrides the slot now
+ * (generation-pipeline.md → Cut-off replies → Whose setting it was). Memoized on `overridden`, not
+ * the models object: the reader hands it to every row, so a fresh identity re-renders each.
  */
 export function useProfileFixAction(
   enabled: boolean,

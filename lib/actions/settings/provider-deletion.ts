@@ -114,9 +114,8 @@ async function readStoryScan(db: DbCtx['db']): Promise<ScannedStory[]> {
 }
 
 /**
- * What deleting the provider would block on or leave dangling, read without writing: `missing` when
- * the row holds no such provider, else every blocker that holds, else the impact. Titles are raw;
- * the dialog cuts and blanks them.
+ * Read-only: `missing` when the row holds no such provider, else every blocker that holds, else the
+ * impact. Titles are raw; the dialog cuts and blanks them.
  */
 export async function inspectProviderDeletion(
   providerId: string,
@@ -185,10 +184,9 @@ function removeProviderOp(db: DbCtx['db'], providerId: string): SqlOp {
 }
 
 /**
- * Removes the provider's element and nothing else, leaving every reference to it as data. A blocker
- * that lands after the inspection fails the batch through the guard, and the result is `blocked`
- * with what a second inspection finds; a failure no blocker explains throws. A failed re-read after
- * the delete throws `AppSettingsStaleStoreError`, the provider gone.
+ * Removes only the provider's element; references to it stay as data. A blocker landing after the
+ * inspection trips the guard and returns `blocked` from a second inspection; an unexplained failure
+ * throws, as does a failed re-read (`AppSettingsStaleStoreError`, the provider gone).
  */
 export async function deleteProvider(
   providerId: string,

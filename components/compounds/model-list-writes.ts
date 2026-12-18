@@ -63,7 +63,7 @@ function refreshFailureText(failure: CatalogFailure): string {
   }
 }
 
-/** The picker's favourite, custom-id and refresh writes: app-level data, written at once, outside any session. */
+/** The picker's favourite, custom-id and refresh writes: app-level, applied at once, no session. */
 export function useModelListWrites(): ModelListWrites {
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
   return {
