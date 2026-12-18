@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import { resolveModelCapabilities } from '@/lib/ai'
+import type { ProviderInstance } from '@/lib/db'
+
 import {
   ASSUMED_PROVIDER_MAX_INPUT_TOKENS,
   embedderInputWindow,
@@ -59,6 +62,32 @@ describe('embedderInputWindow', () => {
     expect(
       embedderInputWindow(provider, { maxInputTokens: ASSUMED_PROVIDER_MAX_INPUT_TOKENS }),
     ).toEqual({ tokens: 8192, source: 'configured' })
+  })
+})
+
+describe('embedderInputWindow — the Providers tab override through the merge', () => {
+  it('reads a maxInputTokens override merged over detection as configured', () => {
+    const server: ProviderInstance = {
+      id: 'p1',
+      type: 'openai-compatible',
+      displayName: 'Local',
+      apiKey: '',
+      endpoint: 'http://localhost:1234/v1',
+      favoriteModelIds: [],
+      cachedModels: [
+        {
+          id: 'text-embedding-3-small',
+          listed: true,
+          capabilities: { embedding: true, embeddingDim: 1536 },
+        },
+      ],
+      capabilityOverrides: { 'text-embedding-3-small': { maxInputTokens: 512 } },
+    }
+    const capabilities = resolveModelCapabilities('p1', 'text-embedding-3-small', [server])
+    expect(embedderInputWindow(provider, capabilities)).toEqual({
+      tokens: 512,
+      source: 'configured',
+    })
   })
 })
 

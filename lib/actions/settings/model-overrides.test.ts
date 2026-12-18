@@ -145,6 +145,33 @@ describe('setCapabilityOverride', () => {
     expect(s.provider('p1').capabilityOverrides).toEqual({ m1: { matryoshkaDims: [128] } })
   })
 
+  it('stores the Matryoshka editor’s switch and rungs beside the embedding flag', async () => {
+    const s = await seed({ ...P1, capabilityOverrides: { m1: { embedding: true } } })
+
+    await setCapabilityOverride(
+      'p1',
+      'm1',
+      { set: { matryoshkaSupported: true, matryoshkaDims: [512, 256] } },
+      s.ctx,
+    )
+
+    expect(s.provider('p1').capabilityOverrides).toEqual({
+      m1: { embedding: true, matryoshkaSupported: true, matryoshkaDims: [256, 512] },
+    })
+  })
+
+  it('stores the input window, then clears it and keeps the embedding flag', async () => {
+    const s = await seed({ ...P1, capabilityOverrides: { m1: { embedding: true } } })
+
+    await setCapabilityOverride('p1', 'm1', { set: { maxInputTokens: 512 } }, s.ctx)
+    expect(s.provider('p1').capabilityOverrides).toEqual({
+      m1: { embedding: true, maxInputTokens: 512 },
+    })
+
+    await setCapabilityOverride('p1', 'm1', { remove: ['maxInputTokens'] }, s.ctx)
+    expect(s.provider('p1').capabilityOverrides).toEqual({ m1: { embedding: true } })
+  })
+
   it("leaves the other provider's overrides for the same model id alone", async () => {
     const s = await seed()
     const sibling = s.provider('p2')

@@ -898,7 +898,10 @@ load-bearing axis for the user's decision.
 `stories.settings.effectiveDim` at Finish (clamped via
 `clampEffectiveDim` to `null` whenever `!disclosureVisible`,
 `nativeDim == null`, or `effectiveDim ≥ nativeDim`), locked
-thereafter along with `embedding_model_id`. See
+thereafter along with `embedding_model_id`. The section shows what
+Finish will store: a pick at or above the native dimension of a
+default model that changed under it reads `Native`, and only a
+`Custom…` draft the user types can block Finish. See
 [`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim).
 
 ### Validation gate on `Finish`

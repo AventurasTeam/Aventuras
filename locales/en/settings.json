@@ -209,6 +209,58 @@
         }
       }
     },
+    "matryoshka": {
+      "detected": "Matryoshka · {{rungs}} (detected)",
+      "setByYou": "Matryoshka · {{rungs}} (set by you)",
+      "unconfigured": "Matryoshka — click to configure",
+      "disabledByYou": "Matryoshka disabled by you — click to configure",
+      "mismatch": "Matryoshka · {{rungs}}: every dimension is at or above the native {{native}}, so none applies — click to configure",
+      "noDims": "no dimensions",
+      "title": "Matryoshka · {{model}}",
+      "nativeProbed": "Native dim: {{dim}} (probed)",
+      "nativeUnprobed": "Native dim: not probed",
+      "probeNow": "Probe now",
+      "probing": "Probing…",
+      "saveFirst": "Save provider changes before probing",
+      "enable": "Supports Matryoshka truncation",
+      "disclaimer": "Only enable if this model was trained for Matryoshka representation learning. Truncating a non-Matryoshka model silently degrades retrieval quality.",
+      "dimsLabel": "Supported dimensions",
+      "dimsPlaceholder": "e.g. 256, 512, 1024",
+      "unprobedHint": "The native dimension isn't probed yet: any dimension at or above it will be ignored once it is.",
+      "reasons": {
+        "empty": "Enter at least one dimension.",
+        "notInteger": "\"{{token}}\" isn't a whole number.",
+        "notPositive": "Dimensions start at 1, so \"{{token}}\" can't be one.",
+        "notBelowNative": "Dimensions must be below the native {{native}}; remove {{offending}}. Native is included automatically."
+      },
+      "save": "Save",
+      "resetToDetected": "Reset to detected",
+      "clear": "Clear",
+      "writeFailed": "Couldn't update Matryoshka. Try again."
+    },
+    "inputWindow": {
+      "chipSet": "Input window: {{tokens, number}} tokens, set by you",
+      "chipUnset": "Input window: unknown",
+      "chipUnsetLabel": "in ?",
+      "title": "Input window · {{model}}",
+      "label": "Longest input, in tokens",
+      "note": "The longest input this endpoint accepts. No server publishes it: take it from the server's documentation or launch flags.",
+      "invalid": "Enter a whole number of tokens, digits only.",
+      "save": "Save",
+      "clear": "Clear",
+      "writeFailed": "Couldn't update the input window. Try again."
+    },
+    "batchLimit": {
+      "heading": "Embedding batch limit",
+      "summary": "· {{tokens, number}} tokens",
+      "label": "Max tokens per request",
+      "placeholder": "64,000 (default)",
+      "help": "Counts are estimated with o200k_base, and a request also caps at 96 items. Lower the limit for a tight self-hosted server (llama.cpp run with -b 8192, say); a single item over it is still sent alone.",
+      "faults": {
+        "not-integer": "The embedding batch limit is a whole number of tokens, digits only.",
+        "not-positive": "The embedding batch limit must be at least 1 token."
+      }
+    },
     "landing": {
       "modelNotInText": "{{model}} isn't a text model on {{provider}}.",
       "providerGone": "The provider that link named no longer exists."
@@ -342,6 +394,8 @@
       "clearDetectedWindow": "Couldn't clear the detected context window.",
       "addCustomModel": "Couldn't add the model id.",
       "removeCustomModel": "Couldn't remove the model id.",
+      "setMatryoshka": "Couldn't save the Matryoshka settings.",
+      "setInputWindow": "Couldn't save the input window.",
       "createProfile": "Couldn't create the profile.",
       "duplicateProfile": "Couldn't duplicate the profile.",
       "duplicateProfileNameTaken": "Couldn't duplicate the profile. Another profile has the name {{name}}.",
@@ -437,23 +491,26 @@
     "localModelLabel": "Model",
     "localEmptyState": "No local models installed yet.",
     "manageLink": "Manage →",
-    "providerLabel": "Provider",
-    "providerEmptyState": "No providers configured yet. Add one in Providers.",
+    "providerEmptyState": "No embedding models yet. Add one under Embedding models on an OpenAI-compatible provider in Providers.",
     "modelSelectLabel": "Embedding-capable models",
-    "modelSelectPlaceholder": "Pick a cached model",
-    "modelIdLabel": "Model id",
-    "modelIdPlaceholder": "text-embedding-3-small",
-    "providerHint": "Provider embedding works with OpenAI-compatible endpoints only in v1.",
+    "modelSelectPlaceholder": "Pick an embedding model",
     "testButton": "Test embedder",
     "testing": "Testing…",
     "testOk": "OK · dim {{dim}} · {{ms}} ms",
     "localListFailed": "Couldn't read your installed models. Open Embedding models to retry.",
     "localLoading": "Checking installed models…",
     "notInstalled": "{{id}} — not installed",
+    "probing": "Checking the model's dimension…",
+    "retry": "Retry",
+    "effectiveDimLabel": "Effective dim default",
+    "effectiveDimHelp": "New stories start from this in the wizard. Existing stories keep the dimension they were created with.",
+    "effectiveDimStale": "Not saved: the app's copy is stale. Restart the app to see the current default.",
+    "providerNotAvailable": "{{model}} ({{provider}}) — not available",
     "testFailed": {
-      "init": "The embedder couldn’t start. Check the model or provider settings above.",
+      "init": "The embedder couldn’t start. Check the model’s install or its provider’s settings.",
       "call": "The embedder started but the test embed failed.",
-      "endpoint-changed": "The provider changed while this ran. Try again."
+      "endpoint-changed": "The provider changed while this ran. Try again.",
+      "save": "Couldn’t save. Try again."
     }
   },
   "appearance": {

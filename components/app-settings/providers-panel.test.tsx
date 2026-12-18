@@ -39,6 +39,7 @@ const writes = vi.hoisted(() => ({
   clearDetectedContextWindow: vi.fn(),
   addCustomModelId: vi.fn(),
   removeCustomModelId: vi.fn(),
+  probeProviderEmbeddingDim: vi.fn(),
 }))
 vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -56,6 +57,7 @@ const compatibleAdds = vi.hoisted(() => [] as boolean[])
 const testAbort = vi.hoisted(() => new AbortController())
 const windowOutcomes = vi.hoisted(() => [] as string[])
 const customAdds = vi.hoisted(() => [] as boolean[])
+const probeResults = vi.hoisted(() => [] as unknown[])
 const VIEWS = vi.hoisted(() => ({ row: { fakeView: 'row' }, control: { fakeView: 'control' } }))
 const sectionLog = vi.hoisted(() => ({
   calls: [] as string[],
@@ -137,6 +139,7 @@ vi.mock('./provider-card', async () => {
         data-testid={`card-${id}`}
         data-default={String(props.isDefault)}
         data-focus={String(props.focusNameRequest)}
+        data-batch={props.batchLimitDraft}
       >
         <button type="button" onClick={props.onSetDefault}>{`default ${id}`}</button>
         <button type="button" onClick={props.onClearModelCache}>
@@ -211,6 +214,37 @@ vi.mock('./provider-card', async () => {
         </button>
         <button type="button" onClick={() => void models.removeCustomId('m1')}>
           {`remove ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            void models.probeEmbeddingDim('m1').then((result) => {
+              probeResults.push(result)
+            })
+          }}
+        >
+          {`probe ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            recordWindow(
+              models.writeMatryoshka('m1', {
+                set: { matryoshkaSupported: true, matryoshkaDims: [256, 512] },
+              }),
+            )
+          }
+        >
+          {`matryoshka ${id}`}
+        </button>
+        <button type="button" onClick={() => recordWindow(models.writeInputWindow('m1', 512))}>
+          {`input window ${id}`}
+        </button>
+        <button type="button" onClick={() => recordWindow(models.writeInputWindow('m1', null))}>
+          {`clear input window ${id}`}
+        </button>
+        <button type="button" onClick={() => props.onBatchLimitDraftChange('8192')}>
+          {`limit ${id}`}
         </button>
       </div>
     )
@@ -359,6 +393,7 @@ beforeEach(() => {
   compatibleAdds.length = 0
   windowOutcomes.length = 0
   customAdds.length = 0
+  probeResults.length = 0
   sectionLog.calls.length = 0
   sectionLog.row = VIEWS.row
   sectionLog.control = VIEWS.control
@@ -382,6 +417,7 @@ beforeEach(() => {
   writes.clearDetectedContextWindow.mockResolvedValue(undefined)
   writes.addCustomModelId.mockResolvedValue(undefined)
   writes.removeCustomModelId.mockResolvedValue(undefined)
+  writes.probeProviderEmbeddingDim.mockResolvedValue({ ok: true, dim: 768, ms: 5 })
 })
 afterEach(() => {
   cleanup()
@@ -404,6 +440,25 @@ describe('ProvidersPanel', () => {
     expect(attr('card-prov_anthropic', 'data-default')).toBe('false')
     expect(attr('card-prov_local', 'data-default')).toBe('true')
     expect(expanded('prov_local')).toBe('false')
+  })
+
+  it("holds a card's batch limit draft and lists it in the session", async () => {
+    await seed([LOCAL])
+    mount()
+    expect(attr('card-prov_local', 'data-batch')).toBe('')
+    await press('limit prov_local')
+    expect(attr('card-prov_local', 'data-batch')).toBe('8192')
+    expect(attr('session', 'data-fields')).toBe('Local llama.cpp: Embedding batch limit')
+  })
+
+  it("lists a card's own fields before its batch limit", async () => {
+    await seed([LOCAL])
+    mount()
+    await press('limit prov_local')
+    await press('edit prov_local')
+    expect(attr('session', 'data-fields')).toBe(
+      'Local llama.cpp: Display name|Local llama.cpp: Embedding batch limit',
+    )
   })
 
   it('adds a native type at once, named past the names in use, and opens its card', async () => {
@@ -592,6 +647,24 @@ describe('ProvidersPanel', () => {
     )
   })
 
+  it('keeps a dirty batch limit’s save section after its provider leaves the store', async () => {
+    await seed([LOCAL])
+    mount()
+    await press('limit prov_local')
+    expect(attr('session', 'data-fields')).toBe('Local llama.cpp: Embedding batch limit')
+    expect(attr('session', 'data-reason')).toBe('')
+
+    await act(async () => {
+      await seed([])
+    })
+
+    expect(screen.getByText(t('settings:providers.panel.empty'))).toBeTruthy()
+    expect(attr('session', 'data-fields')).toBe('Local llama.cpp: Embedding batch limit')
+    expect(attr('session', 'data-reason')).toBe(
+      t('settings:providers.panel.gone', { name: LOCAL.displayName }),
+    )
+  })
+
   // Ids sort opposite to the stored order, so an id-ordered bar reads backwards.
   const BRAVO: ProviderInstance = { ...ANTHROPIC, id: 'prov_b', displayName: 'Bravo' }
   const ALPHA: ProviderInstance = { ...ANTHROPIC, id: 'prov_a', displayName: 'Alpha' }
@@ -670,6 +743,22 @@ describe('ProvidersPanel — model list writes', () => {
     ['clear window', 'setContextWindowOverride', ['prov_local', 'm1', null, CTX]],
     ['clear detected', 'clearDetectedContextWindow', ['prov_local', 'm1', CTX]],
     ['remove', 'removeCustomModelId', ['prov_local', 'm1', CTX]],
+    ['probe', 'probeProviderEmbeddingDim', [{ providerId: 'prov_local', modelId: 'm1' }, CTX]],
+    [
+      'matryoshka',
+      'setCapabilityOverride',
+      ['prov_local', 'm1', { set: { matryoshkaSupported: true, matryoshkaDims: [256, 512] } }, CTX],
+    ],
+    [
+      'input window',
+      'setCapabilityOverride',
+      ['prov_local', 'm1', { set: { maxInputTokens: 512 } }, CTX],
+    ],
+    [
+      'clear input window',
+      'setCapabilityOverride',
+      ['prov_local', 'm1', { remove: ['maxInputTokens'] }, CTX],
+    ],
   ] as [string, keyof typeof writes, unknown[]][])(
     '%s writes through %s with the provider and model ids',
     async (control, writer, args) => {
@@ -692,6 +781,9 @@ describe('ProvidersPanel — model list writes', () => {
     ['reset window', 'setContextWindowOverride', 'set-window'],
     ['clear window', 'setContextWindowOverride', 'set-window'],
     ['clear detected', 'clearDetectedContextWindow', 'clear-detected-window'],
+    ['matryoshka', 'setCapabilityOverride', 'set-matryoshka'],
+    ['input window', 'setCapabilityOverride', 'set-input-window'],
+    ['clear input window', 'setCapabilityOverride', 'set-input-window'],
   ]
   const STALE_TOAST = {
     severity: 'warning',
@@ -725,6 +817,20 @@ describe('ProvidersPanel — model list writes', () => {
       )
     },
   )
+
+  it('hands the editor the stored probe’s result as it came', async () => {
+    await seed([LOCAL])
+    writes.probeProviderEmbeddingDim.mockResolvedValue({
+      ok: false,
+      kind: 'call',
+      message: 'HTTP 500',
+    })
+    mount()
+    await press('probe prov_local')
+    await waitFor(() =>
+      expect(probeResults).toEqual([{ ok: false, kind: 'call', message: 'HTTP 500' }]),
+    )
+  })
 
   it('runs a Text add’s override before its id, and resolves landed', async () => {
     await seed([LOCAL])

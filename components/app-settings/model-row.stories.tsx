@@ -9,6 +9,8 @@ import type { CapabilityOverrideChange } from '@/lib/actions'
 import type { CapabilityOverride, ProviderCapabilities } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
+import { InputWindowEditor } from './input-window-editor'
+import { MatryoshkaEditor } from './matryoshka-editor'
 import { LONGEST_FIXTURE_ID } from './model-fixtures'
 import { ModelRow } from './model-row'
 import type { ModelRowData, ModelSectionKind } from './model-sections'
@@ -50,6 +52,28 @@ function withChange(row: ModelRowData, change: CapabilityOverrideChange): ModelR
   ) as CapabilityOverride
   const override = Object.keys(next).length > 0 ? next : undefined
   return { ...row, override }
+}
+
+/** The section's slot for an embedding row: the `🪆` badge, then the input-window chip. */
+function EmbeddingSlot({ row }: { row: ModelRowData }) {
+  return (
+    <>
+      <MatryoshkaEditor
+        modelId={row.id}
+        detected={row.detected}
+        override={row.override}
+        nativeDim={row.detected?.embeddingDim}
+        probeDisabledReason={null}
+        onProbe={async () => ({ ok: true, dim: 768, ms: 4 })}
+        onWrite={async () => 'ok'}
+      />
+      <InputWindowEditor
+        modelId={row.id}
+        maxInputTokens={row.override?.maxInputTokens}
+        onWrite={async () => 'ok'}
+      />
+    </>
+  )
 }
 
 type RowHarnessProps = {
@@ -141,11 +165,7 @@ function RowHarness({
           editorRef={editor}
         />
       ) : (
-        <ModelRow
-          {...shared}
-          section="embedding"
-          embeddingSlot={<Text testID="embedding-slot">🪆</Text>}
-        />
+        <ModelRow {...shared} section="embedding" embeddingSlot={<EmbeddingSlot row={row} />} />
       )}
     </View>
   )
@@ -353,27 +373,73 @@ export const RemoveIgnoresAPressWhileItsWriteRuns: Story = {
   },
 }
 
-/** Embedding: the star, the id, the slot after it and `×`; no badges, no window chip. */
-export const EmbeddingRowHasNoBadgesOrChip: Story = {
+/** Embedding: star, id, `🪆` badge, input-window chip and `×` on one line. */
+export const EmbeddingRowShowsTheBadgeAndChipOnOneLine: Story = {
   args: {
     section: 'embedding',
-    initial: rowData(CUSTOM_MODEL, { custom: true, detected: { embedding: true } }),
+    initial: rowData(CUSTOM_MODEL, {
+      custom: true,
+      detected: { embedding: true, embeddingDim: 768 },
+    }),
   },
   play: async () => {
     await waitForTier('desktop', WAIT)
     const row = rowOf('embedding', CUSTOM_MODEL)
     expect(within(row).queryAllByTestId(/^model-badge-/)).toHaveLength(0)
     expect(within(row).queryByTestId('model-window-chip')).toBeNull()
-    await expect(
-      within(row).getByRole('button', { name: favoriteName(CUSTOM_MODEL) }),
-    ).toBeVisible()
-    await expect(within(row).getByRole('button', { name: removeName(CUSTOM_MODEL) })).toBeVisible()
     const id = within(row).getByText(CUSTOM_MODEL)
-    const slot = within(row).getByTestId('embedding-slot')
-    await expect(slot).toBeVisible()
-    expect(slot.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+    const badge = within(row).getByTestId('model-matryoshka-badge')
+    const chip = within(row).getByTestId('model-input-window-chip')
+    const star = within(row).getByRole('button', { name: favoriteName(CUSTOM_MODEL) })
+    const remove = within(row).getByRole('button', { name: removeName(CUSTOM_MODEL) })
+    for (const control of [star, badge, chip, remove]) await expect(control).toBeVisible()
+    await expect(badge).toHaveAttribute('aria-label', 'Matryoshka — click to configure')
+    await expect(chip).toHaveAttribute('aria-label', 'Input window: unknown')
+    expect(badge.getBoundingClientRect().left).toBeGreaterThanOrEqual(
       id.getBoundingClientRect().right,
     )
+    expect(chip.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      badge.getBoundingClientRect().right,
+    )
+    const middle = (element: HTMLElement) => {
+      const box = element.getBoundingClientRect()
+      return box.top + box.height / 2
+    }
+    for (const control of [star, badge, chip, remove]) {
+      expect(Math.abs(middle(control) - middle(id))).toBeLessThanOrEqual(2)
+    }
+  },
+}
+
+/** At 360 px the id truncates first; the star, the badge, the chip and `×` stay on screen. */
+export const NarrowPhoneEmbeddingRowKeepsEveryControl: Story = {
+  globals: PHONE_360,
+  args: {
+    section: 'embedding',
+    initial: rowData(LONGEST_FIXTURE_ID, { custom: true, detected: { embedding: true } }),
+  },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'), WAIT)
+    const row = rowOf('embedding', LONGEST_FIXTURE_ID)
+    const id = within(row).getByText(LONGEST_FIXTURE_ID)
+    await waitFor(() => expect(id.scrollWidth).toBeGreaterThan(id.clientWidth), WAIT)
+    const controls = [
+      within(row).getByRole('button', { name: favoriteName(LONGEST_FIXTURE_ID) }),
+      within(row).getByTestId('model-matryoshka-badge'),
+      within(row).getByTestId('model-input-window-chip'),
+      within(row).getByRole('button', { name: removeName(LONGEST_FIXTURE_ID) }),
+    ]
+    for (const control of controls) {
+      await expect(control).toBeVisible()
+      const box = control.getBoundingClientRect()
+      expect(box.width).toBeGreaterThan(0)
+      expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+    }
+    // touch.md: a phone row is at least 44 px, so Android keeps each control's hit slop.
+    expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    // And one line at that floor: a native list gives every row the first row's measured height.
+    expect(row.getBoundingClientRect().height).toBeLessThanOrEqual(45)
   },
 }
 

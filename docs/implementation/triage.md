@@ -768,17 +768,6 @@ slice-planning gate forces its resolution before that slice is planned.
   checking canon's upgrade-prompt rule for a non-catalog model, then a
   test either way.
 
-- **Wizard assist calls fail on Android.** On the
-  slot AVD's debug build, every wizard assist call (Suggest setting,
-  Refine, lore) failed with an `APICallError` reading "Invalid JSON
-  response", from a JSON parse error at the end of the input
-  (`provider.wizard_assist_failed`), while the mock logged non-streamed
-  200 replies carrying the structured value. A llama.cpp router endpoint
-  failed the same way, so the cause is in the app's Android path, not the
-  mock. The error state renders correctly. Not traced. Found at Slice
-  7.8's device run (2026-12-07). **Settled by** tracing where the reply
-  body is lost between the Android fetch and the AI SDK.
-
 - **Slot detection by component identity breaks after a Fast Refresh.**
   `components/ui/alert-dialog.tsx`'s `partitionActions` finds the footer
   with `child.type === AlertDialogFooter`, and
@@ -1537,13 +1526,14 @@ slice-planning gate forces its resolution before that slice is planned.
   its review (2026-12-16). **Settled by** rewording or deleting the
   comment.
 
-- **Four E2E specs read the stored providers each their own way.**
+- **Five E2E specs read the stored providers each their own way.**
   `e2e/tests/provider-models.spec.ts:24` (Slice 7.7),
-  `app-settings-providers.spec.ts:44-56`, `catalog-cors.spec.ts:87`
-  and `settings-corrupt.spec.ts:43` each query
-  `app_settings.providers` and parse it by hand. Found at Slice 7.7's
-  review (2026-12-16). **Settled by** one reader in
-  `e2e/harness/db.ts` that the four specs share.
+  `app-settings-providers.spec.ts:44-56`, `catalog-cors.spec.ts:87`,
+  `settings-corrupt.spec.ts:43` and, from Slice 7.12,
+  `provider-embedder.spec.ts:57-72` (its `cachedEmbeddingDim`) each
+  query `app_settings.providers` and parse it by hand. Found at Slice
+  7.7's review (2026-12-16). **Settled by** one reader in
+  `e2e/harness/db.ts` that the five specs share.
 
 - **The Providers landing's card settle is a copied timing.**
   `components/app-settings/providers-panel.tsx:64` waits a local 250 ms
@@ -1708,9 +1698,19 @@ the iframe … Received URL: unknown due to CORS`
   and `recordProviderEmbeddingDim` compares endpoints, not headers. A
   gateway that picks its upstream by a custom header keeps the old
   upstream's dimension after a header save, so every embed fails the
-  size check loudly until `Clear model cache`. Found at Slice 7.12's
-  review (2026-12-16). **Settled by** a ruling on whether a header
-  change joins the endpoint wipe and the probe record's guard.
+  size check loudly until `Clear model cache`. When the new upstream
+  serves a model of the same dimension, the size check passes and
+  vectors from an incompatible space are stored silently. That silent
+  case belongs to a broader gap: the app can't tell that a different
+  model now sits behind an unchanged model id and endpoint, header or
+  not. An endpoint saved while a run embeds is the same gap: the run
+  keeps the dimension it resolved (or probed) and each embed reads the
+  provider live (milestone 7's C4), so a successor of another size
+  fails the embed while one of the same size stores its vectors
+  silently. Found at Slice 7.12's review (2026-12-16). **Settled by** a
+  ruling on whether a header change joins the endpoint wipe and the
+  probe record's guard, and on detecting a swapped upstream model at
+  all.
 
 - **A resumed swap counts staged rows whatever their dimension.** The
   swap engine treats a row staged for the target model as done by
@@ -1745,7 +1745,7 @@ the iframe … Received URL: unknown due to CORS`
 
 - **The `embedder.*` event list is stale.**
   [`observability.md → Subsystem emission inventory`](../observability.md#subsystem-emission-inventory)
-  names three `embedder.*` kinds; the code emits about thirty-five.
+  names three `embedder.*` kinds; the code emits fifty-seven.
   Pre-existing drift. Found at Slice 7.12's review (2026-12-16).
   **Settled by** regenerating the list from the code or pointing at a
   source of truth.
@@ -1758,3 +1758,96 @@ the iframe … Received URL: unknown due to CORS`
   rungs. The shared effective-dim picker carries the copy into App
   Settings · Memory. Found at Slice 7.12's review (2026-12-16).
   **Settled by** rewording the value (C11 allows rewording).
+
+- **App Settings · Memory can't store a native effective-dim default
+  on phone.** An absent `default_story_settings.effectiveDim` means the
+  platform suggestion
+  ([`app-settings.md → Memory`](../ui/screens/app-settings/app-settings.md#memory),
+  [`wizard.md → Memory cost — Matryoshka effective dim`](../ui/screens/wizard/wizard.md#memory-cost--matryoshka-effective-dim)),
+  and on phone the suggestion is a rung. So a `Native` pick on the
+  Memory card's effective-dim row removes the key, the phone wizard
+  pre-selects the rung anyway, and the row then shows the suggestion.
+  Desktop is unaffected, and each story can still pick native in the
+  wizard. Accepted at Slice 7.12's planning (2026-12-16, its D3).
+  **Settled by** an explicit stored value for native in
+  `default_story_settings`, a data-model change for a design session.
+
+- **Story Settings shows a stale save as an error.**
+  `components/story-settings/memory-panel.tsx:376` and
+  `components/embedder/embedding-upgrade-host.tsx:157` show
+  `storySettings:save.stale` with `toast.error`, while every App
+  Settings surface shows its stale copy as `toast.warning` and
+  [C2](./milestones/07-providers-app-settings-onboarding/milestone.md#c2--settings-writes)
+  says a stale store is never a failure. Pre-existing. Found at Slice
+  7.12's implementation (2026-12-17). **Settled by** a ruling on the level of
+  Story Settings' stale write.
+
+- **`Clear model cache` did not take on Android.** In Slice 7.12's
+  Android check (2026-12-17, the slot's AVD, debug APK) a
+  `Clear model cache` tap left the pulled device database with the
+  provider's `cachedModels` still holding `embeddingDim 768`, so the
+  implementer emptied them by editing the database. Unexplained: a
+  missed tap, a failed write, or a rewrite after the clear. Not
+  reproduced. **Settled by** repeating the tap on a device and reading
+  the row after it.
+
+- **Two hyphenated words in App Settings' canon render with a space.**
+  `docs/ui/screens/app-settings/app-settings.md:906` ("warn-and-" /
+  "confirm") and `:1495` ("random-" / "access") break a hyphenated
+  word across lines, so each renders as "warn-and- confirm" and
+  "random- access". Pre-existing. Found at Slice 7.12's review
+  (2026-12-17). **Settled by** rejoining each word on one line.
+
+- **A wizard assist error's `Details` crashes on Android.** Tapping
+  `Details` under a failed assist call (seen on Suggest tone)
+  on the slot AVD's debug build raised a render error,
+  `_domNode.scrollIntoView is not a function`, from `useRevealOnOpen`
+  in `components/compounds/entry-card-system.tsx:53`: `domNode`'s
+  `instanceof HTMLElement` check passes on native, where the node has
+  no `scrollIntoView`. The file's comment says it renders only inside a
+  web document, but `components/wizard/ai-assist.tsx` imports its
+  `DetailsDisclosure` for every platform. Pre-existing. Found at Slice
+  7.12's review (2026-12-17). **Settled by** a native-safe reveal, or
+  a disclosure the wizard can use on native.
+
+- **Three loose types the embedder code builds on.**
+  `EmbeddingTarget.providerId?: string | null`
+  (`lib/db/stories/settings-ops.ts`) lets `null` and `undefined` both
+  mean absent, and the swap gate silently skips a provider target with
+  either; `buildStorySettings`' `effectiveDim?: number | null`
+  (`lib/db/stories/story-settings-defaults.ts`) does the same; the E2E
+  mock's `requests: MockRequest[]` (`e2e/harness/mock-llm.ts`) is
+  mutable where every spec only reads it. Pre-existing, per
+  [`code-conventions.md → Type design`](../code-conventions.md#type-design).
+  Found at Slice 7.12's review (2026-12-17). **Settled by** one
+  absent value for each, and a `readonly` request log.
+
+- **Small duplications in the embedder UI.** Slice 7.12's review left
+  six for a later pass, each a shared form in another file:
+  `clampEffectiveDim(stored, native) ?? suggestion` in both
+  `components/compounds/embedder-default-card.tsx` and
+  `components/wizard/memory-cost-disclosure.tsx`; a probe result's
+  `{ kind, message }` built in the card, `matryoshka-editor.tsx` and
+  `components/story-settings/use-swap-target-probes.ts`; `rungsOf`
+  (`components/app-settings/matryoshka-badge.ts`) repeating
+  `dimLadder`'s filter, dedupe and sort; `PROBING` defined in both
+  `components/embedder/swap-dialog.tsx` and
+  `use-swap-target-probes.ts`; the `^\d+$` check twice in
+  `lib/embedder/matryoshka.ts` and once in
+  `components/app-settings/batch-limit-draft.ts`; and
+  `runTimeEmbeddingProbeConfigured`, exported from `lib/pipeline` for
+  tests only, without the `__` its sibling reset has. Found at Slice
+  7.12's review (2026-12-17). **Settled by** one helper or constant for
+  each.
+
+- **A disabled button's reason reaches no web assistive tech.**
+  `components/ui/button.tsx` passes `disabledReason` as a `title` on
+  its `ReasonTooltip` wrapper and as the Pressable's
+  `accessibilityHint`, which react-native-web drops (its
+  `createDOMProps` maps no hint), so on web the reason is a hover
+  tooltip only: no accessible description, and a disabled button takes
+  no focus to show it. App-wide and pre-existing; a play can assert
+  only the tooltip. Found while giving the swap dialog's failed probe
+  its reason (PR #888, 2026-12-18). **Settled by** an `aria-description`
+  (or a described-by line) on web in `Button` and the other primitives
+  that take `disabledReason`, as its own change.

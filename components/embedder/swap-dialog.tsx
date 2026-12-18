@@ -17,6 +17,8 @@ import { embeddingTargetKey, type EmbeddingTarget } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+import { ProbeFailureText, type ProbeFailure } from './probe-failure-text'
+
 /**
  * The whole target travels with the candidate and comes back out whole: a bare
  * model id would force the host to re-resolve which embedder was meant, and that
@@ -30,6 +32,11 @@ type SwapCandidate = {
   sourceLabel: string
   isCurrent: boolean
 }
+
+export type SwapTargetProbe =
+  | { status: 'probing' }
+  | { status: 'ready' }
+  | { status: 'failed'; failure: ProbeFailure }
 
 type SwapDialogProps = {
   open: boolean
@@ -46,9 +53,21 @@ type SwapDialogProps = {
   onDismiss: () => void
   disabled?: boolean
   disabledReason?: string
+  /** By embeddingTargetKey; a provider target with no entry reads as probing. */
+  targetProbes: ReadonlyMap<string, SwapTargetProbe>
 }
 
 type Stage = 'pick' | 'options'
+
+const PROBING: SwapTargetProbe = { status: 'probing' }
+
+function probeOf(
+  target: EmbeddingTarget,
+  probes: ReadonlyMap<string, SwapTargetProbe>,
+): SwapTargetProbe | null {
+  if (target.backend !== 'provider') return null
+  return probes.get(embeddingTargetKey(target)) ?? PROBING
+}
 
 export function SwapDialog({
   open,
@@ -61,6 +80,7 @@ export function SwapDialog({
   onDismiss,
   disabled = false,
   disabledReason,
+  targetProbes,
 }: SwapDialogProps) {
   const [stage, setStage] = useState<Stage>('pick')
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
@@ -115,6 +135,7 @@ export function SwapDialog({
         {showOptions && selected != null ? (
           <OptionsPane
             target={selected}
+            probe={probeOf(selected.target, targetProbes)}
             onReindex={() => onReindex(selected.target)}
             onKeep={onKeep}
             onRelabel={() => onRelabel(selected.target)}
@@ -262,6 +283,8 @@ function CandidateRow({
 
 type OptionsPaneProps = {
   target: SwapCandidate
+  /** Null for a local target, which is never probed. */
+  probe: SwapTargetProbe | null
   onReindex: () => void
   onKeep: () => void
   onRelabel: () => void
@@ -271,12 +294,25 @@ type OptionsPaneProps = {
 
 function OptionsPane({
   target,
+  probe,
   onReindex,
   onKeep,
   onRelabel,
   disabled,
   disabledReason,
 }: OptionsPaneProps) {
+  // Keep lands nothing, so only the two actions that commit the target wait on its probe.
+  const gated = probe !== null && probe.status !== 'ready'
+  const commitDisabled = disabled || gated
+  const probing = probe !== null && probe.status === 'probing'
+  const failed = probe !== null && probe.status === 'failed'
+  const commitReason = disabled
+    ? disabledReason
+    : probing
+      ? t('storySettings:swap.probing')
+      : failed
+        ? t('storySettings:swap.probeFailed')
+        : undefined
   return (
     <>
       <AlertDialogHeader>
@@ -287,13 +323,20 @@ function OptionsPane({
       </AlertDialogHeader>
 
       <View className="gap-3">
+        {probing ? (
+          <Text size="sm" variant="muted">
+            {t('storySettings:swap.probing')}
+          </Text>
+        ) : null}
+        {failed ? <ProbeFailureText failure={probe.failure} /> : null}
+
         <View className="gap-1">
           <Button
             testID="swap-reindex"
             variant="primary"
             className="w-full"
-            disabled={disabled}
-            disabledReason={disabledReason}
+            disabled={commitDisabled}
+            disabledReason={commitReason}
             onPress={onReindex}
           >
             <Text>{t('storySettings:swap.reindex')}</Text>
@@ -317,8 +360,8 @@ function OptionsPane({
             testID="swap-relabel"
             variant="secondary"
             className="w-full"
-            disabled={disabled}
-            disabledReason={disabledReason}
+            disabled={commitDisabled}
+            disabledReason={commitReason}
             onPress={onRelabel}
           >
             <Text>{t('storySettings:swap.relabel')}</Text>

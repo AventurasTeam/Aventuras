@@ -6,7 +6,7 @@ export const PROJECTED_CHAPTERS = 30
 
 // Midpoint of the 1.5-3k happenings projected for PROJECTED_CHAPTERS
 // (docs/memory/retrieval.md#scale-assumptions); they dominate the embedded corpus.
-export const PROJECTED_ROWS = 2250
+const PROJECTED_ROWS = 2250
 
 const MOBILE_MIN_DIM = 512
 
@@ -20,10 +20,16 @@ export function dimLadder(capabilities: ProviderCapabilities | undefined): numbe
   return [...new Set(rungs)].sort((a, b) => a - b)
 }
 
+/** What the effective-dim lever needs; `disclosureVisible` also wants a non-empty ladder. */
+export type DisclosureCaps = ProviderCapabilities & {
+  matryoshkaSupported: true
+  embeddingDim: number
+}
+
 export function disclosureVisible(
   settings: Pick<StorySettings, 'embeddingBackend'>,
   capabilities: ProviderCapabilities | undefined,
-): boolean {
+): capabilities is DisclosureCaps {
   return (
     settings.embeddingBackend === 'provider' &&
     capabilities?.matryoshkaSupported === true &&
@@ -39,8 +45,7 @@ export function suggestedDim(
   if (platform === 'desktop') return null
   const atOrAboveFloor = ladder.filter((dim) => dim >= MOBILE_MIN_DIM)
   if (atOrAboveFloor.length > 0) return Math.min(...atOrAboveFloor)
-  // No curated dim reaches the mobile floor: the storage-reduction intent still
-  // favors the smallest device footprint, but never below what the model offers.
+  // Every rung is below the mobile floor: the largest is the one nearest it.
   return ladder.length > 0 ? Math.max(...ladder) : null
 }
 
@@ -108,7 +113,7 @@ export function parseMatryoshkaRungs(raw: string, nativeDim: number | undefined)
   return { ok: true, rungs: unique }
 }
 
-/** Structurally a `CapabilityOverrideChange` (lib/actions), which lib/embedder can't import. */
+/** The Matryoshka keys of a `CapabilityOverrideChange` (lib/actions). */
 export type MatryoshkaOverrideWrite = {
   set?: { matryoshkaSupported?: boolean; matryoshkaDims?: number[] }
   remove?: ('matryoshkaSupported' | 'matryoshkaDims')[]

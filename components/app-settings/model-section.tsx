@@ -20,11 +20,14 @@ import { isComposing } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
-import type { CapabilityOverrideChange } from '@/lib/actions'
+import type { CapabilityOverrideChange, ProviderEmbeddingDimResult } from '@/lib/actions'
 import type { ProviderInstance } from '@/lib/db'
+import type { MatryoshkaOverrideWrite } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+import { InputWindowEditor } from './input-window-editor'
+import { MatryoshkaEditor } from './matryoshka-editor'
 import { ModelRow } from './model-row'
 import {
   buildModelSections,
@@ -35,7 +38,6 @@ import {
   type CustomIdAddPlan,
   type ModelFilter,
   type ModelRowData,
-  type ModelSectionKind,
 } from './model-sections'
 import { MODEL_LIST_HEIGHT, MODEL_ROW_ESTIMATE, ModelVirtualList } from './model-virtual-list'
 import type { ModelVirtualListHandle } from './model-virtual-list-types'
@@ -54,6 +56,13 @@ export type ModelListHandlers = {
   /** Runs the plan's writes in order; resolves whether all landed (a stale store counts). */
   addCustomId: (plan: Extract<CustomIdAddPlan, { ok: true }>) => Promise<boolean>
   removeCustomId: (modelId: string) => Promise<void>
+  /**
+   * Probes the stored provider and stores the dimension; a failure resolves, and a stale store
+   * throws `AppSettingsStaleStoreError` once the dimension landed.
+   */
+  probeEmbeddingDim: (modelId: string) => Promise<ProviderEmbeddingDimResult>
+  writeMatryoshka: (modelId: string, change: MatryoshkaOverrideWrite) => Promise<WindowWriteOutcome>
+  writeInputWindow: (modelId: string, tokens: number | null) => Promise<WindowWriteOutcome>
 }
 
 export type ModelSectionHandle = {
@@ -75,11 +84,17 @@ export type ModelSectionHandle = {
 
 export type ModelSectionProps = {
   provider: ProviderInstance
-  kind: ModelSectionKind
   handlers: ModelListHandlers
   testID?: string
   ref?: Ref<ModelSectionHandle>
-}
+} & (
+  | { kind: 'text' }
+  | {
+      kind: 'embedding'
+      /** The card's key, endpoint or custom headers are dirty (providerDraftTouchesWire). */
+      wireDirty: boolean
+    }
+)
 
 // lists.md → Threshold: the full list windows its rows only above this.
 const VIRTUALIZE_ABOVE = 100
@@ -142,13 +157,9 @@ function refusalLine(refusal: Refusal, modelId: string, typeName: string): strin
  * collapsed to its head; open, the inline rows, `View all` with search and chips above
  * INLINE_SECTION_MAX, and the custom-id add. Every write is the caller's and commits at once.
  */
-export function ModelSection({
-  provider,
-  kind,
-  handlers,
-  testID,
-  ref,
-}: ModelSectionProps): ReactElement {
+export function ModelSection(props: ModelSectionProps): ReactElement {
+  const { provider, kind, handlers, testID, ref } = props
+  const wireDirty = props.kind === 'embedding' && props.wireDirty
   const isPhone = useTier() === 'phone'
   const section = useMemo(() => buildModelSections(provider)[kind], [provider, kind])
   const [expanded, setExpanded] = useState(false)
@@ -230,15 +241,21 @@ export function ModelSection({
     clearHighlight: () => setHighlighted(false),
   }))
 
+  // One editor at a time, on phone and under `holdOpen` too: a second open closes the first.
   // layout.md → Stacking: a Sheet still leaving holds the next, whoever closed it (Save, back).
-  const editorOpenChanged = (modelId: string, open: boolean) => {
+  const editorOpenChanged = (key: string, open: boolean) => {
     const state = editors.current
     if (open) {
-      state.openId = modelId
+      const previous = state.openId
+      if (previous !== null && previous !== key) {
+        const exit = editorFor(previous)?.close()
+        if (exit !== undefined) trackExit(state, exit)
+      }
+      state.openId = key
       return
     }
-    if (state.openId === modelId) state.openId = null
-    const exit = editorFor(modelId)?.whenGone()
+    if (state.openId === key) state.openId = null
+    const exit = editorFor(key)?.whenGone()
     if (exit !== undefined) trackExit(state, exit)
   }
 
@@ -299,6 +316,35 @@ export function ModelSection({
     submit()
   }
 
+  // Two editors on one row: each registers under its own key, so the section tracks which is open.
+  const embeddingSlot = (row: ModelRowData): ReactElement => {
+    const matryoshkaKey = `${row.id}:matryoshka`
+    const windowKey = `${row.id}:window`
+    return (
+      <>
+        <MatryoshkaEditor
+          modelId={row.id}
+          detected={row.detected}
+          override={row.override}
+          // Probed, never overridden: detection's figure is the merged one.
+          nativeDim={row.detected?.embeddingDim}
+          probeDisabledReason={wireDirty ? t('settings:providers.matryoshka.saveFirst') : null}
+          onProbe={() => handlers.probeEmbeddingDim(row.id)}
+          onWrite={(change) => handlers.writeMatryoshka(row.id, change)}
+          editorRef={editorRef(matryoshkaKey)}
+          onEditorOpenChange={(open) => editorOpenChanged(matryoshkaKey, open)}
+        />
+        <InputWindowEditor
+          modelId={row.id}
+          maxInputTokens={row.override?.maxInputTokens}
+          onWrite={(tokens) => handlers.writeInputWindow(row.id, tokens)}
+          editorRef={editorRef(windowKey)}
+          onEditorOpenChange={(open) => editorOpenChanged(windowKey, open)}
+        />
+      </>
+    )
+  }
+
   const renderRow = (row: ModelRowData) => {
     const shared = {
       row,
@@ -319,7 +365,7 @@ export function ModelSection({
             onEditorOpenChange={(open) => editorOpenChanged(row.id, open)}
           />
         ) : (
-          <ModelRow {...shared} section="embedding" />
+          <ModelRow {...shared} section="embedding" embeddingSlot={embeddingSlot(row)} />
         )}
       </View>
     )

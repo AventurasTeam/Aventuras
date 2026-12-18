@@ -25,10 +25,12 @@ import type { CatalogRefreshResult } from '@/lib/actions'
 import { hasFetchedModelList, type CatalogFailure, type TestProviderResult } from '@/lib/ai'
 import type { ProviderInstance } from '@/lib/db'
 import { logger, redactSecretsInText } from '@/lib/diagnostics'
+import { providerTypeSupportsEmbedding } from '@/lib/embedder'
 import { relativeTimeLabel, t } from '@/lib/i18n'
 import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
 
+import { batchLimitFault } from './batch-limit-draft'
 import { ModelSection, type ModelListHandlers, type ModelSectionHandle } from './model-section'
 import {
   effectiveApiKey,
@@ -50,6 +52,9 @@ export type ProviderCardProps = {
   provider: ProviderInstance
   draft: ProviderCardDraft
   onDraftChange: (next: ProviderCardDraft) => void
+  /** The `Embedding batch limit` field's draft, held by the panel and keyed to this provider. */
+  batchLimitDraft: string
+  onBatchLimitDraftChange: (raw: string) => void
   isDefault: boolean
   /** Bumped by the panel to focus the display name; 0 means none yet. */
   focusNameRequest: number
@@ -178,6 +183,8 @@ export function ProviderCard({
   provider,
   draft,
   onDraftChange,
+  batchLimitDraft,
+  onBatchLimitDraftChange,
   isDefault,
   focusNameRequest,
   onRename,
@@ -196,6 +203,7 @@ export function ProviderCard({
 
   const [endpointOpen, setEndpointOpen] = useState(false)
   const [headersOpen, setHeadersOpen] = useState(false)
+  const [batchLimitOpen, setBatchLimitOpen] = useState(false)
   const [testState, setTestState] = useState<TestState>({ status: 'idle' })
   const [refresh, setRefresh] = useState<RefreshState>({ status: 'idle' })
   const testRun = useRef<AbortController | null>(null)
@@ -336,6 +344,9 @@ export function ProviderCard({
   }
   const endpointError = errorFor('endpoint')
   const headersError = errorFor('customHeaders')
+  const batchFault = batchLimitFault(batchLimitDraft)
+  const batchError =
+    batchFault === null ? undefined : t(`settings:providers.batchLimit.faults.${batchFault}`)
 
   const keyValue = effectiveApiKey(provider, draft)
   const keyStatus =
@@ -613,6 +624,39 @@ export function ProviderCard({
           ) : null}
         </Disclosure>
 
+        {providerTypeSupportsEmbedding(provider.type) ? (
+          <Disclosure
+            label={t('settings:providers.batchLimit.heading')}
+            summary={
+              provider.embedBatchTokenLimit === undefined
+                ? undefined
+                : t('settings:providers.batchLimit.summary', {
+                    tokens: provider.embedBatchTokenLimit,
+                  })
+            }
+            open={batchLimitOpen}
+            onToggle={() => setBatchLimitOpen(!batchLimitOpen)}
+            isPhone={isPhone}
+          >
+            <FormRow label={t('settings:providers.batchLimit.label')} stacked error={batchError}>
+              <Input
+                value={batchLimitDraft}
+                onChangeText={onBatchLimitDraftChange}
+                placeholder={t('settings:providers.batchLimit.placeholder')}
+                accessibilityLabel={t('settings:providers.batchLimit.label')}
+                inputMode="numeric"
+                keyboardType="number-pad"
+                autoCorrect={false}
+                aria-invalid={batchError !== undefined}
+                className="web:font-mono"
+              />
+            </FormRow>
+            <Text size="xs" variant="muted">
+              {t('settings:providers.batchLimit.help')}
+            </Text>
+          </Disclosure>
+        ) : null}
+
         <View className="gap-1 border-t border-border pt-3">
           <View className="flex-row items-center gap-2">
             <Text size="sm" className="font-medium">
@@ -657,6 +701,7 @@ export function ProviderCard({
               provider={provider}
               kind="embedding"
               handlers={modelHandlers}
+              wireDirty={providerDraftTouchesWire(provider, draft)}
               testID="model-section-embedding"
               ref={sectionRefs?.embedding}
             />

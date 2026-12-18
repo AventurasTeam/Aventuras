@@ -158,6 +158,7 @@ export {
   type FetchedCatalog,
   type GuardedWriteResult,
   type ProfilePatch,
+  type ProviderEmbedderCommitResult,
   type ProviderEmbeddingDimInput,
   type ProviderEmbeddingDimResult,
   type ProviderPatch,

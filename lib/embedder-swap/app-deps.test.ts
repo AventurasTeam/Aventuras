@@ -1796,7 +1796,7 @@ describe('composeRetrievalEmbedDeps', () => {
   it('embeds the query stack at query intent, never document', async () => {
     vi.mocked(embedTexts).mockResolvedValue({ vectors: [], dim: 384, truncated: [] })
 
-    await composeRetrievalEmbedDeps(LOCAL_CONFIG).embedTexts(['q1', 'q2'])
+    await composeRetrievalEmbedDeps(LOCAL_CONFIG, 'act_1').embedTexts(['q1', 'q2'])
 
     // The whole argument list, because the intent is the load-bearing one: the
     // local model's query prefix is what puts these vectors in the same space as
@@ -1804,7 +1804,7 @@ describe('composeRetrievalEmbedDeps', () => {
     expect(embedTexts).toHaveBeenCalledWith(LOCAL_CONFIG, ['q1', 'q2'], 'query', {
       provider: undefined,
       abortSignal: undefined,
-      actionId: undefined,
+      actionId: 'act_1',
     })
   })
 
@@ -1814,14 +1814,14 @@ describe('composeRetrievalEmbedDeps', () => {
     ])
     vi.mocked(embedTexts).mockResolvedValue({ vectors: [], dim: 1536, truncated: [] })
 
-    await composeRetrievalEmbedDeps(PROVIDER_CONFIG).embedTexts(['q1'])
+    await composeRetrievalEmbedDeps(PROVIDER_CONFIG, 'act_1').embedTexts(['q1'])
 
     // Positive control against the `undefined` the local case asserts above: a
     // dropped providerFor() would send a provider embed with no instance to call.
     expect(embedTexts).toHaveBeenCalledWith(PROVIDER_CONFIG, ['q1'], 'query', {
       provider: expect.objectContaining({ id: 'prov1' }),
       abortSignal: undefined,
-      actionId: undefined,
+      actionId: 'act_1',
     })
   })
 
@@ -1832,14 +1832,16 @@ describe('composeRetrievalEmbedDeps', () => {
       { kind: 'entity', id: 'ent_1', branchId: 'b1', fields: ['Kael', 'A knight.'] },
     ]
 
-    await expect(composeRetrievalEmbedDeps(LOCAL_CONFIG).embedRows(rows)).resolves.toBe(ops)
+    await expect(composeRetrievalEmbedDeps(LOCAL_CONFIG, 'act_1').embedRows(rows)).resolves.toBe(
+      ops,
+    )
 
     // execRaw, not the ops batch: vec0 CREATE VIRTUAL TABLE cannot run inside the
     // atomic transaction the sync stage then applies these ops in.
     expect(embedRowsToVecOps).toHaveBeenCalledWith(LOCAL_CONFIG, rows, execRaw, {
       provider: undefined,
       abortSignal: undefined,
-      actionId: undefined,
+      actionId: 'act_1',
     })
   })
 
@@ -1890,7 +1892,9 @@ describe('composeRetrievalEmbedDeps', () => {
       },
     })
 
-    await expect(composeRetrievalEmbedDeps(LOCAL_CONFIG).loadStaleRows(['b1'])).resolves.toEqual([])
+    await expect(
+      composeRetrievalEmbedDeps(LOCAL_CONFIG, 'act_1').loadStaleRows(['b1']),
+    ).resolves.toEqual([])
 
     // One query per family, each scoped to the branch — a stub that answered []
     // without reading anything would leave `seen` empty.
@@ -1925,7 +1929,10 @@ describe('composeRetrievalEmbedDeps', () => {
       },
     })
 
-    const out = await composeRetrievalEmbedDeps(LOCAL_CONFIG).revalidateRows([fresh, drifted])
+    const out = await composeRetrievalEmbedDeps(LOCAL_CONFIG, 'act_1').revalidateRows([
+      fresh,
+      drifted,
+    ])
 
     expect(out.staleRows).toEqual([drifted])
     // clearEmbeddingStaleOp's optimistic guard, not a blind flag wipe: the params
@@ -1964,7 +1971,7 @@ describe('composeRetrievalEmbedDeps', () => {
       },
     })
 
-    const out = await composeRetrievalEmbedDeps(UNPROBED).revalidateRows([row])
+    const out = await composeRetrievalEmbedDeps(UNPROBED, 'act_1').revalidateRows([row])
 
     expect(out.staleRows).toEqual([row])
     expect(out.freshOps).toEqual([])
@@ -1984,7 +1991,9 @@ describe('composeRetrievalEmbedDeps', () => {
       },
     })
 
-    await expect(composeRetrievalEmbedDeps(LOCAL_CONFIG).revalidateRows([])).resolves.toEqual({
+    await expect(
+      composeRetrievalEmbedDeps(LOCAL_CONFIG, 'act_1').revalidateRows([]),
+    ).resolves.toEqual({
       staleRows: [],
       freshOps: [],
     })
@@ -2017,7 +2026,7 @@ describe('composeRetrievalEmbedDeps', () => {
       fields: ['Kael', 'A knight.'],
     }
 
-    const out = await composeRetrievalEmbedDeps(LOCAL_CONFIG).revalidateRows([row])
+    const out = await composeRetrievalEmbedDeps(LOCAL_CONFIG, 'act_1').revalidateRows([row])
 
     expect(out.staleRows).toEqual([row])
     expect(out.freshOps).toEqual([])

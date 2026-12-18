@@ -462,11 +462,11 @@ async function revalidateAgainstStoredVectors(
 /**
  * The embed surface a retrieval pass needs, resolved off the open story. Both calls take a signal:
  * a turn blocks on them, so a stalled provider must be interruptible. `actionId` attributes
- * provider calls to the run; a caller outside a run passes none.
+ * provider calls to the run.
  */
 export function composeRetrievalEmbedDeps(
   config: EmbedderConfig,
-  actionId?: string,
+  actionId: string,
 ): {
   embedTexts: (
     texts: string[],

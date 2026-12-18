@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { eq, sql, type SQL } from 'drizzle-orm'
 
 import { boundedSignal } from '@/lib/abort'
 import {
@@ -6,16 +6,26 @@ import {
   resolveModelCapabilities,
   type ProviderInstanceWithStub,
 } from '@/lib/ai'
-import { appSettings, type SqlOp } from '@/lib/db'
+import { APP_SETTINGS_SINGLETON_ID, appSettings, type SqlOp } from '@/lib/db'
 import { makeLogger } from '@/lib/diagnostics'
 import { testEmbedder, type EmbedderTestResult } from '@/lib/embedder'
 import { appSettingsStore } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 
 import type { GuardedWriteResult } from './catalog-store'
-import { AppSettingsStaleReferenceError } from './errors'
+import {
+  AppSettingsStaleReferenceError,
+  AppSettingsStaleStoreError,
+  AppSettingsStaleViewError,
+} from './errors'
 import { jsonArg, jsonMergeObject } from './json-write'
-import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
+import {
+  appSettingsUpdateOp,
+  persistAppSettingsOps,
+  rehydrateOrThrowStale,
+  runGuarded,
+  type BatchGuard,
+} from './persist'
 import { recordProviderEmbeddingDim } from './providers'
 import type { DbCtx } from '../types'
 
@@ -27,12 +37,14 @@ export type ProviderEmbeddingDimResult =
   | EmbedderTestResult
   | { ok: false; kind: 'endpoint-changed'; message: string }
 export type RunEmbedderProbe = typeof testEmbedder
+/** `superseded`: a newer default write began mid-probe; the dim is stored, the default untouched. */
+export type ProviderEmbedderCommitResult =
+  | ProviderEmbeddingDimResult
+  | { ok: false; kind: 'superseded' }
 
-export type EmbedderDefaultsInput = {
-  backend: 'local' | 'provider'
-  modelId: string | null
-  providerId: string | null
-}
+export type EmbedderDefaultsInput =
+  | { backend: 'local'; modelId: string | null; providerId?: null }
+  | { backend: 'provider'; providerId: string; modelId: string }
 
 const PROVIDER_REMOVED: ProviderEmbeddingDimResult = {
   ok: false,
@@ -45,20 +57,29 @@ const PROVIDER_CHANGED: ProviderEmbeddingDimResult = {
   message: 'The provider changed while probing',
 }
 
+const SUPERSEDED: ProviderEmbedderCommitResult = { ok: false, kind: 'superseded' }
+
 const pendingDimensionProbes = new Map<string, Promise<ProviderEmbeddingDimResult>>()
+
+// Each default write bumps it as it begins; a provider pick writes only while its bump is the
+// latest, so a pick that probed past a newer write never undoes it.
+let defaultWrites = 0
+function beginDefaultWrite(): () => boolean {
+  defaultWrites += 1
+  const ticket = defaultWrites
+  return () => ticket === defaultWrites
+}
 
 /**
  * The defaults' one `UPDATE`, unrun, so a caller can compose it into its own transaction.
  * A backend, provider id or model id other than the row's drops the default `effectiveDim`,
- * compared in SQL, where `SET` reads the row as it was.
+ * compared in SQL, where `SET` reads the row as it was. Building it begins a default write: a
+ * provider pick still probing then skips its own.
  */
 export function setEmbedderDefaultsOps(input: EmbedderDefaultsInput, db: DbCtx['db']): SqlOp[] {
+  beginDefaultWrite()
   const providerId = input.backend === 'provider' ? input.providerId : null
-  // IS NOT, not <>: both id columns are nullable, and <> against a NULL is never true.
-  const changed = sql`(COALESCE(json_extract(${appSettings.defaultStorySettings}, '$.embeddingBackend'), 'local') IS NOT ${input.backend}
-    OR ${appSettings.embeddingProviderId} IS NOT ${providerId}
-    OR ${appSettings.embeddingModelId} IS NOT ${input.modelId})`
-  const template = sql`CASE WHEN ${changed}
+  const template = sql`CASE WHEN ${storedDefaultDiffers(input)}
     THEN json_remove(${appSettings.defaultStorySettings}, '$.effectiveDim')
     ELSE ${appSettings.defaultStorySettings} END`
   return [
@@ -74,12 +95,46 @@ export async function setEmbedderDefaults(input: EmbedderDefaultsInput, ctx: DbC
   await persistAppSettingsOps(setEmbedderDefaultsOps(input, ctx.db), ctx)
 }
 
-/** The effective dim the wizard pre-selects; `null` removes it, leaving the platform suggestion. */
-export async function setDefaultEffectiveDim(dim: number | null, ctx: DbCtx): Promise<void> {
+function storedDefaultDiffers(input: EmbedderDefaultsInput): SQL {
+  const providerId = input.backend === 'provider' ? input.providerId : null
+  // IS NOT, not <>: both id columns are nullable, and <> against a NULL is never true.
+  return sql`(COALESCE(json_extract(${appSettings.defaultStorySettings}, '$.embeddingBackend'), 'local') IS NOT ${input.backend}
+    OR ${appSettings.embeddingProviderId} IS NOT ${providerId}
+    OR ${appSettings.embeddingModelId} IS NOT ${input.modelId})`
+}
+
+/** Refuses a write meant for the default `shown` once the row's default is another. */
+function shownDefaultGuard(shown: EmbedderDefaultsInput): BatchGuard {
+  return {
+    at: 'before',
+    violated: storedDefaultDiffers(shown),
+    refusal: (row) => {
+      const same =
+        (row.defaultStorySettings.embeddingBackend ?? 'local') === shown.backend &&
+        row.embeddingProviderId === (shown.backend === 'provider' ? shown.providerId : null) &&
+        row.embeddingModelId === shown.modelId
+      return same
+        ? null
+        : (options) => new AppSettingsStaleViewError('the default embedder', options)
+    },
+  }
+}
+
+/**
+ * The effective dim the wizard pre-selects, for the default embedder `shown`; `null` removes it,
+ * leaving the platform suggestion. A row whose default is another throws
+ * `AppSettingsStaleViewError`, nothing written.
+ */
+export async function setDefaultEffectiveDim(
+  dim: number | null,
+  shown: EmbedderDefaultsInput,
+  ctx: DbCtx,
+): Promise<void> {
   if (dim !== null && !(Number.isSafeInteger(dim) && dim > 0)) {
     throw new Error(`Invalid effective dimension: ${dim}`)
   }
-  await persistAppSettingsOps(
+  await runGuarded(
+    [shownDefaultGuard(shown)],
     [
       appSettingsUpdateOp(ctx.db, {
         defaultStorySettings: jsonMergeObject(appSettings.defaultStorySettings, {
@@ -89,6 +144,7 @@ export async function setDefaultEffectiveDim(dim: number | null, ctx: DbCtx): Pr
     ],
     ctx,
   )
+  await rehydrateOrThrowStale(ctx)
 }
 
 /** C7's value form: native, untruncated, writes nothing. */
@@ -117,7 +173,8 @@ export async function probeEmbeddingDimForProvider(
 /**
  * Probes the stored provider under `EMBEDDING_PROBE_TIMEOUT_MS` and records the dimension against
  * the endpoint it probed. A provider removed or changed meanwhile is a failure to show, never a
- * rejection; `AppSettingsStaleStoreError` propagates, since the dimension landed.
+ * rejection; `AppSettingsStaleStoreError` propagates, since the dimension landed (the row confirms
+ * it first; a confirming read that fails counts as unconfirmed).
  */
 export async function probeProviderEmbeddingDim(
   input: ProviderEmbeddingDimInput,
@@ -164,6 +221,24 @@ export async function probeProviderEmbeddingDim(
     )
   } catch (error) {
     if (error instanceof AppSettingsStaleReferenceError) return PROVIDER_REMOVED
+    if (error instanceof AppSettingsStaleStoreError) {
+      // A stale store can also follow a failed read-back, before landing was known: confirm from
+      // the row, so a caller can rely on stale meaning the dimension landed.
+      const held = heldDimensionSql(provider.id, input.modelId, provider.endpoint)
+      const confirmed = await readHeldDimension(held, ctx.db).then(
+        (dim) => dim === result.dim,
+        (readError: unknown) => {
+          // A read that fails confirms nothing, so it can't stand for a landing.
+          makeLogger().warn('embedder.dimension_confirm_failed', {
+            providerId: provider.id,
+            modelId: input.modelId,
+            error: messageOf(readError),
+          })
+          return false
+        },
+      )
+      if (!confirmed) return PROVIDER_CHANGED
+    }
     throw error
   }
   if (stored === 'landed') return result
@@ -201,14 +276,102 @@ export async function ensureProviderEmbeddingDim(
   return probe
 }
 
-/** C7's probe before commit: the default moves only once its dimension is stored. */
+// `normalizeEndpoint` in SQL, an unset endpoint read as ''. It trims ASCII whitespace alone, where
+// JS `trim` strips more; every save stores the endpoint JS-trimmed, so both agree on the row.
+const TRIMMED = sql`' ' || char(9, 10, 11, 12, 13)`
+function normalizedEndpointSql(endpoint: SQL | string | null): SQL {
+  return sql`rtrim(trim(COALESCE(${endpoint}, ''), ${TRIMMED}), '/')`
+}
+
+/**
+ * The embedding dimension the row holds for `modelId` under the provider, at `endpoint`, or NULL.
+ * One scalar subquery, so a read and the commit's guard test the same thing.
+ */
+function heldDimensionSql(providerId: string, modelId: string, endpoint: string | undefined): SQL {
+  return sql`(SELECT json_extract(m.value, '$.capabilities.embeddingDim')
+    FROM json_each(${appSettings.providers}) p, json_each(p.value, '$.cachedModels') m
+    WHERE json_extract(p.value, '$.id') = ${providerId}
+      AND ${normalizedEndpointSql(sql`json_extract(p.value, '$.endpoint')`)} = ${normalizedEndpointSql(endpoint ?? null)}
+      AND json_extract(m.value, '$.id') = ${modelId}
+      AND json_extract(m.value, '$.capabilities.embeddingDim') > 0
+    LIMIT 1)`
+}
+
+async function readHeldDimension(held: SQL, db: DbCtx['db']): Promise<number | null> {
+  const [row] = await db
+    .select({ dim: sql<number | null>`${held}` })
+    .from(appSettings)
+    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  return row?.dim ?? null
+}
+
+/**
+ * After a landed record's failed re-read (C2): the default moves only if the row holds the dim at
+ * the probed endpoint, checked in the commit's own batch (a NULL `providers` rolls it back whole).
+ * Refused writes nothing; landed resolves ok once the store re-reads, stale only if it can't.
+ */
+async function commitAfterStaleRecord(
+  input: ProviderEmbeddingDimInput,
+  probedEndpoint: string | undefined,
+  isLatest: () => boolean,
+  ctx: DbCtx,
+): Promise<ProviderEmbedderCommitResult> {
+  if (!isLatest()) return SUPERSEDED
+  const held = heldDimensionSql(input.providerId, input.modelId, probedEndpoint)
+  const guard = appSettingsUpdateOp(ctx.db, {
+    providers: sql`CASE WHEN ${held} IS NOT NULL THEN ${appSettings.providers} ELSE NULL END`,
+  })
+  try {
+    await ctx.runInTransaction([
+      guard,
+      ...setEmbedderDefaultsOps(
+        { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
+        ctx.db,
+      ),
+    ])
+  } catch (error) {
+    // Told apart by the row, never the error text, which differs between the SQLite drivers.
+    const dim = await readHeldDimension(held, ctx.db).catch(() => 'unread' as const)
+    if (dim === null) return PROVIDER_CHANGED
+    throw error
+  }
+  await rehydrateOrThrowStale(ctx)
+  // The probe's own timing died with its stale error; the dimension is the rehydrated store's.
+  const dim = resolveModelCapabilities(
+    input.providerId,
+    input.modelId,
+    appSettingsStore.getAppSettings().providers,
+  )?.embeddingDim
+  if (dim == null) throw new AppSettingsStaleStoreError()
+  return { ok: true, dim, ms: 0 }
+}
+
+/**
+ * C7's probe before commit: the default moves only once its dimension is stored, and only if no
+ * newer default write began meanwhile (`superseded`, the dimension still stored).
+ */
 export async function commitProviderEmbedderDefault(
   input: ProviderEmbeddingDimInput,
   ctx: DbCtx,
   runTest: RunEmbedderProbe = testEmbedder,
-): Promise<ProviderEmbeddingDimResult> {
-  const result = await ensureProviderEmbeddingDim(input, ctx, runTest)
+): Promise<ProviderEmbedderCommitResult> {
+  const isLatest = beginDefaultWrite()
+  const probedEndpoint = appSettingsStore
+    .getAppSettings()
+    .providers.find((provider) => provider.id === input.providerId)?.endpoint
+  let result: ProviderEmbeddingDimResult
+  try {
+    result = await ensureProviderEmbeddingDim(input, ctx, runTest)
+  } catch (error) {
+    // Stale here means the row confirmed the dimension landed, so the pick still commits, its
+    // batch guarded against an endpoint moved since.
+    if (error instanceof AppSettingsStaleStoreError) {
+      return commitAfterStaleRecord(input, probedEndpoint, isLatest, ctx)
+    }
+    throw error
+  }
   if (!result.ok) return result
+  if (!isLatest()) return SUPERSEDED
   await setEmbedderDefaults(
     { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
     ctx,

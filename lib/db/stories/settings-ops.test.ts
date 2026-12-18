@@ -187,31 +187,32 @@ describe('story settings ops', () => {
       setEmbeddingTargetOp('s1', PROVIDER_TARGET, NOW, { dropEffectiveDim: false }),
     ])
     await runInTransaction([
-      setEmbeddingTargetOp('s1', LOCAL_TARGET, NOW, { dropEffectiveDim: true }),
+      setEmbeddingTargetOp('s1', LOCAL_TARGET, NOW, { dropEffectiveDim: false }),
     ])
     const settings = readSettings('s1')
     expect(settings.embeddingBackend).toBe('local')
     expect('embedding_provider_id' in settings).toBe(false)
   })
 
-  it('setEmbeddingTargetOp drops effectiveDim on a flip to local told to drop it', async () => {
-    await runInTransaction([
-      setEmbeddingTargetOp('s1', PROVIDER_TARGET, NOW, { dropEffectiveDim: false }),
-      {
-        sql: `UPDATE stories SET settings = json_patch(settings, json(?)) WHERE id = ?`,
-        params: [JSON.stringify({ effectiveDim: 512 }), 's1'],
-      },
-    ])
-    expect(readSettings('s1').effectiveDim).toBe(512)
+  it.each([true, false])(
+    'setEmbeddingTargetOp drops effectiveDim on a flip to local, told dropEffectiveDim: %s',
+    async (dropEffectiveDim) => {
+      await runInTransaction([
+        setEmbeddingTargetOp('s1', PROVIDER_TARGET, NOW, { dropEffectiveDim: false }),
+        {
+          sql: `UPDATE stories SET settings = json_patch(settings, json(?)) WHERE id = ?`,
+          params: [JSON.stringify({ effectiveDim: 512 }), 's1'],
+        },
+      ])
+      expect(readSettings('s1').effectiveDim).toBe(512)
 
-    await runInTransaction([
-      setEmbeddingTargetOp('s1', LOCAL_TARGET, NOW, { dropEffectiveDim: true }),
-    ])
+      await runInTransaction([setEmbeddingTargetOp('s1', LOCAL_TARGET, NOW, { dropEffectiveDim })])
 
-    // Truncation is provider-only, so on a local story the dim describes nothing
-    // while still reading as a live setting to anything that forgets to check.
-    expect('effectiveDim' in readSettings('s1')).toBe(false)
-  })
+      // Truncation is provider-only, so on a local story the dim describes nothing
+      // while still reading as a live setting to anything that forgets to check.
+      expect('effectiveDim' in readSettings('s1')).toBe(false)
+    },
+  )
 
   it('setEmbeddingTargetOp drops effectiveDim on a flip to a provider when told to', async () => {
     await runInTransaction([
@@ -259,7 +260,7 @@ describe('story settings ops', () => {
 
   it('setEmbeddingTargetOp flips the recorded model', async () => {
     await runInTransaction([
-      setEmbeddingTargetOp('s1', LOCAL_TARGET, NOW, { dropEffectiveDim: true }),
+      setEmbeddingTargetOp('s1', LOCAL_TARGET, NOW, { dropEffectiveDim: false }),
     ])
     const settings = readSettings('s1')
     expect(settings.embedding_model_id).toBe('new-model')
@@ -281,7 +282,7 @@ describe('story settings ops', () => {
   it('setEmbeddingTargetOp updates updated_at to the given timestamp', async () => {
     const laterTime = NOW + 1000
     await runInTransaction([
-      setEmbeddingTargetOp('s1', LOCAL_TARGET, laterTime, { dropEffectiveDim: true }),
+      setEmbeddingTargetOp('s1', LOCAL_TARGET, laterTime, { dropEffectiveDim: false }),
     ])
     expect(readUpdatedAt('s1')).toBe(laterTime)
   })

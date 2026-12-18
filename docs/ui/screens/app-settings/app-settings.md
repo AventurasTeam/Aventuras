@@ -175,8 +175,8 @@ Each provider carries:
   rendered only on embedding-capable provider types
   (`providerTypeSupportsEmbedding`: OpenAI-compatible alone in v1;
   omitted on every native type). Summary shows the configured figure when set
-  (`▸ Embedding batch limit · 8,192 tokens`). Expands to one positive-
-  integer `NumberInput` (**Max tokens per request**, placeholder
+  (`▸ Embedding batch limit · 8,192 tokens`). Expands to one
+  positive-integer numeric `Input` (**Max tokens per request**, placeholder
   `64,000 (default)`), writing `providers[].embedBatchTokenLimit`
   (clearing deletes the key back to the 64,000 default; survives catalog
   refreshes and endpoint edits). Helper text notes that counts are
@@ -349,9 +349,10 @@ Inside the Popover/Sheet:
   `Probe now` button calling `probeProviderEmbeddingDim` (`dim: null,
 truncation: null`). A successful probe persists `embeddingDim`
   immediately and re-validates the draft rungs; a failure surfaces the
-  typed error inline without closing or clearing draft input. Disabled
+  typed error inline without closing or clearing draft input, or as a
+  toast when the editor closed before it failed. Disabled
   with `Save provider changes before probing` while the provider card
-  has unsaved endpoint or API-key edits.
+  has unsaved endpoint, API-key or custom-header edits.
 - **Enable switch + assertion disclaimer** — `Supports Matryoshka
 truncation` (`SwitchRow`) paired with muted warning copy: _"Only
   enable if this model was trained for Matryoshka representation
@@ -410,7 +411,10 @@ present (deleting `cachedModels[i].capabilities.contextWindow` back to
 override). Custom model ids carry the chip too: their figure is stored
 by model id on the provider, not on the catalog row. A write holds the
 editor open while it runs; one that fails shows its error in the
-editor, or as a toast when the editor closed before it failed.
+editor, or as a toast when the editor closed before it failed. One that
+lands closes the editor unless the figure was edited meanwhile. Until
+the user edits, the field shows the stored figure, so a write landing
+under a reopened editor shows in it.
 
 Lowering a figure below the model's maximum caps every role using the
 model: narrative calls past it are refused rather than shortened. A
@@ -1069,10 +1073,20 @@ overhead)` when the default narrative profile's model has a known
     runs `ensureProviderEmbeddingDim` **before** committing; while
     probing, shows an inline probing state, and if the probe fails,
     blocks committing and surfaces the typed error inline so no active
-    default lands without a cached `embeddingDim`. Switching backend
+    default lands without a cached `embeddingDim`; a failure that lands
+    after the card has closed is toasted instead. The latest pick wins:
+    a pick whose probe ends after a newer default write began (a pick
+    made after closing and reopening App Settings, or a local pick)
+    keeps the dimension it measured and leaves that newer default in
+    place. Switching backend
     to `local` or picking a different `(providerId, modelId)` clears
     `app_settings.default_story_settings.effectiveDim` so a prior
-    model's dim never carries over.
+    model's dim never carries over. A stored default whose
+    `(providerId, modelId)` isn't in the list (its embedding override
+    turned off, its endpoint cleared, or a refresh dropped its cached
+    id) stays stored and reads `<model> (<provider>) — not available`
+    under the picker, with `Test embedder` disabled until a listed model
+    is picked or that model is listed again.
 
   `Test embedder` button next to the picker runs init + smoke-test
   embed against whatever's currently selected.
@@ -1086,13 +1100,20 @@ overhead)` when the default narrative profile's model has a known
   [Memory cost section](../wizard/wizard.md#memory-cost--matryoshka-effective-dim)
   (user-asserted/declared ladder + `<nativeDim> dim (native)` +
   `Custom…` (`1 ≤ N < nativeDim`) + storage preview), bound to
-  `app_settings.default_story_settings.effectiveDim`. Hidden for
+  `app_settings.default_story_settings.effectiveDim`. A typed
+  `Custom…` dim is written once the field loses focus (or on Enter),
+  so a draft that ends invalid writes nothing; picking `Custom…` with a
+  valid draft writes it at once. Hidden for
   non-Matryoshka models, unprobed models, models with no rungs
   `< nativeDim`, and `local` backends. Default pre-selection follows
   the wizard's platform-aware rule (mobile → smallest rung `≥ 512`,
   desktop → native). Editing this default seeds new stories in the
   wizard and does not propagate to existing stories — they're locked
-  at their creation-time dim.
+  at their creation-time dim. An edit names the default model the row
+  shows; when the stored default is another (the app's copy is stale),
+  nothing is written and the row reads
+  `Not saved: the app's copy is stale. Restart the app to see the current default.`
+  in the stale copy's warning style.
 
 - **App-wide limits (app-only subsection).** Visually separated below
   the Story Defaults subsections with helper copy `"Applies from the next chapter close."` Holds

@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import {
   APP_SETTINGS_DEFAULTS,
@@ -29,7 +29,7 @@ import {
   type EmbedderDefaultsInput,
   type RunEmbedderProbe,
 } from './embedder'
-import { AppSettingsStaleStoreError } from './errors'
+import { AppSettingsStaleStoreError, AppSettingsStaleViewError } from './errors'
 import { addProvider } from './providers'
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
@@ -59,16 +59,27 @@ describe('setEmbedderDefaults', () => {
     expect(cfg.defaultStorySettings.embeddingBackend).toBe('provider')
   })
 
-  it('local backend nulls providerId even if input.providerId is set', async () => {
-    await setEmbedderDefaults(
-      { backend: 'local', modelId: 'Xenova/all-MiniLM-L6-v2', providerId: 'prov-1' },
-      { db, runInTransaction },
-    )
-
-    const cfg = appSettingsStore.getAppSettings()
-    expect(cfg.embeddingModelId).toBe('Xenova/all-MiniLM-L6-v2')
-    expect(cfg.embeddingProviderId).toBeNull()
-    expect(cfg.defaultStorySettings.embeddingBackend).toBe('local')
+  it('takes a local default naming no provider, and a provider default naming both ids', () => {
+    expectTypeOf<{
+      backend: 'local'
+      modelId: null
+      providerId: null
+    }>().toExtend<EmbedderDefaultsInput>()
+    expectTypeOf<{
+      backend: 'local'
+      modelId: string
+      providerId: string
+    }>().not.toExtend<EmbedderDefaultsInput>()
+    expectTypeOf<{
+      backend: 'provider'
+      modelId: string
+      providerId: null
+    }>().not.toExtend<EmbedderDefaultsInput>()
+    expectTypeOf<{
+      backend: 'provider'
+      modelId: null
+      providerId: string
+    }>().not.toExtend<EmbedderDefaultsInput>()
   })
 
   it('switching backend local -> provider -> local nulls providerId appropriately', async () => {
@@ -342,6 +353,83 @@ describe('probeProviderEmbeddingDim', () => {
     ])
   })
 
+  it('reports the endpoint changed, storing nothing, when a failed read-back and re-read leave no dimension at the probed endpoint', async () => {
+    await addProvider(provider, ctx())
+    let failNextSelect = false
+    const flaky = new Proxy(db, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver)
+        if (prop === 'select' && failNextSelect) {
+          failNextSelect = false
+          return () => {
+            throw new Error('read-back failed')
+          }
+        }
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const movedBeforeTheWrite: typeof runInTransaction = async (ops) => {
+      // The endpoint moves in SQL before the record's statement, which then matches nothing.
+      await db.run(
+        sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', 'http://moved.test/v1')`,
+      )
+      await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+      failNextSelect = true
+      await runInTransaction(ops)
+    }
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(
+      probeProviderEmbeddingDim(
+        EMBED_1,
+        { db: flaky, runInTransaction: movedBeforeTheWrite },
+        runTest,
+      ),
+    ).resolves.toEqual({
+      ok: false,
+      kind: 'endpoint-changed',
+      message: 'The provider changed while probing',
+    })
+
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true } },
+    ])
+  })
+
+  it('reports the endpoint changed, not stale, when the confirming read of a stale record also fails', async () => {
+    await addProvider(provider, ctx())
+    let failSelects = false
+    const unreadable = new Proxy(db, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver)
+        if (prop === 'select' && failSelects) {
+          return () => {
+            throw new Error('row unreadable')
+          }
+        }
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const unreadableAfterTheWrite: typeof runInTransaction = async (ops) => {
+      await runInTransaction(ops)
+      await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+      failSelects = true
+    }
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(
+      probeProviderEmbeddingDim(
+        EMBED_1,
+        { db: unreadable, runInTransaction: unreadableAfterTheWrite },
+        runTest,
+      ),
+    ).resolves.toEqual({
+      ok: false,
+      kind: 'endpoint-changed',
+      message: 'The provider changed while probing',
+    })
+  })
+
   it('stores one entry on a provider with no cached models and leaves it unfetched (C10)', async () => {
     await addProvider(
       {
@@ -385,6 +473,20 @@ describe('probeProviderEmbeddingDim', () => {
       { id: 'embed-1', capabilities: { embedding: true } },
       { id: 'embed-unlisted', capabilities: { embedding: true, embeddingDim: 1536 } },
     ])
+  })
+
+  it('leaves no timer pending once the probe settles', async () => {
+    await addProvider(provider, ctx())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(probeProviderEmbeddingDim(EMBED_1, ctx(), runTest)).resolves.toEqual({
+      ok: true,
+      dim: 1536,
+      ms: 12,
+    })
+
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('fails a probe still running at 30 seconds as a timed-out call, storing nothing', async () => {
@@ -502,6 +604,7 @@ describe('ensureProviderEmbeddingDim', () => {
 })
 
 const LOCAL_MODEL = 'Xenova/all-MiniLM-L6-v2'
+const OTHER_LOCAL = 'Xenova/bge-small-en-v1.5'
 
 type StoredDefaults = {
   modelId: string | null
@@ -552,9 +655,9 @@ describe('setEmbedderDefaultsOps, its statement run on its own', () => {
       { modelId: 'embed-1', providerId: 'prov-2', defaults: { embeddingBackend: 'provider' } },
     ],
     [
-      'a switch to the local backend removes it, and stores no provider id',
+      'a switch to the local backend naming no provider removes it, and stores no provider id',
       PROVIDER_DEFAULT_AT_512,
-      { backend: 'local', providerId: 'prov-1', modelId: LOCAL_MODEL },
+      { backend: 'local', modelId: LOCAL_MODEL },
       { modelId: LOCAL_MODEL, providerId: null, defaults: { embeddingBackend: 'local' } },
     ],
     [
@@ -584,6 +687,16 @@ describe('setEmbedderDefaultsOps, its statement run on its own', () => {
       },
     ],
     [
+      'a model named where the stored local default had none removes it',
+      {
+        modelId: null,
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 512 },
+      },
+      { backend: 'local', providerId: null, modelId: LOCAL_MODEL },
+      { modelId: LOCAL_MODEL, providerId: null, defaults: { embeddingBackend: 'local' } },
+    ],
+    [
       'a stored provider backend switched to local alone removes it',
       {
         modelId: 'embed-1',
@@ -592,20 +705,6 @@ describe('setEmbedderDefaultsOps, its statement run on its own', () => {
       },
       { backend: 'local', providerId: null, modelId: 'embed-1' },
       { modelId: 'embed-1', providerId: null, defaults: { embeddingBackend: 'local' } },
-    ],
-    [
-      'a provider id passed with the local backend is stored as null, so the same local model keeps it',
-      {
-        modelId: LOCAL_MODEL,
-        providerId: null,
-        defaults: { embeddingBackend: 'local', effectiveDim: 512 },
-      },
-      { backend: 'local', providerId: 'prov-1', modelId: LOCAL_MODEL },
-      {
-        modelId: LOCAL_MODEL,
-        providerId: null,
-        defaults: { embeddingBackend: 'local', effectiveDim: 512 },
-      },
     ],
   ])('%s', async (_label, stored, input, expected) => {
     await storeDefaults(stored)
@@ -655,17 +754,32 @@ describe('setEmbedderDefaults over a stored default effective dim', () => {
 })
 
 describe('setDefaultEffectiveDim', () => {
-  it('stores a dimension, and the store re-reads it', async () => {
-    await setDefaultEffectiveDim(512, ctx())
+  const SHOWN: EmbedderDefaultsInput = {
+    backend: 'provider',
+    providerId: 'prov-1',
+    modelId: 'embed-1',
+  }
+
+  beforeEach(async () => {
+    await storeDefaults({
+      modelId: 'embed-1',
+      providerId: 'prov-1',
+      defaults: { embeddingBackend: 'provider' },
+    })
+    await rehydrateAppSettings(db)
+  })
+
+  it('stores a dimension for the default shown, and the store re-reads it', async () => {
+    await setDefaultEffectiveDim(512, SHOWN, ctx())
 
     expect((await storedDefaults()).defaults.effectiveDim).toBe(512)
     expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(512)
   })
 
   it('removes the key on null, leaving no null value behind', async () => {
-    await setDefaultEffectiveDim(512, ctx())
+    await setDefaultEffectiveDim(512, SHOWN, ctx())
 
-    await setDefaultEffectiveDim(null, ctx())
+    await setDefaultEffectiveDim(null, SHOWN, ctx())
 
     const { defaults } = await storedDefaults()
     expect(defaults).not.toHaveProperty('effectiveDim')
@@ -674,10 +788,91 @@ describe('setDefaultEffectiveDim', () => {
     )
   })
 
+  it('stores a dimension for a local default shown when the row stores no backend, read as local', async () => {
+    await storeDefaults({ modelId: LOCAL_MODEL, providerId: null, defaults: {} })
+    await rehydrateAppSettings(db)
+
+    await setDefaultEffectiveDim(384, { backend: 'local', modelId: LOCAL_MODEL }, ctx())
+
+    expect((await storedDefaults()).defaults.effectiveDim).toBe(384)
+  })
+
+  it.each<[string, StoredDefaults]>([
+    [
+      'another model id',
+      {
+        modelId: 'embed-2',
+        providerId: 'prov-1',
+        defaults: { embeddingBackend: 'provider', effectiveDim: 1024 },
+      },
+    ],
+    [
+      'another provider id',
+      {
+        modelId: 'embed-1',
+        providerId: 'prov-2',
+        defaults: { embeddingBackend: 'provider', effectiveDim: 1024 },
+      },
+    ],
+    [
+      'the local backend, its ids alike',
+      {
+        modelId: 'embed-1',
+        providerId: 'prov-1',
+        defaults: { embeddingBackend: 'local', effectiveDim: 1024 },
+      },
+    ],
+  ])(
+    'refuses with nothing written when the row’s default differs from the one shown: %s',
+    async (_, row) => {
+      // The row moves under a store that still shows SHOWN.
+      await storeDefaults(row)
+
+      await expect(setDefaultEffectiveDim(256, SHOWN, ctx())).rejects.toBeInstanceOf(
+        AppSettingsStaleViewError,
+      )
+
+      expect(await storedDefaults()).toEqual(row)
+    },
+  )
+
+  it('re-reads the store on a refusal, so it shows the stored default', async () => {
+    await storeDefaults({
+      modelId: 'embed-2',
+      providerId: 'prov-1',
+      defaults: { embeddingBackend: 'provider' },
+    })
+
+    await expect(setDefaultEffectiveDim(256, SHOWN, ctx())).rejects.toMatchObject({
+      name: 'AppSettingsStaleViewError',
+      storeReloaded: true,
+    })
+
+    expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-2')
+  })
+
+  it('refuses an edit made from a stale copy that still shows the old default, writing nothing', async () => {
+    // A switch to embed-2 landed, but the store couldn't re-read it and still shows embed-1.
+    await storeDefaults({
+      modelId: 'embed-2',
+      providerId: 'prov-1',
+      defaults: { embeddingBackend: 'provider' },
+    })
+    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+
+    await expect(setDefaultEffectiveDim(256, SHOWN, ctx())).rejects.toMatchObject({
+      name: 'AppSettingsStaleViewError',
+      storeReloaded: false,
+    })
+
+    expect((await storedDefaults()).defaults).not.toHaveProperty('effectiveDim')
+    expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-1')
+  })
+
   it.each([0, -1, 1.5, Number.NaN, 9007199254740992])(
     'rejects %s before writing anything',
     async (dim) => {
-      await expect(setDefaultEffectiveDim(dim, ctx())).rejects.toThrow(
+      await expect(setDefaultEffectiveDim(dim, SHOWN, ctx())).rejects.toThrow(
         `Invalid effective dimension: ${dim}`,
       )
       expect((await storedDefaults()).defaults).not.toHaveProperty('effectiveDim')
@@ -753,6 +948,437 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
       { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
     ])
     expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-1')
+  })
+
+  it('rejects with the record’s own error, writing nothing, when the dimension record fails', async () => {
+    const diskError = new Error('disk I/O error')
+    const failing: typeof runInTransaction = async () => {
+      throw diskError
+    }
+    const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    await expect(
+      commitProviderEmbedderDefault(EMBED_1, { db, runInTransaction: failing }, runTest),
+    ).rejects.toBe(diskError)
+
+    expect(await storedPointers()).toEqual({
+      modelId: LOCAL_MODEL,
+      providerId: null,
+      backend: 'local',
+    })
+    expect((await storedProviders())[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true } },
+    ])
+  })
+
+  describe('when the dimension record cannot re-read the store (C2)', () => {
+    const MOVED = 'http://moved.test/v1'
+    const breakStoreReads = () =>
+      db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+
+    /**
+     * The first write (the dimension's record) is followed by a failing re-read; with `mendTo`,
+     * the second write (the default's commit) finds the row readable again.
+     */
+    function staleAfterTheRecord(mendTo?: typeof appSettings.$inferSelect.appearance) {
+      let writes = 0
+      const run: typeof runInTransaction = async (ops) => {
+        writes += 1
+        if (writes === 2 && mendTo !== undefined) {
+          await db.update(appSettings).set({ appearance: mendTo })
+        }
+        await runInTransaction(ops)
+        if (writes === 1) await breakStoreReads()
+      }
+      return run
+    }
+
+    const probed = () => vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+    it('moves the default and resolves ok when the row holds the dimension and the store re-reads', async () => {
+      const [{ appearance }] = await db
+        .select({ appearance: appSettings.appearance })
+        .from(appSettings)
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: staleAfterTheRecord(appearance) },
+          probed(),
+        ),
+      ).resolves.toEqual({ ok: true, dim: 1536, ms: 0 })
+
+      expect(await storedPointers()).toEqual({
+        modelId: 'embed-1',
+        providerId: 'prov-1',
+        backend: 'provider',
+      })
+      expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-1')
+      expect(
+        appSettingsStore.getAppSettings().providers[0].cachedModels?.[0].capabilities?.embeddingDim,
+      ).toBe(1536)
+    })
+
+    it('writes nothing and reports the endpoint changed when the row does not hold the dimension', async () => {
+      let failNextSelect = false
+      const flaky = new Proxy(db, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver)
+          if (prop === 'select' && failNextSelect) {
+            failNextSelect = false
+            return () => {
+              throw new Error('read-back failed')
+            }
+          }
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+      let writes = 0
+      const moved: typeof runInTransaction = async (ops) => {
+        writes += 1
+        if (writes === 1) {
+          // The endpoint moves in SQL before the record's statement, which then matches nothing.
+          await db.run(
+            sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', ${MOVED})`,
+          )
+          await breakStoreReads()
+          failNextSelect = true
+        }
+        await runInTransaction(ops)
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(EMBED_1, { db: flaky, runInTransaction: moved }, probed()),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'endpoint-changed',
+        message: 'The provider changed while probing',
+      })
+
+      expect(await storedPointers()).toEqual({
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        backend: 'local',
+      })
+      expect((await storedProviders())[0].cachedModels).toEqual([
+        { id: 'embed-1', capabilities: { embedding: true } },
+      ])
+    })
+
+    it('writes nothing when the endpoint moves after the record landed and the read-back fails', async () => {
+      let failNextSelect = false
+      const flaky = new Proxy(db, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver)
+          if (prop === 'select' && failNextSelect) {
+            failNextSelect = false
+            return () => {
+              throw new Error('read-back failed')
+            }
+          }
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+      let writes = 0
+      const movedAfter: typeof runInTransaction = async (ops) => {
+        writes += 1
+        await runInTransaction(ops)
+        if (writes === 1) {
+          // The dimension is in the row, but under the endpoint that has since moved.
+          await db.run(
+            sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', ${MOVED})`,
+          )
+          await breakStoreReads()
+          failNextSelect = true
+        }
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db: flaky, runInTransaction: movedAfter },
+          probed(),
+        ),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'endpoint-changed',
+        message: 'The provider changed while probing',
+      })
+
+      expect(await storedPointers()).toEqual({
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        backend: 'local',
+      })
+      expect((await storedProviders())[0].cachedModels).toEqual([
+        { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+      ])
+    })
+
+    it('writes nothing and reports the endpoint changed when the endpoint moves between the row confirming the dimension and the commit', async () => {
+      const [{ appearance }] = await db
+        .select({ appearance: appSettings.appearance })
+        .from(appSettings)
+      let writes = 0
+      const movedBeforeTheCommit: typeof runInTransaction = async (ops) => {
+        writes += 1
+        if (writes === 2) {
+          await db.update(appSettings).set({ appearance })
+          await db.run(
+            sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', ${MOVED})`,
+          )
+        }
+        await runInTransaction(ops)
+        if (writes === 1) await breakStoreReads()
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: movedBeforeTheCommit },
+          probed(),
+        ),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'endpoint-changed',
+        message: 'The provider changed while probing',
+      })
+
+      // The second write is the commit's own batch, which its guard rolled back whole.
+      expect(writes).toBe(2)
+      expect(await storedPointers()).toEqual({
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        backend: 'local',
+      })
+      const [stored] = await storedProviders()
+      expect(stored.endpoint).toBe(MOVED)
+      expect(stored.cachedModels).toEqual([
+        { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+      ])
+    })
+
+    it.each(['before', 'after'] as const)(
+      'moves the default when the endpoint gained a trailing slash %s the dimension record',
+      async (when) => {
+        const [{ appearance }] = await db
+          .select({ appearance: appSettings.appearance })
+          .from(appSettings)
+        await storeProviders([{ ...provider, endpoint: 'http://x/v1' }], { rehydrate: true })
+        const respelled = vi.fn<RunEmbedderProbe>(async () => {
+          if (when === 'before') {
+            await storeProviders([{ ...provider, endpoint: 'http://x/v1/' }], { rehydrate: true })
+          }
+          return { ok: true, dim: 1536, ms: 12 }
+        })
+        let failNextSelect = false
+        const flaky = new Proxy(db, {
+          get(target, prop, receiver) {
+            const value = Reflect.get(target, prop, receiver)
+            if (prop === 'select' && failNextSelect) {
+              failNextSelect = false
+              return () => {
+                throw new Error('read-back failed')
+              }
+            }
+            return typeof value === 'function' ? value.bind(target) : value
+          },
+        })
+        let writes = 0
+        const mendedOnTheCommit: typeof runInTransaction = async (ops) => {
+          writes += 1
+          if (writes === 2) await db.update(appSettings).set({ appearance })
+          await runInTransaction(ops)
+          if (writes === 1) {
+            if (when === 'after') {
+              // The dimension is in the row under the old spelling; the store never hears of this.
+              await db.run(
+                sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', 'http://x/v1/')`,
+              )
+            }
+            await breakStoreReads()
+            failNextSelect = true
+          }
+        }
+
+        await expect(
+          commitProviderEmbedderDefault(
+            EMBED_1,
+            { db: flaky, runInTransaction: mendedOnTheCommit },
+            respelled,
+          ),
+        ).resolves.toEqual({ ok: true, dim: 1536, ms: 0 })
+
+        expect(await storedPointers()).toEqual({
+          modelId: 'embed-1',
+          providerId: 'prov-1',
+          backend: 'provider',
+        })
+      },
+    )
+
+    it('rejects stale with the default written when the commit’s own re-read fails too', async () => {
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: staleAfterTheRecord() },
+          probed(),
+        ),
+      ).rejects.toBeInstanceOf(AppSettingsStaleStoreError)
+
+      expect(await storedPointers()).toEqual({
+        modelId: 'embed-1',
+        providerId: 'prov-1',
+        backend: 'provider',
+      })
+      expect((await storedProviders())[0].cachedModels).toEqual([
+        { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+      ])
+    })
+
+    it('writes nothing and reports the pick superseded when a newer default write began while it probed', async () => {
+      const newer = vi.fn<RunEmbedderProbe>(async () => {
+        await setEmbedderDefaults(
+          { backend: 'local', modelId: OTHER_LOCAL, providerId: null },
+          ctx(),
+        )
+        return { ok: true, dim: 1536, ms: 12 }
+      })
+      const [{ appearance }] = await db
+        .select({ appearance: appSettings.appearance })
+        .from(appSettings)
+      let writes = 0
+      const stale = staleAfterTheRecord(appearance)
+      const counted: typeof runInTransaction = async (ops) => {
+        writes += 1
+        await stale(ops)
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(EMBED_1, { db, runInTransaction: counted }, newer),
+      ).resolves.toEqual({ ok: false, kind: 'superseded' })
+
+      expect(writes).toBe(1)
+      expect(await storedPointers()).toEqual({
+        modelId: OTHER_LOCAL,
+        providerId: null,
+        backend: 'local',
+      })
+      expect((await storedProviders())[0].cachedModels).toEqual([
+        { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+      ])
+    })
+  })
+
+  describe('when a newer default write begins while the pick probes (the latest pick wins)', () => {
+    const EMBED_2 = { providerId: 'prov-1', modelId: 'embed-2' }
+    const EMBED_3 = { providerId: 'prov-1', modelId: 'embed-3' }
+
+    beforeEach(async () => {
+      await storeProviders(
+        [
+          {
+            ...provider,
+            cachedModels: [
+              { id: 'embed-1', capabilities: { embedding: true } },
+              { id: 'embed-2', capabilities: { embedding: true, embeddingDim: 768 } },
+              { id: 'embed-3', capabilities: { embedding: true } },
+            ],
+          },
+        ],
+        { rehydrate: true },
+      )
+    })
+
+    const storedDims = async () =>
+      Object.fromEntries(
+        ((await storedProviders())[0].cachedModels ?? []).map((model) => [
+          model.id,
+          model.capabilities?.embeddingDim,
+        ]),
+      )
+
+    it('keeps a cached provider pick made while an earlier pick probed, storing the earlier pick’s dimension', async () => {
+      const held = heldProbe(1536)
+      const late = commitProviderEmbedderDefault(EMBED_1, ctx(), held.runTest)
+      await vi.waitFor(() => expect(held.runTest).toHaveBeenCalled())
+
+      await expect(commitProviderEmbedderDefault(EMBED_2, ctx(), vi.fn())).resolves.toEqual({
+        ok: true,
+        dim: 768,
+        ms: 0,
+      })
+      held.release()
+
+      await expect(late).resolves.toEqual({ ok: false, kind: 'superseded' })
+      expect(await storedPointers()).toEqual({
+        modelId: 'embed-2',
+        providerId: 'prov-1',
+        backend: 'provider',
+      })
+      expect(await storedDims()).toEqual({ 'embed-1': 1536, 'embed-2': 768, 'embed-3': undefined })
+      expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-2')
+    })
+
+    it('keeps a local pick made while a provider pick probed, storing the provider pick’s dimension', async () => {
+      const held = heldProbe(1536)
+      const late = commitProviderEmbedderDefault(EMBED_1, ctx(), held.runTest)
+      await vi.waitFor(() => expect(held.runTest).toHaveBeenCalled())
+
+      await setEmbedderDefaults({ backend: 'local', modelId: OTHER_LOCAL, providerId: null }, ctx())
+      held.release()
+
+      await expect(late).resolves.toEqual({ ok: false, kind: 'superseded' })
+      expect(await storedPointers()).toEqual({
+        modelId: OTHER_LOCAL,
+        providerId: null,
+        backend: 'local',
+      })
+      expect(await storedDims()).toEqual({ 'embed-1': 1536, 'embed-2': 768, 'embed-3': undefined })
+    })
+
+    it('commits the later of two probing picks whichever finishes first', async () => {
+      const first = heldProbe(1536)
+      const second = heldProbe(1024)
+      const earlier = commitProviderEmbedderDefault(EMBED_1, ctx(), first.runTest)
+      await vi.waitFor(() => expect(first.runTest).toHaveBeenCalled())
+      const later = commitProviderEmbedderDefault(EMBED_3, ctx(), second.runTest)
+      await vi.waitFor(() => expect(second.runTest).toHaveBeenCalled())
+
+      first.release()
+      await expect(earlier).resolves.toEqual({ ok: false, kind: 'superseded' })
+      second.release()
+      await expect(later).resolves.toEqual({ ok: true, dim: 1024, ms: 1 })
+
+      expect(await storedPointers()).toEqual({
+        modelId: 'embed-3',
+        providerId: 'prov-1',
+        backend: 'provider',
+      })
+      expect(await storedDims()).toEqual({ 'embed-1': 1536, 'embed-2': 768, 'embed-3': 1024 })
+    })
+
+    it('commits each pick when one finishes before the next begins', async () => {
+      const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+      await expect(commitProviderEmbedderDefault(EMBED_1, ctx(), runTest)).resolves.toEqual({
+        ok: true,
+        dim: 1536,
+        ms: 12,
+      })
+      expect((await storedPointers()).modelId).toBe('embed-1')
+      await expect(commitProviderEmbedderDefault(EMBED_2, ctx(), runTest)).resolves.toEqual({
+        ok: true,
+        dim: 768,
+        ms: 0,
+      })
+
+      expect(await storedPointers()).toEqual({
+        modelId: 'embed-2',
+        providerId: 'prov-1',
+        backend: 'provider',
+      })
+    })
   })
 
   it('commits a model whose dimension is already stored, without probing', async () => {

@@ -17,7 +17,7 @@ import { pressSheetScrim } from '@/components/ui/sheet-scrim-probe'
 import { Text } from '@/components/ui/text'
 import { Toaster } from '@/components/ui/toast'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
-import type { CapabilityOverrideChange } from '@/lib/actions'
+import type { CapabilityOverrideChange, ProviderEmbeddingDimResult } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, type ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
@@ -33,7 +33,8 @@ import {
   type ModelSectionKind,
 } from './model-sections'
 import { ProvidersPanel } from './providers-panel'
-import { AppSettingsSaveSessionProvider } from './save-session'
+import { AppSettingsSaveSessionProvider, useAppSettingsSaveSession } from './save-session'
+import { AppSettingsSaveBar } from './save-session-chrome'
 import type { ProvidersLanding } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
 import { ROW_SHIFT_QUIET_MS } from './use-row-shift-guard'
@@ -194,6 +195,11 @@ function handlers(overrides: Partial<ModelListHandlers> = {}): ModelListHandlers
     windowSecondary: fn(async () => 'ok' as const),
     addCustomId: fn(async () => true),
     removeCustomId: fn(async () => {}),
+    probeEmbeddingDim: fn(
+      async (): Promise<ProviderEmbeddingDimResult> => ({ ok: true, dim: 768, ms: 4 }),
+    ),
+    writeMatryoshka: fn(async () => 'ok' as const),
+    writeInputWindow: fn(async () => 'ok' as const),
     ...overrides,
   }
 }
@@ -300,7 +306,7 @@ function SectionHarness({
           <ModelSection
             ref={section}
             provider={provider}
-            kind={kind}
+            {...(kind === 'text' ? { kind } : { kind, wireDirty: false })}
             handlers={bound}
             testID={`model-section-${kind}`}
           />
@@ -1484,5 +1490,307 @@ export const LandingOnAGoneProviderToasts: Story = {
       'aria-expanded',
       'false',
     )
+  },
+}
+
+// ── The embedding row's editors ────────────────────────────────────────────
+
+// A listed embedding model whose detected rungs the user overrode, and two custom ids no list
+// holds, so a probe appends an unlisted entry.
+const EMBEDS: ProviderInstance = {
+  id: 'prov_embeds',
+  type: 'openai-compatible',
+  displayName: 'Embeds',
+  apiKey: '',
+  endpoint: 'http://localhost:7000/v1',
+  favoriteModelIds: [],
+  cachedModels: [
+    {
+      id: 'listed-embed',
+      listed: true,
+      capabilities: {
+        embedding: true,
+        embeddingDim: 1024,
+        matryoshkaSupported: true,
+        matryoshkaDims: [256, 512],
+      },
+    },
+  ],
+  cachedAt: Date.UTC(2026, 11, 1),
+  customModelIds: ['my-a', 'my-b'],
+  capabilityOverrides: {
+    'listed-embed': { matryoshkaDims: [128] },
+    'my-a': { embedding: true, maxInputTokens: 512 },
+    'my-b': { embedding: true },
+  },
+}
+const PROBE_NOW = t('settings:providers.matryoshka.probeNow')
+const MATRYOSHKA = {
+  enable: t('settings:providers.matryoshka.enable'),
+  dims: t('settings:providers.matryoshka.dimsLabel'),
+  save: t('settings:providers.matryoshka.save'),
+  resetToDetected: t('settings:providers.matryoshka.resetToDetected'),
+  clear: t('settings:providers.matryoshka.clear'),
+}
+const INPUT_WINDOW = {
+  label: t('settings:providers.inputWindow.label'),
+  save: t('settings:providers.inputWindow.save'),
+}
+const matryoshkaTitle = (model: string) => t('settings:providers.matryoshka.title', { model })
+const inputWindowTitle = (model: string) => t('settings:providers.inputWindow.title', { model })
+
+const embeddingRowIds = () =>
+  Array.from(document.querySelectorAll('[data-testid^="model-row-embedding-"]')).map((row) =>
+    row.getAttribute('data-testid')?.replace('model-row-embedding-', ''),
+  )
+
+async function openMatryoshkaOf(modelId: string): Promise<HTMLElement> {
+  await userEvent.click(
+    within(await findRow('embedding', modelId)).getByTestId('model-matryoshka-badge'),
+  )
+  const dialog = await screen.findByRole('dialog', { name: matryoshkaTitle(modelId) }, WAIT)
+  await waitFor(() => expect(dialog).toBeVisible(), WAIT)
+  return dialog
+}
+
+/** The probe as the store sees it: C2's writer appends the id's unlisted entry with its dim. */
+function probingHandlers(providerId: string, dim: number): ModelListHandlers {
+  return handlers({
+    probeEmbeddingDim: fn(async (modelId: string): Promise<ProviderEmbeddingDimResult> => {
+      await rewriteStored(providerId, (provider) => ({
+        ...provider,
+        cachedModels: [
+          ...(provider.cachedModels ?? []),
+          { id: modelId, capabilities: { embedding: true, embeddingDim: dim } },
+        ],
+      }))
+      return { ok: true, dim, ms: 3 }
+    }),
+  })
+}
+
+/** `Probe now` on a custom id no list holds: the row keeps its place and the editor stays open. */
+export const ProbeNowKeepsItsEditorOpenOnACustomId: Story = {
+  args: { providerId: EMBEDS.id, kind: 'embedding', handlers: probingHandlers(EMBEDS.id, 768) },
+  beforeEach: seed([EMBEDS]),
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('embedding')
+    const dialog = await openMatryoshkaOf('my-b')
+    await userEvent.click(within(dialog).getByRole('button', { name: PROBE_NOW }))
+    await expect(
+      await within(dialog).findByText('Native dim: 768 (probed)', {}, WAIT),
+    ).toBeVisible()
+    await expect(args.handlers.probeEmbeddingDim).toHaveBeenCalledTimes(1)
+    await expect(args.handlers.probeEmbeddingDim).toHaveBeenCalledWith('my-b')
+    await settle()
+    await expect(screen.getByRole('dialog', { name: matryoshkaTitle('my-b') })).toBeVisible()
+    expect(embeddingRowIds()).toEqual(['listed-embed', 'my-a', 'my-b'])
+  },
+}
+
+let heldProbe = Promise.withResolvers<ProviderEmbeddingDimResult>()
+
+/** Probes the play settles: a running probe holds its editor open against an outside press. */
+function heldProbeHandlers(): ModelListHandlers {
+  return handlers({ probeEmbeddingDim: fn(() => heldProbe.promise) })
+}
+
+/** One editor at a time: opening the input-window editor closes a Matryoshka editor held open. */
+export const OpeningTheWindowEditorClosesTheMatryoshkaEditor: Story = {
+  args: { providerId: EMBEDS.id, kind: 'embedding', handlers: heldProbeHandlers() },
+  beforeEach: async () => {
+    heldProbe = Promise.withResolvers<ProviderEmbeddingDimResult>()
+    await seed([EMBEDS])()
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('embedding')
+    const matryoshka = await openMatryoshkaOf('my-a')
+    await userEvent.click(within(matryoshka).getByRole('button', { name: PROBE_NOW }))
+    await userEvent.click(
+      within(await findRow('embedding', 'my-a')).getByTestId('model-input-window-chip'),
+    )
+    const inputWindow = await screen.findByRole('dialog', { name: inputWindowTitle('my-a') }, WAIT)
+    await waitFor(() => expect(inputWindow).toBeVisible(), WAIT)
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: matryoshkaTitle('my-a') })).toBeNull(),
+      WAIT,
+    )
+    await settle(300)
+    expect(screen.getByRole('dialog', { name: inputWindowTitle('my-a') })).toBe(inputWindow)
+    await expect(inputWindow).toBeVisible()
+    heldProbe.resolve({ ok: false, kind: 'call', message: 'released' })
+  },
+}
+
+/** The row hands its own id and stored window to its two editors, and each saves under that id. */
+export const EmbeddingRowWiresItsEditorsToItsModel: Story = {
+  args: { providerId: EMBEDS.id, kind: 'embedding' },
+  beforeEach: seed([EMBEDS]),
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('embedding')
+    const chip = within(await findRow('embedding', 'my-a')).getByTestId('model-input-window-chip')
+    expect(chip).toHaveAttribute(
+      'aria-label',
+      t('settings:providers.inputWindow.chipSet', { tokens: 512 }),
+    )
+
+    const matryoshka = await openMatryoshkaOf('my-a')
+    await userEvent.click(
+      within(matryoshka).getByRole('switch', { name: t('settings:providers.matryoshka.enable') }),
+    )
+    await userEvent.type(
+      within(matryoshka).getByLabelText(t('settings:providers.matryoshka.dimsLabel')),
+      '256',
+    )
+    await userEvent.click(
+      within(matryoshka).getByRole('button', { name: t('settings:providers.matryoshka.save') }),
+    )
+    await waitFor(() => expect(args.handlers.writeMatryoshka).toHaveBeenCalledTimes(1), WAIT)
+    expect(args.handlers.writeMatryoshka).toHaveBeenCalledWith('my-a', {
+      set: { matryoshkaSupported: true, matryoshkaDims: [256] },
+    })
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: matryoshkaTitle('my-a') })).toBeNull(),
+      WAIT,
+    )
+
+    await userEvent.click(chip)
+    const inputWindow = await screen.findByRole('dialog', { name: inputWindowTitle('my-a') }, WAIT)
+    await waitFor(() => expect(inputWindow).toBeVisible(), WAIT)
+    const field = within(inputWindow).getByLabelText(t('settings:providers.inputWindow.label'))
+    expect(field).toHaveValue('512')
+    await userEvent.clear(field)
+    await userEvent.type(field, '1024')
+    await userEvent.click(
+      within(inputWindow).getByRole('button', { name: t('settings:providers.inputWindow.save') }),
+    )
+    await waitFor(() => expect(args.handlers.writeInputWindow).toHaveBeenCalledTimes(1), WAIT)
+    expect(args.handlers.writeInputWindow).toHaveBeenCalledWith('my-a', 1024)
+  },
+}
+
+/** The row hands its editor its own detection and override: the user's rungs over detected ones. */
+export const EmbeddingRowHandsItsEditorItsMatryoshkaState: Story = {
+  args: { providerId: EMBEDS.id, kind: 'embedding' },
+  beforeEach: seed([EMBEDS]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('embedding')
+    const badge = within(await findRow('embedding', 'listed-embed')).getByTestId(
+      'model-matryoshka-badge',
+    )
+    await expect(badge).toHaveAttribute('aria-label', 'Matryoshka · 128 (set by you)')
+
+    const dialog = await openMatryoshkaOf('listed-embed')
+    await expect(within(dialog).getByText('Native dim: 1024 (probed)')).toBeVisible()
+    await expect(within(dialog).getByRole('switch', { name: MATRYOSHKA.enable })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    await expect(within(dialog).getByLabelText(MATRYOSHKA.dims)).toHaveValue('128')
+    await expect(
+      within(dialog).getByRole('button', { name: MATRYOSHKA.resetToDetected }),
+    ).toBeVisible()
+    expect(within(dialog).queryByRole('button', { name: MATRYOSHKA.clear })).toBeNull()
+  },
+}
+
+// ── The editors and the Providers session ──────────────────────────────────
+
+/** The override writes as the store sees them: the keys set or removed under the model's id. */
+function overrideWritingHandlers(providerId: string): ModelListHandlers {
+  const write = async (modelId: string, change: CapabilityOverrideChange) => {
+    await rewriteStored(providerId, (provider) => {
+      const next = { ...provider.capabilityOverrides?.[modelId], ...change.set }
+      for (const key of change.remove ?? []) delete next[key]
+      return {
+        ...provider,
+        capabilityOverrides: { ...provider.capabilityOverrides, [modelId]: next },
+      }
+    })
+    return 'ok' as const
+  }
+  return handlers({
+    writeMatryoshka: fn(write),
+    writeInputWindow: fn((modelId: string, tokens: number | null) =>
+      write(
+        modelId,
+        tokens === null ? { remove: ['maxInputTokens'] } : { set: { maxInputTokens: tokens } },
+      ),
+    ),
+  })
+}
+
+/** The session's dirty fields, as the save bar reads them. */
+function SessionDirtyFields() {
+  const { dirtyFields } = useAppSettingsSaveSession().snapshot
+  return <Text testID="session-dirty-fields">{JSON.stringify(dirtyFields)}</Text>
+}
+
+/** The section inside the Providers tab's session, as LandingHost holds the tab, with its bar. */
+function SessionHarness(props: HarnessProps) {
+  return (
+    <AppSettingsSaveSessionProvider onCommit={async () => {}}>
+      <SectionHarness {...props} />
+      <SessionDirtyFields />
+      <AppSettingsSaveBar enabled />
+    </AppSettingsSaveSessionProvider>
+  )
+}
+
+async function expectSessionClean(): Promise<void> {
+  await settle()
+  await expect(screen.getByTestId('session-dirty-fields')).toHaveTextContent(/^\[\]$/)
+  expect(screen.queryByTestId('save-bar')).toBeNull()
+}
+
+/** C3: edited or saved, the 🪆 and input-window editors never dirty the Providers session. */
+export const EmbeddingEditorsLeaveTheProvidersSessionClean: Story = {
+  render: (args) => <SessionHarness {...args} />,
+  args: {
+    providerId: EMBEDS.id,
+    kind: 'embedding',
+    handlers: overrideWritingHandlers(EMBEDS.id),
+  },
+  beforeEach: seed([EMBEDS]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('embedding')
+
+    const matryoshka = await openMatryoshkaOf('my-a')
+    await userEvent.click(within(matryoshka).getByRole('switch', { name: MATRYOSHKA.enable }))
+    await userEvent.type(within(matryoshka).getByLabelText(MATRYOSHKA.dims), '256')
+    await expectSessionClean()
+    await userEvent.click(within(matryoshka).getByRole('button', { name: MATRYOSHKA.save }))
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: matryoshkaTitle('my-a') })).toBeNull(),
+      WAIT,
+    )
+
+    await userEvent.click(
+      within(await findRow('embedding', 'my-a')).getByTestId('model-input-window-chip'),
+    )
+    const inputWindow = await screen.findByRole('dialog', { name: inputWindowTitle('my-a') }, WAIT)
+    await waitFor(() => expect(inputWindow).toBeVisible(), WAIT)
+    const field = within(inputWindow).getByLabelText(INPUT_WINDOW.label)
+    await userEvent.clear(field)
+    await userEvent.type(field, '1024')
+    await expectSessionClean()
+    await userEvent.click(within(inputWindow).getByRole('button', { name: INPUT_WINDOW.save }))
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: inputWindowTitle('my-a') })).toBeNull(),
+      WAIT,
+    )
+
+    expect(storedProvider(EMBEDS.id)?.capabilityOverrides?.['my-a']).toEqual({
+      embedding: true,
+      maxInputTokens: 1024,
+      matryoshkaSupported: true,
+      matryoshkaDims: [256],
+    })
+    await expectSessionClean()
   },
 }

@@ -20,6 +20,8 @@ type ProviderWriteKind =
   | 'clear-detected-window'
   | 'add-custom-model'
   | 'remove-custom-model'
+  | 'set-matryoshka'
+  | 'set-input-window'
 
 type ProfileWriteKind = 'create-profile' | 'duplicate-profile' | 'delete-profile' | 'reset-profiles'
 
@@ -67,6 +69,8 @@ const FAILED_COPY = {
   'clear-detected-window': 'settings:immediate.failed.clearDetectedWindow',
   'add-custom-model': 'settings:immediate.failed.addCustomModel',
   'remove-custom-model': 'settings:immediate.failed.removeCustomModel',
+  'set-matryoshka': 'settings:immediate.failed.setMatryoshka',
+  'set-input-window': 'settings:immediate.failed.setInputWindow',
   'create-profile': 'settings:immediate.failed.createProfile',
   'duplicate-profile': 'settings:immediate.failed.duplicateProfile',
   'delete-profile': 'settings:immediate.failed.deleteProfile',

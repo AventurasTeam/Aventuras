@@ -58,7 +58,9 @@ slice plans when relevant.
 - [RN's global `fetch` cannot stream](./rn-fetch-cannot-stream.md)
   — whatwg-fetch is XHR-backed and exposes no `body`, so SSE calls
   fail as an AI SDK `Failed to process successful response` at
-  status 200; route native through `expo/fetch`.
+  status 200; route native through `expo/fetch`, and give a rebuilt
+  `Response` a body stream, or non-streamed calls fail as
+  `Invalid JSON response`.
 - [Wide-table scroll containment](./table-scroll-containment.md)
   — wide tables wrap in their own `overflow-x: auto`; horizontal
   scroll must not bubble.

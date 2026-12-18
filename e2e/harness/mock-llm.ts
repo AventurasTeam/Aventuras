@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
@@ -243,6 +244,18 @@ export type MockLlm = {
    * before it, so a launch refresh stores nothing. Neither is recorded in `requests`.
    */
   serveOpenRouterCatalog: (models: readonly MockCatalogModel[]) => void
+  /**
+   * From now on `POST …/embeddings` answers OpenAI's embeddings shape: one `dim`-length vector per
+   * input, in input order, the same text always the same vector. 404 before it.
+   */
+  serveEmbeddings: (opts: { dim: number }) => void
+  /**
+   * One-shot: the next served embeddings request is recorded, then answered with `status` (500 by
+   * default). The AI SDK retries a 5xx on its own unless the call sets `maxRetries: 0`.
+   */
+  failNextEmbeddings: (status?: number) => void
+  /** Every served embeddings request, in order; chat calls stay in `requests`. */
+  readonly embeddingRequests: readonly { model: string; input: string[] }[]
   /** Every completion request received, in order. */
   requests: MockRequest[]
   /**
@@ -265,6 +278,16 @@ function narrativeTail(content: string, finishReason: FinishReason, usage?: Mock
 
 function narrativeSse(content: string, finishReason: FinishReason, usage?: MockUsage): string {
   return roleFrame() + narrativeTail(content, finishReason, usage)
+}
+
+// Seeded from the text's hash, so one text always gets one vector. No component is 0, so no vector
+// is all zeros, which the app's L2 normalization can't scale.
+function mockEmbedding(text: string, dim: number): number[] {
+  let state = createHash('sha256').update(text).digest().readUInt32LE(0)
+  return Array.from({ length: dim }, () => {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
+    return state / 0x8000_0000 - 1 || 0.5
+  })
 }
 
 /** A recorded request's prompt as the mock matched it: every message's text, in order. */
@@ -300,6 +323,9 @@ export async function startMockLlm(): Promise<MockLlm> {
   let unheldThrow: { error: unknown } | undefined
   // Null until a spec opts in: /models and /key stay 404, as every non-chat path is.
   let openRouterCatalog: readonly MockCatalogModel[] | null = null
+  let embeddingDim: number | null = null
+  let failEmbeddingsNext: number | null = null
+  const embeddingRequests: { model: string; input: string[] }[] = []
 
   // Spent by the next stream to finish, so a held stream released later takes it.
   const narrativeFinish = (): FinishReason => {
@@ -344,6 +370,37 @@ export async function startMockLlm(): Promise<MockLlm> {
     if (path.endsWith('/models')) return JSON.stringify({ data: openRouterCatalog })
     if (path.endsWith('/key')) return JSON.stringify({ data: { label: 'mock' } })
     return null
+  }
+
+  const answerEmbeddings = (
+    res: ServerResponse,
+    body: Record<string, unknown>,
+    dim: number,
+  ): void => {
+    const input = Array.isArray(body.input) ? body.input.map(String) : [String(body.input)]
+    const model = String(body.model)
+    embeddingRequests.push({ model, input })
+    if (failEmbeddingsNext !== null) {
+      const status = failEmbeddingsNext
+      failEmbeddingsNext = null
+      res.writeHead(status, { ...cors, 'content-type': 'application/json' })
+      res.end(errorBody('mock injected embeddings failure'))
+      return
+    }
+    const promptTokens = mockUsage(input.join('\n'), '').prompt_tokens
+    res.writeHead(200, { ...cors, 'content-type': 'application/json' })
+    res.end(
+      JSON.stringify({
+        object: 'list',
+        model,
+        data: input.map((text, index) => ({
+          object: 'embedding',
+          index,
+          embedding: mockEmbedding(text, dim),
+        })),
+        usage: { prompt_tokens: promptTokens, total_tokens: promptTokens },
+      }),
+    )
   }
 
   // A server refuses an overlong prompt before generating, so nothing streams.
@@ -468,7 +525,10 @@ export async function startMockLlm(): Promise<MockLlm> {
         res.end(catalog)
         return
       }
-      if (!req.url?.endsWith('/chat/completions') || req.method !== 'POST') {
+      const post = req.method === 'POST'
+      // Null off the embeddings route, or until a spec serves it: /embeddings answers 404.
+      const servedDim = post && req.url?.endsWith('/embeddings') === true ? embeddingDim : null
+      if (servedDim === null && !(post && req.url?.endsWith('/chat/completions') === true)) {
         res.writeHead(404, cors).end()
         return
       }
@@ -480,6 +540,10 @@ export async function startMockLlm(): Promise<MockLlm> {
         // Unanswered, the client hangs on a rejection no spec would see.
         res.writeHead(400, { ...cors, 'content-type': 'application/json' })
         res.end(JSON.stringify({ error: { message: 'mock got an unreadable body' } }))
+        return
+      }
+      if (servedDim !== null) {
+        answerEmbeddings(res, body, servedDim)
         return
       }
       const streamed = body.stream === true
@@ -579,6 +643,17 @@ export async function startMockLlm(): Promise<MockLlm> {
     serveOpenRouterCatalog: (models) => {
       openRouterCatalog = [...models]
     },
+    serveEmbeddings: ({ dim }) => {
+      // A dimension the app can't store would fail far from this call.
+      if (!Number.isInteger(dim) || dim < 1) {
+        throw new Error(`mock harness: bad embedding dim ${dim}`)
+      }
+      embeddingDim = dim
+    },
+    failNextEmbeddings: (status = 500) => {
+      failEmbeddingsNext = status
+    },
+    embeddingRequests,
     requests,
     close: () =>
       new Promise<void>((resolve, reject) => {

@@ -62,7 +62,6 @@ export type { InputPressure, InputWindow, InputWindowSource } from './input-wind
 
 export {
   PROJECTED_CHAPTERS,
-  PROJECTED_ROWS,
   clampEffectiveDim,
   dimLadder,
   disclosureVisible,
@@ -74,6 +73,7 @@ export {
 } from './matryoshka'
 export type {
   CustomDimResult,
+  DisclosureCaps,
   MatryoshkaFooterAction,
   MatryoshkaOverrideWrite,
   RungParseResult,

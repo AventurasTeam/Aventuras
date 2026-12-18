@@ -316,6 +316,21 @@ describe('createFetchWithCapture', () => {
       })
       expect(await response.json()).toEqual({ ok: true })
     })
+
+    it("keeps the platform's own body on a rebuilt response that has one", async () => {
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl: vi
+          .fn<typeof fetch>()
+          .mockResolvedValue(uncloneable('{"ok":true}', { 'content-type': 'application/json' })),
+      })
+
+      const response = await wrappedFetch('https://example.test/v1/embeddings')
+      await response.body?.getReader().read()
+
+      // Reading a body the Response owns marks it used; a stream laid over it would not.
+      expect(response.bodyUsed).toBe(true)
+    })
   })
 
   // The rewrite runs before the Request is built, so the body captured is the body sent.

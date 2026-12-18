@@ -145,6 +145,54 @@ export function setProviderModelCache(
   })
 }
 
+// Add `modelId` to prov_local's Embedding models as a user's add leaves it: a custom id with its
+// `embedding` override, so it resolves embedding-capable with no cached entry. Runs before launch.
+export function addProviderEmbeddingModel(dbPath: string, modelId: string): void {
+  updateProviders<{
+    id: string
+    customModelIds?: string[]
+    capabilityOverrides?: Record<string, Record<string, unknown>>
+  }>(dbPath, (providers) => {
+    const target = providers.find((provider) => provider.id === 'prov_local')
+    // Unwritten, no picker lists the model and the spec times out on an option that never renders.
+    if (target === undefined) {
+      throw new Error(`cannot add ${modelId}: the fixture has no prov_local`)
+    }
+    target.customModelIds = [...(target.customModelIds ?? []), modelId]
+    target.capabilityOverrides = {
+      ...target.capabilityOverrides,
+      [modelId]: { ...target.capabilityOverrides?.[modelId], embedding: true },
+    }
+  })
+}
+
+// Put a story on a provider embedder at its native dimension: no `effectiveDim`. Runs before launch.
+export function setStoryProviderEmbedder(
+  dbPath: string,
+  storyId: string,
+  providerId: string,
+  modelId: string,
+): void {
+  const db = new DatabaseSync(dbPath)
+  try {
+    const row = db.prepare(`SELECT settings FROM stories WHERE id = ?`).get(storyId) as
+      | { settings: string }
+      | undefined
+    if (row === undefined) throw new Error(`${storyId} is missing from the fixture`)
+    const settings = JSON.parse(row.settings) as Record<string, unknown>
+    settings.embeddingBackend = 'provider'
+    settings.embedding_provider_id = providerId
+    settings.embedding_model_id = modelId
+    delete settings.effectiveDim
+    db.prepare(`UPDATE stories SET settings = ? WHERE id = ?`).run(
+      JSON.stringify(settings),
+      storyId,
+    )
+  } finally {
+    db.close()
+  }
+}
+
 // Move the app-level embedding default off the seeded stories' model, which is
 // the only difference the story-open upgrade prompt asks about. Runs before launch.
 export function setAppEmbeddingModelId(dbPath: string, modelId: string): void {

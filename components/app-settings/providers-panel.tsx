@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { Platform, View } from 'react-native'
 
 import {
@@ -13,6 +13,7 @@ import {
   addProvider,
   clearDetectedContextWindow,
   clearModelCache,
+  probeProviderEmbeddingDim,
   refreshProviderCatalog,
   removeCustomModelId,
   removeFavoriteModel,
@@ -34,7 +35,8 @@ import { appSettingsStore } from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
 import { AddProviderControl } from './add-provider'
-import { runImmediateWrite } from './immediate-write'
+import { BatchLimitSection } from './batch-limit-section'
+import { runImmediateWrite, type ImmediateWriteKind } from './immediate-write'
 import type { ModelListHandlers, ModelSectionHandle } from './model-section'
 import type { CustomIdWrite } from './model-sections'
 import { ProviderCard, type ProviderCardRefreshOutcome } from './provider-card'
@@ -42,6 +44,7 @@ import { ProviderDraftSection } from './provider-draft-section'
 import { resolveProvidersLanding, type ProvidersLandingOutcome } from './providers-landing'
 import type { ProvidersLanding } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import { useBatchLimitDrafts } from './use-batch-limit-drafts'
 import { useMountRegistry } from './use-mount-registry'
 import { useProviderDrafts } from './use-provider-drafts'
 import type { WindowWriteOutcome } from './window-editor'
@@ -71,9 +74,14 @@ const withCardOpen =
   (current: string[]): string[] =>
     current.includes(id) ? current : [...current, id]
 
-// The window editor shows its own failure, so its writes toast none, and it reads only the status.
-function windowWrite(
-  kind: 'set-window' | 'clear-detected-window',
+type EditorWriteKind = Extract<
+  ImmediateWriteKind,
+  'set-window' | 'clear-detected-window' | 'set-matryoshka' | 'set-input-window'
+>
+
+// A row editor shows its own failure, so its writes toast none, and it reads only the status.
+function editorWrite(
+  kind: EditorWriteKind,
   detail: { providerId: string; modelId: string },
   write: () => Promise<void>,
 ): Promise<WindowWriteOutcome> {
@@ -111,15 +119,15 @@ function modelHandlersFor(providerId: string, ctx: DbCtx): ModelListHandlers {
       )
     },
     saveWindow: (modelId, tokens) =>
-      windowWrite('set-window', { providerId, modelId }, () =>
+      editorWrite('set-window', { providerId, modelId }, () =>
         setContextWindowOverride(providerId, modelId, tokens, ctx),
       ),
     windowSecondary: (modelId, action) =>
       action === 'clear-detected'
-        ? windowWrite('clear-detected-window', { providerId, modelId }, () =>
+        ? editorWrite('clear-detected-window', { providerId, modelId }, () =>
             clearDetectedContextWindow(providerId, modelId, ctx),
           )
-        : windowWrite('set-window', { providerId, modelId }, () =>
+        : editorWrite('set-window', { providerId, modelId }, () =>
             setContextWindowOverride(providerId, modelId, null, ctx),
           ),
     // In order, so a failed override leaves no row in the wrong section.
@@ -141,6 +149,20 @@ function modelHandlersFor(providerId: string, ctx: DbCtx): ModelListHandlers {
         { providerId, modelId },
       )
     },
+    probeEmbeddingDim: (modelId) => probeProviderEmbeddingDim({ providerId, modelId }, ctx),
+    writeMatryoshka: (modelId, change) =>
+      editorWrite('set-matryoshka', { providerId, modelId }, () =>
+        setCapabilityOverride(providerId, modelId, change, ctx),
+      ),
+    writeInputWindow: (modelId, tokens) =>
+      editorWrite('set-input-window', { providerId, modelId }, () =>
+        setCapabilityOverride(
+          providerId,
+          modelId,
+          tokens === null ? { remove: ['maxInputTokens'] } : { set: { maxInputTokens: tokens } },
+          ctx,
+        ),
+      ),
   }
 }
 
@@ -267,6 +289,7 @@ export function ProvidersPanel({
   const stored = appSettingsStore.useAppSettings((s) => s.providers)
   const defaultProviderId = appSettingsStore.useAppSettings((s) => s.defaultProviderId)
   const drafts = useProviderDrafts(stored)
+  const batchLimits = useBatchLimitDrafts(stored)
   const [openCards, setOpenCards] = useState<string[]>([])
   const [focusRequests, setFocusRequests] = useState<Readonly<Record<string, number>>>({})
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -375,7 +398,13 @@ export function ProvidersPanel({
     return result.status === 'ok' ? result.value : { ok: false, kind: 'toasted' }
   }
 
-  const sectionIds = [...new Set([...stored.map((provider) => provider.id), ...drafts.held.keys()])]
+  const sectionIds = [
+    ...new Set([
+      ...stored.map((provider) => provider.id),
+      ...drafts.held.keys(),
+      ...batchLimits.held.keys(),
+    ]),
+  ]
 
   return (
     <View className="gap-3">
@@ -401,6 +430,8 @@ export function ProvidersPanel({
               provider={provider}
               draft={drafts.draftFor(provider)}
               onDraftChange={(next) => drafts.setDraft(provider, next)}
+              batchLimitDraft={batchLimits.draftFor(provider)}
+              onBatchLimitDraftChange={(raw) => batchLimits.setDraft(provider, raw)}
               isDefault={provider.id === defaultProviderId}
               focusNameRequest={focusRequests[provider.id] ?? 0}
               onRename={() => rename(provider.id)}
@@ -429,22 +460,38 @@ export function ProvidersPanel({
           ))}
         </Accordion>
       )}
-      {sectionIds.map((id, rank) => {
+      {sectionIds.map((id, index) => {
         const provider = stored.find((candidate) => candidate.id === id)
-        const held = drafts.held.get(id)
-        if (provider !== undefined) {
-          return (
-            <ProviderDraftSection
-              key={id}
-              stored={provider}
-              held={held}
-              rank={rank}
-              onReset={drafts.resetDraft}
-            />
-          )
-        }
-        return held === undefined ? null : (
-          <ProviderDraftSection key={id} held={held} rank={rank} onReset={drafts.resetDraft} />
+        const card = drafts.held.get(id)
+        const limit = batchLimits.held.get(id)
+        // A card's own fields, then its batch limit: the save bar lists them in the order shown.
+        return (
+          <Fragment key={id}>
+            {provider !== undefined ? (
+              <ProviderDraftSection
+                stored={provider}
+                held={card}
+                rank={index * 2}
+                onReset={drafts.resetDraft}
+              />
+            ) : card !== undefined ? (
+              <ProviderDraftSection held={card} rank={index * 2} onReset={drafts.resetDraft} />
+            ) : null}
+            {provider !== undefined ? (
+              <BatchLimitSection
+                stored={provider}
+                held={limit}
+                rank={index * 2 + 1}
+                onReset={batchLimits.resetDraft}
+              />
+            ) : limit !== undefined ? (
+              <BatchLimitSection
+                held={limit}
+                rank={index * 2 + 1}
+                onReset={batchLimits.resetDraft}
+              />
+            ) : null}
+          </Fragment>
         )
       })}
     </View>

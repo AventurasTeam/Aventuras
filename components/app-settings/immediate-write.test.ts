@@ -328,6 +328,8 @@ describe('runImmediateWrite', () => {
     ['clear-detected-window', "Couldn't clear the detected context window."],
     ['add-custom-model', "Couldn't add the model id."],
     ['remove-custom-model', "Couldn't remove the model id."],
+    ['set-matryoshka', "Couldn't save the Matryoshka settings."],
+    ['set-input-window', "Couldn't save the input window."],
     ['create-profile', "Couldn't create the profile."],
     ['duplicate-profile', "Couldn't duplicate the profile."],
     ['delete-profile', "Couldn't delete the profile."],

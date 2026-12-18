@@ -648,6 +648,23 @@ OpenAI-compatible list too, so once a spec has opted in, a refresh of
 the fixture's provider on the same mock lists the served models and
 drops `seed/narrative`, with its flags, unless the served list holds it.
 
+**Embeddings, opt-in.** Until a spec calls `serveEmbeddings({ dim })`,
+the harness answers `POST …/embeddings` with `404`. From the call on, it
+answers OpenAI's embeddings shape with the mock's CORS headers: one
+`dim`-length vector per input, in input order, seeded from a hash of
+the text, so one text always gets one vector and no vector is all
+zeros. Each request's `model` and `input` go to `embeddingRequests`,
+not `requests`. `failNextEmbeddings(status)` answers the next request
+with `status` (`500` by default) after recording it. The AI SDK retries
+a `5xx` on its own unless the call sets `maxRetries: 0`, so a spec that
+must see the app fail arms a status no layer retries:
+`provider-embedder.spec.ts` arms `400`. That spec adds an embedding
+model to the fixture's provider (`addProviderEmbeddingModel` in
+`e2e/harness/seed.ts`) and switches the hero story to it
+(`setStoryProviderEmbedder`). A spec that doesn't switch its story so
+embeds with the local model
+([Embedder in E2E](#embedder-in-e2e)).
+
 **Tool lanes.** A close's tool steps go to lanes of their own: a
 non-streamed request carrying a non-empty `tools` list is keyed
 `tools:` and its tool names, sorted and joined by `+`, before any

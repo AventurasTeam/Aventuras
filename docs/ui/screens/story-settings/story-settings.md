@@ -754,13 +754,32 @@ the action row):
   `An embedder operation is already running for this story.`, or
   `A switch is already pending for this story.`); stays **enabled**
   when the current embedder is broken.
+- **The dialog's probe gate**, per
+  [`retrieval.md → Capability flags — provider-side`](../../../memory/retrieval.md#capability-flags--provider-side):
+  picking a provider target whose native `embeddingDim` isn't cached
+  probes it, and the options pane reads
+  `Checking this model's embedding dimension…` while
+  `Re-index this story` and `Skip and just relabel` stay disabled with
+  that reason; a failed probe shows its typed error inline and keeps
+  both disabled, with the reason
+  `This model's dimension check failed. Pick it again to retry.`,
+  until a re-pick probes again.
+  `Keep on the current model` is never gated. A cached dimension reads
+  ready at once, and a result that settles while the dialog is closed
+  shows when it reopens. Both actions, and `Re-index this story now`,
+  check the dimension again before they run, so one wiped after the
+  gate passed still blocks them. A check whose dimension landed while
+  the app's copy went stale shows the stale warning, never a failure;
+  the re-index then runs, and the relabel doesn't, since its dimension
+  guard needs the app's copy.
 - **`Re-index this story now`** (secondary action, confirm-gated per
   [`retrieval.md → Model swap UX`](../../../memory/retrieval.md#model-swap-ux)):
   opens `ReindexConfirmDialog` (fetching story-wide
   `countStoryEmbeddableRows` on open, showing the same human-friendly
   `modelLabel`, stating nothing is deleted and cancel semantics) and
   runs the stage-then-flip flow with `target = current model`
-  (keeping any locked `effectiveDim`). Disabled during in-flight
+  (keeping any locked `effectiveDim` unless the model's known native
+  dimension is now `≤` it). Disabled during in-flight
   generation, active swap/re-index, pending swap marker, **or when
   the current embedder is broken or still loading**. Its reasons
   apply in the order generation, running re-index, stored marker,

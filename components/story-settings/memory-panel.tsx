@@ -12,11 +12,14 @@ import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-install
 import { useSwapPreflight } from '@/hooks/use-swap-preflight'
 import { useSwapResumeActions } from '@/hooks/use-swap-resume-actions'
 import {
+  AppSettingsStaleStoreError,
   declineEmbeddingUpgrade,
   ensureProviderEmbeddingDim,
   StorySettingsStaleStoreError,
   StorySettingsUnreadableError,
   type DeclineEmbeddingUpgradeFn,
+  type ProviderEmbeddingDimInput,
+  type ProviderEmbeddingDimResult,
 } from '@/lib/actions'
 import {
   db,
@@ -28,6 +31,7 @@ import {
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
+  EmbedderInitError,
   embedderPlatformKey,
   isInstalledModelReady,
   providerEmbeddingBlock,
@@ -60,6 +64,7 @@ import { cn } from '@/lib/utils'
 import { resolveStoryEmbedderDisplay } from './embedder-display'
 import { EmbedderDisplayFields } from './embedder-display-fields'
 import { resolveEmbedderActionStates, resolveEmbedderBanner } from './embedder-status'
+import { useSwapTargetProbes } from './use-swap-target-probes'
 
 const ctx = { db, runInTransaction }
 
@@ -68,6 +73,9 @@ const declineStoryUpgrade: DeclineEmbeddingUpgradeFn = (storyId, modelId) =>
 
 const startStorySwapNow = (storyId: string, target: EmbeddingTarget) =>
   startStorySwap(storyId, target, ctx)
+
+const relabelStoryNow = (storyId: string, target: EmbeddingTarget) =>
+  relabelStory(storyId, target, ctx)
 
 type MemoryPanelProps = {
   storyId: string
@@ -80,6 +88,10 @@ type MemoryPanelProps = {
   reindexNow?: (storyId: string) => Promise<unknown>
   /** Injectable seam for stories/tests — defaults to lib/embedder-swap's startStorySwap. */
   startSwap?: (storyId: string, target: EmbeddingTarget) => Promise<unknown>
+  /** Injectable seam for stories/tests — defaults to lib/embedder-swap's relabelStory. */
+  relabel?: (storyId: string, target: EmbeddingTarget) => Promise<unknown>
+  /** Defaults to ensureProviderEmbeddingDim(input, ctx). */
+  ensureDimension?: (input: ProviderEmbeddingDimInput) => Promise<ProviderEmbeddingDimResult>
   /** Defaults to `embedderPlatformKey()`; null (an unknown platform) hides the EP line. */
   platformKey?: EmbedderPlatformKey | null
   /** Whether the Memory tab is shown; each false→true change rescans the installed models. */
@@ -87,6 +99,10 @@ type MemoryPanelProps = {
   disabled?: boolean
   disabledReason?: string
 }
+
+type EnsureDimension = NonNullable<MemoryPanelProps['ensureDimension']>
+
+const ensureDimensionNow: EnsureDimension = (input) => ensureProviderEmbeddingDim(input, ctx)
 
 /**
  * Story-scoped memory resolution surface (model-management.md → Staleness
@@ -101,6 +117,8 @@ export function MemoryPanel({
   declineUpgrade = declineStoryUpgrade,
   reindexNow = reindexStoryNow,
   startSwap = startStorySwapNow,
+  relabel = relabelStoryNow,
+  ensureDimension = ensureDimensionNow,
   platformKey = embedderPlatformKey(),
   active,
   disabled = false,
@@ -217,6 +235,13 @@ export function MemoryPanel({
     ]
   }, [installed, providers, appEmbeddingProviderId, appEmbeddingModelId, storyTarget])
 
+  const { targetProbes, probeTarget } = useSwapTargetProbes(
+    storyId,
+    candidates,
+    providers,
+    ensureDimension,
+  )
+
   const preselectModelId = embedderSwapStore.useSwap((s) =>
     s.dialog?.storyId === storyId ? s.dialog.preselectModelId : undefined,
   )
@@ -250,27 +275,29 @@ export function MemoryPanel({
     cancelSwap: handleCancelSwap,
   } = useSwapResumeActions(storyId)
 
-  const ensureTargetDimension = useCallback(async (target: EmbeddingTarget) => {
-    if (target.backend !== 'provider' || target.providerId == null) return
-    const result = await ensureProviderEmbeddingDim(
-      { providerId: target.providerId, modelId: target.modelId },
-      ctx,
-    )
-    if (!result.ok) throw new Error(result.message)
-  }, [])
-
-  const handleTargetSelected = useCallback(
-    (target: EmbeddingTarget) => {
-      if (disabled) return
-      void ensureTargetDimension(target).catch((error: unknown) => {
-        logger.warn('embedder.swap_target_dim_probe_failed', {
-          storyId,
+  // Re-index now is ungated, and a dimension the gate saw can be wiped before a commit.
+  const ensureTargetDimension = useCallback(
+    async (target: EmbeddingTarget): Promise<'ready' | 'stale'> => {
+      if (target.backend !== 'provider' || target.providerId == null) return 'ready'
+      let result: ProviderEmbeddingDimResult
+      try {
+        result = await ensureDimension({
+          providerId: target.providerId,
           modelId: target.modelId,
-          error: messageOf(error),
         })
-      })
+      } catch (error) {
+        if (!(error instanceof AppSettingsStaleStoreError)) throw error
+        // As in the gate: the dimension landed, so this is C2's "saved, but stale".
+        toast.warning(t('settings:save.stale'))
+        return 'stale'
+      }
+      if (result.ok) return 'ready'
+      // init toasts as the embedder failing to start; the other kinds as a failed action.
+      throw result.kind === 'init'
+        ? new EmbedderInitError(result.message)
+        : new Error(result.message)
     },
-    [storyId, ensureTargetDimension, disabled],
+    [ensureDimension],
   )
 
   const openReindexConfirm = useCallback(() => {
@@ -364,8 +391,9 @@ export function MemoryPanel({
       if (disabled) return
       embedderSwapStore.closeDialog()
       try {
-        await ensureTargetDimension(target)
-        await relabelStory(storyId, target, ctx)
+        // Relabel's dimension guard reads the target's dim from the store, which a stale one lacks.
+        if ((await ensureTargetDimension(target)) === 'stale') return
+        await relabel(storyId, target)
       } catch (error) {
         if (error instanceof RelabelBlockedError)
           toast.info(t('storySettings:memory.relabelBlocked'))
@@ -376,7 +404,7 @@ export function MemoryPanel({
         void refreshEmbeddingStatus(storyId)
       }
     },
-    [storyId, reportEngineFailure, ensureTargetDimension, disabled],
+    [storyId, reportEngineFailure, ensureTargetDimension, disabled, relabel],
   )
 
   const handleDismissDialog = useCallback(() => {
@@ -462,7 +490,8 @@ export function MemoryPanel({
         open={dialogOpen}
         candidates={candidates}
         initialTargetKey={initialTargetKey}
-        onTargetSelected={handleTargetSelected}
+        targetProbes={targetProbes}
+        onTargetSelected={probeTarget}
         onReindex={(target) => void handleReindexTarget(target)}
         onKeep={handleKeep}
         onRelabel={(target) => void handleRelabel(target)}
