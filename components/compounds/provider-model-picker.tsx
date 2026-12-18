@@ -1,13 +1,24 @@
-import { Brain, Check, ChevronDown, ChevronUp, Cog, Star, TriangleAlert } from 'lucide-react-native'
-import { useCallback, useId, useMemo, useState, type Ref } from 'react'
+import {
+  Brain,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Cog,
+  RefreshCw,
+  Star,
+  TriangleAlert,
+} from 'lucide-react-native'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { Platform, Pressable, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { IconAction } from '@/components/ui/icon-action'
 import { Input } from '@/components/ui/input'
 import {
   SearchableOverlayList,
   type Row,
+  type ScrollRequest,
   type Section,
   type TriggerProps,
 } from '@/components/ui/searchable-overlay-list'
@@ -50,7 +61,8 @@ type ProviderModelPickerProps = {
   onFavoriteToggle: (ref: ModelRef) => void
 
   onAddCustom: (ref: ModelRef) => void
-  onRefreshProvider?: (providerId: string) => void
+  /** Shows a section's `↻`; the picker re-anchors to that section's top once it settles. */
+  onRefreshProvider?: (providerId: string) => Promise<void> | void
 
   // i18n-sourced map: localized keyword → capability flag. Picker matches typed
   // search against keys exactly (whole-token only — typing 'r' doesn't match
@@ -404,6 +416,36 @@ function ProviderInlinePicker({ providers, value, onChange }: ProviderInlinePick
 
 const inlinePanelStyle = { maxHeight: INLINE_PANEL_MAX_HEIGHT } as const
 
+type SectionRefresh = { label: string; busy: boolean; onPress: () => void }
+
+function ProviderSectionHeader({ label, refresh }: { label: string; refresh?: SectionRefresh }) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <Text
+        variant="muted"
+        size="xs"
+        numberOfLines={1}
+        // The section's group carries the label as its name on web; read once.
+        aria-hidden={Platform.OS === 'web' ? true : undefined}
+        className="min-w-0 flex-1 uppercase tracking-wide"
+      >
+        {label}
+      </Text>
+      {refresh ? (
+        <IconAction
+          icon={RefreshCw}
+          label={refresh.label}
+          size="sm"
+          // Busy, not disabled: a button disabled under focus drops web focus to <body>.
+          aria-busy={refresh.busy || undefined}
+          className={refresh.busy ? 'opacity-50' : undefined}
+          onPress={refresh.onPress}
+        />
+      ) : null}
+    </View>
+  )
+}
+
 function ProviderModelPicker({
   value,
   onChange,
@@ -412,6 +454,7 @@ function ProviderModelPicker({
   favorites,
   onFavoriteToggle,
   onAddCustom,
+  onRefreshProvider,
   capabilityKeywords = DEFAULT_CAPABILITY_KEYWORDS,
   disabled,
   disabledReason,
@@ -419,6 +462,52 @@ function ProviderModelPicker({
   className,
 }: ProviderModelPickerProps) {
   const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const [forcedCloses, setForcedCloses] = useState(0)
+  const wrapperRef = useRef<View>(null)
+  const refreshesInFlight = useRef<Set<string>>(new Set())
+  const [refreshing, setRefreshing] = useState<ReadonlySet<string>>(() => new Set())
+  const [scrollRequest, setScrollRequest] = useState<ScrollRequest | undefined>(undefined)
+
+  // Disabled state: a run that starts while the list is open closes it, and it stays shut.
+  if (disabled === true && open) {
+    setOpen(false)
+    setForcedCloses((count) => count + 1)
+  }
+
+  // The trigger is disabled as the list closes, so Radix's return to it would leave focus on
+  // <body>; the wrapper takes it first, ahead of the substrate's effect that closes the popover.
+  useLayoutEffect(() => {
+    if (forcedCloses === 0 || Platform.OS !== 'web') return
+    const wrapper = wrapperRef.current as unknown as HTMLElement | null
+    wrapper?.focus()
+  }, [forcedCloses])
+
+  const changeOpen = useCallback(
+    (next: boolean) => {
+      if (next && disabled === true) return
+      setOpen(next)
+    },
+    [disabled],
+  )
+
+  const refreshSection = useCallback(
+    (providerId: string) => {
+      if (onRefreshProvider === undefined || refreshesInFlight.current.has(providerId)) return
+      refreshesInFlight.current.add(providerId)
+      setRefreshing(new Set(refreshesInFlight.current))
+      // The request names the section only: the substrate finds it among the sections rendered
+      // once the refreshed list has landed. A rejection is the host's to report.
+      void Promise.resolve()
+        .then(() => onRefreshProvider(providerId))
+        .finally(() => {
+          refreshesInFlight.current.delete(providerId)
+          setRefreshing(new Set(refreshesInFlight.current))
+          setScrollRequest((prev) => ({ sectionId: providerId, key: (prev?.key ?? 0) + 1 }))
+        })
+    },
+    [onRefreshProvider],
+  )
 
   const favoritesByKey = useMemo(
     () => new Set(favorites.map((f) => pickerRowId('provider', f))),
@@ -522,13 +611,41 @@ function ProviderModelPicker({
             },
           }
         })
-      if (rows.length > 0) {
-        out.push({ id: provider.id, header: provider.name, sticky: true, rows })
-      }
+      if (rows.length === 0) continue
+      const label = t('modelPicker.sectionHeader', { name: provider.name, count: rows.length })
+      out.push({
+        id: provider.id,
+        header: (
+          <ProviderSectionHeader
+            label={label}
+            refresh={
+              onRefreshProvider === undefined
+                ? undefined
+                : {
+                    label: t('modelPicker.refreshProvider', { name: provider.name }),
+                    busy: refreshing.has(provider.id),
+                    onPress: () => refreshSection(provider.id),
+                  }
+            }
+          />
+        ),
+        headerLabel: label,
+        sticky: true,
+        rows,
+      })
     }
 
     return out
-  }, [providers, favorites, favoritesByKey, query, capabilityKeywords])
+  }, [
+    providers,
+    favorites,
+    favoritesByKey,
+    query,
+    capabilityKeywords,
+    onRefreshProvider,
+    refreshing,
+    refreshSection,
+  ])
 
   const handleActivate = useCallback(
     (row: Row<PickerRowData>) => {
@@ -583,14 +700,22 @@ function ProviderModelPicker({
   )
 
   return (
-    <View className={className}>
+    <View
+      ref={wrapperRef}
+      // Takes focus from a forced close only: programmatic, never a Tab stop.
+      tabIndex={Platform.OS === 'web' ? -1 : undefined}
+      className={className}
+    >
       <SearchableOverlayList<PickerRowData>
         searchPlacement="in-overlay"
+        open={open}
+        onOpenChange={changeOpen}
         ariaLabel={t('modelPicker.placeholder')}
         searchPlaceholder={t('modelPicker.searchPlaceholder')}
         sections={sections}
         selectedRowIds={selectedRowIds}
         initialScrollRowId={initialScrollRowId}
+        scrollRequest={scrollRequest}
         matchTriggerWidth
         onQueryChange={setQuery}
         renderTrigger={renderTrigger}

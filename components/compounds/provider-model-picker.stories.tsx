@@ -1,11 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { t } from '@/lib/i18n'
 
-import { ProviderModelPicker, type ModelRef, type ProviderSource } from './provider-model-picker'
+import {
+  ProviderModelPicker,
+  type ModelEntry,
+  type ModelRef,
+  type ProviderSource,
+} from './provider-model-picker'
 import { Text } from '../ui/text'
 
 const ANTHROPIC: ProviderSource = {
@@ -486,21 +492,314 @@ export const OpensScrolledToSelection: Story = {
   },
 }
 
-export const Disabled: Story = {
-  render: () => (
-    <View className="flex-col gap-3">
+const LIST_WAIT = { timeout: 5000 }
+const DISABLED_VALUE: ModelRef = { providerId: 'anthropic', modelId: 'claude-sonnet-4-7' }
+const pickWhileGated = fn()
+
+const listGone = () => waitFor(() => expect(screen.queryByRole('listbox')).toBeNull(), LIST_WAIT)
+
+// F2 flips `disabled` through a capture-phase listener: a button click would itself dismiss the
+// popover or sheet (outside click, backdrop) and pass the force-close vacuously.
+function DisableToggleHarness() {
+  const [disabled, setDisabled] = useState(true)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') setDisabled((prev) => !prev)
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+  // min-h-screen: the phone Sheet sizes against the story root.
+  return (
+    <View className="min-h-screen flex-col gap-3">
       <ProviderModelPicker
-        value={{ providerId: 'anthropic', modelId: 'claude-sonnet-4-7' }}
-        onChange={() => undefined}
+        value={DISABLED_VALUE}
+        onChange={pickWhileGated}
         providers={ALL_PROVIDERS}
         favorites={[]}
         onFavoriteToggle={() => undefined}
         onAddCustom={() => undefined}
-        disabled
+        disabled={disabled}
         disabledReason="Generation in progress — fields lock until complete"
       />
+      <TierMark />
     </View>
-  ),
+  )
+}
+
+// provider-model-picker.md → Trigger, Disabled state: a run starting while the list is open
+// closes it; the disabled trigger can't reopen it; re-enabled, it opens again.
+async function playForceClose({ phone }: { phone: boolean }) {
+  pickWhileGated.mockClear()
+  await waitForTier(phone ? 'phone' : 'desktop')
+  const trigger = screen.getByRole('button', { name: selectedModel(DISABLED_VALUE.modelId) })
+  await expect(trigger).toHaveAttribute('aria-disabled', 'true')
+
+  await userEvent.keyboard('{F2}')
+  await waitFor(() => expect(trigger).not.toHaveAttribute('aria-disabled', 'true'))
+  await userEvent.click(trigger)
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
+  await screen.findByRole('listbox', undefined, LIST_WAIT)
+
+  await userEvent.keyboard('{F2}')
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-disabled', 'true'))
+  await listGone()
+
+  // rnweb-disabled-under-focus-blurs: focus sits on the picker's own wrapper, never <body>. Read
+  // before any click, which focuses the wrapper itself; the settle lets a late focus return land.
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  const holder = document.activeElement as HTMLElement | null
+  await expect(holder).not.toBe(document.body)
+  await expect(holder).not.toBe(trigger)
+  await expect(holder?.getAttribute('tabindex')).toBe('-1')
+  await expect(holder?.contains(trigger)).toBe(true)
+
+  // A disabled trigger can't reopen it.
+  await userEvent.click(trigger, { pointerEventsCheck: 0 })
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(screen.queryByRole('listbox')).toBeNull()
+  await expect(pickWhileGated).not.toHaveBeenCalled()
+  await expect(trigger).toHaveAccessibleName(selectedModel(DISABLED_VALUE.modelId))
+
+  await userEvent.keyboard('{F2}')
+  await waitFor(() => expect(trigger).not.toHaveAttribute('aria-disabled', 'true'))
+  await userEvent.click(trigger)
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
+  await screen.findByRole('listbox', undefined, LIST_WAIT)
+}
+
+export const Disabled: Story = {
+  render: () => <DisableToggleHarness />,
+  play: () => playForceClose({ phone: false }),
+}
+
+export const DisabledPhone: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  render: () => <DisableToggleHarness />,
+  play: () => playForceClose({ phone: true }),
+}
+
+const sectionHeader = (name: string, count: number) =>
+  t('modelPicker.sectionHeader', { name, count })
+const refreshLabel = (name: string) => t('modelPicker.refreshProvider', { name })
+
+function CountsDemo() {
+  return (
+    <View className="min-h-screen">
+      <DemoPicker />
+      <TierMark />
+    </View>
+  )
+}
+
+// Each provider header counts its visible rows and follows the filter; with no
+// `onRefreshProvider` there is no `↻`.
+async function playHeaderCounts({ phone }: { phone: boolean }) {
+  await waitForTier(phone ? 'phone' : 'desktop')
+  await userEvent.click(screen.getByRole('button', { name: selectedModel('claude-sonnet-4-7') }))
+  await screen.findByRole('group', { name: sectionHeader('Anthropic', 4) }, LIST_WAIT)
+  await expect(screen.getByRole('group', { name: sectionHeader('OpenAI', 3) })).toBeInTheDocument()
+  for (const name of ['Anthropic', 'OpenAI', 'OpenRouter']) {
+    await expect(screen.queryByRole('button', { name: refreshLabel(name) })).toBeNull()
+  }
+
+  await userEvent.type(screen.getByRole('combobox'), 'sonnet')
+  await screen.findByRole('group', { name: sectionHeader('Anthropic', 2) })
+  await expect(
+    screen.getByRole('group', { name: sectionHeader('OpenRouter', 1) }),
+  ).toBeInTheDocument()
+  await expect(screen.queryByRole('group', { name: /^OpenAI/ })).toBeNull()
+}
+
+export const SectionHeaderCountsFollowFilter: Story = {
+  render: () => <CountsDemo />,
+  play: () => playHeaderCounts({ phone: false }),
+}
+
+export const SectionHeaderCountsFollowFilterPhone: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  render: () => <CountsDemo />,
+  play: () => playHeaderCounts({ phone: true }),
+}
+
+const REFRESH_PROVIDERS: ProviderSource[] = [
+  {
+    id: 'alpha',
+    name: 'Alpha',
+    models: [{ id: 'alpha-1' }, { id: 'alpha-2' }, { id: 'alpha-shared' }],
+    hasFetchedList: true,
+  },
+  {
+    id: 'beta',
+    name: 'Beta',
+    models: [{ id: 'beta-1' }, { id: 'beta-2' }, { id: 'beta-shared' }],
+    hasFetchedList: true,
+  },
+  {
+    id: 'gamma',
+    name: 'Gamma',
+    models: Array.from({ length: 40 }, (_, i) => ({
+      id: `gamma-shared-${String(i).padStart(2, '0')}`,
+    })),
+    hasFetchedList: true,
+  },
+]
+// What a refresh stores: one model more, and `beta-shared` gone.
+const REFRESHED_MODELS: ModelEntry[] = [
+  { id: 'beta-1' },
+  { id: 'beta-2' },
+  { id: 'beta-3' },
+  { id: 'beta-4' },
+]
+
+const refreshProviderSpy = fn()
+let landRefresh: (() => void) | null = null
+
+function resetRefreshHarness() {
+  refreshProviderSpy.mockClear()
+  landRefresh = null
+}
+
+function landPendingRefresh() {
+  if (landRefresh === null) throw new Error('No refresh is pending')
+  landRefresh()
+}
+
+// The refresh lands when the play says so: the source swaps, then the promise settles, as the
+// stored-provider writer rehydrates the store before it resolves.
+function RefreshDemo() {
+  const [providers, setProviders] = useState(REFRESH_PROVIDERS)
+  const [value, setValue] = useState<ModelRef | null>(null)
+  const onRefreshProvider = useCallback((providerId: string) => {
+    refreshProviderSpy(providerId)
+    return new Promise<void>((resolve) => {
+      landRefresh = () => {
+        setProviders((prev) =>
+          prev.map((p) => (p.id === providerId ? { ...p, models: REFRESHED_MODELS } : p)),
+        )
+        resolve()
+      }
+    })
+  }, [])
+  return (
+    <View className="min-h-screen flex-col gap-3">
+      <ProviderModelPicker
+        value={value}
+        onChange={setValue}
+        providers={providers}
+        favorites={[]}
+        onFavoriteToggle={() => undefined}
+        onAddCustom={() => undefined}
+        onRefreshProvider={onRefreshProvider}
+      />
+      <TierMark />
+    </View>
+  )
+}
+
+function headerSlot(label: string): HTMLElement {
+  const slot = screen.getByText(label).closest<HTMLElement>('[data-index]')
+  if (slot === null) throw new Error(`No list slot holds the header ${label}`)
+  return slot
+}
+
+// Retried: the virtualizer re-targets while rows measure, and CI runs plays several times slower.
+async function expectSectionAtTop(label: string, firstRow: ModelRef) {
+  await waitFor(
+    async () => {
+      const box = screen.getByRole('listbox').getBoundingClientRect()
+      const head = headerSlot(label).getBoundingClientRect()
+      const row = providerRowNow(firstRow).getBoundingClientRect()
+      await expect(Math.abs(head.top - box.top)).toBeLessThanOrEqual(1)
+      await expect(row.top).toBeGreaterThanOrEqual(head.bottom - 1)
+      await expect(row.bottom).toBeLessThanOrEqual(box.bottom + 1)
+    },
+    { timeout: 5000 },
+  )
+}
+
+async function playRefreshReanchors({ phone }: { phone: boolean }) {
+  resetRefreshHarness()
+  await waitForTier(phone ? 'phone' : 'desktop')
+  await userEvent.click(screen.getByRole('button', { name: t('modelPicker.placeholder') }))
+  const listbox = await screen.findByRole('listbox', undefined, LIST_WAIT)
+  if (!phone) {
+    // The `↻` is a Tab stop between the search and the footer; a row never takes focus.
+    const search = screen.getByRole('combobox')
+    await waitFor(() => expect(search).toHaveFocus())
+    await userEvent.tab()
+    await expect(document.activeElement).toHaveAccessibleName(refreshLabel('Alpha'))
+    await userEvent.tab({ shift: true })
+    await expect(search).toHaveFocus()
+  }
+
+  const beta = await screen.findByRole('group', { name: sectionHeader('Beta', 3) })
+  const refresh = within(beta).getByRole('button', { name: refreshLabel('Beta') })
+  await userEvent.click(refresh)
+  await waitFor(() => expect(refreshProviderSpy).toHaveBeenCalledWith('beta'))
+  await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'true'))
+  // A second press while it runs starts nothing, and nothing moves before the list lands.
+  await userEvent.click(refresh)
+  await expect(refreshProviderSpy).toHaveBeenCalledTimes(1)
+  await expect(listbox.scrollTop).toBe(0)
+
+  landPendingRefresh()
+  await screen.findByRole('group', { name: sectionHeader('Beta', 4) })
+  await expectSectionAtTop(sectionHeader('Beta', 4), { providerId: 'beta', modelId: 'beta-1' })
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: refreshLabel('Beta') })).not.toHaveAttribute(
+      'aria-busy',
+    ),
+  )
+}
+
+/** A section's `↻` refreshes that provider and re-anchors to its top once the list lands. */
+export const SectionRefreshReanchors: Story = {
+  render: () => <RefreshDemo />,
+  play: () => playRefreshReanchors({ phone: false }),
+}
+
+export const SectionRefreshReanchorsPhone: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  render: () => <RefreshDemo />,
+  play: () => playRefreshReanchors({ phone: true }),
+}
+
+// The refreshed section has no visible row under the filter when it settles.
+async function playRefreshOfFilteredOutSection({ phone }: { phone: boolean }) {
+  resetRefreshHarness()
+  await waitForTier(phone ? 'phone' : 'desktop')
+  await userEvent.click(screen.getByRole('button', { name: t('modelPicker.placeholder') }))
+  const search = await screen.findByRole('combobox', undefined, LIST_WAIT)
+  await userEvent.type(search, 'shared')
+  const beta = await screen.findByRole('group', { name: sectionHeader('Beta', 1) })
+  await userEvent.click(within(beta).getByRole('button', { name: refreshLabel('Beta') }))
+  await waitFor(() => expect(refreshProviderSpy).toHaveBeenCalledWith('beta'))
+  const listbox = screen.getByRole('listbox')
+  await expect(listbox.scrollTop).toBe(0)
+
+  // The refreshed catalog drops beta-shared: under the filter Beta has no row left to anchor on.
+  landPendingRefresh()
+  await waitFor(() =>
+    expect(screen.queryByRole('group', { name: sectionHeader('Beta', 1) })).toBeNull(),
+  )
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await expect(listbox.scrollTop).toBe(0)
+  await expect(screen.getByRole('group', { name: sectionHeader('Gamma', 40) })).toBeInTheDocument()
+  await expect(refreshProviderSpy).toHaveBeenCalledTimes(1)
+}
+
+export const SectionRefreshOfFilteredOutSection: Story = {
+  render: () => <RefreshDemo />,
+  play: () => playRefreshOfFilteredOutSection({ phone: false }),
+}
+
+export const SectionRefreshOfFilteredOutSectionPhone: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  render: () => <RefreshDemo />,
+  play: () => playRefreshOfFilteredOutSection({ phone: true }),
 }
 
 // No ThemeMatrix — picker portals through Popover / Sheet, escaping per-row theme scope.

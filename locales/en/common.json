@@ -368,7 +368,9 @@
     "capability": {
       "reasoning": "Reasoning",
       "structuredOutput": "Structured output"
-    }
+    },
+    "sectionHeader": "{{name}} ({{count}})",
+    "refreshProvider": "Refresh {{name}}"
   },
   "modelSettings": {
     "model": {
