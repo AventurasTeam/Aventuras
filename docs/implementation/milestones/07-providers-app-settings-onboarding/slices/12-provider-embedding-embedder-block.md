@@ -447,9 +447,9 @@ as the developer ruled at the final audit:
   nothing stored it shows the platform suggestion selected, since the
   wizard falls back to the same suggestion and the two mean one thing,
   and it writes only when the user picks. A stored value the current
-  model makes invalid shows what the wizard pre-selects, `clampEffectiveDim(stored,
-native) ?? suggestion`: native on desktop, the suggestion on a phone. The
-  stored value stays stored.
+  model makes invalid shows what the wizard pre-selects, the suggestion
+  once `clampEffectiveDim` drops it: native on desktop, the suggestion
+  on a phone. The stored value stays stored.
 - A pick on the other backend or of another model clears the stored
   effective dim, through `setEmbedderDefaults` (above).
 
@@ -983,7 +983,7 @@ change amends the scope above.
   `/embeddings` route in the mock LLM, which would let an E2E prove the
   probe, a provider turn and its attribution; planning weighs it.
   Resolved at planning (D1): the route and one spec,
-  `e2e/tests/provider-embedder.spec.ts` (Tests → E2E), since the
+  `e2e/tests/provider-embedder.spec.ts` ([Tests → E2E](#tests)), since the
   run-time probe and the provider embed path are a seam only a running
   app reaches, where a regression would be silent.
 - **The card's backend toggle.** Default: it writes nothing by itself,
@@ -1119,6 +1119,8 @@ Shipped as two stacked PRs by layer: the lib layer and the wizard
   truncation (`setEmbeddingTargetOp`'s `dropEffectiveDim`). The
   probe's write touches no story. Canon:
   [`retrieval.md → Edge cases`](../../../../memory/retrieval.md#edge-cases)
+  and its [Schema](../../../../memory/retrieval.md#schema) bullet,
+  [`data-model.md → Story settings shape`](../../../../data-model.md#story-settings-shape),
   and
   [`story-settings.md → Embedder`](../../../../ui/screens/story-settings/story-settings.md#embedder).
 - **The phone-tier native default (D3).** Found writing the plan. An
@@ -1140,13 +1142,6 @@ Shipped as two stacked PRs by layer: the lib layer and the wizard
   again. Canon:
   [`app-settings.md → Memory`](../../../../ui/screens/app-settings/app-settings.md#memory),
   provider bullet.
-- **The run-time probe is attributed (ANSWER B).** Asked while the
-  run-time probe was built: the contract in
-  [`observability.md → actionId threading`](../../../../observability.md#actionid-threading)
-  says every HTTP call during a run carries the run's action id, and
-  the slice text said the probes run outside one. The run-time probe's `/embeddings` call and its two warns
-  carry the run's action id; the out-of-run probes (the Memory card, the
-  swap gate, `Probe now`) pass none.
 - **The manual runs used the mock, not a real server (provisional).**
   None of the developer's router presets serves embeddings, so the
   desktop and Android manual checks ran against the E2E harness mock's
@@ -1192,6 +1187,17 @@ Shipped as two stacked PRs by layer: the lib layer and the wizard
   empty on reopen while the section still flags it; the string draft
   survives the collapse and drives the inline fault and Save's invalid
   reason.
+
+### Answers from canon
+
+- **The run-time probe is attributed (ANSWER B).** Asked while the
+  run-time probe was built; the coordinator answered from canon: the
+  contract in
+  [`observability.md → actionId threading`](../../../../observability.md#actionid-threading)
+  says every HTTP call during a run carries the run's action id, and
+  the slice text said the probes run outside one. The run-time probe's `/embeddings` call and its two warns
+  carry the run's action id; the out-of-run probes (the Memory card, the
+  swap gate, `Probe now`) pass none.
 
 ### Implementer choices
 
@@ -1296,8 +1302,9 @@ The coordinator's rulings on CodeRabbit's findings on #888 that constrain
 later work:
 
 - **The card's effective-dim row shows what the wizard pre-selects
-  (ANSWER B2).** The row shows `clampEffectiveDim(stored, native) ??
-suggestion` on both tiers. A stored value the current model makes
+  (ANSWER B2).** The row shows the stored value through
+  `clampEffectiveDim`, else the suggestion, on both tiers. A stored
+  value the current model makes
   invalid therefore reads as the suggestion on a phone and as native on
   desktop, where the suggestion is null; the stored value is never
   rewritten. The plan's implementer default (IC12) that the row reads
@@ -1332,6 +1339,15 @@ suggestion` on both tiers. A stored value the current model makes
   earlier group already holds, such as a provider literally named
   `name (host) · 1`, gets a further ordinal appended
   (`name (host) · 1 · 2`), so the final labels are unique.
+- **A pending `Probe now` can put a removed custom id back (ANSWER A,
+  declined).** A dimension probe in flight when the custom id's remove
+  lands appends a cached entry for it. Slice 7.7 accepted exactly this
+  residual (its D3), and the entry clears with `Clear model cache`.
+- **The defaults writer doesn't recheck list eligibility (ANSWER D,
+  declined).** A stored default that is no longer listed already reads
+  `not available` with `Test embedder` disabled (Q72), and checking the
+  picker's list in the defaults writer would move card-list logic into
+  `lib/actions`.
 
 ### Pending
 
