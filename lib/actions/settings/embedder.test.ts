@@ -1406,6 +1406,155 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
       backend: 'provider',
     })
   })
+
+  describe('when the provider changes between the dimension and the default’s write', () => {
+    const LOCAL_AT_384: StoredDefaults = {
+      modelId: LOCAL_MODEL,
+      providerId: null,
+      defaults: { embeddingBackend: 'local', effectiveDim: 384 },
+    }
+    const removeProvider = () => db.run(sql`UPDATE app_settings SET providers = json('[]')`)
+    const moveEndpoint = () =>
+      db.run(
+        sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', 'http://moved.test/v1')`,
+      )
+
+    /** Runs `change` in SQL just before the `nth` batch, the default's own on the cached path. */
+    function changedBefore(change: () => Promise<unknown>, nth = 1) {
+      let writes = 0
+      const run: typeof runInTransaction = async (ops) => {
+        writes += 1
+        if (writes === nth) await change()
+        await runInTransaction(ops)
+      }
+      return run
+    }
+
+    beforeEach(async () => {
+      await storeProviders(
+        [
+          {
+            ...provider,
+            cachedModels: [{ id: 'embed-1', capabilities: { embedding: true, embeddingDim: 768 } }],
+          },
+        ],
+        { rehydrate: true },
+      )
+      await storeDefaults(LOCAL_AT_384)
+      await rehydrateAppSettings(db)
+    })
+
+    it('reports the provider removed and writes nothing when a delete lands before the write', async () => {
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: changedBefore(removeProvider) },
+          vi.fn(),
+        ),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'init',
+        message: 'The provider was removed while probing',
+      })
+
+      expect(await storedDefaults()).toEqual({
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 384 },
+      })
+      expect(await storedProviders()).toEqual([])
+    })
+
+    it('reports the provider removed when a delete lands after a probe’s record', async () => {
+      await storeProviders([provider], { rehydrate: true })
+      const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: changedBefore(removeProvider, 2) },
+          runTest,
+        ),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'init',
+        message: 'The provider was removed while probing',
+      })
+
+      expect(runTest).toHaveBeenCalledTimes(1)
+      expect(await storedDefaults()).toEqual({
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 384 },
+      })
+    })
+
+    it('reports the endpoint changed and writes nothing when the endpoint moves before the write', async () => {
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: changedBefore(moveEndpoint) },
+          vi.fn(),
+        ),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'endpoint-changed',
+        message: 'The provider changed while probing',
+      })
+
+      expect(await storedDefaults()).toEqual({
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 384 },
+      })
+      expect((await storedProviders())[0].endpoint).toBe('http://moved.test/v1')
+    })
+
+    it('rejects with the batch’s own error, writing nothing, when the row still holds the dimension', async () => {
+      const diskError = new Error('disk I/O error')
+      const failing: typeof runInTransaction = async () => {
+        throw diskError
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(EMBED_1, { db, runInTransaction: failing }, vi.fn()),
+      ).rejects.toBe(diskError)
+
+      expect(await storedDefaults()).toEqual({
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 384 },
+      })
+    })
+
+    it('rejects with the batch’s own error when the row can’t be read to tell why it failed', async () => {
+      const diskError = new Error('disk I/O error')
+      let batchFailed = false
+      const unreadable = new Proxy(db, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver)
+          if (prop === 'select' && batchFailed) {
+            return () => {
+              throw new Error('read failed')
+            }
+          }
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+      const failing: typeof runInTransaction = async () => {
+        batchFailed = true
+        throw diskError
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db: unreadable, runInTransaction: failing },
+          vi.fn(),
+        ),
+      ).rejects.toBe(diskError)
+    })
+  })
 })
 
 describe('probeEmbeddingDimAtRunTime (R17)', () => {

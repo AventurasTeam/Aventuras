@@ -297,6 +297,41 @@ function heldDimensionSql(providerId: string, modelId: string, endpoint: string 
     LIMIT 1)`
 }
 
+/** Moves the default only while the row holds `held`: a NULL `providers` rolls the batch back whole. */
+function heldDimensionCommitOps(
+  input: ProviderEmbeddingDimInput,
+  held: SQL,
+  db: DbCtx['db'],
+): SqlOp[] {
+  return [
+    appSettingsUpdateOp(db, {
+      providers: sql`CASE WHEN ${held} IS NOT NULL THEN ${appSettings.providers} ELSE NULL END`,
+    }),
+    ...setEmbedderDefaultsOps(
+      { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
+      db,
+    ),
+  ]
+}
+
+/** Why the row refused a held-dimension commit, or `null` when it still holds the dimension. */
+async function heldDimensionRefusal(
+  providerId: string,
+  held: SQL,
+  db: DbCtx['db'],
+): Promise<ProviderEmbeddingDimResult | null> {
+  const [row] = await db
+    .select({
+      listed: sql<number>`EXISTS (SELECT 1 FROM json_each(${appSettings.providers}) p
+        WHERE json_extract(p.value, '$.id') = ${providerId})`,
+      dim: sql<number | null>`${held}`,
+    })
+    .from(appSettings)
+    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  if (row == null || row.dim != null) return null
+  return row.listed ? PROVIDER_CHANGED : PROVIDER_REMOVED
+}
+
 async function readHeldDimension(held: SQL, db: DbCtx['db']): Promise<number | null> {
   const [row] = await db
     .select({ dim: sql<number | null>`${held}` })
@@ -318,17 +353,8 @@ async function commitAfterStaleRecord(
 ): Promise<ProviderEmbedderCommitResult> {
   if (!isLatest()) return SUPERSEDED
   const held = heldDimensionSql(input.providerId, input.modelId, probedEndpoint)
-  const guard = appSettingsUpdateOp(ctx.db, {
-    providers: sql`CASE WHEN ${held} IS NOT NULL THEN ${appSettings.providers} ELSE NULL END`,
-  })
   try {
-    await ctx.runInTransaction([
-      guard,
-      ...setEmbedderDefaultsOps(
-        { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
-        ctx.db,
-      ),
-    ])
+    await ctx.runInTransaction(heldDimensionCommitOps(input, held, ctx.db))
   } catch (error) {
     // Told apart by the row, never the error text, which differs between the SQLite drivers.
     const dim = await readHeldDimension(held, ctx.db).catch(() => 'unread' as const)
@@ -348,7 +374,8 @@ async function commitAfterStaleRecord(
 
 /**
  * C7's probe before commit: the default moves only once its dimension is stored, and only if no
- * newer default write began meanwhile (`superseded`, the dimension still stored).
+ * newer default write began meanwhile (`superseded`, the dimension still stored). The commit's
+ * batch refuses a provider removed or changed since, writing nothing.
  */
 export async function commitProviderEmbedderDefault(
   input: ProviderEmbeddingDimInput,
@@ -372,10 +399,16 @@ export async function commitProviderEmbedderDefault(
   }
   if (!result.ok) return result
   if (!isLatest()) return SUPERSEDED
-  await setEmbedderDefaults(
-    { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
-    ctx,
-  )
+  const held = heldDimensionSql(input.providerId, input.modelId, probedEndpoint)
+  try {
+    await ctx.runInTransaction(heldDimensionCommitOps(input, held, ctx.db))
+  } catch (error) {
+    // Told apart by the row, never the error text; a failed read refuses nothing.
+    const refusal = await heldDimensionRefusal(input.providerId, held, ctx.db).catch(() => null)
+    if (refusal !== null) return refusal
+    throw error
+  }
+  await rehydrateOrThrowStale(ctx)
   return result
 }
 
