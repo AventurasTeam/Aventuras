@@ -21,6 +21,7 @@ export {
 export { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
 export {
   commitProviderEmbedderDefault,
+  EMBEDDING_PROBE_TIMEOUT_MS,
   ensureProviderEmbeddingDim,
   probeEmbeddingDimAtRunTime,
   probeEmbeddingDimForProvider,
@@ -69,5 +70,21 @@ export {
   type DeleteProfileResult,
 } from './profiles'
 export { normalizeAppSettingsRow, type NormalizeAppSettingsResult } from './normalize'
+export {
+  completeOnboarding,
+  writeOnboardingBasics,
+  type OnboardingBasics,
+  type OnboardingEmbedderPick,
+  type OnboardingExit,
+  type OnboardingExitResult,
+} from './onboarding'
+export {
+  ONBOARDING_PROVIDER_TYPES,
+  onboardingNarrativeModel,
+  singleChatModelId,
+  type OnboardingProbedEmbedder,
+  type OnboardingProviderInput,
+  type OnboardingProviderType,
+} from './onboarding-values'
 export { buildProfileSeedOps, resetProfiles, type ResetProfilesResult } from './provider-defaults'
 export { resetAppSettings } from './reset'
