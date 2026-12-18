@@ -646,7 +646,8 @@ const REFRESH_PROVIDERS: ProviderSource[] = [
     hasFetchedList: true,
   },
 ]
-// What a refresh stores: one model more, and `beta-shared` gone.
+// What a refresh stores for Beta: one model more, and `beta-shared` gone. Gamma only gains one,
+// so its section stays long enough to scroll to the top.
 const REFRESHED_MODELS: ModelEntry[] = [
   { id: 'beta-1' },
   { id: 'beta-2' },
@@ -690,7 +691,12 @@ function RefreshDemo({
       settleRefreshUnchanged = resolve
       landRefresh = () => {
         setProviders((prev) =>
-          prev.map((p) => (p.id === providerId ? { ...p, models: REFRESHED_MODELS } : p)),
+          prev.map((p) => {
+            if (p.id !== providerId) return p
+            const models =
+              providerId === 'gamma' ? [...p.models, { id: 'gamma-extra' }] : REFRESHED_MODELS
+            return { ...p, models }
+          }),
         )
         resolve()
       }
@@ -733,6 +739,14 @@ async function expectSectionAtTop(label: string, firstRow: ModelRef) {
   )
 }
 
+async function waitForStableScroll(listbox: HTMLElement) {
+  await waitFor(async () => {
+    const top = listbox.scrollTop
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await expect(listbox.scrollTop).toBe(top)
+  }, LIST_WAIT)
+}
+
 async function playRefreshReanchors({ phone }: { phone: boolean }) {
   resetRefreshHarness()
   await waitForTier(phone ? 'phone' : 'desktop')
@@ -767,6 +781,17 @@ async function playRefreshReanchors({ phone }: { phone: boolean }) {
       'false',
     ),
   )
+
+  // A second refresh, on another section, re-anchors too.
+  const gamma = screen.getByRole('group', { name: sectionHeader('Gamma', 40) })
+  await userEvent.click(within(gamma).getByRole('button', { name: refreshLabel('Gamma') }))
+  await waitFor(() => expect(refreshProviderSpy).toHaveBeenCalledWith('gamma'))
+  landPendingRefresh()
+  await screen.findByRole('group', { name: sectionHeader('Gamma', 41) })
+  await expectSectionAtTop(sectionHeader('Gamma', 41), {
+    providerId: 'gamma',
+    modelId: 'gamma-shared-00',
+  })
 }
 
 /** A section's `↻` refreshes that provider and re-anchors to its top once the list lands. */
@@ -791,8 +816,16 @@ async function playRefreshOfFilteredOutSection({ phone }: { phone: boolean }) {
   const beta = await screen.findByRole('group', { name: sectionHeader('Beta', 1) })
   await userEvent.click(within(beta).getByRole('button', { name: refreshLabel('Beta') }))
   await waitFor(() => expect(refreshProviderSpy).toHaveBeenCalledWith('beta'))
+  // The highlight moves down into Gamma, which scrolls the list away from the top: a fault that
+  // scrolls to the top would show. A search keeps its highlighted row in view, so scrolling by hand
+  // would be pulled back.
   const listbox = screen.getByRole('listbox')
-  await expect(listbox.scrollTop).toBe(0)
+  await screen.findByRole('group', { name: sectionHeader('Gamma', 40) })
+  await userEvent.click(search)
+  await userEvent.keyboard('{ArrowDown}'.repeat(15))
+  await waitFor(() => expect(listbox.scrollTop).toBeGreaterThan(100))
+  await waitForStableScroll(listbox)
+  const scrolled = listbox.scrollTop
 
   // The refreshed catalog drops beta-shared: under the filter Beta has no row left to anchor on.
   landPendingRefresh()
@@ -800,7 +833,8 @@ async function playRefreshOfFilteredOutSection({ phone }: { phone: boolean }) {
     expect(screen.queryByRole('group', { name: sectionHeader('Beta', 1) })).toBeNull(),
   )
   await new Promise((resolve) => setTimeout(resolve, 300))
-  await expect(listbox.scrollTop).toBe(0)
+  // The substrate may nudge the highlighted row back into view as Beta's rows go; it stays far down.
+  await expect(Math.abs(listbox.scrollTop - scrolled)).toBeLessThan(40)
   await expect(screen.getByRole('group', { name: sectionHeader('Gamma', 40) })).toBeInTheDocument()
   await expect(refreshProviderSpy).toHaveBeenCalledTimes(1)
 }

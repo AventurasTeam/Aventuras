@@ -548,11 +548,11 @@ const FAR_SECTIONS: Section<Item>[] = Array.from({ length: 6 }, (_, s) => ({
     id: `group-${s}-row-${r}`,
     data: { label: `Group ${s} row ${r}` },
   })),
-}))
+})).concat([{ id: 'group-empty', header: 'Group empty', sticky: true, rows: [] }])
 const FAR_SECTION = { id: 'group-3', header: 'Group 3', firstRow: 'Group 3 row 0' }
 
 // F2 asks for group 3, F3 resends the request held with the same key, F4 asks for a section the
-// list doesn't hold. Capture-phase listeners, so the search keeps focus and the overlay stays open.
+// list doesn't hold, F5 for one that has a header and no rows. Capture-phase listeners, so the search keeps focus and the overlay stays open.
 function ScrollRequestDemo() {
   const [request, setRequest] = useState<ScrollRequest | undefined>(undefined)
   const tier = useTier()
@@ -565,6 +565,7 @@ function ScrollRequestDemo() {
       if (e.key === 'F2') setRequest(ask(FAR_SECTION.id))
       else if (e.key === 'F3') setRequest((prev) => (prev === undefined ? prev : { ...prev }))
       else if (e.key === 'F4') setRequest(ask('group-absent'))
+      else if (e.key === 'F5') setRequest(ask('group-empty'))
     }
     document.addEventListener('keydown', onKeyDown, true)
     return () => document.removeEventListener('keydown', onKeyDown, true)
@@ -669,6 +670,22 @@ export const ScrollRequestForAbsentSectionStays: Story = {
     listbox.scrollTop = 120
     await waitFor(() => expect(listbox.scrollTop).toBe(120))
     await userEvent.keyboard('{F4}')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(listbox.scrollTop).toBe(120)
+  },
+}
+
+/** A section that draws only its header has no row to land on, so naming it scrolls nothing. */
+export const ScrollRequestForHeaderOnlySectionStays: Story = {
+  render: () => <ScrollRequestDemo />,
+  play: async () => {
+    await waitForTier('desktop')
+    await userEvent.click(screen.getByRole('button', { name: 'Pick from a group' }))
+    const listbox = await screen.findByRole('listbox', undefined, LIST_WAIT)
+    await waitForStableHeight(listbox)
+    listbox.scrollTop = 120
+    await waitFor(() => expect(listbox.scrollTop).toBe(120))
+    await userEvent.keyboard('{F5}')
     await new Promise((resolve) => setTimeout(resolve, 300))
     await expect(listbox.scrollTop).toBe(120)
   },

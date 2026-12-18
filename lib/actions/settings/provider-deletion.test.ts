@@ -265,7 +265,8 @@ describe('inspectProviderDeletion', () => {
   })
 
   it('lists each story overriding a slot on it once, in scan order, a translation override counting', async () => {
-    // Inserted out of order: only the scan's ORDER BY puts them in a, b, c, d, e, f.
+    // Inserted out of order: only the scan's ORDER BY puts them in a, b, d, c, e, f. c and d tie on
+    // recency and updatedAt breaks it against their id order; e and f tie on both, so id decides.
     insertStory({
       id: 'story_f',
       settings: overriding('narrative', TARGET.id),
@@ -276,7 +277,7 @@ describe('inspectProviderDeletion', () => {
       id: 'story_d',
       settings: { models: { narrative: overrideOn(TARGET.id), classifier: overrideOn(TARGET.id) } },
       lastOpenedAt: 200,
-      updatedAt: 150,
+      updatedAt: 400,
     })
     insertStory({
       id: 'story_b',
@@ -300,7 +301,7 @@ describe('inspectProviderDeletion', () => {
       id: 'story_c',
       settings: overriding('suggestion', TARGET.id),
       lastOpenedAt: 200,
-      updatedAt: 400,
+      updatedAt: 150,
     })
     insertStory({
       id: 'story_on-other',
@@ -330,8 +331,8 @@ describe('inspectProviderDeletion', () => {
         stories: [
           { id: 'story_a', title: 'story_a' },
           { id: 'story_b', title: 'story_b' },
-          { id: 'story_c', title: 'story_c' },
           { id: 'story_d', title: 'story_d' },
+          { id: 'story_c', title: 'story_c' },
           { id: 'story_e', title: 'story_e' },
           { id: 'story_f', title: 'story_f' },
         ],
