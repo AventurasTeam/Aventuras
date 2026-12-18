@@ -51,8 +51,8 @@ function typeDefaults(ids: {
 }
 
 /**
- * `Reset Profiles`' source, by provider type; onboarding will seed from it too (Slice 7.13).
- * NVIDIA NIM and OpenAI-compatible have no entry and take the no-defaults path (C10).
+ * `Reset Profiles`' and onboarding's source, by provider type. NVIDIA NIM and OpenAI-compatible
+ * have no entry and take the no-defaults path (C10).
  */
 export const PROVIDER_DEFAULTS: ProviderDefaultsTable = {
   anthropic: typeDefaults({
@@ -103,4 +103,9 @@ export function checkableModelIds(
       ...(provider.customModelIds ?? []),
     ]),
   ]
+}
+
+/** Whether the seed keeps a default's model: every model with no checkable ids (R25), else a listed one. */
+export function seedKeepsModel(modelId: string, checkableIds: readonly string[]): boolean {
+  return checkableIds.length === 0 || checkableIds.includes(modelId)
 }

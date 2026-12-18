@@ -105,6 +105,7 @@ export {
   checkableModelIds,
   hasFetchedModelList,
   PROVIDER_DEFAULTS,
+  seedKeepsModel,
   type ProviderDefaultsTable,
   type ProviderTypeDefaults,
   type RoleDefaults,
