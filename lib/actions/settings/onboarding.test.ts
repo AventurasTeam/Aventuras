@@ -122,6 +122,28 @@ async function seedRow(overrides: Partial<typeof appSettings.$inferInsert> = {})
   expect(await rehydrateAppSettings(t.db)).toEqual({ status: 'ok' })
 }
 
+const EARLIER: ProviderInstance = {
+  id: 'prov-old',
+  type: 'openrouter',
+  displayName: 'OpenRouter',
+  apiKey: 'sk-or-old',
+  favoriteModelIds: [],
+}
+
+// Review Focus 4's dev database: set profiles and an assignment a seed that ran replaces (M5).
+async function seedEarlierProviderRow(): Promise<void> {
+  const modelRef = { providerId: EARLIER.id, modelId: 'old/model' }
+  await seedRow({
+    providers: [EARLIER],
+    defaultProviderId: EARLIER.id,
+    profiles: [
+      { id: 'prof-old-narrative', kind: 'narrative', name: 'Narrative', modelRef },
+      { id: 'prof-old-agent', kind: 'agent', name: 'Old tasks', modelRef },
+    ],
+    assignments: { classifier: 'prof-old-agent' },
+  })
+}
+
 function rawRow(): RawRow {
   return t.sqlite
     .prepare('SELECT * FROM app_settings WHERE id = ?')
@@ -407,7 +429,7 @@ describe('completeOnboarding · the result', () => {
     ],
     ['an OpenAI-compatible list of one chat model', compatible(listed({ id: 'chat-a' })), 'chat-a'],
   ])('%s: reports the model the seed left set', async (_label, provider, narrativeModelId) => {
-    await seedRow()
+    await seedEarlierProviderRow()
 
     expect(
       await completeOnboarding({ kind: 'seed', provider }, ctx(), { table: FIXTURE_TABLE }),
@@ -625,7 +647,7 @@ describe('completeOnboarding · the single-model pick', () => {
     ['an OpenAI-compatible fetch that failed', compatible(null)],
     ['a native type with no entry', { ...native(), type: 'nvidia-nim' }],
   ])('%s: the narrative unset, no agent profile, no assignments', async (_label, provider) => {
-    await seedRow()
+    await seedEarlierProviderRow()
 
     await completeOnboarding({ kind: 'seed', provider }, ctx(), { table: FIXTURE_TABLE })
 
@@ -654,14 +676,7 @@ describe('completeOnboarding · the single-model pick', () => {
 
 describe('completeOnboarding · a database that already holds a provider', () => {
   it('names the new one after the type with the next free suffix and makes it the default', async () => {
-    const existing: ProviderInstance = {
-      id: 'prov-old',
-      type: 'openrouter',
-      displayName: 'OpenRouter',
-      apiKey: 'sk-or-old',
-      favoriteModelIds: [],
-    }
-    await seedRow({ providers: [existing], defaultProviderId: existing.id })
+    await seedRow({ providers: [EARLIER], defaultProviderId: EARLIER.id })
 
     await completeOnboarding({ kind: 'seed', provider: native() }, ctx(), { table: FIXTURE_TABLE })
 

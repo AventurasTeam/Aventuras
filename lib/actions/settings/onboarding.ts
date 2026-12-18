@@ -28,7 +28,7 @@ export type OnboardingEmbedderPick =
   | { backend: 'local'; modelId: string }
   | { backend: 'provider'; modelId: string; dim: number }
 
-/** One exit and what it writes (slice → The exit action's table). */
+/** One exit and what it writes. */
 export type OnboardingExit =
   | { kind: 'skip-basics'; basics: OnboardingBasics }
   | { kind: 'stamp' }
@@ -105,9 +105,9 @@ function seedingOps(exit: SeedingExit, db: DbCtx['db'], table: ProviderDefaultsT
 }
 
 /**
- * One exit (slice → The exit action). A seeding exit is one transaction and one re-read. Rejects
- * with a failed transaction's error, the row as it was, and with `AppSettingsStaleStoreError` when
- * the commit landed but the re-read failed.
+ * Runs one exit. A seeding exit is one transaction and one re-read. Rejects with a failed
+ * transaction's error, the row as it was, and with `AppSettingsStaleStoreError` when the commit
+ * landed but the re-read failed.
  */
 export async function completeOnboarding(
   exit: OnboardingExit,
