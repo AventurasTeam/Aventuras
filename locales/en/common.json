@@ -435,7 +435,8 @@
       }
     },
     "staleWrite": "Saved, but the app's copy is stale. Restart the app to see it.",
-    "writeFailed": "Couldn't update the provider's model list."
+    "writeFailed": "Couldn't update the provider's model list.",
+    "refreshFailed": "Couldn't refresh the provider's model list."
   },
   "toolbar": {
     "searchScope": "Search scope",
