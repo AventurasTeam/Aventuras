@@ -6,9 +6,11 @@ import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import type { Tier } from '@/hooks/use-tier'
+import type { DeleteProviderResult, ProviderDeletionInspection } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, type ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
-import { hydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
 
 import { providerFieldLabel } from './provider-card-reasons'
 import { ProvidersPanel } from './providers-panel'
@@ -16,6 +18,7 @@ import { AppSettingsSaveSessionProvider } from './save-session'
 import { AppSettingsSaveBar } from './save-session-chrome'
 import type { SettingsLink } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import type { ProviderDeletionWriters } from './use-provider-delete'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -49,14 +52,20 @@ const NO_LINK_REQUEST: SettingsLinkRequest = {
   link: { tab: null, request: null },
 }
 
-const seed = (providers: ProviderInstance[]) => async () => {
-  await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, providers }))
-}
+const seed =
+  (providers: ProviderInstance[], defaultProviderId: string | null = null) =>
+  async () => {
+    await hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      providers,
+      defaultProviderId,
+    }))
+  }
 
 const noCommit = async () => {}
 
 /** The tab as the route hosts it: one session, the panel in a scroller, the bar below. */
-function PanelHost() {
+function PanelHost({ deletion }: { deletion?: ProviderDeletionWriters }) {
   const [linkRequest, setLinkRequest] = useState(NO_LINK_REQUEST)
   return (
     <AppSettingsSaveSessionProvider onCommit={noCommit}>
@@ -74,7 +83,7 @@ function PanelHost() {
           contentContainerClassName="gap-4 p-4"
           keyboardShouldPersistTaps="handled"
         >
-          <ProvidersPanel linkRequest={linkRequest} active />
+          <ProvidersPanel linkRequest={linkRequest} active deletion={deletion} />
         </ScrollView>
         <AppSettingsSaveBar enabled />
       </View>
@@ -209,5 +218,155 @@ export const AddLinkWhileDirtyKeepsTheDraft: Story = {
     await waitFor(() => expect(first).toBeVisible(), WAIT)
     expect(field).toHaveValue(EDITED_NAME)
     await expectBarLists(NAME_LABEL)
+  },
+}
+
+// ── ⋯ Remove ───────────────────────────────────────────────────────────────
+
+const SPARE: ProviderInstance = {
+  id: 'prov_spare',
+  type: 'openai-compatible',
+  displayName: 'Spare server',
+  apiKey: '',
+  endpoint: 'http://localhost:1235/v1',
+  favoriteModelIds: [],
+}
+const MENU_LABEL = t('settings:providers.card.menu.label', { name: LOCAL.displayName })
+const BLOCKER_TITLE = 'Can\'t delete "Local llama.cpp" yet'
+const CONFIRM_TITLE = 'Delete provider "Local llama.cpp"?'
+const DEFAULT_BLOCKED: ProviderDeletionInspection = {
+  status: 'blocked',
+  blockers: { isDefault: true, appEmbedder: false, stories: [] },
+}
+const NO_IMPACT: ProviderDeletionInspection = {
+  status: 'clear',
+  impact: { profileIds: [], stories: [] },
+}
+
+/** What the fake writers were called with; each Remove story's first `beforeEach` empties it. */
+const deletionLog = { inspect: [] as string[], remove: [] as string[] }
+function resetDeletionLog() {
+  deletionLog.inspect = []
+  deletionLog.remove = []
+}
+
+/** `inspect` answers `inspection`; `remove` answers `removal`, landing a `deleted` in the store first. */
+function fakeDeletion(
+  inspection: ProviderDeletionInspection,
+  removal: DeleteProviderResult = { status: 'deleted' },
+): ProviderDeletionWriters {
+  return {
+    inspect: async (providerId) => {
+      deletionLog.inspect.push(providerId)
+      return inspection
+    },
+    remove: async (providerId) => {
+      deletionLog.remove.push(providerId)
+      if (removal.status === 'deleted') {
+        const current = appSettingsStore.getAppSettings()
+        await hydrateAppSettings(async () => ({
+          ...current,
+          providers: current.providers.filter((provider) => provider.id !== providerId),
+        }))
+      }
+      return removal
+    },
+    reload: async () => {},
+  }
+}
+
+/** The card's `⋯ Remove`: a Popover on desktop, a bottom Sheet on phone, each a menuitem. */
+async function pressRemove() {
+  const card = await screen.findByTestId(CARD_ID, {}, WAIT)
+  await userEvent.click(within(card).getByRole('button', { name: MENU_LABEL }))
+  const item = await screen.findByRole('menuitem', { name: 'Remove' }, WAIT)
+  await waitFor(() => expect(item).toBeVisible(), WAIT)
+  await userEvent.click(item)
+}
+
+/** The default can't go: the blocker says where to move it, with `OK` alone. */
+function removeOnTheDefault(tier: Tier): Story {
+  return {
+    ...(tier === 'phone' ? { globals: PHONE } : {}),
+    beforeEach: [resetDeletionLog, seed([LOCAL], LOCAL.id)],
+    render: () => <PanelHost deletion={fakeDeletion(DEFAULT_BLOCKED)} />,
+    play: async () => {
+      await waitForTier(tier, WAIT)
+      await pressRemove()
+      // Phone: opensSheet holds the press until the menu's Sheet has gone.
+      const dialog = await screen.findByRole('alertdialog', { name: BLOCKER_TITLE }, WAIT)
+      await expect(dialog).toHaveAccessibleDescription(
+        expect.stringContaining(
+          "It's the default provider. Pick a different default in App Settings → Providers → Default before deleting it.",
+        ),
+      )
+      expect(within(dialog).getAllByRole('button')).toHaveLength(1)
+      await userEvent.click(within(dialog).getByRole('button', { name: 'OK' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+      expect(deletionLog).toEqual({ inspect: [LOCAL.id], remove: [] })
+      expect(screen.getByTestId(CARD_ID)).toBeInTheDocument()
+    },
+  }
+}
+
+export const RemoveOnTheDefaultShowsTheBlocker = removeOnTheDefault('desktop')
+export const RemoveOnTheDefaultShowsTheBlockerPhone = removeOnTheDefault('phone')
+
+/** A blocker that landed after the confirm opened turns the dialog into the blocker. */
+export const ConfirmThenBlockedTurnsIntoTheBlocker: Story = {
+  beforeEach: [resetDeletionLog, seed([LOCAL, SPARE], SPARE.id)],
+  render: () => (
+    <PanelHost
+      deletion={fakeDeletion(NO_IMPACT, {
+        status: 'blocked',
+        blockers: {
+          isDefault: false,
+          appEmbedder: false,
+          stories: [{ id: 'story_a', title: 'The Long Night' }],
+        },
+      })}
+    />
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pressRemove()
+    const confirm = await screen.findByRole('alertdialog', { name: CONFIRM_TITLE }, WAIT)
+    await expect(confirm).toHaveAccessibleDescription(
+      expect.stringContaining("This can't be undone."),
+    )
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete provider' }))
+    const blocker = await screen.findByRole('alertdialog', { name: BLOCKER_TITLE }, WAIT)
+    await expect(blocker).toHaveAccessibleDescription(
+      expect.stringContaining(
+        'The story "The Long Night" embeds through it. Switch its embedder in Story Settings → Memory before deleting it.',
+      ),
+    )
+    expect(within(blocker).getAllByRole('button')).toHaveLength(1)
+    expect(deletionLog).toEqual({ inspect: [LOCAL.id], remove: [LOCAL.id] })
+    expect(screen.getByTestId(CARD_ID)).toBeInTheDocument()
+  },
+}
+
+/** A landed delete takes the card and its unsaved edits: the bar has nothing left to save. */
+export const DeleteTakesTheCardAndItsEdits: Story = {
+  beforeEach: [resetDeletionLog, seed([LOCAL, SPARE], SPARE.id)],
+  render: () => <PanelHost deletion={fakeDeletion(NO_IMPACT)} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const card = await screen.findByTestId(CARD_ID, {}, WAIT)
+    await editName(card)
+    await expectBarLists(NAME_LABEL)
+    await pressRemove()
+    const confirm = await screen.findByRole('alertdialog', { name: CONFIRM_TITLE }, WAIT)
+    await waitFor(
+      () => expect(within(confirm).getByRole('button', { name: 'Cancel' })).toHaveFocus(),
+      WAIT,
+    )
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete provider' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    await waitFor(() => expect(screen.queryByTestId(CARD_ID)).toBeNull(), WAIT)
+    await waitFor(() => expect(screen.queryByTestId('save-bar')).toBeNull(), WAIT)
+    expect(screen.getByTestId(`provider-card-${SPARE.id}`)).toBeInTheDocument()
+    expect(deletionLog).toEqual({ inspect: [LOCAL.id], remove: [LOCAL.id] })
   },
 }

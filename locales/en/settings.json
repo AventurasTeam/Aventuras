@@ -68,7 +68,8 @@
         "label": "More actions for {{name}}",
         "rename": "Rename",
         "setDefault": "Set as default",
-        "clearModelCache": "Clear model cache"
+        "clearModelCache": "Clear model cache",
+        "remove": "Remove"
       },
       "key": {
         "optionalHint": "Optional: local servers usually don't need one.",
@@ -420,7 +421,8 @@
       "duplicateProfile": "Couldn't duplicate the profile.",
       "duplicateProfileNameTaken": "Couldn't duplicate the profile. Another profile has the name {{name}}.",
       "deleteProfile": "Couldn't delete the profile.",
-      "resetProfiles": "Couldn't reset the profiles."
+      "resetProfiles": "Couldn't reset the profiles.",
+      "deleteProvider": "Couldn't delete the provider."
     }
   },
   "embedding": {

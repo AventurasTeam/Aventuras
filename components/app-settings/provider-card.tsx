@@ -61,6 +61,8 @@ export type ProviderCardProps = {
   onRename: () => void
   onSetDefault: () => void
   onClearModelCache: () => void
+  /** `⋯ Remove`: the panel inspects the provider, then opens the dialog that picks. */
+  onRemove: () => void
   onRefresh: () => Promise<ProviderCardRefreshOutcome>
   onTest: (value: ProviderInstance, signal: AbortSignal) => Promise<TestProviderResult>
   /** Each model control's write, bound to this provider; the card calls none of them itself. */
@@ -190,6 +192,7 @@ export function ProviderCard({
   onRename,
   onSetDefault,
   onClearModelCache,
+  onRemove,
   onRefresh,
   onTest,
   modelHandlers,
@@ -383,6 +386,13 @@ export function ProviderCard({
       key: 'clear-model-cache',
       label: t('settings:providers.card.menu.clearModelCache'),
       onPress: onClearModelCache,
+    },
+    {
+      key: 'remove',
+      label: t('settings:providers.card.menu.remove'),
+      destructive: true,
+      opensSheet: true,
+      onPress: onRemove,
     },
   ]
 

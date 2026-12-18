@@ -8,7 +8,13 @@ import {
   SettingsPaneScrollContext,
   type SettingsPaneScroll,
 } from '@/components/shells/settings-pane-scroll'
-import { AppSettingsStaleStoreError, type CatalogRefreshResult, type DbCtx } from '@/lib/actions'
+import {
+  AppSettingsStaleStoreError,
+  type CatalogRefreshResult,
+  type DbCtx,
+  type DeleteProviderResult,
+  type ProviderDeletionInspection,
+} from '@/lib/actions'
 import { BUILT_PROVIDER_TYPES } from '@/lib/ai'
 import { APP_SETTINGS_DEFAULTS, db, runInTransaction, type ProviderInstance } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
@@ -21,10 +27,12 @@ import type { ModelSectionHandle } from './model-section'
 import type { CustomIdAddPlan, ModelSectionKind } from './model-sections'
 import type { ProviderCardProps, ProviderCardRefreshOutcome } from './provider-card'
 import { providerFaultReason, providerFieldLabel } from './provider-card-reasons'
+import type { ProviderDeleteDialog } from './provider-delete-dialog'
 import { ProvidersPanel } from './providers-panel'
 import { AppSettingsSaveSessionProvider, useAppSettingsSaveSession } from './save-session'
 import { readSettingsLink, type ProvidersLanding, type SettingsLink } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import type { ProviderDeletionWriters } from './use-provider-delete'
 import type { WindowWriteOutcome } from './window-editor'
 
 const writes = vi.hoisted(() => ({
@@ -40,6 +48,8 @@ const writes = vi.hoisted(() => ({
   addCustomModelId: vi.fn(),
   removeCustomModelId: vi.fn(),
   probeProviderEmbeddingDim: vi.fn(),
+  inspectProviderDeletion: vi.fn(),
+  deleteProvider: vi.fn(),
 }))
 vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -146,6 +156,7 @@ vi.mock('./provider-card', async () => {
           {`clear ${id}`}
         </button>
         <button type="button" onClick={props.onRename}>{`rename ${id}`}</button>
+        <button type="button" onClick={props.onRemove}>{`delete ${id}`}</button>
         <button
           type="button"
           onClick={() => props.onDraftChange({ ...props.draft, displayName: 'Edited' })}
@@ -274,6 +285,28 @@ vi.mock('./add-provider', () => ({
     </div>
   ),
 }))
+type ProviderDeleteDialogProps = Parameters<typeof ProviderDeleteDialog>[0]
+
+// Exposes what the hook hands the dialog, and fires its two callbacks.
+vi.mock('./provider-delete-dialog', () => ({
+  ProviderDeleteDialog: (props: ProviderDeleteDialogProps) =>
+    props.open ? (
+      <div
+        data-testid="delete-dialog"
+        data-kind={props.copy.kind}
+        data-title={props.copy.title}
+        data-lines={props.copy.lines.join('|')}
+        data-phase={props.phase}
+      >
+        <button type="button" onClick={props.onDelete}>
+          confirm delete
+        </button>
+        <button type="button" onClick={() => props.onOpenChange(false)}>
+          cancel delete
+        </button>
+      </div>
+    ) : null,
+}))
 // Stands in for the Accordion root: it exposes which cards are open, and can close them all.
 vi.mock('@/components/ui/accordion', () => ({
   Accordion: ({
@@ -351,19 +384,29 @@ function SessionProbe() {
   )
 }
 
-function Host({ request }: { request: SettingsLinkRequest }) {
+function Host({
+  request,
+  deletion,
+}: {
+  request: SettingsLinkRequest
+  deletion?: ProviderDeletionWriters
+}) {
   return (
     <AppSettingsSaveSessionProvider onCommit={async () => {}}>
-      <ProvidersPanel linkRequest={request} active ctx={CTX} />
+      <ProvidersPanel linkRequest={request} active ctx={CTX} deletion={deletion} />
       <SessionProbe />
     </AppSettingsSaveSessionProvider>
   )
 }
 
-function mount(request: SettingsLinkRequest = linkRequest(0, NO_LINK)) {
-  const view = render(<Host request={request} />)
+function mount(
+  request: SettingsLinkRequest = linkRequest(0, NO_LINK),
+  deletion?: ProviderDeletionWriters,
+) {
+  const view = render(<Host request={request} deletion={deletion} />)
   return {
-    rerender: (next: SettingsLinkRequest) => view.rerender(<Host request={next} />),
+    rerender: (next: SettingsLinkRequest) =>
+      view.rerender(<Host request={next} deletion={deletion} />),
   }
 }
 
@@ -418,6 +461,19 @@ beforeEach(() => {
   writes.addCustomModelId.mockResolvedValue(undefined)
   writes.removeCustomModelId.mockResolvedValue(undefined)
   writes.probeProviderEmbeddingDim.mockResolvedValue({ ok: true, dim: 768, ms: 5 })
+  writes.inspectProviderDeletion.mockResolvedValue({
+    status: 'clear',
+    impact: { profileIds: [], stories: [] },
+  })
+  // A landed delete re-reads the store before it resolves, as the real writer does.
+  writes.deleteProvider.mockImplementation(async (providerId: string) => {
+    const current = appSettingsStore.getAppSettings()
+    await seed(
+      current.providers.filter((provider) => provider.id !== providerId),
+      current.defaultProviderId ?? null,
+    )
+    return { status: 'deleted' }
+  })
 })
 afterEach(() => {
   cleanup()
@@ -1305,5 +1361,266 @@ describe('ProvidersPanel — landings', () => {
       'pane row',
       'prov_local text open beta',
     ])
+  })
+})
+
+describe('ProvidersPanel — Remove', () => {
+  const KEPT: ProviderInstance = { ...ANTHROPIC, id: 'prov_kept', displayName: 'Kept' }
+  const DOOMED: ProviderInstance = { ...ANTHROPIC, id: 'prov_doomed', displayName: 'Doomed' }
+  const STALE_TOAST = {
+    severity: 'warning',
+    message: "Saved, but the app's copy is stale. Restart the app to see it.",
+  }
+  const NO_IMPACT: ProviderDeletionInspection = {
+    status: 'clear',
+    impact: { profileIds: [], stories: [] },
+  }
+
+  let toasts: ToastItem[] = []
+  const shownToasts = () => toasts.map(({ severity, message }) => ({ severity, message }))
+  const dialog = () => screen.queryByTestId('delete-dialog')
+
+  beforeEach(() => {
+    toastStore.__reset()
+    toasts = []
+    toastStore.subscribe((next) => {
+      toasts = next
+    })
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    vi.spyOn(logger, 'warn').mockImplementation(() => {})
+  })
+
+  async function openConfirm(providerId: string) {
+    await press(`delete ${providerId}`)
+    await waitFor(() => expect(attr('delete-dialog', 'data-kind')).toBe('confirm'))
+  }
+
+  it('opens the confirm the inspection picks, through the writers bound to ctx', async () => {
+    await seed([LOCAL])
+    writes.inspectProviderDeletion.mockResolvedValue({
+      status: 'clear',
+      impact: {
+        profileIds: ['prof_fast', 'prof_heavy'],
+        stories: [{ id: 'story_a', title: 'The Long Night' }],
+      },
+    })
+    mount()
+    await press('delete prov_local')
+    await waitFor(() => expect(dialog()).not.toBeNull())
+    expect(writes.inspectProviderDeletion).toHaveBeenCalledExactlyOnceWith('prov_local', CTX.db)
+    expect(attr('delete-dialog', 'data-kind')).toBe('confirm')
+    expect(attr('delete-dialog', 'data-title')).toBe('Delete provider "Local llama.cpp"?')
+    expect(attr('delete-dialog', 'data-lines')).toBe(
+      '2 model profiles use this provider. Their model selection will fail at next use.|1 story has model overrides on this provider: "The Long Night". Its overridden slots will fail at next use.',
+    )
+    expect(attr('delete-dialog', 'data-phase')).toBe('idle')
+    expect(writes.deleteProvider).not.toHaveBeenCalled()
+  })
+
+  it('opens the blocker for a blocked inspection', async () => {
+    await seed([LOCAL], LOCAL.id)
+    writes.inspectProviderDeletion.mockResolvedValue({
+      status: 'blocked',
+      blockers: { isDefault: true, appEmbedder: false, stories: [] },
+    })
+    mount()
+    await press('delete prov_local')
+    await waitFor(() => expect(attr('delete-dialog', 'data-kind')).toBe('blocker'))
+    expect(attr('delete-dialog', 'data-title')).toBe('Can\'t delete "Local llama.cpp" yet')
+    expect(attr('delete-dialog', 'data-lines')).toBe(
+      "It's the default provider. Pick a different default in App Settings → Providers → Default before deleting it.",
+    )
+  })
+
+  it('a landed delete discards the deleted card’s draft alone; the other card stays dirty', async () => {
+    await seed([KEPT, DOOMED])
+    mount()
+    await press('edit prov_kept')
+    await press('edit prov_doomed')
+    expect(attr('session', 'data-fields')).toBe(
+      [providerFieldLabel('displayName', 'Kept'), providerFieldLabel('displayName', 'Doomed')].join(
+        '|',
+      ),
+    )
+    await openConfirm('prov_doomed')
+    await press('confirm delete')
+    await waitFor(() => expect(dialog()).toBeNull())
+    expect(writes.deleteProvider).toHaveBeenCalledExactlyOnceWith('prov_doomed', CTX)
+    expect(attr('session', 'data-fields')).toBe(providerFieldLabel('displayName', 'Kept'))
+    // Without the discard the gone card's draft would stay, and the tab's Save refuse with it.
+    expect(attr('session', 'data-reason')).toBe('')
+  })
+
+  it('a landed delete takes the deleted card’s batch limit with its fields; the other card stays dirty', async () => {
+    await seed([KEPT, DOOMED])
+    mount()
+    await press('edit prov_kept')
+    await press('edit prov_doomed')
+    await press('limit prov_doomed')
+    expect(attr('session', 'data-fields')).toBe(
+      'Kept: Display name|Doomed: Display name|Doomed: Embedding batch limit',
+    )
+    await openConfirm('prov_doomed')
+    await press('confirm delete')
+    await waitFor(() => expect(dialog()).toBeNull())
+    expect(attr('session', 'data-fields')).toBe('Kept: Display name')
+    expect(attr('session', 'data-reason')).toBe('')
+  })
+
+  it('reads a stale delete as landed: it closes with the stale toast, drops the draft, shows no failure', async () => {
+    await seed([LOCAL])
+    writes.deleteProvider.mockRejectedValue(new AppSettingsStaleStoreError())
+    mount()
+    await press('edit prov_local')
+    await openConfirm('prov_local')
+    await press('confirm delete')
+    await waitFor(() => expect(dialog()).toBeNull())
+    expect(shownToasts()).toEqual([STALE_TOAST])
+    expect(attr('session', 'data-fields')).toBe('')
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
+  it('turns the dialog into the blocker the writer found, keeping the draft', async () => {
+    await seed([LOCAL])
+    writes.deleteProvider.mockResolvedValue({
+      status: 'blocked',
+      blockers: {
+        isDefault: false,
+        appEmbedder: false,
+        stories: [{ id: 'story_a', title: 'The Long Night' }],
+      },
+    })
+    mount()
+    await press('edit prov_local')
+    await openConfirm('prov_local')
+    await press('confirm delete')
+    await waitFor(() => expect(attr('delete-dialog', 'data-kind')).toBe('blocker'))
+    expect(attr('delete-dialog', 'data-title')).toBe('Can\'t delete "Local llama.cpp" yet')
+    expect(attr('delete-dialog', 'data-lines')).toBe(
+      'The story "The Long Night" embeds through it. Switch its embedder in Story Settings → Memory before deleting it.',
+    )
+    expect(attr('delete-dialog', 'data-phase')).toBe('idle')
+    expect(attr('session', 'data-fields')).toBe(
+      providerFieldLabel('displayName', LOCAL.displayName),
+    )
+  })
+
+  it('Cancel closes, deletes nothing and keeps the draft', async () => {
+    await seed([LOCAL])
+    mount()
+    await press('edit prov_local')
+    await openConfirm('prov_local')
+    await press('cancel delete')
+    expect(dialog()).toBeNull()
+    expect(writes.deleteProvider).not.toHaveBeenCalled()
+    expect(attr('session', 'data-fields')).toBe(
+      providerFieldLabel('displayName', LOCAL.displayName),
+    )
+  })
+
+  it('keeps the dialog open as failed on a thrown delete, toasting nothing, and retries live', async () => {
+    await seed([LOCAL])
+    writes.deleteProvider.mockRejectedValueOnce(new Error('disk I/O error'))
+    mount()
+    await press('edit prov_local')
+    await openConfirm('prov_local')
+    await press('confirm delete')
+    await waitFor(() => expect(attr('delete-dialog', 'data-phase')).toBe('failed'))
+    expect(shownToasts()).toEqual([])
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith('action_layer.app_settings_write_failed', {
+      kind: 'delete-provider',
+      providerId: 'prov_local',
+      error: 'disk I/O error',
+    })
+    expect(attr('session', 'data-fields')).toBe(
+      providerFieldLabel('displayName', LOCAL.displayName),
+    )
+    await press('confirm delete')
+    await waitFor(() => expect(dialog()).toBeNull())
+    expect(writes.deleteProvider).toHaveBeenCalledTimes(2)
+    expect(attr('session', 'data-fields')).toBe('')
+  })
+
+  it('closes on missing, a provider another surface deleted first, and keeps the draft', async () => {
+    await seed([LOCAL])
+    writes.deleteProvider.mockImplementation(async (providerId: string) => {
+      const current = appSettingsStore.getAppSettings()
+      await seed(current.providers.filter((provider) => provider.id !== providerId))
+      return { status: 'missing' }
+    })
+    mount()
+    await press('edit prov_local')
+    await openConfirm('prov_local')
+    await press('confirm delete')
+    await waitFor(() => expect(dialog()).toBeNull())
+    expect(attr('session', 'data-fields')).toBe(
+      providerFieldLabel('displayName', LOCAL.displayName),
+    )
+    expect(attr('session', 'data-reason')).toBe(
+      t('settings:providers.panel.gone', { name: LOCAL.displayName }),
+    )
+  })
+
+  it('runs one inspection for a double press of Remove', async () => {
+    await seed([LOCAL])
+    const inspecting = Promise.withResolvers<ProviderDeletionInspection>()
+    writes.inspectProviderDeletion.mockReturnValue(inspecting.promise)
+    mount()
+    await press('delete prov_local')
+    await press('delete prov_local')
+    inspecting.resolve(NO_IMPACT)
+    await waitFor(() => expect(dialog()).not.toBeNull())
+    expect(writes.inspectProviderDeletion).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs one delete for a double press of Delete provider, pending meanwhile', async () => {
+    await seed([LOCAL])
+    const deleting = Promise.withResolvers<DeleteProviderResult>()
+    writes.deleteProvider.mockReturnValue(deleting.promise)
+    mount()
+    await openConfirm('prov_local')
+    await press('confirm delete')
+    await press('confirm delete')
+    expect(attr('delete-dialog', 'data-phase')).toBe('pending')
+    expect(writes.deleteProvider).toHaveBeenCalledTimes(1)
+    deleting.resolve({ status: 'deleted' })
+    await waitFor(() => expect(dialog()).toBeNull())
+    expect(writes.deleteProvider).toHaveBeenCalledTimes(1)
+  })
+
+  it('toasts and logs a failed inspection, opens nothing, and takes the next press', async () => {
+    await seed([LOCAL])
+    writes.inspectProviderDeletion.mockRejectedValueOnce(new Error('disk I/O error'))
+    mount()
+    await press('delete prov_local')
+    await waitFor(() =>
+      expect(shownToasts()).toEqual([
+        { severity: 'error', message: "Couldn't check what uses this provider. Try again." },
+      ]),
+    )
+    expect(dialog()).toBeNull()
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      'action_layer.provider_deletion_inspect_failed',
+      { providerId: 'prov_local', error: 'disk I/O error' },
+    )
+    await press('delete prov_local')
+    await waitFor(() => expect(dialog()).not.toBeNull())
+    expect(writes.inspectProviderDeletion).toHaveBeenCalledTimes(2)
+  })
+
+  it('re-reads the store on an inspection’s missing and opens nothing', async () => {
+    await seed([LOCAL])
+    const deletion: ProviderDeletionWriters = {
+      inspect: vi.fn(async () => ({ status: 'missing' as const })),
+      remove: vi.fn(),
+      reload: vi.fn(async () => {}),
+    }
+    mount(undefined, deletion)
+    await press('delete prov_local')
+    await waitFor(() => expect(deletion.reload).toHaveBeenCalledTimes(1))
+    expect(dialog()).toBeNull()
+    expect(deletion.inspect).toHaveBeenCalledExactlyOnceWith('prov_local')
+    expect(deletion.remove).not.toHaveBeenCalled()
+    expect(writes.inspectProviderDeletion).not.toHaveBeenCalled()
   })
 })
