@@ -459,7 +459,7 @@ Stories cover:
 - **broken-trigger — provider-missing** — trigger renders warning
   Tag, click opens at the top of the list.
 - **broken-trigger — model-not-in-catalog** — trigger renders model
-  warning, click opens scrolled to that provider's first model row
+  warning, click opens scrolled to that provider's first offered row
   (unfiltered; use a non-first provider in the play test so the
   scroll anchor is exercised).
 - **broken-favorite** — favorite row's model id no longer in the

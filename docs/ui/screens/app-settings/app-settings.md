@@ -842,9 +842,11 @@ Power-user features owned by the
 - **Favorites** — `⭐` toggle on each row; favorited models surface
   in a cross-provider Favorites section pinned at the top of the
   picker. Stored as `app_settings.providers[].favoriteModelIds`.
-- **Refresh fetch** — `↻` action in each provider section's `⋯`
-  menu inside the picker. The same affordance also lives on the
-  provider's card in App Settings · Providers.
+- **Refresh fetch** — a `↻` button directly in each provider
+  section's header inside the picker
+  ([`provider-model-picker.md → Sections + rows`](../../patterns/provider-model-picker.md#sections--rows)).
+  The same affordance also lives on the provider's card in App
+  Settings · Providers.
 
 ## GENERATION · Embedding models
 

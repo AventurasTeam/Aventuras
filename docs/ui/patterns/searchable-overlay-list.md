@@ -256,10 +256,12 @@ already commits to.
 
 In both shapes a section with a text header, or with a `headerLabel`
 naming a header that isn't text (a count beside a button, say), is a
-`role="group"` inside the listbox, named by it, and the group hides
-that header so it is read once. On web the group wraps its section's
-virtualized slots with `display: contents`, so they stay positioned
-on the list's track; native has no group mapping, so the label names
+`role="group"` inside the listbox, named by it. On web the group hides
+a text header so it is read once; a node header stays exposed so the
+controls inside it can be reached, and the consumer hides any text in
+it that repeats `headerLabel`. On web the group also wraps its
+section's virtualized slots with `display: contents`, so they stay
+positioned on the list's track; native has no group mapping, so the label names
 the header View itself through its `accessibilityLabel`.
 
 ## Filter, keyboard, focus & lifecycle

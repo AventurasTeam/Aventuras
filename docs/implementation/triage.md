@@ -1860,21 +1860,23 @@ the iframe … Received URL: unknown due to CORS`
   a list the user scrolled by hand jumps back to the highlighted row
   whenever a consumer's `sections` change identity, a provider
   refresh landing among them. Pre-existing. Found at Slice 7.14's
-  review (2026-12-18). **Settled by** the effect following the
+  planning (2026-12-18). **Settled by** the effect following the
   highlight's own changes only, not a new `sections` identity.
 
 - **Two settings writers can point at a provider a delete just
   removed.** `setDefaultProvider` (`lib/actions/settings/providers.ts`)
   writes `default_provider_id` with no check that the provider is
-  still stored, and `setEmbedderDefaults`
-  (`lib/actions/settings/embedder.ts`) does the same for
-  `embedding_provider_id` on every caller but
-  `commitProviderEmbedderDefault`, whose batch now refuses a removed
-  provider. A write landing after `deleteProvider` leaves the default
-  or the app's embedder naming a gone provider: the delete's in-batch
-  guard covers only the other order. Found at Slice 7.14's review
-  (2026-12-18). **Settled by** a reference guard on both writers, in
-  `persist.ts`'s guarded shape.
+  still stored, so a Set as default landing after `deleteProvider`
+  leaves the default naming a gone provider: the delete's in-batch
+  guard covers only the other order. A live race. `setEmbedderDefaults`
+  (`lib/actions/settings/embedder.ts`) has the same gap for
+  `embedding_provider_id`, but a latent one: both live callers
+  (`components/compounds/embedder-default-card.tsx` and
+  `components/compounds/embedding-models-panel.tsx`) write the local
+  backend with no provider, and `commitProviderEmbedderDefault` composes
+  `setEmbedderDefaultsOps` into a batch that refuses a removed provider.
+  Found at Slice 7.14's planning (2026-12-18). **Settled by** a
+  reference guard on both writers, in `persist.ts`'s guarded shape.
 
 - **Story Settings links are still written by hand outside C6's
   builders.** `components/app-settings/settings-links.ts` builds the
@@ -1904,9 +1906,9 @@ the iframe … Received URL: unknown due to CORS`
 
 - **Two picker rows can share an id.** `pickerRowId`
   (`components/compounds/provider-model-picker-scroll.ts`) joins the
-  source, provider id and model id with `-`, so `a-b` under provider
-  `c` and `a` under provider `b-c` collide, as the `rowId` it was
-  copied from did. A collision gives the substrate two rows one
+  source, provider id and model id with `-`, so model `c` under
+  provider `a-b` and model `b-c` under provider `a` both read
+  `provider-a-b-c`, as the `rowId` it was copied from did. A collision gives the substrate two rows one
   highlight and selection key. Pre-existing. Found at Slice 7.14's
   review (2026-12-18). **Settled by** an id that can't collide, such
   as a JSON tuple.
