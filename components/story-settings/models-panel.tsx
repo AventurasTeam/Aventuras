@@ -1,6 +1,14 @@
 import { useRouter } from 'expo-router'
 import { ChevronDown, ChevronRight, X } from 'lucide-react-native'
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
 import { settingsWindowEditHref } from '@/components/app-settings/settings-links'
@@ -8,6 +16,7 @@ import type { ModelSettingsDraft } from '@/components/compounds/model-settings-d
 import { ModelSettingsForm } from '@/components/compounds/model-settings-form'
 import type { ModelRef } from '@/components/compounds/provider-model-picker'
 import { openSetWindow } from '@/components/reader/set-window'
+import { useSettingsPaneScroll } from '@/components/shells/settings-pane-scroll'
 import { Heading } from '@/components/ui/heading'
 import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
@@ -40,6 +49,10 @@ type ModelsPanelProps = {
   settings: StorySettings
   disabled?: boolean
   disabledReason?: string
+  /** A row to open and scroll into view once; the route hands it only while Models is shown. */
+  landingSlot?: StoryOverrideTarget | null
+  /** Called once a landing is handled, a slot with no row included. */
+  onLandingDone?: () => void
 }
 
 type OpenRows = ReadonlySet<StoryOverrideTarget>
@@ -132,8 +145,27 @@ function SettingsBlock({
   )
 }
 
+/** Each row's view, for a landing's scroll; a row that unmounts takes its entry with it. */
+function useRowViews() {
+  const views = useRef(new Map<StoryOverrideTarget, View>())
+  const refFor = useCallback(
+    (target: StoryOverrideTarget) => (view: View | null) => {
+      if (view === null) views.current.delete(target)
+      else views.current.set(target, view)
+    },
+    [],
+  )
+  return { views, refFor }
+}
+
 /** story-settings.md → Models tab: overrides only, the chain beneath them as a sentinel. */
-export function ModelsPanel({ settings, disabled = false, disabledReason }: ModelsPanelProps) {
+export function ModelsPanel({
+  settings,
+  disabled = false,
+  disabledReason,
+  landingSlot = null,
+  onLandingDone,
+}: ModelsPanelProps) {
   const router = useRouter()
   const session = useStorySettingsSaveSession()
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
@@ -168,6 +200,32 @@ export function ModelsPanel({ settings, disabled = false, disabledReason }: Mode
       setOpenRows(NO_OPEN_ROWS)
     },
   })
+
+  const paneScroll = useSettingsPaneScroll()
+  const { views: rowViews, refFor: rowViewRef } = useRowViews()
+  // The slot handled for the landing in hand, so a later edit never lands it again.
+  const landed = useRef<StoryOverrideTarget | null>(null)
+  useEffect(() => {
+    if (landingSlot === null) {
+      landed.current = null
+      return undefined
+    }
+    if (landed.current === landingSlot) return undefined
+    if (rows[landingSlot] === undefined) {
+      landed.current = landingSlot
+      onLandingDone?.()
+      return undefined
+    }
+    setOpenRows((prev) => withTarget(prev, landingSlot))
+    // The open renders first, so the pane measures the row where it now stands.
+    const frame = requestAnimationFrame(() => {
+      landed.current = landingSlot
+      const view = rowViews.current.get(landingSlot)
+      if (view !== undefined) paneScroll?.scrollIntoView(view)
+      onLandingDone?.()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [landingSlot, rows, onLandingDone, paneScroll, rowViews])
 
   const changeRow = (target: StoryOverrideTarget, next: ModelSettingsDraft) => {
     if (rows[target] !== undefined) {
@@ -236,7 +294,14 @@ export function ModelsPanel({ settings, disabled = false, disabledReason }: Mode
           overrideProviderMissing(row.draft.model, providers)
         const label = targetLabel(target)
         return (
-          <View key={target} testID={`model-row-${target}`} className="gap-1">
+          <View
+            key={target}
+            ref={rowViewRef(target)}
+            // Android flattens a layout-only view away, and the pane's measure needs a node.
+            collapsable={false}
+            testID={`model-row-${target}`}
+            className="gap-1"
+          >
             <View className="flex-row items-center justify-between gap-2">
               <Text className="font-medium">{label}</Text>
               {row !== undefined || target !== 'narrative' ? (

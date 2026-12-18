@@ -33,6 +33,8 @@ import {
 } from '@/components/story-settings/save-session-chrome'
 import {
   INITIAL_TAB_PARAM_STATE,
+  landingDone,
+  selectTabState,
   STORY_SETTINGS_TAB_GROUPS,
   STORY_SETTINGS_TAB_IDS,
   syncTabParam,
@@ -150,30 +152,36 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
     open != null && open.storyId === storyId ? open.branchId : null,
   )
   const { guardLeave, dialog: storyLeaveDialog } = useStoryLeaveGuard(storyId ?? null, openBranchId)
-  const params = useLocalSearchParams<{ tab?: string | string[] }>()
+  const params = useLocalSearchParams<{ tab?: string | string[]; slot?: string | string[] }>()
   const tab = singleParam(params.tab)
+  const slot = singleParam(params.slot)
   const session = useStorySettingsSaveSession()
   useOverlaySurface(session.requestLeave)
 
-  // A navigation here with `?tab=` reuses this mounted screen, so the selection
-  // follows the param as it changes, not just at mount.
-  const [tabState, setTabState] = useState(() =>
-    syncTabParam(INITIAL_TAB_PARAM_STATE, tab, undefined),
-  )
-  const syncedTabState = syncTabParam(tabState, tab, undefined)
+  // A navigation here with `?tab=` (and `slot=`) reuses this mounted screen, so the selection
+  // follows the params as they change, not just at mount.
+  const [tabState, setTabState] = useState(() => syncTabParam(INITIAL_TAB_PARAM_STATE, tab, slot))
+  const syncedTabState = syncTabParam(tabState, tab, slot)
   if (syncedTabState !== tabState) setTabState(syncedTabState)
   const selectedTab = syncedTabState.selected
 
-  // Every selection writes the param back, so it only changes on a navigation here.
+  // The one tab select: the param sync above and every press apply `selectTabState`, unguarded.
+  // Only a press writes the params back, slot cleared, so they change only on a navigation here.
   // `navigation.setParams`, not `router.setParams`: this handle is bound to this
   // route, where the global router targets whichever one is focused.
   const selectTab = useCallback(
     (id: StorySettingsTabId | null) => {
-      setTabState((prev) => ({ ...prev, selected: id }))
-      navigation.setParams({ tab: id ?? undefined })
+      setTabState((prev) => selectTabState(prev, id))
+      navigation.setParams({ tab: id ?? undefined, slot: undefined })
     },
     [navigation],
   )
+
+  // C6: a landing is consumed once, from the state and from the params it came in.
+  const onLandingDone = useCallback(() => {
+    setTabState(landingDone)
+    navigation.setParams({ slot: undefined })
+  }, [navigation])
 
   // Desktop / tablet always shows a detail pane, so fall back to the first rail
   // entry; phone is list-first, so no tab is open until one is tapped.
@@ -199,6 +207,9 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
     [storyId, hydration, row],
   )
   const settings = panelData.status === 'ready' ? panelData.settings : null
+  // Only while Models shows: every tab's panel stays mounted, so a hidden one must not land.
+  const modelsLanding =
+    activeTab === 'models' && panelData.status === 'ready' ? syncedTabState.landingSlot : null
   const currentBranchId = row?.currentBranchId ?? null
   const {
     activeRunKind,
@@ -286,6 +297,8 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
               settings={data.settings}
               disabled={editBlocked}
               disabledReason={disabledReason}
+              landingSlot={modelsLanding}
+              onLandingDone={onLandingDone}
             />
           )
         if (id === 'memory' && storyId != null)

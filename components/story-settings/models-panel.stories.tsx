@@ -4,6 +4,12 @@ import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode 
 import { View } from 'react-native'
 import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
+import {
+  SettingsPaneScrollContext,
+  type SettingsPaneScroll,
+} from '@/components/shells/settings-pane-scroll'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { Toaster } from '@/components/ui/toast'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { Tier } from '@/hooks/use-tier'
@@ -1166,4 +1172,147 @@ export const StoredTranslationOverrideKeepsItsRowPhone: Story = {
   ...StoredTranslationOverrideKeepsItsRow,
   globals: PHONE,
   play: () => storedTranslationPlay('phone'),
+}
+
+// ── The `slot` landing ────────────────────────────────────────────────────
+
+const scrolled: Element[] = []
+const onLanded = fn()
+
+// As the shell's pane does on web, and recorded, so a play can say what a landing scrolled to.
+const RECORDING_PANE: SettingsPaneScroll = {
+  scrollIntoView: (view) => {
+    const node = view as unknown as Element
+    scrolled.push(node)
+    node.scrollIntoView({ block: 'center', behavior: 'instant' })
+  },
+}
+
+const resetLandings = () => {
+  onLanded.mockClear()
+  scrolled.length = 0
+}
+
+const LAND_CLASSIFIER = 'Land on classifier'
+const LAND_SUGGESTION = 'Land on suggestion'
+
+type LandingHarnessProps = HarnessProps & { onLandingDone: () => void; clearsLanding?: boolean }
+
+function LandingHarness({
+  settings: storySettings,
+  onCommit,
+  onLandingDone,
+  clearsLanding = true,
+}: LandingHarnessProps) {
+  const [landingSlot, setLandingSlot] = useState<StoryOverrideTarget | null>(null)
+  // As the route does: a handled landing is cleared; a slow host leaves it set.
+  const landingDone = useCallback(() => {
+    onLandingDone()
+    if (clearsLanding) setLandingSlot(null)
+  }, [onLandingDone, clearsLanding])
+  return (
+    <Frame onCommit={onCommit}>
+      <View className="flex-row flex-wrap gap-2">
+        <Button variant="ghost" size="sm" onPress={() => setLandingSlot('classifier')}>
+          <Text>{LAND_CLASSIFIER}</Text>
+        </Button>
+        <Button variant="ghost" size="sm" onPress={() => setLandingSlot('suggestion')}>
+          <Text>{LAND_SUGGESTION}</Text>
+        </Button>
+      </View>
+      <SettingsPaneScrollContext.Provider value={RECORDING_PANE}>
+        <ModelsPanel
+          settings={storySettings}
+          landingSlot={landingSlot}
+          onLandingDone={landingDone}
+        />
+      </SettingsPaneScrollContext.Provider>
+    </Frame>
+  )
+}
+
+/** Two frames: long enough for a landing that wrongly ran again to have opened the row. */
+async function twoFrames() {
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+}
+
+/** Criterion 10: the row opens, scrolls into view, and the landing is reported once. */
+async function landingPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  const row = await rowOf('classifier')
+  const toggle = await settingsToggle('classifier')
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(screen.getByRole('button', { name: LAND_CLASSIFIER }))
+  await waitFor(() => expect(onLanded).toHaveBeenCalledTimes(1), WAIT)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(await fieldOf('classifier', 'temperature')).toBeVisible()
+  expect(scrolled[scrolled.length - 1]).toBe(row)
+  // Consumed: closed by the user, it stays closed.
+  await userEvent.click(toggle)
+  await expectExpanded('classifier', false)
+  await twoFrames()
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(onLanded).toHaveBeenCalledTimes(1)
+}
+
+/** Criterion 11: a slot with no row opens nothing, scrolls nowhere, and is still reported. */
+async function landingWithoutRowPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  await rowOf('classifier')
+  await userEvent.click(screen.getByRole('button', { name: LAND_SUGGESTION }))
+  await waitFor(() => expect(onLanded).toHaveBeenCalledTimes(1), WAIT)
+  expect(screen.queryByTestId('model-row-suggestion')).not.toBeInTheDocument()
+  expect(await settingsToggle('classifier')).toHaveAttribute('aria-expanded', 'false')
+  expect(scrolled).toHaveLength(0)
+}
+
+export const LandingOpensAndScrollsToItsRow: Story = {
+  beforeEach: resetLandings,
+  args: { settings: settings({ classifier: CLASSIFIER_PINNED }) },
+  render: (args) => <LandingHarness {...args} onLandingDone={onLanded} />,
+  play: () => landingPlay('desktop'),
+}
+
+export const LandingOpensAndScrollsToItsRowPhone: Story = {
+  ...LandingOpensAndScrollsToItsRow,
+  globals: PHONE,
+  play: () => landingPlay('phone'),
+}
+
+export const LandingOnASlotWithNoRow: Story = {
+  beforeEach: resetLandings,
+  args: { settings: settings({ classifier: CLASSIFIER_PINNED }) },
+  render: (args) => <LandingHarness {...args} onLandingDone={onLanded} />,
+  play: () => landingWithoutRowPlay('desktop'),
+}
+
+export const LandingOnASlotWithNoRowPhone: Story = {
+  ...LandingOnASlotWithNoRow,
+  globals: PHONE,
+  play: () => landingWithoutRowPlay('phone'),
+}
+
+/** A host slow to clear the landing: a later edit must not open the row the user closed. */
+async function slowHostPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  await rowOf('classifier')
+  const toggle = await settingsToggle('classifier')
+  await userEvent.click(screen.getByRole('button', { name: LAND_CLASSIFIER }))
+  await waitFor(() => expect(onLanded).toHaveBeenCalledTimes(1), WAIT)
+  await expectExpanded('classifier', true)
+  await userEvent.click(toggle)
+  await expectExpanded('classifier', false)
+  // Another row's edit changes the panel's rows while the landing is still set.
+  await expandSettings('narrative')
+  await typeAndBlur('narrative', 'maxOutput', COPY.maxOutput, '2048')
+  await twoFrames()
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(onLanded).toHaveBeenCalledTimes(1)
+}
+
+export const LandingHandledOnceUnderASlowHost: Story = {
+  beforeEach: resetLandings,
+  args: { settings: settings({ narrative: PINNED, classifier: CLASSIFIER_PINNED }) },
+  render: (args) => <LandingHarness {...args} onLandingDone={onLanded} clearsLanding={false} />,
+  play: () => slowHostPlay('desktop'),
 }
