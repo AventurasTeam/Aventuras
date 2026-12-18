@@ -29,7 +29,11 @@ const PROVIDER: ProviderInstance = {
   displayName: 'Local',
   apiKey: '',
   favoriteModelIds: [],
-  cachedModels: [{ id: 'seed/narrative' }, { id: 'seed/fast' }],
+  cachedAt: 1,
+  cachedModels: [
+    { id: 'seed/narrative', listed: true },
+    { id: 'seed/fast', listed: true },
+  ],
 }
 const NARRATIVE: ModelProfile = {
   id: 'prof-narr',

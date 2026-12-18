@@ -34,6 +34,8 @@ type Capabilities = {
 type ModelEntry = {
   id: string
   capabilities?: Capabilities
+  /** false: kept for the trigger, listed nowhere (R26). Absent: offered. */
+  offered?: false
 }
 
 type ProviderSource = {
