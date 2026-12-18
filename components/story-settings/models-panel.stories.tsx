@@ -1242,9 +1242,12 @@ async function landingPlay(tier: Tier) {
   const row = await rowOf('classifier')
   const toggle = await settingsToggle('classifier')
   expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  // Every row has a toggle, so the slot is in its name.
+  expect(toggle).toHaveAccessibleName('Show settings for Classifier')
   await userEvent.click(screen.getByRole('button', { name: LAND_CLASSIFIER }))
   await waitFor(() => expect(onLanded).toHaveBeenCalledTimes(1), WAIT)
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(toggle).toHaveAccessibleName('Hide settings for Classifier')
   expect(await fieldOf('classifier', 'temperature')).toBeVisible()
   expect(scrolled[scrolled.length - 1]).toBe(row)
   // Consumed: closed by the user, it stays closed.

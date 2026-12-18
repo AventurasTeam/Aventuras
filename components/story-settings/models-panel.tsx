@@ -100,12 +100,14 @@ function withoutTarget(open: OpenRows, target: StoryOverrideTarget): OpenRows {
 /** story-settings.md → An override row: the settings under a toggle, a summary line while closed. */
 function SettingsBlock({
   target,
+  slotLabel,
   open,
   onToggle,
   summary,
   children,
 }: {
   target: StoryOverrideTarget
+  slotLabel: string
   open: boolean
   onToggle: () => void
   summary: string
@@ -113,12 +115,17 @@ function SettingsBlock({
 }): ReactElement {
   const isPhone = useTier() === 'phone'
   const label = t(open ? 'storySettings:models.settingsHide' : 'storySettings:models.settingsShow')
+  // Every row has the same toggle, so the name carries the slot; it still holds the visible text.
+  const name = t(
+    open ? 'storySettings:models.settingsHideFor' : 'storySettings:models.settingsShowFor',
+    { target: slotLabel },
+  )
   return (
     <View className="gap-3">
       <Pressable
         testID={`model-row-${target}-settings-toggle`}
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={name}
         aria-expanded={open}
         onPress={onToggle}
         className={cn(
@@ -346,6 +353,7 @@ export function ModelsPanel({
                   : (fields) => (
                       <SettingsBlock
                         target={target}
+                        slotLabel={label}
                         open={openRows.has(target)}
                         onToggle={() =>
                           setOpenRows((prev) =>

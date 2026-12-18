@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import type { StoryOverrideTarget } from '@/lib/ai'
 import type { ModelProfile, ProviderInstance, StorySettings } from '@/lib/db'
+import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 
 import {
   availableAgents,
@@ -464,9 +465,22 @@ describe('invalidReasonText', () => {
 
 // Criterion 3: the collapsed row's line.
 describe('overrideSummary', () => {
+  afterEach(() => {
+    __resetUiLanguages()
+  })
+
   it('names temperature, max output and timeout, an unset one as default', () => {
     expect(overrideSummary({ temperature: 0.8, maxOutput: 4096 })).toBe(
       'temp 0.8 · max 4,096 · timeout default',
+    )
+  })
+
+  // The language's own number format, for the decimal and the grouping alike.
+  it('formats every number in the applied language', () => {
+    __addTestUiLanguage('de', { storySettings: { models: { summary: { unset: 'Standard' } } } })
+    applyUiLanguage('de')
+    expect(overrideSummary({ temperature: 0.8, maxOutput: 4096, timeout: 1500 })).toBe(
+      'temp 0,8 · max 4.096 · timeout 1.500 s',
     )
   })
 

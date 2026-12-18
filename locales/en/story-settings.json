@@ -198,11 +198,14 @@
     "noProviders": "Add a provider in App Settings to pin models.",
     "settingsShow": "Show settings",
     "settingsHide": "Hide settings",
+    "settingsShowFor": "Show settings for {{target}}",
+    "settingsHideFor": "Hide settings for {{target}}",
     "summary": {
       "line": "temp {{temperature}} · max {{maxOutput}} · timeout {{timeout}}",
       "unset": "default",
-      "seconds": "{{count}} s",
-      "tokens": "{{value, number}}"
+      "seconds": "{{count, number}} s",
+      "tokens": "{{value, number}}",
+      "temperature": "{{value, number}}"
     },
     "invalid": {
       "customJsonUnparseable": "Custom JSON on the {{slot}} isn't valid JSON.",

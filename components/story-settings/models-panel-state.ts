@@ -172,7 +172,10 @@ export function invalidReasonText(target: StoryOverrideTarget, reason: DraftInva
 export function overrideSummary(settings: ModelSettings): string {
   const unset = t('storySettings:models.summary.unset')
   return t('storySettings:models.summary.line', {
-    temperature: settings.temperature === undefined ? unset : String(settings.temperature),
+    temperature:
+      settings.temperature === undefined
+        ? unset
+        : t('storySettings:models.summary.temperature', { value: settings.temperature }),
     maxOutput:
       settings.maxOutput === undefined
         ? unset
