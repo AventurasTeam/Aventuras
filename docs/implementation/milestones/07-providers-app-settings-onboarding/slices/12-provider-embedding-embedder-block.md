@@ -1187,6 +1187,34 @@ Shipped as two stacked PRs by layer: the lib layer and the wizard
   empty on reopen while the section still flags it; the string draft
   survives the collapse and drives the inline fault and Save's invalid
   reason.
+- **The latest default-embedder pick wins.** Found at the slice review:
+  a provider pick whose probe outlasted a close and reopen of App
+  Settings committed over the newer pick made meanwhile. The
+  developer's answer (DEVELOPER), in the developer's words "R14: 1":
+  each default write takes a ticket as it begins
+  (`setEmbedderDefaultsOps` takes one each time it's built, and
+  `commitProviderEmbedderDefault` one before its probe), and a provider
+  pick writes only while its ticket is the latest. One overtaken by a
+  newer write keeps the dimension it measured, leaves the default alone
+  and returns `superseded`, which the card reads as no failure. A newer
+  pick that fails still overtakes an older one, so the default stays as
+  it was. Canon:
+  [`app-settings.md → Memory`](../../../../ui/screens/app-settings/app-settings.md#memory),
+  provider bullet.
+- **An effective-dim edit is bound to the model shown.** Found at the
+  slice review: after a pick whose store re-read failed, a reopened card
+  showed the old model's row, and an edit there landed on the new
+  default. The developer's answer (DEVELOPER), in the developer's words
+  "R15: 1": `setDefaultEffectiveDim` takes the default the row shows and
+  refuses in its own batch (the in-batch guard rule, 7.11's Q79 and
+  Q80) when the row's default is another, with
+  `AppSettingsStaleViewError` and nothing written. The card shows the
+  refusal in the stale copy's warning style as "Not saved: the app's
+  copy is stale. Restart the app to see the current default." That copy
+  is the coordinator's (PROVISIONAL), since the stale copy's "Saved"
+  would be false. Canon:
+  [`app-settings.md → Memory`](../../../../ui/screens/app-settings/app-settings.md#memory),
+  effective-dim default.
 
 ### Answers from canon
 

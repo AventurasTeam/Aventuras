@@ -1070,7 +1070,11 @@ overhead)` when the default narrative profile's model has a known
     probing, shows an inline probing state, and if the probe fails,
     blocks committing and surfaces the typed error inline so no active
     default lands without a cached `embeddingDim`; a failure that lands
-    after the card has closed is toasted instead. Switching backend
+    after the card has closed is toasted instead. The latest pick wins:
+    a pick whose probe ends after a newer default write began (a pick
+    made after closing and reopening App Settings, or a local pick)
+    keeps the dimension it measured and leaves that newer default in
+    place. Switching backend
     to `local` or picking a different `(providerId, modelId)` clears
     `app_settings.default_story_settings.effectiveDim` so a prior
     model's dim never carries over. A stored default whose
@@ -1101,7 +1105,11 @@ overhead)` when the default narrative profile's model has a known
   the wizard's platform-aware rule (mobile → smallest rung `≥ 512`,
   desktop → native). Editing this default seeds new stories in the
   wizard and does not propagate to existing stories — they're locked
-  at their creation-time dim.
+  at their creation-time dim. An edit names the default model the row
+  shows; when the stored default is another (the app's copy is stale),
+  nothing is written and the row reads
+  `Not saved: the app's copy is stale. Restart the app to see the current default.`
+  in the stale copy's warning style.
 
 - **App-wide limits (app-only subsection).** Visually separated below
   the Story Defaults subsections with helper copy `"Applies from the next chapter close."` Holds
