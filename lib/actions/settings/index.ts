@@ -62,6 +62,15 @@ export {
   updateProvider,
 } from './providers'
 export {
+  deleteProvider,
+  inspectProviderDeletion,
+  type DeleteProviderResult,
+  type ProviderDeletionBlockers,
+  type ProviderDeletionImpact,
+  type ProviderDeletionInspection,
+  type ProviderDeletionStory,
+} from './provider-deletion'
+export {
   createProfile,
   deleteProfile,
   duplicateProfile,
