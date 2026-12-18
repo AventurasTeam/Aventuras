@@ -474,8 +474,9 @@ function SectionRefreshButton({ providerId, label, tracker, onRefresh }: Section
       icon={RefreshCw}
       label={label}
       size="sm"
-      // Busy, not disabled: a button disabled under focus drops web focus to <body>.
-      aria-busy={busy || undefined}
+      // Busy, not disabled: a button disabled under focus drops web focus to <body>. Always a
+      // boolean: Android keeps reading a stale "busy" once the key is dropped.
+      aria-busy={busy}
       className={busy ? 'opacity-50' : undefined}
       onPress={() => onRefresh(providerId)}
     />

@@ -762,8 +762,9 @@ async function playRefreshReanchors({ phone }: { phone: boolean }) {
   await screen.findByRole('group', { name: sectionHeader('Beta', 4) })
   await expectSectionAtTop(sectionHeader('Beta', 4), { providerId: 'beta', modelId: 'beta-1' })
   await waitFor(() =>
-    expect(screen.getByRole('button', { name: refreshLabel('Beta') })).not.toHaveAttribute(
+    expect(screen.getByRole('button', { name: refreshLabel('Beta') })).toHaveAttribute(
       'aria-busy',
+      'false',
     ),
   )
 }
@@ -831,8 +832,9 @@ async function playRefreshReleasesWithoutListChange({ phone }: { phone: boolean 
 
   settlePendingRefreshUnchanged()
   await waitFor(() =>
-    expect(screen.getByRole('button', { name: refreshLabel('Beta') })).not.toHaveAttribute(
+    expect(screen.getByRole('button', { name: refreshLabel('Beta') })).toHaveAttribute(
       'aria-busy',
+      'false',
     ),
   )
   await expect(screen.getByRole('group', { name: sectionHeader('Beta', 3) })).toBeInTheDocument()
