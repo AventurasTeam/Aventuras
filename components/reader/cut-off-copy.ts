@@ -1,5 +1,5 @@
 import type { ReplyCutOffFailure } from '@/lib/ai'
-import type { CutOffMark } from '@/lib/db'
+import type { CutOffMark, FailureModelRef } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
 // The reader document's DOM bundle imports this file: keep runtime imports to lib/i18n.
@@ -108,4 +108,23 @@ export function offersSetWindow(
   mark: CutOffMark,
 ): mark is Extract<CutOffMark, { cause: 'window' }> {
   return mark.cause === 'window'
+}
+
+export type NoticeAction = { label: string; onPress: () => void }
+
+/**
+ * The cut-off notice's action: `Set window` on a window cut, else the host's profile fix where the
+ * cause takes one. Call it while the row renders, so the label reads the reader's applied language.
+ */
+export function cutOffActionOf(
+  cutOff: CutOffMark,
+  onSetWindow: (modelRef: FailureModelRef | undefined) => Promise<void>,
+  fixProfile: NoticeAction | undefined,
+): NoticeAction | undefined {
+  if (offersSetWindow(cutOff)) {
+    // A window row written before C9 has no model; the host falls back to the narrative's.
+    const { modelRef } = cutOff
+    return { label: t('reader:systemEntry.setWindow'), onPress: () => void onSetWindow(modelRef) }
+  }
+  return offersProfileFix(cutOff.cause) ? fixProfile : undefined
 }
