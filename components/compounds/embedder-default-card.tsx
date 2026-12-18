@@ -11,6 +11,7 @@ import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-install
 import { useTier } from '@/hooks/use-tier'
 import {
   AppSettingsStaleStoreError,
+  AppSettingsStaleViewError,
   commitProviderEmbedderDefault,
   probeProviderEmbeddingDim,
   setDefaultEffectiveDim,
@@ -59,8 +60,8 @@ type EmbedderDefaultCardProps = {
   commitProvider?: (pick: ProviderModelPick) => Promise<ProviderEmbedderCommitResult>
   /** Defaults to probeProviderEmbeddingDim(pick, ctx). */
   probeProvider?: (pick: ProviderModelPick) => Promise<ProviderEmbeddingDimResult>
-  /** Defaults to setDefaultEffectiveDim(dim, ctx); null removes the stored default. */
-  setEffectiveDim?: (dim: number | null) => Promise<void>
+  /** Defaults to setDefaultEffectiveDim(dim, the provider default shown, ctx); null removes it. */
+  setEffectiveDim?: (dim: number | null, shown: ProviderModelPick) => Promise<void>
 }
 
 type ProviderPickState =
@@ -75,7 +76,7 @@ type TestState =
   | { status: 'done'; result: ProviderEmbeddingDimResult | ({ ok: false } & ProbeFailure) }
   | { status: 'stale' }
 
-type SaveNoticeKind = 'stale' | 'failed'
+type SaveNoticeKind = 'stale' | 'refused' | 'failed'
 
 type StoredEmbedder = {
   backend: 'local' | 'provider'
@@ -98,8 +99,8 @@ function probeProviderDefault(pick: ProviderModelPick): Promise<ProviderEmbeddin
   return probeProviderEmbeddingDim(pick, ctx)
 }
 
-function setEffectiveDimDefault(dim: number | null): Promise<void> {
-  return setDefaultEffectiveDim(dim, ctx)
+function setEffectiveDimDefault(dim: number | null, shown: ProviderModelPick): Promise<void> {
+  return setDefaultEffectiveDim(dim, { backend: 'provider', ...shown }, ctx)
 }
 
 function storedEmbedderOf(settings: AppSettingsSnapshot): StoredEmbedder {
@@ -178,14 +179,21 @@ async function saveNotice(
   const outcome = await attempt(write)
   if (outcome.ok) return null
   if (outcome.error instanceof AppSettingsStaleStoreError) return 'stale'
+  // Refused for a default the row no longer holds: nothing written, the stale copy's case.
+  if (outcome.error instanceof AppSettingsStaleViewError) {
+    logger.warn('embedder.default_write_refused', { ...fields, error: messageOf(outcome.error) })
+    return 'refused'
+  }
   logger.error(logKind, { ...fields, error: messageOf(outcome.error) })
   return 'failed'
 }
 
 function SaveNotice({ notice }: { notice: SaveNoticeKind }) {
-  return notice === 'stale' ? (
+  return notice === 'stale' || notice === 'refused' ? (
     <Text size="sm" className="text-warning">
-      {t('settings:save.stale')}
+      {notice === 'stale'
+        ? t('settings:save.stale')
+        : t('settings:embedderDefault.effectiveDimStale')}
     </Text>
   ) : (
     <Text size="sm" className="text-danger">
@@ -434,14 +442,16 @@ export function EmbedderDefaultCard({
   }
 
   const onPickDim = async (dim: number | null) => {
+    if (storedPair === null) return
+    const shown = storedPair
     dimRun.current += 1
     const run = dimRun.current
     setDimPending({ dim })
     setDimNotice(null)
     const notice = await saveNotice(
-      () => setEffectiveDim(dim),
+      () => setEffectiveDim(dim, shown),
       'embedder.default_effective_dim_failed',
-      { dim },
+      { dim, ...shown },
     )
     if (run !== dimRun.current) return
     setDimPending(null)

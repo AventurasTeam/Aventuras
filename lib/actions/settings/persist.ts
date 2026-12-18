@@ -71,7 +71,13 @@ function anyMissing(ids: readonly string[], column: AnyColumn): SQL {
 /** The columns a guard's refusal reads from the row, as stored. */
 export type GuardedRow = Pick<
   typeof appSettings.$inferSelect,
-  'providers' | 'profiles' | 'assignments' | 'defaultProviderId'
+  | 'providers'
+  | 'profiles'
+  | 'assignments'
+  | 'defaultProviderId'
+  | 'embeddingProviderId'
+  | 'embeddingModelId'
+  | 'defaultStorySettings'
 >
 
 /** A predicate a batch's write requires; when it holds, its op touches nothing. */
@@ -102,6 +108,9 @@ async function readGuardedRow(db: DbCtx['db']): Promise<GuardedRow | undefined> 
       profiles: appSettings.profiles,
       assignments: appSettings.assignments,
       defaultProviderId: appSettings.defaultProviderId,
+      embeddingProviderId: appSettings.embeddingProviderId,
+      embeddingModelId: appSettings.embeddingModelId,
+      defaultStorySettings: appSettings.defaultStorySettings,
     })
     .from(appSettings)
     .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))

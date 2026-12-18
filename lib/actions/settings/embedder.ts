@@ -13,9 +13,19 @@ import { appSettingsStore } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 
 import type { GuardedWriteResult } from './catalog-store'
-import { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
+import {
+  AppSettingsStaleReferenceError,
+  AppSettingsStaleStoreError,
+  AppSettingsStaleViewError,
+} from './errors'
 import { jsonArg, jsonMergeObject } from './json-write'
-import { appSettingsUpdateOp, persistAppSettingsOps, rehydrateOrThrowStale } from './persist'
+import {
+  appSettingsUpdateOp,
+  persistAppSettingsOps,
+  rehydrateOrThrowStale,
+  runGuarded,
+  type BatchGuard,
+} from './persist'
 import { recordProviderEmbeddingDim } from './providers'
 import type { DbCtx } from '../types'
 
@@ -69,11 +79,7 @@ function beginDefaultWrite(): () => boolean {
 export function setEmbedderDefaultsOps(input: EmbedderDefaultsInput, db: DbCtx['db']): SqlOp[] {
   beginDefaultWrite()
   const providerId = input.backend === 'provider' ? input.providerId : null
-  // IS NOT, not <>: both id columns are nullable, and <> against a NULL is never true.
-  const changed = sql`(COALESCE(json_extract(${appSettings.defaultStorySettings}, '$.embeddingBackend'), 'local') IS NOT ${input.backend}
-    OR ${appSettings.embeddingProviderId} IS NOT ${providerId}
-    OR ${appSettings.embeddingModelId} IS NOT ${input.modelId})`
-  const template = sql`CASE WHEN ${changed}
+  const template = sql`CASE WHEN ${storedDefaultDiffers(input)}
     THEN json_remove(${appSettings.defaultStorySettings}, '$.effectiveDim')
     ELSE ${appSettings.defaultStorySettings} END`
   return [
@@ -89,12 +95,47 @@ export async function setEmbedderDefaults(input: EmbedderDefaultsInput, ctx: DbC
   await persistAppSettingsOps(setEmbedderDefaultsOps(input, ctx.db), ctx)
 }
 
-/** The effective dim the wizard pre-selects; `null` removes it, leaving the platform suggestion. */
-export async function setDefaultEffectiveDim(dim: number | null, ctx: DbCtx): Promise<void> {
+/** True when the row's default backend, provider id or model id isn't `input`'s. */
+function storedDefaultDiffers(input: EmbedderDefaultsInput): SQL {
+  const providerId = input.backend === 'provider' ? input.providerId : null
+  // IS NOT, not <>: both id columns are nullable, and <> against a NULL is never true.
+  return sql`(COALESCE(json_extract(${appSettings.defaultStorySettings}, '$.embeddingBackend'), 'local') IS NOT ${input.backend}
+    OR ${appSettings.embeddingProviderId} IS NOT ${providerId}
+    OR ${appSettings.embeddingModelId} IS NOT ${input.modelId})`
+}
+
+/** Refuses a write meant for the default `shown` once the row's default is another. */
+function shownDefaultGuard(shown: EmbedderDefaultsInput): BatchGuard {
+  return {
+    at: 'before',
+    violated: storedDefaultDiffers(shown),
+    refusal: (row) => {
+      const same =
+        (row.defaultStorySettings.embeddingBackend ?? 'local') === shown.backend &&
+        row.embeddingProviderId === (shown.backend === 'provider' ? shown.providerId : null) &&
+        row.embeddingModelId === shown.modelId
+      return same
+        ? null
+        : (options) => new AppSettingsStaleViewError('the default embedder', options)
+    },
+  }
+}
+
+/**
+ * The effective dim the wizard pre-selects, for the default embedder `shown`; `null` removes it,
+ * leaving the platform suggestion. A row whose default is another throws
+ * `AppSettingsStaleViewError`, nothing written.
+ */
+export async function setDefaultEffectiveDim(
+  dim: number | null,
+  shown: EmbedderDefaultsInput,
+  ctx: DbCtx,
+): Promise<void> {
   if (dim !== null && !(Number.isSafeInteger(dim) && dim > 0)) {
     throw new Error(`Invalid effective dimension: ${dim}`)
   }
-  await persistAppSettingsOps(
+  await runGuarded(
+    [shownDefaultGuard(shown)],
     [
       appSettingsUpdateOp(ctx.db, {
         defaultStorySettings: jsonMergeObject(appSettings.defaultStorySettings, {
@@ -104,6 +145,7 @@ export async function setDefaultEffectiveDim(dim: number | null, ctx: DbCtx): Pr
     ],
     ctx,
   )
+  await rehydrateOrThrowStale(ctx)
 }
 
 /** C7's value form: native, untruncated, writes nothing. */

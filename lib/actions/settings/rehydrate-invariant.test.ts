@@ -294,7 +294,7 @@ const CASES = {
     await setDebugLevelEnabled(true, c)
   },
   setDefaultEffectiveDim: async (c) => {
-    await setDefaultEffectiveDim(512, c)
+    await setDefaultEffectiveDim(512, { backend: 'local', modelId: null }, c)
   },
   setDefaultProvider: async (c) => {
     await setDefaultProvider(null, c)

@@ -504,6 +504,7 @@
     "retry": "Retry",
     "effectiveDimLabel": "Effective dim default",
     "effectiveDimHelp": "New stories start from this in the wizard. Existing stories keep the dimension they were created with.",
+    "effectiveDimStale": "Not saved: the app's copy is stale. Restart the app to see the current default.",
     "providerNotAvailable": "{{model}} ({{provider}}) — not available",
     "testFailed": {
       "init": "The embedder couldn’t start. Check the model’s install or its provider’s settings.",

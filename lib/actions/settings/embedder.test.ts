@@ -29,7 +29,7 @@ import {
   type EmbedderDefaultsInput,
   type RunEmbedderProbe,
 } from './embedder'
-import { AppSettingsStaleStoreError } from './errors'
+import { AppSettingsStaleStoreError, AppSettingsStaleViewError } from './errors'
 import { addProvider } from './providers'
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
@@ -754,17 +754,32 @@ describe('setEmbedderDefaults over a stored default effective dim', () => {
 })
 
 describe('setDefaultEffectiveDim', () => {
-  it('stores a dimension, and the store re-reads it', async () => {
-    await setDefaultEffectiveDim(512, ctx())
+  const SHOWN: EmbedderDefaultsInput = {
+    backend: 'provider',
+    providerId: 'prov-1',
+    modelId: 'embed-1',
+  }
+
+  beforeEach(async () => {
+    await storeDefaults({
+      modelId: 'embed-1',
+      providerId: 'prov-1',
+      defaults: { embeddingBackend: 'provider' },
+    })
+    await rehydrateAppSettings(db)
+  })
+
+  it('stores a dimension for the default shown, and the store re-reads it', async () => {
+    await setDefaultEffectiveDim(512, SHOWN, ctx())
 
     expect((await storedDefaults()).defaults.effectiveDim).toBe(512)
     expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(512)
   })
 
   it('removes the key on null, leaving no null value behind', async () => {
-    await setDefaultEffectiveDim(512, ctx())
+    await setDefaultEffectiveDim(512, SHOWN, ctx())
 
-    await setDefaultEffectiveDim(null, ctx())
+    await setDefaultEffectiveDim(null, SHOWN, ctx())
 
     const { defaults } = await storedDefaults()
     expect(defaults).not.toHaveProperty('effectiveDim')
@@ -773,10 +788,91 @@ describe('setDefaultEffectiveDim', () => {
     )
   })
 
+  it('stores a dimension for a local default shown when the row stores no backend, read as local', async () => {
+    await storeDefaults({ modelId: LOCAL_MODEL, providerId: null, defaults: {} })
+    await rehydrateAppSettings(db)
+
+    await setDefaultEffectiveDim(384, { backend: 'local', modelId: LOCAL_MODEL }, ctx())
+
+    expect((await storedDefaults()).defaults.effectiveDim).toBe(384)
+  })
+
+  it.each<[string, StoredDefaults]>([
+    [
+      'another model id',
+      {
+        modelId: 'embed-2',
+        providerId: 'prov-1',
+        defaults: { embeddingBackend: 'provider', effectiveDim: 1024 },
+      },
+    ],
+    [
+      'another provider id',
+      {
+        modelId: 'embed-1',
+        providerId: 'prov-2',
+        defaults: { embeddingBackend: 'provider', effectiveDim: 1024 },
+      },
+    ],
+    [
+      'the local backend, its ids alike',
+      {
+        modelId: 'embed-1',
+        providerId: 'prov-1',
+        defaults: { embeddingBackend: 'local', effectiveDim: 1024 },
+      },
+    ],
+  ])(
+    'refuses with nothing written when the row’s default differs from the one shown: %s',
+    async (_, row) => {
+      // The row moves under a store that still shows SHOWN.
+      await storeDefaults(row)
+
+      await expect(setDefaultEffectiveDim(256, SHOWN, ctx())).rejects.toBeInstanceOf(
+        AppSettingsStaleViewError,
+      )
+
+      expect(await storedDefaults()).toEqual(row)
+    },
+  )
+
+  it('re-reads the store on a refusal, so it shows the stored default', async () => {
+    await storeDefaults({
+      modelId: 'embed-2',
+      providerId: 'prov-1',
+      defaults: { embeddingBackend: 'provider' },
+    })
+
+    await expect(setDefaultEffectiveDim(256, SHOWN, ctx())).rejects.toMatchObject({
+      name: 'AppSettingsStaleViewError',
+      storeReloaded: true,
+    })
+
+    expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-2')
+  })
+
+  it('refuses an edit made from a stale copy that still shows the old default, writing nothing', async () => {
+    // A switch to embed-2 landed, but the store couldn't re-read it and still shows embed-1.
+    await storeDefaults({
+      modelId: 'embed-2',
+      providerId: 'prov-1',
+      defaults: { embeddingBackend: 'provider' },
+    })
+    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+
+    await expect(setDefaultEffectiveDim(256, SHOWN, ctx())).rejects.toMatchObject({
+      name: 'AppSettingsStaleViewError',
+      storeReloaded: false,
+    })
+
+    expect((await storedDefaults()).defaults).not.toHaveProperty('effectiveDim')
+    expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-1')
+  })
+
   it.each([0, -1, 1.5, Number.NaN, 9007199254740992])(
     'rejects %s before writing anything',
     async (dim) => {
-      await expect(setDefaultEffectiveDim(dim, ctx())).rejects.toThrow(
+      await expect(setDefaultEffectiveDim(dim, SHOWN, ctx())).rejects.toThrow(
         `Invalid effective dimension: ${dim}`,
       )
       expect((await storedDefaults()).defaults).not.toHaveProperty('effectiveDim')

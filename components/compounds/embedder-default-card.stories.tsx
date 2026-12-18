@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import {
   AppSettingsStaleStoreError,
+  AppSettingsStaleViewError,
   type ProviderEmbedderCommitResult,
   type ProviderEmbeddingDimResult,
 } from '@/lib/actions'
@@ -1046,6 +1047,11 @@ const MATRYOSHKA_PROVIDER = {
 }
 
 const DIM_ROW = 'embedder-default-effective-dim'
+/** The pair a row seeded with nomic-embed-v2 shows, as every dim write names it. */
+const NOMIC_V2: ProviderModelPick = {
+  providerId: MATRYOSHKA_PROVIDER.id,
+  modelId: 'nomic-embed-v2',
+}
 
 function seedMatryoshka(modelId: string, storyDefaults: Record<string, unknown>) {
   return seed({
@@ -1092,7 +1098,7 @@ export const EffectiveDimRowShowsForMatryoshkaModel: Story = {
 
     await userEvent.click(dimOption(DIM_1024()))
     await waitFor(() => expect(args.setEffectiveDim).toHaveBeenCalledTimes(1))
-    expect(args.setEffectiveDim).toHaveBeenCalledWith(1024)
+    expect(args.setEffectiveDim).toHaveBeenCalledWith(1024, NOMIC_V2)
   },
 }
 
@@ -1197,7 +1203,7 @@ export const PhoneNativePickShowsTheSuggestion: Story = {
     await waitFor(() => expect(dimOption(DIM_1024())).toBeChecked())
 
     await userEvent.click(dimOption(NATIVE_1536()))
-    await waitFor(() => expect(args.setEffectiveDim).toHaveBeenCalledWith(null))
+    await waitFor(() => expect(args.setEffectiveDim).toHaveBeenCalledWith(null, NOMIC_V2))
     await waitFor(() => expect(dimOption(DIM_512())).toBeChecked())
     expect(dimOption(NATIVE_1536())).not.toBeChecked()
     expect(appSettingsStore.getAppSettings().defaultStorySettings).not.toHaveProperty(
@@ -1237,7 +1243,7 @@ export const InvalidCustomDraftWritesNothing: Story = {
     await userEvent.click(draft)
     await userEvent.tab()
     expect(args.setEffectiveDim).toHaveBeenCalledTimes(1)
-    expect(args.setEffectiveDim).toHaveBeenCalledWith(300)
+    expect(args.setEffectiveDim).toHaveBeenCalledWith(300, NOMIC_V2)
   },
 }
 
@@ -1260,7 +1266,7 @@ export const AFailedCustomWriteKeepsADraftTypedSince: Story = {
     const draft = await within(screen.getByTestId(DIM_ROW)).findByRole('textbox')
     await userEvent.type(draft, '300')
     await userEvent.tab()
-    expect(args.setEffectiveDim).toHaveBeenCalledWith(300)
+    expect(args.setEffectiveDim).toHaveBeenCalledWith(300, NOMIC_V2)
 
     // A newer draft typed while the 300 write is pending, then that write fails.
     await userEvent.click(draft)
@@ -1274,7 +1280,7 @@ export const AFailedCustomWriteKeepsADraftTypedSince: Story = {
     await waitFor(() =>
       expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(400),
     )
-    expect(args.setEffectiveDim).toHaveBeenLastCalledWith(400)
+    expect(args.setEffectiveDim).toHaveBeenLastCalledWith(400, NOMIC_V2)
   },
 }
 
@@ -1321,7 +1327,7 @@ export const EffectiveDimWriteFailureShowsInline: Story = {
     await waitFor(() => expect(dimOption(DIM_1024())).toBeChecked())
     expect(dimOption(NATIVE_1536())).not.toBeChecked()
     expect(args.setEffectiveDim).toHaveBeenCalledTimes(1)
-    expect(args.setEffectiveDim).toHaveBeenCalledWith(1024)
+    expect(args.setEffectiveDim).toHaveBeenCalledWith(1024, NOMIC_V2)
 
     dimWriteHeld.reject(new Error('database is locked'))
     expect(await screen.findByText(t('settings:save.failed'))).toBeInTheDocument()
@@ -1332,7 +1338,7 @@ export const EffectiveDimWriteFailureShowsInline: Story = {
     dimWriteHeld = deferred<void>()
     await userEvent.click(dimOption(DIM_1024()))
     await waitFor(() => expect(args.setEffectiveDim).toHaveBeenCalledTimes(2))
-    expect(args.setEffectiveDim).toHaveBeenLastCalledWith(1024)
+    expect(args.setEffectiveDim).toHaveBeenLastCalledWith(1024, NOMIC_V2)
   },
 }
 
@@ -1351,6 +1357,55 @@ export const EffectiveDimStaleWriteReadsAsSaved: Story = {
     expect(screen.queryByText(t('settings:save.failed'))).not.toBeInTheDocument()
   },
 }
+
+// The row named nomic-embed-v2 while the row's default had moved on, and the store's re-read failed.
+export const AnEffectiveDimRefusalReadsAsTheStaleCopy: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    setEffectiveDim: fn(async (): Promise<void> => {
+      throw new AppSettingsStaleViewError('the default embedder', { storeReloaded: false })
+    }),
+  },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async ({ args }) => {
+    await screen.findByTestId(DIM_ROW)
+    await userEvent.click(dimOption(DIM_1024()))
+
+    const notice = await screen.findByText(t('settings:embedderDefault.effectiveDimStale'))
+    expect(notice).toHaveClass('text-warning')
+    expect(args.setEffectiveDim).toHaveBeenCalledWith(1024, NOMIC_V2)
+    expect(screen.queryByText(t('settings:save.failed'))).not.toBeInTheDocument()
+    expect(screen.queryByText(t('settings:save.stale'))).not.toBeInTheDocument()
+    await waitFor(() => expect(dimOption(NATIVE_1536())).toBeChecked())
+    expect(appSettingsStore.getAppSettings().defaultStorySettings).not.toHaveProperty(
+      'effectiveDim',
+    )
+  },
+}
+
+// A refusal whose re-read landed: the row shows the default the store now holds, with no notice.
+export const AnEffectiveDimRefusalWithTheStoreReloadedShowsTheStoredDefault: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    setEffectiveDim: fn(async (): Promise<void> => {
+      await storeProviderDefault({ providerId: MATRYOSHKA_PROVIDER.id, modelId: 'nomic-embed-v3' })
+      throw new AppSettingsStaleViewError('the default embedder')
+    }),
+  },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async () => {
+    await screen.findByTestId(DIM_ROW)
+    await userEvent.click(dimOption(DIM_1024()))
+
+    await waitFor(() => expect(providerPicker()).toHaveTextContent('nomic-embed-v3'))
+    await waitFor(() => expect(dimOption(NATIVE_1536())).toBeChecked())
+    expect(
+      screen.queryByText(t('settings:embedderDefault.effectiveDimStale')),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(t('settings:save.failed'))).not.toBeInTheDocument()
+  },
+}
+
 const MATRYOSHKA_NOT_EMBEDDING = {
   ...MATRYOSHKA_PROVIDER,
   capabilityOverrides: { 'nomic-embed-v2': { embedding: false } },
