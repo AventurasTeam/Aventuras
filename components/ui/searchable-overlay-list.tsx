@@ -657,6 +657,16 @@ function SheetNativeList<T>({
     },
   )
 
+  // A refresh can put a newly keyed row first, unmeasured when the anchor applies, so the list
+  // guesses its offset; its first layout lands the anchor on the measured one.
+  const handleFirstRowLayout = useCallback(
+    (sectionId: string) => {
+      const anchor = anchorRef.current
+      if (anchor?.kind === 'section' && anchor.id === sectionId) applyAnchor()
+    },
+    [applyAnchor],
+  )
+
   const releaseAnchor = useCallback(() => {
     anchorRef.current = null
     retryRef.current = null
@@ -725,7 +735,9 @@ function SheetNativeList<T>({
       renderSectionHeader={({ section }) =>
         section.source.header != null ? renderHeader(section.source) : null
       }
-      renderItem={({ item }) => renderItem(item)}
+      renderItem={({ item, index, section }) =>
+        renderItem(item, index === 0 ? () => handleFirstRowLayout(section.source.id) : undefined)
+      }
     />
   )
 }
