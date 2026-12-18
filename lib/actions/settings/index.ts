@@ -29,6 +29,7 @@ export {
   setEmbedderDefaults,
   setEmbedderDefaultsOps,
   type EmbedderDefaultsInput,
+  type ProviderEmbedderCommitResult,
   type ProviderEmbeddingDimInput,
   type ProviderEmbeddingDimResult,
   type RunEmbedderProbe,

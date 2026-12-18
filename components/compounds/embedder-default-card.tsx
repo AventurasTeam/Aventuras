@@ -15,6 +15,7 @@ import {
   probeProviderEmbeddingDim,
   setDefaultEffectiveDim,
   setEmbedderDefaults,
+  type ProviderEmbedderCommitResult,
   type ProviderEmbeddingDimResult,
 } from '@/lib/actions'
 import { resolveModelCapabilities } from '@/lib/ai'
@@ -55,7 +56,7 @@ type EmbedderDefaultCardProps = {
   /** Defaults to setEmbedderDefaults({ backend: 'local', modelId, providerId: null }). */
   commitLocal?: (modelId: string) => Promise<void>
   /** Probes, then commits only on ok; defaults to commitProviderEmbedderDefault(pick, ctx). */
-  commitProvider?: (pick: ProviderModelPick) => Promise<ProviderEmbeddingDimResult>
+  commitProvider?: (pick: ProviderModelPick) => Promise<ProviderEmbedderCommitResult>
   /** Defaults to probeProviderEmbeddingDim(pick, ctx). */
   probeProvider?: (pick: ProviderModelPick) => Promise<ProviderEmbeddingDimResult>
   /** Defaults to setDefaultEffectiveDim(dim, ctx); null removes the stored default. */
@@ -89,7 +90,7 @@ function commitLocalDefault(modelId: string): Promise<void> {
   return setEmbedderDefaults({ backend: 'local', modelId, providerId: null }, ctx)
 }
 
-function commitProviderDefault(pick: ProviderModelPick): Promise<ProviderEmbeddingDimResult> {
+function commitProviderDefault(pick: ProviderModelPick): Promise<ProviderEmbedderCommitResult> {
   return commitProviderEmbedderDefault(pick, ctx)
 }
 
@@ -123,13 +124,14 @@ function shownEffectiveDim(
 }
 
 async function providerCommitOutcome(
-  commit: (pick: ProviderModelPick) => Promise<ProviderEmbeddingDimResult>,
+  commit: (pick: ProviderModelPick) => Promise<ProviderEmbedderCommitResult>,
   pick: ProviderModelPick,
 ): Promise<ProviderPickState> {
   const outcome = await attempt(() => commit(pick))
   if (outcome.ok) {
     const result = outcome.value
-    return result.ok
+    // Superseded: a newer default write won, and the store shows it; nothing failed.
+    return result.ok || result.kind === 'superseded'
       ? IDLE_PICK
       : { status: 'failed', pick, failure: { kind: result.kind, message: result.message } }
   }

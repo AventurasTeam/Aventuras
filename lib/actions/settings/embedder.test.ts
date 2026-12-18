@@ -604,6 +604,7 @@ describe('ensureProviderEmbeddingDim', () => {
 })
 
 const LOCAL_MODEL = 'Xenova/all-MiniLM-L6-v2'
+const OTHER_LOCAL = 'Xenova/bge-small-en-v1.5'
 
 type StoredDefaults = {
   modelId: string | null
@@ -1137,6 +1138,150 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
       expect((await storedProviders())[0].cachedModels).toEqual([
         { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
       ])
+    })
+
+    it('writes nothing and reports the pick superseded when a newer default write began while it probed', async () => {
+      const newer = vi.fn<RunEmbedderProbe>(async () => {
+        await setEmbedderDefaults(
+          { backend: 'local', modelId: OTHER_LOCAL, providerId: null },
+          ctx(),
+        )
+        return { ok: true, dim: 1536, ms: 12 }
+      })
+      const [{ appearance }] = await db
+        .select({ appearance: appSettings.appearance })
+        .from(appSettings)
+      let writes = 0
+      const stale = staleAfterTheRecord(appearance)
+      const counted: typeof runInTransaction = async (ops) => {
+        writes += 1
+        await stale(ops)
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(EMBED_1, { db, runInTransaction: counted }, newer),
+      ).resolves.toEqual({ ok: false, kind: 'superseded' })
+
+      expect(writes).toBe(1)
+      expect(await storedPointers()).toEqual({
+        modelId: OTHER_LOCAL,
+        providerId: null,
+        backend: 'local',
+      })
+      expect((await storedProviders())[0].cachedModels).toEqual([
+        { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
+      ])
+    })
+  })
+
+  describe('when a newer default write begins while the pick probes (the latest pick wins)', () => {
+    const EMBED_2 = { providerId: 'prov-1', modelId: 'embed-2' }
+    const EMBED_3 = { providerId: 'prov-1', modelId: 'embed-3' }
+
+    beforeEach(async () => {
+      await storeProviders(
+        [
+          {
+            ...provider,
+            cachedModels: [
+              { id: 'embed-1', capabilities: { embedding: true } },
+              { id: 'embed-2', capabilities: { embedding: true, embeddingDim: 768 } },
+              { id: 'embed-3', capabilities: { embedding: true } },
+            ],
+          },
+        ],
+        { rehydrate: true },
+      )
+    })
+
+    const storedDims = async () =>
+      Object.fromEntries(
+        ((await storedProviders())[0].cachedModels ?? []).map((model) => [
+          model.id,
+          model.capabilities?.embeddingDim,
+        ]),
+      )
+
+    it('keeps a cached provider pick made while an earlier pick probed, storing the earlier pick’s dimension', async () => {
+      const held = heldProbe(1536)
+      const late = commitProviderEmbedderDefault(EMBED_1, ctx(), held.runTest)
+      await vi.waitFor(() => expect(held.runTest).toHaveBeenCalled())
+
+      await expect(commitProviderEmbedderDefault(EMBED_2, ctx(), vi.fn())).resolves.toEqual({
+        ok: true,
+        dim: 768,
+        ms: 0,
+      })
+      held.release()
+
+      await expect(late).resolves.toEqual({ ok: false, kind: 'superseded' })
+      expect(await storedPointers()).toEqual({
+        modelId: 'embed-2',
+        providerId: 'prov-1',
+        backend: 'provider',
+      })
+      expect(await storedDims()).toEqual({ 'embed-1': 1536, 'embed-2': 768, 'embed-3': undefined })
+      expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('embed-2')
+    })
+
+    it('keeps a local pick made while a provider pick probed, storing the provider pick’s dimension', async () => {
+      const held = heldProbe(1536)
+      const late = commitProviderEmbedderDefault(EMBED_1, ctx(), held.runTest)
+      await vi.waitFor(() => expect(held.runTest).toHaveBeenCalled())
+
+      await setEmbedderDefaults({ backend: 'local', modelId: OTHER_LOCAL, providerId: null }, ctx())
+      held.release()
+
+      await expect(late).resolves.toEqual({ ok: false, kind: 'superseded' })
+      expect(await storedPointers()).toEqual({
+        modelId: OTHER_LOCAL,
+        providerId: null,
+        backend: 'local',
+      })
+      expect(await storedDims()).toEqual({ 'embed-1': 1536, 'embed-2': 768, 'embed-3': undefined })
+    })
+
+    it('commits the later of two probing picks whichever finishes first', async () => {
+      const first = heldProbe(1536)
+      const second = heldProbe(1024)
+      const earlier = commitProviderEmbedderDefault(EMBED_1, ctx(), first.runTest)
+      await vi.waitFor(() => expect(first.runTest).toHaveBeenCalled())
+      const later = commitProviderEmbedderDefault(EMBED_3, ctx(), second.runTest)
+      await vi.waitFor(() => expect(second.runTest).toHaveBeenCalled())
+
+      first.release()
+      await expect(earlier).resolves.toEqual({ ok: false, kind: 'superseded' })
+      second.release()
+      await expect(later).resolves.toEqual({ ok: true, dim: 1024, ms: 1 })
+
+      expect(await storedPointers()).toEqual({
+        modelId: 'embed-3',
+        providerId: 'prov-1',
+        backend: 'provider',
+      })
+      expect(await storedDims()).toEqual({ 'embed-1': 1536, 'embed-2': 768, 'embed-3': 1024 })
+    })
+
+    it('commits each pick when one finishes before the next begins', async () => {
+      const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
+
+      await expect(commitProviderEmbedderDefault(EMBED_1, ctx(), runTest)).resolves.toEqual({
+        ok: true,
+        dim: 1536,
+        ms: 12,
+      })
+      expect((await storedPointers()).modelId).toBe('embed-1')
+      await expect(commitProviderEmbedderDefault(EMBED_2, ctx(), runTest)).resolves.toEqual({
+        ok: true,
+        dim: 768,
+        ms: 0,
+      })
+
+      expect(await storedPointers()).toEqual({
+        modelId: 'embed-2',
+        providerId: 'prov-1',
+        backend: 'provider',
+      })
     })
   })
 

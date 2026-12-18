@@ -5,7 +5,11 @@ import { expect, fn, mocked, screen, spyOn, userEvent, waitFor, within } from 's
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
-import { AppSettingsStaleStoreError, type ProviderEmbeddingDimResult } from '@/lib/actions'
+import {
+  AppSettingsStaleStoreError,
+  type ProviderEmbedderCommitResult,
+  type ProviderEmbeddingDimResult,
+} from '@/lib/actions'
 import { logger } from '@/lib/diagnostics'
 import {
   CORE_LOCAL_FILES,
@@ -707,6 +711,58 @@ export const APickFailingAfterTheCardClosedIsToasted: Story = {
       kind: 'call',
       error: 'HTTP 500 from /embeddings',
     })
+  },
+}
+
+const SUPERSEDED: ProviderEmbedderCommitResult = { ok: false, kind: 'superseded' }
+
+export const ASupersededPickReadsAsNoFailure: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    // The newer default write lands while this pick probes, as a pick from a reopened card would.
+    commitProvider: fn(async (): Promise<ProviderEmbedderCommitResult> => {
+      await storeProviderDefault({ providerId: 'prov-compat-b', modelId: 'llama3:8b' })
+      return SUPERSEDED
+    }),
+  },
+  beforeEach: seed({
+    providers: [COMPAT_A, COMPAT_B],
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async () => {
+    await pickProviderModel('Home llama.cpp', 'text-embedding-3-large')
+
+    await waitFor(() => expect(providerPicker()).toHaveTextContent('llama3:8b'))
+    expect(screen.queryByText(t('settings:embedderDefault.probing'))).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: t('settings:embedderDefault.retry') }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(t('settings:save.stale'))).not.toBeInTheDocument()
+    expect(currentToasts()).toHaveLength(0)
+  },
+}
+
+let supersededClosedCommit = deferred<ProviderEmbedderCommitResult>()
+
+export const APickSupersededAfterTheCardClosedIsNotToasted: Story = {
+  args: { listInstalled: noneInstalled, commitProvider: fn(() => supersededClosedCommit.promise) },
+  beforeEach: () => {
+    supersededClosedCommit = deferred<ProviderEmbedderCommitResult>()
+    return seed({ providers: [COMPAT_A], defaultStorySettings: { embeddingBackend: 'provider' } })()
+  },
+  render: (args) => <ClosableCard {...args} />,
+  play: async () => {
+    const warn = spyOn(logger, 'warn')
+    warn.mockClear()
+    await pickProviderModel('Home llama.cpp', 'text-embedding-3-large')
+    expect(await screen.findByText(t('settings:embedderDefault.probing'))).toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('close-card'))
+
+    supersededClosedCommit.resolve(SUPERSEDED)
+    await supersededClosedCommit.promise
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(currentToasts()).toHaveLength(0)
+    expect(warn).not.toHaveBeenCalledWith('embedder.default_pick_failed_unseen', expect.anything())
   },
 }
 
