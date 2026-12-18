@@ -62,31 +62,6 @@ export function overrideProviderMissing(
   return !providers.some((provider) => provider.id === ref.providerId)
 }
 
-/**
- * The override a model pick leaves on `target` (story-settings.md → An override row). An existing
- * one keeps its settings, a broken-provider one too. A new one copies what the chain resolves to,
- * limited to the slot's fields; a broken chain copies nothing.
- */
-export function pickedOverride(
-  target: StoryOverrideTarget,
-  ref: ModelRef,
-  current: ModelOverride | undefined,
-  config: ResolveModelConfig,
-): ModelOverride {
-  const model = { providerId: ref.providerId, modelId: ref.modelId }
-  if (current != null) return { ...current, ...model }
-  const chain = resolveChain(target, config)
-  return chain.ok ? { ...model, ...overrideSettingsOf(target, chain.params) } : model
-}
-
-// A settings change marks the slot as a new model does.
-export function modelsDirtyTargets(
-  draft: StorySettings['models'],
-  stored: StorySettings['models'],
-): StoryOverrideTarget[] {
-  return STORY_OVERRIDE_TARGETS.filter((target) => !deepEqual(draft[target], stored[target]))
-}
-
 function rowOfOverride(override: ModelOverride): OverrideRow {
   return {
     draft: draftOf({ providerId: override.providerId, modelId: override.modelId }, override),

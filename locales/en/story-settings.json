@@ -196,7 +196,8 @@
     "addOverride": "Add override",
     "addOverrideLabel": "Agent to override",
     "noProviders": "Add a provider in App Settings to pin models.",
-    "providerWriteFailed": "Couldn't save that to the provider. Try again.",
+    "settingsShow": "Show settings",
+    "settingsHide": "Hide settings",
     "summary": {
       "line": "temp {{temperature}} · max {{maxOutput}} · timeout {{timeout}}",
       "unset": "default",
