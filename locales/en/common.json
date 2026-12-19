@@ -364,7 +364,13 @@
     "providerPlaceholder": "Pick a provider",
     "providerListLabel": "Providers",
     "noProviders": "No providers configured. Add one in App Settings → Providers.",
-    "noMatch": "No models match \"{{query}}\"."
+    "noMatch": "No models match \"{{query}}\".",
+    "capability": {
+      "reasoning": "Reasoning",
+      "structuredOutput": "Structured output"
+    },
+    "sectionHeader": "{{name}} ({{count}})",
+    "refreshProvider": "Refresh {{name}}"
   },
   "modelSettings": {
     "model": {
@@ -429,7 +435,8 @@
       }
     },
     "staleWrite": "Saved, but the app's copy is stale. Restart the app to see it.",
-    "writeFailed": "Couldn't update the provider's model list."
+    "writeFailed": "Couldn't update the provider's model list.",
+    "refreshFailed": "Couldn't refresh the provider's model list."
   },
   "toolbar": {
     "searchScope": "Search scope",

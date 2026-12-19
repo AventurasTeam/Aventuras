@@ -7,11 +7,12 @@ import type { ProviderModelPickerProps } from '@/components/compounds/provider-m
 import { APP_SETTINGS_DEFAULTS, db, runInTransaction, type ProviderInstance } from '@/lib/db'
 import { hydrateAppSettings, resetAllStores } from '@/lib/stores'
 
-import { ModelSettingsForm } from './model-settings-form'
+import { ModelSettingsForm, type ModelSettingsFormProps } from './model-settings-form'
 
 const writers = vi.hoisted(() => ({
   addFavoriteModel: vi.fn(),
   removeFavoriteModel: vi.fn(),
+  refreshProviderCatalog: vi.fn(),
 }))
 vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -57,7 +58,7 @@ function pickerProps(): ProviderModelPickerProps {
   return picker.props
 }
 
-function renderForm() {
+function renderForm(props: Partial<ModelSettingsFormProps> = {}) {
   render(
     <ModelSettingsForm
       owner={{ kind: 'agent-profile' }}
@@ -67,6 +68,7 @@ function renderForm() {
         customJsonText: '',
       }}
       onChange={() => {}}
+      {...props}
     />,
   )
 }
@@ -104,5 +106,27 @@ describe('ModelSettingsForm — the picker star', () => {
     expect(writers.removeFavoriteModel).toHaveBeenCalledTimes(1)
     expect(writers.removeFavoriteModel).toHaveBeenCalledWith('prov-a', 'fav-1', CTX)
     expect(writers.addFavoriteModel).not.toHaveBeenCalled()
+  })
+})
+
+describe('ModelSettingsForm — what the picker receives', () => {
+  it("refreshes a section's provider through the stored-provider catalog writer", async () => {
+    writers.refreshProviderCatalog.mockResolvedValue({ ok: true, count: 2 })
+    renderForm()
+    const refresh = pickerProps().onRefreshProvider
+    if (refresh === undefined) throw new Error('the form passed the picker no onRefreshProvider')
+    await refresh('prov-a')
+    expect(writers.refreshProviderCatalog).toHaveBeenCalledTimes(1)
+    expect(writers.refreshProviderCatalog).toHaveBeenCalledWith('prov-a', CTX)
+  })
+
+  it("hands the picker the host's placeholder", () => {
+    renderForm({ placeholder: 'Pin a model…' })
+    expect(pickerProps().placeholder).toBe('Pin a model…')
+  })
+
+  it('falls back to its own placeholder', () => {
+    renderForm()
+    expect(pickerProps().placeholder).toBe('No model selected')
   })
 })

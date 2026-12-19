@@ -767,8 +767,10 @@ imports a builder and never writes a link by hand.
   `/settings?tab=embedding-models`
   (`components/wizard/embedder-gate-blocked.tsx:22-31`). Both tabs stay
   in the rail (C3). The reader's fix for a missing provider on any slot,
-  `Fix profile` by R8's amendment (the code shows `Fix default`), pushes
-  `slot=<the failing slot>`.
+  `Fix profile` by R8's amendment, pushes `slot=<the failing slot>`;
+  on `translation` or `retrieval`, which have no Assignments row yet,
+  it pushes `/settings?tab=profiles` with no `slot` (Slice 7.14's
+  planning decision).
 - The wizard's `Set up in Settings` link pushes `slot=wizard-assist`
   when a provider exists and the `add=1` link when none does, since
   Assignments offers nothing to do without one.

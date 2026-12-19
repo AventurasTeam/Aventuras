@@ -38,6 +38,8 @@ export type ModelSettingsFormProps = {
   value: ModelSettingsDraft
   onChange: (next: ModelSettingsDraft) => void
   onSetWindow?: (ref: ModelRef) => void
+  /** The picker's trigger text with no model; default `No model selected`. */
+  placeholder?: string
   /** Wraps every field below the model field; default renders them as they are. */
   settingsWrapper?: (fields: ReactNode) => ReactNode
   disabled?: boolean
@@ -344,6 +346,7 @@ export function ModelSettingsForm({
   value,
   onChange,
   onSetWindow,
+  placeholder,
   settingsWrapper = AS_THEY_ARE,
   disabled = false,
   disabledReason,
@@ -510,7 +513,7 @@ export function ModelSettingsForm({
           <ProviderModelPicker
             value={model}
             onChange={(next) => onChange({ ...value, model: next })}
-            placeholder={t('modelSettings.model.placeholder')}
+            placeholder={placeholder ?? t('modelSettings.model.placeholder')}
             providers={providerSources(providers)}
             favorites={providerFavorites(providers)}
             onFavoriteToggle={(ref) => writes.toggleFavorite(ref, !isFavorite(providers, ref))}
@@ -518,6 +521,7 @@ export function ModelSettingsForm({
               onChange({ ...value, model: ref })
               writes.addCustom(ref)
             }}
+            onRefreshProvider={writes.refreshProvider}
             disabled={disabled}
             disabledReason={disabledReason}
           />

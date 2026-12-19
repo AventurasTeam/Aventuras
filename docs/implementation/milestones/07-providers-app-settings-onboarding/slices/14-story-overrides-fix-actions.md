@@ -912,91 +912,197 @@ Canon and hygiene:
   request or the database where one carries the fact, and role
   selectors through `t()` for the landing and the dialogs; a renderer
   edit needs `pnpm build:web` before a run means anything.
-- **Device.** On the slot AVD, never blocking: a picker open on an
-  override row in Story Settings closes when a chained pass starts, a
-  `Fix profile` press lands on Profiles, and `Remove` on a provider
-  card opens the confirm on the phone tier.
+- **Device.** On the slot AVD, never blocking: a `Fix profile` press
+  lands on Profiles, and `Remove` on a provider card opens the confirm
+  on the phone tier. A picker open on an override row closing when a
+  chained pass starts can't be reached in the app: the run gate holds
+  from Send through the chain, and the one run Story Settings starts
+  (`Close chapter`, from its Actions menu) needs a press outside the
+  picker, which closes it first. A device check would
+  need a temporary, uncommitted trigger that flips `disabled` on the
+  dev route's picker (`app/dev/provider-model-picker.tsx`).
 
 ## Open questions
 
-- **`Fix profile` on an `unknown` cut-off.** Kept, as canon and the
-  developer's 2026-10-27 decision have it, pending profile routing. With
-  the link landing on the profile card, where the model can be changed,
-  this slice proposes closing the revisit as kept. Confirm at planning.
-- **7.4's card menu under a dialog.** If 7.4's `⋯` menu stays open
-  under the dialog it opens, the dialog passes `aboveOpenPopover`; the
-  implementer checks which at planning.
-- **A swap running toward the deleted provider.** Canon doesn't block on
-  `embedding_swap_provider_id`. A swap still running toward the provider
-  finds it gone at its next batch (`providerFor` in
-  `lib/embedder-swap/app-deps.ts:331-336` returns nothing, and
-  `lib/embedder/service.ts:49-50` throws `EmbedderInitError`), and stays
-  as the marker `SwapResumeDialog` handles. This slice adds no guard; the
-  implementer confirms on a dev build that the swap reports its own
-  error and nothing crashes, and notes it.
-- **Confirmed against 7.11 as shipped, at planning.** This doc relies on
-  7.11's doc as written: the form's props and draft helpers,
-  `LIVE_AGENT_IDS`, the move of `providerSources` and
-  `providerFavorites` with `hasFetchedList` set from C10's predicate
-  (R25), its `slot` builder in C6's module, and a `slot` landing
-  that takes `narrative` and `wizard-assist` (resolve targets, not story
-  agents) and sends an assignment naming a gone profile
-  (`profile-missing`) to the Assignments row. A difference in what 7.11
-  shipped moves the matching bullet here.
-- **`parseDraft` takes the stored settings** (a difference from 7.11's
-  doc as planned): `parseDraft(draft, owner, stored)` judges a number
-  only when it differs from `stored`, so a stored value outside the
-  form's bounds saves beside other changes. For an override this
-  session creates, decide at planning what `stored` is: the values it
-  copied, so a copied out-of-bounds value isn't refused, or none, so
-  every number is judged.
-- **`Fix profile` on a slot with no row** (from Slice 7.11's
-  Implementation notes). 7.11 narrowed `settingsSlotHref(slot)`
-  (`components/app-settings/settings-links.ts`) to
-  `LiveAgentId | 'narrative'`: `translation` and `retrieval` have no
-  Assignments row, and `profilesLandingOf` ignores them. The table above
-  has `Fix profile` firing on `profile-missing` and `provider-missing`
-  "on any slot". Decide, before planning, what the action does for a
-  `translation` or `retrieval` slot: no link (the failure shows without
-  one), or a link to the tab without a landing, as `tab=profiles` alone.
-- **The row's scroll into view** inside the shell's detail pane: the
-  shell holds the scroller, and whether it needs a handle for this is the
-  implementer's to settle at planning.
-- **The Models panel's app-level writes, as 7.3 left them.** Two gaps
-  in the handlers this slice removes, for whatever replaces them to
-  settle. `reportProviderWriteFailure`
-  (`components/story-settings/models-panel.tsx:54-64`) toasts "write
-  failed" on `AppSettingsStaleStoreError`, though the write landed. The
-  custom add's listed-id guard, `providerListsModel`
-  (`models-panel-state.ts:86-91`), counts any cached entry, so an entry
-  a dimension probe appended reads as listed and the add picks it
-  without storing a custom id; a `listed` flag on fetched entries
-  (C10) now tells the two apart. Found at Slice 7.3's review
-  (2026-12-05).
-
-- **A stale reference whose reload fails carries no reason.** Settled
-  for App Settings' save by Slice 7.11: `runGuarded`, which
-  `runReferenceGuarded` calls, throws its refusal with `storeReloaded`
-  set from the reload, and App Settings' save session reports an
-  unreloaded refusal as a failed save with the failure toast, the drafts
-  kept (C2). Left for this slice: a surface that calls a writer it
-  builds on `runGuarded` reads a refusal with `storeReloaded` false as
-  a failure, as the Profiles tab's delete and reset dialogs do. Found
-  at Slice 7.4's CodeRabbit review (2026-12-06).
-
-- **A delete racing an embedder pick in flight.** Slice 7.12's
-  `commitProviderEmbedderDefault` (`lib/actions/settings/embedder.ts`)
-  probes, then writes the app's embedder default in a batch of its own
-  that doesn't check the provider still exists. The deletion's in-batch
-  guard refuses only a default already stored, so a delete landing
-  between that probe and the default's write leaves
-  `embedding_provider_id` naming the deleted provider, the reference
-  the blocker exists to prevent. Canon lets a reference fail at next use
-  (the wizard's gate reads `no-provider`, the Memory card reads
-  `— not available`). Decide at planning whether the commit's batch
-  also refuses a provider that's gone. Found at Slice 7.12's review
-  (2026-12-17).
+None open. Each question this doc carried was decided during the run;
+the answers are in [Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Decided at planning or during the run (developer), unless a line says
+otherwise.
+
+### Developer decisions
+
+- **Section refresh is a direct `↻`.** Each provider section header in
+  the picker carries a `↻` button named `Refresh <provider>`, with no
+  `⋯` menu and no Popover. Criterion 24's `⋯` menu and its `Refresh
+fetch` read `↻` in what shipped, and the picker's canon changed with
+  it.
+- **A session-created override judges against its creation copy.**
+  `parseDraft`'s `stored` argument for a row this session created is
+  the copy made at creation (`baseline` in
+  `components/story-settings/models-panel-state.ts`); after `×` and a
+  new pick it is the fresh copy. Only a field the user changed can
+  refuse the save, so a copied out-of-bounds value doesn't.
+- **`Fix profile` on `translation` or `retrieval`** has no Assignments
+  row to land on, so it links to `/settings?tab=profiles` with no
+  landing (`profilesLinkSlotOf` returns null). `Fix story override` on
+  those slots is unchanged.
+- **`Fix profile` on an `unknown` cut-off stays**, with and without a
+  `maxOutput`: it lands on the profile card, which holds both the
+  model and the max output. This closes the 2026-10-27 revisit as
+  kept.
+- **A delete racing an embedder pick.** `commitProviderEmbedderDefault`'s
+  normal path writes the default in one batch that the row refuses
+  unless the provider still holds the probed dimension at the probed
+  endpoint (`heldDimensionCommitOps` in
+  `lib/actions/settings/embedder.ts`). A refused batch writes nothing
+  and returns `PROVIDER_REMOVED` (the provider is gone) or
+  `PROVIDER_CHANGED` (its endpoint or dimension moved). DEVELOPER, in
+  the developer's words "Q89 = A".
+- **A swap's final write refuses a removed provider.** Phase 2's flip
+  batch in `lib/embedder-swap/engine.ts` runs through
+  `runProviderGuardedBatch` (`lib/db/app-settings/provider-stored-ops.ts`)
+  when the target is provider-backed: it leads the batch with
+  `providerStoredGuardOp`, so a delete landing during the final batch
+  rolls the flip back whole, then re-reads the row, never the error
+  text, and throws the writer's refusal, here
+  `SwapProviderRemovedError`: the marker stays, the resume pre-flight
+  reads it as unresolvable and `Cancel switch` cleans up, and the toast
+  reads as a `no-provider` config failure. A failure while the provider
+  is still stored rethrows as is. This overturns the slice's earlier
+  "adds no swap guard" stance. Unit-tested on a test DB, not driven on
+  the dev app. DEVELOPER, in the developer's words "Q93/94: 1".
+- **Wizard Finish's creation batch refuses a removed provider.**
+  `createStoryWithBranch` (`lib/actions/stories/create-story.ts`)
+  runs its batch through the same `runProviderGuardedBatch` when the
+  story's settings say `embeddingBackend: 'provider'`, embed rows or not, so a delete
+  landing between Finish's gate and the batch rolls it back whole, the
+  draft and its session intact. A failed batch re-reads the row and
+  throws `StoryProviderRemovedError`; Finish maps it to the existing
+  `embed-blocked` gate result with reason `no-provider` (that gate's
+  copy, no new string), and the next Finish reads the app's embedder
+  default again. A failure while the provider is still stored, or a
+  read that can't say, rethrows as is. Unit-tested on a test DB, not
+  driven on the dev app. DEVELOPER, in the developer's words
+  "Q93/94: 1".
+- **Relabel and the settings repair refuse a removed provider; the
+  other writers were swept.** `relabelModel`
+  (`lib/embedder-swap/engine.ts`) runs through `runProviderGuardedBatch`
+  for a provider-backed target, so a delete landing first, or a provider
+  already gone, rolls back both the vec identity rewrite and the
+  settings write. It throws `RelabelProviderRemovedError`, which the
+  Memory block's toast reads as its target's `no-provider` (the switch
+  target's existing copy; the relabel's toast subject became `target`).
+  `resetStorySettings`' corrupt-blob repair guards the same way when it
+  copies the app's embedder from the store, throwing
+  `StorySettingsProviderRemovedError` under the existing
+  `Couldn't reset this story's settings. Please try again.`; a retry
+  reads the store again. A repair carrying the story's own embedder
+  stays unguarded: that reference blocks the delete itself. The sweep
+  of every other writer of a deletion blocker left `setDefaultProvider`
+  and the latent `setEmbedderDefaults` in triage, and found no race in
+  `duplicateStory` (copies a non-draft source in its own batch),
+  `addProvider` (inserts the provider it defaults to), the Models save
+  (overrides never block) or the swap marker (never blocks).
+  Unit-tested on a test DB, not driven on the dev app. DEVELOPER, in
+  the developer's words "Q95: 3".
+- **The E2E claims less than criteria 12 and 18 say (provisional,
+  Q90 = A).** The narrative card is the Profiles panel's first child,
+  so the E2E can't tell a landing on it from opening the tab, and the
+  story-leave guard only shows while the story is busy. Both specs keep
+  their assertions but claim only a cross-route open, no dialog on this
+  path, and Back returning to the entry. Criterion 13's unit tests
+  carry the slot in the link, and criterion 17's grep and hook tests
+  carry the guard's absence.
+
+### What a later slice must remember
+
+- **One tab-select reducer.** `selectTabState`
+  (`components/story-settings/tabs.ts`) is the one select that both the
+  render-time `syncTabParam` and the route's `selectTab` apply. Only
+  `selectTab` and the landing's done callback call
+  `navigation.setParams`, and each clears `slot`. `selectTab(id)` takes
+  no slot: a link's slot arrives through the params.
+  [Slice 7c.1](../../07c-story-settings-memory-engine/slices/01-story-settings-per-tab-saves.md)'s
+  guard goes in front of that select; its doc expects "the route's one
+  select … carrying the slot", and this is it.
+- **`Set window` on an override row** calls `openSetWindow` inline,
+  with the window-edit link, the session's `requestLeave` and
+  `router.push` (`components/story-settings/models-panel.tsx`). The
+  Memory tab's `Set window` this slice's scope cites doesn't exist yet;
+  [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
+  specs it.
+- **Story Settings links.** `storySettingsSlotHref` joined
+  `components/app-settings/settings-links.ts` and the reader's
+  hand-built route went. The other hand-built `/story-settings/...`
+  links are filed in [`triage.md`](../../../triage.md).
+- **A capability-hinted provider error carries `target`** only when it
+  is raised through the pipeline's call-error mapping
+  (`lib/pipeline/call-error.ts`). Narrative's stream error
+  (`lib/pipeline/definitions/per-turn.ts`) carries none, so the fix
+  action falls back to `narrative`.
+- **The form's props.** Planning confirmed the form's props and
+  helpers against 7.11 as shipped. The form took `value`, not `draft`;
+  this slice added `onRefreshProvider` and `placeholder`.
+- **The Models panel's app-level writes** moved into the form's shared
+  writers (`components/compounds/model-list-writes.ts`), and the
+  panel's own handlers went. A stale store reports as a warning toast,
+  never a failure, and the custom add's listed-id guard
+  (`providerListsModel`) counts only entries a fetched list flags.
+- **The row's scroll into view** is a panel-local per-slot view ref
+  handed to `useSettingsPaneScroll().scrollIntoView`.
+
+### The picker
+
+- **Sources merge capabilities per provider** (`mergeModelCapabilities`).
+  An embedding model is kept in the sources but marked not offered.
+  `providerListsModel` without a fetched list counts only custom ids.
+- **The `↻` busy state lives in a picker-held store**, not in the
+  sections: a press then doesn't make the list's highlight-follow
+  yank a searched list. `aria-busy` is always a boolean, since Android
+  kept a stale ", busy" when the key was dropped. The same shape in
+  `components/ui/button.tsx` and `components/reader/peek/peek-head.tsx`
+  is filed in triage.
+- **`scrollRequest`** (`components/ui/searchable-overlay-list.tsx`)
+  names a section. The phone Sheet's version was reworked on the
+  device: with sticky headers RN measures each header cell at y 0, so
+  the request targets the section's first row, lands from each cell's
+  own measured layout (`LayoutReportingCell`, a
+  `CellRendererComponent`), and stops re-landing after the first apply
+  that reads fresh layout. The row anchor (`initialScrollRowId`) still
+  goes through `scrollToLocation`; triage holds that.
+
+### The deletion writer and dialog
+
+- **The writer** (`lib/actions/settings/provider-deletion.ts`) runs
+  `runGuarded` with one `before` guard whose refusal is null. On a
+  failed batch it inspects again, and returns `blocked` or rethrows.
+  Its `blocked` comes from its own inspection, so the stale-reference
+  question Slice 7.11 left open (a refusal whose reload fails) isn't
+  this writer's; canon settles it in
+  [`app-settings.md → Save session`](../../../../ui/screens/app-settings/app-settings.md#save-session)
+  (the refusal reports as a failure) and the Profiles tab's dialogs
+  already follow it.
+- **`Remove` passes no `aboveOpenPopover`:** 7.4's `⋯` menu closes
+  before its action runs.
+- **A delete landing during a Save commit** leaves the deleted card's
+  draft behind, dirty and invalid until Discard.
+- **Criterion 28's copy test** is `provider-delete-copy.test.ts`, not
+  the dialog file the criterion names: the dialog's UI stays out of
+  the unit project.
+- **Criterion 30's 7.12 branch.** The batch-limit section registers
+  under its provider's id, so the one discard takes it;
+  `use-batch-limit-drafts.test.tsx` pins it.
+
+### Verified on the dev app
+
+- Criterion 19: a fresh database first asks for a local embedder before
+  the wizard opens; `Set up in Settings` then opened Providers with the
+  add picker open.
+- A swap toward a deleted provider: after `Later` and a delete,
+  `Resume` was disabled with "The target's provider was removed" (the
+  pre-flight's `unresolvable`), and `Cancel switch` cleans up. No crash
+  and no unhandled rejection; the batch-level `EmbedderInitError`
+  isn't reachable through the UI.

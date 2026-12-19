@@ -964,10 +964,9 @@ own surfacing below.
 ### Embedder-unavailable on Finish
 
 When the user's selected embedder isn't ready at commit time
-(local model not yet initialized, provider mode network down,
-embedder removed without replacement), the embed steps fail and
-the whole transaction rolls back. Surfaces as an inline error at
-step 5:
+(local model not yet initialized, provider mode network down), the
+embed steps fail and the whole transaction rolls back. Surfaces as an
+inline error at step 5:
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -987,6 +986,15 @@ Action choices:
   user returns to step 5 unchanged after fixing the embedder.
 - **Cancel** — abandons the wizard entirely. Drafts cleared. Same
   shape as the existing Cancel affordance.
+
+An embedder removed since the wizard opened isn't this card: Finish
+re-checks the embedder gate at commit time and opens the "Set up an
+embedder to create stories" dialog instead, whose exits are Back and
+Open Memory settings. A provider-backed story's creation batch also
+refuses a provider deleted after that re-check passed: it rolls back
+whole, leaving the draft and its session intact, and Finish opens the
+same dialog with the provider-not-configured body. The next Finish
+reads the app's embedder default again.
 
 If the embedder failure is recoverable (network blip, mid-init),
 the user just retries. If it's structural (embedder broken on this
@@ -1115,6 +1123,15 @@ nothing in the overlay can change it.
 Click-time check; the overlay shows `AI is not configured.
 [Set up in Settings] [Cancel]`. Doesn't block manual wizard
 completion.
+
+`Set up in Settings` opens App Settings · Profiles at the
+`wizard-assist` agent
+([`app-settings.md → Assignments`](../app-settings/app-settings.md#assignments))
+when a provider is stored, and Providers with its add step open
+([`app-settings.md → Provider list`](../app-settings/app-settings.md#provider-list))
+when none is, since Assignments has nothing to offer without one. The
+choice is made at the press, so a provider added since the overlay
+opened counts.
 
 ### Cost
 

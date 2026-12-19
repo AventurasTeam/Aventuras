@@ -114,6 +114,13 @@ export const AllKinds: Story = {
 
     await userEvent.click(screen.getByTestId('picker'))
     await expect(await screen.findByRole('option', { name: /Night Market/ })).toBeVisible()
+    // Each kind's section is a group named by its header, whose text is then read once.
+    const locations = screen.getByRole('group', { name: t('world:categories.location') })
+    await expect(within(locations).getByRole('option', { name: /Night Market/ })).toBeVisible()
+    await expect(within(locations).getByText(t('world:categories.location'))).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    )
     await userEvent.click(screen.getByRole('option', { name: /Mira/ }))
     await waitFor(async () => {
       await expect(screen.getByTestId('picker')).toHaveTextContent('Mira')
@@ -134,6 +141,8 @@ export const CharactersOnlyExcluding: Story = {
   play: async () => {
     await userEvent.click(screen.getByTestId('picker'))
     await expect(await screen.findByRole('option', { name: /Mira/ })).toBeVisible()
+    // One kind draws no header, so no group.
+    await expect(screen.queryByRole('group')).toBeNull()
     await expect(screen.queryByRole('option', { name: /Kael/ })).not.toBeInTheDocument()
     await expect(screen.queryByRole('option', { name: /Night Market/ })).not.toBeInTheDocument()
   },

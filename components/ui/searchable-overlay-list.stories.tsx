@@ -1,14 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { waitForTier } from '@/hooks/tier-probe'
 import { useTier } from '@/hooks/use-tier'
 import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 
 import { Button } from './button'
-import { SearchableOverlayList, type Section } from './searchable-overlay-list'
+import { SearchableOverlayList, type ScrollRequest, type Section } from './searchable-overlay-list'
 import { Text } from './text'
 
 type Country = { name: string; capital: string }
@@ -537,6 +537,204 @@ export const ClearSearchInAppliedLanguage: Story = {
     await userEvent.type(search, 'fr')
     await userEvent.click(await screen.findByRole('button', { name: 'Suche leeren' }))
     await waitFor(() => expect(search).toHaveValue(''))
+  },
+}
+
+const FAR_SECTIONS: Section<Item>[] = Array.from({ length: 6 }, (_, s) => ({
+  id: `group-${s}`,
+  header: `Group ${s}`,
+  sticky: true,
+  rows: Array.from({ length: 15 }, (_, r) => ({
+    id: `group-${s}-row-${r}`,
+    data: { label: `Group ${s} row ${r}` },
+  })),
+})).concat([{ id: 'group-empty', header: 'Group empty', sticky: true, rows: [] }])
+const FAR_SECTION = { id: 'group-3', header: 'Group 3', firstRow: 'Group 3 row 0' }
+
+// F2 group 3, F3 resend same key, F4 absent section, F5 header-only section. Capture-phase
+// listeners keep search focus and the overlay open.
+function ScrollRequestDemo() {
+  const [request, setRequest] = useState<ScrollRequest | undefined>(undefined)
+  const tier = useTier()
+  useEffect(() => {
+    const ask = (sectionId: string) => (prev: ScrollRequest | undefined) => ({
+      sectionId,
+      key: (prev?.key ?? 0) + 1,
+    })
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F2') setRequest(ask(FAR_SECTION.id))
+      else if (e.key === 'F3') setRequest((prev) => (prev === undefined ? prev : { ...prev }))
+      else if (e.key === 'F4') setRequest(ask('group-absent'))
+      else if (e.key === 'F5') setRequest(ask('group-empty'))
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+
+  return (
+    <View className="min-h-screen w-80 flex-col items-stretch gap-3 p-8">
+      <SearchableOverlayList<Item>
+        searchPlacement="in-overlay"
+        ariaLabel="Group picker"
+        searchPlaceholder="Search groups…"
+        sections={FAR_SECTIONS}
+        onQueryChange={() => undefined}
+        scrollRequest={request}
+        renderTrigger={(p) => (
+          <Button {...p}>
+            <Text>Pick from a group</Text>
+          </Button>
+        )}
+        renderRow={(row) => <Text size="sm">{row.data.label}</Text>}
+        onActivate={() => undefined}
+      />
+      <Text testID="tier" variant="muted" size="xs">
+        {tier}
+      </Text>
+    </View>
+  )
+}
+
+function headerSlot(header: string): HTMLElement {
+  const slot = screen.getByText(header).closest<HTMLElement>('[data-index]')
+  if (slot === null) throw new Error(`No list slot holds the header ${header}`)
+  return slot
+}
+
+// Retried: the virtualizer re-targets while rows measure, and CI runs plays several times slower.
+async function expectSectionAtTop(header: string, firstRow: string) {
+  await waitFor(
+    async () => {
+      const box = screen.getByRole('listbox').getBoundingClientRect()
+      const head = headerSlot(header).getBoundingClientRect()
+      const row = screen.getByRole('option', { name: firstRow }).getBoundingClientRect()
+      await expect(Math.abs(head.top - box.top)).toBeLessThanOrEqual(1)
+      await expect(row.top).toBeGreaterThanOrEqual(head.bottom - 1)
+      await expect(row.bottom).toBeLessThanOrEqual(box.bottom + 1)
+    },
+    { timeout: 5000 },
+  )
+}
+
+async function playScrollRequest({ phone }: { phone: boolean }) {
+  await waitForTier(phone ? 'phone' : 'desktop')
+  const trigger = screen.getByRole('button', { name: 'Pick from a group' })
+  await userEvent.click(trigger)
+  const listbox = await screen.findByRole('listbox', undefined, LIST_WAIT)
+  await waitForStableHeight(listbox)
+  await expect(listbox.scrollTop).toBe(0)
+
+  await userEvent.keyboard('{F2}')
+  await expectSectionAtTop(FAR_SECTION.header, FAR_SECTION.firstRow)
+
+  // The request it already applied, resent with the same key, moves nothing.
+  await waitForStableHeight(listbox)
+  listbox.scrollTop = 0
+  await waitFor(() => expect(screen.getByRole('option', { name: 'Group 0 row 0' })).toBeVisible())
+  await userEvent.keyboard('{F3}')
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await expect(listbox.scrollTop).toBe(0)
+
+  // One made while the list is closed is dropped, and the next open doesn't replay it.
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
+  await listGone()
+  await userEvent.keyboard('{F2}')
+  await userEvent.click(trigger)
+  const reopened = await screen.findByRole('listbox', undefined, LIST_WAIT)
+  await waitForStableHeight(reopened)
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await expect(reopened.scrollTop).toBe(0)
+}
+
+/** A scroll request pins its section's header at the top with the first row right below it. */
+export const ScrollRequestPinsSectionToTop: Story = {
+  render: () => <ScrollRequestDemo />,
+  play: () => playScrollRequest({ phone: false }),
+}
+
+export const ScrollRequestPinsSectionToTopPhone: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  render: () => <ScrollRequestDemo />,
+  play: () => playScrollRequest({ phone: true }),
+}
+
+/** A request for a section the list doesn't render leaves the list where it was. */
+export const ScrollRequestForAbsentSectionStays: Story = {
+  render: () => <ScrollRequestDemo />,
+  play: async () => {
+    await waitForTier('desktop')
+    await userEvent.click(screen.getByRole('button', { name: 'Pick from a group' }))
+    const listbox = await screen.findByRole('listbox', undefined, LIST_WAIT)
+    await waitForStableHeight(listbox)
+    listbox.scrollTop = 120
+    await waitFor(() => expect(listbox.scrollTop).toBe(120))
+    await userEvent.keyboard('{F4}')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(listbox.scrollTop).toBe(120)
+  },
+}
+
+/** A section that draws only its header has no row to land on, so naming it scrolls nothing. */
+export const ScrollRequestForHeaderOnlySectionStays: Story = {
+  render: () => <ScrollRequestDemo />,
+  play: async () => {
+    await waitForTier('desktop')
+    await userEvent.click(screen.getByRole('button', { name: 'Pick from a group' }))
+    const listbox = await screen.findByRole('listbox', undefined, LIST_WAIT)
+    await waitForStableHeight(listbox)
+    listbox.scrollTop = 120
+    await waitFor(() => expect(listbox.scrollTop).toBe(120))
+    await userEvent.keyboard('{F5}')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(listbox.scrollTop).toBe(120)
+  },
+}
+
+const NODE_HEADER_SECTIONS: Section<Item>[] = [
+  {
+    id: 'fruit',
+    header: <Text size="xs">Fruit · 2</Text>,
+    headerLabel: 'Fruit (2)',
+    rows: [
+      { id: 'apple', data: { label: 'Apple' } },
+      { id: 'pear', data: { label: 'Pear' } },
+    ],
+  },
+  { id: 'veg', rows: [{ id: 'leek', data: { label: 'Leek' } }] },
+]
+
+function NodeHeaderDemo() {
+  return (
+    <View className="w-80 flex-col items-stretch gap-3 p-8">
+      <SearchableOverlayList<Item>
+        searchPlacement="in-overlay"
+        ariaLabel="Produce picker"
+        searchPlaceholder="Search produce…"
+        sections={NODE_HEADER_SECTIONS}
+        onQueryChange={() => undefined}
+        renderTrigger={(p) => (
+          <Button {...p}>
+            <Text>Pick produce</Text>
+          </Button>
+        )}
+        renderRow={(row) => <Text size="sm">{row.data.label}</Text>}
+        onActivate={() => undefined}
+      />
+    </View>
+  )
+}
+
+/** searchable-overlay-list.md → Structure & ARIA: a node header names its group through `headerLabel`. */
+export const NodeHeaderNamesItsGroup: Story = {
+  render: () => <NodeHeaderDemo />,
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Pick produce' }))
+    const fruit = await screen.findByRole('group', { name: 'Fruit (2)' }, LIST_WAIT)
+    await expect(within(fruit).getByRole('option', { name: 'Apple' })).toBeInTheDocument()
+    // A section with no header gets no group.
+    const leek = await screen.findByRole('option', { name: 'Leek' })
+    await expect(leek.closest('[role="group"]')).toBeNull()
   },
 }
 

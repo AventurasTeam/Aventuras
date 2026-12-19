@@ -560,16 +560,19 @@ export function EmbedderDefaultCard({
             {providerPick.status === 'failed' ? (
               <View className="gap-2">
                 <ProbeFailureText failure={providerPick.failure} />
-                {/* Select drops a re-pick of its own value, so a failed pick retries here. */}
-                <View className="flex-row">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => void runProviderCommit(providerPick.pick)}
-                  >
-                    <Text>{t('settings:embedderDefault.retry')}</Text>
-                  </Button>
-                </View>
+                {/* Select drops a re-pick of its own value, so a failed pick retries here; a
+                    removed provider's id never returns, so its pick can't succeed again. */}
+                {providerPick.failure.kind === 'provider-removed' ? null : (
+                  <View className="flex-row">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => void runProviderCommit(providerPick.pick)}
+                    >
+                      <Text>{t('settings:embedderDefault.retry')}</Text>
+                    </Button>
+                  </View>
+                )}
               </View>
             ) : null}
             {providerPick.status === 'stale' ? <SaveNotice notice="stale" /> : null}

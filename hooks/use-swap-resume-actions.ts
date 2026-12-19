@@ -26,12 +26,13 @@ export type EngineOp =
   | 'decline_upgrade'
   | 'cancel_swap'
 
-// Only start/resume (the switch's target) and re-index (the current model) throw SwapConfigError.
+// Only start/resume (the switch's target) and re-index (the current model) throw SwapConfigError;
+// relabel's one config refusal is its target's removed provider.
 const SUBJECT_OF_OP: Record<EngineOp, EngineFailureSubject> = {
   reindex_now: 'current',
   swap_start: 'target',
   resume: 'target',
-  relabel: 'current',
+  relabel: 'target',
   decline_upgrade: 'current',
   cancel_swap: 'current',
 }

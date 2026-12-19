@@ -13,6 +13,8 @@ import {
   addProvider,
   clearDetectedContextWindow,
   clearModelCache,
+  deleteProvider,
+  inspectProviderDeletion,
   probeProviderEmbeddingDim,
   refreshProviderCatalog,
   removeCustomModelId,
@@ -31,7 +33,7 @@ import { db, runInTransaction, type DbCtx, type ProviderInstance } from '@/lib/d
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { generateId } from '@/lib/ids'
-import { appSettingsStore } from '@/lib/stores'
+import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
 import { AddProviderControl } from './add-provider'
@@ -42,10 +44,12 @@ import type { CustomIdWrite } from './model-sections'
 import { ProviderCard, type ProviderCardRefreshOutcome } from './provider-card'
 import { ProviderDraftSection } from './provider-draft-section'
 import { resolveProvidersLanding, type ProvidersLandingOutcome } from './providers-landing'
+import { useAppSettingsSaveSession } from './save-session'
 import type { ProvidersLanding } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
 import { useBatchLimitDrafts } from './use-batch-limit-drafts'
 import { useMountRegistry } from './use-mount-registry'
+import { useProviderDelete, type ProviderDeletionWriters } from './use-provider-delete'
 import { useProviderDrafts } from './use-provider-drafts'
 import type { WindowWriteOutcome } from './window-editor'
 
@@ -58,6 +62,8 @@ export type ProvidersPanelProps = {
    */
   active: boolean
   ctx?: DbCtx
+  /** Inspection and delete; stories inject them. Default: the real writers on `ctx`. */
+  deletion?: ProviderDeletionWriters
 }
 
 const DEFAULT_CTX: DbCtx = { db, runInTransaction }
@@ -99,6 +105,14 @@ function customIdWrite(
   if (step.kind === 'override') return setCapabilityOverride(providerId, modelId, step.change, ctx)
   if (step.override === undefined) return addCustomModelId(providerId, modelId, ctx)
   return addCustomModelId(providerId, modelId, ctx, { override: step.override })
+}
+
+function deletionWriters(ctx: DbCtx): ProviderDeletionWriters {
+  return {
+    inspect: (providerId) => inspectProviderDeletion(providerId, ctx.db),
+    remove: (providerId) => deleteProvider(providerId, ctx),
+    reload: () => rehydrateAppSettings(ctx.db),
+  }
 }
 
 /** One card's model controls, each a write at once through the settings writers. */
@@ -285,11 +299,19 @@ export function ProvidersPanel({
   linkRequest,
   active,
   ctx = DEFAULT_CTX,
+  deletion,
 }: ProvidersPanelProps): ReactElement {
   const stored = appSettingsStore.useAppSettings((s) => s.providers)
   const defaultProviderId = appSettingsStore.useAppSettings((s) => s.defaultProviderId)
   const drafts = useProviderDrafts(stored)
   const batchLimits = useBatchLimitDrafts(stored)
+  const { discardProvider } = useAppSettingsSaveSession()
+  const addButtonRef = useRef<View>(null)
+  const providerDelete = useProviderDelete(
+    deletion ?? deletionWriters(ctx),
+    discardProvider,
+    addButtonRef,
+  )
   const [openCards, setOpenCards] = useState<string[]>([])
   const [focusRequests, setFocusRequests] = useState<Readonly<Record<string, number>>>({})
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -411,6 +433,7 @@ export function ProvidersPanel({
       <View className="flex-row">
         <AddProviderControl
           types={BUILT_PROVIDER_TYPES}
+          triggerRef={addButtonRef}
           open={pickerOpen}
           onOpenChange={setPickerOpen}
           onAddNative={(type) => void add(newProvider(type))}
@@ -449,6 +472,7 @@ export function ProvidersPanel({
                   { providerId: provider.id },
                 )
               }
+              onRemove={() => providerDelete.request(provider)}
               onRefresh={() => refresh(provider.id)}
               onTest={(value, signal) => testProvider(value, { signal })}
               modelHandlers={modelHandlersFor(provider.id, ctx)}
@@ -494,6 +518,7 @@ export function ProvidersPanel({
           </Fragment>
         )
       })}
+      {providerDelete.dialog}
     </View>
   )
 }

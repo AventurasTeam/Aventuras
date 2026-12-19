@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 
 import { EntityKindIcon } from '@/components/entity/entity-kind-icon'
 import { ENTITY_STATUS_TONE } from '@/components/entity/entity-row'
@@ -85,19 +85,30 @@ export function EntityPicker({
         (needle === '' || normalizeTerm(e.name).includes(needle)),
     )
     return KIND_ORDER.filter((kind) => kinds.includes(kind))
-      .map((kind) => ({
-        id: kind,
-        header:
-          kinds.length > 1 ? (
-            <Text size="xs" variant="muted" className="px-3 py-1 font-medium uppercase">
-              {t(`world:categories.${kind}`)}
-            </Text>
-          ) : undefined,
-        rows: eligible
+      .map((kind): Section<Entity> => {
+        const rows = eligible
           .filter((e) => e.kind === kind)
           .sort(compareEntityRows)
-          .map<Row<Entity>>((e) => ({ id: e.id, data: e })),
-      }))
+          .map<Row<Entity>>((e) => ({ id: e.id, data: e }))
+        if (kinds.length <= 1) return { id: kind, rows }
+        const label = t(`world:categories.${kind}`)
+        return {
+          id: kind,
+          header: (
+            <Text
+              size="xs"
+              variant="muted"
+              // The section's group carries the label as its name on web; read once.
+              aria-hidden={Platform.OS === 'web' ? true : undefined}
+              className="px-3 py-1 font-medium uppercase"
+            >
+              {label}
+            </Text>
+          ),
+          headerLabel: label,
+          rows,
+        }
+      })
       .filter((section) => section.rows.length > 0)
   }, [entities, kinds, excludeIds, query, value])
 

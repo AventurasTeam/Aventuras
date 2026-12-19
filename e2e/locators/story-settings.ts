@@ -161,6 +161,17 @@ export const storySettings = {
       name: t('storySettings:models.clearOverride', { target: targetLabel }),
     }),
 
+  // Tier 3: the row's settings toggle (models-panel.tsx), whose name follows its open state.
+  overrideSettingsToggle: (page: Page, target: string): Locator =>
+    page.getByTestId(`model-row-${target}-settings-toggle`),
+
+  // The form's custom JSON disclosure and field; every row repeats them, so each takes its row.
+  overrideCustomJsonToggle: (row: Locator): Locator =>
+    row.getByRole('button', { name: t('modelSettings.customJson.label'), exact: true }),
+
+  overrideCustomJson: (row: Locator): Locator =>
+    row.getByRole('textbox', { name: t('modelSettings.customJson.field'), exact: true }),
+
   // Shared row-save-session chrome (save-session.ts).
   save: saveSession.saveBarSave,
 

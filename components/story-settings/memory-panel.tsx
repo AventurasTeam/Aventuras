@@ -292,12 +292,16 @@ export function MemoryPanel({
         return 'stale'
       }
       if (result.ok) return 'ready'
-      // init toasts as the embedder failing to start; the other kinds as a failed action.
+      // A removed provider toasts as the engine's own refusal of one does; init as the embedder
+      // failing to start; the other kinds as a failed action.
+      if (result.kind === 'provider-removed') {
+        throw new SwapConfigError(storyId, { ok: false, reason: 'no-provider' })
+      }
       throw result.kind === 'init'
         ? new EmbedderInitError(result.message)
         : new Error(result.message)
     },
-    [ensureDimension],
+    [storyId, ensureDimension],
   )
 
   const openReindexConfirm = useCallback(() => {

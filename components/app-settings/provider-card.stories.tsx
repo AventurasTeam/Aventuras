@@ -177,6 +177,7 @@ type HarnessProps = Pick<
   | 'isDefault'
   | 'onSetDefault'
   | 'onClearModelCache'
+  | 'onRemove'
   | 'onRefresh'
   | 'onTest'
   | 'modelHandlers'
@@ -268,6 +269,7 @@ const meta: Meta<typeof CardHarness> = {
     isDefault: true,
     onSetDefault: fn(),
     onClearModelCache: fn(),
+    onRemove: fn(),
     onRefresh: fn(async (): Promise<ProviderCardRefreshOutcome> => ({ ok: true, count: 2 })),
     onTest: fn(async (): Promise<TestProviderResult> => ({ ok: true })),
     modelHandlers: MODEL_HANDLERS,
@@ -1172,6 +1174,37 @@ export const MenuWritesRunAtOnce: Story = {
     await expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   },
 }
+
+/** `Remove` ends every card's menu, the default's included, and hands the press to the panel. */
+function removeStory(isDefault: boolean, entries: string[]): Story {
+  return {
+    args: { isDefault },
+    play: async ({ args }) => {
+      await openMenu()
+      // The popover fades in from opacity 0 on web.
+      await waitFor(
+        () => expect(screen.getByRole('menuitem', { name: MENU.rename })).toBeVisible(),
+        WAIT,
+      )
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(entries)
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Remove' }))
+      await expect(args.onRemove).toHaveBeenCalledTimes(1)
+      await expect(args.onSetDefault).not.toHaveBeenCalled()
+    },
+  }
+}
+
+export const RemoveEndsTheMenu = removeStory(false, [
+  'Rename',
+  'Set as default',
+  'Clear model cache',
+  'Remove',
+])
+export const RemoveEndsTheDefaultsMenu = removeStory(true, [
+  'Rename',
+  'Clear model cache',
+  'Remove',
+])
 
 // ── Invalid drafts ─────────────────────────────────────────────────────────
 

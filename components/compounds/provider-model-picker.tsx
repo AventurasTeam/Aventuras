@@ -3,26 +3,43 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Cog,
+  RefreshCw,
   Star,
   TriangleAlert,
-  Wrench,
 } from 'lucide-react-native'
-import { useCallback, useId, useMemo, useState, type Ref } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+} from 'react'
 import { Platform, Pressable, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { IconAction } from '@/components/ui/icon-action'
 import { Input } from '@/components/ui/input'
 import {
   SearchableOverlayList,
   type Row,
+  type ScrollRequest,
   type Section,
   type TriggerProps,
 } from '@/components/ui/searchable-overlay-list'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
+import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
+
+import { initialScrollRowIdOf, pickerRowId } from './provider-model-picker-scroll'
 
 type ModelRef = { providerId: string; modelId: string }
 
@@ -34,6 +51,8 @@ type Capabilities = {
 type ModelEntry = {
   id: string
   capabilities?: Capabilities
+  /** false: kept for the trigger, listed nowhere (R26). Absent: offered. */
+  offered?: false
 }
 
 type ProviderSource = {
@@ -42,6 +61,8 @@ type ProviderSource = {
   models: ModelEntry[]
   /** false: no catalog fetch stored a list, so nothing reads as missing from it (R25). */
   hasFetchedList: boolean
+  /** Favourite ids the catalog dropped, whose override says embedding: skipped (R26). */
+  notOfferedIds?: string[]
 }
 
 type ProviderModelPickerProps = {
@@ -54,7 +75,8 @@ type ProviderModelPickerProps = {
   onFavoriteToggle: (ref: ModelRef) => void
 
   onAddCustom: (ref: ModelRef) => void
-  onRefreshProvider?: (providerId: string) => void
+  /** Shows a section's `↻`; the picker re-anchors to that section's top once it settles. */
+  onRefreshProvider?: (providerId: string) => Promise<void>
 
   // i18n-sourced map: localized keyword → capability flag. Picker matches typed
   // search against keys exactly (whole-token only — typing 'r' doesn't match
@@ -84,10 +106,6 @@ const DEFAULT_CAPABILITY_KEYWORDS: Record<string, keyof Capabilities> = {
   structured: 'structured',
 }
 
-function rowId(source: 'favorite' | 'provider', ref: ModelRef): string {
-  return `${source}-${ref.providerId}-${ref.modelId}`
-}
-
 // Match query against the row text + capability-keyword whole-token contract.
 // `providerName` is included so typing "anth" collapses to Anthropic-namespaced rows.
 function matchesQuery(
@@ -111,11 +129,28 @@ function matchesQuery(
   return false
 }
 
+// Canon's `⚙` is lucide Cog: the wrench glyph means tool calling on App Settings' badges.
 function CapabilityIcons({ capabilities }: { capabilities?: Capabilities }) {
   return (
     <View className="w-12 flex-row items-center justify-end gap-1">
-      {capabilities?.reasoning ? <Icon as={Brain} size="sm" className="text-fg-muted" /> : null}
-      {capabilities?.structured ? <Icon as={Wrench} size="sm" className="text-fg-muted" /> : null}
+      {capabilities?.reasoning ? (
+        <View
+          role="img"
+          aria-label={t('modelPicker.capability.reasoning')}
+          testID="model-picker-capability-reasoning"
+        >
+          <Icon as={Brain} size="sm" className="text-fg-muted" />
+        </View>
+      ) : null}
+      {capabilities?.structured ? (
+        <View
+          role="img"
+          aria-label={t('modelPicker.capability.structuredOutput')}
+          testID="model-picker-capability-structured"
+        >
+          <Icon as={Cog} size="sm" className="text-fg-muted" />
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -395,6 +430,151 @@ function ProviderInlinePicker({ providers, value, onChange }: ProviderInlinePick
 
 const inlinePanelStyle = { maxHeight: INLINE_PANEL_MAX_HEIGHT } as const
 
+type RefreshTracker = {
+  has: (providerId: string) => boolean
+  add: (providerId: string) => void
+  remove: (providerId: string) => void
+  subscribe: (listener: () => void) => () => void
+}
+
+// Busy state stays out of `sections`: rebuilt sections make the substrate re-follow a search's
+// highlighted row, which yanks the list away from the pressed header and drops its focus.
+function createRefreshTracker(): RefreshTracker {
+  const inFlight = new Set<string>()
+  const listeners = new Set<() => void>()
+  const notify = () => {
+    for (const listener of listeners) listener()
+  }
+  return {
+    has: (providerId) => inFlight.has(providerId),
+    add: (providerId) => {
+      inFlight.add(providerId)
+      notify()
+    },
+    remove: (providerId) => {
+      inFlight.delete(providerId)
+      notify()
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}
+
+type SectionRefresh = {
+  providerId: string
+  label: string
+  tracker: RefreshTracker
+  onRefresh: (providerId: string) => void
+}
+
+function SectionRefreshButton({ providerId, label, tracker, onRefresh }: SectionRefresh) {
+  const busy = useSyncExternalStore(tracker.subscribe, () => tracker.has(providerId))
+  return (
+    <IconAction
+      icon={RefreshCw}
+      label={label}
+      size="sm"
+      // Busy, not disabled: a button disabled under focus drops web focus to <body>. Always a
+      // boolean: Android keeps reading a stale "busy" once the key is dropped.
+      aria-busy={busy}
+      className={busy ? 'opacity-50' : undefined}
+      onPress={() => onRefresh(providerId)}
+    />
+  )
+}
+
+function ProviderSectionHeader({ label, refresh }: { label: string; refresh?: SectionRefresh }) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <Text
+        variant="muted"
+        size="xs"
+        numberOfLines={1}
+        // The section's group carries the label as its name on web; read once.
+        aria-hidden={Platform.OS === 'web' ? true : undefined}
+        className="min-w-0 flex-1 uppercase tracking-wide"
+      >
+        {label}
+      </Text>
+      {refresh ? <SectionRefreshButton {...refresh} /> : null}
+    </View>
+  )
+}
+
+/** The list's open state: a run that starts while it is open closes it, and it stays shut. */
+function useShutWhileDisabled(disabled: boolean | undefined) {
+  const [open, setOpen] = useState(false)
+  const [forcedCloses, setForcedCloses] = useState(0)
+  const wrapperRef = useRef<View>(null)
+
+  if (disabled === true && open) {
+    setOpen(false)
+    setForcedCloses((count) => count + 1)
+  }
+
+  // The trigger is disabled as the list closes, so Radix's return to it would leave focus on
+  // <body>; the wrapper takes it first, ahead of the substrate's effect that closes the popover.
+  useLayoutEffect(() => {
+    if (forcedCloses === 0 || Platform.OS !== 'web') return
+    const wrapper = wrapperRef.current as unknown as HTMLElement | null
+    wrapper?.focus()
+  }, [forcedCloses])
+
+  const changeOpen = useCallback(
+    (next: boolean) => {
+      if (next && disabled === true) return
+      setOpen(next)
+    },
+    [disabled],
+  )
+
+  return { open, changeOpen, wrapperRef }
+}
+
+function useSectionRefresh(onRefreshProvider: ProviderModelPickerProps['onRefreshProvider']) {
+  const [refreshTracker] = useState(createRefreshTracker)
+  // Read at press time, so a host passing a fresh callback each render doesn't rebuild `sections`.
+  const onRefreshRef = useRef(onRefreshProvider)
+  useEffect(() => {
+    onRefreshRef.current = onRefreshProvider
+  })
+  const [scrollRequest, setScrollRequest] = useState<ScrollRequest | undefined>(undefined)
+
+  const refreshSection = useCallback(
+    (providerId: string) => {
+      const refresh = onRefreshRef.current
+      if (refresh === undefined || refreshTracker.has(providerId)) return
+      refreshTracker.add(providerId)
+      // The request names the section only: the substrate finds it among the sections rendered
+      // once the refreshed list has landed. A rejection the host let through is logged, not thrown.
+      void Promise.resolve()
+        .then(() => refresh(providerId))
+        .catch((error: unknown) => {
+          logger.warn('app.model_picker_refresh_rejected', {
+            providerId,
+            error: redactSecretsInText(messageOf(error)),
+          })
+        })
+        .finally(() => {
+          refreshTracker.remove(providerId)
+          setScrollRequest((prev) => ({ sectionId: providerId, key: (prev?.key ?? 0) + 1 }))
+        })
+    },
+    [refreshTracker],
+  )
+
+  return {
+    canRefresh: onRefreshProvider !== undefined,
+    refreshTracker,
+    refreshSection,
+    scrollRequest,
+  }
+}
+
 function ProviderModelPicker({
   value,
   onChange,
@@ -403,6 +583,7 @@ function ProviderModelPicker({
   favorites,
   onFavoriteToggle,
   onAddCustom,
+  onRefreshProvider,
   capabilityKeywords = DEFAULT_CAPABILITY_KEYWORDS,
   disabled,
   disabledReason,
@@ -410,13 +591,16 @@ function ProviderModelPicker({
   className,
 }: ProviderModelPickerProps) {
   const [query, setQuery] = useState('')
+  const { open, changeOpen, wrapperRef } = useShutWhileDisabled(disabled)
+  const { canRefresh, refreshTracker, refreshSection, scrollRequest } =
+    useSectionRefresh(onRefreshProvider)
 
   const favoritesByKey = useMemo(
-    () => new Set(favorites.map((f) => rowId('provider', f))),
+    () => new Set(favorites.map((f) => pickerRowId('provider', f))),
     [favorites],
   )
 
-  // Determine if the current value is in a broken state per the trigger spec.
+  // Reads every entry, offered or not: a value on a listed, unoffered model (R26) shows plain.
   const brokenState = useMemo<'provider-missing' | 'model-not-in-catalog' | null>(() => {
     if (!value) return null
     const provider = providers.find((p) => p.id === value.providerId)
@@ -436,8 +620,13 @@ function ProviderModelPicker({
   // listing both row ids tints both mirrors of the selection (per wireframe).
   const selectedRowIds = useMemo<string[] | undefined>(() => {
     if (!value) return undefined
-    return [rowId('favorite', value), rowId('provider', value)]
+    return [pickerRowId('favorite', value), pickerRowId('provider', value)]
   }, [value])
+
+  const initialScrollRowId = useMemo(
+    () => initialScrollRowIdOf(value, providers),
+    [value, providers],
+  )
 
   // Build the substrate's sections from providers + favorites, post-filter.
   const sections = useMemo<Section<PickerRowData>[]>(() => {
@@ -450,6 +639,11 @@ function ProviderModelPicker({
           const provider = providers.find((p) => p.id === favRef.providerId)
           const providerName = provider?.name ?? favRef.providerId
           const modelEntry = provider?.models.find((m) => m.id === favRef.modelId)
+          // Skipped, not drawn broken: an embedding model is never offered for a generation slot,
+          // listed or dropped.
+          if (modelEntry?.offered === false || provider?.notOfferedIds?.includes(favRef.modelId)) {
+            return null
+          }
           const brokenFavorite = provider != null && provider.hasFetchedList && modelEntry == null
           if (
             !matchesQuery(
@@ -463,7 +657,7 @@ function ProviderModelPicker({
             return null
           }
           return {
-            id: rowId('favorite', favRef),
+            id: pickerRowId('favorite', favRef),
             data: {
               modelRef: favRef,
               providerName,
@@ -488,27 +682,60 @@ function ProviderModelPicker({
     // Provider sections — order matches providers prop.
     for (const provider of providers) {
       const rows: Row<PickerRowData>[] = provider.models
-        .filter((m) => matchesQuery(m.id, provider.name, m.capabilities, query, capabilityKeywords))
+        .filter(
+          (m) =>
+            m.offered !== false &&
+            matchesQuery(m.id, provider.name, m.capabilities, query, capabilityKeywords),
+        )
         .map((m) => {
           const modelRef: ModelRef = { providerId: provider.id, modelId: m.id }
           return {
-            id: rowId('provider', modelRef),
+            id: pickerRowId('provider', modelRef),
             data: {
               modelRef,
               providerName: provider.name,
               capabilities: m.capabilities,
-              isFavorite: favoritesByKey.has(rowId('provider', modelRef)),
+              isFavorite: favoritesByKey.has(pickerRowId('provider', modelRef)),
               source: 'provider' as const,
             },
           }
         })
-      if (rows.length > 0) {
-        out.push({ id: provider.id, header: provider.name, sticky: true, rows })
-      }
+      if (rows.length === 0) continue
+      const label = t('modelPicker.sectionHeader', { name: provider.name, count: rows.length })
+      out.push({
+        id: provider.id,
+        header: (
+          <ProviderSectionHeader
+            label={label}
+            refresh={
+              canRefresh
+                ? {
+                    providerId: provider.id,
+                    label: t('modelPicker.refreshProvider', { name: provider.name }),
+                    tracker: refreshTracker,
+                    onRefresh: refreshSection,
+                  }
+                : undefined
+            }
+          />
+        ),
+        headerLabel: label,
+        sticky: true,
+        rows,
+      })
     }
 
     return out
-  }, [providers, favorites, favoritesByKey, query, capabilityKeywords])
+  }, [
+    providers,
+    favorites,
+    favoritesByKey,
+    query,
+    capabilityKeywords,
+    canRefresh,
+    refreshTracker,
+    refreshSection,
+  ])
 
   const handleActivate = useCallback(
     (row: Row<PickerRowData>) => {
@@ -563,15 +790,22 @@ function ProviderModelPicker({
   )
 
   return (
-    <View className={className}>
+    <View
+      ref={wrapperRef}
+      // Takes focus from a forced close only: programmatic, never a Tab stop.
+      tabIndex={Platform.OS === 'web' ? -1 : undefined}
+      className={className}
+    >
       <SearchableOverlayList<PickerRowData>
         searchPlacement="in-overlay"
+        open={open}
+        onOpenChange={changeOpen}
         ariaLabel={t('modelPicker.placeholder')}
         searchPlaceholder={t('modelPicker.searchPlaceholder')}
         sections={sections}
         selectedRowIds={selectedRowIds}
-        // The provider-section twin: the Favorites strip already sits at the top.
-        initialScrollRowId={value ? rowId('provider', value) : undefined}
+        initialScrollRowId={initialScrollRowId}
+        scrollRequest={scrollRequest}
         matchTriggerWidth
         onQueryChange={setQuery}
         renderTrigger={renderTrigger}

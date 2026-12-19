@@ -14,16 +14,18 @@ import type { ConfigResolverError, PhaseEmittedEvent, PipelineError } from './ty
 // Two retry tiers). lib/ai stays free of an upward PipelineError dependency.
 export function toPipelineError(e: CallRetryError, target: ResolveTarget): PipelineError {
   switch (e.tier) {
-    case 'provider':
-      return {
-        kind: 'provider',
+    case 'provider': {
+      const error = {
+        kind: 'provider' as const,
         reason: e.reason,
         ...(e.detail !== undefined ? { detail: e.detail } : {}),
-        ...(e.possibleCapabilityMismatch !== undefined
-          ? { possibleCapabilityMismatch: e.possibleCapabilityMismatch }
-          : {}),
         ...(e.fromOverride !== undefined ? { fromOverride: e.fromOverride } : {}),
       }
+      // Only a hinted entry offers a fix, so the slot rides with the hint alone.
+      return e.possibleCapabilityMismatch === undefined
+        ? error
+        : { ...error, possibleCapabilityMismatch: e.possibleCapabilityMismatch, target }
+    }
     case 'parse':
       return { kind: 'phase-logic', detail: e.detail }
     case 'context-window': {

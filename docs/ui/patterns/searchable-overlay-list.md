@@ -80,9 +80,14 @@ type Row<T> = {
   data: T // opaque consumer payload, returned to renderRow + onActivate
 }
 
-type Section<T> = {
+// A text header names its section's group itself; any other header names it through headerLabel.
+type SectionHeader =
+  | { header?: undefined; headerLabel?: never } // flat (headerless) section
+  | { header: string; headerLabel?: never }
+  | { header: ReactElement; headerLabel: string } // headerLabel: the group's accessible name
+
+type Section<T> = SectionHeader & {
   id: string
-  header?: ReactNode // omit → flat (headerless) section
   sticky?: boolean // pin header while the section scrolls; default false
   rows: Row<T>[]
 }
@@ -120,6 +125,7 @@ type SearchableOverlayListProps<T> = {
   escClearsQueryFirst?: boolean // default false (Esc closes)
   sheetSize?: 'short' | 'medium' | 'tall' // phone Sheet height; default 'tall'
   initialScrollRowId?: string // row scrolled into view (mid-viewport) on open
+  scrollRequest?: { sectionId: string; key: number } // either shape: while open, each new key scrolls that header to the top once
 
   // — 'in-overlay' mode —
   renderTrigger?: (p: TriggerProps) => ReactNode // required when searchPlacement='in-overlay'
@@ -212,8 +218,8 @@ three.
   `aria-activedescendant`. **Focus trap on** — the substrate opts
   its Popover into the trap (the content-rich opt-in described in
   [`overlays.md → Popover — ARIA contract`](./overlays.md#popover--aria-contract));
-  the Sheet traps by default. Tab cycles the search field and the
-  footer fields.
+  the Sheet traps by default. Tab cycles the search field, any
+  control a consumer puts in a section header, and the footer fields.
 
 ### The `as-trigger`-on-phone tap-proxy
 
@@ -252,11 +258,16 @@ Web `role=` and native best-effort role mapping follow the approach
 [`actions-menu.md → Keyboard & ARIA`](./actions-menu.md#keyboard--aria)
 already commits to.
 
-In both shapes a section with a text header is a `role="group"`
-inside the listbox, named by that header, which the group then
-hides so it is read once. On web the group wraps its section's
-virtualized slots with `display: contents`, so they stay positioned
-on the list's track; native has no group mapping.
+In both shapes a section with a header is a `role="group"` inside the
+listbox, named by its text header or, for a header that isn't text (a
+count beside a button, say), by the `headerLabel` the type then
+requires. On web the group hides a text header so it is read once; a
+node header stays exposed so the controls inside it can be reached,
+and the consumer hides any text in it that repeats `headerLabel`. On
+web the group also wraps its
+section's virtualized slots with `display: contents`, so they stay
+positioned on the list's track; native has no group mapping, so the label names
+the header View itself through its `accessibilityLabel`.
 
 ## Filter, keyboard, focus & lifecycle
 
@@ -333,6 +344,27 @@ from `sections` at open is a no-op. The phone Sheet on native defers
 the scroll until the sheet settles at its detent, then keeps the row
 centered as the list resizes (keyboard, the sheet's own settling)
 until the user drags the list or types.
+
+**`scrollRequest`.** A consumer that must move an open list, as the
+model picker's section refresh does, passes `{ sectionId, key }`.
+Each new `key` while open scrolls that section's header to the top of
+the list once, so a sticky header pins there with the section's first
+row in full view below it. The request resolves against the sections
+rendered when it applies, not when it was made. A section with no row
+to land on then (absent, or a header drawn alone), a request while
+closed, and a key already applied do nothing. It leaves `initialScrollRowId` alone: that still
+applies once per open, centred. The native lists hold the landing
+while layout settles: the inline list scrolls to the section's
+measured top, and the phone Sheet, where a sticky header measures at
+y 0, lands the section's first row from each cell's own measured
+layout, re-landing as cells measure until one apply reads fresh
+layout. A drag or a query change releases a held landing. Focus
+stays inside the overlay throughout. On web the list keys its slots
+by section and row, so a header button whose section stays keeps
+focus however the rows above it shift; when the focused control goes
+instead (its section filtered out or emptied), focus that fell to
+`<body>` returns to the Shape 2 search input as the list commits the
+change, at the latest when the request applies.
 
 **`renderRow` width convention.** The substrate's row Pressable is
 `w-full flex-row`; a consumer's row root needs `w-full` (or
@@ -427,7 +459,10 @@ Per the [`components.md` axes-driven rule](../components.md#storybook-story-conv
   with-sticky-footer · disabled (`as-trigger`) ·
   long-list-virtualized (200+ rows, sticky headers) · initial-scroll
   (a long list opening on a mid-list row, desktop and phone; an
-  absent row id opening at the top).
+  absent row id opening at the top) · scroll-request (a far section's
+  header scrolled to the top while open; an absent section leaving the
+  scroll where it was) · a non-text header with `headerLabel` naming
+  its group.
 - **ThemeMatrix**.
 
 The MDX page cites this file as canonical and embeds the component

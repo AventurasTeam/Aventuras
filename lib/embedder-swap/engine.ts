@@ -9,6 +9,7 @@ import {
   isVecFamilyTable,
   flagBranchesEmbeddingStaleOps,
   recomputeStaleOps,
+  runProviderGuardedBatch,
   setEmbeddingTargetOp,
   setSwapTargetDimOp,
   setSwapTargetOp,
@@ -105,6 +106,28 @@ export class SwapStoryMissingError extends Error {
   constructor(storyId: string) {
     super(`Story ${storyId} is gone or has null settings; refusing to flip`)
     this.name = 'SwapStoryMissingError'
+  }
+}
+
+/** Phase 2's flip was refused: the target's provider is no longer stored. The marker stays. */
+export class SwapProviderRemovedError extends Error {
+  constructor(storyId: string, providerId: string, options?: ErrorOptions) {
+    super(
+      `Story ${storyId}'s swap target provider ${providerId} is no longer stored; refusing to flip`,
+      options,
+    )
+    this.name = 'SwapProviderRemovedError'
+  }
+}
+
+/** A relabel was refused, nothing written: the target's provider is no longer stored. */
+export class RelabelProviderRemovedError extends Error {
+  constructor(storyId: string, providerId: string, options?: ErrorOptions) {
+    super(
+      `Story ${storyId}'s relabel target provider ${providerId} is no longer stored; refusing to relabel`,
+      options,
+    )
+    this.name = 'RelabelProviderRemovedError'
   }
 }
 
@@ -261,14 +284,25 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
       p.currentModelId,
     )
   }
-  await deps.runInTransaction([
-    ...deleteOldOps,
-    // Phase 1 embedded at what the target config truncates to; the story keeps exactly that.
-    setEmbeddingTargetOp(p.storyId, targetOf(p.targetConfig), deps.now(), {
-      dropEffectiveDim: p.targetConfig.backend === 'provider' && p.targetConfig.truncation === null,
-    }),
-    clearSwapTargetOp(p.storyId, deps.now()),
-  ])
+  // A provider deleted since the target resolved refuses the flip in-batch, keeping the marker
+  // for the resume pre-flight to read as unresolvable and cancel.
+  await runProviderGuardedBatch(
+    deps,
+    [
+      ...deleteOldOps,
+      // Phase 1 embedded at what the target config truncates to; the story keeps exactly that.
+      setEmbeddingTargetOp(p.storyId, targetOf(p.targetConfig), deps.now(), {
+        dropEffectiveDim:
+          p.targetConfig.backend === 'provider' && p.targetConfig.truncation === null,
+      }),
+      clearSwapTargetOp(p.storyId, deps.now()),
+    ],
+    {
+      providerId: p.targetConfig.backend === 'provider' ? p.targetConfig.providerId : null,
+      refused: (providerId, cause) =>
+        new SwapProviderRemovedError(p.storyId, providerId, { cause }),
+    },
+  )
   return 'completed'
 }
 
@@ -393,7 +427,10 @@ export async function relabelModel(
   }
   // The read guard holds the dim unchanged, so a provider target keeps it.
   ops.push(setEmbeddingTargetOp(storyId, target, deps.now(), { dropEffectiveDim: false }))
-  await deps.runInTransaction(ops)
+  await runProviderGuardedBatch(deps, ops, {
+    providerId: target.backend === 'provider' && target.providerId ? target.providerId : null,
+    refused: (providerId, cause) => new RelabelProviderRemovedError(storyId, providerId, { cause }),
+  })
 }
 
 async function loadAllRows(

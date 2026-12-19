@@ -13,8 +13,10 @@ import {
 } from '@tanstack/react-virtual'
 import { Check, Search, X } from 'lucide-react-native'
 import {
+  createContext,
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -34,6 +36,7 @@ import {
   Pressable,
   StyleSheet,
   View,
+  type CellRendererProps,
   type LayoutChangeEvent,
   type SectionList,
   type TextInputKeyPressEvent,
@@ -54,6 +57,7 @@ import { Text } from '@/components/ui/text'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useHeldUntilDismissed } from '@/hooks/use-held-until-dismissed'
 import { useTier } from '@/hooks/use-tier'
+import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { useRegisteredOverlay } from '@/lib/stores'
 import { cn } from '@/lib/utils'
@@ -66,12 +70,19 @@ type Row<T> = {
   data: T
 }
 
-type Section<T> = {
+// A text header names its section's group itself; any other header names it through `headerLabel`.
+type SectionHeader =
+  | { header?: undefined; headerLabel?: never }
+  | { header: string; headerLabel?: never }
+  | { header: ReactElement; headerLabel: string }
+
+type Section<T> = SectionHeader & {
   id: string
-  header?: ReactNode
   sticky?: boolean
   rows: Row<T>[]
 }
+
+type ScrollRequest = { sectionId: string; key: number }
 
 type TriggerProps = {
   ref: Ref<unknown>
@@ -118,6 +129,11 @@ type SearchableOverlayListProps<T> = {
    * and of the keyboard highlight, which still opens empty.
    */
   initialScrollRowId?: string
+  /**
+   * While open, each new `key` scrolls the section's header to the top once; ignored while closed,
+   * for a key already applied, or when the section has no rows to land on.
+   */
+  scrollRequest?: ScrollRequest
 
   // Web-only opt-in: the Shape 2 popover is at least as wide as its trigger
   // (with a floor so a narrow trigger doesn't crush content). Use for
@@ -255,6 +271,37 @@ function useInitialScrollTarget<T>(
   return { target, clear, vetoOpening }
 }
 
+// A header-only section has no row to land on, so naming it scrolls nothing.
+function hasRenderedSection<T>(sections: Section<T>[], sectionId: string): boolean {
+  return sections.some((section) => section.id === sectionId && section.rows.length > 0)
+}
+
+// Takes each new `key` that arrives while open and names a section with rows in this render's
+// sections; a key seen while closed, or repeated, never fires, so a later open doesn't replay it.
+function useScrollRequestTarget<T>(
+  open: boolean,
+  request: ScrollRequest | undefined,
+  sections: Section<T>[],
+): { sectionId: string | null; clear: () => void } {
+  const [seenKey, setSeenKey] = useState(request?.key)
+  const [latchedOpen, setLatchedOpen] = useState(open)
+  const [sectionId, setSectionId] = useState<string | null>(null)
+  if (open !== latchedOpen) {
+    setLatchedOpen(open)
+    if (!open) setSectionId(null)
+  }
+  if (request?.key !== seenKey) {
+    setSeenKey(request?.key)
+    setSectionId(
+      open && request != null && hasRenderedSection(sections, request.sectionId)
+        ? request.sectionId
+        : null,
+    )
+  }
+  const clear = useCallback(() => setSectionId(null), [])
+  return { sectionId, clear }
+}
+
 // Centralised query + highlight state shared across the two shapes.
 function useSearchableList<T>(props: SearchableOverlayListProps<T>) {
   const { onQueryChange, sections, valueLabel, searchPlacement } = props
@@ -365,6 +412,10 @@ type RowListProps<T> = {
   rowIdPrefix: string
   pendingScrollRowId: string | null
   onInitialScrollDone: () => void
+  pendingScrollSectionId: string | null
+  onScrollRequestDone: () => void
+  /** Web: called when focus has fallen to <body> as the list re-rendered. */
+  onFocusLost?: () => void
   className?: string
   style?: ViewStyle
 }
@@ -374,9 +425,12 @@ const ROW_DIVIDER = <View className="mx-3 h-px bg-border" />
 type NativeListProps<T> = {
   sections: Section<T>[]
   renderItem: (item: Row<T>, onLayout?: (e: LayoutChangeEvent) => void) => ReactElement
-  renderHeader: (header: ReactNode) => ReactElement
+  renderHeader: (section: Section<T>, onLayout?: (e: LayoutChangeEvent) => void) => ReactElement
+  query: string
   pendingScrollRowId: string | null
   onInitialScrollDone: () => void
+  pendingScrollSectionId: string | null
+  onScrollRequestDone: () => void
   listboxId: string
   className?: string
   style?: ViewStyle
@@ -389,8 +443,11 @@ function InlineNativeList<T>({
   sections,
   renderItem,
   renderHeader,
+  query,
   pendingScrollRowId,
   onInitialScrollDone,
+  pendingScrollSectionId,
+  onScrollRequestDone,
   listboxId,
   className,
   style,
@@ -401,6 +458,17 @@ function InlineNativeList<T>({
   const [targetFrame, setTargetFrame] = useState<{ id: string; y: number; height: number } | null>(
     null,
   )
+  // Anchor state sits in refs (no render); re-applied as layout lands until a drag or type.
+  const sectionTopsRef = useRef(new Map<string, number>())
+  const extentRef = useRef({ viewport: 0, content: 0 })
+  const sectionAnchorRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    const live = new Set(sections.map((section) => section.id))
+    for (const id of sectionTopsRef.current.keys()) {
+      if (!live.has(id)) sectionTopsRef.current.delete(id)
+    }
+  }, [sections])
 
   useEffect(() => {
     if (pendingScrollRowId == null) return
@@ -424,8 +492,41 @@ function InlineNativeList<T>({
     onInitialScrollDone,
   ])
 
-  // Measured only while a scroll is pending, so lists without one never re-render on
-  // layout. Sections render as Fragments so a row's layout y is relative to the content.
+  const applySectionAnchor = useCallback(() => {
+    const sectionId = sectionAnchorRef.current
+    if (sectionId == null) return
+    const top = sectionTopsRef.current.get(sectionId)
+    const { viewport, content } = extentRef.current
+    if (top == null || !viewport) return
+    // iOS doesn't clamp a programmatic offset to the content bounds.
+    const y = Math.min(Math.max(top, 0), Math.max(content - viewport, 0))
+    scrollRef.current?.scrollTo({ y, animated: false })
+  }, [])
+
+  const releaseSectionAnchor = useCallback(() => {
+    sectionAnchorRef.current = null
+  }, [])
+
+  useEffect(() => {
+    releaseSectionAnchor()
+  }, [query, releaseSectionAnchor])
+
+  useEffect(() => {
+    if (pendingScrollSectionId == null) return
+    if (hasRenderedSection(sections, pendingScrollSectionId)) {
+      sectionAnchorRef.current = pendingScrollSectionId
+      applySectionAnchor()
+    }
+    onScrollRequestDone()
+  }, [pendingScrollSectionId, sections, onScrollRequestDone, applySectionAnchor])
+
+  const recordSectionTop = (sectionId: string, e: LayoutChangeEvent) => {
+    sectionTopsRef.current.set(sectionId, e.nativeEvent.layout.y)
+    if (sectionAnchorRef.current === sectionId) applySectionAnchor()
+  }
+
+  // Measured into state only while the initial scroll is pending, so other lists never re-render
+  // on layout. Fragments keep a header's or row's y relative to the content.
   const measuring = pendingScrollRowId != null
   return (
     <GHScrollView
@@ -434,25 +535,42 @@ function InlineNativeList<T>({
       accessibilityRole="list"
       keyboardShouldPersistTaps="handled"
       nestedScrollEnabled
-      onLayout={measuring ? (e) => setViewportHeight(e.nativeEvent.layout.height) : undefined}
-      onContentSizeChange={measuring ? (_w, h) => setContentHeight(h) : undefined}
+      onLayout={(e) => {
+        const { height } = e.nativeEvent.layout
+        extentRef.current.viewport = height
+        if (measuring) setViewportHeight(height)
+        applySectionAnchor()
+      }}
+      onContentSizeChange={(_w, h) => {
+        extentRef.current.content = h
+        if (measuring) setContentHeight(h)
+        applySectionAnchor()
+      }}
+      onScrollBeginDrag={releaseSectionAnchor}
       className={className}
       style={style}
     >
       {sections.map((section) => (
         <Fragment key={section.id}>
-          {section.header != null ? renderHeader(section.header) : null}
-          {section.rows.map((row) =>
-            renderItem(
+          {section.header != null
+            ? renderHeader(section, (e) => recordSectionTop(section.id, e))
+            : null}
+          {section.rows.map((row, rowIdx) => {
+            const isSectionTop = section.header == null && rowIdx === 0
+            const isScrollTarget = row.id === pendingScrollRowId
+            return renderItem(
               row,
-              row.id === pendingScrollRowId
+              isSectionTop || isScrollTarget
                 ? (e) => {
-                    const { y, height } = e.nativeEvent.layout
-                    setTargetFrame({ id: row.id, y, height })
+                    if (isSectionTop) recordSectionTop(section.id, e)
+                    if (isScrollTarget) {
+                      const { y, height } = e.nativeEvent.layout
+                      setTargetFrame({ id: row.id, y, height })
+                    }
                   }
                 : undefined,
-            ),
-          )}
+            )
+          })}
         </Fragment>
       ))}
     </GHScrollView>
@@ -461,6 +579,89 @@ function InlineNativeList<T>({
 
 const SCROLL_TO_ROW_RETRIES = 10
 const SCROLL_TO_ROW_RETRY_MS = 50
+
+type ListAnchor = { kind: 'row' | 'section'; id: string }
+
+// VirtualizedSectionList flattens each section to header, rows, footer, and keys a cell
+// `<section key>:<row key>` (`<section key>:header` for the header).
+function sectionAnchorTarget<T>(sections: Section<T>[], sectionId: string) {
+  // A sticky header's cell measures y 0 inside its sticky wrapper, so aim at the first row, less
+  // the header's height.
+  const sticky = sections.some((section) => section.sticky)
+  let flatIndex = 0
+  for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
+    const section = sections[sectionIndex]!
+    if (section.id === sectionId) {
+      if (section.rows.length === 0) return null
+      const itemIndex = sticky ? 1 : 0
+      return {
+        sectionIndex,
+        itemIndex,
+        flatIndex: flatIndex + itemIndex,
+        cellKey: `${section.id}:${sticky ? section.rows[0]!.id : 'header'}`,
+        headerKey: sticky ? `${section.id}:header` : undefined,
+      }
+    }
+    flatIndex += section.rows.length + 2
+  }
+  return null
+}
+
+type SectionAnchorTarget = NonNullable<ReturnType<typeof sectionAnchorTarget>>
+type AnchorMiss = { expectedKey: string; expectedIndex: number }
+type AnchorFallback = AnchorMiss & { sectionId: string } & (
+    | { reason: 'retries' }
+    | { reason: 'layout'; seenKey: string; seenIndex: number }
+  )
+
+// A cell that has just laid out carries the list's own key and index for it: the mirror above
+// has missed when exactly one of the two matches a cell it computed.
+function sectionAnchorMiss(
+  target: SectionAnchorTarget,
+  cellKey: string,
+  index: number,
+): AnchorMiss | null {
+  const expected: AnchorMiss[] = [{ expectedKey: target.cellKey, expectedIndex: target.flatIndex }]
+  if (target.headerKey != null) {
+    expected.push({ expectedKey: target.headerKey, expectedIndex: target.flatIndex - 1 })
+  }
+  return (
+    expected.find((cell) => (cell.expectedKey === cellKey) !== (cell.expectedIndex === index)) ??
+    null
+  )
+}
+
+type CellFrame = { index: number; y: number; height: number }
+type CellLayoutListener = {
+  onCellLayout: (cellKey: string, frame: CellFrame) => void
+  onCellUnmount: (cellKey: string) => void
+}
+const CellLayoutContext = createContext<CellLayoutListener | null>(null)
+
+// A cell's own layout fires when it mounts or moves, which a row's layout inside it doesn't.
+function LayoutReportingCell({
+  cellKey,
+  index,
+  item: _item,
+  onLayout,
+  children,
+  ...rest
+}: CellRendererProps<unknown>) {
+  const listener = useContext(CellLayoutContext)
+  useEffect(() => () => listener?.onCellUnmount(cellKey), [listener, cellKey])
+  return (
+    <View
+      {...rest}
+      onLayout={(e) => {
+        onLayout?.(e)
+        const { y, height } = e.nativeEvent.layout
+        listener?.onCellLayout(cellKey, { index, y, height })
+      }}
+    >
+      {children}
+    </View>
+  )
+}
 
 // Sheet variant: gorhom's BottomSheetSectionList registers with the sheet's gesture/keyboard
 // system — a plain SectionList's touches conflict with the drag and won't shrink for the keyboard.
@@ -471,21 +672,27 @@ function SheetNativeList<T>({
   query,
   pendingScrollRowId,
   onInitialScrollDone,
+  pendingScrollSectionId,
+  onScrollRequestDone,
   listboxId,
   className,
   style,
-}: NativeListProps<T> & { query: string }) {
+}: NativeListProps<T>) {
   const listRef = useRef<SectionList<Row<T>>>(null)
   const { animatedScrollableStatus } = useBottomSheetInternal()
 
-  // Centering state lives in refs so a list with nothing to center never re-renders. Re-centered
-  // on each resize (open-animation padding and keyboard land late) until the user drags or types.
+  // Anchors live in refs (no render); re-applied on each resize until the user drags or types.
   const sectionsRef = useRef(sections)
-  const anchorRowIdRef = useRef<string | null>(null)
+  const anchorRef = useRef<ListAnchor | null>(null)
+  // A section anchor can apply before its target cell has laid out at its current index; until an
+  // apply reads that layout, each layout of the target re-applies it.
+  const landingRef = useRef(false)
+  const cellFramesRef = useRef(new Map<string, CellFrame>())
   const viewportHeightRef = useRef(0)
   const unlockedRef = useRef(false)
-  const retryRef = useRef<{ rowId: string; attempts: number } | null>(null)
+  const retryRef = useRef<{ anchor: ListAnchor; attempts: number } | null>(null)
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const warnedRef = useRef(false)
 
   useLayoutEffect(() => {
     sectionsRef.current = sections
@@ -498,33 +705,65 @@ function SheetNativeList<T>({
     [],
   )
 
-  const scrollToRow = useCallback((rowId: string) => {
-    const found = findRowSection(sectionsRef.current, rowId)
-    if (found == null) return
-    // SectionList's itemIndex counts the section header as item 0.
+  const scrollToAnchor = useCallback((anchor: ListAnchor) => {
+    const current = sectionsRef.current
+    if (anchor.kind === 'row') {
+      const found = findRowSection(current, anchor.id)
+      if (found == null) return
+      // SectionList's itemIndex counts the section header as item 0.
+      listRef.current?.scrollToLocation({
+        sectionIndex: found.sectionIdx,
+        itemIndex: found.rowIdx + 1,
+        viewPosition: 0.5,
+        animated: false,
+      })
+      return
+    }
+    const target = sectionAnchorTarget(current, anchor.id)
+    if (target == null) return
+    // The list ignores a cell's metrics once its index shifts until it lays out again, which a
+    // sticky header in its wrapper never does, so a measured target scrolls by these frames.
+    const frames = cellFramesRef.current
+    const cell = frames.get(target.cellKey)
+    const header = target.headerKey == null ? undefined : frames.get(target.headerKey)
+    if (cell?.index === target.flatIndex && (target.headerKey == null || header != null)) {
+      landingRef.current = false
+      listRef.current
+        ?.getScrollResponder()
+        ?.scrollTo({ y: cell.y - (header?.height ?? 0), animated: false })
+      return
+    }
     listRef.current?.scrollToLocation({
-      sectionIndex: found.sectionIdx,
-      itemIndex: found.rowIdx + 1,
-      viewPosition: 0.5,
+      sectionIndex: target.sectionIndex,
+      itemIndex: target.itemIndex,
+      viewPosition: 0,
       animated: false,
     })
   }, [])
 
   // gorhom snaps the scrollable back to top on any scroll while short of its detent (LOCKED,
   // e.g. mid open-animation) — nothing scrolls until UNLOCKED.
-  const centerAnchor = useCallback(() => {
-    const rowId = anchorRowIdRef.current
-    if (rowId == null || !unlockedRef.current || !viewportHeightRef.current) return
-    retryRef.current = { rowId, attempts: 0 }
-    scrollToRow(rowId)
-  }, [scrollToRow])
+  const applyAnchor = useCallback(() => {
+    const anchor = anchorRef.current
+    if (anchor == null || !unlockedRef.current || !viewportHeightRef.current) return
+    retryRef.current = { anchor, attempts: 0 }
+    scrollToAnchor(anchor)
+  }, [scrollToAnchor])
+
+  // After an RN bump the mirror can miss and every landing falls back to `scrollToLocation`;
+  // warned once a landing, and only on evidence, never on an attempt made before cells lay out.
+  const warnAnchorFallback = useCallback((fields: AnchorFallback) => {
+    if (warnedRef.current) return
+    warnedRef.current = true
+    logger.warn('app.sheet_section_anchor_fallback', fields)
+  }, [])
 
   const handleUnlockedChange = useCallback(
     (unlocked: boolean) => {
       unlockedRef.current = unlocked
-      if (unlocked) centerAnchor()
+      if (unlocked) applyAnchor()
     },
-    [centerAnchor],
+    [applyAnchor],
   )
   useAnimatedReaction(
     () => animatedScrollableStatus.get() === SCROLLABLE_STATUS.UNLOCKED,
@@ -533,8 +772,36 @@ function SheetNativeList<T>({
     },
   )
 
+  const cellLayoutListener = useMemo<CellLayoutListener>(
+    () => ({
+      onCellLayout: (cellKey, frame) => {
+        cellFramesRef.current.set(cellKey, frame)
+        const anchor = anchorRef.current
+        if (!landingRef.current || anchor?.kind !== 'section') return
+        const target = sectionAnchorTarget(sectionsRef.current, anchor.id)
+        if (target == null) return
+        if (cellKey === target.cellKey || cellKey === target.headerKey) applyAnchor()
+        const miss = sectionAnchorMiss(target, cellKey, frame.index)
+        if (miss != null) {
+          warnAnchorFallback({
+            reason: 'layout',
+            sectionId: anchor.id,
+            ...miss,
+            seenKey: cellKey,
+            seenIndex: frame.index,
+          })
+        }
+      },
+      onCellUnmount: (cellKey) => {
+        cellFramesRef.current.delete(cellKey)
+      },
+    }),
+    [applyAnchor, warnAnchorFallback],
+  )
+
   const releaseAnchor = useCallback(() => {
-    anchorRowIdRef.current = null
+    anchorRef.current = null
+    landingRef.current = false
     retryRef.current = null
   }, [])
 
@@ -544,17 +811,44 @@ function SheetNativeList<T>({
 
   useEffect(() => {
     if (pendingScrollRowId == null) return
-    anchorRowIdRef.current = pendingScrollRowId
+    anchorRef.current = { kind: 'row', id: pendingScrollRowId }
+    landingRef.current = false
     onInitialScrollDone()
-    centerAnchor()
-  }, [pendingScrollRowId, onInitialScrollDone, centerAnchor])
+    applyAnchor()
+  }, [pendingScrollRowId, onInitialScrollDone, applyAnchor])
+
+  useEffect(() => {
+    if (pendingScrollSectionId == null) return
+    if (hasRenderedSection(sectionsRef.current, pendingScrollSectionId)) {
+      anchorRef.current = { kind: 'section', id: pendingScrollSectionId }
+      landingRef.current = true
+      warnedRef.current = false
+      applyAnchor()
+    }
+    onScrollRequestDone()
+  }, [pendingScrollSectionId, onScrollRequestDone, applyAnchor])
 
   // Without getItemLayout a target past the measured cells fails: jump to its estimated
   // offset so the list renders it, then retry once those cells have measured.
   const handleScrollToIndexFailed = useCallback(
     (info: { index: number; averageItemLength: number }) => {
       const pending = retryRef.current
-      if (pending == null || pending.attempts >= SCROLL_TO_ROW_RETRIES) return
+      if (pending == null) return
+      if (pending.attempts >= SCROLL_TO_ROW_RETRIES) {
+        const target =
+          pending.anchor.kind === 'section' && landingRef.current
+            ? sectionAnchorTarget(sectionsRef.current, pending.anchor.id)
+            : null
+        if (target != null) {
+          warnAnchorFallback({
+            reason: 'retries',
+            sectionId: pending.anchor.id,
+            expectedKey: target.cellKey,
+            expectedIndex: target.flatIndex,
+          })
+        }
+        return
+      }
       pending.attempts += 1
       listRef.current
         ?.getScrollResponder()
@@ -562,43 +856,41 @@ function SheetNativeList<T>({
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
       retryTimerRef.current = setTimeout(() => {
         retryTimerRef.current = null
-        if (retryRef.current === pending && unlockedRef.current) scrollToRow(pending.rowId)
+        if (retryRef.current === pending && unlockedRef.current) scrollToAnchor(pending.anchor)
       }, SCROLL_TO_ROW_RETRY_MS)
     },
-    [scrollToRow],
+    [scrollToAnchor, warnAnchorFallback],
   )
 
   const anySticky = sections.some((s) => s.sticky)
   return (
-    <BottomSheetSectionList
-      ref={listRef}
-      sections={sections.map((s) => ({
-        key: s.id,
-        header: s.header,
-        sticky: s.sticky,
-        data: s.rows,
-      }))}
-      keyExtractor={(row) => row.id}
-      stickySectionHeadersEnabled={anySticky}
-      keyboardShouldPersistTaps="handled"
-      className={className}
-      style={style}
-      ItemSeparatorComponent={() => ROW_DIVIDER}
-      nativeID={listboxId}
-      accessibilityRole="list"
-      onLayout={(e) => {
-        const { height } = e.nativeEvent.layout
-        if (height === viewportHeightRef.current) return
-        viewportHeightRef.current = height
-        centerAnchor()
-      }}
-      onScrollBeginDrag={releaseAnchor}
-      onScrollToIndexFailed={handleScrollToIndexFailed}
-      renderSectionHeader={({ section }) =>
-        section.header != null ? renderHeader(section.header) : null
-      }
-      renderItem={({ item }) => renderItem(item)}
-    />
+    <CellLayoutContext.Provider value={cellLayoutListener}>
+      <BottomSheetSectionList
+        ref={listRef}
+        sections={sections.map((s) => ({ key: s.id, source: s, data: s.rows }))}
+        keyExtractor={(row) => row.id}
+        stickySectionHeadersEnabled={anySticky}
+        keyboardShouldPersistTaps="handled"
+        className={className}
+        style={style}
+        ItemSeparatorComponent={() => ROW_DIVIDER}
+        nativeID={listboxId}
+        accessibilityRole="list"
+        onLayout={(e) => {
+          const { height } = e.nativeEvent.layout
+          if (height === viewportHeightRef.current) return
+          viewportHeightRef.current = height
+          applyAnchor()
+        }}
+        onScrollBeginDrag={releaseAnchor}
+        onScrollToIndexFailed={handleScrollToIndexFailed}
+        renderSectionHeader={({ section }) =>
+          section.source.header != null ? renderHeader(section.source) : null
+        }
+        renderItem={({ item }) => renderItem(item)}
+        CellRendererComponent={LayoutReportingCell}
+      />
+    </CellLayoutContext.Provider>
   )
 }
 
@@ -616,6 +908,8 @@ function RowListNative<T>({
   rowIdPrefix,
   pendingScrollRowId,
   onInitialScrollDone,
+  pendingScrollSectionId,
+  onScrollRequestDone,
   className,
   style,
 }: RowListProps<T>) {
@@ -660,14 +954,19 @@ function RowListNative<T>({
       </Pressable>
     )
   }
-  const renderHeader = (header: ReactNode) => (
-    <View className="bg-bg-overlay px-row-x-md py-1">
-      {typeof header === 'string' ? (
+  const renderHeader = (section: Section<T>, onLayout?: (e: LayoutChangeEvent) => void) => (
+    <View
+      onLayout={onLayout}
+      // Native has no group role: `headerLabel` names a node header's View itself.
+      accessibilityLabel={typeof section.header === 'string' ? undefined : section.headerLabel}
+      className="bg-bg-overlay px-row-x-md py-1"
+    >
+      {typeof section.header === 'string' ? (
         <Text variant="muted" size="xs" className="uppercase tracking-wide">
-          {header}
+          {section.header}
         </Text>
       ) : (
-        header
+        section.header
       )}
     </View>
   )
@@ -676,8 +975,11 @@ function RowListNative<T>({
     sections,
     renderItem,
     renderHeader,
+    query,
     pendingScrollRowId,
     onInitialScrollDone,
+    pendingScrollSectionId,
+    onScrollRequestDone,
     listboxId,
     className,
     style,
@@ -685,7 +987,7 @@ function RowListNative<T>({
   return variant === 'inline' ? (
     <InlineNativeList {...listProps} />
   ) : (
-    <SheetNativeList {...listProps} query={query} />
+    <SheetNativeList {...listProps} />
   )
 }
 
@@ -703,9 +1005,18 @@ function RowListWeb<T>({
   rowIdPrefix,
   pendingScrollRowId,
   onInitialScrollDone,
+  pendingScrollSectionId,
+  onScrollRequestDone,
+  onFocusLost,
   className,
   style,
 }: RowListProps<T>) {
+  // A focused header button can unmount with its section, dropping focus to <body>, outside the
+  // overlay. Checked here, not in the shape: the phone Sheet's portal commits the list later.
+  useLayoutEffect(() => {
+    const active = document.activeElement
+    if (active === null || active === document.body) onFocusLost?.()
+  }, [sections, pendingScrollSectionId, onFocusLost])
   const isEmpty = sections.every((s) => s.rows.length === 0)
   if (isEmpty) {
     return (
@@ -726,6 +1037,8 @@ function RowListWeb<T>({
       rowIdPrefix={rowIdPrefix}
       pendingScrollRowId={pendingScrollRowId}
       onInitialScrollDone={onInitialScrollDone}
+      pendingScrollSectionId={pendingScrollSectionId}
+      onScrollRequestDone={onScrollRequestDone}
       className={className}
       style={style}
     />
@@ -738,8 +1051,18 @@ function RowListWeb<T>({
 // sticky pattern) and render with `position: sticky` instead of the usual absolute
 // + transform. This is the web equivalent of native SectionList's stickySectionHeadersEnabled.
 type FlatItem<T> =
-  | { kind: 'header'; sectionId: string; header: ReactNode; sticky: boolean }
+  | {
+      kind: 'header'
+      sectionId: string
+      header: ReactNode
+      label: string | undefined
+      sticky: boolean
+    }
   | { kind: 'row'; sectionId: string; row: Row<T>; isLastInSection: boolean }
+
+function groupLabelOf<T>(section: Section<T>): string | undefined {
+  return typeof section.header === 'string' ? section.header : section.headerLabel
+}
 
 function flattenForVirtualizer<T>(sections: Section<T>[]): FlatItem<T>[] {
   const items: FlatItem<T>[] = []
@@ -749,6 +1072,7 @@ function flattenForVirtualizer<T>(sections: Section<T>[]): FlatItem<T>[] {
         kind: 'header',
         sectionId: section.id,
         header: section.header,
+        label: groupLabelOf(section),
         sticky: !!section.sticky,
       })
     }
@@ -788,19 +1112,34 @@ function virtualTrackStyle(totalSize: number): CSSProperties {
 
 const GROUP_STYLE: CSSProperties = { display: 'contents' }
 
+// By section and row, not slot index, so a slot keeps its element (and the focus inside it) when a
+// section above gains or loses a row. A repeated id takes a suffix: keys stay unique.
+function slotKeys<T>(items: FlatItem<T>[]): string[] {
+  const seen = new Set<string>()
+  return items.map((item) => {
+    const base =
+      item.kind === 'header'
+        ? JSON.stringify(['header', item.sectionId])
+        : JSON.stringify(['row', item.sectionId, item.row.id])
+    let key = base
+    for (let n = 1; seen.has(key); n++) key = `${base}#${n}`
+    seen.add(key)
+    return key
+  })
+}
+
+type SectionRun = { sectionId: string; label: string | undefined; slots: VirtualItem[] }
+
 /** The rendered slots, cut into one run per section; a section's slots are always consecutive. */
-function sectionRuns<T>(
-  virtualItems: VirtualItem[],
-  items: FlatItem<T>[],
-): { sectionId: string; header: ReactNode; slots: VirtualItem[] }[] {
-  const runs: { sectionId: string; header: ReactNode; slots: VirtualItem[] }[] = []
-  const headers = new Map<string, ReactNode>()
-  for (const item of items) if (item.kind === 'header') headers.set(item.sectionId, item.header)
+function sectionRuns<T>(virtualItems: VirtualItem[], items: FlatItem<T>[]): SectionRun[] {
+  const runs: SectionRun[] = []
+  const labels = new Map<string, string | undefined>()
+  for (const item of items) if (item.kind === 'header') labels.set(item.sectionId, item.label)
   for (const slot of virtualItems) {
     const sectionId = items[slot.index]!.sectionId
     const last = runs.at(-1)
     if (last?.sectionId === sectionId) last.slots.push(slot)
-    else runs.push({ sectionId, header: headers.get(sectionId), slots: [slot] })
+    else runs.push({ sectionId, label: labels.get(sectionId), slots: [slot] })
   }
   return runs
 }
@@ -816,6 +1155,8 @@ type VirtualizedRowListProps<T> = {
   rowIdPrefix: string
   pendingScrollRowId: string | null
   onInitialScrollDone: () => void
+  pendingScrollSectionId: string | null
+  onScrollRequestDone: () => void
   className?: string
   style?: ViewStyle
 }
@@ -831,10 +1172,14 @@ function VirtualizedRowList<T>({
   rowIdPrefix,
   pendingScrollRowId,
   onInitialScrollDone,
+  pendingScrollSectionId,
+  onScrollRequestDone,
   className,
   style,
 }: VirtualizedRowListProps<T>) {
   const items = useMemo(() => flattenForVirtualizer(sections), [sections])
+  const keys = useMemo(() => slotKeys(items), [items])
+  const getItemKey = useCallback((index: number) => keys[index] ?? index, [keys])
   const parentRef = useRef<HTMLDivElement>(null)
 
   const stickyIndexes = useMemo(
@@ -860,6 +1205,7 @@ function VirtualizedRowList<T>({
     estimateSize: () => 40,
     overscan: 8,
     rangeExtractor,
+    getItemKey,
   })
 
   // Declared before the highlight effect so a same-commit highlight scroll wins.
@@ -878,6 +1224,15 @@ function VirtualizedRowList<T>({
     const idx = items.findIndex((it) => it.kind === 'row' && it.row.id === highlightedId)
     if (idx >= 0) virtualizer.scrollToIndex(idx, { align: 'auto' })
   }, [highlightedId, items, virtualizer])
+
+  // After the highlight effect, so a request (the user's own press) is the scroll that lands. The
+  // section's first slot goes to the top: a sticky header pins there with its first row below it.
+  useEffect(() => {
+    if (pendingScrollSectionId == null) return
+    const idx = items.findIndex((it) => it.sectionId === pendingScrollSectionId)
+    if (idx >= 0) virtualizer.scrollToIndex(idx, { align: 'start' })
+    onScrollRequestDone()
+  }, [pendingScrollSectionId, items, virtualizer, onScrollRequestDone])
 
   const rowClass = variant === 'sheet' ? ROW_PHONE : ROW_DESKTOP
   const webProps = { role: 'listbox' } as object
@@ -958,11 +1313,11 @@ function VirtualizedRowList<T>({
       {...webProps}
     >
       <div style={virtualTrackStyle(virtualizer.getTotalSize())}>
-        {sectionRuns(virtualItems, items).map(({ sectionId, header, slots }) =>
-          typeof header === 'string' ? (
-            // actions-menu.md → Keyboard & ARIA: each section is a named group. `contents` leaves the
-            // slots positioned on the track, and Chromium still exposes the group.
-            <div key={sectionId} role="group" aria-label={header} style={GROUP_STYLE}>
+        {sectionRuns(virtualItems, items).map(({ sectionId, label, slots }) =>
+          label != null ? (
+            // actions-menu.md → Keyboard & ARIA: each section is a named group. `contents` leaves
+            // the slots positioned on the track; Chromium still exposes the group.
+            <div key={sectionId} role="group" aria-label={label} style={GROUP_STYLE}>
               {slots.map(renderSlot)}
             </div>
           ) : (
@@ -1013,6 +1368,7 @@ type SearchInputProps = {
   ariaInvalid?: boolean | 'true' | 'false'
   ariaLabel?: string
   ariaLabelledBy?: string
+  nativeID?: string
   className?: string
 }
 
@@ -1056,6 +1412,7 @@ function SearchInput({
   ariaInvalid,
   ariaLabel,
   ariaLabelledBy,
+  nativeID,
   className,
 }: SearchInputProps) {
   // aria-activedescendant must reference a DOM-mounted element — the listbox only
@@ -1083,6 +1440,7 @@ function SearchInput({
       aria-autocomplete="list"
       aria-controls={listboxId}
       aria-activedescendant={activeDescendant}
+      nativeID={nativeID}
       leading={
         showLeadingGlyph ? <Icon as={Search} size="sm" className="text-fg-muted" /> : undefined
       }
@@ -1168,6 +1526,11 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
     props.initialScrollRowId,
     sections,
   )
+  const { sectionId: pendingScrollSectionId, clear: clearScrollRequest } = useScrollRequestTarget(
+    open,
+    props.scrollRequest,
+    sections,
+  )
 
   // Reset query state on each open / close transition.
   const wasOpenRef = useRef(open)
@@ -1179,7 +1542,11 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
 
   const listboxId = useId()
   const rowIdPrefix = useId()
+  const searchId = useId()
   const triggerRef = useRef<unknown>(null)
+  const focusSearch = useCallback(() => {
+    if (open) document.getElementById(searchId)?.focus()
+  }, [open, searchId])
 
   // Native popovers can't read the Radix trigger-width CSS var; measure the
   // trigger at open so matchTriggerWidth holds on tablet tiers too.
@@ -1308,6 +1675,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
         ariaInvalid={ariaInvalid}
         ariaLabel={ariaLabel}
         ariaLabelledBy={ariaLabelledBy}
+        nativeID={searchId}
         className="mb-3"
       />
       <RowList
@@ -1323,6 +1691,9 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
         rowIdPrefix={rowIdPrefix}
         pendingScrollRowId={pendingScrollRowId}
         onInitialScrollDone={clearInitialScroll}
+        pendingScrollSectionId={pendingScrollSectionId}
+        onScrollRequestDone={clearScrollRequest}
+        onFocusLost={focusSearch}
         // Sheet has p-6 outer padding — bleed rows full-width via -mx-6 so dividers /
         // tint hover reach the sheet edge. Popover has p-4 + lighter row chrome, so no
         // bleed (rows respect the container padding; text aligns with the search field).
@@ -1452,6 +1823,11 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
     clear: clearInitialScroll,
     vetoOpening: vetoInitialScroll,
   } = useInitialScrollTarget(open, props.initialScrollRowId, sections)
+  const { sectionId: pendingScrollSectionId, clear: clearScrollRequest } = useScrollRequestTarget(
+    open,
+    props.scrollRequest,
+    sections,
+  )
   const wrapperRef = useRef<View>(null)
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const portalName = useId()
@@ -1635,6 +2011,8 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
         rowIdPrefix={rowIdPrefix}
         pendingScrollRowId={pendingScrollRowId}
         onInitialScrollDone={clearInitialScroll}
+        pendingScrollSectionId={pendingScrollSectionId}
+        onScrollRequestDone={clearScrollRequest}
         style={STATIC_STYLES.flex1}
       />
       {renderFooter ? (
@@ -1721,4 +2099,4 @@ function SearchableOverlayList<T>(props: SearchableOverlayListProps<T>) {
 }
 
 export { SearchableOverlayList }
-export type { Row, Section, SearchableOverlayListProps, TriggerProps }
+export type { Row, ScrollRequest, Section, SearchableOverlayListProps, TriggerProps }

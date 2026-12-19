@@ -29,7 +29,7 @@ export type ConfigResolverError = {
 } & ({ failure: ResolveFailureKind } | { failure: 'tool-calling-off'; modelId: string })
 
 export type PipelineError =
-  | {
+  | ({
       kind: 'provider'
       reason: ProviderReason
       detail?: string
@@ -38,7 +38,11 @@ export type PipelineError =
       possibleCapabilityMismatch?: CapabilityHint
       // Set with the hint: the call ran on the story's override, so the copy names its setting.
       fromOverride?: boolean
-    }
+    } & (
+      | { target?: undefined }
+      /** Only with the hint: the slot the failing call resolved, so the hint's fix follows it. */
+      | { possibleCapabilityMismatch: CapabilityHint; target: ResolveTarget }
+    ))
   | { kind: 'phase-logic'; detail: string; phaseName?: string; subsystem?: string }
   | {
       kind: 'action-layer'

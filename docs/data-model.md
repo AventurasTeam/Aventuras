@@ -2306,7 +2306,8 @@ or the app-level narrative default points at it. Specifically:
 
 - Provider equals `default_provider_id`.
 - Provider equals `app_settings.embedding_provider_id` AND
-  `default_story_settings.embeddingBackend` defaults to `'provider'`.
+  `default_story_settings.embeddingBackend` is `'provider'` (an absent
+  key reads as `'local'`).
 - Any non-draft story (`active` or `archived`) has
   `settings.embedding_provider_id` matching the provider AND
   `settings.embeddingBackend === 'provider'`. Per-story embedder is
@@ -2318,7 +2319,16 @@ or the app-level narrative default points at it. Specifically:
   whose `embedding_swap_provider_id` alone targets this provider does
   not block deletion: the story's source vectors remain intact on its
   active embedder, and `SwapResumeDialog` already pre-flights and allows
-  cancelling the switch cleanly.
+  cancelling the switch cleanly. A swap's final write refuses a provider
+  no longer stored, in the same batch, so a delete landing mid-swap
+  leaves the marker for that pre-flight to cancel. Wizard Finish's
+  creation batch refuses it the same way when the new story names it,
+  leaving the draft intact; so does a relabel onto it, a settings
+  repair that copies the app's embedder onto a story, and the app
+  embedder pick's commit
+  ([`app-settings.md → Memory`](./ui/screens/app-settings/app-settings.md#memory)),
+  which refuses a provider removed, or whose endpoint or dimension
+  moved, while its probe ran.
 
 The user changes the relevant defaults first, then retries. The
 `providers[].length ≥ 1` invariant falls out for free —
@@ -2523,7 +2533,7 @@ story_entries.metadata: {
     kind: string                    // open string, not an enum: the taxonomy spans pipeline errors, provider errors and refusals, and each side evolves on its own release cadence
     failure?: string                // provider- or pipeline-supplied failure tag, when one was given
     detail?: string                 // diagnostic cause, shown behind the entry's Details disclosure
-    target?: string                 // the agent the error named (config-resolver, reply-cut-off, context-window): the slot a fix action follows, since a turn entry can carry the classifier's pre-flight failure. Open, as `kind` is; absent on an error that names none, where the slot is a pass's classifier, a close's lore-mgmt, else the narrative
+    target?: string                 // the agent the error named (config-resolver, reply-cut-off, context-window, and a capability-hinted provider error raised through the pipeline's call-error mapping; narrative's stream error carries none and falls back to `narrative`): the slot a fix action follows, since a turn entry can carry the classifier's pre-flight failure. Open, as `kind` is; absent on an error that names none, where the slot is a pass's classifier, a close's lore-mgmt, else the narrative
     modelRef?: { providerId: string; modelId: string }  // the provider and model that failed (written on `context-window` and `reply-cut-off` across turn, pass, and close entries), routing `Set window` across restarts; absent on other kinds and pre-M7.1 entries
     submission?: {                  // the turn's text, kept across a restart and shown on the entry as its held-text quote: a turn entry's Retry resends it; on a pass entry it is custody only (always on a Send refused held; on a Retry come back held, the entry's own text, else the composer's draft; when failed, only when the composer couldn't take it back: the draft was occupied, or the user left the branch)
       content: string

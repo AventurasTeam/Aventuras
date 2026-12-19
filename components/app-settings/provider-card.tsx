@@ -44,7 +44,7 @@ import {
   type ProviderCardDraft,
   type ProviderDraftField,
 } from './provider-card-draft'
-import { providerFaultReason } from './provider-card-reasons'
+import { providerFaultReason, refreshFailureText } from './provider-card-reasons'
 
 export type ProviderCardRefreshOutcome = CatalogRefreshResult | { ok: false; kind: 'toasted' }
 
@@ -61,6 +61,8 @@ export type ProviderCardProps = {
   onRename: () => void
   onSetDefault: () => void
   onClearModelCache: () => void
+  /** `⋯ Remove`: the panel inspects the provider, then opens the dialog that picks. */
+  onRemove: () => void
   onRefresh: () => Promise<ProviderCardRefreshOutcome>
   onTest: (value: ProviderInstance, signal: AbortSignal) => Promise<TestProviderResult>
   /** Each model control's write, bound to this provider; the card calls none of them itself. */
@@ -165,19 +167,6 @@ function refreshDisabledReason(
   return undefined
 }
 
-function refreshFailureLine(failure: CatalogFailure): string {
-  switch (failure.kind) {
-    case 'auth':
-      return t('settings:providers.card.refresh.failed.auth')
-    case 'http':
-      return t('settings:providers.card.refresh.failed.http', { status: failure.status })
-    case 'network':
-      return t('settings:providers.card.refresh.failed.network')
-    case 'timeout':
-      return t('settings:providers.card.refresh.failed.timeout')
-  }
-}
-
 /** One provider's `AccordionItem`: render it inside an `Accordion`, whose `value` says which are open. */
 export function ProviderCard({
   provider,
@@ -190,6 +179,7 @@ export function ProviderCard({
   onRename,
   onSetDefault,
   onClearModelCache,
+  onRemove,
   onRefresh,
   onTest,
   modelHandlers,
@@ -383,6 +373,13 @@ export function ProviderCard({
       key: 'clear-model-cache',
       label: t('settings:providers.card.menu.clearModelCache'),
       onPress: onClearModelCache,
+    },
+    {
+      key: 'remove',
+      label: t('settings:providers.card.menu.remove'),
+      destructive: true,
+      opensSheet: true,
+      onPress: onRemove,
     },
   ]
 
@@ -685,7 +682,7 @@ export function ProviderCard({
           >
             {refresh.status === 'failed' ? (
               <Text size="xs" className="text-danger">
-                {refreshFailureLine(refresh.failure)}
+                {refreshFailureText(refresh.failure)}
               </Text>
             ) : null}
           </View>

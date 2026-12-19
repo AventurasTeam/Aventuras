@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { ReplyCutOffFailure } from '@/lib/ai'
-import type { CutOffMark } from '@/lib/db'
+import type { CutOffMark, FailureModelRef } from '@/lib/db'
 
 import {
   closeCutOffContent,
+  cutOffActionOf,
   cutOffNoticeText,
   offersProfileFix,
   offersSetWindow,
@@ -226,6 +227,48 @@ describe('offersSetWindow', () => {
     { cause: 'content-filter' },
   ])('offers no window for a $cause cut', (mark) => {
     expect(offersSetWindow(mark)).toBe(false)
+  })
+})
+
+// entry-card.md → Cut-off notice: the notice's one action, by the mark's cause.
+describe('cutOffActionOf', () => {
+  const FIX = { label: 'Fix profile', onPress: () => {} }
+  const noWindow = async () => {}
+
+  // An unknown cut keeps the profile fix, with and without the max output it fell short of.
+  it.each<[string, CutOffMark]>([
+    ['a max-output cut', { cause: 'max-output', limit: 4096 }],
+    ['an unknown cut with no max output', { cause: 'unknown' }],
+    ['an unknown cut short of a max output', { cause: 'unknown', maxOutput: 4096 }],
+  ])("offers the host's profile fix on %s", (_label, mark) => {
+    expect(cutOffActionOf(mark, noWindow, FIX)).toBe(FIX)
+  })
+
+  it('offers Set window on a window cut, handing the host the model the mark names', () => {
+    const modelRef = { providerId: 'prov_local', modelId: 'seed/narrative' }
+    const onSetWindow = vi.fn(async (_ref: FailureModelRef | undefined) => {})
+
+    const action = cutOffActionOf({ cause: 'window', limit: 65536, modelRef }, onSetWindow, FIX)
+    expect(action?.label).toBe('Set window')
+    action?.onPress()
+
+    expect(onSetWindow).toHaveBeenCalledExactlyOnceWith(modelRef)
+  })
+
+  it('hands the host no model for a window mark written without one', () => {
+    const onSetWindow = vi.fn(async (_ref: FailureModelRef | undefined) => {})
+
+    cutOffActionOf({ cause: 'window', limit: 65536 }, onSetWindow, FIX)?.onPress()
+
+    expect(onSetWindow).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  it.each(['interrupted', 'content-filter'] as const)('offers nothing on a %s mark', (cause) => {
+    expect(cutOffActionOf({ cause }, noWindow, FIX)).toBeUndefined()
+  })
+
+  it('offers nothing where the host has no profile fix', () => {
+    expect(cutOffActionOf({ cause: 'unknown' }, noWindow, undefined)).toBeUndefined()
   })
 })
 

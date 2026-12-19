@@ -191,11 +191,11 @@ agent reverts to App default.
 Most stories override 0-1 agents — empty default keeps noise
 proportional to actual overrides.
 
-Favoriting a model or adding a custom model id in the picker writes
-that provider's list in App Settings at once: it is app-level data,
-outside this screen's save session. Discard rolls back the override
-being picked, but neither the favorite nor the added model id goes
-with it.
+Favoriting a model, adding a custom model id or refreshing a
+provider's list in the picker writes that provider's list in App
+Settings at once: it is app-level data, outside this screen's save
+session. Discard rolls back the override being picked, but neither the
+favorite, the added model id nor the refreshed list goes with it.
 
 ### An override row
 
@@ -227,7 +227,13 @@ alone
   whole.
 - **`Fix story override`** from the reader
   ([`generation-pipeline.md → Cut-off replies`](../../../generation-pipeline.md#cut-off-replies))
-  opens this tab at the slot's row with its settings open.
+  opens this tab at the slot's row with its settings open, scrolled
+  into view. Its link carries the slot:
+  `/story-settings/<storyId>?tab=models&slot=<agent>`. The tab reads
+  the slot once, while Models shows, then drops it from the link, so a
+  re-render, a return to the tab or Back doesn't open the row again. A
+  slot that isn't a story override target, or one with no row, opens
+  the tab alone.
 
 ### Insulation from profile changes
 
@@ -805,7 +811,8 @@ the action row):
   re-index whose current model no longer resolves reads that reason's
   banner line, and the block rescans the installed models so the
   banner agrees; a switch start or `Resume` whose target doesn't
-  resolve reads
+  resolve, or a relabel whose target's provider is no longer stored,
+  reads
   `The model you picked can't be used right now. Check it in App Settings · Embedding models.`,
   since the reason lines describe the story's current embedder, and a
   refused switch start rescans too; an embedder that fails to start
