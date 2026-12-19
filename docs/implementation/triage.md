@@ -2055,3 +2055,29 @@ the iframe … Received URL: unknown due to CORS`
   Read from the code, not probed. Pre-existing. Found at Slice 7.14's
   review (2026-12-19). **Settled by** the popover trapping focus as
   canon says, or canon describing a non-modal popover.
+
+- **Small duplications Slice 7.14 left for want of a shared home.**
+  The slice review's simplifier skipped each because it needs a new
+  module or a file main owns:
+  - the `slot` parsers: `LANDING_SLOTS` / `parseLandingSlot`
+    (`components/story-settings/tabs.ts`) and `STORY_SLOTS` /
+    `isStorySlot` (`components/reader/system-entry-actions.tsx`) both
+    check a string against the story slots, while `lib/ai`'s
+    `isStoryOverrideTarget` only takes a typed target;
+  - the guarded-provider expression in `createStoryWithBranch` and
+    `resetStorySettings` (`lib/actions/stories/`), about three lines;
+  - the four `*ProviderRemovedError` classes, which a shared base would
+    let `components/embedder/engine-failure-copy.ts` test once.
+    Found at Slice 7.14's review (2026-12-19). **Settled by** a string
+    guard for story slots in `lib/ai` and the other two folded where a
+    third caller appears.
+
+- **`SheetNativeList` carries the phone Sheet's whole scroll-anchor
+  machinery inline.** `components/ui/searchable-overlay-list.tsx`
+  passed 2,100 lines, about 250 of them Slice 7.14's section landing
+  (`LayoutReportingCell`, the measured landing, the fallback warning),
+  reworked across several device rounds. Splitting it isn't a safe
+  behaviour-preserving change while no automated test runs the native
+  Sheet's list. Found at Slice 7.14's review (2026-12-19). **Settled
+  by** extracting the anchor logic into its own module once the native
+  path has a test harness or a device check to hold it.
