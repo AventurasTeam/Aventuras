@@ -35,7 +35,7 @@ export const EMBEDDING_PROBE_TIMEOUT_MS = 30_000
 export type ProviderEmbeddingDimInput = { providerId: string; modelId: string }
 export type ProviderEmbeddingDimResult =
   | EmbedderTestResult
-  | { ok: false; kind: 'endpoint-changed'; message: string }
+  | { ok: false; kind: 'endpoint-changed' | 'provider-removed'; message: string }
 export type RunEmbedderProbe = typeof testEmbedder
 /** `superseded`: a newer default write began mid-probe; the dim is stored, the default untouched. */
 export type ProviderEmbedderCommitResult =
@@ -48,7 +48,7 @@ export type EmbedderDefaultsInput =
 
 const PROVIDER_REMOVED: ProviderEmbeddingDimResult = {
   ok: false,
-  kind: 'init',
+  kind: 'provider-removed',
   message: 'The provider was removed while probing',
 }
 const PROVIDER_CHANGED: ProviderEmbeddingDimResult = {

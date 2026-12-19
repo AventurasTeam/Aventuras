@@ -320,7 +320,7 @@ describe('probeProviderEmbeddingDim', () => {
     ['with the store re-read', true],
     ['from the row alone, the store left stale', false],
   ])(
-    'fails as init, never rejecting, when the provider is removed %s while it probes',
+    'fails as provider-removed, never rejecting, when the provider is removed %s while it probes',
     async (_label, rehydrate) => {
       await addProvider(provider, ctx())
       const runTest = vi.fn<RunEmbedderProbe>(async () => {
@@ -330,7 +330,7 @@ describe('probeProviderEmbeddingDim', () => {
 
       await expect(probeProviderEmbeddingDim(EMBED_1, ctx(), runTest)).resolves.toEqual({
         ok: false,
-        kind: 'init',
+        kind: 'provider-removed',
         message: 'The provider was removed while probing',
       })
 
@@ -1453,7 +1453,7 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
         ),
       ).resolves.toEqual({
         ok: false,
-        kind: 'init',
+        kind: 'provider-removed',
         message: 'The provider was removed while probing',
       })
 
@@ -1477,7 +1477,7 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
         ),
       ).resolves.toEqual({
         ok: false,
-        kind: 'init',
+        kind: 'provider-removed',
         message: 'The provider was removed while probing',
       })
 
