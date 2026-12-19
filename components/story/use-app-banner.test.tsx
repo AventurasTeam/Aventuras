@@ -155,7 +155,7 @@ describe('useAppBanner', () => {
     await seed({ ...CONFIGURED, profiles: [{ ...NARRATIVE, modelRef: undefined }, FAST] })
     const { result } = renderHook(() => useAppBanner())
     expect(result.current).toEqual({
-      message: '1 profile has configuration errors.',
+      message: '1 problem in Profiles needs attention.',
       ctaLabel: 'Open settings →',
       href: `/settings?tab=profiles&profileId=${DEFAULT_NARRATIVE_PROFILE_ID}`,
     })
@@ -171,6 +171,6 @@ describe('useAppBanner', () => {
         },
       })
     })
-    expect(result.current?.message).toBe('2 profiles have configuration errors.')
+    expect(result.current?.message).toBe('2 problems in Profiles need attention.')
   })
 })

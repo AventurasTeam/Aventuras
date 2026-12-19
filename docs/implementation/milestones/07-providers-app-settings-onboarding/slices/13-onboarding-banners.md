@@ -927,6 +927,13 @@ installer, the story list's banner, and the E2E specs that drive both.
   slice. Canon:
   [`testing.md → Mock LLM`](../../../../testing.md#mock-llm); lesson:
   [`playwright-fulfill-status-zero-electron.md`](../../../lessons-learned/playwright-fulfill-status-zero-electron.md).
+- **The profile-errors banner's copy names problems, not profiles.** The
+  developer's answer, in the developer's words "Q99: A". The count is
+  broken profiles plus unset assignments, so "5 profiles" read for one
+  broken profile after a NIM or multi-model setup. The copy is "N
+  problems in Profiles need attention." (one: "1 problem in Profiles
+  needs attention."); the keys and the count are unchanged. Canon:
+  [`banners.md → Variants`](../../../../ui/patterns/banners.md#variants).
 
 ### Implementer choices
 

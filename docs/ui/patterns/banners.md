@@ -45,8 +45,10 @@ Three banner shapes are defined today:
 - **Profile errors** — fires when at least one profile has a
   configuration error (e.g., references a model its provider's
   fetched list no longer holds) or an agent with a row in Assignments
-  has no profile assigned. Copy:
-  `⚠ N profiles have configuration errors. [Open settings →]`.
+  has no profile assigned. N counts broken profiles plus unset
+  assignments, so the copy names problems, not profiles. Copy:
+  `⚠ N problems in Profiles need attention. [Open settings →]`
+  (`⚠ 1 problem in Profiles needs attention.` for one).
   CTA routes to the first error on
   [App Settings · Profiles](../screens/app-settings/app-settings.md#generation--profiles),
   per its

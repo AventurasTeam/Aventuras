@@ -816,8 +816,8 @@ state reads the saved profile; the trigger's Tag follows the unsaved
 model.
 
 App Settings shows these states on the cards and rows themselves and
-hosts no banner. The aggregate `N profiles have configuration errors`
-banner lives on the
+hosts no banner. The aggregate `N problems in Profiles need attention`
+banner (N is broken profiles plus unset assignments) lives on the
 [story list](../story-list/story-list.md#banner--ai-configuration),
 per [`banners.md`](../../patterns/banners.md#variants); its action
 deep-links here to the first error in the tab's order: a broken
