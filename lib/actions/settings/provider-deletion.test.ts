@@ -401,6 +401,22 @@ describe('deleteProvider', () => {
     expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual(['prov_other'])
   })
 
+  // C2: the provider is gone either way, so a store that can't follow is stale, not a quiet close.
+  it('throws AppSettingsStaleStoreError for a missing provider whose re-read fails', async () => {
+    t.sqlite.exec(`UPDATE app_settings SET providers = json_remove(providers, '$[1]')`)
+    t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    const before = settingsRow()
+    const runInTransaction = vi.fn((ops: SqlOp[]) => t.runInTransaction(ops))
+
+    await expect(deleteProvider(TARGET.id, { db: t.db, runInTransaction })).rejects.toHaveProperty(
+      'name',
+      'AppSettingsStaleStoreError',
+    )
+
+    expect(runInTransaction).not.toHaveBeenCalled()
+    expect(settingsRow()).toEqual(before)
+  })
+
   it('returns the blockers and writes nothing while one holds', async () => {
     pointDefaultAt(TARGET.id)
     insertStory({ id: 'story_1', title: 'One', settings: embeddingThrough(TARGET.id) })

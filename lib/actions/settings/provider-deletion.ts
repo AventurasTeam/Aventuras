@@ -9,7 +9,6 @@ import {
   type ProviderInstance,
   type SqlOp,
 } from '@/lib/db'
-import { rehydrateAppSettings } from '@/lib/stores'
 
 import { appSettingsUpdateOp, rehydrateOrThrowStale, runGuarded, type BatchGuard } from './persist'
 import type { DbCtx } from '../types'
@@ -186,7 +185,8 @@ function removeProviderOp(db: DbCtx['db'], providerId: string): SqlOp {
 /**
  * Removes only the provider's element; references to it stay as data. A blocker landing after the
  * inspection trips the guard and returns `blocked` from a second inspection; an unexplained failure
- * throws, as does a failed re-read (`AppSettingsStaleStoreError`, the provider gone).
+ * throws. A failed re-read throws `AppSettingsStaleStoreError` after a delete or a `missing`, since
+ * the provider is gone either way.
  */
 export async function deleteProvider(
   providerId: string,
@@ -194,8 +194,8 @@ export async function deleteProvider(
 ): Promise<DeleteProviderResult> {
   const inspection = await inspectProviderDeletion(providerId, ctx.db)
   if (inspection.status === 'missing') {
-    // A card the store still shows goes with the re-read; a failed one changes nothing here.
-    await rehydrateAppSettings(ctx.db)
+    // A card the store still shows goes with the re-read.
+    await rehydrateOrThrowStale(ctx)
     return inspection
   }
   if (inspection.status === 'blocked') return inspection
