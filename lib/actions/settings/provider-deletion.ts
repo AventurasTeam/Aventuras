@@ -100,7 +100,7 @@ async function readSettingsRow(db: DbCtx['db']): Promise<SettingsRow | undefined
 
 // The one scan the blockers and the impact both read, in the dialogs' recency order.
 async function readStoryScan(db: DbCtx['db']): Promise<ScannedStory[]> {
-  const rows = await db
+  return db
     .select({ id: stories.id, title: stories.title, settings: validJsonText(stories.settings) })
     .from(stories)
     .where(and(ne(stories.status, 'draft'), isNotNull(stories.settings)))
@@ -109,7 +109,6 @@ async function readStoryScan(db: DbCtx['db']): Promise<ScannedStory[]> {
       desc(stories.updatedAt),
       asc(stories.id),
     )
-  return rows
 }
 
 /**
