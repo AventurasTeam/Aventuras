@@ -19,6 +19,7 @@ const NAMESPACES = [
   'embedder',
   'history',
   'landing',
+  'onboarding',
   'plot',
   'reader',
   'settings',
