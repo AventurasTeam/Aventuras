@@ -45,6 +45,23 @@ impl Schema {
             }
         }
     }
+
+    /// `search_chunks_fts` joined to its chunks `c` and their `story_entries se`.
+    pub(crate) fn fts_join(self) -> &'static str {
+        match self {
+            Self::S1 => {
+                "search_chunks_fts
+                 JOIN search_chunks c ON c.id = search_chunks_fts.rowid
+                 JOIN story_entries se ON se.id = c.entry_id"
+            }
+            Self::S2 => {
+                "search_chunks_fts
+                 JOIN search_chunks c ON c.id = search_chunks_fts.rowid
+                 JOIN search_sources src ON src.id = c.source_id
+                 JOIN story_entries se ON se.id = src.entry_id"
+            }
+        }
+    }
 }
 
 /// Entry counts; chunks follow a 3, 3, 4 pattern per segment, so 3,000 entries are 10,000 chunks.
@@ -424,6 +441,49 @@ pub(crate) async fn seed_story(
         visible_ids,
         hidden_chunks,
     })
+}
+
+/// Seeds one story with no branches: `entries` entries on main, 3 chunks each, as slice 0's
+/// lexical library does. Its scope token is derived from `story` as [`seed_story`]'s is.
+pub(crate) async fn seed_flat_story(
+    pool: &SqlitePool,
+    schema: Schema,
+    story: &str,
+    entries: usize,
+    words: usize,
+    zipf: &Zipf,
+    rng: &mut Rng,
+) -> Result<(), String> {
+    let scope = format!("st{:032x}", story_hash(story));
+    let mut writer = Writer {
+        schema,
+        story,
+        scope: &scope,
+        zipf,
+        words,
+        chunk: next_id(pool, "search_chunks").await?,
+        key: next_id(pool, "search_vector_keys").await?,
+    };
+    let mut tx = pool.begin().await.map_err(err)?;
+    sqlx::query("INSERT INTO stories (id, title, created_at, updated_at) VALUES (?, 't', 0, 0)")
+        .bind(story)
+        .execute(&mut *tx)
+        .await
+        .map_err(err)?;
+    for e in 0..entries {
+        let id = format!("{story}-e{e}");
+        writer.entry(&mut tx, rng, &id, None, e as i64, 3).await?;
+    }
+    tx.commit().await.map_err(err)
+}
+
+/// A word near the log-midpoint of the Zipf ranks: its rank, the word, and the share of
+/// `words`-word chunks expected to hold it. The middle rank itself is rarer than [`RARE_WORD`].
+pub(crate) fn mid_frequency_word(zipf: &Zipf, words: usize) -> (usize, String, f64) {
+    let rank = (zipf.vocab.len() as f64).sqrt().round() as usize;
+    let p = (zipf.cdf[rank - 1] - zipf.cdf[rank - 2]) / zipf.cdf[zipf.cdf.len() - 1];
+    let share = 1.0 - (1.0 - p).powi(words as i32);
+    (rank, zipf.vocab[rank - 1].clone(), share)
 }
 
 fn story_hash(story: &str) -> u128 {
