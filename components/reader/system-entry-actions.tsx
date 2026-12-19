@@ -152,6 +152,27 @@ export function profileFixHref(
   return landing === null ? settingsTabHref('profiles') : settingsSlotHref(landing)
 }
 
+type FixRouter = ReturnType<typeof useRouter>
+
+function overrideFixAction(
+  router: FixRouter,
+  storyId: string,
+  slot: StoryOverrideTarget,
+): NonNullable<SystemEntryFixAction> {
+  return {
+    label: t(FIX_OVERRIDE),
+    onPress: () => router.navigate(storySettingsSlotHref(storyId, slot)),
+  }
+}
+
+function profileFixAction(
+  router: FixRouter,
+  label: (typeof FIX_LABEL)[ConfigFailureKind],
+  slot: StoryOverrideTarget,
+): NonNullable<SystemEntryFixAction> {
+  return { label: t(label), onPress: () => router.push(profileFixHref(slot)) }
+}
+
 function isConfigFailureKind(failure: string): failure is ConfigFailureKind {
   return Object.hasOwn(FIX_LABEL, failure)
 }
@@ -535,20 +556,16 @@ export function useConfigFixAction(
 ): SystemEntryFixAction {
   const router = useRouter()
   if (failure === undefined) return undefined
-  const toOverride = (id: string): SystemEntryFixAction => ({
-    label: t(FIX_OVERRIDE),
-    onPress: () => router.navigate(storySettingsSlotHref(id, slot)),
-  })
   // The override carries its own provider, so App Settings shows a healthy chain
   // and nothing to repair; the row with the `×` is on this story's Models tab.
   if (failure === 'override-provider-missing')
-    return storyId === null ? undefined : toOverride(storyId)
+    return storyId === null ? undefined : overrideFixAction(router, storyId, slot)
   const label = isConfigFailureKind(failure) ? FIX_LABEL[failure] : FIX_PROFILE
   // Every `Fix profile` follows the slot's settings to the story's override when there is one now
   // (generation-pipeline.md → Cut-off replies → Whose setting it was).
   if (label === FIX_PROFILE && storyId !== null && storyModels?.[slot] != null)
-    return toOverride(storyId)
-  return { label: t(label), onPress: () => router.push(profileFixHref(slot)) }
+    return overrideFixAction(router, storyId, slot)
+  return profileFixAction(router, label, slot)
 }
 
 // components/story-settings/memory-panel.tsx is the swap dialog's only mount
@@ -598,12 +615,8 @@ export function useProfileFixAction(
   const overridden = storyModels?.[slot] != null
   return useMemo(() => {
     if (!enabled) return undefined
-    if (overridden && storyId !== null)
-      return {
-        label: t(FIX_OVERRIDE),
-        onPress: () => router.navigate(storySettingsSlotHref(storyId, slot)),
-      }
-    return { label: t(FIX_PROFILE), onPress: () => router.push(profileFixHref(slot)) }
+    if (overridden && storyId !== null) return overrideFixAction(router, storyId, slot)
+    return profileFixAction(router, FIX_PROFILE, slot)
   }, [enabled, overridden, slot, storyId, router])
 }
 
