@@ -1,0 +1,175 @@
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { View, type ViewStyle } from 'react-native'
+import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+
+import { Text } from '@/components/ui/text'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { t } from '@/lib/i18n'
+
+import { OnboardingShell } from './onboarding-shell'
+
+// CI runs plays several times slower than local; every wait uses this.
+const WAIT = { timeout: 5000 }
+const FRAME: ViewStyle = { height: 640 }
+const PHONE_360 = { viewport: { value: 'phone360' } }
+
+const COPY = {
+  title: t('onboarding:shell.title'),
+  skip: t('onboarding:shell.skip'),
+  back: t('onboarding:shell.back'),
+  next: t('onboarding:shell.next'),
+  finish: t('onboarding:shell.finish'),
+  error: t('onboarding:errors.exitFailed'),
+}
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const isDisabled = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true'
+const card = () => screen.getByTestId('onboarding-card')
+const pageWidth = () => document.documentElement.clientWidth
+const middle = (box: DOMRect) => box.top + box.height / 2
+
+function StepBody() {
+  return (
+    <Text size="sm">
+      A step&apos;s fields sit here, scrolling inside the card when they run long.
+    </Text>
+  )
+}
+
+const meta: Meta<typeof OnboardingShell> = {
+  title: 'Compounds/Onboarding/OnboardingShell',
+  component: OnboardingShell,
+  parameters: {
+    layout: 'fullscreen',
+    // No built-in key is 360 px wide, and an unknown key silently falls back to desktop.
+    viewport: {
+      options: {
+        phone360: {
+          name: 'Phone 360',
+          styles: { width: '360px', height: '800px' },
+          type: 'mobile',
+        },
+      },
+    },
+  },
+  // `onBack` is set per story: a story's `undefined` can't unset a meta arg.
+  args: { step: 2, primary: 'next', onPrimary: fn(), onSkip: fn(), children: <StepBody /> },
+  decorators: [
+    (Story) => (
+      <>
+        <View style={FRAME}>
+          <Story />
+        </View>
+        <TierMark />
+      </>
+    ),
+  ],
+}
+
+export default meta
+type Story = StoryObj<typeof OnboardingShell>
+
+/** Desktop: a 560 px card centred on the backdrop, with a radius; Step 1 has no Back. */
+export const DesktopStepOne: Story = {
+  args: { step: 1 },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    expect(screen.getByRole('heading', { name: COPY.title })).toBeInTheDocument()
+    expect(screen.getByText(t('onboarding:shell.progress', { step: 1 }))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: COPY.back })).toBeNull()
+    await waitFor(() => expect(Math.round(card().getBoundingClientRect().width)).toBe(560), WAIT)
+    const box = card().getBoundingClientRect()
+    expect(Math.abs(box.left - (pageWidth() - box.right))).toBeLessThanOrEqual(1)
+    expect(getComputedStyle(card()).borderTopLeftRadius).not.toBe('0px')
+
+    await userEvent.click(button(COPY.next))
+
+    expect(args.onPrimary).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** Step 4's primary is Finish; each footer control reaches its own callback. */
+export const FinishOnStepFour: Story = {
+  args: { step: 4, primary: 'finish', onBack: fn() },
+  play: async ({ args }) => {
+    expect(screen.getByText(t('onboarding:shell.progress', { step: 4 }))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: COPY.next })).toBeNull()
+
+    await userEvent.click(button(COPY.finish))
+    await userEvent.click(button(COPY.back))
+    await userEvent.click(button(COPY.skip))
+
+    expect(args.onPrimary).toHaveBeenCalledTimes(1)
+    expect(args.onBack).toHaveBeenCalledTimes(1)
+    expect(args.onSkip).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** A pending primary shows busy and takes no second press. */
+export const Pending: Story = {
+  args: { step: 4, primary: 'finish', onBack: fn(), pending: true },
+  play: async () => {
+    // The spinner's label joins the name while busy.
+    const finish = button(new RegExp(`${COPY.finish}$`))
+    expect(finish).toHaveAttribute('aria-busy', 'true')
+    expect(isDisabled(finish)).toBe(true)
+  },
+}
+
+/** `exitsDisabled` holds Skip, Back and the primary. */
+export const ExitsDisabled: Story = {
+  args: { step: 3, onBack: fn(), exitsDisabled: true },
+  play: async () => {
+    for (const name of [COPY.skip, COPY.back, COPY.next]) {
+      expect(isDisabled(button(name))).toBe(true)
+    }
+  },
+}
+
+/** `primaryDisabled` holds the primary alone. */
+export const PrimaryDisabled: Story = {
+  args: { step: 2, onBack: fn(), primaryDisabled: true },
+  play: async () => {
+    expect(isDisabled(button(COPY.next))).toBe(true)
+    expect(isDisabled(button(COPY.skip))).toBe(false)
+    expect(isDisabled(button(COPY.back))).toBe(false)
+  },
+}
+
+/** An error shows in the live region, above the footer. */
+export const WithError: Story = {
+  args: { step: 4, primary: 'finish', onBack: fn(), error: COPY.error },
+  play: async () => {
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(COPY.error)
+    expect(alert.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      button(COPY.skip).getBoundingClientRect().top,
+    )
+  },
+}
+
+/** Phone at 360 px: the card fills the width with no radius, border or shadow; one footer row. */
+export const PhoneFullBleed: Story = {
+  globals: PHONE_360,
+  args: { step: 2, onBack: fn() },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await waitFor(
+      () => expect(Math.round(card().getBoundingClientRect().width)).toBe(pageWidth()),
+      WAIT,
+    )
+    const style = getComputedStyle(card())
+    expect(style.borderTopLeftRadius).toBe('0px')
+    expect(style.borderTopWidth).toBe('0px')
+    expect(style.boxShadow).toBe('none')
+
+    const boxes = [COPY.skip, COPY.back, COPY.next].map((name) =>
+      button(name).getBoundingClientRect(),
+    )
+    for (const box of boxes) {
+      expect(Math.abs(middle(box) - middle(boxes[0]!))).toBeLessThanOrEqual(1)
+    }
+    expect(boxes[0]!.right).toBeLessThanOrEqual(boxes[1]!.left)
+    expect(boxes[1]!.right).toBeLessThanOrEqual(boxes[2]!.left)
+  },
+}

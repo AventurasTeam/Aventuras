@@ -1,0 +1,14 @@
+{
+  "shell": {
+    "title": "Welcome to Aventuras",
+    "progress": "Step {{step}} of 4",
+    "skip": "Skip for now",
+    "back": "← Back",
+    "next": "Next →",
+    "finish": "Finish"
+  },
+  "errors": {
+    "basicsWrite": "Couldn't save these settings. Try again.",
+    "exitFailed": "Couldn't finish setup. Try again, or skip for now."
+  }
+}

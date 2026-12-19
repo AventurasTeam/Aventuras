@@ -6,6 +6,7 @@ import common from '@/locales/en/common.json'
 import embedder from '@/locales/en/embedder.json'
 import history from '@/locales/en/history.json'
 import landing from '@/locales/en/landing.json'
+import onboarding from '@/locales/en/onboarding.json'
 import plot from '@/locales/en/plot.json'
 import reader from '@/locales/en/reader.json'
 import settings from '@/locales/en/settings.json'
@@ -20,6 +21,7 @@ const resources = {
     embedder,
     history,
     landing,
+    onboarding,
     plot,
     reader,
     settings,
@@ -45,6 +47,7 @@ void i18n.use(initReactI18next).init({
     'embedder',
     'history',
     'landing',
+    'onboarding',
     'plot',
     'reader',
     'settings',

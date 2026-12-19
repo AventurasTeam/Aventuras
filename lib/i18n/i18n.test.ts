@@ -28,6 +28,11 @@ describe('lib/i18n', () => {
     expect(t('storySettings:tabs.memory')).toBe('Memory')
   })
 
+  it('resolves the onboarding namespace', () => {
+    expect(t('onboarding:shell.title')).toBe('Welcome to Aventuras')
+    expect(t('onboarding:shell.progress', { step: 3 })).toBe('Step 3 of 4')
+  })
+
   // Before 26.5.4 i18next wrote a value at the first copy of its placeholder's text, which could
   // sit inside a value it had already written.
   it('writes each value at its own placeholder when an earlier value holds that text', () => {
