@@ -1110,8 +1110,16 @@ mod tests {
     use super::*;
     use crate::test_db::{memory_pool, run_migrations};
 
+    /// Under `target/`, not `%TEMP%`, so the bench files sit on the repo's drive (a Dev Drive
+    /// here, which Defender scans asynchronously).
+    fn scratch_dir() -> std::path::PathBuf {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/spike-tmp");
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
     async fn migrated_file_pool(name: &str, conns: u32) -> (SqlitePool, std::path::PathBuf) {
-        let path = std::env::temp_dir().join(format!("aventura-spike-{name}.db"));
+        let path = scratch_dir().join(format!("aventura-spike-{name}.db"));
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
         }
@@ -1140,7 +1148,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn check1_every_pooled_connection_loads_vec() {
         register();
-        let path = std::env::temp_dir().join("aventura-spike-pool.db");
+        let path = scratch_dir().join("aventura-spike-pool.db");
         let _ = std::fs::remove_file(&path);
         let pool = SqlitePoolOptions::new()
             .max_connections(8)
@@ -2608,7 +2616,7 @@ mod tests {
     #[ignore]
     async fn r8_search_vectors() {
         register();
-        let dir = std::env::temp_dir().join("aventura-spike-r8");
+        let dir = scratch_dir().join("aventura-spike-r8");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut log = Log {
