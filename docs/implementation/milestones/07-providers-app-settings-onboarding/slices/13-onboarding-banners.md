@@ -974,8 +974,11 @@ installer, the story list's banner, and the E2E specs that drive both.
   `app.onboarding_key_link_*`): `LogKind` is `${LogSubsystem}.${string}`
   and a new subsystem would add a Logs chip.
 - **"Get a key" URLs.** NanoGPT `https://nano-gpt.com/api` (confirmed by
-  NanoGPT's docs) and NIM `https://build.nvidia.com/settings/api-keys`
-  (consistent with NVIDIA's docs). OpenRouter's is under Pending.
+  NanoGPT's docs), NIM `https://build.nvidia.com/settings/api-keys`
+  (consistent with NVIDIA's docs) and OpenRouter
+  `https://openrouter.ai/keys` (a keyless GET at the slice review
+  redirects through sign-in to the account's keys page; an unknown
+  sibling path answers 404).
 - **Desktop density pick is `Comfortable`, not `Compact`.** A desktop
   window resolves the stored `default` to compact already
   (`e2e/tests/appearance.spec.ts`), so with `Compact` "not yet applied"
@@ -985,8 +988,12 @@ installer, the story list's banner, and the E2E specs that drive both.
 
 ### Pending
 
-- **OpenRouter's key URL.** `https://openrouter.ai/keys` (the v1 app's
-  link) is unverified. Held for the developer.
+- **A committed-but-stale OpenAI-compatible `Finish` with no chat
+  model still pushes the custom-id landing.** Provisional. The session
+  flag opens the story list, which pushes Providers; on a store that is
+  still stale, Providers may not show the new provider, and the
+  stale-save toast already asks for a restart. The alternative: on a
+  stale exit, land on the story list with the stale toast only.
 - **The `.invalid` guard is provisional.** `onboarding.spec.ts` first
   runs the redirect against an unresolvable `.invalid` base, serial
   before the native case, so a request it misses fails instead of

@@ -809,7 +809,9 @@ slice-planning gate forces its resolution before that slice is planned.
   (`components/compounds/curated-model-picker.tsx:10` copies
   `embedding-models-panel.tsx:102`, and
   `components/embedder/effective-dim-picker.tsx`'s `formatStorage` is a
-  third; the panel imports the picker, so neither can host it);
+  third; the panel imports the picker, so neither can host it; Slice
+  7.13's Step 4, `components/onboarding/embedder-step.tsx`, adds a
+  fourth, MB-only, with "MB" inside its copy key);
   `resolveBridge` (`lib/embedder/download/import-pick.ts:6` copies
   `lib/embedder/download/driver.ts:22`, and `lib/embedder/local/runtime.ts:21`
   has a throwing variant); the model card's result shape
@@ -1899,19 +1901,13 @@ the iframe … Received URL: unknown due to CORS`
   run, and [`testing.md`](../testing.md) doesn't say so. Found when a
   mis-scoped run sent two keyless `GET https://openrouter.ai/api/v1/models`
   from an unrouted native-route case (Slice 7.13, 2026-12-18).
-  **Settled by** the script passing flags through, or `testing.md`
-  naming the trap.
-
-- **`formatModelSize` is copied across the embedder UI.** It is private
-  in `components/compounds/curated-model-picker.tsx` (`:10`) and
-  `components/compounds/embedding-models-panel.tsx` (`:102`), and
-  onboarding's Step 4 (`components/onboarding/embedder-step.tsx`) adds
-  a third, MB-only, with "MB" inside the copy key. Found at Slice
-  7.13's review (2026-12-18). **Settled by** one formatter in a shared
-  module, the unit out of the copy.
+  pnpm passes the literal `--` on and the script forwards argv as is,
+  so Playwright reads everything after it as filters. **Settled by**
+  the script dropping a leading `--` before it forwards, or
+  `testing.md` naming the trap.
 
 - **A locator comment names a test id the narrative card lacks.**
-  `e2e/locators/settings.ts` (around `:325`): the `profileCard`
+  `e2e/locators/settings.ts` (around `:359`): the `profileCard`
   comment says the narrative card is reachable through
   `profile-card-<id>`; only agent cards carry that id
   (`components/app-settings/agent-profile-card.tsx:140`), and the
