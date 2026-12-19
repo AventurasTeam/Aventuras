@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { Linking } from 'react-native'
-import { expect, fn, screen, spyOn, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
 import type { OnboardingProviderType } from '@/lib/actions'
 import type { TestProviderResult } from '@/lib/ai'
@@ -203,6 +203,14 @@ export const NativeRejectedKey: Story = {
     await expect(
       screen.queryByText(t('onboarding:providerConfig.unreachable', { provider })),
     ).toBeNull()
+    // Outside the live region the failure is never announced.
+    const region = await stepErrorRegion()
+    await expect(
+      within(region).getByText(t('onboarding:providerConfig.rejected', { provider })),
+    ).toBeVisible()
+    await expect(
+      within(region).getByRole('button', { name: t('onboarding:providerConfig.retry') }),
+    ).toBeVisible()
     await userEvent.click(button(t('onboarding:providerConfig.retry')))
     await expect(args.onRetry).toHaveBeenCalledTimes(1)
   },
