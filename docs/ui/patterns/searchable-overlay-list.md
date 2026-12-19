@@ -353,7 +353,13 @@ while layout settles: the inline list scrolls to the section's
 measured top, and the phone Sheet, where a sticky header measures at
 y 0, lands the section's first row from each cell's own measured
 layout, re-landing as cells measure until one apply reads fresh
-layout. A drag or a query change releases a held landing.
+layout. A drag or a query change releases a held landing. Focus
+stays inside the overlay throughout. On web the list keys its slots
+by section and row, so a header button whose section stays keeps
+focus however the rows above it shift; when the focused control goes
+instead (its section filtered out or emptied), focus that fell to
+`<body>` returns to the Shape 2 search input as the list commits the
+change, at the latest when the request applies.
 
 **`renderRow` width convention.** The substrate's row Pressable is
 `w-full flex-row`; a consumer's row root needs `w-full` (or

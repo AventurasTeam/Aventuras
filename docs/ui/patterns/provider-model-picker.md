@@ -221,7 +221,12 @@ acceptable); a section with no visible row by then, filtered out or
 emptied by the refresh, leaves the list where it is. A direct button,
 not a menu: the header holds one action, and a menu would open a
 Popover inside the picker's own Popover or phone Sheet. Each `↻` is a
-focus stop inside the overlay's trap.
+focus stop inside the overlay's trap. A pressed `↻` keeps focus
+through its refresh while its section stays; a refresh or filter that
+takes the section away returns focus to the search input, as the
+substrate's
+[`scrollRequest`](./searchable-overlay-list.md#filter-keyboard-focus--lifecycle)
+rule says.
 
 Custom-add lives in the sticky footer (below), not the header.
 
@@ -482,8 +487,10 @@ Stories cover:
 - **section refresh** — `(N)` follows a filter; `↻` calls
   `onRefreshProvider` with its provider and the list re-anchors to
   that section's top once it settles; no `↻` without the prop; a
-  section filtered away by then leaves the list where it is; a
-  refresh that rejects is logged and releases the `↻`.
+  section filtered away by then leaves the list where it is, with
+  focus back on the search; a pressed `↻` keeps focus as the rows
+  above its section shift; a refresh that rejects is logged and
+  releases the `↻`.
 - **embedding models not offered** — a model whose merged
   capabilities say embedding has no row in its section, in Favorites
   or under a search; a value naming it shows plain; a typed custom add

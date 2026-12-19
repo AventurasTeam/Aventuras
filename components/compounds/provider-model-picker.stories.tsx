@@ -723,36 +723,43 @@ function failPendingRefresh(reason: Error) {
 // stored-provider writer rehydrates the store before it resolves.
 function RefreshDemo({
   initialProviders = REFRESH_PROVIDERS,
+  favorites = [],
+  refreshedModels = REFRESHED_MODELS,
 }: {
   initialProviders?: ProviderSource[]
+  favorites?: ModelRef[]
+  refreshedModels?: ModelEntry[]
 }) {
   const [providers, setProviders] = useState(initialProviders)
   const [value, setValue] = useState<ModelRef | null>(null)
-  const onRefreshProvider = useCallback((providerId: string) => {
-    refreshProviderSpy(providerId)
-    return new Promise<void>((resolve, reject) => {
-      settleRefreshUnchanged = resolve
-      failRefresh = reject
-      landRefresh = () => {
-        setProviders((prev) =>
-          prev.map((p) => {
-            if (p.id !== providerId) return p
-            const models =
-              providerId === 'gamma' ? [...p.models, { id: 'gamma-extra' }] : REFRESHED_MODELS
-            return { ...p, models }
-          }),
-        )
-        resolve()
-      }
-    })
-  }, [])
+  const onRefreshProvider = useCallback(
+    (providerId: string) => {
+      refreshProviderSpy(providerId)
+      return new Promise<void>((resolve, reject) => {
+        settleRefreshUnchanged = resolve
+        failRefresh = reject
+        landRefresh = () => {
+          setProviders((prev) =>
+            prev.map((p) => {
+              if (p.id !== providerId) return p
+              const models =
+                providerId === 'gamma' ? [...p.models, { id: 'gamma-extra' }] : refreshedModels
+              return { ...p, models }
+            }),
+          )
+          resolve()
+        }
+      })
+    },
+    [refreshedModels],
+  )
   return (
     <View className="min-h-screen flex-col gap-3">
       <ProviderModelPicker
         value={value}
         onChange={setValue}
         providers={providers}
-        favorites={[]}
+        favorites={favorites}
         onFavoriteToggle={() => undefined}
         onAddCustom={() => undefined}
         onRefreshProvider={onRefreshProvider}
@@ -1024,6 +1031,12 @@ async function playRefreshHoldsScrollAndFocus({ phone }: { phone: boolean }) {
     expect(screen.queryByRole('group', { name: sectionHeader('Beta', 1) })).toBeNull(),
   )
   await expect(refreshProviderSpy).toHaveBeenCalledTimes(1)
+  // The pressed `↻` went with its section: focus is back on the search, and the keys still drive it.
+  await waitFor(() => expect(search).toHaveFocus())
+  const highlighted = search.getAttribute('aria-activedescendant')
+  await expect(highlighted).not.toBeNull()
+  await userEvent.keyboard('{ArrowDown}')
+  await waitFor(() => expect(search.getAttribute('aria-activedescendant')).not.toBe(highlighted))
 }
 
 export const SectionRefreshHoldsScrollAndFocus: Story = {
@@ -1035,6 +1048,52 @@ export const SectionRefreshHoldsScrollAndFocusPhone: Story = {
   globals: { viewport: { value: 'phone390' } },
   render: () => <RefreshDemo initialProviders={LONG_AHEAD_PROVIDERS} />,
   play: () => playRefreshHoldsScrollAndFocus({ phone: true }),
+}
+
+// Beta's refresh stops offering the starred beta-2, so the Favorites strip above Beta loses a row.
+const SHIFT_FAVORITES: ModelRef[] = [
+  { providerId: 'alpha', modelId: 'alpha-1' },
+  { providerId: 'beta', modelId: 'beta-2' },
+]
+const UNSTARRING_MODELS: ModelEntry[] = [
+  { id: 'beta-1' },
+  { id: 'beta-2', offered: false },
+  { id: 'beta-3' },
+]
+
+// Every slot below the Favorites strip moves up one, Beta's header among them.
+async function playRefreshKeepsFocusAsRowsShift({ phone }: { phone: boolean }) {
+  resetRefreshHarness()
+  await waitForTier(phone ? 'phone' : 'desktop')
+  await userEvent.click(screen.getByRole('button', { name: t('modelPicker.placeholder') }))
+  const beta = await screen.findByRole('group', { name: sectionHeader('Beta', 3) }, LIST_WAIT)
+  const refresh = within(beta).getByRole('button', { name: refreshLabel('Beta') })
+  await userEvent.click(refresh)
+  await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'true'))
+  await expect(document.activeElement).toBe(refresh)
+
+  landPendingRefresh()
+  await screen.findByRole('group', { name: sectionHeader('Beta', 2) })
+  await waitFor(() =>
+    expect(
+      screen.queryAllByRole('option').some((el) => el.id.endsWith('-favorite-beta-beta-2')),
+    ).toBe(false),
+  )
+  await expectSectionAtTop(sectionHeader('Beta', 2), { providerId: 'beta', modelId: 'beta-1' })
+  await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'false'))
+  await expect(document.activeElement).toBe(refresh)
+}
+
+/** A refresh that shifts the rows above its section keeps focus on the pressed `↻`. */
+export const SectionRefreshKeepsFocusAsRowsShift: Story = {
+  render: () => <RefreshDemo favorites={SHIFT_FAVORITES} refreshedModels={UNSTARRING_MODELS} />,
+  play: () => playRefreshKeepsFocusAsRowsShift({ phone: false }),
+}
+
+export const SectionRefreshKeepsFocusAsRowsShiftPhone: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  render: () => <RefreshDemo favorites={SHIFT_FAVORITES} refreshedModels={UNSTARRING_MODELS} />,
+  play: () => playRefreshKeepsFocusAsRowsShift({ phone: true }),
 }
 
 // No ThemeMatrix — picker portals through Popover / Sheet, escaping per-row theme scope.

@@ -410,6 +410,8 @@ type RowListProps<T> = {
   onInitialScrollDone: () => void
   pendingScrollSectionId: string | null
   onScrollRequestDone: () => void
+  /** Web: called when focus has fallen to <body> as the list re-rendered. */
+  onFocusLost?: () => void
   className?: string
   style?: ViewStyle
 }
@@ -941,9 +943,16 @@ function RowListWeb<T>({
   onInitialScrollDone,
   pendingScrollSectionId,
   onScrollRequestDone,
+  onFocusLost,
   className,
   style,
 }: RowListProps<T>) {
+  // A focused header button can unmount with its section, dropping focus to <body>, outside the
+  // overlay. Checked here, not in the shape: the phone Sheet's portal commits the list later.
+  useLayoutEffect(() => {
+    const active = document.activeElement
+    if (active === null || active === document.body) onFocusLost?.()
+  }, [sections, pendingScrollSectionId, onFocusLost])
   const isEmpty = sections.every((s) => s.rows.length === 0)
   if (isEmpty) {
     return (
@@ -1040,6 +1049,22 @@ function virtualTrackStyle(totalSize: number): CSSProperties {
 
 const GROUP_STYLE: CSSProperties = { display: 'contents' }
 
+// By section and row, not slot index, so a slot keeps its element (and the focus inside it) when a
+// section above gains or loses a row. A repeated id takes a suffix: keys stay unique.
+function slotKeys<T>(items: FlatItem<T>[]): string[] {
+  const seen = new Set<string>()
+  return items.map((item) => {
+    const base =
+      item.kind === 'header'
+        ? JSON.stringify(['header', item.sectionId])
+        : JSON.stringify(['row', item.sectionId, item.row.id])
+    let key = base
+    for (let n = 1; seen.has(key); n++) key = `${base}#${n}`
+    seen.add(key)
+    return key
+  })
+}
+
 type SectionRun = { sectionId: string; label: string | undefined; slots: VirtualItem[] }
 
 /** The rendered slots, cut into one run per section; a section's slots are always consecutive. */
@@ -1090,6 +1115,8 @@ function VirtualizedRowList<T>({
   style,
 }: VirtualizedRowListProps<T>) {
   const items = useMemo(() => flattenForVirtualizer(sections), [sections])
+  const keys = useMemo(() => slotKeys(items), [items])
+  const getItemKey = useCallback((index: number) => keys[index] ?? index, [keys])
   const parentRef = useRef<HTMLDivElement>(null)
 
   const stickyIndexes = useMemo(
@@ -1115,6 +1142,7 @@ function VirtualizedRowList<T>({
     estimateSize: () => 40,
     overscan: 8,
     rangeExtractor,
+    getItemKey,
   })
 
   // Declared before the highlight effect so a same-commit highlight scroll wins.
@@ -1277,6 +1305,7 @@ type SearchInputProps = {
   ariaInvalid?: boolean | 'true' | 'false'
   ariaLabel?: string
   ariaLabelledBy?: string
+  nativeID?: string
   className?: string
 }
 
@@ -1320,6 +1349,7 @@ function SearchInput({
   ariaInvalid,
   ariaLabel,
   ariaLabelledBy,
+  nativeID,
   className,
 }: SearchInputProps) {
   // aria-activedescendant must reference a DOM-mounted element — the listbox only
@@ -1347,6 +1377,7 @@ function SearchInput({
       aria-autocomplete="list"
       aria-controls={listboxId}
       aria-activedescendant={activeDescendant}
+      nativeID={nativeID}
       leading={
         showLeadingGlyph ? <Icon as={Search} size="sm" className="text-fg-muted" /> : undefined
       }
@@ -1448,7 +1479,11 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
 
   const listboxId = useId()
   const rowIdPrefix = useId()
+  const searchId = useId()
   const triggerRef = useRef<unknown>(null)
+  const focusSearch = useCallback(() => {
+    if (open) document.getElementById(searchId)?.focus()
+  }, [open, searchId])
 
   // Native popovers can't read the Radix trigger-width CSS var; measure the
   // trigger at open so matchTriggerWidth holds on tablet tiers too.
@@ -1577,6 +1612,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
         ariaInvalid={ariaInvalid}
         ariaLabel={ariaLabel}
         ariaLabelledBy={ariaLabelledBy}
+        nativeID={searchId}
         className="mb-3"
       />
       <RowList
@@ -1594,6 +1630,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
         onInitialScrollDone={clearInitialScroll}
         pendingScrollSectionId={pendingScrollSectionId}
         onScrollRequestDone={clearScrollRequest}
+        onFocusLost={focusSearch}
         // Sheet has p-6 outer padding — bleed rows full-width via -mx-6 so dividers /
         // tint hover reach the sheet edge. Popover has p-4 + lighter row chrome, so no
         // bleed (rows respect the container padding; text aligns with the search field).
