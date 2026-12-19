@@ -141,6 +141,45 @@ function chatBody(model: string, stream: boolean): string {
   return JSON.stringify({ model, stream, messages: [{ role: 'user', content: 'Route guard.' }] })
 }
 
+async function expectRedirectGuard(app: LaunchedApp, llm: MockLlm): Promise<void> {
+  const page = app.window
+  const catalog = openRouterCatalog(openRouterDefaults())
+  llm.serveOpenRouterCatalog(catalog)
+  llm.setNarrative(GUARD_NARRATIVE)
+  const unroute = await routeProviderBaseToMock(app, GUARD_BASE, llm.url)
+  try {
+    const models = await sendFromRenderer(page, `${GUARD_BASE}/models`, { method: 'GET' })
+    expect(JSON.parse(answered(models))).toEqual({ data: catalog })
+
+    const key = await sendFromRenderer(page, `${GUARD_BASE}/key`, {
+      method: 'GET',
+      headers: GUARD_KEY_HEADERS,
+    })
+    expect(JSON.parse(answered(key))).toEqual({ data: { label: 'mock' } })
+
+    const structured = await sendFromRenderer(page, `${GUARD_BASE}/chat/completions`, {
+      method: 'POST',
+      headers: GUARD_JSON_HEADERS,
+      body: chatBody('guard/structured', false),
+    })
+    expect(JSON.parse(answered(structured))).toMatchObject({
+      choices: [{ message: { role: 'assistant', content: '{}' } }],
+    })
+
+    const streamed = await sendFromRenderer(page, `${GUARD_BASE}/chat/completions`, {
+      method: 'POST',
+      headers: GUARD_JSON_HEADERS,
+      body: chatBody('guard/stream', true),
+    })
+    const sse = answered(streamed)
+    expect(sse).toContain('data: ')
+    expect(sse).toContain(GUARD_NARRATIVE)
+  } finally {
+    // The assertion's error is the one to report; a `.invalid` route left behind reaches nothing.
+    await unroute().catch(() => {})
+  }
+}
+
 test.describe('onboarding · the gate, and a close mid-wizard', () => {
   let app: LaunchedApp
   let userDataDir: string
@@ -190,13 +229,14 @@ test.describe('onboarding · the gate, and a close mid-wizard', () => {
 })
 
 test.describe('onboarding · OpenRouter, Finish on the installed model', () => {
-  // The guard runs first and a failure skips the native case, so a broken redirect is caught on a
-  // base that can't resolve before any request goes to the OpenRouter base.
+  // The guard runs first, or at the native case's start when a filter drops it; a failure stops the
+  // native case, so a broken redirect is caught on an unresolvable base before any OpenRouter call.
   test.describe.configure({ mode: 'serial' })
 
   let app: LaunchedApp
   let llm: MockLlm
   let userDataDir: string | undefined
+  let guardPassed = false
 
   test.beforeAll(async () => {
     const unsupported = NATIVE_ROUTING_UNSUPPORTED[currentMode()]
@@ -216,45 +256,13 @@ test.describe('onboarding · OpenRouter, Finish on the installed model', () => {
   })
 
   test('the redirect answers the catalog, the key check and both chat shapes from the mock', async () => {
-    const page = app.window
-    const catalog = openRouterCatalog(openRouterDefaults())
-    llm.serveOpenRouterCatalog(catalog)
-    llm.setNarrative(GUARD_NARRATIVE)
-    const unroute = await routeProviderBaseToMock(app, GUARD_BASE, llm.url)
-    try {
-      const models = await sendFromRenderer(page, `${GUARD_BASE}/models`, { method: 'GET' })
-      expect(JSON.parse(answered(models))).toEqual({ data: catalog })
-
-      const key = await sendFromRenderer(page, `${GUARD_BASE}/key`, {
-        method: 'GET',
-        headers: GUARD_KEY_HEADERS,
-      })
-      expect(JSON.parse(answered(key))).toEqual({ data: { label: 'mock' } })
-
-      const structured = await sendFromRenderer(page, `${GUARD_BASE}/chat/completions`, {
-        method: 'POST',
-        headers: GUARD_JSON_HEADERS,
-        body: chatBody('guard/structured', false),
-      })
-      expect(JSON.parse(answered(structured))).toMatchObject({
-        choices: [{ message: { role: 'assistant', content: '{}' } }],
-      })
-
-      const streamed = await sendFromRenderer(page, `${GUARD_BASE}/chat/completions`, {
-        method: 'POST',
-        headers: GUARD_JSON_HEADERS,
-        body: chatBody('guard/stream', true),
-      })
-      const sse = answered(streamed)
-      expect(sse).toContain('data: ')
-      expect(sse).toContain(GUARD_NARRATIVE)
-    } finally {
-      await unroute()
-    }
+    await expectRedirectGuard(app, llm)
+    guardPassed = true
   })
 
   test("Finish seeds the type's defaults and lands on the story list with no dialog or banner; a new story's turn calls the narrative default", async () => {
     test.setTimeout(240_000)
+    if (!guardPassed) await expectRedirectGuard(app, llm)
     const entry = openRouterDefaults()
     const catalog = openRouterCatalog(entry)
     const page = app.window
@@ -309,7 +317,6 @@ test.describe('onboarding · OpenRouter, Finish on the installed model', () => {
     expect(stored.embeddingModelId).toBe((await ensureEmbedderModel()).modelId)
     expect(stored.embeddingProviderId).toBeNull()
     expect(stored.completedAt).not.toBeNull()
-    // After the reads: the no-embedder banner waits on the installed listing.
     await expect(home.appBanner(page)).toHaveCount(0)
 
     const turnFrom = llm.requests.length
@@ -366,7 +373,6 @@ test.describe('onboarding · OpenAI-compatible with one chat model, Finish', () 
     expect(narrativeOf(stored)?.modelRef).toEqual({ providerId: provider.id, modelId: SOLO_MODEL })
     expect(stored.embeddingModelId).toBe((await ensureEmbedderModel()).modelId)
     expect(stored.completedAt).not.toBeNull()
-    // After the reads: the no-embedder banner waits on the installed listing.
     await expect(home.appBanner(page)).toHaveCount(0)
   })
 })
