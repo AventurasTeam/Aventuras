@@ -86,10 +86,10 @@ describe('useListingRetry', () => {
   })
 
   it('drops the retry when the wizard leaves Step 4 before the scan lands', () => {
-    const { onFailed, view } = mount({ active: true })
+    const { onFailed, view } = mount({ active: listingRetryActive(4, 'curated') })
     act(() => view.result.current())
 
-    view.rerender({ active: false })
+    view.rerender({ active: listingRetryActive(3, 'curated') })
     act(() => installedModelsStore.failRefresh(lastScan(), 'late'))
 
     expect(onFailed).not.toHaveBeenCalled()

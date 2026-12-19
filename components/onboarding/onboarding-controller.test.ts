@@ -380,6 +380,8 @@ describe('Step 3', () => {
 
   it('a key with a trailing newline starts no check and no test', async () => {
     const h = setup()
+    h.deps.checkProvider.mockResolvedValue(LISTED)
+    h.deps.testTypedProvider.mockResolvedValue({ ok: true })
     await toStep3(h, 'openrouter', { apiKey: `${KEY}\n` })
     h.controller.next()
     h.controller.test()
@@ -390,6 +392,7 @@ describe('Step 3', () => {
 
   it('an empty OpenAI-compatible endpoint starts no check', async () => {
     const h = setup()
+    h.deps.checkProvider.mockResolvedValue(COMPATIBLE_LISTED)
     await toStep3(h, 'openai-compatible', { endpoint: '' })
     h.controller.next()
     expect(h.deps.checkProvider).not.toHaveBeenCalled()
@@ -438,6 +441,16 @@ describe('Step 3', () => {
       status: 'done',
       result: { ok: false, kind: 'auth', status: 401 },
     })
+  })
+
+  it('a Test that throws shows a network failure, not a Test still running', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const h = setup()
+    await toStep3(h, 'openrouter', { apiKey: KEY })
+    h.deps.testTypedProvider.mockRejectedValueOnce(new Error('socket hang up'))
+    h.controller.test()
+    await flush()
+    expect(h.state().test).toEqual({ status: 'done', result: { ok: false, kind: 'network' } })
   })
 })
 
@@ -563,7 +576,9 @@ describe('Step 4', () => {
         }),
     )
     h.controller.finish(null)
-    await vi.advanceTimersByTimeAsync(EMBEDDING_PROBE_TIMEOUT_MS)
+    await vi.advanceTimersByTimeAsync(EMBEDDING_PROBE_TIMEOUT_MS - 1)
+    expect(h.state().probe.status).toBe('running')
+    await vi.advanceTimersByTimeAsync(1)
     await flush()
     expect(h.state().probe).toEqual({ status: 'failed', failure: { kind: 'timeout' } })
     expect(h.deps.completeOnboarding).not.toHaveBeenCalled()
@@ -594,6 +609,38 @@ describe('Step 4', () => {
     probe.resolve(PROBED)
     await flush()
     expect(h.deps.completeOnboarding).not.toHaveBeenCalled()
+  })
+
+  it('a probe that throws fails inline, not a probe still running', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const h = setup()
+    await toProviderPick(h)
+    h.deps.probeEmbedder.mockRejectedValueOnce(new Error('socket hang up'))
+    h.controller.finish(null)
+    await flush()
+    expect(h.state().probe).toEqual({
+      status: 'failed',
+      failure: { ok: false, kind: 'call', message: 'socket hang up' },
+    })
+    expect(h.deps.completeOnboarding).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Skip', (h: Harness) => h.controller.skip()],
+    ['the advanced-setup link', (h: Harness) => h.controller.advancedSetup()],
+  ])('%s while probing aborts the probe and seeds the provider', async (_label, press) => {
+    const h = setup()
+    await toProviderPick(h)
+    h.deps.probeEmbedder.mockReturnValueOnce(deferred<EmbedderTestResult>().promise)
+    h.controller.finish(null)
+    const signal = h.deps.probeEmbedder.mock.calls[0][2]
+    press(h)
+    await flush()
+    expect(signal.aborted).toBe(true)
+    expect(h.deps.completeOnboarding).toHaveBeenCalledExactlyOnceWith({
+      kind: 'seed',
+      provider: COMPATIBLE_INPUT,
+    })
   })
 
   it("a failed exit after a probe's success leaves no probe running", async () => {

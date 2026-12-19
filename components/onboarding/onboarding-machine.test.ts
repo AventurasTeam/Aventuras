@@ -6,7 +6,7 @@ import type {
   OnboardingProviderType,
 } from '@/lib/actions'
 import type { CatalogEntry } from '@/lib/ai'
-import { EMBEDDER_CATALOG, getDefaultCatalogEntry } from '@/lib/embedder'
+import { EMBEDDER_CATALOG } from '@/lib/embedder'
 import { resolveStoredUiLanguage } from '@/lib/i18n'
 
 import {
@@ -46,13 +46,19 @@ function listed(...entries: CatalogEntry[]): FetchOutcome {
 }
 const FAILED: FetchOutcome = { kind: 'failed' }
 
+function defaultCuratedId(): string {
+  const entry = EMBEDDER_CATALOG.models.find((model) => model.tags.includes('default'))
+  if (entry === undefined) throw new Error('the catalog holds no default entry')
+  return entry.id
+}
+
 function otherCuratedId(): string {
   const entry = EMBEDDER_CATALOG.models.find((model) => !model.tags.includes('default'))
   if (entry === undefined) throw new Error('the catalog holds only its default entry')
   return entry.id
 }
 
-const CURATED_DEFAULT: EmbedderChoice = { group: 'curated', modelId: getDefaultCatalogEntry().id }
+const CURATED_DEFAULT: EmbedderChoice = { group: 'curated', modelId: defaultCuratedId() }
 const OTHER_CURATED: EmbedderChoice = { group: 'curated', modelId: otherCuratedId() }
 const PROVIDER_PICK: EmbedderChoice = { group: 'provider', modelId: EMBED.id }
 const DAMAGED: Step4Refusal = {
@@ -421,6 +427,18 @@ describe('Step 4', () => {
     const repicked = run(running, { type: 'embedder-picked', choice: OTHER_CURATED })
     expect(repicked.probe).toEqual({ status: 'idle' })
     expect(run(repicked, { type: 'probe-failed', token: 3, failure: PROBE_FAILURE })).toBe(repicked)
+  })
+
+  it('drops a failure from a probe a newer one replaced', () => {
+    const newer = run(
+      onStep4('openai-compatible', listed(CHAT, EMBED)),
+      { type: 'embedder-picked', choice: PROVIDER_PICK },
+      { type: 'probe-started', token: 3 },
+      { type: 'embedder-picked', choice: PROVIDER_PICK },
+      { type: 'probe-started', token: 4 },
+    )
+    expect(newer.probe).toEqual({ status: 'running', token: 4 })
+    expect(run(newer, { type: 'probe-failed', token: 3, failure: PROBE_FAILURE })).toBe(newer)
   })
 
   it.each([DAMAGED, { kind: 'listing-failed' }] satisfies Step4Refusal[])(
