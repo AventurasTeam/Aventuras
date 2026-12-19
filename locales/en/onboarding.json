@@ -36,7 +36,7 @@
     "test": "Test",
     "testRunning": "Testing…",
     "testOk": "Connection works.",
-    "testFailed": "Couldn't reach {{provider}}. Check the key, or finish setup and fix later in Settings.",
+    "testFailed": "Couldn't reach {{provider}}. Check the key and try again, or skip for now and fix it later in Settings.",
     "testFailedCompatible": "Couldn't reach this endpoint. Check the endpoint and key, or finish setup and fix later in Settings.",
     "keyLink": "Don't have one? Get an API key from {{provider}} →",
     "compatibleWarning": "If your server lists more than one model, you'll pick the narrative model in Settings after Finish.",

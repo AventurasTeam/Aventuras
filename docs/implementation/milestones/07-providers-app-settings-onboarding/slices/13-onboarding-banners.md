@@ -934,6 +934,14 @@ installer, the story list's banner, and the E2E specs that drive both.
   problems in Profiles need attention." (one: "1 problem in Profiles
   needs attention."); the keys and the count are unchanged. Canon:
   [`banners.md → Variants`](../../../../ui/patterns/banners.md#variants).
+- **Native Step 3's Test-failure copy names the exits that exist.** The
+  developer's answer, in the developer's words "Q101: A". A native type
+  can't advance while its provider check fails, so "or finish setup"
+  named an exit the user doesn't have. `providerConfig.testFailed` now
+  reads "Couldn't reach <Provider>. Check the key and try again, or skip
+  for now and fix it later in Settings."; `testFailedCompatible` keeps
+  "finish setup", since that path can advance. Canon:
+  [`onboarding.md → Step 3`](../../../../ui/screens/onboarding/onboarding.md#step-3--configure-provider).
 
 ### Implementer choices
 

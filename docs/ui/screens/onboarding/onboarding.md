@@ -202,9 +202,11 @@ successful fetch is fetched again.
 
 - **`Test`** is optional. Checks the typed key against the provider.
   Success → green check. Failure → inline warning:
-  `Couldn't reach <Provider>. Check the key, or finish
-setup and fix later in Settings.` **Does not block `Next`** —
-  same skippable philosophy as the rest of the wizard.
+  `Couldn't reach <Provider>. Check the key and try again, or skip
+for now and fix it later in Settings.` On a native provider,
+  `Next` runs the same check and stays on Step 3 while it fails, so
+  `Skip for now` is the way out. On OpenAI-compatible, `Test` never
+  blocks `Next`.
 - **Helper link** opens the provider's API-key acquisition page in
   the user's default browser.
 
