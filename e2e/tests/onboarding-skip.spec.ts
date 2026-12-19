@@ -1,12 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
-
-import type { ModelProfile, ProviderInstance } from '@/lib/db'
+import { expect, test } from '@playwright/test'
 
 import { configureProvider, passBasics } from '../flows/onboarding'
-import { queryApp } from '../harness/db'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { startMockLlm, type MockLlm } from '../harness/mock-llm'
 import { createFreshUserDataDir, removeUserDataDir } from '../harness/seed'
+import { narrativeOf, readStoredSettings } from '../harness/stored-settings'
 import { home } from '../locators/home'
 import { onboarding } from '../locators/onboarding'
 import { appSettings } from '../locators/settings'
@@ -18,35 +16,6 @@ import { appSettings } from '../locators/settings'
 // No `embed` in either id: the fetch flags an id matching /embed/i as an embedding model.
 const ADDED_MODEL = 'e2e/added-chat'
 const SKIP_MODEL = 'e2e/skip-chat'
-
-type StoredSettings = {
-  providers: ProviderInstance[]
-  profiles: ModelProfile[]
-  defaultProviderId: string | null
-  embeddingModelId: string | null
-  completedAt: number | null
-}
-
-const SETTINGS_SQL = `SELECT providers, profiles, default_provider_id, embedding_model_id,
-    onboarding_completed_at
-  FROM app_settings WHERE id = 'singleton'`
-
-async function readSettings(page: Page): Promise<StoredSettings> {
-  const [[providers, profiles, defaultProviderId, embeddingModelId, completedAt]] = await queryApp(
-    page,
-    SETTINGS_SQL,
-  )
-  return {
-    providers: JSON.parse(providers as string) as ProviderInstance[],
-    profiles: JSON.parse(profiles as string) as ModelProfile[],
-    defaultProviderId: defaultProviderId as string | null,
-    embeddingModelId: embeddingModelId as string | null,
-    completedAt: completedAt === null ? null : Number(completedAt),
-  }
-}
-
-const narrativeOf = (stored: StoredSettings): ModelProfile | undefined =>
-  stored.profiles.find((profile) => profile.kind === 'narrative')
 
 test.describe('onboarding · Skip on Step 1, then a provider added in App Settings', () => {
   let app: LaunchedApp
@@ -77,7 +46,7 @@ test.describe('onboarding · Skip on Step 1, then a provider added in App Settin
 
     await expect(home.appBannerMessage(page, 'no-providers')).toBeVisible({ timeout: 20_000 })
     await expect(home.createFirstStory(page)).toBeVisible()
-    const skipped = await readSettings(page)
+    const skipped = await readStoredSettings(page)
     expect(skipped.completedAt).not.toBeNull()
     expect(skipped.providers).toEqual([])
     expect(narrativeOf(skipped)).toBeDefined()
@@ -94,8 +63,8 @@ test.describe('onboarding · Skip on Step 1, then a provider added in App Settin
     await appSettings.addEndpointConfirm(dialog).click()
     await expect(dialog).toBeHidden()
 
-    await expect.poll(async () => (await readSettings(page)).providers.length).toBe(1)
-    const added = await readSettings(page)
+    await expect.poll(async () => (await readStoredSettings(page)).providers.length).toBe(1)
+    const added = await readStoredSettings(page)
     const [provider] = added.providers
     expect(provider).toMatchObject({ type: 'openai-compatible', endpoint: llm.url })
     expect(added.defaultProviderId).toBe(provider.id)
@@ -103,7 +72,7 @@ test.describe('onboarding · Skip on Step 1, then a provider added in App Settin
     await appSettings.profilesTab(page).click()
     await expect(appSettings.profilesTab(page)).toHaveAttribute('aria-selected', 'true')
     await expect(appSettings.profileNoModel(appSettings.narrativeProfileCard(page))).toBeVisible()
-    expect(narrativeOf(await readSettings(page))).not.toHaveProperty('modelRef')
+    expect(narrativeOf(await readStoredSettings(page))).not.toHaveProperty('modelRef')
   })
 })
 
@@ -135,7 +104,7 @@ test.describe('onboarding · Skip on Step 4 with the fixture model installed', (
     await onboarding.skip(page).click()
 
     await expect(home.appBannerMessage(page, 'no-embedder')).toBeVisible({ timeout: 20_000 })
-    const stored = await readSettings(page)
+    const stored = await readStoredSettings(page)
     expect(stored.providers).toHaveLength(1)
     const [provider] = stored.providers
     expect(provider.type).toBe('openai-compatible')

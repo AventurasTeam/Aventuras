@@ -1,18 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { PROVIDER_DEFAULTS, PROVIDER_WIRE, type ProviderTypeDefaults } from '@/lib/ai'
-import type { ModelProfile, ProviderInstance } from '@/lib/db'
+import type { ProviderInstance } from '@/lib/db'
 
 import { createCreativeStory } from '../flows/create-story'
 import { configureProvider, passBasics, pickProviderType } from '../flows/onboarding'
 import { takeTurn } from '../flows/turn'
-import { queryApp } from '../harness/db'
 import { ensureEmbedderModel } from '../harness/embedder'
 import { t } from '../harness/i18n'
 import { currentMode, launchApp, type LaunchedApp } from '../harness/launch'
 import { startMockLlm, type MockLlm } from '../harness/mock-llm'
 import { routeProviderBaseToMock } from '../harness/native-route'
 import { createFreshUserDataDir, E2E_CLOSED_ENDPOINT, removeUserDataDir } from '../harness/seed'
+import { narrativeOf, readStoredSettings } from '../harness/stored-settings'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { onboarding } from '../locators/onboarding'
@@ -44,50 +44,6 @@ const NATIVE_STORY = {
 // No `embed` in either id: the fetch flags an id matching /embed/i as an embedding model.
 const SOLO_MODEL = 'e2e/solo-chat'
 const PAIR_MODELS = ['e2e/chat-a', 'e2e/chat-b'] as const
-
-type StoredSettings = {
-  providers: ProviderInstance[]
-  profiles: ModelProfile[]
-  assignments: Record<string, string>
-  defaultProviderId: string | null
-  embeddingModelId: string | null
-  embeddingProviderId: string | null
-  completedAt: number | null
-  density: unknown
-}
-
-const SETTINGS_SQL = `SELECT providers, profiles, assignments, default_provider_id,
-    embedding_model_id, embedding_provider_id, onboarding_completed_at,
-    json_extract(appearance, '$.density')
-  FROM app_settings WHERE id = 'singleton'`
-
-async function readSettings(page: Page): Promise<StoredSettings> {
-  const [
-    [
-      providers,
-      profiles,
-      assignments,
-      defaultProviderId,
-      embeddingModelId,
-      embeddingProviderId,
-      completedAt,
-      density,
-    ],
-  ] = await queryApp(page, SETTINGS_SQL)
-  return {
-    providers: JSON.parse(providers as string) as ProviderInstance[],
-    profiles: JSON.parse(profiles as string) as ModelProfile[],
-    assignments: JSON.parse(assignments as string) as Record<string, string>,
-    defaultProviderId: defaultProviderId as string | null,
-    embeddingModelId: embeddingModelId as string | null,
-    embeddingProviderId: embeddingProviderId as string | null,
-    completedAt: completedAt === null ? null : Number(completedAt),
-    density,
-  }
-}
-
-const narrativeOf = (stored: StoredSettings): ModelProfile | undefined =>
-  stored.profiles.find((profile) => profile.kind === 'narrative')
 
 function openRouterDefaults(): ProviderTypeDefaults {
   const entry = PROVIDER_DEFAULTS.openrouter
@@ -203,11 +159,11 @@ test.describe('onboarding · the gate, and a close mid-wizard', () => {
     // Both: the empty list shows `Create your first story` in place of `New story`.
     await expect(home.newStory(page)).toHaveCount(0)
     await expect(home.createFirstStory(page)).toHaveCount(0)
-    expect((await readSettings(page)).completedAt).toBeNull()
+    expect((await readStoredSettings(page)).completedAt).toBeNull()
 
     await appSettings.densityOption(page, 'compact').click()
     await passBasics(page)
-    await expect.poll(async () => (await readSettings(page)).density).toBe('compact')
+    await expect.poll(async () => (await readStoredSettings(page)).density).toBe('compact')
 
     await pickProviderType(page, 'openai-compatible')
     await onboarding.endpoint(page).fill(E2E_CLOSED_ENDPOINT)
@@ -221,7 +177,7 @@ test.describe('onboarding · the gate, and a close mid-wizard', () => {
     page = app.window
     await expect(onboarding.progress(page, 1)).toBeVisible({ timeout: 30_000 })
     await expect(appSettings.densityOption(page, 'compact')).toBeChecked()
-    const relaunched = await readSettings(page)
+    const relaunched = await readStoredSettings(page)
     expect(relaunched.providers).toEqual([])
     expect(relaunched.completedAt).toBeNull()
     expect(relaunched.density).toBe('compact')
@@ -292,7 +248,7 @@ test.describe('onboarding · OpenRouter, Finish on the installed model', () => {
     await expect(home.createFirstStory(page)).toBeVisible()
     await expect(onboarding.skip(page)).toHaveCount(0)
 
-    const stored = await readSettings(page)
+    const stored = await readStoredSettings(page)
     expect(stored.providers).toHaveLength(1)
     const [provider] = stored.providers
     expect(provider.type).toBe('openrouter')
@@ -365,7 +321,7 @@ test.describe('onboarding · OpenAI-compatible with one chat model, Finish', () 
     })
     await expect(home.createFirstStory(page)).toBeVisible()
 
-    const stored = await readSettings(page)
+    const stored = await readStoredSettings(page)
     expect(stored.providers).toHaveLength(1)
     const [provider] = stored.providers
     expect(provider).toMatchObject({ type: 'openai-compatible', endpoint: llm.url })
@@ -408,7 +364,7 @@ test.describe('onboarding · OpenAI-compatible with two chat models, Finish', ()
       timeout: 30_000,
     })
     await expect(appSettings.profileNoModel(appSettings.narrativeProfileCard(page))).toBeVisible()
-    const stored = await readSettings(page)
+    const stored = await readStoredSettings(page)
     expect(narrativeOf(stored)).toBeDefined()
     expect(narrativeOf(stored)).not.toHaveProperty('modelRef')
     expect(stored.profiles.filter((profile) => profile.kind === 'agent')).toEqual([])
