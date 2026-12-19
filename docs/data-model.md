@@ -2319,7 +2319,9 @@ or the app-level narrative default points at it. Specifically:
   whose `embedding_swap_provider_id` alone targets this provider does
   not block deletion: the story's source vectors remain intact on its
   active embedder, and `SwapResumeDialog` already pre-flights and allows
-  cancelling the switch cleanly.
+  cancelling the switch cleanly. A swap's final write refuses a provider
+  no longer stored, in the same batch, so a delete landing mid-swap
+  leaves the marker for that pre-flight to cancel.
 
 The user changes the relevant defaults first, then retries. The
 `providers[].length ≥ 1` invariant falls out for free —

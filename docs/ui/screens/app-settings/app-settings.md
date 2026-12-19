@@ -533,7 +533,9 @@ override's instead
     and `settings.embedding_provider_id` matching this provider; interrupted
     swap targets in `embedding_swap_provider_id` do not block, since
     [`SwapResumeDialog`](../../../memory/retrieval.md#model-swap-ux)
-    pre-flights and cancels them cleanly). Per-story embedder blockers
+    pre-flights and cancels them cleanly, and a swap's final write
+    refuses a provider no longer stored, leaving the marker for that
+    pre-flight to cancel). Per-story embedder blockers
     name up to 3 affected stories in recency order (`+<K> more` for any
     remainder; blank title falls back to `Untitled story`). When multiple
     blockers fire together, they render as a bulleted list inside
