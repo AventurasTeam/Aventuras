@@ -89,6 +89,17 @@ async fn r2_top_entries(
         )
     };
     let scope = format!("se.story_id = ?3 AND {}", story.predicate(4));
+    // The grouped form's sorter carries each row's embedding to the aggregate; this one sorts
+    // only (entry, chunk, distance).
+    let distances_first = format!(
+        "WITH dist AS MATERIALIZED (
+             SELECT se.id AS e, c.id AS c, vec_distance_cosine(v.embedding, ?1) AS dd
+             FROM {}
+             JOIN search_vectors v ON v.key_id = c.key_id AND v.space_id = ?2
+             WHERE {scope})
+         SELECT e, c, min(dd) AS dd FROM dist GROUP BY e ORDER BY dd, e LIMIT {N}",
+        schema.chunk_join()
+    );
     let hits = |rows: Vec<sqlx::sqlite::SqliteRow>| -> Vec<Hit> {
         rows.iter().map(|r| (r.get(0), r.get(1))).collect()
     };
@@ -127,14 +138,28 @@ async fn r2_top_entries(
                 .bind(story.id.clone()),
         )
     };
-    for (stats, pinned) in fixture::SEMANTIC_RUNS {
-        let sql = grouped(&scope, pinned);
+    let runs = [
+        (Stats::None, false, false),
+        (Stats::None, true, false),
+        (Stats::None, false, true),
+        (Stats::Analyze, false, false),
+    ];
+    for (stats, pinned, first) in runs {
+        let sql = if first {
+            distances_first.clone()
+        } else {
+            grouped(&scope, pinned)
+        };
         let fetch = || async {
             Ok::<_, String>(hits(query(sql.clone()).fetch_all(pool).await.map_err(err)?))
         };
-        let run = fixture::run_name(stats, pinned);
+        let run = if first {
+            "stats=none distances-first"
+        } else {
+            fixture::run_name(stats, pinned)
+        };
         let setup = match stats {
-            Stats::None if pinned => String::new(),
+            Stats::None if pinned || first => String::new(),
             Stats::None => format!(
                 "entries={} chunks={} visible={} build={build:.1?} db={db_mb:.0}MB",
                 story.visible_entries.len(),
