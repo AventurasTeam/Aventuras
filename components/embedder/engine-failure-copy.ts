@@ -1,11 +1,25 @@
-import { brokenHealthOf, EmbedderInitError, storyEmbedderBrokenText } from '@/lib/embedder'
-import { SwapBusyError, SwapConfigError } from '@/lib/embedder-swap'
+import {
+  brokenHealthOf,
+  EmbedderInitError,
+  storyEmbedderBrokenText,
+  type EmbedderConfigFailure,
+} from '@/lib/embedder'
+import { SwapBusyError, SwapConfigError, SwapProviderRemovedError } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
 
 export type EngineFailureNotice = { level: 'info' | 'error'; message: string }
 
 /** Which config a `SwapConfigError` failed on: the story's current model, or a switch's target. */
 export type EngineFailureSubject = 'current' | 'target'
+
+// A flip refused for a removed provider reads as the config failure the next attempt resolves to.
+const PROVIDER_REMOVED: EmbedderConfigFailure = { ok: false, reason: 'no-provider' }
+
+function configFailureOf(error: unknown): EmbedderConfigFailure | null {
+  if (error instanceof SwapConfigError) return error.failure
+  if (error instanceof SwapProviderRemovedError) return PROVIDER_REMOVED
+  return null
+}
 
 /** An engine rejection's toast; only the story's own config failure toasts its reason line. */
 export function engineFailureNotice(
@@ -15,12 +29,13 @@ export function engineFailureNotice(
   if (error instanceof SwapBusyError) {
     return { level: 'info', message: t('storySettings:memory.busy') }
   }
-  if (error instanceof SwapConfigError) {
+  const configFailure = configFailureOf(error)
+  if (configFailure !== null) {
     // The reason lines describe the story's own embedder, which a switch's target isn't.
     if (subject === 'target') {
       return { level: 'error', message: t('storySettings:memory.switchTargetUnavailable') }
     }
-    return { level: 'error', message: storyEmbedderBrokenText(brokenHealthOf(error.failure)) }
+    return { level: 'error', message: storyEmbedderBrokenText(brokenHealthOf(configFailure)) }
   }
   if (error instanceof EmbedderInitError) {
     return { level: 'error', message: t('storySettings:memory.embedderInitFailed') }

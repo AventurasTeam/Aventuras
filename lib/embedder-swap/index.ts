@@ -5,6 +5,7 @@ export {
   SwapInProgressError,
   SwapMarkerChangedError,
   SwapNotInProgressError,
+  SwapProviderRemovedError,
   SwapStoryMissingError,
   type SwapDeps,
   type SwapParams,

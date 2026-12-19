@@ -8,6 +8,8 @@ import {
   flagEmbeddingStaleOps,
   isVecFamilyTable,
   flagBranchesEmbeddingStaleOps,
+  providerStoredGuardOp,
+  providerStoredQuery,
   recomputeStaleOps,
   setEmbeddingTargetOp,
   setSwapTargetDimOp,
@@ -105,6 +107,17 @@ export class SwapStoryMissingError extends Error {
   constructor(storyId: string) {
     super(`Story ${storyId} is gone or has null settings; refusing to flip`)
     this.name = 'SwapStoryMissingError'
+  }
+}
+
+/** Phase 2's flip was refused: the target's provider is no longer stored. The marker stays. */
+export class SwapProviderRemovedError extends Error {
+  constructor(storyId: string, providerId: string, options?: ErrorOptions) {
+    super(
+      `Story ${storyId}'s swap target provider ${providerId} is no longer stored; refusing to flip`,
+      options,
+    )
+    this.name = 'SwapProviderRemovedError'
   }
 }
 
@@ -261,15 +274,35 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
       p.currentModelId,
     )
   }
-  await deps.runInTransaction([
-    ...deleteOldOps,
-    // Phase 1 embedded at what the target config truncates to; the story keeps exactly that.
-    setEmbeddingTargetOp(p.storyId, targetOf(p.targetConfig), deps.now(), {
-      dropEffectiveDim: p.targetConfig.backend === 'provider' && p.targetConfig.truncation === null,
-    }),
-    clearSwapTargetOp(p.storyId, deps.now()),
-  ])
+  // A provider deleted since the target resolved refuses the flip in-batch, keeping the marker
+  // for the resume pre-flight to read as unresolvable and cancel.
+  const guardedProviderId = p.targetConfig.backend === 'provider' ? p.targetConfig.providerId : null
+  try {
+    await deps.runInTransaction([
+      ...(guardedProviderId == null ? [] : [providerStoredGuardOp(guardedProviderId)]),
+      ...deleteOldOps,
+      // Phase 1 embedded at what the target config truncates to; the story keeps exactly that.
+      setEmbeddingTargetOp(p.storyId, targetOf(p.targetConfig), deps.now(), {
+        dropEffectiveDim:
+          p.targetConfig.backend === 'provider' && p.targetConfig.truncation === null,
+      }),
+      clearSwapTargetOp(p.storyId, deps.now()),
+    ])
+  } catch (error) {
+    // Told apart by the row, never the error text, which differs between the SQLite drivers.
+    if (guardedProviderId != null && !(await providerStillStored(deps, guardedProviderId))) {
+      throw new SwapProviderRemovedError(p.storyId, guardedProviderId, { cause: error })
+    }
+    throw error
+  }
   return 'completed'
+}
+
+// A failed read refuses nothing: the batch's own error is the better diagnosis.
+async function providerStillStored(deps: SwapDeps, providerId: string): Promise<boolean> {
+  const query = providerStoredQuery(providerId)
+  const rows = await deps.queryAll(query.sql, query.params).catch(() => null)
+  return rows?.[0]?.[0] !== 0
 }
 
 export async function cancelSwap(

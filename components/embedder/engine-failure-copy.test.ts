@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { EmbedderInitError } from '@/lib/embedder'
-import { SwapBusyError, SwapConfigError } from '@/lib/embedder-swap'
+import { SwapBusyError, SwapConfigError, SwapProviderRemovedError } from '@/lib/embedder-swap'
 
 import { engineFailureNotice } from './engine-failure-copy'
 
@@ -88,6 +88,21 @@ describe('engineFailureNotice', () => {
     ).toEqual({
       level: 'error',
       message,
+    })
+  })
+
+  it("reads a flip refused for a removed provider as a switch target's missing provider", () => {
+    expect(engineFailureNotice(new SwapProviderRemovedError('s1', 'prov1'), 'target')).toEqual({
+      level: 'error',
+      message:
+        "The model you picked can't be used right now. Check it in App Settings · Embedding models.",
+    })
+  })
+
+  it("reads a flip refused for a removed provider as the current model's missing provider", () => {
+    expect(engineFailureNotice(new SwapProviderRemovedError('s1', 'prov1'), 'current')).toEqual({
+      level: 'error',
+      message: "The embedding provider isn't configured.",
     })
   })
 

@@ -25,6 +25,7 @@ import {
   RelabelDimMismatchError,
   SwapInProgressError,
   SwapMarkerChangedError,
+  SwapProviderRemovedError,
   SwapStoryMissingError,
   type SwapDeps,
 } from './engine'
@@ -308,6 +309,30 @@ function hasPatch(ops: SqlOp[], predicate: PatchPredicate): boolean {
 function callsPatching(runSpy: ReturnType<typeof vi.fn>, predicate: PatchPredicate): SqlOp[][] {
   return opsOf(runSpy).filter((ops) => hasPatch(ops, predicate))
 }
+
+function storeProviders(sqlite: DatabaseSync, ids: readonly string[]): void {
+  sqlite
+    .prepare(
+      `INSERT INTO app_settings (id, providers) VALUES ('singleton', ?)
+       ON CONFLICT (id) DO UPDATE SET providers = excluded.providers`,
+    )
+    .run(JSON.stringify(ids.map((id) => ({ id, name: id }))))
+}
+
+function storedProvidersJson(sqlite: DatabaseSync): string {
+  const row = sqlite.prepare("SELECT providers FROM app_settings WHERE id = 'singleton'").get() as {
+    providers: string
+  }
+  return row.providers
+}
+
+const providerCfg = (providerId: string, modelId = NEW): EmbedderConfig => ({
+  backend: 'provider',
+  providerId,
+  modelId,
+  dim: DIM,
+  truncation: null,
+})
 
 /** The story on provider model OLD at `effectiveDim`, as a Matryoshka story stores it. */
 function seedProviderStoryAt(sqlite: DatabaseSync, effectiveDim: number): void {
@@ -1253,5 +1278,108 @@ describe('embedder-swap engine', () => {
     const s = storySettings(sqlite)
     expect(s?.embeddingBackend).toBe('local')
     expect(s).not.toHaveProperty('effectiveDim')
+  })
+})
+
+describe('phase 2 refuses a target provider no longer stored', () => {
+  it('a delete landing during the final batch refuses the flip: nothing written, marker kept', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    storeProviders(sqlite, ['prov1', 'prov2'])
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const deleteLandsFirst: SwapDeps['runInTransaction'] = async (ops) => {
+      if (hasPatch(ops, clearsMarker)) storeProviders(sqlite, ['prov2'])
+      return runInTransaction(ops)
+    }
+    const { deps } = makeDeps(sqlite, deleteLandsFirst, fn)
+
+    await expect(
+      startSwap(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        currentModelId: OLD,
+        currentSwapTarget: null,
+        targetConfig: providerCfg('prov1'),
+      }),
+    ).rejects.toBeInstanceOf(SwapProviderRemovedError)
+
+    const s = storySettings(sqlite)
+    expect(s?.embedding_model_id).toBe(OLD)
+    expect(s).not.toHaveProperty('embeddingBackend')
+    expect(s).not.toHaveProperty('embedding_provider_id')
+    expect(s?.embedding_swap_target).toBe(NEW)
+    expect(s?.embedding_swap_backend).toBe('provider')
+    expect(s?.embedding_swap_provider_id).toBe('prov1')
+    expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toEqual(['e1', 'e2', 'e3'])
+    expect(idsForModel(sqlite, 'lore_vec_384', OLD)).toEqual(['l1'])
+    expect(idsForModel(sqlite, 'entities_vec_384', NEW)).toEqual(['e1', 'e2', 'e3'])
+    expect(storedProvidersJson(sqlite)).toBe('[{"id":"prov2","name":"prov2"}]')
+  })
+
+  it('flips onto a provider that is still stored', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    storeProviders(sqlite, ['prov1'])
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    const result = await startSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: null,
+      targetConfig: providerCfg('prov1'),
+    })
+
+    expect(result).toBe('completed')
+    const s = storySettings(sqlite)
+    expect(s?.embedding_provider_id).toBe('prov1')
+    expect(s).not.toHaveProperty('embedding_swap_target')
+    expect(storedProvidersJson(sqlite)).toBe('[{"id":"prov1","name":"prov1"}]')
+  })
+
+  it('leaves a local target unguarded: it flips with no provider stored', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    storeProviders(sqlite, [])
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    const result = await startSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: null,
+      targetConfig: cfg(NEW),
+    })
+
+    expect(result).toBe('completed')
+    const s = storySettings(sqlite)
+    expect(s?.embedding_model_id).toBe(NEW)
+    expect(s).not.toHaveProperty('embedding_swap_target')
+  })
+
+  it('rethrows the batch error as is while the provider is still stored', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    storeProviders(sqlite, ['prov1'])
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const diskFull = new Error('database or disk is full')
+    const failingFlip: SwapDeps['runInTransaction'] = async (ops) => {
+      if (hasPatch(ops, clearsMarker)) throw diskFull
+      return runInTransaction(ops)
+    }
+    const { deps } = makeDeps(sqlite, failingFlip, fn)
+
+    await expect(
+      startSwap(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        currentModelId: OLD,
+        currentSwapTarget: null,
+        targetConfig: providerCfg('prov1'),
+      }),
+    ).rejects.toBe(diskFull)
+    expect(storySettings(sqlite)?.embedding_swap_target).toBe(NEW)
   })
 })

@@ -6,6 +6,7 @@ export {
   DEFAULT_NARRATIVE_PROFILE_ID,
   ensureAppSettingsSingleton,
 } from './app-settings/app-settings-defaults'
+export { providerStoredGuardOp, providerStoredQuery } from './app-settings/provider-stored-ops'
 export type {
   EntityId,
   EntityState,
