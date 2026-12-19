@@ -137,9 +137,10 @@ _None active._
 - **Nothing binds the status-bar style.** Onboarding's Mobile
   expression section cites the status-bar rule in `platform.md`, and
   nothing in `app/`, `components/` or `lib/` uses `StatusBar`. App-wide;
-  found planning Milestone 7's Slice 7.13. On the slot AVD the clock and
-  icons are white on the light wizard and story-list pages, with
-  `app.json:9` `userInterfaceStyle: automatic`.
+  found planning Milestone 7's Slice 7.13. Seen again at 7.13's manual
+  Android run (2026-12-19) on the slot AVD: the clock and icons are white
+  on the light wizard and story-list pages, with `app.json:9`
+  `userInterfaceStyle: automatic`.
 - **The theme audit doesn't run the accent derivation.**
   `color.md → Theme audit utility` says `pnpm themes:audit` runs
   `deriveAccent` over the curated palette; `scripts/themes-audit.ts`

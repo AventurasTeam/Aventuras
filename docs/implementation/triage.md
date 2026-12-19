@@ -1904,15 +1904,6 @@ the iframe … Received URL: unknown due to CORS`
   7.13's review (2026-12-18). **Settled by** one formatter in a shared
   module, the unit out of the copy.
 
-- **Onboarding's Step 3 keeps its fields outside `react-hook-form`.**
-  `components/onboarding/provider-config-step.tsx` holds the key and
-  endpoint in the wizard reducer's state, with `Next` as their submit;
-  [`code-conventions.md → Forms`](../code-conventions.md#forms) asks
-  for `react-hook-form` on input clusters with a submit, and no
-  decision records the departure. Found at Slice 7.13's review
-  (2026-12-18). **Settled by** the step moving to a form, or a line in
-  the conventions naming the exception.
-
 - **A locator comment names a test id the narrative card lacks.**
   `e2e/locators/settings.ts` (around `:325`): the `profileCard`
   comment says the narrative card is reachable through

@@ -927,17 +927,8 @@ installer, the story list's banner, and the E2E specs that drive both.
   slice. Canon:
   [`testing.md → Mock LLM`](../../../../testing.md#mock-llm); lesson:
   [`playwright-fulfill-status-zero-electron.md`](../../../lessons-learned/playwright-fulfill-status-zero-electron.md).
-- **The `.invalid` guard (provisional, the coordinator's choice; the
-  developer may overrule).** The proof spec was deleted as planned and
-  its `.invalid` check moved into `onboarding.spec.ts`, serial before
-  the native case, so a broken redirect fails before any
-  real-provider-base request.
-- **A native route lives until its app closes (the coordinator's relay
-  detail, not the developer's Q91 answer).** Unrouting before close
-  would let the turn's background agent calls reach the real provider,
-  so a native-route test goes last in its launch.
 
-### Deviations from the brief
+### Implementer choices
 
 - **The banner's priority test covers six combinations, not the
   slice's eight.** With no provider the always-present narrative
@@ -954,20 +945,37 @@ installer, the story list's banner, and the E2E specs that drive both.
   [`android-flattens-live-regions.md`](../../../lessons-learned/android-flattens-live-regions.md).
   Step 4's probe failure is announced assertively (an error that
   blocks `Finish`), its "Checking the model…" politely.
+- **A native route lives until its app closes.** Unrouting before close
+  would let the turn's background agent calls reach the real provider,
+  so a native-route test goes last in its launch.
+- **Step 3's fields live in the wizard's reducer, not in
+  `react-hook-form`.** The slice's "The wizard's state" puts every
+  step's fields in the one reducer, with `Next` as Step 3's submit;
+  [`code-conventions.md → Forms`](../../../../code-conventions.md#forms)
+  asks for `react-hook-form` on input clusters with a submit, and the
+  slice's reducer placement is the exception.
 - **Log kinds stay in existing subsystems** (`provider.onboarding_*`,
   `action_layer.onboarding_*`, `embedder.onboarding_*`,
   `app.onboarding_key_link_*`): `LogKind` is `${LogSubsystem}.${string}`
   and a new subsystem would add a Logs chip.
 - **"Get a key" URLs.** NanoGPT `https://nano-gpt.com/api` (confirmed by
   NanoGPT's docs) and NIM `https://build.nvidia.com/settings/api-keys`
-  (consistent with NVIDIA's docs). OpenRouter `https://openrouter.ai/keys`
-  (the v1 app's link) is unverified, pending the developer.
+  (consistent with NVIDIA's docs). OpenRouter's is under Pending.
 - **Desktop density pick is `Comfortable`, not `Compact`.** A desktop
   window resolves the stored `default` to compact already
   (`e2e/tests/appearance.spec.ts`), so with `Compact` "not yet applied"
   reads the same as applied and the check can't fail. `Comfortable`
   keeps `data-density="compact"` on `<body>` until `Next`, then
   switches.
+
+### Pending
+
+- **OpenRouter's key URL.** `https://openrouter.ai/keys` (the v1 app's
+  link) is unverified. Held for the developer.
+- **The `.invalid` guard is provisional.** `onboarding.spec.ts` first
+  runs the redirect against an unresolvable `.invalid` base, serial
+  before the native case, so a request it misses fails instead of
+  reaching a real provider. The developer may rule otherwise.
 
 ### Manual runs
 

@@ -15,8 +15,9 @@ launch has one.
 
 ## Why
 
-The listener's presence is the trigger, shown by experiment in both
-launch modes (dev and packaged):
+The listener's presence is the trigger, shown by experiment. The
+listener-removed run was made in both launch modes (dev and packaged);
+the other two were run in dev only:
 
 - **Listener removed.** With
   `session.defaultSession.webRequest.onHeadersReceived(null)` run from

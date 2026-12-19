@@ -352,6 +352,11 @@ advanced-setup link, whose Embedding models tab has `⋯ → Remove…`: it
 clears the damaged install so the model can be downloaded again. The user can also pick another entry or
 [skip](#skip-on-step-4).
 
+A curated pick whose **installed-models listing failed** can't tell
+installed from absent. `Finish` on it opens no dialog and writes
+nothing: Step 4 shows "Couldn't read the installed models." inline
+with `Retry`, which lists again.
+
 ### Path B — Provider embedder
 
 The "Provider models" group appears only for an OpenAI-compatible
