@@ -525,7 +525,7 @@ export async function retryCloseEntry(deps: {
 }
 
 // Bubble (Retry beside the fix) and suggestion strip (fix alone). Widened past ConfigFailureKind:
-// the bubble reads a persisted `z.string()`; an unknown value takes a missing provider's fix.
+// the bubble reads a persisted `z.string()`; an unknown value takes `Fix profile`.
 export function useConfigFixAction(
   failure: ConfigFailureKind | (string & {}) | undefined,
   storyId: string | null,

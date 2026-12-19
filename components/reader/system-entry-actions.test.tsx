@@ -1391,7 +1391,7 @@ describe('useConfigFixAction', () => {
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
-  // A kind written by a newer build keeps an affordance, a missing provider's.
+  // An unknown value, such as a kind a newer build wrote, takes `Fix profile`.
   it('gives an unrecognised persisted failure Fix profile to the slot, following an override', () => {
     const plain = fixFor('from-a-newer-build', 'classifier')
     expect(plain?.label).toBe('Fix profile')

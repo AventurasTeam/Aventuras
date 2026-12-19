@@ -197,7 +197,7 @@ const COPY = {
   pickerNoProviders: t('modelPicker.noProviders'),
   favoriteAdd: t('modelPicker.favoriteAdd'),
   favoriteRemove: t('modelPicker.favoriteRemove'),
-  // The form's own write toast: its favourite and custom-id writes are the form's now.
+  // The form owns its favourite and custom-id writes, so the toast is the form's.
   writeFailed: t('modelSettings.writeFailed'),
   discard: t('saveBar.discard'),
   temperature: t('modelSettings.temperature.label'),
@@ -1062,7 +1062,10 @@ export const InvalidCustomJsonRefusesTheSavePhone: Story = {
   play: ({ args }) => invalidCustomJsonPlay('phone', args.onCommit),
 }
 
-/** Criterion 7: a run closes an open picker and gates the form with its reason; toggle stays on. */
+/**
+ * Criterion 7: a run closes an open picker and gates the form with its reason; the settings toggle
+ * stays live.
+ */
 async function disablingPlay(tier: Tier) {
   await waitForTier(tier, WAIT)
   const narrative = await rowOf('narrative')

@@ -38,7 +38,7 @@ export type OverrideRow = {
 }
 export type OverrideRows = Partial<Record<StoryOverrideTarget, OverrideRow>>
 
-// Shared by the sentinel display and the copy a new override starts from.
+// The App Settings chain beneath any override: what the sentinel shows and what an override copies.
 function resolveChain(target: StoryOverrideTarget, config: ResolveModelConfig): ResolveModelResult {
   return resolveModel(target, { ...config, storyModels: undefined })
 }
