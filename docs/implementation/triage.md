@@ -2025,3 +2025,22 @@ the iframe … Received URL: unknown due to CORS`
   refuse it. No writer is known to produce one. Pre-existing type. Found
   at Slice 7.14's review (2026-12-19). **Settled by** a target type that
   requires the id when the backend is `provider`.
+
+- **`fromOverride` on a provider error is tied to its hint by a
+  comment only.** `PipelineError`'s provider variant
+  (`lib/pipeline/types.ts`) carries `fromOverride?` documented as set
+  with the capability hint, but the type allows it alone; Slice 7.14's
+  review made `target` a union with the hint and left this older field.
+  Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
+  by** `fromOverride` joining the hint's arm of that union.
+
+- **A provider gone before an embedding probe starts reads as an
+  embedder that couldn't start.** `probeEmbeddingDimForProvider`'s
+  pre-check (`lib/actions/settings/embedder.ts`, "Provider … is not
+  configured") returns kind `init`, so the surfaces show
+  `The embedder couldn't start…`, while a provider removed during the
+  probe now reads as `provider-removed`. Reachable after a provider
+  delete, e.g. Story Settings · Memory re-checking a switch target.
+  Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
+  by** the pre-check returning `provider-removed`, with copy that fits
+  both moments (`The provider was removed.`).
