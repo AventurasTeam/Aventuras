@@ -1154,15 +1154,21 @@ describe('createStoryWithBranch — a provider no longer stored', () => {
     expect(await rowCounts(db)).toEqual({ stories: 1, branches: 1, entries: 1 })
   })
 
-  it('a local-backend story is created whether or not any provider is stored', async () => {
-    const { db, ctx, sqlite } = await setupStored()
-    sqlite.prepare("UPDATE app_settings SET providers = '[]' WHERE id = 'singleton'").run()
+  it('a local-backend story carrying a provider id is created though that provider is deleted first', async () => {
+    const { db, ctx, removeProvider } = await setupStored()
+    const deleteLandsFirst = {
+      ...ctx,
+      runInTransaction: async (ops: SqlOp[]) => {
+        removeProvider()
+        return ctx.runInTransaction(ops)
+      },
+    }
+    const settings = buildStorySettings('creative', {
+      ...NO_APP_DEFAULTS,
+      embeddingProviderId: PROVIDER_ID,
+    })
 
-    await createStoryWithBranch(
-      input({ settings: buildStorySettings('creative', NO_APP_DEFAULTS) }),
-      ctx,
-      1000,
-    )
+    await createStoryWithBranch(input({ settings }), deleteLandsFirst, 1000)
 
     expect(await rowCounts(db)).toEqual({ stories: 1, branches: 1, entries: 1 })
   })
