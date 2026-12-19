@@ -6,6 +6,7 @@ import {
   useState,
   type ComponentRef,
   type ReactElement,
+  type RefObject,
 } from 'react'
 import {
   Platform,
@@ -13,6 +14,7 @@ import {
   View,
   type TextInput,
   type TextInputKeyPressEvent,
+  type View as RNView,
 } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
@@ -51,6 +53,8 @@ export type AddProviderControlProps = {
    * and never rejects: the endpoint dialog closes on true and keeps the text on false.
    */
   onAddCompatible: (endpoint: string) => Promise<boolean>
+  /** Filled with the `+ Add provider ▾` button, a focus target that outlives any card. */
+  triggerRef?: RefObject<RNView | null>
 }
 
 type PickerArmProps = {
@@ -78,6 +82,7 @@ export function AddProviderControl({
   onOpenChange,
   onAddNative,
   onAddCompatible,
+  triggerRef,
 }: AddProviderControlProps): ReactElement {
   const isPhone = useTier() === 'phone'
   // Above the arm swap: a tier flip unmounts the Sheet, and a run it holds still has to go.
@@ -103,7 +108,7 @@ export function AddProviderControl({
   const arm: PickerArmProps = {
     label: t('settings:providers.add.pickerLabel'),
     button: (
-      <Button variant="secondary" size="sm">
+      <Button ref={triggerRef} variant="secondary" size="sm">
         <Icon as={Plus} size="sm" />
         <Text>{t('settings:providers.add.button')}</Text>
         <Icon as={ChevronDown} size="sm" />

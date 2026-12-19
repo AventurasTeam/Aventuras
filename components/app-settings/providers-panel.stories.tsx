@@ -282,6 +282,30 @@ async function pressRemove() {
   await userEvent.click(item)
 }
 
+/** The card held the opener and is gone: focus lands on the add button, not on <body>. */
+async function expectFocusOnAddButton() {
+  await waitFor(
+    () =>
+      expect(
+        screen.getByRole('button', { name: t('settings:providers.add.button') }),
+      ).toHaveFocus(),
+    WAIT,
+  )
+}
+
+export const DeleteReturnsFocusToTheAddButton: Story = {
+  beforeEach: [resetDeletionLog, seed([LOCAL, SPARE], SPARE.id)],
+  render: () => <PanelHost deletion={fakeDeletion(NO_IMPACT)} />,
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pressRemove()
+    const confirm = await screen.findByRole('alertdialog', { name: CONFIRM_TITLE }, WAIT)
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete provider' }))
+    await waitFor(() => expect(screen.queryByTestId(CARD_ID)).toBeNull(), WAIT)
+    await expectFocusOnAddButton()
+  },
+}
+
 /** The default can't go: the blocker says where to move it, with `OK` alone. */
 function removeOnTheDefault(tier: Tier): Story {
   return {

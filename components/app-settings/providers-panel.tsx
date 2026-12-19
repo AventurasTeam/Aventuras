@@ -306,7 +306,12 @@ export function ProvidersPanel({
   const drafts = useProviderDrafts(stored)
   const batchLimits = useBatchLimitDrafts(stored)
   const { discardProvider } = useAppSettingsSaveSession()
-  const providerDelete = useProviderDelete(deletion ?? deletionWriters(ctx), discardProvider)
+  const addButtonRef = useRef<View>(null)
+  const providerDelete = useProviderDelete(
+    deletion ?? deletionWriters(ctx),
+    discardProvider,
+    addButtonRef,
+  )
   const [openCards, setOpenCards] = useState<string[]>([])
   const [focusRequests, setFocusRequests] = useState<Readonly<Record<string, number>>>({})
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -428,6 +433,7 @@ export function ProvidersPanel({
       <View className="flex-row">
         <AddProviderControl
           types={BUILT_PROVIDER_TYPES}
+          triggerRef={addButtonRef}
           open={pickerOpen}
           onOpenChange={setPickerOpen}
           onAddNative={(type) => void add(newProvider(type))}

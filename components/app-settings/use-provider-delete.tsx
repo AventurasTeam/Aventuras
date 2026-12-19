@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement } from 'react'
+import { useRef, useState, type ReactElement, type RefObject } from 'react'
 
 import type { DeleteProviderResult, ProviderDeletionInspection } from '@/lib/actions'
 import type { ProviderInstance } from '@/lib/db'
@@ -32,11 +32,15 @@ type OpenDialog = {
 export function useProviderDelete(
   writers: ProviderDeletionWriters,
   discardProvider: (providerId: string) => void,
+  /** Where focus goes after a landed delete, whose card (and the menu's opener) is gone. */
+  focusAfterDelete: RefObject<unknown>,
 ): { request: (provider: ProviderInstance) => void; dialog: ReactElement | null } {
   const [open, setOpen] = useState<OpenDialog | null>(null)
   // Read synchronously, so a second press returns before it reaches a writer.
   const inspecting = useRef(false)
   const deleting = useRef(false)
+  // Named only for a landed delete: a blocker's card stays, and focus returns to its own opener.
+  const returnFocusTo = useRef<unknown>(null)
 
   const inspectAndOpen = async (provider: ProviderInstance) => {
     const outcome = await attempt(() => writers.inspect(provider.id))
@@ -78,6 +82,7 @@ export function useProviderDelete(
   const remove = async () => {
     if (open === null || open.copy.kind !== 'confirm' || deleting.current) return
     deleting.current = true
+    returnFocusTo.current = null
     const { providerId, displayName } = open
     setOpen({ ...open, phase: 'pending' })
     const result = await runImmediateWrite('delete-provider', () => writers.remove(providerId), {
@@ -102,6 +107,7 @@ export function useProviderDelete(
     }
     // `stale`: the delete landed and only the re-read failed (C2), so the card's edits go too.
     if (result.status === 'stale' || result.value.status === 'deleted') discardProvider(providerId)
+    returnFocusTo.current = focusAfterDelete.current
     setOpen(null)
   }
 
@@ -114,6 +120,7 @@ export function useProviderDelete(
         }}
         copy={open.copy}
         phase={open.phase}
+        returnFocusTo={returnFocusTo}
         onDelete={() => void remove()}
       />
     )

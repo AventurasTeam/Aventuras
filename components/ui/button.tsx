@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority'
-import type { ReactNode } from 'react'
-import { Platform, Pressable, type PressableProps } from 'react-native'
+import type { ReactNode, Ref } from 'react'
+import { Platform, Pressable, type PressableProps, type View } from 'react-native'
 
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Spinner } from '@/components/ui/spinner'
@@ -79,6 +79,8 @@ type ButtonProps = Omit<PressableProps, 'children'> &
     loading?: boolean
     children?: ReactNode
     className?: string
+    /** The pressable's element; the `unknown` is what triggers' slotted refs carry. */
+    ref?: Ref<unknown>
     /** Explains a disabled action through accessibility hint and a web tooltip. */
     disabledReason?: string
   }
@@ -91,6 +93,7 @@ export function Button({
   disabled,
   disabledReason,
   children,
+  ref,
   ...props
 }: ButtonProps) {
   const isDisabled = disabled || loading
@@ -99,6 +102,7 @@ export function Button({
     <ReasonTooltip reason={isDisabled ? disabledReason : undefined}>
       <TextClassContext.Provider value={buttonTextVariants({ variant, size })}>
         <Pressable
+          ref={ref as Ref<View>}
           accessibilityRole="button"
           // RN Web drops accessibilityState; native maps aria-busy onto it.
           accessibilityState={{ disabled: !!isDisabled }}

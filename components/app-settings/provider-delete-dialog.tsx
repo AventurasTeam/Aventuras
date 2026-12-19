@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import type { ReactElement, RefObject } from 'react'
 import { View } from 'react-native'
 
 import {
@@ -30,12 +30,15 @@ export function ProviderDeleteDialog({
   onOpenChange,
   copy,
   phase,
+  returnFocusTo,
   onDelete,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   copy: ProviderDeleteCopy
   phase: ProviderDeleteDialogPhase
+  /** Where focus goes as the dialog closes, ahead of its opener (overlays.md → Close focus). */
+  returnFocusTo?: RefObject<unknown>
   onDelete: () => void
 }): ReactElement {
   const pending = phase === 'pending'
@@ -47,7 +50,7 @@ export function ProviderDeleteDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
-      <AlertDialogContent busy={pending}>
+      <AlertDialogContent busy={pending} returnFocusTo={returnFocusTo}>
         <AlertDialogHeader>
           <AlertDialogTitle>{copy.title}</AlertDialogTitle>
           <AlertDialogDescription>
