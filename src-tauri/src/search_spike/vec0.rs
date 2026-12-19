@@ -1,6 +1,8 @@
 //! The vec0 comparison: R0's vec0 semantics, and Options B1, B2 and B3 against Option A's exact
 //! results on the same fixtures and query vectors.
 
+use std::collections::HashSet;
+
 use sqlx::Row;
 use sqlx::sqlite::{Sqlite, SqliteArguments, SqliteRow};
 
@@ -78,9 +80,12 @@ pub(crate) fn vec0_ddl(table: &str, columns: &str, dims: usize, chunk_size: usiz
     )
 }
 
-/// A's R1 query vector seed, so B ranks the vectors A ranked.
+/// A's R1 and R2 query vector seeds, so B ranks the vectors A ranked.
 const R1_SEED: u64 = 0xD1B5_4A32_D192_ED03;
+const R2_SEED: u64 = 0x2545_F491_4F6C_DD1D;
 const R1_K: usize = 50;
+const R2_K: usize = 60;
+const R2_N: usize = 20;
 
 fn mb(bytes: i128) -> String {
     format!("{:+.1}MB", bytes as f64 / 1e6)
@@ -494,6 +499,73 @@ pub(crate) async fn r1_vec0(
     .await
 }
 
+/// The first `n` distinct entries in hit order.
+fn top_entries(hits: &[Hit], n: usize) -> Vec<String> {
+    let mut seen = HashSet::new();
+    hits.iter()
+        .filter(|h| seen.insert(h.2.as_str()))
+        .take(n)
+        .map(|h| h.2.clone())
+        .collect()
+}
+
+/// R2's B arms: the top 60 chunks grouped into at most 20 entries, timing only. Every table must
+/// return the same entries.
+pub(crate) async fn r2_vec0(
+    log: &mut Log,
+    dir: &Path,
+    size: &Size,
+    dims_list: &[usize],
+    chunk_sizes: &[usize],
+) -> Result<(), String> {
+    let tables = Table::all(chunk_sizes, false);
+    let mut reference: Option<(usize, Vec<String>)> = None;
+    story_arm(log, "R2", dir, size, dims_list, &tables, async |log, cx, table| {
+        let q = f32_blob(&Rng(R2_SEED ^ cx.dims as u64).normal_vec(cx.dims));
+        let built = build_story_table(cx, table).await?;
+        let visible: HashSet<&str> = cx.story.visible_entries.iter().map(String::as_str).collect();
+        let knn = StoryKnn::new(table, cx.story, &q, R2_K);
+        let check = |hits: &[Hit], entries: &[String]| -> Result<(), String> {
+            cx.story.check_ids(&ids_of(hits))?;
+            match entries.iter().find(|e| !visible.contains(e.as_str())) {
+                Some(e) => Err(format!("entry {e} is not visible")),
+                None => Ok(()),
+            }
+        };
+        let plan = knn.plan(cx.pool).await?;
+        let hits = knn.run(cx.pool).await?;
+        let entries = top_entries(&hits, R2_N);
+        check(&hits, &entries)?;
+        let (first, med, max, _) = time_runs(|| async {
+            let hits = knn.run(cx.pool).await?;
+            let entries = top_entries(&hits, R2_N);
+            check(&hits, &entries)?;
+            Ok(entries.len())
+        })
+        .await?;
+        log.line(format!(
+            "R2 dims={:4} {} k={R2_K} knns={} n={R2_N} entries={} {} first={first:.1?} median={med:.1?} max={max:.1?}",
+            cx.dims,
+            table.label(),
+            knn.statements.len(),
+            entries.len(),
+            built.describe()
+        ));
+        log.line(format!("   plan: {plan}"));
+        match &reference {
+            Some((dims, r)) if *dims == cx.dims && *r != entries => {
+                Err("the top entries differ from the first table's".into())
+            }
+            Some((dims, _)) if *dims == cx.dims => Ok(()),
+            _ => {
+                reference = Some((cx.dims, entries));
+                Ok(())
+            }
+        }
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::r4::cosine;
@@ -814,6 +886,34 @@ mod tests {
         register();
         let dir = dir("aventura-spike-vec0-r1");
         r1_vec0(
+            &mut stderr_log(),
+            &dir,
+            &Size::FULL,
+            &[256, 1024, 3072],
+            &FULL_CHUNKS,
+        )
+        .await
+        .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn r2_vec0_small() {
+        register();
+        let dir = dir("aventura-spike-vec0-r2-small");
+        r2_vec0(&mut stderr_log(), &dir, &Size::SMALL, &[8], &SMALL_CHUNKS)
+            .await
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // `cargo test --release search_spike::vec0::tests::r2_vec0_full -- --ignored --nocapture`.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn r2_vec0_full() {
+        register();
+        let dir = dir("aventura-spike-vec0-r2");
+        r2_vec0(
             &mut stderr_log(),
             &dir,
             &Size::FULL,
