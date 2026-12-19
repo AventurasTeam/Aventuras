@@ -2,7 +2,6 @@ import type { ReactElement } from 'react'
 import { Platform, Pressable } from 'react-native'
 
 import { Text } from '@/components/ui/text'
-import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
 import { webEnterProps } from '@/lib/keyboard'
 import { cn } from '@/lib/utils'
@@ -23,8 +22,6 @@ export function StepLink({ label, onPress, disabled = false }: StepLinkProps): R
       onPress={press}
       {...webEnterProps(press)}
       disabled={disabled}
-      // A className-only disabled style still takes a web click; the style gates it.
-      style={disabled ? POINTER_EVENTS_NONE : undefined}
       className={cn(
         'self-start rounded-sm',
         isPhone && 'min-h-touch justify-center',
