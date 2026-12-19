@@ -155,11 +155,11 @@ test.describe('story settings — narrative override reaches the wire', () => {
 })
 
 // story-settings.md → An override row; generation-pipeline.md → Cut-off replies: override settings
-// reach the wire and the reader's fix lands on the row, settings open. Seeded: row pre-stored.
+// reach the wire, and the reader's fix opens Models with the row's settings open. Row pre-stored.
 const SEEDED_OVERRIDE = { providerId: 'prov_local', modelId: OVERRIDE_MODEL }
 const REPLY_JSON = 'E2E-OVERRIDE-JSON-REPLY the ferryman names his price.'
 
-test.describe('story settings — an override row’s settings, and the fix that lands on it', () => {
+test.describe('story settings — an override row’s settings, and the fix that opens them', () => {
   let app: LaunchedApp
   let mock: MockLlm
   let userDataDir: string | undefined
@@ -197,7 +197,7 @@ test.describe('story settings — an override row’s settings, and the fix that
     )
   }
 
-  test('custom JSON set on the override reaches the wire, and Fix story override opens Story Settings · Models on its row with the settings open', async () => {
+  test('custom JSON set on the override reaches the wire, and Fix story override opens Story Settings · Models with the narrative row’s settings open, no dialog', async () => {
     test.setTimeout(180_000)
     const page = app.window
 
@@ -262,6 +262,7 @@ test.describe('story settings — an override row’s settings, and the fix that
       const row = storySettings.modelRow(page, 'narrative')
       // This mount started the stored row collapsed; open, so the landing opened it.
       await expect(storySettings.overrideCustomJsonToggle(row)).toBeVisible()
+      // The first row is in view with or without a scroll; the landing stories pin the scroll.
       await expect(row).toBeInViewport()
       // No dialog on this path; the slot in the link and the guard are pinned by criteria 13 and 17.
       await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
