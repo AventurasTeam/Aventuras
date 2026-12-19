@@ -4,7 +4,6 @@ import { Platform, Pressable, View } from 'react-native'
 import { Heading } from '@/components/ui/heading'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Text } from '@/components/ui/text'
-import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
 import { ONBOARDING_PROVIDER_TYPES, type OnboardingProviderType } from '@/lib/actions'
 import { BUILT_PROVIDER_TYPES } from '@/lib/ai'
@@ -72,8 +71,6 @@ export function ProviderTypeStep({
         onPress={exit}
         {...webEnterProps(exit)}
         disabled={disabled}
-        // A className-only disabled style still takes a web click; the style gates it.
-        style={disabled ? POINTER_EVENTS_NONE : undefined}
         className={cn(
           'self-center rounded-sm px-3 py-1.5',
           isPhone && 'min-h-touch justify-center',
