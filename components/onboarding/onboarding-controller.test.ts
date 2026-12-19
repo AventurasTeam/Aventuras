@@ -576,7 +576,7 @@ describe('Step 4', () => {
     expect(h.deps.completeOnboarding).not.toHaveBeenCalled()
   })
 
-  it("a probe's success settles the probe, so a failed exit leaves none running", async () => {
+  it("a failed exit after a probe's success leaves no probe running", async () => {
     vi.spyOn(logger, 'error').mockImplementation(() => {})
     const h = setup()
     await toProviderPick(h)

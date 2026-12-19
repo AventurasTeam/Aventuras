@@ -154,13 +154,6 @@ export function createOnboardingController({
     return exit !== 'idle' || state.exit.status === 'pending' || state.exit.status === 'done'
   }
 
-  // The reducer ends a probe only by failure; setting the pick again drops a running one to idle.
-  function settleProbe(state: OnboardingState): void {
-    if (state.probe.status === 'running') {
-      dispatch({ type: 'embedder-picked', choice: state.embedder })
-    }
-  }
-
   async function runExit(
     value: OnboardingExit,
     kind: OnboardingExitKind,
@@ -278,7 +271,6 @@ export function createOnboardingController({
         }
         const now = getState()
         if (now.probe.status !== 'running' || now.probe.token !== call.token) return
-        settleProbe(now)
         void runExit(
           { kind: 'finish', provider, embedder: { backend: 'provider', modelId, dim: result.dim } },
           'finish',
@@ -391,7 +383,6 @@ export function createOnboardingController({
       }
       const provider = providerInputOf(state)
       if (provider === null) return
-      settleProbe(state)
       void runExit({ kind: 'seed', provider }, 'skip', state)
     },
 
@@ -407,7 +398,6 @@ export function createOnboardingController({
       const provider = providerInputOf(state)
       if (state.step !== 4 || exiting(state) || provider === null) return
       abort('probe')
-      settleProbe(state)
       void runExit({ kind: 'seed', provider }, 'advanced-setup', state)
     },
 
