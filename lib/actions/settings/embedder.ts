@@ -368,8 +368,8 @@ async function commitAfterStaleRecord(
     await ctx.runInTransaction(heldDimensionCommitOps(input, held, ctx.db))
   } catch (error) {
     // Told apart by the row, never the error text, which differs between the SQLite drivers.
-    const dim = await readHeldDimension(held, ctx.db).catch(() => 'unread' as const)
-    if (dim === null) return PROVIDER_CHANGED
+    const refusal = await heldDimensionRefusal(input.providerId, held, ctx.db).catch(() => null)
+    if (refusal !== null) return refusal
     throw error
   }
   await rehydrateOrThrowStale(ctx)

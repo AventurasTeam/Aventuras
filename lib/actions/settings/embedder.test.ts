@@ -1158,6 +1158,42 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
       ])
     })
 
+    it('writes nothing and reports the provider removed when it goes between the row confirming the dimension and the commit', async () => {
+      const [{ appearance }] = await db
+        .select({ appearance: appSettings.appearance })
+        .from(appSettings)
+      let writes = 0
+      const removedBeforeTheCommit: typeof runInTransaction = async (ops) => {
+        writes += 1
+        if (writes === 2) {
+          await db.update(appSettings).set({ appearance })
+          await db.run(sql`UPDATE app_settings SET providers = json('[]')`)
+        }
+        await runInTransaction(ops)
+        if (writes === 1) await breakStoreReads()
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: removedBeforeTheCommit },
+          probed(),
+        ),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'provider-removed',
+        message: 'The provider was removed while probing',
+      })
+
+      expect(writes).toBe(2)
+      expect(await storedPointers()).toEqual({
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        backend: 'local',
+      })
+      expect(await storedProviders()).toEqual([])
+    })
+
     it.each(['before', 'after'] as const)(
       'moves the default when the endpoint gained a trailing slash %s the dimension record',
       async (when) => {
