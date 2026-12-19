@@ -1,6 +1,6 @@
 import { Check, TriangleAlert } from 'lucide-react-native'
-import { useState, type ReactElement } from 'react'
-import { Linking, View } from 'react-native'
+import { useRef, useState, type ReactElement } from 'react'
+import { Linking, Platform, View } from 'react-native'
 
 import { providerFaultReason } from '@/components/app-settings/provider-card-reasons'
 import { FormRow } from '@/components/compounds/form-row'
@@ -103,6 +103,7 @@ export function ProviderConfigStep({
   disabled = false,
 }: ProviderConfigStepProps): ReactElement {
   const [endpointTouched, setEndpointTouched] = useState(false)
+  const errorRegionRef = useRef<View>(null)
   const compatible = type === 'openai-compatible'
   const provider = t(`settings:providers.types.${type}`)
   const keyUrl = type === 'openai-compatible' ? null : ONBOARDING_KEY_URLS[type]
@@ -113,6 +114,14 @@ export function ProviderConfigStep({
       : providerFaultReason({ field: 'apiKey', kind: 'unsendable' })
   const endpointMessage = endpointError(faults.endpoint, endpointTouched)
   const line = testLine(test, compatible, provider)
+  const checkFailed = check.status === 'failed'
+
+  // The error box unmounts when the retry flips the check to running, and a focused element that
+  // unmounts drops focus on <body>: hand it to the region, which stays mounted.
+  const retry = () => {
+    if (Platform.OS === 'web') (errorRegionRef.current as unknown as HTMLElement | null)?.focus()
+    onRetry()
+  }
 
   return (
     <View className="gap-5">
@@ -170,14 +179,15 @@ export function ProviderConfigStep({
             </View>
             <Button
               variant="secondary"
-              disabled={disabled || faulted || test.status === 'running'}
+              disabled={disabled || faulted}
+              aria-busy={test.status === 'running'}
               onPress={onTest}
             >
               <Text>{t('onboarding:providerConfig.test')}</Text>
             </Button>
           </View>
-          {/* Mounted before any run, so the region announces the line it gains. Empty, it cancels
-              the column's gap. */}
+          {/* Focus stays on Test, which a running test doesn't disable. Mounted before any run, so
+              the region announces the line it gains. Empty, it cancels the column's gap. */}
           <View
             role="status"
             aria-live="polite"
@@ -225,27 +235,36 @@ export function ProviderConfigStep({
         </View>
       ) : null}
 
-      {check.status === 'failed' ? (
-        <View
-          accessibilityRole="alert"
-          className="gap-2 rounded-md border border-danger bg-bg-raised p-3"
-        >
-          <Text size="sm" className="text-danger">
-            {check.failure.kind === 'auth'
-              ? t('onboarding:providerConfig.rejected', { provider })
-              : t('onboarding:providerConfig.unreachable', { provider })}
-          </Text>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="self-start"
-            disabled={disabled}
-            onPress={onRetry}
-          >
-            <Text>{t('onboarding:providerConfig.retry')}</Text>
-          </Button>
-        </View>
-      ) : null}
+      {/* Always mounted, with the copy swapped in: a region that mounts with its text announces
+          nothing on Android. Focusable so Retry can hand focus over before it unmounts. */}
+      <View
+        ref={errorRegionRef}
+        role="alert"
+        aria-live="assertive"
+        // Android may flatten a layout-only view away, and its live region with it.
+        collapsable={false}
+        tabIndex={Platform.OS === 'web' ? -1 : undefined}
+        className={cn(!checkFailed && '-mt-5')}
+      >
+        {check.status === 'failed' ? (
+          <View className="gap-2 rounded-md border border-danger bg-bg-raised p-3">
+            <Text size="sm" className="text-danger">
+              {check.failure.kind === 'auth'
+                ? t('onboarding:providerConfig.rejected', { provider })
+                : t('onboarding:providerConfig.unreachable', { provider })}
+            </Text>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="self-start"
+              disabled={disabled}
+              onPress={retry}
+            >
+              <Text>{t('onboarding:providerConfig.retry')}</Text>
+            </Button>
+          </View>
+        ) : null}
+      </View>
     </View>
   )
 }

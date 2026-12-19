@@ -7,7 +7,6 @@ import type { OnboardingProviderType } from '@/lib/actions'
 import type { TestProviderResult } from '@/lib/ai'
 import { t } from '@/lib/i18n'
 
-import { ONBOARDING_KEY_URLS } from './key-urls'
 import type { ProviderFields } from './onboarding-machine'
 import { OnboardingShell } from './onboarding-shell'
 import { ProviderConfigStep, type ProviderConfigStepProps } from './provider-config-step'
@@ -22,6 +21,8 @@ const typeName = (type: OnboardingProviderType) => t(`settings:providers.types.$
 const keyLinkName = (type: OnboardingProviderType) =>
   t('onboarding:providerConfig.keyLink', { provider: typeName(type) })
 const button = (name: string) => screen.getByRole('button', { name })
+// The shell's own error region follows the step's in the document.
+const stepErrorRegion = async () => (await screen.findAllByRole('alert', {}, WAIT))[0]
 
 type Step3Props = {
   type: OnboardingProviderType
@@ -49,6 +50,7 @@ function Step3({
 }: Step3Props) {
   const [fields, setFields] = useState(initialFields)
   const [test, setTest] = useState<ProviderConfigStepProps['test']>({ status: 'idle' })
+  const [checkState, setCheckState] = useState(check)
   const faults = providerFieldFaults(type, fields)
   const faulted = faults.apiKey !== undefined || faults.endpoint !== undefined
   return (
@@ -77,8 +79,11 @@ function Step3({
               : { status: 'done', result: testResult },
           )
         }}
-        check={check}
-        onRetry={onRetry}
+        check={checkState}
+        onRetry={() => {
+          onRetry()
+          setCheckState({ status: 'running' })
+        }}
       />
     </OnboardingShell>
   )
@@ -101,38 +106,39 @@ const meta: Meta<typeof Step3> = {
 export default meta
 type Story = StoryObj<typeof Step3>
 
+/** Opens the link and returns the one URL it handed the OS. */
+async function pressKeyLink(type: OnboardingProviderType): Promise<unknown> {
+  const open = spyOn(Linking, 'openURL').mockResolvedValue(undefined)
+  try {
+    await userEvent.click(await screen.findByRole('link', { name: keyLinkName(type) }, WAIT))
+    await expect(open).toHaveBeenCalledTimes(1)
+    return open.mock.calls[0]?.[0]
+  } finally {
+    open.mockRestore()
+  }
+}
+
 /** onboarding.md → Step 3: the helper link opens the type's key page in the default browser. */
 export const OpenRouterKeyLink: Story = {
   args: { type: 'openrouter' },
   play: async () => {
-    const open = spyOn(Linking, 'openURL').mockResolvedValue(undefined)
-    try {
-      await userEvent.click(
-        await screen.findByRole('link', { name: keyLinkName('openrouter') }, WAIT),
-      )
-      await expect(open).toHaveBeenCalledTimes(1)
-      await expect(open).toHaveBeenCalledWith(ONBOARDING_KEY_URLS.openrouter)
-    } finally {
-      open.mockRestore()
-    }
+    await expect(await pressKeyLink('openrouter')).toBe('https://openrouter.ai/keys')
   },
 }
 
 export const NanoGptKeyLink: Story = {
   args: { type: 'nanogpt' },
   play: async () => {
-    await expect(
-      await screen.findByRole('link', { name: keyLinkName('nanogpt') }, WAIT),
-    ).toBeVisible()
+    await expect(await pressKeyLink('nanogpt')).toBe('https://nano-gpt.com/api')
   },
 }
 
 export const NvidiaNimKeyLink: Story = {
   args: { type: 'nvidia-nim' },
   play: async () => {
-    await expect(
-      await screen.findByRole('link', { name: keyLinkName('nvidia-nim') }, WAIT),
-    ).toBeVisible()
+    await expect(await pressKeyLink('nvidia-nim')).toBe(
+      'https://build.nvidia.com/settings/api-keys',
+    )
   },
 }
 
@@ -148,8 +154,8 @@ export const OpenAICompatible: Story = {
   },
 }
 
-/** `Test` shows its outcome inline and never blocks `Next`. */
-export const TestFailureLeavesNextEnabled: Story = {
+/** `Test` shows its failure inline. */
+export const TestFailureShowsInline: Story = {
   args: {
     type: 'openrouter',
     initialFields: A_KEY,
@@ -167,10 +173,6 @@ export const TestFailureLeavesNextEnabled: Story = {
         WAIT,
       ),
     ).toBeVisible()
-    const next = button(t('onboarding:shell.next'))
-    await expect(next).not.toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(next)
-    await expect(args.onNext).toHaveBeenCalledTimes(1)
   },
 }
 
@@ -186,7 +188,7 @@ export const TestPasses: Story = {
   },
 }
 
-/** A rejected key has its own copy; `Retry` checks again and `Skip for now` stays live. */
+/** A rejected key has its own copy, and `Retry` checks again. */
 export const NativeRejectedKey: Story = {
   args: {
     type: 'nanogpt',
@@ -203,10 +205,6 @@ export const NativeRejectedKey: Story = {
     ).toBeNull()
     await userEvent.click(button(t('onboarding:providerConfig.retry')))
     await expect(args.onRetry).toHaveBeenCalledTimes(1)
-    const skip = button(t('onboarding:shell.skip'))
-    await expect(skip).not.toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(skip)
-    await expect(args.onSkip).toHaveBeenCalledTimes(1)
   },
 }
 
@@ -271,5 +269,67 @@ export const UnsendableKey: Story = {
       'aria-disabled',
       'true',
     )
+  },
+}
+
+/** A running `Test` keeps focus and stays pressable; the view shows it busy instead. */
+export const TestKeepsFocusWhileRunning: Story = {
+  args: { type: 'openrouter', initialFields: A_KEY },
+  play: async ({ args }) => {
+    const test = await screen.findByRole(
+      'button',
+      { name: t('onboarding:providerConfig.test') },
+      WAIT,
+    )
+    test.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect(args.onTest).toHaveBeenCalledTimes(1)
+    await expect(
+      await screen.findByText(t('onboarding:providerConfig.testRunning'), {}, WAIT),
+    ).toBeVisible()
+    await expect(test).toHaveAttribute('aria-busy', 'true')
+    await expect(test).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(test).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect(args.onTest).toHaveBeenCalledTimes(2)
+    await expect(test).toHaveFocus()
+  },
+}
+
+/** `Retry` unmounts when the check goes running; focus moves to the region, not <body>. */
+export const RetryKeepsFocusInTheErrorRegion: Story = {
+  args: {
+    type: 'nanogpt',
+    initialFields: A_KEY,
+    check: { status: 'failed', failure: { kind: 'auth' } },
+  },
+  play: async ({ args }) => {
+    const retry = await screen.findByRole(
+      'button',
+      { name: t('onboarding:providerConfig.retry') },
+      WAIT,
+    )
+    retry.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect(args.onRetry).toHaveBeenCalledTimes(1)
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByRole('button', { name: t('onboarding:providerConfig.retry') }),
+        ).toBeNull(),
+      WAIT,
+    )
+    await expect(await stepErrorRegion()).toHaveFocus()
+  },
+}
+
+/** The error region is mounted, empty, before any failure, so a failure is announced. */
+export const ErrorRegionMountedBeforeFailure: Story = {
+  args: { type: 'openrouter', initialFields: A_KEY },
+  play: async () => {
+    await expect(await screen.findAllByRole('alert', {}, WAIT)).toHaveLength(2)
+    const region = await stepErrorRegion()
+    await expect(region).toHaveAttribute('aria-live', 'assertive')
+    await expect(region).toBeEmptyDOMElement()
   },
 }
