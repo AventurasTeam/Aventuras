@@ -701,11 +701,7 @@ const NODE_HEADER_SECTIONS: Section<Item>[] = [
       { id: 'pear', data: { label: 'Pear' } },
     ],
   },
-  {
-    id: 'veg',
-    header: <Text size="xs">Vegetables</Text>,
-    rows: [{ id: 'leek', data: { label: 'Leek' } }],
-  },
+  { id: 'veg', rows: [{ id: 'leek', data: { label: 'Leek' } }] },
 ]
 
 function NodeHeaderDemo() {
@@ -736,7 +732,7 @@ export const NodeHeaderNamesItsGroup: Story = {
     await userEvent.click(screen.getByRole('button', { name: 'Pick produce' }))
     const fruit = await screen.findByRole('group', { name: 'Fruit (2)' }, LIST_WAIT)
     await expect(within(fruit).getByRole('option', { name: 'Apple' })).toBeInTheDocument()
-    // A node header with no label gets no group.
+    // A section with no header gets no group.
     const leek = await screen.findByRole('option', { name: 'Leek' })
     await expect(leek.closest('[role="group"]')).toBeNull()
   },

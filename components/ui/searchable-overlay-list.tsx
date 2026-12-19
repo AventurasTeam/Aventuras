@@ -69,11 +69,14 @@ type Row<T> = {
   data: T
 }
 
-type Section<T> = {
+// A text header names its section's group itself; any other header names it through `headerLabel`.
+type SectionHeader =
+  | { header?: undefined; headerLabel?: never }
+  | { header: string; headerLabel?: never }
+  | { header: ReactElement; headerLabel: string }
+
+type Section<T> = SectionHeader & {
   id: string
-  header?: ReactNode
-  /** The group's accessible name when `header` isn't a string. */
-  headerLabel?: string
   sticky?: boolean
   rows: Row<T>[]
 }
@@ -893,7 +896,7 @@ function RowListNative<T>({
   const renderHeader = (section: Section<T>, onLayout?: (e: LayoutChangeEvent) => void) => (
     <View
       onLayout={onLayout}
-      // A node header's text isn't a plain string for the group's name, so `headerLabel` names it.
+      // Native has no group role: `headerLabel` names a node header's View itself.
       accessibilityLabel={typeof section.header === 'string' ? undefined : section.headerLabel}
       className="bg-bg-overlay px-row-x-md py-1"
     >

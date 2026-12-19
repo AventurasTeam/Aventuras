@@ -80,10 +80,14 @@ type Row<T> = {
   data: T // opaque consumer payload, returned to renderRow + onActivate
 }
 
-type Section<T> = {
+// A text header names its section's group itself; any other header names it through headerLabel.
+type SectionHeader =
+  | { header?: undefined; headerLabel?: never } // flat (headerless) section
+  | { header: string; headerLabel?: never }
+  | { header: ReactElement; headerLabel: string } // headerLabel: the group's accessible name
+
+type Section<T> = SectionHeader & {
   id: string
-  header?: ReactNode // omit → flat (headerless) section
-  headerLabel?: string // the group's accessible name when header isn't a string
   sticky?: boolean // pin header while the section scrolls; default false
   rows: Row<T>[]
 }
@@ -254,12 +258,13 @@ Web `role=` and native best-effort role mapping follow the approach
 [`actions-menu.md → Keyboard & ARIA`](./actions-menu.md#keyboard--aria)
 already commits to.
 
-In both shapes a section with a text header, or with a `headerLabel`
-naming a header that isn't text (a count beside a button, say), is a
-`role="group"` inside the listbox, named by it. On web the group hides
-a text header so it is read once; a node header stays exposed so the
-controls inside it can be reached, and the consumer hides any text in
-it that repeats `headerLabel`. On web the group also wraps its
+In both shapes a section with a header is a `role="group"` inside the
+listbox, named by its text header or, for a header that isn't text (a
+count beside a button, say), by the `headerLabel` the type then
+requires. On web the group hides a text header so it is read once; a
+node header stays exposed so the controls inside it can be reached,
+and the consumer hides any text in it that repeats `headerLabel`. On
+web the group also wraps its
 section's virtualized slots with `display: contents`, so they stay
 positioned on the list's track; native has no group mapping, so the label names
 the header View itself through its `accessibilityLabel`.
