@@ -4,6 +4,8 @@
 use sqlx::Row;
 use sqlx::sqlite::{Sqlite, SqliteArguments, SqliteRow};
 
+use super::fixture::{self, Schema, Size, Story};
+use super::r5;
 use super::*;
 
 #[derive(Clone, Debug)]
@@ -74,6 +76,422 @@ pub(crate) fn vec0_ddl(table: &str, columns: &str, dims: usize, chunk_size: usiz
     format!(
         "CREATE VIRTUAL TABLE {table} USING vec0({columns}embedding float[{dims}] distance_metric=cosine, chunk_size={chunk_size})"
     )
+}
+
+/// A's R1 query vector seed, so B ranks the vectors A ranked.
+const R1_SEED: u64 = 0xD1B5_4A32_D192_ED03;
+const R1_K: usize = 50;
+
+fn mb(bytes: i128) -> String {
+    format!("{:+.1}MB", bytes as f64 / 1e6)
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Layout {
+    /// A story partition, with the branch and position as metadata.
+    B1,
+    /// Story and branch partitions, with the position as metadata.
+    B2,
+    /// A story partition holding one row per distinct key, keyed by it.
+    B3,
+}
+
+/// The vec0 table an arm builds as `vb`, one at a time.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Table {
+    pub(crate) layout: Layout,
+    pub(crate) chunk_size: usize,
+    /// The fixture's branch ids as they are, at most 12 bytes. Otherwise they're padded to a
+    /// UUID's 36, as real branch ids are, which puts B1's metadata filter on vec0's long-text path.
+    pub(crate) short_ids: bool,
+}
+
+impl Table {
+    /// B1, B2 and B3 at each chunk size, plus B1 with short ids when `short` is set.
+    pub(crate) fn all(chunk_sizes: &[usize], short: bool) -> Vec<Self> {
+        let mut out = Vec::new();
+        for &chunk_size in chunk_sizes {
+            let table = |layout, short_ids| Self {
+                layout,
+                chunk_size,
+                short_ids,
+            };
+            out.push(table(Layout::B1, false));
+            if short {
+                out.push(table(Layout::B1, true));
+            }
+            out.push(table(Layout::B2, false));
+            out.push(table(Layout::B3, false));
+        }
+        out
+    }
+
+    fn label(&self) -> String {
+        let short = if self.short_ids { "-short" } else { "" };
+        format!("{:?}{short} chunk_size={}", self.layout, self.chunk_size)
+    }
+
+    fn columns(&self, positions: bool) -> String {
+        let position = if positions { ", position integer" } else { "" };
+        match self.layout {
+            Layout::B1 => format!("story text partition key, branch text{position}"),
+            Layout::B2 => {
+                format!("story text partition key, branch text partition key{position}")
+            }
+            Layout::B3 => "story text partition key".into(),
+        }
+    }
+
+    /// The table's branch value for the SQL expression `col`; main is `''`.
+    fn branch_sql(&self, col: &str) -> String {
+        if self.short_ids {
+            format!("coalesce({col}, '')")
+        } else {
+            format!("CASE WHEN {col} IS NULL THEN '' ELSE printf('%-36s', {col}) END")
+        }
+    }
+
+    fn branch_value(&self, branch: Option<&str>) -> String {
+        match branch {
+            None => String::new(),
+            Some(b) if self.short_ids => b.to_owned(),
+            Some(b) => format!("{b:<36}"),
+        }
+    }
+}
+
+struct Built {
+    rows: i64,
+    chunks: i64,
+    time: Duration,
+    file: i128,
+    live: i128,
+}
+
+impl Built {
+    fn describe(&self) -> String {
+        format!(
+            "rows={} chunks={} build={:.1?} file={} live={}",
+            self.rows,
+            self.chunks,
+            self.time,
+            mb(self.file),
+            mb(self.live)
+        )
+    }
+}
+
+/// Creates `vb` for `table` and fills it with `fill`, which copies vectors out of the cache.
+async fn build_table(
+    pool: &SqlitePool,
+    path: &Path,
+    table: &Table,
+    dims: usize,
+    positions: bool,
+    fill: &(String, Vec<Arg>),
+) -> Result<Built, String> {
+    let before = r5::disk(pool, path).await?;
+    let start = Instant::now();
+    let columns = table.columns(positions);
+    exec(pool, &vec0_ddl("vb", &columns, dims, table.chunk_size), &[]).await?;
+    exec(pool, &fill.0, &fill.1).await?;
+    let time = start.elapsed();
+    let after = r5::disk(pool, path).await?;
+    Ok(Built {
+        rows: count(pool, "SELECT count(*) FROM vb_rowids", &[]).await?,
+        chunks: count(pool, "SELECT count(*) FROM vb_chunks", &[]).await?,
+        time,
+        file: after.file as i128 - before.file as i128,
+        live: after.live as i128 - before.live as i128,
+    })
+}
+
+async fn drop_table(pool: &SqlitePool) {
+    let _ = exec(pool, "DROP TABLE IF EXISTS vb", &[]).await;
+}
+
+/// Copies `source`'s chunks out of the cache into `vb` under the story `target`, with `prefix`
+/// before each branch id and `offset` added to each chunk id. B3 copies each distinct key once,
+/// keyed by it.
+fn story_fill(
+    table: &Table,
+    source: &str,
+    target: &str,
+    prefix: &str,
+    offset: i64,
+) -> (String, Vec<Arg>) {
+    let join = Schema::S2.chunk_join();
+    match table.layout {
+        Layout::B1 | Layout::B2 => (
+            format!(
+                "INSERT INTO vb (rowid, story, branch, position, embedding)
+                 SELECT c.id + ?5, ?3, {}, se.position, v.embedding
+                 FROM {join} JOIN search_vectors v ON v.key_id = c.key_id AND v.space_id = ?2
+                 WHERE se.story_id = ?1 ORDER BY c.id",
+                table.branch_sql("?4 || se.branch_id")
+            ),
+            vec![
+                Arg::Text(source.into()),
+                Arg::Int(fixture::SPACE),
+                Arg::Text(target.into()),
+                Arg::Text(prefix.into()),
+                Arg::Int(offset),
+            ],
+        ),
+        Layout::B3 => (
+            format!(
+                "INSERT INTO vb (rowid, story, embedding)
+                 SELECT k.key_id, ?3, v.embedding
+                 FROM (SELECT DISTINCT c.key_id FROM {join} WHERE se.story_id = ?1) k
+                 JOIN search_vectors v ON v.key_id = k.key_id AND v.space_id = ?2
+                 ORDER BY k.key_id"
+            ),
+            vec![
+                Arg::Text(source.into()),
+                Arg::Int(fixture::SPACE),
+                Arg::Text(target.into()),
+            ],
+        ),
+    }
+}
+
+/// The rows `vb` should hold for the fixture's story: a chunk each, or a key each for B3.
+async fn story_rows(pool: &SqlitePool, story: &Story, table: &Table) -> Result<i64, String> {
+    match table.layout {
+        Layout::B1 | Layout::B2 => Ok((story.visible_chunks + story.hidden_chunks) as i64),
+        Layout::B3 => {
+            count(
+                pool,
+                &format!(
+                    "SELECT count(DISTINCT c.key_id) FROM {} WHERE se.story_id = ?1",
+                    Schema::S2.chunk_join()
+                ),
+                &[Arg::Text(story.id.clone())],
+            )
+            .await
+        }
+    }
+}
+
+/// A chunk, its distance and its entry.
+type Hit = (i64, f64, String);
+
+fn ids_of(hits: &[Hit]) -> Vec<i64> {
+    hits.iter().map(|h| h.0).collect()
+}
+
+/// A top-`k` chunk query over the story's lineage: one KNN per segment, merged here, for B1 and
+/// B2; one KNN over the visible keys for B3.
+struct StoryKnn {
+    statements: Vec<(String, Vec<Arg>)>,
+    k: usize,
+}
+
+impl StoryKnn {
+    fn new(table: &Table, story: &Story, q: &[u8], k: usize) -> Self {
+        let head = [
+            Arg::Blob(q.to_vec()),
+            Arg::Int(k as i64),
+            Arg::Text(story.id.clone()),
+        ];
+        let statements = match table.layout {
+            Layout::B1 | Layout::B2 => story
+                .segments
+                .iter()
+                .map(|s| {
+                    let mut args = head.to_vec();
+                    args.push(Arg::Text(table.branch_value(s.branch_id.as_deref())));
+                    args.push(Arg::Int(s.max_position));
+                    (
+                        "WITH k AS MATERIALIZED (
+                           SELECT rowid AS id, distance AS d FROM vb
+                           WHERE embedding MATCH ?1 AND k = ?2 AND story = ?3 AND branch = ?4
+                             AND position <= ?5)
+                         SELECT k.id, k.d, src.entry_id FROM k
+                         JOIN search_chunks c ON c.id = k.id
+                         JOIN search_sources src ON src.id = c.source_id"
+                            .to_owned(),
+                        args,
+                    )
+                })
+                .collect(),
+            Layout::B3 => {
+                let mut args = head.to_vec();
+                for s in &story.segments {
+                    args.push(s.branch_id.clone().map_or(Arg::Null, Arg::Text));
+                    args.push(Arg::Int(s.max_position));
+                }
+                let sql = format!(
+                    "WITH vis AS MATERIALIZED (
+                       SELECT c.id AS id, c.key_id AS key_id, se.id AS entry FROM {}
+                       WHERE se.story_id = ?3 AND {}),
+                     k AS MATERIALIZED (
+                       SELECT rowid AS key_id, distance AS d FROM vb
+                       WHERE embedding MATCH ?1 AND k = ?2 AND story = ?3
+                         AND rowid IN (SELECT key_id FROM vis))
+                     SELECT vis.id, k.d, vis.entry FROM k JOIN vis ON vis.key_id = k.key_id",
+                    Schema::S2.chunk_join_for(true, 3, 4, story.segments.len()),
+                    story.predicate(4)
+                );
+                vec![(sql, args)]
+            }
+        };
+        Self { statements, k }
+    }
+
+    async fn plan(&self, pool: &SqlitePool) -> Result<String, String> {
+        let (sql, args) = &self.statements[0];
+        plan(pool, sql, args).await
+    }
+
+    async fn run(&self, pool: &SqlitePool) -> Result<Vec<Hit>, String> {
+        let mut hits: Vec<Hit> = Vec::new();
+        for (sql, args) in &self.statements {
+            for r in rows(pool, sql, args).await? {
+                hits.push((r.get(0), r.get(1), r.get(2)));
+            }
+        }
+        hits.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        hits.truncate(self.k);
+        Ok(hits)
+    }
+}
+
+/// Option A's exact top `k`: the fixture's visible chunks are one id range.
+async fn exact_top(
+    pool: &SqlitePool,
+    story: &Story,
+    q: &[u8],
+    k: usize,
+) -> Result<Vec<i64>, String> {
+    let rows = rows(
+        pool,
+        "SELECT c.id, vec_distance_cosine(v.embedding, ?1) AS d
+         FROM search_chunks c JOIN search_vectors v ON v.key_id = c.key_id AND v.space_id = ?2
+         WHERE c.id BETWEEN ?3 AND ?4 ORDER BY d, c.id LIMIT ?5",
+        &[
+            Arg::Blob(q.to_vec()),
+            Arg::Int(fixture::SPACE),
+            Arg::Int(*story.visible_ids.start()),
+            Arg::Int(*story.visible_ids.end()),
+            Arg::Int(k as i64),
+        ],
+    )
+    .await?;
+    Ok(rows.iter().map(|r| r.get(0)).collect())
+}
+
+/// The branched fixture one width runs on.
+struct Cx<'a> {
+    pool: &'a SqlitePool,
+    path: &'a Path,
+    story: &'a Story,
+    dims: usize,
+}
+
+/// Runs `arm` on every table at every width, each width on a fresh S2 fixture. A failed table is
+/// logged and fails the run after every table has run.
+async fn story_arm<F>(
+    log: &mut Log,
+    tag: &str,
+    dir: &Path,
+    size: &Size,
+    dims_list: &[usize],
+    tables: &[Table],
+    mut arm: F,
+) -> Result<(), String>
+where
+    F: for<'a> AsyncFnMut(&'a mut Log, &'a Cx<'a>, &'a Table) -> Result<(), String>,
+{
+    let mut failures = 0;
+    for &dims in dims_list {
+        let path = dir.join(format!("vec0-{tag}-{dims}.db"));
+        let fx = match fixture::build(&path, Schema::S2, size, Some(dims)).await {
+            Ok(fx) => fx,
+            Err(e) => {
+                failures += 1;
+                log.line(format!("{tag} dims={dims:4} vec0 ERROR {e}"));
+                remove_db(&path);
+                continue;
+            }
+        };
+        let cx = Cx {
+            pool: &fx.pool,
+            path: &path,
+            story: &fx.story,
+            dims,
+        };
+        for table in tables {
+            let res = arm(log, &cx, table).await;
+            drop_table(cx.pool).await;
+            if let Err(e) = res {
+                failures += 1;
+                log.line(format!("{tag} dims={dims:4} {} ERROR {e}", table.label()));
+            }
+        }
+        fx.pool.close().await;
+        remove_db(&path);
+    }
+    match failures {
+        0 => Ok(()),
+        n => Err(format!("{n} {tag} vec0 runs failed")),
+    }
+}
+
+async fn build_story_table(cx: &Cx<'_>, table: &Table) -> Result<Built, String> {
+    let id = &cx.story.id;
+    let fill = story_fill(table, id, id, "", 0);
+    let built = build_table(cx.pool, cx.path, table, cx.dims, true, &fill).await?;
+    let want = story_rows(cx.pool, cx.story, table).await?;
+    if built.rows != want {
+        return Err(format!("vb holds {} rows, expected {want}", built.rows));
+    }
+    Ok(built)
+}
+
+/// R1's B arms: the top 50 chunks over the lineage, against A's exact top 50.
+pub(crate) async fn r1_vec0(
+    log: &mut Log,
+    dir: &Path,
+    size: &Size,
+    dims_list: &[usize],
+    chunk_sizes: &[usize],
+) -> Result<(), String> {
+    let tables = Table::all(chunk_sizes, true);
+    story_arm(log, "R1", dir, size, dims_list, &tables, async |log, cx, table| {
+        let q = f32_blob(&Rng(R1_SEED ^ cx.dims as u64).normal_vec(cx.dims));
+        let expected = exact_top(cx.pool, cx.story, &q, R1_K).await?;
+        cx.story.check_ids(&expected)?;
+        let built = build_story_table(cx, table).await?;
+        let knn = StoryKnn::new(table, cx.story, &q, R1_K);
+        let plan = knn.plan(cx.pool).await?;
+        let ids = ids_of(&knn.run(cx.pool).await?);
+        cx.story.check_ids(&ids)?;
+        let found = ids.iter().filter(|id| expected.contains(id)).count();
+        let (first, med, max, _) = time_runs(|| async {
+            let hits = knn.run(cx.pool).await?;
+            cx.story.check_ids(&ids_of(&hits))?;
+            Ok(hits.len())
+        })
+        .await?;
+        log.line(format!(
+            "R1 dims={:4} {} {} knns={} first={first:.1?} median={med:.1?} max={max:.1?} recall={found}/{}",
+            cx.dims,
+            table.label(),
+            built.describe(),
+            knn.statements.len(),
+            expected.len()
+        ));
+        log.line(format!("   plan: {plan}"));
+        if ids != expected {
+            return Err(format!(
+                "the top {R1_K} differs from A's exact top {R1_K}: recall {found}/{}",
+                expected.len()
+            ));
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -366,5 +784,44 @@ mod tests {
             // `[` in vec0's idxStr marks the rowid-IN list as consumed by the KNN.
             assert!(plan.contains('['), "{form}: {plan}");
         }
+    }
+
+    fn dir(name: &str) -> std::path::PathBuf {
+        let dir = super::super::tests::scratch_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    // chunk_size 8 puts several chunks in every partition, so the merges cross chunk boundaries.
+    const SMALL_CHUNKS: [usize; 2] = [8, 64];
+    const FULL_CHUNKS: [usize; 2] = [64, 256];
+
+    #[tokio::test]
+    async fn r1_vec0_small() {
+        register();
+        let dir = dir("aventura-spike-vec0-r1-small");
+        r1_vec0(&mut stderr_log(), &dir, &Size::SMALL, &[8], &SMALL_CHUNKS)
+            .await
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // `cargo test --release search_spike::vec0::tests::r1_vec0_full -- --ignored --nocapture`.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn r1_vec0_full() {
+        register();
+        let dir = dir("aventura-spike-vec0-r1");
+        r1_vec0(
+            &mut stderr_log(),
+            &dir,
+            &Size::FULL,
+            &[256, 1024, 3072],
+            &FULL_CHUNKS,
+        )
+        .await
+        .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
