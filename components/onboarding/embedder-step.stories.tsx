@@ -172,8 +172,10 @@ export const ProbeFailed: Story = {
   play: async ({ args }) => {
     const line = await screen.findByText(t('settings:embedderDefault.testFailed.call'), {}, WAIT)
     await expect(line).toBeVisible()
-    await expect(line.closest('[aria-live]')).toHaveAttribute('aria-live', 'polite')
-    await expect(screen.getByText('HTTP 404 from /embeddings')).toBeVisible()
+    const region = line.closest('[aria-live]')
+    await expect(region).toHaveAttribute('aria-live', 'assertive')
+    await expect(region).toBe(await stepRefusalRegion())
+    await expect(within(region as HTMLElement).getByText('HTTP 404 from /embeddings')).toBeVisible()
     await expect(finishButton()).not.toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(finishButton())
     await expect(args.onFinish).toHaveBeenCalledTimes(1)
@@ -189,7 +191,9 @@ export const ProbeTimedOut: Story = {
     await expect(
       await screen.findByText(t('settings:embedderDefault.testFailed.call'), {}, WAIT),
     ).toBeVisible()
-    await expect(screen.getByText(t('onboarding:embedder.probeTimeout'))).toBeVisible()
+    const timeout = screen.getByText(t('onboarding:embedder.probeTimeout'))
+    await expect(timeout).toBeVisible()
+    await expect(timeout.closest('[aria-live]')).toHaveAttribute('aria-live', 'assertive')
     await expect(finishButton()).not.toHaveAttribute('aria-disabled', 'true')
   },
 }

@@ -156,12 +156,10 @@ export function EmbedderStep({
             {t('onboarding:embedder.probing')}
           </Text>
         ) : null}
-        {probe.status === 'failed' ? (
-          <ProbeFailureText failure={probeFailureOf(probe.failure)} />
-        ) : null}
       </View>
 
-      {/* Same contract as the probe's region; focusable so Retry can hand focus over. */}
+      {/* Errors that hold the step up: a probe failure, or a refusal (the two never show together).
+          Same contract as the probe's region; focusable so Retry can hand focus over. */}
       <View
         ref={refusalRegionRef}
         role="alert"
@@ -169,8 +167,11 @@ export function EmbedderStep({
         // Android may flatten a layout-only view away, and its live region with it.
         collapsable={false}
         tabIndex={Platform.OS === 'web' ? -1 : undefined}
-        className={cn(refusal === null && '-mt-5')}
+        className={cn(refusal === null && probe.status !== 'failed' && '-mt-5')}
       >
+        {probe.status === 'failed' ? (
+          <ProbeFailureText failure={probeFailureOf(probe.failure)} />
+        ) : null}
         {refusal?.kind === 'damaged' ? (
           <View className="gap-1 rounded-md border border-danger bg-bg-raised p-3">
             <Text size="sm" className="text-danger">
