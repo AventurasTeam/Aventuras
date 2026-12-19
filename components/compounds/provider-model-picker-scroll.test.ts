@@ -76,15 +76,15 @@ describe('initialScrollRowIdOf', () => {
     )
   })
 
-  it('anchors a value on a provider with no fetched list on that provider’s first row', () => {
+  it('anchors a value with no row on an unfetched provider on that provider’s first row', () => {
     expect(initialScrollRowIdOf({ providerId: 'local', modelId: 'probed-gone' }, PROVIDERS)).toBe(
       'provider-local-probed-1',
     )
   })
 
-  it('anchors a value matching a later row of an unfetched provider on its first row', () => {
+  it('anchors a value matching a later row of an unfetched provider on its own row', () => {
     expect(initialScrollRowIdOf({ providerId: 'local-two', modelId: 'probed-b' }, PROVIDERS)).toBe(
-      'provider-local-two-probed-a',
+      'provider-local-two-probed-b',
     )
   })
 

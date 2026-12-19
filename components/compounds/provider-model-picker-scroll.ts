@@ -5,9 +5,9 @@ export function pickerRowId(source: 'favorite' | 'provider', ref: ModelRef): str
 }
 
 /**
- * Where an opening list anchors (provider-model-picker.md → Trigger); undefined opens at the top.
- * Always a provider-section row (Favorites already sits at the top). A value the list doesn't hold
- * or offer (R26), or on a provider with no fetched list, takes its provider's first offered row.
+ * Where an opening list anchors (provider-model-picker.md → Search bar); undefined opens at the
+ * top. Always a provider-section row (Favorites already sits at the top): the value's own offered
+ * row, fetched list or not; a value with none (not held, or not offered, R26) takes the first one.
  */
 export function initialScrollRowIdOf(
   value: ModelRef | null,
@@ -17,9 +17,7 @@ export function initialScrollRowIdOf(
   const provider = providers.find((candidate) => candidate.id === value.providerId)
   if (provider === undefined) return undefined
   const offered = provider.models.filter((model) => model.offered !== false)
-  const anchor =
-    (provider.hasFetchedList ? offered.find((model) => model.id === value.modelId) : undefined) ??
-    offered[0]
+  const anchor = offered.find((model) => model.id === value.modelId) ?? offered[0]
   return anchor === undefined
     ? undefined
     : pickerRowId('provider', { providerId: provider.id, modelId: anchor.id })
