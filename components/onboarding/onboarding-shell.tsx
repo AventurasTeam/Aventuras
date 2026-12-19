@@ -107,9 +107,18 @@ export function OnboardingShell({
                     />
                   ))}
                 </View>
-                <Text size="xs" variant="muted">
-                  {t('onboarding:shell.progress', { step })}
-                </Text>
+                {/* Always mounted, its text swapped on a step change: a polite region announces the
+                    new step, which no focus move does when Next stays mounted. */}
+                <View
+                  role="status"
+                  aria-live="polite"
+                  // Android may flatten a layout-only view away, and its live region with it.
+                  collapsable={false}
+                >
+                  <Text size="xs" variant="muted">
+                    {t('onboarding:shell.progress', { step })}
+                  </Text>
+                </View>
               </View>
             </View>
             <ScrollView

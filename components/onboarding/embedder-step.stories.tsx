@@ -224,7 +224,10 @@ export const ProbeTimedOut: Story = {
 /** The status region is mounted, empty, before any probe, so a probe's state is announced. */
 export const ProbeRegionMountedBeforeProbe: Story = {
   play: async () => {
-    const region = (await screen.findByRole('status', {}, WAIT)) as HTMLElement
+    // The shell's progress line is a status region too.
+    const regions = await screen.findAllByRole('status', {}, WAIT)
+    const region = regions.find((node) => node.textContent === '')
+    if (region === undefined) throw new Error('no empty status region')
     await expect(region).toHaveAttribute('aria-live', 'polite')
     await expect(region).toBeEmptyDOMElement()
   },

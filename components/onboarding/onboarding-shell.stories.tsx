@@ -148,6 +148,39 @@ export const FocusStaysWhenPrimaryGoesBusy: Story = {
   },
 }
 
+let setStep: (step: OnboardingShellProps['step']) => void = () => {}
+
+function ShellThatAdvances(props: OnboardingShellProps) {
+  const [step, setStepState] = useState(props.step)
+  useEffect(() => {
+    setStep = setStepState
+  }, [])
+  return <OnboardingShell {...props} step={step} />
+}
+
+const progress = (step: number) => screen.getByText(t('onboarding:shell.progress', { step }))
+
+/** The progress line is a polite live region that stays mounted, so a step change is announced. */
+export const ProgressAnnouncesStepChanges: Story = {
+  args: { step: 2, onBack: fn() },
+  render: (args) => <ShellThatAdvances {...args} />,
+  play: async () => {
+    const region = progress(2).closest('[aria-live]')
+    expect(region).not.toBeNull()
+    expect(region).toHaveAttribute('aria-live', 'polite')
+    expect(region).toHaveAttribute('role', 'status')
+
+    setStep(3)
+
+    await waitFor(
+      () => expect(region).toHaveTextContent(t('onboarding:shell.progress', { step: 3 })),
+      WAIT,
+    )
+    expect(progress(3).closest('[aria-live]')).toBe(region)
+    expect(region).toBeInTheDocument()
+  },
+}
+
 /** `exitsDisabled` holds Skip, Back and the primary. */
 export const ExitsDisabled: Story = {
   args: { step: 3, onBack: fn(), exitsDisabled: true },
