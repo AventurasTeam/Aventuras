@@ -915,8 +915,12 @@ Canon and hygiene:
 - **Device.** On the slot AVD, never blocking: a `Fix profile` press
   lands on Profiles, and `Remove` on a provider card opens the confirm
   on the phone tier. A picker open on an override row closing when a
-  chained pass starts can't be checked: the run gate holds from Send
-  through the chain and nothing in Story Settings starts a run.
+  chained pass starts can't be reached in the app: the run gate holds
+  from Send through the chain, and the one run Story Settings starts
+  (`Close chapter`, from its Actions menu) needs a press outside the
+  picker, which closes it first. A device check would
+  need a temporary, uncommitted trigger that flips `disabled` on the
+  dev route's picker (`app/dev/provider-model-picker.tsx`).
 
 ## Open questions
 
@@ -1004,7 +1008,7 @@ fetch` read `↻` in what shipped, and the picker's canon changed with
   Unit-tested on a test DB, not driven on the dev app. DEVELOPER, in
   the developer's words "Q95: 3".
 - **The E2E claims less than criteria 12 and 18 say (provisional,
-  Q1 = A).** The narrative card is the Profiles panel's first child,
+  Q90 = A).** The narrative card is the Profiles panel's first child,
   so the E2E can't tell a landing on it from opening the tab, and the
   story-leave guard only shows while the story is busy. Both specs keep
   their assertions but claim only a cross-route open, no dialog on this
