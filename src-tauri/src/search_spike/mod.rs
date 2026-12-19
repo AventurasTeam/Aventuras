@@ -10,6 +10,9 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, S
 use sqlx::{AssertSqlSafe, SqlitePool};
 use tauri::{AppHandle, Emitter, Manager};
 
+#[cfg(test)]
+mod fixture;
+
 static REGISTER: Once = Once::new();
 
 pub fn register() {
@@ -365,22 +368,10 @@ async fn lexical(log: &mut Log, path: &Path, stories: usize) -> Result<(), Strin
         .execute(&pool)
         .await
         .map_err(err)?;
-    let mut vrng = Rng(42);
-    let vocab = vocabulary(&mut vrng, 30_000);
-    let mut cdf = Vec::with_capacity(vocab.len());
-    let mut acc = 0.0;
-    for r in 1..=vocab.len() {
-        acc += 1.0 / (r as f64).powf(1.07);
-        cdf.push(acc);
-    }
-    let rare = "Zhaelindra";
-    let common = vocab[0].clone();
-    let mid = vocab
-        .iter()
-        .skip(4)
-        .find(|w| w.len() >= 4)
-        .cloned()
-        .unwrap_or_else(|| vocab[4].clone());
+    let zipf = Zipf::new(&mut Rng(42));
+    let rare = RARE_WORD;
+    let common = zipf.vocab[0].clone();
+    let mid = zipf.mid_word();
     let p3 = mid[..3].to_string();
     let mut rng = Rng(7);
     let t = Instant::now();
@@ -414,19 +405,7 @@ async fn lexical(log: &mut Log, path: &Path, stories: usize) -> Result<(), Strin
                 .await
                 .map_err(err)?;
             for o in 0..3 {
-                let mut text = String::with_capacity(WORDS * 7);
-                for w in 0..WORDS {
-                    let x = rng.unit() * acc;
-                    let i = cdf.partition_point(|c| *c < x).min(vocab.len() - 1);
-                    if w > 0 {
-                        text.push_str(if rng.below(12) == 0 { ". " } else { " " });
-                    }
-                    text.push_str(&vocab[i]);
-                }
-                if rng.below(670) == 0 {
-                    text.push(' ');
-                    text.push_str(rare);
-                }
+                let text = zipf.chunk(&mut rng, WORDS);
                 key += 1;
                 sqlx::query("INSERT INTO search_vector_keys (id, hash) VALUES (?, ?)")
                     .bind(key)
@@ -1103,6 +1082,59 @@ pub(crate) fn vocabulary(rng: &mut Rng, n: usize) -> Vec<String> {
     out
 }
 
+/// Planted in about one chunk in 670, as a rare name.
+pub(crate) const RARE_WORD: &str = "Zhaelindra";
+
+/// Chunk text drawn from a 30k-word vocabulary by rank^-1.07.
+pub(crate) struct Zipf {
+    pub(crate) vocab: Vec<String>,
+    cdf: Vec<f64>,
+}
+
+impl Zipf {
+    pub(crate) fn new(rng: &mut Rng) -> Self {
+        let vocab = vocabulary(rng, 30_000);
+        let mut cdf = Vec::with_capacity(vocab.len());
+        let mut acc = 0.0;
+        for r in 1..=vocab.len() {
+            acc += 1.0 / (r as f64).powf(1.07);
+            cdf.push(acc);
+        }
+        Self { vocab, cdf }
+    }
+
+    /// A mid-frequency word of at least 4 letters.
+    pub(crate) fn mid_word(&self) -> String {
+        self.vocab
+            .iter()
+            .skip(4)
+            .find(|w| w.len() >= 4)
+            .cloned()
+            .unwrap_or_else(|| self.vocab[4].clone())
+    }
+
+    pub(crate) fn chunk(&self, rng: &mut Rng, words: usize) -> String {
+        let total = self.cdf[self.cdf.len() - 1];
+        let mut text = String::with_capacity(words * 7);
+        for w in 0..words {
+            let x = rng.unit() * total;
+            let i = self
+                .cdf
+                .partition_point(|c| *c < x)
+                .min(self.vocab.len() - 1);
+            if w > 0 {
+                text.push_str(if rng.below(12) == 0 { ". " } else { " " });
+            }
+            text.push_str(&self.vocab[i]);
+        }
+        if rng.below(670) == 0 {
+            text.push(' ');
+            text.push_str(RARE_WORD);
+        }
+        text
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use sqlx::Row;
@@ -1112,7 +1144,7 @@ mod tests {
 
     /// Under `target/`, not `%TEMP%`, so the bench files sit on the repo's drive (a Dev Drive
     /// here, which Defender scans asynchronously).
-    fn scratch_dir() -> std::path::PathBuf {
+    pub(super) fn scratch_dir() -> std::path::PathBuf {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/spike-tmp");
         std::fs::create_dir_all(&dir).unwrap();
         dir
