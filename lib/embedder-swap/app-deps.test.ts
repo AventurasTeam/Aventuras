@@ -863,6 +863,7 @@ describe('relabelStory', () => {
     // engine tests, so this isolates the settings write the app layer owns.
     const { ctx, sqlite } = await seedStores(
       storySettings({ embeddingBackend: 'local' }, MINILM, null),
+      [cachedProvider('prov1', [])],
     )
 
     await relabelStory(

@@ -11,8 +11,10 @@ import {
   setClassifierCadence,
   setProviderEndpoint,
 } from '../harness/seed'
+import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
+import { appSettings } from '../locators/settings'
 
 // Generation failure → retry (edge case): a failed narrative call surfaces a
 // system entry with a Retry action; retrying (with the failure cleared) commits
@@ -151,7 +153,7 @@ test.describe('reader — a reply cut off at its length limit', () => {
     return raw == null ? null : JSON.parse(raw)
   }
 
-  test('a reply cut off before any text fails its turn, and Retry resends the held input', async () => {
+  test('a reply cut off before any text fails its turn; Fix profile opens Profiles and Back returns to the entry; Retry resends the held input', async () => {
     const page = app.window
     await home.openStory(page, 'The Veilstone Courier').click()
     await expect(reader.composer(page)).toBeVisible({ timeout: 20_000 })
@@ -176,6 +178,19 @@ test.describe('reader — a reply cut off at its length limit', () => {
     await expect
       .poll(() => entryIdByContent(branchId, 'E2E-NOPROSE-USER'), { timeout: 5_000 })
       .toBeUndefined()
+
+    // Cross-route open with no dialog (the turn already failed; the leave guard has nothing to ask).
+    // Link slot pinned by criterion 13's unit tests, guard absence by 17's.
+    await reader.fixProfile(page).click()
+    await expect(appSettings.profilesTab(page)).toHaveAttribute('aria-selected', 'true')
+    await expect(appSettings.narrativeProfileCard(page)).toBeInViewport()
+    await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
+    await chrome.back(page).click()
+    await expect(reader.composer(page)).toBeVisible({ timeout: 10_000 })
+    await expect(reader.systemEntryFailure(page, 'replyCutOff.unknown')).toBeVisible()
+    expect(await systemFailures(branchId)).toEqual([
+      ['reply-cut-off', 'unknown', expect.stringContaining('E2E-NOPROSE-USER')],
+    ])
 
     mock.setNarrative('E2E-NOPROSE-RETRY the ferryman answers at last.')
     await reader.retrySystemEntry(page).click()

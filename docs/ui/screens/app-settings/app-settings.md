@@ -533,7 +533,9 @@ override's instead
     and `settings.embedding_provider_id` matching this provider; interrupted
     swap targets in `embedding_swap_provider_id` do not block, since
     [`SwapResumeDialog`](../../../memory/retrieval.md#model-swap-ux)
-    pre-flights and cancels them cleanly). Per-story embedder blockers
+    pre-flights and cancels them cleanly, and a swap's final write
+    refuses a provider no longer stored, leaving the marker for that
+    pre-flight to cancel). Per-story embedder blockers
     name up to 3 affected stories in recency order (`+<K> more` for any
     remainder; blank title falls back to `Untitled story`). When multiple
     blockers fire together, they render as a bulleted list inside
@@ -573,6 +575,11 @@ override's instead
     keeps settings), and fail `override-provider-missing` at pre-flight
     with `Fix story override`. No auto-delete, no fallback re-pointing.
 
+  The removed provider's unsaved edits on its card leave the Providers
+  session with it ([Save session](#save-session)): the save bar stops
+  counting the card and the tab's next Save writes nothing for that
+  id. `Cancel`, the blocker and a failed delete keep them.
+
 ### Default provider
 
 One configured provider can be marked default (⭐ badge on the row).
@@ -583,9 +590,9 @@ is set
 "Reset to defaults" actions across the rest of the app.
 
 **Cannot be deleted while default.** The Remove action surfaces the
-blocker dialog ("This provider is the default … pick a different
-default before deleting"). User must move ⭐ to another provider in
-this same surface, then retry. Mirrors the deletion-semantics design
+blocker dialog ("It's the default provider. Pick a different default
+in App Settings → Providers → Default before deleting it."). User must
+move ⭐ to another provider in this same surface, then retry. Mirrors the deletion-semantics design
 linked above; the `providers[].length ≥ 1` invariant falls out for
 free.
 
@@ -839,9 +846,11 @@ Power-user features owned by the
 - **Favorites** — `⭐` toggle on each row; favorited models surface
   in a cross-provider Favorites section pinned at the top of the
   picker. Stored as `app_settings.providers[].favoriteModelIds`.
-- **Refresh fetch** — `↻` action in each provider section's `⋯`
-  menu inside the picker. The same affordance also lives on the
-  provider's card in App Settings · Providers.
+- **Refresh fetch** — a `↻` button directly in each provider
+  section's header inside the picker
+  ([`provider-model-picker.md → Sections + rows`](../../patterns/provider-model-picker.md#sections--rows)).
+  The same affordance also lives on the provider's card in App
+  Settings · Providers.
 
 ## GENERATION · Embedding models
 
@@ -1076,7 +1085,11 @@ overhead)` when the default narrative profile's model has a known
     probing, shows an inline probing state, and if the probe fails,
     blocks committing and surfaces the typed error inline so no active
     default lands without a cached `embeddingDim`; a failure that lands
-    after the card has closed is toasted instead. The latest pick wins:
+    after the card has closed is toasted instead. The commit itself
+    refuses, writing nothing, when the provider was removed while the
+    probe ran (`The provider was removed while this ran.`) or its
+    endpoint or that dimension moved (`The provider changed while this
+ran. Try again.`). The latest pick wins:
     a pick whose probe ends after a newer default write began (a pick
     made after closing and reopening App Settings, or a local pick)
     keeps the dimension it measured and leaves that newer default in

@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MANUAL_CLOSE_REFUSAL, type OwedCloseRun } from '@/lib/actions'
-import { describeContextWindow, describeReplyCutOff } from '@/lib/ai'
+import { describeContextWindow, describeReplyCutOff, type StoryOverrideTarget } from '@/lib/ai'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import {
   APP_SETTINGS_DEFAULTS,
@@ -18,6 +18,7 @@ import {
   CHAPTER_CLOSE_KIND,
   CLASSIFIER_HELD,
   EMPTY_REPLY,
+  toPipelineError,
   type PipelineError,
   type RejectedStart,
   type TxResult,
@@ -31,6 +32,7 @@ import {
 } from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
+import { cutOffActionOf } from './cut-off-copy'
 import type { PassRefusal } from './send-run'
 import {
   closeResolvedEntry,
@@ -40,6 +42,7 @@ import {
   describeTurnFailure,
   dismissSystemEntry,
   passResolvedEntry,
+  profileFixHref,
   profileFixSlot,
   retryCloseEntry,
   retryPassEntry,
@@ -1331,137 +1334,211 @@ describe('useEmbedderFixAction', () => {
   })
 })
 
+describe('profileFixHref', () => {
+  it.each([
+    ['narrative', '/settings?tab=profiles&slot=narrative'],
+    ['classifier', '/settings?tab=profiles&slot=classifier'],
+    ['suggestion', '/settings?tab=profiles&slot=suggestion'],
+    ['lore-mgmt', '/settings?tab=profiles&slot=lore-mgmt'],
+    // No Assignments row, so the tab with no landing.
+    ['translation', '/settings?tab=profiles'],
+    ['retrieval', '/settings?tab=profiles'],
+  ] as const)('links the %s slot to %s', (slot, href) => {
+    expect(profileFixHref(slot)).toBe(href)
+  })
+})
+
 describe('useConfigFixAction', () => {
-  it("sends a broken override to that story's Models tab, where the row can be cleared", () => {
-    const { result } = renderHook(() => useConfigFixAction('override-provider-missing', 'story_1'))
-    expect(result.current?.label).toBe(t('reader:systemEntry.fixOverride'))
+  const MODEL = { providerId: 'prov_local', modelId: 'qwen3-32b' }
 
-    act(() => result.current?.onPress())
+  function fixFor(
+    failure: string | undefined,
+    slot: StoryOverrideTarget,
+    storyId: string | null = 'story_1',
+    models?: StorySettings['models'],
+  ) {
+    return renderHook(() => useConfigFixAction(failure, storyId, slot, models)).result.current
+  }
 
-    expect(router.navigate).toHaveBeenCalledWith('/story-settings/story_1?tab=models')
+  it('offers nothing without a failure', () => {
+    expect(fixFor(undefined, 'narrative')).toBeUndefined()
+  })
+
+  it("sends a broken override to the story's row for the slot, where it can be cleared", () => {
+    const fix = fixFor('override-provider-missing', 'classifier')
+    expect(fix?.label).toBe('Fix story override')
+
+    act(() => fix?.onPress())
+
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/story-settings/story_1?tab=models&slot=classifier',
+    )
     expect(router.push).not.toHaveBeenCalled()
   })
 
-  it('still sends an app-chain provider failure to App Settings', () => {
-    const { result } = renderHook(() => useConfigFixAction('provider-missing', 'story_1'))
-    expect(result.current?.label).toBe(t('reader:systemEntry.fixDefault'))
+  it('drops the override action when no story is resolved', () => {
+    expect(fixFor('override-provider-missing', 'classifier', null)).toBeUndefined()
+  })
 
-    act(() => result.current?.onPress())
+  // R8, amended: a missing provider is fixed on the slot's profile.
+  it("reads Fix profile for a missing provider and pushes the slot's profile", () => {
+    const fix = fixFor('provider-missing', 'lore-mgmt')
+    expect(fix?.label).toBe('Fix profile')
 
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
+    act(() => fix?.onPress())
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles&slot=lore-mgmt')
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
-  it('drops the override action when no story is resolved', () => {
-    const { result } = renderHook(() => useConfigFixAction('override-provider-missing', null))
-    expect(result.current).toBeUndefined()
+  // An unknown value, such as a kind a newer build wrote, takes `Fix profile`.
+  it('gives an unrecognised persisted failure Fix profile to the slot, following an override', () => {
+    const plain = fixFor('from-a-newer-build', 'classifier')
+    expect(plain?.label).toBe('Fix profile')
+    act(() => plain?.onPress())
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles&slot=classifier')
+
+    const overridden = fixFor('from-a-newer-build', 'classifier', 'story_1', { classifier: MODEL })
+    expect(overridden?.label).toBe('Fix story override')
+    act(() => overridden?.onPress())
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/story-settings/story_1?tab=models&slot=classifier',
+    )
   })
 
-  // The bubble reads a persisted open string, so a kind written by a newer build
-  // must keep an affordance rather than lose one.
-  it('lands an unrecognised persisted failure on the generic default fix', () => {
-    const { result } = renderHook(() => useConfigFixAction('from-a-newer-build', 'story_1'))
-    expect(result.current?.label).toBe(t('reader:systemEntry.fixDefault'))
-  })
-
-  // principles.md → Affordance loci: App Settings opens above the story, so no busy-story prompt.
-  it('pushes App Settings at once while a run on the story is in flight', () => {
+  // C4: App Settings opens above the story and Story Settings is no leave: no guard holds a press.
+  it('pushes App Settings on the first press while a run on the story is in flight', () => {
     generationStore.startRun(inFlightRun('story_1'))
-    const { result } = renderHook(() => useConfigFixAction('provider-missing', 'story_1'))
+    const fix = fixFor('profile-missing', 'narrative')
 
-    act(() => result.current?.onPress())
+    act(() => fix?.onPress())
 
-    expect(router.push).toHaveBeenCalledTimes(1)
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles&slot=narrative')
   })
 
-  it('keeps the override fix in the story while a run on it is in flight', () => {
+  it("navigates to the story's row on the first press while a run on the story is in flight", () => {
     generationStore.startRun(inFlightRun('story_1'))
-    const { result } = renderHook(() => useConfigFixAction('override-provider-missing', 'story_1'))
-    act(() => result.current?.onPress())
-    expect(router.navigate).toHaveBeenCalledWith('/story-settings/story_1?tab=models')
+    const fix = fixFor('override-provider-missing', 'narrative')
+
+    act(() => fix?.onPress())
+
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/story-settings/story_1?tab=models&slot=narrative',
+    )
     expect(router.push).not.toHaveBeenCalled()
   })
 
   // generation-pipeline.md → Cut-off replies → Whose setting it was: every `Fix profile`.
-  it("follows the story's override for its slot to the Models tab", () => {
-    const { result } = renderHook(() => useConfigFixAction('profile-missing', 'story_1', true))
-    expect(result.current?.label).toBe('Fix story override')
-    act(() => result.current?.onPress())
-    expect(router.navigate).toHaveBeenCalledWith('/story-settings/story_1?tab=models')
-    expect(router.push).not.toHaveBeenCalled()
-  })
+  it.each(['profile-missing', 'no-model-selected', 'provider-missing', 'tool-calling-off'])(
+    "follows the story's override of the slot on %s",
+    (failure) => {
+      const fix = fixFor(failure, 'lore-mgmt', 'story_1', { 'lore-mgmt': MODEL })
+      expect(fix?.label).toBe('Fix story override')
 
-  it('keeps Fix profile with no override, or no story to route to', () => {
-    for (const [overridden, storyId] of [
-      [false, 'story_1'],
-      [true, null],
-    ] as const) {
-      const { result } = renderHook(() =>
-        useConfigFixAction('profile-missing', storyId, overridden),
+      act(() => fix?.onPress())
+
+      expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+        '/story-settings/story_1?tab=models&slot=lore-mgmt',
       )
-      expect(result.current?.label).toBe('Fix profile')
-    }
+      expect(router.push).not.toHaveBeenCalled()
+    },
+  )
+
+  it("keeps Fix profile with only another slot's override, or no story to route to", () => {
+    expect(fixFor('profile-missing', 'classifier', 'story_1', { narrative: MODEL })?.label).toBe(
+      'Fix profile',
+    )
+    expect(fixFor('profile-missing', 'classifier', null, { classifier: MODEL })?.label).toBe(
+      'Fix profile',
+    )
   })
 
-  // Canon moves `Fix profile` only; the other config fixes keep their own rows.
-  it('leaves Assign profile and Fix default as they are under an override', () => {
-    for (const failure of ['no-profile-assigned', 'provider-missing', 'from-a-newer-build']) {
-      const { result } = renderHook(() => useConfigFixAction(failure, 'story_1', true))
-      expect(result.current?.label).not.toBe('Fix story override')
-    }
+  it("leaves Assign profile on the slot's profile under an override", () => {
+    const fix = fixFor('no-profile-assigned', 'suggestion', 'story_1', { suggestion: MODEL })
+    expect(fix?.label).toBe('Assign profile')
+
+    act(() => fix?.onPress())
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles&slot=suggestion')
+    expect(router.navigate).not.toHaveBeenCalled()
   })
 })
 
 describe('useProfileFixAction', () => {
+  const MODEL = { providerId: 'prov_local', modelId: 'qwen3-32b' }
+
   it('offers nothing when disabled', () => {
-    const { result } = renderHook(() => useProfileFixAction(false, false, 'story_1'))
+    const { result } = renderHook(() => useProfileFixAction(false, 'narrative', 'story_1', {}))
     expect(result.current).toBeUndefined()
   })
 
-  it('sends the user straight to App Settings while a run on the story is in flight', () => {
+  it("pushes the slot's profile on the first press while a run on the story is in flight", () => {
     generationStore.startRun(inFlightRun('story_1'))
-    const { result } = renderHook(() => useProfileFixAction(true, false, 'story_1'))
+    const { result } = renderHook(() => useProfileFixAction(true, 'classifier', 'story_1', {}))
     expect(result.current?.label).toBe('Fix profile')
 
     act(() => result.current?.onPress())
 
-    expect(router.push).toHaveBeenCalledTimes(1)
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles&slot=classifier')
+    expect(router.navigate).not.toHaveBeenCalled()
+  })
+
+  // Translation has no Assignments row.
+  it('opens the Profiles tab for a slot with no Assignments row', () => {
+    const { result } = renderHook(() => useProfileFixAction(true, 'translation', 'story_1', {}))
+
+    act(() => result.current?.onPress())
+
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles')
   })
 
   // Every reader row takes this action: a fresh identity per render re-renders them all per chunk.
   it('keeps its identity across renders with unchanged inputs', () => {
-    const { result, rerender } = renderHook(() => useProfileFixAction(true, false, 'story_1'))
+    const { result, rerender } = renderHook(() =>
+      useProfileFixAction(true, 'narrative', 'story_1', {}),
+    )
     const first = result.current
     rerender()
     expect(result.current).toBe(first)
   })
 
-  // generation-pipeline.md → Cut-off replies → Whose setting it was.
-  it('reads Fix story override and opens the Models tab when the story overrides the slot', () => {
-    const { result } = renderHook(() => useProfileFixAction(true, true, 'story_1'))
+  it("reads Fix story override and opens the slot's row on the first press while a run is in flight", () => {
+    generationStore.startRun(inFlightRun('story_1'))
+    const { result } = renderHook(() =>
+      useProfileFixAction(true, 'narrative', 'story_1', { narrative: MODEL }),
+    )
     expect(result.current?.label).toBe('Fix story override')
 
     act(() => result.current?.onPress())
-    expect(router.navigate).toHaveBeenCalledWith('/story-settings/story_1?tab=models')
+
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/story-settings/story_1?tab=models&slot=narrative',
+    )
     expect(router.push).not.toHaveBeenCalled()
   })
 
-  it('stays Fix profile when no story is resolved to route to', () => {
-    const { result } = renderHook(() => useProfileFixAction(true, true, null))
-    expect(result.current?.label).toBe('Fix profile')
+  it("stays Fix profile with only another slot's override, or no story to route to", () => {
+    const other = renderHook(() =>
+      useProfileFixAction(true, 'narrative', 'story_1', { classifier: MODEL }),
+    )
+    expect(other.result.current?.label).toBe('Fix profile')
+    const noStory = renderHook(() =>
+      useProfileFixAction(true, 'narrative', null, { narrative: MODEL }),
+    )
+    expect(noStory.result.current?.label).toBe('Fix profile')
   })
 
-  it('keeps its identity while the override stays, and changes when it comes or goes', () => {
+  // The reader hands a fresh models object per update; the action keys on the slot's override.
+  it('keeps its identity across a fresh models object while the override stays, and changes when it goes', () => {
+    const initialProps: { models: StorySettings['models'] } = { models: { narrative: MODEL } }
     const { result, rerender } = renderHook(
-      ({ overridden }: { overridden: boolean }) => useProfileFixAction(true, overridden, 'story_1'),
-      { initialProps: { overridden: true } },
+      ({ models }) => useProfileFixAction(true, 'narrative', 'story_1', models),
+      { initialProps },
     )
     const first = result.current
-    rerender({ overridden: true })
+    rerender({ models: { narrative: { ...MODEL } } })
     expect(result.current).toBe(first)
-    rerender({ overridden: false })
+    rerender({ models: {} })
     expect(result.current?.label).toBe('Fix profile')
   })
 })
@@ -1506,6 +1583,290 @@ describe('profileFixSlot', () => {
     expect(
       profileFixSlot({ kind: 'reply-cut-off', target: 'from-a-newer-build', pass: 'failed' }),
     ).toBe('classifier')
+  })
+
+  // generation-pipeline.md → Cut-off replies → Whose setting it was: a hint's fix follows the slot
+  // its call resolved, which a turn entry can't tell by itself.
+  it('takes the target a hinted provider error named, through the persisted schema', () => {
+    const meta = toSystemFailureMeta(
+      {
+        kind: 'provider',
+        reason: 'unknown',
+        detail: 'Bad Request: json_schema is not supported',
+        possibleCapabilityMismatch: { capability: 'structuredOutput', matched: 'json_schema' },
+        target: 'suggestion',
+      },
+      undefined,
+    )
+    expect(meta).toEqual({
+      kind: 'provider',
+      failure: 'structuredOutput',
+      detail: 'unknown: Bad Request: json_schema is not supported',
+      target: 'suggestion',
+    })
+    const parsed = entryMetadataSchema.parse({
+      sceneEntities: [],
+      currentLocationId: null,
+      worldTime: 0,
+      systemFailure: meta,
+    })
+    expect(profileFixSlot(parsed.systemFailure)).toBe('suggestion')
+  })
+
+  it("keeps the slot a hinted call resolved, from the call's error to its entry", () => {
+    const error = toPipelineError(
+      {
+        tier: 'provider',
+        reason: 'unknown',
+        possibleCapabilityMismatch: { capability: 'reasoning', matched: 'thinking' },
+      },
+      'lore-mgmt',
+    )
+    expect(profileFixSlot(toSystemFailureMeta(error, undefined))).toBe('lore-mgmt')
+    expect(profileFixSlot(toPassFailureMeta({ held: false, error }, undefined))).toBe('lore-mgmt')
+  })
+})
+
+// Criteria 13 and 14: each reader row's link, by the slot the failure names (C6).
+describe('the fix-action table', () => {
+  const MODEL = { providerId: 'prov_local', modelId: 'qwen3-32b' }
+
+  function pressFix(failure: SystemFailureMeta, models: StorySettings['models'] = {}) {
+    const { fixAction } = renderHook(() =>
+      useSystemEntryActions(failure, () => {}, 'story_1', models),
+    ).result.current
+    act(() => fixAction?.onPress())
+    return fixAction?.label
+  }
+
+  describe.each([
+    {
+      slot: 'narrative',
+      models: { narrative: MODEL },
+      profile: '/settings?tab=profiles&slot=narrative',
+      override: '/story-settings/story_1?tab=models&slot=narrative',
+    },
+    {
+      slot: 'classifier',
+      models: { classifier: MODEL },
+      profile: '/settings?tab=profiles&slot=classifier',
+      override: '/story-settings/story_1?tab=models&slot=classifier',
+    },
+    {
+      slot: 'lore-mgmt',
+      models: { 'lore-mgmt': MODEL },
+      profile: '/settings?tab=profiles&slot=lore-mgmt',
+      override: '/story-settings/story_1?tab=models&slot=lore-mgmt',
+    },
+  ] as const)('a failure naming $slot', ({ slot, models, profile, override }) => {
+    const resolver = (failure: string): SystemFailureMeta => ({
+      kind: 'config-resolver',
+      failure,
+      target: slot,
+    })
+
+    it.each(['profile-missing', 'provider-missing', 'no-model-selected', 'tool-calling-off'])(
+      "pushes Fix profile to the slot's profile on %s",
+      (failure) => {
+        expect(pressFix(resolver(failure))).toBe('Fix profile')
+        expect(router.push).toHaveBeenCalledExactlyOnceWith(profile)
+        expect(router.navigate).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each(['profile-missing', 'provider-missing', 'no-model-selected', 'tool-calling-off'])(
+      "navigates Fix story override to the slot's row on %s when the story overrides it",
+      (failure) => {
+        expect(pressFix(resolver(failure), models)).toBe('Fix story override')
+        expect(router.navigate).toHaveBeenCalledExactlyOnceWith(override)
+        expect(router.push).not.toHaveBeenCalled()
+      },
+    )
+
+    it("pushes Assign profile to the slot's profile, override or not", () => {
+      expect(pressFix(resolver('no-profile-assigned'), models)).toBe('Assign profile')
+      expect(router.push).toHaveBeenCalledExactlyOnceWith(profile)
+      expect(router.navigate).not.toHaveBeenCalled()
+    })
+
+    it("navigates a broken override's Fix story override to the slot's row", () => {
+      expect(pressFix(resolver('override-provider-missing'))).toBe('Fix story override')
+      expect(router.navigate).toHaveBeenCalledExactlyOnceWith(override)
+      expect(router.push).not.toHaveBeenCalled()
+    })
+  })
+
+  it.each([
+    [
+      "a turn's",
+      { kind: 'config-resolver', failure: 'provider-missing' },
+      '/settings?tab=profiles&slot=narrative',
+    ],
+    [
+      "a pass's",
+      { kind: 'config-resolver', failure: 'provider-missing', pass: 'failed' },
+      '/settings?tab=profiles&slot=classifier',
+    ],
+    [
+      "a close's",
+      { kind: 'config-resolver', failure: 'provider-missing', close: 'failed' },
+      '/settings?tab=profiles&slot=lore-mgmt',
+    ],
+  ] as const)(
+    'pushes Fix profile for %s entry with no target to its slot',
+    (_entry, failure, href) => {
+      expect(pressFix(failure)).toBe('Fix profile')
+      expect(router.push).toHaveBeenCalledExactlyOnceWith(href)
+    },
+  )
+
+  it.each([
+    [
+      "a turn's cut-off",
+      toSystemFailureMeta(TURN_CUT, undefined),
+      '/settings?tab=profiles&slot=narrative',
+    ],
+    [
+      "a pass's cut-off",
+      toPassFailureMeta({ held: false, error: PASS_CUT }, undefined),
+      '/settings?tab=profiles&slot=classifier',
+    ],
+    [
+      "a close's cut-off",
+      toCloseFailureMeta(CLOSE_CUT, undefined),
+      '/settings?tab=profiles&slot=lore-mgmt',
+    ],
+    [
+      "a close's tool-calling hint",
+      toCloseFailureMeta(CLOSE_HINTED, undefined),
+      '/settings?tab=profiles&slot=lore-mgmt',
+    ],
+    [
+      'a hint on the suggestion call',
+      toSystemFailureMeta(
+        toPipelineError(
+          {
+            tier: 'provider',
+            reason: 'unknown',
+            possibleCapabilityMismatch: { capability: 'structuredOutput', matched: 'json_schema' },
+          },
+          'suggestion',
+        ),
+        undefined,
+      ),
+      '/settings?tab=profiles&slot=suggestion',
+    ],
+  ] as const)("pushes %s's Fix profile to its slot's profile", (_label, failure, href) => {
+    expect(pressFix(failure)).toBe('Fix profile')
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(href)
+  })
+
+  // Translation and retrieval have no Assignments row, so a profile fix opens the tab.
+  it('pushes the Profiles tab for a missing provider on the translation slot', () => {
+    const failure = { kind: 'config-resolver', failure: 'provider-missing', target: 'translation' }
+    expect(pressFix(failure)).toBe('Fix profile')
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles')
+  })
+
+  it('navigates to the translation row when the story overrides it', () => {
+    const failure = { kind: 'config-resolver', failure: 'provider-missing', target: 'translation' }
+    expect(pressFix(failure, { translation: MODEL })).toBe('Fix story override')
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/story-settings/story_1?tab=models&slot=translation',
+    )
+  })
+
+  it('pushes the Profiles tab for an unassigned retrieval slot', () => {
+    const failure = { kind: 'config-resolver', failure: 'no-profile-assigned', target: 'retrieval' }
+    expect(pressFix(failure)).toBe('Assign profile')
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles')
+  })
+})
+
+// Criteria 15 and 16: the strip and cut-off notice, driven as reader-composer/[branchId].tsx does.
+describe("the reader's strip and notice", () => {
+  const MODEL = { providerId: 'prov_local', modelId: 'qwen3-32b' }
+  const noWindow = async () => {}
+
+  it("links the suggestion strip's config failure to the suggestion slot", () => {
+    const { result } = renderHook(() =>
+      useConfigFixAction('profile-missing', 'story_1', 'suggestion', {}),
+    )
+    act(() => result.current?.onPress())
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles&slot=suggestion')
+  })
+
+  it("follows the story's suggestion override from the strip", () => {
+    const { result } = renderHook(() =>
+      useConfigFixAction('profile-missing', 'story_1', 'suggestion', { suggestion: MODEL }),
+    )
+    expect(result.current?.label).toBe('Fix story override')
+    act(() => result.current?.onPress())
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/story-settings/story_1?tab=models&slot=suggestion',
+    )
+  })
+
+  it("links the cut-off notice's fix to the narrative slot", () => {
+    const { result } = renderHook(() => useProfileFixAction(true, 'narrative', 'story_1', {}))
+    const action = cutOffActionOf({ cause: 'max-output', limit: 4096 }, noWindow, result.current)
+    act(() => action?.onPress())
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles&slot=narrative')
+  })
+
+  it("follows the story's narrative override from the notice", () => {
+    const { result } = renderHook(() =>
+      useProfileFixAction(true, 'narrative', 'story_1', { narrative: MODEL }),
+    )
+    const action = cutOffActionOf({ cause: 'max-output', limit: 4096 }, noWindow, result.current)
+    expect(action?.label).toBe('Fix story override')
+    act(() => action?.onPress())
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/story-settings/story_1?tab=models&slot=narrative',
+    )
+  })
+
+  // An unknown cut keeps Fix profile, with and without the max output it fell short of.
+  it.each([
+    ['with no max output', { cause: 'unknown' }],
+    ['short of a max output', { cause: 'unknown', maxOutput: 4096 }],
+  ] as const)('offers Fix profile on an unknown cut notice %s', (_label, mark) => {
+    const { result } = renderHook(() => useProfileFixAction(true, 'narrative', 'story_1', {}))
+    expect(cutOffActionOf(mark, noWindow, result.current)?.label).toBe('Fix profile')
+  })
+
+  it.each([
+    ['with no max output', null],
+    ['short of a max output', 4096],
+  ] as const)('offers Fix profile on an unknown cut failure entry %s', (_label, maxOutput) => {
+    const failure = toSystemFailureMeta(
+      { ...TURN_CUT, cause: 'unknown', reasoningTokens: null, maxOutput },
+      undefined,
+    )
+    const { fixAction } = renderHook(() => useSystemEntryActions(failure, () => {}, 'story_1', {}))
+      .result.current
+    expect(fixAction?.label).toBe('Fix profile')
+    act(() => fixAction?.onPress())
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/settings?tab=profiles&slot=narrative')
+  })
+
+  it.each(['interrupted', 'content-filter'] as const)('offers no fix on a %s notice', (cause) => {
+    const { result } = renderHook(() => useProfileFixAction(true, 'narrative', 'story_1', {}))
+    expect(cutOffActionOf({ cause }, noWindow, result.current)).toBeUndefined()
+  })
+
+  it.each(['interrupted', 'content-filter'] as const)('offers no fix on a %s entry', (cause) => {
+    const { fixAction } = renderHook(() =>
+      useSystemEntryActions({ kind: 'reply-cut-off', failure: cause }, () => {}, 'story_1', {}),
+    ).result.current
+    expect(fixAction).toBeUndefined()
+  })
+
+  it('offers Set window, never Fix profile, on a window cut notice', () => {
+    const { result } = renderHook(() => useProfileFixAction(true, 'narrative', 'story_1', {}))
+    expect(cutOffActionOf({ cause: 'window', limit: 65536 }, noWindow, result.current)?.label).toBe(
+      'Set window',
+    )
   })
 })
 
@@ -1601,7 +1962,7 @@ describe('useSystemEntryActions', () => {
 
     act(() => actions.fixAction?.onPress())
 
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles&slot=lore-mgmt')
   })
 
   it("reads Fix story override on the can't-call-tools entry when the story overrides lore-mgmt", () => {
@@ -1612,7 +1973,9 @@ describe('useSystemEntryActions', () => {
 
     act(() => actions.fixAction?.onPress())
 
-    expect(router.navigate).toHaveBeenCalledWith('/story-settings/story_1?tab=models')
+    expect(router.navigate).toHaveBeenCalledWith(
+      '/story-settings/story_1?tab=models&slot=lore-mgmt',
+    )
     expect(router.push).not.toHaveBeenCalled()
   })
 
@@ -1654,7 +2017,7 @@ describe('useSystemEntryActions', () => {
     )
     act(() => result.current.fixAction?.onPress())
     expect(router.push).toHaveBeenCalledTimes(1)
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles&slot=narrative')
   })
 
   it.each(['max-output', 'unknown'])(
@@ -1685,7 +2048,7 @@ describe('useSystemEntryActions', () => {
     )
     act(() => result.current.fixAction?.onPress())
     expect(router.push).toHaveBeenCalledTimes(1)
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles&slot=narrative')
   })
 
   // generation-pipeline.md → Cut-off replies → Whose setting it was: every Fix profile follows the
@@ -1694,24 +2057,36 @@ describe('useSystemEntryActions', () => {
     const MODEL = { providerId: 'prov_local', modelId: 'qwen3-32b' }
 
     it.each([
-      ["a turn's cut-off", toSystemFailureMeta(TURN_CUT, undefined), { narrative: MODEL }],
+      [
+        "a turn's cut-off",
+        toSystemFailureMeta(TURN_CUT, undefined),
+        { narrative: MODEL },
+        '/story-settings/story_1?tab=models&slot=narrative',
+      ],
       [
         "a pass's cut-off",
         toPassFailureMeta({ held: false, error: PASS_CUT }, undefined),
         { classifier: MODEL },
+        '/story-settings/story_1?tab=models&slot=classifier',
       ],
-      ["a close's cut-off", toCloseFailureMeta(CLOSE_CUT, undefined), { 'lore-mgmt': MODEL }],
+      [
+        "a close's cut-off",
+        toCloseFailureMeta(CLOSE_CUT, undefined),
+        { 'lore-mgmt': MODEL },
+        '/story-settings/story_1?tab=models&slot=lore-mgmt',
+      ],
       [
         "a close's tool-calling hint",
         toCloseFailureMeta(CLOSE_HINTED, undefined),
         { 'lore-mgmt': MODEL },
+        '/story-settings/story_1?tab=models&slot=lore-mgmt',
       ],
-    ] as const)('offers Fix story override on %s', (_label, failure, models) => {
+    ] as const)('offers Fix story override on %s', (_label, failure, models, href) => {
       const actions = actionsFor(failure, 'story_1', models)
       expect(actions.fixAction?.label).toBe('Fix story override')
       expect(actions.onRetry).toBe(onRetry)
       act(() => actions.fixAction?.onPress())
-      expect(router.navigate).toHaveBeenCalledWith('/story-settings/story_1?tab=models')
+      expect(router.navigate).toHaveBeenCalledWith(href)
     })
 
     it("stays Fix profile when only another slot's override exists", () => {
@@ -2145,7 +2520,7 @@ describe('window and capability-hint entries', () => {
       )
       act(() => result.current.fixAction?.onPress())
       expect(router.push).toHaveBeenCalledTimes(1)
-      expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
+      expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles&slot=narrative')
     })
 
     it('offers Set window beside Retry on a window entry, turn or pass', () => {
@@ -2229,7 +2604,7 @@ describe('a profile with no model selected', () => {
     const fix = fixOf(toSystemFailureMeta(error, undefined))
     expect(fix?.label).toBe('Fix profile')
     act(() => fix?.onPress())
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles&slot=narrative')
   })
 
   it("words a pass's entry in the classifier's terms and offers Fix profile", () => {

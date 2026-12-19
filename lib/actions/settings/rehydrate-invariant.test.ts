@@ -27,6 +27,7 @@ import {
   completeOnboarding,
   createProfile,
   deleteProfile,
+  deleteProvider,
   duplicateProfile,
   ensureProviderEmbeddingDim,
   probeEmbeddingDimAtRunTime,
@@ -235,6 +236,23 @@ const CASES = {
       unsetAgents: ['classifier', 'suggestion'],
     })
   },
+  deleteProvider: async (c) => {
+    // Two added and one removed, so the snapshot still differs from the seed's.
+    for (const id of ['prov-inv-2', 'prov-inv-3']) {
+      await addProvider(
+        {
+          id,
+          type: 'openai-compatible',
+          displayName: id,
+          apiKey: `sk-${id}-key`,
+          endpoint: `http://${id}.test/v1`,
+          favoriteModelIds: [],
+        },
+        c,
+      )
+    }
+    expect(await deleteProvider('prov-inv-2', c)).toEqual({ status: 'deleted' })
+  },
   duplicateProfile: async (c) => {
     expect(await duplicateProfile(AGENT.id, { name: 'Agent tasks (copy)' }, c)).toMatch(/^prof_/)
   },
@@ -367,7 +385,8 @@ const CASES = {
 } satisfies Record<string, Case>
 
 // Out of the table by design: boot normalize writes before the first load, the recovery reset
-// returns its hydrate result; op builders, pure readers, the value probe, errors write nothing.
+// returns its hydrate result; op builders, pure readers, the value probe, the deletion inspector
+// and errors write nothing.
 const EXCLUDED = [
   'AppSettingsStaleReferenceError',
   'AppSettingsStaleStoreError',
@@ -375,6 +394,7 @@ const EXCLUDED = [
   'ProfileNameTakenError',
   'addProviderOps',
   'buildProfileSeedOps',
+  'inspectProviderDeletion',
   'normalizeAppSettingsRow',
   'onboardingNarrativeModel',
   'probeEmbeddingDimForProvider',

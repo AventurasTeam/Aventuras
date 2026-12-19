@@ -3,13 +3,25 @@ import { describe, expect, it } from 'vitest'
 import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
 
 import {
+  INITIAL_TAB_PARAM_STATE,
   isStorySettingsTabId,
+  landingDone,
+  parseLandingSlot,
+  selectTabState,
   STORY_SETTINGS_TAB_GROUPS,
   STORY_SETTINGS_TAB_IDS,
   storySettingsTabOrder,
   syncTabParam,
   type TabParamState,
 } from './tabs'
+
+// A landing in flight: Models open on a link that asked for the classifier row.
+const LANDING: TabParamState = {
+  selected: 'models',
+  param: 'models',
+  slotParam: 'classifier',
+  landingSlot: 'classifier',
+}
 
 describe('story-settings tabs', () => {
   // Written out rather than re-derived from the groups: this is the rail order the
@@ -65,30 +77,207 @@ describe('story-settings tabs', () => {
     })
   })
 
+  it('starts with no tab, no params and no landing', () => {
+    expect(INITIAL_TAB_PARAM_STATE).toEqual({
+      selected: null,
+      param: undefined,
+      slotParam: undefined,
+      landingSlot: null,
+    })
+  })
+
+  describe('parseLandingSlot', () => {
+    it.each(['narrative', 'classifier', 'translation', 'suggestion', 'lore-mgmt', 'retrieval'])(
+      'accepts the story slot %s',
+      (slot) => {
+        expect(parseLandingSlot(slot)).toBe(slot)
+      },
+    )
+
+    it.each(['wizard-assist', 'Narrative', 'nope', ''])(
+      'ignores %j, which names no story slot',
+      (value) => {
+        expect(parseLandingSlot(value)).toBeNull()
+      },
+    )
+
+    it('ignores an absent slot', () => {
+      expect(parseLandingSlot(undefined)).toBeNull()
+    })
+  })
+
   describe('syncTabParam', () => {
-    // The mirrored param may land a render after the selection; comparing against
+    // The mirrored params may land a render after the selection; comparing against
     // the selection instead would snap the user's pick back to the stale param.
-    it('keeps a selection the unchanged param disagrees with', () => {
-      const state: TabParamState = { selected: 'models', param: 'memory' }
-      expect(syncTabParam(state, 'memory')).toBe(state)
+    it('keeps a selection the unchanged params disagree with', () => {
+      const state: TabParamState = {
+        selected: 'models',
+        param: 'memory',
+        slotParam: undefined,
+        landingSlot: null,
+      }
+      expect(syncTabParam(state, 'memory', undefined)).toBe(state)
     })
 
     it('opens the tab a changed param names', () => {
-      expect(syncTabParam({ selected: 'about', param: 'about' }, 'memory')).toEqual({
-        selected: 'memory',
-        param: 'memory',
-      })
+      expect(
+        syncTabParam(
+          { ...INITIAL_TAB_PARAM_STATE, selected: 'about', param: 'about' },
+          'memory',
+          undefined,
+        ),
+      ).toEqual({ selected: 'memory', param: 'memory', slotParam: undefined, landingSlot: null })
     })
 
     it('records a changed param that names no tab without moving the selection', () => {
-      expect(syncTabParam({ selected: null, param: 'memory' }, undefined)).toEqual({
+      expect(
+        syncTabParam({ ...INITIAL_TAB_PARAM_STATE, param: 'memory' }, undefined, undefined),
+      ).toEqual({ selected: null, param: undefined, slotParam: undefined, landingSlot: null })
+      expect(
+        syncTabParam(
+          { ...INITIAL_TAB_PARAM_STATE, selected: 'models', param: 'models' },
+          'nope',
+          undefined,
+        ),
+      ).toEqual({ selected: 'models', param: 'nope', slotParam: undefined, landingSlot: null })
+    })
+
+    it('drops a pending landing when the params stop naming a tab', () => {
+      expect(syncTabParam(LANDING, undefined, undefined)).toEqual({
+        selected: 'models',
+        param: undefined,
+        slotParam: undefined,
+        landingSlot: null,
+      })
+    })
+
+    // C6: a cold link opens Models with the row to land on.
+    it('opens Models with the landing a cold link asks for', () => {
+      expect(syncTabParam(INITIAL_TAB_PARAM_STATE, 'models', 'classifier')).toEqual({
+        selected: 'models',
+        param: 'models',
+        slotParam: 'classifier',
+        landingSlot: 'classifier',
+      })
+    })
+
+    it('lands a link that reuses the mounted screen while another tab is shown', () => {
+      const onMemory: TabParamState = {
+        selected: 'memory',
+        param: 'memory',
+        slotParam: undefined,
+        landingSlot: null,
+      }
+      expect(syncTabParam(onMemory, 'models', 'lore-mgmt')).toEqual({
+        selected: 'models',
+        param: 'models',
+        slotParam: 'lore-mgmt',
+        landingSlot: 'lore-mgmt',
+      })
+    })
+
+    it('carries no landing for a slot without tab=models', () => {
+      expect(syncTabParam(INITIAL_TAB_PARAM_STATE, 'memory', 'classifier')).toEqual({
+        selected: 'memory',
+        param: 'memory',
+        slotParam: 'classifier',
+        landingSlot: null,
+      })
+      expect(syncTabParam(INITIAL_TAB_PARAM_STATE, undefined, 'classifier')).toEqual({
         selected: null,
         param: undefined,
+        slotParam: 'classifier',
+        landingSlot: null,
       })
-      expect(syncTabParam({ selected: 'models', param: 'models' }, 'nope')).toEqual({
+    })
+
+    // Criterion 11: the tab still opens, and nothing throws.
+    it('opens Models with no landing for a slot that names no story slot', () => {
+      expect(syncTabParam(INITIAL_TAB_PARAM_STATE, 'models', 'wizard-assist')).toEqual({
         selected: 'models',
-        param: 'nope',
+        param: 'models',
+        slotParam: 'wizard-assist',
+        landingSlot: null,
       })
+    })
+
+    it('returns the state itself for unchanged params, after the landing is consumed too', () => {
+      expect(syncTabParam(LANDING, 'models', 'classifier')).toBe(LANDING)
+      const landed = landingDone(LANDING)
+      expect(syncTabParam(landed, 'models', 'classifier')).toBe(landed)
+    })
+
+    it('lands again when the slot comes back after the route cleared it', () => {
+      const cleared = syncTabParam(landingDone(LANDING), 'models', undefined)
+      expect(cleared).toEqual({
+        selected: 'models',
+        param: 'models',
+        slotParam: undefined,
+        landingSlot: null,
+      })
+      expect(syncTabParam(cleared, 'models', 'classifier')).toEqual({
+        selected: 'models',
+        param: 'models',
+        slotParam: 'classifier',
+        landingSlot: 'classifier',
+      })
+    })
+  })
+
+  describe('selectTabState', () => {
+    it('clears the landing when the user switches away, leaving the params as they are', () => {
+      expect(selectTabState(LANDING, 'memory')).toEqual({
+        selected: 'memory',
+        param: 'models',
+        slotParam: 'classifier',
+        landingSlot: null,
+      })
+    })
+
+    it('writes an empty landing on a select that carries no slot, Models and none included', () => {
+      expect(selectTabState(LANDING, 'models')).toEqual({
+        selected: 'models',
+        param: 'models',
+        slotParam: 'classifier',
+        landingSlot: null,
+      })
+      expect(selectTabState(LANDING, null)).toEqual({
+        selected: null,
+        param: 'models',
+        slotParam: 'classifier',
+        landingSlot: null,
+      })
+    })
+
+    it('takes a slot with Models only', () => {
+      expect(selectTabState(INITIAL_TAB_PARAM_STATE, 'models', 'suggestion')).toEqual({
+        selected: 'models',
+        param: undefined,
+        slotParam: undefined,
+        landingSlot: 'suggestion',
+      })
+      expect(selectTabState(INITIAL_TAB_PARAM_STATE, 'memory', 'suggestion')).toEqual({
+        selected: 'memory',
+        param: undefined,
+        slotParam: undefined,
+        landingSlot: null,
+      })
+    })
+  })
+
+  describe('landingDone', () => {
+    it('consumes the landing and keeps the rest', () => {
+      expect(landingDone(LANDING)).toEqual({
+        selected: 'models',
+        param: 'models',
+        slotParam: 'classifier',
+        landingSlot: null,
+      })
+    })
+
+    it('returns the state itself when no landing is pending', () => {
+      const state: TabParamState = { ...LANDING, landingSlot: null }
+      expect(landingDone(state)).toBe(state)
     })
   })
 })

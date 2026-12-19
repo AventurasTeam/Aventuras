@@ -1,7 +1,9 @@
+import { refreshFailureText } from '@/components/app-settings/provider-card-reasons'
 import {
   addCustomModelId,
   addFavoriteModel,
   AppSettingsStaleStoreError,
+  refreshProviderCatalog,
   removeFavoriteModel,
 } from '@/lib/actions'
 import { db, runInTransaction } from '@/lib/db'
@@ -19,16 +21,21 @@ const ctx = { db, runInTransaction }
 export type ModelListWrites = {
   toggleFavorite: (ref: ModelRef, on: boolean) => void
   addCustom: (ref: ModelRef) => void
+  /** The stored-provider catalog refresh; settles, toasting a failure by its kind. */
+  refreshProvider: (providerId: string) => Promise<void>
 }
 
+type WriteFields =
+  | { kind: 'toggle-favorite' | 'add-custom-model'; providerId: string; modelId: string }
+  | { kind: 'refresh-catalog'; providerId: string }
+
 // C2: a stale store means the write landed, so it warns and never reads as a failure, or the user
-// would add the same id again.
+// would redo a write that already took.
 async function runModelListWrite(
-  kind: 'toggle-favorite' | 'add-custom-model',
-  ref: ModelRef,
+  fields: WriteFields,
+  failedCopy: 'modelSettings.writeFailed' | 'modelSettings.refreshFailed',
   write: () => Promise<void>,
 ): Promise<void> {
-  const fields = { kind, providerId: ref.providerId, modelId: ref.modelId }
   const outcome = await attempt(write)
   if (outcome.ok) return
   if (outcome.error instanceof AppSettingsStaleStoreError) {
@@ -40,24 +47,40 @@ async function runModelListWrite(
     ...fields,
     error: redactSecretsInText(messageOf(outcome.error)),
   })
-  toast.error(t('modelSettings.writeFailed'))
+  toast.error(t(failedCopy))
 }
 
-/** The picker's favourite and custom-id writes: app-level data, written at once, outside any session. */
+/** The picker's favourite, custom-id and refresh writes: app-level, applied at once, no session. */
 export function useModelListWrites(): ModelListWrites {
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
   return {
     toggleFavorite: (ref, on) => {
       if (!providers.some((provider) => provider.id === ref.providerId)) return
       const write = on ? addFavoriteModel : removeFavoriteModel
-      void runModelListWrite('toggle-favorite', ref, () => write(ref.providerId, ref.modelId, ctx))
+      void runModelListWrite(
+        { kind: 'toggle-favorite', providerId: ref.providerId, modelId: ref.modelId },
+        'modelSettings.writeFailed',
+        () => write(ref.providerId, ref.modelId, ctx),
+      )
     },
     addCustom: (ref) => {
       const provider = providers.find((candidate) => candidate.id === ref.providerId)
       if (provider === undefined || providerListsModel(provider, ref.modelId)) return
-      void runModelListWrite('add-custom-model', ref, () =>
-        addCustomModelId(ref.providerId, ref.modelId, ctx),
+      void runModelListWrite(
+        { kind: 'add-custom-model', providerId: ref.providerId, modelId: ref.modelId },
+        'modelSettings.writeFailed',
+        () => addCustomModelId(ref.providerId, ref.modelId, ctx),
       )
     },
+    // `superseded` wrote nothing, and whatever replaced the provider's state shows on its own.
+    refreshProvider: (providerId) =>
+      runModelListWrite(
+        { kind: 'refresh-catalog', providerId },
+        'modelSettings.refreshFailed',
+        async () => {
+          const result = await refreshProviderCatalog(providerId, ctx)
+          if (!result.ok && result.kind !== 'superseded') toast.error(refreshFailureText(result))
+        },
+      ),
   }
 }

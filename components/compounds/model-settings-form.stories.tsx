@@ -144,6 +144,7 @@ type HostProps = {
   initial: ModelSettingsDraft
   onChange: (next: ModelSettingsDraft) => void
   onSetWindow?: (ref: ModelRef) => void
+  placeholder?: string
   wrapped?: boolean
   disabled?: boolean
   width?: number
@@ -163,6 +164,7 @@ function FormHost({
   initial,
   onChange,
   onSetWindow,
+  placeholder,
   wrapped = false,
   disabled = false,
   width = 720,
@@ -178,6 +180,7 @@ function FormHost({
           onChange(next)
         }}
         onSetWindow={onSetWindow}
+        placeholder={placeholder}
         settingsWrapper={wrapped ? hostWrapper : undefined}
         disabled={disabled}
         disabledReason={disabled ? t('generationGate.inFlight') : undefined}
@@ -978,5 +981,44 @@ export const CustomJsonEmptied: Story = {
     const textarea = await openCustomJson()
     await userEvent.clear(textarea)
     expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A))
+  },
+}
+
+// ── Section refresh ───────────────────────────────────────────────────────
+
+const refreshLabel = (name: string) => t('modelPicker.refreshProvider', { name })
+
+// Two providers, so every section header renders in the open list.
+const seedTwoProviders = () => seedProviders([COMPAT, ANTHROPIC])
+
+/** provider-model-picker.md → Sections + rows: the form, not its host, passes the refresh. */
+async function expectSectionRefreshes() {
+  const dialog = await openPicker('local-a')
+  for (const name of ['Local', 'Anthropic']) {
+    expect(within(dialog).getByRole('button', { name: refreshLabel(name) })).toBeVisible()
+  }
+}
+
+export const SectionRefreshOnAProfileCard: Story = {
+  beforeEach: seedTwoProviders,
+  args: { owner: AGENT_PROFILE },
+  play: expectSectionRefreshes,
+}
+
+export const SectionRefreshOnAnOverrideRow: Story = {
+  beforeEach: seedTwoProviders,
+  args: { owner: CLASSIFIER_OVERRIDE },
+  play: expectSectionRefreshes,
+}
+
+/** A host names an empty pick its own way: Story Settings asks to pin one. */
+export const HostPlaceholder: Story = {
+  args: { initial: draft(null), placeholder: t('storySettings:models.pickModel') },
+  play: async () => {
+    const model = await fieldOf('model')
+    expect(
+      within(model).getByRole('button', { name: t('storySettings:models.pickModel') }),
+    ).toBeVisible()
+    expect(within(model).queryByRole('button', { name: COPY.noModel })).not.toBeInTheDocument()
   },
 }

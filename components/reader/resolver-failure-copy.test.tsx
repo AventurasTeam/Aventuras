@@ -45,12 +45,13 @@ const EXPECTED: Record<ConfigFailureKind, Record<WordingSet, string>> = {
     suggestion: 'reader:suggestions.failure.noModelSelected',
     fix: 'reader:systemEntry.fixProfile',
   },
+  // R8, amended: a missing provider is fixed on the slot's profile.
   'provider-missing': {
     turn: 'reader:systemEntry.failure.providerMissing',
     pass: 'reader:systemEntry.failure.memoryProviderMissing',
     close: 'reader:systemEntry.failure.closeProviderMissing',
     suggestion: 'reader:suggestions.failure.providerMissing',
-    fix: 'reader:systemEntry.fixDefault',
+    fix: 'reader:systemEntry.fixProfile',
   },
   'override-provider-missing': {
     turn: 'reader:systemEntry.failure.overrideProviderMissing',
@@ -93,17 +94,18 @@ function resolve(kind: ConfigFailureKind, set: WordingSet): string | undefined {
   if (set === 'pass') return describePassFailure({ held: false, error }).content
   if (set === 'close') return describeCloseFailure(error).content
   if (set === 'suggestion') return describeSuggestionFailure(error)
-  return renderHook(() => useConfigFixAction(kind, 'story_1')).result.current?.label
+  return renderHook(() => useConfigFixAction(kind, 'story_1', 'narrative', undefined)).result
+    .current?.label
 }
 
 describe('resolver failure copy', () => {
   // Distinct copy per key lets the per-kind checks tell a swap apart; only the fix set shares keys
-  // (profile-missing, no-model-selected, tool-calling-off open one screen).
+  // (profile-missing, no-model-selected, provider-missing and tool-calling-off open one screen).
   it.each(SETS)('gives each kind its own real %s copy', (set) => {
     const keys = KINDS.map((kind) => EXPECTED[kind][set])
     expect(keys.filter((key) => !hasCopy(key))).toEqual([])
     expect(new Set(keys.map(copyOf)).size).toBe(new Set(keys).size)
-    expect(new Set(keys).size).toBe(set === 'fix' ? KINDS.length - 2 : KINDS.length)
+    expect(new Set(keys).size).toBe(set === 'fix' ? KINDS.length - 3 : KINDS.length)
   })
 
   // Story Settings' broken chain row reads its copy through a key template, so a kind without a key

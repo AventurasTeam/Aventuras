@@ -964,6 +964,35 @@ export const ThrownCommitReadsAsASaveFailure: Story = {
   },
 }
 
+export const ARemovedProviderPickOffersNoRetry: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    commitProvider: fn(
+      async (): Promise<ProviderEmbeddingDimResult> => ({
+        ok: false,
+        kind: 'provider-removed',
+        message: 'The provider was removed while probing',
+      }),
+    ),
+  },
+  beforeEach: seed({
+    providers: [COMPAT_A],
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async () => {
+    await pickProviderModel('Home llama.cpp', 'text-embedding-3-small')
+    expect(
+      await screen.findByText(t('settings:embedderDefault.testFailed.provider-removed')),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(t('settings:embedderDefault.testFailed.init')),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: t('settings:embedderDefault.retry') }),
+    ).not.toBeInTheDocument()
+  },
+}
+
 export const StaleLocalCommitReadsAsSaved: Story = {
   args: {
     listInstalled: localInstalled,

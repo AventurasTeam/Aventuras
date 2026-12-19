@@ -1763,6 +1763,66 @@ describe('finishWizard — embedder hard gate', () => {
       queryPrefix: 'query: ',
     })
   })
+
+  it('blocks with no-provider and leaves the draft intact when the provider is deleted before the commit', async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    storiesStore.__reset()
+    sqlite
+      .prepare(
+        "INSERT INTO app_settings (id, providers, default_provider_id) VALUES ('singleton', ?, 'p1')",
+      )
+      .run(JSON.stringify([{ id: 'p1', name: 'P1' }]))
+    const draftId = 'story_draft_p1_gone'
+    await db.insert(stories).values({
+      id: draftId,
+      title: 'Untitled story',
+      status: 'draft',
+      createdAt: 700,
+      updatedAt: 700,
+    })
+    await db
+      .insert(wizardSessions)
+      .values({ id: draftId, storyId: draftId, state: emptyWorkingState(), updatedAt: 700 })
+    const ctx = {
+      db,
+      runInTransaction: async (ops: SqlOp[]) => {
+        sqlite.prepare("UPDATE app_settings SET providers = '[]' WHERE id = 'singleton'").run()
+        return runInTransaction(ops)
+      },
+    }
+
+    const result = await finishWizard(
+      makeState({ title: 'Provider gone', opening: { content: 'Once.' } }),
+      ctx,
+      vi.fn(),
+      {
+        ...APP_DEFAULTS,
+        defaultStorySettings: { embeddingBackend: 'provider' },
+        embeddingModelId: 'text-embedding-3-small',
+        embeddingProviderId: 'p1',
+        providers: [
+          {
+            id: 'p1',
+            type: 'openai-compatible',
+            displayName: 'P1',
+            apiKey: 'k',
+            favoriteModelIds: [],
+            endpoint: 'http://localhost:1234/v1',
+          },
+        ],
+        installedLocal: [],
+      },
+      EMBED_CTX,
+      2000,
+      draftId,
+    )
+
+    expect(result).toEqual({ status: 'embed-blocked', reason: 'no-provider', backend: 'provider' })
+    expect((await db.select().from(stories)).map((r) => [r.id, r.status])).toEqual([
+      [draftId, 'draft'],
+    ])
+    expect(await db.select().from(wizardSessions)).toHaveLength(1)
+  })
 })
 
 describe('finishWizard → the lead', () => {

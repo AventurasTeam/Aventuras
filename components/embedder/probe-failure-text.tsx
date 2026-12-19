@@ -5,7 +5,10 @@ import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 
 /** `save` is a settings write that threw; the rest are a probe's result kinds. */
-export type ProbeFailure = { kind: 'init' | 'call' | 'endpoint-changed' | 'save'; message: string }
+export type ProbeFailure = {
+  kind: 'init' | 'call' | 'endpoint-changed' | 'provider-removed' | 'save'
+  message: string
+}
 
 export function ProbeFailureText({ failure }: { failure: ProbeFailure }): ReactElement {
   return (

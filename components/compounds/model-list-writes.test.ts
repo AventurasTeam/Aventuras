@@ -14,6 +14,7 @@ const writers = vi.hoisted(() => ({
   addFavoriteModel: vi.fn(),
   removeFavoriteModel: vi.fn(),
   addCustomModelId: vi.fn(),
+  refreshProviderCatalog: vi.fn(),
 }))
 vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -23,6 +24,7 @@ vi.mock('@/lib/toast', () => ({ toast: { warning: vi.fn(), error: vi.fn() } }))
 
 const STALE = "Saved, but the app's copy is stale. Restart the app to see it."
 const FAILED = "Couldn't update the provider's model list."
+const REFRESH_FAILED = "Couldn't refresh the provider's model list."
 const CTX = expect.objectContaining({ db, runInTransaction })
 
 const PROVIDER: ProviderInstance = {
@@ -138,5 +140,79 @@ describe('useModelListWrites', () => {
       modelId: 'new-1',
       error: '401 for key ***',
     })
+  })
+})
+
+// provider-model-picker.md → Sections + rows: the form's `↻` runs the card's refresh, by id.
+describe('useModelListWrites — refreshProvider', () => {
+  it("refreshes the stored provider's catalog and shows nothing when it lands", async () => {
+    writers.refreshProviderCatalog.mockResolvedValue({ ok: true, count: 3 })
+    await writes().refreshProvider('prov-a')
+    expect(writers.refreshProviderCatalog).toHaveBeenCalledTimes(1)
+    expect(writers.refreshProviderCatalog).toHaveBeenCalledWith('prov-a', CTX)
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+
+  it('shows nothing for a refresh a newer state superseded', async () => {
+    writers.refreshProviderCatalog.mockResolvedValue({ ok: false, kind: 'superseded' })
+    await writes().refreshProvider('prov-a')
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.warning).not.toHaveBeenCalled()
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [
+      'auth',
+      { kind: 'auth', status: 401 },
+      'Refresh failed: the provider refused the key. The cached list is kept.',
+    ],
+    [
+      'http',
+      { kind: 'http', status: 503 },
+      'Refresh failed: the provider answered with an error (HTTP 503). The cached list is kept.',
+    ],
+    [
+      'network',
+      { kind: 'network' },
+      "Refresh failed: couldn't reach the provider. The cached list is kept.",
+    ],
+    [
+      'timeout',
+      { kind: 'timeout' },
+      "Refresh failed: the provider didn't answer in time. The cached list is kept.",
+    ],
+  ])("toasts a failure of kind %s in the provider card's words", async (_kind, failure, copy) => {
+    writers.refreshProviderCatalog.mockResolvedValue({ ok: false, ...failure })
+    await writes().refreshProvider('prov-a')
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith(copy)
+    expect(toast.warning).not.toHaveBeenCalled()
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
+  it('warns, and never reports a failure, when the refresh landed and the store went stale', async () => {
+    writers.refreshProviderCatalog.mockRejectedValue(new AppSettingsStaleStoreError())
+    await writes().refreshProvider('prov-a')
+    expect(toast.warning).toHaveBeenCalledWith(STALE)
+    expect(logger.warn).toHaveBeenCalledWith('action_layer.app_settings_write_stale', {
+      kind: 'refresh-catalog',
+      providerId: 'prov-a',
+    })
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
+  it('logs and toasts a refresh that threw, and still settles', async () => {
+    writers.refreshProviderCatalog.mockRejectedValue(new Error('disk full'))
+    await expect(writes().refreshProvider('prov-a')).resolves.toBeUndefined()
+    expect(logger.error).toHaveBeenCalledWith('action_layer.app_settings_write_failed', {
+      kind: 'refresh-catalog',
+      providerId: 'prov-a',
+      error: 'disk full',
+    })
+    expect(toast.error).toHaveBeenCalledWith(REFRESH_FAILED)
+    expect(toast.warning).not.toHaveBeenCalled()
   })
 })

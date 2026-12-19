@@ -1,7 +1,13 @@
 import { useRouter } from 'expo-router'
 import { useMemo } from 'react'
 
-import { settingsTabHref } from '@/components/app-settings/settings-links'
+import {
+  profilesLinkSlotOf,
+  settingsSlotHref,
+  settingsTabHref,
+  storySettingsSlotHref,
+  type SettingsSlotHref,
+} from '@/components/app-settings/settings-links'
 import { MANUAL_CLOSE_REFUSAL, type OwedCloseRun } from '@/lib/actions'
 import {
   STORY_OVERRIDE_TARGETS,
@@ -124,22 +130,47 @@ const CLOSE_RESOLVER_COPY = {
 } as const satisfies Record<ConfigFailureKind, string>
 
 const FIX_PROFILE = 'reader:systemEntry.fixProfile'
+const FIX_OVERRIDE = 'reader:systemEntry.fixOverride'
 
 const FIX_LABEL = {
   'no-profile-assigned': 'reader:systemEntry.assignProfile',
   'profile-missing': FIX_PROFILE,
   'no-model-selected': FIX_PROFILE,
-  'provider-missing': 'reader:systemEntry.fixDefault',
-  'override-provider-missing': 'reader:systemEntry.fixOverride',
+  'provider-missing': FIX_PROFILE,
+  'override-provider-missing': FIX_OVERRIDE,
   'tool-calling-off': FIX_PROFILE,
 } as const satisfies Record<ConfigFailureKind, string>
 
-// App Settings opens above the story, so a fix reaches it with no leave prompt
-// (principles.md → Affordance loci).
-const PROFILE_SETTINGS_ROUTE = settingsTabHref('profiles')
+/**
+ * The slot's profile on App Settings · Profiles (C6), which opens above the story (C4). A slot with
+ * no Assignments row, `translation` or `retrieval`, opens the tab with no landing.
+ */
+export function profileFixHref(
+  slot: StoryOverrideTarget,
+): SettingsSlotHref | '/settings?tab=profiles' {
+  const landing = profilesLinkSlotOf(slot)
+  return landing === null ? settingsTabHref('profiles') : settingsSlotHref(landing)
+}
 
-function storyOverrideRoute(storyId: string): `/story-settings/${string}?tab=models` {
-  return `/story-settings/${storyId}?tab=models`
+type FixRouter = ReturnType<typeof useRouter>
+
+function overrideFixAction(
+  router: FixRouter,
+  storyId: string,
+  slot: StoryOverrideTarget,
+): NonNullable<SystemEntryFixAction> {
+  return {
+    label: t(FIX_OVERRIDE),
+    onPress: () => router.navigate(storySettingsSlotHref(storyId, slot)),
+  }
+}
+
+function profileFixAction(
+  router: FixRouter,
+  label: (typeof FIX_LABEL)[ConfigFailureKind],
+  slot: StoryOverrideTarget,
+): NonNullable<SystemEntryFixAction> {
+  return { label: t(label), onPress: () => router.push(profileFixHref(slot)) }
 }
 
 function isConfigFailureKind(failure: string): failure is ConfigFailureKind {
@@ -175,7 +206,8 @@ function failureTargetOf(error: PipelineError | undefined): string | undefined {
   if (
     error?.kind === 'config-resolver' ||
     error?.kind === 'reply-cut-off' ||
-    error?.kind === 'context-window'
+    error?.kind === 'context-window' ||
+    error?.kind === 'provider'
   )
     return error.target
   return undefined
@@ -513,37 +545,27 @@ export async function retryCloseEntry(deps: {
   )
 }
 
-// Shared by the bubble (Retry beside the fix) and the suggestion strip (fix alone). Widened past
-// ConfigFailureKind: the bubble reads a persisted `z.string()`; unknown values get "Fix default".
+// Bubble (Retry beside the fix) and suggestion strip (fix alone). Widened past ConfigFailureKind:
+// the bubble reads a persisted `z.string()`; an unknown value takes `Fix profile`.
 export function useConfigFixAction(
   failure: ConfigFailureKind | (string & {}) | undefined,
   storyId: string | null,
-  /** The story overrides the failure's slot now: a `Fix profile` follows it to the Models tab. */
-  overridden = false,
+  /** The slot the failure names; the story's override of it, as it stands now, picks the target. */
+  slot: StoryOverrideTarget,
+  storyModels: StorySettings['models'] | undefined,
 ): SystemEntryFixAction {
   const router = useRouter()
   if (failure === undefined) return undefined
-  const toOverride = (id: string): SystemEntryFixAction => ({
-    label: t(FIX_LABEL['override-provider-missing']),
-    onPress: () => router.navigate(storyOverrideRoute(id)),
-  })
   // The override carries its own provider, so App Settings shows a healthy chain
   // and nothing to repair; the row with the `×` is on this story's Models tab.
   if (failure === 'override-provider-missing')
-    return storyId === null ? undefined : toOverride(storyId)
+    return storyId === null ? undefined : overrideFixAction(router, storyId, slot)
+  const label = isConfigFailureKind(failure) ? FIX_LABEL[failure] : FIX_PROFILE
   // Every `Fix profile` follows the slot's settings to the story's override when there is one now
   // (generation-pipeline.md → Cut-off replies → Whose setting it was).
-  if (
-    overridden &&
-    storyId !== null &&
-    isConfigFailureKind(failure) &&
-    FIX_LABEL[failure] === FIX_PROFILE
-  )
-    return toOverride(storyId)
-  return {
-    label: t(isConfigFailureKind(failure) ? FIX_LABEL[failure] : 'reader:systemEntry.fixDefault'),
-    onPress: () => router.push(PROFILE_SETTINGS_ROUTE),
-  }
+  if (label === FIX_PROFILE && storyId !== null && storyModels?.[slot] != null)
+    return overrideFixAction(router, storyId, slot)
+  return profileFixAction(router, label, slot)
 }
 
 // components/story-settings/memory-panel.tsx is the swap dialog's only mount
@@ -568,9 +590,8 @@ function isStorySlot(target: string | undefined): target is StoryOverrideTarget 
 }
 
 /**
- * The slot whose settings a failure entry's fix points at: the target its error named, else, for an
- * entry written without one or an error that names none (a capability hint), a pass's classifier,
- * a close's lore-mgmt and any other entry's narrative.
+ * The slot a failure entry's fix points at: its error's target, else a pass's classifier, a close's
+ * lore-mgmt, or narrative.
  */
 export function profileFixSlot(failure: SystemFailureMeta | undefined): StoryOverrideTarget {
   if (isStorySlot(failure?.target)) return failure.target
@@ -580,28 +601,23 @@ export function profileFixSlot(failure: SystemFailureMeta | undefined): StoryOve
 }
 
 /**
- * `Fix profile` to App Settings, or `Fix story override` to the Models tab when the story
- * overrides the slot now (generation-pipeline.md → Cut-off replies → Whose setting it was).
- * Memoized: the reader hands it to every row, so a fresh identity would re-render each per chunk.
+ * `Fix profile`, or `Fix story override` when the story overrides the slot now
+ * (generation-pipeline.md → Cut-off replies → Whose setting it was). Memoized on `overridden`, not
+ * the models object: the reader hands it to every row, so a fresh identity re-renders each.
  */
 export function useProfileFixAction(
   enabled: boolean,
-  overridden: boolean,
+  slot: StoryOverrideTarget,
   storyId: string | null,
+  storyModels: StorySettings['models'] | undefined,
 ): SystemEntryFixAction {
   const router = useRouter()
+  const overridden = storyModels?.[slot] != null
   return useMemo(() => {
     if (!enabled) return undefined
-    if (overridden && storyId !== null)
-      return {
-        label: t('reader:systemEntry.fixOverride'),
-        onPress: () => router.navigate(storyOverrideRoute(storyId)),
-      }
-    return {
-      label: t('reader:systemEntry.fixProfile'),
-      onPress: () => router.push(PROFILE_SETTINGS_ROUTE),
-    }
-  }, [enabled, overridden, storyId, router])
+    if (overridden && storyId !== null) return overrideFixAction(router, storyId, slot)
+    return profileFixAction(router, FIX_PROFILE, slot)
+  }, [enabled, overridden, slot, storyId, router])
 }
 
 // A window failure's remedy, on any entry (reader-composer.md → Transient pipeline failures).
@@ -657,18 +673,20 @@ export function useSystemEntryActions(
   /** The open story's overrides as they stand now, which a profile fix follows. */
   storyModels: StorySettings['models'] | undefined,
 ): { onRetry: (() => void) | undefined; fixAction: SystemEntryFixAction } {
-  const overridden = storyModels?.[profileFixSlot(failure)] != null
+  const slot = profileFixSlot(failure)
   const configFix = useConfigFixAction(
     failure?.kind === 'config-resolver' ? failure.failure : undefined,
     storyId,
-    overridden,
+    slot,
+    storyModels,
   )
   const embedderFix = useEmbedderFixAction(failure?.kind === 'embedder' ? storyId : null)
   const profileFix = useProfileFixAction(
     (failure?.kind === 'reply-cut-off' && offersProfileFix(failure.failure)) ||
       (failure?.kind === 'provider' && isCapabilityHintTag(failure.failure)),
-    overridden,
+    slot,
     storyId,
+    storyModels,
   )
   const windowFix = useSetWindowFixAction(failure, storyId, storyModels)
   // A held branch can't run a pass, and a resolved entry has nothing left to retry, so either

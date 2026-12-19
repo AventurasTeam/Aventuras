@@ -119,9 +119,11 @@ export {
   completeOnboarding,
   createProfile,
   deleteProfile,
+  deleteProvider,
   duplicateProfile,
   EMBEDDING_PROBE_TIMEOUT_MS,
   ensureProviderEmbeddingDim,
+  inspectProviderDeletion,
   normalizeAppSettingsRow,
   ONBOARDING_PROVIDER_TYPES,
   onboardingNarrativeModel,
@@ -160,6 +162,7 @@ export {
   type CatalogRefreshResult,
   type CreateProfileInput,
   type DeleteProfileResult,
+  type DeleteProviderResult,
   type EmbedderDefaultsInput,
   type FetchedCatalog,
   type GuardedWriteResult,
@@ -171,6 +174,10 @@ export {
   type OnboardingProviderInput,
   type OnboardingProviderType,
   type ProfilePatch,
+  type ProviderDeletionBlockers,
+  type ProviderDeletionImpact,
+  type ProviderDeletionInspection,
+  type ProviderDeletionStory,
   type ProviderEmbedderCommitResult,
   type ProviderEmbeddingDimInput,
   type ProviderEmbeddingDimResult,
@@ -180,6 +187,7 @@ export {
 } from './settings'
 export {
   createStoryWithBranch,
+  StoryProviderRemovedError,
   type CreateStoryInput,
   type WizardCastEntityInput,
 } from './stories/create-story'

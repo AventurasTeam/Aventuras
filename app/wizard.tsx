@@ -3,7 +3,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BackHandler, Platform, View } from 'react-native'
 
-import { settingsTabHref } from '@/components/app-settings/settings-links'
+import { settingsTabHref, wizardAssistSetupHref } from '@/components/app-settings/settings-links'
 import { readerHref } from '@/components/reader/reader-href'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
@@ -370,6 +370,10 @@ export default function WizardRoute() {
     )
   }
 
+  // Read at the press: a provider added in App Settings meanwhile changes where the link lands.
+  const openAssistSetup = () =>
+    router.push(wizardAssistSetupHref(appSettingsStore.getAppSettings().providers.length > 0))
+
   // No screen swap while the gate resolves: an early-returned placeholder
   // flashed an unthemed fullscreen view before the shell mounted. The shell
   // renders immediately and the blocked modal lands over it once the check
@@ -393,12 +397,12 @@ export default function WizardRoute() {
       ) : step === 2 ? (
         <StepCalendar />
       ) : step === 3 ? (
-        <StepWorld onSetupAssist={() => router.push(settingsTabHref('profiles'))} />
+        <StepWorld onSetupAssist={openAssistSetup} />
       ) : step === 4 ? (
-        <StepCast onSetupAssist={() => router.push(settingsTabHref('profiles'))} />
+        <StepCast onSetupAssist={openAssistSetup} />
       ) : (
         <>
-          <StepOpening onSetupAssist={() => router.push(settingsTabHref('profiles'))} />
+          <StepOpening onSetupAssist={openAssistSetup} />
           {embedFailure && (
             <View className="mt-4 gap-3 rounded-md border border-danger bg-bg-base p-4">
               <Text className="text-sm font-medium text-danger">

@@ -2,9 +2,11 @@
 // lock, which only the app-deps wrappers take. Import from './engine' inside this module only.
 export {
   RelabelDimMismatchError,
+  RelabelProviderRemovedError,
   SwapInProgressError,
   SwapMarkerChangedError,
   SwapNotInProgressError,
+  SwapProviderRemovedError,
   SwapStoryMissingError,
   type SwapDeps,
   type SwapParams,

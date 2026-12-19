@@ -1,4 +1,5 @@
-import { LIVE_AGENT_IDS, type LiveAgentId } from '@/lib/ai'
+import type { StorySettingsTabId } from '@/components/story-settings/tabs'
+import { LIVE_AGENT_IDS, type LiveAgentId, type StoryOverrideTarget } from '@/lib/ai'
 import type { EmbedderGateResult } from '@/lib/embedder'
 
 import { isAppSettingsRailTabId, type AppSettingsRailTabId } from './tabs'
@@ -59,6 +60,9 @@ export type SettingsCustomIdHref =
 export type SettingsProfileHref = `/settings?tab=profiles&profileId=${string}`
 export type SettingsSlotHref = `/settings?tab=profiles&slot=${string}`
 export type EmbedderGateBlockReason = Extract<EmbedderGateResult, { usable: false }>['reason']
+const STORY_SETTINGS_SLOT_TAB = 'models' satisfies StorySettingsTabId
+export type StorySettingsSlotHref =
+  `/story-settings/${string}?tab=${typeof STORY_SETTINGS_SLOT_TAB}&slot=${string}`
 
 function firstValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
@@ -89,6 +93,11 @@ const PROFILES_LINK_SLOTS: ReadonlySet<string> = new Set<ProfilesLinkSlot>([
 
 function isProfilesLinkSlot(value: string | undefined): value is ProfilesLinkSlot {
   return value !== undefined && PROFILES_LINK_SLOTS.has(value)
+}
+
+/** The Profiles slot a story slot lands on; null for a slot with no Assignments row. */
+export function profilesLinkSlotOf(slot: StoryOverrideTarget): ProfilesLinkSlot | null {
+  return isProfilesLinkSlot(slot) ? slot : null
 }
 
 function readProfilesRequest(params: SettingsLinkParams): ProfilesLinkRequest | null {
@@ -151,4 +160,19 @@ export function embedderGateSettingsHref(
   if (reason === 'provider-missing-endpoint') return settingsTabHref('providers')
   // Memory's card is the one control that picks the default embedder (R24).
   return settingsTabHref('memory')
+}
+
+/** The wizard's `Set up in Settings`: the wizard-assist slot, or Providers' add step with none. */
+export function wizardAssistSetupHref(
+  providerStored: boolean,
+): SettingsSlotHref | '/settings?tab=providers&add=1' {
+  return providerStored ? settingsSlotHref('wizard-assist') : settingsAddProviderHref()
+}
+
+/** A story's override row on Story Settings · Models, consumed once on arrival (C6). */
+export function storySettingsSlotHref(
+  storyId: string,
+  slot: StoryOverrideTarget,
+): StorySettingsSlotHref {
+  return `/story-settings/${encodeURIComponent(storyId)}?tab=${STORY_SETTINGS_SLOT_TAB}&slot=${encodeURIComponent(slot)}`
 }

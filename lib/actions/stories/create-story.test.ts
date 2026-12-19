@@ -28,7 +28,11 @@ import { buildStorySettings } from '@/lib/db/stories/story-settings-defaults'
 import { EmbedderCallError, EmbedderInitError, type EmbedderConfig } from '@/lib/embedder'
 import { countTokens } from '@/lib/tokens'
 
-import { createStoryWithBranch, type WizardCastEntityInput } from './create-story'
+import {
+  createStoryWithBranch,
+  StoryProviderRemovedError,
+  type WizardCastEntityInput,
+} from './create-story'
 
 // Mock only the embed helper at the module boundary; the real ops builders
 // (upsertVecOps / clearEmbeddingStaleOp from @/lib/db) run against the harness.
@@ -1047,5 +1051,158 @@ describe('createStoryWithBranch — the lead flag', () => {
     expect(await db.select().from(branches)).toHaveLength(0)
     expect(await db.select().from(entities)).toHaveLength(0)
     expect(await db.select().from(storyEntries)).toHaveLength(0)
+  })
+})
+
+describe('createStoryWithBranch — a provider no longer stored', () => {
+  const PROVIDER_ID = 'prov_a'
+  const providerApp = {
+    ...NO_APP_DEFAULTS,
+    defaultStorySettings: { embeddingBackend: 'provider' as const },
+    embeddingModelId: 'text-embedding-3-small',
+    embeddingProviderId: PROVIDER_ID,
+  }
+
+  async function setupStored() {
+    const made = await setup()
+    made.sqlite
+      .prepare(
+        "INSERT INTO app_settings (id, providers, default_provider_id) VALUES ('singleton', ?, ?)",
+      )
+      .run(JSON.stringify([{ id: PROVIDER_ID, name: 'A' }]), PROVIDER_ID)
+    const removeProvider = () =>
+      made.sqlite.prepare("UPDATE app_settings SET providers = '[]' WHERE id = 'singleton'").run()
+    return { ...made, removeProvider }
+  }
+
+  function input(over: Partial<Parameters<typeof createStoryWithBranch>[0]> = {}) {
+    return {
+      title: 'Provider story',
+      definition: makeDefinition(),
+      settings: buildStorySettings('creative', providerApp),
+      openingContent: 'Once.',
+      openingMetadata: metadata,
+      ...over,
+    }
+  }
+
+  async function rowCounts(db: Awaited<ReturnType<typeof setup>>['db']) {
+    return {
+      stories: (await db.select().from(stories)).length,
+      branches: (await db.select().from(branches)).length,
+      entries: (await db.select().from(storyEntries)).length,
+    }
+  }
+
+  it('refuses a delete landing before the batch, with no cast or lore to embed: nothing is written', async () => {
+    const { db, ctx, removeProvider } = await setupStored()
+    const deleteLandsFirst = {
+      ...ctx,
+      runInTransaction: async (ops: SqlOp[]) => {
+        removeProvider()
+        return ctx.runInTransaction(ops)
+      },
+    }
+
+    await expect(createStoryWithBranch(input(), deleteLandsFirst, 1000)).rejects.toBeInstanceOf(
+      StoryProviderRemovedError,
+    )
+
+    expect(await rowCounts(db)).toEqual({ stories: 0, branches: 0, entries: 0 })
+  })
+
+  it('refuses a draft promotion whole: the draft and its session stay', async () => {
+    const { db, ctx, removeProvider } = await setupStored()
+    const draftId = 'story_draft_provider_gone'
+    await db.insert(stories).values({
+      id: draftId,
+      title: 'Untitled story',
+      status: 'draft',
+      createdAt: 700,
+      updatedAt: 700,
+    })
+    await db
+      .insert(wizardSessions)
+      .values({ id: draftId, storyId: draftId, state: emptyWorkingState(), updatedAt: 700 })
+    const deleteLandsFirst = {
+      ...ctx,
+      runInTransaction: async (ops: SqlOp[]) => {
+        removeProvider()
+        return ctx.runInTransaction(ops)
+      },
+    }
+
+    await expect(
+      createStoryWithBranch(
+        input({ storyId: draftId, replaceExistingStoryId: true }),
+        deleteLandsFirst,
+        1000,
+      ),
+    ).rejects.toBeInstanceOf(StoryProviderRemovedError)
+
+    const storyRows = await db.select().from(stories)
+    expect(storyRows.map((r) => [r.id, r.status])).toEqual([[draftId, 'draft']])
+    expect(await db.select().from(wizardSessions)).toHaveLength(1)
+    expect(await db.select().from(storyEntries)).toHaveLength(0)
+  })
+
+  it('creates the story while the provider is still stored', async () => {
+    const { db, ctx } = await setupStored()
+
+    await createStoryWithBranch(input(), ctx, 1000)
+
+    expect(await rowCounts(db)).toEqual({ stories: 1, branches: 1, entries: 1 })
+  })
+
+  it('a local-backend story carrying a provider id is created though that provider is deleted first', async () => {
+    const { db, ctx, removeProvider } = await setupStored()
+    const deleteLandsFirst = {
+      ...ctx,
+      runInTransaction: async (ops: SqlOp[]) => {
+        removeProvider()
+        return ctx.runInTransaction(ops)
+      },
+    }
+    const settings = {
+      ...buildStorySettings('creative', NO_APP_DEFAULTS),
+      embedding_provider_id: PROVIDER_ID,
+    }
+
+    await createStoryWithBranch(input({ settings }), deleteLandsFirst, 1000)
+
+    expect(await rowCounts(db)).toEqual({ stories: 1, branches: 1, entries: 1 })
+  })
+
+  it('rethrows the batch error itself while the provider is still stored', async () => {
+    const { ctx } = await setupStored()
+    const boom = new Error('disk full')
+    const failing = { ...ctx, runInTransaction: () => Promise.reject(boom) }
+
+    await expect(createStoryWithBranch(input(), failing, 1000)).rejects.toBe(boom)
+  })
+
+  it('rethrows the batch error when no app settings row exists to read', async () => {
+    const { ctx, sqlite } = await setupStored()
+    sqlite.prepare('DELETE FROM app_settings').run()
+    const boom = new Error('disk full')
+    const failing = { ...ctx, runInTransaction: () => Promise.reject(boom) }
+
+    await expect(createStoryWithBranch(input(), failing, 1000)).rejects.toBe(boom)
+  })
+
+  it('rethrows the batch error when the follow-up read fails', async () => {
+    const { ctx } = await setupStored()
+    const boom = new Error('disk full')
+    const db = new Proxy(ctx.db, {
+      get: (target, key, receiver) =>
+        key === 'select'
+          ? () => {
+              throw new Error('read failed')
+            }
+          : Reflect.get(target, key, receiver),
+    })
+    const failing = { db, runInTransaction: () => Promise.reject(boom) }
+
+    await expect(createStoryWithBranch(input(), failing, 1000)).rejects.toBe(boom)
   })
 })

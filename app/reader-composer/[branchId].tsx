@@ -515,7 +515,8 @@ function ReaderComposerBody({
   const stripErrorFix = useConfigFixAction(
     stripError?.kind === 'config-resolver' ? stripError.failure : undefined,
     storyId,
-    openForBranch?.settings.models.suggestion != null,
+    'suggestion',
+    openForBranch?.settings.models,
   )
   // A window failure keeps Retry and gains `Set window` beside it, on the model the error names.
   const stripWindowTarget = suggestionWindowTargetOf(stripError)
@@ -1915,11 +1916,7 @@ function ReaderComposerBody({
   )
   // One stable action for every row's notice: useProfileFixAction keeps its identity. A notice is
   // always the narrative's, so it follows the narrative override as the story stands now.
-  const cutOffFix = useProfileFixAction(
-    true,
-    openForBranch?.settings.models.narrative != null,
-    storyId,
-  )
+  const cutOffFix = useProfileFixAction(true, 'narrative', storyId, openForBranch?.settings.models)
   const handleFixCutOff = useCallback(
     async () => guardEdit(() => cutOffFix?.onPress()),
     [cutOffFix, guardEdit],

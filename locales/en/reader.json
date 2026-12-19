@@ -254,7 +254,6 @@
     "dismissFailed": "Couldn't dismiss this. Try again.",
     "assignProfile": "Assign profile",
     "fixProfile": "Fix profile",
-    "fixDefault": "Fix default",
     "fixOverride": "Fix story override",
     "switchEmbedder": "Switch embedder",
     "setWindow": "Set window",

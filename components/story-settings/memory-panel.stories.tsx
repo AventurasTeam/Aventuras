@@ -1521,6 +1521,12 @@ const PROBE_INIT_FAILED: ProviderEmbeddingDimResult = {
   message: 'Provider prov_local is not configured',
 }
 
+const PROBE_PROVIDER_REMOVED: ProviderEmbeddingDimResult = {
+  ok: false,
+  kind: 'provider-removed',
+  message: 'The provider was removed while probing',
+}
+
 // 'stale': the re-check's dimension landed and only the store's re-read failed.
 type RecheckAnswer = ProviderEmbeddingDimResult | 'stale'
 
@@ -1641,6 +1647,26 @@ export const RelabelCallRecheckFailureToastsActionFailed: Story = {
   },
 }
 
+export const SwitchProviderRemovedRecheckNamesTheTarget: Story = {
+  ...commitRecheckStory(PROBE_PROVIDER_REMOVED),
+  play: async ({ args }) => {
+    await commitProviderTarget('swap-reindex')
+    expect(await screen.findByText(COPY.switchTargetUnavailable)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.actionFailed)).not.toBeInTheDocument()
+    expect(args.startSwap).not.toHaveBeenCalled()
+  },
+}
+
+export const RelabelProviderRemovedRecheckNamesTheTarget: Story = {
+  ...commitRecheckStory(PROBE_PROVIDER_REMOVED),
+  play: async ({ args }) => {
+    await commitProviderTarget('swap-relabel')
+    expect(await screen.findByText(COPY.switchTargetUnavailable)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.actionFailed)).not.toBeInTheDocument()
+    expect(args.relabel).not.toHaveBeenCalled()
+  },
+}
+
 function reindexNowProbeStory(answer: RecheckAnswer): Pick<Story, 'args' | 'beforeEach'> {
   return {
     args: {
@@ -1693,6 +1719,18 @@ export const ReindexNowCallProbeFailureToastsActionFailed: Story = {
     await confirmReindex()
     expect(await screen.findByText(COPY.actionFailed)).toBeInTheDocument()
     expect(screen.queryByText(COPY.initFailed)).not.toBeInTheDocument()
+    expect(args.reindexNow).not.toHaveBeenCalled()
+  },
+}
+
+export const ReindexNowProviderRemovedProbeNamesTheReason: Story = {
+  ...reindexNowProbeStory(PROBE_PROVIDER_REMOVED),
+  play: async ({ args }) => {
+    await confirmReindex()
+    expect(
+      await screen.findByText(t('storySettings:memory.reason.providerUnconfigured')),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(COPY.actionFailed)).not.toBeInTheDocument()
     expect(args.reindexNow).not.toHaveBeenCalled()
   },
 }

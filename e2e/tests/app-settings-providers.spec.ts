@@ -38,6 +38,8 @@ const SEEDED_CACHED_AT = Date.UTC(2026, 10, 1, 12)
 const ADDED_ENDPOINT = 'http://127.0.0.1:9/e2e-added/v1'
 // The phone tier (< 640 px), where App Settings shows its tab list or one tab, never both.
 const PHONE_WIDTH = 400
+// Typed on a card the test then deletes; ends unlike the other keys, as the masks need.
+const DOOMED_KEY = 'sk-e2e-doomed-key-qzw'
 
 type MarkedWindow = Window & { e2eReloadMarker?: true }
 
@@ -61,6 +63,31 @@ async function readDefaultProviderId(app: LaunchedApp): Promise<string | null> {
     `SELECT default_provider_id FROM app_settings WHERE id = 'singleton'`,
   )
   return id as string | null
+}
+
+// Raw, so a byte-level comparison shows the delete left every profile as it was.
+async function readProfilesJson(app: LaunchedApp): Promise<string> {
+  const [[json]] = await queryApp(
+    app.window,
+    `SELECT profiles FROM app_settings WHERE id = 'singleton'`,
+  )
+  return json as string
+}
+
+// The add step's OpenAI-compatible path, as the add test drives it; resolves the row it wrote.
+async function addCompatibleProvider(app: LaunchedApp): Promise<ProviderInstance> {
+  const page = app.window
+  const before = await readProviders(app)
+  await appSettings.addProvider(page).click()
+  await appSettings.addPickerType(appSettings.addPicker(page), 'openai-compatible').click()
+  const dialog = appSettings.addEndpointDialog(page)
+  await appSettings.addEndpointInput(dialog).fill(ADDED_ENDPOINT)
+  await appSettings.addEndpointConfirm(dialog).click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(async () => (await readProviders(app)).length).toBe(before.length + 1)
+  const added = (await readProviders(app)).find((p) => !before.some((b) => b.id === p.id))
+  if (added === undefined) throw new Error('no provider row was added')
+  return added
 }
 
 // Serial: the tests share one app and build on each other's state, so a retry replays the group
@@ -292,5 +319,90 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     } finally {
       await setWindowWidth(app, fullWidth)
     }
+  })
+
+  test('Remove on the default provider shows the blocker with OK alone, and writes nothing', async () => {
+    const page = app.window
+    await appSettings.providersTab(page).click()
+    await expect(appSettings.providersTab(page)).toHaveAttribute('aria-selected', 'true')
+    const providers = await readProviders(app)
+    const defaultId = await readDefaultProviderId(app)
+    // An earlier serial test moved the default to the provider it added.
+    const stored = providers.find((p) => p.id === defaultId)
+    if (stored === undefined) throw new Error('default_provider_id names no stored provider')
+    const card = appSettings.providerCard(page, stored.id)
+
+    await appSettings.cardMenu(card, stored.displayName).click()
+    await appSettings.providerRemoveMenuItem(page).click()
+    const dialog = appSettings.providerDeleteDialog(page)
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByText(t('settings:providers.delete.blockerDefault'))).toBeVisible()
+    await expect(dialog.getByRole('button')).toHaveCount(1)
+    await appSettings.providerDeleteOk(dialog).click()
+    await expect(dialog).toBeHidden()
+    expect(await readProviders(app)).toEqual(providers)
+    expect(await readDefaultProviderId(app)).toBe(stored.id)
+    await expect(card).toBeVisible()
+  })
+
+  test('Remove on an added provider asks first: Cancel keeps it, Delete provider removes it alone', async () => {
+    const page = app.window
+    const before = await readProviders(app)
+    const profiles = await readProfilesJson(app)
+    const defaultId = await readDefaultProviderId(app)
+    const added = await addCompatibleProvider(app)
+    const card = appSettings.providerCard(page, added.id)
+    await expect(card).toBeVisible()
+
+    await appSettings.cardMenu(card, added.displayName).click()
+    await appSettings.providerRemoveMenuItem(page).click()
+    const dialog = appSettings.providerDeleteDialog(page)
+    await expect(
+      dialog.getByText(t('settings:providers.delete.confirmTitle', { name: added.displayName })),
+    ).toBeVisible()
+    await expect(dialog.getByText(t('settings:providers.delete.noImpact'))).toBeVisible()
+    await appSettings.providerDeleteCancel(dialog).click()
+    await expect(dialog).toBeHidden()
+    expect((await readProviders(app)).map((p) => p.id)).toContain(added.id)
+    await expect(card).toBeVisible()
+
+    await appSettings.cardMenu(card, added.displayName).click()
+    await appSettings.providerRemoveMenuItem(page).click()
+    await appSettings.providerDeleteConfirm(dialog).click()
+    await expect(dialog).toBeHidden()
+    await expect.poll(() => readProviders(app)).toEqual(before)
+    expect(await readProfilesJson(app)).toBe(profiles)
+    expect(await readDefaultProviderId(app)).toBe(defaultId)
+    await expect(card).toHaveCount(0)
+    await expect(saveSession.saveBar(page)).toHaveCount(0)
+  })
+
+  test('deleting a provider whose card holds an unsaved key leaves no save bar, and Profiles opens clean', async () => {
+    const page = app.window
+    const added = await addCompatibleProvider(app)
+    const card = appSettings.providerCard(page, added.id)
+    await appSettings.keyAdd(card).click()
+    await appSettings.keyInput(card).fill(DOOMED_KEY)
+    await expect(saveSession.saveBar(page)).toContainText(
+      t('settings:providers.draft.dirtyField', {
+        provider: added.displayName,
+        field: t('settings:providers.draft.fields.apiKey'),
+      }),
+    )
+
+    await appSettings.cardMenu(card, added.displayName).click()
+    await appSettings.providerRemoveMenuItem(page).click()
+    const dialog = appSettings.providerDeleteDialog(page)
+    await appSettings.providerDeleteConfirm(dialog).click()
+    await expect(dialog).toBeHidden()
+    await expect
+      .poll(async () => (await readProviders(app)).some((p) => p.id === added.id))
+      .toBe(false)
+    await expect(card).toHaveCount(0)
+    await expect(saveSession.saveBar(page)).toHaveCount(0)
+
+    await appSettings.profilesTab(page).click()
+    await expect(appSettings.profilesTab(page)).toHaveAttribute('aria-selected', 'true')
+    await expect(saveSession.unsavedDialog(page)).toHaveCount(0)
   })
 })

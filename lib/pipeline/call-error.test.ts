@@ -73,18 +73,19 @@ describe('toPipelineError', () => {
   )
 
   // generation-pipeline.md → Fatal error categories: the phase copies the hint as it maps.
-  it('copies a capability hint onto the provider PipelineError', () => {
+  it('copies a capability hint onto the provider PipelineError, with the target beside it', () => {
     const e: CallRetryError = {
       tier: 'provider',
       reason: 'unknown',
       detail: 'thinking is not supported',
       possibleCapabilityMismatch: HINT,
     }
-    expect(toPipelineError(e, 'classifier')).toEqual({
+    expect(toPipelineError(e, 'classifier')).toStrictEqual({
       kind: 'provider',
       reason: 'unknown',
       detail: 'thinking is not supported',
       possibleCapabilityMismatch: HINT,
+      target: 'classifier',
     })
   })
 
@@ -100,6 +101,7 @@ describe('toPipelineError', () => {
       reason: 'unknown',
       possibleCapabilityMismatch: HINT,
       fromOverride,
+      target: 'classifier',
     })
   })
 
@@ -108,6 +110,35 @@ describe('toPipelineError', () => {
     const undefinedHint: CallRetryError = { ...none, possibleCapabilityMismatch: undefined }
     expect('possibleCapabilityMismatch' in toPipelineError(none, 'classifier')).toBe(false)
     expect('possibleCapabilityMismatch' in toPipelineError(undefinedHint, 'classifier')).toBe(false)
+  })
+
+  // The slot rides with the hint, so a hint's fix follows the call that failed.
+  it.each(['narrative', 'classifier', 'suggestion', 'lore-mgmt'] as const)(
+    "carries the call's target %s beside a hint",
+    (target) => {
+      const e: CallRetryError = {
+        tier: 'provider',
+        reason: 'unknown',
+        possibleCapabilityMismatch: HINT,
+      }
+      expect(toPipelineError(e, target)).toStrictEqual({
+        kind: 'provider',
+        reason: 'unknown',
+        possibleCapabilityMismatch: HINT,
+        target,
+      })
+    },
+  )
+
+  it('sets no target on a provider error without a hint, or with an undefined one', () => {
+    const none: CallRetryError = { tier: 'provider', reason: 'auth', detail: '401' }
+    const undefinedHint: CallRetryError = { ...none, possibleCapabilityMismatch: undefined }
+    expect(toPipelineError(none, 'classifier')).toStrictEqual({
+      kind: 'provider',
+      reason: 'auth',
+      detail: '401',
+    })
+    expect('target' in toPipelineError(undefinedHint, 'classifier')).toBe(false)
   })
 
   it.each(['classifier', 'suggestion', 'wizard-assist'] as const)(
@@ -334,7 +365,12 @@ describe('structuredCallFailure', () => {
         },
         CALL,
       ).error,
-    ).toMatchObject({ kind: 'provider', possibleCapabilityMismatch: HINT, fromOverride: true })
+    ).toMatchObject({
+      kind: 'provider',
+      possibleCapabilityMismatch: HINT,
+      fromOverride: true,
+      target: 'lore-mgmt',
+    })
   })
 
   it('maps a cut-off reply to reply-cut-off, carrying the target', () => {

@@ -6,6 +6,7 @@ import {
   entities,
   entryMetadataSchema,
   lore,
+  runProviderGuardedBatch,
   stories,
   storyDefinitionSchema,
   storyEntries,
@@ -77,6 +78,17 @@ export type CreateStoryInput = {
   }
 }
 
+/** The creation batch was refused: the story's embedding provider is no longer stored. */
+export class StoryProviderRemovedError extends Error {
+  constructor(providerId: string, options?: ErrorOptions) {
+    super(
+      `Embedding provider ${providerId} is no longer stored; refusing to create the story`,
+      options,
+    )
+    this.name = 'StoryProviderRemovedError'
+  }
+}
+
 export async function createStoryWithBranch(
   input: CreateStoryInput,
   ctx: DbCtx,
@@ -99,6 +111,11 @@ export async function createStoryWithBranch(
   const branchId = generateId('br')
   const openingId = generateId('entry')
 
+  // The guard follows the provider the story is written with, embed rows or not.
+  const guardedProviderId =
+    settings.embeddingBackend === 'provider' && settings.embedding_provider_id
+      ? settings.embedding_provider_id
+      : null
   const ops: SqlOp[] = []
   if (input.replaceExistingStoryId && input.storyId) {
     ops.push(
@@ -228,6 +245,9 @@ export async function createStoryWithBranch(
     }
   }
 
-  await ctx.runInTransaction(ops)
+  await runProviderGuardedBatch(ctx, ops, {
+    providerId: guardedProviderId,
+    refused: (providerId, cause) => new StoryProviderRemovedError(providerId, { cause }),
+  })
   return { storyId, branchId }
 }

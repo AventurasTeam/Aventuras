@@ -145,6 +145,10 @@ export const appSettings = {
   keyEdit: (card: Locator): Locator =>
     card.getByRole('button', { name: knownCopy('settings:providers.card.key.edit'), exact: true }),
 
+  // An empty key shows `Add key` where a stored one shows `Edit`.
+  keyAdd: (card: Locator): Locator =>
+    card.getByRole('button', { name: knownCopy('settings:providers.card.key.add'), exact: true }),
+
   // A secure input has no role, so its label finds it.
   keyInput: (card: Locator): Locator =>
     card.getByLabel(knownCopy('settings:providers.card.key.inputLabel'), { exact: true }),
@@ -177,6 +181,39 @@ export const appSettings = {
       name: knownCopy('settings:providers.card.menu.clearModelCache'),
       exact: true,
     }),
+
+  // Exact and role-scoped: the card's key field has a `Remove` button, and an embedding row's
+  // menu item `Remove…` holds the word.
+  providerRemoveMenuItem: (page: Page): Locator =>
+    page.getByRole('menuitem', {
+      name: knownCopy('settings:providers.card.menu.remove'),
+      exact: true,
+    }),
+
+  // The blocker and the confirm are both alertdialogs, each told by its buttons.
+  providerDeleteDialog: (page: Page): Locator =>
+    page.getByRole('alertdialog').filter({
+      has: page
+        .getByRole('button', { name: knownCopy('settings:providers.delete.ok'), exact: true })
+        .or(
+          page.getByRole('button', {
+            name: knownCopy('settings:providers.delete.confirm'),
+            exact: true,
+          }),
+        ),
+    }),
+
+  providerDeleteConfirm: (dialog: Locator): Locator =>
+    dialog.getByRole('button', {
+      name: knownCopy('settings:providers.delete.confirm'),
+      exact: true,
+    }),
+
+  providerDeleteCancel: (dialog: Locator): Locator =>
+    dialog.getByRole('button', { name: knownCopy('cancel'), exact: true }),
+
+  providerDeleteOk: (dialog: Locator): Locator =>
+    dialog.getByRole('button', { name: knownCopy('settings:providers.delete.ok'), exact: true }),
 
   defaultBadge: (card: Locator): Locator =>
     card.getByText(knownCopy('settings:providers.card.defaultBadge')),
@@ -319,12 +356,12 @@ export const appSettings = {
       exact: true,
     }),
 
-  // Tier 3, card scope anchor: the narrative card repeats the names an agent card's form holds.
-  narrativeProfileCard: (page: Page): Locator => page.getByTestId('narrative-profile-card'),
-
   // Tier 3, card scope anchor: the narrative card and every agent card repeat the form's names.
   profileCard: (page: Page, profileId: string): Locator =>
     page.getByTestId(`profile-card-${profileId}`),
+
+  // Tier 3: the narrative card has no header or menu of its own to name it.
+  narrativeProfileCard: (page: Page): Locator => page.getByTestId('narrative-profile-card'),
 
   // The accordion trigger, named for the saved profile; `aria-expanded` says whether it is open.
   profileCardHeader: (card: Locator, name: string): Locator => {

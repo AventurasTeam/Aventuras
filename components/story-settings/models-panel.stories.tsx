@@ -1,13 +1,22 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { router } from 'expo-router'
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
+import {
+  SettingsPaneScrollContext,
+  type SettingsPaneScroll,
+} from '@/components/shells/settings-pane-scroll'
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { Toaster } from '@/components/ui/toast'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import type { Tier } from '@/hooks/use-tier'
 import type { StorySettingsSessionPatch } from '@/lib/actions'
+import type { StoryOverrideTarget } from '@/lib/ai'
 import {
   APP_SETTINGS_DEFAULTS,
-  STORY_AGENT_IDS,
   STORY_SETTINGS_DEFAULTS,
   type ModelProfile,
   type ProviderInstance,
@@ -21,7 +30,7 @@ import type { DbBridge } from '@/types/db-bridge'
 import { externalCell } from './external-cell'
 import { ModelsPanel } from './models-panel'
 import { StorySettingsSaveSessionProvider } from './save-session'
-import { StorySettingsSaveBar } from './save-session-chrome'
+import { StorySettingsDialogs, StorySettingsSaveBar } from './save-session-chrome'
 
 const PROVIDER: ProviderInstance = {
   id: 'prov-1',
@@ -29,7 +38,11 @@ const PROVIDER: ProviderInstance = {
   displayName: 'Local',
   apiKey: '',
   favoriteModelIds: [],
-  cachedModels: [{ id: 'seed/narrative' }, { id: 'seed/fast' }],
+  cachedAt: 1,
+  cachedModels: [
+    { id: 'seed/narrative', listed: true },
+    { id: 'seed/fast', listed: true },
+  ],
 }
 const NARRATIVE: ModelProfile = {
   id: 'prof-narr',
@@ -69,19 +82,40 @@ type HarnessProps = {
   onCommit: (patch: StorySettingsSessionPatch) => Promise<unknown>
 }
 
-function Harness({ settings: storySettings, disabled = false, onCommit }: HarnessProps) {
+// Phone width at phone390: a fixed 720 would lay the form's rows out two-column there.
+const FRAME_STYLE = { maxWidth: 720, width: '100%' } as const
+
+function Frame({
+  onCommit,
+  blocked = false,
+  children,
+}: {
+  onCommit: HarnessProps['onCommit']
+  blocked?: boolean
+  children: ReactNode
+}) {
   return (
-    <View className="gap-4 rounded-md bg-bg-base p-4" style={{ width: 720 }}>
+    <View className="gap-4 rounded-md bg-bg-base p-4" style={FRAME_STYLE}>
+      <TierMark />
       <StorySettingsSaveSessionProvider onCommit={onCommit} confirmFlagged={false}>
-        <ModelsPanel
-          settings={storySettings}
-          disabled={disabled}
-          disabledReason={disabled ? t('generationGate.inFlight') : undefined}
-        />
-        <StorySettingsSaveBar enabled blocked={disabled} />
+        {children}
+        <StorySettingsSaveBar enabled blocked={blocked} />
+        <StorySettingsDialogs />
       </StorySettingsSaveSessionProvider>
       <Toaster />
     </View>
+  )
+}
+
+function Harness({ settings: storySettings, disabled = false, onCommit }: HarnessProps) {
+  return (
+    <Frame onCommit={onCommit} blocked={disabled}>
+      <ModelsPanel
+        settings={storySettings}
+        disabled={disabled}
+        disabledReason={disabled ? t('generationGate.inFlight') : undefined}
+      />
+    </Frame>
   )
 }
 
@@ -96,13 +130,31 @@ function StatefulHarness({ settings: initial, onCommit }: HarnessProps) {
     [cell, onCommit],
   )
   return (
-    <View className="gap-4 rounded-md bg-bg-base p-4" style={{ width: 720 }}>
-      <StorySettingsSaveSessionProvider onCommit={commit} confirmFlagged={false}>
-        <ModelsPanel settings={current} />
-        <StorySettingsSaveBar enabled />
-      </StorySettingsSaveSessionProvider>
-      <Toaster />
-    </View>
+    <Frame onCommit={commit}>
+      <ModelsPanel settings={current} />
+    </Frame>
+  )
+}
+
+// F2 flips `disabled` from a capture listener: a click outside would dismiss the open picker
+// itself, and the force-close would pass vacuously.
+function DisableToggleHarness({ settings: storySettings, onCommit }: HarnessProps) {
+  const [disabled, setDisabled] = useState(false)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'F2') setDisabled((prev) => !prev)
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+  return (
+    <Frame onCommit={onCommit} blocked={disabled}>
+      <ModelsPanel
+        settings={storySettings}
+        disabled={disabled}
+        disabledReason={disabled ? t('generationGate.inFlight') : undefined}
+      />
+    </Frame>
   )
 }
 
@@ -120,14 +172,20 @@ const meta: Meta<typeof Harness> = {
 export default meta
 type Story = StoryObj<typeof Harness>
 
+// CI runs plays several times slower than local; every wait added here uses this.
+const WAIT = { timeout: 5000 }
+const PHONE = { viewport: { value: 'phone390' } }
+
 const COPY = {
   pickModel: t('storySettings:models.pickModel'),
   addOverride: t('storySettings:models.addOverride'),
   addOverrideLabel: t('storySettings:models.addOverrideLabel'),
   narrativeField: t('storySettings:models.field.narrative'),
   classifierField: t('storySettings:models.field.classifier'),
+  translationField: t('storySettings:models.field.translation'),
   narrative: t('storySettings:models.narrative'),
   classifier: t('storySettings:models.agent.classifier'),
+  translation: t('storySettings:models.agent.translation'),
   providerMissing: t('storySettings:models.overrideProviderMissing'),
   noProviders: t('storySettings:models.noProviders'),
   inFlight: t('generationGate.inFlight'),
@@ -136,10 +194,21 @@ const COPY = {
   addCustomConfirm: t('modelPicker.add'),
   // Popover nests an unnamed Radix wrapper around the picker's own named dialog.
   pickerDialog: t('modelPicker.placeholder'),
+  pickerNoProviders: t('modelPicker.noProviders'),
   favoriteAdd: t('modelPicker.favoriteAdd'),
   favoriteRemove: t('modelPicker.favoriteRemove'),
-  writeFailed: t('storySettings:models.providerWriteFailed'),
+  // The form owns its favourite and custom-id writes, so the toast is the form's.
+  writeFailed: t('modelSettings.writeFailed'),
   discard: t('saveBar.discard'),
+  temperature: t('modelSettings.temperature.label'),
+  maxOutput: t('modelSettings.maxOutput.label'),
+  reasoning: t('modelSettings.reasoning.label'),
+  reasoningNotSupported: t('modelSettings.reasoning.notSupported'),
+  advanced: t('modelSettings.customJson.label'),
+  customJson: t('modelSettings.customJson.field'),
+  setWindow: t('modelSettings.window.setWindow'),
+  leaveTitle: t('unsavedChanges.title'),
+  leaveDiscard: t('unsavedChanges.discard'),
 }
 
 const SENTINEL = t('storySettings:models.appDefault', {
@@ -155,21 +224,54 @@ const clearLabel = (target: string) => t('storySettings:models.clearOverride', {
 const removeLabel = (target: string) => t('storySettings:models.removeRow', { target })
 const selectedModel = (modelId: string) => t('modelPicker.selectedModel', { modelId })
 
+function rowOf(target: StoryOverrideTarget): Promise<HTMLElement> {
+  return screen.findByTestId(`model-row-${target}`, {}, WAIT)
+}
+
+function fieldOf(target: StoryOverrideTarget, part: string): Promise<HTMLElement> {
+  return screen.findByTestId(`model-row-${target}-form-${part}`, {}, WAIT)
+}
+
+function settingsToggle(target: StoryOverrideTarget): Promise<HTMLElement> {
+  return screen.findByTestId(`model-row-${target}-settings-toggle`, {}, WAIT)
+}
+
+async function expectExpanded(target: StoryOverrideTarget, expanded: boolean) {
+  const toggle = await settingsToggle(target)
+  await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', String(expanded)), WAIT)
+}
+
+async function expandSettings(target: StoryOverrideTarget) {
+  await expectExpanded(target, false)
+  await userEvent.click(await settingsToggle(target))
+  await expectExpanded(target, true)
+}
+
 // `trigger`: the picker button's name, the pinned model's once the row holds one.
 async function openPicker(row: HTMLElement, trigger = COPY.pickModel): Promise<HTMLElement> {
-  await userEvent.click(within(row).getByRole('button', { name: trigger }))
-  return screen.findByRole('dialog', { name: COPY.pickerDialog })
+  const button = within(row).getByRole('button', { name: trigger })
+  await userEvent.click(button)
+  await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'true'), WAIT)
+  return screen.findByRole('dialog', { name: COPY.pickerDialog }, WAIT)
 }
 
 async function closePicker() {
   await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), WAIT)
 }
 
+// Waits on the trigger, not the dialog: the phone Sheet's content can outlive its close.
 async function pickModel(row: HTMLElement, modelId: string, trigger?: string) {
   const dialog = await openPicker(row, trigger)
   await userEvent.click(within(dialog).getByRole('option', { name: new RegExp(modelId) }))
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await waitFor(
+    () =>
+      expect(within(row).getByRole('button', { name: selectedModel(modelId) })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      ),
+    WAIT,
+  )
 }
 
 async function addCustomModel(dialog: HTMLElement, modelId: string) {
@@ -180,7 +282,7 @@ async function addCustomModel(dialog: HTMLElement, modelId: string) {
 
 async function addOverrideRow(agentLabel: string) {
   await userEvent.click(screen.getByRole('button', { name: COPY.addOverrideLabel }))
-  await userEvent.click(await screen.findByRole('option', { name: new RegExp(agentLabel) }))
+  await userEvent.click(await screen.findByRole('option', { name: new RegExp(agentLabel) }, WAIT))
 }
 
 // The save bar's summary is a status region too; the toast is the one carrying the copy.
@@ -189,8 +291,65 @@ function writeFailedToast(): HTMLElement | undefined {
 }
 
 async function save() {
-  const bar = await screen.findByTestId('save-bar')
+  const bar = await screen.findByTestId('save-bar', {}, WAIT)
   await userEvent.click(within(bar).getByRole('button', { name: /^Save/ }))
+}
+
+async function sliderInput(
+  target: StoryOverrideTarget,
+  part: string,
+  label: string,
+): Promise<HTMLElement> {
+  return within(await fieldOf(target, part)).getByRole('textbox', { name: label })
+}
+
+async function sliderTrack(
+  target: StoryOverrideTarget,
+  part: string,
+  label: string,
+): Promise<HTMLElement> {
+  return within(await fieldOf(target, part)).getByRole('slider', { name: label })
+}
+
+async function typeAndBlur(target: StoryOverrideTarget, part: string, label: string, text: string) {
+  const input = await sliderInput(target, part, label)
+  await userEvent.clear(input)
+  await userEvent.type(input, text)
+  await userEvent.tab()
+}
+
+async function openCustomJson(target: StoryOverrideTarget): Promise<HTMLElement> {
+  const block = await fieldOf(target, 'customJson')
+  await userEvent.click(within(block).getByRole('button', { name: COPY.advanced }))
+  return within(block).findByRole('textbox', { name: COPY.customJson }, WAIT)
+}
+
+async function replaceCustomJson(textarea: HTMLElement, text: string) {
+  await userEvent.click(textarea)
+  await userEvent.keyboard('{Control>}a{/Control}')
+  await userEvent.paste(text)
+  await waitFor(() => expect(textarea).toHaveValue(text), WAIT)
+}
+
+// toHaveBeenCalledWith reads a key holding undefined as absent, so this hands back the keys too.
+function committedModels(onCommit: HarnessProps['onCommit']): StorySettings['models'] {
+  const patch = (onCommit as ReturnType<typeof fn>).mock.lastCall?.[0] as
+    | StorySettingsSessionPatch
+    | undefined
+  const models = patch?.settings?.models
+  if (models === undefined) throw new Error('no commit carried models')
+  return models
+}
+
+// expo-router's `useRouter()` hands back its one global router; with no navigator mounted, push
+// only queues, so the spy records what the row pushed.
+const pushed: unknown[] = []
+function recordPushes() {
+  pushed.length = 0
+  const push = spyOn(router, 'push').mockImplementation((href) => {
+    pushed.push(href)
+  })
+  return () => push.mockRestore()
 }
 
 export const NarrativeSentinel: Story = {
@@ -234,7 +393,7 @@ export const PinNarrativeOverride: Story = {
   },
 }
 
-// story-settings.md → An override row: the settings arrive with the model, unseen until M7.1's form.
+// story-settings.md → An override row: a new override copies the settings its slot resolves to.
 const TUNED_NARRATIVE: ModelProfile = {
   ...NARRATIVE,
   temperature: 0.9,
@@ -371,11 +530,16 @@ export const AddOverrideOffersStoryAgentsOnly: Story = {
     await screen.findByTestId('model-row-narrative')
     await userEvent.click(screen.getByRole('button', { name: COPY.addOverrideLabel }))
     const options = await screen.findAllByRole('option')
-    // Exactly the story agents: `wizard-assist` is global and has no story slot.
-    expect(options).toHaveLength(STORY_AGENT_IDS.length)
-    for (const agent of STORY_AGENT_IDS) {
+    // The story agents a pipeline reads: `wizard-assist` has no story slot, and `translation` and
+    // `retrieval` stay out until one reads them.
+    expect(options).toHaveLength(3)
+    for (const agent of ['classifier', 'suggestion', 'lore-mgmt'] as const) {
       const label = t(`storySettings:models.agent.${agent}`)
       expect(options.some((option) => option.textContent?.includes(label))).toBe(true)
+    }
+    for (const agent of ['translation', 'retrieval'] as const) {
+      const label = t(`storySettings:models.agent.${agent}`)
+      expect(options.some((option) => option.textContent?.includes(label))).toBe(false)
     }
     const classifier = screen.getByRole('option', { name: new RegExp(COPY.classifier) })
     // Each offer shows the chain it would override.
@@ -569,17 +733,22 @@ export const SaveRederivesFromRefreshedSettings: Story = {
 }
 
 export const OverrideProviderMissing: Story = {
-  args: { settings: settings({ classifier: { providerId: 'gone', modelId: 'x' } }) },
+  args: { settings: settings({ classifier: { providerId: 'gone', modelId: 'x', timeout: 45 } }) },
   play: async () => {
-    const row = await screen.findByTestId('model-row-classifier')
+    const row = await rowOf('classifier')
     expect(row).toHaveTextContent(COPY.providerMissing)
     expect(row).not.toHaveTextContent(CLASSIFIER_SENTINEL)
+    // The form stays under the broken picker, its summary read from what is stored.
+    expect(within(row).getByTestId('model-row-classifier-summary')).toHaveTextContent(
+      'temp default · max default · timeout 45 s',
+    )
     // Still clearable: clearing is how the user fixes it.
     await userEvent.click(within(row).getByRole('button', { name: clearLabel(COPY.classifier) }))
-    await waitFor(() =>
-      expect(screen.queryByTestId('model-row-classifier')).not.toBeInTheDocument(),
+    await waitFor(
+      () => expect(screen.queryByTestId('model-row-classifier')).not.toBeInTheDocument(),
+      WAIT,
     )
-    expect(await screen.findByTestId('save-bar')).toHaveTextContent(COPY.classifierField)
+    expect(await screen.findByTestId('save-bar', {}, WAIT)).toHaveTextContent(COPY.classifierField)
   },
 }
 
@@ -588,9 +757,12 @@ export const NoProviders: Story = {
     await seedAppSettings({ providers: [], profiles: [], assignments: {}, defaultProviderId: null })
   },
   play: async () => {
-    const row = await screen.findByTestId('model-row-narrative')
+    const row = await rowOf('narrative')
     expect(screen.getByText(COPY.noProviders)).toBeInTheDocument()
-    expect(within(row).getByRole('button', { name: COPY.pickModel })).toBeDisabled()
+    // The picker's own empty state says where to add one, so its trigger stays live.
+    const dialog = await openPicker(row)
+    expect(within(dialog).getByText(COPY.pickerNoProviders)).toBeVisible()
+    await closePicker()
     expect(screen.getByRole('button', { name: COPY.addOverrideLabel })).toBeDisabled()
   },
 }
@@ -611,4 +783,543 @@ export const Disabled: Story = {
     expect(within(classifier).getByRole('button', { name: COPY.inFlight })).toBeDisabled()
     expect(screen.getByRole('button', { name: COPY.addOverrideLabel })).toBeDisabled()
   },
+}
+
+// ── The override form ─────────────────────────────────────────────────────
+
+const CLASSIFIER_PINNED = { providerId: 'prov-1', modelId: 'seed/narrative', maxOutput: 1024 }
+// Nested custom JSON, and a structured-output level the narrative row hides.
+const NESTED_NARRATIVE = {
+  providerId: 'prov-1',
+  modelId: 'seed/fast',
+  temperature: 0.8,
+  maxOutput: 4096,
+  structuredOutput: 'force-on' as const,
+  customJson: { top_k: 40, stop: ['END'], extra: { nested: { deep: [1, { two: 2 }] } } },
+}
+const TWO_SET = { providerId: 'prov-1', modelId: 'seed/fast', temperature: 0.7, maxOutput: 512 }
+const REASONING_SET = {
+  providerId: 'prov-1',
+  modelId: 'seed/narrative',
+  reasoning: 'high' as const,
+  maxOutput: 512,
+}
+const TRANSLATION_PINNED = { providerId: 'prov-1', modelId: 'seed/fast' }
+const WINDOW_HREF = '/settings?tab=providers&providerId=prov-1&modelId=seed%2Ffast&edit=window'
+
+// seed/fast's reasoning flag reads off, so its row hides the level the override still holds.
+const seedReasoningOff = () =>
+  seedAppSettings({
+    providers: [{ ...PROVIDER, capabilityOverrides: { 'seed/fast': { reasoning: false } } }],
+  })
+
+/** Criterion 1: model-settings.md → Which fields an owner shows. */
+async function fieldsFollowTheOwnerPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  await expandSettings('narrative')
+  await expandSettings('classifier')
+  await fieldOf('narrative', 'timeout')
+  await fieldOf('classifier', 'timeout')
+  expect(screen.queryByTestId('model-row-narrative-form-structuredOutput')).not.toBeInTheDocument()
+  expect(screen.getByTestId('model-row-classifier-form-structuredOutput')).toBeVisible()
+}
+
+export const RowFieldsFollowTheOwner: Story = {
+  args: { settings: settings({ narrative: PINNED, classifier: CLASSIFIER_PINNED }) },
+  play: () => fieldsFollowTheOwnerPlay('desktop'),
+}
+
+export const RowFieldsFollowTheOwnerPhone: Story = {
+  ...RowFieldsFollowTheOwner,
+  globals: PHONE,
+  play: () => fieldsFollowTheOwnerPlay('phone'),
+}
+
+/** Criterion 2: a stored override shows its summary and loads clean. */
+async function storedCollapsedPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  const row = await rowOf('narrative')
+  await expectExpanded('narrative', false)
+  expect(within(row).getByTestId('model-row-narrative-summary')).toHaveTextContent(
+    'temp 0.8 · max 4,096 · timeout default',
+  )
+  expect(screen.queryByTestId('model-row-narrative-form-temperature')).not.toBeInTheDocument()
+  // Opened, nested custom JSON and a hidden field still read clean: no save bar.
+  await expandSettings('narrative')
+  await fieldOf('narrative', 'temperature')
+  expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
+}
+
+export const StoredOverrideRendersCollapsed: Story = {
+  args: { settings: settings({ narrative: NESTED_NARRATIVE }) },
+  play: () => storedCollapsedPlay('desktop'),
+}
+
+export const StoredOverrideRendersCollapsedPhone: Story = {
+  ...StoredOverrideRendersCollapsed,
+  globals: PHONE,
+  play: () => storedCollapsedPlay('phone'),
+}
+
+/** Another row's change saves the stored override as it was. */
+export const StoredNestedOverrideSavesUnchanged: Story = {
+  args: { settings: settings({ narrative: NESTED_NARRATIVE, classifier: CLASSIFIER_PINNED }) },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    await expandSettings('classifier')
+    await typeAndBlur('classifier', 'maxOutput', COPY.maxOutput, '2048')
+    const bar = await screen.findByTestId('save-bar', {}, WAIT)
+    expect(bar).toHaveTextContent(COPY.classifierField)
+    expect(bar).not.toHaveTextContent(COPY.narrativeField)
+    await save()
+    await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(1), WAIT)
+    const models = committedModels(args.onCommit)
+    expect(models.narrative).toStrictEqual(NESTED_NARRATIVE)
+    expect(models.classifier).toStrictEqual({ ...CLASSIFIER_PINNED, maxOutput: 2048 })
+  },
+}
+
+/** Criterion 2: a pick where the slot had no override opens the block on the copied values. */
+async function pickOpensPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  const row = await rowOf('narrative')
+  expect(screen.queryByTestId('model-row-narrative-settings-toggle')).not.toBeInTheDocument()
+  // No override, no fields: an edit there would have no model to save under.
+  expect(screen.queryByTestId('model-row-narrative-form-temperature')).not.toBeInTheDocument()
+  await pickModel(row, 'seed/fast')
+  await expectExpanded('narrative', true)
+  await expect(sliderInput('narrative', 'temperature', COPY.temperature)).resolves.toHaveValue(
+    '0.9',
+  )
+  await expect(sliderInput('narrative', 'maxOutput', COPY.maxOutput)).resolves.toHaveValue('4096')
+}
+
+export const PickOpensTheCopiedSettings: Story = {
+  beforeEach: seedTunedProfiles,
+  play: () => pickOpensPlay('desktop'),
+}
+
+export const PickOpensTheCopiedSettingsPhone: Story = {
+  ...PickOpensTheCopiedSettings,
+  globals: PHONE,
+  play: () => pickOpensPlay('phone'),
+}
+
+/** Criterion 2: `×` then a pick is a new override in this session, so it opens again. */
+export const ClearThenPickOpensTheSettingsAgain: Story = {
+  beforeEach: seedTunedProfiles,
+  args: { settings: settings({ narrative: PINNED }) },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const row = await rowOf('narrative')
+    await expectExpanded('narrative', false)
+    await userEvent.click(within(row).getByRole('button', { name: clearLabel(COPY.narrative) }))
+    await waitFor(
+      () =>
+        expect(screen.queryByTestId('model-row-narrative-settings-toggle')).not.toBeInTheDocument(),
+      WAIT,
+    )
+    await pickModel(row, 'seed/fast')
+    await expectExpanded('narrative', true)
+  },
+}
+
+/** Criterion 2: Discard drops a created row and every open mark with it. */
+export const DiscardDropsCreatedRowsAndOpenMarks: Story = {
+  args: { settings: settings({ narrative: PINNED }) },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expandSettings('narrative')
+    await addOverrideRow(COPY.classifier)
+    await pickModel(await rowOf('classifier'), 'seed/narrative')
+    await expectExpanded('classifier', true)
+    const bar = await screen.findByTestId('save-bar', {}, WAIT)
+    await userEvent.click(within(bar).getByRole('button', { name: COPY.discard }))
+    await waitFor(
+      () => expect(screen.queryByTestId('model-row-classifier')).not.toBeInTheDocument(),
+      WAIT,
+    )
+    await expectExpanded('narrative', false)
+    // The agent comes back with no override, so its row has no settings to open.
+    await addOverrideRow(COPY.classifier)
+    await rowOf('classifier')
+    expect(screen.queryByTestId('model-row-classifier-settings-toggle')).not.toBeInTheDocument()
+  },
+}
+
+/** Criterion 4: one setting marks one slot, and Save writes `models` with it. */
+async function oneSettingPlay(tier: Tier, onCommit: HarnessProps['onCommit']) {
+  await waitForTier(tier, WAIT)
+  await expandSettings('narrative')
+  await typeAndBlur('narrative', 'temperature', COPY.temperature, '0.5')
+  const bar = await screen.findByTestId('save-bar', {}, WAIT)
+  expect(bar).toHaveTextContent(COPY.narrativeField)
+  expect(bar).not.toHaveTextContent(COPY.classifierField)
+  // Collapsed, the summary shows what Save would write, not what is stored.
+  await userEvent.click(await settingsToggle('narrative'))
+  await expectExpanded('narrative', false)
+  expect(screen.getByTestId('model-row-narrative-summary')).toHaveTextContent(
+    'temp 0.5 · max 512 · timeout default',
+  )
+  await save()
+  await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(1), WAIT)
+  expect(onCommit).toHaveBeenCalledWith({
+    settings: {
+      models: { narrative: { ...PINNED, temperature: 0.5 }, classifier: CLASSIFIER_PINNED },
+    },
+  })
+}
+
+export const OneSettingMarksOneSlot: Story = {
+  args: { settings: settings({ narrative: PINNED, classifier: CLASSIFIER_PINNED }) },
+  play: ({ args }) => oneSettingPlay('desktop', args.onCommit),
+}
+
+export const OneSettingMarksOneSlotPhone: Story = {
+  ...OneSettingMarksOneSlot,
+  globals: PHONE,
+  play: ({ args }) => oneSettingPlay('phone', args.onCommit),
+}
+
+/** Criterion 4: the save replaces `models` whole, so an unset field leaves no key behind. */
+export const UnsettingAFieldDropsItsKey: Story = {
+  args: { settings: settings({ narrative: TWO_SET }) },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    await expandSettings('narrative')
+    await userEvent.clear(await sliderInput('narrative', 'temperature', COPY.temperature))
+    await save()
+    await waitFor(() => expect(args.onCommit).toHaveBeenCalledTimes(1), WAIT)
+    expect(Object.keys(committedModels(args.onCommit).narrative ?? {})).toStrictEqual([
+      'providerId',
+      'modelId',
+      'maxOutput',
+    ])
+  },
+}
+
+/** Criterion 5: a re-pick keeps every setting; a level the new model hides still saves. */
+async function repickHiddenReasoningPlay(tier: Tier, onCommit: HarnessProps['onCommit']) {
+  await waitForTier(tier, WAIT)
+  const row = await rowOf('narrative')
+  await expandSettings('narrative')
+  expect(
+    within(await fieldOf('narrative', 'reasoning')).getByRole('button', { name: COPY.reasoning }),
+  ).toBeVisible()
+  await pickModel(row, 'seed/fast', selectedModel('seed/narrative'))
+  await waitFor(
+    () =>
+      expect(
+        within(screen.getByTestId('model-row-narrative-form-reasoning')).getByText(
+          COPY.reasoningNotSupported,
+        ),
+      ).toBeVisible(),
+    WAIT,
+  )
+  await save()
+  await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(1), WAIT)
+  expect(onCommit).toHaveBeenCalledWith({
+    settings: { models: { narrative: { ...REASONING_SET, modelId: 'seed/fast' } } },
+  })
+}
+
+export const RepickKeepsAHiddenReasoningLevel: Story = {
+  beforeEach: seedReasoningOff,
+  args: { settings: settings({ narrative: REASONING_SET }) },
+  play: ({ args }) => repickHiddenReasoningPlay('desktop', args.onCommit),
+}
+
+export const RepickKeepsAHiddenReasoningLevelPhone: Story = {
+  ...RepickKeepsAHiddenReasoningLevel,
+  globals: PHONE,
+  play: ({ args }) => repickHiddenReasoningPlay('phone', args.onCommit),
+}
+
+/** Criterion 6: a row that doesn't parse refuses Save, naming its slot. */
+async function invalidCustomJsonPlay(tier: Tier, onCommit: HarnessProps['onCommit']) {
+  await waitForTier(tier, WAIT)
+  await expandSettings('classifier')
+  await replaceCustomJson(await openCustomJson('classifier'), '[1]')
+  const bar = await screen.findByTestId('save-bar', {}, WAIT)
+  const reason = t('storySettings:save.invalidOnTab', {
+    tab: t('storySettings:tabs.models'),
+    reason: t('storySettings:models.invalid.customJsonNotObject', { slot: COPY.classifierField }),
+  })
+  await within(bar).findByRole('button', { name: reason }, WAIT)
+  expect(bar).toHaveTextContent(COPY.classifierField)
+  expect(within(bar).getByRole('button', { name: /^Save/ })).toBeDisabled()
+  expect(onCommit).not.toHaveBeenCalled()
+}
+
+export const InvalidCustomJsonRefusesTheSave: Story = {
+  args: { settings: settings({ classifier: CLASSIFIER_PINNED }) },
+  play: ({ args }) => invalidCustomJsonPlay('desktop', args.onCommit),
+}
+
+export const InvalidCustomJsonRefusesTheSavePhone: Story = {
+  ...InvalidCustomJsonRefusesTheSave,
+  globals: PHONE,
+  play: ({ args }) => invalidCustomJsonPlay('phone', args.onCommit),
+}
+
+/**
+ * Criterion 7: a run closes an open picker and gates the form with its reason; the settings toggle
+ * stays live.
+ */
+async function disablingPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  const narrative = await rowOf('narrative')
+  const trigger = within(narrative).getByRole('button', { name: COPY.pickModel })
+  await userEvent.click(trigger)
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'), WAIT)
+  await userEvent.keyboard('{F2}')
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), WAIT)
+  expect(trigger).toBeDisabled()
+  const classifier = await rowOf('classifier')
+  // A disabled IconAction takes its reason as its accessible name.
+  expect(within(classifier).getByRole('button', { name: COPY.inFlight })).toBeDisabled()
+  await expandSettings('classifier')
+  await expect(sliderTrack('classifier', 'temperature', COPY.temperature)).resolves.toBeDisabled()
+  const customJson = await openCustomJson('classifier')
+  expect(customJson).toHaveAttribute('readonly')
+  expect(customJson.closest('[title]')).toHaveAttribute('title', COPY.inFlight)
+}
+
+export const DisablingClosesThePickerAndGatesTheForm: Story = {
+  args: { settings: settings({ classifier: CLASSIFIER_PINNED }) },
+  render: (args) => <DisableToggleHarness {...args} />,
+  play: () => disablingPlay('desktop'),
+}
+
+export const DisablingClosesThePickerAndGatesTheFormPhone: Story = {
+  ...DisablingClosesThePickerAndGatesTheForm,
+  globals: PHONE,
+  play: () => disablingPlay('phone'),
+}
+
+/** Criterion 8: dirty, `Set window` asks through the session first; clean, it pushes at once. */
+async function setWindowDirtyPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  await expandSettings('narrative')
+  await typeAndBlur('narrative', 'temperature', COPY.temperature, '0.5')
+  await screen.findByTestId('save-bar', {}, WAIT)
+  await userEvent.click(
+    within(await fieldOf('narrative', 'window')).getByRole('button', { name: COPY.setWindow }),
+  )
+  const leave = await screen.findByRole('alertdialog', undefined, WAIT)
+  expect(leave).toHaveTextContent(COPY.leaveTitle)
+  expect(pushed).toStrictEqual([])
+  await userEvent.click(within(leave).getByRole('button', { name: COPY.leaveDiscard }))
+  await waitFor(() => expect(pushed).toStrictEqual([WINDOW_HREF]), WAIT)
+}
+
+async function setWindowCleanPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  await expandSettings('narrative')
+  await userEvent.click(
+    within(await fieldOf('narrative', 'window')).getByRole('button', { name: COPY.setWindow }),
+  )
+  await waitFor(() => expect(pushed).toStrictEqual([WINDOW_HREF]), WAIT)
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+}
+
+export const SetWindowAsksFirstWhenDirty: Story = {
+  beforeEach: recordPushes,
+  args: { settings: settings({ narrative: PINNED }) },
+  play: () => setWindowDirtyPlay('desktop'),
+}
+
+export const SetWindowAsksFirstWhenDirtyPhone: Story = {
+  ...SetWindowAsksFirstWhenDirty,
+  globals: PHONE,
+  play: () => setWindowDirtyPlay('phone'),
+}
+
+export const SetWindowNavigatesAtOnceWhenClean: Story = {
+  beforeEach: recordPushes,
+  args: { settings: settings({ narrative: PINNED }) },
+  play: () => setWindowCleanPlay('desktop'),
+}
+
+export const SetWindowNavigatesAtOnceWhenCleanPhone: Story = {
+  ...SetWindowNavigatesAtOnceWhenClean,
+  globals: PHONE,
+  play: () => setWindowCleanPlay('phone'),
+}
+
+/** Criterion 9 (R12): `+ Add override` hides translation, but a stored one keeps its row. */
+async function storedTranslationPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  const row = await rowOf('translation')
+  expect(within(row).getByRole('button', { name: selectedModel('seed/fast') })).toBeVisible()
+  expect(within(row).getByTestId('model-row-translation-summary')).toHaveTextContent(
+    'temp default · max default · timeout default',
+  )
+  await userEvent.click(within(row).getByRole('button', { name: clearLabel(COPY.translation) }))
+  await waitFor(
+    () => expect(screen.queryByTestId('model-row-translation')).not.toBeInTheDocument(),
+    WAIT,
+  )
+  expect(await screen.findByTestId('save-bar', {}, WAIT)).toHaveTextContent(COPY.translationField)
+}
+
+export const StoredTranslationOverrideKeepsItsRow: Story = {
+  args: { settings: settings({ translation: TRANSLATION_PINNED }) },
+  play: () => storedTranslationPlay('desktop'),
+}
+
+export const StoredTranslationOverrideKeepsItsRowPhone: Story = {
+  ...StoredTranslationOverrideKeepsItsRow,
+  globals: PHONE,
+  play: () => storedTranslationPlay('phone'),
+}
+
+// ── The `slot` landing ────────────────────────────────────────────────────
+
+const scrolled: Element[] = []
+const onLanded = fn()
+
+// As the shell's pane does on web, and recorded, so a play can say what a landing scrolled to.
+const RECORDING_PANE: SettingsPaneScroll = {
+  scrollIntoView: (view) => {
+    const node = view as unknown as Element
+    scrolled.push(node)
+    node.scrollIntoView({ block: 'center', behavior: 'instant' })
+  },
+}
+
+const resetLandings = () => {
+  onLanded.mockClear()
+  scrolled.length = 0
+}
+
+const LAND_CLASSIFIER = 'Land on classifier'
+const LAND_SUGGESTION = 'Land on suggestion'
+
+type LandingHarnessProps = HarnessProps & { onLandingDone: () => void; clearsLanding?: boolean }
+
+function LandingHarness({
+  settings: storySettings,
+  onCommit,
+  onLandingDone,
+  clearsLanding = true,
+}: LandingHarnessProps) {
+  const [landingSlot, setLandingSlot] = useState<StoryOverrideTarget | null>(null)
+  // As the route does: a handled landing is cleared; a slow host leaves it set.
+  const landingDone = useCallback(() => {
+    onLandingDone()
+    if (clearsLanding) setLandingSlot(null)
+  }, [onLandingDone, clearsLanding])
+  return (
+    <Frame onCommit={onCommit}>
+      <View className="flex-row flex-wrap gap-2">
+        <Button variant="ghost" size="sm" onPress={() => setLandingSlot('classifier')}>
+          <Text>{LAND_CLASSIFIER}</Text>
+        </Button>
+        <Button variant="ghost" size="sm" onPress={() => setLandingSlot('suggestion')}>
+          <Text>{LAND_SUGGESTION}</Text>
+        </Button>
+      </View>
+      <SettingsPaneScrollContext.Provider value={RECORDING_PANE}>
+        <ModelsPanel
+          settings={storySettings}
+          landingSlot={landingSlot}
+          onLandingDone={landingDone}
+        />
+      </SettingsPaneScrollContext.Provider>
+    </Frame>
+  )
+}
+
+/** Two frames: long enough for a landing that wrongly ran again to have opened the row. */
+async function twoFrames() {
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+}
+
+/** Criterion 10: the row opens, scrolls into view, and the landing is reported once. */
+async function landingPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  const row = await rowOf('classifier')
+  const toggle = await settingsToggle('classifier')
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  // Every row has a toggle, so the slot is in its name.
+  expect(toggle).toHaveAccessibleName('Show settings for Classifier')
+  await userEvent.click(screen.getByRole('button', { name: LAND_CLASSIFIER }))
+  await waitFor(() => expect(onLanded).toHaveBeenCalledTimes(1), WAIT)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(toggle).toHaveAccessibleName('Hide settings for Classifier')
+  expect(await fieldOf('classifier', 'temperature')).toBeVisible()
+  // The pane centres what it's given, so a row taller than the pane needs a zero-height head.
+  const anchor = screen.getByTestId('model-anchor-classifier')
+  expect(scrolled[scrolled.length - 1]).toBe(anchor)
+  expect(anchor.getBoundingClientRect().height).toBe(0)
+  expect(anchor.getBoundingClientRect().top).toBe(row.getBoundingClientRect().top)
+  // Consumed: closed by the user, it stays closed.
+  await userEvent.click(toggle)
+  await expectExpanded('classifier', false)
+  await twoFrames()
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(onLanded).toHaveBeenCalledTimes(1)
+}
+
+/** Criterion 11: a slot with no row opens nothing, scrolls nowhere, and is still reported. */
+async function landingWithoutRowPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  await rowOf('classifier')
+  await userEvent.click(screen.getByRole('button', { name: LAND_SUGGESTION }))
+  await waitFor(() => expect(onLanded).toHaveBeenCalledTimes(1), WAIT)
+  expect(screen.queryByTestId('model-row-suggestion')).not.toBeInTheDocument()
+  expect(await settingsToggle('classifier')).toHaveAttribute('aria-expanded', 'false')
+  expect(scrolled).toHaveLength(0)
+}
+
+export const LandingOpensAndScrollsToItsRow: Story = {
+  beforeEach: resetLandings,
+  args: { settings: settings({ classifier: CLASSIFIER_PINNED }) },
+  render: (args) => <LandingHarness {...args} onLandingDone={onLanded} />,
+  play: () => landingPlay('desktop'),
+}
+
+export const LandingOpensAndScrollsToItsRowPhone: Story = {
+  ...LandingOpensAndScrollsToItsRow,
+  globals: PHONE,
+  play: () => landingPlay('phone'),
+}
+
+export const LandingOnASlotWithNoRow: Story = {
+  beforeEach: resetLandings,
+  args: { settings: settings({ classifier: CLASSIFIER_PINNED }) },
+  render: (args) => <LandingHarness {...args} onLandingDone={onLanded} />,
+  play: () => landingWithoutRowPlay('desktop'),
+}
+
+export const LandingOnASlotWithNoRowPhone: Story = {
+  ...LandingOnASlotWithNoRow,
+  globals: PHONE,
+  play: () => landingWithoutRowPlay('phone'),
+}
+
+/** A host slow to clear the landing: a later edit must not open the row the user closed. */
+async function slowHostPlay(tier: Tier) {
+  await waitForTier(tier, WAIT)
+  await rowOf('classifier')
+  const toggle = await settingsToggle('classifier')
+  await userEvent.click(screen.getByRole('button', { name: LAND_CLASSIFIER }))
+  await waitFor(() => expect(onLanded).toHaveBeenCalledTimes(1), WAIT)
+  await expectExpanded('classifier', true)
+  await userEvent.click(toggle)
+  await expectExpanded('classifier', false)
+  // Another row's edit changes the panel's rows while the landing is still set.
+  await expandSettings('narrative')
+  await typeAndBlur('narrative', 'maxOutput', COPY.maxOutput, '2048')
+  await twoFrames()
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(onLanded).toHaveBeenCalledTimes(1)
+}
+
+export const LandingHandledOnceUnderASlowHost: Story = {
+  beforeEach: resetLandings,
+  args: { settings: settings({ narrative: PINNED, classifier: CLASSIFIER_PINNED }) },
+  render: (args) => <LandingHarness {...args} onLandingDone={onLanded} clearsLanding={false} />,
+  play: () => slowHostPlay('desktop'),
 }
