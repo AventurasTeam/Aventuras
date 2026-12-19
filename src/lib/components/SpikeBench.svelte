@@ -8,7 +8,7 @@
   import { resolveSaveTarget } from '#lib/services/exportTarget.ts'
   import { errMessage } from '#lib/utils/error.ts'
 
-  type Scale = 'quick' | 'full' | 'retrieval'
+  type Scale = 'quick' | 'full' | 'retrieval' | 'library'
 
   let open = $state(false)
   let running = $state(false)
@@ -69,13 +69,16 @@
       <button class="rounded border px-3 py-1" disabled={running} onclick={() => run('retrieval')}>
         Retrieval
       </button>
+      <button class="rounded border px-3 py-1" disabled={running} onclick={() => run('library')}>
+        Library
+      </button>
       <button class="rounded border px-3 py-1" onclick={saveResults}>Save results</button>
       <button class="ml-auto rounded border px-3 py-1" onclick={() => (open = false)}>Close</button>
     </div>
     <p class="text-muted-foreground text-xs">
       {running
         ? 'Running. Keep the screen on and the app in front.'
-        : `Quick takes about a minute; Full and Retrieval can take 15+. Save results saves ${lastScale}.`}
+        : `Quick takes about a minute; Full, Retrieval and Library can take 15+. Library needs about 1 GB free. Save results saves ${lastScale}.`}
     </p>
     <pre
       class="flex-1 overflow-auto font-mono text-[10px] leading-tight whitespace-pre-wrap">{lines.join(
