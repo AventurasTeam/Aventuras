@@ -8,9 +8,8 @@ import {
   type ModelProfile,
   type ProviderInstance,
 } from '@/lib/db'
-import type { InstalledModelInfo } from '@/lib/embedder'
 import { installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
-import { hydrateAppSettings, resetAllStores } from '@/lib/stores'
+import { hydrateAppSettings, resetAllStores, type InstalledModelsState } from '@/lib/stores'
 
 import { useAppBanner } from './use-app-banner'
 
@@ -28,15 +27,15 @@ vi.mock('expo-router', async () => {
 })
 
 const listing = vi.hoisted(() => ({
-  installed: null as readonly InstalledModelInfo[] | null,
+  state: { status: 'loading' } as InstalledModelsState,
   refresh: vi.fn<() => void>(),
 }))
 vi.mock('@/hooks/use-installed-models', () => ({
-  useInstalledModels: () => ({ installed: listing.installed, refresh: listing.refresh }),
+  useInstalledModels: () => ({ state: listing.state, refresh: listing.refresh }),
 }))
 
 const MINILM = 'Xenova/all-MiniLM-L6-v2'
-const READY: readonly InstalledModelInfo[] = [installedModel(MINILM)]
+const READY: InstalledModelsState = { status: 'ready', models: [installedModel(MINILM)] }
 
 const OPENROUTER: ProviderInstance = {
   id: 'prov_or',
@@ -84,7 +83,7 @@ async function seed(over: Partial<typeof APP_SETTINGS_DEFAULTS> = {}): Promise<v
 
 beforeEach(async () => {
   resetAllStores()
-  listing.installed = null
+  listing.state = { status: 'loading' }
   listing.refresh.mockClear()
   await seed()
 })
@@ -113,7 +112,7 @@ describe('useAppBanner', () => {
     const { result, rerender } = renderHook(() => useAppBanner())
     expect(result.current).toBeNull()
 
-    listing.installed = []
+    listing.state = { status: 'ready', models: [] }
     rerender()
     expect(result.current).toEqual({
       message: 'Memory not configured — set up an embedder to create stories.',
@@ -121,11 +120,21 @@ describe('useAppBanner', () => {
       href: '/settings?tab=embedding-models',
     })
 
-    listing.installed = READY
+    listing.state = READY
     act(() => focus.refocus())
     rerender()
     expect(listing.refresh).toHaveBeenCalledTimes(2)
     expect(result.current).toBeNull()
+  })
+
+  it('holds every banner while the first listing runs, and shows profile errors once it fails', async () => {
+    await seed({ ...CONFIGURED, profiles: [{ ...NARRATIVE, modelRef: undefined }, FAST] })
+    const { result, rerender } = renderHook(() => useAppBanner())
+    expect(result.current).toBeNull()
+
+    listing.state = { status: 'error', message: 'listing failed' }
+    rerender()
+    expect(result.current?.message).toBe('1 problem in Profiles needs attention.')
   })
 
   it('reads a provider default without waiting for the listing', async () => {
@@ -151,7 +160,7 @@ describe('useAppBanner', () => {
   })
 
   it('counts profile errors through the plurals and follows a settings write', async () => {
-    listing.installed = READY
+    listing.state = READY
     await seed({ ...CONFIGURED, profiles: [{ ...NARRATIVE, modelRef: undefined }, FAST] })
     const { result } = renderHook(() => useAppBanner())
     expect(result.current).toEqual({

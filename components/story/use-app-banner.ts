@@ -40,7 +40,7 @@ export function useAppBanner(): AppBannerView | null {
   const embeddingModelId = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
   const embeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)
   const defaultStorySettings = appSettingsStore.useAppSettings((s) => s.defaultStorySettings)
-  const { installed, refresh } = useInstalledModels()
+  const { state: listing, refresh } = useInstalledModels()
 
   // A model installed in App Settings clears the banner on the way back.
   useFocusEffect(
@@ -57,6 +57,6 @@ export function useAppBanner(): AppBannerView | null {
     embeddingProviderId,
     defaultStorySettings,
   }
-  const banner = resolveAppBanner(app, bannerEmbedderGate(app, installed))
+  const banner = resolveAppBanner(app, bannerEmbedderGate(app, listing))
   return banner === null ? null : viewOf(banner)
 }

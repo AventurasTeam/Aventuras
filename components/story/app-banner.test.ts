@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ModelProfile, ProviderInstance } from '@/lib/db'
-import type { EmbedderGateResult, InstalledModelInfo } from '@/lib/embedder'
+import type { EmbedderGateResult } from '@/lib/embedder'
 import { installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
+import type { InstalledModelsState } from '@/lib/stores'
 
 import {
   bannerEmbedderGate,
@@ -10,10 +11,14 @@ import {
   resolveAppBanner,
   type AppBanner,
   type BannerApp,
+  type BannerEmbedderGate,
 } from './app-banner'
 
 const LOCAL_ID = 'Xenova/all-MiniLM-L6-v2'
-const READY: readonly InstalledModelInfo[] = [installedModel(LOCAL_ID)]
+const READY: InstalledModelsState = { status: 'ready', models: [installedModel(LOCAL_ID)] }
+const NONE_INSTALLED: InstalledModelsState = { status: 'ready', models: [] }
+const PENDING: InstalledModelsState = { status: 'loading' }
+const FAILED: InstalledModelsState = { status: 'error', message: 'listing failed' }
 
 const OPENROUTER: ProviderInstance = {
   id: 'prov_or',
@@ -30,6 +35,15 @@ const KEYLESS_NIM: ProviderInstance = {
   type: 'nvidia-nim',
   displayName: 'NVIDIA NIM',
   apiKey: '',
+  favoriteModelIds: [],
+}
+
+const LOCAL_SERVER: ProviderInstance = {
+  id: 'prov_local',
+  type: 'openai-compatible',
+  displayName: 'Local',
+  apiKey: '',
+  endpoint: 'http://localhost:11434/v1',
   favoriteModelIds: [],
 }
 
@@ -77,7 +91,7 @@ function unset(profile: ModelProfile): ModelProfile {
 }
 
 /** The gate once a listing holding the ready fixture model has landed. */
-function readyGate(app: BannerApp): EmbedderGateResult | null {
+function readyGate(app: BannerApp): BannerEmbedderGate {
   return bannerEmbedderGate(app, READY)
 }
 
@@ -112,7 +126,10 @@ describe('resolveAppBanner — priority', () => {
       const app = matrixApp(row)
       // The row holds the conditions it names, so the priority read below is the one under test.
       expect(bannerProblems(app).length > 0).toBe(row.profileErrors)
-      expect(readyGate(app)?.usable).toBe(!row.embedderRefused)
+      expect(readyGate(app)).toMatchObject({
+        status: 'answered',
+        gate: { usable: !row.embedderRefused },
+      })
       expect(resolveAppBanner(app, readyGate(app))?.kind ?? null).toBe(row.banner)
     },
   )
@@ -128,21 +145,30 @@ describe('resolveAppBanner — priority', () => {
 
 describe('bannerEmbedderGate', () => {
   it('has no answer for a local default while the listing is pending or failed', () => {
-    expect(bannerEmbedderGate(healthyApp(), null)).toBeNull()
+    expect(bannerEmbedderGate(healthyApp(), PENDING)).toEqual({ status: 'pending' })
+    expect(bannerEmbedderGate(healthyApp(), FAILED)).toEqual({ status: 'failed' })
   })
 
   it('reads an unset backend as local', () => {
-    expect(bannerEmbedderGate(healthyApp({ defaultStorySettings: {} }), null)).toBeNull()
+    expect(bannerEmbedderGate(healthyApp({ defaultStorySettings: {} }), PENDING)).toEqual({
+      status: 'pending',
+    })
   })
 
   it('reads a local default against the listing once it lands', () => {
-    expect(bannerEmbedderGate(healthyApp(), [])).toEqual({
-      usable: false,
-      backend: 'local',
-      reason: 'model-not-installed',
-      modelId: LOCAL_ID,
+    expect(bannerEmbedderGate(healthyApp(), NONE_INSTALLED)).toEqual({
+      status: 'answered',
+      gate: {
+        usable: false,
+        backend: 'local',
+        reason: 'model-not-installed',
+        modelId: LOCAL_ID,
+      },
     })
-    expect(bannerEmbedderGate(healthyApp(), READY)?.usable).toBe(true)
+    expect(bannerEmbedderGate(healthyApp(), READY)).toMatchObject({
+      status: 'answered',
+      gate: { usable: true },
+    })
   })
 
   it('answers a provider default without waiting for the listing', () => {
@@ -151,18 +177,20 @@ describe('bannerEmbedderGate', () => {
       embeddingProviderId: 'prov_or',
       defaultStorySettings: { embeddingBackend: 'provider' },
     })
-    expect(bannerEmbedderGate(app, null)).toEqual({
-      usable: false,
-      backend: 'provider',
-      reason: 'provider-cannot-embed',
-    })
+    const refused = {
+      status: 'answered',
+      gate: { usable: false, backend: 'provider', reason: 'provider-cannot-embed' },
+    }
+    expect(bannerEmbedderGate(app, PENDING)).toEqual(refused)
+    expect(bannerEmbedderGate(app, FAILED)).toEqual(refused)
   })
 })
 
 describe('resolveAppBanner — no-embedder', () => {
   it('stays silent on a local default while the listing is pending or failed', () => {
     const app = healthyApp({ embeddingModelId: 'acme/never-installed' })
-    expect(resolveAppBanner(app, bannerEmbedderGate(app, null))).toBeNull()
+    expect(resolveAppBanner(app, bannerEmbedderGate(app, PENDING))).toBeNull()
+    expect(resolveAppBanner(app, bannerEmbedderGate(app, FAILED))).toBeNull()
   })
 
   it('fires on a provider default that story creation would refuse, with no listing', () => {
@@ -171,28 +199,66 @@ describe('resolveAppBanner — no-embedder', () => {
       embeddingProviderId: 'prov_or',
       defaultStorySettings: { embeddingBackend: 'provider' },
     })
-    expect(resolveAppBanner(app, bannerEmbedderGate(app, null))).toEqual({
+    expect(resolveAppBanner(app, bannerEmbedderGate(app, PENDING))).toEqual({
       kind: 'no-embedder',
       href: '/settings?tab=memory',
     })
   })
 
   it('passes a provider default story creation accepts, with no listing', () => {
-    const local: ProviderInstance = {
-      id: 'prov_local',
-      type: 'openai-compatible',
-      displayName: 'Local',
-      apiKey: '',
-      endpoint: 'http://localhost:11434/v1',
-      favoriteModelIds: [],
-    }
     const app = healthyApp({
-      providers: [OPENROUTER, local],
+      providers: [OPENROUTER, LOCAL_SERVER],
       embeddingModelId: 'nomic-embed-text',
       embeddingProviderId: 'prov_local',
       defaultStorySettings: { embeddingBackend: 'provider' },
     })
-    expect(resolveAppBanner(app, bannerEmbedderGate(app, null))).toBeNull()
+    expect(resolveAppBanner(app, bannerEmbedderGate(app, PENDING))).toBeNull()
+  })
+})
+
+describe('resolveAppBanner — a local default before its listing lands', () => {
+  const withProblem = healthyApp({ profiles: [unset(NARRATIVE), FAST, HEAVY] })
+
+  it('renders no banner while the listing is pending: no-embedder could still outrank', () => {
+    expect(resolveAppBanner(withProblem, bannerEmbedderGate(withProblem, PENDING))).toBeNull()
+  })
+
+  it('falls through to profile errors once the listing has failed', () => {
+    expect(resolveAppBanner(withProblem, bannerEmbedderGate(withProblem, FAILED))).toEqual({
+      kind: 'profile-errors',
+      count: 1,
+      href: '/settings?tab=profiles&profileId=prof_narr',
+    })
+  })
+
+  it('names no-embedder once the listing lands without the model', () => {
+    expect(resolveAppBanner(withProblem, bannerEmbedderGate(withProblem, NONE_INSTALLED))).toEqual({
+      kind: 'no-embedder',
+      href: '/settings?tab=embedding-models',
+    })
+  })
+
+  it('still names a missing provider while the listing is pending', () => {
+    const app = healthyApp({ providers: [] })
+    expect(resolveAppBanner(app, bannerEmbedderGate(app, PENDING))).toEqual({
+      kind: 'no-providers',
+      href: '/settings?tab=providers',
+    })
+  })
+
+  it('never holds a provider default on the listing', () => {
+    const app = healthyApp({
+      providers: [OPENROUTER, LOCAL_SERVER],
+      profiles: [unset(NARRATIVE), FAST, HEAVY],
+      embeddingModelId: 'nomic-embed-text',
+      embeddingProviderId: 'prov_local',
+      defaultStorySettings: { embeddingBackend: 'provider' },
+    })
+    expect(resolveAppBanner(app, bannerEmbedderGate(app, PENDING))).toEqual({
+      kind: 'profile-errors',
+      count: 1,
+      href: '/settings?tab=profiles&profileId=prof_narr',
+    })
   })
 })
 
@@ -273,7 +339,7 @@ describe('bannerProblems — what counts', () => {
 
 describe('resolveAppBanner — CTAs', () => {
   it('links no-providers to Providers', () => {
-    expect(resolveAppBanner(healthyApp({ providers: [] }), null)).toEqual({
+    expect(resolveAppBanner(healthyApp({ providers: [] }), { status: 'pending' })).toEqual({
       kind: 'no-providers',
       href: '/settings?tab=providers',
     })
@@ -330,7 +396,10 @@ describe('resolveAppBanner — CTAs', () => {
   ]
 
   it.each(REFUSALS)('links no-embedder for $label to $href', ({ gate, href }) => {
-    expect(resolveAppBanner(healthyApp(), gate)).toEqual({ kind: 'no-embedder', href })
+    expect(resolveAppBanner(healthyApp(), { status: 'answered', gate })).toEqual({
+      kind: 'no-embedder',
+      href,
+    })
   })
 
   it("takes an agent profile's problem before a slot's", () => {
