@@ -1900,7 +1900,12 @@ the iframe … Received URL: unknown due to CORS`
   `updateStorySettings` (`lib/actions/stories/update-story-settings.ts`)
   accept `embeddingBackend` and `embedding_provider_id`, since both are
   in `storySettingsSchema`, so a future section that contributes them
-  writes a story blocker unguarded; no section does today. Found at
+  writes a story blocker unguarded; no section does today. Two routes
+  make the `setDefaultProvider` race reachable or worse: a card the
+  store still shows after a delete whose re-read failed still offers
+  `Set as default`, and a default left naming a gone provider no longer
+  blocks deleting the last provider, so canon's `providers[].length ≥ 1`
+  invariant (which falls out of the default blocker) breaks too. Found at
   Slice 7.14's planning (2026-12-18), narrowed at its review. **Settled
   by** a reference guard on `setDefaultProvider`, and on
   `setEmbedderDefaults` or the story settings save once a caller writes
@@ -1923,15 +1928,6 @@ the iframe … Received URL: unknown due to CORS`
   `app/index.tsx`. Found at Slice 7.14's planning (2026-12-18).
   **Settled by** a `storySettingsTabHref(storyId, tab)` builder beside
   the slot one, and those call sites moved onto it.
-
-- **A removed provider reads as changed on the embedder commit's
-  stale path.** `commitAfterStaleRecord`
-  (`lib/actions/settings/embedder.ts`) returns `PROVIDER_CHANGED` when
-  its held-dimension check finds nothing, where the commit's normal
-  path now tells a removed provider (`PROVIDER_REMOVED`) from a moved
-  endpoint or dimension. Left by Slice 7.14's commit fix, which kept to
-  the normal path. Found at its review (2026-12-18). **Settled by** the
-  stale path reading the row as `heldDimensionRefusal` does.
 
 - **Two picker rows can share an id.** `pickerRowId`
   (`components/compounds/provider-model-picker-scroll.ts`) joins the
@@ -2081,3 +2077,18 @@ the iframe … Received URL: unknown due to CORS`
   Sheet's list. Found at Slice 7.14's review (2026-12-19). **Settled
   by** extracting the anchor logic into its own module once the native
   path has a test harness or a device check to hold it.
+
+- **A cross-provider swap onto the same model id and dimension
+  overwrites the source vectors in place.** The swap engine
+  (`lib/embedder-swap/engine.ts`, `runPhases` and `cancelSwap`) treats
+  matching model ids as one vector space (`sameModel` compares model
+  ids only), so a switch to another provider serving the same model id
+  at the same dimension stages as an in-place re-index
+  ([`retrieval.md → Model swap UX`](../memory/retrieval.md#model-swap-ux)).
+  If the two providers' vectors differ, a `Cancel switch` can't restore
+  the source index, and a delete of the target mid-swap (Slice 7.14's
+  provider deletion; the final write then refuses it) forces that
+  cancel. Pre-existing. Found at Slice 7.14's review, from CodeRabbit
+  (2026-12-19). **Settled by** comparing embedder identity (backend,
+  provider and model) rather than the model id for the in-place path,
+  or canon stating that one model id is one vector space.
