@@ -57,6 +57,7 @@ import { Text } from '@/components/ui/text'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useHeldUntilDismissed } from '@/hooks/use-held-until-dismissed'
 import { useTier } from '@/hooks/use-tier'
+import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { useRegisteredOverlay } from '@/lib/stores'
 import { cn } from '@/lib/utils'
@@ -606,6 +607,30 @@ function sectionAnchorTarget<T>(sections: Section<T>[], sectionId: string) {
   return null
 }
 
+type SectionAnchorTarget = NonNullable<ReturnType<typeof sectionAnchorTarget>>
+type AnchorMiss = { expectedKey: string; expectedIndex: number }
+type AnchorFallback = AnchorMiss & { sectionId: string } & (
+    | { reason: 'retries' }
+    | { reason: 'layout'; seenKey: string; seenIndex: number }
+  )
+
+// A cell that has just laid out carries the list's own key and index for it: the mirror above
+// has missed when exactly one of the two matches a cell it computed.
+function sectionAnchorMiss(
+  target: SectionAnchorTarget,
+  cellKey: string,
+  index: number,
+): AnchorMiss | null {
+  const expected: AnchorMiss[] = [{ expectedKey: target.cellKey, expectedIndex: target.flatIndex }]
+  if (target.headerKey != null) {
+    expected.push({ expectedKey: target.headerKey, expectedIndex: target.flatIndex - 1 })
+  }
+  return (
+    expected.find((cell) => (cell.expectedKey === cellKey) !== (cell.expectedIndex === index)) ??
+    null
+  )
+}
+
 type CellFrame = { index: number; y: number; height: number }
 type CellLayoutListener = {
   onCellLayout: (cellKey: string, frame: CellFrame) => void
@@ -667,6 +692,7 @@ function SheetNativeList<T>({
   const unlockedRef = useRef(false)
   const retryRef = useRef<{ anchor: ListAnchor; attempts: number } | null>(null)
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const warnedRef = useRef(false)
 
   useLayoutEffect(() => {
     sectionsRef.current = sections
@@ -724,6 +750,14 @@ function SheetNativeList<T>({
     scrollToAnchor(anchor)
   }, [scrollToAnchor])
 
+  // After an RN bump the mirror can miss and every landing falls back to `scrollToLocation`;
+  // warned once a landing, and only on evidence, never on an attempt made before cells lay out.
+  const warnAnchorFallback = useCallback((fields: AnchorFallback) => {
+    if (warnedRef.current) return
+    warnedRef.current = true
+    logger.warn('app.sheet_section_anchor_fallback', fields)
+  }, [])
+
   const handleUnlockedChange = useCallback(
     (unlocked: boolean) => {
       unlockedRef.current = unlocked
@@ -745,13 +779,24 @@ function SheetNativeList<T>({
         const anchor = anchorRef.current
         if (!landingRef.current || anchor?.kind !== 'section') return
         const target = sectionAnchorTarget(sectionsRef.current, anchor.id)
-        if (cellKey === target?.cellKey || cellKey === target?.headerKey) applyAnchor()
+        if (target == null) return
+        if (cellKey === target.cellKey || cellKey === target.headerKey) applyAnchor()
+        const miss = sectionAnchorMiss(target, cellKey, frame.index)
+        if (miss != null) {
+          warnAnchorFallback({
+            reason: 'layout',
+            sectionId: anchor.id,
+            ...miss,
+            seenKey: cellKey,
+            seenIndex: frame.index,
+          })
+        }
       },
       onCellUnmount: (cellKey) => {
         cellFramesRef.current.delete(cellKey)
       },
     }),
-    [applyAnchor],
+    [applyAnchor, warnAnchorFallback],
   )
 
   const releaseAnchor = useCallback(() => {
@@ -777,6 +822,7 @@ function SheetNativeList<T>({
     if (hasRenderedSection(sectionsRef.current, pendingScrollSectionId)) {
       anchorRef.current = { kind: 'section', id: pendingScrollSectionId }
       landingRef.current = true
+      warnedRef.current = false
       applyAnchor()
     }
     onScrollRequestDone()
@@ -787,7 +833,22 @@ function SheetNativeList<T>({
   const handleScrollToIndexFailed = useCallback(
     (info: { index: number; averageItemLength: number }) => {
       const pending = retryRef.current
-      if (pending == null || pending.attempts >= SCROLL_TO_ROW_RETRIES) return
+      if (pending == null) return
+      if (pending.attempts >= SCROLL_TO_ROW_RETRIES) {
+        const target =
+          pending.anchor.kind === 'section' && landingRef.current
+            ? sectionAnchorTarget(sectionsRef.current, pending.anchor.id)
+            : null
+        if (target != null) {
+          warnAnchorFallback({
+            reason: 'retries',
+            sectionId: pending.anchor.id,
+            expectedKey: target.cellKey,
+            expectedIndex: target.flatIndex,
+          })
+        }
+        return
+      }
       pending.attempts += 1
       listRef.current
         ?.getScrollResponder()
@@ -798,7 +859,7 @@ function SheetNativeList<T>({
         if (retryRef.current === pending && unlockedRef.current) scrollToAnchor(pending.anchor)
       }, SCROLL_TO_ROW_RETRY_MS)
     },
-    [scrollToAnchor],
+    [scrollToAnchor, warnAnchorFallback],
   )
 
   const anySticky = sections.some((s) => s.sticky)
