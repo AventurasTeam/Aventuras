@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use sqlx::Row;
 
+use super::fixture::{self, Stats, segment_predicate};
 use super::*;
 
 const WORDS_PER_CHUNK: usize = 120;
@@ -18,13 +19,18 @@ const TOP_M: [usize; 2] = [8, 16];
 /// half of all tokens, close to what an English stopword list does.
 const STOPWORDS: usize = 100;
 
-const QUERY: &str = "SELECT c.entry_id, c.ordinal, bm25(search_chunks_fts, 1.0, 0.0) AS s
-     FROM search_chunks_fts
-     JOIN search_chunks c ON c.id = search_chunks_fts.rowid
-     JOIN story_entries se ON se.id = c.entry_id
-     WHERE search_chunks_fts MATCH ?1 AND se.story_id = ?2
-       AND ((se.branch_id IS NULL AND (?3 IS NULL OR se.position <= ?3)))
-     ORDER BY s LIMIT 50";
+/// One segment, the main branch unbounded: binds (MATCH, story, NULL, `i64::MAX`).
+fn query() -> String {
+    format!(
+        "SELECT c.entry_id, c.ordinal, bm25(search_chunks_fts, 1.0, 0.0) AS s
+         FROM search_chunks_fts
+         JOIN search_chunks c ON c.id = search_chunks_fts.rowid
+         JOIN story_entries se ON se.id = c.entry_id
+         WHERE search_chunks_fts MATCH ?1 AND se.story_id = ?2 AND {}
+         ORDER BY s LIMIT 50",
+        segment_predicate(3, 1)
+    )
+}
 
 /// IDF source (a): fts5vocab `row` counts, library-wide.
 const IDF_LIBRARY: &str = "SELECT v.term, v.doc FROM json_each(?1) j
@@ -75,6 +81,7 @@ struct Fixture {
     sid: String,
     scope: String,
     chunks: i64,
+    sql: String,
 }
 
 async fn build(
@@ -177,6 +184,7 @@ async fn build(
         sid: format!("s{target}"),
         scope: format!("st{target:032x}"),
         chunks: key,
+        sql: query(),
     })
 }
 
@@ -192,12 +200,21 @@ fn matched(scope: &str, terms: &[String]) -> String {
     format!("scope:\"{scope}\" AND text:({})", quoted_or(terms))
 }
 
+fn bind_query<'q>(
+    fx: &Fixture,
+    sql: String,
+    terms: &[String],
+) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments> {
+    sqlx::query(AssertSqlSafe(sql))
+        .bind(matched(&fx.scope, terms))
+        .bind(fx.sid.clone())
+        .bind(None::<String>)
+        .bind(i64::MAX)
+}
+
 /// One scoped query. Errors if a row belongs to another story.
 async fn run_query(fx: &Fixture, terms: &[String]) -> Result<usize, String> {
-    let rows = sqlx::query(QUERY)
-        .bind(matched(&fx.scope, terms))
-        .bind(&fx.sid)
-        .bind(None::<i64>)
+    let rows = bind_query(fx, fx.sql.clone(), terms)
         .fetch_all(&fx.pool)
         .await
         .map_err(err)?;
@@ -258,9 +275,11 @@ fn rarest(terms: &[String], df: &HashMap<String, i64>, m: usize) -> Vec<String> 
 /// A timed shape's outcome: label, rows returned, and whether the result must be non-empty.
 type Outcome = (String, usize, bool);
 
+#[allow(clippy::too_many_arguments)]
 async fn time_shape(
     log: &mut Log,
     fx: &Fixture,
+    stats: Stats,
     words: usize,
     name: &str,
     terms: &[String],
@@ -268,21 +287,30 @@ async fn time_shape(
     out: &mut Vec<Outcome>,
 ) -> Result<(), String> {
     if terms.is_empty() {
-        log.line(format!("R3 words={words:3} {name:30} no terms"));
+        log.line(format!(
+            "R3 {} words={words:3} {name:30} no terms",
+            stats.name()
+        ));
         return Ok(());
     }
     let (first, med, max, rows) = time_runs(|| async { run_query(fx, terms).await }).await?;
     log.line(format!(
-        "R3 words={words:3} {name:30} terms={:3} rows={rows:2} first={first:.1?} median={med:.1?} max={max:.1?}",
+        "R3 {} words={words:3} {name:30} terms={:3} rows={rows:2} first={first:.1?} median={med:.1?} max={max:.1?}",
+        stats.name(),
         terms.len()
     ));
-    out.push((format!("words={words} {name}"), rows, must_match));
+    out.push((
+        format!("{} words={words} {name}", stats.name()),
+        rows,
+        must_match,
+    ));
     Ok(())
 }
 
 async fn time_idf(
     log: &mut Log,
     fx: &Fixture,
+    stats: Stats,
     words: usize,
     source: &str,
     candidates: &str,
@@ -299,7 +327,8 @@ async fn time_idf(
     })
     .await?;
     log.line(format!(
-        "R3 idf words={words:3} source={source:7} {candidates:9} terms={:3} first={first:.1?} median={med:.1?} max={max:.1?}",
+        "R3 {} idf words={words:3} source={source:7} {candidates:9} terms={:3} first={first:.1?} median={med:.1?} max={max:.1?}",
+        stats.name(),
         terms.len()
     ));
     Ok(())
@@ -316,7 +345,7 @@ async fn run(
     let path = dir.join("r3.db");
     let built = build(log, &path, &zipf, stories, entries).await;
     let result = match &built {
-        Ok(fx) => shapes(log, fx, &zipf).await,
+        Ok(fx) => both_stats(log, fx, &zipf).await,
         Err(e) => Err(e.clone()),
     };
     if let Ok(fx) = built {
@@ -326,13 +355,31 @@ async fn run(
     result
 }
 
-async fn shapes(log: &mut Log, fx: &Fixture, zipf: &Zipf) -> Result<Vec<Outcome>, String> {
-    let stop: HashSet<&str> = zipf.vocab[..STOPWORDS].iter().map(String::as_str).collect();
+/// Every shape as built, then again after `ANALYZE`.
+async fn both_stats(log: &mut Log, fx: &Fixture, zipf: &Zipf) -> Result<Vec<Outcome>, String> {
     log.line(format!(
         "R3 stopwords: the {STOPWORDS} most frequent vocabulary words, {:.0}% of tokens",
         zipf.cdf[STOPWORDS - 1] / zipf.cdf[zipf.cdf.len() - 1] * 100.0
     ));
     let mut out = Vec::new();
+    for stats in Stats::BOTH {
+        if stats == Stats::Analyze {
+            let t = fixture::analyze(&fx.pool).await?;
+            log.line(format!("R3 analyze={t:.1?}"));
+        }
+        shapes(log, fx, zipf, stats, &mut out).await?;
+    }
+    Ok(out)
+}
+
+async fn shapes(
+    log: &mut Log,
+    fx: &Fixture,
+    zipf: &Zipf,
+    stats: Stats,
+    out: &mut Vec<Outcome>,
+) -> Result<(), String> {
+    let stop: HashSet<&str> = zipf.vocab[..STOPWORDS].iter().map(String::as_str).collect();
     let mut rng = Rng(99);
     for words in QUERY_WORDS {
         let terms = zipf.query_terms(&mut rng, words);
@@ -342,18 +389,19 @@ async fn shapes(log: &mut Log, fx: &Fixture, zipf: &Zipf) -> Result<Vec<Outcome>
             .cloned()
             .collect();
         log.line(format!(
-            "R3 words={words:3} distinct={} after_stopwords={}",
+            "R3 {} words={words:3} distinct={} after_stopwords={}",
+            stats.name(),
             terms.len(),
             kept.len()
         ));
 
-        time_idf(log, fx, words, "library", "all", &terms).await?;
-        time_idf(log, fx, words, "library", "no-stop", &kept).await?;
-        time_idf(log, fx, words, "story", "all", &terms).await?;
-        time_idf(log, fx, words, "story", "no-stop", &kept).await?;
+        time_idf(log, fx, stats, words, "library", "all", &terms).await?;
+        time_idf(log, fx, stats, words, "library", "no-stop", &kept).await?;
+        time_idf(log, fx, stats, words, "story", "all", &terms).await?;
+        time_idf(log, fx, stats, words, "story", "no-stop", &kept).await?;
 
-        time_shape(log, fx, words, "full", &terms, true, &mut out).await?;
-        time_shape(log, fx, words, "stopwords dropped", &kept, true, &mut out).await?;
+        time_shape(log, fx, stats, words, "full", &terms, true, out).await?;
+        time_shape(log, fx, stats, words, "stopwords dropped", &kept, true, out).await?;
 
         let sources = [
             ("library", library_df(fx, &terms).await?),
@@ -366,34 +414,26 @@ async fn shapes(log: &mut Log, fx: &Fixture, zipf: &Zipf) -> Result<Vec<Outcome>
                 let guaranteed = *source == "story";
                 let name = format!("idf={source} m={m}");
                 let top = rarest(&terms, df, m);
-                time_shape(log, fx, words, &name, &top, guaranteed, &mut out).await?;
+                time_shape(log, fx, stats, words, &name, &top, guaranteed, out).await?;
                 let name = format!("idf={source} m={m} +stopwords");
                 let top = rarest(&kept, df, m);
-                time_shape(log, fx, words, &name, &top, guaranteed, &mut out).await?;
+                time_shape(log, fx, stats, words, &name, &top, guaranteed, out).await?;
             }
         }
         if words == QUERY_WORDS[QUERY_WORDS.len() - 1] {
-            let rows = sqlx::query(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {QUERY}")))
-                .bind(matched(&fx.scope, &terms))
-                .bind(&fx.sid)
-                .bind(None::<i64>)
-                .fetch_all(&fx.pool)
-                .await
-                .map_err(err)?;
-            let plan = rows
-                .iter()
-                .map(|r| r.get::<String, _>(3))
-                .collect::<Vec<_>>()
-                .join(" | ");
-            log.line(format!("R3 plan: {plan}"));
+            let sql = format!("EXPLAIN QUERY PLAN {}", fx.sql);
+            let plan = fixture::plan(&fx.pool, bind_query(fx, sql, &terms)).await?;
+            log.line(format!("R3 {} plan: {plan}", stats.name()));
         }
     }
-    log.line(format!(
-        "R3 reduced shapes: idf=library uses fts5vocab row counts over {} chunks, idf=story \
-         uses a scoped count per term; each is listed separately",
-        fx.chunks
-    ));
-    Ok(out)
+    if stats == Stats::None {
+        log.line(format!(
+            "R3 reduced shapes: idf=library uses fts5vocab row counts over {} chunks, idf=story \
+             uses a scoped count per term; each is listed separately",
+            fx.chunks
+        ));
+    }
+    Ok(())
 }
 
 pub(super) async fn r3(
@@ -430,7 +470,7 @@ mod tests {
         register();
         let dir = scratch_dir("aventura-spike-r3-small");
         let outcomes = run(&mut stderr_log(), &dir, 4, 40).await.unwrap();
-        assert!(outcomes.len() >= 3 * 2);
+        assert!(outcomes.len() >= 2 * 3 * 2);
         for (label, rows, must_match) in &outcomes {
             if *must_match {
                 assert!(*rows > 0, "{label} returned no rows");
