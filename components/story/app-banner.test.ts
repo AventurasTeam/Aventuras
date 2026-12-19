@@ -362,6 +362,19 @@ describe('resolveAppBanner — CTAs', () => {
     })
   })
 
+  it('takes agent profiles in stored order, not by name', () => {
+    const app = healthyApp({ profiles: [NARRATIVE, unset(HEAVY), unset(FAST)] })
+    expect(bannerProblems(app)).toEqual([
+      { kind: 'profile', profileId: 'prof_heavy' },
+      { kind: 'profile', profileId: 'prof_fast' },
+    ])
+    expect(resolveAppBanner(app, readyGate(app))).toEqual({
+      kind: 'profile-errors',
+      count: 2,
+      href: '/settings?tab=profiles&profileId=prof_heavy',
+    })
+  })
+
   it('takes slots in LIVE_AGENT_IDS order, linking the first by its slot', () => {
     const app = healthyApp({
       assignments: { classifier: 'prof_fast', 'wizard-assist': 'prof_gone' },
