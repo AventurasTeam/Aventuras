@@ -269,7 +269,7 @@ function fakeDeletion(
       }
       return removal
     },
-    reload: async () => {},
+    reload: async () => ({ status: 'ok' }),
   }
 }
 

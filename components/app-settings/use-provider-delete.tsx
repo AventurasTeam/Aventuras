@@ -4,7 +4,8 @@ import type { DeleteProviderResult, ProviderDeletionInspection } from '@/lib/act
 import type { ProviderInstance } from '@/lib/db'
 import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
-import { attempt, messageOf } from '@/lib/thrown'
+import type { BootHydrateResult } from '@/lib/stores'
+import { attempt, messageOf, type Attempt } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 import { runImmediateWrite } from './immediate-write'
@@ -15,7 +16,7 @@ export type ProviderDeletionWriters = {
   inspect: (providerId: string) => Promise<ProviderDeletionInspection>
   remove: (providerId: string) => Promise<DeleteProviderResult>
   /** Re-reads the store, so a card the store still shows after a `missing` goes. */
-  reload: () => Promise<unknown>
+  reload: () => Promise<BootHydrateResult>
 }
 
 type OpenDialog = {
@@ -25,6 +26,11 @@ type OpenDialog = {
   phase: ProviderDeleteDialogPhase
 }
 
+function rereadError(reread: Attempt<BootHydrateResult>): string | null {
+  if (!reread.ok) return messageOf(reread.error)
+  return reread.value.status === 'ok' ? null : reread.value.error
+}
+
 /**
  * `⋯ Remove` (app-settings.md → Provider menu (⋯)): the inspection picks the blocker or the
  * confirm, and a delete this flow landed takes the card's unsaved edits out of the session (C3).
@@ -32,14 +38,15 @@ type OpenDialog = {
 export function useProviderDelete(
   writers: ProviderDeletionWriters,
   discardProvider: (providerId: string) => void,
-  /** Where focus goes after a landed delete, whose card (and the menu's opener) is gone. */
+  /** Where focus goes as the confirm closes on its result, which may have taken the card. */
   focusAfterDelete: RefObject<unknown>,
 ): { request: (provider: ProviderInstance) => void; dialog: ReactElement | null } {
   const [open, setOpen] = useState<OpenDialog | null>(null)
   // Read synchronously, so a second press returns before it reaches a writer.
   const inspecting = useRef(false)
   const deleting = useRef(false)
-  // Named only for a landed delete: a blocker's card stays, and focus returns to its own opener.
+  // Named when the confirm closes on `deleted`, `missing` or `stale`; any other close returns focus
+  // to its own opener.
   const returnFocusTo = useRef<unknown>(null)
 
   const inspectAndOpen = async (provider: ProviderInstance) => {
@@ -54,12 +61,14 @@ export function useProviderDelete(
     }
     const inspection = outcome.value
     if (inspection.status === 'missing') {
-      const reread = await attempt(() => writers.reload())
-      if (!reread.ok) {
+      // A failed re-read leaves the card up, so the press says why nothing opened (C2).
+      const error = rereadError(await attempt(() => writers.reload()))
+      if (error !== null) {
         logger.warn('action_layer.provider_deletion_reload_failed', {
           providerId: provider.id,
-          error: redactSecretsInText(messageOf(reread.error)),
+          error: redactSecretsInText(error),
         })
+        toast.warning(t('settings:save.stale'))
       }
       return
     }

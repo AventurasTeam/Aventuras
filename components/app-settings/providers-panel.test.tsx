@@ -19,7 +19,12 @@ import { BUILT_PROVIDER_TYPES } from '@/lib/ai'
 import { APP_SETTINGS_DEFAULTS, db, runInTransaction, type ProviderInstance } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
-import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
+import {
+  appSettingsStore,
+  hydrateAppSettings,
+  resetAllStores,
+  type BootHydrateResult,
+} from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
 import type { AddProviderControlProps } from './add-provider'
@@ -1613,7 +1618,7 @@ describe('ProvidersPanel — Remove', () => {
     const deletion: ProviderDeletionWriters = {
       inspect: vi.fn(async () => ({ status: 'missing' as const })),
       remove: vi.fn(),
-      reload: vi.fn(async () => {}),
+      reload: vi.fn(async () => ({ status: 'ok' as const })),
     }
     mount(undefined, deletion)
     await press('delete prov_local')
@@ -1622,5 +1627,41 @@ describe('ProvidersPanel — Remove', () => {
     expect(deletion.inspect).toHaveBeenCalledExactlyOnceWith('prov_local')
     expect(deletion.remove).not.toHaveBeenCalled()
     expect(writes.inspectProviderDeletion).not.toHaveBeenCalled()
+    expect(shownToasts()).toEqual([])
+    expect(logger.warn).not.toHaveBeenCalled()
   })
+
+  // The card stays on a stale store, so the press has to say why nothing opened (C2).
+  it.each([
+    [
+      'reports a corrupt row',
+      async () => ({ status: 'config-corrupt' as const, error: 'appearance.density: invalid' }),
+      'appearance.density: invalid',
+    ],
+    [
+      'throws',
+      async (): Promise<BootHydrateResult> => {
+        throw new Error('disk I/O error')
+      },
+      'disk I/O error',
+    ],
+  ])(
+    'warns and shows the stale toast when an inspection’s missing re-read %s',
+    async (_label, reload, error) => {
+      await seed([LOCAL])
+      const deletion: ProviderDeletionWriters = {
+        inspect: vi.fn(async () => ({ status: 'missing' as const })),
+        remove: vi.fn(),
+        reload: vi.fn(reload),
+      }
+      mount(undefined, deletion)
+      await press('delete prov_local')
+      await waitFor(() => expect(shownToasts()).toEqual([STALE_TOAST]))
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+        'action_layer.provider_deletion_reload_failed',
+        { providerId: 'prov_local', error },
+      )
+      expect(dialog()).toBeNull()
+    },
+  )
 })
