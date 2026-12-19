@@ -86,17 +86,6 @@ describe('buildOnboardingProvider', () => {
     expect(provider.endpoint).toBe('http://localhost:11434/v1')
   })
 
-  it('stores no endpoint for a native type', () => {
-    const provider = buildOnboardingProvider(
-      { ...native([CHAT]), endpoint: 'http://ignored.test/v1' },
-      'OpenRouter',
-      null,
-    )
-
-    expect(provider.type).toBe('openrouter')
-    expect(Object.hasOwn(provider, 'endpoint')).toBe(false)
-  })
-
   it('stores neither a list nor cachedAt after a failed fetch', () => {
     const provider = buildOnboardingProvider(compatible(null), 'Local', null)
 

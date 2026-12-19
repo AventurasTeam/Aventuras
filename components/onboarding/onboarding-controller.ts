@@ -101,13 +101,13 @@ function typedValueOf(state: OnboardingState): ProviderInstance | null {
 function providerInputOf(state: OnboardingState): OnboardingProviderInput | null {
   const { type, providerId, fetched, fields } = state
   if (type === null || providerId === null || fetched === null) return null
-  return {
+  const typed = {
     id: providerId,
-    type,
     apiKey: fields.apiKey,
-    ...(type === 'openai-compatible' ? { endpoint: fields.endpoint } : {}),
     fetched: fetched.kind === 'listed' ? { entries: fetched.entries, at: fetched.at } : null,
   }
+  if (type === 'openai-compatible') return { ...typed, type, endpoint: fields.endpoint }
+  return { ...typed, type }
 }
 
 function loggable(error: unknown): string {

@@ -35,10 +35,12 @@ async function passProviderCheck(page: Page): Promise<void> {
  */
 export async function configureProvider(
   page: Page,
-  pick: { type: OnboardingProviderType; apiKey?: string; endpoint?: string },
+  pick:
+    | { type: Exclude<OnboardingProviderType, 'openai-compatible'>; apiKey?: string }
+    | { type: 'openai-compatible'; apiKey?: string; endpoint: string },
 ): Promise<void> {
   await pickProviderType(page, pick.type)
-  if (pick.endpoint !== undefined) await onboarding.endpoint(page).fill(pick.endpoint)
+  if (pick.type === 'openai-compatible') await onboarding.endpoint(page).fill(pick.endpoint)
   if (pick.apiKey !== undefined) await onboarding.apiKey(page).fill(pick.apiKey)
   await passProviderCheck(page)
 }

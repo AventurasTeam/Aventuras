@@ -19,16 +19,17 @@ export const ONBOARDING_PROVIDER_TYPES = [
 ] as const
 export type OnboardingProviderType = (typeof ONBOARDING_PROVIDER_TYPES)[number]
 
-/** What Step 3 holds at the exit: the minted id, the typed values, the fetch's outcome. */
-export type OnboardingProviderInput = {
+type OnboardingProviderFields = {
   id: string
-  type: OnboardingProviderType
   apiKey: string
-  /** OpenAI-compatible only. */
-  endpoint?: string
   /** The list the fetch returned and when it resolved; null when it failed. */
   fetched: { entries: readonly CatalogEntry[]; at: number } | null
 }
+
+/** What Step 3 holds at the exit: the minted id, the typed values, the fetch's outcome. */
+export type OnboardingProviderInput =
+  | (OnboardingProviderFields & { type: Exclude<OnboardingProviderType, 'openai-compatible'> })
+  | (OnboardingProviderFields & { type: 'openai-compatible'; endpoint: string })
 
 /** A provider embedder's probed dimension, stored in the inserted provider's cache (C7). */
 export type OnboardingProbedEmbedder = { modelId: string; dim: number }
@@ -82,9 +83,7 @@ export function buildOnboardingProvider(
     type: input.type,
     displayName,
     apiKey: input.apiKey,
-    ...(input.type === 'openai-compatible' && input.endpoint !== undefined
-      ? { endpoint: input.endpoint.trim() }
-      : {}),
+    ...(input.type === 'openai-compatible' ? { endpoint: input.endpoint.trim() } : {}),
     favoriteModelIds: [],
     ...(models !== undefined ? { cachedModels: models } : {}),
     ...(cachedAt !== undefined ? { cachedAt } : {}),
