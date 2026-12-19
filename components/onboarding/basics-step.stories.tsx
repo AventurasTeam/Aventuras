@@ -173,7 +173,7 @@ export const FocusesTheLanguageTrigger: Story = {
 /** Without a hand-off nothing takes focus. */
 export const NoFocusWithoutAHandOff: Story = {
   play: async () => {
-    // Past the zero timeout the focus waits on.
+    // Wait past the tick a hand-off defers its focus by.
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(languageTrigger()).not.toHaveFocus()
   },

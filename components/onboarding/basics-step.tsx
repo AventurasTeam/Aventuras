@@ -53,7 +53,7 @@ export function BasicsStep({
 
   useEffect(() => {
     if (!focusLanguage || Platform.OS !== 'web') return
-    // After the timeout the unmounting dropdown queues its own focus return on.
+    // Deferred a tick so it lands after the closing dropdown's own focus return.
     const timer = setTimeout(() => {
       const node = languageTrigger.current as unknown as Partial<HTMLElement> | null
       node?.focus?.({ preventScroll: true })

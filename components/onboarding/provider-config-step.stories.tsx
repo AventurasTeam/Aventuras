@@ -377,7 +377,7 @@ export const ErrorRegionMountedBeforeFailure: Story = {
   },
 }
 
-/** onboarding.md → Step 3: the title is the 15 px step title, with the rule under it. */
+/** onboarding.md → Step 3: the step title has the 1 px rule under it. */
 export const TitleHasARule: Story = {
   args: { type: 'openrouter' },
   play: async () => {

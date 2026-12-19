@@ -45,7 +45,7 @@ const TONE_CLASS: Record<Tone, string> = {
   danger: 'text-danger',
 }
 
-// The table is this module's, but a bad edit must not hand Android's ACTION_VIEW another scheme.
+// The key table is ours, but a bad edit must not hand Android's ACTION_VIEW another scheme.
 function openKeyPage(url: string): void {
   if (!/^https?:\/\//i.test(url)) {
     logger.warn('app.onboarding_key_link_blocked', { url })
