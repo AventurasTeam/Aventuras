@@ -50,31 +50,46 @@ describe('curatedInstallStateOf', () => {
   })
 
   it('is listing-failed when the listing failed, whatever it last held', () => {
-    expect(curatedInstallStateOf(MINILM, null, true)).toEqual({ kind: 'listing-failed' })
+    expect(curatedInstallStateOf(MINILM, null, true)).toEqual({
+      kind: 'listing-failed',
+      modelId: MINILM,
+    })
     expect(curatedInstallStateOf(MINILM, [parsed(MINILM)], true)).toEqual({
       kind: 'listing-failed',
+      modelId: MINILM,
     })
   })
 
   it('is ready for a ready install of the picked curated model', () => {
-    expect(curatedInstallStateOf(MINILM, [parsed(MINILM)], false)).toEqual({ kind: 'ready' })
+    expect(curatedInstallStateOf(MINILM, [parsed(MINILM)], false)).toEqual({
+      kind: 'ready',
+      modelId: MINILM,
+    })
   })
 
   it('is absent when the picked model is not installed', () => {
-    expect(curatedInstallStateOf(MINILM, [], false)).toEqual({ kind: 'absent' })
+    expect(curatedInstallStateOf(MINILM, [], false)).toEqual({ kind: 'absent', modelId: MINILM })
   })
 
-  it('is damaged, naming the missing files, for an install that lacks one (D1)', () => {
+  it('is damaged, naming the missing files, for an install that lacks one', () => {
     expect(
       curatedInstallStateOf(MINILM, [parsed(MINILM, { missingFiles: ['tokenizer.json'] })], false),
-    ).toEqual({ kind: 'damaged', corruptMeta: false, missingFiles: ['tokenizer.json'] })
+    ).toEqual({
+      kind: 'damaged',
+      modelId: MINILM,
+      files: {
+        reason: 'model-files-missing',
+        corruptMeta: false,
+        missingFiles: ['tokenizer.json'],
+      },
+    })
   })
 
-  it('is damaged with corruptMeta for a folder whose manifest is unusable (D1)', () => {
+  it('is damaged with corruptMeta for a folder whose manifest is unusable', () => {
     expect(curatedInstallStateOf(MINILM, [corrupt(MINILM_DIR)], false)).toEqual({
       kind: 'damaged',
-      corruptMeta: true,
-      missingFiles: [],
+      modelId: MINILM,
+      files: { reason: 'model-files-missing', corruptMeta: true, missingFiles: [] },
     })
   })
 
@@ -82,7 +97,10 @@ describe('curatedInstallStateOf', () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const id = 'acme/curated-without-row'
 
-    expect(curatedInstallStateOf(id, [parsed(id)], false)).toEqual({ kind: 'listing-failed' })
+    expect(curatedInstallStateOf(id, [parsed(id)], false)).toEqual({
+      kind: 'listing-failed',
+      modelId: id,
+    })
     expect(error).toHaveBeenCalledWith('embedder.onboarding_curated_gate_unexpected', {
       modelId: id,
       reason: 'missing-local-integration',

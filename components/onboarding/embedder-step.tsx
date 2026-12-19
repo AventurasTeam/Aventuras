@@ -53,23 +53,7 @@ function probeFailureOf(failure: EmbedderProbeFailure): ProbeFailure {
 
 function damagedBody(refusal: Extract<Step4Refusal, { kind: 'damaged' }>): string {
   const modelLabel = getCatalogEntry(refusal.modelId)?.displayName ?? refusal.modelId
-  const [first, ...rest] = refusal.missingFiles
-  if (refusal.corruptMeta || first === undefined) {
-    return embedGateBody({
-      reason: 'model-files-missing',
-      backend: 'local',
-      modelLabel,
-      corruptMeta: true,
-      missingFiles: [],
-    })
-  }
-  return embedGateBody({
-    reason: 'model-files-missing',
-    backend: 'local',
-    modelLabel,
-    corruptMeta: false,
-    missingFiles: [first, ...rest],
-  })
+  return embedGateBody({ backend: 'local', modelLabel, ...refusal.files })
 }
 
 export function EmbedderStep({

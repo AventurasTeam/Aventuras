@@ -53,8 +53,7 @@ const PROVIDER_PICK: EmbedderChoice = { group: 'provider', modelId: EMBED.id }
 const DAMAGED: Step4Refusal = {
   kind: 'damaged',
   modelId: CURATED_DEFAULT.modelId,
-  corruptMeta: false,
-  missingFiles: ['tokenizer.json'],
+  files: { reason: 'model-files-missing', corruptMeta: false, missingFiles: ['tokenizer.json'] },
 }
 const PROBE_FAILURE: EmbedderProbeFailure = { ok: false, kind: 'call', message: 'HTTP 404' }
 

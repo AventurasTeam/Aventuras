@@ -9,7 +9,7 @@ import {
 } from '@/lib/actions'
 import type { ProviderInstance } from '@/lib/db'
 import { logger, redactSecretsInText } from '@/lib/diagnostics'
-import type { EmbedderTestResult } from '@/lib/embedder'
+import type { EmbedderTestResult, ModelFilesMissing } from '@/lib/embedder'
 import { resolveStoredUiLanguage, type UiLanguage } from '@/lib/i18n'
 import { messageOf } from '@/lib/thrown'
 
@@ -51,12 +51,13 @@ export type OnboardingDeps = {
   notifyStale: () => void
 }
 
-/** How a curated pick stands on disk, from the gate on the would-be local default (D1). */
-export type CuratedInstallState =
+/** How the curated pick `modelId` stands on disk, from the gate on the would-be local default. */
+export type CuratedInstallState = { modelId: string } & (
   | { kind: 'ready' }
   | { kind: 'absent' }
-  | { kind: 'damaged'; corruptMeta: boolean; missingFiles: readonly string[] }
+  | { kind: 'damaged'; files: ModelFilesMissing }
   | { kind: 'listing-failed' }
+)
 
 export type OnboardingController = {
   pickLanguage: (code: string) => void
@@ -68,6 +69,7 @@ export type OnboardingController = {
   skip: () => void
   otherProviders: () => void
   advancedSetup: () => void
+  /** `curated`: null while the listing has no answer; one read for another pick does nothing. */
   finish: (curated: CuratedInstallState | null) => void
   installed: (modelId: string) => void
   dispose: () => void
@@ -409,7 +411,7 @@ export function createOnboardingController({
         startProbe(state, provider, modelId)
         return
       }
-      if (curated === null) return
+      if (curated === null || curated.modelId !== modelId) return
       switch (curated.kind) {
         case 'ready':
           void runExit(
@@ -422,15 +424,7 @@ export function createOnboardingController({
           deps.openDownload(modelId)
           return
         case 'damaged':
-          dispatch({
-            type: 'refused',
-            refusal: {
-              kind: 'damaged',
-              modelId,
-              corruptMeta: curated.corruptMeta,
-              missingFiles: curated.missingFiles,
-            },
-          })
+          dispatch({ type: 'refused', refusal: { kind: 'damaged', modelId, files: curated.files } })
           return
         case 'listing-failed':
           dispatch({ type: 'refused', refusal: { kind: 'listing-failed' } })

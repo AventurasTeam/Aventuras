@@ -13,10 +13,14 @@ import {
 } from '@/lib/actions'
 import type { CatalogEntry, TestProviderResult } from '@/lib/ai'
 import { __resetHttpCallKnownSecrets, logger, registerProviderSecrets } from '@/lib/diagnostics'
-import type { EmbedderTestResult } from '@/lib/embedder'
+import { EMBEDDER_CATALOG, type EmbedderTestResult, type ModelFilesMissing } from '@/lib/embedder'
 import { __addTestUiLanguage, __resetUiLanguages, resolveStoredUiLanguage } from '@/lib/i18n'
 
-import { createOnboardingController, type OnboardingDeps } from './onboarding-controller'
+import {
+  createOnboardingController,
+  type CuratedInstallState,
+  type OnboardingDeps,
+} from './onboarding-controller'
 import {
   curatedDefaultChoice,
   initialOnboardingState,
@@ -44,6 +48,12 @@ const CHAT: CatalogEntry = { id: 'openai/gpt-x' }
 const EMBED: CatalogEntry = { id: 'nomic-embed-text:latest', embedding: true }
 const AT = 1_765_000_000_000
 const CURATED = curatedDefaultChoice().modelId
+const OTHER_CURATED = EMBEDDER_CATALOG.models.find((model) => model.id !== CURATED)!.id
+const FILES_MISSING: ModelFilesMissing = {
+  reason: 'model-files-missing',
+  corruptMeta: false,
+  missingFiles: ['model.onnx'],
+}
 const LISTED: ProviderCheckResult = { ok: true, entries: [CHAT], at: AT }
 const COMPATIBLE_LISTED: ProviderCheckResult = { ok: true, entries: [CHAT, EMBED], at: AT }
 const PROBED: EmbedderTestResult = { ok: true, dim: 768, ms: 12 }
@@ -436,7 +446,7 @@ describe('Step 4', () => {
   it('a ready curated pick exits with no download', async () => {
     const h = setup()
     await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)
-    h.controller.finish({ kind: 'ready' })
+    h.controller.finish({ kind: 'ready', modelId: CURATED })
     await flush()
     expect(h.deps.openDownload).not.toHaveBeenCalled()
     expect(h.deps.completeOnboarding).toHaveBeenCalledExactlyOnceWith({
@@ -449,7 +459,7 @@ describe('Step 4', () => {
   it('an absent curated pick opens the download, and its install runs the exit', async () => {
     const h = setup()
     await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)
-    h.controller.finish({ kind: 'absent' })
+    h.controller.finish({ kind: 'absent', modelId: CURATED })
     expect(h.deps.openDownload).toHaveBeenCalledExactlyOnceWith(CURATED)
     expect(h.deps.completeOnboarding).not.toHaveBeenCalled()
     h.controller.installed(CURATED)
@@ -464,14 +474,9 @@ describe('Step 4', () => {
   it('a damaged curated pick is refused inline, with no download and no exit', async () => {
     const h = setup()
     await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)
-    h.controller.finish({ kind: 'damaged', corruptMeta: false, missingFiles: ['model.onnx'] })
+    h.controller.finish({ kind: 'damaged', modelId: CURATED, files: FILES_MISSING })
     await flush()
-    expect(h.state().refusal).toEqual({
-      kind: 'damaged',
-      modelId: CURATED,
-      corruptMeta: false,
-      missingFiles: ['model.onnx'],
-    })
+    expect(h.state().refusal).toEqual({ kind: 'damaged', modelId: CURATED, files: FILES_MISSING })
     expect(h.deps.openDownload).not.toHaveBeenCalled()
     expect(h.deps.completeOnboarding).not.toHaveBeenCalled()
   })
@@ -479,9 +484,25 @@ describe('Step 4', () => {
   it('a failed listing is refused inline', async () => {
     const h = setup()
     await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)
-    h.controller.finish({ kind: 'listing-failed' })
+    h.controller.finish({ kind: 'listing-failed', modelId: CURATED })
     expect(h.state().refusal).toEqual({ kind: 'listing-failed' })
     expect(h.deps.openDownload).not.toHaveBeenCalled()
+  })
+
+  it.each<CuratedInstallState>([
+    { kind: 'ready', modelId: CURATED },
+    { kind: 'absent', modelId: CURATED },
+    { kind: 'damaged', modelId: CURATED, files: FILES_MISSING },
+  ])('Finish with a $kind install state read for an earlier pick does nothing', async (curated) => {
+    const h = setup()
+    await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)
+    h.dispatch({ type: 'embedder-picked', choice: { group: 'curated', modelId: OTHER_CURATED } })
+    const before = h.state()
+    h.controller.finish(curated)
+    await flush()
+    expect(h.state()).toBe(before)
+    expect(h.deps.openDownload).not.toHaveBeenCalled()
+    expect(h.deps.completeOnboarding).not.toHaveBeenCalled()
   })
 
   it('Finish on a curated pick with no listing answer does nothing', async () => {
@@ -596,7 +617,7 @@ describe('the exit', () => {
     h.deps.narrativeModelFor.mockReturnValue(CHAT.id)
     const exit = deferred<OnboardingExitResult>()
     h.deps.completeOnboarding.mockReturnValueOnce(exit.promise)
-    h.controller.finish({ kind: 'ready' })
+    h.controller.finish({ kind: 'ready', modelId: CURATED })
     expect(h.deps.narrativeModelFor).toHaveBeenCalledWith(OPENROUTER_INPUT)
     expect(peekLanding()).toEqual({ kind: 'toast', providerType: 'openrouter', modelId: CHAT.id })
     expect(h.state().exit).toEqual({ status: 'pending', kind: 'finish' })
@@ -612,7 +633,7 @@ describe('the exit', () => {
     const h = setup()
     await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)
     h.deps.completeOnboarding.mockRejectedValueOnce(new AppSettingsStaleStoreError())
-    h.controller.finish({ kind: 'ready' })
+    h.controller.finish({ kind: 'ready', modelId: CURATED })
     await flush()
     expect(h.deps.notifyStale).toHaveBeenCalledTimes(1)
     expect(exited()).toBe(true)
@@ -625,7 +646,7 @@ describe('the exit', () => {
     const h = setup()
     await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)
     h.deps.completeOnboarding.mockRejectedValueOnce(new Error('disk full'))
-    h.controller.finish({ kind: 'ready' })
+    h.controller.finish({ kind: 'ready', modelId: CURATED })
     await flush()
     expect(peekLanding()).toBeNull()
     expect(exited()).toBe(false)
@@ -646,7 +667,7 @@ describe('the exit', () => {
     h.deps.narrativeModelFor.mockImplementationOnce(() => {
       throw new Error('table unreadable')
     })
-    h.controller.finish({ kind: 'ready' })
+    h.controller.finish({ kind: 'ready', modelId: CURATED })
     await flush()
     expect(h.deps.completeOnboarding).not.toHaveBeenCalled()
     expect(peekLanding()).toBeNull()
@@ -664,8 +685,8 @@ describe('the exit', () => {
     await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)
     const exit = deferred<OnboardingExitResult>()
     h.deps.completeOnboarding.mockReturnValueOnce(exit.promise)
-    h.controller.finish({ kind: 'ready' })
-    h.controller.finish({ kind: 'ready' })
+    h.controller.finish({ kind: 'ready', modelId: CURATED })
+    h.controller.finish({ kind: 'ready', modelId: CURATED })
     h.controller.skip()
     h.controller.advancedSetup()
     h.controller.back()
@@ -785,7 +806,7 @@ describe('the exit', () => {
     const h = setup()
     await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)
     h.deps.completeOnboarding.mockRejectedValueOnce(new Error(`insert failed near ${KEY}`))
-    h.controller.finish({ kind: 'ready' })
+    h.controller.finish({ kind: 'ready', modelId: CURATED })
     await flush()
     expect(error).toHaveBeenCalledWith(
       'action_layer.onboarding_exit_failed',

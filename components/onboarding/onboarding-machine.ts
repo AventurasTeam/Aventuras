@@ -7,7 +7,11 @@ import {
 } from '@/components/app-settings/settings-links'
 import type { OnboardingBasics, OnboardingProviderType } from '@/lib/actions'
 import type { CatalogEntry, TestProviderResult } from '@/lib/ai'
-import { getDefaultCatalogEntry, type EmbedderTestResult } from '@/lib/embedder'
+import {
+  getDefaultCatalogEntry,
+  type EmbedderTestResult,
+  type ModelFilesMissing,
+} from '@/lib/embedder'
 
 export type OnboardingStep = 1 | 2 | 3 | 4
 export type ProviderFields = { apiKey: string; endpoint: string }
@@ -19,7 +23,7 @@ export type FetchOutcome =
 export type EmbedderChoice = { group: 'curated' | 'provider'; modelId: string }
 export type EmbedderProbeFailure = Extract<EmbedderTestResult, { ok: false }> | { kind: 'timeout' }
 export type Step4Refusal =
-  | { kind: 'damaged'; modelId: string; corruptMeta: boolean; missingFiles: readonly string[] }
+  | { kind: 'damaged'; modelId: string; files: ModelFilesMissing }
   | { kind: 'listing-failed' }
 export type OnboardingExitKind = 'skip' | 'step2-footer' | 'advanced-setup' | 'finish'
 

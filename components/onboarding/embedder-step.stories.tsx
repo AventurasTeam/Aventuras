@@ -233,14 +233,13 @@ export const ProbeRegionMountedBeforeProbe: Story = {
   },
 }
 
-/** D1: a damaged curated install is refused inline, pointing at the advanced link. */
+/** A damaged curated install is refused inline, pointing at the advanced link. */
 export const DamagedInstall: Story = {
   args: {
     refusal: {
       kind: 'damaged',
       modelId: DEFAULT_ENTRY.id,
-      corruptMeta: false,
-      missingFiles: ['model.onnx'],
+      files: { reason: 'model-files-missing', corruptMeta: false, missingFiles: ['model.onnx'] },
     },
   },
   play: async () => {
@@ -261,7 +260,11 @@ export const DamagedInstall: Story = {
 
 export const CorruptInstall: Story = {
   args: {
-    refusal: { kind: 'damaged', modelId: DEFAULT_ENTRY.id, corruptMeta: true, missingFiles: [] },
+    refusal: {
+      kind: 'damaged',
+      modelId: DEFAULT_ENTRY.id,
+      files: { reason: 'model-files-missing', corruptMeta: true, missingFiles: [] },
+    },
   },
   play: async () => {
     await expect(
