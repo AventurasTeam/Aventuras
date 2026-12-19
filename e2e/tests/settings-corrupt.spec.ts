@@ -8,9 +8,8 @@ import { onboarding } from '../locators/onboarding'
 import { recovery } from '../locators/recovery'
 
 // app/_layout.tsx halts boot pre-Router on a corrupt app_settings row → SettingsRecoveryScreen.
-// Seam: migrations → rehydrateAppSettings parse failure → gate → resetAppSettings → re-hydrate
-// → Router mounts on the onboarding wizard, the reset having cleared the stamp. Corruption is a
-// test-only knob; no app route writes it.
+// Seam: rehydrate parse failure → gate → resetAppSettings → Router opens the wizard (reset cleared
+// the stamp). Corruption is a test-only knob; no app route writes it.
 test.describe('settings-corrupt recovery', () => {
   let app: LaunchedApp
   let userDataDir: string | undefined

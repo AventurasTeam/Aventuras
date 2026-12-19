@@ -10,9 +10,8 @@ const ROUTE_FILE = /\.(tsx|ts|jsx|js)$/
 const PLATFORM_SUFFIX = /\.(web|native|ios|android)$/
 const LAYOUT_FILE = /^_layout\.(tsx|ts|jsx|js)$/
 
-// The names expo-router gives the root layout's children: a folder with its own _layout is one
-// route; a folder without one lends its path to every file inside. `+`-prefixed files other than
-// `+not-found` (`+native-intent`, `+html`) are config, not routes.
+// expo-router's root child names: a folder with its own _layout is one route, else it lends its
+// path to its files. `+` files other than `+not-found` (`+html`, `+native-intent`) are config.
 function rootRouteNames(dir: string, prefix = ''): string[] {
   const names = new Set<string>()
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

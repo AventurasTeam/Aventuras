@@ -5,7 +5,7 @@ import { Banner } from '@/components/ui/banner'
 
 import { useAppBanner } from './use-app-banner'
 
-/** The story list's one app-level banner, in banners.md's priority; pushes its CTA's settings link. */
+/** The story list's one app banner, in banners.md's priority; its CTA pushes a settings link. */
 export function AppBannerHost(): ReactElement | null {
   const router = useRouter()
   const banner = useAppBanner()

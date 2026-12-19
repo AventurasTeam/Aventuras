@@ -33,8 +33,8 @@ export type AppBanner =
   | { kind: 'profile-errors'; count: number; href: SettingsProfileHref | SettingsSlotHref }
 
 /**
- * The story-creation gate on the app default. A provider backend never reads the listing; a local
- * one has no answer (null) while the listing is pending or failed, which is not "nothing installed".
+ * The story-creation gate on the app default. A provider backend skips the listing; a local one is
+ * null (no answer) while it is pending or failed, which is not "nothing installed".
  */
 export function bannerEmbedderGate(
   app: BannerApp,
@@ -50,7 +50,7 @@ function holdsStoredProfile(app: BannerApp, slot: LiveAgentId): boolean {
   return app.profiles.some((profile) => profile.id === profileId)
 }
 
-/** Broken profiles, the narrative first and agents in stored order, then live slots left unusable. */
+/** Broken profiles (narrative first, agents in stored order), then live slots left unusable. */
 export function bannerProblems(app: BannerApp): BannerProblem[] {
   const ordered = [
     ...app.profiles.filter((profile) => profile.kind === 'narrative'),

@@ -1,9 +1,9 @@
 import type { LaunchedApp } from './launch'
 
 /**
- * Redirects every renderer request under `baseUrl` to the same path under the mock at `mockUrl`
- * (its `/v1` base, as `MockLlm.url`), from main's `webRequest.onBeforeRequest`. Electron keeps one
- * such listener per session, so this replaces any other; the returned unroute clears it.
+ * Redirects renderer requests under `baseUrl` to the same path under `mockUrl` (`MockLlm.url`, its
+ * `/v1` base) via main's `onBeforeRequest`. One listener per session, so it replaces any other;
+ * the returned unroute clears it.
  */
 export async function routeProviderBaseToMock(
   app: LaunchedApp,

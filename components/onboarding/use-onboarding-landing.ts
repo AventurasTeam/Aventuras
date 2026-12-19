@@ -7,8 +7,8 @@ import { toast } from '@/lib/toast'
 import { takePendingLanding } from './onboarding-session'
 
 /**
- * The story list's half of an onboarding exit: on focus, takes the landing the wizard left and
- * pushes its settings link over the list, or shows the connected toast. A landing is taken once.
+ * The story list's half of an onboarding exit: on focus, takes the wizard's landing (once) and
+ * pushes its settings link, or shows the connected toast.
  */
 export function useOnboardingLanding(): void {
   const router = useRouter()

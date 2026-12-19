@@ -7,8 +7,8 @@ import { GATED_ROOT_ROUTES } from './gated-routes'
 import { useOnboardingExited } from './onboarding-session'
 
 /**
- * The root stack. Until onboarding is stamped, or an exit this session committed behind a stale
- * store, the wizard is its only screen; after, every other root route and never the wizard.
+ * The root stack: the wizard alone until onboarding is stamped (or exited this session behind a
+ * stale store), then every other root route and never the wizard.
  */
 export function GatedStack(): ReactElement {
   const stamped = appSettingsStore.useAppSettings((s) => s.onboardingCompletedAt !== null)

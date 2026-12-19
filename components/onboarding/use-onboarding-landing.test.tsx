@@ -18,9 +18,8 @@ const nav = vi.hoisted(() => ({
 }))
 const toasts = vi.hoisted(() => ({ success: vi.fn() }))
 
-// The effect runs only when a test calls focus(), each call standing for the story list gaining
-// focus, as expo-router's useFocusEffect runs it on every focus. With runOnMount it also runs
-// from a mount effect, as expo-router's does for a screen focused when it mounts.
+// Runs only on focus(), standing for the story list gaining focus; with runOnMount it also runs on
+// mount, as expo-router's does for a screen focused when it mounts.
 vi.mock('expo-router', async () => {
   const { useEffect } = await import('react')
   return {

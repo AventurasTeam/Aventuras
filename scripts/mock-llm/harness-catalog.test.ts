@@ -38,8 +38,8 @@ function compatible(llm: MockLlm) {
   }
 }
 
-// readOpenAiRow reads no context_length (local servers publish the trained maximum), and takes
-// tool calling from supported_parameters' `tools`.
+// readOpenAiRow: no context_length (local servers publish the trained max); tool calling from
+// supported_parameters' `tools`.
 const LISTED_COMPATIBLE = [{ id: 'mock/narrator', toolCalling: true }, { id: 'mock/plain' }]
 
 describe('startMockLlm — the opt-in OpenRouter catalog', () => {

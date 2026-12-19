@@ -105,7 +105,7 @@ export function checkableModelIds(
   ]
 }
 
-/** Whether the seed keeps a default's model: every model with no checkable ids (R25), else a listed one. */
+/** Whether the seed keeps a default's model: any if ids are unchecked (R25), else a listed one. */
 export function seedKeepsModel(modelId: string, checkableIds: readonly string[]): boolean {
   return checkableIds.length === 0 || checkableIds.includes(modelId)
 }

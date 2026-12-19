@@ -20,13 +20,11 @@ import { appSettings } from '../locators/settings'
 import { toast } from '../locators/toast'
 import { wizard } from '../locators/wizard'
 
-// First launch at the seams only a running app reaches: a fresh database's migrations and
-// singleton insert, the root gate, the wizard's catalog and key-check calls from the renderer,
-// and the exit's writes (docs/testing.md → Coverage). The machine's branches are unit tests; the
-// steps' renderings are stories.
+// First-launch seams only a running app reaches: fresh-DB migrations and singleton insert, root
+// gate, renderer catalog and key-check calls, exit writes (docs/testing.md → Coverage).
 
 // Launch modes where the redirect can't reach the renderer's provider calls, each with why; the
-// native case skips there and that mode's native flow is a manual run.
+// native case skips there (that flow is a manual run).
 const NATIVE_ROUTING_UNSUPPORTED: Partial<Record<'dev' | 'packaged', string>> = {}
 
 // `.invalid` never resolves (RFC 2606): a request the redirect misses under it, a CORS preflight

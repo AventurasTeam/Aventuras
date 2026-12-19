@@ -4,9 +4,8 @@ import type { OnboardingProviderType } from '@/lib/actions'
 
 import { escapeRegExp, t } from '../harness/i18n'
 
-// The wizard's controls (components/onboarding/), resolved through the `onboarding` namespace and
-// App Settings' type names (docs/testing.md → Selector strategy, Tier 2). One table, so a renamed
-// key changes once.
+// The wizard's controls, resolved through the `onboarding` namespace and App Settings' type names
+// (docs/testing.md → Selector strategy, Tier 2); one table, so a renamed key changes once.
 const COPY = {
   progress: 'onboarding:shell.progress',
   next: 'onboarding:shell.next',
