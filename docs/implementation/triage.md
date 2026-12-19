@@ -2044,3 +2044,14 @@ the iframe … Received URL: unknown due to CORS`
   Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
   by** the pre-check returning `provider-removed`, with copy that fits
   both moments (`The provider was removed.`).
+
+- **Shape 2's web popover doesn't trap focus as canon says.**
+  `searchable-overlay-list.md → Shape 2` says the substrate opts its
+  Popover into the focus trap, so Tab cycles the search field, any
+  section-header control and the footer; the desktop and tablet web
+  popover (`components/ui/searchable-overlay-list.tsx`) is the
+  non-modal rn-primitives Popover, as its own comment says, and nothing
+  cycles Tab inside it, so Tab past the footer leaves the overlay.
+  Read from the code, not probed. Pre-existing. Found at Slice 7.14's
+  review (2026-12-19). **Settled by** the popover trapping focus as
+  canon says, or canon describing a non-modal popover.
