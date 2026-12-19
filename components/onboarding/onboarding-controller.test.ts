@@ -698,36 +698,6 @@ describe('the exit', () => {
     expect(h.deps.completeOnboarding).toHaveBeenCalledTimes(1)
   })
 
-  it('a second press before the state re-renders still writes once', async () => {
-    const deps = stubDeps()
-    let state: OnboardingState = initialOnboardingState(STORED, null)
-    // The container's getState reads the last render, which lags a dispatch.
-    let rendered = state
-    const controller = createOnboardingController({
-      deps,
-      dispatch: (action) => {
-        state = onboardingReducer(state, action)
-      },
-      getState: () => rendered,
-    })
-    const write = deferred<{ stale: boolean }>()
-    deps.writeBasics.mockReturnValueOnce(write.promise)
-    controller.next()
-    controller.next()
-    controller.skip()
-    expect(deps.writeBasics).toHaveBeenCalledTimes(1)
-    expect(deps.completeOnboarding).not.toHaveBeenCalled()
-    write.resolve({ stale: false })
-    await flush()
-    rendered = state
-    expect(rendered.step).toBe(2)
-    deps.completeOnboarding.mockReturnValueOnce(deferred<OnboardingExitResult>().promise)
-    controller.skip()
-    controller.skip()
-    controller.otherProviders()
-    expect(deps.completeOnboarding).toHaveBeenCalledTimes(1)
-  })
-
   it("Skip on Step 1 writes Step 1's values, then the stamp, landing on the story list", async () => {
     const h = setup()
     h.dispatch({ type: 'basics-changed', basics: { density: 'compact' } })

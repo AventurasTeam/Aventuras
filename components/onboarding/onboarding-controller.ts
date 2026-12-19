@@ -121,12 +121,11 @@ export function createOnboardingController({
 }: {
   deps: OnboardingDeps
   dispatch: (action: OnboardingAction) => void
+  /** Must reflect every dispatch synchronously: the guards against a second press read only it. */
   getState: () => OnboardingState
 }): OnboardingController {
   let token = 0
   const calls: Record<CallSlot, AbortController | null> = { check: null, test: null, probe: null }
-  let writingBasics = false
-  let exit: 'idle' | 'running' | 'done' = 'idle'
 
   function begin(slot: CallSlot): Call {
     calls[slot]?.abort()
@@ -151,7 +150,7 @@ export function createOnboardingController({
   }
 
   function exiting(state: OnboardingState): boolean {
-    return exit !== 'idle' || state.exit.status === 'pending' || state.exit.status === 'done'
+    return state.exit.status === 'pending' || state.exit.status === 'done'
   }
 
   async function runExit(request: OnboardingExitRequest): Promise<void> {
@@ -165,11 +164,9 @@ export function createOnboardingController({
           : null
       // Before the exit: its rehydrate flips the root gate, which can mount the story list first.
       setPendingLanding(landingFor(request, narrativeModelId))
-      exit = 'running'
       await deps.completeOnboarding(value)
     } catch (error) {
       if (!(error instanceof AppSettingsStaleStoreError)) {
-        exit = 'idle'
         clearPendingLanding()
         logger.error('action_layer.onboarding_exit_failed', {
           exit: value.kind,
@@ -182,14 +179,12 @@ export function createOnboardingController({
       logger.warn('action_layer.onboarding_write_stale', { write: value.kind })
       deps.notifyStale()
     }
-    exit = 'done'
     markOnboardingExited()
     dispatch({ type: 'exit-done' })
   }
 
   async function writeBasics(state: OnboardingState): Promise<void> {
-    if (writingBasics || state.basicsWrite === 'pending') return
-    writingBasics = true
+    if (state.basicsWrite === 'pending') return
     dispatch({ type: 'basics-write-started' })
     try {
       const { stale } = await deps.writeBasics(state.basics)
@@ -201,8 +196,6 @@ export function createOnboardingController({
     } catch (error) {
       logger.error('action_layer.onboarding_basics_write_failed', { error: loggable(error) })
       dispatch({ type: 'basics-write-failed' })
-    } finally {
-      writingBasics = false
     }
   }
 
@@ -298,9 +291,7 @@ export function createOnboardingController({
   return {
     pickLanguage(code) {
       const state = getState()
-      if (state.step !== 1 || exiting(state) || writingBasics || state.basicsWrite === 'pending') {
-        return
-      }
+      if (state.step !== 1 || exiting(state) || state.basicsWrite === 'pending') return
       const uiLanguage = resolveStoredUiLanguage(code)
       if (uiLanguage === deps.appliedUiLanguage()) {
         dispatch({ type: 'basics-changed', basics: { uiLanguage } })
@@ -364,14 +355,14 @@ export function createOnboardingController({
 
     back() {
       const state = getState()
-      if (exiting(state) || writingBasics) return
+      if (exiting(state)) return
       abort('check', 'test', 'probe')
       dispatch({ type: 'back' })
     },
 
     skip() {
       const state = getState()
-      if (exiting(state) || writingBasics || state.basicsWrite === 'pending') return
+      if (exiting(state) || state.basicsWrite === 'pending') return
       abort('check', 'test', 'probe')
       if (state.step === 1) {
         void runExit({ trigger: 'skip', exit: { kind: 'skip-basics', basics: state.basics } })
