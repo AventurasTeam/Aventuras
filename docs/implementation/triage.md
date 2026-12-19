@@ -1551,20 +1551,30 @@ slice-planning gate forces its resolution before that slice is planned.
   at Slice 7.7's review (2026-12-16). **Settled by** a catch in both
   handlers that logs and toasts, as `dismissSystemEntry` does.
 
-- **Android keeps announcing a `Button` as busy after it loads.** A
-  `Button` with no `accessibilityLabel` keeps the "busy" content
-  description `components/ui/button.tsx` sets while it loads
-  (`aria-busy={loading ? true : undefined}`), because React Native's
+- **Android keeps announcing a `Button` as busy after it loads.** Two
+  causes stack. A dropped `busy` key keeps its last native value, so
+  `accessibilityState.busy` stays true; and React Native's
   `BaseViewManager.updateViewContentDescription` writes a content
-  description only when its list is non-empty. Seen on Slice 7.7's
-  `+ Add custom model id` submit after an add finished (2026-12-16).
-  Slice 7.14's device check hit the same stale ", busy" on the picker's
-  `↻` and cleared it by always passing the boolean (2026-12-18); the
-  dropped-key shape remains in `button.tsx` and
+  description only when its list is non-empty, so a `Button` with no
+  `accessibilityLabel` can't clear "busy" even once `busy` is false.
+  Seen on Slice 7.7's `+ Add custom model id` submit (2026-12-16), on
+  Slice 7.14's picker `↻`, which has a label, so the boolean alone
+  cleared it (2026-12-18), and on Slice 7.13's wizard, where Step 2's
+  `Next` and Step 4's `Finish` read "busy" after the step before
+  (2026-12-19). Since Slice 7.13's review `components/ui/button.tsx`
+  always passes the boolean, and the wizard's primary and Step 3's
+  `Test` carry explicit labels, which cleared it on the device. About
+  30 other loading `Button`s have no label (for example
+  `components/app-settings/model-section.tsx:431`, `app/wizard.tsx:421`,
+  `components/history/history-tab-view.tsx:79`);
+  `components/compounds/import-dialog.tsx:420-421` passes its own
+  `accessibilityState`, which replaces `Button`'s;
+  `components/reader/suggestion-strip.tsx:315` and
   `components/reader/peek/peek-head.tsx`
-  (`aria-busy={lead.pending || undefined}`), neither device-checked.
-  **Settled by** passing the boolean in both, as the `↻` does, after a
-  device check; or clearing the description when loading ends.
+  (`aria-busy={lead.pending || undefined}`) set busy themselves.
+  **Settled by** an explicit label on each loading `Button`, or
+  `Button` deriving one from its text, and the boolean in the three
+  that set busy themselves, each device-checked.
 
 - **Google custom JSON aliases beyond Slice 7.11's reserved spellings
   stay unreserved.** `GEMINI` in `lib/ai/custom-json.ts:43-53` reserves
