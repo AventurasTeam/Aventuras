@@ -6,6 +6,7 @@ import {
   checkableModelIds,
   hasFetchedModelList,
   PROVIDER_DEFAULTS,
+  seedKeepsModel,
   type ProviderTypeDefaults,
   type RoleDefaults,
 } from './provider-defaults'
@@ -145,6 +146,16 @@ function rolesOf(entry: ProviderTypeDefaults): RoleDefaults[] {
 function settingsOf(defaults: RoleDefaults): Record<string, unknown> {
   return Object.fromEntries(Object.entries(defaults).filter(([key]) => key !== 'modelId'))
 }
+
+describe('seedKeepsModel', () => {
+  it.each<[string, string, readonly string[], boolean]>([
+    ['keeps every model when there are no checkable ids (R25)', 'm-1', [], true],
+    ['keeps a model the ids hold', 'm-1', ['m-0', 'm-1'], true],
+    ['drops a model the ids lack', 'm-2', ['m-0', 'm-1'], false],
+  ])('%s', (_label, modelId, checkableIds, kept) => {
+    expect(seedKeepsModel(modelId, checkableIds)).toBe(kept)
+  })
+})
 
 describe('PROVIDER_DEFAULTS', () => {
   it('holds an entry for five native types, and none for NVIDIA NIM or OpenAI-compatible', () => {

@@ -68,7 +68,7 @@ export type MockRequest = {
 /** A function step reads the call it answers, so it can name placeholders that prompt holds. */
 export type MockToolStepReply = MockToolStep | ((request: MockRequest) => MockToolStep)
 
-/** One row of the opt-in OpenRouter catalog, in OpenRouter's `/models` shape. */
+/** One row of an opt-in model list, in OpenRouter's `/models` shape; OpenAI-compatible reads it. */
 export type MockCatalogModel = {
   id: string
   context_length?: number
@@ -240,10 +240,17 @@ export type MockLlm = {
     opts?: { mayEndEarly?: boolean },
   ) => void
   /**
-   * From now on `GET …/models` answers `{ data: models }` and `GET …/key` answers 200; both 404
-   * before it, so a launch refresh stores nothing. Neither is recorded in `requests`.
+   * From now on `GET …/models` answers `{ data: models }` and `GET …/key` answers 200, until a
+   * `serveModelCatalog` call. `/models` 404s until either catalog opt-in and `/key` until this one,
+   * so a launch refresh stores nothing. Neither is recorded in `requests`.
    */
   serveOpenRouterCatalog: (models: readonly MockCatalogModel[]) => void
+  /**
+   * From now on `GET …/models` answers `{ data: models }`, which the OpenRouter and the
+   * OpenAI-compatible parsers both read; 404 until either catalog opt-in. `GET …/key` answers 404
+   * after it. Not recorded in `requests`.
+   */
+  serveModelCatalog: (models: readonly MockCatalogModel[]) => void
   /**
    * From now on `POST …/embeddings` answers OpenAI's embeddings shape: one `dim`-length vector per
    * input, in input order, the same text always the same vector. 404 before it.
@@ -322,7 +329,9 @@ export async function startMockLlm(): Promise<MockLlm> {
   // An unheld call's throw has no caller to reach, so close() rethrows the first one.
   let unheldThrow: { error: unknown } | undefined
   // Null until a spec opts in: /models and /key stay 404, as every non-chat path is.
-  let openRouterCatalog: readonly MockCatalogModel[] | null = null
+  let servedCatalog: readonly MockCatalogModel[] | null = null
+  // Only `serveOpenRouterCatalog` turns this on: an OpenAI-compatible server has no /key route.
+  let serveKeyCheck = false
   let embeddingDim: number | null = null
   let failEmbeddingsNext: number | null = null
   const embeddingRequests: { model: string; input: string[] }[] = []
@@ -365,10 +374,10 @@ export async function startMockLlm(): Promise<MockLlm> {
   const cors = CORS_HEADERS
 
   const catalogBody = (url: string | undefined): string | null => {
-    if (openRouterCatalog === null) return null
+    if (servedCatalog === null) return null
     const path = new URL(url ?? '/', 'http://mock.local').pathname
-    if (path.endsWith('/models')) return JSON.stringify({ data: openRouterCatalog })
-    if (path.endsWith('/key')) return JSON.stringify({ data: { label: 'mock' } })
+    if (path.endsWith('/models')) return JSON.stringify({ data: servedCatalog })
+    if (serveKeyCheck && path.endsWith('/key')) return JSON.stringify({ data: { label: 'mock' } })
     return null
   }
 
@@ -641,7 +650,12 @@ export async function startMockLlm(): Promise<MockLlm> {
       else mayEndEarly.delete(lane)
     },
     serveOpenRouterCatalog: (models) => {
-      openRouterCatalog = [...models]
+      servedCatalog = [...models]
+      serveKeyCheck = true
+    },
+    serveModelCatalog: (models) => {
+      servedCatalog = [...models]
+      serveKeyCheck = false
     },
     serveEmbeddings: ({ dim }) => {
       // A dimension the app can't store would fail far from this call.

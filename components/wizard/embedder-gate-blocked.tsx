@@ -1,6 +1,6 @@
 import { useRouter, type Href } from 'expo-router'
 
-import { settingsTabHref } from '@/components/app-settings/settings-links'
+import { embedderGateSettingsHref } from '@/components/app-settings/settings-links'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -16,12 +16,6 @@ import { t } from '@/lib/i18n'
 
 import type { EmbedBlockedFields, EmbedderGateBlockedReason } from './finish'
 
-// Routed to the tab that holds the fix: only the install reasons go to Embedding models, and
-// `no-model` stays on Memory, where a local user picks a model and a provider user names one.
-const INSTALL_TAB = settingsTabHref('embedding-models')
-const SELECT_TAB = settingsTabHref('memory')
-const PROVIDERS_TAB = settingsTabHref('providers')
-
 export function embedGateAction(reason: EmbedderGateBlockedReason): {
   href: Href
   labelKey:
@@ -29,15 +23,14 @@ export function embedGateAction(reason: EmbedderGateBlockedReason): {
     | 'wizard:embedGate.openProviders'
     | 'wizard:embedGate.openSettings'
 } {
+  const href = embedderGateSettingsHref(reason)
   if (reason === 'model-not-installed' || reason === 'model-files-missing') {
-    return { href: INSTALL_TAB, labelKey: 'wizard:embedGate.openEmbeddingModels' }
+    return { href, labelKey: 'wizard:embedGate.openEmbeddingModels' }
   }
-  // The provider is already selected — the missing endpoint is only editable on
-  // the provider form, so the memory tab would be a dead end.
   if (reason === 'provider-missing-endpoint') {
-    return { href: PROVIDERS_TAB, labelKey: 'wizard:embedGate.openProviders' }
+    return { href, labelKey: 'wizard:embedGate.openProviders' }
   }
-  return { href: SELECT_TAB, labelKey: 'wizard:embedGate.openSettings' }
+  return { href, labelKey: 'wizard:embedGate.openSettings' }
 }
 
 const BODY_KEY_BY_REASON = {

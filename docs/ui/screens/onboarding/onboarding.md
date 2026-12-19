@@ -101,10 +101,8 @@ Three fields, all with defaults:
   is dropdown, not segment**, because Aventuras supports a curated
   gallery of palettes — each mode-locked (`light` | `dark`) — that
   grows past the segment threshold and will eventually be joined by
-  user-installable themes. At wireframe stage the dropdown shows
-  placeholder entries (`Default Light` / `Default Dark` /
-  `Parchment`); the actual catalog ships with session 6 of the
-  visual identity pass. Same control as
+  user-installable themes. Its entries are the themes the registry
+  holds (`lib/themes/core/registry.ts`). Same control as
   [App Settings · Appearance](../app-settings/app-settings.md#app--appearance).
   The list opens with a `System` entry, the default, which picks a
   theme from the OS's light or dark scheme at launch, and again when
@@ -204,23 +202,33 @@ successful fetch is fetched again.
 
 - **`Test`** is optional. Checks the typed key against the provider.
   Success → green check. Failure → inline warning:
-  `Couldn't reach <Provider>. Check the key, or finish
-setup and fix later in Settings.` **Does not block `Next`** —
-  same skippable philosophy as the rest of the wizard.
+  `Couldn't reach <Provider>. Check the key and try again, or skip
+for now and fix it later in Settings.` `Next` runs the same check
+  and stays on Step 3 while it fails, so `Skip for now` is the way
+  out.
 - **Helper link** opens the provider's API-key acquisition page in
   the user's default browser.
 
-`Next →` fetches the model list. Three outcomes:
+`Next →` fetches the model list and, beside it, checks the typed key
+by the provider's key-check request, as `Test` does: a native
+provider's catalog answers a bad key, or none, with a list, so the
+list alone proves nothing about the key. Both run under the one
+loading state. Outcomes:
 
-- **Success.** Advances to Step 4, holding the list.
-- **Fetch error / timeout.** Inline error on Step 3:
-  _"Couldn't reach <provider>. Check your connection and try
-  again."_ `Retry` re-fires the fetch. `Skip for now` follows the
-  [skip path](#skip-behavior). Step 3 stays in the error state; the
-  flow doesn't advance until success or skip.
+- **Success** — a non-empty list and an accepted key. Advances to
+  Step 4, holding the list.
+- **Rejected key.** Inline error on Step 3: _"<Provider> rejected this
+  key. Check it and try again."_
+- **Fetch error / timeout**, or a key check that fails any other way.
+  Inline error on Step 3: _"Couldn't reach <provider>. Check your
+  connection and try again."_
 - **Empty model list.** Should not occur for native providers in
   practice, but if it does, it is treated as a fetch error so the user
   gets a recovery affordance rather than an empty downstream picker.
+
+On an error `Retry` runs the fetch and the check again, and
+`Skip for now` follows the [skip path](#skip-behavior). Step 3 stays
+in the error state; the flow doesn't advance until success or skip.
 
 ### OpenAI-compatible
 
@@ -249,7 +257,9 @@ setup and fix later in Settings.` **Does not block `Next`** —
   [App Settings · Providers (OpenAI-compatible variations)](../app-settings/app-settings.md#openai-compatible--variations).
 - **API key** — optional. Local servers (Ollama, LM Studio) typically
   don't authenticate. Empty allowed. `Test` is the one way to learn
-  the endpoint answers before moving on.
+  the endpoint answers before moving on. Failure → inline warning:
+  `Couldn't reach this endpoint. Check the endpoint and key, or finish
+setup and fix later in Settings.` `Test` never blocks `Next`.
 - **Warning copy** sets expectation: the wizard picks the narrative
   model only when the server lists exactly one.
 
@@ -309,7 +319,9 @@ Selecting a curated entry and clicking `Finish`:
 
 1. **A curated model already installed and ready skips the download**
    (a settings reset keeps the embedders folder) and goes straight to
-   the exit in step 3. Any other **triggers the curated download flow** — the
+   the exit in step 3. A damaged install, or a pick whose
+   installed-models listing failed, is refused (below). Any other
+   **triggers the curated download flow** — the
    [embedder download dialog](../../patterns/embedder-download.md)
    (live model-card fetch at the catalog's pinned
    `huggingfaceRevision`, license dialog with source URL +
@@ -325,7 +337,8 @@ Selecting a curated entry and clicking `Finish`:
 3. Runs [the exit](#cross-cutting-decisions), whose embedder default
    is:
    - `app_settings.embedding_model_id = '<picked-id>'`
-   - `app_settings.embedding_provider_id = null` (null ⇒ local backend)
+   - `app_settings.embedding_provider_id = null`
+   - `app_settings.default_story_settings.embeddingBackend = 'local'`
 4. Lands per [Where Finish lands](#where-finish-lands).
 
 If the user **declines the license** or **cancels mid-download**,
@@ -334,6 +347,19 @@ unchanged — nothing is written, the wizard remains on Step 4 so the
 user can pick a different entry, retry, or skip. License-acceptance
 is contingent on completion (see
 [`memory/model-management.md → License attestation`](../../../memory/model-management.md#license-attestation)).
+
+A curated model whose install is **damaged** (a file missing, or its
+manifest unreadable) can't take the download, which never writes into
+a folder that already holds the model. `Finish` on it opens no dialog
+and writes nothing: Step 4 names the damage inline and points at the
+advanced-setup link, whose Embedding models tab has `⋯ → Remove…`: it
+clears the damaged install so the model can be downloaded again. The user can also pick another entry or
+[skip](#skip-on-step-4).
+
+A curated pick whose **installed-models listing failed** can't tell
+installed from absent. `Finish` on it opens no dialog and writes
+nothing: Step 4 shows "Couldn't read the installed models." inline
+with `Retry`, which lists again.
 
 ### Path B — Provider embedder
 
@@ -354,10 +380,10 @@ Selecting a provider entry and clicking `Finish`:
    is:
    - `app_settings.embedding_model_id = '<picked-id>'`
    - `app_settings.embedding_provider_id = '<picked-provider-id>'`
-     (non-null ⇒ provider backend; the top-level pointers mirror
-     `default_provider_id`, and a new story copies them at creation —
-     see
-     [`data-model.md → app_settings storage`](../../../data-model.md#app-settings-storage)).
+     (the top-level pointers mirror `default_provider_id`, and a new
+     story copies them at creation — see
+     [`data-model.md → app_settings storage`](../../../data-model.md#app-settings-storage))
+   - `app_settings.default_story_settings.embeddingBackend = 'provider'`
 3. Lands per [Where Finish lands](#where-finish-lands).
 
 ### Skip on Step 4
@@ -470,9 +496,10 @@ action consults.
 - **Embedder default** (Step 4) — when the user finishes Step 4
   with a curated pick or provider pick:
   - `app_settings.embedding_model_id` set to the chosen model id,
-    and `app_settings.embedding_provider_id` set to the provider id
-    (provider pick) or `null` (local pick) — backend derives from
-    the provider id, mirroring `default_provider_id`.
+    `app_settings.embedding_provider_id` set to the provider id
+    (provider pick) or `null` (local pick), and the backend stored
+    beside them as `default_story_settings.embeddingBackend`
+    (`provider` or `local`), never derived from the provider id.
   - For curated picks, the model file lands in
     `<embedders-root>/<sanitized-id>/` per
     [`memory/model-management.md → Storage layout`](../../../memory/model-management.md#storage-layout).
@@ -533,8 +560,9 @@ phone-tier specifics below.
 - **Footer.** `[Skip for now] [foot-spacer] [Back] [Next/Finish]`
   stays horizontal on phone; "Skip for now" is short, padding
   compresses.
-- **Provider exit-link** (`Set up Anthropic / OpenAI / Google →`)
-  wraps onto two lines on phone. Acceptable.
+- **Provider exit-link** (Step 2's footer link, "Other providers
+  (Anthropic, OpenAI, Google) available in Settings →") wraps onto
+  two lines on phone. Acceptable.
 - **Status bar style** binds to the active theme's `mode` per
   [platform.md → Status bar style](../../foundations/mobile/platform.md#status-bar-style);
   Step 1's theme pick takes effect for the rest of onboarding once
@@ -578,6 +606,6 @@ Schema-side changes settled in this pass:
   for, say, OpenRouter gets retired by the provider, the user's
   Narrative profile breaks the next time they generate. This is the
   same failure mode the existing
-  [`N profiles have configuration errors`](../app-settings/app-settings.md#per-profile-error-states)
+  [`N problems in Profiles need attention`](../app-settings/app-settings.md#per-profile-error-states)
   banner already covers — no new design needed, but worth flagging
   as a foreseeable flow.

@@ -29,17 +29,30 @@ Three banner shapes are defined today:
   Onboarding · Step 4, or removed all installed models without
   configuring a provider embedder). Copy:
   `⚠ Memory not configured — set up an embedder to create stories. [Open settings →]`.
-  CTA routes to
+  CTA routes by the reason the check refuses, as the story-creation
+  wizard's embedder gate does: a default model not installed, or
+  installed with files missing, to
+  [App Settings · Embedding models](../screens/app-settings/app-settings.md#generation--embedding-models),
+  where installing fixes a missing model, and removing then reinstalling
+  fixes a damaged one; a provider default whose provider has no
+  endpoint to
+  [App Settings · Providers](../screens/app-settings/app-settings.md#generation--providers);
+  any other reason, no default picked among them, to
   [App Settings · Memory](../screens/app-settings/app-settings.md#memory),
   whose card is App Settings' one control that picks the default
   embedder.
   Story creation is hard-gated until resolved, by the same check.
 - **Profile errors** — fires when at least one profile has a
   configuration error (e.g., references a model its provider's
-  fetched list no longer holds). Copy:
-  `⚠ N profiles have configuration errors. [Open settings →]`.
-  CTA routes to
-  [App Settings · Profiles](../screens/app-settings/app-settings.md#generation--profiles).
+  fetched list no longer holds) or an agent with a row in Assignments
+  has no profile assigned. N counts broken profiles plus unset
+  assignments, so the copy names problems, not profiles. Copy:
+  `⚠ N problems in Profiles need attention. [Open settings →]`
+  (`⚠ 1 problem in Profiles needs attention.` for one).
+  CTA routes to the first error on
+  [App Settings · Profiles](../screens/app-settings/app-settings.md#generation--profiles),
+  per its
+  [error states](../screens/app-settings/app-settings.md#per-profile-error-states).
 
 ## Mutual exclusion + priority
 

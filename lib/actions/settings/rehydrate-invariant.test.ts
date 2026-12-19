@@ -13,7 +13,7 @@ import {
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { __resetHttpCallKnownSecrets, redactHeaderValue } from '@/lib/diagnostics'
-import { __addTestUiLanguage, __resetUiLanguages } from '@/lib/i18n'
+import { __addTestUiLanguage, __resetUiLanguages, resolveStoredUiLanguage } from '@/lib/i18n'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import {
@@ -24,6 +24,7 @@ import {
   clearModelCache,
   commitAppSettingsOps,
   commitProviderEmbedderDefault,
+  completeOnboarding,
   createProfile,
   deleteProfile,
   deleteProvider,
@@ -53,6 +54,7 @@ import {
   setUiLanguage,
   storeModelCatalog,
   updateProvider,
+  writeOnboardingBasics,
 } from './index'
 
 const SEED_KEY = 'sk-invariant-key-1'
@@ -207,6 +209,24 @@ const CASES = {
     ).toEqual({ ok: true, dim: 384, ms: 1 })
     expect(probe).toHaveBeenCalledOnce()
   },
+  completeOnboarding: async (c) => {
+    // One listed chat model, so the seed sets a narrative model.
+    expect(
+      await completeOnboarding(
+        {
+          kind: 'seed',
+          provider: {
+            id: 'prov-inv-onboarding',
+            type: 'openai-compatible',
+            apiKey: 'sk-invariant-key-3',
+            endpoint: 'http://onboarding.test/v1',
+            fetched: { entries: [{ id: 'm-onboarding' }], at: 3 },
+          },
+        },
+        c,
+      ),
+    ).toEqual({ narrativeModelId: 'm-onboarding' })
+  },
   createProfile: async (c) => {
     expect(await createProfile({ name: 'Fresh' }, c)).toMatch(/^prof_/)
   },
@@ -352,10 +372,21 @@ const CASES = {
   updateProvider: async (c) => {
     await updateProvider(PROVIDER.id, { set: { displayName: 'Renamed' } }, c)
   },
+  writeOnboardingBasics: async (c) => {
+    // The seeded row holds 'en'; only a second bundled language makes the third write a change.
+    __addTestUiLanguage('de', {})
+    expect(
+      await writeOnboardingBasics(
+        { themeId: 'dark', density: 'compact', uiLanguage: resolveStoredUiLanguage('de') },
+        c,
+      ),
+    ).toEqual({ stale: false })
+  },
 } satisfies Record<string, Case>
 
-// Out of the table by design: boot normalize writes before the first load, recovery reset returns
-// its hydrate result, op builders, value-form probe and deletion inspector write nothing, errors.
+// Out of the table by design: boot normalize writes before the first load, the recovery reset
+// returns its hydrate result; op builders, pure readers, the value probe, the deletion inspector
+// and errors write nothing.
 const EXCLUDED = [
   'AppSettingsStaleReferenceError',
   'AppSettingsStaleStoreError',
@@ -365,6 +396,7 @@ const EXCLUDED = [
   'buildProfileSeedOps',
   'inspectProviderDeletion',
   'normalizeAppSettingsRow',
+  'onboardingNarrativeModel',
   'probeEmbeddingDimForProvider',
   'resetAppSettings',
   'setEmbedderDefaultsOps',

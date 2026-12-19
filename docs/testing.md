@@ -355,6 +355,19 @@ points Electron at it, giving isolation and seeding for free —
 and Electron honors the Chromium switch. Nothing binary lands in git,
 and the fixture always matches the current migrations.
 
+**A fresh database** is the second kind of fixture, for the specs
+that need the app's own first launch (the onboarding specs).
+`createFreshUserDataDir()` (`e2e/harness/seed.ts`, async) makes a temp
+`userData` with no database and the fixture embedder copied in
+([Embedder in E2E](#embedder-in-e2e)), so the app runs its migrations
+and inserts the `app_settings` singleton itself, with
+`onboarding_completed_at` null: it opens on the
+[onboarding wizard](./ui/screens/onboarding/onboarding.md#cross-cutting-decisions).
+The seed stamps that column, so no seeded launch meets the wizard. A
+spec that relaunches on the same `userData`, as the close-mid-wizard
+case does, launches with `cleanupUserData: false` and removes the dir
+in `afterAll`.
+
 Every seeded branch's classifier watermark
 (`branches.classifier_status.processedThrough`) sits at its last
 non-system entry, so no branch owes a pass at its first Send
@@ -621,13 +634,13 @@ reject the next matching call with a 400 in llama.cpp's overflow shape
 (`'llamacpp'`, the default) or OpenAI's (`'openai'`)
 ([`architecture.md → Recognizing an overflow rejection`](./architecture.md#recognizing-an-overflow-rejection)),
 recorded in `requests` like any call. The harness serves no `/models`
-until a spec opts in to OpenRouter's catalog (below), and even then the
+until a spec opts in to a model list (below), and even then the
 fixture's OpenAI-compatible provider reads no window from it (that
 type never reads `context_length`), so a spec makes a model's window
 known through the user's figure, `setContextWindowOverride` in
 `e2e/harness/seed.ts`.
 
-**OpenRouter's catalog, opt-in.** Every launch refreshes the model
+**Model lists, opt-in.** Every launch refreshes the model
 list of each stored provider it can fetch
 ([`app-settings.md → Model fetching strategy`](./ui/screens/app-settings/app-settings.md#model-fetching-strategy)
 says which it skips), and the fixture's provider is one, so it sends
@@ -636,17 +649,59 @@ when a spec has pointed it there, otherwise to the closed loopback port
 `createSeededUserDataDir` gives it in place of the dataset's endpoint
 (the dev mock's port), so no spec's launch reaches a running
 `pnpm mock`.
-Until a spec calls `serveOpenRouterCatalog(models)`, the harness mock
-answers `GET …/models` and `GET …/key` with `404`, so that refresh
-writes nothing. From the call on, the first answers `200` in
+Until a spec opts in, the harness mock answers `GET …/models` and
+`GET …/key` with `404`, so that refresh writes nothing.
+`serveOpenRouterCatalog(models)` makes the first answer `200` in
 OpenRouter's shape, `data[]` of `MockCatalogModel` (`id`,
 `context_length`, `supported_parameters`), and the second `200`, both
 with the mock's CORS headers: what an `openrouter` provider pointed at
-the mock reads for its catalog and `Test`. Neither is pushed to
-`requests`, which holds chat calls. The shape parses as an
-OpenAI-compatible list too, so once a spec has opted in, a refresh of
-the fixture's provider on the same mock lists the served models and
-drops `seed/narrative`, with its flags, unless the served list holds it.
+the mock reads for its catalog, `Test` and the onboarding wizard's key
+check. `serveModelCatalog(models)` serves the same list with no key
+check, so `GET …/key` stays `404`: the list an OpenAI-compatible
+provider reads, since the shape parses as an OpenAI-compatible list
+too. Neither is pushed to `requests`, which holds chat calls. Once a
+spec has opted in either way, a refresh of the fixture's provider on
+the same mock lists the served models and drops `seed/narrative`, with
+its flags, unless the served list holds it.
+
+**A native provider's calls.** The onboarding wizard's native types
+have no endpoint field, so their calls go to the wire table's base URL
+(`PROVIDER_WIRE[type].baseUrl`), never to the mock. A spec redirects
+them there: `routeProviderBaseToMock(app, baseUrl, llm.url)`
+(`e2e/harness/native-route.ts`) registers a main-process
+`webRequest.onBeforeRequest` listener, from the harness through
+`app.app.evaluate`, that redirects every renderer request under that
+base to the same path under the mock. It works in both launch modes, and
+the function it returns removes the listener. Four limits follow:
+
+- **One listener.** Electron keeps one `onBeforeRequest` listener per
+  session, and main registers none today, so a spec's redirect replaces
+  any other. A product listener added later would be replaced under test.
+- **No Bearer.** A cross-origin redirect drops `Authorization: Bearer`
+  (Fetch's redirect rule); `x-api-key` and a `?key=` query survive. The
+  renderer sees `response.redirected` and a `null` origin, and the mock
+  sees no Bearer, so a spec never asserts one there.
+- **Not `route.fulfill`.** Playwright's fulfil answers `status 0` under
+  any session `onHeadersReceived` listener, which main has for CORS and
+  CSP ([the lesson](./implementation/lessons-learned/playwright-fulfill-status-zero-electron.md)).
+- **Routed to the end.** The redirect lives until the app closes, so a
+  native-route test goes last in its launch or gets a launch of its own:
+  unrouting mid-launch lets the turn's background agent calls reach the
+  real provider. The guard below is the one exception: it routes only
+  the `.invalid` base, which can never reach a real server, and
+  unroutes in a `finally`.
+
+`onboarding.spec.ts` guards the redirect itself. In a serial block ahead
+of its native case, a test routes `https://native-route.invalid/api/v1`
+and shows a renderer request under it reaches the mock's catalog, key
+check and both chat shapes; `.invalid` never resolves (RFC 2606), so a
+broken redirect fails there, and the native case is skipped before any
+request goes to the real base. A filtered run (`--grep`, `test.only`,
+`--last-failed`) can drop that test, so the native case runs the same
+check first whenever it hasn't passed in its worker. Any later spec that
+drives a native type through `routeProviderBaseToMock` needs the same
+check in front of it, filtered runs included, and a mutation run on the
+helper keeps the `.invalid` base or runs with the network unreachable.
 
 **Embeddings, opt-in.** Until a spec calls `serveEmbeddings({ dim })`,
 the harness answers `POST …/embeddings` with `404`. From the call on, it
