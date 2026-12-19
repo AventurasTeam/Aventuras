@@ -75,6 +75,12 @@ describe('providerDeleteCopy — the blocker', () => {
     ])
   })
 
+  it('counts a fourth story as +1 more', () => {
+    expect(blocked({ stories: stories('A', 'B', 'C', 'D') }).lines).toEqual([
+      '4 stories embed through it: "A", "B", "C", +1 more. Switch their embedders in Story Settings → Memory before deleting it.',
+    ])
+  })
+
   it('reads a blank and a whitespace-only title as Untitled story', () => {
     expect(blocked({ stories: stories('', '   ') }).lines).toEqual([
       '2 stories embed through it: "Untitled story", "Untitled story". Switch their embedders in Story Settings → Memory before deleting it.',
@@ -110,6 +116,12 @@ describe('providerDeleteCopy — the confirm', () => {
   it('adds no count when exactly three stories override it', () => {
     expect(clear([], stories('A', 'B', 'C')).lines).toEqual([
       '3 stories have model overrides on this provider: "A", "B", "C". Their overridden slots will fail at next use.',
+    ])
+  })
+
+  it('counts a fourth story as +1 more', () => {
+    expect(clear([], stories('A', 'B', 'C', 'D')).lines).toEqual([
+      '4 stories have model overrides on this provider: "A", "B", "C", +1 more. Their overridden slots will fail at next use.',
     ])
   })
 
