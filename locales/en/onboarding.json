@@ -10,5 +10,20 @@
   "errors": {
     "basicsWrite": "Couldn't save these settings. Try again.",
     "exitFailed": "Couldn't finish setup. Try again, or skip for now."
+  },
+  "basics": {
+    "title": "App basics",
+    "intro": "A few preferences before we get started. All of these are editable later in App Settings."
+  },
+  "providerType": {
+    "title": "Pick your provider",
+    "descriptions": {
+      "openrouter": "Pay-as-you-go gateway across 300+ models",
+      "nanogpt": "Subscription-based access",
+      "nvidia-nim": "Free tier, hosted by NVIDIA",
+      "openai-compatible": "Ollama, LM Studio, custom endpoints"
+    },
+    "extraSetup": "⚠ Requires extra setup",
+    "otherProviders": "Other providers (Anthropic, OpenAI, Google) available in Settings →"
   }
 }
