@@ -590,9 +590,9 @@ is set
 "Reset to defaults" actions across the rest of the app.
 
 **Cannot be deleted while default.** The Remove action surfaces the
-blocker dialog ("This provider is the default … pick a different
-default before deleting"). User must move ⭐ to another provider in
-this same surface, then retry. Mirrors the deletion-semantics design
+blocker dialog ("It's the default provider. Pick a different default
+in App Settings → Providers → Default before deleting it."). User must
+move ⭐ to another provider in this same surface, then retry. Mirrors the deletion-semantics design
 linked above; the `providers[].length ≥ 1` invariant falls out for
 free.
 
@@ -1083,7 +1083,11 @@ overhead)` when the default narrative profile's model has a known
     probing, shows an inline probing state, and if the probe fails,
     blocks committing and surfaces the typed error inline so no active
     default lands without a cached `embeddingDim`; a failure that lands
-    after the card has closed is toasted instead. The latest pick wins:
+    after the card has closed is toasted instead. The commit itself
+    refuses, writing nothing, when the provider was removed while the
+    probe ran (`The provider was removed while this ran.`) or its
+    endpoint or that dimension moved (`The provider changed while this
+ran. Try again.`). The latest pick wins:
     a pick whose probe ends after a newer default write began (a pick
     made after closing and reopening App Settings, or a local pick)
     keeps the dimension it measured and leaves that newer default in
