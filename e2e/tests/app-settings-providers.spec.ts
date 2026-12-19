@@ -327,7 +327,8 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     await expect(appSettings.providersTab(page)).toHaveAttribute('aria-selected', 'true')
     const providers = await readProviders(app)
     const defaultId = await readDefaultProviderId(app)
-    // Test 4 moved the default to the provider it added.
+    // 'an added OpenAI-compatible provider and Set as default write at once, with no Save' moved
+    // the default to the provider it added.
     const stored = providers.find((p) => p.id === defaultId)
     if (stored === undefined) throw new Error('default_provider_id names no stored provider')
     const card = appSettings.providerCard(page, stored.id)
