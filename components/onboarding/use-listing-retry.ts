@@ -2,8 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { installedModelsStore } from '@/lib/stores'
 
+/** Whether a failed listing has a refusal to restore: Step 4, on a curated pick. */
+export function listingRetryActive(step: number, group: 'curated' | 'provider'): boolean {
+  return step === 4 && group === 'curated'
+}
+
 type ListingRetry = {
-  /** Step 4 is showing: a retry left behind on another step has no refusal to restore. */
   active: boolean
   /** `useInstalledModels`' reading: the newest scan failed and none is in flight. */
   listingFailed: boolean

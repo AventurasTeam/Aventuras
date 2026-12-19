@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { installedModelsStore } from '@/lib/stores'
 
-import { useListingRetry } from './use-listing-retry'
+import { listingRetryActive, useListingRetry } from './use-listing-retry'
 
 // What the wizard's `refresh` does to the store: begin a scan and hand back its token.
 let scans: number[] = []
@@ -93,6 +93,20 @@ describe('useListingRetry', () => {
     act(() => installedModelsStore.failRefresh(lastScan(), 'late'))
 
     expect(onFailed).not.toHaveBeenCalled()
+  })
+
+  it('drops the retry when the pick leaves the curated group, and keeps it on a curated pick', () => {
+    const { onFailed, view } = mount({ active: listingRetryActive(4, 'curated') })
+    act(() => view.result.current())
+
+    view.rerender({ active: listingRetryActive(4, 'provider') })
+    act(() => installedModelsStore.failRefresh(lastScan(), 'late'))
+    expect(onFailed).not.toHaveBeenCalled()
+
+    view.rerender({ active: listingRetryActive(4, 'curated') })
+    act(() => view.result.current())
+    act(() => installedModelsStore.failRefresh(lastScan(), 'again'))
+    expect(onFailed).toHaveBeenCalledTimes(1)
   })
 
   it('reports each failed retry once', () => {

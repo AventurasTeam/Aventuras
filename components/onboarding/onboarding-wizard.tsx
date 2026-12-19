@@ -51,7 +51,7 @@ import {
   type ProviderFieldFaults,
 } from './provider-step'
 import { ProviderTypeStep } from './provider-type-step'
-import { useListingRetry } from './use-listing-retry'
+import { listingRetryActive, useListingRetry } from './use-listing-retry'
 
 const CTX: DbCtx = { db, runInTransaction }
 
@@ -88,7 +88,7 @@ export function OnboardingWizard(): ReactElement {
   const { installed, listingFailed, refresh } = useInstalledModels()
   const focused = useIsRouteFocused()
   const retryListing = useListingRetry({
-    active: state.step === 4,
+    active: listingRetryActive(state.step, state.embedder.group),
     listingFailed,
     refresh,
     onFailed: () => dispatch({ type: 'refused', refusal: { kind: 'listing-failed' } }),
