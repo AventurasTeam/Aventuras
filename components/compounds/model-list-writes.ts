@@ -1,3 +1,4 @@
+import { refreshFailureText } from '@/components/app-settings/provider-card-reasons'
 import {
   addCustomModelId,
   addFavoriteModel,
@@ -5,7 +6,6 @@ import {
   refreshProviderCatalog,
   removeFavoriteModel,
 } from '@/lib/actions'
-import type { CatalogFailure } from '@/lib/ai'
 import { db, runInTransaction } from '@/lib/db'
 import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
@@ -48,19 +48,6 @@ async function runModelListWrite(
     error: redactSecretsInText(messageOf(outcome.error)),
   })
   toast.error(t(failedCopy))
-}
-
-function refreshFailureText(failure: CatalogFailure): string {
-  switch (failure.kind) {
-    case 'auth':
-      return t('settings:providers.card.refresh.failed.auth')
-    case 'http':
-      return t('settings:providers.card.refresh.failed.http', { status: failure.status })
-    case 'network':
-      return t('settings:providers.card.refresh.failed.network')
-    case 'timeout':
-      return t('settings:providers.card.refresh.failed.timeout')
-  }
 }
 
 /** The picker's favourite, custom-id and refresh writes: app-level, applied at once, no session. */

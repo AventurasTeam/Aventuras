@@ -44,7 +44,7 @@ import {
   type ProviderCardDraft,
   type ProviderDraftField,
 } from './provider-card-draft'
-import { providerFaultReason } from './provider-card-reasons'
+import { providerFaultReason, refreshFailureText } from './provider-card-reasons'
 
 export type ProviderCardRefreshOutcome = CatalogRefreshResult | { ok: false; kind: 'toasted' }
 
@@ -165,19 +165,6 @@ function refreshDisabledReason(
     return t('settings:providers.card.refresh.saveFirst')
   }
   return undefined
-}
-
-function refreshFailureLine(failure: CatalogFailure): string {
-  switch (failure.kind) {
-    case 'auth':
-      return t('settings:providers.card.refresh.failed.auth')
-    case 'http':
-      return t('settings:providers.card.refresh.failed.http', { status: failure.status })
-    case 'network':
-      return t('settings:providers.card.refresh.failed.network')
-    case 'timeout':
-      return t('settings:providers.card.refresh.failed.timeout')
-  }
 }
 
 /** One provider's `AccordionItem`: render it inside an `Accordion`, whose `value` says which are open. */
@@ -695,7 +682,7 @@ export function ProviderCard({
           >
             {refresh.status === 'failed' ? (
               <Text size="xs" className="text-danger">
-                {refreshFailureLine(refresh.failure)}
+                {refreshFailureText(refresh.failure)}
               </Text>
             ) : null}
           </View>

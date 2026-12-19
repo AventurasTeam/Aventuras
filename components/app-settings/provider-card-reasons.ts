@@ -1,3 +1,4 @@
+import type { CatalogFailure } from '@/lib/ai'
 import { t } from '@/lib/i18n'
 
 import type {
@@ -48,4 +49,17 @@ export function providerFieldLabel(field: ProviderDraftField, providerName: stri
     provider: providerName,
     field: t(`settings:providers.draft.fields.${field}`),
   })
+}
+
+export function refreshFailureText(failure: CatalogFailure): string {
+  switch (failure.kind) {
+    case 'auth':
+      return t('settings:providers.card.refresh.failed.auth')
+    case 'http':
+      return t('settings:providers.card.refresh.failed.http', { status: failure.status })
+    case 'network':
+      return t('settings:providers.card.refresh.failed.network')
+    case 'timeout':
+      return t('settings:providers.card.refresh.failed.timeout')
+  }
 }
