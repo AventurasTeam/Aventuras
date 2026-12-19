@@ -4,7 +4,12 @@ import {
   storyEmbedderBrokenText,
   type EmbedderConfigFailure,
 } from '@/lib/embedder'
-import { SwapBusyError, SwapConfigError, SwapProviderRemovedError } from '@/lib/embedder-swap'
+import {
+  RelabelProviderRemovedError,
+  SwapBusyError,
+  SwapConfigError,
+  SwapProviderRemovedError,
+} from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
 
 export type EngineFailureNotice = { level: 'info' | 'error'; message: string }
@@ -12,12 +17,13 @@ export type EngineFailureNotice = { level: 'info' | 'error'; message: string }
 /** Which config a `SwapConfigError` failed on: the story's current model, or a switch's target. */
 export type EngineFailureSubject = 'current' | 'target'
 
-// A flip refused for a removed provider reads as the config failure the next attempt resolves to.
+// A write refused for a removed provider reads as the config failure the next attempt resolves to.
 const PROVIDER_REMOVED: EmbedderConfigFailure = { ok: false, reason: 'no-provider' }
 
 function configFailureOf(error: unknown): EmbedderConfigFailure | null {
   if (error instanceof SwapConfigError) return error.failure
-  if (error instanceof SwapProviderRemovedError) return PROVIDER_REMOVED
+  if (error instanceof SwapProviderRemovedError || error instanceof RelabelProviderRemovedError)
+    return PROVIDER_REMOVED
   return null
 }
 

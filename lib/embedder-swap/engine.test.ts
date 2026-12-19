@@ -23,6 +23,7 @@ import {
   resumeSwap,
   startSwap,
   RelabelDimMismatchError,
+  RelabelProviderRemovedError,
   SwapInProgressError,
   SwapMarkerChangedError,
   SwapProviderRemovedError,
@@ -1429,6 +1430,116 @@ describe('phase 2 refuses a target provider no longer stored', () => {
         currentModelId: OLD,
         currentSwapTarget: null,
         targetConfig: providerCfg('prov1'),
+      }),
+    ).rejects.toBe(diskFull)
+  })
+})
+
+describe('relabel refuses a target provider no longer stored', () => {
+  const relabelsOntoProvider: PatchPredicate = (patch) => patch.embeddingBackend === 'provider'
+
+  it('a delete landing during the batch refuses the relabel: no vec rewrite, no settings write', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    storeProviders(sqlite, ['prov1', 'prov2'])
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const deleteLandsFirst: SwapDeps['runInTransaction'] = async (ops) => {
+      if (hasPatch(ops, relabelsOntoProvider)) storeProviders(sqlite, ['prov2'])
+      return runInTransaction(ops)
+    }
+    const { deps } = makeDeps(sqlite, deleteLandsFirst, fn)
+
+    await expect(
+      relabelModel(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        oldModelId: OLD,
+        target: { modelId: NEW, backend: 'provider', providerId: 'prov1' },
+      }),
+    ).rejects.toBeInstanceOf(RelabelProviderRemovedError)
+
+    expect(storySettings(sqlite)).toEqual({ embedding_model_id: 'model-old' })
+    expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toEqual(['e1', 'e2', 'e3'])
+    expect(idsForModel(sqlite, 'entities_vec_384', NEW)).toEqual([])
+    expect(storedProvidersJson(sqlite)).toBe('[{"id":"prov2","name":"prov2"}]')
+  })
+
+  it('refuses a provider already gone before the batch', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    storeProviders(sqlite, ['prov2'])
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    await expect(
+      relabelModel(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        oldModelId: OLD,
+        target: { modelId: OLD, backend: 'provider', providerId: 'prov1' },
+      }),
+    ).rejects.toBeInstanceOf(RelabelProviderRemovedError)
+
+    expect(storySettings(sqlite)).toEqual({ embedding_model_id: 'model-old' })
+  })
+
+  it('relabels onto a provider that is still stored', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    storeProviders(sqlite, ['prov1'])
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    await relabelModel(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      oldModelId: OLD,
+      target: { modelId: NEW, backend: 'provider', providerId: 'prov1' },
+    })
+
+    const s = storySettings(sqlite)
+    expect(s?.embedding_model_id).toBe('model-new')
+    expect(s?.embedding_provider_id).toBe('prov1')
+    expect(idsForModel(sqlite, 'entities_vec_384', NEW)).toEqual(['e1', 'e2', 'e3'])
+    expect(storedProvidersJson(sqlite)).toBe('[{"id":"prov1","name":"prov1"}]')
+  })
+
+  it('leaves a local target unguarded: it relabels with no provider stored', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    storeProviders(sqlite, [])
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    await relabelModel(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      oldModelId: OLD,
+      target: { modelId: NEW, backend: 'local' },
+    })
+
+    expect(storySettings(sqlite)?.embedding_model_id).toBe('model-new')
+    expect(idsForModel(sqlite, 'entities_vec_384', NEW)).toEqual(['e1', 'e2', 'e3'])
+  })
+
+  it('rethrows the batch error as is while the provider is still stored', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    storeProviders(sqlite, ['prov1'])
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const diskFull = new Error('database or disk is full')
+    const failingRelabel: SwapDeps['runInTransaction'] = async (ops) => {
+      if (hasPatch(ops, relabelsOntoProvider)) throw diskFull
+      return runInTransaction(ops)
+    }
+    const { deps } = makeDeps(sqlite, failingRelabel, fn)
+
+    await expect(
+      relabelModel(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        oldModelId: OLD,
+        target: { modelId: NEW, backend: 'provider', providerId: 'prov1' },
       }),
     ).rejects.toBe(diskFull)
   })

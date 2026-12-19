@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { EmbedderInitError } from '@/lib/embedder'
-import { SwapBusyError, SwapConfigError, SwapProviderRemovedError } from '@/lib/embedder-swap'
+import {
+  RelabelProviderRemovedError,
+  SwapBusyError,
+  SwapConfigError,
+  SwapProviderRemovedError,
+} from '@/lib/embedder-swap'
 
 import { engineFailureNotice } from './engine-failure-copy'
 
@@ -103,6 +108,14 @@ describe('engineFailureNotice', () => {
     expect(engineFailureNotice(new SwapProviderRemovedError('s1', 'prov1'), 'current')).toEqual({
       level: 'error',
       message: "The embedding provider isn't configured.",
+    })
+  })
+
+  it("reads a relabel refused for a removed provider as its target's missing provider", () => {
+    expect(engineFailureNotice(new RelabelProviderRemovedError('s1', 'prov1'), 'target')).toEqual({
+      level: 'error',
+      message:
+        "The model you picked can't be used right now. Check it in App Settings · Embedding models.",
     })
   })
 

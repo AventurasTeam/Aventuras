@@ -4,7 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { logger } from '@/lib/diagnostics'
 import { EmbedderInitError } from '@/lib/embedder'
-import { resumeStorySwap, SwapBusyError, SwapConfigError } from '@/lib/embedder-swap'
+import {
+  RelabelProviderRemovedError,
+  resumeStorySwap,
+  SwapBusyError,
+  SwapConfigError,
+} from '@/lib/embedder-swap'
 import { toast } from '@/lib/toast'
 
 import { useSwapResumeActions } from './use-swap-resume-actions'
@@ -122,6 +127,19 @@ describe('useSwapResumeActions — report', () => {
     expect(log).toHaveBeenCalledWith('embedder.swap_start_failed', {
       storyId: 's1',
       error: "Can't use Xenova/all-MiniLM-L6-v2: a remove of this model is under way.",
+    })
+  })
+
+  it("toasts a relabel refused for a removed provider as its target's, not the story's", () => {
+    const { error, log } = spyOnSurfaces()
+    const { result } = renderHook(() => useSwapResumeActions('s1'))
+
+    result.current.report('relabel', new RelabelProviderRemovedError('s1', 'prov1'))
+
+    expect(error).toHaveBeenCalledWith(TARGET_UNAVAILABLE)
+    expect(log).toHaveBeenCalledWith('embedder.relabel_failed', {
+      storyId: 's1',
+      error: "Story s1's relabel target provider prov1 is no longer stored; refusing to relabel",
     })
   })
 

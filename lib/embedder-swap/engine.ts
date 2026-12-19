@@ -121,6 +121,17 @@ export class SwapProviderRemovedError extends Error {
   }
 }
 
+/** A relabel was refused, nothing written: the target's provider is no longer stored. */
+export class RelabelProviderRemovedError extends Error {
+  constructor(storyId: string, providerId: string, options?: ErrorOptions) {
+    super(
+      `Story ${storyId}'s relabel target provider ${providerId} is no longer stored; refusing to relabel`,
+      options,
+    )
+    this.name = 'RelabelProviderRemovedError'
+  }
+}
+
 const BATCH_SIZE = 16
 
 // The resolved config already carries the backend and (for provider) the
@@ -426,7 +437,19 @@ export async function relabelModel(
   }
   // The read guard holds the dim unchanged, so a provider target keeps it.
   ops.push(setEmbeddingTargetOp(storyId, target, deps.now(), { dropEffectiveDim: false }))
-  await deps.runInTransaction(ops)
+  const guardedProviderId =
+    target.backend === 'provider' && target.providerId ? target.providerId : null
+  try {
+    await deps.runInTransaction([
+      ...(guardedProviderId == null ? [] : [providerStoredGuardOp(guardedProviderId)]),
+      ...ops,
+    ])
+  } catch (error) {
+    if (guardedProviderId != null && !(await providerStillStored(deps, guardedProviderId))) {
+      throw new RelabelProviderRemovedError(storyId, guardedProviderId, { cause: error })
+    }
+    throw error
+  }
 }
 
 async function loadAllRows(
