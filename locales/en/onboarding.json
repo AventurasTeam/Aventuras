@@ -43,5 +43,20 @@
     "rejected": "{{provider}} rejected this key. Check it and try again.",
     "unreachable": "Couldn't reach {{provider}}. Check your connection and try again.",
     "retry": "Retry"
+  },
+  "embedder": {
+    "title": "Pick an embedder",
+    "body": "An embedding model lets Aventuras find relevant memory rows when generating responses.",
+    "selectLabel": "Embedder model",
+    "curatedGroup": "Curated local models",
+    "providerGroup": "Provider models",
+    "curatedOption": "{{name}} — {{size}} MB",
+    "providerOption": "{{provider}} / {{model}}",
+    "probing": "Checking the model…",
+    "probeTimeout": "The provider didn't answer in time.",
+    "damagedHint": "Advanced setup below opens Embedding models. Or pick another model.",
+    "listingFailed": "Couldn't read the installed models.",
+    "retry": "Retry",
+    "advancedSetup": "Advanced setup → install from a HuggingFace id, or import custom files — Settings · Embedding models"
   }
 }
