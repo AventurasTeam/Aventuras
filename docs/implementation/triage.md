@@ -1925,6 +1925,21 @@ the iframe … Received URL: unknown due to CORS`
   review (2026-12-18). **Settled by** the comment naming agent cards
   only.
 
+- **Onboarding pieces that need one home.** Slice 7.13's closing
+  simplifier pass left these, each needing a shared module or
+  component rather than a pick among its copies: the step heading
+  (title, rule, optional intro), repeated in the four step components
+  under `components/onboarding/`; the web focus hand-off to an error
+  region on `Retry`, in `provider-config-step.tsx` and
+  `embedder-step.tsx`, close to the shell's `reclaimLostFocus`; the
+  story helpers (`WAIT`, `isDisabled`) repeated across the five
+  onboarding stories files; the reducer-state fixtures shared by
+  `onboarding-machine.test.ts` and `wizard-chrome.test.ts`; and
+  `e2e/tests/app-settings-profiles.spec.ts`'s own `StoredSettings` and
+  `readSettings`, which `e2e/harness/stored-settings.ts` now covers.
+  Found at Slice 7.13's review (2026-12-19). **Settled by** one sweep
+  that gives each a home.
+
 - **The overlay list re-scrolls a hand-scrolled list when its sections
   change while a row is highlighted.** In `SearchableOverlayList`, the
   highlight effect (`components/ui/searchable-overlay-list.tsx`, the
