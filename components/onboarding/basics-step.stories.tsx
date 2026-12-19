@@ -162,7 +162,7 @@ export const PickingALanguage: Story = {
   },
 }
 
-/** A mount that took a language hand-off focuses the language trigger (I14). */
+/** A mount that took a language hand-off focuses the language trigger. */
 export const FocusesTheLanguageTrigger: Story = {
   args: { focusLanguage: true },
   play: async () => {

@@ -1,5 +1,5 @@
-import type { ReactElement, ReactNode } from 'react'
-import { ScrollView, View } from 'react-native'
+import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
+import { Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Button } from '@/components/ui/button'
@@ -49,6 +49,21 @@ export function OnboardingShell({
   const insets = useSafeAreaInsets()
   const isPhone = useTier() === 'phone'
   const hasError = error !== null && error !== ''
+  const cardRef = useRef<View>(null)
+
+  // A button that goes busy disables, and web drops its focus on <body>: hand it to the card, which
+  // stays mounted. Focus on a field or link elsewhere is left alone.
+  useEffect(() => {
+    if (!pending || Platform.OS !== 'web') return
+    const card = cardRef.current as unknown as HTMLElement | null
+    const active = document.activeElement
+    const lost = active === null || active === document.body
+    const stuckOnDisabled =
+      active !== null &&
+      (card?.contains(active) ?? false) &&
+      active.matches('[aria-disabled="true"]')
+    if (lost || stuckOnDisabled) card?.focus()
+  }, [pending])
 
   return (
     // Around the whole stack: the native column is flex-1, and a centred card has no fixed height.
@@ -64,9 +79,11 @@ export function OnboardingShell({
       >
         <View className={cn('flex-1', !isPhone && 'items-center justify-center p-6')}>
           <View
+            ref={cardRef}
             testID="onboarding-card"
+            tabIndex={Platform.OS === 'web' ? -1 : undefined}
             className={cn(
-              'bg-bg-base',
+              'bg-bg-base web:outline-none',
               isPhone
                 ? 'flex-1'
                 : 'max-h-full w-full max-w-[560px] rounded-lg border border-border shadow-lg shadow-black/5',

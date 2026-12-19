@@ -14,13 +14,13 @@ import type { OnboardingProviderType } from '@/lib/actions'
 import type { TestProviderResult } from '@/lib/ai'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
 import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
 
 import { ONBOARDING_KEY_URLS } from './key-urls'
 import type { ProviderCheckFailure, ProviderFields } from './onboarding-machine'
 import type { ProviderFieldFaults } from './provider-step'
+import { StepLink } from './step-link'
 
 export type ProviderConfigStepProps = {
   type: OnboardingProviderType
@@ -125,11 +125,14 @@ export function ProviderConfigStep({
 
   return (
     <View className="gap-5">
-      <Heading level={2}>
-        {compatible
-          ? t('onboarding:providerConfig.titleCompatible')
-          : t('onboarding:providerConfig.titleNative', { provider })}
-      </Heading>
+      <View className="gap-2">
+        <Heading level={2} size="base">
+          {compatible
+            ? t('onboarding:providerConfig.titleCompatible')
+            : t('onboarding:providerConfig.titleNative', { provider })}
+        </Heading>
+        <View className="h-px bg-border" />
+      </View>
 
       {compatible ? (
         <FormRow
@@ -210,15 +213,10 @@ export function ProviderConfigStep({
       </FormRow>
 
       {keyUrl === null ? null : (
-        <Text
-          size="sm"
-          accessibilityRole="link"
-          className="text-accent underline"
+        <StepLink
+          label={t('onboarding:providerConfig.keyLink', { provider })}
           onPress={() => openKeyPage(keyUrl)}
-          {...webEnterProps(() => openKeyPage(keyUrl))}
-        >
-          {t('onboarding:providerConfig.keyLink', { provider })}
-        </Text>
+        />
       )}
 
       {compatible ? (

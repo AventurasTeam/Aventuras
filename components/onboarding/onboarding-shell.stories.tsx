@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useEffect, useState } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
@@ -6,7 +7,7 @@ import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { t } from '@/lib/i18n'
 
-import { OnboardingShell } from './onboarding-shell'
+import { OnboardingShell, type OnboardingShellProps } from './onboarding-shell'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -120,6 +121,30 @@ export const Pending: Story = {
     const finish = button(new RegExp(`${COPY.finish}$`))
     expect(finish).toHaveAttribute('aria-busy', 'true')
     expect(isDisabled(finish)).toBe(true)
+  },
+}
+
+let startPending: () => void = () => {}
+
+function ShellThatGoesBusy(props: OnboardingShellProps) {
+  const [pending, setPending] = useState(false)
+  useEffect(() => {
+    startPending = () => setPending(true)
+  }, [])
+  return <OnboardingShell {...props} pending={pending} />
+}
+
+/** A focused primary that goes busy hands focus to the card, not to <body>. */
+export const FocusStaysWhenPrimaryGoesBusy: Story = {
+  args: { step: 3, onBack: fn() },
+  render: (args) => <ShellThatGoesBusy {...args} />,
+  play: async () => {
+    const next = button(COPY.next)
+    next.focus()
+    expect(next).toHaveFocus()
+    startPending()
+    await waitFor(() => expect(isDisabled(button(new RegExp(`${COPY.next}$`)))).toBe(true), WAIT)
+    await waitFor(() => expect(card()).toHaveFocus(), WAIT)
   },
 }
 

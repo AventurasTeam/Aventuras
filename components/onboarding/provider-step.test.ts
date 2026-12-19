@@ -165,7 +165,7 @@ describe('typedProviderValue', () => {
 })
 
 describe('providerFieldFaults', () => {
-  it('refuses a pasted key with a trailing newline (Review Focus 5)', () => {
+  it('refuses a pasted key with a trailing newline', () => {
     expect(
       providerFieldFaults('openrouter', { apiKey: `${OPENROUTER_KEY}\n`, endpoint: '' }),
     ).toStrictEqual({ apiKey: 'unsendableKey' })

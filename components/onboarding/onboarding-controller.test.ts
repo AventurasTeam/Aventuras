@@ -639,6 +639,26 @@ describe('the exit', () => {
     })
   })
 
+  it('a landing that cannot be computed fails the exit and leaves the exits live', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const h = setup()
+    await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)
+    h.deps.narrativeModelFor.mockImplementationOnce(() => {
+      throw new Error('table unreadable')
+    })
+    h.controller.finish({ kind: 'ready' })
+    await flush()
+    expect(h.deps.completeOnboarding).not.toHaveBeenCalled()
+    expect(peekLanding()).toBeNull()
+    expect(h.state().exit).toEqual({ status: 'failed' })
+    h.controller.skip()
+    await flush()
+    expect(h.deps.completeOnboarding).toHaveBeenCalledExactlyOnceWith({
+      kind: 'seed',
+      provider: OPENROUTER_INPUT,
+    })
+  })
+
   it('a second exit while one is pending writes once', async () => {
     const h = setup()
     await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)

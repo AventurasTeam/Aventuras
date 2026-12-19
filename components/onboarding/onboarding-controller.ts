@@ -51,7 +51,7 @@ export type OnboardingDeps = {
   notifyStale: () => void
 }
 
-/** How a curated pick stands on disk, from the gate on the would-be local default (I7, D1). */
+/** How a curated pick stands on disk, from the gate on the would-be local default (D1). */
 export type CuratedInstallState =
   | { kind: 'ready' }
   | { kind: 'absent' }
@@ -123,8 +123,6 @@ export function createOnboardingController({
 }): OnboardingController {
   let token = 0
   const calls: Record<CallSlot, AbortController | null> = { check: null, test: null, probe: null }
-  // Beside the reducer's state: the container's getState may not reflect a dispatch until the
-  // next render, and a second press in that window must not start a second write.
   let writingBasics = false
   let exit: 'idle' | 'running' | 'done' = 'idle'
 
@@ -160,15 +158,15 @@ export function createOnboardingController({
     state: OnboardingState,
   ): Promise<void> {
     if (exiting(state)) return
-    exit = 'running'
-    const narrativeModelId =
-      value.kind === 'seed' || value.kind === 'finish'
-        ? deps.narrativeModelFor(value.provider)
-        : null
-    // Before the exit: its rehydrate flips the root gate, which can mount the story list first.
-    setPendingLanding(landingFor(kind, state, narrativeModelId))
     dispatch({ type: 'exit-started', kind })
     try {
+      const narrativeModelId =
+        value.kind === 'seed' || value.kind === 'finish'
+          ? deps.narrativeModelFor(value.provider)
+          : null
+      // Before the exit: its rehydrate flips the root gate, which can mount the story list first.
+      setPendingLanding(landingFor(kind, state, narrativeModelId))
+      exit = 'running'
       await deps.completeOnboarding(value)
     } catch (error) {
       if (!(error instanceof AppSettingsStaleStoreError)) {

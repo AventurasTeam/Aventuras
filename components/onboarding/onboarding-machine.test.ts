@@ -290,7 +290,7 @@ describe('Step 3', () => {
   })
 })
 
-describe('late results (Review Focus 2)', () => {
+describe('late results', () => {
   it('drops a check a newer Next replaced', () => {
     const state = run(
       onStep3(),
@@ -427,7 +427,7 @@ describe('Step 4', () => {
   )
 })
 
-describe('a new list after Back (Review Focus 3)', () => {
+describe('a new list after Back', () => {
   function relist(state: OnboardingState, fetched: FetchOutcome): OnboardingState {
     return run(
       state,
@@ -500,7 +500,7 @@ describe('exits', () => {
     expect(run(failed, { type: 'probe-failed', token: 5, failure: PROBE_FAILURE })).toBe(failed)
   })
 
-  it('ignores a second exit while one is pending (Review Focus 1)', () => {
+  it('ignores a second exit while one is pending', () => {
     const pending = run(onStep4('openrouter', listed(CHAT)), {
       type: 'exit-started',
       kind: 'finish',

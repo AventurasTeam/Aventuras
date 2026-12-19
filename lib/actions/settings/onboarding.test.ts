@@ -130,7 +130,7 @@ const EARLIER: ProviderInstance = {
   favoriteModelIds: [],
 }
 
-// Review Focus 4's dev database: set profiles and an assignment a seed that ran replaces (M5).
+// A dev database that already holds set profiles and an assignment, which a seed that ran replaces.
 async function seedEarlierProviderRow(): Promise<void> {
   const modelRef = { providerId: EARLIER.id, modelId: 'old/model' }
   await seedRow({

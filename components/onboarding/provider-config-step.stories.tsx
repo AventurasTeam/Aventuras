@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Linking } from 'react-native'
 import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { OnboardingProviderType } from '@/lib/actions'
 import type { TestProviderResult } from '@/lib/ai'
 import { t } from '@/lib/i18n'
@@ -14,6 +15,8 @@ import { providerFieldFaults } from './provider-step'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
+const PHONE_360 = { viewport: { value: 'phone360' } }
+const TOUCH_FLOOR = '44px'
 const NO_FIELDS: ProviderFields = { apiKey: '', endpoint: '' }
 const A_KEY: ProviderFields = { apiKey: 'sk-or-v1-0000000000000001', endpoint: '' }
 
@@ -92,7 +95,27 @@ function Step3({
 const meta: Meta<typeof Step3> = {
   title: 'Compounds/Onboarding/ProviderConfigStep',
   component: Step3,
-  parameters: { layout: 'fullscreen' },
+  parameters: {
+    layout: 'fullscreen',
+    // No built-in key is 360 px wide, and an unknown key silently falls back to desktop.
+    viewport: {
+      options: {
+        phone360: {
+          name: 'Phone 360',
+          styles: { width: '360px', height: '800px' },
+          type: 'mobile',
+        },
+      },
+    },
+  },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <TierMark />
+      </>
+    ),
+  ],
   args: {
     type: 'openrouter',
     onTest: fn(),
@@ -339,5 +362,32 @@ export const ErrorRegionMountedBeforeFailure: Story = {
     const region = await stepErrorRegion()
     await expect(region).toHaveAttribute('aria-live', 'assertive')
     await expect(region).toBeEmptyDOMElement()
+  },
+}
+
+/** onboarding.md → Step 3: the title is the 15 px step title, with the rule under it. */
+export const TitleHasARule: Story = {
+  args: { type: 'openrouter' },
+  play: async () => {
+    const title = await screen.findByRole(
+      'heading',
+      {
+        level: 2,
+        name: t('onboarding:providerConfig.titleNative', { provider: typeName('openrouter') }),
+      },
+      WAIT,
+    )
+    await expect(title.nextElementSibling?.getBoundingClientRect().height).toBe(1)
+  },
+}
+
+/** Phone: the key link keeps the 44 px tap floor. */
+export const PhoneKeyLinkReachesTouchFloor: Story = {
+  args: { type: 'openrouter' },
+  globals: PHONE_360,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const link = await screen.findByRole('link', { name: keyLinkName('openrouter') }, WAIT)
+    await waitFor(() => expect(getComputedStyle(link).minHeight).toBe(TOUCH_FLOOR), WAIT)
   },
 }

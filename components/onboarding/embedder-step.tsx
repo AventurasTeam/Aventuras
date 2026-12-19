@@ -11,10 +11,10 @@ import { embedGateBody } from '@/components/wizard/embedder-gate-blocked'
 import type { CatalogEntry } from '@/lib/ai'
 import { EMBEDDER_CATALOG, getCatalogEntry } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
-import { webEnterProps } from '@/lib/keyboard'
 import { cn } from '@/lib/utils'
 
 import type { EmbedderChoice, EmbedderProbeFailure, Step4Refusal } from './onboarding-machine'
+import { StepLink } from './step-link'
 
 export type EmbedderStepProps = {
   value: EmbedderChoice
@@ -103,7 +103,6 @@ export function EmbedderStep({
   ]
   const description =
     value.group === 'curated' ? getCatalogEntry(value.modelId)?.shortDescription : undefined
-  const advanced = disabled ? undefined : onAdvancedSetup
 
   // Retry unmounts when the refusal clears, and a focused element that unmounts drops focus on
   // <body>: hand it to the region, which stays mounted.
@@ -114,8 +113,11 @@ export function EmbedderStep({
 
   return (
     <View className="gap-5">
-      <View className="gap-1.5">
-        <Heading level={2}>{t('onboarding:embedder.title')}</Heading>
+      <View className="gap-2">
+        <Heading level={2} size="base">
+          {t('onboarding:embedder.title')}
+        </Heading>
+        <View className="h-px bg-border" />
         <Text size="sm" variant="muted">
           {t('onboarding:embedder.body')}
         </Text>
@@ -200,16 +202,11 @@ export function EmbedderStep({
         ) : null}
       </View>
 
-      <Text
-        size="sm"
-        accessibilityRole="link"
-        aria-disabled={disabled}
-        className={cn('text-accent underline', disabled && 'opacity-50')}
-        onPress={advanced}
-        {...webEnterProps(advanced)}
-      >
-        {t('onboarding:embedder.advancedSetup')}
-      </Text>
+      <StepLink
+        label={t('onboarding:embedder.advancedSetup')}
+        onPress={onAdvancedSetup}
+        disabled={disabled}
+      />
     </View>
   )
 }

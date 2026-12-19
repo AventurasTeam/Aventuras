@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { CatalogEntry } from '@/lib/ai'
 import { EMBEDDER_CATALOG, getDefaultCatalogEntry, type CatalogModelEntry } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
@@ -12,6 +13,8 @@ import { OnboardingShell } from './onboarding-shell'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
+const PHONE_360 = { viewport: { value: 'phone360' } }
+const TOUCH_FLOOR = '44px'
 const DEFAULT_ENTRY = getDefaultCatalogEntry()
 const OTHER_ENTRY = EMBEDDER_CATALOG.models.find((entry) => entry.id !== DEFAULT_ENTRY.id)!
 const EMBED_MODEL: CatalogEntry = { id: 'nomic-embed-text:latest', embedding: true }
@@ -73,7 +76,27 @@ function Step4({ onChange, onRetryListing, onFinish, onSkip, onBack, ...step }: 
 const meta: Meta<typeof Step4> = {
   title: 'Compounds/Onboarding/EmbedderStep',
   component: Step4,
-  parameters: { layout: 'fullscreen' },
+  parameters: {
+    layout: 'fullscreen',
+    // No built-in key is 360 px wide, and an unknown key silently falls back to desktop.
+    viewport: {
+      options: {
+        phone360: {
+          name: 'Phone 360',
+          styles: { width: '360px', height: '800px' },
+          type: 'mobile',
+        },
+      },
+    },
+  },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <TierMark />
+      </>
+    ),
+  ],
   args: {
     providerModels: [],
     probe: { status: 'idle' },
@@ -301,5 +324,31 @@ export const DisabledWhileAnExitIsPending: Story = {
     await expect(link).toHaveAttribute('aria-disabled', 'true')
     link.click()
     await expect(args.onAdvancedSetup).not.toHaveBeenCalled()
+  },
+}
+
+/** onboarding.md → Step 4: the title is the 15 px step title, with the rule under it. */
+export const TitleHasARule: Story = {
+  play: async () => {
+    const title = await screen.findByRole(
+      'heading',
+      { level: 2, name: t('onboarding:embedder.title') },
+      WAIT,
+    )
+    await expect(title.nextElementSibling?.getBoundingClientRect().height).toBe(1)
+  },
+}
+
+/** Phone: the advanced-setup link keeps the 44 px tap floor. */
+export const PhoneAdvancedLinkReachesTouchFloor: Story = {
+  globals: PHONE_360,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const link = await screen.findByRole(
+      'link',
+      { name: t('onboarding:embedder.advancedSetup') },
+      WAIT,
+    )
+    await waitFor(() => expect(getComputedStyle(link).minHeight).toBe(TOUCH_FLOOR), WAIT)
   },
 }
