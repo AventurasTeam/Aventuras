@@ -396,6 +396,41 @@ export const EmbeddingModelsNotOffered: Story = {
   },
 }
 
+const REMOVED_EMBEDDING_REF: ModelRef = { providerId: 'refreshed', modelId: 'embed-gone' }
+const REFRESHED_PROVIDER: ProviderSource = {
+  id: 'refreshed',
+  name: 'Refreshed',
+  models: [{ id: 'chat-1' }],
+  hasFetchedList: true,
+  notOfferedIds: [REMOVED_EMBEDDING_REF.modelId],
+}
+
+/**
+ * A favourite the refreshed catalog dropped, whose retained override says embedding, is skipped
+ * like any embedding favourite; a value naming it is still absent from the catalog, so it reads ⚠.
+ */
+export const RemovedEmbeddingFavoriteIsSkipped: Story = {
+  render: () => (
+    <DemoPicker
+      providers={[REFRESHED_PROVIDER]}
+      initialValue={REMOVED_EMBEDDING_REF}
+      initialFavorites={[REMOVED_EMBEDDING_REF, { providerId: 'refreshed', modelId: 'chat-1' }]}
+    />
+  ),
+  play: async () => {
+    const trigger = screen.getByRole('button', {
+      name: selectedModel(REMOVED_EMBEDDING_REF.modelId),
+    })
+    await expect(
+      within(trigger).getByText(`⚠ ${REMOVED_EMBEDDING_REF.modelId}`),
+    ).toBeInTheDocument()
+
+    await userEvent.click(trigger)
+    await favoriteRow({ providerId: 'refreshed', modelId: 'chat-1' })
+    await expect(screen.queryAllByRole('option', { name: /embed-gone/ })).toHaveLength(0)
+  },
+}
+
 // Stresses the inline composer's `Under:` panel scroll cap. With 10+
 // providers the panel hits its 180px max-height and the inner ScrollView
 // becomes the scroll surface — verify by opening the picker, tapping

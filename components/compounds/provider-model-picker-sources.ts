@@ -59,17 +59,18 @@ export function providerSources(providers: readonly ProviderInstance[]): Provide
         .map((model) => entryOf(model.id)),
       ...(provider.customModelIds ?? []).map(entryOf),
     ])
-    // A refresh keeps a removed favourite and its override; if that says embedding it is skipped (R26).
+    // A refresh keeps a removed favourite and its override; one that says embedding is skipped
+    // (R26) without joining the models, so a value naming it still reads missing from the catalog.
     const listed = new Set(models.map((model) => model.id))
-    const hiddenFavorites = provider.favoriteModelIds
-      .filter((id) => !listed.has(id))
-      .map(entryOf)
-      .filter((entry) => entry.offered === false)
+    const notOfferedIds = provider.favoriteModelIds.filter(
+      (id) => !listed.has(id) && entryOf(id).offered === false,
+    )
     return {
       id: provider.id,
       name: provider.displayName,
-      models: uniqueById([...models, ...hiddenFavorites]),
+      models,
       hasFetchedList,
+      ...(notOfferedIds.length > 0 ? { notOfferedIds } : {}),
     }
   })
 }

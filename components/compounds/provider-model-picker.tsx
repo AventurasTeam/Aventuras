@@ -59,6 +59,8 @@ type ProviderSource = {
   models: ModelEntry[]
   /** false: no catalog fetch stored a list, so nothing reads as missing from it (R25). */
   hasFetchedList: boolean
+  /** Favourite ids the catalog dropped but whose override says embedding: skipped (R26), never a catalog entry. */
+  notOfferedIds?: string[]
 }
 
 type ProviderModelPickerProps = {
@@ -613,7 +615,9 @@ function ProviderModelPicker({
           const providerName = provider?.name ?? favRef.providerId
           const modelEntry = provider?.models.find((m) => m.id === favRef.modelId)
           // Skipped, not drawn broken: the provider lists it, just never for a generation slot.
-          if (modelEntry?.offered === false) return null
+          if (modelEntry?.offered === false || provider?.notOfferedIds?.includes(favRef.modelId)) {
+            return null
+          }
           const brokenFavorite = provider != null && provider.hasFetchedList && modelEntry == null
           if (
             !matchesQuery(
