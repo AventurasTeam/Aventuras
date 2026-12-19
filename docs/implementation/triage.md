@@ -1921,3 +1921,11 @@ the iframe … Received URL: unknown due to CORS`
   narrative card uses `narrative-profile-card`. Found at Slice 7.13's
   review (2026-12-18). **Settled by** the comment naming agent cards
   only.
+
+- **The Android status bar is white on the light pages.** On the slot
+  AVD (not in night mode) the clock and icons are white on the light
+  wizard and story-list pages, so they can't be read. No `StatusBar` or
+  `expo-status-bar` use exists in `app`, `lib` or `components`, and
+  `app.json:9` sets `userInterfaceStyle: automatic`. Found at Slice
+  7.13's manual Android run (2026-12-19). **Settled by** the root layout
+  setting the status-bar style from the resolved theme.
