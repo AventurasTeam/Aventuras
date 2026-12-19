@@ -36,27 +36,16 @@ function knownCopy(key: string, options?: Record<string, unknown>): string {
 const button = (page: Page, key: string): Locator =>
   page.getByRole('button', { name: knownCopy(key), exact: true })
 
-// A link-styled exit may take the `button` or the `link` role; either finds it.
-const exitLink = (page: Page, key: string): Locator => {
-  const name = knownCopy(key)
-  return page
-    .getByRole('button', { name, exact: true })
-    .or(page.getByRole('link', { name, exact: true }))
-}
+const exitLink = (page: Page, key: string): Locator =>
+  page.getByRole('link', { name: knownCopy(key), exact: true })
 
 const typeName = (type: OnboardingProviderType): string =>
   knownCopy(`settings:providers.types.${type}`)
 
 export const onboarding = {
   /** The progress line, "Step N of 4" (`onboarding:shell.progress`). */
-  progress: (page: Page, step: 1 | 2 | 3 | 4): Locator => {
-    const text = knownCopy(COPY.progress, { step })
-    // Text under the dots, or the dots' own label: either carries the line.
-    return page
-      .getByText(text, { exact: true })
-      .or(page.getByLabel(text, { exact: true }))
-      .first()
-  },
+  progress: (page: Page, step: 1 | 2 | 3 | 4): Locator =>
+    page.getByText(knownCopy(COPY.progress, { step }), { exact: true }).first(),
   next: (page: Page): Locator => button(page, COPY.next),
   back: (page: Page): Locator => button(page, COPY.back),
   finish: (page: Page): Locator => button(page, COPY.finish),
@@ -69,7 +58,7 @@ export const onboarding = {
   apiKey: (page: Page): Locator => page.getByLabel(knownCopy(COPY.apiKey), { exact: true }),
   endpoint: (page: Page): Locator => page.getByLabel(knownCopy(COPY.endpoint), { exact: true }),
   testConnection: (page: Page): Locator => button(page, COPY.test),
-  // Step 3's result line sits in a status region, beside the toasts' own.
+  // Step 3's result line sits in a status region, as the toasts and the shell's progress line do.
   testFailedCompatible: (page: Page): Locator =>
     page.getByRole('status').getByText(knownCopy(COPY.testFailedCompatible), { exact: true }),
   // Step 3's `Next` failure: the step's alert region, not the shell's (both always mounted).

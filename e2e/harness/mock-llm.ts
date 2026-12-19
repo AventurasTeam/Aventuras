@@ -241,14 +241,14 @@ export type MockLlm = {
   ) => void
   /**
    * From now on `GET …/models` answers `{ data: models }` and `GET …/key` answers 200, until a
-   * `serveModelCatalog` call; both 404 before it, so a launch refresh stores nothing. Neither is
-   * recorded in `requests`.
+   * `serveModelCatalog` call. `/models` 404s until either catalog opt-in and `/key` until this one,
+   * so a launch refresh stores nothing. Neither is recorded in `requests`.
    */
   serveOpenRouterCatalog: (models: readonly MockCatalogModel[]) => void
   /**
    * From now on `GET …/models` answers `{ data: models }`, which the OpenRouter and the
-   * OpenAI-compatible parsers both read; 404 before it. `GET …/key` answers 404 after it. Not
-   * recorded in `requests`.
+   * OpenAI-compatible parsers both read; 404 until either catalog opt-in. `GET …/key` answers 404
+   * after it. Not recorded in `requests`.
    */
   serveModelCatalog: (models: readonly MockCatalogModel[]) => void
   /**
@@ -330,7 +330,8 @@ export async function startMockLlm(): Promise<MockLlm> {
   let unheldThrow: { error: unknown } | undefined
   // Null until a spec opts in: /models and /key stay 404, as every non-chat path is.
   let servedCatalog: readonly MockCatalogModel[] | null = null
-  // OpenRouter's key check has its own opt-in: an OpenAI-compatible server has no /key route.
+  // `serveOpenRouterCatalog` turns the key check on with `/models`: an OpenAI-compatible server has
+  // no /key route.
   let serveKeyCheck = false
   let embeddingDim: number | null = null
   let failEmbeddingsNext: number | null = null

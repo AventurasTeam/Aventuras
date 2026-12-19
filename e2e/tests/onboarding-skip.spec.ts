@@ -134,7 +134,6 @@ test.describe('onboarding · Skip on Step 4 with the fixture model installed', (
     await configureProvider(page, { type: 'openai-compatible', endpoint: llm.url })
     await onboarding.skip(page).click()
 
-    // Silent until the installed listing answers, so the wait covers the scan.
     await expect(home.appBannerMessage(page, 'no-embedder')).toBeVisible({ timeout: 20_000 })
     const stored = await readSettings(page)
     expect(stored.providers).toHaveLength(1)
