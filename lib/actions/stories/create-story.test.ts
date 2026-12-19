@@ -1163,10 +1163,10 @@ describe('createStoryWithBranch — a provider no longer stored', () => {
         return ctx.runInTransaction(ops)
       },
     }
-    const settings = buildStorySettings('creative', {
-      ...NO_APP_DEFAULTS,
-      embeddingProviderId: PROVIDER_ID,
-    })
+    const settings = {
+      ...buildStorySettings('creative', NO_APP_DEFAULTS),
+      embedding_provider_id: PROVIDER_ID,
+    }
 
     await createStoryWithBranch(input({ settings }), deleteLandsFirst, 1000)
 
