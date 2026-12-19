@@ -1,8 +1,10 @@
 import { defaultProviderDisplayName, PROVIDER_DEFAULTS, type ProviderDefaultsTable } from '@/lib/ai'
 import type { SqlOp } from '@/lib/db'
 import type { DensitySetting } from '@/lib/density'
+import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import { t, type UiLanguage } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { setAppearanceDensity, setAppearanceThemeId } from './appearance'
 import { setEmbedderDefaultsOps, type EmbedderDefaultsInput } from './embedder'
@@ -48,16 +50,22 @@ export async function writeOnboardingBasics(
   ctx: DbCtx,
 ): Promise<{ stale: boolean }> {
   const writes = [
-    () => setAppearanceThemeId(basics.themeId, ctx),
-    () => setAppearanceDensity(basics.density, ctx),
-    () => setUiLanguage(basics.uiLanguage, ctx),
-  ]
+    ['theme', () => setAppearanceThemeId(basics.themeId, ctx)],
+    ['density', () => setAppearanceDensity(basics.density, ctx)],
+    ['language', () => setUiLanguage(basics.uiLanguage, ctx)],
+  ] as const
   let stale = false
-  for (const write of writes) {
+  for (const [setter, write] of writes) {
     try {
       await write()
     } catch (error) {
-      if (!(error instanceof AppSettingsStaleStoreError)) throw error
+      if (!(error instanceof AppSettingsStaleStoreError)) {
+        logger.error('action_layer.onboarding_basics_setter_failed', {
+          setter,
+          error: redactSecretsInText(messageOf(error)),
+        })
+        throw error
+      }
       stale = true
     }
   }

@@ -17,6 +17,14 @@ import {
   type SqlOp,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import {
+  __resetDiagnosticsGate,
+  __resetHttpCallKnownSecrets,
+  clearBuffers,
+  configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
+  registerProviderSecrets,
+} from '@/lib/diagnostics'
 import { __addTestUiLanguage, __resetUiLanguages, resolveStoredUiLanguage } from '@/lib/i18n'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
@@ -198,7 +206,26 @@ function counted(run: (ops: SqlOp[]) => Promise<void> = (ops) => t.runInTransact
   return { ctx: { db, runInTransaction }, runInTransaction, selects: () => selects }
 }
 
+const SETTER_FAILED = 'action_layer.onboarding_basics_setter_failed'
+const BASICS_SECRET = 'sk-basics-onboarding-0001'
+
+function logsOf(kind: string): Record<string, unknown>[] {
+  return getDiagnosticsSnapshot()
+    .logEntries.filter((entry) => entry.kind === kind)
+    .map((entry) => entry.fields)
+}
+
 describe('writeOnboardingBasics', () => {
+  beforeEach(() => {
+    clearBuffers()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+  })
+  afterEach(() => {
+    __resetDiagnosticsGate()
+    __resetHttpCallKnownSecrets()
+    clearBuffers()
+  })
+
   it('writes the theme, then the density, then the language, each re-read', async () => {
     await seedRow()
     const after: ReturnType<typeof basicsAndStamp>[] = []
@@ -227,6 +254,7 @@ describe('writeOnboardingBasics', () => {
 
     expect(await writeOnboardingBasics(basics(), ctx())).toEqual({ stale: true })
 
+    expect(logsOf(SETTER_FAILED)).toStrictEqual([])
     // The theme's re-read failed on the corrupt density; the density write repaired the row.
     expect(appSettingsStore.getAppSettings()).toMatchObject({
       appearance: { themeId: 'dark', density: 'compact' },
@@ -253,6 +281,29 @@ describe('writeOnboardingBasics', () => {
       stamp: null,
     })
   })
+
+  it.each([
+    [1, 'theme'],
+    [2, 'density'],
+    [3, 'language'],
+  ])(
+    'logs batch %s failing as the %s setter, its message redacted, and rejects with the error unchanged',
+    async (failing, setter) => {
+      await seedRow()
+      registerProviderSecrets({ apiKey: BASICS_SECRET })
+      const failure = new Error(`disk full near ${BASICS_SECRET}`)
+      let batches = 0
+      const { ctx: counting } = counted(async (ops) => {
+        batches += 1
+        if (batches === failing) throw failure
+        await t.runInTransaction(ops)
+      })
+
+      await expect(writeOnboardingBasics(basics(), counting)).rejects.toBe(failure)
+
+      expect(logsOf(SETTER_FAILED)).toStrictEqual([{ setter, error: 'disk full near ***' }])
+    },
+  )
 })
 
 describe('completeOnboarding · Finish', () => {
