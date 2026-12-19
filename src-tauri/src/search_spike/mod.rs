@@ -16,6 +16,8 @@ mod fixture;
 mod r1;
 #[cfg(test)]
 mod r3;
+#[cfg(test)]
+mod r4;
 
 static REGISTER: Once = Once::new();
 
