@@ -1,12 +1,13 @@
 //! The vec0 comparison: R0's vec0 semantics, and Options B1, B2 and B3 against Option A's exact
 //! results on the same fixtures and query vectors.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use sqlx::Row;
 use sqlx::sqlite::{Sqlite, SqliteArguments, SqliteRow};
 
 use super::fixture::{self, Schema, Size, Story};
+use super::r4::{self, Lore};
 use super::r5;
 use super::*;
 
@@ -80,12 +81,14 @@ pub(crate) fn vec0_ddl(table: &str, columns: &str, dims: usize, chunk_size: usiz
     )
 }
 
-/// A's R1 and R2 query vector seeds, so B ranks the vectors A ranked.
+/// A's R1 query vector seed (R4 uses it too) and R2's, so B ranks the vectors A ranked.
 const R1_SEED: u64 = 0xD1B5_4A32_D192_ED03;
 const R2_SEED: u64 = 0x2545_F491_4F6C_DD1D;
 const R1_K: usize = 50;
 const R2_K: usize = 60;
 const R2_N: usize = 20;
+const LORE_TOP: usize = 20;
+const NEIGHBOURS: usize = 3;
 
 fn mb(bytes: i128) -> String {
     format!("{:+.1}MB", bytes as f64 / 1e6)
@@ -566,6 +569,340 @@ pub(crate) async fn r2_vec0(
     .await
 }
 
+const LORE_JOIN: &str = "entries e
+     JOIN search_sources src ON src.lore_id = e.id
+     JOIN search_chunks c ON c.source_id = src.id";
+
+/// Every branch's lore: a row per chunk for B1 and B2, per key for B3.
+fn lore_fill(table: &Table, story: &str) -> (String, Vec<Arg>) {
+    let sql = match table.layout {
+        Layout::B1 | Layout::B2 => format!(
+            "INSERT INTO vb (rowid, story, branch, embedding)
+             SELECT c.id, e.story_id, {}, v.embedding
+             FROM {LORE_JOIN} JOIN search_vectors v ON v.key_id = c.key_id AND v.space_id = ?2
+             WHERE e.story_id = ?1 ORDER BY c.id",
+            table.branch_sql("e.branch_id")
+        ),
+        Layout::B3 => format!(
+            "INSERT INTO vb (rowid, story, embedding)
+             SELECT k.key_id, ?1, v.embedding
+             FROM (SELECT DISTINCT c.key_id FROM {LORE_JOIN} WHERE e.story_id = ?1) k
+             JOIN search_vectors v ON v.key_id = k.key_id AND v.space_id = ?2
+             ORDER BY k.key_id"
+        ),
+    };
+    (sql, vec![Arg::Text(story.into()), Arg::Int(fixture::SPACE)])
+}
+
+/// R4's lore fixture, with the measured branch's chunk ids and keys mapped to its lore ids.
+struct LoreCx<'a> {
+    pool: &'a SqlitePool,
+    path: &'a Path,
+    story: &'a str,
+    branch: &'a str,
+    docs: &'a [String],
+    dims: usize,
+    by_chunk: HashMap<i64, String>,
+    by_key: HashMap<i64, String>,
+}
+
+/// The top 20 docs in the measured branch: scoped by the branch for B1 and B2, by doc ids for B3.
+fn lore_knn(table: &Table, cx: &LoreCx<'_>, q: &[u8]) -> Result<(String, Vec<Arg>), String> {
+    let mut args = vec![
+        Arg::Blob(q.to_vec()),
+        Arg::Int(LORE_TOP as i64),
+        Arg::Text(cx.story.into()),
+    ];
+    let sql = match table.layout {
+        Layout::B1 | Layout::B2 => {
+            args.push(Arg::Text(table.branch_value(Some(cx.branch))));
+            "WITH k AS MATERIALIZED (
+               SELECT rowid AS id, distance AS d FROM vb
+               WHERE embedding MATCH ?1 AND k = ?2 AND story = ?3 AND branch = ?4)
+             SELECT src.lore_id, k.d FROM k
+             JOIN search_chunks c ON c.id = k.id
+             JOIN search_sources src ON src.id = c.source_id
+             ORDER BY k.d, src.lore_id"
+        }
+        Layout::B3 => {
+            args.push(Arg::Text(serde_json::to_string(cx.docs).map_err(err)?));
+            "WITH vis AS MATERIALIZED (
+               SELECT src.lore_id AS lore, c.key_id AS key_id FROM json_each(?4) j
+               JOIN search_sources src ON src.lore_id = j.value
+               JOIN search_chunks c ON c.source_id = src.id),
+             k AS MATERIALIZED (
+               SELECT rowid AS key_id, distance AS d FROM vb
+               WHERE embedding MATCH ?1 AND k = ?2 AND story = ?3
+                 AND rowid IN (SELECT key_id FROM vis))
+             SELECT vis.lore, k.d FROM k JOIN vis ON vis.key_id = k.key_id
+             ORDER BY k.d, vis.lore"
+        }
+    };
+    Ok((sql.to_owned(), args))
+}
+
+/// Near-duplicates as one statement: each of the branch's docs drives a KNN of 4, itself
+/// included, within the branch.
+fn near_dup_sql(table: &Table, cx: &LoreCx<'_>) -> (String, Vec<Arg>) {
+    let mut args = vec![
+        Arg::Int(fixture::SPACE),
+        Arg::Text(cx.story.into()),
+        Arg::Text(cx.branch.into()),
+    ];
+    let (id, filter) = match table.layout {
+        Layout::B1 | Layout::B2 => {
+            args.push(Arg::Text(table.branch_value(Some(cx.branch))));
+            ("c.id", "n.branch = ?4")
+        }
+        Layout::B3 => ("c.key_id", "n.rowid IN (SELECT id FROM a)"),
+    };
+    let sql = format!(
+        "WITH a AS MATERIALIZED (
+           SELECT {id} AS id, v.embedding AS emb FROM {LORE_JOIN}
+           JOIN search_vectors v ON v.key_id = c.key_id AND v.space_id = ?1
+           WHERE e.story_id = ?2 AND e.branch_id = ?3)
+         SELECT a.id, n.rowid, n.distance FROM a CROSS JOIN vb n
+         WHERE n.embedding MATCH a.emb AND n.k = {} AND n.story = ?2 AND {filter}",
+        NEIGHBOURS + 1
+    );
+    (sql, args)
+}
+
+type Neighbours = HashMap<String, Vec<String>>;
+
+/// Each doc's nearest 3 others, by lore id; fails on an id outside the branch.
+fn neighbours(rows: &[SqliteRow], names: &HashMap<i64, String>) -> Result<Neighbours, String> {
+    let mut by: HashMap<i64, Vec<(f64, i64)>> = HashMap::new();
+    for r in rows {
+        let (a, n, d): (i64, i64, f64) = (r.get(0), r.get(1), r.get(2));
+        let found = by.entry(a).or_default();
+        if a != n {
+            found.push((d, n));
+        }
+    }
+    let name = |id: i64| {
+        names
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| format!("{id} is outside the branch: the filter leaks"))
+    };
+    by.into_iter()
+        .map(|(a, mut v)| {
+            v.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)));
+            v.truncate(NEIGHBOURS);
+            Ok((
+                name(a)?,
+                v.into_iter().map(|x| name(x.1)).collect::<Result<_, _>>()?,
+            ))
+        })
+        .collect()
+}
+
+/// R4's B arms on the lorebook fixture: the partitioned top 20, against A's, and near-duplicates
+/// in SQL. Every table must find the same neighbours.
+pub(crate) async fn r4_vec0(
+    log: &mut Log,
+    dir: &Path,
+    size: &Size,
+    lore: &Lore,
+    dims_list: &[usize],
+    chunk_sizes: &[usize],
+) -> Result<(), String> {
+    let mut failures = 0;
+    for &dims in dims_list {
+        let path = dir.join(format!("vec0-R4-{dims}.db"));
+        let res = match r4::build(&path, size, lore, dims).await {
+            Ok(fx) => {
+                let res = r4_width(log, &fx, &path, lore, dims, chunk_sizes).await;
+                fx.pool.close().await;
+                res
+            }
+            Err(e) => Err(e),
+        };
+        remove_db(&path);
+        match res {
+            Ok(n) => failures += n,
+            Err(e) => {
+                failures += 1;
+                log.line(format!("R4 dims={dims:4} vec0 ERROR {e}"));
+            }
+        }
+    }
+    match failures {
+        0 => Ok(()),
+        n => Err(format!("{n} R4 vec0 runs failed")),
+    }
+}
+
+/// Returns the number of tables that failed.
+async fn r4_width(
+    log: &mut Log,
+    fx: &r4::Fixture,
+    path: &Path,
+    lore: &Lore,
+    dims: usize,
+    chunk_sizes: &[usize],
+) -> Result<usize, String> {
+    let pool = &fx.pool;
+    let story = fx.story.id.as_str();
+    let q = f32_blob(&Rng(R1_SEED ^ dims as u64).normal_vec(dims));
+    let expected: Vec<String> = rows(
+        pool,
+        &format!(
+            "SELECT e.id FROM {LORE_JOIN}
+             JOIN search_vectors v ON v.key_id = c.key_id AND v.space_id = ?2
+             WHERE e.story_id = ?3 AND e.branch_id = ?4
+             ORDER BY vec_distance_cosine(v.embedding, ?1), e.id LIMIT ?5"
+        ),
+        &[
+            Arg::Blob(q.clone()),
+            Arg::Int(fixture::SPACE),
+            Arg::Text(story.into()),
+            Arg::Text(fx.branch.clone()),
+            Arg::Int(LORE_TOP as i64),
+        ],
+    )
+    .await?
+    .iter()
+    .map(|r| r.get(0))
+    .collect();
+    let ids = rows(
+        pool,
+        &format!(
+            "SELECT c.id, c.key_id, e.id FROM {LORE_JOIN} WHERE e.story_id = ?1 AND e.branch_id = ?2"
+        ),
+        &[Arg::Text(story.into()), Arg::Text(fx.branch.clone())],
+    )
+    .await?;
+    let cx = LoreCx {
+        pool,
+        path,
+        story,
+        branch: &fx.branch,
+        docs: &fx.branch_docs,
+        dims,
+        by_chunk: ids.iter().map(|r| (r.get(0), r.get(2))).collect(),
+        by_key: ids.iter().map(|r| (r.get(1), r.get(2))).collect(),
+    };
+    log.line(format!(
+        "R4 dims={dims:4} vec0 lore_docs={} copies={} lore_chunks={} A's lore vectors={} (one per key)",
+        lore.docs,
+        lore.copies,
+        lore.docs * (lore.copies + 1),
+        mb((lore.docs * dims * 4) as i128)
+    ));
+    let mut failures = 0;
+    let mut reference: Option<Neighbours> = None;
+    for table in Table::all(chunk_sizes, false) {
+        let res = r4_table(log, &cx, &table, lore, &q, &expected, &mut reference).await;
+        drop_table(pool).await;
+        if let Err(e) = res {
+            failures += 1;
+            log.line(format!("R4 dims={dims:4} {} ERROR {e}", table.label()));
+        }
+    }
+    Ok(failures)
+}
+
+async fn r4_table(
+    log: &mut Log,
+    cx: &LoreCx<'_>,
+    table: &Table,
+    lore: &Lore,
+    q: &[u8],
+    expected: &[String],
+    reference: &mut Option<Neighbours>,
+) -> Result<(), String> {
+    let label = format!("R4 dims={:4} {}", cx.dims, table.label());
+    let built = build_table(
+        cx.pool,
+        cx.path,
+        table,
+        cx.dims,
+        false,
+        &lore_fill(table, cx.story),
+    )
+    .await?;
+    let want = match table.layout {
+        Layout::B3 => lore.docs,
+        Layout::B1 | Layout::B2 => lore.docs * (lore.copies + 1),
+    };
+    if built.rows != want as i64 {
+        return Err(format!("vb holds {} rows, expected {want}", built.rows));
+    }
+    log.line(format!("{label} {}", built.describe()));
+
+    let (sql, args) = lore_knn(table, cx, q)?;
+    let fetch = || async {
+        let got: Vec<String> = rows(cx.pool, &sql, &args)
+            .await?
+            .iter()
+            .map(|r| r.get(0))
+            .collect();
+        match got == expected {
+            true => Ok(got.len()),
+            false => Err(format!(
+                "top {LORE_TOP} {got:?} differs from A's {expected:?}"
+            )),
+        }
+    };
+    let plan_knn = plan(cx.pool, &sql, &args).await?;
+    fetch().await?;
+    let (first, med, max, n) = time_runs(fetch).await?;
+    let scope = match table.layout {
+        Layout::B3 => "docIds",
+        Layout::B1 | Layout::B2 => "branch",
+    };
+    log.line(format!(
+        "{label} semantic scope={scope} rows={n} first={first:.1?} median={med:.1?} max={max:.1?} (same top {LORE_TOP} as A)"
+    ));
+    log.line(format!("   plan: {plan_knn}"));
+
+    let (sql, args) = near_dup_sql(table, cx);
+    let names = match table.layout {
+        Layout::B3 => &cx.by_key,
+        Layout::B1 | Layout::B2 => &cx.by_chunk,
+    };
+    let plan_dup = plan(cx.pool, &sql, &args).await?;
+    let found = neighbours(&rows(cx.pool, &sql, &args).await?, names)?;
+    if found.len() != cx.docs.len() || found.values().any(|v| v.len() != NEIGHBOURS) {
+        return Err(format!(
+            "near-dup: {} docs with neighbours, expected {} with {NEIGHBOURS} each",
+            found.len(),
+            cx.docs.len()
+        ));
+    }
+    for k in 0..r4::PLANTED {
+        let (doc, twin) = (&cx.docs[2 * k], &cx.docs[2 * k + 1]);
+        if found[doc].first() != Some(twin) {
+            return Err(format!(
+                "near-dup: planted pair {doc} found {:?} as nearest",
+                found[doc].first()
+            ));
+        }
+    }
+    let (first, med, max, _) =
+        time_runs(|| async { Ok(neighbours(&rows(cx.pool, &sql, &args).await?, names)?.len()) })
+            .await?;
+    let n = cx.docs.len();
+    log.line(format!(
+        "{label} near-dup sql knns={n} k={} pairs={} first={first:.1?} median={med:.1?} max={max:.1?} planted={}/{}",
+        NEIGHBOURS + 1,
+        n * n,
+        r4::PLANTED,
+        r4::PLANTED
+    ));
+    log.line(format!("   plan: {plan_dup}"));
+    match reference {
+        Some(r) if *r != found => Err("near-dup: neighbours differ from the first table's".into()),
+        Some(_) => Ok(()),
+        None => {
+            *reference = Some(found);
+            Ok(())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::r4::cosine;
@@ -918,6 +1255,42 @@ mod tests {
             &dir,
             &Size::FULL,
             &[256, 1024, 3072],
+            &FULL_CHUNKS,
+        )
+        .await
+        .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn r4_vec0_small() {
+        register();
+        let dir = dir("aventura-spike-vec0-r4-small");
+        r4_vec0(
+            &mut stderr_log(),
+            &dir,
+            &Size::SMALL,
+            &Lore::SMALL,
+            &[8],
+            &SMALL_CHUNKS,
+        )
+        .await
+        .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // `cargo test --release search_spike::vec0::tests::r4_vec0_full -- --ignored --nocapture`.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn r4_vec0_full() {
+        register();
+        let dir = dir("aventura-spike-vec0-r4");
+        r4_vec0(
+            &mut stderr_log(),
+            &dir,
+            &Size::FULL,
+            &Lore::FULL,
+            &[256, 1024],
             &FULL_CHUNKS,
         )
         .await
