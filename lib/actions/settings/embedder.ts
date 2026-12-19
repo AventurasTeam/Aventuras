@@ -325,7 +325,7 @@ function heldDimensionCommitOps(
   ]
 }
 
-/** Why the row refused a held-dimension commit, or `null` when it still holds the dimension. */
+/** Why the row refused a held-dimension commit; `null` if it holds the dimension or is missing. */
 async function heldDimensionRefusal(
   providerId: string,
   held: SQL,

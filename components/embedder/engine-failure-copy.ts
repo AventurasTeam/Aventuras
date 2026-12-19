@@ -14,7 +14,10 @@ import { t } from '@/lib/i18n'
 
 export type EngineFailureNotice = { level: 'info' | 'error'; message: string }
 
-/** Which config a `SwapConfigError` failed on: the story's current model, or a switch's target. */
+/**
+ * Which config a `configFailureOf` failure is about: the story's current model, or a switch's or
+ * relabel's target.
+ */
 export type EngineFailureSubject = 'current' | 'target'
 
 // A write refused for a removed provider reads as the config failure the next attempt resolves to.
