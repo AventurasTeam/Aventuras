@@ -193,6 +193,32 @@ describe('providerSources → embedding models are not offered', () => {
   })
 })
 
+describe('providerSources → a favourite the catalog no longer lists', () => {
+  const REFRESHED: ProviderInstance = {
+    ...BARE,
+    cachedAt: FETCHED_AT,
+    cachedModels: [{ id: 'm-text', listed: true }],
+    favoriteModelIds: ['m-gone-embed', 'm-gone-text'],
+    capabilityOverrides: {
+      'm-gone-embed': { embedding: true },
+      'm-gone-text': { reasoning: true },
+    },
+  }
+
+  it('keeps an embedding favourite in the source as not offered', () => {
+    expect(providerSources([REFRESHED])[0]?.models).toEqual([
+      { id: 'm-text', capabilities: undefined },
+      { id: 'm-gone-embed', capabilities: {}, offered: false },
+    ])
+  })
+
+  it('leaves a favourite with no embedding flag out, so it still reads broken', () => {
+    expect(providerSources([REFRESHED])[0]?.models.map((model) => model.id)).not.toContain(
+      'm-gone-text',
+    )
+  })
+})
+
 describe('providerListsModel', () => {
   const LISTED: ProviderInstance = {
     ...BARE,

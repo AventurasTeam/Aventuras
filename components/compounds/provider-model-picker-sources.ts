@@ -53,15 +53,22 @@ export function providerSources(providers: readonly ProviderInstance[]): Provide
     }
     const entryOf = (id: string) =>
       modelEntryOf(id, mergeModelCapabilities(detected.get(id), overrideOf(provider, id)))
+    const models = uniqueById([
+      ...cached
+        .filter((model) => checkable === null || checkable.has(model.id))
+        .map((model) => entryOf(model.id)),
+      ...(provider.customModelIds ?? []).map(entryOf),
+    ])
+    // A refresh keeps a removed favourite and its override; if that says embedding it is skipped (R26).
+    const listed = new Set(models.map((model) => model.id))
+    const hiddenFavorites = provider.favoriteModelIds
+      .filter((id) => !listed.has(id))
+      .map(entryOf)
+      .filter((entry) => entry.offered === false)
     return {
       id: provider.id,
       name: provider.displayName,
-      models: uniqueById([
-        ...cached
-          .filter((model) => checkable === null || checkable.has(model.id))
-          .map((model) => entryOf(model.id)),
-        ...(provider.customModelIds ?? []).map(entryOf),
-      ]),
+      models: uniqueById([...models, ...hiddenFavorites]),
       hasFetchedList,
     }
   })
