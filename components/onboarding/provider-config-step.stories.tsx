@@ -331,6 +331,8 @@ export const TestKeepsFocusWhileRunning: Story = {
       await screen.findByText(t('onboarding:providerConfig.testRunning'), {}, WAIT),
     ).toBeVisible()
     await expect(test).toHaveAttribute('aria-busy', 'true')
+    // An explicit label: unlabelled, Android keeps reading "busy" once the test ends.
+    await expect(test).toHaveAttribute('aria-label', t('onboarding:providerConfig.test'))
     await expect(test).not.toHaveAttribute('aria-disabled', 'true')
     await expect(test).toHaveFocus()
     await userEvent.keyboard('{Enter}')

@@ -113,6 +113,7 @@ export function ProviderConfigStep({
       ? undefined
       : providerFaultReason({ field: 'apiKey', kind: 'unsendable' })
   const endpointMessage = endpointError(faults.endpoint, endpointTouched)
+  const testLabel = t('onboarding:providerConfig.test')
   const line = testLine(test, compatible, provider)
   const checkFailed = check.status === 'failed'
 
@@ -184,9 +185,11 @@ export function ProviderConfigStep({
               variant="secondary"
               disabled={disabled || faulted}
               aria-busy={test.status === 'running'}
+              // Unlabelled, Android keeps reading "busy" once the test ends.
+              accessibilityLabel={testLabel}
               onPress={onTest}
             >
-              <Text>{t('onboarding:providerConfig.test')}</Text>
+              <Text>{testLabel}</Text>
             </Button>
           </View>
           {/* Focus stays on Test, which a running test doesn't disable. Mounted before any run, so

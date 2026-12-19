@@ -23,7 +23,7 @@ const COPY = {
   error: t('onboarding:errors.exitFailed'),
 }
 
-const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const button = (name: string) => screen.getByRole('button', { name })
 const isDisabled = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true'
 const card = () => screen.getByTestId('onboarding-card')
 const pageWidth = () => document.documentElement.clientWidth
@@ -78,6 +78,8 @@ export const DesktopStepOne: Story = {
     expect(screen.getByRole('heading', { name: COPY.title })).toBeInTheDocument()
     expect(screen.getByText(t('onboarding:shell.progress', { step: 1 }))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: COPY.back })).toBeNull()
+    // An explicit label: unlabelled, Android keeps reading "busy" once a load ends.
+    expect(button(COPY.next)).toHaveAttribute('aria-label', COPY.next)
     await waitFor(() => expect(Math.round(card().getBoundingClientRect().width)).toBe(560), WAIT)
     const box = card().getBoundingClientRect()
     expect(Math.abs(box.left - (pageWidth() - box.right))).toBeLessThanOrEqual(1)
@@ -95,6 +97,7 @@ export const FinishOnStepFour: Story = {
   play: async ({ args }) => {
     expect(screen.getByText(t('onboarding:shell.progress', { step: 4 }))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: COPY.next })).toBeNull()
+    expect(button(COPY.finish)).toHaveAttribute('aria-label', COPY.finish)
 
     await userEvent.click(button(COPY.finish))
     expect(args.onPrimary).toHaveBeenCalledTimes(1)
@@ -117,8 +120,7 @@ export const FinishOnStepFour: Story = {
 export const Pending: Story = {
   args: { step: 4, onBack: fn(), pending: true },
   play: async () => {
-    // The spinner's label joins the name while busy.
-    const finish = button(new RegExp(`${COPY.finish}$`))
+    const finish = button(COPY.finish)
     expect(finish).toHaveAttribute('aria-busy', 'true')
     expect(isDisabled(finish)).toBe(true)
   },
@@ -143,7 +145,7 @@ export const FocusStaysWhenPrimaryGoesBusy: Story = {
     next.focus()
     expect(next).toHaveFocus()
     startPending()
-    await waitFor(() => expect(isDisabled(button(new RegExp(`${COPY.next}$`)))).toBe(true), WAIT)
+    await waitFor(() => expect(isDisabled(button(COPY.next))).toBe(true), WAIT)
     await waitFor(() => expect(card()).toHaveFocus(), WAIT)
   },
 }

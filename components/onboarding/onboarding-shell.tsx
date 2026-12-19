@@ -59,6 +59,7 @@ export function OnboardingShell({
   const cardRef = useRef<View>(null)
   const hasBack = onBack !== undefined
   const hadBack = useRef(hasBack)
+  const primaryLabel = step === 4 ? t('onboarding:shell.finish') : t('onboarding:shell.next')
 
   useEffect(() => {
     if (pending || exitsDisabled) reclaimLostFocus(cardRef.current)
@@ -170,10 +171,10 @@ export function OnboardingShell({
                 onPress={onPrimary}
                 disabled={primaryDisabled || exitsDisabled}
                 loading={pending}
+                // Unlabelled, Android keeps reading "busy" once the load ends.
+                accessibilityLabel={primaryLabel}
               >
-                <Text>
-                  {step === 4 ? t('onboarding:shell.finish') : t('onboarding:shell.next')}
-                </Text>
+                <Text>{primaryLabel}</Text>
               </Button>
             </View>
           </View>
