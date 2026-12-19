@@ -1983,3 +1983,20 @@ the iframe … Received URL: unknown due to CORS`
   has no canon section. Found at Slice 7.14's review (2026-12-19).
   **Settled by** a wizard section for the entry gate dialog, and the
   card's "removed" case moved to it.
+
+- **A refused or failed settings repair still logs as repaired.**
+  `resetStorySettings` (`lib/actions/stories/reset-settings.ts`) logs
+  `action_layer.story_settings_repaired` before its repair batch runs,
+  so a batch that fails, a provider-stored refusal among them, leaves a
+  "repaired" record for a blob that was never overwritten. Pre-existing.
+  Found at Slice 7.14's review (2026-12-19). **Settled by** logging
+  after the batch commits, keeping the issue paths read before it.
+
+- **`architecture.md` says a settings reset rebuilds from app defaults
+  only.** `architecture.md → stories.settings parse failure` says reset
+  rebuilds `StorySettings` from the current app-level defaults, but the
+  corrupt-blob repair (`resetStorySettings`) carries the story's own
+  embedder trio when its backend and model id still read, and a
+  healthy-blob reset leaves the engine-owned embedding keys alone.
+  Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
+  by** that paragraph naming the embedder carry and the spared keys.
