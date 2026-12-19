@@ -2,8 +2,6 @@ import { eq } from 'drizzle-orm'
 
 import type { ProviderInstanceWithStub } from '@/lib/ai'
 import {
-  APP_SETTINGS_SINGLETON_ID,
-  appSettings,
   branches,
   entities,
   entryMetadataSchema,
@@ -28,6 +26,7 @@ import { generateId } from '@/lib/ids'
 import { countTokens } from '@/lib/tokens'
 
 import type { DbCtx } from '../types'
+import { providerStillStored } from './provider-stored'
 
 /**
  * One wizard-authored entity row, already mapped to its per-kind `state` shape.
@@ -88,19 +87,6 @@ export class StoryProviderRemovedError extends Error {
       options,
     )
     this.name = 'StoryProviderRemovedError'
-  }
-}
-
-// Told apart by the row, never the error text; a failed or empty read can't say, so it refuses nothing.
-export async function providerStillStored(db: DbCtx['db'], providerId: string): Promise<boolean> {
-  try {
-    const [row] = await db
-      .select({ providers: appSettings.providers })
-      .from(appSettings)
-      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-    return row?.providers.some((p) => p.id === providerId) ?? true
-  } catch {
-    return true
   }
 }
 

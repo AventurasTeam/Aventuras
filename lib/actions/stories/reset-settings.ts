@@ -15,7 +15,7 @@ import {
 import { logger } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateStories, storiesStore } from '@/lib/stores'
 
-import { providerStillStored } from './create-story'
+import { providerStillStored } from './provider-stored'
 import { StorySettingsStaleStoreError } from './update-story-settings'
 
 /**
