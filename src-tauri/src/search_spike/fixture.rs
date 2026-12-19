@@ -129,6 +129,48 @@ pub(crate) fn bind_segments<'q>(
     q
 }
 
+/// Planner statistics a timed query runs under. The app never runs `ANALYZE`, so `None` is what
+/// ships; `Analyze` shows what statistics would change.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Stats {
+    None,
+    Analyze,
+}
+
+impl Stats {
+    /// In run order: `ANALYZE` can't be undone on a database.
+    pub(crate) const BOTH: [Self; 2] = [Self::None, Self::Analyze];
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::None => "stats=none",
+            Self::Analyze => "stats=analyze",
+        }
+    }
+}
+
+/// Runs `ANALYZE` and returns how long it took. It expires prepared statements, so cached
+/// queries re-plan on their next run.
+pub(crate) async fn analyze(pool: &SqlitePool) -> Result<Duration, String> {
+    let t = Instant::now();
+    sqlx::query("ANALYZE").execute(pool).await.map_err(err)?;
+    Ok(t.elapsed())
+}
+
+/// The EXPLAIN QUERY PLAN details of `q`, whose SQL must start with `EXPLAIN QUERY PLAN`.
+pub(crate) async fn plan(
+    pool: &SqlitePool,
+    q: sqlx::query::Query<'_, Sqlite, SqliteArguments>,
+) -> Result<String, String> {
+    Ok(q.fetch_all(pool)
+        .await
+        .map_err(err)?
+        .iter()
+        .map(|r| r.get::<String, _>(3))
+        .collect::<Vec<_>>()
+        .join(" | "))
+}
+
 pub(crate) struct Words {
     pub(crate) rare: &'static str,
     pub(crate) common: String,

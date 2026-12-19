@@ -2,7 +2,7 @@
 
 use sqlx::Row;
 
-use super::fixture::{self, Schema, Size};
+use super::fixture::{self, Schema, Size, Stats};
 use super::*;
 
 /// For each width, builds the fixture on S1 and S2 and times the top-50 scan. A leak, a wrong
@@ -91,37 +91,44 @@ async fn r1_scan(
                 .bind(story.id.clone()),
         )
     };
-    let plan = query(format!("EXPLAIN QUERY PLAN {sql}"))
-        .fetch_all(pool)
-        .await
-        .map_err(err)?
-        .iter()
-        .map(|r| r.get::<String, _>(3))
-        .collect::<Vec<_>>()
-        .join(" | ");
     let fetch = || async {
         let rows = query(sql.clone()).fetch_all(pool).await.map_err(err)?;
         Ok::<Vec<i64>, String>(rows.iter().map(|r| r.get(0)).collect())
     };
-    let ids = fetch().await?;
-    if ids.len() != story.visible_chunks.min(50) {
-        return Err(format!("expected 50 rows, got {}", ids.len()));
-    }
-    story.check_ids(&ids)?;
-    let (first, med, max, _) = time_runs(|| async {
+    let mut reference: Option<Vec<i64>> = None;
+    for stats in Stats::BOTH {
+        let setup = match stats {
+            Stats::None => format!(
+                "chunks={} visible={} build={build:.1?} db={db_mb:.0}MB",
+                story.visible_chunks + story.hidden_chunks,
+                story.visible_chunks,
+            ),
+            Stats::Analyze => format!("analyze={:.1?}", fixture::analyze(pool).await?),
+        };
+        let plan = fixture::plan(pool, query(format!("EXPLAIN QUERY PLAN {sql}"))).await?;
         let ids = fetch().await?;
+        if ids.len() != story.visible_chunks.min(50) {
+            return Err(format!("expected 50 rows, got {}", ids.len()));
+        }
         story.check_ids(&ids)?;
-        Ok(ids.len())
-    })
-    .await?;
-    log.line(format!(
-        "R1 dims={dims:4} {name} chunks={} visible={} build={build:.1?} db={db_mb:.0}MB first={first:.1?} median={med:.1?} max={max:.1?}",
-        story.visible_chunks + story.hidden_chunks,
-        story.visible_chunks,
-    ));
-    log.line(format!("   plan: {plan}"));
+        if reference.as_ref().is_some_and(|r| *r != ids) {
+            return Err(format!("{} changed the top 50", stats.name()));
+        }
+        let (first, med, max, _) = time_runs(|| async {
+            let ids = fetch().await?;
+            story.check_ids(&ids)?;
+            Ok(ids.len())
+        })
+        .await?;
+        log.line(format!(
+            "R1 dims={dims:4} {name} {} {setup} first={first:.1?} median={med:.1?} max={max:.1?}",
+            stats.name()
+        ));
+        log.line(format!("   plan: {plan}"));
+        reference.get_or_insert(ids);
+    }
     fx.pool.close().await;
-    Ok(ids)
+    reference.ok_or_else(|| "no runs".into())
 }
 
 #[cfg(test)]
