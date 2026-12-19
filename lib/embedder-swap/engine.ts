@@ -8,9 +8,8 @@ import {
   flagEmbeddingStaleOps,
   isVecFamilyTable,
   flagBranchesEmbeddingStaleOps,
-  providerStoredGuardOp,
-  providerStoredQuery,
   recomputeStaleOps,
+  runProviderGuardedBatch,
   setEmbeddingTargetOp,
   setSwapTargetDimOp,
   setSwapTargetOp,
@@ -287,10 +286,9 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
   }
   // A provider deleted since the target resolved refuses the flip in-batch, keeping the marker
   // for the resume pre-flight to read as unresolvable and cancel.
-  const guardedProviderId = p.targetConfig.backend === 'provider' ? p.targetConfig.providerId : null
-  try {
-    await deps.runInTransaction([
-      ...(guardedProviderId == null ? [] : [providerStoredGuardOp(guardedProviderId)]),
+  await runProviderGuardedBatch(
+    deps,
+    [
       ...deleteOldOps,
       // Phase 1 embedded at what the target config truncates to; the story keeps exactly that.
       setEmbeddingTargetOp(p.storyId, targetOf(p.targetConfig), deps.now(), {
@@ -298,22 +296,14 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
           p.targetConfig.backend === 'provider' && p.targetConfig.truncation === null,
       }),
       clearSwapTargetOp(p.storyId, deps.now()),
-    ])
-  } catch (error) {
-    // Told apart by the row, never the error text, which differs between the SQLite drivers.
-    if (guardedProviderId != null && !(await providerStillStored(deps, guardedProviderId))) {
-      throw new SwapProviderRemovedError(p.storyId, guardedProviderId, { cause: error })
-    }
-    throw error
-  }
+    ],
+    {
+      providerId: p.targetConfig.backend === 'provider' ? p.targetConfig.providerId : null,
+      refused: (providerId, cause) =>
+        new SwapProviderRemovedError(p.storyId, providerId, { cause }),
+    },
+  )
   return 'completed'
-}
-
-// A failed read or a missing settings row refuses nothing: the batch's own error is the better diagnosis.
-async function providerStillStored(deps: SwapDeps, providerId: string): Promise<boolean> {
-  const query = providerStoredQuery(providerId)
-  const rows = await deps.queryAll(query.sql, query.params).catch(() => null)
-  return rows?.[0]?.[0] !== 0
 }
 
 export async function cancelSwap(
@@ -437,19 +427,10 @@ export async function relabelModel(
   }
   // The read guard holds the dim unchanged, so a provider target keeps it.
   ops.push(setEmbeddingTargetOp(storyId, target, deps.now(), { dropEffectiveDim: false }))
-  const guardedProviderId =
-    target.backend === 'provider' && target.providerId ? target.providerId : null
-  try {
-    await deps.runInTransaction([
-      ...(guardedProviderId == null ? [] : [providerStoredGuardOp(guardedProviderId)]),
-      ...ops,
-    ])
-  } catch (error) {
-    if (guardedProviderId != null && !(await providerStillStored(deps, guardedProviderId))) {
-      throw new RelabelProviderRemovedError(storyId, guardedProviderId, { cause: error })
-    }
-    throw error
-  }
+  await runProviderGuardedBatch(deps, ops, {
+    providerId: target.backend === 'provider' && target.providerId ? target.providerId : null,
+    refused: (providerId, cause) => new RelabelProviderRemovedError(storyId, providerId, { cause }),
+  })
 }
 
 async function loadAllRows(

@@ -6,7 +6,7 @@ import {
   entities,
   entryMetadataSchema,
   lore,
-  providerStoredGuardOp,
+  runProviderGuardedBatch,
   stories,
   storyDefinitionSchema,
   storyEntries,
@@ -26,7 +26,6 @@ import { generateId } from '@/lib/ids'
 import { countTokens } from '@/lib/tokens'
 
 import type { DbCtx } from '../types'
-import { providerStillStored } from './provider-stored'
 
 /**
  * One wizard-authored entity row, already mapped to its per-kind `state` shape.
@@ -117,7 +116,7 @@ export async function createStoryWithBranch(
     settings.embeddingBackend === 'provider' && settings.embedding_provider_id
       ? settings.embedding_provider_id
       : null
-  const ops: SqlOp[] = guardedProviderId == null ? [] : [providerStoredGuardOp(guardedProviderId)]
+  const ops: SqlOp[] = []
   if (input.replaceExistingStoryId && input.storyId) {
     ops.push(
       ctx.db.delete(stories).where(eq(stories.id, input.storyId)).toSQL(),
@@ -246,13 +245,9 @@ export async function createStoryWithBranch(
     }
   }
 
-  try {
-    await ctx.runInTransaction(ops)
-  } catch (error) {
-    if (guardedProviderId != null && !(await providerStillStored(ctx.db, guardedProviderId))) {
-      throw new StoryProviderRemovedError(guardedProviderId, { cause: error })
-    }
-    throw error
-  }
+  await runProviderGuardedBatch(ctx, ops, {
+    providerId: guardedProviderId,
+    refused: (providerId, cause) => new StoryProviderRemovedError(providerId, { cause }),
+  })
   return { storyId, branchId }
 }

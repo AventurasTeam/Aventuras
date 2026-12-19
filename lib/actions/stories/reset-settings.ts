@@ -4,7 +4,7 @@ import {
   branches,
   buildStorySettings,
   flagBranchesEmbeddingStaleOps,
-  providerStoredGuardOp,
+  runProviderGuardedBatch,
   setSettingsKeysOps,
   stories,
   storySettingsSchema,
@@ -15,7 +15,6 @@ import {
 import { logger } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateStories, storiesStore } from '@/lib/stores'
 
-import { providerStillStored } from './provider-stored'
 import { StorySettingsStaleStoreError } from './update-story-settings'
 
 /**
@@ -153,22 +152,22 @@ export async function resetStorySettings(
       carried === null && settings.embeddingBackend === 'provider' && settings.embedding_provider_id
         ? settings.embedding_provider_id
         : null
-    try {
-      await ctx.runInTransaction([
-        ...(guardedProviderId == null ? [] : [providerStoredGuardOp(guardedProviderId)]),
+    await runProviderGuardedBatch(
+      ctx,
+      [
         ctx.db
           .update(stories)
           .set({ settings, updatedAt: nowMs })
           .where(eq(stories.id, storyId))
           .toSQL(),
         ...staleOps,
-      ])
-    } catch (error) {
-      if (guardedProviderId != null && !(await providerStillStored(ctx.db, guardedProviderId))) {
-        throw new StorySettingsProviderRemovedError(storyId, guardedProviderId, { cause: error })
-      }
-      throw error
-    }
+      ],
+      {
+        providerId: guardedProviderId,
+        refused: (providerId, cause) =>
+          new StorySettingsProviderRemovedError(storyId, providerId, { cause }),
+      },
+    )
   }
 
   // Mirrors updateStorySettings: a silent return reports success while the
