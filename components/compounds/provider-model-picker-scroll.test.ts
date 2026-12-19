@@ -21,6 +21,12 @@ const UNFETCHED: ProviderSource = {
   models: [{ id: 'probed-1' }],
   hasFetchedList: false,
 }
+const UNFETCHED_TWO: ProviderSource = {
+  id: 'local-two',
+  name: 'Local two',
+  models: [{ id: 'probed-a' }, { id: 'probed-b' }],
+  hasFetchedList: false,
+}
 const EMPTY: ProviderSource = { id: 'empty', name: 'Empty', models: [], hasFetchedList: true }
 const EMBED_ONLY: ProviderSource = {
   id: 'embed-only',
@@ -28,7 +34,7 @@ const EMBED_ONLY: ProviderSource = {
   models: [{ id: 'embed-2', offered: false }],
   hasFetchedList: true,
 }
-const PROVIDERS = [OPENAI, ROUTER, UNFETCHED, EMPTY, EMBED_ONLY]
+const PROVIDERS = [OPENAI, ROUTER, UNFETCHED, UNFETCHED_TWO, EMPTY, EMBED_ONLY]
 
 describe('pickerRowId', () => {
   it('keys a row by its source, provider and model', () => {
@@ -73,6 +79,12 @@ describe('initialScrollRowIdOf', () => {
   it('anchors a value on a provider with no fetched list on that provider’s first row', () => {
     expect(initialScrollRowIdOf({ providerId: 'local', modelId: 'probed-gone' }, PROVIDERS)).toBe(
       'provider-local-probed-1',
+    )
+  })
+
+  it('anchors a value matching a later row of an unfetched provider on its first row', () => {
+    expect(initialScrollRowIdOf({ providerId: 'local-two', modelId: 'probed-b' }, PROVIDERS)).toBe(
+      'provider-local-two-probed-a',
     )
   })
 

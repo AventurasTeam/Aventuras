@@ -17,7 +17,9 @@ export function initialScrollRowIdOf(
   const provider = providers.find((candidate) => candidate.id === value.providerId)
   if (provider === undefined) return undefined
   const offered = provider.models.filter((model) => model.offered !== false)
-  const anchor = offered.find((model) => model.id === value.modelId) ?? offered[0]
+  const anchor =
+    (provider.hasFetchedList ? offered.find((model) => model.id === value.modelId) : undefined) ??
+    offered[0]
   return anchor === undefined
     ? undefined
     : pickerRowId('provider', { providerId: provider.id, modelId: anchor.id })
