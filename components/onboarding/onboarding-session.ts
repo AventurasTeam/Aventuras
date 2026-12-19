@@ -66,7 +66,7 @@ export function takePendingLanding(): OnboardingLanding | null {
   return landing
 }
 
-/** Ends onboarding for the session even when a committed exit's re-read failed (I3). */
+/** Ends onboarding for the session even when a committed exit's re-read failed. */
 export function markOnboardingExited(): void {
   if (exited) return
   exited = true
