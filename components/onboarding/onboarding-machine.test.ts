@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import type { OnboardingBasics, OnboardingProviderType } from '@/lib/actions'
+import type {
+  OnboardingBasics,
+  OnboardingProviderInput,
+  OnboardingProviderType,
+} from '@/lib/actions'
 import type { CatalogEntry } from '@/lib/ai'
 import { EMBEDDER_CATALOG, getDefaultCatalogEntry } from '@/lib/embedder'
 import { resolveStoredUiLanguage } from '@/lib/i18n'
@@ -15,6 +19,7 @@ import {
   type EmbedderProbeFailure,
   type FetchOutcome,
   type OnboardingAction,
+  type OnboardingExitRequest,
   type OnboardingLanding,
   type OnboardingState,
   type Step4Refusal,
@@ -91,8 +96,7 @@ describe('initialOnboardingState', () => {
       step: 1,
       basics: STORED,
       basicsWrite: 'idle',
-      type: null,
-      providerId: null,
+      provider: null,
       fields: { apiKey: '', endpoint: '' },
       test: { status: 'idle' },
       check: { status: 'idle' },
@@ -161,7 +165,10 @@ describe('Step 2', () => {
   })
 
   it('advances to Step 3 with the picked type and its minted id', () => {
-    expect(onStep3('nanogpt')).toMatchObject({ step: 3, type: 'nanogpt', providerId: 'prov_1' })
+    expect(onStep3('nanogpt')).toMatchObject({
+      step: 3,
+      provider: { type: 'nanogpt', id: 'prov_1' },
+    })
   })
 
   it('keeps the held id when the same type is picked again', () => {
@@ -199,8 +206,7 @@ describe('Step 2', () => {
     expect(
       run(step2, { type: 'type-picked', providerType: 'openrouter', providerId: 'prov_2' }),
     ).toMatchObject({
-      type: 'openrouter',
-      providerId: 'prov_2',
+      provider: { type: 'openrouter', id: 'prov_2' },
       fields: { apiKey: '', endpoint: '' },
       test: { status: 'idle' },
       check: { status: 'idle' },
@@ -315,7 +321,10 @@ describe('late results', () => {
       { type: 'check-started', token: 1 },
       { type: 'type-picked', providerType: 'nanogpt', providerId: 'prov_2' },
     )
-    expect(changed).toMatchObject({ type: 'nanogpt', check: { status: 'idle' } })
+    expect(changed).toMatchObject({
+      provider: { type: 'nanogpt', id: 'prov_2' },
+      check: { status: 'idle' },
+    })
     expect(run(changed, { type: 'check-succeeded', token: 1, fetched: listed(CHAT) })).toBe(changed)
   })
 
@@ -566,23 +575,55 @@ describe('landingFor', () => {
   }
   const PROFILES: OnboardingLanding = { kind: 'settings', href: '/settings?tab=profiles' }
 
+  function providerInput(
+    type: OnboardingProviderType,
+    fetched: FetchOutcome,
+  ): OnboardingProviderInput {
+    const typed = {
+      id: 'prov_1',
+      apiKey: 'sk-test',
+      fetched: fetched.kind === 'listed' ? { entries: fetched.entries, at: fetched.at } : null,
+    }
+    if (type === 'openai-compatible') {
+      return { ...typed, type, endpoint: 'http://localhost:11434/v1' }
+    }
+    return { ...typed, type }
+  }
+
+  function finishing(type: OnboardingProviderType, fetched: FetchOutcome): OnboardingExitRequest {
+    return {
+      trigger: 'finish',
+      exit: {
+        kind: 'finish',
+        provider: providerInput(type, fetched),
+        embedder: { backend: 'local', modelId: CURATED_DEFAULT.modelId },
+      },
+    }
+  }
+
   it('lands every skip on the story list', () => {
-    expect(landingFor('skip', fresh(), null)).toEqual({ kind: 'story-list' })
-    expect(landingFor('skip', onStep4('openrouter', listed(CHAT)), CHAT.id)).toEqual({
-      kind: 'story-list',
-    })
+    const provider = providerInput('openrouter', listed(CHAT))
+    const skips = [
+      { kind: 'skip-basics', basics: STORED },
+      { kind: 'stamp' },
+      { kind: 'seed', provider },
+    ] as const
+    for (const exit of skips) {
+      expect(landingFor({ trigger: 'skip', exit }, CHAT.id)).toEqual({ kind: 'story-list' })
+    }
   })
 
   it("lands Step 2's footer link on Providers with the add picker open", () => {
-    expect(landingFor('step2-footer', onStep2(), null)).toEqual({
+    expect(landingFor({ trigger: 'step2-footer', exit: { kind: 'stamp' } }, null)).toEqual({
       kind: 'settings',
       href: '/settings?tab=providers&add=1',
     })
   })
 
   it('lands the advanced-setup link on Embedding models', () => {
+    const provider = providerInput('openai-compatible', listed(CHAT))
     expect(
-      landingFor('advanced-setup', onStep4('openai-compatible', listed(CHAT)), CHAT.id),
+      landingFor({ trigger: 'advanced-setup', exit: { kind: 'seed', provider } }, CHAT.id),
     ).toEqual({ kind: 'settings', href: '/settings?tab=embedding-models' })
   })
 
@@ -620,34 +661,10 @@ describe('landingFor', () => {
       { kind: 'toast', providerType: 'openai-compatible', modelId: CHAT.id },
     ],
   ] as const)('lands Finish after %s', (_label, type, fetched, narrativeModelId, landing) => {
-    expect(landingFor('finish', { type, providerId: 'prov_1', fetched }, narrativeModelId)).toEqual(
-      landing,
-    )
+    expect(landingFor(finishing(type, fetched), narrativeModelId)).toEqual(landing)
   })
 
   it("puts R6's custom-id landing ahead of a reported narrative model", () => {
-    expect(
-      landingFor(
-        'finish',
-        { type: 'openai-compatible', providerId: 'prov_1', fetched: listed(EMBED) },
-        CHAT.id,
-      ),
-    ).toEqual(CUSTOM_ID)
-  })
-
-  it('reads a missing fetch outcome as a failed one', () => {
-    expect(
-      landingFor(
-        'finish',
-        { type: 'openai-compatible', providerId: 'prov_1', fetched: null },
-        null,
-      ),
-    ).toEqual(CUSTOM_ID)
-  })
-
-  it('refuses a Finish landing without a provider pick', () => {
-    expect(() => landingFor('finish', fresh(), null)).toThrow(
-      'Finish lands only after a provider pick',
-    )
+    expect(landingFor(finishing('openai-compatible', listed(EMBED)), CHAT.id)).toEqual(CUSTOM_ID)
   })
 })

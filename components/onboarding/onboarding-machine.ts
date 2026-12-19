@@ -1,11 +1,15 @@
-import type { Href } from 'expo-router'
-
 import {
   settingsAddProviderHref,
   settingsCustomIdHref,
   settingsTabHref,
+  type SettingsCustomIdHref,
 } from '@/components/app-settings/settings-links'
-import type { OnboardingBasics, OnboardingProviderType } from '@/lib/actions'
+import type {
+  OnboardingBasics,
+  OnboardingExit,
+  OnboardingProviderInput,
+  OnboardingProviderType,
+} from '@/lib/actions'
 import type { CatalogEntry, TestProviderResult } from '@/lib/ai'
 import {
   getDefaultCatalogEntry,
@@ -25,14 +29,22 @@ export type EmbedderProbeFailure = Extract<EmbedderTestResult, { ok: false }> | 
 export type Step4Refusal =
   | { kind: 'damaged'; modelId: string; files: ModelFilesMissing }
   | { kind: 'listing-failed' }
-export type OnboardingExitKind = 'skip' | 'step2-footer' | 'advanced-setup' | 'finish'
+
+type ExitOf<K extends OnboardingExit['kind']> = Extract<OnboardingExit, { kind: K }>
+
+/** An exit and the control that took it, which picks the landing. */
+export type OnboardingExitRequest =
+  | { trigger: 'skip'; exit: ExitOf<'skip-basics' | 'stamp' | 'seed'> }
+  | { trigger: 'step2-footer'; exit: ExitOf<'stamp'> }
+  | { trigger: 'advanced-setup'; exit: ExitOf<'seed'> }
+  | { trigger: 'finish'; exit: ExitOf<'finish'> }
+export type OnboardingExitKind = OnboardingExitRequest['trigger']
 
 export type OnboardingState = {
   step: OnboardingStep
   basics: OnboardingBasics
   basicsWrite: 'idle' | 'pending' | 'failed'
-  type: OnboardingProviderType | null
-  providerId: string | null
+  provider: { type: OnboardingProviderType; id: string } | null
   fields: ProviderFields
   test:
     | { status: 'idle' }
@@ -82,7 +94,13 @@ export type OnboardingAction =
 export type OnboardingLanding =
   | { kind: 'story-list' }
   | { kind: 'toast'; providerType: OnboardingProviderType; modelId: string }
-  | { kind: 'settings'; href: Href }
+  | {
+      kind: 'settings'
+      href:
+        | ReturnType<typeof settingsAddProviderHref>
+        | SettingsCustomIdHref
+        | ReturnType<typeof settingsTabHref<'embedding-models' | 'profiles'>>
+    }
 
 type Idle = { status: 'idle' }
 type CallSlot = OnboardingState['check'] | OnboardingState['test'] | OnboardingState['probe']
@@ -108,8 +126,7 @@ export function initialOnboardingState(
     step: 1,
     basics: handedOver ?? stored,
     basicsWrite: 'idle',
-    type: null,
-    providerId: null,
+    provider: null,
     fields: EMPTY_FIELDS,
     test: IDLE,
     check: IDLE,
@@ -123,8 +140,8 @@ export function initialOnboardingState(
 
 /** Step 4's provider group: the held list's embedding entries, OpenAI-compatible only (R9). */
 export function providerEmbedderOptions(state: OnboardingState): readonly CatalogEntry[] {
-  const { type, fetched } = state
-  if (type !== 'openai-compatible' || fetched === null || fetched.kind !== 'listed') {
+  const { provider, fetched } = state
+  if (provider?.type !== 'openai-compatible' || fetched === null || fetched.kind !== 'listed') {
     return NO_PROVIDER_MODELS
   }
   return fetched.entries.filter((entry) => entry.embedding === true)
@@ -177,11 +194,10 @@ export function onboardingReducer(
     case 'basics-written':
       return state.basicsWrite === 'pending' ? { ...toStep(state, 2), basicsWrite: 'idle' } : state
     case 'type-picked':
-      if (action.providerType === state.type) return state
+      if (action.providerType === state.provider?.type) return state
       return {
         ...state,
-        type: action.providerType,
-        providerId: action.providerId,
+        provider: { type: action.providerType, id: action.providerId },
         fields: EMPTY_FIELDS,
         test: IDLE,
         check: IDLE,
@@ -198,7 +214,7 @@ export function onboardingReducer(
         check: dropRunning(state.check),
       }
     case 'next':
-      return state.step === 2 && state.type !== null ? toStep(state, 3) : state
+      return state.step === 2 && state.provider !== null ? toStep(state, 3) : state
     case 'back':
       if (state.step === 1) return state
       return {
@@ -257,33 +273,27 @@ export function onboardingReducer(
   }
 }
 
-function listsChatModel(fetched: FetchOutcome | null): boolean {
-  if (fetched === null || fetched.kind !== 'listed') return false
-  return fetched.entries.some((entry) => entry.embedding !== true)
+function listsChatModel(fetched: OnboardingProviderInput['fetched']): boolean {
+  return fetched !== null && fetched.entries.some((entry) => entry.embedding !== true)
 }
 
 // R6's order: no usable model listed, then no narrative model seeded, then the toast.
 function finishLanding(
-  state: Pick<OnboardingState, 'type' | 'providerId' | 'fetched'>,
+  provider: OnboardingProviderInput,
   narrativeModelId: string | null,
 ): OnboardingLanding {
-  const { type, providerId, fetched } = state
-  if (type === null || providerId === null) {
-    throw new Error('Finish lands only after a provider pick')
-  }
-  if (type === 'openai-compatible' && !listsChatModel(fetched)) {
-    return { kind: 'settings', href: settingsCustomIdHref(providerId) }
+  if (provider.type === 'openai-compatible' && !listsChatModel(provider.fetched)) {
+    return { kind: 'settings', href: settingsCustomIdHref(provider.id) }
   }
   if (narrativeModelId === null) return { kind: 'settings', href: settingsTabHref('profiles') }
-  return { kind: 'toast', providerType: type, modelId: narrativeModelId }
+  return { kind: 'toast', providerType: provider.type, modelId: narrativeModelId }
 }
 
 export function landingFor(
-  kind: OnboardingExitKind,
-  state: Pick<OnboardingState, 'type' | 'providerId' | 'fetched'>,
+  request: OnboardingExitRequest,
   narrativeModelId: string | null,
 ): OnboardingLanding {
-  switch (kind) {
+  switch (request.trigger) {
     case 'skip':
       return { kind: 'story-list' }
     case 'step2-footer':
@@ -291,6 +301,6 @@ export function landingFor(
     case 'advanced-setup':
       return { kind: 'settings', href: settingsTabHref('embedding-models') }
     case 'finish':
-      return finishLanding(state, narrativeModelId)
+      return finishLanding(request.exit.provider, narrativeModelId)
   }
 }

@@ -154,12 +154,12 @@ export function OnboardingWizard(): ReactElement {
   const checkRunning = state.check.status === 'running'
   const probeRunning = state.probe.status === 'running'
   const faults: ProviderFieldFaults =
-    state.type === null ? {} : providerFieldFaults(state.type, state.fields)
+    state.provider === null ? {} : providerFieldFaults(state.provider.type, state.fields)
   const faulted = faults.apiKey !== undefined || faults.endpoint !== undefined
   const curatedWaiting = state.embedder.group === 'curated' && installed === null && !listingFailed
 
   const primaryDisabled =
-    (state.step === 2 && state.type === null) ||
+    (state.step === 2 && state.provider === null) ||
     (state.step === 3 && faulted) ||
     (state.step === 4 && curatedWaiting)
   const pending =
@@ -211,15 +211,15 @@ export function OnboardingWizard(): ReactElement {
         ) : null}
         {state.step === 2 ? (
           <ProviderTypeStep
-            value={state.type}
+            value={state.provider?.type ?? null}
             onChange={(type) => controllerRef.current?.pickType(type)}
             onOtherProviders={() => controllerRef.current?.otherProviders()}
             disabled={exitPending}
           />
         ) : null}
-        {state.step === 3 && state.type !== null ? (
+        {state.step === 3 && state.provider !== null ? (
           <ProviderConfigStep
-            type={state.type}
+            type={state.provider.type}
             fields={state.fields}
             faults={faults}
             onFieldsChange={(fields) => dispatch({ type: 'fields-changed', fields })}

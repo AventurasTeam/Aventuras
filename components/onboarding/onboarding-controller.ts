@@ -16,7 +16,7 @@ import { messageOf } from '@/lib/thrown'
 import {
   landingFor,
   type OnboardingAction,
-  type OnboardingExitKind,
+  type OnboardingExitRequest,
   type OnboardingState,
   type ProviderCheckFailure,
 } from './onboarding-machine'
@@ -86,26 +86,26 @@ type Call = {
 }
 
 function hasFieldFault(state: OnboardingState): boolean {
-  if (state.type === null) return true
-  const faults = providerFieldFaults(state.type, state.fields)
+  if (state.provider === null) return true
+  const faults = providerFieldFaults(state.provider.type, state.fields)
   return faults.apiKey !== undefined || faults.endpoint !== undefined
 }
 
 function typedValueOf(state: OnboardingState): ProviderInstance | null {
-  return state.type === null || state.providerId === null
-    ? null
-    : typedProviderValue(state.providerId, state.type, state.fields)
+  const { provider, fields } = state
+  return provider === null ? null : typedProviderValue(provider.id, provider.type, fields)
 }
 
 /** The exit's provider: Step 3's minted id, the typed values and the fetch's outcome. */
 function providerInputOf(state: OnboardingState): OnboardingProviderInput | null {
-  const { type, providerId, fetched, fields } = state
-  if (type === null || providerId === null || fetched === null) return null
+  const { provider, fetched, fields } = state
+  if (provider === null || fetched === null) return null
   const typed = {
-    id: providerId,
+    id: provider.id,
     apiKey: fields.apiKey,
     fetched: fetched.kind === 'listed' ? { entries: fetched.entries, at: fetched.at } : null,
   }
+  const { type } = provider
   if (type === 'openai-compatible') return { ...typed, type, endpoint: fields.endpoint }
   return { ...typed, type }
 }
@@ -154,20 +154,17 @@ export function createOnboardingController({
     return exit !== 'idle' || state.exit.status === 'pending' || state.exit.status === 'done'
   }
 
-  async function runExit(
-    value: OnboardingExit,
-    kind: OnboardingExitKind,
-    state: OnboardingState,
-  ): Promise<void> {
-    if (exiting(state)) return
-    dispatch({ type: 'exit-started', kind })
+  async function runExit(request: OnboardingExitRequest): Promise<void> {
+    if (exiting(getState())) return
+    const value = request.exit
+    dispatch({ type: 'exit-started', kind: request.trigger })
     try {
       const narrativeModelId =
         value.kind === 'seed' || value.kind === 'finish'
           ? deps.narrativeModelFor(value.provider)
           : null
       // Before the exit: its rehydrate flips the root gate, which can mount the story list first.
-      setPendingLanding(landingFor(kind, state, narrativeModelId))
+      setPendingLanding(landingFor(request, narrativeModelId))
       exit = 'running'
       await deps.completeOnboarding(value)
     } catch (error) {
@@ -271,11 +268,14 @@ export function createOnboardingController({
         }
         const now = getState()
         if (now.probe.status !== 'running' || now.probe.token !== call.token) return
-        void runExit(
-          { kind: 'finish', provider, embedder: { backend: 'provider', modelId, dim: result.dim } },
-          'finish',
-          now,
-        )
+        void runExit({
+          trigger: 'finish',
+          exit: {
+            kind: 'finish',
+            provider,
+            embedder: { backend: 'provider', modelId, dim: result.dim },
+          },
+        })
       },
       (error: unknown) => {
         bounded.dispose()
@@ -317,7 +317,7 @@ export function createOnboardingController({
 
     pickType(type) {
       const state = getState()
-      if (state.step !== 2 || exiting(state) || state.type === type) return
+      if (state.step !== 2 || exiting(state) || state.provider?.type === type) return
       dispatch({ type: 'type-picked', providerType: type, providerId: deps.mintProviderId() })
     },
 
@@ -374,22 +374,22 @@ export function createOnboardingController({
       if (exiting(state) || writingBasics || state.basicsWrite === 'pending') return
       abort('check', 'test', 'probe')
       if (state.step === 1) {
-        void runExit({ kind: 'skip-basics', basics: state.basics }, 'skip', state)
+        void runExit({ trigger: 'skip', exit: { kind: 'skip-basics', basics: state.basics } })
         return
       }
       if (state.step !== 4) {
-        void runExit({ kind: 'stamp' }, 'skip', state)
+        void runExit({ trigger: 'skip', exit: { kind: 'stamp' } })
         return
       }
       const provider = providerInputOf(state)
       if (provider === null) return
-      void runExit({ kind: 'seed', provider }, 'skip', state)
+      void runExit({ trigger: 'skip', exit: { kind: 'seed', provider } })
     },
 
     otherProviders() {
       const state = getState()
       if (state.step === 2 && !exiting(state)) {
-        void runExit({ kind: 'stamp' }, 'step2-footer', state)
+        void runExit({ trigger: 'step2-footer', exit: { kind: 'stamp' } })
       }
     },
 
@@ -398,7 +398,7 @@ export function createOnboardingController({
       const provider = providerInputOf(state)
       if (state.step !== 4 || exiting(state) || provider === null) return
       abort('probe')
-      void runExit({ kind: 'seed', provider }, 'advanced-setup', state)
+      void runExit({ trigger: 'advanced-setup', exit: { kind: 'seed', provider } })
     },
 
     finish(curated) {
@@ -414,11 +414,10 @@ export function createOnboardingController({
       if (curated === null || curated.modelId !== modelId) return
       switch (curated.kind) {
         case 'ready':
-          void runExit(
-            { kind: 'finish', provider, embedder: { backend: 'local', modelId } },
-            'finish',
-            state,
-          )
+          void runExit({
+            trigger: 'finish',
+            exit: { kind: 'finish', provider, embedder: { backend: 'local', modelId } },
+          })
           return
         case 'absent':
           deps.openDownload(modelId)
@@ -435,11 +434,10 @@ export function createOnboardingController({
       const state = getState()
       const provider = providerInputOf(state)
       if (state.step !== 4 || exiting(state) || provider === null) return
-      void runExit(
-        { kind: 'finish', provider, embedder: { backend: 'local', modelId } },
-        'finish',
-        state,
-      )
+      void runExit({
+        trigger: 'finish',
+        exit: { kind: 'finish', provider, embedder: { backend: 'local', modelId } },
+      })
     },
 
     dispose() {

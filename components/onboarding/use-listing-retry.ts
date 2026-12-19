@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { installedModelsStore } from '@/lib/stores'
 
+import type { OnboardingStep } from './onboarding-machine'
+
 /** Whether a failed listing has a refusal to restore: Step 4, on a curated pick. */
-export function listingRetryActive(step: number, group: 'curated' | 'provider'): boolean {
+export function listingRetryActive(step: OnboardingStep, group: 'curated' | 'provider'): boolean {
   return step === 4 && group === 'curated'
 }
 
