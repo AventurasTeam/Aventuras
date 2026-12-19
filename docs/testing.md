@@ -696,10 +696,12 @@ of its native case, a test routes `https://native-route.invalid/api/v1`
 and shows a renderer request under it reaches the mock's catalog, key
 check and both chat shapes; `.invalid` never resolves (RFC 2606), so a
 broken redirect fails there, and the native case is skipped before any
-request goes to the real base. Any later spec that drives a native type
-through `routeProviderBaseToMock` needs the same check in front of it,
-and a mutation run on the helper keeps the `.invalid` base or runs with
-the network unreachable.
+request goes to the real base. A filtered run (`--grep`, `test.only`,
+`--last-failed`) can drop that test, so the native case runs the same
+check first whenever it hasn't passed in its worker. Any later spec that
+drives a native type through `routeProviderBaseToMock` needs the same
+check in front of it, filtered runs included, and a mutation run on the
+helper keeps the `.invalid` base or runs with the network unreachable.
 
 **Embeddings, opt-in.** Until a spec calls `serveEmbeddings({ dim })`,
 the harness answers `POST …/embeddings` with `404`. From the call on, it

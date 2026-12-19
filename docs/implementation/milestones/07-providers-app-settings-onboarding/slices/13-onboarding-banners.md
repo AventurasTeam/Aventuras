@@ -997,7 +997,9 @@ installer, the story list's banner, and the E2E specs that drive both.
 - **The `.invalid` guard is provisional.** `onboarding.spec.ts` first
   runs the redirect against an unresolvable `.invalid` base, serial
   before the native case, so a request it misses fails instead of
-  reaching a real provider. The developer may rule otherwise.
+  reaching a real provider. The native case runs the same check first
+  when a filtered run drops that test. The developer may rule
+  otherwise.
 
 ### Manual runs
 
