@@ -1510,6 +1510,32 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
       expect((await storedProviders())[0].endpoint).toBe('http://moved.test/v1')
     })
 
+    it('reports the endpoint changed and writes nothing when another probe replaced the dimension before the write', async () => {
+      const replaceDimension = () =>
+        db.run(
+          sql`UPDATE app_settings SET providers = json_set(providers, '$[0].cachedModels[0].capabilities.embeddingDim', 1536)`,
+        )
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: changedBefore(replaceDimension) },
+          vi.fn(),
+        ),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'endpoint-changed',
+        message: 'The provider changed while probing',
+      })
+
+      expect(await storedDefaults()).toEqual({
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 384 },
+      })
+      expect((await storedProviders())[0].cachedModels?.[0].capabilities?.embeddingDim).toBe(1536)
+    })
+
     it('rejects with the batch’s own error, writing nothing, when the row still holds the dimension', async () => {
       const diskError = new Error('disk I/O error')
       const failing: typeof runInTransaction = async () => {

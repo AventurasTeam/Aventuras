@@ -284,16 +284,27 @@ function normalizedEndpointSql(endpoint: SQL | string | null): SQL {
 }
 
 /**
- * The embedding dimension the row holds for `modelId` under the provider, at `endpoint`, or NULL.
+ * The embedding dimension the row holds for `modelId` under the provider, at `endpoint`, or NULL;
+ * with `expectedDim`, NULL unless the row holds that very dimension (another probe may replace it).
  * One scalar subquery, so a read and the commit's guard test the same thing.
  */
-function heldDimensionSql(providerId: string, modelId: string, endpoint: string | undefined): SQL {
+function heldDimensionSql(
+  providerId: string,
+  modelId: string,
+  endpoint: string | undefined,
+  expectedDim?: number,
+): SQL {
+  const sameDim =
+    expectedDim === undefined
+      ? sql``
+      : sql`AND json_extract(m.value, '$.capabilities.embeddingDim') = ${expectedDim}`
   return sql`(SELECT json_extract(m.value, '$.capabilities.embeddingDim')
     FROM json_each(${appSettings.providers}) p, json_each(p.value, '$.cachedModels') m
     WHERE json_extract(p.value, '$.id') = ${providerId}
       AND ${normalizedEndpointSql(sql`json_extract(p.value, '$.endpoint')`)} = ${normalizedEndpointSql(endpoint ?? null)}
       AND json_extract(m.value, '$.id') = ${modelId}
       AND json_extract(m.value, '$.capabilities.embeddingDim') > 0
+      ${sameDim}
     LIMIT 1)`
 }
 
@@ -398,7 +409,7 @@ export async function commitProviderEmbedderDefault(
   }
   if (!result.ok) return result
   if (!isLatest()) return SUPERSEDED
-  const held = heldDimensionSql(input.providerId, input.modelId, probedEndpoint)
+  const held = heldDimensionSql(input.providerId, input.modelId, probedEndpoint, result.dim)
   try {
     await ctx.runInTransaction(heldDimensionCommitOps(input, held, ctx.db))
   } catch (error) {
