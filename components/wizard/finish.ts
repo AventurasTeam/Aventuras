@@ -2,6 +2,7 @@ import {
   clearLiveSession,
   createStoryWithBranch,
   openStory,
+  StoryProviderRemovedError,
   type CreateStoryInput,
   type DbCtx,
   type WizardCastEntityInput,
@@ -415,6 +416,14 @@ export async function finishWizard(
     // step-5 error card; nothing committed since the throw precedes the batch.
     if (err instanceof EmbedderInitError || err instanceof EmbedderCallError) {
       return { status: 'embed-failed', kind: err.kind, message: err.message }
+    }
+    // The provider was deleted after the gate passed; the batch rolled back whole, so the gate
+    // surface names the missing provider and the next Finish reads the default again.
+    if (err instanceof StoryProviderRemovedError) {
+      return {
+        status: 'embed-blocked',
+        ...embedBlockedFields({ ok: false, reason: 'no-provider', backend: 'provider' }),
+      }
     }
     throw err
   }

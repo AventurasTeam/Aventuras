@@ -2,10 +2,13 @@ import { eq } from 'drizzle-orm'
 
 import type { ProviderInstanceWithStub } from '@/lib/ai'
 import {
+  APP_SETTINGS_SINGLETON_ID,
+  appSettings,
   branches,
   entities,
   entryMetadataSchema,
   lore,
+  providerStoredGuardOp,
   stories,
   storyDefinitionSchema,
   storyEntries,
@@ -77,6 +80,30 @@ export type CreateStoryInput = {
   }
 }
 
+/** The creation batch was refused: the story's embedding provider is no longer stored. */
+export class StoryProviderRemovedError extends Error {
+  constructor(providerId: string, options?: ErrorOptions) {
+    super(
+      `Embedding provider ${providerId} is no longer stored; refusing to create the story`,
+      options,
+    )
+    this.name = 'StoryProviderRemovedError'
+  }
+}
+
+// Told apart by the row, never the error text; a failed or empty read can't say, so it refuses nothing.
+async function providerStillStored(db: DbCtx['db'], providerId: string): Promise<boolean> {
+  try {
+    const [row] = await db
+      .select({ providers: appSettings.providers })
+      .from(appSettings)
+      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+    return row?.providers.some((p) => p.id === providerId) ?? true
+  } catch {
+    return true
+  }
+}
+
 export async function createStoryWithBranch(
   input: CreateStoryInput,
   ctx: DbCtx,
@@ -99,7 +126,12 @@ export async function createStoryWithBranch(
   const branchId = generateId('br')
   const openingId = generateId('entry')
 
-  const ops: SqlOp[] = []
+  // The guard follows the provider the story is written with, embed rows or not.
+  const guardedProviderId =
+    settings.embeddingBackend === 'provider' && settings.embedding_provider_id
+      ? settings.embedding_provider_id
+      : null
+  const ops: SqlOp[] = guardedProviderId == null ? [] : [providerStoredGuardOp(guardedProviderId)]
   if (input.replaceExistingStoryId && input.storyId) {
     ops.push(
       ctx.db.delete(stories).where(eq(stories.id, input.storyId)).toSQL(),
@@ -228,6 +260,13 @@ export async function createStoryWithBranch(
     }
   }
 
-  await ctx.runInTransaction(ops)
+  try {
+    await ctx.runInTransaction(ops)
+  } catch (error) {
+    if (guardedProviderId != null && !(await providerStillStored(ctx.db, guardedProviderId))) {
+      throw new StoryProviderRemovedError(guardedProviderId, { cause: error })
+    }
+    throw error
+  }
   return { storyId, branchId }
 }

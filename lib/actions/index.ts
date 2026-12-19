@@ -174,6 +174,7 @@ export {
 } from './settings'
 export {
   createStoryWithBranch,
+  StoryProviderRemovedError,
   type CreateStoryInput,
   type WizardCastEntityInput,
 } from './stories/create-story'
