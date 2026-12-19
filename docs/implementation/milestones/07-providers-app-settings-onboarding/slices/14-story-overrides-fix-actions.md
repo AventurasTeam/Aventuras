@@ -962,11 +962,12 @@ fetch` read `↻` in what shipped, and the picker's canon changed with
   `PROVIDER_CHANGED` (its endpoint or dimension moved). DEVELOPER, in
   the developer's words "Q89 = A".
 - **A swap's final write refuses a removed provider.** Phase 2's flip
-  batch in `lib/embedder-swap/engine.ts` carries
-  `providerStoredGuardOp` (`lib/db/app-settings/provider-stored-ops.ts`)
-  when the target is provider-backed, so a delete landing during the
-  final batch rolls the flip back whole. The engine re-reads the row
-  (`providerStoredQuery`), never the error text, and throws
+  batch in `lib/embedder-swap/engine.ts` runs through
+  `runProviderGuardedBatch` (`lib/db/app-settings/provider-stored-ops.ts`)
+  when the target is provider-backed: it leads the batch with
+  `providerStoredGuardOp`, so a delete landing during the final batch
+  rolls the flip back whole, then re-reads the row, never the error
+  text, and throws the writer's refusal, here
   `SwapProviderRemovedError`: the marker stays, the resume pre-flight
   reads it as unresolvable and `Cancel switch` cleans up, and the toast
   reads as a `no-provider` config failure. A failure while the provider
@@ -975,8 +976,8 @@ fetch` read `↻` in what shipped, and the picker's canon changed with
   the dev app. DEVELOPER, in the developer's words "Q93/94: 1".
 - **Wizard Finish's creation batch refuses a removed provider.**
   `createStoryWithBranch` (`lib/actions/stories/create-story.ts`)
-  prepends the same `providerStoredGuardOp` when the story's settings
-  say `embeddingBackend: 'provider'`, embed rows or not, so a delete
+  runs its batch through the same `runProviderGuardedBatch` when the
+  story's settings say `embeddingBackend: 'provider'`, embed rows or not, so a delete
   landing between Finish's gate and the batch rolls it back whole, the
   draft and its session intact. A failed batch re-reads the row and
   throws `StoryProviderRemovedError`; Finish maps it to the existing
@@ -988,8 +989,8 @@ fetch` read `↻` in what shipped, and the picker's canon changed with
   "Q93/94: 1".
 - **Relabel and the settings repair refuse a removed provider; the
   other writers were swept.** `relabelModel`
-  (`lib/embedder-swap/engine.ts`) prepends `providerStoredGuardOp` for a
-  provider-backed target, so a delete landing first, or a provider
+  (`lib/embedder-swap/engine.ts`) runs through `runProviderGuardedBatch`
+  for a provider-backed target, so a delete landing first, or a provider
   already gone, rolls back both the vec identity rewrite and the
   settings write. It throws `RelabelProviderRemovedError`, which the
   Memory block's toast reads as its target's `no-provider` (the switch

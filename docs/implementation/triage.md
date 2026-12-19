@@ -1904,7 +1904,8 @@ the iframe … Received URL: unknown due to CORS`
   Slice 7.14's planning (2026-12-18), narrowed at its review. **Settled
   by** a reference guard on `setDefaultProvider`, and on
   `setEmbedderDefaults` or the story settings save once a caller writes
-  a provider, in `persist.ts`'s guarded shape.
+  a provider, in `persist.ts`'s guarded shape or through
+  `runProviderGuardedBatch` (`lib/db/app-settings/provider-stored-ops.ts`).
 
 - **Story Settings links are still written by hand outside C6's
   builders.** `components/app-settings/settings-links.ts` builds the
