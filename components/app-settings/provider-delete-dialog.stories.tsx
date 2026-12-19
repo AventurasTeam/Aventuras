@@ -90,7 +90,7 @@ type HarnessProps = {
   pendsOnDelete?: boolean
 }
 
-/** Holds the open state and the view as the flow that renders the dialog does; the spies see every call. */
+/** Holds the open state and view as the real flow does; the spies see every call. */
 function DialogHarness({
   view: initialView,
   onDelete,
@@ -265,10 +265,7 @@ function failedStory(tier: Tier): Story {
 export const FailedShowsTheLine = failedStory('desktop')
 export const FailedShowsTheLinePhone = failedStory('phone')
 
-/**
- * A lone line reads as a sentence. A blocker that replaces the confirm announces its lines and takes
- * focus on `OK`, since the pressed button went with the confirm; Enter there closes.
- */
+/** A lone line reads as a sentence; a blocker replacing the confirm announces and focuses `OK`. */
 function blockedTurnStory(tier: Tier): Story {
   return {
     ...onTier(tier),

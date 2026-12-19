@@ -719,8 +719,7 @@ function failPendingRefresh(reason: Error) {
   failRefresh(reason)
 }
 
-// The refresh lands when the play says so: the source swaps, then the promise settles, as the
-// stored-provider writer rehydrates the store before it resolves.
+// Lands when the play says so: the source swaps, then the promise settles, as the real writer does.
 function RefreshDemo({
   initialProviders = REFRESH_PROVIDERS,
   favorites = [],
@@ -1031,7 +1030,7 @@ async function playRefreshHoldsScrollAndFocus({ phone }: { phone: boolean }) {
     expect(screen.queryByRole('group', { name: sectionHeader('Beta', 1) })).toBeNull(),
   )
   await expect(refreshProviderSpy).toHaveBeenCalledTimes(1)
-  // The pressed `↻` went with its section: focus is back on the search, and the keys still drive it.
+  // The pressed `↻` went with its section: focus is back on the search, keys still drive it.
   await waitFor(() => expect(search).toHaveFocus())
   const highlighted = search.getAttribute('aria-activedescendant')
   await expect(highlighted).not.toBeNull()
