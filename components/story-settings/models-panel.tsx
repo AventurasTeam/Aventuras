@@ -6,8 +6,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type Dispatch,
   type ReactElement,
   type ReactNode,
+  type SetStateAction,
 } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
@@ -152,17 +154,48 @@ function SettingsBlock({
   )
 }
 
-/** Each row's head anchor, for a landing's scroll; a row that unmounts takes its entry with it. */
-function useRowAnchors() {
+/**
+ * Opens the landing's row and scrolls its head into view, once per landing; a slot with no row is
+ * consumed at once. Returns each row's head anchor ref; a row that unmounts takes its entry with it.
+ */
+function useRowLanding(
+  landingSlot: StoryOverrideTarget | null,
+  rows: OverrideRows,
+  setOpenRows: Dispatch<SetStateAction<OpenRows>>,
+  onLandingDone: (() => void) | undefined,
+): (target: StoryOverrideTarget) => (view: View | null) => void {
+  const paneScroll = useSettingsPaneScroll()
   const anchors = useRef(new Map<StoryOverrideTarget, View>())
-  const refFor = useCallback(
+  // The slot handled for the landing in hand, so a later edit never lands it again.
+  const landed = useRef<StoryOverrideTarget | null>(null)
+  useEffect(() => {
+    if (landingSlot === null) {
+      landed.current = null
+      return undefined
+    }
+    if (landed.current === landingSlot) return undefined
+    if (rows[landingSlot] === undefined) {
+      landed.current = landingSlot
+      onLandingDone?.()
+      return undefined
+    }
+    setOpenRows((prev) => withTarget(prev, landingSlot))
+    // The open renders first, so the pane can scroll as far as the open row needs.
+    const frame = requestAnimationFrame(() => {
+      landed.current = landingSlot
+      const anchor = anchors.current.get(landingSlot)
+      if (anchor !== undefined) paneScroll?.scrollIntoView(anchor)
+      onLandingDone?.()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [landingSlot, rows, setOpenRows, onLandingDone, paneScroll])
+  return useCallback(
     (target: StoryOverrideTarget) => (view: View | null) => {
       if (view === null) anchors.current.delete(target)
       else anchors.current.set(target, view)
     },
     [],
   )
-  return { anchors, refFor }
 }
 
 /** story-settings.md → Models tab: overrides only, the chain beneath them as a sentinel. */
@@ -208,31 +241,7 @@ export function ModelsPanel({
     },
   })
 
-  const paneScroll = useSettingsPaneScroll()
-  const { anchors: rowAnchors, refFor: rowAnchorRef } = useRowAnchors()
-  // The slot handled for the landing in hand, so a later edit never lands it again.
-  const landed = useRef<StoryOverrideTarget | null>(null)
-  useEffect(() => {
-    if (landingSlot === null) {
-      landed.current = null
-      return undefined
-    }
-    if (landed.current === landingSlot) return undefined
-    if (rows[landingSlot] === undefined) {
-      landed.current = landingSlot
-      onLandingDone?.()
-      return undefined
-    }
-    setOpenRows((prev) => withTarget(prev, landingSlot))
-    // The open renders first, so the pane can scroll as far as the open row needs.
-    const frame = requestAnimationFrame(() => {
-      landed.current = landingSlot
-      const anchor = rowAnchors.current.get(landingSlot)
-      if (anchor !== undefined) paneScroll?.scrollIntoView(anchor)
-      onLandingDone?.()
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [landingSlot, rows, onLandingDone, paneScroll, rowAnchors])
+  const rowAnchorRef = useRowLanding(landingSlot, rows, setOpenRows, onLandingDone)
 
   const changeRow = (target: StoryOverrideTarget, next: ModelSettingsDraft) => {
     const model = next.model
