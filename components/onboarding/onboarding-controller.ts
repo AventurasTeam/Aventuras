@@ -80,9 +80,8 @@ type CallSlot = 'check' | 'test' | 'probe'
 type Call = {
   signal: AbortSignal
   token: number
-  /** False once its call is aborted. */
-  live: () => boolean
-  done: () => void
+  /** On its call's answer: false once the call is aborted, else frees its slot. */
+  settle: () => boolean
 }
 
 function hasFieldFault(state: OnboardingState): boolean {
@@ -135,9 +134,10 @@ export function createOnboardingController({
     return {
       signal: controller.signal,
       token,
-      live: () => !controller.signal.aborted,
-      done: () => {
+      settle: () => {
+        if (controller.signal.aborted) return false
         if (calls[slot] === controller) calls[slot] = null
+        return true
       },
     }
   }
@@ -211,8 +211,7 @@ export function createOnboardingController({
         : { type: 'check-failed', token: call.token, failure }
     void deps.checkProvider(value, { signal: call.signal }).then(
       (result) => {
-        if (!call.live()) return
-        call.done()
+        if (!call.settle()) return
         dispatch(
           result.ok
             ? {
@@ -224,8 +223,7 @@ export function createOnboardingController({
         )
       },
       (error: unknown) => {
-        if (!call.live()) return
-        call.done()
+        if (!call.settle()) return
         logger.error('provider.onboarding_check_threw', {
           type: value.type,
           error: loggable(error),
@@ -248,8 +246,7 @@ export function createOnboardingController({
     void deps.probeEmbedder(value, modelId, bounded.signal).then(
       (result) => {
         bounded.dispose()
-        if (!call.live()) return
-        call.done()
+        if (!call.settle()) return
         if (!result.ok) {
           dispatch({
             type: 'probe-failed',
@@ -271,8 +268,7 @@ export function createOnboardingController({
       },
       (error: unknown) => {
         bounded.dispose()
-        if (!call.live()) return
-        call.done()
+        if (!call.settle()) return
         logger.error('embedder.onboarding_probe_threw', {
           type: value.type,
           modelId,
@@ -332,13 +328,11 @@ export function createOnboardingController({
       dispatch({ type: 'test-started', token: call.token })
       void deps.testTypedProvider(value, { signal: call.signal }).then(
         (result) => {
-          if (!call.live()) return
-          call.done()
+          if (!call.settle()) return
           dispatch({ type: 'test-finished', token: call.token, result })
         },
         (error: unknown) => {
-          if (!call.live()) return
-          call.done()
+          if (!call.settle()) return
           logger.error('provider.onboarding_test_threw', {
             type: value.type,
             error: loggable(error),
