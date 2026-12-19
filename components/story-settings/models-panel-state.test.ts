@@ -286,15 +286,6 @@ describe('parseRow', () => {
       reason: { kind: 'custom-json', detail: 'not-object' },
     })
   })
-
-  it('throws on a row with no model, which no pick or stored override makes', () => {
-    expect(() =>
-      parseRow('narrative', {
-        draft: { model: null, settings: {}, customJsonText: '' },
-        baseline: {},
-      }),
-    ).toThrow('The narrative override row names no model')
-  })
 })
 
 describe('rowsDirtyTargets', () => {

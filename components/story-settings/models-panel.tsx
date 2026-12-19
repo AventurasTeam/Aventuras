@@ -235,15 +235,17 @@ export function ModelsPanel({
   }, [landingSlot, rows, onLandingDone, paneScroll, rowViews])
 
   const changeRow = (target: StoryOverrideTarget, next: ModelSettingsDraft) => {
+    const model = next.model
+    if (model === null) return
     if (rows[target] !== undefined) {
       setRows((prev) => {
         const current = prev[target]
-        return current === undefined ? prev : withRow(prev, target, { ...current, draft: next })
+        return current === undefined
+          ? prev
+          : withRow(prev, target, { ...current, draft: { ...next, model } })
       })
       return
     }
-    const model = next.model
-    if (model === null) return
     setRows((prev) =>
       withRow(prev, target, overrideRowFromPick(target, model, prev[target], config)),
     )
@@ -296,9 +298,7 @@ export function ModelsPanel({
         const row = rows[target]
         const chain = describeChain(target, config)
         const providerGone =
-          row !== undefined &&
-          row.draft.model !== null &&
-          overrideProviderMissing(row.draft.model, providers)
+          row !== undefined && overrideProviderMissing(row.draft.model, providers)
         const label = targetLabel(target)
         return (
           <View

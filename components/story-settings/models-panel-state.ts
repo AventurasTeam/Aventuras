@@ -32,7 +32,7 @@ export type ChainDescription =
   | { kind: 'broken'; failure: ResolveFailureKind }
 
 export type OverrideRow = {
-  draft: ModelSettingsDraft
+  draft: ModelSettingsDraft & { model: ModelRef }
   /** What `parseDraft` judges against: the saved settings, else the copy made at creation. */
   baseline: ModelSettings
 }
@@ -62,9 +62,13 @@ export function overrideProviderMissing(
   return !providers.some((provider) => provider.id === ref.providerId)
 }
 
+function rowDraftOf(model: ModelRef, settings: ModelSettings): OverrideRow['draft'] {
+  return { ...draftOf(model, settings), model }
+}
+
 function rowOfOverride(override: ModelOverride): OverrideRow {
   return {
-    draft: draftOf({ providerId: override.providerId, modelId: override.modelId }, override),
+    draft: rowDraftOf({ providerId: override.providerId, modelId: override.modelId }, override),
     baseline: modelSettingsOf(override),
   }
 }
@@ -93,7 +97,7 @@ export function overrideRowFromPick(
   if (current !== undefined) return { ...current, draft: { ...current.draft, model } }
   const chain = resolveChain(target, config)
   const copied = chain.ok ? overrideSettingsOf(target, chain.params) : {}
-  return { draft: draftOf(model, copied), baseline: copied }
+  return { draft: rowDraftOf(model, copied), baseline: copied }
 }
 
 /** The override Save writes for the row, or why it can't be written. */
@@ -103,12 +107,10 @@ export function parseRow(
 ): { ok: true; override: ModelOverride } | { ok: false; reason: DraftInvalidReason } {
   const parsed = parseDraft(row.draft, { kind: 'override', target }, row.baseline)
   if (!parsed.ok) return parsed
-  const { model, settings } = parsed.value
-  // A row is made from a pick or a stored override, and the form never unsets a model.
-  if (model === null) throw new Error(`The ${target} override row names no model`)
+  const { model } = row.draft
   return {
     ok: true,
-    override: { providerId: model.providerId, modelId: model.modelId, ...settings },
+    override: { providerId: model.providerId, modelId: model.modelId, ...parsed.value.settings },
   }
 }
 
