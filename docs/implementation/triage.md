@@ -1558,12 +1558,18 @@ slice-planning gate forces its resolution before that slice is planned.
 
 - **Android keeps announcing a `Button` as busy after it loads.** A
   `Button` with no `accessibilityLabel` keeps the "busy" content
-  description `components/ui/button.tsx:105` sets while it loads,
-  because React Native's `BaseViewManager.updateViewContentDescription`
-  writes a content description only when its list is non-empty. Seen on
-  Slice 7.7's `+ Add custom model id` submit after an add finished
-  (2026-12-16). **Settled by** clearing the description when loading
-  ends, or giving loading buttons an explicit label.
+  description `components/ui/button.tsx` sets while it loads
+  (`aria-busy={loading ? true : undefined}`), because React Native's
+  `BaseViewManager.updateViewContentDescription` writes a content
+  description only when its list is non-empty. Seen on Slice 7.7's
+  `+ Add custom model id` submit after an add finished (2026-12-16).
+  Slice 7.14's device check hit the same stale ", busy" on the picker's
+  `↻` and cleared it by always passing the boolean (2026-12-18); the
+  dropped-key shape remains in `button.tsx` and
+  `components/reader/peek/peek-head.tsx`
+  (`aria-busy={lead.pending || undefined}`), neither device-checked.
+  **Settled by** passing the boolean in both, as the `↻` does, after a
+  device check; or clearing the description when loading ends.
 
 - **Google custom JSON aliases beyond Slice 7.11's reserved spellings
   stay unreserved.** `GEMINI` in `lib/ai/custom-json.ts:43-53` reserves
@@ -1853,15 +1859,21 @@ the iframe … Received URL: unknown due to CORS`
   that take `disabledReason`, as its own change.
 
 - **The overlay list re-scrolls a hand-scrolled list when its sections
-  change under an active query.** In `SearchableOverlayList`, the
+  change while a row is highlighted.** In `SearchableOverlayList`, the
   highlight effect (`components/ui/searchable-overlay-list.tsx`, the
   `align: 'auto'` scroll that keeps the keyboard-highlighted row in
-  view) runs again whenever `items` changes while a query is typed, so
-  a list the user scrolled by hand jumps back to the highlighted row
-  whenever a consumer's `sections` change identity, a provider
-  refresh landing among them. Pre-existing. Found at Slice 7.14's
-  planning (2026-12-18). **Settled by** the effect following the
-  highlight's own changes only, not a new `sections` identity.
+  view) runs again whenever `items` changes while any row is
+  highlighted (a typed query highlights its first match; an arrow key
+  highlights with no query), so a list the user scrolled by hand jumps
+  back to the highlighted row whenever a consumer's `sections` change
+  identity, a provider refresh landing among them. The same effect
+  follows the highlight's reset to the first row when a refresh drops
+  the highlighted row, and with a host that keeps its sections in React
+  state that reset commits after a section `scrollRequest` and undoes
+  it (probed at Slice 7.14's review; the zustand-backed form landed
+  correctly). Pre-existing. Found at Slice 7.14's planning
+  (2026-12-18). **Settled by** the effect following the highlight's own
+  user-driven changes only, not a new `sections` identity or a reset.
 
 - **Writers that can still point at a provider a delete just
   removed.** The delete's in-batch guard covers only its own order.
@@ -1881,11 +1893,18 @@ the iframe … Received URL: unknown due to CORS`
   phase 2 refuses); `saveStorySettingsSession`'s Models save (an
   override naming a removed provider is the state a delete leaves by
   design); a repair carrying the story's own embedder (that reference
-  blocks the delete itself); and `duplicateStory` (copies a non-draft
-  source's reference inside its own batch). Found at Slice 7.14's
-  planning (2026-12-18), narrowed at its review. **Settled by** a
-  reference guard on `setDefaultProvider`, and on `setEmbedderDefaults`
-  once a caller writes a provider, in `persist.ts`'s guarded shape.
+  blocks the delete itself); `duplicateStory` (copies a non-draft
+  source's reference inside its own batch); and `addProviderOps` (its
+  `COALESCE(default_provider_id, …)` names the provider the same
+  statement inserts). Also latent: `saveStorySettingsSession` and
+  `updateStorySettings` (`lib/actions/stories/update-story-settings.ts`)
+  accept `embeddingBackend` and `embedding_provider_id`, since both are
+  in `storySettingsSchema`, so a future section that contributes them
+  writes a story blocker unguarded; no section does today. Found at
+  Slice 7.14's planning (2026-12-18), narrowed at its review. **Settled
+  by** a reference guard on `setDefaultProvider`, and on
+  `setEmbedderDefaults` or the story settings save once a caller writes
+  a provider, in `persist.ts`'s guarded shape.
 
 - **Story Settings links are still written by hand outside C6's
   builders.** `components/app-settings/settings-links.ts` builds the
@@ -1917,10 +1936,12 @@ the iframe … Received URL: unknown due to CORS`
   (`components/compounds/provider-model-picker-scroll.ts`) joins the
   source, provider id and model id with `-`, so model `c` under
   provider `a-b` and model `b-c` under provider `a` both read
-  `provider-a-b-c`, as the `rowId` it was copied from did. A collision gives the substrate two rows one
-  highlight and selection key. Pre-existing. Found at Slice 7.14's
-  review (2026-12-18). **Settled by** an id that can't collide, such
-  as a JSON tuple.
+  `provider-a-b-c`, as the `rowId` it was copied from did. A collision
+  gives the substrate two rows sharing one highlight and selection key.
+  Latent: it needs one provider id to be another's followed by `-`
+  and more, which generated ids (`prov_<uuid>`, `lib/ids/generate.ts`)
+  never are. Pre-existing. Found at Slice 7.14's review (2026-12-18).
+  **Settled by** an id that can't collide, such as a JSON tuple.
 
 - **A narrative row with no override shows the run gate's reason
   nowhere.** `SearchableOverlayList` adds the disabled-reason tooltip
@@ -1934,12 +1955,12 @@ the iframe … Received URL: unknown due to CORS`
 
 - **`CTX` in the Providers panel test can't tell the injected context
   from the default.** `components/app-settings/providers-panel.test.tsx`
-  defines `CTX` deep-equal to the panel's `DEFAULT_CTX`, and
-  `toHaveBeenCalledWith(..., CTX)` compares deeply, so no such
-  assertion in the file would fail if the panel used its default
-  instead of the `ctx` prop. Found at Slice 7.14's review
-  (2026-12-18). **Settled by** a `CTX` of its own identity and
-  `toBe` on the call's argument.
+  defines `CTX` as its own object with the same members as the panel's
+  `DEFAULT_CTX`, and `toHaveBeenCalledWith(..., CTX)` compares deeply,
+  so no such assertion in the file would fail if the panel used its
+  default instead of the `ctx` prop. Pre-existing pattern. Found at
+  Slice 7.14's review (2026-12-18). **Settled by** `toBe` on the call's
+  argument, or a `CTX` whose members differ from the default's.
 
 - **A phone Sheet row anchor can land off by a stale header metric.**
   `initialScrollRowId` on the phone Sheet
@@ -1951,38 +1972,29 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the row anchor landing from the cells'
   layouts as the section anchor does.
 
-- **A dropped `aria-busy` key leaves a stale ", busy" on Android.**
-  The picker's `↻` hit it and always passes the boolean now; the same
-  shape remains in `components/ui/button.tsx`
-  (`aria-busy={loading ? true : undefined}`) and
-  `components/reader/peek/peek-head.tsx`
-  (`aria-busy={lead.pending || undefined}`). Not device-checked.
-  Found at Slice 7.14's device check (2026-12-18). **Settled by**
-  passing the boolean in both, after a device check.
-
 - **A local-backend story can carry an `embedding_provider_id`.**
   `buildStorySettings` (`lib/db/stories/story-settings-defaults.ts`)
   copies `app.embeddingProviderId` whatever the backend, while
   `docs/data-model.md` (`stories.settings`) says the key is null or
-  undefined when `embeddingBackend` is `local`; the dev seed's app
+  undefined when `embeddingBackend` is `local`. The dev seed's app
   settings hold a local backend with `embeddingProviderId:
-'prov_local'`, so the stories built from them carry it.
+'prov_local'` (the seed entry above), so a story created in the app
+  on a seeded database carries it; the seed's own stories don't.
   `resetStorySettings` already drops the key on local. Harmless to the
   embedder today (a local story's resolver ignores it) but it reads as a
   provider reference to a scan. Found at Slice 7.14's review
   (2026-12-19). **Settled by** `buildStorySettings` omitting the key on
-  a local backend, as the reset's repair path does.
+  a local backend, as the reset's repair path does, beside the seed
+  fix above.
 
-- **An embedder removed at Finish opens a dialog `wizard.md` doesn't
-  describe.** `wizard.md → Embedder-unavailable on Finish` says an
-  embedder "removed without replacement" surfaces as the step-5 inline
-  error card, but Finish's commit-time gate re-check
-  (`components/wizard/finish.ts`, handled in `app/wizard.tsx`) returns
-  `embed-blocked`, which drops to the entry gate's "Set up an embedder
-  to create stories" dialog (`EmbedderGateBlocked`), and that dialog
-  has no canon section. Found at Slice 7.14's review (2026-12-19).
-  **Settled by** a wizard section for the entry gate dialog, and the
-  card's "removed" case moved to it.
+- **The wizard's embedder gate dialog has no canon section.** Finish's
+  commit-time gate re-check (`components/wizard/finish.ts`, handled in
+  `app/wizard.tsx`) and the wizard's entry both drop an unusable
+  embedder to the "Set up an embedder to create stories" dialog
+  (`EmbedderGateBlocked`). `wizard.md → Embedder-unavailable on Finish`
+  names it and its exits in one paragraph, but no section gives its
+  bodies per reason or its layout. Found at Slice 7.14's review
+  (2026-12-19). **Settled by** a wizard section for the gate dialog.
 
 - **A refused or failed settings repair still logs as repaired.**
   `resetStorySettings` (`lib/actions/stories/reset-settings.ts`) logs
@@ -1992,11 +2004,23 @@ the iframe … Received URL: unknown due to CORS`
   Found at Slice 7.14's review (2026-12-19). **Settled by** logging
   after the batch commits, keeping the issue paths read before it.
 
-- **`architecture.md` says a settings reset rebuilds from app defaults
-  only.** `architecture.md → stories.settings parse failure` says reset
-  rebuilds `StorySettings` from the current app-level defaults, but the
-  corrupt-blob repair (`resetStorySettings`) carries the story's own
-  embedder trio when its backend and model id still read, and a
-  healthy-blob reset leaves the engine-owned embedding keys alone.
-  Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
-  by** that paragraph naming the embedder carry and the spared keys.
+- **A provider with no rows has no `↻` in the model picker.**
+  `ProviderModelPicker` (`components/compounds/provider-model-picker.tsx`)
+  skips a provider section with no visible row, unfiltered too, so a
+  provider with nothing fetched (or a cleared cache and no custom ids)
+  draws no header and so no section `↻`, the case where a refresh helps
+  most; the provider card's `⟳` in App Settings still refreshes it.
+  Canon is silent on empty provider sections. Pre-existing section
+  policy. Found at Slice 7.14's review (2026-12-19). **Settled by** a
+  canon call on whether an empty provider section renders its header
+  with `↻` (and an empty-state line), then the picker following it.
+
+- **A provider embedding target may carry no provider id.**
+  `EmbeddingTarget.providerId` (`lib/db/stories/settings-ops.ts`) is
+  `string | null | undefined` whatever the backend, as is the flat
+  `embedding_provider_id` in `StorySettings`, so the provider-stored
+  guards Slice 7.14 added (swap phase 2, relabel, Finish, the settings
+  repair) skip a provider-backed target whose id is missing rather than
+  refuse it. No writer is known to produce one. Pre-existing type. Found
+  at Slice 7.14's review (2026-12-19). **Settled by** a target type that
+  requires the id when the backend is `provider`.
