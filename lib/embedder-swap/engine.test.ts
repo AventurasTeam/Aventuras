@@ -1382,4 +1382,54 @@ describe('phase 2 refuses a target provider no longer stored', () => {
     ).rejects.toBe(diskFull)
     expect(storySettings(sqlite)?.embedding_swap_target).toBe(NEW)
   })
+
+  it('rethrows the batch error as is when the follow-up read fails', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    storeProviders(sqlite, ['prov1'])
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const diskFull = new Error('database or disk is full')
+    const failingFlip: SwapDeps['runInTransaction'] = async (ops) => {
+      if (hasPatch(ops, clearsMarker)) throw diskFull
+      return runInTransaction(ops)
+    }
+    const { deps } = makeDeps(sqlite, failingFlip, fn)
+    const queryAll = deps.queryAll
+    deps.queryAll = async (sql, params) => {
+      if (sql.includes('json_each(app_settings.providers)')) throw new Error('read failed')
+      return queryAll(sql, params)
+    }
+
+    await expect(
+      startSwap(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        currentModelId: OLD,
+        currentSwapTarget: null,
+        targetConfig: providerCfg('prov1'),
+      }),
+    ).rejects.toBe(diskFull)
+  })
+
+  it('rethrows the batch error as is when no app settings row exists to read', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const diskFull = new Error('database or disk is full')
+    const failingFlip: SwapDeps['runInTransaction'] = async (ops) => {
+      if (hasPatch(ops, clearsMarker)) throw diskFull
+      return runInTransaction(ops)
+    }
+    const { deps } = makeDeps(sqlite, failingFlip, fn)
+
+    await expect(
+      startSwap(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        currentModelId: OLD,
+        currentSwapTarget: null,
+        targetConfig: providerCfg('prov1'),
+      }),
+    ).rejects.toBe(diskFull)
+  })
 })

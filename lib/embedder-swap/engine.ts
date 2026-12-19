@@ -298,7 +298,7 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
   return 'completed'
 }
 
-// A failed read refuses nothing: the batch's own error is the better diagnosis.
+// A failed read or a missing settings row refuses nothing: the batch's own error is the better diagnosis.
 async function providerStillStored(deps: SwapDeps, providerId: string): Promise<boolean> {
   const query = providerStoredQuery(providerId)
   const rows = await deps.queryAll(query.sql, query.params).catch(() => null)

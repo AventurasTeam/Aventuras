@@ -70,4 +70,10 @@ describe('provider stored ops', () => {
     expect(stored('prov_a')).toEqual([[1]])
     expect(stored('prov_gone')).toEqual([[0]])
   })
+
+  it('returns no row without the app settings singleton, so a reader cannot take it for not stored', () => {
+    sqlite.prepare('DELETE FROM app_settings').run()
+
+    expect(stored('prov_a')).toEqual([])
+  })
 })

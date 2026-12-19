@@ -16,11 +16,10 @@ export function providerStoredGuardOp(providerId: string): SqlOp {
   }
 }
 
-/** One row, `[1]` while the provider is stored and `[0]` once it isn't. */
+/** One row, `[1]` while the provider is stored and `[0]` once it isn't; no row without the singleton. */
 export function providerStoredQuery(providerId: string): RowQuery {
-  return rowQuery(
-    `SELECT EXISTS (SELECT 1 FROM app_settings, json_each(app_settings.providers) p
-      WHERE app_settings.id = ? AND json_extract(p.value, '$.id') = ?)`,
-    [APP_SETTINGS_SINGLETON_ID, providerId],
-  )
+  return rowQuery(`SELECT ${STORED} FROM app_settings WHERE id = ?`, [
+    providerId,
+    APP_SETTINGS_SINGLETON_ID,
+  ])
 }
