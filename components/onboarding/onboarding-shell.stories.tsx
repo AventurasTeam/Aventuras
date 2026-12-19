@@ -96,9 +96,16 @@ export const FinishOnStepFour: Story = {
     expect(screen.queryByRole('button', { name: COPY.next })).toBeNull()
 
     await userEvent.click(button(COPY.finish))
-    await userEvent.click(button(COPY.back))
-    await userEvent.click(button(COPY.skip))
+    expect(args.onPrimary).toHaveBeenCalledTimes(1)
+    expect(args.onBack).toHaveBeenCalledTimes(0)
+    expect(args.onSkip).toHaveBeenCalledTimes(0)
 
+    await userEvent.click(button(COPY.back))
+    expect(args.onPrimary).toHaveBeenCalledTimes(1)
+    expect(args.onBack).toHaveBeenCalledTimes(1)
+    expect(args.onSkip).toHaveBeenCalledTimes(0)
+
+    await userEvent.click(button(COPY.skip))
     expect(args.onPrimary).toHaveBeenCalledTimes(1)
     expect(args.onBack).toHaveBeenCalledTimes(1)
     expect(args.onSkip).toHaveBeenCalledTimes(1)
