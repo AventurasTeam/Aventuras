@@ -298,10 +298,13 @@ vi.mock('./provider-delete-dialog', () => ({
     props.open ? (
       <div
         data-testid="delete-dialog"
-        data-kind={props.copy.kind}
-        data-title={props.copy.title}
-        data-lines={props.copy.lines.join('|')}
-        data-phase={props.phase}
+        data-kind={props.view.kind}
+        data-title={props.view.title}
+        data-lines={props.view.lines.join('|')}
+        data-phase={props.view.kind === 'confirm' ? props.view.phase : undefined}
+        data-replaced={
+          props.view.kind === 'blocker' ? String(props.view.replacedConfirm) : undefined
+        }
       >
         <button type="button" onClick={props.onDelete}>
           confirm delete
@@ -1435,6 +1438,7 @@ describe('ProvidersPanel — Remove', () => {
     expect(attr('delete-dialog', 'data-lines')).toBe(
       "It's the default provider. Pick a different default in App Settings → Providers → Default before deleting it.",
     )
+    expect(attr('delete-dialog', 'data-replaced')).toBe('false')
   })
 
   it('a landed delete discards the deleted card’s draft alone; the other card stays dirty', async () => {
@@ -1504,7 +1508,8 @@ describe('ProvidersPanel — Remove', () => {
     expect(attr('delete-dialog', 'data-lines')).toBe(
       'The story "The Long Night" embeds through it. Switch its embedder in Story Settings → Memory before deleting it.',
     )
-    expect(attr('delete-dialog', 'data-phase')).toBe('idle')
+    expect(attr('delete-dialog', 'data-replaced')).toBe('true')
+    expect(attr('delete-dialog', 'data-phase')).toBeNull()
     expect(attr('session', 'data-fields')).toBe(
       providerFieldLabel('displayName', LOCAL.displayName),
     )

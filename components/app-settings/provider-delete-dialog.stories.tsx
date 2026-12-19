@@ -5,9 +5,14 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { Tier } from '@/hooks/use-tier'
+import type { ProviderDeletionBlockers } from '@/lib/actions'
 
 import { providerDeleteCopy, type ProviderDeleteCopy } from './provider-delete-copy'
-import { ProviderDeleteDialog, type ProviderDeleteDialogPhase } from './provider-delete-dialog'
+import {
+  ProviderDeleteDialog,
+  type ProviderDeleteDialogPhase,
+  type ProviderDeleteDialogView,
+} from './provider-delete-dialog'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -37,21 +42,31 @@ const COPY = {
   failed: "Couldn't delete the provider.",
 }
 
-const BLOCKED_THREE_WAYS = providerDeleteCopy(NAME, {
-  status: 'blocked',
-  blockers: {
-    isDefault: true,
-    appEmbedder: true,
-    stories: [{ id: 'story_a', title: 'The Long Night' }],
-  },
+type BlockerCopy = Extract<ProviderDeleteCopy, { kind: 'blocker' }>
+
+function blockerOf(blockers: ProviderDeletionBlockers): BlockerCopy {
+  const copy = providerDeleteCopy(NAME, { status: 'blocked', blockers })
+  if (copy.kind !== 'blocker') throw new Error('a blocked inspection yields the blocker')
+  return copy
+}
+
+/** A blocker as the inspection opens it, or the confirm in `phase`. */
+function viewOf(
+  copy: ProviderDeleteCopy,
+  phase: ProviderDeleteDialogPhase = 'idle',
+): ProviderDeleteDialogView {
+  return copy.kind === 'blocker' ? { ...copy, replacedConfirm: false } : { ...copy, phase }
+}
+
+const BLOCKED_THREE_WAYS = blockerOf({
+  isDefault: true,
+  appEmbedder: true,
+  stories: [{ id: 'story_a', title: 'The Long Night' }],
 })
-const BLOCKED_BY_A_STORY = providerDeleteCopy(NAME, {
-  status: 'blocked',
-  blockers: {
-    isDefault: false,
-    appEmbedder: false,
-    stories: [{ id: 'story_b', title: 'Ash and Ember' }],
-  },
+const BLOCKED_BY_A_STORY = blockerOf({
+  isDefault: false,
+  appEmbedder: false,
+  stories: [{ id: 'story_b', title: 'Ash and Ember' }],
 })
 const CONFIRM_WITH_IMPACT = providerDeleteCopy(NAME, {
   status: 'clear',
@@ -66,28 +81,25 @@ const CONFIRM_NO_IMPACT = providerDeleteCopy(NAME, {
 })
 
 type HarnessProps = {
-  copy: ProviderDeleteCopy
-  phase: ProviderDeleteDialogPhase
+  view: ProviderDeleteDialogView
   onDelete: () => void
   onOpenChange: (open: boolean) => void
   /** Set: `Delete provider` turns the open dialog into this blocker, as a `blocked` result does. */
-  blockedWith?: ProviderDeleteCopy
+  blockedWith?: BlockerCopy
   /** Set: `Delete provider` starts the run, so the pressed button disables under focus. */
   pendsOnDelete?: boolean
 }
 
-/** Holds the open state and the copy as the flow that renders the dialog does; the spies see every call. */
+/** Holds the open state and the view as the flow that renders the dialog does; the spies see every call. */
 function DialogHarness({
-  copy: initialCopy,
-  phase: initialPhase,
+  view: initialView,
   onDelete,
   onOpenChange,
   blockedWith,
   pendsOnDelete,
 }: HarnessProps) {
   const [open, setOpen] = useState(true)
-  const [copy, setCopy] = useState(initialCopy)
-  const [phase, setPhase] = useState(initialPhase)
+  const [view, setView] = useState(initialView)
   return (
     <View>
       <TierMark />
@@ -97,12 +109,11 @@ function DialogHarness({
           onOpenChange(next)
           setOpen(next)
         }}
-        copy={copy}
-        phase={phase}
+        view={view}
         onDelete={() => {
           onDelete()
-          if (blockedWith !== undefined) setCopy(blockedWith)
-          if (pendsOnDelete) setPhase('pending')
+          if (blockedWith !== undefined) setView({ ...blockedWith, replacedConfirm: true })
+          if (pendsOnDelete && view.kind === 'confirm') setView({ ...view, phase: 'pending' })
         }}
       />
     </View>
@@ -114,8 +125,7 @@ const meta: Meta<typeof DialogHarness> = {
   component: DialogHarness,
   parameters: { layout: 'centered' },
   args: {
-    copy: CONFIRM_NO_IMPACT,
-    phase: 'idle',
+    view: viewOf(CONFIRM_NO_IMPACT),
     onDelete: fn(),
     onOpenChange: fn(),
   },
@@ -132,7 +142,7 @@ function onTier(tier: Tier): Pick<Story, 'globals'> {
 function blockerStory(tier: Tier): Story {
   return {
     ...onTier(tier),
-    args: { copy: BLOCKED_THREE_WAYS },
+    args: { view: viewOf(BLOCKED_THREE_WAYS) },
     play: async ({ args }) => {
       await waitForTier(tier, WAIT)
       const dialog = await screen.findByRole('alertdialog', { name: COPY.blockerTitle }, WAIT)
@@ -142,6 +152,8 @@ function blockerStory(tier: Tier): Story {
       expect(within(dialog).getAllByRole('button')).toHaveLength(1)
       const ok = within(dialog).getByRole('button', { name: COPY.ok })
       await waitFor(() => expect(ok).toHaveFocus(), WAIT)
+      // Opened as the blocker, the dialog's own opening announces it; no live region repeats it.
+      expect(within(dialog).queryByRole('alert')).toBeNull()
       await userEvent.click(ok)
       await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false), WAIT)
       expect(args.onDelete).not.toHaveBeenCalled()
@@ -156,7 +168,7 @@ export const BlockerShowsOkAlonePhone = blockerStory('phone')
 function confirmStory(tier: Tier): Story {
   return {
     ...onTier(tier),
-    args: { copy: CONFIRM_WITH_IMPACT },
+    args: { view: viewOf(CONFIRM_WITH_IMPACT) },
     play: async ({ args }) => {
       await waitForTier(tier, WAIT)
       const dialog = await screen.findByRole('alertdialog', { name: COPY.confirmTitle }, WAIT)
@@ -179,7 +191,7 @@ export const ConfirmFocusesCancelPhone = confirmStory('phone')
 function pendingStory(tier: Tier): Story {
   return {
     ...onTier(tier),
-    args: { copy: CONFIRM_WITH_IMPACT, phase: 'pending' },
+    args: { view: viewOf(CONFIRM_WITH_IMPACT, 'pending') },
     play: async ({ args }) => {
       await waitForTier(tier, WAIT)
       const dialog = await screen.findByRole('alertdialog', { name: COPY.confirmTitle }, WAIT)
@@ -205,7 +217,7 @@ export const PendingDisablesBothPhone = pendingStory('phone')
 function focusStaysStory(tier: Tier): Story {
   return {
     ...onTier(tier),
-    args: { copy: CONFIRM_WITH_IMPACT, pendsOnDelete: true },
+    args: { view: viewOf(CONFIRM_WITH_IMPACT), pendsOnDelete: true },
     play: async () => {
       await waitForTier(tier, WAIT)
       const dialog = await screen.findByRole('alertdialog', { name: COPY.confirmTitle }, WAIT)
@@ -233,7 +245,7 @@ export const FocusStaysInsideOnceItRunsPhone = focusStaysStory('phone')
 function failedStory(tier: Tier): Story {
   return {
     ...onTier(tier),
-    args: { copy: CONFIRM_WITH_IMPACT, phase: 'failed' },
+    args: { view: viewOf(CONFIRM_WITH_IMPACT, 'failed') },
     play: async ({ args }) => {
       await waitForTier(tier, WAIT)
       const dialog = await screen.findByRole('alertdialog', { name: COPY.confirmTitle }, WAIT)
@@ -253,11 +265,14 @@ function failedStory(tier: Tier): Story {
 export const FailedShowsTheLine = failedStory('desktop')
 export const FailedShowsTheLinePhone = failedStory('phone')
 
-/** A lone line reads as a sentence; the copy turning into a blocker while open shows the blocker. */
+/**
+ * A lone line reads as a sentence. A blocker that replaces the confirm announces its lines and takes
+ * focus on `OK`, since the pressed button went with the confirm; Enter there closes.
+ */
 function blockedTurnStory(tier: Tier): Story {
   return {
     ...onTier(tier),
-    args: { copy: CONFIRM_NO_IMPACT, blockedWith: BLOCKED_BY_A_STORY },
+    args: { view: viewOf(CONFIRM_NO_IMPACT), blockedWith: BLOCKED_BY_A_STORY },
     play: async ({ args }) => {
       await waitForTier(tier, WAIT)
       const confirm = await screen.findByRole('alertdialog', { name: COPY.confirmTitle }, WAIT)
@@ -270,9 +285,14 @@ function blockedTurnStory(tier: Tier): Story {
       )
       await expect(blocker).not.toHaveAccessibleDescription(expect.stringContaining('•'))
       expect(within(blocker).getAllByRole('button')).toHaveLength(1)
-      expect(within(blocker).getByRole('button', { name: COPY.ok })).toBeInTheDocument()
+      const ok = within(blocker).getByRole('button', { name: COPY.ok })
+      await waitFor(() => expect(ok).toHaveFocus(), WAIT)
+      expect(within(blocker).getByRole('alert')).toHaveTextContent(COPY.loneStoryBlocker)
       expect(args.onDelete).toHaveBeenCalledTimes(1)
       expect(args.onOpenChange).not.toHaveBeenCalled()
+      await userEvent.keyboard('{Enter}')
+      await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false), WAIT)
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
     },
   }
 }

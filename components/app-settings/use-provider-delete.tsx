@@ -10,7 +10,7 @@ import { toast } from '@/lib/toast'
 
 import { runImmediateWrite } from './immediate-write'
 import { providerDeleteCopy, type ProviderDeleteCopy } from './provider-delete-copy'
-import { ProviderDeleteDialog, type ProviderDeleteDialogPhase } from './provider-delete-dialog'
+import { ProviderDeleteDialog, type ProviderDeleteDialogView } from './provider-delete-dialog'
 
 export type ProviderDeletionWriters = {
   inspect: (providerId: string) => Promise<ProviderDeletionInspection>
@@ -19,11 +19,10 @@ export type ProviderDeletionWriters = {
   reload: () => Promise<BootHydrateResult>
 }
 
-type OpenDialog = {
-  providerId: string
-  displayName: string
-  copy: ProviderDeleteCopy
-  phase: ProviderDeleteDialogPhase
+type OpenDialog = { providerId: string; displayName: string; view: ProviderDeleteDialogView }
+
+function viewOf(copy: ProviderDeleteCopy, replacedConfirm: boolean): ProviderDeleteDialogView {
+  return copy.kind === 'blocker' ? { ...copy, replacedConfirm } : { ...copy, phase: 'idle' }
 }
 
 function rereadError(reread: Attempt<BootHydrateResult>): string | null {
@@ -76,8 +75,7 @@ export function useProviderDelete(
     setOpen({
       providerId: provider.id,
       displayName: provider.displayName,
-      copy: providerDeleteCopy(provider.displayName, inspection),
-      phase: 'idle',
+      view: viewOf(providerDeleteCopy(provider.displayName, inspection), false),
     })
   }
 
@@ -90,11 +88,11 @@ export function useProviderDelete(
   }
 
   const remove = async () => {
-    if (open === null || open.copy.kind !== 'confirm' || deleting.current) return
+    if (open === null || open.view.kind !== 'confirm' || deleting.current) return
     deleting.current = true
     returnFocusTo.current = null
-    const { providerId, displayName } = open
-    setOpen({ ...open, phase: 'pending' })
+    const { providerId, displayName, view } = open
+    setOpen({ providerId, displayName, view: { ...view, phase: 'pending' } })
     const result = await runImmediateWrite('delete-provider', () => writers.remove(providerId), {
       providerId,
       toastFailure: false,
@@ -102,20 +100,20 @@ export function useProviderDelete(
     })
     deleting.current = false
     if (result.status === 'failed') {
-      setOpen((current) => (current === null ? null : { ...current, phase: 'failed' }))
+      setOpen((current) =>
+        current === null ? null : { ...current, view: { ...view, phase: 'failed' } },
+      )
       return
     }
-    // The blocker replaces the confirm, and `idle` gives it back its `OK` and its close.
     if (result.status === 'ok' && result.value.status === 'blocked') {
       setOpen({
         providerId,
         displayName,
-        copy: providerDeleteCopy(displayName, result.value),
-        phase: 'idle',
+        view: viewOf(providerDeleteCopy(displayName, result.value), true),
       })
       return
     }
-    // `stale`: the delete landed and only the re-read failed (C2), so the card's edits go too.
+    // `stale`: the provider is gone and only the re-read failed (C2), so the card's edits go too.
     if (result.status === 'stale' || result.value.status === 'deleted') discardProvider(providerId)
     returnFocusTo.current = focusAfterDelete.current
     setOpen(null)
@@ -128,8 +126,7 @@ export function useProviderDelete(
         onOpenChange={(next) => {
           if (!next) setOpen(null)
         }}
-        copy={open.copy}
-        phase={open.phase}
+        view={open.view}
         returnFocusTo={returnFocusTo}
         onDelete={() => void remove()}
       />

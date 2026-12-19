@@ -370,7 +370,10 @@ function removeOnTheDefault(tier: Tier): Story {
 export const RemoveOnTheDefaultShowsTheBlocker = removeOnTheDefault('desktop')
 export const RemoveOnTheDefaultShowsTheBlockerPhone = removeOnTheDefault('phone')
 
-/** A blocker that landed after the confirm opened turns the dialog into the blocker. */
+/**
+ * A blocker that landed after the confirm opened turns the dialog into the blocker, which announces
+ * itself and takes focus on `OK`.
+ */
 export const ConfirmThenBlockedTurnsIntoTheBlocker: Story = {
   beforeEach: [resetDeletionLog, seed([LOCAL, SPARE], SPARE.id)],
   render: () => (
@@ -394,12 +397,15 @@ export const ConfirmThenBlockedTurnsIntoTheBlocker: Story = {
     )
     await userEvent.click(within(confirm).getByRole('button', { name: 'Delete provider' }))
     const blocker = await screen.findByRole('alertdialog', { name: BLOCKER_TITLE }, WAIT)
-    await expect(blocker).toHaveAccessibleDescription(
-      expect.stringContaining(
-        'The story "The Long Night" embeds through it. Switch its embedder in Story Settings → Memory before deleting it.',
-      ),
-    )
+    const blockerLine =
+      'The story "The Long Night" embeds through it. Switch its embedder in Story Settings → Memory before deleting it.'
+    await expect(blocker).toHaveAccessibleDescription(expect.stringContaining(blockerLine))
     expect(within(blocker).getAllByRole('button')).toHaveLength(1)
+    await waitFor(
+      () => expect(within(blocker).getByRole('button', { name: 'OK' })).toHaveFocus(),
+      WAIT,
+    )
+    expect(within(blocker).getByRole('alert')).toHaveTextContent(blockerLine)
     expect(deletionLog).toEqual({ inspect: [LOCAL.id], remove: [LOCAL.id] })
     expect(screen.getByTestId(CARD_ID)).toBeInTheDocument()
   },
