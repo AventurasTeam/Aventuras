@@ -505,35 +505,12 @@ function ProviderSectionHeader({ label, refresh }: { label: string; refresh?: Se
   )
 }
 
-function ProviderModelPicker({
-  value,
-  onChange,
-  placeholder = t('modelPicker.placeholder'),
-  providers,
-  favorites,
-  onFavoriteToggle,
-  onAddCustom,
-  onRefreshProvider,
-  capabilityKeywords = DEFAULT_CAPABILITY_KEYWORDS,
-  disabled,
-  disabledReason,
-  'aria-invalid': ariaInvalid,
-  className,
-}: ProviderModelPickerProps) {
-  const [query, setQuery] = useState('')
+/** The list's open state: a run that starts while it is open closes it, and it stays shut. */
+function useShutWhileDisabled(disabled: boolean | undefined) {
   const [open, setOpen] = useState(false)
   const [forcedCloses, setForcedCloses] = useState(0)
   const wrapperRef = useRef<View>(null)
-  const [refreshTracker] = useState(createRefreshTracker)
-  // Read at press time, so a host passing a fresh callback each render doesn't rebuild `sections`.
-  const onRefreshRef = useRef(onRefreshProvider)
-  useEffect(() => {
-    onRefreshRef.current = onRefreshProvider
-  })
-  const canRefresh = onRefreshProvider !== undefined
-  const [scrollRequest, setScrollRequest] = useState<ScrollRequest | undefined>(undefined)
 
-  // Disabled state: a run that starts while the list is open closes it, and it stays shut.
   if (disabled === true && open) {
     setOpen(false)
     setForcedCloses((count) => count + 1)
@@ -554,6 +531,18 @@ function ProviderModelPicker({
     },
     [disabled],
   )
+
+  return { open, changeOpen, wrapperRef }
+}
+
+function useSectionRefresh(onRefreshProvider: ProviderModelPickerProps['onRefreshProvider']) {
+  const [refreshTracker] = useState(createRefreshTracker)
+  // Read at press time, so a host passing a fresh callback each render doesn't rebuild `sections`.
+  const onRefreshRef = useRef(onRefreshProvider)
+  useEffect(() => {
+    onRefreshRef.current = onRefreshProvider
+  })
+  const [scrollRequest, setScrollRequest] = useState<ScrollRequest | undefined>(undefined)
 
   const refreshSection = useCallback(
     (providerId: string) => {
@@ -577,6 +566,34 @@ function ProviderModelPicker({
     },
     [refreshTracker],
   )
+
+  return {
+    canRefresh: onRefreshProvider !== undefined,
+    refreshTracker,
+    refreshSection,
+    scrollRequest,
+  }
+}
+
+function ProviderModelPicker({
+  value,
+  onChange,
+  placeholder = t('modelPicker.placeholder'),
+  providers,
+  favorites,
+  onFavoriteToggle,
+  onAddCustom,
+  onRefreshProvider,
+  capabilityKeywords = DEFAULT_CAPABILITY_KEYWORDS,
+  disabled,
+  disabledReason,
+  'aria-invalid': ariaInvalid,
+  className,
+}: ProviderModelPickerProps) {
+  const [query, setQuery] = useState('')
+  const { open, changeOpen, wrapperRef } = useShutWhileDisabled(disabled)
+  const { canRefresh, refreshTracker, refreshSection, scrollRequest } =
+    useSectionRefresh(onRefreshProvider)
 
   const favoritesByKey = useMemo(
     () => new Set(favorites.map((f) => pickerRowId('provider', f))),
