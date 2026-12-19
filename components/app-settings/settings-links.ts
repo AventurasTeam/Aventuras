@@ -1,3 +1,4 @@
+import type { StorySettingsTabId } from '@/components/story-settings/tabs'
 import { LIVE_AGENT_IDS, type LiveAgentId, type StoryOverrideTarget } from '@/lib/ai'
 
 import { isAppSettingsRailTabId, type AppSettingsRailTabId } from './tabs'
@@ -57,7 +58,9 @@ export type SettingsCustomIdHref =
   `/settings?tab=providers&providerId=${string}&highlight=custom-id`
 export type SettingsProfileHref = `/settings?tab=profiles&profileId=${string}`
 export type SettingsSlotHref = `/settings?tab=profiles&slot=${string}`
-export type StorySettingsSlotHref = `/story-settings/${string}?tab=models&slot=${string}`
+const STORY_SETTINGS_SLOT_TAB = 'models' satisfies StorySettingsTabId
+export type StorySettingsSlotHref =
+  `/story-settings/${string}?tab=${typeof STORY_SETTINGS_SLOT_TAB}&slot=${string}`
 
 function firstValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
@@ -156,5 +159,5 @@ export function storySettingsSlotHref(
   storyId: string,
   slot: StoryOverrideTarget,
 ): StorySettingsSlotHref {
-  return `/story-settings/${encodeURIComponent(storyId)}?tab=models&slot=${encodeURIComponent(slot)}`
+  return `/story-settings/${encodeURIComponent(storyId)}?tab=${STORY_SETTINGS_SLOT_TAB}&slot=${encodeURIComponent(slot)}`
 }
