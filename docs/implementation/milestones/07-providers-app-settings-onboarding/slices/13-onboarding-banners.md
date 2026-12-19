@@ -894,4 +894,111 @@ exclusion.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Shipped as the four-step onboarding wizard with its Step 4 curated
+installer, the story list's banner, and the E2E specs that drive both.
+
+### Developer decisions
+
+- **A damaged curated install picked on Step 4 (D1).** Refused inline:
+  no dialog, nothing written. The user picks another entry, skips, or
+  takes the advanced-setup link to Embedding models, where Remove
+  lives. Canon:
+  [`onboarding.md → Path A`](../../../../ui/screens/onboarding/onboarding.md#path-a--curated-local-model).
+  Code: `components/onboarding/curated-install-state.ts` and
+  `embedder-step.tsx`.
+- **The single-model pick is a synthetic defaults table (D2).**
+  `onboardingSeedTable` / `singleModelDefaults`
+  (`lib/actions/settings/onboarding-values.ts`) build a one-type table
+  that goes to `buildProfileSeedOps`, not a statement beside the
+  builder. This departs from the slice's "one statement beside the
+  builder, not an input to it": no reusable by-kind `modelRef`,
+  profile-insert or slot statement exists, and the builder already
+  parses, mints ids, checks names and writes both columns in one
+  statement.
+- **Native provider calls reach the E2E mock through a redirect, not
+  Playwright routing.** The developer's answer, in the developer's
+  words "Q91: A". Playwright's `route.fulfill` leaves a fulfilled
+  response at status 0 under main's `onHeadersReceived` listener
+  (Electron 41.2.2, playwright-core 1.59.1), so
+  `routeProviderBaseToMock` (`e2e/harness/native-route.ts`) registers a
+  session `onBeforeRequest` redirect from the harness, and native E2E
+  runs in dev and packaged. The slice's text calls Playwright routing
+  "the first route to try", so this departs from the mechanism, not the
+  slice. Canon:
+  [`testing.md → Mock LLM`](../../../../testing.md#mock-llm); lesson:
+  [`playwright-fulfill-status-zero-electron.md`](../../../lessons-learned/playwright-fulfill-status-zero-electron.md).
+- **The `.invalid` guard (provisional, the coordinator's choice; the
+  developer may overrule).** The proof spec was deleted as planned and
+  its `.invalid` check moved into `onboarding.spec.ts`, serial before
+  the native case, so a broken redirect fails before any
+  real-provider-base request.
+- **A native route lives until its app closes (the coordinator's relay
+  detail, not the developer's Q91 answer).** Unrouting before close
+  would let the turn's background agent calls reach the real provider,
+  so a native-route test goes last in its launch.
+
+### Deviations from the brief
+
+- **The banner's priority test covers six combinations, not the
+  slice's eight.** With no provider the always-present narrative
+  profile is broken, so "no providers, no profile errors" can't be
+  built.
+- **Step 4 shows the picked curated model's description under the
+  picker, not in each row.** A custom row would leave the web trigger
+  empty.
+- **Step 3's `Test` stays enabled while a test runs** (a second press
+  restarts it), and focus survives `Retry`, per
+  [`rnweb-disabled-under-focus-blurs.md`](../../../lessons-learned/rnweb-disabled-under-focus-blurs.md)
+  and App Settings' provider card. Step 3's and Step 4's error regions
+  are always mounted with `collapsable={false}` and `aria-live`, per
+  [`android-flattens-live-regions.md`](../../../lessons-learned/android-flattens-live-regions.md).
+  Step 4's probe failure is announced assertively (an error that
+  blocks `Finish`), its "Checking the model…" politely.
+- **Log kinds stay in existing subsystems** (`provider.onboarding_*`,
+  `action_layer.onboarding_*`, `embedder.onboarding_*`,
+  `app.onboarding_key_link_*`): `LogKind` is `${LogSubsystem}.${string}`
+  and a new subsystem would add a Logs chip.
+- **"Get a key" URLs.** NanoGPT `https://nano-gpt.com/api` (confirmed by
+  NanoGPT's docs) and NIM `https://build.nvidia.com/settings/api-keys`
+  (consistent with NVIDIA's docs). OpenRouter `https://openrouter.ai/keys`
+  (the v1 app's link) is unverified, pending the developer.
+- **Desktop density pick is `Comfortable`, not `Compact`.** A desktop
+  window resolves the stored `default` to compact already
+  (`e2e/tests/appearance.spec.ts`), so with `Compact` "not yet applied"
+  reads the same as applied and the check can't fail. `Comfortable`
+  keeps `data-density="compact"` on `<body>` until `Next`, then
+  switches.
+
+### Manual runs
+
+The temporary locale was `nl`, pseudo-localised by
+`scripts/pseudo-locale.ts` and registered in `lib/i18n/i18n.ts` for the
+runs only; it was removed before merge, and `git grep` finds no
+registration of it. The native OpenRouter flow already runs against the
+mock in both launch modes through the redirect, so no manual native run
+with a real key is needed.
+
+| Check                                                                                                                 | Platform                      | Date       | Result                                                                                                                                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Step 1 in the temporary locale at once; Comfortable kept, not applied; focus on the language trigger; nothing written | desktop dev, fresh `userData` | 2026-12-19 | pass: `data-density` `compact` before and after the pick, Density still `Comfortable`, Step 1 pseudo-marked, focus on the Language trigger, the row still `en`, `default`, null                                                                                                                                                                     |
+| `Next`: Step 2 in the locale, Comfortable applied, `ui_language` `nl`                                                 | desktop dev                   | 2026-12-19 | pass: Step 2 pseudo-marked, `data-density` `comfortable`, the row `nl`, `comfortable`, null                                                                                                                                                                                                                                                         |
+| Curated download from Step 4 (licence through install), `Finish` lands on the story list with the toast and no banner | desktop dev                   | 2026-12-19 | pass, toast unseen: the dialog showed the source URL and revision, the download installed, the app landed on the story list with no banner, and the row held `Xenova/all-MiniLM-L6-v2`, a null provider id and a set stamp. The toast expired during the download wait, so it wasn't seen; the stored provider and model ref name `manual/one-chat` |
+| Full-bleed Step 1 inside the safe area                                                                                | Android dev client, slot AVD  | 2026-12-19 | pass: no card border or corners, the title clear of the status bar, the footer clear of the navigation bar                                                                                                                                                                                                                                          |
+| Step 1 in the temporary locale at once; back straight after the rebuild (M4)                                          | Android dev client, slot AVD  | 2026-12-19 | pass: Step 1 pseudo-marked on the pick, `Next` then hardware back returned to Step 1 in `nl`, no blank stack                                                                                                                                                                                                                                        |
+| Step 3's key field and footer above the soft keyboard (M3)                                                            | Android dev client, slot AVD  | 2026-12-19 | pass: the key field and the three footer buttons sat directly above the keyboard, no gap, no overlap                                                                                                                                                                                                                                                |
+| Back steps back, and on Step 1 leaves the app with the stamp null                                                     | Android dev client, slot AVD  | 2026-12-19 | pass: Step 3, 2, 1, then the launcher; the pulled database read `rows` 1, `stamp` null, `lang` `nl`; a cold relaunch opened Step 1 in `nl`                                                                                                                                                                                                          |
+| Skip lands on the story list with the no-providers banner                                                             | Android dev client, slot AVD  | 2026-12-19 | pass: the story list in `nl` with the "AI generation not configured" banner                                                                                                                                                                                                                                                                         |
+| Step 4's picker as a phone-tier bottom sheet with group headers                                                       | Android dev client, slot AVD  | 2026-12-19 | pass: a bottom sheet titled "Embedder model" under the group header "Curated local models", two rows, the picked one checked                                                                                                                                                                                                                        |
+| Step 3's and Step 4's alert regions under TalkBack                                                                    | Android dev client, slot AVD  |            | not run: TalkBack isn't practical to drive on the headless AVD                                                                                                                                                                                                                                                                                      |
+| After an App Settings install, returning to the story list clears the no-embedder banner                              | desktop dev                   |            | not run: the desktop run installed through Step 4, so no no-embedder banner arose                                                                                                                                                                                                                                                                   |
+
+Seen on the way, outside this slice's code:
+
+- The dev client's "Open debugger to view warnings" toast covers the
+  wizard's footer on first load, so the first tap on `Skip for now`
+  landed on it; the second tap worked. A release build has no such toast.
+- The AVD's status-bar clock and icons are white on the light page, on
+  the story list too. The app sets no status-bar style (`git grep` finds
+  no `expo-status-bar` use or `statusBarStyle` under `app`, `lib` or
+  `components`), and the AVD isn't in
+  night mode.
