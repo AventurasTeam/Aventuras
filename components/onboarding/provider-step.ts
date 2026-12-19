@@ -5,10 +5,12 @@ import {
   fetchModelCatalog,
   testProvider,
   type CatalogEntry,
+  type CatalogFailureKind,
   type TestProviderResult,
 } from '@/lib/ai'
 import { isSendableHeaderValue, type ProviderInstance } from '@/lib/db'
-import { logger } from '@/lib/diagnostics'
+import { logger, redactSecretsInText } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import type { ProviderCheckFailure, ProviderFields } from './onboarding-machine'
 
@@ -23,12 +25,14 @@ export type ProviderCheckResult =
 
 type CallOpts = { signal: AbortSignal; fetchImpl?: typeof fetch }
 
+type UnexpectedFailure = { kind: 'unexpected'; error: string }
+
 // All a failure log holds beside the type: never the value, which carries the key.
-type LoggedFailure = { kind: string; status?: number }
+type LoggedFailure = { kind: CatalogFailureKind | 'empty'; status?: number } | UnexpectedFailure
 
 type Listed = { ok: true; entries: CatalogEntry[]; at: number }
 type Fetched = Listed | { ok: false; failure: LoggedFailure }
-type KeyChecked = TestProviderResult | { ok: false; kind: 'unexpected' }
+type KeyChecked = TestProviderResult | ({ ok: false } & UnexpectedFailure)
 
 type FailureLogKind =
   | 'provider.onboarding_catalog_fetch_failed'
@@ -38,7 +42,6 @@ type FailureLogKind =
 const AUTH: ProviderCheckResult = { ok: false, failure: { kind: 'auth' } }
 const UNREACHABLE: ProviderCheckResult = { ok: false, failure: { kind: 'unreachable' } }
 const EMPTY_LIST: LoggedFailure = { kind: 'empty' }
-const UNEXPECTED: LoggedFailure = { kind: 'unexpected' }
 
 /** The unsaved value Step 3 hands the fetch, the key check and `Test`. */
 export function typedProviderValue(
@@ -126,7 +129,10 @@ async function fetchList(
     return { ok: true, entries, at: now() }
   } catch (error) {
     if (call.signal.aborted) throw error
-    return { ok: false, failure: error instanceof CatalogFetchError ? error.failure : UNEXPECTED }
+    return {
+      ok: false,
+      failure: error instanceof CatalogFetchError ? error.failure : unexpected(error),
+    }
   }
 }
 
@@ -135,8 +141,12 @@ async function checkKey(provider: ProviderInstance, call: CallOpts): Promise<Key
     return await testProvider(provider, call)
   } catch (error) {
     if (call.signal.aborted) throw error
-    return { ok: false, kind: 'unexpected' }
+    return { ok: false, ...unexpected(error) }
   }
+}
+
+function unexpected(error: unknown): UnexpectedFailure {
+  return { kind: 'unexpected', error: redactSecretsInText(messageOf(error)) }
 }
 
 function listFailure(fetched: Fetched): LoggedFailure | null {
@@ -149,9 +159,12 @@ function logFailure(
   provider: ProviderInstance,
   failure: LoggedFailure,
 ): void {
-  logger.warn(kind, {
-    type: provider.type,
-    kind: failure.kind,
-    ...(failure.status !== undefined ? { status: failure.status } : {}),
-  })
+  logger.warn(kind, { type: provider.type, ...failureFields(failure) })
+}
+
+function failureFields(failure: LoggedFailure): Record<string, unknown> {
+  if (failure.kind === 'unexpected') return { kind: failure.kind, error: failure.error }
+  return failure.status === undefined
+    ? { kind: failure.kind }
+    : { kind: failure.kind, status: failure.status }
 }

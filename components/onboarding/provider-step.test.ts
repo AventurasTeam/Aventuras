@@ -13,6 +13,7 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
+  registerProviderSecrets,
   type HttpCall,
 } from '@/lib/diagnostics'
 
@@ -409,14 +410,27 @@ describe('checkProvider, native', () => {
     ])
   })
 
-  it('logs a throw that is no fetch failure as unexpected', async () => {
+  it('logs a throw that is no fetch failure as unexpected, with its message', async () => {
     fetchSpy.mockRejectedValueOnce(new Error('no catalog'))
     testSpy.mockResolvedValueOnce(CHECK_OK)
 
     await checkProvider(OPENROUTER, { signal: liveSignal() })
 
     expect(logsOf('provider.onboarding_catalog_fetch_failed')).toStrictEqual([
-      { type: 'openrouter', kind: 'unexpected' },
+      { type: 'openrouter', kind: 'unexpected', error: 'no catalog' },
+    ])
+  })
+
+  it("logs a key check's unexpected throw with the registered key redacted from its message", async () => {
+    // The real calls register the key before anything can throw; the scripted ones don't.
+    registerProviderSecrets(OPENROUTER)
+    fetchSpy.mockResolvedValueOnce([ENTRY])
+    testSpy.mockRejectedValueOnce(new Error(`refused Bearer ${OPENROUTER_KEY}`))
+
+    await checkProvider(OPENROUTER, { signal: liveSignal() })
+
+    expect(logsOf('provider.onboarding_key_check_failed')).toStrictEqual([
+      { type: 'openrouter', kind: 'unexpected', error: 'refused Bearer ***' },
     ])
   })
 
