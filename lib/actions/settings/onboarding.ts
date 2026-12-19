@@ -113,9 +113,8 @@ function seedingOps(exit: SeedingExit, db: DbCtx['db'], table: ProviderDefaultsT
 }
 
 /**
- * Runs one exit. A seeding exit is one transaction and one re-read, so its failed transaction
- * rejects with the row as it was. Rejects with `AppSettingsStaleStoreError` when the commit landed
- * but the re-read failed.
+ * Seeding exits write in one transaction, so a failed write rejects with the row unchanged.
+ * Rejects with `AppSettingsStaleStoreError` when the commit landed but the re-read failed.
  */
 export async function completeOnboarding(
   exit: OnboardingExit,

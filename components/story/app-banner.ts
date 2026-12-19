@@ -62,10 +62,7 @@ function holdsStoredProfile(app: BannerApp, slot: LiveAgentId): boolean {
   return app.profiles.some((profile) => profile.id === profileId)
 }
 
-/**
- * Broken profiles (narrative first, agents in stored order), then live slots with no stored
- * profile.
- */
+/** Broken profiles (narrative first, in stored order), then live slots with no stored profile. */
 export function bannerProblems(app: BannerApp): BannerProblem[] {
   const ordered = [
     ...app.profiles.filter((profile) => profile.kind === 'narrative'),

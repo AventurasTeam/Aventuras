@@ -330,8 +330,7 @@ export async function startMockLlm(): Promise<MockLlm> {
   let unheldThrow: { error: unknown } | undefined
   // Null until a spec opts in: /models and /key stay 404, as every non-chat path is.
   let servedCatalog: readonly MockCatalogModel[] | null = null
-  // `serveOpenRouterCatalog` turns the key check on with `/models`: an OpenAI-compatible server has
-  // no /key route.
+  // Only `serveOpenRouterCatalog` turns this on: an OpenAI-compatible server has no /key route.
   let serveKeyCheck = false
   let embeddingDim: number | null = null
   let failEmbeddingsNext: number | null = null
