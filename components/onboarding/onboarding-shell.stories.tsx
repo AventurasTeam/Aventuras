@@ -181,6 +181,57 @@ export const ProgressAnnouncesStepChanges: Story = {
   },
 }
 
+let failExit: () => void = () => {}
+
+function ShellThatSkips(props: OnboardingShellProps) {
+  const [exiting, setExiting] = useState(false)
+  useEffect(() => {
+    failExit = () => setExiting(false)
+  }, [])
+  return <OnboardingShell {...props} onSkip={() => setExiting(true)} exitsDisabled={exiting} />
+}
+
+/** A keyboard Skip disables itself as the exit runs: focus goes to the card, and stays there. */
+export const FocusStaysWhenSkipDisables: Story = {
+  args: { step: 3, onBack: fn() },
+  render: (args) => <ShellThatSkips {...args} />,
+  play: async () => {
+    const skip = button(COPY.skip)
+    skip.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(isDisabled(skip)).toBe(true), WAIT)
+    await waitFor(() => expect(card()).toHaveFocus(), WAIT)
+
+    failExit()
+
+    await waitFor(() => expect(isDisabled(skip)).toBe(false), WAIT)
+    // Past the effects of the render that re-enabled the exits.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(card()).toHaveFocus()
+  },
+}
+
+function ShellThatGoesBack(props: OnboardingShellProps) {
+  const [step, setStepState] = useState(props.step)
+  return (
+    <OnboardingShell {...props} step={step} onBack={step > 1 ? () => setStepState(1) : undefined} />
+  )
+}
+
+/** Step 1 has no Back, so a keyboard Back from Step 2 unmounts it: focus goes to the card. */
+export const FocusStaysWhenBackUnmounts: Story = {
+  args: { step: 2 },
+  render: (args) => <ShellThatGoesBack {...args} />,
+  play: async () => {
+    const back = button(COPY.back)
+    back.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('button', { name: COPY.back })).toBeNull(), WAIT)
+    expect(progress(1)).toBeInTheDocument()
+    await waitFor(() => expect(card()).toHaveFocus(), WAIT)
+  },
+}
+
 /** `exitsDisabled` holds Skip, Back and the primary. */
 export const ExitsDisabled: Story = {
   args: { step: 3, onBack: fn(), exitsDisabled: true },

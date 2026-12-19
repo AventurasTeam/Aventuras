@@ -34,6 +34,15 @@ function dotClass(dot: number, step: number): string {
   return 'border-border-strong bg-transparent'
 }
 
+// A focused footer control that disables or unmounts drops focus on <body> (web): hand it to the
+// card, which stays mounted. Focus anywhere else is left alone.
+function reclaimLostFocus(card: View | null): void {
+  if (Platform.OS !== 'web') return
+  const active = document.activeElement
+  const node = card as unknown as HTMLElement | null
+  if (active === null || active === document.body) node?.focus()
+}
+
 export function OnboardingShell({
   step,
   children,
@@ -50,20 +59,19 @@ export function OnboardingShell({
   const isPhone = useTier() === 'phone'
   const hasError = error !== null && error !== ''
   const cardRef = useRef<View>(null)
+  const hasBack = onBack !== undefined
+  const hadBack = useRef(hasBack)
 
-  // A button that goes busy disables, and web drops its focus on <body>: hand it to the card, which
-  // stays mounted. Focus on a field or link elsewhere is left alone.
   useEffect(() => {
-    if (!pending || Platform.OS !== 'web') return
-    const card = cardRef.current as unknown as HTMLElement | null
-    const active = document.activeElement
-    const lost = active === null || active === document.body
-    const stuckOnDisabled =
-      active !== null &&
-      (card?.contains(active) ?? false) &&
-      active.matches('[aria-disabled="true"]')
-    if (lost || stuckOnDisabled) card?.focus()
-  }, [pending])
+    if (pending || exitsDisabled) reclaimLostFocus(cardRef.current)
+  }, [pending, exitsDisabled])
+
+  // On Back's removal alone: a mount without Back has dropped no focus.
+  useEffect(() => {
+    const backRemoved = hadBack.current && !hasBack
+    hadBack.current = hasBack
+    if (backRemoved) reclaimLostFocus(cardRef.current)
+  }, [hasBack])
 
   return (
     // Around the whole stack: the native column is flex-1, and a centred card has no fixed height.
