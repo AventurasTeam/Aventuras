@@ -25,5 +25,23 @@
     },
     "extraSetup": "⚠ Requires extra setup",
     "otherProviders": "Other providers (Anthropic, OpenAI, Google) available in Settings →"
+  },
+  "providerConfig": {
+    "titleNative": "Connect to {{provider}}",
+    "titleCompatible": "Connect to a custom endpoint",
+    "endpoint": "Endpoint URL",
+    "endpointPlaceholder": "http://localhost:11434/v1",
+    "apiKey": "API key",
+    "apiKeyOptional": "Optional — many local servers don't require one.",
+    "test": "Test",
+    "testRunning": "Testing…",
+    "testOk": "Connection works.",
+    "testFailed": "Couldn't reach {{provider}}. Check the key, or finish setup and fix later in Settings.",
+    "testFailedCompatible": "Couldn't reach this endpoint. Check the endpoint and key, or finish setup and fix later in Settings.",
+    "keyLink": "Don't have one? Get an API key from {{provider}} →",
+    "compatibleWarning": "If your server lists more than one model, you'll pick the narrative model in Settings after Finish.",
+    "rejected": "{{provider}} rejected this key. Check it and try again.",
+    "unreachable": "Couldn't reach {{provider}}. Check your connection and try again.",
+    "retry": "Retry"
   }
 }
