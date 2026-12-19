@@ -12,6 +12,8 @@ use tauri::{AppHandle, Emitter, Manager};
 
 #[cfg(test)]
 mod fixture;
+#[cfg(test)]
+mod r1;
 
 static REGISTER: Once = Once::new();
 
