@@ -58,7 +58,7 @@ type ProviderModelPickerProps = {
   onFavoriteToggle: (ref: ModelRef) => void
 
   onAddCustom: (ref: ModelRef) => void
-  onRefreshProvider?: (providerId: string) => Promise<void> | void // section ↻; omitted = hidden; re-anchors once it settles
+  onRefreshProvider?: (providerId: string) => Promise<void> // section ↻; omitted = hidden; re-anchors once it settles; a rejection is logged
 
   capabilityKeywords: Record<string, keyof Capabilities>
   // i18n-sourced map: localized keyword → capability flag.
@@ -482,7 +482,8 @@ Stories cover:
 - **section refresh** — `(N)` follows a filter; `↻` calls
   `onRefreshProvider` with its provider and the list re-anchors to
   that section's top once it settles; no `↻` without the prop; a
-  section filtered away by then leaves the list where it is.
+  section filtered away by then leaves the list where it is; a
+  refresh that rejects is logged and releases the `↻`.
 - **embedding models not offered** — a model whose merged
   capabilities say embedding has no row in its section, in Favorites
   or under a search; a value naming it shows plain; a typed custom add

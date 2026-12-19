@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 
 import {
@@ -693,11 +694,13 @@ const REFRESHED_MODELS: ModelEntry[] = [
 const refreshProviderSpy = fn()
 let landRefresh: (() => void) | null = null
 let settleRefreshUnchanged: (() => void) | null = null
+let failRefresh: ((reason: Error) => void) | null = null
 
 function resetRefreshHarness() {
   refreshProviderSpy.mockClear()
   landRefresh = null
   settleRefreshUnchanged = null
+  failRefresh = null
 }
 
 function landPendingRefresh() {
@@ -711,6 +714,11 @@ function settlePendingRefreshUnchanged() {
   settleRefreshUnchanged()
 }
 
+function failPendingRefresh(reason: Error) {
+  if (failRefresh === null) throw new Error('No refresh is pending')
+  failRefresh(reason)
+}
+
 // The refresh lands when the play says so: the source swaps, then the promise settles, as the
 // stored-provider writer rehydrates the store before it resolves.
 function RefreshDemo({
@@ -722,8 +730,9 @@ function RefreshDemo({
   const [value, setValue] = useState<ModelRef | null>(null)
   const onRefreshProvider = useCallback((providerId: string) => {
     refreshProviderSpy(providerId)
-    return new Promise<void>((resolve) => {
+    return new Promise<void>((resolve, reject) => {
       settleRefreshUnchanged = resolve
+      failRefresh = reject
       landRefresh = () => {
         setProviders((prev) =>
           prev.map((p) => {
@@ -918,6 +927,58 @@ export const SectionRefreshReleasesWithoutListChangePhone: Story = {
   globals: { viewport: { value: 'phone390' } },
   render: () => <RefreshDemo />,
   play: () => playRefreshReleasesWithoutListChange({ phone: true }),
+}
+
+/** The rejections nothing handled while `run` and a settle pause go by. */
+async function rejectionsEscapingDuring(run: () => Promise<void>): Promise<unknown[]> {
+  const escaped: unknown[] = []
+  const onEscape = (event: PromiseRejectionEvent) => {
+    escaped.push(event.reason)
+    event.preventDefault()
+  }
+  window.addEventListener('unhandledrejection', onEscape)
+  try {
+    await run()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  } finally {
+    window.removeEventListener('unhandledrejection', onEscape)
+  }
+  return escaped
+}
+
+async function playRefreshRejects() {
+  resetRefreshHarness()
+  await waitForTier('desktop')
+  await userEvent.click(screen.getByRole('button', { name: t('modelPicker.placeholder') }))
+  const beta = await screen.findByRole('group', { name: sectionHeader('Beta', 3) }, LIST_WAIT)
+  const refresh = within(beta).getByRole('button', { name: refreshLabel('Beta') })
+  await userEvent.click(refresh)
+  await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'true'))
+
+  const escaped = await rejectionsEscapingDuring(async () => {
+    failPendingRefresh(new Error('The catalog fetch threw'))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: refreshLabel('Beta') })).toHaveAttribute(
+        'aria-busy',
+        'false',
+      ),
+    )
+  })
+  await expect(escaped).toEqual([])
+  await expect(logger.warn).toHaveBeenCalledWith(
+    'app.model_picker_refresh_rejected',
+    expect.objectContaining({ providerId: 'beta', error: 'The catalog fetch threw' }),
+  )
+}
+
+/** A host whose refresh rejects: the picker logs it, nothing escapes, and the `↻` releases. */
+export const SectionRefreshRejectionIsContained: Story = {
+  render: () => <RefreshDemo />,
+  beforeEach: () => {
+    const warn = spyOn(logger, 'warn').mockImplementation(() => {})
+    return () => warn.mockRestore()
+  },
+  play: () => playRefreshRejects(),
 }
 
 // A long section ahead of Beta, so a search's first match sits far above Beta's header.

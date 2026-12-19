@@ -34,7 +34,9 @@ import {
 } from '@/components/ui/searchable-overlay-list'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
+import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
 
 import { initialScrollRowIdOf, pickerRowId } from './provider-model-picker-scroll'
@@ -74,7 +76,7 @@ type ProviderModelPickerProps = {
 
   onAddCustom: (ref: ModelRef) => void
   /** Shows a section's `↻`; the picker re-anchors to that section's top once it settles. */
-  onRefreshProvider?: (providerId: string) => Promise<void> | void
+  onRefreshProvider?: (providerId: string) => Promise<void>
 
   // i18n-sourced map: localized keyword → capability flag. Picker matches typed
   // search against keys exactly (whole-token only — typing 'r' doesn't match
@@ -559,9 +561,15 @@ function ProviderModelPicker({
       if (refresh === undefined || refreshTracker.has(providerId)) return
       refreshTracker.add(providerId)
       // The request names the section only: the substrate finds it among the sections rendered
-      // once the refreshed list has landed. A rejection is the host's to report.
+      // once the refreshed list has landed. A rejection the host let through is logged, not thrown.
       void Promise.resolve()
         .then(() => refresh(providerId))
+        .catch((error: unknown) => {
+          logger.warn('app.model_picker_refresh_rejected', {
+            providerId,
+            error: redactSecretsInText(messageOf(error)),
+          })
+        })
         .finally(() => {
           refreshTracker.remove(providerId)
           setScrollRequest((prev) => ({ sectionId: providerId, key: (prev?.key ?? 0) + 1 }))
