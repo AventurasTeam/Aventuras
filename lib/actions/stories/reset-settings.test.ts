@@ -1,3 +1,5 @@
+import { type DatabaseSync } from 'node:sqlite'
+
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -12,11 +14,12 @@ import {
   stories,
   storyDefinitionSchema,
   storyEntries,
+  type SqlOp,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { hydrateAppSettings, resetAllStores, storiesStore } from '@/lib/stores'
 
-import { resetStorySettings } from './reset-settings'
+import { resetStorySettings, StorySettingsProviderRemovedError } from './reset-settings'
 import { StorySettingsStaleStoreError } from './update-story-settings'
 
 const STORY_DEFINITION = storyDefinitionSchema.parse({
@@ -38,6 +41,8 @@ const HEALTHY_STORY_DEFINITION = storyDefinitionSchema.parse({
   calendarSystemId: 'gregorian',
   worldTimeOrigin: { year: 0 },
 })
+
+type TestDb = Awaited<ReturnType<typeof createTestDb>>
 
 afterEach(() => {
   resetAllStores()
@@ -766,5 +771,123 @@ describe('resetStorySettings', () => {
     const [recovered] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
     expect(recovered.settings?.embedding_model_id).toBe('app-embed')
     expect(recovered.settings?.effectiveDim).toBeUndefined()
+  })
+})
+
+describe('resetStorySettings refuses an app embedder provider no longer stored', () => {
+  const CORRUPT_NO_TRIO = '{"embedding_model_id":42,"effectiveDim":-8}'
+
+  function storeProviders(sqlite: DatabaseSync, ids: readonly string[]): void {
+    sqlite
+      .prepare(
+        `INSERT INTO app_settings (id, providers) VALUES ('singleton', ?)
+         ON CONFLICT (id) DO UPDATE SET providers = excluded.providers`,
+      )
+      .run(JSON.stringify(ids.map((id) => ({ id, name: id }))))
+  }
+
+  async function seedCorruptStory(db: TestDb['db'], sqlite: DatabaseSync, blob: string) {
+    await db.insert(stories).values({
+      id: 'story_1',
+      title: 'Broken',
+      status: 'active',
+      definition: STORY_DEFINITION,
+      settings: seedSettings('adventure', 2, 'old-embed'),
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await db
+      .insert(branches)
+      .values({ id: 'branch_1', storyId: 'story_1', name: 'main', createdAt: 1 })
+    sqlite.prepare(`UPDATE stories SET settings = ? WHERE id = 'story_1'`).run(blob)
+  }
+
+  function storedSettings(sqlite: DatabaseSync): string {
+    return (
+      sqlite.prepare(`SELECT settings FROM stories WHERE id = 'story_1'`).get() as {
+        settings: string
+      }
+    ).settings
+  }
+
+  const writesStory = (ops: readonly SqlOp[]) => ops.some((op) => /update "stories"/i.test(op.sql))
+
+  it('a delete landing before the repair batch refuses it: nothing written', async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    await seedCorruptStory(db, sqlite, CORRUPT_NO_TRIO)
+    storeProviders(sqlite, ['prov_app', 'prov_other'])
+    await hydrateProviderDefaults()
+    const deleteLandsFirst: TestDb['runInTransaction'] = async (ops) => {
+      if (writesStory(ops)) storeProviders(sqlite, ['prov_other'])
+      return runInTransaction(ops)
+    }
+
+    await expect(
+      resetStorySettings('story_1', { db, runInTransaction: deleteLandsFirst }, 99),
+    ).rejects.toBeInstanceOf(StorySettingsProviderRemovedError)
+
+    expect(storedSettings(sqlite)).toBe('{"embedding_model_id":42,"effectiveDim":-8}')
+    expect(
+      sqlite.prepare(`SELECT providers FROM app_settings WHERE id = 'singleton'`).get(),
+    ).toEqual({ providers: '[{"id":"prov_other","name":"prov_other"}]' })
+  })
+
+  it('repairs onto the app embedder while its provider is still stored', async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    await seedCorruptStory(db, sqlite, CORRUPT_NO_TRIO)
+    storeProviders(sqlite, ['prov_app'])
+    await hydrateProviderDefaults()
+
+    await resetStorySettings('story_1', { db, runInTransaction }, 99)
+
+    const [recovered] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+    expect(recovered.settings?.embeddingBackend).toBe('provider')
+    expect(recovered.settings?.embedding_provider_id).toBe('prov_app')
+  })
+
+  it("leaves a carried provider unguarded: the story's own reference is repaired as is", async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    await seedCorruptStory(
+      db,
+      sqlite,
+      '{"embeddingBackend":"provider","embedding_model_id":"own-embed","embedding_provider_id":"prov_own","classifierCadence":"broken"}',
+    )
+    storeProviders(sqlite, ['prov_app'])
+    await hydrateProviderDefaults()
+
+    await resetStorySettings('story_1', { db, runInTransaction }, 99)
+
+    const [recovered] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+    expect(recovered.settings?.embedding_model_id).toBe('own-embed')
+    expect(recovered.settings?.embedding_provider_id).toBe('prov_own')
+  })
+
+  it('leaves a local app embedder unguarded: it repairs with no provider stored', async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    await seedCorruptStory(db, sqlite, CORRUPT_NO_TRIO)
+    storeProviders(sqlite, [])
+    await hydrateCurrentDefaults()
+
+    await resetStorySettings('story_1', { db, runInTransaction }, 99)
+
+    const [recovered] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+    expect(recovered.settings?.embeddingBackend).toBe('local')
+    expect(recovered.settings?.embedding_model_id).toBe('app-embed')
+  })
+
+  it('rethrows the batch error as is while the provider is still stored', async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    await seedCorruptStory(db, sqlite, CORRUPT_NO_TRIO)
+    storeProviders(sqlite, ['prov_app'])
+    await hydrateProviderDefaults()
+    const diskFull = new Error('database or disk is full')
+    const failingRepair: TestDb['runInTransaction'] = async (ops) => {
+      if (writesStory(ops)) throw diskFull
+      return runInTransaction(ops)
+    }
+
+    await expect(
+      resetStorySettings('story_1', { db, runInTransaction: failingRepair }, 99),
+    ).rejects.toBe(diskFull)
   })
 })

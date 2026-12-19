@@ -4,6 +4,7 @@ import {
   branches,
   buildStorySettings,
   flagBranchesEmbeddingStaleOps,
+  providerStoredGuardOp,
   setSettingsKeysOps,
   stories,
   storySettingsSchema,
@@ -14,6 +15,7 @@ import {
 import { logger } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateStories, storiesStore } from '@/lib/stores'
 
+import { providerStillStored } from './create-story'
 import { StorySettingsStaleStoreError } from './update-story-settings'
 
 /**
@@ -33,6 +35,17 @@ const ENGINE_OWNED_KEYS = new Set<keyof StorySettings>([
   'embedding_swap_source_dim',
   'embedding_swap_target_dim',
 ])
+
+/** The repair batch was refused, nothing written: the app embedder's provider is no longer stored. */
+export class StorySettingsProviderRemovedError extends Error {
+  constructor(storyId: string, providerId: string, options?: ErrorOptions) {
+    super(
+      `Embedding provider ${providerId} is no longer stored; refusing to repair story ${storyId}'s settings`,
+      options,
+    )
+    this.name = 'StorySettingsProviderRemovedError'
+  }
+}
 
 /**
  * The repair branch feeds this a blob that failed its schema, so all four fields
@@ -134,14 +147,28 @@ export async function resetStorySettings(
       carriedEmbedder: carried !== null,
       dirtiedBranches: staleOps.length > 0,
     })
-    await ctx.runInTransaction([
-      ctx.db
-        .update(stories)
-        .set({ settings, updatedAt: nowMs })
-        .where(eq(stories.id, storyId))
-        .toSQL(),
-      ...staleOps,
-    ])
+    // A carried reference is the story's own, a deletion blocker already; the app's is read from
+    // the store, which a delete can outrun.
+    const guardedProviderId =
+      carried === null && settings.embeddingBackend === 'provider' && settings.embedding_provider_id
+        ? settings.embedding_provider_id
+        : null
+    try {
+      await ctx.runInTransaction([
+        ...(guardedProviderId == null ? [] : [providerStoredGuardOp(guardedProviderId)]),
+        ctx.db
+          .update(stories)
+          .set({ settings, updatedAt: nowMs })
+          .where(eq(stories.id, storyId))
+          .toSQL(),
+        ...staleOps,
+      ])
+    } catch (error) {
+      if (guardedProviderId != null && !(await providerStillStored(ctx.db, guardedProviderId))) {
+        throw new StorySettingsProviderRemovedError(storyId, guardedProviderId, { cause: error })
+      }
+      throw error
+    }
   }
 
   // Mirrors updateStorySettings: a silent return reports success while the

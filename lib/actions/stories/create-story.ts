@@ -92,7 +92,7 @@ export class StoryProviderRemovedError extends Error {
 }
 
 // Told apart by the row, never the error text; a failed or empty read can't say, so it refuses nothing.
-async function providerStillStored(db: DbCtx['db'], providerId: string): Promise<boolean> {
+export async function providerStillStored(db: DbCtx['db'], providerId: string): Promise<boolean> {
   try {
     const [row] = await db
       .select({ providers: appSettings.providers })
