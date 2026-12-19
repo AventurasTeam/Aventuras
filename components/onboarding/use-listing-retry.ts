@@ -29,7 +29,7 @@ export function useListingRetry({
   onFailed,
 }: ListingRetry): () => void {
   const { landed } = installedModelsStore.useRefreshes()
-  // The retry's scan token, until a scan at or after it has landed.
+  // The retry's scan token, until a scan at or after it has landed or `active` ends.
   const [pending, setPending] = useState<number | null>(null)
 
   const retry = useCallback(() => {

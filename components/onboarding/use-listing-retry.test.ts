@@ -6,7 +6,7 @@ import { installedModelsStore } from '@/lib/stores'
 
 import { listingRetryActive, useListingRetry } from './use-listing-retry'
 
-// What the wizard's `refresh` does to the store: begin a scan and hand back its token.
+// As the wizard's `refresh` does: the scan begins synchronously, so the hook reads it as `newest`.
 let scans: number[] = []
 const refresh = () => {
   scans.push(installedModelsStore.beginRefresh())

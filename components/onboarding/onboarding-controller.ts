@@ -80,7 +80,7 @@ type CallSlot = 'check' | 'test' | 'probe'
 type Call = {
   signal: AbortSignal
   token: number
-  /** False once Back, Skip, a newer call in its slot or dispose aborted it. */
+  /** False once its call is aborted. */
   live: () => boolean
   done: () => void
 }
@@ -160,7 +160,6 @@ export function createOnboardingController({
     dispatch({ type: 'exit-started', kind: request.trigger })
     try {
       const narrativeModelId = provider === null ? null : deps.narrativeModelFor(provider)
-      // Before the exit: its rehydrate flips the root gate, which can mount the story list first.
       setPendingLanding(landingFor(request, narrativeModelId))
       await deps.completeOnboarding(value)
     } catch (error) {

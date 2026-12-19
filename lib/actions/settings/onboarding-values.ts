@@ -96,7 +96,7 @@ export function singleChatModelId(entries: readonly CatalogEntry[]): string | nu
   return chat.length === 1 ? chat[0].id : null
 }
 
-/** D2's one-model table: the narrative and `Default` on the model, every agent on `Default`. */
+/** The one-model table: the narrative and `Default` on the model, every agent on `Default`. */
 export function singleModelDefaults(
   type: OnboardingProviderType,
   modelId: string,

@@ -289,7 +289,7 @@ export const ListingFailed: Story = {
   },
 }
 
-/** `Retry` unmounts when the listing is re-read; focus moves to the region, not <body>. */
+/** `Retry` unmounts when pressed, as the refusal clears; focus moves to the region, not <body>. */
 export const RetryKeepsFocusInTheRefusalRegion: Story = {
   args: { refusal: { kind: 'listing-failed' } },
   play: async ({ args }) => {
@@ -312,7 +312,7 @@ export const RefusalRegionMountedBeforeRefusal: Story = {
   },
 }
 
-/** `disabled` holds the picker, `Retry` and the advanced link while an exit is pending. */
+/** `disabled` holds the picker, `Retry` and the advanced link. */
 export const DisabledWhileAnExitIsPending: Story = {
   args: { disabled: true, refusal: { kind: 'listing-failed' } },
   play: async ({ args }) => {
@@ -333,7 +333,7 @@ export const DisabledWhileAnExitIsPending: Story = {
   },
 }
 
-/** onboarding.md → Step 4: the title is the 15 px step title, with the rule under it. */
+/** onboarding.md → Step 4: the step title has the 1 px rule under it. */
 export const TitleHasARule: Story = {
   play: async () => {
     const title = await screen.findByRole(
