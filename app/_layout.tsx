@@ -2,7 +2,7 @@ import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
 import { PortalHost } from '@rn-primitives/portal'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { getLocales } from 'expo-localization'
-import { Stack, useNavigationContainerRef, useRouter } from 'expo-router'
+import { useNavigationContainerRef, useRouter } from 'expo-router'
 import { useEffect, type ReactElement, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -13,6 +13,7 @@ import { settingsWindowEditHref } from '@/components/app-settings/settings-links
 import { ChapterOverlaysHost } from '@/components/chapters/chapter-overlays-host'
 import { EmbeddingUpgradeHost } from '@/components/embedder/embedding-upgrade-host'
 import { SwapResumeHost } from '@/components/embedder/swap-resume-host'
+import { GatedStack } from '@/components/onboarding/gated-stack'
 import { RailViewportWatcher } from '@/components/reader/rail/rail-viewport-watcher'
 import { openSetWindow } from '@/components/reader/set-window'
 import { SettingsRecoveryScreen } from '@/components/shells/settings-recovery-screen'
@@ -151,7 +152,7 @@ export default function RootLayout() {
                 <I18nextProvider i18n={i18n}>
                   <BottomSheetModalProvider>
                     <RailViewportWatcher />
-                    <Stack screenOptions={{ headerShown: false }} />
+                    <GatedStack />
                     <CrashRecoveryModalHost />
                     <SwapResumeHost />
                     <EmbeddingUpgradeHost />

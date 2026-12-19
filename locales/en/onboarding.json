@@ -58,5 +58,8 @@
     "listingFailed": "Couldn't read the installed models.",
     "retry": "Retry",
     "advancedSetup": "Advanced setup → install from a HuggingFace id, or import custom files — Settings · Embedding models"
+  },
+  "landing": {
+    "connected": "{{provider}} connected. Default model: {{model}}. Change anytime in Settings."
   }
 }
