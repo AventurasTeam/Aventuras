@@ -348,8 +348,8 @@ A curated model whose install is **damaged** (a file missing, or its
 manifest unreadable) can't take the download, which never writes into
 a folder that already holds the model. `Finish` on it opens no dialog
 and writes nothing: Step 4 names the damage inline and points at the
-advanced-setup link, whose Embedding models tab removes the install so
-it can be downloaded again. The user can also pick another entry or
+advanced-setup link, whose Embedding models tab has `⋯ → Remove…`: it
+clears the damaged install so the model can be downloaded again. The user can also pick another entry or
 [skip](#skip-on-step-4).
 
 ### Path B — Provider embedder

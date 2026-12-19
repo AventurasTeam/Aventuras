@@ -15,10 +15,27 @@ launch has one.
 
 ## Why
 
-Observed, not traced to a cause: with any `onHeadersReceived` listener
-on the session, the listener is never called for the fulfilled request,
-and the renderer's response carries status 0. The mechanism inside
-Chromium or Playwright wasn't established.
+The listener's presence is the trigger, shown by experiment in both
+launch modes (dev and packaged):
+
+- **Listener removed.** With
+  `session.defaultSession.webRequest.onHeadersReceived(null)` run from
+  `app.app.evaluate` before the route was installed, every fulfilled
+  response answered 200 with the right body: the preflighted key check
+  and JSON POSTs and the SSE whole-body fulfil included.
+- **Pass-through listener.** Replacing it with one that only adds a
+  header and keeps every incoming value still gave status 0.
+- **Never called.** A recording listener saw an unrouted renderer fetch
+  and recorded nothing for the fulfilled one, which still came back
+  with status 0. So it is not main's header rewrite changing the status.
+
+The step after that is inferred, not read from source: Electron's
+webRequest proxy handles the DevTools-fulfilled response without
+calling the listener, and leaves its status 0.
+
+Those three runs are the quickest check for the next person who sees a
+status 0 from a fulfilled route: remove the listener, then put a
+pass-through one back, then record.
 
 ## How to apply
 

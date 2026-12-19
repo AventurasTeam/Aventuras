@@ -33,7 +33,8 @@ Three banner shapes are defined today:
   wizard's embedder gate does: a default model not installed, or
   installed with files missing, to
   [App Settings · Embedding models](../screens/app-settings/app-settings.md#generation--embedding-models),
-  where installing fixes it; a provider default whose provider has no
+  where installing fixes a missing model, and removing then reinstalling
+  fixes a damaged one; a provider default whose provider has no
   endpoint to
   [App Settings · Providers](../screens/app-settings/app-settings.md#generation--providers);
   any other reason, no default picked among them, to

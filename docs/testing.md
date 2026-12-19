@@ -687,7 +687,9 @@ the function it returns removes the listener. Four limits follow:
 - **Routed to the end.** The redirect lives until the app closes, so a
   native-route test goes last in its launch or gets a launch of its own:
   unrouting mid-launch lets the turn's background agent calls reach the
-  real provider.
+  real provider. The guard below is the one exception: it routes only
+  the `.invalid` base, which can never reach a real server, and
+  unroutes in a `finally`.
 
 `onboarding.spec.ts` guards the redirect itself. In a serial block ahead
 of its native case, a test routes `https://native-route.invalid/api/v1`
