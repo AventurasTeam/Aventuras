@@ -811,7 +811,8 @@ the action row):
   re-index whose current model no longer resolves reads that reason's
   banner line, and the block rescans the installed models so the
   banner agrees; a switch start or `Resume` whose target doesn't
-  resolve reads
+  resolve, or a relabel whose target's provider is no longer stored,
+  reads
   `The model you picked can't be used right now. Check it in App Settings · Embedding models.`,
   since the reason lines describe the story's current embedder, and a
   refused switch start rescans too; an embedder that fails to start

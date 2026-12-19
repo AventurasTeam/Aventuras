@@ -1866,26 +1866,26 @@ the iframe … Received URL: unknown due to CORS`
 - **Writers that can still point at a provider a delete just
   removed.** The delete's in-batch guard covers only its own order.
   Slice 7.14 guarded the default embedder's commit
-  (`commitProviderEmbedderDefault`), a swap's final write and Wizard
-  Finish's creation batch; these still write a provider reference with
-  no check that it is stored:
-  `setDefaultProvider` (`lib/actions/settings/providers.ts`), a live
-  race (a Set as default landing after `deleteProvider` leaves
-  `default_provider_id` naming a gone provider);
+  (`commitProviderEmbedderDefault`), a swap's final write, Wizard
+  Finish's creation batch, a relabel (`relabelModel`) and a settings
+  repair that copies the app's embedder (`resetStorySettings`); two
+  writers of a deletion blocker still write it with no check that the
+  provider is stored: `setDefaultProvider`
+  (`lib/actions/settings/providers.ts`), a live race (a Set as default
+  landing after `deleteProvider` leaves `default_provider_id` naming a
+  gone provider), kept here at the slice's review; and
   `setEmbedderDefaults` (`lib/actions/settings/embedder.ts`), latent,
-  since both live callers write the local backend with no provider;
-  `relabelModel` (`lib/embedder-swap/engine.ts`), which writes a provider
-  target's settings, its decision pending with the developer;
-  `startSwap`'s marker write and phase 1, which use the provider as
-  resolved in memory until phase 2 refuses, near-theoretical;
-  `saveStorySettingsSession` (`lib/actions/stories/update-story-settings.ts`),
-  whose Models save writes `settings.models` provider ids; and
-  `resetStorySettings` (`lib/actions/stories/reset-settings.ts`), which
-  copies `embedding_provider_id` from the in-memory app settings.
-  Found at Slice 7.14's planning (2026-12-18), narrowed at its review.
-  **Settled by** a reference guard on each, in `persist.ts`'s guarded
-  shape for the app-settings writers and `providerStoredGuardOp`
-  (`lib/db`) for the story writers.
+  since both live callers write the local backend with no provider.
+  Unguarded on purpose, since none writes a blocker the delete could
+  outrun: `startSwap`'s marker and phase 1 (a marker never blocks, and
+  phase 2 refuses); `saveStorySettingsSession`'s Models save (an
+  override naming a removed provider is the state a delete leaves by
+  design); a repair carrying the story's own embedder (that reference
+  blocks the delete itself); and `duplicateStory` (copies a non-draft
+  source's reference inside its own batch). Found at Slice 7.14's
+  planning (2026-12-18), narrowed at its review. **Settled by** a
+  reference guard on `setDefaultProvider`, and on `setEmbedderDefaults`
+  once a caller writes a provider, in `persist.ts`'s guarded shape.
 
 - **Story Settings links are still written by hand outside C6's
   builders.** `components/app-settings/settings-links.ts` builds the

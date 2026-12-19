@@ -982,6 +982,27 @@ fetch` read `↻` in what shipped, and the picker's canon changed with
   read that can't say, rethrows as is. Unit-tested on a test DB, not
   driven on the dev app. DEVELOPER, in the developer's words
   "Q93/94: 1".
+- **Relabel and the settings repair refuse a removed provider; the
+  other writers were swept.** `relabelModel`
+  (`lib/embedder-swap/engine.ts`) prepends `providerStoredGuardOp` for a
+  provider-backed target, so a delete landing first, or a provider
+  already gone, rolls back both the vec identity rewrite and the
+  settings write. It throws `RelabelProviderRemovedError`, which the
+  Memory block's toast reads as its target's `no-provider` (the switch
+  target's existing copy; the relabel's toast subject became `target`).
+  `resetStorySettings`' corrupt-blob repair guards the same way when it
+  copies the app's embedder from the store, throwing
+  `StorySettingsProviderRemovedError` under the existing
+  `Couldn't reset this story's settings. Please try again.`; a retry
+  reads the store again. A repair carrying the story's own embedder
+  stays unguarded: that reference blocks the delete itself. The sweep
+  of every other writer of a deletion blocker left `setDefaultProvider`
+  and the latent `setEmbedderDefaults` in triage, and found no race in
+  `duplicateStory` (copies a non-draft source in its own batch),
+  `addProvider` (inserts the provider it defaults to), the Models save
+  (overrides never block) or the swap marker (never blocks).
+  Unit-tested on a test DB, not driven on the dev app. DEVELOPER, in
+  the developer's words "Q95: 3".
 - **The E2E claims less than criteria 12 and 18 say (provisional,
   Q1 = A).** The narrative card is the Profiles panel's first child,
   so the E2E can't tell a landing on it from opening the tab, and the

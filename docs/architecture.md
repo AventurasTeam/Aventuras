@@ -918,7 +918,9 @@ fail: `app_settings` (master config), `stories.definition`,
   only. Reset rebuilds `StorySettings` from the current app-level
   defaults through the same copy-on-create path used for a new story.
   It replaces per-story operational knobs but preserves definition and
-  all delta-replayable narrative content. The mobile database-repair
+  all delta-replayable narrative content. Like creation, a reset that
+  copies the app's embedder writes nothing when that embedder names a
+  provider no longer stored. The mobile database-repair
   path is not designed.
 
 Zod is a v1 dependency. `app_settings` config is zod-parsed at
