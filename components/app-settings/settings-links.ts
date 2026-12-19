@@ -149,7 +149,7 @@ export function settingsSlotHref(slot: ProfilesLinkSlot): SettingsSlotHref {
   return `${settingsTabHref('profiles')}&slot=${encodeURIComponent(slot)}`
 }
 
-/** Where a refused embedder gate is fixed (banners.md → Variants, the gate dialog). */
+/** Where a refused embedder gate is fixed (banners.md → Variants). */
 export function embedderGateSettingsHref(
   reason: EmbedderGateBlockReason,
 ): '/settings?tab=embedding-models' | '/settings?tab=providers' | '/settings?tab=memory' {
