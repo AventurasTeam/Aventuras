@@ -1959,3 +1959,27 @@ the iframe … Received URL: unknown due to CORS`
   (`aria-busy={lead.pending || undefined}`). Not device-checked.
   Found at Slice 7.14's device check (2026-12-18). **Settled by**
   passing the boolean in both, after a device check.
+
+- **A local-backend story can carry an `embedding_provider_id`.**
+  `buildStorySettings` (`lib/db/stories/story-settings-defaults.ts`)
+  copies `app.embeddingProviderId` whatever the backend, while
+  `docs/data-model.md` (`stories.settings`) says the key is null or
+  undefined when `embeddingBackend` is `local`; the dev seed's app
+  settings hold a local backend with `embeddingProviderId:
+'prov_local'`, so the stories built from them carry it.
+  `resetStorySettings` already drops the key on local. Harmless to the
+  embedder today (a local story's resolver ignores it) but it reads as a
+  provider reference to a scan. Found at Slice 7.14's review
+  (2026-12-19). **Settled by** `buildStorySettings` omitting the key on
+  a local backend, as the reset's repair path does.
+
+- **An embedder removed at Finish opens a dialog `wizard.md` doesn't
+  describe.** `wizard.md → Embedder-unavailable on Finish` says an
+  embedder "removed without replacement" surfaces as the step-5 inline
+  error card, but Finish's commit-time gate re-check
+  (`components/wizard/finish.ts`, handled in `app/wizard.tsx`) returns
+  `embed-blocked`, which drops to the entry gate's "Set up an embedder
+  to create stories" dialog (`EmbedderGateBlocked`), and that dialog
+  has no canon section. Found at Slice 7.14's review (2026-12-19).
+  **Settled by** a wizard section for the entry gate dialog, and the
+  card's "removed" case moved to it.
