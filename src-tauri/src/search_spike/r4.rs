@@ -430,7 +430,7 @@ fn near_dup_sql() -> String {
 }
 
 /// sqlite-vec's `distance_cosine_float`: f32 sums in order, then the division in double.
-fn cosine(a: &[f32], b: &[f32]) -> f32 {
+pub(crate) fn cosine(a: &[f32], b: &[f32]) -> f32 {
     let (mut dot, mut aa, mut bb) = (0f32, 0f32, 0f32);
     for (x, y) in a.iter().zip(b) {
         dot += x * y;
