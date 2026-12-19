@@ -400,7 +400,6 @@ const EXCLUDED = [
   'probeEmbeddingDimForProvider',
   'resetAppSettings',
   'setEmbedderDefaultsOps',
-  'singleChatModelId',
 ]
 
 describe('every settings writer re-reads the store', () => {

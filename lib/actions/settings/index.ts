@@ -90,8 +90,6 @@ export {
 export {
   ONBOARDING_PROVIDER_TYPES,
   onboardingNarrativeModel,
-  singleChatModelId,
-  type OnboardingProbedEmbedder,
   type OnboardingProviderInput,
   type OnboardingProviderType,
 } from './onboarding-values'
