@@ -189,7 +189,13 @@ describe('Step 2', () => {
       { type: 'check-succeeded', token: 2, fetched: listed(CHAT, EMBED) },
       { type: 'embedder-picked', choice: PROVIDER_PICK },
     )
-    const step2 = run(step4, { type: 'back' }, { type: 'back' })
+    // Back already clears these three, so they're set here to make the type change's clears count.
+    const step2: OnboardingState = {
+      ...run(step4, { type: 'back' }, { type: 'back' }),
+      check: { status: 'running', token: 3 },
+      probe: { status: 'failed', failure: PROBE_FAILURE },
+      refusal: DAMAGED,
+    }
     expect(step2.step).toBe(2)
     expect(
       run(step2, { type: 'type-picked', providerType: 'openrouter', providerId: 'prov_2' }),
@@ -308,10 +314,9 @@ describe('late results (Review Focus 2)', () => {
     const changed = run(
       onStep3('openrouter'),
       { type: 'check-started', token: 1 },
-      { type: 'back' },
       { type: 'type-picked', providerType: 'nanogpt', providerId: 'prov_2' },
-      { type: 'next' },
     )
+    expect(changed).toMatchObject({ type: 'nanogpt', check: { status: 'idle' } })
     expect(run(changed, { type: 'check-succeeded', token: 1, fetched: listed(CHAT) })).toBe(changed)
   })
 
@@ -480,6 +485,19 @@ describe('exits', () => {
       check: { status: 'idle' },
       test: { status: 'idle' },
     })
+  })
+
+  it("drops Step 4's running probe, so a failed exit leaves it idle", () => {
+    const pending = run(
+      onStep4('openai-compatible', listed(CHAT, EMBED)),
+      { type: 'embedder-picked', choice: PROVIDER_PICK },
+      { type: 'probe-started', token: 5 },
+      { type: 'exit-started', kind: 'skip' },
+    )
+    expect(pending.probe).toEqual({ status: 'idle' })
+    const failed = run(pending, { type: 'exit-failed' })
+    expect(failed).toMatchObject({ exit: { status: 'failed' }, probe: { status: 'idle' } })
+    expect(run(failed, { type: 'probe-failed', token: 5, failure: PROBE_FAILURE })).toBe(failed)
   })
 
   it('ignores a second exit while one is pending (Review Focus 1)', () => {
