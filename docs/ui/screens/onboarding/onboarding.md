@@ -203,10 +203,9 @@ successful fetch is fetched again.
 - **`Test`** is optional. Checks the typed key against the provider.
   Success → green check. Failure → inline warning:
   `Couldn't reach <Provider>. Check the key and try again, or skip
-for now and fix it later in Settings.` On a native provider,
-  `Next` runs the same check and stays on Step 3 while it fails, so
-  `Skip for now` is the way out. On OpenAI-compatible, `Test` never
-  blocks `Next`.
+for now and fix it later in Settings.` `Next` runs the same check
+  and stays on Step 3 while it fails, so `Skip for now` is the way
+  out.
 - **Helper link** opens the provider's API-key acquisition page in
   the user's default browser.
 
@@ -258,7 +257,9 @@ in the error state; the flow doesn't advance until success or skip.
   [App Settings · Providers (OpenAI-compatible variations)](../app-settings/app-settings.md#openai-compatible--variations).
 - **API key** — optional. Local servers (Ollama, LM Studio) typically
   don't authenticate. Empty allowed. `Test` is the one way to learn
-  the endpoint answers before moving on.
+  the endpoint answers before moving on. Failure → inline warning:
+  `Couldn't reach this endpoint. Check the endpoint and key, or finish
+setup and fix later in Settings.` `Test` never blocks `Next`.
 - **Warning copy** sets expectation: the wizard picks the narrative
   model only when the server lists exactly one.
 
@@ -318,7 +319,8 @@ Selecting a curated entry and clicking `Finish`:
 
 1. **A curated model already installed and ready skips the download**
    (a settings reset keeps the embedders folder) and goes straight to
-   the exit in step 3. A damaged install is refused (below). Any other
+   the exit in step 3. A damaged install, or a pick whose
+   installed-models listing failed, is refused (below). Any other
    **triggers the curated download flow** — the
    [embedder download dialog](../../patterns/embedder-download.md)
    (live model-card fetch at the catalog's pinned
