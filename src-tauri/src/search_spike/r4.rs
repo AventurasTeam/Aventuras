@@ -26,6 +26,7 @@ impl Lore {
         words: 69,
     };
 
+    #[cfg(test)]
     pub(crate) const SMALL: Self = Self {
         docs: 100,
         copies: 5,

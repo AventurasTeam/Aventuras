@@ -10,19 +10,12 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, S
 use sqlx::{AssertSqlSafe, SqlitePool};
 use tauri::{AppHandle, Emitter, Manager};
 
-#[cfg(test)]
 mod fixture;
-#[cfg(test)]
 mod r1;
-#[cfg(test)]
 mod r2;
-#[cfg(test)]
 mod r3;
-#[cfg(test)]
 mod r4;
-#[cfg(test)]
 mod r5;
-#[cfg(test)]
 mod r6;
 
 static REGISTER: Once = Once::new();
@@ -40,6 +33,7 @@ enum Scale {
     Quick,
     Full,
     Retrieval,
+    Library,
 }
 
 impl Scale {
@@ -48,6 +42,7 @@ impl Scale {
             "quick" => Ok(Self::Quick),
             "full" => Ok(Self::Full),
             "retrieval" => Ok(Self::Retrieval),
+            "library" => Ok(Self::Library),
             _ => Err(format!("unknown scale {s}")),
         }
     }
@@ -57,6 +52,7 @@ impl Scale {
             Self::Quick => "quick",
             Self::Full => "full",
             Self::Retrieval => "retrieval",
+            Self::Library => "library",
         }
     }
 }
@@ -104,7 +100,7 @@ pub fn spike_results(app: AppHandle, scale: String) -> Result<String, String> {
     std::fs::read_to_string(results_path(&app, Scale::parse(&scale)?)?).map_err(err)
 }
 
-/// Seeds throwaway databases under the cache dir, times checks 5b and 6b there, and appends
+/// Seeds throwaway databases under the cache dir, runs the scale's checks there, and appends
 /// every result to the results file. `header` is the frontend's plugin-pool probe.
 #[tauri::command]
 pub async fn spike_bench(app: AppHandle, scale: String, header: Vec<String>) -> Result<(), String> {
@@ -144,16 +140,60 @@ async fn bench(app: AppHandle, scale: Scale, header: Vec<String>) -> Result<(), 
     }
     log.line(format!("model2vec: {}", model2vec_probe(&dir)));
 
-    if scale == Scale::Retrieval {
-        if let Err(e) = r8(&mut log, &dir, 10_000, &[256, 512, 1024, 1536, 3072]).await {
-            log.line(format!("R8 ERROR {e}"));
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-        log.line("done");
-        return Ok(());
+    match scale {
+        Scale::Quick | Scale::Full => timing(&mut log, &dir, scale == Scale::Full).await,
+        Scale::Retrieval => retrieval(&mut log, &dir).await,
+        Scale::Library => library(&mut log, &dir).await,
     }
+    let _ = std::fs::remove_dir_all(&dir);
+    log.line("done");
+    Ok(())
+}
 
-    let full = scale == Scale::Full;
+/// Logs a check's error and clears `dir`, so the next check starts with only its own databases.
+fn finish(log: &mut Log, dir: &Path, check: &str, res: Result<(), String>) {
+    if let Err(e) = res {
+        log.line(format!("{check} ERROR {e}"));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::create_dir_all(dir);
+}
+
+async fn retrieval(log: &mut Log, dir: &Path) {
+    use fixture::Size;
+    let dims = [256, 1024, 3072];
+    log.line("== R8");
+    let res = r8(log, dir, 10_000, &[256, 512, 1024, 1536, 3072]).await;
+    finish(log, dir, "R8", res);
+    log.line("== R1 semantic");
+    let res = r1::r1_semantic(log, dir, &Size::FULL, &dims).await;
+    finish(log, dir, "R1", res);
+    log.line("== R2");
+    let res = r2::r2(log, dir, &Size::FULL, &dims).await;
+    finish(log, dir, "R2", res);
+    log.line("== R5");
+    let res = r5::r5(log, dir, &Size::FULL, &[1024, 3072]).await;
+    finish(log, dir, "R5", res);
+    log.line("== R6 semantic");
+    let res = r6::r6_semantic(log, dir, &Size::FULL, &dims).await;
+    finish(log, dir, "R6", res);
+    log.line("== R4");
+    let res = r4::r4(log, dir, &Size::FULL, &r4::Lore::FULL, &[256, 1024], false).await;
+    finish(log, dir, "R4", res);
+}
+
+/// The checks that build the 50-story library, one database at a time.
+async fn library(log: &mut Log, dir: &Path) {
+    log.line("== R1 + R6 lexical");
+    let res = r6::r1_r6_lexical(log, dir, &fixture::Size::FULL, &r1::Library::FULL).await;
+    finish(log, dir, "R1+R6 lexical", res);
+    log.line("== R3");
+    let res = r3::r3(log, dir, 50, 3_334).await;
+    finish(log, dir, "R3", res);
+}
+
+/// Checks 5b and 6b.
+async fn timing(log: &mut Log, dir: &Path, full: bool) {
     let story_chunks = if full { 10_000 } else { 2_000 };
     let dims_list: &[usize] = if full {
         &[256, 512, 1024, 1536, 3072]
@@ -180,7 +220,7 @@ async fn bench(app: AppHandle, scale: Scale, header: Vec<String>) -> Result<(), 
                 continue;
             }
             let path = dir.join(format!("sem-{dims}.db"));
-            let res = semantic(&mut log, &path, dims, story_chunks, label, body).await;
+            let res = semantic(log, &path, dims, story_chunks, label, body).await;
             if let Err(e) = res {
                 log.line(format!("check5b dims={dims:4} {label:18} ERROR {e}"));
             }
@@ -190,13 +230,10 @@ async fn bench(app: AppHandle, scale: Scale, header: Vec<String>) -> Result<(), 
 
     let stories = if full { 50 } else { 5 };
     let path = dir.join("fts.db");
-    if let Err(e) = lexical(&mut log, &path, stories).await {
+    if let Err(e) = lexical(log, &path, stories).await {
         log.line(format!("check6b ERROR {e}"));
     }
     remove_db(&path);
-    let _ = std::fs::remove_dir_all(&dir);
-    log.line("done");
-    Ok(())
 }
 
 fn device_model() -> String {
@@ -570,7 +607,6 @@ pub(crate) fn ddl_049_scoped(prefix: Option<&str>) -> String {
         )
 }
 
-#[cfg(test)]
 /// S2: one chunk table for every corpus, reached through `search_sources`, with one nullable FK
 /// per corpus so deletes cascade. `scope` is the story token for every corpus here; R4 decides it.
 /// Lore and chapter text columns are placeholders until D6.

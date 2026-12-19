@@ -119,6 +119,7 @@ impl Size {
         words: 120,
     };
 
+    #[cfg(test)]
     pub(crate) const SMALL: Self = Self {
         lineage_entries: 60,
         tail_entries: 15,
@@ -244,6 +245,7 @@ pub(crate) async fn plan(
         .join(" | "))
 }
 
+#[cfg(test)]
 pub(crate) struct Words {
     pub(crate) rare: &'static str,
     pub(crate) common: String,
@@ -693,6 +695,7 @@ pub(crate) async fn fill_vectors(
 pub(crate) struct Fixture {
     pub(crate) pool: SqlitePool,
     pub(crate) story: Story,
+    #[cfg(test)]
     pub(crate) words: Words,
 }
 
@@ -711,12 +714,16 @@ pub(crate) async fn build(
     if let Some(dims) = dims {
         fill_vectors(&pool, dims, Some(R8_SECOND_DIMS)).await?;
     }
-    let words = Words {
-        rare: RARE_WORD,
-        common: zipf.vocab[0].clone(),
-        mid: zipf.mid_word(),
-    };
-    Ok(Fixture { pool, story, words })
+    Ok(Fixture {
+        pool,
+        story,
+        #[cfg(test)]
+        words: Words {
+            rare: RARE_WORD,
+            common: zipf.vocab[0].clone(),
+            mid: zipf.mid_word(),
+        },
+    })
 }
 
 #[cfg(test)]
