@@ -122,15 +122,15 @@ async fn counts(pool: &SqlitePool, schema: Schema, story: &StoryRef) -> Result<C
     })
 }
 
-struct Disk {
-    file: u64,
-    live: u64,
-    free: u64,
+pub(crate) struct Disk {
+    pub(crate) file: u64,
+    pub(crate) live: u64,
+    pub(crate) free: u64,
 }
 
 /// Checkpoints the WAL, so the file holds everything, then sizes it. `live` leaves out the pages
 /// on the freelist, which a delete leaves behind in the file.
-async fn disk(pool: &SqlitePool, path: &Path) -> Result<Disk, String> {
+pub(crate) async fn disk(pool: &SqlitePool, path: &Path) -> Result<Disk, String> {
     sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
         .execute(pool)
         .await

@@ -17,6 +17,8 @@ mod r3;
 mod r4;
 mod r5;
 mod r6;
+#[cfg(test)]
+mod vec0;
 
 static REGISTER: Once = Once::new();
 

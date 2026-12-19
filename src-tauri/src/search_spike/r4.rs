@@ -38,7 +38,7 @@ const TOP: usize = 20;
 const NEIGHBOURS: usize = 3;
 /// Docs 2k and 2k+1 get near-identical vectors for k below this, so each must be the other's
 /// nearest neighbour.
-const PLANTED: usize = 5;
+pub(crate) const PLANTED: usize = 5;
 /// Lore names are two vocabulary words from this rank on, frequent enough that story text
 /// mentions them.
 const NAME_RANK: usize = 1_000;
@@ -102,14 +102,14 @@ async fn timed(
     Ok(rows)
 }
 
-struct Fixture {
-    pool: SqlitePool,
-    story: Story,
+pub(crate) struct Fixture {
+    pub(crate) pool: SqlitePool,
+    pub(crate) story: Story,
     zipf: Zipf,
     names: Vec<[String; 2]>,
     /// The measured branch's lore ids, in doc order.
-    branch_docs: Vec<String>,
-    branch: String,
+    pub(crate) branch_docs: Vec<String>,
+    pub(crate) branch: String,
 }
 
 fn lore_id(story: &str, copy: usize, doc: usize) -> String {
@@ -272,7 +272,12 @@ async fn plant_near_dups(pool: &SqlitePool, story: &Story, dims: usize) -> Resul
     Ok(())
 }
 
-async fn build(path: &Path, size: &Size, lore: &Lore, dims: usize) -> Result<Fixture, String> {
+pub(crate) async fn build(
+    path: &Path,
+    size: &Size,
+    lore: &Lore,
+    dims: usize,
+) -> Result<Fixture, String> {
     if lore.copies < MEASURED || lore.docs < 2 * PLANTED || lore.words < 3 {
         return Err(format!("lore size too small: {lore:?}"));
     }
@@ -433,7 +438,7 @@ fn near_dup_sql() -> String {
 }
 
 /// sqlite-vec's `distance_cosine_float`: f32 sums in order, then the division in double.
-fn cosine(a: &[f32], b: &[f32]) -> f32 {
+pub(crate) fn cosine(a: &[f32], b: &[f32]) -> f32 {
     let (mut dot, mut aa, mut bb) = (0f32, 0f32, 0f32);
     for (x, y) in a.iter().zip(b) {
         dot += x * y;
