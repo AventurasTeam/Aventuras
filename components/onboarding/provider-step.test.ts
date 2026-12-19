@@ -432,6 +432,36 @@ describe('checkProvider, native', () => {
     await expect(pending).rejects.toBe(reason)
     expect(getDiagnosticsSnapshot().logEntries).toStrictEqual([])
   })
+
+  it("rejects with the caller's abort once the fetch answered and the key check is running", async () => {
+    fetchSpy.mockResolvedValueOnce([ENTRY])
+    testSpy.mockImplementationOnce((_provider, opts) => hang(opts?.signal))
+    const controller = new AbortController()
+    const reason = new DOMException('stopped', 'AbortError')
+
+    const pending = checkProvider(OPENROUTER, { signal: controller.signal })
+    const settled = expect(pending).rejects.toBe(reason)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    controller.abort(reason)
+
+    await settled
+    expect(getDiagnosticsSnapshot().logEntries).toStrictEqual([])
+  })
+
+  it("rejects with the caller's abort once the key check answered and the fetch is running", async () => {
+    fetchSpy.mockImplementationOnce((_provider, opts) => hang(opts?.signal))
+    testSpy.mockResolvedValueOnce(CHECK_OK)
+    const controller = new AbortController()
+    const reason = new DOMException('stopped', 'AbortError')
+
+    const pending = checkProvider(OPENROUTER, { signal: controller.signal })
+    const settled = expect(pending).rejects.toBe(reason)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    controller.abort(reason)
+
+    await settled
+    expect(getDiagnosticsSnapshot().logEntries).toStrictEqual([])
+  })
 })
 
 describe('checkProvider, OpenAI-compatible', () => {
