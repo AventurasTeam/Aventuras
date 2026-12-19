@@ -769,20 +769,49 @@ describe('the exit', () => {
     })
   })
 
-  it("a failed exit's log holds no registered key", async () => {
-    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
-    registerProviderSecrets({ apiKey: KEY })
-    const h = setup()
-    await toStep4(h, 'openrouter', { apiKey: KEY }, LISTED)
-    h.deps.completeOnboarding.mockRejectedValueOnce(new Error(`insert failed near ${KEY}`))
-    h.controller.finish({ kind: 'ready', modelId: CURATED })
-    await flush()
-    expect(error).toHaveBeenCalledWith(
-      'action_layer.onboarding_exit_failed',
-      expect.objectContaining({ exit: 'finish' }),
-    )
-    expect(JSON.stringify(error.mock.calls)).not.toContain(KEY)
-  })
+  const failedExits: [string, (h: Harness) => Promise<void>, (h: Harness) => void, object][] = [
+    [
+      'Finish',
+      (h) => toStep4(h, 'openrouter', { apiKey: KEY }, LISTED),
+      (h) => h.controller.finish({ kind: 'ready', modelId: CURATED }),
+      { trigger: 'finish', exit: 'finish', type: 'openrouter' },
+    ],
+    [
+      'Skip on Step 4',
+      (h) => toStep4(h, 'openrouter', { apiKey: KEY }, LISTED),
+      (h) => h.controller.skip(),
+      { trigger: 'skip', exit: 'seed', type: 'openrouter' },
+    ],
+    [
+      'the advanced-setup link',
+      (h) => toStep4(h, 'openrouter', { apiKey: KEY }, LISTED),
+      (h) => h.controller.advancedSetup(),
+      { trigger: 'advanced-setup', exit: 'seed', type: 'openrouter' },
+    ],
+    [
+      'Skip on Step 3',
+      (h) => toStep3(h, 'openrouter', { apiKey: KEY }),
+      (h) => h.controller.skip(),
+      { trigger: 'skip', exit: 'stamp' },
+    ],
+  ]
+
+  it.each(failedExits)(
+    "a failed exit's log after %s names its trigger and provider type, and holds no registered key",
+    async (_label, reach, press, fields) => {
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+      registerProviderSecrets({ apiKey: KEY })
+      const h = setup()
+      await reach(h)
+      h.deps.completeOnboarding.mockRejectedValueOnce(new Error(`insert failed near ${KEY}`))
+      press(h)
+      await flush()
+      expect(error).toHaveBeenCalledExactlyOnceWith('action_layer.onboarding_exit_failed', {
+        ...fields,
+        error: 'insert failed near ***',
+      })
+    },
+  )
 
   it('dispose aborts a running check', async () => {
     const h = setup()

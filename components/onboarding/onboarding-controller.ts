@@ -156,12 +156,10 @@ export function createOnboardingController({
   async function runExit(request: OnboardingExitRequest): Promise<void> {
     if (exiting(getState())) return
     const value = request.exit
+    const provider = value.kind === 'seed' || value.kind === 'finish' ? value.provider : null
     dispatch({ type: 'exit-started', kind: request.trigger })
     try {
-      const narrativeModelId =
-        value.kind === 'seed' || value.kind === 'finish'
-          ? deps.narrativeModelFor(value.provider)
-          : null
+      const narrativeModelId = provider === null ? null : deps.narrativeModelFor(provider)
       // Before the exit: its rehydrate flips the root gate, which can mount the story list first.
       setPendingLanding(landingFor(request, narrativeModelId))
       await deps.completeOnboarding(value)
@@ -169,7 +167,9 @@ export function createOnboardingController({
       if (!(error instanceof AppSettingsStaleStoreError)) {
         clearPendingLanding()
         logger.error('action_layer.onboarding_exit_failed', {
+          trigger: request.trigger,
           exit: value.kind,
+          ...(provider === null ? {} : { type: provider.type }),
           error: loggable(error),
         })
         dispatch({ type: 'exit-failed' })
