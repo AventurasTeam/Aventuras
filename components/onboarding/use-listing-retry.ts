@@ -12,13 +12,13 @@ type ListingRetry = {
   /** `useInstalledModels`' reading: the newest scan failed and none is in flight. */
   listingFailed: boolean
   refresh: () => void
-  /** The scan the user's retry began ended in a failed listing. */
+  /** A scan landing at or after the user's retry left the listing failed. */
   onFailed: () => void
 }
 
 /**
- * Wraps `refresh` so the user's own retry reports a failed scan. Only that scan counts: a failure
- * from any other scan, before or after, leaves the step's refusal to Finish.
+ * Wraps `refresh` so a scan failing at or after the user's retry, a superseding one included,
+ * reports it; a failure before the retry, or once `active` ends, does not.
  */
 export function useListingRetry({
   active,
