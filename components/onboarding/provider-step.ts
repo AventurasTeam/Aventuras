@@ -71,6 +71,10 @@ export function providerFieldFaults(
   }
 }
 
+export function hasProviderFieldFault(faults: ProviderFieldFaults): boolean {
+  return faults.apiKey !== undefined || faults.endpoint !== undefined
+}
+
 /**
  * Step 3's `Next`. Native: the catalog and the key check together under the caller's signal, ok
  * for a non-empty list and an ok check. OpenAI-compatible: the catalog alone, an empty list ok.

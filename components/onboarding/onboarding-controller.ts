@@ -28,6 +28,7 @@ import {
   setPendingLanding,
 } from './onboarding-session'
 import {
+  hasProviderFieldFault,
   providerFieldFaults,
   typedProviderValue,
   type checkProvider,
@@ -85,15 +86,18 @@ type Call = {
   settle: () => boolean
 }
 
-function hasFieldFault(state: OnboardingState): boolean {
-  if (state.provider === null) return true
-  const faults = providerFieldFaults(state.provider.type, state.fields)
-  return faults.apiKey !== undefined || faults.endpoint !== undefined
-}
-
 function typedValueOf(state: OnboardingState): ProviderInstance | null {
   const { provider, fields } = state
   return provider === null ? null : typedProviderValue(provider.id, provider.type, fields)
+}
+
+/** The typed value, or null while a field holds what App Settings refuses. */
+function sendableValueOf(state: OnboardingState): ProviderInstance | null {
+  const { provider, fields } = state
+  if (provider === null || hasProviderFieldFault(providerFieldFaults(provider.type, fields))) {
+    return null
+  }
+  return typedProviderValue(provider.id, provider.type, fields)
 }
 
 /** The exit's provider: Step 3's minted id, the typed values and the fetch's outcome. */
@@ -204,8 +208,8 @@ export function createOnboardingController({
   }
 
   function startCheck(state: OnboardingState): void {
-    const value = typedValueOf(state)
-    if (value === null || hasFieldFault(state)) return
+    const value = sendableValueOf(state)
+    if (value === null) return
     const compatible = value.type === 'openai-compatible'
     const call = begin('check')
     dispatch({ type: 'check-started', token: call.token })
@@ -320,8 +324,8 @@ export function createOnboardingController({
 
     test() {
       const state = getState()
-      const value = typedValueOf(state)
-      if (state.step !== 3 || exiting(state) || value === null || hasFieldFault(state)) return
+      const value = sendableValueOf(state)
+      if (state.step !== 3 || exiting(state) || value === null) return
       const call = begin('test')
       dispatch({ type: 'test-started', token: call.token })
       void deps.testTypedProvider(value, { signal: call.signal }).then(

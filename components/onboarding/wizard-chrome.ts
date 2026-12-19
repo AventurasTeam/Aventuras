@@ -2,7 +2,7 @@ import type { InstalledModelInfo } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 
 import type { OnboardingState } from './onboarding-machine'
-import { providerFieldFaults } from './provider-step'
+import { hasProviderFieldFault, providerFieldFaults } from './provider-step'
 
 /** `useInstalledModels`' reading, which a curated pick on Step 4 waits on. */
 export type InstalledListing = {
@@ -20,8 +20,7 @@ export type WizardChrome = {
 
 function hasFieldFault(state: OnboardingState): boolean {
   if (state.provider === null) return false
-  const faults = providerFieldFaults(state.provider.type, state.fields)
-  return faults.apiKey !== undefined || faults.endpoint !== undefined
+  return hasProviderFieldFault(providerFieldFaults(state.provider.type, state.fields))
 }
 
 function errorCopy(state: OnboardingState): string | null {

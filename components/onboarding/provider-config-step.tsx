@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 
 import { ONBOARDING_KEY_URLS } from './key-urls'
 import type { ProviderCheckFailure, ProviderFields } from './onboarding-machine'
-import type { ProviderFieldFaults } from './provider-step'
+import { hasProviderFieldFault, type ProviderFieldFaults } from './provider-step'
 import { StepLink } from './step-link'
 
 export type ProviderConfigStepProps = {
@@ -107,7 +107,7 @@ export function ProviderConfigStep({
   const compatible = type === 'openai-compatible'
   const provider = t(`settings:providers.types.${type}`)
   const keyUrl = type === 'openai-compatible' ? null : ONBOARDING_KEY_URLS[type]
-  const faulted = faults.apiKey !== undefined || faults.endpoint !== undefined
+  const faulted = hasProviderFieldFault(faults)
   const keyError =
     faults.apiKey === undefined
       ? undefined
