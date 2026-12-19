@@ -63,6 +63,7 @@ export function useProviderDelete(
       }
       return
     }
+    returnFocusTo.current = null
     setOpen({
       providerId: provider.id,
       displayName: provider.displayName,

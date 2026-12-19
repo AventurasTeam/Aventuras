@@ -306,6 +306,42 @@ export const DeleteReturnsFocusToTheAddButton: Story = {
   },
 }
 
+/** The aim at Add provider belongs to the delete that landed, not to a dialog opened afterwards. */
+export const DialogAfterADeleteReturnsToItsOwnOpener: Story = {
+  beforeEach: [resetDeletionLog, seed([LOCAL, SPARE], SPARE.id)],
+  render: () => {
+    const writers = fakeDeletion(NO_IMPACT)
+    return (
+      <PanelHost
+        deletion={{
+          ...writers,
+          inspect: async (providerId) =>
+            providerId === SPARE.id ? DEFAULT_BLOCKED : writers.inspect(providerId),
+        }}
+      />
+    )
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await pressRemove()
+    const confirm = await screen.findByRole('alertdialog', { name: CONFIRM_TITLE }, WAIT)
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete provider' }))
+    await waitFor(() => expect(screen.queryByTestId(CARD_ID)).toBeNull(), WAIT)
+    await expectFocusOnAddButton()
+
+    const spare = await screen.findByTestId(`provider-card-${SPARE.id}`, {}, WAIT)
+    const menu = within(spare).getByRole('button', {
+      name: t('settings:providers.card.menu.label', { name: SPARE.displayName }),
+    })
+    await userEvent.click(menu)
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }, WAIT))
+    const blocker = await screen.findByRole('alertdialog', {}, WAIT)
+    await userEvent.click(within(blocker).getByRole('button', { name: 'OK' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT)
+    await waitFor(() => expect(menu).toHaveFocus(), WAIT)
+  },
+}
+
 /** The default can't go: the blocker says where to move it, with `OK` alone. */
 function removeOnTheDefault(tier: Tier): Story {
   return {
