@@ -9,18 +9,14 @@ import { escapeRegExp, t } from '../harness/i18n'
 const COPY = {
   progress: 'onboarding:shell.progress',
   next: 'onboarding:shell.next',
-  back: 'onboarding:shell.back',
   finish: 'onboarding:shell.finish',
   skip: 'onboarding:shell.skip',
-  otherProviders: 'onboarding:providerType.otherProviders',
   apiKey: 'onboarding:providerConfig.apiKey',
   endpoint: 'onboarding:providerConfig.endpoint',
   test: 'onboarding:providerConfig.test',
   testFailedCompatible: 'onboarding:providerConfig.testFailedCompatible',
   unreachable: 'onboarding:providerConfig.unreachable',
   retry: 'onboarding:providerConfig.retry',
-  embedderSelect: 'onboarding:embedder.selectLabel',
-  advancedSetup: 'onboarding:embedder.advancedSetup',
 } as const
 
 // A key the locale lacks resolves to itself, so a locator built on it would time out reading as a
@@ -36,9 +32,6 @@ function knownCopy(key: string, options?: Record<string, unknown>): string {
 const button = (page: Page, key: string): Locator =>
   page.getByRole('button', { name: knownCopy(key), exact: true })
 
-const exitLink = (page: Page, key: string): Locator =>
-  page.getByRole('link', { name: knownCopy(key), exact: true })
-
 const typeName = (type: OnboardingProviderType): string =>
   knownCopy(`settings:providers.types.${type}`)
 
@@ -47,7 +40,6 @@ export const onboarding = {
   progress: (page: Page, step: 1 | 2 | 3 | 4): Locator =>
     page.getByText(knownCopy(COPY.progress, { step }), { exact: true }).first(),
   next: (page: Page): Locator => button(page, COPY.next),
-  back: (page: Page): Locator => button(page, COPY.back),
   finish: (page: Page): Locator => button(page, COPY.finish),
   skip: (page: Page): Locator => button(page, COPY.skip),
   // Step 2's radio cards: a radio's name is its label then its description, so the match is
@@ -67,8 +59,4 @@ export const onboarding = {
       .getByRole('alert')
       .getByText(knownCopy(COPY.unreachable, { provider: typeName(type) }), { exact: true }),
   retry: (page: Page): Locator => button(page, COPY.retry),
-  // A dropdown Select is named by its label whatever its value (select.tsx).
-  embedderSelect: (page: Page): Locator => button(page, COPY.embedderSelect),
-  otherProviders: (page: Page): Locator => exitLink(page, COPY.otherProviders),
-  advancedSetup: (page: Page): Locator => exitLink(page, COPY.advancedSetup),
 }
