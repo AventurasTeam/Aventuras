@@ -5,10 +5,12 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { OnboardingProviderType } from '@/lib/actions'
-import { t } from '@/lib/i18n'
+import { resolveStoredUiLanguage, t } from '@/lib/i18n'
 
+import { initialOnboardingState, type OnboardingState } from './onboarding-machine'
 import { OnboardingShell } from './onboarding-shell'
 import { ProviderTypeStep } from './provider-type-step'
+import { wizardChrome, type InstalledListing } from './wizard-chrome'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -16,6 +18,11 @@ const FRAME: ViewStyle = { height: 720 }
 const NOOP = () => {}
 // Written out rather than read from ONBOARDING_PROVIDER_TYPES: that constant's order is under test.
 const CANON_ORDER = ['openrouter', 'nanogpt', 'nvidia-nim', 'openai-compatible'] as const
+const OPENING: OnboardingState = initialOnboardingState(
+  { themeId: 'system', density: 'default', uiLanguage: resolveStoredUiLanguage('en') },
+  null,
+)
+const LISTED: InstalledListing = { installed: [], listingFailed: false }
 
 const TITLE = t('onboarding:providerType.title')
 const EXTRA_SETUP = t('onboarding:providerType.extraSetup')
@@ -39,10 +46,14 @@ type HarnessProps = {
 /** The container's side: the pick held in memory, `Next` held until there is one. */
 function Step2Harness({ onNext, onOtherProviders, disabled }: HarnessProps) {
   const [type, setType] = useState<OnboardingProviderType | null>(null)
+  const { primaryDisabled } = wizardChrome(
+    { ...OPENING, step: 2, provider: type === null ? null : { type, id: 'prov_story' } },
+    LISTED,
+  )
   return (
     <OnboardingShell
       step={2}
-      primaryDisabled={type === null}
+      primaryDisabled={primaryDisabled}
       onPrimary={() => {
         if (type !== null) onNext(type)
       }}

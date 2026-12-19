@@ -6,12 +6,17 @@ import { expect, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { OnboardingProviderType } from '@/lib/actions'
 import type { TestProviderResult } from '@/lib/ai'
-import { t } from '@/lib/i18n'
+import { resolveStoredUiLanguage, t } from '@/lib/i18n'
 
-import type { ProviderFields } from './onboarding-machine'
+import {
+  initialOnboardingState,
+  type OnboardingState,
+  type ProviderFields,
+} from './onboarding-machine'
 import { OnboardingShell } from './onboarding-shell'
 import { ProviderConfigStep, type ProviderConfigStepProps } from './provider-config-step'
 import { providerFieldFaults } from './provider-step'
+import { wizardChrome, type InstalledListing } from './wizard-chrome'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -19,6 +24,11 @@ const PHONE_360 = { viewport: { value: 'phone360' } }
 const TOUCH_FLOOR = '44px'
 const NO_FIELDS: ProviderFields = { apiKey: '', endpoint: '' }
 const A_KEY: ProviderFields = { apiKey: 'sk-or-v1-0000000000000001', endpoint: '' }
+const OPENING: OnboardingState = initialOnboardingState(
+  { themeId: 'system', density: 'default', uiLanguage: resolveStoredUiLanguage('en') },
+  null,
+)
+const LISTED: InstalledListing = { installed: [], listingFailed: false }
 
 const typeName = (type: OnboardingProviderType) => t(`settings:providers.types.${type}`)
 const keyLinkName = (type: OnboardingProviderType) =>
@@ -55,12 +65,15 @@ function Step3({
   const [test, setTest] = useState<ProviderConfigStepProps['test']>({ status: 'idle' })
   const [checkState, setCheckState] = useState(check)
   const faults = providerFieldFaults(type, fields)
-  const faulted = faults.apiKey !== undefined || faults.endpoint !== undefined
+  const { primaryDisabled } = wizardChrome(
+    { ...OPENING, step: 3, provider: { type, id: 'prov_story' }, fields },
+    LISTED,
+  )
   return (
     <OnboardingShell
       step={3}
       onPrimary={onNext}
-      primaryDisabled={faulted}
+      primaryDisabled={primaryDisabled}
       onSkip={onSkip}
       onBack={onBack}
     >

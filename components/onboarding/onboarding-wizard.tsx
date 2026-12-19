@@ -52,6 +52,7 @@ import {
 } from './provider-step'
 import { ProviderTypeStep } from './provider-type-step'
 import { listingRetryActive, useListingRetry } from './use-listing-retry'
+import { wizardChrome } from './wizard-chrome'
 
 const CTX: DbCtx = { db, runInTransaction }
 
@@ -155,24 +156,10 @@ export function OnboardingWizard(): ReactElement {
   const probeRunning = state.probe.status === 'running'
   const faults: ProviderFieldFaults =
     state.provider === null ? {} : providerFieldFaults(state.provider.type, state.fields)
-  const faulted = faults.apiKey !== undefined || faults.endpoint !== undefined
-  const curatedWaiting = state.embedder.group === 'curated' && installed === null && !listingFailed
-
-  const primaryDisabled =
-    (state.step === 2 && state.provider === null) ||
-    (state.step === 3 && faulted) ||
-    (state.step === 4 && curatedWaiting)
-  const pending =
-    (state.step === 1 && writingBasics) ||
-    (state.step === 3 && checkRunning) ||
-    (state.step === 4 && probeRunning) ||
-    (state.exit.status === 'pending' && state.exit.kind === 'finish')
-  const error =
-    state.exit.status === 'failed'
-      ? t('onboarding:errors.exitFailed')
-      : state.step === 1 && state.basicsWrite === 'failed'
-        ? t('onboarding:errors.basicsWrite')
-        : null
+  const { primaryDisabled, pending, error, exitsDisabled } = wizardChrome(state, {
+    installed,
+    listingFailed,
+  })
 
   const onPrimary = () => {
     if (state.step !== 4) {
@@ -195,7 +182,7 @@ export function OnboardingWizard(): ReactElement {
         pending={pending}
         onSkip={() => controllerRef.current?.skip()}
         onBack={state.step > 1 ? () => controllerRef.current?.back() : undefined}
-        exitsDisabled={exitPending || writingBasics}
+        exitsDisabled={exitsDisabled}
         error={error}
       >
         {state.step === 1 ? (
