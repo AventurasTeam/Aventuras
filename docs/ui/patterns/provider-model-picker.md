@@ -46,6 +46,7 @@ type ProviderSource = {
   name: string // user-facing label (e.g. 'Anthropic (work)')
   models: ModelEntry[] // ordered as the provider returned them
   hasFetchedList: boolean // false = no catalog fetch stored a list: nothing reads as missing
+  notOfferedIds?: string[] // favorite ids the catalog dropped whose override says embedding: skipped; never in models
 }
 
 type ProviderModelPickerProps = {

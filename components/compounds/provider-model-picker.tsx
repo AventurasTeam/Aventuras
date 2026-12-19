@@ -61,7 +61,7 @@ type ProviderSource = {
   models: ModelEntry[]
   /** false: no catalog fetch stored a list, so nothing reads as missing from it (R25). */
   hasFetchedList: boolean
-  /** Favourite ids the catalog dropped but whose override says embedding: skipped (R26), never a catalog entry. */
+  /** Favourite ids the catalog dropped, whose override says embedding: skipped (R26). */
   notOfferedIds?: string[]
 }
 
@@ -583,7 +583,7 @@ function ProviderModelPicker({
     [favorites],
   )
 
-  // Reads every entry, offered or not: a value stored on a model no list offers (R26) shows plain.
+  // Reads every entry, offered or not: a value on a listed, unoffered model (R26) shows plain.
   const brokenState = useMemo<'provider-missing' | 'model-not-in-catalog' | null>(() => {
     if (!value) return null
     const provider = providers.find((p) => p.id === value.providerId)
@@ -622,7 +622,8 @@ function ProviderModelPicker({
           const provider = providers.find((p) => p.id === favRef.providerId)
           const providerName = provider?.name ?? favRef.providerId
           const modelEntry = provider?.models.find((m) => m.id === favRef.modelId)
-          // Skipped, not drawn broken: the provider lists it, just never for a generation slot.
+          // Skipped, not drawn broken: an embedding model is never offered for a generation slot,
+          // listed or dropped.
           if (modelEntry?.offered === false || provider?.notOfferedIds?.includes(favRef.modelId)) {
             return null
           }

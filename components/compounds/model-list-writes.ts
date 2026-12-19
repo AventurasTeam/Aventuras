@@ -30,7 +30,7 @@ type WriteFields =
   | { kind: 'refresh-catalog'; providerId: string }
 
 // C2: a stale store means the write landed, so it warns and never reads as a failure, or the user
-// would add the same id again.
+// would redo a write that already took.
 async function runModelListWrite(
   fields: WriteFields,
   failedCopy: 'modelSettings.writeFailed' | 'modelSettings.refreshFailed',
