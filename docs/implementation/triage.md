@@ -1863,20 +1863,29 @@ the iframe … Received URL: unknown due to CORS`
   planning (2026-12-18). **Settled by** the effect following the
   highlight's own changes only, not a new `sections` identity.
 
-- **Two settings writers can point at a provider a delete just
-  removed.** `setDefaultProvider` (`lib/actions/settings/providers.ts`)
-  writes `default_provider_id` with no check that the provider is
-  still stored, so a Set as default landing after `deleteProvider`
-  leaves the default naming a gone provider: the delete's in-batch
-  guard covers only the other order. A live race. `setEmbedderDefaults`
-  (`lib/actions/settings/embedder.ts`) has the same gap for
-  `embedding_provider_id`, but a latent one: both live callers
-  (`components/compounds/embedder-default-card.tsx` and
-  `components/compounds/embedding-models-panel.tsx`) write the local
-  backend with no provider, and `commitProviderEmbedderDefault` composes
-  `setEmbedderDefaultsOps` into a batch that refuses a removed provider.
-  Found at Slice 7.14's planning (2026-12-18). **Settled by** a
-  reference guard on both writers, in `persist.ts`'s guarded shape.
+- **Writers that can still point at a provider a delete just
+  removed.** The delete's in-batch guard covers only its own order.
+  Slice 7.14 guarded the default embedder's commit
+  (`commitProviderEmbedderDefault`), a swap's final write and Wizard
+  Finish's creation batch; these still write a provider reference with
+  no check that it is stored:
+  `setDefaultProvider` (`lib/actions/settings/providers.ts`), a live
+  race (a Set as default landing after `deleteProvider` leaves
+  `default_provider_id` naming a gone provider);
+  `setEmbedderDefaults` (`lib/actions/settings/embedder.ts`), latent,
+  since both live callers write the local backend with no provider;
+  `relabelModel` (`lib/embedder-swap/engine.ts`), which writes a provider
+  target's settings, its decision pending with the developer;
+  `startSwap`'s marker write and phase 1, which use the provider as
+  resolved in memory until phase 2 refuses, near-theoretical;
+  `saveStorySettingsSession` (`lib/actions/stories/update-story-settings.ts`),
+  whose Models save writes `settings.models` provider ids; and
+  `resetStorySettings` (`lib/actions/stories/reset-settings.ts`), which
+  copies `embedding_provider_id` from the in-memory app settings.
+  Found at Slice 7.14's planning (2026-12-18), narrowed at its review.
+  **Settled by** a reference guard on each, in `persist.ts`'s guarded
+  shape for the app-settings writers and `providerStoredGuardOp`
+  (`lib/db`) for the story writers.
 
 - **Story Settings links are still written by hand outside C6's
   builders.** `components/app-settings/settings-links.ts` builds the

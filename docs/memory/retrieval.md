@@ -522,6 +522,10 @@ AlertDialog surfaces three options:
      - `UPDATE stories SET settings = jsonb_remove(settings, '$.embedding_swap_target')`
        and its backend, provider, source-dim, and target-dim companion
        keys
+     - For a provider-backed target, the batch's first statement fails it
+       whole once that provider is no longer stored, so a delete landing
+       mid-flip cannot leave the story on a removed provider; the marker
+       stays for the resume pre-flight to cancel
 
      Commit. Story is now consistently on NEW.
 

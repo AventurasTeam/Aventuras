@@ -967,7 +967,20 @@ fetch` read `↻` in what shipped, and the picker's canon changed with
   reads it as unresolvable and `Cancel switch` cleans up, and the toast
   reads as a `no-provider` config failure. A failure while the provider
   is still stored rethrows as is. This overturns the slice's earlier
-  "adds no swap guard" stance. DEVELOPER, in the developer's words
+  "adds no swap guard" stance. Unit-tested on a test DB, not driven on
+  the dev app. DEVELOPER, in the developer's words "Q93/94: 1".
+- **Wizard Finish's creation batch refuses a removed provider.**
+  `createStoryWithBranch` (`lib/actions/stories/create-story.ts`)
+  prepends the same `providerStoredGuardOp` when the story's settings
+  say `embeddingBackend: 'provider'`, embed rows or not, so a delete
+  landing between Finish's gate and the batch rolls it back whole, the
+  draft and its session intact. A failed batch re-reads the row and
+  throws `StoryProviderRemovedError`; Finish maps it to the existing
+  `embed-blocked` gate result with reason `no-provider` (that gate's
+  copy, no new string), and the next Finish reads the app's embedder
+  default again. A failure while the provider is still stored, or a
+  read that can't say, rethrows as is. Unit-tested on a test DB, not
+  driven on the dev app. DEVELOPER, in the developer's words
   "Q93/94: 1".
 - **The E2E claims less than criteria 12 and 18 say (provisional,
   Q1 = A).** The narrative card is the Profiles panel's first child,
@@ -1066,5 +1079,4 @@ fetch` read `↻` in what shipped, and the picker's canon changed with
   `Resume` was disabled with "The target's provider was removed" (the
   pre-flight's `unresolvable`), and `Cancel switch` cleans up. No crash
   and no unhandled rejection; the batch-level `EmbedderInitError`
-  isn't reachable through the UI. A delete landing during phase 2's
-  final batch is refused in-batch (Developer decisions above).
+  isn't reachable through the UI.

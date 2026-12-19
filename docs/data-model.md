@@ -2321,7 +2321,9 @@ or the app-level narrative default points at it. Specifically:
   active embedder, and `SwapResumeDialog` already pre-flights and allows
   cancelling the switch cleanly. A swap's final write refuses a provider
   no longer stored, in the same batch, so a delete landing mid-swap
-  leaves the marker for that pre-flight to cancel.
+  leaves the marker for that pre-flight to cancel. Wizard Finish's
+  creation batch refuses it the same way when the new story names it,
+  leaving the draft intact.
 
 The user changes the relevant defaults first, then retries. The
 `providers[].length ≥ 1` invariant falls out for free —

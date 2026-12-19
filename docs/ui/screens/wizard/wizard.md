@@ -988,6 +988,12 @@ Action choices:
 - **Cancel** — abandons the wizard entirely. Drafts cleared. Same
   shape as the existing Cancel affordance.
 
+A provider-backed story's creation batch also refuses a provider
+deleted after the gate passed: it rolls back whole, leaving the draft
+and its session intact, and Finish returns to the embedder gate's
+`no-provider` surface. The next Finish reads the app's embedder default
+again.
+
 If the embedder failure is recoverable (network blip, mid-init),
 the user just retries. If it's structural (embedder broken on this
 device, no provider configured for embedding), the Settings route
