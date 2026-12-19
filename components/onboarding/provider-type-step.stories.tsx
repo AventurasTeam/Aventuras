@@ -42,7 +42,6 @@ function Step2Harness({ onNext, onOtherProviders, disabled }: HarnessProps) {
   return (
     <OnboardingShell
       step={2}
-      primary="next"
       primaryDisabled={type === null}
       onPrimary={() => {
         if (type !== null) onNext(type)

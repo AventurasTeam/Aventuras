@@ -52,7 +52,7 @@ function Step1Harness({ onCommit, onLanguageChange, focusLanguage, disabled }: H
     uiLanguage: appliedUiLanguage(),
   }))
   return (
-    <OnboardingShell step={1} primary="next" onPrimary={() => onCommit(basics)} onSkip={NOOP}>
+    <OnboardingShell step={1} onPrimary={() => onCommit(basics)} onSkip={NOOP}>
       <BasicsStep
         basics={basics}
         onLanguageChange={onLanguageChange}

@@ -55,7 +55,7 @@ function Step4({ onChange, onRetryListing, onFinish, onSkip, onBack, ...step }: 
   const [value, setValue] = useState<EmbedderChoice>(curatedDefaultChoice)
   const [refusal, setRefusal] = useState(step.refusal)
   return (
-    <OnboardingShell step={4} primary="finish" onPrimary={onFinish} onSkip={onSkip} onBack={onBack}>
+    <OnboardingShell step={4} onPrimary={onFinish} onSkip={onSkip} onBack={onBack}>
       <EmbedderStep
         {...step}
         refusal={refusal}

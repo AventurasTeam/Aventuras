@@ -54,7 +54,7 @@ const meta: Meta<typeof OnboardingShell> = {
     },
   },
   // `onBack` is set per story: a story's `undefined` can't unset a meta arg.
-  args: { step: 2, primary: 'next', onPrimary: fn(), onSkip: fn(), children: <StepBody /> },
+  args: { step: 2, onPrimary: fn(), onSkip: fn(), children: <StepBody /> },
   decorators: [
     (Story) => (
       <>
@@ -91,7 +91,7 @@ export const DesktopStepOne: Story = {
 
 /** Step 4's primary is Finish; each footer control reaches its own callback. */
 export const FinishOnStepFour: Story = {
-  args: { step: 4, primary: 'finish', onBack: fn() },
+  args: { step: 4, onBack: fn() },
   play: async ({ args }) => {
     expect(screen.getByText(t('onboarding:shell.progress', { step: 4 }))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: COPY.next })).toBeNull()
@@ -115,7 +115,7 @@ export const FinishOnStepFour: Story = {
 
 /** A pending primary shows busy and takes no second press. */
 export const Pending: Story = {
-  args: { step: 4, primary: 'finish', onBack: fn(), pending: true },
+  args: { step: 4, onBack: fn(), pending: true },
   play: async () => {
     // The spinner's label joins the name while busy.
     const finish = button(new RegExp(`${COPY.finish}$`))
@@ -254,7 +254,7 @@ export const PrimaryDisabled: Story = {
 
 /** An error shows in the live region, above the footer. */
 export const WithError: Story = {
-  args: { step: 4, primary: 'finish', onBack: fn(), error: COPY.error },
+  args: { step: 4, onBack: fn(), error: COPY.error },
   play: async () => {
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent(COPY.error)

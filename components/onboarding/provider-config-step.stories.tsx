@@ -59,7 +59,6 @@ function Step3({
   return (
     <OnboardingShell
       step={3}
-      primary="next"
       onPrimary={onNext}
       primaryDisabled={faulted}
       onSkip={onSkip}

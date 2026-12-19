@@ -190,7 +190,6 @@ export function OnboardingWizard(): ReactElement {
     <>
       <OnboardingShell
         step={state.step}
-        primary={state.step === 4 ? 'finish' : 'next'}
         onPrimary={onPrimary}
         primaryDisabled={primaryDisabled}
         pending={pending}

@@ -15,7 +15,6 @@ const DOTS = [1, 2, 3, 4] as const
 export type OnboardingShellProps = {
   step: 1 | 2 | 3 | 4
   children: ReactNode
-  primary: 'next' | 'finish'
   onPrimary: () => void
   primaryDisabled?: boolean
   /** The primary shows busy and takes no press. */
@@ -46,7 +45,6 @@ function reclaimLostFocus(card: View | null): void {
 export function OnboardingShell({
   step,
   children,
-  primary,
   onPrimary,
   primaryDisabled = false,
   pending = false,
@@ -174,7 +172,7 @@ export function OnboardingShell({
                 loading={pending}
               >
                 <Text>
-                  {primary === 'finish' ? t('onboarding:shell.finish') : t('onboarding:shell.next')}
+                  {step === 4 ? t('onboarding:shell.finish') : t('onboarding:shell.next')}
                 </Text>
               </Button>
             </View>
