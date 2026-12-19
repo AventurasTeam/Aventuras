@@ -903,6 +903,89 @@ async fn r4_table(
     }
 }
 
+/// Re-ids per table, as in A's R5: the second moves the first's copy.
+const ROUNDS: usize = 2;
+const OFFSET: i64 = 10_000_000;
+
+/// R5's B arm: the vec0 rows a sync replace moves. Each round copies the story's rows out of the
+/// cache under a new story id, branch ids and chunk ids, and deletes the old partition's rows,
+/// in one transaction.
+pub(crate) async fn r5_vec0(
+    log: &mut Log,
+    dir: &Path,
+    size: &Size,
+    dims_list: &[usize],
+    chunk_sizes: &[usize],
+) -> Result<(), String> {
+    let tables = Table::all(chunk_sizes, false);
+    story_arm(log, "R5", dir, size, dims_list, &tables, async |log, cx, table| {
+        let label = format!("R5 dims={:4} {}", cx.dims, table.label());
+        let built = build_story_table(cx, table).await?;
+        let want = built.rows;
+        log.line(format!("{label} first copy {}", built.describe()));
+        let source = cx.story.id.clone();
+        let mut current = source.clone();
+        for round in 1..=ROUNDS {
+            let target = format!("r{round}-{source}");
+            let fill = story_fill(
+                table,
+                &source,
+                &target,
+                &format!("r{round}-"),
+                round as i64 * OFFSET,
+            );
+            let delete = (
+                "DELETE FROM vb WHERE story = ?1".to_owned(),
+                vec![Arg::Text(current.clone())],
+            );
+            // B3's rowids are its keys, which the copy keeps, so its old rows go first.
+            let (steps, copy_first) = match table.layout {
+                Layout::B3 => ([&delete, &fill], false),
+                Layout::B1 | Layout::B2 => ([&fill, &delete], true),
+            };
+            let before = r5::disk(cx.pool, cx.path).await?;
+            let start = Instant::now();
+            let mut tx = cx.pool.begin().await.map_err(err)?;
+            let mut at = Vec::new();
+            for (sql, args) in steps {
+                query(sql, args).execute(&mut *tx).await.map_err(err)?;
+                at.push(start.elapsed());
+            }
+            tx.commit().await.map_err(err)?;
+            let total = start.elapsed();
+            let after = r5::disk(cx.pool, cx.path).await?;
+            let (copy, delete) = match copy_first {
+                true => (at[0], at[1] - at[0]),
+                false => (at[1] - at[0], at[0]),
+            };
+            let in_story = async |s: String| {
+                count(cx.pool, "SELECT count(*) FROM vb WHERE story = ?1", &[Arg::Text(s)]).await
+            };
+            let got = (
+                in_story(target.clone()).await?,
+                in_story(current.clone()).await?,
+                count(cx.pool, "SELECT count(*) FROM vb_rowids", &[]).await?,
+            );
+            if got != (want, 0, want) {
+                return Err(format!(
+                    "round {round}: (new, old, all) rows {got:?}, expected ({want}, 0, {want})"
+                ));
+            }
+            log.line(format!(
+                "{label} round={round} rows={want} time={total:.1?} copy={copy:.1?} delete={delete:.1?} \
+                 commit={:.1?} file={} live={} free={:.1}MB",
+                total - at[1],
+                mb(after.file as i128 - before.file as i128),
+                mb(after.live as i128 - before.live as i128),
+                after.free as f64 / 1e6,
+            ));
+            current = target;
+        }
+        Ok(())
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::r4::cosine;
@@ -1291,6 +1374,34 @@ mod tests {
             &Size::FULL,
             &Lore::FULL,
             &[256, 1024],
+            &FULL_CHUNKS,
+        )
+        .await
+        .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn r5_vec0_small() {
+        register();
+        let dir = dir("aventura-spike-vec0-r5-small");
+        r5_vec0(&mut stderr_log(), &dir, &Size::SMALL, &[8], &SMALL_CHUNKS)
+            .await
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // `cargo test --release search_spike::vec0::tests::r5_vec0_full -- --ignored --nocapture`.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn r5_vec0_full() {
+        register();
+        let dir = dir("aventura-spike-vec0-r5");
+        r5_vec0(
+            &mut stderr_log(),
+            &dir,
+            &Size::FULL,
+            &[1024, 3072],
             &FULL_CHUNKS,
         )
         .await
