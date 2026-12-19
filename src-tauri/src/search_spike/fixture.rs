@@ -46,6 +46,40 @@ impl Schema {
         }
     }
 
+    /// [`Self::chunk_join`], or with `pinned` the visible entries as one `UNION ALL` range scan
+    /// per segment (`story` and segment binds as in the ORed predicate), joined in that order.
+    /// It doesn't depend on the planner choosing the OR optimization.
+    pub(crate) fn chunk_join_for(
+        self,
+        pinned: bool,
+        story: usize,
+        first: usize,
+        segments: usize,
+    ) -> String {
+        if !pinned {
+            return self.chunk_join().to_owned();
+        }
+        let union = (0..segments)
+            .map(|i| {
+                let b = first + 2 * i;
+                format!(
+                    "SELECT id, story_id, branch_id, position FROM story_entries
+                     WHERE story_id = ?{story} AND branch_id IS ?{b} AND position <= ?{}",
+                    b + 1
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" UNION ALL ");
+        match self {
+            Self::S1 => format!("({union}) se CROSS JOIN search_chunks c ON c.entry_id = se.id"),
+            Self::S2 => format!(
+                "({union}) se
+                 CROSS JOIN search_sources src ON src.entry_id = se.id
+                 CROSS JOIN search_chunks c ON c.source_id = src.id"
+            ),
+        }
+    }
+
     /// `search_chunks_fts` joined to its chunks `c` and their `story_entries se`.
     pub(crate) fn fts_join(self) -> &'static str {
         match self {
@@ -164,6 +198,28 @@ impl Stats {
             Self::Analyze => "stats=analyze",
         }
     }
+}
+
+/// The semantic arms' runs, in order: as built, as built with the segment scans written out in SQL
+/// ([`Schema::chunk_join_for`]), then after `ANALYZE`. Single-story fixtures give `ANALYZE`
+/// unrealistic statistics, so the second run is the one that shows the intended plan's cost.
+pub(crate) const SEMANTIC_RUNS: [(Stats, bool); 3] = [
+    (Stats::None, false),
+    (Stats::None, true),
+    (Stats::Analyze, false),
+];
+
+pub(crate) fn run_name(stats: Stats, pinned: bool) -> &'static str {
+    if pinned {
+        "stats=none union"
+    } else {
+        stats.name()
+    }
+}
+
+/// The join to `search_vectors`, which the union form keeps innermost.
+pub(crate) fn vec_join(pinned: bool) -> &'static str {
+    if pinned { "CROSS JOIN" } else { "JOIN" }
 }
 
 /// Runs `ANALYZE` and returns how long it took. It expires prepared statements, so cached

@@ -75,15 +75,18 @@ async fn r1_scan(
     }
 
     let q = f32_blob(&Rng(0xD1B5_4A32_D192_ED03 ^ dims as u64).normal_vec(dims));
-    let sql = format!(
-        "SELECT c.id, vec_distance_cosine(v.embedding, ?1) AS d
-         FROM {}
-         JOIN search_vectors v ON v.key_id = c.key_id AND v.space_id = ?2
-         WHERE se.story_id = ?3 AND {}
-         ORDER BY d LIMIT 50",
-        schema.chunk_join(),
-        story.predicate(4)
-    );
+    let sql_for = |pinned: bool| {
+        format!(
+            "SELECT c.id, vec_distance_cosine(v.embedding, ?1) AS d
+             FROM {}
+             {} search_vectors v ON v.key_id = c.key_id AND v.space_id = ?2
+             WHERE se.story_id = ?3 AND {}
+             ORDER BY d LIMIT 50",
+            schema.chunk_join_for(pinned, 3, 4, story.segments.len()),
+            fixture::vec_join(pinned),
+            story.predicate(4)
+        )
+    };
     let query = |sql: String| {
         story.bind(
             sqlx::query(AssertSqlSafe(sql))
@@ -92,13 +95,16 @@ async fn r1_scan(
                 .bind(story.id.clone()),
         )
     };
-    let fetch = || async {
-        let rows = query(sql.clone()).fetch_all(pool).await.map_err(err)?;
-        Ok::<Vec<i64>, String>(rows.iter().map(|r| r.get(0)).collect())
-    };
     let mut reference: Option<Vec<i64>> = None;
-    for stats in Stats::BOTH {
+    for (stats, pinned) in fixture::SEMANTIC_RUNS {
+        let sql = sql_for(pinned);
+        let fetch = || async {
+            let rows = query(sql.clone()).fetch_all(pool).await.map_err(err)?;
+            Ok::<Vec<i64>, String>(rows.iter().map(|r| r.get(0)).collect())
+        };
+        let run = fixture::run_name(stats, pinned);
         let setup = match stats {
+            Stats::None if pinned => String::new(),
             Stats::None => format!(
                 "chunks={} visible={} build={build:.1?} db={db_mb:.0}MB",
                 story.visible_chunks + story.hidden_chunks,
@@ -113,7 +119,7 @@ async fn r1_scan(
         }
         story.check_ids(&ids)?;
         if reference.as_ref().is_some_and(|r| *r != ids) {
-            return Err(format!("{} changed the top 50", stats.name()));
+            return Err(format!("{run} changed the top 50"));
         }
         let (first, med, max, _) = time_runs(|| async {
             let ids = fetch().await?;
@@ -122,8 +128,7 @@ async fn r1_scan(
         })
         .await?;
         log.line(format!(
-            "R1 dims={dims:4} {name} {} {setup} first={first:.1?} median={med:.1?} max={max:.1?}",
-            stats.name()
+            "R1 dims={dims:4} {name} {run} {setup} first={first:.1?} median={med:.1?} max={max:.1?}"
         ));
         log.line(format!("   plan: {plan}"));
         reference.get_or_insert(ids);

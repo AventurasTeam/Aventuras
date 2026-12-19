@@ -213,15 +213,16 @@ async fn semantic(
     ));
 
     let q = f32_blob(&Rng(0xD1B5_4A32_D192_ED03 ^ dims as u64).normal_vec(dims));
-    let scan = |from: &str, scope: &str| {
+    let scan_with = |from: &str, vjoin: &str, scope: &str| {
         format!(
             "SELECT c.id, vec_distance_cosine(v.embedding, ?1) AS d
              FROM {from}
-             JOIN search_vectors v ON v.key_id = c.key_id AND v.space_id = ?2
+             {vjoin} search_vectors v ON v.key_id = c.key_id AND v.space_id = ?2
              WHERE {scope}
              ORDER BY d, c.id LIMIT 50"
         )
     };
+    let scan = |from: &str, scope: &str| scan_with(from, "JOIN", scope);
     let expected: Vec<i64> = sqlx::query(AssertSqlSafe(scan(
         "search_chunks c",
         "c.id BETWEEN ?3 AND ?4",
@@ -239,9 +240,12 @@ async fn semantic(
     if expected.len() != story.visible_chunks.min(50) {
         return Err(format!("the oracle returned {} rows", expected.len()));
     }
-    let segments = scan(
-        schema.chunk_join(),
-        &format!("se.story_id = ?3 AND {}", story.predicate(4)),
+    let segment_scope = format!("se.story_id = ?3 AND {}", story.predicate(4));
+    let segments = scan(schema.chunk_join(), &segment_scope);
+    let segments_pinned = scan_with(
+        &schema.chunk_join_for(true, 3, 4, story.segments.len()),
+        fixture::vec_join(true),
+        &segment_scope,
     );
     let docs = scan(
         doc_join(schema),
@@ -264,27 +268,32 @@ async fn semantic(
             .bind(fixture::SPACE)
             .bind(ids.clone())
     };
-    for stats in Stats::BOTH {
+    for (stats, pinned) in fixture::SEMANTIC_RUNS {
         if stats == Stats::Analyze {
             let t = fixture::analyze(pool).await?;
             log.line(format!("{tag} analyze={t:.1?}"));
         }
-        let scopes = [
-            (
+        let run = fixture::run_name(stats, pinned);
+        let scopes = if pinned {
+            vec![(
                 "segments",
-                run_scope(pool, story, &segments, by_segments, &expected).await,
-            ),
-            (
-                "docids",
-                run_scope(pool, story, &docs, by_docs, &expected).await,
-            ),
-        ];
+                run_scope(pool, story, &segments_pinned, by_segments, &expected).await,
+            )]
+        } else {
+            vec![
+                (
+                    "segments",
+                    run_scope(pool, story, &segments, by_segments, &expected).await,
+                ),
+                (
+                    "docids",
+                    run_scope(pool, story, &docs, by_docs, &expected).await,
+                ),
+            ]
+        };
         for (scope, res) in scopes {
-            let (times, plan) = res.map_err(|e| format!("{} scope={scope}: {e}", stats.name()))?;
-            log.line(format!(
-                "{tag} {} semantic scope={scope:8} {times}",
-                stats.name()
-            ));
+            let (times, plan) = res.map_err(|e| format!("{run} scope={scope}: {e}"))?;
+            log.line(format!("{tag} {run} semantic scope={scope:8} {times}"));
             log.line(format!("   plan: {plan}"));
         }
     }

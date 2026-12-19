@@ -77,23 +77,24 @@ async fn r2_top_entries(
 
     let q = f32_blob(&Rng(0x2545_F491_4F6C_DD1D ^ dims as u64).normal_vec(dims));
     // A bare column beside a lone min() comes from the row holding the minimum: the best chunk.
-    let grouped = |scope: &str| {
+    let grouped = |scope: &str, pinned: bool| {
         format!(
             "SELECT se.id, c.id, min(vec_distance_cosine(v.embedding, ?1)) AS d
              FROM {}
-             JOIN search_vectors v ON v.key_id = c.key_id AND v.space_id = ?2
+             {} search_vectors v ON v.key_id = c.key_id AND v.space_id = ?2
              WHERE {scope}
              GROUP BY se.id ORDER BY d, se.id LIMIT {N}",
-            schema.chunk_join()
+            schema.chunk_join_for(pinned, 3, 4, story.segments.len()),
+            fixture::vec_join(pinned)
         )
     };
-    let sql = grouped(&format!("se.story_id = ?3 AND {}", story.predicate(4)));
+    let scope = format!("se.story_id = ?3 AND {}", story.predicate(4));
     let hits = |rows: Vec<sqlx::sqlite::SqliteRow>| -> Vec<Hit> {
         rows.iter().map(|r| (r.get(0), r.get(1))).collect()
     };
     // The visible chunks are one id range, so this needs no visibility predicate.
     let expected = hits(
-        sqlx::query(AssertSqlSafe(grouped("c.id BETWEEN ?3 AND ?4")))
+        sqlx::query(AssertSqlSafe(grouped("c.id BETWEEN ?3 AND ?4", false)))
             .bind(q.clone())
             .bind(fixture::SPACE)
             .bind(*story.visible_ids.start())
@@ -126,10 +127,14 @@ async fn r2_top_entries(
                 .bind(story.id.clone()),
         )
     };
-    let fetch =
-        || async { Ok::<_, String>(hits(query(sql.clone()).fetch_all(pool).await.map_err(err)?)) };
-    for stats in Stats::BOTH {
+    for (stats, pinned) in fixture::SEMANTIC_RUNS {
+        let sql = grouped(&scope, pinned);
+        let fetch = || async {
+            Ok::<_, String>(hits(query(sql.clone()).fetch_all(pool).await.map_err(err)?))
+        };
+        let run = fixture::run_name(stats, pinned);
         let setup = match stats {
+            Stats::None if pinned => String::new(),
             Stats::None => format!(
                 "entries={} chunks={} visible={} build={build:.1?} db={db_mb:.0}MB",
                 story.visible_entries.len(),
@@ -143,8 +148,7 @@ async fn r2_top_entries(
         check(&got)?;
         if got != expected {
             return Err(format!(
-                "{}: top {N} differs from the visible-range oracle",
-                stats.name()
+                "{run}: top {N} differs from the visible-range oracle"
             ));
         }
         let (first, med, max, _) = time_runs(|| async {
@@ -154,8 +158,7 @@ async fn r2_top_entries(
         })
         .await?;
         log.line(format!(
-            "R2 dims={dims:4} {name} {} n={N} {setup} first={first:.1?} median={med:.1?} max={max:.1?}",
-            stats.name()
+            "R2 dims={dims:4} {name} {run} n={N} {setup} first={first:.1?} median={med:.1?} max={max:.1?}"
         ));
         log.line(format!("   plan: {plan}"));
     }
