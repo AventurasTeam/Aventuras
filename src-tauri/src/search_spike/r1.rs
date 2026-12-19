@@ -157,6 +157,7 @@ impl Library {
 /// R1's lexical arm: the library with story 17 of 50 replaced by the branched story, on S1 and
 /// S2. Every word's top 50 must equal the visible-range oracle's, under both stats and on both
 /// schemas; a failure is logged and fails the run after both schemas have run.
+#[cfg(test)]
 pub(crate) async fn r1_lexical(
     log: &mut Log,
     dir: &Path,
@@ -342,6 +343,7 @@ pub(crate) async fn seed_library(
 }
 
 /// Returns each word's top 50 chunk ids, rare, mid and rank-1 in that order.
+#[cfg(test)]
 async fn r1_lexical_runs(
     log: &mut Log,
     pool: &SqlitePool,
@@ -353,59 +355,73 @@ async fn r1_lexical_runs(
     let name = schema.name();
     fixture::create_schema(pool, schema).await?;
     let tag = format!("R1 lexical {name}");
-    let Seeded { story, words } = seed_library(log, &tag, pool, path, schema, size, lib).await?;
-    let sql = lexical_sql(schema, &story);
+    let seeded = seed_library(log, &tag, pool, path, schema, size, lib).await?;
     for stats in Stats::BOTH {
         if stats == Stats::Analyze {
             let t = fixture::analyze(pool).await?;
             log.line(format!("R1 lexical {name} analyze={t:.1?}"));
         }
-        let mut last_plan = String::new();
-        for LexicalWord {
-            label,
-            matched,
-            expected,
-        } in &words
-        {
-            let query = |sql: String| {
-                story.bind(
-                    sqlx::query(AssertSqlSafe(sql))
-                        .bind(matched.clone())
-                        .bind(story.id.clone()),
-                )
-            };
-            let plan = fixture::plan(pool, query(format!("EXPLAIN QUERY PLAN {sql}"))).await?;
-            let fetch = || async {
-                let rows = query(sql.clone()).fetch_all(pool).await.map_err(err)?;
-                Ok::<Vec<i64>, String>(rows.iter().map(|r| r.get(0)).collect())
-            };
+        lexical_runs(log, pool, schema, &seeded, stats).await?;
+    }
+    Ok(seeded.words.into_iter().map(|w| w.expected).collect())
+}
+
+/// Checks every word's top 50 against its oracle and times it, under the stats `pool` has now.
+pub(crate) async fn lexical_runs(
+    log: &mut Log,
+    pool: &SqlitePool,
+    schema: Schema,
+    seeded: &Seeded,
+    stats: Stats,
+) -> Result<(), String> {
+    let name = schema.name();
+    let Seeded { story, words } = seeded;
+    let sql = lexical_sql(schema, story);
+    let mut last_plan = String::new();
+    for LexicalWord {
+        label,
+        matched,
+        expected,
+    } in words
+    {
+        let query = |sql: String| {
+            story.bind(
+                sqlx::query(AssertSqlSafe(sql))
+                    .bind(matched.clone())
+                    .bind(story.id.clone()),
+            )
+        };
+        let plan = fixture::plan(pool, query(format!("EXPLAIN QUERY PLAN {sql}"))).await?;
+        let fetch = || async {
+            let rows = query(sql.clone()).fetch_all(pool).await.map_err(err)?;
+            Ok::<Vec<i64>, String>(rows.iter().map(|r| r.get(0)).collect())
+        };
+        let ids = fetch().await?;
+        story.check_ids(&ids)?;
+        if ids != *expected {
+            return Err(format!(
+                "{} word={label}: {} rows differ from the oracle's {}",
+                stats.name(),
+                ids.len(),
+                expected.len()
+            ));
+        }
+        let (first, med, max, rows) = time_runs(|| async {
             let ids = fetch().await?;
             story.check_ids(&ids)?;
-            if ids != *expected {
-                return Err(format!(
-                    "{} word={label}: {} rows differ from the oracle's {}",
-                    stats.name(),
-                    ids.len(),
-                    expected.len()
-                ));
-            }
-            let (first, med, max, rows) = time_runs(|| async {
-                let ids = fetch().await?;
-                story.check_ids(&ids)?;
-                Ok(ids.len())
-            })
-            .await?;
-            log.line(format!(
+            Ok(ids.len())
+        })
+        .await?;
+        log.line(format!(
                 "R1 lexical {name} {} word={label:5} rows={rows:2} first={first:.1?} median={med:.1?} max={max:.1?}",
                 stats.name()
             ));
-            if plan != last_plan {
-                log.line(format!("   plan: {plan}"));
-                last_plan = plan;
-            }
+        if plan != last_plan {
+            log.line(format!("   plan: {plan}"));
+            last_plan = plan;
         }
     }
-    Ok(words.into_iter().map(|w| w.expected).collect())
+    Ok(())
 }
 
 #[cfg(test)]
