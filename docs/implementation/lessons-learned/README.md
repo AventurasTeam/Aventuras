@@ -236,6 +236,10 @@ slice plans when relevant.
   must be `files` negations in a complete per-platform list, the
   `package.json` key shadows the config file, and typing the config
   breaks the app's typecheck.
+- [Playwright's `route.fulfill` answers status 0 once main sets `onHeadersReceived`](./playwright-fulfill-status-zero-electron.md)
+  — the AI SDK reads status 0 as a failure though the body is intact;
+  redirect from main's `onBeforeRequest` instead, which keeps one
+  listener per session and strips a cross-origin Bearer header.
 
 ### Testing / module graph
 

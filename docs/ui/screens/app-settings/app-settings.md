@@ -820,9 +820,11 @@ hosts no banner. The aggregate `N profiles have configuration errors`
 banner lives on the
 [story list](../story-list/story-list.md#banner--ai-configuration),
 per [`banners.md`](../../patterns/banners.md#variants); its action
-deep-links here, with the first broken profile scrolled into view (or
-Providers if the issue is a missing key, or Assignments if the issue is an
-unset agent).
+deep-links here to the first error in the tab's order: a broken
+profile's card, scrolled into view, the narrative card first and then
+the agent profiles in stored order (a missing key among them: the card
+names it and links Providers), else the first unset agent's row in
+Assignments.
 
 ### Custom model id + favorites + fetch refresh
 
@@ -1512,8 +1514,10 @@ tabs); Onboarding's chrome is different (linear flow vs random-
 access tabs).
 
 The provider chosen during Onboarding seeds the initial default
-provider, the Narrative profile model, and the two default agent
-profiles. See
+provider, the Narrative profile model, and the agent profiles and
+assignments `PROVIDER_DEFAULTS` holds for its type: none for a type
+with no entry, and one `Default` profile for an OpenAI-compatible
+server that lists one model. See
 [Onboarding → What gets seeded silently](../onboarding/onboarding.md#what-gets-seeded-silently).
 There's no "resume the wizard" affordance from here; users who
 skipped configure the same way as anyone else. Only a full settings

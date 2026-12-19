@@ -1123,13 +1123,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** the block quoting the shipped type, with the unbuilt
   fields named as planned.
 
-- **onboarding.md says the theme catalog "ships with session 6".**
-  [`onboarding.md`](../ui/screens/onboarding/onboarding.md) (`:106`)
-  still points at a design session for the catalog, which the theme
-  registry now holds (`lib/themes/core/registry.ts`). Older than Slice
-  7.9. Found at Slice 7.9's review (2026-12-13). **Settled by** the
-  sentence pointing at the registry.
-
 - **`lib/themes`' accent helpers parse hex three ways and build the
   surface twice.** `lib/themes/core/derive-accent.ts` (`hexToBytes`),
   `oklab.ts` (`srgbChannels`) and `contrast.ts` (`hexToRgb`) each parse
@@ -1851,3 +1844,80 @@ the iframe … Received URL: unknown due to CORS`
   its reason (PR #888, 2026-12-18). **Settled by** an `aria-description`
   (or a described-by line) on web in `Button` and the other primitives
   that take `disabledReason`, as its own change.
+
+- **The mock's `/models` route answers NanoGPT's key check.**
+  `catalogBody` in `e2e/harness/mock-llm.ts` serves any `GET` ending
+  `/models`, NanoGPT's key-check route `/personalized/v1/models`
+  included, so a NanoGPT `Test` at the mock always passes its key
+  check. No spec hits it today. Found at Slice 7.13's harness work
+  (2026-12-18). **Settled by** the first spec that drives NanoGPT
+  through the mock, answering that route as the provider does.
+
+- **A lib module carries a UI routing note.** `lib/embedder/gate.ts`
+  (`:10`) says "'provider-missing-endpoint' is fixed on the providers
+  tab, not the memory tab", a screen's routing in a module that knows
+  no screens; `embedderGateSettingsHref` in
+  `components/app-settings/settings-links.ts` now owns it. Found at
+  Slice 7.13's review (2026-12-18). **Settled by** dropping the note
+  from the lib comment.
+
+- **The milestone's C6 undercounts the gate's links.**
+  [`milestone.md`](./milestones/07-providers-app-settings-onboarding/milestone.md)
+  C6, "Links that exist today keep working", says the gate pushes only
+  `tab=memory` and `tab=embedding-models`; it also pushes
+  `tab=providers` for `provider-missing-endpoint`. Found at Slice
+  7.13's review (2026-12-18). **Settled by** the sentence naming the
+  third tab.
+
+- **React Compiler 1.0.0 miscompiles a read-then-clear of a
+  module-level `let` in a hook closure.**
+  `useState(() => { const b = x; x = null; return b })` compiles to a
+  hoisted `_temp` that clears first and returns `null`. Shipped code
+  doesn't do this (`takePendingLanding` isn't a hook). Found at Slice
+  7.13 (2026-12-18). **Settled by** a lessons-learned entry if it
+  recurs.
+
+- **`platform.md` still sets `KeyboardAvoidingView` as the screen
+  baseline.** [`platform.md`](../ui/foundations/mobile/platform.md)
+  (Keyboard avoidance, around `:27` and `:146-180`) gives Android
+  `behavior="height"`; the code and
+  [`keyboard-resize-mode-must-be-claimed.md`](./lessons-learned/keyboard-resize-mode-must-be-claimed.md)
+  say KAV `height` double-corrects under the claimed resize mode, and
+  screens use `KeyboardInsetColumn`. Found at Slice 7.13's review
+  (2026-12-18). **Settled by** the section describing
+  `KeyboardInsetColumn`.
+
+- **`scripts/e2e.ts` reads Playwright's flags as spec-path filters.**
+  Everything after pnpm's `--` is a filter, so
+  `pnpm test:e2e -- e2e/tests/x.spec.ts --grep foo` silently widens the
+  run, and [`testing.md`](../testing.md) doesn't say so. Found when a
+  mis-scoped run sent two keyless `GET https://openrouter.ai/api/v1/models`
+  from an unrouted native-route case (Slice 7.13, 2026-12-18).
+  **Settled by** the script passing flags through, or `testing.md`
+  naming the trap.
+
+- **`formatModelSize` is copied across the embedder UI.** It is private
+  in `components/compounds/curated-model-picker.tsx` (`:10`) and
+  `components/compounds/embedding-models-panel.tsx` (`:102`), and
+  onboarding's Step 4 (`components/onboarding/embedder-step.tsx`) adds
+  a third, MB-only, with "MB" inside the copy key. Found at Slice
+  7.13's review (2026-12-18). **Settled by** one formatter in a shared
+  module, the unit out of the copy.
+
+- **Onboarding's Step 3 keeps its fields outside `react-hook-form`.**
+  `components/onboarding/provider-config-step.tsx` holds the key and
+  endpoint in the wizard reducer's state, with `Next` as their submit;
+  [`code-conventions.md → Forms`](../code-conventions.md#forms) asks
+  for `react-hook-form` on input clusters with a submit, and no
+  decision records the departure. Found at Slice 7.13's review
+  (2026-12-18). **Settled by** the step moving to a form, or a line in
+  the conventions naming the exception.
+
+- **A locator comment names a test id the narrative card lacks.**
+  `e2e/locators/settings.ts` (around `:325`): the `profileCard`
+  comment says the narrative card is reachable through
+  `profile-card-<id>`; only agent cards carry that id
+  (`components/app-settings/agent-profile-card.tsx:140`), and the
+  narrative card uses `narrative-profile-card`. Found at Slice 7.13's
+  review (2026-12-18). **Settled by** the comment naming agent cards
+  only.
