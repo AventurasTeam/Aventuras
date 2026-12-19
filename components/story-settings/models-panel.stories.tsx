@@ -1246,7 +1246,11 @@ async function landingPlay(tier: Tier) {
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
   expect(toggle).toHaveAccessibleName('Hide settings for Classifier')
   expect(await fieldOf('classifier', 'temperature')).toBeVisible()
-  expect(scrolled[scrolled.length - 1]).toBe(row)
+  // The pane centres what it's given, so a row taller than the pane needs a zero-height head.
+  const anchor = screen.getByTestId('model-anchor-classifier')
+  expect(scrolled[scrolled.length - 1]).toBe(anchor)
+  expect(anchor.getBoundingClientRect().height).toBe(0)
+  expect(anchor.getBoundingClientRect().top).toBe(row.getBoundingClientRect().top)
   // Consumed: closed by the user, it stays closed.
   await userEvent.click(toggle)
   await expectExpanded('classifier', false)

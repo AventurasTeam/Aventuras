@@ -152,17 +152,17 @@ function SettingsBlock({
   )
 }
 
-/** Each row's view, for a landing's scroll; a row that unmounts takes its entry with it. */
-function useRowViews() {
-  const views = useRef(new Map<StoryOverrideTarget, View>())
+/** Each row's head anchor, for a landing's scroll; a row that unmounts takes its entry with it. */
+function useRowAnchors() {
+  const anchors = useRef(new Map<StoryOverrideTarget, View>())
   const refFor = useCallback(
     (target: StoryOverrideTarget) => (view: View | null) => {
-      if (view === null) views.current.delete(target)
-      else views.current.set(target, view)
+      if (view === null) anchors.current.delete(target)
+      else anchors.current.set(target, view)
     },
     [],
   )
-  return { views, refFor }
+  return { anchors, refFor }
 }
 
 /** story-settings.md → Models tab: overrides only, the chain beneath them as a sentinel. */
@@ -209,7 +209,7 @@ export function ModelsPanel({
   })
 
   const paneScroll = useSettingsPaneScroll()
-  const { views: rowViews, refFor: rowViewRef } = useRowViews()
+  const { anchors: rowAnchors, refFor: rowAnchorRef } = useRowAnchors()
   // The slot handled for the landing in hand, so a later edit never lands it again.
   const landed = useRef<StoryOverrideTarget | null>(null)
   useEffect(() => {
@@ -224,15 +224,15 @@ export function ModelsPanel({
       return undefined
     }
     setOpenRows((prev) => withTarget(prev, landingSlot))
-    // The open renders first, so the pane measures the row where it now stands.
+    // The open renders first, so the pane can scroll as far as the open row needs.
     const frame = requestAnimationFrame(() => {
       landed.current = landingSlot
-      const view = rowViews.current.get(landingSlot)
-      if (view !== undefined) paneScroll?.scrollIntoView(view)
+      const anchor = rowAnchors.current.get(landingSlot)
+      if (anchor !== undefined) paneScroll?.scrollIntoView(anchor)
       onLandingDone?.()
     })
     return () => cancelAnimationFrame(frame)
-  }, [landingSlot, rows, onLandingDone, paneScroll, rowViews])
+  }, [landingSlot, rows, onLandingDone, paneScroll, rowAnchors])
 
   const changeRow = (target: StoryOverrideTarget, next: ModelSettingsDraft) => {
     const model = next.model
@@ -301,77 +301,79 @@ export function ModelsPanel({
           row !== undefined && overrideProviderMissing(row.draft.model, providers)
         const label = targetLabel(target)
         return (
-          <View
-            key={target}
-            ref={rowViewRef(target)}
-            // Android flattens a layout-only view away, and the pane's measure needs a node.
-            collapsable={false}
-            testID={`model-row-${target}`}
-            className="gap-1"
-          >
-            <View className="flex-row items-center justify-between gap-2">
-              <Text className="font-medium">{label}</Text>
-              {row !== undefined || target !== 'narrative' ? (
-                <IconAction
-                  icon={X}
-                  size="sm"
-                  label={
-                    row !== undefined
-                      ? t('storySettings:models.clearOverride', { target: label })
-                      : t('storySettings:models.removeRow', { target: label })
-                  }
-                  disabled={disabled}
-                  disabledReason={disabledReason}
-                  onPress={() => clearRow(target)}
-                />
-              ) : null}
-            </View>
-            {row !== undefined ? (
-              providerGone ? (
-                <Text size="sm" className="text-warning">
-                  {t('storySettings:models.overrideProviderMissing')}
-                </Text>
-              ) : null
-            ) : chain.kind === 'broken' ? (
-              <Text size="sm" className="text-warning">
-                {chainText(chain)}
-              </Text>
-            ) : (
-              <Text size="sm" variant="muted" className="italic">
-                {chainText(chain)}
-              </Text>
-            )}
-            <ModelSettingsForm
-              owner={{ kind: 'override', target }}
-              value={row?.draft ?? NO_MODEL}
-              onChange={(next) => changeRow(target, next)}
-              onSetWindow={setWindowFor(target)}
-              placeholder={t('storySettings:models.pickModel')}
-              settingsWrapper={
-                row === undefined
-                  ? NO_SETTINGS
-                  : (fields) => (
-                      <SettingsBlock
-                        target={target}
-                        slotLabel={label}
-                        open={openRows.has(target)}
-                        onToggle={() =>
-                          setOpenRows((prev) =>
-                            prev.has(target)
-                              ? withoutTarget(prev, target)
-                              : withTarget(prev, target),
-                          )
-                        }
-                        summary={overrideSummary(row.draft.settings)}
-                      >
-                        {fields}
-                      </SettingsBlock>
-                    )
-              }
-              disabled={disabled}
-              disabledReason={disabledReason}
-              testID={`model-row-${target}-form`}
+          <View key={target}>
+            {/* Zero height: the pane centres a row's head here, whatever the row's height.
+                Android flattens a layout-only view away, and a measure needs a node. */}
+            <View
+              ref={rowAnchorRef(target)}
+              testID={`model-anchor-${target}`}
+              collapsable={false}
             />
+            <View testID={`model-row-${target}`} className="gap-1">
+              <View className="flex-row items-center justify-between gap-2">
+                <Text className="font-medium">{label}</Text>
+                {row !== undefined || target !== 'narrative' ? (
+                  <IconAction
+                    icon={X}
+                    size="sm"
+                    label={
+                      row !== undefined
+                        ? t('storySettings:models.clearOverride', { target: label })
+                        : t('storySettings:models.removeRow', { target: label })
+                    }
+                    disabled={disabled}
+                    disabledReason={disabledReason}
+                    onPress={() => clearRow(target)}
+                  />
+                ) : null}
+              </View>
+              {row !== undefined ? (
+                providerGone ? (
+                  <Text size="sm" className="text-warning">
+                    {t('storySettings:models.overrideProviderMissing')}
+                  </Text>
+                ) : null
+              ) : chain.kind === 'broken' ? (
+                <Text size="sm" className="text-warning">
+                  {chainText(chain)}
+                </Text>
+              ) : (
+                <Text size="sm" variant="muted" className="italic">
+                  {chainText(chain)}
+                </Text>
+              )}
+              <ModelSettingsForm
+                owner={{ kind: 'override', target }}
+                value={row?.draft ?? NO_MODEL}
+                onChange={(next) => changeRow(target, next)}
+                onSetWindow={setWindowFor(target)}
+                placeholder={t('storySettings:models.pickModel')}
+                settingsWrapper={
+                  row === undefined
+                    ? NO_SETTINGS
+                    : (fields) => (
+                        <SettingsBlock
+                          target={target}
+                          slotLabel={label}
+                          open={openRows.has(target)}
+                          onToggle={() =>
+                            setOpenRows((prev) =>
+                              prev.has(target)
+                                ? withoutTarget(prev, target)
+                                : withTarget(prev, target),
+                            )
+                          }
+                          summary={overrideSummary(row.draft.settings)}
+                        >
+                          {fields}
+                        </SettingsBlock>
+                      )
+                }
+                disabled={disabled}
+                disabledReason={disabledReason}
+                testID={`model-row-${target}-form`}
+              />
+            </View>
           </View>
         )
       })}
