@@ -288,6 +288,62 @@ fn ids_of(hits: &[Hit]) -> Vec<i64> {
     hits.iter().map(|h| h.0).collect()
 }
 
+/// B3's visibility: the visible chunks, their keys and entries, bound as ?3 (the story) and the
+/// segments from ?4.
+fn visible_keys(story: &Story) -> String {
+    format!(
+        "SELECT c.id AS id, c.key_id AS key_id, se.id AS entry FROM {}
+         WHERE se.story_id = ?3 AND {}",
+        Schema::S2.chunk_join_for(true, 3, 4, story.segments.len()),
+        story.predicate(4)
+    )
+}
+
+/// vec0's largest k.
+const K_MAX: usize = 4096;
+
+/// Fails unless the table admits exactly the visible chunks. B1's and B2's filters are read back
+/// whole, one KNN per segment at vec0's largest k; every one of B3's visible keys needs a row.
+async fn assert_visible(cx: &Cx<'_>, table: &Table) -> Result<(), String> {
+    let story = cx.story;
+    let q = f32_blob(&Rng(1).normal_vec(cx.dims));
+    let knn = StoryKnn::new(table, story, &q, K_MAX);
+    let mut ids: Vec<i64> = Vec::new();
+    match table.layout {
+        Layout::B1 | Layout::B2 => {
+            for (sql, args) in &knn.statements {
+                let got = rows(cx.pool, sql, args).await?;
+                if got.len() >= K_MAX {
+                    return Err(format!(
+                        "a segment admits {K_MAX} chunks or more, past what one KNN reads back"
+                    ));
+                }
+                ids.extend(got.iter().map(|r| r.get::<i64, _>(0)));
+            }
+        }
+        Layout::B3 => {
+            let sql = format!(
+                "WITH vis AS ({}) SELECT id FROM vis WHERE key_id IN (SELECT rowid FROM vb_rowids)",
+                visible_keys(story)
+            );
+            let rows = rows(cx.pool, &sql, &knn.statements[0].1).await?;
+            ids = rows.iter().map(|r| r.get(0)).collect();
+        }
+    }
+    ids.sort_unstable();
+    if !ids.iter().copied().eq(story.visible_ids.clone()) {
+        return Err(format!(
+            "vb admits {} chunks ({:?}..={:?}), expected the {} visible ({:?})",
+            ids.len(),
+            ids.first(),
+            ids.last(),
+            story.visible_chunks,
+            story.visible_ids
+        ));
+    }
+    Ok(())
+}
+
 /// A top-`k` chunk query over the story's lineage: one KNN per segment, merged here, for B1 and
 /// B2; one KNN over the visible keys for B3.
 struct StoryKnn {
@@ -330,16 +386,13 @@ impl StoryKnn {
                     args.push(Arg::Int(s.max_position));
                 }
                 let sql = format!(
-                    "WITH vis AS MATERIALIZED (
-                       SELECT c.id AS id, c.key_id AS key_id, se.id AS entry FROM {}
-                       WHERE se.story_id = ?3 AND {}),
+                    "WITH vis AS MATERIALIZED ({}),
                      k AS MATERIALIZED (
                        SELECT rowid AS key_id, distance AS d FROM vb
                        WHERE embedding MATCH ?1 AND k = ?2 AND story = ?3
                          AND rowid IN (SELECT key_id FROM vis))
                      SELECT vis.id, k.d, vis.entry FROM k JOIN vis ON vis.key_id = k.key_id",
-                    Schema::S2.chunk_join_for(true, 3, 4, story.segments.len()),
-                    story.predicate(4)
+                    visible_keys(story)
                 );
                 vec![(sql, args)]
             }
@@ -454,6 +507,7 @@ async fn build_story_table(cx: &Cx<'_>, table: &Table) -> Result<Built, String> 
     if built.rows != want {
         return Err(format!("vb holds {} rows, expected {want}", built.rows));
     }
+    assert_visible(cx, table).await?;
     Ok(built)
 }
 
