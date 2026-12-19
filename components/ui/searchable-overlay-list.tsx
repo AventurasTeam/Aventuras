@@ -1060,7 +1060,6 @@ type FlatItem<T> =
     }
   | { kind: 'row'; sectionId: string; row: Row<T>; isLastInSection: boolean }
 
-// A text header names its section's group itself; any other header names it through `headerLabel`.
 function groupLabelOf<T>(section: Section<T>): string | undefined {
   return typeof section.header === 'string' ? section.header : section.headerLabel
 }
