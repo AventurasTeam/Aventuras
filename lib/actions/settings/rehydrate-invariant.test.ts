@@ -210,7 +210,7 @@ const CASES = {
     expect(probe).toHaveBeenCalledOnce()
   },
   completeOnboarding: async (c) => {
-    // One listed chat model: the seed takes the one-model table over the shipped one.
+    // One listed chat model, so the seed sets a narrative model.
     expect(
       await completeOnboarding(
         {

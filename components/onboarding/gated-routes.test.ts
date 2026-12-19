@@ -44,7 +44,6 @@ describe('GATED_ROOT_ROUTES', () => {
     expect(GATED_ROOT_ROUTES).not.toContain('onboarding')
   })
 
-  // When onboarding ends, the stack drops `onboarding` and opens on the first route name it has.
   it('lists the story list first', () => {
     expect(GATED_ROOT_ROUTES[0]).toBe('index')
   })
