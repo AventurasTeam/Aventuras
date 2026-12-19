@@ -330,6 +330,8 @@ struct Phase<'a> {
     in_branch: HashSet<String>,
     dims: usize,
     stats: &'static str,
+    /// Run the SQL self-join beside the Rust near-dup pass and check they agree.
+    sql_near_dups: bool,
 }
 
 impl Phase<'_> {
@@ -497,23 +499,27 @@ async fn near_dups(log: &mut Log, p: &Phase<'_>) -> Result<(), String> {
         Arg::Text(fx.branch.clone()),
     ];
     let want = n * NEIGHBOURS.min(n - 1);
-    let rows = timed(
-        log,
-        &fx.pool,
-        &p.label(&format!("near-dup sql pairs={}", n * (n - 1))),
-        &near_dup_sql(),
-        &args,
-        |rows| match rows.len() {
-            r if r == want => Ok(()),
-            r => Err(format!("{r} rows, expected {want}")),
-        },
-    )
-    .await?;
-    let mut sql: Neighbours = HashMap::new();
-    for r in &rows {
-        sql.entry(r.get(0))
-            .or_default()
-            .push((r.get(1), r.get::<f64, _>(2) as f32));
+    let mut sql: Option<Neighbours> = None;
+    if p.sql_near_dups {
+        let rows = timed(
+            log,
+            &fx.pool,
+            &p.label(&format!("near-dup sql pairs={}", n * (n - 1))),
+            &near_dup_sql(),
+            &args,
+            |rows| match rows.len() {
+                r if r == want => Ok(()),
+                r => Err(format!("{r} rows, expected {want}")),
+            },
+        )
+        .await?;
+        let neighbours = sql.insert(HashMap::new());
+        for r in &rows {
+            neighbours
+                .entry(r.get(0))
+                .or_default()
+                .push((r.get(1), r.get::<f64, _>(2) as f32));
+        }
     }
 
     let loaded = timed(
@@ -543,7 +549,10 @@ async fn near_dups(log: &mut Log, p: &Phase<'_>) -> Result<(), String> {
     ));
     let rust = rust_near_dups(&docs);
 
-    let ties = compare(&sql, &rust).map_err(|e| p.label(&format!("near-dup: {e}")))?;
+    let ties = match &sql {
+        Some(sql) => Some(compare(sql, &rust).map_err(|e| p.label(&format!("near-dup: {e}")))?),
+        None => None,
+    };
     let closest = rust
         .values()
         .flat_map(|v| v.iter().map(|x| x.1))
@@ -564,9 +573,13 @@ async fn near_dups(log: &mut Log, p: &Phase<'_>) -> Result<(), String> {
             )));
         }
     }
+    let (what, agreement) = match ties {
+        Some(ties) => ("near-dup agree", format!("sql=rust near_ties={ties}")),
+        None => ("near-dup rust-only", "sql=skipped".into()),
+    };
     log.line(format!(
-        "R4 {} docs={n} sql=rust near_ties={ties} closest={closest:.4} planted={PLANTED}/{PLANTED}",
-        p.label("near-dup agree")
+        "R4 {} docs={n} {agreement} closest={closest:.4} planted={PLANTED}/{PLANTED}",
+        p.label(what)
     ));
     Ok(())
 }
@@ -714,6 +727,7 @@ async fn r4_width(
     lore: &Lore,
     dims: usize,
     lexical_arm: bool,
+    sql_near_dups: bool,
 ) -> Result<(), String> {
     let t = Instant::now();
     let fx = build(path, size, lore, dims).await?;
@@ -751,6 +765,7 @@ async fn r4_width(
             in_branch: in_branch.clone(),
             dims,
             stats,
+            sql_near_dups,
         };
         phase(log, &p, lexical_arm).await?;
     }
@@ -759,18 +774,21 @@ async fn r4_width(
 }
 
 /// R4 at each width, each on its own database; the lexical arm runs on the first only, since
-/// it doesn't depend on the vectors. Failures are logged and fail the run after every width.
+/// it doesn't depend on the vectors, and so does the SQL near-dup self-join unless
+/// `sql_near_dups_every_width`. Failures are logged and fail the run after every width.
 pub(crate) async fn r4(
     log: &mut Log,
     dir: &Path,
     size: &Size,
     lore: &Lore,
     dims_list: &[usize],
+    sql_near_dups_every_width: bool,
 ) -> Result<(), String> {
     let mut failures = 0;
     for (i, &dims) in dims_list.iter().enumerate() {
         let path = dir.join(format!("r4-{dims}.db"));
-        let res = r4_width(log, &path, size, lore, dims, i == 0).await;
+        let sql_near_dups = i == 0 || sql_near_dups_every_width;
+        let res = r4_width(log, &path, size, lore, dims, i == 0, sql_near_dups).await;
         remove_db(&path);
         if let Err(e) = res {
             failures += 1;
@@ -825,6 +843,24 @@ mod tests {
             &Size::SMALL,
             &Lore::SMALL,
             &[8, 16],
+            true,
+        )
+        .await
+        .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn r4_small_sql_near_dups_first_width_only() {
+        register();
+        let dir = dir("aventura-spike-r4-small-bench");
+        r4(
+            &mut stderr_log(),
+            &dir,
+            &Size::SMALL,
+            &Lore::SMALL,
+            &[8, 16],
+            false,
         )
         .await
         .unwrap();
@@ -843,6 +879,7 @@ mod tests {
             &Size::FULL,
             &Lore::FULL,
             &[256, 1024],
+            true,
         )
         .await
         .unwrap();
