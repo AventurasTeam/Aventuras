@@ -195,17 +195,42 @@ pub(crate) async fn r1_lexical(
     }
 }
 
-/// Returns each word's top 50 chunk ids, rare, mid and rank-1 in that order.
-async fn r1_lexical_runs(
+/// A seeded [`Library`]: its branched story, the rare, mid and rank-1 words with their MATCH
+/// strings, and each word's top 50 read from the visible id range alone.
+pub(crate) struct Seeded {
+    pub(crate) story: fixture::Story,
+    pub(crate) words: Vec<LexicalWord>,
+}
+
+pub(crate) struct LexicalWord {
+    pub(crate) label: &'static str,
+    pub(crate) matched: String,
+    pub(crate) expected: Vec<i64>,
+}
+
+/// Story-scoped FTS, bm25 and the segment predicate: binds (MATCH, story, segments...).
+pub(crate) fn lexical_sql(schema: Schema, story: &fixture::Story) -> String {
+    format!(
+        "SELECT c.id, bm25(search_chunks_fts, 1.0, 0.0) AS s
+         FROM {}
+         WHERE search_chunks_fts MATCH ?1 AND se.story_id = ?2 AND {}
+         ORDER BY s, c.id LIMIT 50",
+        schema.fts_join(),
+        story.predicate(3)
+    )
+}
+
+/// Seeds `lib` on `pool` (with `schema` already created) with the branched story in story 17's
+/// place, and logs its size and each word's document frequencies after `tag`.
+pub(crate) async fn seed_library(
     log: &mut Log,
+    tag: &str,
     pool: &SqlitePool,
     path: &Path,
     schema: Schema,
     size: &Size,
     lib: &Library,
-) -> Result<Vec<Vec<i64>>, String> {
-    let name = schema.name();
-    fixture::create_schema(pool, schema).await?;
+) -> Result<Seeded, String> {
     let zipf = Zipf::new(&mut Rng(42));
     let mut rng = Rng(7);
     let target = lib.stories * 17 / 50;
@@ -241,7 +266,7 @@ async fn r1_lexical_runs(
         .await
         .map_err(err)?;
     log.line(format!(
-        "R1 lexical {name} stories={} chunks={chunks} story={} story_chunks={} visible={} build={build:.1?} db={db_mb:.0}MB",
+        "{tag} stories={} chunks={chunks} story={} story_chunks={} visible={} build={build:.1?} db={db_mb:.0}MB",
         lib.stories,
         story.id,
         story.visible_chunks + story.hidden_chunks,
@@ -250,7 +275,7 @@ async fn r1_lexical_runs(
 
     let (rank, mid, share) = fixture::mid_frequency_word(&zipf, lib.words);
     log.line(format!(
-        "R1 lexical {name} mid word '{mid}' is rank {rank}, expected in {:.1}% of chunks",
+        "{tag} mid word '{mid}' is rank {rank}, expected in {:.1}% of chunks",
         share * 100.0
     ));
     let words = [
@@ -272,56 +297,75 @@ async fn r1_lexical_runs(
          WHERE search_chunks_fts MATCH ?1 AND rowid BETWEEN ?2 AND ?3
          ORDER BY s, rowid LIMIT 50";
     let matched = |w: &str| format!("scope:\"{}\" AND text:(\"{w}\")", story.scope);
-    let mut expected = Vec::new();
-    for (label, w) in &words {
+    let mut seeded = Vec::new();
+    for (label, w) in words {
         let visible: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM search_chunks_fts
              WHERE search_chunks_fts MATCH ?1 AND rowid BETWEEN ?2 AND ?3",
         )
-        .bind(matched(w))
+        .bind(matched(&w))
         .bind(lo)
         .bind(hi)
         .fetch_one(pool)
         .await
         .map_err(err)?;
         log.line(format!(
-            "R1 lexical {name} word={label:5} '{w}' df library={} story={} visible={visible}",
+            "{tag} word={label:5} '{w}' df library={} story={} visible={visible}",
             count(format!("text:\"{w}\"")).await?,
-            count(matched(w)).await?,
+            count(matched(&w)).await?,
         ));
         let rows = sqlx::query(oracle)
-            .bind(matched(w))
+            .bind(matched(&w))
             .bind(lo)
             .bind(hi)
             .fetch_all(pool)
             .await
             .map_err(err)?;
-        expected.push(rows.iter().map(|r| r.get(0)).collect::<Vec<i64>>());
+        seeded.push(LexicalWord {
+            label,
+            matched: matched(&w),
+            expected: rows.iter().map(|r| r.get(0)).collect(),
+        });
     }
-    if expected[2].is_empty() {
+    if seeded[2].expected.is_empty() {
         return Err("the rank-1 word matched no visible chunk".into());
     }
+    Ok(Seeded {
+        story,
+        words: seeded,
+    })
+}
 
-    let sql = format!(
-        "SELECT c.id, bm25(search_chunks_fts, 1.0, 0.0) AS s
-         FROM {}
-         WHERE search_chunks_fts MATCH ?1 AND se.story_id = ?2 AND {}
-         ORDER BY s, c.id LIMIT 50",
-        schema.fts_join(),
-        story.predicate(3)
-    );
+/// Returns each word's top 50 chunk ids, rare, mid and rank-1 in that order.
+async fn r1_lexical_runs(
+    log: &mut Log,
+    pool: &SqlitePool,
+    path: &Path,
+    schema: Schema,
+    size: &Size,
+    lib: &Library,
+) -> Result<Vec<Vec<i64>>, String> {
+    let name = schema.name();
+    fixture::create_schema(pool, schema).await?;
+    let tag = format!("R1 lexical {name}");
+    let Seeded { story, words } = seed_library(log, &tag, pool, path, schema, size, lib).await?;
+    let sql = lexical_sql(schema, &story);
     for stats in Stats::BOTH {
         if stats == Stats::Analyze {
             let t = fixture::analyze(pool).await?;
             log.line(format!("R1 lexical {name} analyze={t:.1?}"));
         }
         let mut last_plan = String::new();
-        for ((label, w), expected) in words.iter().zip(&expected) {
-            let m = matched(w);
+        for LexicalWord {
+            label,
+            matched,
+            expected,
+        } in &words
+        {
             let query = |sql: String| {
                 story.bind(
                     sqlx::query(AssertSqlSafe(sql))
-                        .bind(m.clone())
+                        .bind(matched.clone())
                         .bind(story.id.clone()),
                 )
             };
@@ -356,7 +400,7 @@ async fn r1_lexical_runs(
             }
         }
     }
-    Ok(expected)
+    Ok(words.into_iter().map(|w| w.expected).collect())
 }
 
 #[cfg(test)]
