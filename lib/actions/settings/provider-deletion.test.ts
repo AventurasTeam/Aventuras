@@ -562,6 +562,18 @@ describe('deleteProvider', () => {
     expect(settingsRow()).toEqual(before)
   })
 
+  it("rethrows the batch's own error when the inspection after it fails too", async () => {
+    const failing: DbCtx = {
+      db: t.db,
+      runInTransaction: () => {
+        t.sqlite.exec('ALTER TABLE stories RENAME TO stories_gone')
+        return Promise.reject(new Error('disk I/O error'))
+      },
+    }
+
+    await expect(deleteProvider(TARGET.id, failing)).rejects.toThrow('disk I/O error')
+  })
+
   it('throws AppSettingsStaleStoreError when the re-read fails after the provider is gone', async () => {
     // The schema rejects this density, so the store's re-read fails while the delete lands.
     t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
