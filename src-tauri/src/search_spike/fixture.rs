@@ -240,7 +240,7 @@ pub(crate) async fn seed_story(
     let [main_n, a_n, b_n] = size.split();
     let branch_a = format!("{story}-A");
     let branch_b = format!("{story}-B");
-    let scope = format!("st{:032x}", story_hash(story));
+    let scope = scope_token(story);
     let fork_a = main_n as i64 - 1;
     let fork_b = fork_a + a_n as i64;
     let lineage_end = fork_b + b_n as i64;
@@ -382,6 +382,11 @@ pub(crate) async fn seed_story(
         visible_ids,
         hidden_chunks,
     })
+}
+
+/// The story's `scope` value in the chunk table and its FTS.
+pub(crate) fn scope_token(story: &str) -> String {
+    format!("st{:032x}", story_hash(story))
 }
 
 fn story_hash(story: &str) -> u128 {
