@@ -10,6 +10,9 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, S
 use sqlx::{AssertSqlSafe, SqlitePool};
 use tauri::{AppHandle, Emitter, Manager};
 
+#[cfg(test)]
+mod r3;
+
 static REGISTER: Once = Once::new();
 
 pub fn register() {
