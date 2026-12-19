@@ -3,6 +3,7 @@ import {
   AppSettingsStaleStoreError,
   EMBEDDING_PROBE_TIMEOUT_MS,
   type OnboardingBasics,
+  type OnboardingEmbedderPick,
   type OnboardingExit,
   type OnboardingExitResult,
   type OnboardingProviderInput,
@@ -182,6 +183,10 @@ export function createOnboardingController({
     dispatch({ type: 'exit-done' })
   }
 
+  function finishWith(provider: OnboardingProviderInput, embedder: OnboardingEmbedderPick): void {
+    void runExit({ trigger: 'finish', exit: { kind: 'finish', provider, embedder } })
+  }
+
   async function writeBasics(state: OnboardingState): Promise<void> {
     if (state.basicsWrite === 'pending') return
     dispatch({ type: 'basics-write-started' })
@@ -257,14 +262,7 @@ export function createOnboardingController({
         }
         const now = getState()
         if (now.probe.status !== 'running' || now.probe.token !== call.token) return
-        void runExit({
-          trigger: 'finish',
-          exit: {
-            kind: 'finish',
-            provider,
-            embedder: { backend: 'provider', modelId, dim: result.dim },
-          },
-        })
+        finishWith(provider, { backend: 'provider', modelId, dim: result.dim })
       },
       (error: unknown) => {
         bounded.dispose()
@@ -398,10 +396,7 @@ export function createOnboardingController({
       if (curated === null || curated.modelId !== modelId) return
       switch (curated.kind) {
         case 'ready':
-          void runExit({
-            trigger: 'finish',
-            exit: { kind: 'finish', provider, embedder: { backend: 'local', modelId } },
-          })
+          finishWith(provider, { backend: 'local', modelId })
           return
         case 'absent':
           deps.openDownload(modelId)
@@ -418,10 +413,7 @@ export function createOnboardingController({
       const state = getState()
       const provider = providerInputOf(state)
       if (state.step !== 4 || exiting(state) || provider === null) return
-      void runExit({
-        trigger: 'finish',
-        exit: { kind: 'finish', provider, embedder: { backend: 'local', modelId } },
-      })
+      finishWith(provider, { backend: 'local', modelId })
     },
 
     dispose() {
