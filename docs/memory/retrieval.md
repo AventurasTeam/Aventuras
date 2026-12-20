@@ -631,7 +631,8 @@ AlertDialog surfaces three options:
   its one transaction posts, leaving everything as it was.
   A provider-backed target fails the transaction whole once that
   provider is no longer stored, so a delete landing first leaves the
-  vectors and the story's recorded embedder untouched.
+  vectors and the story's recorded embedder untouched; one naming no
+  provider is refused before anything runs.
 
 #### The story-open upgrade prompt
 

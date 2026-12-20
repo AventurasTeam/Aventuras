@@ -38,10 +38,13 @@ export function sameEmbeddingTarget(a: EmbeddingTarget, b: EmbeddingTarget): boo
   return embeddingTargetKey(a) === embeddingTargetKey(b)
 }
 
+/** Null when the dim is unknown: one the swap could not infer, or a target not yet probed. */
 export type SwapDimensions = {
-  sourceDim?: number | null
-  targetDim?: number | null
+  sourceDim: number | null
+  targetDim: number | null
 }
+
+const UNKNOWN_SWAP_DIMENSIONS: SwapDimensions = { sourceDim: null, targetDim: null }
 
 // json_patch, not json_set: these writes must CLEAR keys, and merge-patch deletes
 // on null where json_set writes a JSON null the settings Zod rejects. Raw ops
@@ -111,7 +114,7 @@ export function setSwapTargetOp(
   storyId: string,
   target: EmbeddingTarget,
   nowMs: number,
-  dimensions: SwapDimensions = {},
+  dimensions: SwapDimensions = UNKNOWN_SWAP_DIMENSIONS,
 ): SqlOp {
   return patchSettingsOp(
     storyId,
@@ -119,8 +122,8 @@ export function setSwapTargetOp(
       embedding_swap_target: target.modelId,
       embedding_swap_backend: target.backend,
       embedding_swap_provider_id: target.providerId ?? null,
-      embedding_swap_source_dim: dimensions.sourceDim ?? null,
-      embedding_swap_target_dim: dimensions.targetDim ?? null,
+      embedding_swap_source_dim: dimensions.sourceDim,
+      embedding_swap_target_dim: dimensions.targetDim,
     },
     nowMs,
   )

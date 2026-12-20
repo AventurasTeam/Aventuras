@@ -924,6 +924,28 @@ describe('relabelStory', () => {
     )
   })
 
+  it.each([undefined, null, ' '])(
+    'refuses a provider target whose provider id is %j, writing nothing',
+    async (providerId) => {
+      const { ctx, sqlite } = await seedStores(
+        storySettings({ embeddingBackend: 'local' }, MINILM, null),
+      )
+
+      const relabel = relabelStory(
+        's1',
+        { modelId: PROVIDER_MODEL, backend: 'provider', providerId },
+        ctx,
+      )
+
+      await expect(relabel).rejects.toBeInstanceOf(SwapConfigError)
+      await expect(relabel).rejects.toMatchObject({ reason: 'no-provider' })
+      expect(settingsOf(sqlite)).toMatchObject({
+        embedding_model_id: MINILM,
+        embeddingBackend: 'local',
+      })
+    },
+  )
+
   it('refuses while a swap marker is set', async () => {
     const { ctx } = await seedStores({
       ...storySettings({ embeddingBackend: 'local' }, MINILM, null),

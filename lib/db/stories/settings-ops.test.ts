@@ -145,7 +145,9 @@ describe('story settings ops', () => {
   it('setSwapTargetDimOp fills in a target dim the marker was written without', async () => {
     // A cross-backend swap can only learn the target's dim from its first embed,
     // so the marker is written with a null and patched once the answer arrives.
-    await runInTransaction([setSwapTargetOp('s1', PROVIDER_TARGET, NOW, { sourceDim: 384 })])
+    await runInTransaction([
+      setSwapTargetOp('s1', PROVIDER_TARGET, NOW, { sourceDim: 384, targetDim: null }),
+    ])
     expect('embedding_swap_target_dim' in readSettings('s1')).toBe(false)
 
     const laterTime = NOW + 1000

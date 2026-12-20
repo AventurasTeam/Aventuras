@@ -815,6 +815,10 @@ export async function relabelStory(
   target: EmbeddingTarget,
   ctx: DbCtx = defaultCtx(),
 ): Promise<void | StoryEmbedderActionRejection> {
+  // Relabel needs no resolved config, so nothing downstream refuses a provider it can't name: its
+  // write would store the provider backend with no provider, which the delete guards can't see.
+  if (target.backend === 'provider' && !target.providerId?.trim())
+    throw new SwapConfigError(storyId, { ok: false, reason: 'no-provider' })
   return runUserEmbedderAction(
     storyId,
     async () => {
