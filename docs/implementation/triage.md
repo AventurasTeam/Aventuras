@@ -315,16 +315,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a deep-readonly snapshot type, or recording that
   writers stay copy-and-rehydrate by convention.
 
-- **Two older comments misdescribe their code.**
-  `lib/pipeline/types.ts`' `storyId` / `branchId` comment on
-  `PhaseContext` compares to a prior approach ("the generationStore
-  self-lookup the interim narrative phase used"), which
-  [`.claude/rules/code.md`](../../.claude/rules/code.md) bans, and
-  `lib/ai/request-shape.test.ts`' `useRealResolve` says `getModel`
-  "builds the named provider via the registry", while its mock builds
-  it from the config the test holds. Both predate Slice 7.15, raised in
-  its review (2026-12-14). **Settled by** rewording both.
-
 - **`reasoningIsEnforced` flags a NanoGPT `:thinking` id whose reasoning
   `none` turns off.** `lib/ai/reasoning.ts:28-33` treats any NanoGPT id
   ending in `-thinking` or `:thinking` as always reasoning. Slice 7.11's

@@ -140,8 +140,7 @@ export type PhaseContext = {
   // vec0 embeds write outside the delta log (generation-pipeline.md → Writes) on
   // the run's handle, not the module global, so a test's db and writes can't diverge.
   runInTransaction: DbCtx['runInTransaction']
-  // Run identity, so a per-turn phase can read the open story / branch stores
-  // without the generationStore self-lookup the interim narrative phase used.
+  // Run identity: the stores are global, so a phase checks the open story and branch are its own.
   storyId: string | null
   branchId: string
   // The app settings pre-flight validated (generation-pipeline.md → A run's settings).
