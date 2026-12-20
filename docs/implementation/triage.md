@@ -101,20 +101,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** adding `remark-gfm` to `remarkConfig` and fixing whatever it
   then reports, or recording why tables stay unchecked.
 
-- **The app-settings snapshot is readonly only at its top level.**
-  `getAppSettings()` hands out the store's live collections, and
-  `ReadonlyConfig` (`lib/stores/app-settings/app-settings.ts`) makes a
-  `push` or an index assignment on them a type error, but a nested
-  write such as `providers[0].apiKey = …`, `diagnostics.enabled = …` or
-  `defaultStorySettings.chapterTokenThreshold = …` compiles. Since
-  Slice 7.15 a run's snapshot holds those objects by reference for the
-  whole run, so such a write would reach a running run's later phases.
-  No writer does it today: each persists, then rehydrates through a Zod
-  parse. Slice 7.15's "No copy" bullet calls an in-place mutation a type
-  error. Pre-existing type, raised in review of Slice 7.15 (2026-12-14).
-  **Settled by** a deep-readonly snapshot type, or recording that
-  writers stay copy-and-rehydrate by convention.
-
 - **The whole Storybook vitest project aborts on many-core machines.**
   On a 24-core box (Slice 7.11's Task 6 debugging, 2026-12-16), with
   `VITEST_PW_DEBUG=1` and `DEBUG=vitest:browser:pool`, Chromium refuses
