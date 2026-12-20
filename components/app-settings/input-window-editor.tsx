@@ -1,16 +1,10 @@
 import { useId, type ReactElement, type Ref } from 'react'
-import {
-  Platform,
-  Pressable,
-  View,
-  type PressableProps,
-  type TextInputKeyPressEvent,
-} from 'react-native'
+import { Platform, Pressable, View, type PressableProps } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import { Button } from '@/components/ui/button'
 import { useChipHitSlop } from '@/components/ui/hit-slop'
-import { isComposing } from '@/components/ui/ime'
+import { webSubmitOnEnter } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
@@ -131,13 +125,6 @@ export function InputWindowEditor({
     void write('save', tokens)
   }
 
-  // RN-Web blurs after Enter whatever `submitBehavior` says, dropping focus out of the editor.
-  const submitOnWeb = (event: TextInputKeyPressEvent) => {
-    if (Platform.OS !== 'web' || event.nativeEvent.key !== 'Enter' || isComposing(event)) return
-    event.preventDefault?.()
-    save()
-  }
-
   return (
     <RowEditor
       ref={editor}
@@ -182,7 +169,7 @@ export function InputWindowEditor({
           autoCorrect={false}
           aria-invalid={invalid}
           onSubmitEditing={save}
-          onKeyPress={submitOnWeb}
+          onKeyPress={(event) => webSubmitOnEnter(event, save)}
           submitBehavior="submit"
           returnKeyType="done"
           // font-mono's stack reaches an Android TextInput as an array and crashes it.

@@ -10,13 +10,13 @@ import {
   type Ref,
   type RefObject,
 } from 'react'
-import { Platform, Pressable, View, type TextInputKeyPressEvent } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
-import { isComposing } from '@/components/ui/ime'
+import { webSubmitOnEnter } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
@@ -309,13 +309,6 @@ export function ModelSection(props: ModelSectionProps): ReactElement {
       })
   }
 
-  // RN-Web blurs after Enter whatever `submitBehavior` says, dropping focus out of the input.
-  const submitOnWeb = (event: TextInputKeyPressEvent) => {
-    if (Platform.OS !== 'web' || event.nativeEvent.key !== 'Enter' || isComposing(event)) return
-    event.preventDefault?.()
-    submit()
-  }
-
   // Two editors on one row: each registers under its own key, so the section tracks which is open.
   const embeddingSlot = (row: ModelRowData): ReactElement => {
     const matryoshkaKey = `${row.id}:matryoshka`
@@ -420,7 +413,7 @@ export function ModelSection(props: ModelSectionProps): ReactElement {
                   autoCorrect={false}
                   onFocus={() => setHighlighted(false)}
                   onSubmitEditing={submit}
-                  onKeyPress={submitOnWeb}
+                  onKeyPress={(event) => webSubmitOnEnter(event, submit)}
                   submitBehavior="submit"
                   returnKeyType="done"
                   aria-invalid={refusal !== null}

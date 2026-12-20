@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { Platform, View, type TextInputKeyPressEvent } from 'react-native'
+import { Platform, View } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { isComposing } from '@/components/ui/ime'
+import { webSubmitOnEnter } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
@@ -56,12 +56,6 @@ export function BranchCreateModal({
   const create = () => {
     if (canCreate) onCreate(name)
   }
-  // RN-Web blurs after Enter whatever `submitBehavior` says, dropping focus out of the dialog.
-  const submitOnWeb = (event: TextInputKeyPressEvent) => {
-    if (Platform.OS !== 'web' || event.nativeEvent.key !== 'Enter' || isComposing(event)) return
-    event.preventDefault?.()
-    create()
-  }
   // Esc, a press outside, the × and hardware back all ask through onOpenChange.
   const cancel = () => {
     if (!pending) onCancel()
@@ -87,7 +81,7 @@ export function BranchCreateModal({
             value={name}
             onChangeText={setName}
             onSubmitEditing={create}
-            onKeyPress={submitOnWeb}
+            onKeyPress={(event) => webSubmitOnEnter(event, create)}
             submitBehavior="submit"
             returnKeyType="done"
             editable={!pending}

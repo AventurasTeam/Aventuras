@@ -1032,17 +1032,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** comparing against a ref that the call updates, or recording that
   no caller changes twice in a task.
 
-- **The "RN-Web blurs after Enter" submit shim is copied five times.**
-  `components/reader/branch-create-modal.tsx:59`,
-  `components/app-settings/add-provider.tsx:278`,
-  `components/reader/branch-rename-input.tsx:108`, and from Slice 7.7
-  `components/app-settings/window-editor.tsx` and
-  `components/app-settings/model-section.tsx`'s custom-id input each
-  guard Enter on web, skip IME composition and `preventDefault` by
-  hand. Found at Slice 7.7's review (2026-12-16). **Settled by** a
-  shared helper (a hook or an `Input` prop), or recording that five
-  copies are the right cost.
-
 - **Android keeps announcing a `Button` as busy after it loads.** Two
   causes stack. A dropped `busy` key keeps its last native value, so
   `accessibilityState.busy` stays true; and React Native's

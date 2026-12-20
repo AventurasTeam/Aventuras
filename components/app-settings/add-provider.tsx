@@ -8,13 +8,7 @@ import {
   type ReactElement,
   type RefObject,
 } from 'react'
-import {
-  Platform,
-  Pressable,
-  View,
-  type TextInputKeyPressEvent,
-  type View as RNView,
-} from 'react-native'
+import { Platform, Pressable, View, type View as RNView } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import { Button } from '@/components/ui/button'
@@ -27,7 +21,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Icon } from '@/components/ui/icon'
-import { isComposing } from '@/components/ui/ime'
+import { webSubmitOnEnter } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
@@ -240,12 +234,6 @@ function AddEndpointDialog({
     if (await onAdd(toAdd)) onClose()
     else setAdding(false)
   }
-  // RN-Web blurs after Enter whatever `submitBehavior` says, dropping focus out of the dialog.
-  const submitOnWeb = (event: TextInputKeyPressEvent) => {
-    if (Platform.OS !== 'web' || event.nativeEvent.key !== 'Enter' || isComposing(event)) return
-    event.preventDefault?.()
-    void add()
-  }
   return (
     <Dialog
       open
@@ -274,7 +262,7 @@ function AddEndpointDialog({
             autoCorrect={false}
             keyboardType="url"
             onSubmitEditing={() => void add()}
-            onKeyPress={submitOnWeb}
+            onKeyPress={(event) => webSubmitOnEnter(event, () => void add())}
             submitBehavior="submit"
             returnKeyType="done"
             autoFocus
