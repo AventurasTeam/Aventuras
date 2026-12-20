@@ -505,20 +505,35 @@ function SectionRefreshButton({ providerId, label, tracker, onRefresh }: Section
   )
 }
 
-function ProviderSectionHeader({ label, refresh }: { label: string; refresh?: SectionRefresh }) {
+type ProviderSectionHeaderProps = {
+  label: string
+  refresh?: SectionRefresh
+  /** The muted line under a provider with nothing to list. */
+  emptyNote?: string
+}
+
+function ProviderSectionHeader({ label, refresh, emptyNote }: ProviderSectionHeaderProps) {
+  // One tree with or without the note, so a refresh that lands rows keeps the pressed `↻` mounted.
   return (
-    <View className="flex-row items-center gap-2">
-      <Text
-        variant="muted"
-        size="xs"
-        numberOfLines={1}
-        // The section's group carries the label as its name on web; read once.
-        aria-hidden={Platform.OS === 'web' ? true : undefined}
-        className="min-w-0 flex-1 uppercase tracking-wide"
-      >
-        {label}
-      </Text>
-      {refresh ? <SectionRefreshButton {...refresh} /> : null}
+    <View>
+      <View className="flex-row items-center gap-2">
+        <Text
+          variant="muted"
+          size="xs"
+          numberOfLines={1}
+          // The section's group carries the label as its name on web; read once.
+          aria-hidden={Platform.OS === 'web' ? true : undefined}
+          className="min-w-0 flex-1 uppercase tracking-wide"
+        >
+          {label}
+        </Text>
+        {refresh ? <SectionRefreshButton {...refresh} /> : null}
+      </View>
+      {emptyNote === undefined ? null : (
+        <Text size="xs" variant="muted" className="pb-1">
+          {emptyNote}
+        </Text>
+      )}
     </View>
   )
 }
@@ -718,7 +733,9 @@ function ProviderModelPicker({
             },
           }
         })
-      if (rows.length === 0) continue
+      // Unfiltered, a provider with no models keeps its header and `↻`: a refresh is what it needs.
+      const noneFetched = provider.models.length === 0 && query.trim() === ''
+      if (rows.length === 0 && !noneFetched) continue
       const label = t('modelPicker.sectionHeader', { name: provider.name, count: rows.length })
       out.push({
         id: provider.id,
@@ -735,6 +752,7 @@ function ProviderModelPicker({
                   }
                 : undefined
             }
+            emptyNote={noneFetched ? t('modelPicker.noModelsFetched') : undefined}
           />
         ),
         headerLabel: label,

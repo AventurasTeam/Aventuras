@@ -376,9 +376,13 @@ level. Storybook fixtures show English defaults for demonstration.
 
 **Section collapse.**
 
-- Sections with zero matching rows hide entirely.
+- Under a filter, sections with zero matching rows hide entirely.
+- With no filter, a provider with no models (nothing fetched, no
+  custom ids) still draws its header, `(0)` and `↻`, over a muted
+  `No models fetched` line: a refresh is what it needs. A provider
+  whose models are all unoffered stays hidden.
 - Section header `(count)` rerenders to matching-row count.
-- Favorites pinned section follows the same rule.
+- Favorites pinned section hides when no favourite matches.
 
 **No-results state.** Filter matches nothing:
 

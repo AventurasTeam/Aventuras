@@ -113,7 +113,7 @@ type SearchableOverlayListProps<T> = {
   onQueryChange: (query: string) => void // consumer filters → recomputes sections
   sections: Section<T>[] // POST-filter, in display order
   renderRow: (row: Row<T>, state: { highlighted: boolean; selected: boolean }) => ReactNode
-  renderEmpty?: (query: string) => ReactNode // shown when sections flatten to 0 rows
+  renderEmpty?: (query: string) => ReactNode // shown when no section draws: no rows, no header-only section
   renderFooter?: () => ReactNode // sticky, inside the overlay, every tier
   selectedRowIds?: readonly string[] // see "Selected rows" below
 

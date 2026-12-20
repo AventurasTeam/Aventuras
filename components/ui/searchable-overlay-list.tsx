@@ -224,6 +224,11 @@ function SelectedMark() {
   return <Icon as={Check} size="md" aria-hidden className="ml-2 shrink-0 text-fg-muted" />
 }
 
+// A header-only section still draws its header, so only a list with neither rows nor headers is empty.
+function rendersNothing<T>(sections: Section<T>[]): boolean {
+  return sections.every((section) => section.rows.length === 0 && section.header == null)
+}
+
 function flattenEnabled<T>(sections: Section<T>[]): Row<T>[] {
   const out: Row<T>[] = []
   for (const s of sections) for (const r of s.rows) if (!r.disabled) out.push(r)
@@ -922,7 +927,7 @@ function RowListNative<T>({
   className,
   style,
 }: RowListProps<T>) {
-  const isEmpty = sections.every((s) => s.rows.length === 0)
+  const isEmpty = rendersNothing(sections)
   if (isEmpty) {
     return (
       <View className={className} style={style}>
@@ -1027,7 +1032,7 @@ function RowListWeb<T>({
     const active = document.activeElement
     if (active === null || active === document.body) onFocusLost?.()
   }, [sections, pendingScrollSectionId, onFocusLost])
-  const isEmpty = sections.every((s) => s.rows.length === 0)
+  const isEmpty = rendersNothing(sections)
   if (isEmpty) {
     return (
       <div className={className} style={style as CSSProperties}>

@@ -194,17 +194,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
 
-- **A provider with no rows has no `↻` in the model picker.**
-  `ProviderModelPicker` (`components/compounds/provider-model-picker.tsx`)
-  skips a provider section with no visible row, unfiltered too, so a
-  provider with nothing fetched (or a cleared cache and no custom ids)
-  draws no header and so no section `↻`, the case where a refresh helps
-  most; the provider card's `⟳` in App Settings still refreshes it.
-  Canon is silent on empty provider sections. Pre-existing section
-  policy. Found at Slice 7.14's review (2026-12-19). **Settled by** a
-  canon call on whether an empty provider section renders its header
-  with `↻` (and an empty-state line), then the picker following it.
-
 - **A provider embedding target may carry no provider id.**
   `EmbeddingTarget.providerId` (`lib/db/stories/settings-ops.ts`) is
   `string | null | undefined` whatever the backend, as is the flat
