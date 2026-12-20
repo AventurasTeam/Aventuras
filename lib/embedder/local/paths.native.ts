@@ -9,6 +9,16 @@ export function embeddersRoot(): Directory {
   return new Directory(Paths.document, 'embedders')
 }
 
+/** The model's folder; throws when another folder's name differs from it in case only, as desktop's
+ *  resolveModelDir does: a damaged row's id derived from that folder would act on this one. */
 export function modelDir(modelId: string): Directory {
-  return new Directory(embeddersRoot(), sanitizeModelDirName(modelId))
+  const root = embeddersRoot()
+  const name = sanitizeModelDirName(modelId)
+  if (root.exists) {
+    const clash = root
+      .list()
+      .find((entry) => entry.name !== name && entry.name.toLowerCase() === name)
+    if (clash) throw new Error(`Model id collides with existing folder: ${clash.name}`)
+  }
+  return new Directory(root, name)
 }

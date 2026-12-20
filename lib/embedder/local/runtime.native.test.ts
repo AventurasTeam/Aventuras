@@ -772,6 +772,29 @@ describe('removeInstalledLocal (native)', () => {
     expect(harness.removalEvents).toEqual(['release', 'delete:xenova--case-model'])
   })
 
+  it("refuses an id derived from a folder that isn't lowercase, deleting neither folder", async () => {
+    fakeFs.folders['Acme--Model'] = { 'meta.json': '{}', 'model.onnx': 'tampered' }
+    fakeFs.folders['acme--model'] = { 'meta.json': '{}', 'model.onnx': 'installed' }
+
+    await expect(removeInstalledLocal('Acme/Model')).resolves.toEqual({
+      ok: false,
+      message: 'Model id collides with existing folder: Acme--Model',
+    })
+
+    expect(Object.keys(fakeFs.folders).sort()).toEqual(['Acme--Model', 'acme--model'])
+    expect(fakeFs.deletedFiles).toEqual([])
+    expect(harness.removalEvents).toEqual([])
+  })
+
+  it('refuses an embed whose folder another folder shadows in case only, building no session', async () => {
+    fakeFs.folders['Acme--Shadowed'] = { ...TOKENIZER_FILES }
+    fakeFs.folders['acme--shadowed'] = { ...TOKENIZER_FILES }
+
+    await expect(embedLocal('acme/shadowed', ['a'])).rejects.toThrow(/collides/)
+
+    expect(harness.sessionCreates).toBe(0)
+  })
+
   it('deletes a folder no session was built from', async () => {
     fakeFs.folders['model-never-loaded'] = {}
 

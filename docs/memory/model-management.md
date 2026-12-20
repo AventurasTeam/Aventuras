@@ -157,7 +157,10 @@ v1 imposes on first-launch, written together by the wizard's exit
 
 Each installed model lives in a self-contained folder inside an
 app-private embedders directory. Folder name is the model's
-canonical `id` with `/` replaced by `--` to be filesystem-safe.
+canonical `id` lowercased, with `/` replaced by `--` to be
+filesystem-safe. While another folder's name differs from an id's
+folder name in case only, desktop and Android both refuse that id
+rather than act on either folder.
 
 ```
 <embedders-root>/

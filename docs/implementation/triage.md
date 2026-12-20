@@ -215,24 +215,6 @@ slice-planning gate forces its resolution before that slice is planned.
   to Google's id filter, with Slice 7.2's filter text and
   [architecture.md → Detection](../architecture.md#detection) amended.
 
-- **Native `modelDir` has no counterpart to desktop's case-collision
-  refusal, and a damaged folder whose derived id doesn't name it can't
-  be removed.** Desktop refuses a folder whose derived id names another
-  folder (`electron/embedder/paths.ts:35-40`); native `modelDir`
-  (`lib/embedder/local/paths.native.ts:12-14`) does not. A hand-made
-  folder whose name isn't lowercase gives a derived id that names a
-  different folder. On Android, `Remove…` on that damaged row deletes
-  the lowercased folder, another model's install if one exists, and
-  otherwise reports success while the row stays; on desktop the same
-  row fails with the collision error, so it can never be removed. A
-  folder name with an empty segment (`foo--`, `a----b`) derives an id
-  both platforms refuse as a path, so that row can't be removed either.
-  Reachable only by tampering with app storage. Found at Slice 7.5's
-  review (2026-12-05). **Settled by** a native refusal of the same
-  shape plus a way to remove a damaged folder whose id doesn't round
-  trip (by its listed folder, which every bridge method keying on the
-  model id rules out today), or a decision that app storage is trusted.
-
 - **The parked "Cross-model swap re-index E2E coverage" entry rests on
   a premise that no longer holds.** [`parked.md`](../parked.md)
   says "a synthetic id fails catalog dim resolution"; the E2E harness's
