@@ -208,12 +208,14 @@ function PickerRow({ row, onFavoriteToggle }: PickerRowProps) {
             {modelRef.modelId}
           </Text>
         )}
-        {source === 'favorite' ? (
-          <Text size="xs" variant="muted" numberOfLines={1}>
+      </View>
+      {source === 'favorite' ? (
+        <Tag className="min-w-0 max-w-[40%]">
+          <Text size="xs" className="shrink" numberOfLines={1}>
             {providerName}
           </Text>
-        ) : null}
-      </View>
+        </Tag>
+      ) : null}
       <CapabilityIcons capabilities={capabilities} />
     </View>
   )

@@ -292,6 +292,30 @@ export const BrokenFavorite: Story = {
   ),
 }
 
+/**
+ * provider-model-picker.md → Favorites pinned section: a `[Provider]` Tag on the model id's line,
+ * ahead of the capability column; the provider-section twin needs none.
+ */
+export const FavoriteRowCarriesProviderTag: Story = {
+  render: () => <DemoPicker />,
+  play: async () => {
+    const ref: ModelRef = { providerId: 'openai', modelId: 'gpt-5' }
+    await userEvent.click(screen.getByRole('button', { name: selectedModel('claude-sonnet-4-7') }))
+    const favorite = await favoriteRow(ref)
+    const id = within(favorite).getByText(ref.modelId).getBoundingClientRect()
+    const tag = within(favorite).getByText('OpenAI').getBoundingClientRect()
+    const caps = within(favorite)
+      .getByTestId('model-picker-capability-reasoning')
+      .getBoundingClientRect()
+    const tagCenter = (tag.top + tag.bottom) / 2
+    await expect(tagCenter).toBeGreaterThan(id.top)
+    await expect(tagCenter).toBeLessThan(id.bottom)
+    await expect(tag.left).toBeGreaterThanOrEqual(id.right)
+    await expect(tag.right).toBeLessThanOrEqual(caps.left)
+    await expect(within(await providerRow(ref)).queryByText('OpenAI')).toBeNull()
+  },
+}
+
 const MISSING_ID = 'claude-removed-model'
 const MISSING_FAVORITE: ModelRef = { providerId: 'anthropic', modelId: 'claude-deprecated-model' }
 

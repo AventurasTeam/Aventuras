@@ -281,9 +281,10 @@ App Settings.
 ### Favorites pinned section
 
 Cross-provider strip at the top, rendered only when at least one
-favorite exists. Each row carries a `[Provider]` Tag at the
-right-edge column so the user can tell which provider the favorite
-lives on (two providers can share the same `modelId`).
+favorite exists. Each row carries a `[Provider]` Tag on the right,
+between the `modelId` and the capability column, so the user can tell
+which provider the favorite lives on (two providers can share the same
+`modelId`).
 
 **Broken favorite — model removed from provider catalog.** Only on a
 provider with a fetched list, as for the trigger. Row
