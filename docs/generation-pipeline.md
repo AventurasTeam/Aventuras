@@ -1475,7 +1475,12 @@ so each store patcher returns before writing and only a throw ahead of
 that check reaches here; the first story-open hydrates from the
 database either way. Both kinds of failure
 emit `pipeline.recovery_failed` at `error` severity via
-observability — visible in the Diagnostics Hub Logs tab.
+observability — visible in the Diagnostics Hub Logs tab. Recovery runs
+before boot first loads the settings, while the diagnostics gate still
+reads its defaults, so boot holds the pass's entries (and its own
+`bootstrap.recovery_failed`, `classifier_running_reset_failed` and
+`classifier_hold_read_failed`) until the load, and they pass the gate
+as the stored toggle sets it.
 
 The modal reports it too. SQLite ROLLBACK undoes the partial
 reverse-replay, not the orphan's own writes: those stay on disk, and

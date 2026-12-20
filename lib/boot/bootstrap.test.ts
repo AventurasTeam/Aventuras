@@ -915,6 +915,91 @@ describe('the diagnostics gate runBootstrap configures', () => {
   })
 })
 
+// generation-pipeline.md → Recovery-failure policy: recovery runs before the first load, so its
+// entries wait for the stored toggle, or production, whose gate reads off until then, drops them.
+describe("crash recovery's logs", () => {
+  const CAPTURE_ON = { diagnostics: { enabled: true, debug_level_enabled: false } }
+  const recordedKinds = () => getDiagnosticsSnapshot().logEntries.map((entry) => entry.kind)
+
+  async function seedFailedTurnOrphan(): Promise<void> {
+    await ctx.db.insert(stories).values({ id: 's1', title: 'T', createdAt: 1, updatedAt: 1 })
+    await ctx.db.insert(branches).values({ id: 'b1', storyId: 's1', name: 'm', createdAt: 1 })
+    await ctx.db.insert(pipelineRuns).values({
+      runId: 'r-failed',
+      kind: 'per-turn',
+      actionId: 'a-failed',
+      storyId: 's1',
+      startedAt: 1,
+      finishedAt: null,
+      outcome: null,
+    })
+    await ctx.db.insert(deltas).values({
+      id: 'd-failed',
+      branchId: 'b1',
+      entryId: null,
+      actionId: 'a-failed',
+      logPosition: 1,
+      source: 'ai_classifier',
+      targetTable: 'not_registered' as never,
+      targetId: 'missing',
+      op: 'create',
+      undoPayload: null,
+      encodingVersion: 1,
+      createdAt: 1,
+    })
+  }
+
+  beforeEach(() => {
+    clearBuffers()
+  })
+
+  it('records a failed pass once the stored toggle has loaded on', async () => {
+    await seedRow(CAPTURE_ON)
+    ctx.sqlite.exec('DROP TABLE pipeline_runs')
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    expect(recordedKinds()).toContain('bootstrap.recovery_failed')
+  })
+
+  it("records an orphan's failed reversal, with its run", async () => {
+    await seedRow(CAPTURE_ON)
+    await seedFailedTurnOrphan()
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    const failed = getDiagnosticsSnapshot().logEntries.find(
+      (entry) => entry.kind === 'pipeline.recovery_failed',
+    )
+    expect(failed).toMatchObject({ level: 'error', fields: { runId: 'r-failed' } })
+  })
+
+  it('records a failed classifier reset and a failed hold read', async () => {
+    await seedRow(CAPTURE_ON)
+    await seedFailedTurnOrphan()
+    // json_extract throws on it, failing both the reset and the read.
+    ctx.sqlite.exec(`UPDATE branches SET classifier_status = '{not json' WHERE id = 'b1'`)
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    expect(recordedKinds()).toEqual(
+      expect.arrayContaining([
+        'bootstrap.classifier_running_reset_failed',
+        'bootstrap.classifier_hold_read_failed',
+      ]),
+    )
+  })
+
+  it('records none of them with the stored toggle off', async () => {
+    await seedRow()
+    ctx.sqlite.exec('DROP TABLE pipeline_runs')
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    expect(recordedKinds()).not.toContain('bootstrap.recovery_failed')
+  })
+})
+
 describe('the settings row at boot', () => {
   const storedLanguage = async () =>
     (await ctx.db.select({ uiLanguage: appSettings.uiLanguage }).from(appSettings))[0]?.uiLanguage
