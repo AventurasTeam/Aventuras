@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -11,6 +11,7 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { redactHeaderValue, __resetHttpCallKnownSecrets } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
+import { breakTheReRead, rowProvider } from './__tests__/settings-fixtures'
 import { AppSettingsStaleReferenceError } from './errors'
 import { deleteProvider } from './provider-deletion'
 import {
@@ -22,10 +23,11 @@ import {
 } from './providers'
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
+let sqlite: Awaited<ReturnType<typeof createTestDb>>['sqlite']
 let runInTransaction: Awaited<ReturnType<typeof createTestDb>>['runInTransaction']
 
 beforeEach(async () => {
-  ;({ db, runInTransaction } = await createTestDb())
+  ;({ db, sqlite, runInTransaction } = await createTestDb())
   await db.insert(appSettings).values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS })
   await rehydrateAppSettings(db)
 })
@@ -109,22 +111,12 @@ describe('recordProviderEmbeddingDim', () => {
     endpoint: 'endpoint' in fields ? fields.endpoint : 'http://x/v1',
   })
 
-  async function rowProvider(id: string): Promise<ProviderInstance | undefined> {
-    const [row] = await db.select({ providers: appSettings.providers }).from(appSettings)
-    return row.providers.find((p) => p.id === id)
-  }
-
   // Behind the store's back: the store keeps the endpoint it read.
   async function moveRowEndpoint(endpoint: string): Promise<void> {
     await db
       .update(appSettings)
       .set({ providers: [{ ...oaiProvider, endpoint }] })
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-  }
-
-  // The re-read fails while the providers column still lands: the schema rejects this density.
-  async function breakTheReRead(): Promise<void> {
-    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
   }
 
   it('lands for the endpoint the store holds, compared normalized', async () => {
@@ -134,7 +126,7 @@ describe('recordProviderEmbeddingDim', () => {
       'landed',
     )
 
-    expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+    expect(rowProvider(sqlite, 'prov-1').cachedModels).toEqual([
       { id: 'm-a', capabilities: { embedding: true, embeddingDim: 1024 } },
     ])
   })
@@ -165,7 +157,7 @@ describe('recordProviderEmbeddingDim', () => {
 
   it('reports endpoint-changed for an endpoint the store no longer holds, writing and re-reading nothing', async () => {
     await addProvider({ ...oaiProvider, endpoint: 'http://y/v1' }, ctx())
-    const before = await rowProvider('prov-1')
+    const before = rowProvider(sqlite, 'prov-1')
     const run = vi.fn(runInTransaction)
     const select = vi.spyOn(db, 'select')
 
@@ -176,7 +168,7 @@ describe('recordProviderEmbeddingDim', () => {
     expect(run).not.toHaveBeenCalled()
     expect(select).not.toHaveBeenCalled()
     select.mockRestore()
-    expect(await rowProvider('prov-1')).toEqual(before)
+    expect(rowProvider(sqlite, 'prov-1')).toEqual(before)
   })
 
   it('reports endpoint-changed when the row moved after the store was read, and catches the store up', async () => {
@@ -185,30 +177,30 @@ describe('recordProviderEmbeddingDim', () => {
 
     expect(await recordProviderEmbeddingDim(dim({}), ctx())).toBe('endpoint-changed')
 
-    expect((await rowProvider('prov-1'))?.cachedModels).toBeUndefined()
+    expect(rowProvider(sqlite, 'prov-1').cachedModels).toBeUndefined()
     expect(appSettingsStore.getAppSettings().providers[0].endpoint).toBe('http://y/v1')
   })
 
   it('reports endpoint-changed, not a stale store, when the statement refuses and the re-read fails', async () => {
     await addProvider(oaiProvider, ctx())
     await moveRowEndpoint('http://y/v1')
-    await breakTheReRead()
+    breakTheReRead(sqlite)
 
     expect(await recordProviderEmbeddingDim(dim({}), ctx())).toBe('endpoint-changed')
 
-    expect((await rowProvider('prov-1'))?.cachedModels).toBeUndefined()
+    expect(rowProvider(sqlite, 'prov-1').cachedModels).toBeUndefined()
   })
 
   it('throws AppSettingsStaleStoreError when it lands and the re-read fails, the dimension on disk', async () => {
     await addProvider(oaiProvider, ctx())
-    await breakTheReRead()
+    breakTheReRead(sqlite)
 
     await expect(recordProviderEmbeddingDim(dim({}), ctx())).rejects.toHaveProperty(
       'name',
       'AppSettingsStaleStoreError',
     )
 
-    expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+    expect(rowProvider(sqlite, 'prov-1').cachedModels).toEqual([
       { id: 'm-a', capabilities: { embedding: true, embeddingDim: 1024 } },
     ])
   })
@@ -230,7 +222,7 @@ describe('recordProviderEmbeddingDim', () => {
     expect(await recordProviderEmbeddingDim(dim({}), failingReadBack())).toBe('landed')
 
     const landed = [{ id: 'm-a', capabilities: { embedding: true, embeddingDim: 1024 } }]
-    expect((await rowProvider('prov-1'))?.cachedModels).toEqual(landed)
+    expect(rowProvider(sqlite, 'prov-1').cachedModels).toEqual(landed)
     expect(appSettingsStore.getAppSettings().providers[0].cachedModels).toEqual(landed)
   })
 
@@ -240,20 +232,20 @@ describe('recordProviderEmbeddingDim', () => {
 
     expect(await recordProviderEmbeddingDim(dim({}), failingReadBack())).toBe('endpoint-changed')
 
-    expect((await rowProvider('prov-1'))?.cachedModels).toBeUndefined()
+    expect(rowProvider(sqlite, 'prov-1').cachedModels).toBeUndefined()
     expect(appSettingsStore.getAppSettings().providers[0].endpoint).toBe('http://y/v1')
   })
 
   it("throws AppSettingsStaleStoreError when the read-back and the store's re-read both fail", async () => {
     await addProvider(oaiProvider, ctx())
-    await breakTheReRead()
+    breakTheReRead(sqlite)
 
     await expect(recordProviderEmbeddingDim(dim({}), failingReadBack())).rejects.toHaveProperty(
       'name',
       'AppSettingsStaleStoreError',
     )
 
-    expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+    expect(rowProvider(sqlite, 'prov-1').cachedModels).toEqual([
       { id: 'm-a', capabilities: { embedding: true, embeddingDim: 1024 } },
     ])
   })
@@ -263,8 +255,8 @@ describe('recordProviderEmbeddingDim', () => {
 
     expect(await recordProviderEmbeddingDim(dim({}), ctx())).toBe('landed')
 
-    const stored = await rowProvider('prov-1')
-    expect(stored?.cachedModels).toEqual([
+    const stored = rowProvider(sqlite, 'prov-1')
+    expect(stored.cachedModels).toEqual([
       { id: 'm-a', capabilities: { embedding: true, embeddingDim: 1024 } },
     ])
     expect(stored).not.toHaveProperty('cachedAt')
@@ -284,11 +276,11 @@ describe('recordProviderEmbeddingDim', () => {
       'landed',
     )
 
-    const stored = await rowProvider('prov-1')
-    expect(stored?.cachedModels).toEqual([
+    const stored = rowProvider(sqlite, 'prov-1')
+    expect(stored.cachedModels).toEqual([
       { id: 'm1', capabilities: { contextWindow: 8192, embedding: true, embeddingDim: 768 } },
     ])
-    expect(stored?.cachedAt).toBe(1000)
+    expect(stored.cachedAt).toBe(1000)
   })
 
   it('appends a custom id the cache does not hold once a fetch has landed', async () => {
@@ -301,7 +293,7 @@ describe('recordProviderEmbeddingDim', () => {
       'landed',
     )
 
-    expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+    expect(rowProvider(sqlite, 'prov-1').cachedModels).toEqual([
       { id: 'm1' },
       { id: 'c2', capabilities: { embedding: true, embeddingDim: 384 } },
     ])
@@ -314,7 +306,7 @@ describe('recordProviderEmbeddingDim', () => {
       'landed',
     )
 
-    expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+    expect(rowProvider(sqlite, 'prov-1').cachedModels).toEqual([
       { id: 'm1' },
       { id: 'e1', capabilities: { embedding: true, embeddingDim: 384 } },
     ])
@@ -330,7 +322,7 @@ describe('recordProviderEmbeddingDim', () => {
       'landed',
     )
 
-    expect((await rowProvider('prov-1'))?.cachedModels).toStrictEqual([
+    expect(rowProvider(sqlite, 'prov-1').cachedModels).toStrictEqual([
       { id: 'm1', listed: true, capabilities: { embedding: true, embeddingDim: 768 } },
     ])
   })
@@ -354,7 +346,7 @@ describe('recordProviderEmbeddingDim', () => {
       'landed',
     )
 
-    const appended = (await rowProvider('prov-1'))?.cachedModels?.find((m) => m.id === modelId)
+    const appended = rowProvider(sqlite, 'prov-1').cachedModels?.find((m) => m.id === modelId)
     expect(appended).toStrictEqual({
       id: modelId,
       capabilities: { embedding: true, embeddingDim: 384 },
@@ -371,12 +363,12 @@ describe('recordProviderEmbeddingDim', () => {
       'landed',
     )
 
-    const stored = await rowProvider('prov-1')
-    expect(stored?.cachedModels).toStrictEqual([
+    const stored = rowProvider(sqlite, 'prov-1')
+    expect(stored.cachedModels).toStrictEqual([
       { id: 'm1', listed: true },
       { id: 'e1', capabilities: { embedding: true, embeddingDim: 384 } },
     ])
-    expect(stored?.cachedAt).toBe(1000)
+    expect(stored.cachedAt).toBe(1000)
   })
 
   it("updates a held claude-3.5's entry by its literal id, leaving a claude-3 sibling alone", async () => {
@@ -396,7 +388,7 @@ describe('recordProviderEmbeddingDim', () => {
       await recordProviderEmbeddingDim(dim({ modelId: 'claude-3.5', embeddingDim: 64 }), ctx()),
     ).toBe('landed')
 
-    expect((await rowProvider('prov-1'))?.cachedModels).toStrictEqual([
+    expect(rowProvider(sqlite, 'prov-1').cachedModels).toStrictEqual([
       { id: 'claude-3', capabilities: { contextWindow: 8192 } },
       {
         id: 'claude-3.5',
@@ -414,7 +406,7 @@ describe('recordProviderEmbeddingDim', () => {
         'landed',
       )
 
-      expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+      expect(rowProvider(sqlite, 'prov-1').cachedModels).toEqual([
         { id: modelId, capabilities: { embedding: true, embeddingDim: 64 } },
       ])
     },
@@ -439,7 +431,7 @@ describe('recordProviderEmbeddingDim', () => {
       ),
     ).toBe('landed')
 
-    expect((await rowProvider('prov-native'))?.cachedModels).toEqual([
+    expect(rowProvider(sqlite, 'prov-native').cachedModels).toEqual([
       { id: 'embed-n', capabilities: { embedding: true, embeddingDim: 512 } },
     ])
   })

@@ -70,17 +70,6 @@ slice-planning gate forces its resolution before that slice is planned.
   re-triaging that entry: a same-dim cross-model E2E, or a reworded
   reason it stays parked.
 
-- **The settings action tests each build their own fixtures.**
-  `catalog-refresh`, `catalog-store`, `commit-ops`, `model-lists`,
-  `model-overrides` and `providers` tests under `lib/actions/settings/`
-  each define their own seed, row-read and broken-re-read helpers
-  (`seed`, `rowProvider`, `breakTheReRead`, `storeProviders`), close
-  copies of one another. Slices 7.4, 7.7 and 7.11 add more tests on the
-  same writers. Found by Slice 7.3's review simplifier (2026-12-05),
-  which left them for want of a shared home. **Settled by** one test
-  helper module under `lib/actions/settings/__tests__/` the files
-  import.
-
 - **Every dev launch on Android raises a LogBox warnings toast.**
   `components/ui/controlled-text-sync.native.ts:3-5` deep-imports three
   `react-native/Libraries/Components/TextInput/*NativeComponent`

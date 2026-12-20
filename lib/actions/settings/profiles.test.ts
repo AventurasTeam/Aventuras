@@ -11,6 +11,7 @@ import {
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
+import { breakTheReRead } from './__tests__/settings-fixtures'
 import { createProfile, type CreateProfileInput, deleteProfile, duplicateProfile } from './profiles'
 
 const NARRATIVE: ModelProfile = {
@@ -89,11 +90,6 @@ function rowProfile(id: string): ModelProfile | undefined {
 
 function storeProfile(id: string): ModelProfile | undefined {
   return appSettingsStore.getAppSettings().profiles.find((profile) => profile.id === id)
-}
-
-// The store's re-read fails while the writer's own column still lands: the schema rejects this density.
-function corruptAppearance(): void {
-  t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
 }
 
 describe('createProfile', () => {
@@ -446,7 +442,7 @@ describe('the profile writers under a failed re-read', () => {
   it.each(writes)(
     '%s throws the stale-store error, and the row holds its write',
     async (_name, write, landed) => {
-      corruptAppearance()
+      breakTheReRead(t.sqlite)
 
       await expect(write()).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
       landed()
@@ -480,7 +476,7 @@ describe('the profile writers refused under a failed re-read', () => {
     '%s says the store was not reloaded, writing nothing',
     async (_label, change, write, name) => {
       change()
-      corruptAppearance()
+      breakTheReRead(t.sqlite)
       const before = row()
 
       await expect(write()).rejects.toMatchObject({ name, storeReloaded: false })

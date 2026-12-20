@@ -13,15 +13,17 @@ import {
 import type { UiLanguage } from '@/lib/i18n'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
+import { breakTheReRead } from './__tests__/settings-fixtures'
 import { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
 import { AppSettingsNotSavedError, AppSettingsStaleStoreError } from './errors'
 import { resetAppSettings } from './reset'
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
+let sqlite: Awaited<ReturnType<typeof createTestDb>>['sqlite']
 let runInTransaction: Awaited<ReturnType<typeof createTestDb>>['runInTransaction']
 
 beforeEach(async () => {
-  ;({ db, runInTransaction } = await createTestDb())
+  ;({ db, sqlite, runInTransaction } = await createTestDb())
   await db.insert(appSettings).values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS })
   await rehydrateAppSettings(db)
   __resetDiagnosticsGate()
@@ -90,7 +92,7 @@ describe('diagnostics toggle actions', () => {
 
   // C2: the write landed, so its caller must hear "saved, store stale", never success.
   it('throws the stale-store error after a landed write whose re-read fails', async () => {
-    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    breakTheReRead(sqlite)
 
     await expect(setDiagnosticsEnabled(true, { db, runInTransaction })).rejects.toBeInstanceOf(
       AppSettingsStaleStoreError,
@@ -104,7 +106,7 @@ describe('diagnostics toggle actions', () => {
   it('clears the buffers for a landed off-write whose re-read fails', async () => {
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
     logger.warn('pipeline.run_aborted')
-    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    breakTheReRead(sqlite)
 
     await expect(setDiagnosticsEnabled(false, { db, runInTransaction })).rejects.toBeInstanceOf(
       AppSettingsStaleStoreError,

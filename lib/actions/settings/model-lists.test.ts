@@ -1,18 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { resolveModelCapabilities } from '@/lib/ai'
-import {
-  APP_SETTINGS_DEFAULTS,
-  APP_SETTINGS_SINGLETON_ID,
-  appSettings,
-  type CapabilityOverride,
-  type DbCtx,
-  type ProviderInstance,
-  type SqlOp,
-} from '@/lib/db'
-import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
+import type { CapabilityOverride, DbCtx, ProviderInstance } from '@/lib/db'
+import { appSettingsStore, resetAllStores } from '@/lib/stores'
 
+import { seedSettings } from './__tests__/settings-fixtures'
 import {
   addCustomModelId,
   addFavoriteModel,
@@ -47,31 +39,7 @@ const P2: ProviderInstance = {
   favoriteModelIds: [],
 }
 
-async function seed(p1: ProviderInstance = P1) {
-  const t = await createTestDb()
-  await t.db
-    .insert(appSettings)
-    .values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS, providers: [p1, P2] })
-  const hydrated = await rehydrateAppSettings(t.db)
-  if (hydrated.status !== 'ok') throw new Error(`seed rejected: ${hydrated.error}`)
-  const runInTransaction = vi.fn((ops: SqlOp[]) => t.runInTransaction(ops))
-  const ctx: DbCtx = { db: t.db, runInTransaction }
-  const row = () =>
-    t.sqlite.prepare(`SELECT * FROM app_settings WHERE id = 'singleton'`).get() as Record<
-      string,
-      unknown
-    >
-  const provider = (id: string): ProviderInstance => {
-    const stored = JSON.parse(row().providers as string) as ProviderInstance[]
-    const found = stored.find((p) => p.id === id)
-    if (found === undefined) throw new Error(`no stored provider ${id}`)
-    return found
-  }
-  // The store's re-read fails while the writer's own column still lands.
-  const corruptAppearance = () =>
-    t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
-  return { sqlite: t.sqlite, ctx, runInTransaction, row, provider, corruptAppearance }
-}
+const seed = (p1: ProviderInstance = P1) => seedSettings({ providers: [p1, P2] })
 
 describe('addFavoriteModel / removeFavoriteModel', () => {
   it('adds an id after the existing favourites', async () => {
@@ -360,7 +328,7 @@ describe('model-list writers — refusals and a failed re-read', () => {
     async (name, write) => {
       const s = await seed()
       const [modelId, check] = landed[name]
-      s.corruptAppearance()
+      s.breakTheReRead()
 
       await expect(write(s.ctx, 'p1', modelId)).rejects.toHaveProperty(
         'name',

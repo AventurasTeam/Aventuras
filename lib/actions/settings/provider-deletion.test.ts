@@ -12,6 +12,7 @@ import {
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
+import { breakTheReRead } from './__tests__/settings-fixtures'
 import { deleteProvider, inspectProviderDeletion } from './provider-deletion'
 
 const TARGET: ProviderInstance = {
@@ -409,7 +410,7 @@ describe('deleteProvider', () => {
   // C2: the provider is gone either way, so a store that can't follow is stale, not a quiet close.
   it('throws AppSettingsStaleStoreError for a missing provider whose re-read fails', async () => {
     t.sqlite.exec(`UPDATE app_settings SET providers = json_remove(providers, '$[1]')`)
-    t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    breakTheReRead(t.sqlite)
     const before = settingsRow()
     const runInTransaction = vi.fn((ops: SqlOp[]) => t.runInTransaction(ops))
 
@@ -580,8 +581,7 @@ describe('deleteProvider', () => {
   })
 
   it('throws AppSettingsStaleStoreError when the re-read fails after the provider is gone', async () => {
-    // The schema rejects this density, so the store's re-read fails while the delete lands.
-    t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    breakTheReRead(t.sqlite)
 
     await expect(deleteProvider(TARGET.id, ctx())).rejects.toHaveProperty(
       'name',
