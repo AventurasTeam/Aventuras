@@ -269,10 +269,16 @@ const catalogOverrides = vi.hoisted(() => new Map<string, CatalogModelEntry>())
 vi.mock('../catalog', async (importOriginal) => {
   const actual = await importOriginal<{
     getCatalogEntry: (id: string) => CatalogModelEntry | undefined
+    getCatalogEntryForFolder: (id: string) => CatalogModelEntry | undefined
   }>()
+  const { sanitizeModelDirName } = await import('./sanitize')
   return {
     ...actual,
     getCatalogEntry: (id: string) => catalogOverrides.get(id) ?? actual.getCatalogEntry(id),
+    getCatalogEntryForFolder: (id: string) =>
+      [...catalogOverrides.values()].find(
+        (entry) => sanitizeModelDirName(entry.id) === sanitizeModelDirName(id),
+      ) ?? actual.getCatalogEntryForFolder(id),
   }
 })
 
@@ -904,6 +910,16 @@ describe('the execution provider a session builds under (native)', () => {
     seed('acme--curated-ep', runtime)
 
     await embedLocal(CURATED, ['a'])
+
+    expect(harness.createArgs).toEqual([
+      [modelPath('acme--curated-ep'), { executionProviders: ['nnapi'] }],
+    ])
+  })
+
+  it('runs the catalog default for a story naming the curated model in other casing', async () => {
+    seed('acme--curated-ep')
+
+    await embedLocal('acme/curated-ep', ['a'])
 
     expect(harness.createArgs).toEqual([
       [modelPath('acme--curated-ep'), { executionProviders: ['nnapi'] }],

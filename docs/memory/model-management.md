@@ -120,7 +120,8 @@ picker anywhere, on rows or in dialogs, and neither does a platform the
 renderer can't key. A `runtime.json` naming an EP the platform's table
 lacks (a folder copied from another device) runs the default instead:
 a curated entry's `default_ep[platform]`, else CPU (on desktop always
-CPU). A `runtime.json` with no `catalog` or `user` source reads as
+CPU). The curated entry is the one whose folder the id names, so an id
+differing from the catalog's in case only still runs its default. A `runtime.json` with no `catalog` or `user` source reads as
 absent on both sides, so it runs the default too. Where the model's row
 shows a picker, it starts from that default, never the foreign EP.
 

@@ -11,7 +11,7 @@ import { meanPoolAndNormalize } from './pooling'
 import { onLocalModelIdle, withLocalModelHold } from './removal-mark'
 import { replaceFileText } from './replace-file.native'
 import { sanitizeModelDirName } from './sanitize'
-import { getCatalogEntry } from '../catalog'
+import { getCatalogEntryForFolder } from '../catalog'
 import {
   effectiveExecutionProvider,
   isExecutionProviderFor,
@@ -254,7 +254,7 @@ async function createBundle(modelId: string, ep: ExecutionProviderName): Promise
 async function buildBundle(modelId: string): Promise<SessionBundle> {
   const ep = effectiveExecutionProvider(
     await readRuntimeEp(modelDir(modelId)),
-    getCatalogEntry(modelId),
+    getCatalogEntryForFolder(modelId),
     embedderPlatformKey(),
   )
   return createBundle(modelId, ep)

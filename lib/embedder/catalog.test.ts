@@ -4,6 +4,7 @@ import {
   EMBEDDER_CATALOG,
   embedderCatalogSchema,
   getCatalogEntry,
+  getCatalogEntryForFolder,
   getDefaultCatalogEntry,
   localModelMaxInputTokens,
 } from './catalog'
@@ -58,6 +59,12 @@ describe('EMBEDDER_CATALOG', () => {
 
   it('getCatalogEntry returns undefined for an unknown id', () => {
     expect(getCatalogEntry('nonexistent/model')).toBeUndefined()
+  })
+
+  it('getCatalogEntryForFolder finds an entry by an id in other casing, as its folder does', () => {
+    expect(getCatalogEntry('xenova/all-minilm-l6-v2')).toBeUndefined()
+    expect(getCatalogEntryForFolder('xenova/all-minilm-l6-v2')?.id).toBe('Xenova/all-MiniLM-L6-v2')
+    expect(getCatalogEntryForFolder('nonexistent/model')).toBeUndefined()
   })
 
   // Main can't read the catalog, so on desktop a curated model with no runtime.json runs CPU.

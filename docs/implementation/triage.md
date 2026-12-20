@@ -392,14 +392,6 @@ slice-planning gate forces its resolution before that slice is planned.
   taken for an App Settings warning. **Settled by** reaching the
   commands through a public API, or a patch that exports them.
 
-- **The native runtime's catalog lookup is case-sensitive.**
-  `lib/embedder/local/runtime.native.ts`'s session build reads a curated
-  model's `default_ep` through `getCatalogEntry(modelId)`, which matches
-  ids exactly, so a story config naming a catalog model in other casing
-  loses the catalog default and runs CPU. Harmless while every shipped
-  default is CPU. Found at Slice 7.8's review (2026-12-07). **Settled
-  by** looking the entry up by the sanitized folder name.
-
 - **The desktop stage's cancel reads as a cancelled download.**
   `lib/embedder/download/driver.ts` rejects a cancelled `stageImport`
   with `DownloadCancelledError` ("Download cancelled"), where main and

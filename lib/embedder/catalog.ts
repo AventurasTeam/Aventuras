@@ -3,6 +3,7 @@ import { z } from 'zod'
 import catalogData from './catalog-data.json'
 import { isWritableSidecar } from './download/import-set'
 import { PLATFORM_EXECUTION_PROVIDERS } from './execution-providers'
+import { sanitizeModelDirName } from './local/sanitize'
 
 // One entry per file rather than parallel path/hash maps: a file can't exist
 // without its digest, so the download plan is total and verification can't be
@@ -94,6 +95,12 @@ export const EMBEDDER_CATALOG: EmbedderCatalog = embedderCatalogSchema.parse(cat
 
 export function getCatalogEntry(id: string): CatalogModelEntry | undefined {
   return EMBEDDER_CATALOG.models.find((model) => model.id === id)
+}
+
+/** The entry whose install folder `id` names: ids that differ in case only share one folder. */
+export function getCatalogEntryForFolder(id: string): CatalogModelEntry | undefined {
+  const folder = sanitizeModelDirName(id)
+  return EMBEDDER_CATALOG.models.find((model) => sanitizeModelDirName(model.id) === folder)
 }
 
 export function getDefaultCatalogEntry(): CatalogModelEntry {
