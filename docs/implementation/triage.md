@@ -1482,15 +1482,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the picker's trigger wrapping itself in
   the reason tooltip, as Shape 1's does.
 
-- **`CTX` in the Providers panel test can't tell the injected context
-  from the default.** `components/app-settings/providers-panel.test.tsx`
-  defines `CTX` as its own object with the same members as the panel's
-  `DEFAULT_CTX`, and `toHaveBeenCalledWith(..., CTX)` compares deeply,
-  so no such assertion in the file would fail if the panel used its
-  default instead of the `ctx` prop. Pre-existing pattern. Found at
-  Slice 7.14's review (2026-12-18). **Settled by** `toBe` on the call's
-  argument, or a `CTX` whose members differ from the default's.
-
 - **A local-backend story can carry an `embedding_provider_id`.**
   `buildStorySettings` (`lib/db/stories/story-settings-defaults.ts`)
   copies `app.embeddingProviderId` whatever the backend, while

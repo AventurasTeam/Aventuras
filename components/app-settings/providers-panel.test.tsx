@@ -353,7 +353,8 @@ const LOCAL: ProviderInstance = {
   endpoint: 'http://localhost:1234/v1',
   favoriteModelIds: [],
 }
-const CTX: DbCtx = { db, runInTransaction }
+// Its own function, so a deep match on CTX fails if the panel falls back to its default context.
+const CTX: DbCtx = { db, runInTransaction: (ops) => runInTransaction(ops) }
 
 const NO_LINK: SettingsLink = { tab: null, request: null }
 const ADD_LINK: SettingsLink = { tab: 'providers', request: { kind: 'add-provider' } }
