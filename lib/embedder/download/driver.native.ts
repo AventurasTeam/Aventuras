@@ -301,12 +301,24 @@ export function createEmbedderDownloadDriver(): DialogDriver {
       return (await hashFile(new File(folderOf(modelId), fileName))).toLowerCase()
     },
 
-    async cancelDownload() {
+    async cancelDownload(modelId) {
       cancelled = true
-      // pauseAsync rather than cancelAsync: cancelAsync also unlinks the .part,
-      // which races the deletePartial the dialog runs once this settles.
-      await inFlight?.pauseAsync().catch(() => {})
+      const transfer = inFlight
       inFlight = null
+      if (transfer === null) return
+      try {
+        // pauseAsync rather than cancelAsync: cancelAsync also unlinks the .part,
+        // which races the deletePartial the dialog runs once this settles.
+        await transfer.pauseAsync()
+      } catch (error) {
+        // A transfer left running would hold the model's next attempt: stop it outright.
+        logger.warn('embedder.download_pause_failed', { modelId, error: messageOf(error) })
+        try {
+          await transfer.cancelAsync()
+        } catch (cancelError) {
+          logger.warn('embedder.download_cancel_failed', { modelId, error: messageOf(cancelError) })
+        }
+      }
     },
 
     async stageImport({ modelId, bundle }) {

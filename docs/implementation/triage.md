@@ -492,15 +492,6 @@ slice-planning gate forces its resolution before that slice is planned.
   the first mismatch, as `hash-mismatch` rather than a retryable
   download failure.
 
-- **The native driver swallows a failed pause.**
-  `lib/embedder/download/driver.native.ts:299` runs
-  `inFlight?.pauseAsync().catch(() => {})`: if the pause fails, the
-  transfer keeps running, and the model's next attempt waits on the
-  abandoned step with no progress and nothing logged. Not reproduced.
-  The swallow is older; the wait came with Slice 7.8's per-model
-  cleanups. Found at Slice 7.8's review (2026-12-07). **Settled by**
-  logging the failure and cancelling the transfer outright.
-
 - **Closing App Settings during an install's commit skips its
   adoption.** Unmounting the download dialog mid-commit abandons the run
   (`components/compounds/embedder-download-dialog.tsx:1790-1796`) while

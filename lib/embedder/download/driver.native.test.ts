@@ -263,6 +263,103 @@ describe('createEmbedderDownloadDriver (native) — downloadFile', () => {
     expect(fileAt('model.onnx.part')).toBeUndefined()
   })
 
+  describe('a cancel whose pause fails', () => {
+    // A transfer held mid-flight: it settles once the test lets it, as a stopped one does.
+    function heldTransfer(pause: () => Promise<unknown>, cancel: () => Promise<unknown>) {
+      const settle = deferred()
+      const pauseAsync = vi.fn(pause)
+      const cancelAsync = vi.fn(cancel)
+      let started = false
+      vi.mocked(createDownloadResumable).mockImplementation((() => ({
+        downloadAsync: async () => {
+          started = true
+          await settle.promise
+          return { status: 200 }
+        },
+        resumeAsync: async () => ({ status: 200 }),
+        pauseAsync,
+        cancelAsync,
+      })) as unknown as typeof createDownloadResumable)
+      return { settle, pauseAsync, cancelAsync, started: () => started }
+    }
+
+    it('logs the failure and cancels the transfer outright', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      const transfer = heldTransfer(
+        async () => {
+          throw new Error('pause refused')
+        },
+        async () => {},
+      )
+      const driver = createEmbedderDownloadDriver()
+      const downloading = driver.downloadFile({
+        modelId: MODEL_ID,
+        row: lfsRow,
+        onProgress: vi.fn(),
+      })
+      await vi.waitFor(() => expect(transfer.started()).toBe(true))
+
+      await driver.cancelDownload(MODEL_ID)
+
+      expect(transfer.cancelAsync).toHaveBeenCalledOnce()
+      expect(warn).toHaveBeenCalledWith('embedder.download_pause_failed', {
+        modelId: MODEL_ID,
+        error: 'pause refused',
+      })
+      transfer.settle.resolve()
+      await expect(downloading).rejects.toMatchObject({ cancelled: true })
+    })
+
+    it('settles and logs both when the cancel fails too', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      const transfer = heldTransfer(
+        async () => {
+          throw new Error('pause refused')
+        },
+        async () => {
+          throw new Error('cancel refused')
+        },
+      )
+      const driver = createEmbedderDownloadDriver()
+      const downloading = driver.downloadFile({
+        modelId: MODEL_ID,
+        row: lfsRow,
+        onProgress: vi.fn(),
+      })
+      await vi.waitFor(() => expect(transfer.started()).toBe(true))
+
+      await expect(driver.cancelDownload(MODEL_ID)).resolves.toBeUndefined()
+
+      expect(warn).toHaveBeenCalledWith('embedder.download_cancel_failed', {
+        modelId: MODEL_ID,
+        error: 'cancel refused',
+      })
+      transfer.settle.resolve()
+      await expect(downloading).rejects.toMatchObject({ cancelled: true })
+    })
+
+    it('never cancels a transfer whose pause succeeds, so its .part stays for the cleanup', async () => {
+      const transfer = heldTransfer(
+        async () => ({}),
+        async () => {},
+      )
+      const driver = createEmbedderDownloadDriver()
+      const downloading = driver.downloadFile({
+        modelId: MODEL_ID,
+        row: lfsRow,
+        onProgress: vi.fn(),
+      })
+      await vi.waitFor(() => expect(transfer.started()).toBe(true))
+
+      await driver.cancelDownload(MODEL_ID)
+
+      expect(transfer.pauseAsync).toHaveBeenCalledOnce()
+      expect(transfer.cancelAsync).not.toHaveBeenCalled()
+      transfer.settle.resolve()
+      await expect(downloading).rejects.toMatchObject({ cancelled: true })
+    })
+  })
+
   it('refuses a folder that holds meta.json before any transfer', async () => {
     disk.dirs.add(dirOf())
     disk.files.set(`${dirOf()}/meta.json`, '{}')
