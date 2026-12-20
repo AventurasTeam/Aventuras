@@ -1260,19 +1260,19 @@ phone-tier specifics below.
   (`▼ Visual`, `▼ More options`) keeps content compact by default.
 - **Footer.** `[Save as draft] [← Back] [Next →]` stays horizontal
   on phone with reduced padding.
-- **Footer hides while keyboard is open.** Same shape as the save-bar
-  contract per
-  [touch.md → Save bar on phone](../../foundations/mobile/touch.md#save-bar-on-phone)
-  — bottom-edge button row competing with composer real estate
-  hides on `keyboardDidShow`, reappears on `keyboardDidHide`. The
-  auto-save session (per
+- **Footer hides while keyboard is open.** Unlike the save bar, which
+  stays above the keyboard
+  ([touch.md → Save bar on phone](../../foundations/mobile/touch.md#save-bar-on-phone)),
+  the wizard's bottom-edge button row competes with the step's fields
+  for room, so on phone it hides while the soft keyboard is up and
+  comes back when it goes down. The auto-save session (per
   [Save / cancel / draft semantics](#save--cancel--draft-semantics))
   preserves state independently; navigate-away protection survives
   the hidden footer.
-- **Keyboard avoidance.** `KeyboardAvoidingView` per
-  [platform.md → Keyboard avoidance](../../foundations/mobile/platform.md#keyboard-avoidance)
-  reflows step-body content above the keyboard while a textarea is
-  focused.
+- **Keyboard avoidance.** On Android the root's claimed resize mode
+  reflows the step body above the keyboard; iOS, which never resizes,
+  pads it with an iOS-only `KeyboardAvoidingView`
+  ([platform.md → Keyboard avoidance](../../foundations/mobile/platform.md#keyboard-avoidance)).
 - **AI-assist surface** (the `✨` guidance and result surfaces per
   [AI-assist pattern](#ai-assist-pattern)) is a desktop / tablet
   Modal that becomes **Sheet (bottom, medium ~50–60 %)** on phone per
