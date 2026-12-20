@@ -7,7 +7,6 @@ import type { StorySettingsSessionPatch } from '@/lib/actions'
 import { storyInfoPatchSchema, type StoryDefinition, type StoryInfo } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
-import { ACCENT_SWATCHES } from './about-draft'
 import { AboutPanel } from './about-panel'
 import { externalCell } from './external-cell'
 import { StorySettingsSaveSessionProvider } from './save-session'
@@ -196,7 +195,7 @@ export const DiscardResetsEveryField: Story = {
     await userEvent.type(await screen.findByTestId('about-title'), ' II')
     await userEvent.type(screen.getByTestId('about-description'), ' More.')
     await userEvent.type(screen.getByRole('textbox', { name: COPY.tags }), 'fog{Enter}')
-    await userEvent.click(screen.getByRole('button', { name: ACCENT_SWATCHES[0] }))
+    await userEvent.click(screen.getByRole('button', { name: t('colorPicker.slot.red') }))
     await userEvent.click(screen.getByRole('radio', { name: COPY.archived }))
     await userEvent.click(screen.getByRole('switch', { name: COPY.favorite }))
 

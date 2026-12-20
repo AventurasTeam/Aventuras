@@ -3,19 +3,12 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
+import { curatedAccentSwatches } from '@/lib/themes'
+
 import { SuggestionCategoriesEditor, type SuggestionCategory } from './suggestion-categories-editor'
 import type { ColorValue } from '../ui/color-picker'
 
-const SWATCHES: ColorValue[] = [
-  '#ef4444',
-  '#f97316',
-  '#facc15',
-  '#22c55e',
-  '#06b6d4',
-  '#3b82f6',
-  '#8b5cf6',
-  '#ec4899',
-]
+const SWATCHES = curatedAccentSwatches()
 
 const FALLBACK: ColorValue = '#9ca3af'
 
@@ -177,7 +170,7 @@ export const ManyCategories: Story = {
       initial={Array.from({ length: 10 }, (_, i) => ({
         id: `cat-${i}`,
         label: `Category ${i + 1}`,
-        color: SWATCHES[i % SWATCHES.length] ?? null,
+        color: SWATCHES[i % SWATCHES.length]?.color ?? null,
         promptHint: `Hint text for category ${i + 1}.`,
         enabled: i % 3 !== 0,
       }))}

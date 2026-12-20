@@ -32,12 +32,11 @@ import {
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
-import { NEUTRAL_ACCENT } from '@/lib/themes'
+import { curatedAccentSwatches, NEUTRAL_ACCENT } from '@/lib/themes'
 
 import { flaggedFieldsFor } from './flagged-fields'
 import { useStorySettingsSection } from './save-session'
 import {
-  SUGGESTION_SWATCHES,
   sameStoredCategories,
   toDraft,
   toStored,
@@ -279,7 +278,7 @@ export function AuthoringAidsPanel({
           onChange={setDraft}
           onRequestDelete={setPendingDeleteId}
           minRows={MIN_CATEGORIES}
-          swatches={SUGGESTION_SWATCHES}
+          swatches={curatedAccentSwatches()}
           fallbackColor={NEUTRAL_ACCENT}
           disabled={disabled || !enabled}
           disabledReason={disabled ? disabledReason : undefined}

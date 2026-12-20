@@ -5,17 +5,7 @@ import { ThemePicker } from '@/components/foundations/sections/theme-picker'
 import { ColorPicker, type ColorValue } from '@/components/ui/color-picker'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
-
-const SAMPLE_PALETTE = [
-  '#ef4444',
-  '#f97316',
-  '#eab308',
-  '#22c55e',
-  '#0ea5e9',
-  '#6366f1',
-  '#a855f7',
-  '#ec4899',
-]
+import { CURATED_ACCENT_PALETTE, curatedAccentSwatches } from '@/lib/themes'
 
 const FALLBACK = '#64748b'
 
@@ -33,8 +23,9 @@ function contrastWarning(hex: string) {
 
 export default function ColorPickerDevRoute() {
   const [basic, setBasic] = useState<ColorValue | null>(null)
-  const [withCustom, setWithCustom] = useState<ColorValue | null>(SAMPLE_PALETTE[2])
+  const [withCustom, setWithCustom] = useState<ColorValue | null>(CURATED_ACCENT_PALETTE.green)
   const [withWarning, setWithWarning] = useState<ColorValue | null>(null)
+  const swatches = curatedAccentSwatches()
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" className="flex-1 bg-bg-base">
@@ -48,7 +39,7 @@ export default function ColorPickerDevRoute() {
           </Text>
           <View className="mt-3 flex-col gap-2">
             <ColorPicker
-              swatches={SAMPLE_PALETTE}
+              swatches={swatches}
               value={basic}
               onChange={setBasic}
               fallbackColor={FALLBACK}
@@ -68,7 +59,7 @@ export default function ColorPickerDevRoute() {
           </Text>
           <View className="mt-3 flex-col gap-2">
             <ColorPicker
-              swatches={SAMPLE_PALETTE}
+              swatches={swatches}
               value={withCustom}
               onChange={setWithCustom}
               fallbackColor={FALLBACK}
@@ -88,7 +79,7 @@ export default function ColorPickerDevRoute() {
           </Text>
           <View className="mt-3 flex-col gap-2">
             <ColorPicker
-              swatches={SAMPLE_PALETTE}
+              swatches={swatches}
               value={withWarning}
               onChange={setWithWarning}
               fallbackColor={FALLBACK}
@@ -108,8 +99,8 @@ export default function ColorPickerDevRoute() {
           </Text>
           <View className="mt-3">
             <ColorPicker
-              swatches={SAMPLE_PALETTE}
-              value={SAMPLE_PALETTE[3]}
+              swatches={swatches}
+              value={CURATED_ACCENT_PALETTE.teal}
               onChange={() => undefined}
               fallbackColor={FALLBACK}
               fallbackLabel="Use theme accent"

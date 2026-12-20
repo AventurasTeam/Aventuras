@@ -16,7 +16,17 @@ import {
 
 // Literals, not registry or palette reads: the expectation isn't the constant the panel renders.
 const GREEN = '#16a34a'
-const CURATED_HEXES = ['#dc2626', '#ea580c', '#16a34a', '#0d9488', '#2563eb', '#4f46e5', '#db2777']
+// Each curated swatch by its slot, with the fill its hex paints.
+const CURATED_FILLS = {
+  red: 'rgb(220, 38, 38)',
+  orange: 'rgb(234, 88, 12)',
+  green: 'rgb(22, 163, 74)',
+  teal: 'rgb(13, 148, 136)',
+  blue: 'rgb(37, 99, 235)',
+  indigo: 'rgb(79, 70, 229)',
+  pink: 'rgb(219, 39, 119)',
+} as const
+const greenSwatch = () => t('colorPicker.slot.green')
 const DEFAULT_LIGHT_ACCENT_RGB = 'rgb(37, 99, 235)'
 // Its better foreground, white, reaches only 4.48:1: one of the few colors no accent-fg lifts to 4.5.
 const LOW_CONTRAST_HEX = '#777777'
@@ -152,10 +162,18 @@ export const AccentRowOnDefaultLight: Story = {
     const fallback = await screen.findByRole('button', { name: themeAccentLabel() })
     expect(getComputedStyle(fallback).backgroundColor).toBe(DEFAULT_LIGHT_ACCENT_RGB)
     expect(fallback).toHaveAttribute('aria-pressed', 'false')
-    for (const hex of CURATED_HEXES) {
-      expect(screen.getByRole('button', { name: hex })).toBeInTheDocument()
+    // color.md → Recommended starting palette: a swatch is named and tooltipped by its slot.
+    for (const [slot, fill] of Object.entries(CURATED_FILLS)) {
+      const name = t(`colorPicker.slot.${slot as keyof typeof CURATED_FILLS}`)
+      const swatch = screen.getByRole('button', { name })
+      expect(getComputedStyle(swatch).backgroundColor).toBe(fill)
+      expect(swatch.closest('[title]')).toHaveAttribute('title', name)
     }
-    expect(screen.getByRole('button', { name: GREEN })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('button', { name: GREEN })).toBeNull()
+    expect(screen.getByRole('button', { name: greenSwatch() })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
   },
 }
 
@@ -165,7 +183,7 @@ export const AccentRowHiddenOnParchment: Story = {
   play: async () => {
     await screen.findByText(t('settings:appearance.fontSize.label'))
     expect(screen.queryByRole('button', { name: themeAccentLabel() })).toBeNull()
-    expect(screen.queryByRole('button', { name: GREEN })).toBeNull()
+    expect(screen.queryByRole('button', { name: greenSwatch() })).toBeNull()
   },
 }
 
@@ -259,7 +277,7 @@ export const JumpToBottomSwitch: Story = {
 export const AccentDormantAcrossThemeSwitch: Story = {
   args: panelArgs({ accentOverride: GREEN }),
   play: async ({ args }) => {
-    expect(await screen.findByRole('button', { name: GREEN })).toHaveAttribute(
+    expect(await screen.findByRole('button', { name: greenSwatch() })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
@@ -271,7 +289,7 @@ export const AccentDormantAcrossThemeSwitch: Story = {
     expect(args.onThemeChange).toHaveBeenLastCalledWith('parchment')
 
     await pickTheme(t('settings:themes.defaultLight'))
-    expect(await screen.findByRole('button', { name: GREEN })).toHaveAttribute(
+    expect(await screen.findByRole('button', { name: greenSwatch() })).toHaveAttribute(
       'aria-pressed',
       'true',
     )

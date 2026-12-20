@@ -33,18 +33,6 @@ const BADGE_STATES = {
 const modelSectionOf = (card: Locator, section: ModelSectionKind): Locator =>
   card.getByTestId(`model-section-${section}`)
 
-// The themes barrel loads react-native, which Playwright's Node can't parse, so the palette is
-// restated; a swatch's accessible name is its hex (color-picker.tsx).
-const ACCENT_SWATCH_HEX = {
-  red: '#dc2626',
-  orange: '#ea580c',
-  green: '#16a34a',
-  teal: '#0d9488',
-  blue: '#2563eb',
-  indigo: '#4f46e5',
-  pink: '#db2777',
-} as const satisfies Record<CuratedAccentSlot, string>
-
 // A theme option is named by its display name: System, or a theme's nameKey through t().
 type ThemeOptionKey = 'system' | (ThemeNameKey extends `settings:themes.${infer K}` ? K : never)
 
@@ -615,7 +603,7 @@ export const appSettings = {
       }),
 
   accentSwatch: (page: Page, slot: CuratedAccentSlot): Locator =>
-    page.getByRole('button', { name: ACCENT_SWATCH_HEX[slot], exact: true }),
+    page.getByRole('button', { name: knownCopy(`common:colorPicker.slot.${slot}`), exact: true }),
 
   useThemeAccent: (page: Page): Locator =>
     page.getByRole('button', {

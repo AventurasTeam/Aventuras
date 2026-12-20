@@ -494,8 +494,10 @@ derivation coverage naturally extends.
 | `indigo` | `#4f46e5` |                          |
 | `pink`   | `#db2777` |                          |
 
-Slot names double as `aria-label` and hover tooltips on the picker
-UI; the picker has no separate visible labels per swatch.
+Slot names, translated, double as `aria-label` and hover tooltips on
+the picker UI (`curatedAccentSwatches()` in `lib/themes` pairs each
+hex with its name); the picker has no separate visible labels per
+swatch.
 
 ### Yellow / amber omission
 

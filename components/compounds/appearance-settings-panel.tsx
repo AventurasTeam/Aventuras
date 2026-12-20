@@ -14,8 +14,7 @@ import { normalizeHexColor } from '@/lib/hex-color'
 import { t } from '@/lib/i18n'
 import {
   contrastRatio,
-  CURATED_ACCENT_PALETTE,
-  CURATED_ACCENT_SLOTS,
+  curatedAccentSwatches,
   deriveAccent,
   themes,
   type Theme,
@@ -37,8 +36,6 @@ export type AppearanceSettingsPanelProps = {
   onAccentChange: (hex: string | null) => void
   onShowJumpToBottomChange: (show: boolean) => void
 }
-
-const ACCENT_SWATCHES = CURATED_ACCENT_SLOTS.map((slot) => CURATED_ACCENT_PALETTE[slot])
 
 const MIN_ACCENT_FG_CONTRAST = 4.5
 
@@ -107,7 +104,7 @@ export function AppearanceSettingsPanel({
       {activeTheme?.accentOverridable ? (
         <FormRow label={t('settings:appearance.accent.label')}>
           <ColorPicker
-            swatches={ACCENT_SWATCHES}
+            swatches={curatedAccentSwatches()}
             value={normalizeHexColor(accentOverride)}
             onChange={onAccentChange}
             fallbackColor={activeTheme.colors['--accent']}

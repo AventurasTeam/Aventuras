@@ -5,17 +5,7 @@ import {
 } from '@/components/compounds/suggestion-category-labels'
 import type { SuggestionCategory as StoredCategory } from '@/lib/db'
 import { HEX_COLOR } from '@/lib/hex-color'
-import {
-  CURATED_ACCENT_PALETTE,
-  CURATED_ACCENT_SLOTS,
-  isCuratedAccentSlot,
-  slotForHex,
-} from '@/lib/themes'
-
-/** The swatches the per-row ColorPicker offers — the fixed, mode-agnostic set. */
-export const SUGGESTION_SWATCHES: string[] = CURATED_ACCENT_SLOTS.map(
-  (slot) => CURATED_ACCENT_PALETTE[slot],
-)
+import { CURATED_ACCENT_PALETTE, isCuratedAccentSlot, slotForHex } from '@/lib/themes'
 
 // Not resolveAccentColor: that collapses "unset" and "unresolvable" into
 // NEUTRAL_ACCENT, and the editor needs null to render its fallback swatch —

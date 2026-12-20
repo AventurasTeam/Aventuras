@@ -8,6 +8,7 @@ export {
   type AccentHex,
   type CuratedAccentSlot,
 } from './core/accent-palette'
+export { curatedAccentSwatches, type AccentSwatch } from './core/accent-swatches'
 export { contrastRatio } from './core/contrast'
 export {
   deriveAccent,

@@ -21,8 +21,11 @@ import { cn } from '@/lib/utils'
 
 type ColorValue = string
 
+/** A curated swatch: `label` is its accessible name and web tooltip, so hue isn't the only cue. */
+type ColorSwatch = { color: ColorValue; label: string }
+
 type ColorPickerProps = {
-  swatches: ColorValue[]
+  swatches: readonly ColorSwatch[]
   value: ColorValue | null
   onChange: (next: ColorValue | null) => void
   fallbackColor: ColorValue
@@ -400,7 +403,7 @@ function ColorPicker({
   }
 
   const valueIsCurated = useMemo(
-    () => value != null && swatches.some((s) => eqColor(s, value)),
+    () => value != null && swatches.some((s) => eqColor(s.color, value)),
     [swatches, value],
   )
   const customHex = value != null && !valueIsCurated ? value : null
@@ -411,26 +414,29 @@ function ColorPicker({
       style={disabled ? POINTER_EVENTS_NONE : undefined}
       testID={testID}
     >
-      <SwatchButton
-        color={fallbackColor}
-        selected={value === null}
-        kind="none"
-        ariaLabel={fallbackLabel}
-        onPress={() => onChange(null)}
-        disabled={disabled}
-        accessibilityHint={disabled ? disabledReason : undefined}
-      />
-      {swatches.map((swatch) => (
+      <ReasonTooltip reason={fallbackLabel}>
         <SwatchButton
-          key={swatch}
-          color={swatch}
-          selected={eqColor(value, swatch)}
-          kind="curated"
-          ariaLabel={swatch}
-          onPress={() => onChange(swatch)}
+          color={fallbackColor}
+          selected={value === null}
+          kind="none"
+          ariaLabel={fallbackLabel}
+          onPress={() => onChange(null)}
           disabled={disabled}
           accessibilityHint={disabled ? disabledReason : undefined}
         />
+      </ReasonTooltip>
+      {swatches.map((swatch) => (
+        <ReasonTooltip key={swatch.color} reason={swatch.label}>
+          <SwatchButton
+            color={swatch.color}
+            selected={eqColor(value, swatch.color)}
+            kind="curated"
+            ariaLabel={swatch.label}
+            onPress={() => onChange(swatch.color)}
+            disabled={disabled}
+            accessibilityHint={disabled ? disabledReason : undefined}
+          />
+        </ReasonTooltip>
       ))}
       {allowCustom ? (
         <CustomChip
@@ -449,4 +455,4 @@ function ColorPicker({
 }
 
 export { ColorPicker }
-export type { ColorPickerProps, ColorValue }
+export type { ColorPickerProps, ColorSwatch, ColorValue }
