@@ -153,13 +153,13 @@ export function clearSwapTargetOp(storyId: string, nowMs: number): SqlOp {
  *
  * A local target always drops `effectiveDim`, since truncation is provider-only; on a provider
  * target `dropEffectiveDim` decides (Phase 2 drops it onto one that can't serve it, retrieval.md →
- * Edge cases).
+ * Edge cases). `upgradeDeclined` is the app default the flip records as declined, if any.
  */
 export function setEmbeddingTargetOp(
   storyId: string,
   target: EmbeddingTarget,
   nowMs: number,
-  opts: { dropEffectiveDim: boolean },
+  opts: { dropEffectiveDim: boolean; upgradeDeclined?: string },
 ): SqlOp {
   const isProvider = target.backend === 'provider'
   return patchSettingsOp(
@@ -169,6 +169,9 @@ export function setEmbeddingTargetOp(
       embeddingBackend: target.backend,
       embedding_provider_id: isProvider ? (target.providerId ?? null) : null,
       ...(!isProvider || opts.dropEffectiveDim ? { effectiveDim: null } : {}),
+      ...(opts.upgradeDeclined !== undefined
+        ? { embedding_upgrade_declined: opts.upgradeDeclined }
+        : {}),
     },
     nowMs,
   )

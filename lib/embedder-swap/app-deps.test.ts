@@ -1021,6 +1021,84 @@ describe('relabelStory', () => {
   })
 })
 
+// retrieval.md → Keep on the current model: a committed switch or relabel off the app default
+// declines it too, so the story-open prompt stays away until the default moves on.
+describe('a switch or relabel off the app default records it declined', () => {
+  const APP_DEFAULT = GEMMA
+
+  async function seedWithAppDefault(): Promise<{
+    ctx: DbCtx
+    sqlite: Awaited<ReturnType<typeof createTestDb>>['sqlite']
+  }> {
+    const seeded = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    await seeded.ctx.db.update(appSettings).set({ embeddingModelId: APP_DEFAULT })
+    await rehydrateAppSettings(seeded.ctx.db)
+    return seeded
+  }
+
+  it.each([
+    ['another model', 'acme/custom', APP_DEFAULT],
+    ['the app default', APP_DEFAULT, undefined],
+  ] as const)(
+    'a switch onto %s hands the engine its decline',
+    async (_label, modelId, declined) => {
+      const { ctx } = await seedWithAppDefault()
+      vi.mocked(listInstalledLocal).mockResolvedValue([
+        installedModel(MINILM),
+        installedModel(GEMMA),
+        installedModel('acme/custom', { source: 'custom-import' }),
+      ])
+      vi.mocked(startSwap).mockResolvedValue('completed')
+
+      await startStorySwap('s1', { modelId, backend: 'local' }, ctx)
+
+      expect(startSwap).toHaveBeenCalledOnce()
+      expect(vi.mocked(startSwap).mock.lastCall?.[1].upgradeDeclined).toBe(declined)
+    },
+  )
+
+  it('a resume hands the engine the app default, a re-index none', async () => {
+    const { ctx } = await seedWithAppDefault()
+    await ctx.db
+      .update(stories)
+      .set({
+        settings: {
+          ...storySettings({ embeddingBackend: 'local' }, MINILM, null),
+          embedding_swap_target: 'acme/custom',
+        },
+      })
+      .where(eq(stories.id, 's1'))
+    await rehydrateStories(ctx.db)
+    vi.mocked(listInstalledLocal).mockResolvedValue([
+      installedModel(MINILM),
+      installedModel('acme/custom', { source: 'custom-import' }),
+    ])
+    vi.mocked(resumeSwap).mockResolvedValue('completed')
+    vi.mocked(reindexStory).mockResolvedValue('completed')
+
+    await resumeStorySwap('s1', ctx)
+    await ctx.db
+      .update(stories)
+      .set({ settings: storySettings({ embeddingBackend: 'local' }, MINILM, null) })
+      .where(eq(stories.id, 's1'))
+    await reindexStoryNow('s1', ctx)
+
+    expect(vi.mocked(resumeSwap).mock.lastCall?.[1].upgradeDeclined).toBe(APP_DEFAULT)
+    expect(vi.mocked(reindexStory).mock.lastCall?.[1].upgradeDeclined).toBeUndefined()
+  })
+
+  it('a relabel off the app default records it on the story', async () => {
+    const { ctx, sqlite } = await seedWithAppDefault()
+
+    await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
+
+    expect(settingsOf(sqlite)).toMatchObject({
+      embedding_model_id: 'e2e/minilm-copy',
+      embedding_upgrade_declined: APP_DEFAULT,
+    })
+  })
+})
+
 describe('store refresh on every engine exit', () => {
   it('publishes a marker committed by a swap that then failed', async () => {
     const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))

@@ -341,14 +341,6 @@ slice-planning gate forces its resolution before that slice is planned.
   today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
   same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
 
-- **The embedding upgrade prompt showed for a story on a custom
-  model.** On the slot AVD, 7.5's "Newer embedding model available"
-  prompt appeared on reopening a story just switched to an imported
-  model, naming the app default as the newer one. Seen once, not
-  traced. Found at Slice 7.8's device run (2026-12-07). **Settled by**
-  checking canon's upgrade-prompt rule for a non-catalog model, then a
-  test either way.
-
 - **Curated accent swatches are announced by hex, not slot name.**
   [`color.md → Recommended starting palette`](../ui/foundations/color.md#recommended-starting-palette)
   says slot names double as each swatch's `aria-label` and tooltip,

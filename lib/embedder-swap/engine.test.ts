@@ -1425,6 +1425,62 @@ describe('embedder-swap engine', () => {
     expect(s?.effectiveDim).toBe(512)
   })
 
+  it('11g. the flip and a relabel record the app default they were given as declined', async () => {
+    const flip = await setup({ markerTarget: NEW })
+    seedOldVectors(flip.sqlite, flip.embedded)
+    const flipDeps = makeDeps(flip.sqlite, flip.runInTransaction, makeEmbedRows(flip.sqlite).fn)
+    await resumeSwap(flipDeps.deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: NEW,
+      targetConfig: cfg(NEW),
+      upgradeDeclined: 'app/default',
+    })
+
+    const relabel = await setup()
+    seedOldVectors(relabel.sqlite, relabel.embedded)
+    const relabelDeps = makeDeps(
+      relabel.sqlite,
+      relabel.runInTransaction,
+      makeEmbedRows(relabel.sqlite).fn,
+    )
+    await relabelModel(relabelDeps.deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      oldModelId: OLD,
+      target: { modelId: NEW, backend: 'local' },
+      upgradeDeclined: 'app/default',
+    })
+
+    expect(storySettings(flip.sqlite)).toMatchObject({
+      embedding_model_id: NEW,
+      embedding_upgrade_declined: 'app/default',
+    })
+    expect(storySettings(relabel.sqlite)).toMatchObject({
+      embedding_model_id: NEW,
+      embedding_upgrade_declined: 'app/default',
+    })
+  })
+
+  it('11h. a flip given no app default leaves a recorded decline alone', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    sqlite
+      .prepare('UPDATE stories SET settings = ? WHERE id = ?')
+      .run(JSON.stringify({ embedding_model_id: OLD, embedding_upgrade_declined: 'app/old' }), 's1')
+    const { deps } = makeDeps(sqlite, runInTransaction, makeEmbedRows(sqlite).fn)
+
+    await relabelModel(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      oldModelId: OLD,
+      target: { modelId: NEW, backend: 'local' },
+    })
+
+    expect(storySettings(sqlite)?.embedding_upgrade_declined).toBe('app/old')
+  })
+
   it('11e. relabel onto a local target drops effectiveDim', async () => {
     const { sqlite, runInTransaction, embedded } = await setup()
     seedOldVectors(sqlite, embedded)

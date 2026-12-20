@@ -51,6 +51,17 @@ describe('embeddingUpgradePromptOpen', () => {
   it('returns once the default moves to a model the user never declined', () => {
     expect(embeddingUpgradePromptOpen({ ...OPEN, declined: 'some/older-default' })).toBe(true)
   })
+
+  // A switch or relabel off the app default records it declined, as Keep does.
+  it('stays closed on a story just switched to a custom model, until the default moves on', () => {
+    const switched = {
+      ...OPEN,
+      storyModelId: 'acme/custom-embed',
+      declined: OPEN.appDefault,
+    }
+    expect(embeddingUpgradePromptOpen(switched)).toBe(false)
+    expect(embeddingUpgradePromptOpen({ ...switched, appDefault: 'onnx/next-default' })).toBe(true)
+  })
 })
 
 describe('upgrade prompt latch', () => {

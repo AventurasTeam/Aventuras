@@ -58,6 +58,8 @@ export type SwapParams = {
   /** Storage family phase 1 is expected to write; the embed response remains authoritative. */
   targetDim?: number | null
   targetConfig: EmbedderConfig
+  /** The app default phase 2 records as declined (retrieval.md → Keep on the current model). */
+  upgradeDeclined?: string
 }
 
 export class SwapInProgressError extends Error {
@@ -312,6 +314,7 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
       setEmbeddingTargetOp(p.storyId, targetOf(p.targetConfig), deps.now(), {
         dropEffectiveDim:
           p.targetConfig.backend === 'provider' && p.targetConfig.truncation === null,
+        upgradeDeclined: p.upgradeDeclined,
       }),
       clearSwapTargetOp(p.storyId, deps.now()),
     ],
@@ -388,6 +391,7 @@ export async function relabelModel(
     oldModelId,
     target,
     targetReadDim,
+    upgradeDeclined,
   }: {
     storyId: string
     branchIds: readonly string[]
@@ -395,6 +399,8 @@ export async function relabelModel(
     target: EmbeddingTarget
     /** Dim the target would be read at, or null when only an embed could answer. */
     targetReadDim?: number | null
+    /** The app default the relabel records as declined (retrieval.md → Keep on the current model). */
+    upgradeDeclined?: string
   },
 ): Promise<'completed' | 'cancelled'> {
   const newModelId = target.modelId
@@ -445,7 +451,9 @@ export async function relabelModel(
     }
   }
   // The read guard holds the dim unchanged, so a provider target keeps it.
-  ops.push(setEmbeddingTargetOp(storyId, target, deps.now(), { dropEffectiveDim: false }))
+  ops.push(
+    setEmbeddingTargetOp(storyId, target, deps.now(), { dropEffectiveDim: false, upgradeDeclined }),
+  )
   // One batch, so its post is the only boundary a Cancel can stop it at: nothing has written yet.
   if (deps.isCancelRequested()) return 'cancelled'
   await runProviderGuardedBatch(deps, ops, {

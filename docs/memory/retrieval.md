@@ -624,7 +624,11 @@ AlertDialog surfaces three options:
   [story-open upgrade prompt](#the-story-open-upgrade-prompt) stops
   firing. Recorded wherever this option is chosen, Story Settings
   included: the suppression describes a model the user declined, not
-  the surface they declined it on.
+  the surface they declined it on. A switch that commits, or a
+  relabel, onto any model other than the app default records it too,
+  in the same write: choosing another model turns the default down as
+  surely as Keep does, so the prompt stays away until the app default
+  moves on. A re-index onto the story's own model records nothing.
 - **Skip with relabel.** Bulk-updates this story's recorded
   `embedding_model_id` to the new value without recomputing any
   vectors. `model_id` is part of the vec0 pk and the KNN filter, so

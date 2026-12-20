@@ -709,12 +709,23 @@ async function recordingLastError(
   }
 }
 
+/**
+ * The app default a committed move onto `targetModelId` declines: choosing another model turns the
+ * default down as Keep does (retrieval.md → Keep on the current model). Raw, as Keep records it.
+ */
+function declinedAppDefault(targetModelId: string): string | undefined {
+  const appDefault = appSettingsStore.getAppSettings().embeddingModelId
+  if (appDefault == null || appDefault.trim() === '' || appDefault === targetModelId)
+    return undefined
+  return appDefault
+}
+
 async function runStagingSwap(
   storyId: string,
   ctx: DbCtx,
   invoke: (deps: SwapDeps, params: SwapParams) => Promise<'completed' | 'cancelled'>,
   resolveTarget: (settings: StorySettings) => EmbeddingTarget,
-  localTarget?: string,
+  opts: { localTarget?: string; switching: boolean },
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
   return runUserEmbedderAction(
     storyId,
@@ -739,6 +750,7 @@ async function runStagingSwap(
               sourceDim: settings.embedding_swap_source_dim,
               targetDim: settings.embedding_swap_target_dim,
               targetConfig: resolution.config,
+              upgradeDeclined: opts.switching ? declinedAppDefault(target.modelId) : undefined,
             })
           } finally {
             await syncStoresAfterEngine(storyId, ctx)
@@ -747,7 +759,7 @@ async function runStagingSwap(
           embedderSwapStore.clearProgress(storyId)
         }
       }),
-    localTarget,
+    opts.localTarget,
   )
 }
 
@@ -756,28 +768,43 @@ export function startStorySwap(
   target: EmbeddingTarget,
   ctx: DbCtx = defaultCtx(),
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
-  return runStagingSwap(storyId, ctx, startSwap, () => target, localTargetOf(target))
+  return runStagingSwap(storyId, ctx, startSwap, () => target, {
+    localTarget: localTargetOf(target),
+    switching: true,
+  })
 }
 
 export function resumeStorySwap(
   storyId: string,
   ctx: DbCtx = defaultCtx(),
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
-  return runStagingSwap(storyId, ctx, resumeSwap, (settings) => {
-    if (settings.embedding_swap_target == null) throw new SwapNotInProgressError(storyId)
-    return markerTarget(settings)
-  })
+  return runStagingSwap(
+    storyId,
+    ctx,
+    resumeSwap,
+    (settings) => {
+      if (settings.embedding_swap_target == null) throw new SwapNotInProgressError(storyId)
+      return markerTarget(settings)
+    },
+    { switching: true },
+  )
 }
 
 export function reindexStoryNow(
   storyId: string,
   ctx: DbCtx = defaultCtx(),
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
-  return runStagingSwap(storyId, ctx, reindexStory, (settings) => ({
-    modelId: settings.embedding_model_id,
-    backend: settings.embeddingBackend,
-    providerId: settings.embedding_provider_id,
-  }))
+  return runStagingSwap(
+    storyId,
+    ctx,
+    reindexStory,
+    (settings) => ({
+      modelId: settings.embedding_model_id,
+      backend: settings.embeddingBackend,
+      providerId: settings.embedding_provider_id,
+    }),
+    { switching: false },
+  )
 }
 
 /**
@@ -881,6 +908,7 @@ export async function relabelStory(
           oldModelId: settings.embedding_model_id,
           target,
           targetReadDim,
+          upgradeDeclined: declinedAppDefault(target.modelId),
         })
         await refreshStores(storyId, ctx)
       } finally {
