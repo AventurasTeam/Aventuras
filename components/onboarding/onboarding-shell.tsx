@@ -10,6 +10,8 @@ import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+import { reclaimLostFocus } from './focus-hand-off'
+
 const DOTS = [1, 2, 3, 4] as const
 
 export type OnboardingShellProps = {
@@ -31,15 +33,6 @@ function dotClass(dot: number, step: number): string {
   if (dot === step) return 'border-fg-primary bg-fg-primary'
   if (dot < step) return 'border-fg-muted bg-fg-muted'
   return 'border-border-strong bg-transparent'
-}
-
-// A focused footer control that disables or unmounts drops focus on <body> (web): hand it to the
-// card, which stays mounted. Focus anywhere else is left alone.
-function reclaimLostFocus(card: View | null): void {
-  if (Platform.OS !== 'web') return
-  const active = document.activeElement
-  const node = card as unknown as HTMLElement | null
-  if (active === null || active === document.body) node?.focus()
 }
 
 export function OnboardingShell({

@@ -13,6 +13,7 @@ import { EMBEDDER_CATALOG, getCatalogEntry } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+import { focusOnWeb } from './focus-hand-off'
 import type { EmbedderChoice, EmbedderProbeFailure, Step4Refusal } from './onboarding-machine'
 import { StepLink } from './step-link'
 
@@ -91,7 +92,7 @@ export function EmbedderStep({
   // Retry unmounts when the refusal clears, and a focused element that unmounts drops focus on
   // <body>: hand it to the region, which stays mounted.
   const retry = () => {
-    if (Platform.OS === 'web') (refusalRegionRef.current as unknown as HTMLElement | null)?.focus()
+    focusOnWeb(refusalRegionRef.current)
     onRetryListing()
   }
 

@@ -4,12 +4,13 @@ import { Platform, View } from 'react-native'
 import { DensityPicker } from '@/components/compounds/density-picker'
 import { LanguagePicker } from '@/components/compounds/language-picker'
 import { ThemePicker } from '@/components/compounds/theme-picker'
-import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import type { OnboardingBasics } from '@/lib/actions'
 import type { DensitySetting } from '@/lib/density'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+
+import { StepHeading } from './step-heading'
 
 export type BasicsStepProps = {
   basics: OnboardingBasics
@@ -63,15 +64,7 @@ export function BasicsStep({
 
   return (
     <View className="gap-5">
-      <View className="gap-2">
-        <Heading level={2} size="base">
-          {t('onboarding:basics.title')}
-        </Heading>
-        <View className="h-px bg-border" />
-        <Text size="sm" variant="muted">
-          {t('onboarding:basics.intro')}
-        </Text>
-      </View>
+      <StepHeading title={t('onboarding:basics.title')} intro={t('onboarding:basics.intro')} />
       <View className="gap-3.5">
         <BasicsRow label={t('common:languagePicker.label')}>
           <LanguagePicker

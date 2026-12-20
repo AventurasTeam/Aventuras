@@ -4594,6 +4594,8 @@ Only `onFork`, `undoPayloadsOf`, `deltasOf` and `TARGET_MISMATCH` are
 table-agnostic; a `lib/actions/delta/__tests__/branch-scope.ts` beside
 `reverse-rows.ts` fits them better than `two-branch.ts`. Same signal.
 
+Storybook plays repeat theirs as well: a `WAIT` timing constant in 48 story files and an `isDisabled` helper in eight (counted 2026-12-20, when the triage pass gave the onboarding steps' shared pieces one home and left these as repo-wide).
+
 #### A create's payload admits the lead flag
 
 `createEntity`'s

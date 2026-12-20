@@ -5,7 +5,6 @@ import { Linking, Platform, View } from 'react-native'
 import { providerFaultReason } from '@/components/app-settings/provider-card-reasons'
 import { FormRow } from '@/components/compounds/form-row'
 import { Button } from '@/components/ui/button'
-import { Heading } from '@/components/ui/heading'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
@@ -17,9 +16,11 @@ import { t } from '@/lib/i18n'
 import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
 
+import { focusOnWeb } from './focus-hand-off'
 import { ONBOARDING_KEY_URLS } from './key-urls'
 import type { ProviderCheckFailure, ProviderFields } from './onboarding-machine'
 import { hasProviderFieldFault, type ProviderFieldFaults } from './provider-step'
+import { StepHeading } from './step-heading'
 import { StepLink } from './step-link'
 
 export type ProviderConfigStepProps = {
@@ -120,20 +121,19 @@ export function ProviderConfigStep({
   // The error box unmounts when the retry flips the check to running, and a focused element that
   // unmounts drops focus on <body>: hand it to the region, which stays mounted.
   const retry = () => {
-    if (Platform.OS === 'web') (errorRegionRef.current as unknown as HTMLElement | null)?.focus()
+    focusOnWeb(errorRegionRef.current)
     onRetry()
   }
 
   return (
     <View className="gap-5">
-      <View className="gap-2">
-        <Heading level={2} size="base">
-          {compatible
+      <StepHeading
+        title={
+          compatible
             ? t('onboarding:providerConfig.titleCompatible')
-            : t('onboarding:providerConfig.titleNative', { provider })}
-        </Heading>
-        <View className="h-px bg-border" />
-      </View>
+            : t('onboarding:providerConfig.titleNative', { provider })
+        }
+      />
 
       {compatible ? (
         <FormRow
