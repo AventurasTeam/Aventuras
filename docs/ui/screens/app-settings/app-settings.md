@@ -314,20 +314,23 @@ chips. User overrides persist in `capabilityOverrides[modelId]`;
 disabling a detected-on flag stores an **explicit `false`** so future
 refreshes do not re-enable it, while deleting the override key (and
 pruning empty per-model override objects) inherits detection again.
-For 2-state click-to-toggle flags (`reasoning`, `structuredOutput`),
-clicking flips the effective boolean and stores only
-values that differ from detection (writing `true` or `false`, or
-deleting the key when returning to the detected state). For 3-state
-`toolCalling` (where `unknown` allows closes and `false` blocks them
-at pre-flight), clicking when detected is `undefined` cycles `unknown`
-(no override) → `user-on` (`true`) → `user-off` (`false`) → `unknown`
-(delete key); when detected is `true`, clicking toggles `detected-on`
-↔ `user-off` (`false`); when detected is `false`, clicking toggles
-`detected-off` ↔ `user-on` (`true`). Visual state distinguishes
-**detected-on** (filled), **user-overridden-on** (filled, marked),
-**off** (outline), **user-overridden-off** (outline, marked —
-suppressing a detected-on flag or explicitly blocking `toolCalling`),
-and `toolCalling`'s fifth **unknown** (dashed outline)
+All three Text badges (`reasoning`, `structuredOutput`, `toolCalling`)
+read a flag detection didn't report as **unknown**, as the
+[model settings form](../../patterns/model-settings.md) and the wire
+do, so they click the same way. When detected is `undefined`, clicking
+cycles `unknown` (no override) → `user-on` (`true`) → `user-off`
+(`false`) → `unknown` (delete key), so `false` is storable for a
+provider that never detects the flag; that is what reaches the form's
+`Reasoning: not supported` and `Native`'s sent-anyway hint there. When
+detected is `true`, clicking toggles `detected-on` ↔ `user-off`
+(`false`); when detected is `false`, it toggles `detected-off` ↔
+`user-on` (`true`). Unknown and `false` differ in what they do:
+`toolCalling` unknown lets a close run and `false` blocks it at
+pre-flight; `reasoning` `false` sends no reasoning field. Visual state
+distinguishes **detected-on** (filled), **user-overridden-on**
+(filled, marked), **off** (outline), **user-overridden-off** (outline,
+marked — suppressing a detected-on flag or explicitly marking a flag
+off), and **unknown** (dashed outline)
 ([Detection](../../../architecture.md#detection)).
 
 | Category         | Badge | Capability                                                                                                                                                                                      |

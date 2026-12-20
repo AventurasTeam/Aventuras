@@ -112,7 +112,7 @@ function CapabilityBadge({
 }) {
   const hitSlop = useChipHitSlop()
   const once = useOneAtATime()
-  const visual = badgeVisual(capability, detected, override)
+  const visual = badgeVisual(detected, override)
   const name = t(`settings:providers.models.badgeState.${visual}`, {
     capability: t(`settings:providers.models.badges.${capability}`),
   })

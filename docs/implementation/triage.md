@@ -199,22 +199,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-16). **Settled by** a fix to the session count or a retry for
   the refused burst, and the lesson revisited against it.
 
-- **Capability badges read an absent `reasoning` or `structuredOutput`
-  as off; the model settings form reads it as unknown.** A Text row's
-  `🧠` and `⚙` draw an undetected flag with no override as off
-  (`components/app-settings/capability-badge.ts:45-53`), and a press
-  flips it against `detected ?? false` (`:40-41`), so it cycles absent
-  → `true` → absent and never stores `false`, per the two-state rule in
-  [`app-settings.md → Models — split by capability`](../ui/screens/app-settings/app-settings.md#models--split-by-capability).
-  The form and the wire read the same absent flag as unknown: reasoning
-  shows with the capability-unavailable note, and `Native` takes no
-  sent-anyway hint. OpenAI, NVIDIA NIM, OpenAI-compatible and custom ids
-  never detect either flag, so the form's `Reasoning: not supported`
-  state and the `Native` hint can't be reached there through the
-  badges. Found at Slice 7.11's planning (2026-12-16). **Settled by** a
-  three-state badge for both flags, as `toolCalling` has, or one
-  reading of an absent flag across the badges, the form and canon.
-
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
   `Clear model cache` tap left the pulled device database with the

@@ -420,7 +420,7 @@ export const TextRowShowsThreeBadges: Story = {
     )
     expect(badges.map((badge) => badge.getAttribute('aria-label'))).toEqual([
       badgeName('reasoning', 'detected-on'),
-      badgeName('structuredOutput', 'off'),
+      badgeName('structuredOutput', 'unknown'),
       badgeName('toolCalling', 'unknown'),
     ])
   },

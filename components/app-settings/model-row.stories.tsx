@@ -215,20 +215,25 @@ const favoriteName = (model: string) => t('settings:providers.models.row.favorit
 const unfavoriteName = (model: string) => t('settings:providers.models.row.unfavorite', { model })
 const removeName = (model: string) => t('settings:providers.models.row.remove', { model })
 
-/** A Text row: three badges by name in order, the window chip, the star; a listed id has no `×`. */
+/**
+ * A Text row: three badges by name in order, an undetected flag dashed as unknown, the window chip,
+ * the star; a listed id has no `×`.
+ */
 export const ShowsThreeBadgesInOrder: Story = {
+  args: { initial: rowData(MODEL, { detected: { reasoning: false } }) },
   play: async () => {
     await waitForTier('desktop', WAIT)
     const row = rowOf('text', MODEL)
     const badges = within(row).getAllByTestId(/^model-badge-/)
     expect(badges.map((badge) => badge.getAttribute('aria-label'))).toEqual([
       'Reasoning: off',
-      'Structured output: off',
+      'Structured output: unknown',
       'Tool calling: unknown',
     ])
     expect(badges.map((badge) => badge.textContent)).toEqual(['🧠', '⚙', '🔧'])
-    await expect(badges[2]).toHaveClass('border-dashed')
     await expect(badges[0]).not.toHaveClass('border-dashed')
+    await expect(badges[1]).toHaveClass('border-dashed')
+    await expect(badges[2]).toHaveClass('border-dashed')
     await expect(
       within(row).getByRole('button', { name: 'Context window: 65,536 tokens, detected' }),
     ).toHaveTextContent('64k')
@@ -300,7 +305,7 @@ export const BadgeIgnoresAPressWhileItsWriteRuns: Story = {
     await expect(args.onBadgeChange).toHaveBeenLastCalledWith({ set: { reasoning: false } })
 
     // The guard is per badge: another badge's write goes through meanwhile.
-    await userEvent.click(within(row).getByRole('button', { name: 'Structured output: off' }))
+    await userEvent.click(within(row).getByRole('button', { name: 'Structured output: unknown' }))
     await expect(args.onBadgeChange).toHaveBeenCalledTimes(2)
     await expect(args.onBadgeChange).toHaveBeenLastCalledWith({ set: { structuredOutput: true } })
 
