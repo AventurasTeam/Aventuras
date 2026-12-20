@@ -61,18 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **A user cancel logs `pipeline.run_aborted` at error level.**
-  `lib/pipeline/runtime/orchestrator.ts:526` calls `logger.error` for
-  every abort, a Stop included, so the dev client's LogBox raises a red
-  toast on each cancel (seen on Android in Slice 7.1). Pre-existing; the
-  slice changed nothing there. Canon says a cancel has no error path
-  ([User cancel = abort](../generation-pipeline.md#user-cancel--abort-no-error-path)),
-  yet every Stop raises the toast an error does.
-  **Settled by** deciding the level per `cause.reason` (a user cancel
-  at `debug` or `warn`, a phase failure at `error`) and checking
-  [observability.md](../observability.md#logger-contract) for what the
-  event's level is meant to signal.
-
 - **An Anthropic stream's null cache counters can wipe the cache
   figures an entry records.** `@ai-sdk/anthropic` builds the raw usage
   `tokenFiguresOf` reads (`lib/ai/usage-figures.ts:49-50`) by spreading

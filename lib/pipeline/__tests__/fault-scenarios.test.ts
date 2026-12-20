@@ -189,6 +189,10 @@ describe('stub fault scenarios', () => {
     }
     expect(fields('pipeline.phase_failed')).toMatchObject({ phase: 'gen', ...logged })
     expect(fields('pipeline.run_aborted')).toMatchObject({ reason: 'phase-failure', ...logged })
+    const aborted = getDiagnosticsSnapshot().logEntries.find(
+      (e) => e.kind === 'pipeline.run_aborted',
+    )
+    expect(aborted?.level).toBe('error')
   })
 
   it('user cancellation → aborted, ambient cleared', async () => {
@@ -207,8 +211,10 @@ describe('stub fault scenarios', () => {
     off()
 
     expect(result.outcome).toBe('aborted')
-    expect(getDiagnosticsSnapshot().logEntries.some((e) => e.kind === 'pipeline.run_aborted')).toBe(
-      true,
+    const aborted = getDiagnosticsSnapshot().logEntries.find(
+      (e) => e.kind === 'pipeline.run_aborted',
     )
+    // A warn or error line would raise the dev client's LogBox toast on every Stop.
+    expect(aborted).toMatchObject({ level: 'debug', fields: { reason: 'user-cancel' } })
   })
 })

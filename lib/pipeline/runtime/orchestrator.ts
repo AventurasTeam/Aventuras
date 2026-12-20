@@ -525,7 +525,8 @@ async function abortRun(run: RunState, ctx: RunCtx, cause: AbortCause): Promise<
       { actionId: run.actionId },
     )
   turnCaptureSink.endTurn(run.actionId, outcome, cause.reason)
-  logger.error(
+  // A cancel is no failure, and the dev client's LogBox toasts every warn and error line.
+  logger[failure === undefined ? 'debug' : 'error'](
     'pipeline.run_aborted',
     {
       runId: run.runId,

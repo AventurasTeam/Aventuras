@@ -113,8 +113,9 @@ turn-capture sink, not the logger. The logger is reserved for
 **semantic** emissions where a subsystem deliberately reached for
 "this is noteworthy."
 
-- **`error`** — failure that did not recover (pipeline aborted,
-  provider error after retries exhausted).
+- **`error`** — failure that did not recover (pipeline aborted by a
+  failure, provider error after retries exhausted). A user cancel's
+  `pipeline.run_aborted` logs at `debug`: a cancel is no failure.
 - **`warn`** — degraded path taken or anomaly handled (classifier
   clamped, retry succeeded, soft-fail, schema repair).
 - **`debug`** — verbose detail, off by default even when master is
