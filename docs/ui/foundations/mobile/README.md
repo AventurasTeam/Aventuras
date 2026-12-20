@@ -43,11 +43,11 @@ link.
   toggle crossed with viewport toggle.
 - [`touch.md`](./touch.md) — touch grammar: minimal-translation
   philosophy, hover replacement (always-visible-muted via
-  icon-actions rule), gesture vocabulary, save bar
-  hide-on-keyboard, status pill tap-to-popover, tap-to-tooltip
+  icon-actions rule), gesture vocabulary, save bar riding above
+  the keyboard, status pill tap-to-popover, tap-to-tooltip
   scope.
 - [`touch.html`](./touch.html) — interactive demo: hover-vs-touch
-  toggle, status-pill tap-to-popover, save-bar hide-on-keyboard.
+  toggle, status-pill tap-to-popover, save bar above the keyboard.
 - [`platform.md`](./platform.md) — platform contract: target
   scoping (Expo iOS / Android, Electron desktop), safe-area
   handling, OS back integration, keyboard avoidance, sheet
