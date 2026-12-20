@@ -483,9 +483,7 @@
                 </div>
               {/if}
             {:else}
-              <p class="text-muted-foreground text-xs">
-                The reviewer did not provide a review for this response.
-              </p>
+              <p class="text-muted-foreground text-xs">Style review was not found.</p>
             {/if}
             {#if styleReview?.newerFailure}
               <p class="text-xs text-amber-600 dark:text-amber-400">
