@@ -165,7 +165,7 @@ function storySettings(
   defaultStorySettings: Partial<StorySettings>,
   embeddingModelId: string | null,
   embeddingProviderId: string | null,
-  effectiveDim?: number | null,
+  effectiveDim?: number,
 ): StorySettings {
   return buildStorySettings(
     'adventure',

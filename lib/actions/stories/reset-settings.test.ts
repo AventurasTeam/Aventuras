@@ -321,7 +321,7 @@ describe('resetStorySettings', () => {
     const locked = buildStorySettings(
       'adventure',
       {
-        defaultStorySettings: { classifierCadence: 2 },
+        defaultStorySettings: { classifierCadence: 2, embeddingBackend: 'provider' },
         embeddingModelId: 'locked-embed',
         embeddingProviderId: 'provider_locked',
         defaultSuggestionCategories: { adventure: [], creative: [] },

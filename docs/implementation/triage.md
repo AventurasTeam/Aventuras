@@ -778,21 +778,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the picker's trigger wrapping itself in
   the reason tooltip, as Shape 1's does.
 
-- **A local-backend story can carry an `embedding_provider_id`.**
-  `buildStorySettings` (`lib/db/stories/story-settings-defaults.ts`)
-  copies `app.embeddingProviderId` whatever the backend, while
-  `docs/data-model.md` (`stories.settings`) says the key is null or
-  undefined when `embeddingBackend` is `local`. The dev seed's app
-  settings hold a local backend with `embeddingProviderId:
-'prov_local'` (the seed entry above), so a story created in the app
-  on a seeded database carries it; the seed's own stories don't.
-  `resetStorySettings` already drops the key on local. Harmless to the
-  embedder today (a local story's resolver ignores it) but it reads as a
-  provider reference to a scan. Found at Slice 7.14's review
-  (2026-12-19). **Settled by** `buildStorySettings` omitting the key on
-  a local backend, as the reset's repair path does, beside the seed
-  fix above.
-
 - **A refused or failed settings repair still logs as repaired.**
   `resetStorySettings` (`lib/actions/stories/reset-settings.ts`) logs
   `action_layer.story_settings_repaired` before its repair batch runs,

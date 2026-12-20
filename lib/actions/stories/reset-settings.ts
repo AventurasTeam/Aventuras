@@ -118,14 +118,8 @@ export async function resetStorySettings(
         embeddingModelId: carried ? carried.modelId : appSettings.embeddingModelId,
         embeddingProviderId: carried ? carried.providerId : appSettings.embeddingProviderId,
       },
-      carried ? carried.effectiveDim : null,
+      carried?.effectiveDim ?? undefined,
     )
-    if (settings.embeddingBackend === 'local') {
-      // Truncation is provider-only, so on local both keys describe nothing while
-      // still reading live — as the swap engine drops them on a flip to local.
-      delete settings.embedding_provider_id
-      delete settings.effectiveDim
-    }
     // A dropped carry relabels the story onto an embedder that never wrote its
     // vectors, and nothing re-derives staleness from a relabel: retrieval misses
     // silently while the pill calls the index current, forever. Flagged on every

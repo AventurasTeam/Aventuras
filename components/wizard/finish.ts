@@ -309,7 +309,7 @@ export async function finishWizard(
     worldTimeOrigin: s.definition.worldTimeOrigin,
   }
 
-  const settings = buildStorySettings(definition.mode, appDefaults, effectiveDim)
+  const settings = buildStorySettings(definition.mode, appDefaults, effectiveDim ?? undefined)
 
   // Opening refs commit only when they resolve to a row this transaction
   // materializes, that row is active, and its kind belongs in that field: a

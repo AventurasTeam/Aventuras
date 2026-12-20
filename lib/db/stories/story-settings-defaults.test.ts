@@ -23,6 +23,14 @@ function app(over: Partial<BuildStorySettingsApp> = {}): BuildStorySettingsApp {
   }
 }
 
+const providerApp = (over: Partial<BuildStorySettingsApp> = {}): BuildStorySettingsApp =>
+  app({
+    embeddingModelId: 'text-embedding-3-small',
+    embeddingProviderId: 'prov-1',
+    ...over,
+    defaultStorySettings: { embeddingBackend: 'provider', ...over.defaultStorySettings },
+  })
+
 describe('STORY_SETTINGS_DEFAULTS', () => {
   it('is a complete, parseable StorySettings', () => {
     expect(() => storySettingsSchema.parse(STORY_SETTINGS_DEFAULTS)).not.toThrow()
@@ -123,35 +131,45 @@ describe('buildStorySettings', () => {
   it('does not let a stale app-default provider id outrank the app selection', () => {
     const s = buildStorySettings(
       'adventure',
-      app({
-        defaultStorySettings: { embedding_provider_id: 'stale-prov' },
-        embeddingModelId: 'fresh/model',
-        embeddingProviderId: 'prov-1',
-      }),
+      providerApp({ defaultStorySettings: { embedding_provider_id: 'stale-prov' } }),
     )
     expect(s.embedding_provider_id).toBe('prov-1')
   })
 
-  it('stores a positive effectiveDim from the 3rd param', () => {
-    expect(buildStorySettings('adventure', app(), 1024).effectiveDim).toBe(1024)
+  // data-model.md → stories.settings: both keys are provider-only.
+  it('omits the provider id and effectiveDim on a local backend', () => {
+    const s = buildStorySettings(
+      'adventure',
+      app({
+        defaultStorySettings: { embeddingBackend: 'local', effectiveDim: 512 },
+        embeddingModelId: 'fresh/model',
+        embeddingProviderId: 'prov-1',
+      }),
+      1024,
+    )
+    expect(s.embeddingBackend).toBe('local')
+    expect(Object.hasOwn(s, 'embedding_provider_id')).toBe(false)
+    expect(Object.hasOwn(s, 'effectiveDim')).toBe(false)
   })
 
-  it('omits effectiveDim when null (native dim) so the field stays absent', () => {
-    expect(buildStorySettings('adventure', app(), null).effectiveDim).toBeUndefined()
-    expect(buildStorySettings('adventure', app()).effectiveDim).toBeUndefined()
+  it('stores a positive effectiveDim from the 3rd param', () => {
+    expect(buildStorySettings('adventure', providerApp(), 1024).effectiveDim).toBe(1024)
+  })
+
+  it('omits effectiveDim when absent (native dim) so the field stays absent', () => {
+    expect(Object.hasOwn(buildStorySettings('adventure', providerApp()), 'effectiveDim')).toBe(
+      false,
+    )
   })
 
   // The template is App Settings' default dim; a story resolving to native must not inherit it.
   it('drops a stored default effectiveDim when the story resolves to native', () => {
-    const template = app({ defaultStorySettings: { effectiveDim: 512 } })
-    expect(Object.hasOwn(buildStorySettings('adventure', template, null), 'effectiveDim')).toBe(
-      false,
-    )
+    const template = providerApp({ defaultStorySettings: { effectiveDim: 512 } })
     expect(Object.hasOwn(buildStorySettings('adventure', template), 'effectiveDim')).toBe(false)
   })
 
   it("stores the story's own effectiveDim over a stored default", () => {
-    const template = app({ defaultStorySettings: { effectiveDim: 512 } })
+    const template = providerApp({ defaultStorySettings: { effectiveDim: 512 } })
     expect(buildStorySettings('adventure', template, 1024).effectiveDim).toBe(1024)
   })
 })
