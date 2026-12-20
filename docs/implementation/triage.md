@@ -415,28 +415,6 @@ slice-planning gate forces its resolution before that slice is planned.
   checking canon's upgrade-prompt rule for a non-catalog model, then a
   test either way.
 
-- **Closing App Settings during an install's commit skips its
-  adoption.** Unmounting the download dialog mid-commit abandons the run
-  (`components/compounds/embedder-download-dialog.tsx:1790-1796`) while
-  the commit still lands, so no resolution fires and the panel's
-  `onInstalled` (`components/compounds/embedding-models-panel.tsx:325`)
-  never runs: a first local model isn't adopted as the default for new
-  stories, and the open story's drain isn't kicked. The window is the
-  commit's few milliseconds. Older for curated installs; Slice 7.8
-  extends it to Hugging Face ids and imports. Found at Slice 7.8's
-  review (2026-12-07). **Settled by** moving the adoption and the kick
-  onto the commit's own path.
-
-- **A failed default adoption is only logged.** When `onInstalled`'s
-  adoption of a first local model fails, the panel's `setDefault` logs
-  `embedder.default_save_failed`
-  (`components/compounds/embedding-models-panel.tsx:252-261`) and shows
-  nothing, after the dialog has already said the model is installed.
-  Slice 7.12 rebuilds the default embedder card and is the likely
-  owner. Found at Slice 7.8's review (2026-12-07). **Settled by** a
-  visible failure for the adoption, wherever 7.12 puts the default's
-  writes.
-
 - **The download dialog hangs under StrictMode or a Fast Refresh.** Its
   unmount effect
   (`components/compounds/embedder-download-dialog.tsx:1790-1796`)

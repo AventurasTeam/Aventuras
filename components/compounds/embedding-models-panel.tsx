@@ -56,6 +56,7 @@ import {
 import { attempt, messageOf } from '@/lib/thrown'
 
 import { CuratedModelPicker } from './curated-model-picker'
+import { saveNotice, toastSaveNotice } from './embedder-default-save'
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
 import type {
   DialogDriver,
@@ -83,6 +84,25 @@ function setStoredModelEp(
   source: 'catalog' | 'user',
 ): Promise<void> {
   return setLocalModelEp(modelId, ep, source, { test: true })
+}
+
+// Settings read live: the render that opened the dialog may be long stale when the commit lands.
+// Only into an empty local slot: `embeddingModelId` doubles as the provider arm's model name, so
+// adopting under a provider backend sends a catalog id to the API at embed time.
+async function adoptFirstLocalModel(modelId: string): Promise<void> {
+  const settings = appSettingsStore.getAppSettings()
+  const backend = settings.defaultStorySettings.embeddingBackend ?? 'local'
+  if (backend !== 'local' || settings.embeddingModelId !== null) return
+  const notice = await saveNotice(
+    () =>
+      setEmbedderDefaults(
+        { backend: 'local', modelId, providerId: null },
+        { db, runInTransaction },
+      ),
+    'embedder.default_save_failed',
+    { modelId },
+  )
+  if (notice !== null) toastSaveNotice(notice)
 }
 
 // The catalog's own default is recorded as `catalog`, so the row reads as never overridden.
@@ -171,10 +191,6 @@ export function EmbeddingModelsPanel({
     refresh,
   } = useInstalledModels(listInstalled)
   const executionProviders = executionProvidersFor(platformKey)
-  const backend = appSettingsStore.useAppSettings(
-    (s) => s.defaultStorySettings.embeddingBackend ?? 'local',
-  )
-  const embeddingModelId = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
   // Every row's "last tested" reads one clock, retaken per listing so no result postdates it.
   const [nowMs, setNowMs] = useState(() => Date.now())
   // Pruned when the listing changes, so a folder removed and reinstalled comes back collapsed.
@@ -218,15 +234,6 @@ export function EmbeddingModelsPanel({
     (id: string) => findInstallCollision(id, listingRef.current),
     [],
   )
-
-  const setDefault = useCallback((modelId: string) => {
-    void setEmbedderDefaults(
-      { backend: 'local', modelId, providerId: null },
-      { db, runInTransaction },
-    ).catch((e: unknown) => {
-      logger.error('embedder.default_save_failed', { error: messageOf(e) })
-    })
-  }, [])
 
   // The drain embeds only the open story's rows, so the kick names the story open when it fires.
   // It only warms them: retrieval embeds any row still stale before it reads.
@@ -291,15 +298,14 @@ export function EmbeddingModelsPanel({
     [surfaceNavigate],
   )
 
-  const onInstalled = useCallback(
+  // From the commit, not the resolution: App Settings closing mid-commit skips only the latter.
+  const onCommitted = useCallback(
     (modelId: string) => {
       refresh()
-      // Only into an empty local slot: `embeddingModelId` doubles as the provider arm's model
-      // name, so adopting under a provider backend sends a catalog id to the API at embed time.
-      if (backend === 'local' && embeddingModelId === null) setDefault(modelId)
+      void adoptFirstLocalModel(modelId)
       kickOpenStoryDrain()
     },
-    [refresh, backend, embeddingModelId, setDefault, kickOpenStoryDrain],
+    [refresh, kickOpenStoryDrain],
   )
 
   // Counts opens, so a dialog that resolved remounts with a fresh reducer and resolve-once
@@ -377,9 +383,7 @@ export function EmbeddingModelsPanel({
 
   const onResolve = (ended: DialogSession, result: DialogResolution) => {
     closeSession(ended.key)
-    if (result.kind === 'installed') {
-      onInstalled(result.modelId)
-    } else if (result.kind === 'error') {
+    if (result.kind === 'error') {
       // A failed commit may have written meta.json before the error reached us: list it.
       refresh()
     } else if (result.kind === 'use-curated') {
@@ -496,6 +500,7 @@ export function EmbeddingModelsPanel({
           init={session.init}
           driver={session.driver}
           onResolve={(result) => onResolve(session, result)}
+          onCommitted={onCommitted}
           findCollision={findCollision}
           executionProviders={executionProviders}
         />

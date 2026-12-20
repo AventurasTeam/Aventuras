@@ -777,7 +777,11 @@ execution providers.
 Plus a **resolution callback** — `(result) => void` — that fires
 when the dialog resolves with one of the values listed under
 [State machine](#state-machine). The host owns what to do with each
-outcome.
+outcome. A host may also pass a **commit callback** —
+`(modelId) => void` — that fires once an install's commit lands,
+before the `installed` resolution, and fires even when the dialog
+unmounted mid-commit, which skips the resolution: what a host does
+after an install belongs there.
 
 ## Mobile expression
 

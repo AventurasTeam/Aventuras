@@ -272,6 +272,7 @@ type RenderOptions = {
   init: DialogInit
   driver: DialogDriver
   onOpenChange?: (open: boolean) => void
+  onCommitted?: (modelId: string) => void
   findCollision?: (id: string) => InstallCollision | null
   executionProviders?: readonly ExecutionProviderName[]
 }
@@ -1658,6 +1659,91 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
       expect(onOpenChange).toHaveBeenCalledWith(false)
     },
   )
+})
+
+describe("EmbedderDownloadDialog — a commit's host follow-ups", () => {
+  const paths = {
+    curated: {
+      init: CURATED_INIT,
+      modelId: CURATED.id,
+      over: { smokeTestEmbed: async () => ({ dim: CURATED.dim }) },
+      start: acceptLicense,
+    },
+    'HF-id': {
+      init: HF_INIT,
+      modelId: MODEL_ID,
+      over: {},
+      start: async () => {
+        await acceptLicense()
+        await confirmOptions()
+      },
+    },
+    import: {
+      init: IMPORT_INIT,
+      modelId: IMPORT_ID,
+      over: { stageImport: async () => STAGED },
+      start: () => confirmImport(),
+    },
+  } satisfies Record<
+    string,
+    { init: DialogInit; modelId: string; over: Partial<DialogDriver>; start: () => Promise<void> }
+  >
+  const pathNames = Object.keys(paths) as (keyof typeof paths)[]
+
+  it.each(pathNames)('reports the commit before it resolves the install (%s)', async (path) => {
+    const order: string[] = []
+    const { driver } = fakeDriver(paths[path].over)
+    const { onResolve } = renderDialog({
+      init: paths[path].init,
+      driver,
+      onCommitted: (modelId) => order.push(`committed:${modelId}`),
+    })
+    onResolve.mockImplementation((result) => {
+      order.push(`resolved:${result.kind}`)
+    })
+
+    await paths[path].start()
+
+    await waitFor(() => expect(onResolve).toHaveBeenCalled())
+    expect(order).toEqual([`committed:${paths[path].modelId}`, 'resolved:installed'])
+  })
+
+  it.each(pathNames)(
+    'reports a commit that lands after an unmount, though nothing resolves (%s)',
+    async (path) => {
+      const persist = deferred()
+      const onCommitted = vi.fn<(modelId: string) => void>()
+      const { driver } = fakeDriver({ ...paths[path].over, persistInstall: () => persist.promise })
+      const { onResolve, unmount } = renderDialog({ init: paths[path].init, driver, onCommitted })
+
+      await paths[path].start()
+      await waitFor(() => expect(driver.persistInstall).toHaveBeenCalled())
+      unmount()
+      persist.resolve()
+
+      await waitFor(() => expect(onCommitted).toHaveBeenCalledWith(paths[path].modelId))
+      expect(onCommitted).toHaveBeenCalledTimes(1)
+      expect(onResolve).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(pathNames)('reports nothing for a commit that fails (%s)', async (path) => {
+    const onCommitted = vi.fn<(modelId: string) => void>()
+    const { driver } = fakeDriver({
+      ...paths[path].over,
+      persistInstall: async () => {
+        throw new Error('EACCES: permission denied')
+      },
+    })
+    const { onResolve } = renderDialog({ init: paths[path].init, driver, onCommitted })
+
+    await paths[path].start()
+
+    await waitFor(() => expect(driver.deletePartial).toHaveBeenCalled())
+    await flush()
+    expect(onCommitted).not.toHaveBeenCalled()
+    expect(onResolve).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' }))
+  })
 })
 
 describe('EmbedderDownloadDialog — declining the license', () => {

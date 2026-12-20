@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import { Controller, type Control } from 'react-hook-form'
 import { Linking, Platform, ScrollView, View } from 'react-native'
 
@@ -1157,6 +1165,9 @@ type EmbedderDownloadDialogProps = {
   init: DialogInit
   driver: DialogDriver
   onResolve: (result: DialogResolution) => void
+  /** Once an install's commit lands, before its resolution, and even after an unmount that skips
+   *  the resolution: the host's follow-ups to an install belong here. */
+  onCommitted?: (modelId: string) => void
   /** Ids an HF-id or import install must not take; the panel builds it from the installed listing.
    *  Default: the catalog and the removal mark only. */
   findCollision?: (id: string) => InstallCollision | null
@@ -1565,6 +1576,7 @@ async function commitInstall(
     plan: readonly DownloadPlanRow[]
     defaultEp: ExecutionProviderName
     hashes: Readonly<Record<string, string>>
+    onCommitted: (modelId: string) => void
   },
 ): Promise<void> {
   const { session, driver, run, modelId, plan, defaultEp, hashes, isCancelled, dispatch } = ctx
@@ -1604,7 +1616,9 @@ async function commitInstall(
     )
     return
   }
-  if (committed && !isCancelled()) dispatch({ type: 'all-verified', modelId })
+  if (!committed) return
+  ctx.onCommitted(modelId)
+  if (!isCancelled()) dispatch({ type: 'all-verified', modelId })
 }
 
 async function runVerifyStep(
@@ -1613,6 +1627,7 @@ async function runVerifyStep(
     modelId: string
     plan: readonly DownloadPlanRow[]
     defaultEp: ExecutionProviderName
+    onCommitted: (modelId: string) => void
   },
 ): Promise<void> {
   const { session, driver, run, modelId, plan, isCancelled, dispatch } = ctx
@@ -1671,7 +1686,12 @@ function importFailureOf(
 
 /** Confirm, copy, write the picked EP, smoke test under it, commit: the custom-import order. */
 async function runImportStep(
-  ctx: StepContext & { modelId: string; bundle: ImportBundle; options: InstallOptions },
+  ctx: StepContext & {
+    modelId: string
+    bundle: ImportBundle
+    options: InstallOptions
+    onCommitted: (modelId: string) => void
+  },
 ): Promise<void> {
   const { session, driver, modelId, bundle, options, isCancelled, dispatch } = ctx
   const at: { entered: boolean; staged: boolean; phase: ImportPhase } = {
@@ -1746,7 +1766,9 @@ async function runImportStep(
   } finally {
     session.transfer = null
   }
-  if (committed && !isCancelled()) dispatch({ type: 'all-verified', modelId })
+  if (!committed) return
+  ctx.onCommitted(modelId)
+  if (!isCancelled()) dispatch({ type: 'all-verified', modelId })
 }
 
 export function EmbedderDownloadDialog({
@@ -1755,6 +1777,7 @@ export function EmbedderDownloadDialog({
   init,
   driver,
   onResolve,
+  onCommitted,
   findCollision = collisionWithCatalogOrMark,
   executionProviders = executionProvidersFor(embedderPlatformKey()),
 }: EmbedderDownloadDialogProps) {
@@ -1765,6 +1788,12 @@ export function EmbedderDownloadDialog({
   const sessionRef = useRef<InstallSession | null>(null)
   const resolvedRef = useRef(false)
   const closeOnCommitRef = useRef(false)
+  // Read when a commit lands, which may be after this dialog unmounted.
+  const onCommittedRef = useRef(onCommitted)
+  useLayoutEffect(() => {
+    onCommittedRef.current = onCommitted
+  }, [onCommitted])
+  const reportCommitted = useCallback((modelId: string) => onCommittedRef.current?.(modelId), [])
 
   const cardFetching = state.kind === 'card-fetch'
   useEffect(() => {
@@ -1844,6 +1873,7 @@ export function EmbedderDownloadDialog({
         modelId: target.modelId,
         plan: target.plan,
         defaultEp,
+        onCommitted: reportCommitted,
         isCancelled: () => cancelled || session.abandoned,
         dispatch,
       }),
@@ -1851,7 +1881,7 @@ export function EmbedderDownloadDialog({
     return () => {
       cancelled = true
     }
-  }, [verifying, driver, init, defaultEp])
+  }, [verifying, driver, init, defaultEp, reportCommitted])
 
   const importValues = state.kind === 'importing' ? state.values : null
   useEffect(() => {
@@ -1867,6 +1897,7 @@ export function EmbedderDownloadDialog({
         modelId: importValues.modelId,
         bundle: init.bundle,
         options: importValues.options,
+        onCommitted: reportCommitted,
         isCancelled: () => cancelled || session.abandoned,
         dispatch,
       }),
@@ -1874,7 +1905,7 @@ export function EmbedderDownloadDialog({
     return () => {
       cancelled = true
     }
-  }, [importValues, driver, init])
+  }, [importValues, driver, init, reportCommitted])
 
   // An unmount mid-step (App Settings closed under the dialog) cancels and cleans up too.
   useEffect(() => {
