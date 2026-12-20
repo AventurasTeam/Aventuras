@@ -8,6 +8,7 @@ import {
 } from 'ai'
 
 import { escapeRegExp } from '@/lib/regexp'
+import { stringifyThrown } from '@/lib/thrown'
 
 import type { ResolveTarget } from '../agents'
 import type { ContextWindowFailure } from '../context-window'
@@ -70,19 +71,8 @@ const REQUEST_BUILD_ERRORS = [
   UnsupportedFunctionalityError,
 ] as const
 
-// A thrown value need not be coercible: `String()` on a null-prototype object
-// throws, which would replace the provider failure with a TypeError.
-function coerce(value: unknown): string {
-  try {
-    const text = String(value)
-    return text === '[object Object]' ? JSON.stringify(value) : text
-  } catch {
-    return '[uncoercible value]'
-  }
-}
-
 function labelOf(error: unknown): string {
-  if (!(error instanceof Error)) return coerce(error)
+  if (!(error instanceof Error)) return stringifyThrown(error)
   // The AI SDK stamps every error name with an `AI_` prefix; it carries no
   // information the surrounding log line doesn't already have.
   const name = error.name.replace(/^AI_/, '')

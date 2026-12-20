@@ -288,14 +288,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found at Slice 7.4's planning (2026-12-06). **Settled by** that policy
   call.
 
-- **`messageOf` can throw on a null-prototype value.** `lib/thrown.ts:3`
-  falls back to `String(error)`, which throws "Cannot convert object to
-  primitive value" for `Object.create(null)`, so a helper that promises
-  never to reject and calls `messageOf` in its catch can reject. Theoretical
-  for today's writers, which throw `Error`s. Found during Slice 7.4's
-  execution (2026-12-06). **Settled by** a guarded stringify in
-  `messageOf` (a `try` around `String`, or `Object.prototype.toString`).
-
 - **`font-mono` on an `Input` or `Textarea` crashes Android.** The
   primitives (`components/ui/input.tsx:123-135`,
   `components/ui/textarea.tsx:86-109`) hand a consumer's font-family
