@@ -61,21 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **Every dev launch on Android raises a LogBox warnings toast.**
-  `components/ui/controlled-text-sync.native.ts:3-5` deep-imports three
-  `react-native/Libraries/Components/TextInput/*NativeComponent`
-  modules for their `Commands`, and React Native warns "Deep imports
-  from the 'react-native' package are deprecated" for each as the
-  bundle loads, so the dev client shows "Open debugger to view
-  warnings" on the home screen at every launch (a boot catalog refresh
-  against an unreachable endpoint adds its `provider.catalog_refresh_failed`
-  warning when diagnostics are on). The toast hides real warnings and
-  swallows taps at the bottom of the screen; a React Native release
-  that drops deep imports breaks the module outright. Found on an
-  Android AVD at Slice 7.4's review (2026-12-06), where it had been
-  taken for an App Settings warning. **Settled by** reaching the
-  commands through a public API, or a patch that exports them.
-
 - **A native `Popover` would open behind a Dialog.**
   `components/ui/popover.tsx` raises its overlay to 100 on web only; on
   native it stays at 0, under a Dialog's 50, as the native `Select` did

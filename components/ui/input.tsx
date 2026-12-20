@@ -96,7 +96,6 @@ export function Input({
   const { hostRef, fieldProps } = useControlledTextSync({
     value,
     defaultValue,
-    multiline: props.multiline,
     onChange,
   })
   const fieldRef = mergeRefs(hostRef, ref)

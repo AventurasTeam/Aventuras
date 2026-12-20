@@ -1,12 +1,25 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
-import { Platform, type TextInput } from 'react-native'
-import { Commands as AndroidTextInputCommands } from 'react-native/Libraries/Components/TextInput/AndroidTextInputNativeComponent'
-import { Commands as MultilineTextInputCommands } from 'react-native/Libraries/Components/TextInput/RCTMultilineTextInputNativeComponent'
-import { Commands as SinglelineTextInputCommands } from 'react-native/Libraries/Components/TextInput/RCTSingelineTextInputNativeComponent'
+import { codegenNativeCommands, type TextInput } from 'react-native'
 
 import type { ControlledTextSyncArgs, ControlledTextSyncResult } from './controlled-text-sync-types'
 
 type ChangeEvent = Parameters<NonNullable<ComponentProps<typeof TextInput>['onChange']>>[0]
+
+type TextInputCommands = {
+  setTextAndSelection(
+    viewRef: TextInput,
+    mostRecentEventCount: number,
+    value: string | null,
+    start: number,
+    end: number,
+  ): void
+}
+
+// RN dispatches a host command by name, so one object serves every platform's TextInput host;
+// RN's own per-platform Commands sit behind deep imports that dev builds warn about.
+const textInputCommands = codegenNativeCommands<TextInputCommands>({
+  supportedCommands: ['setTextAndSelection'],
+})
 
 // Inside a portal (@rn-primitives/dialog — every Sheet/Select form), the
 // consumer's state lives outside the portal, so a controlled `value` reaches
@@ -22,7 +35,6 @@ type ChangeEvent = Parameters<NonNullable<ComponentProps<typeof TextInput>['onCh
 export function useControlledTextSync({
   value,
   defaultValue,
-  multiline,
   onChange,
 }: ControlledTextSyncArgs): ControlledTextSyncResult {
   const hostRef = useRef<TextInput | null>(null)
@@ -41,14 +53,14 @@ export function useControlledTextSync({
     lastNativeTextRef.current = value
     const host = hostRef.current
     if (host == null) return
-    const commands =
-      Platform.OS === 'android'
-        ? AndroidTextInputCommands
-        : multiline === true
-          ? MultilineTextInputCommands
-          : SinglelineTextInputCommands
-    commands.setTextAndSelection(host, eventCountRef.current, value, value.length, value.length)
-  }, [value, multiline])
+    textInputCommands.setTextAndSelection(
+      host,
+      eventCountRef.current,
+      value,
+      value.length,
+      value.length,
+    )
+  }, [value])
 
   return { hostRef, fieldProps: { defaultValue: initialText, onChange: handleChange } }
 }
