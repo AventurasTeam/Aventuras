@@ -33,6 +33,14 @@ const DEFAULT_APPEARANCE: Appearance = {
   density: 'default',
 }
 
+const DEFAULT_CATEGORIES_BY_MODE: {
+  adventure: SuggestionCategory[]
+  creative: SuggestionCategory[]
+} = {
+  adventure: [...DEFAULT_SUGGESTION_CATEGORIES.adventure],
+  creative: [...DEFAULT_SUGGESTION_CATEGORIES.creative],
+}
+
 export const APP_SETTINGS_DEFAULTS = {
   providers: [] as ProviderInstance[],
   profiles: [DEFAULT_NARRATIVE_PROFILE],
@@ -43,10 +51,7 @@ export const APP_SETTINGS_DEFAULTS = {
   classifierWindowMaxEntries: 20,
   defaultStorySettings: { activePackId: BUNDLED_PACK_ID } as Partial<StorySettings>,
   defaultCalendarId: null as string | null,
-  defaultSuggestionCategories: {
-    adventure: [...DEFAULT_SUGGESTION_CATEGORIES.adventure],
-    creative: [...DEFAULT_SUGGESTION_CATEGORIES.creative],
-  } as { adventure: SuggestionCategory[]; creative: SuggestionCategory[] },
+  defaultSuggestionCategories: DEFAULT_CATEGORIES_BY_MODE,
   appearance: DEFAULT_APPEARANCE,
   uiLanguage: 'en',
   onboardingCompletedAt: null as number | null,
