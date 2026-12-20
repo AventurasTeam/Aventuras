@@ -217,7 +217,7 @@ export const CustomInputError: Story = {
     await toggle()
     await userEvent.click(await screen.findByText('Custom…'))
     expect(
-      await screen.findByText(/Custom dims not on the model's curated ladder/),
+      await screen.findByText(/Custom dims not on the model's supported ladder/),
     ).toBeInTheDocument()
     const input = await screen.findByTestId('memory-cost-custom')
     await userEvent.type(input, '12.5')

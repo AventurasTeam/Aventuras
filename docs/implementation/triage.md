@@ -734,15 +734,6 @@ the iframe … Received URL: unknown due to CORS`
   none, so nothing shows today. Found at Slice 7.12's review
   (2026-12-16). **Settled by** seeding `embeddingProviderId: null`.
 
-- **The `Custom…` caveat says "curated ladder".**
-  `locales/en/wizard.json` → `memoryCost.customCaveat` reads "the
-  model's curated ladder", while
-  [`wizard.md → Memory cost`](../ui/screens/wizard/wizard.md#memory-cost--matryoshka-effective-dim)
-  says "supported ladder", and the ladder is now the user-declared
-  rungs. The shared effective-dim picker carries the copy into App
-  Settings · Memory. Found at Slice 7.12's review (2026-12-16).
-  **Settled by** rewording the value (C11 allows rewording).
-
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
   `Clear model cache` tap left the pulled device database with the
