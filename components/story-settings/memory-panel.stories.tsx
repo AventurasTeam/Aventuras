@@ -1902,7 +1902,10 @@ export const KeepStaleStoreIsNotAFailure: Story = {
   ),
   play: async () => {
     await keepAfterPickingGemma()
-    expect(await screen.findByText(t('storySettings:save.stale'))).toBeInTheDocument()
+    const stale = t('storySettings:save.stale')
+    expect(await screen.findByText(stale)).toBeInTheDocument()
+    // C2: a landed write warns, never errors.
+    expect(currentToasts().find((item) => item.message === stale)?.severity).toBe('warning')
     expect(screen.queryByText(t('storySettings:memory.actionFailed'))).not.toBeInTheDocument()
   },
 }

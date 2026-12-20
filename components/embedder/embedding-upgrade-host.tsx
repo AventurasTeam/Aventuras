@@ -2,6 +2,7 @@ import { useRouter, type Href } from 'expo-router'
 import { useCallback, useState } from 'react'
 
 import { storySettingsTabHref } from '@/components/app-settings/settings-links'
+import { toastLandedWrite } from '@/components/story-settings/landed-write-toast'
 import {
   useInstalledModelsForOpen,
   type InstalledModelInfo,
@@ -155,7 +156,7 @@ export function EmbeddingUpgradeHost({
         // The decline is on disk either way, so deferring would promise a next-open
         // prompt that the recorded decline prevents.
         if (stale || unreadable) {
-          toast.error(t(stale ? 'storySettings:save.stale' : 'storySettings:save.unreadable'))
+          toastLandedWrite(stale ? 'stale' : 'unreadable')
           return
         }
         embedderSwapStore.deferUpgrade(storyId)

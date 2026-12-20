@@ -1265,7 +1265,12 @@ the screen is open. Save commits the tab's dirty fields in one write;
 [Definitional-change confirmation](#definitional-change-confirmations)
 intercepts the commit when applicable. The [Embedder](#embedder) block
 and the Generation tab's [lead](#orthogonal-axes) write at once,
-outside the session.
+outside the session. A write that lands but can't be read back is
+saved, not failed, here as in App Settings: a stale store warns
+`Saved, but this screen is out of date. Reload to see the current values.`,
+and settings that no longer parse toast
+`Saved, but this story's settings can no longer be read. Reset them from your library to keep editing.`
+as an error, since editing can't go on until they're reset.
 
 ## Top-bar
 

@@ -743,16 +743,6 @@ the iframe … Received URL: unknown due to CORS`
   Settings · Memory. Found at Slice 7.12's review (2026-12-16).
   **Settled by** rewording the value (C11 allows rewording).
 
-- **Story Settings shows a stale save as an error.**
-  `components/story-settings/memory-panel.tsx:376` and
-  `components/embedder/embedding-upgrade-host.tsx:157` show
-  `storySettings:save.stale` with `toast.error`, while every App
-  Settings surface shows its stale copy as `toast.warning` and
-  [C2](./milestones/07-providers-app-settings-onboarding/milestone.md#c2--settings-writes)
-  says a stale store is never a failure. Pre-existing. Found at Slice
-  7.12's implementation (2026-12-17). **Settled by** a ruling on the level of
-  Story Settings' stale write.
-
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
   `Clear model cache` tap left the pulled device database with the

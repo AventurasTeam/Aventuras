@@ -68,6 +68,7 @@ import { cn } from '@/lib/utils'
 import { resolveStoryEmbedderDisplay } from './embedder-display'
 import { EmbedderDisplayFields } from './embedder-display-fields'
 import { resolveEmbedderActionStates, resolveEmbedderBanner } from './embedder-status'
+import { toastLandedWrite } from './landed-write-toast'
 import { useSwapTargetProbes } from './use-swap-target-probes'
 
 const ctx = { db, runInTransaction }
@@ -381,7 +382,7 @@ export function MemoryPanel({
             unreadable,
             error: messageOf(error),
           })
-          toast.error(t(stale ? 'storySettings:save.stale' : 'storySettings:save.unreadable'))
+          toastLandedWrite(stale ? 'stale' : 'unreadable')
           return
         }
         reportEngineFailure('decline_upgrade', error)
