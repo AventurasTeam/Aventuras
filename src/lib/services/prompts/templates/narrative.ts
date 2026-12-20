@@ -179,6 +179,12 @@ Avoid these patterns in what you write next; the alternatives are options, not r
 
 Pattern: {{ pattern.phrase }}
 Repetitions: {{ pattern.frequency }} ({{ pattern.severity }})
+{%- if pattern.issue != blank %}
+Issue: {{ pattern.issue }}
+{%- endif %}
+{%- if pattern.fix != blank %}
+Change: {{ pattern.fix }}
+{%- endif %}
 {%- if pattern.alternatives.size > 0 %}
 Alternatives:
 {%- for alternative in pattern.alternatives %}
@@ -414,6 +420,12 @@ Avoid these patterns in what you write next; the alternatives are options, not r
 
 Pattern: {{ pattern.phrase }}
 Repetitions: {{ pattern.frequency }} ({{ pattern.severity }})
+{%- if pattern.issue != blank %}
+Issue: {{ pattern.issue }}
+{%- endif %}
+{%- if pattern.fix != blank %}
+Change: {{ pattern.fix }}
+{%- endif %}
 {%- if pattern.alternatives.size > 0 %}
 Alternatives:
 {%- for alternative in pattern.alternatives %}

@@ -264,6 +264,12 @@
   </div>
 {/snippet}
 
+{#snippet patternPart(label: string)}
+  <p class="text-muted-foreground pt-0.5 text-[10px] tracking-wide uppercase opacity-70">
+    {label}
+  </p>
+{/snippet}
+
 {#snippet tierGroup(
   key: string,
   tier: number,
@@ -500,7 +506,7 @@
                       >
                         <div class="flex items-center gap-2">
                           <span class="min-w-0 font-medium text-amber-700 dark:text-amber-400"
-                            >"{pattern.phrase}"</span
+                            >{pattern.phrase}</span
                           >
                           <span class="ml-auto flex shrink-0 items-center gap-1">
                             <Badge
@@ -515,12 +521,16 @@
                             >
                           </span>
                         </div>
+                        {#if pattern.issue}
+                          {@render patternPart("What's wrong")}
+                          <p class="text-foreground/90 text-xs leading-relaxed">{pattern.issue}</p>
+                        {/if}
+                        {#if pattern.fix}
+                          {@render patternPart('What to change')}
+                          <p class="text-foreground/90 text-xs leading-relaxed">{pattern.fix}</p>
+                        {/if}
                         {#if pattern.alternatives.length > 0}
-                          <p
-                            class="text-muted-foreground pt-0.5 text-[10px] tracking-wide uppercase opacity-70"
-                          >
-                            Suggested alternatives
-                          </p>
+                          {@render patternPart('Suggested alternatives')}
                           <ul class="text-muted-foreground list-disc space-y-0.5 pl-5 text-xs">
                             {#each pattern.alternatives as alternative, j (j)}
                               <li>{alternative}</li>

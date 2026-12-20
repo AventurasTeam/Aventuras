@@ -248,7 +248,7 @@ export const RUNTIME_VARIABLES: VariableDefinition[] = [
     type: 'list',
     category: 'runtime',
     description:
-      'Overused patterns from the style review, each with phrase, frequency, severity and alternatives',
+      'Overused patterns from the style review, each with phrase, frequency, severity, issue, fix and alternatives',
     required: false,
   },
   {

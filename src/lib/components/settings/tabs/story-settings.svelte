@@ -86,7 +86,7 @@
         { name: 'styleReviewEntries', desc: 'Entries the style review read (0 without one)' },
         {
           name: 'stylePatterns',
-          desc: 'Overused patterns: loop over them for phrase, frequency, severity, alternatives',
+          desc: 'Overused patterns: loop over them for phrase, frequency, severity, issue, fix, alternatives',
         },
         { name: 'styleAssessment', desc: "The style review's overall assessment" },
       ],

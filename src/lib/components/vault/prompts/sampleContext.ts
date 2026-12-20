@@ -164,8 +164,17 @@ export const listSamples: Record<string, StylePatternVar[]> = {
       phrase: 'a beat passed',
       frequency: 7,
       severity: 'high',
+      issue: 'Every pause is marked the same way.',
+      fix: 'Show the pause through what the characters do.',
       alternatives: ['she waited', 'time stretched'],
     },
-    { phrase: 'the room holds', frequency: 4, severity: 'medium', alternatives: [] },
+    {
+      phrase: 'the room holds',
+      frequency: 4,
+      severity: 'medium',
+      issue: 'The room is given a mood in most scenes.',
+      fix: 'Let the people in it carry the mood.',
+      alternatives: [],
+    },
   ],
 }

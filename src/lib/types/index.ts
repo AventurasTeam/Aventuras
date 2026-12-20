@@ -114,6 +114,10 @@ export interface PersistentCharacterSnapshot {
 export interface PersistentPhraseAnalysis {
   phrase: string
   frequency: number
+  /** What is wrong; empty in reviews stored before it was asked for. */
+  issue: string
+  /** What to write instead; empty in reviews stored before it was asked for. */
+  fix: string
   alternatives: string[]
 }
 

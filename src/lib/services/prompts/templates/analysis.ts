@@ -268,7 +268,10 @@ Identify overused phrases, sentence patterns, structural repetition, and stylist
 ## Response Requirements
 - Be specific about the exact phrase or structural pattern
 - For structural issues, describe the pattern clearly (e.g., "5 of 7 passages begin with ambient sound descriptions")
-- Provide context-appropriate alternatives
+- Keep each pattern's three parts apart:
+  - Issue: what is wrong and where, in one sentence. Describe the problem; do not quote the passages
+  - Fix: one instruction for what to write instead
+  - Alternatives: only short drop-in replacements for the phrase, a few words each. Leave them empty when none fits, as for a structural pattern; never put an explanation or an instruction there
 - Focus on actionable improvements`,
   userContent: `Analyze these {{ passageCount }} passages for repetitive phrases, structural patterns, and style issues. Each passage is a separate AI-generated narrative response.
 

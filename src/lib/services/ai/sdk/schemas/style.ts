@@ -10,8 +10,14 @@ import type { PersistentPhraseAnalysis, StyleGuidance, StyleReview } from '#lib/
 // Lenient on the way back only: a preprocess leaves the JSON Schema sent to the provider unchanged,
 // so every key stays required there. Only fields where an empty or numeric-string value is still a
 // correct answer get one.
-const emptyList = (value: unknown) => value ?? []
 const emptyText = (value: unknown) => value ?? ''
+// Models pad the list with blank strings when they have no replacement; a non-string still fails.
+const alternativesList = (value: unknown) =>
+  Array.isArray(value)
+    ? value.flatMap((item) =>
+        typeof item !== 'string' ? [item] : item.trim() ? [item.trim()] : [],
+      )
+    : (value ?? [])
 // The count is printed to the narrator, so a fractional or non-positive one is made a whole count
 // rather than dropping the phrase.
 const count = (value: unknown) => {
@@ -25,11 +31,22 @@ export const phraseAnalysisSchema = z.object({
     count,
     z.number().describe('How many times it appears, as a number (5, not "5 of 7")'),
   ),
+  issue: z.preprocess(
+    emptyText,
+    z
+      .string()
+      .describe(
+        'One sentence on what is wrong with it and where; describe the problem, do not quote the passages',
+      ),
+  ),
+  fix: z.preprocess(emptyText, z.string().describe('One instruction for what to write instead')),
   alternatives: z.preprocess(
-    emptyList,
+    alternativesList,
     z
       .array(z.string())
-      .describe('A few short suggested alternatives; an empty list when none fits'),
+      .describe(
+        'Short drop-in replacements for the phrase, a few words each; an empty list when none fits, as for a structural pattern',
+      ),
   ),
 })
 

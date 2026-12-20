@@ -39,8 +39,8 @@ Response Length works the same way: `targetResponseLength` reaches the template 
 paragraph counts, since what a length means is the pack's to say.
 
 The Style Reviewer's review reaches the narrator the same way, as data: `styleReviewEntries` (how
-many entries it read), `stylePatterns` (a list of `phrase`, `frequency`, `severity`, `alternatives`,
-most repeated first) and `styleAssessment`. The shipped system halves word it as a
+many entries it read), `stylePatterns` (a list of `phrase`, `frequency`, `severity`, `issue`, `fix`,
+`alternatives`, most repeated first) and `styleAssessment`. The shipped system halves word it as a
 `<style_guidance>` block, looping over the patterns in Liquid, and render it when the review has
 patterns or an assessment. A story whose narrator prompts do not reference `stylePatterns` gets no
 review at all: on each new turn its Style review step fails with the Story Settings reason, before
