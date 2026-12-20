@@ -1089,13 +1089,6 @@ slice-planning gate forces its resolution before that slice is planned.
   shared helper (a hook or an `Input` prop), or recording that five
   copies are the right cost.
 
-- **A reader-surface story comment misstates `useSystemEntryActions`.**
-  `components/reader/reader-surface.stories.tsx:1675-1676` says the hook
-  yields a fix "only for config-resolver and embedder failures", which
-  was false before Slice 7.7 and is more so with `Set window`. Found at
-  its review (2026-12-16). **Settled by** rewording or deleting the
-  comment.
-
 - **Android keeps announcing a `Button` as busy after it loads.** Two
   causes stack. A dropped `busy` key keeps its last native value, so
   `accessibilityState.busy` stays true; and React Native's
@@ -1309,14 +1302,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
 
-- **A lib module carries a UI routing note.** `lib/embedder/gate.ts`
-  (`:10`) says "'provider-missing-endpoint' is fixed on the providers
-  tab, not the memory tab", a screen's routing in a module that knows
-  no screens; `embedderGateSettingsHref` in
-  `components/app-settings/settings-links.ts` now owns it. Found at
-  Slice 7.13's review (2026-12-18). **Settled by** dropping the note
-  from the lib comment.
-
 - **`platform.md` still sets `KeyboardAvoidingView` as the screen
   baseline.** [`platform.md`](../ui/foundations/mobile/platform.md)
   (Keyboard avoidance, around `:27` and `:146-180`) gives Android
@@ -1326,15 +1311,6 @@ the iframe … Received URL: unknown due to CORS`
   screens use `KeyboardInsetColumn`. Found at Slice 7.13's review
   (2026-12-18). **Settled by** the section describing
   `KeyboardInsetColumn`.
-
-- **A locator comment names a test id the narrative card lacks.**
-  `e2e/locators/settings.ts` (around `:359`): the `profileCard`
-  comment says the narrative card is reachable through
-  `profile-card-<id>`; only agent cards carry that id
-  (`components/app-settings/agent-profile-card.tsx:140`), and the
-  narrative card uses `narrative-profile-card`. Found at Slice 7.13's
-  review (2026-12-18). **Settled by** the comment naming agent cards
-  only.
 
 - **The overlay list re-scrolls a hand-scrolled list when its sections
   change while a row is highlighted.** In `SearchableOverlayList`, the

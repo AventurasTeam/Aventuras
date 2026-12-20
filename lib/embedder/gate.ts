@@ -7,7 +7,6 @@ import type { EmbedderConfig } from './types'
 
 // 'no-model' is backend-dependent (local: none selected; provider: no name entered); `backend`
 // picks the copy. 'no-provider' = never selected or instance deleted.
-// 'provider-missing-endpoint' is fixed on the providers tab, not the memory tab.
 export type EmbedderGateResult =
   | { usable: true; config: EmbedderConfig }
   | {

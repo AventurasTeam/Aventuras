@@ -1672,8 +1672,8 @@ const PROVIDER_FAILURE = describeTurnFailure({
   detail: 'provider returned 401 — invalid API key',
 })
 
-// No fix action: useSystemEntryActions yields one only for config-resolver and
-// embedder failures, so a provider bubble carries Retry and Dismiss alone.
+// No fix action: a provider failure without a capability hint gets none from
+// useSystemEntryActions, so this bubble carries Retry and Dismiss alone.
 export const SystemFailure: Story = {
   args: {
     rows: [
