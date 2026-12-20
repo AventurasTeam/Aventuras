@@ -154,15 +154,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** adding `remark-gfm` to `remarkConfig` and fixing whatever it
   then reports, or recording why tables stay unchecked.
 
-- **The boot dialog's exit can still be skipped.**
-  `reportBootFailure` (`electron/boot-failure.ts`) calls
-  `sinks.exit(1)` after `showErrorBox`, so a throw from the dialog, or
-  from `String(error)` on a rejection value with no prototype, leaves
-  the windowless process holding the single-instance lock, the failure
-  the function exists to prevent. Older than Slice 7.10, whose review
-  guarded the title lookup alone (2026-12-14). **Settled by** exiting
-  in a `finally`.
-
 - **An open story outlives the trip back to the Library.**
   `currentStoryStore.clear()` (`lib/stores/current-story/current-story.ts:29`)
   has no production caller, so a story stays open after the user leaves

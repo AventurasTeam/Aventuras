@@ -1620,7 +1620,8 @@ stack }`, functions/symbols/bigints stringified). Sanitization and
   print to Node's console directly; they mirror in renderer DevTools
   when the master gate is on. Boot-fatal `app.whenReady().then(boot).catch`
   exits via `reportBootFailure` before any window exists and keeps its
-  direct `console.error`.
+  direct `console.error`; the exit runs even when the dialog throws, so
+  the windowless process never keeps the single-instance lock.
 
 #### Main-process unhandled-rejection handler
 

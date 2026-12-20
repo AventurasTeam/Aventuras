@@ -29,6 +29,28 @@ describe('reportBootFailure', () => {
     expect(showErrorBox).toHaveBeenCalledWith('T:bootFailureTitle', expect.stringContaining('boom'))
   })
 
+  it('exits even when the dialog throws', () => {
+    const exit = vi.fn()
+    const showErrorBox = vi.fn(() => {
+      throw new Error('dialog unavailable before app ready')
+    })
+
+    expect(() =>
+      reportBootFailure(new Error('unable to open database file'), STRINGS, { showErrorBox, exit }),
+    ).toThrow('dialog unavailable before app ready')
+    expect(exit).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
+  it('reports a null-prototype rejection, which String() cannot convert, and exits', () => {
+    const showErrorBox = vi.fn()
+    const exit = vi.fn()
+
+    reportBootFailure(Object.create(null), STRINGS, { showErrorBox, exit })
+
+    expect(showErrorBox).toHaveBeenCalledWith('T:bootFailureTitle', '[object Object]')
+    expect(exit).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
   it("still shows the error under English's title and exits when the strings can't be read", () => {
     const order: string[] = []
     const showErrorBox = vi.fn(() => order.push('dialog'))
