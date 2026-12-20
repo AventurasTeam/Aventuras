@@ -61,15 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **The polyfills' crypto comment says its shim "only ever runs there",
-  and "there" reads as web, Electron and Node.** `lib/polyfills/index.ts:3-6`
-  says Hermes exposes no global `crypto`, that web, Electron and Node
-  already provide it, and that "this shim only ever runs there". It
-  means native, where Hermes lacks `crypto`; read as written, it says
-  the shim runs where `crypto` exists. Pre-existing, found in Slice
-  7.1's final review. **Settled by** a reword to "so this shim only ever
-  runs on native".
-
 - **A user cancel logs `pipeline.run_aborted` at error level.**
   `lib/pipeline/runtime/orchestrator.ts:526` calls `logger.error` for
   every abort, a Stop included, so the dev client's LogBox raises a red
