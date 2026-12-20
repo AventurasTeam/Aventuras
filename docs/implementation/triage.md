@@ -378,16 +378,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** a test over every theme and swatch, then a palette change or a
   criterion that names the exceptions.
 
-- **The dev entry-card document ignores the stored appearance and can
-  mask it on web.** `components/dev/entry-card-dev-document.tsx:174-175`:
-  on web it renders inline under the root and its storeless
-  `DensityProvider` writes the `'default'`-resolved `data-density` on
-  `<body>`, masking a stored density until it next changes; it also
-  gets none of the three settings props the reader document now takes.
-  Dev tooling only. Found while implementing Slice 7.9 (2026-12-13).
-  **Settled by** the dev document taking the stored density, accent
-  and font scale as props, or no density provider on web.
-
 - **`APP_SETTINGS_DEFAULTS.appearance` is cast, not checked.**
   `lib/db/app-settings/app-settings-defaults.ts:42` ends the appearance
   defaults with `as Appearance`, so a required key left out still

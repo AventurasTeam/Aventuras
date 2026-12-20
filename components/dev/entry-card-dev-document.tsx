@@ -3,24 +3,25 @@
 import '@/global.css'
 
 import { type DOMProps } from 'expo/dom'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 
 import { EntryCard, type EntryCardProps } from '@/components/compounds/entry-card'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
-import { DensityProvider } from '@/lib/density'
-import { ThemeProvider, useTheme } from '@/lib/themes'
+import type { ReaderFontScale } from '@/lib/db'
+import { DensityProvider, type DensityValue } from '@/lib/density'
+import { ThemeProvider, useReaderFontScaleRoot, useTheme } from '@/lib/themes'
 
 // EntryCard renders entry HTML through a lowercase <div>, so it exists only in
 // the web document — never a native RN tree. This dev gallery hosts it in a
 // 'use dom' document exactly as the reader does, so it previews on every
 // platform (a native RN tree has no div host and would crash).
 
-const RESET_CSS =
-  'html,body{margin:0;height:100%;background:transparent}' +
-  '.entry-card-dev-root{position:fixed;inset:0;overflow-y:auto}'
+// Reset only inside the WebView: inline on web an html/body reset would leak into the app page.
+const WEBVIEW_RESET_CSS = 'html,body{margin:0;height:100%;background:transparent}'
+const ROOT_CSS = '.entry-card-dev-root{position:fixed;inset:0;overflow-y:auto}'
 
 // ThemeProvider seeds from initialThemeId at mount only; re-apply later switches
 // (the native ThemePicker drives them) as prop updates, mirroring the reader.
@@ -169,16 +170,49 @@ function Samples() {
   )
 }
 
-export default function EntryCardDevDocument({ themeId }: { themeId: string; dom?: DOMProps }) {
+type Appearance = {
+  themeId: string
+  /** null when cleared. WebView only: inline on web the root's override applies. */
+  accentOverride: string | null
+  /** The host's resolved density; 'default' would resolve against the WebView's own width. */
+  density: DensityValue
+  readerFontScale: ReaderFontScale
+}
+
+function WebViewAppearance({
+  themeId,
+  accentOverride,
+  density,
+  readerFontScale,
+  children,
+}: Appearance & { children: ReactNode }) {
+  useReaderFontScaleRoot(readerFontScale)
   return (
-    <ThemeProvider initialThemeId={themeId}>
-      <DensityProvider>
+    <ThemeProvider initialThemeId={themeId} accentOverride={accentOverride}>
+      <DensityProvider setting={density}>
         <ThemeSync themeId={themeId} />
-        <style>{RESET_CSS}</style>
-        <div className="entry-card-dev-root bg-bg-base">
-          <Samples />
-        </div>
+        <style>{WEBVIEW_RESET_CSS}</style>
+        {children}
       </DensityProvider>
     </ThemeProvider>
   )
+}
+
+export default function EntryCardDevDocument({
+  hostIsWebView,
+  ...appearance
+}: Appearance & {
+  /** True when hosted in a native WebView; inline on web the root's providers already apply. */
+  hostIsWebView: boolean
+  dom?: DOMProps
+}) {
+  const gallery = (
+    <>
+      <style>{ROOT_CSS}</style>
+      <div className="entry-card-dev-root bg-bg-base">
+        <Samples />
+      </div>
+    </>
+  )
+  return hostIsWebView ? <WebViewAppearance {...appearance}>{gallery}</WebViewAppearance> : gallery
 }
