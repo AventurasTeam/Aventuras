@@ -54,11 +54,28 @@ report. It stays a hypothesis: a blanket 404 should fail every file
 deterministically, which does not explain the run-to-run variation
 the report described.
 
+## Since December 2026: the iframe error can end the whole run
+
+On a 24-core machine (vitest 4.1.5, 197 story files), a whole-project
+run now often stops with `Cannot connect to the iframe … Received URL:
+unknown due to CORS` and leaves its queued files unrun; the earlier
+diagnosis traced it to Chromium refusing a burst of requests
+(`net::ERR_INSUFFICIENT_RESOURCES`). Measured in the 2026-12-20 triage
+pass on a quiet machine: 8 of 11 whole-project runs aborted, and
+capping the sessions did not help (default 1 of 3 aborted,
+`--maxWorkers=4` 5 of 5, `--maxWorkers=3` 2 of 3). The same files in
+six chunks of about 33 all ran. CI's 4-vCPU runner, at three sessions,
+stays green. The cause is unresolved
+([parked](../../parked.md#the-storybook-project-aborts-on-many-core-machines)).
+
 ## How to apply
 
-- Treat `pnpm test:run` as the gate. Splitting the run and eyeballing
-  the residual was a workaround for this flake, and it costs the
-  signal it was meant to protect.
+- Treat `pnpm test:run` as the gate in CI. Locally on a many-core
+  machine, run the browser project in chunks instead (a directory or
+  a slice of `git ls-files '*.stories.tsx'` per `vitest run --project
+storybook`), and run all of them: the three whole-project runs that
+  did complete in that measurement each caught two real story
+  regressions that the per-change story runs had missed.
 - Failed files with zero failed tests is an **infrastructure**
   signature, not a test signature. A real regression fails tests.
   Read the file-level error before assuming a product bug.

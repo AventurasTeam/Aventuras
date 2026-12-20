@@ -68,31 +68,6 @@ slice-planning gate forces its resolution before that slice is planned.
   today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
   same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
 
-- **The whole Storybook vitest project aborts on many-core machines.**
-  On a 24-core box (Slice 7.11's Task 6 debugging, 2026-12-16), with
-  `VITEST_PW_DEBUG=1` and `DEBUG=vitest:browser:pool`, Chromium refuses
-  a burst of requests with `net::ERR_INSUFFICIENT_RESOURCES`: module
-  scripts and the tester iframes' own navigations, across several
-  sessions within about 300 ms. A failed iframe navigation lands on a
-  cross-origin error page, so the orchestrator throws `Cannot connect to
-the iframe … Received URL: unknown due to CORS`
-  (`node_modules/@vitest/browser/dist/client/__vitest_browser__/orchestrator-DM4mHHP0.js:170`),
-  which ends the run, and queued files never run. Reproduced on main
-  `d9486b402` (3 of 4 full runs failed, with 35, 95 and 121 refused
-  requests) and on the branch without its new stories (1 of 4). Failures
-  track fast runs (died 70-127 s in; passing runs took 144-217 s).
-  vitest opens `min(12, cpus - 1)` tester sessions
-  (`node_modules/vitest/dist/chunks/cli-api.Cjt90eJu.js:2392`): 12 here,
-  3 on CI's 4-vCPU runner, which is green. `maxWorkers: 6`, Chromium's
-  `--disable-features=MojoIpcz` and `taskset -c 0-5` did not fix it (two
-  full runs still aborted). Unknown: which Chromium limit is hit, the
-  per-process 2700 outstanding-requests cap or a failed response-buffer
-  allocation. [The lesson on zero-failed-test files](lessons-learned/storybook-load-flake-zero-failed-tests.md)
-  names a different cause, and this evidence does not settle the
-  mechanism. Pre-existing. Found at Slice 7.11's implementation
-  (2026-12-16). **Settled by** a fix to the session count or a retry for
-  the refused burst, and the lesson revisited against it.
-
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
   `Clear model cache` tap left the pulled device database with the
