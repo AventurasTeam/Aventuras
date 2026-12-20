@@ -933,13 +933,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (e2e can't load app barrels at runtime, so check where it may
   import from first).
 
-- **`customJson`'s data-model comment is vaguer than its rule.**
-  [`data-model.md`](../data-model.md)'s profile shape calls it a
-  "per-field merge over constructed payload", where
-  [`patterns/model-settings.md` → Fields](../ui/patterns/model-settings.md#fields)
-  defines a deep merge with reserved paths. Found at Slice 7.6's final
-  review (2026-12-13). **Settled by** pointing the comment there.
-
 - **One abort-shim stream case never checks that the stream didn't
   throw.** `lib/ai/hermes-abort.test.ts`'s "streams the narrative to its
   finish" checks that `readParts`' `thrown` is undefined, which a
@@ -990,15 +983,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** a lint rule or a unit test that fails on a `t()` call outside any
   function body in `app/`, `components/`, `hooks/` and `lib/`, and the
   convention doc naming it.
-
-- **Observability canon says the composition root configures the
-  gate.** `docs/observability.md:1252-1254` says `app/_layout.tsx`
-  calls `configureDiagnosticsGate`. The call is in
-  `ensureDiagnosticsGate` (`lib/boot/bootstrap.ts:40-46`), which
-  `runBootstrap` calls, reached from `app/_layout.tsx` through
-  `useBootstrap`. Pre-existing; found by Slice 7.10's final review
-  (2026-12-14). **Settled by** the sentence naming `runBootstrap`
-  (through `useBootstrap`) as the caller.
 
 - **Remark doesn't parse tables, so a broken one passes both
   pre-commit hooks.** `package.json`'s `remarkConfig` loads no GFM
@@ -1310,14 +1294,6 @@ the iframe … Received URL: unknown due to CORS`
   implementation (2026-12-17). **Settled by** one exported constant in
   `lib/db` that both read.
 
-- **`data-model.md`'s no-defaults reset still describes a global
-  banner.** The `Undefined`, or no default provider, case ends "global
-  banner aggregates" (`docs/data-model.md:2175-2176`), while
-  [`app-settings.md`](../ui/screens/app-settings/app-settings.md#per-profile-error-states)
-  says App Settings hosts no banner and the aggregate lives on the story
-  list. Found at Slice 7.11's implementation (2026-12-17). **Settled by**
-  that sentence naming the story list's banner, or dropping the clause.
-
 - **A custom-header change keeps a provider's cached embedding
   dimensions.** The endpoint wipe clears `cachedModels` only when the
   normalized endpoint changes
@@ -1369,13 +1345,6 @@ the iframe … Received URL: unknown due to CORS`
   change and would drop a stored default `effectiveDim`; the seed stores
   none, so nothing shows today. Found at Slice 7.12's review
   (2026-12-16). **Settled by** seeding `embeddingProviderId: null`.
-
-- **The `embedder.*` event list is stale.**
-  [`observability.md → Subsystem emission inventory`](../observability.md#subsystem-emission-inventory)
-  names three `embedder.*` kinds; the code emits fifty-seven.
-  Pre-existing drift. Found at Slice 7.12's review (2026-12-16).
-  **Settled by** regenerating the list from the code or pointing at a
-  source of truth.
 
 - **The `Custom…` caveat says "curated ladder".**
   `locales/en/wizard.json` → `memoryCost.customCaveat` reads "the

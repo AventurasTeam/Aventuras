@@ -2069,7 +2069,7 @@ type ModelSettings = {
   structuredOutput?: 'auto' | 'force-on' | 'force-off'  // agents only; a stored 'force-off' behaves as 'auto'. See docs/architecture.md → Structured output
   closeConversation?: 'split' | 'single'     // agents only; chapter close's shape, default split. See docs/memory/chapter-close.md → Conversations
   closeTools?: 'separate' | 'shared'         // agents only; default separate; has no effect under closeConversation 'single'
-  customJson?: Record<string, unknown>       // advanced — per-field merge over constructed payload
+  customJson?: Record<string, unknown>       // advanced — deep merge over the constructed body, reserved paths dropped (patterns/model-settings.md → Fields)
 }
 
 app_settings.profiles: Array<{
@@ -2184,8 +2184,9 @@ defaults` — it has no presence in the hot render path.
   params blank).
   `assignments` becomes an empty Record. The standard broken-state
   vocabulary surfaces at next fire time — profile cards render
-  warning trim, agent rows show `⚠ No profile assigned`, global
-  banner aggregates.
+  warning trim, agent rows show `⚠ No profile assigned`, and the story
+  list's profile-errors banner aggregates
+  ([`app-settings.md → Per-profile error states`](./ui/screens/app-settings/app-settings.md#per-profile-error-states)).
 
 `Reset to defaults` is a single page-level action on App Settings ·
 Profiles (not per-section), gated behind an AlertDialog confirm —
