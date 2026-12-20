@@ -94,7 +94,7 @@ function WindowChip({ figure, className, ...slotProps }: WindowChipProps): React
       className={cn(CHIP_CLASS, known ? FILLED_CHIP : UNKNOWN_CHIP, className)}
       {...slotProps}
     >
-      <Text size="xs" className={cn('web:font-mono', known ? 'text-fg-primary' : 'text-fg-muted')}>
+      <Text size="xs" className={cn('font-mono', known ? 'text-fg-primary' : 'text-fg-muted')}>
         {figure.source === 'unknown'
           ? t('settings:providers.models.window.chip.unknownLabel')
           : windowChipLabel(figure.tokens)}

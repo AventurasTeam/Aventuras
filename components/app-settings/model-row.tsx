@@ -206,7 +206,7 @@ export function ModelRow({
         favorite={row.favorite}
         onPress={() => favoriteOnce(onToggleFavorite)}
       />
-      <Text size="sm" numberOfLines={1} className="min-w-0 flex-1 web:font-mono">
+      <Text size="sm" numberOfLines={1} className="min-w-0 flex-1 font-mono">
         {row.id}
       </Text>
       {section === 'text' ? (

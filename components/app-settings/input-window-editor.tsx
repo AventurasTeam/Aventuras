@@ -67,7 +67,7 @@ function InputWindowChip({ tokens, className, ...slotProps }: InputWindowChipPro
     >
       <Text
         size="xs"
-        className={cn('web:font-mono', tokens === undefined ? 'text-fg-muted' : 'text-fg-primary')}
+        className={cn('font-mono', tokens === undefined ? 'text-fg-muted' : 'text-fg-primary')}
       >
         {tokens === undefined
           ? t('settings:providers.inputWindow.chipUnsetLabel')
