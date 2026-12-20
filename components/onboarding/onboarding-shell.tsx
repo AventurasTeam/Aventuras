@@ -164,8 +164,6 @@ export function OnboardingShell({
                 onPress={onPrimary}
                 disabled={primaryDisabled || exitsDisabled}
                 loading={pending}
-                // Unlabelled, Android keeps reading "busy" once the load ends.
-                accessibilityLabel={primaryLabel}
               >
                 <Text>{primaryLabel}</Text>
               </Button>

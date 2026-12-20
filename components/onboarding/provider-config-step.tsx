@@ -185,8 +185,6 @@ export function ProviderConfigStep({
               variant="secondary"
               disabled={disabled || faulted}
               aria-busy={test.status === 'running'}
-              // Unlabelled, Android keeps reading "busy" once the test ends.
-              accessibilityLabel={testLabel}
               onPress={onTest}
             >
               <Text>{testLabel}</Text>
