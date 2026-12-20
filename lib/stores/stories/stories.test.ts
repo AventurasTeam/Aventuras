@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { STORY_SETTINGS_DEFAULTS, stories } from '@/lib/db'
+import { STORY_SETTINGS_DEFAULTS, stories, storySettingsSchema } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { logger } from '@/lib/diagnostics'
 
@@ -47,7 +47,7 @@ describe('rehydrateStories', () => {
     vi.restoreAllMocks()
   })
 
-  it('keeps every story when one holds blobs that are not JSON, reading those as none', async () => {
+  it('keeps every story when one holds blobs that are not JSON', async () => {
     storiesStore.__reset()
     const { db, sqlite } = await createTestDb()
     for (const id of ['story_ok', 'story_bad']) {
@@ -68,11 +68,24 @@ describe('rehydrateStories', () => {
 
     const rows = storiesStore.getStories().rows
     expect(rows.map((row) => row.id).sort()).toEqual(['story_bad', 'story_ok'])
-    expect(rows.find((row) => row.id === 'story_bad')).toMatchObject({
-      settings: null,
-      definition: null,
-    })
+    const bad = rows.find((row) => row.id === 'story_bad')
+    expect(bad?.definition).toBeNull()
+    // Read as a blob that fails its schema, as Story Settings shows a corrupt one; not as none.
+    expect(bad?.settings).not.toBeNull()
+    expect(storySettingsSchema.safeParse(bad?.settings).success).toBe(false)
     expect(rows.find((row) => row.id === 'story_ok')?.settings).toEqual(STORY_SETTINGS_DEFAULTS)
+  })
+
+  it('reads a draft with no settings yet as none', async () => {
+    storiesStore.__reset()
+    const { db } = await createTestDb()
+    await db
+      .insert(stories)
+      .values({ id: 'story_draft', title: 'd', status: 'draft', createdAt: 1, updatedAt: 1 })
+
+    await rehydrateStories(db)
+
+    expect(storiesStore.getStories().rows[0]).toMatchObject({ settings: null, definition: null })
   })
 
   it('keeps every story when one holds a tag list that is not JSON, reading it as none', async () => {

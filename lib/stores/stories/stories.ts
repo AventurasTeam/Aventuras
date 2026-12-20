@@ -72,17 +72,18 @@ function getStories(): StoriesSnapshot {
 type Db = BaseSQLiteDatabase<'async' | 'sync', unknown, typeof dbSchema>
 
 // json_valid first: the column's JSON mapper throws on a malformed blob, failing every row's read.
-// That one reads as NULL instead, which opening its story reports as corrupt.
-function readableJson<T>(column: AnySQLiteColumn): SQL<T | null> {
-  return sql`CASE WHEN json_valid(${column}) THEN ${column} END`.mapWith(
+// A malformed blob reads as `malformed` instead.
+function readableJson<T>(column: AnySQLiteColumn, malformed: SQL): SQL<T | null> {
+  return sql`CASE WHEN json_valid(${column}) THEN ${column} WHEN ${column} IS NOT NULL THEN ${malformed} END`.mapWith(
     (text: string): T | null => JSON.parse(text) as T,
   )
 }
 
 const storyRowColumns = {
   ...getTableColumns(stories),
-  definition: readableJson<StoryDefinition>(stories.definition),
-  settings: readableJson<StorySettings>(stories.settings),
+  definition: readableJson<StoryDefinition>(stories.definition, sql`NULL`),
+  // Fails the schema as any corrupt blob does; NULL would read as a draft not yet given settings.
+  settings: readableJson<StorySettings>(stories.settings, sql`'{}'`),
   // Tags have no recovery to badge: a malformed list reads as none, logged below.
   tags: sql`CASE WHEN json_valid(${stories.tags}) THEN ${stories.tags} ELSE '[]' END`.mapWith(
     stories.tags,
