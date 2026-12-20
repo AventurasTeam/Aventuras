@@ -53,6 +53,16 @@ slice-planning gate forces its resolution before that slice is planned.
     failed once in a full parallel Storybook run (145 files) at a
     commit whose `components/wizard/` matched main's, and passed 3 of
     3 alone. The other two full runs that day were green.
+  - 2026-12-20, the 2026-12-20 triage pass: whole-project runs abort
+    with the many-core signature
+    ([parked](../parked.md#the-storybook-project-aborts-on-many-core-machines)),
+    and six-chunk runs localised the two real story regressions that
+    pass met, so the trigger did not fire. The same pass made a nested
+    `ThemeProvider` and `DensityProvider` hand `data-theme`, `.dark` and
+    `data-density` back to their parent on unmount. A leftover
+    `data-density` on `<body>` is the residual state the 2026-08-24
+    observation named, so a serial run may behave differently now; it
+    was not re-run serially.
 
   **Revisit trigger.** A browser-project regression that a parallel run
   cannot localise. That is the moment the missing debugging move costs
