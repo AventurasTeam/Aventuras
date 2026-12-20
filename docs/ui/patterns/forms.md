@@ -150,8 +150,8 @@ exception, not the default.
 **Per-field narrowing is opt-in for desktop visual balance only,
 and DOES NOT carry to narrow containers.** Wizard year / day
 inputs cap their width on desktop because the surrounding form
-expects compact compositions; a similar narrow cap on chapter-
-token-threshold or recent-buffer numeric inputs in settings is
+expects compact compositions; a similar narrow cap on chapter-token-threshold
+or recent-buffer numeric inputs in settings is
 sometimes tempting on desktop but should NOT propagate down. On
 narrow containers, full-width is preferred over per-field caps —
 consistency with the form's vertical rhythm beats per-field
@@ -316,8 +316,8 @@ even at 3 options). Plot's segment toggle sits in the list-pane
 controls (body → cardinality rule applies).
 
 For genuinely ambiguous cases, **default to the primary cardinality
-rule**; the carve-out is for clear chrome cases (top-bar, breadcrumb-
-line dropdowns), not "anywhere wide-ish."
+rule**; the carve-out is for clear chrome cases (top-bar, breadcrumb-line
+dropdowns), not "anywhere wide-ish."
 
 ### Trigger sizes
 
@@ -568,8 +568,8 @@ consumers (Story Settings, App Settings, Plot) all use this shape.
 Modern desktop OSes have converged on row-tappable toggles:
 macOS Ventura+ System Settings, Windows 11 Settings, GNOME
 Settings, and most modern web design systems (Notion, Linear,
-1Password) all click anywhere on the row. Standalone-switch-with-
-adjacent-label is the old-school NSSwitch shape, no longer
+1Password) all click anywhere on the row. Standalone-switch-with-adjacent-label
+is the old-school NSSwitch shape, no longer
 canonical. SwitchRow ships once and renders the same on every
 platform.
 

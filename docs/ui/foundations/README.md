@@ -1,8 +1,8 @@
 # Foundations
 
 Foundations for Aventuras. Sister to
-[`../principles.md`](../principles.md) (philosophy + architecture-
-shaped rules) and [`../patterns/`](../patterns/README.md)
+[`../principles.md`](../principles.md) (philosophy + architecture-shaped
+rules) and [`../patterns/`](../patterns/README.md)
 (reusable component primitives) — the three are orthogonal: a
 pattern consumes tokens from foundations and obeys principles from
 `principles.md`; foundations carry the underlying contracts
@@ -17,8 +17,8 @@ Two orthogonal contracts live here:
   factors and how they're touched. Form-factor tiers, breakpoints,
   artifact strategy, navigation paradigm, layout primitives, touch
   grammar, platform adaptations. Lives under
-  [`mobile/`](./mobile/README.md), tracked with its own multi-
-  session plan.
+  [`mobile/`](./mobile/README.md), tracked with its own multi-session
+  plan.
 
 Multi-session pass — see [`sessions.md`](./sessions.md) for the
 visual-identity track chronicle; mobile sessions are chronicled at

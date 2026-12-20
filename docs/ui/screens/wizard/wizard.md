@@ -554,8 +554,8 @@ what you expected.
 
 ### Status field — `active` / `staged`
 
-Default `active`. User can flip to `staged` for entities-not-yet-
-introduced — particularly useful for IP-based stories where the
+Default `active`. User can flip to `staged` for entities-not-yet-introduced
+— particularly useful for IP-based stories where the
 cast roster is known but only some enter the opening scene.
 `retired` not reachable at wizard time.
 
@@ -1223,8 +1223,8 @@ phone-tier specifics below.
   five gives "where am I" sense without taking horizontal space.
   Backward-jump still works via tap on a `done` dot.
 - **Step body padding.** `32px 48px` desktop → `16px 16px` phone.
-- **Calendar pickrow** (the `1fr 1fr` picker alongside always-
-  visible summary panel) **stacks vertically** on phone — picker
+- **Calendar pickrow** (the `1fr 1fr` picker alongside always-visible
+  summary panel) **stacks vertically** on phone — picker
   on top, summary panel below, both full-width.
 - **Calendar origin-row** already `flex-wrap`; tier-derived inputs
   wrap to multiple rows on phone naturally.
@@ -1233,8 +1233,8 @@ phone-tier specifics below.
   (`▼ Visual`, `▼ More options`) keeps content compact by default.
 - **Footer.** `[Save as draft] [← Back] [Next →]` stays horizontal
   on phone with reduced padding.
-- **Footer hides while keyboard is open.** Same shape as the save-
-  bar contract per
+- **Footer hides while keyboard is open.** Same shape as the save-bar
+  contract per
   [touch.md → Save bar on phone](../../foundations/mobile/touch.md#save-bar-on-phone)
   — bottom-edge button row competing with composer real estate
   hides on `keyboardDidShow`, reappears on `keyboardDidHide`. The

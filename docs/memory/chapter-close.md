@@ -751,8 +751,8 @@ the algorithmic floor isn't enough, escalate.
 
 The agent reviews awareness rows from two sources:
 
-- **Closed-chapter rows** — awareness extracted during the just-
-  closed range. Standard review.
+- **Closed-chapter rows** — awareness extracted during the just-closed
+  range. Standard review.
 - **High-frequency rows from across the story** — awareness rows
   from any chapter whose `retrieval_count`, the retrievals since the
   last close, puts them among the top N. Surfaces rows that the
@@ -768,8 +768,8 @@ for the current arc?") rather than data-analytical.
 **Operations:**
 
 - **Bump up** (toward 1) — for closed-chapter rows that turned out
-  structurally load-bearing for chapter themes, OR for high-
-  frequency rows the agent confirms are still load-bearing.
+  structurally load-bearing for chapter themes, OR for high-frequency
+  rows the agent confirms are still load-bearing.
 - **Bump down** (toward 0) — for closed-chapter rows that the
   classifier severity-judged high but turned out incidental.
 
@@ -910,8 +910,8 @@ keeps apart happenings whose merge would tell someone something new.
 | **Keep distinct**        | Antonymous narrative meaning ("Aria swore the oath" + "Aria broke it"), different awareness implications, distinct material beats |
 | **Delete redundant**     | Same event extracted twice with different framings; keep the more detailed, delete the duplicate                                  |
 
-**Lean toward merge** on tight clusters. Cost asymmetry: under-
-merging carries duplication that compounds at scale; over-merging
+**Lean toward merge** on tight clusters. Cost asymmetry: under-merging
+carries duplication that compounds at scale; over-merging
 loses some temporal precision but composite descriptions preserve
 the substantive facts. The aggressive-merge default is right at v1's
 projected volumes.

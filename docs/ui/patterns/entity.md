@@ -345,8 +345,7 @@ layout.
   exist.
 - **Common chrome lives as shared sub-components** — status pill,
   description textarea, tags chip row, portrait slot, save bar,
-  sub-section header. Reused across the four panes; not auto-
-  generated.
+  sub-section header. Reused across the four panes; not auto-generated.
 - **Translation routes via JSON paths** per
   [`data-model.md → Translation targets`](../../data-model.md#translation-targets),
   independent of UI composition.

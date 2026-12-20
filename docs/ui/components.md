@@ -150,8 +150,8 @@ Documented precedents:
 - **SwitchRow as the canonical boolean-setting shape**
   ([`components/compounds/switch-row.tsx`](../../components/compounds/switch-row.tsx),
   Phase 2 Group D). The pattern, not the standalone Switch, is the
-  canonical cross-platform shape for boolean settings — same row-
-  tappable interaction on every tier, no fork between mobile and
+  canonical cross-platform shape for boolean settings — same row-tappable
+  interaction on every tier, no fork between mobile and
   desktop. Standalone Switch stays exported as a building block
   for non-row cases. Contract + cross-platform rationale live in
   the [SwitchRow pattern](./patterns/forms.md#switchrow-pattern).
@@ -160,8 +160,8 @@ Documented precedents:
   [`components/ui/checkbox.tsx`](../../components/ui/checkbox.tsx),
   Phase 2 Group D). Track + thumb dimensions on Switch and box +
   check-icon on Checkbox read `useDensity()` and pick from a
-  per-density map. Phone defaults to regular density (touch-
-  friendly sizes); desktop defaults to compact (mouse-tight).
+  per-density map. Phone defaults to regular density (touch-friendly
+  sizes); desktop defaults to compact (mouse-tight).
   Initial design called these "fixed, symbolic affordances" —
   mobile testing surfaced that fixed sizes felt miniscule on
   touch, so the decision was reversed and recorded with a

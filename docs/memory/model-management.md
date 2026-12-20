@@ -69,8 +69,8 @@ Per-entry shape:
 - **`id`** — canonical HuggingFace id; doubles as the storage folder
   name (sanitized) and the row's `model_id` value in vec0.
 - **`huggingfaceRevision`** — a pinned commit hash. The model card
-  and files are fetched at this revision. Defends against post-
-  curation edits to the model card or weights.
+  and files are fetched at this revision. Defends against post-curation
+  edits to the model card or weights.
 - **`files`** — one entry per file, keyed by the canonical on-disk
   name, carrying the HuggingFace repo-relative `repoPath` and the
   `sha256` verified after that file's download completes. A file
@@ -90,8 +90,8 @@ Per-entry shape:
   heavy, multilingual, etc.). One entry may carry the `default` tag
   for the recommended pick.
 
-Catalog updates ship in app releases. Remote-fetch with bundled-
-fallback is a possible later extension; v1 keeps it bundled-only.
+Catalog updates ship in app releases. Remote-fetch with bundled-fallback
+is a possible later extension; v1 keeps it bundled-only.
 
 ### Execution providers per platform
 
@@ -561,8 +561,8 @@ its `.attestation` records the older revision. Users who pick that
 catalog entry afresh download under the new revision and agree to
 its license.
 
-Acceptance is contingent on download completion. Cancelling mid-
-download discards the not-yet-finalized acceptance — partial
+Acceptance is contingent on download completion. Cancelling mid-download
+discards the not-yet-finalized acceptance — partial
 installs don't count as agreement.
 
 ---
@@ -612,8 +612,8 @@ The removal dialog deliberately does **not** offer an inline
 re-index. Re-indexing requires picking a replacement embedder
 first, which is a per-story decision living in Story Settings ·
 Memory — not the global model list. After Remove, affected stories
-start producing `embedding_stale = 1` rows on subsequent embedded-
-field writes, and the recovery path runs through:
+start producing `embedding_stale = 1` rows on subsequent embedded-field
+writes, and the recovery path runs through:
 
 1. User opens an affected story; the
    [top-bar status pill](#top-bar-status-pill--discovery-surface-in-the-affected-story)
@@ -720,8 +720,8 @@ reads.
 Possible failure points:
 
 - **Init failure** — corrupt model file, missing native lib,
-  EP-incompatible quant, OS API gap (the PoC's `xnnpack` hard-
-  crash was an extreme example for our default model).
+  EP-incompatible quant, OS API gap (the PoC's `xnnpack` hard-crash
+  was an extreme example for our default model).
 - **Embed call failure** post-init — provider mode network
   failure, rare on-device failure.
 

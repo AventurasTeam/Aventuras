@@ -190,8 +190,8 @@ Renders per the
 [mobile foundations contracts](../../../foundations/mobile/README.md).
 **Modal stays Modal on every tier** per
 [layout.md → Modal](../../../foundations/mobile/layout.md#modal)
-— same expression on phone, tablet, and desktop. The cross-
-reference framing (modals are tier-stable in this app) holds the
+— same expression on phone, tablet, and desktop. The cross-reference
+framing (modals are tier-stable in this app) holds the
 same way the
 [branch creation modal](../branch-navigator/branch-navigator.md#mobile-expression)
 does. Tablet inherits desktop verbatim per

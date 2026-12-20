@@ -89,8 +89,8 @@ the handler, which is where the sweep must therefore live.
 ## Scope: in
 
 - **Lore pane:** `LoreDetailPane` on the C7 host — detail head
-  (kind icon and `Lore`, `InlineEditableName` on `title`, recently-
-  classified badge, C11 menu with `Export lore as JSON` disabled until
+  (kind icon and `Lore`, `InlineEditableName` on `title`, recently-classified
+  badge, C11 menu with `Export lore as JSON` disabled until
   4.6, `View raw JSON`, `Delete`; no `Set as lead`); **Body** tab
   (`category` input with a branch-scoped suggestions popover, body
   textarea filling the pane; Save disabled while body is empty);

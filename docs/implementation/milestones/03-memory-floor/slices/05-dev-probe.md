@@ -97,8 +97,8 @@ trustworthy.
   partial state (vitest).
 - A fault-injected capture write failure (constraint violation)
   does not fail the turn; the failure logs (vitest).
-- Parity: for three captured fixture states (normal, budget-
-  saturated, bypass-triggered), the re-run module reproduces the
+- Parity: for three captured fixture states (normal, budget-saturated,
+  bypass-triggered), the re-run module reproduces the
   captured selection and scores exactly (vitest — the load-bearing
   test).
 - Fork: captures do not copy to the new branch (vitest over the

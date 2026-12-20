@@ -34,8 +34,8 @@ produced.
    exception on the recently-classified tint). Focus / disabled /
    hover state recipes locked at the contract level (per-platform
    glue is implementation detail). Accent-derivation algorithm
-   with locked constants — HSL `±10` hover delta, WCAG luminance-
-   threshold auto-flip, RGB linear mix toward `--bg-base` for
+   with locked constants — HSL `±10` hover delta, WCAG luminance-threshold
+   auto-flip, RGB linear mix toward `--bg-base` for
    selection. Recently-classified one-slot model with `0.5`
    fading-tier alpha. Dev-only `pnpm themes:audit` utility for
    per-theme contrast + derivation reporting; CI gate followup
@@ -102,8 +102,8 @@ produced.
    [`motion.md`](./motion.md).
 6. **Curated theme palettes** — landed 2026-05-01
    ([exploration record](../../explorations/2026-05-01-curated-theme-palettes.md)).
-   Final gallery: **10 themes, 3 light + 7 dark.** Two accent-
-   overridable neutral defaults (`default-light` / `default-dark`)
+   Final gallery: **10 themes, 3 light + 7 dark.** Two accent-overridable
+   neutral defaults (`default-light` / `default-dark`)
    plus eight opinionated palettes — Parchment (warm-paper
    writing-app archetype), Catppuccin Latte + Mocha (canonical
    established pastel pair), Tokyo Night (canonical established

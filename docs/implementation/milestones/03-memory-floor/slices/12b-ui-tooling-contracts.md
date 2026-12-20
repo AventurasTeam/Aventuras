@@ -96,8 +96,8 @@ and file/line references are dated 2026-08-19.
   `FormRow` that measures before guessing (S, but pays a
   no-layout-first-frame production cost everywhere for a
   Storybook-only defect); a documented story-authoring rule (S —
-  three stories already hand-roll comments about wrapper-versus-
-  window width, so the codebase is converging on it by hand).
+  three stories already hand-roll comments about wrapper-versus-window
+  width, so the codebase is converging on it by hand).
   Recommended: the authoring rule, plus a lessons-learned pointer.
   Raised 2026-08-15 by the Slice 3.8 Task 4 review.
 - **Guard the `js-tiktoken` patch — decision, then a small test.**

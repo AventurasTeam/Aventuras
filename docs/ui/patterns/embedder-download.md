@@ -8,8 +8,7 @@ download with progress, SHA256 verification, and the various
 failure modes that can interrupt any of those steps. Three install
 paths share the dialog: **curated catalog** (the default), **HF id
 input** (power-user, fetches from any HuggingFace model that
-exposes the right files), and **custom file import** (filesystem-
-supplied).
+exposes the right files), and **custom file import** (filesystem-supplied).
 
 Used by (single canonical component invoked from three surfaces):
 
@@ -153,8 +152,8 @@ opens in the repo at the pinned revision). See
 ```
 
 - Source URL + revision hash visible so users can cross-check.
-- License text scrolls inside a fixed-height region; no user-
-  interaction-blocking inside the text.
+- License text scrolls inside a fixed-height region; no user-interaction-blocking
+  inside the text.
 - `Decline` resolves with `declined` immediately. No on-disk
   changes.
 - `Accept & download` advances to the downloading state.
@@ -701,8 +700,8 @@ The host hands the dialog one of three init payloads:
 
 - **Catalog entry** (curated path) — model id, file sources,
   expected SHA256s, `default_ep[platform]`, display metadata. The
-  dialog skips file-listing validation (catalog already pre-
-  verified) and uses the catalog default for EP unless overridden.
+  dialog skips file-listing validation (catalog already pre-verified)
+  and uses the catalog default for EP unless overridden.
 - **HF id** (power-user path) — a `<namespace>/<model>` string.
   The dialog resolves the repo at its current commit, validates its
   files, then runs the standard flow at that commit, the listing's LFS
@@ -756,8 +755,8 @@ is not paraphrased — it's read verbatim as fetched.
 
 ## Open items
 
-- **License re-fetch on retry.** When the user cancels mid-
-  download then re-opens for the same model, the license fetch
+- **License re-fetch on retry.** When the user cancels mid-download
+  then re-opens for the same model, the license fetch
   re-runs (live; not cached). Acceptable cost. Caching the most
   recent fetch within a session would be a nice-to-have but adds
   complexity and risks the user agreeing to a stale snapshot.

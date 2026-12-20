@@ -12,16 +12,16 @@ glyph in use across the wireframes.
 designed for UI; cross-platform packages — `lucide-react` for web
 and `lucide-react-native` for native. Default icon companion in
 shadcn/ui projects, which the project's stack note in
-[`../../tech-stack.md`](../../tech-stack.md) commits to ("shadcn-
-style theme CSS vars").
+[`../../tech-stack.md`](../../tech-stack.md) commits to ("shadcn-style
+theme CSS vars").
 
 Considered alternatives:
 
 - **Heroicons** (Tailwind's official) — narrower set (~300
   icons), only outline + solid variants; less coverage of v1's
   vocabulary (no clear `git-branch`, no `command`, etc.).
-- **Phosphor** — broader set + multiple weights, but multi-
-  weight works against the locked single-stroke-weight identity;
+- **Phosphor** — broader set + multiple weights, but multi-weight
+  works against the locked single-stroke-weight identity;
   adds bundle size for an axis we don't use.
 - **Tabler** — Lucide-comparable in scope and quality but
   smaller adoption in the React/RN ecosystem; less precedent for

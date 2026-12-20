@@ -1147,8 +1147,8 @@ existing metadata delta-log:
   emission + conditional translation; see
   [`generation-pipeline.md`](../../../generation-pipeline.md)).
 
-**Chip anatomy.** Per chip: category overline (label text, color-
-tinted background), suggestion prose body, left-edge color accent
+**Chip anatomy.** Per chip: category overline (label text, color-tinted
+background), suggestion prose body, left-edge color accent
 strip from the stored palette slot. Color is visual identity only;
 screen readers get the category label as accessible text.
 
@@ -1801,15 +1801,15 @@ Collapsed, the rail squeezes to a vertical strip on the screen's
 right edge (~28–32px wide; precise value finalized in the visual
 identity pass — the mobile foundation docs already reference 28
 px). The strip is **not** a passive silhouette: it carries a
-compact information dashboard that doubles as the classifier-
-awareness surface, with the expand affordance called out
+compact information dashboard that doubles as the classifier-awareness
+surface, with the expand affordance called out
 explicitly so the strip reads as interactive at a glance.
 
 Vertical anatomy, top to bottom:
 
 1. **Affordance chevron.** A small inward-pointing `‹` at
-   top-center, full opacity (independent of any muted hover-
-   baseline). Geometrically mirrors the `›` collapse trigger in
+   top-center, full opacity (independent of any muted hover-baseline).
+   Geometrically mirrors the `›` collapse trigger in
    the expanded rail's header. Always visible — the strip's
    "expandable" affordance is explicit, not inferred from a
    silhouette.
@@ -2164,8 +2164,8 @@ specifics below.
   Same cancel-pipeline flow as desktop.
 - **Browse rail not visible in-place on phone.** Phone width is a
   strict subset of the existing viewport-forced-collapse threshold
-  (~900 px), and the right-edge strip — a desktop-shaped folded-
-  rail affordance — translates poorly to phone (right-edge trigger
+  (~900 px), and the right-edge strip — a desktop-shaped folded-rail
+  affordance — translates poorly to phone (right-edge trigger
   → bottom-anchored sheet creates a directional mismatch). On
   phone the rail column is hidden; **the `[☰ Browse]` chip in
   the chip strip is the trigger** — bottom-anchored chip opens

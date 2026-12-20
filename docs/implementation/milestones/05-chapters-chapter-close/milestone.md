@@ -197,8 +197,8 @@ day-one: 5.1   5.2   5.3   5.4          (5.2 lands after 5.1)
   5.12's delete set and preview. Added 2026-11-13 from the re-run
   design. It also waits on the undo-own-write substrate (C13's "Later
   writes win"), whose survivor rewrites its journal captures.
-- **The roadmap's parallel-paths sketch is superseded.** Its gate-then-
-  four-parallel shape rested on a primitive canon doesn't have. M5.1
+- **The roadmap's parallel-paths sketch is superseded.** Its gate-then-four-parallel
+  shape rested on a primitive canon doesn't have. M5.1
   dissolves into 5.1, 5.2 and 5.6. M5.2 becomes 5.2, 5.4, 5.5a, 5.5b,
   5.6, 5.8, 5.9 and part of 5.10. M5.3 becomes 5.7, 5.10 and 5.11. M5.4
   becomes 5.3 and part of 5.10. M5.5 becomes 5.12.

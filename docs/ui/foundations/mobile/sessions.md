@@ -12,8 +12,8 @@ Visual-identity sessions are chronicled separately at
 
 ## Session list
 
-Six substrate sessions (1–6) landed 2026-05-01, pinning the cross-
-cutting mobile contract. Session 7 is the per-screen consumer
+Six substrate sessions (1–6) landed 2026-05-01, pinning the cross-cutting
+mobile contract. Session 7 is the per-screen consumer
 pass — four surface-family groups, A / B / C landed 2026-05-01,
 D landed 2026-05-02 (prompt-pack editor surface deferred past v1).
 Per session below: date landed, exploration record, scope summary,
@@ -76,8 +76,8 @@ files produced.
    3-pane surfaces exist). Master-detail (World, Plot) collapses
    list-first on phone — tap row to detail-route (full-screen
    route within the surface, back-on-left returns to list).
-   Reader collapses to narrative-only on phone; rail forced-
-   collapsed to 28-px edge strip per the existing
+   Reader collapses to narrative-only on phone; rail forced-collapsed
+   to 28-px edge strip per the existing
    [side-rail collapse spec](../../screens/reader-composer/reader-composer.md#browse-rail--collapse--expand).
    **Tier-aware strip-tap behavior**: in-place expand on
    tablet+desktop, opens rail content as a bottom Sheet on phone

@@ -404,8 +404,8 @@ The user-customizable palette feeding the
 [reader chip strip](../reader-composer/reader-composer.md#next-turn-suggestions).
 Section is gated by the `suggestionsEnabled` master toggle (above)
 and the `suggestionCount` stepper (above, 1-6 range, default 3).
-When the master toggle is off, the editor below dims (visible-but-
-disabled — user can see what they'd be enabling).
+When the master toggle is off, the editor below dims (visible-but-disabled
+— user can see what they'd be enabling).
 
 **Bound data.** `stories.settings.suggestionCategories` — flat
 ordered array. Seeded from
@@ -419,8 +419,8 @@ reuses the same compound):
 - **Drag handle** updates `order` on save.
 - **Enable toggle** flips `enabled`. Disabled-but-defined entries
   stay editable; they just don't emit.
-- **Label input** — short text. Validates non-empty + case-
-  insensitive unique within the list. Collision blocks save with
+- **Label input** — short text. Validates non-empty + case-insensitive
+  unique within the list. Collision blocks save with
   inline error on the conflicting row.
 - **[`ColorPicker`](../../patterns/color-picker.md)** — curated
   swatches + `+ custom`. Stores either a curated palette slot key or
@@ -472,8 +472,8 @@ Story Settings screen; no new save infrastructure. The
 list share dirty state with the rest of the tab.
 
 Reader-surface emission, refresh pipeline, and edge cases (parse
-failure, branch switch, rollback, translation interaction, zero-
-enabled categories, mid-story toggle) live in
+failure, branch switch, rollback, translation interaction, zero-enabled
+categories, mid-story toggle) live in
 [`reader-composer.md → Next-turn suggestions`](../reader-composer/reader-composer.md#next-turn-suggestions).
 
 ## Memory tab
@@ -517,8 +517,8 @@ The two-mode axis:
   warnings apply.
 - **On (full mode)** — the LLM gets the entire current chapter
   verbatim. UI shows projected token cost at the chapter threshold
-  inline with the toggle. Cadence warnings suppressed (chapter-
-  close phase 0 catches up unclassified entries).
+  inline with the toggle. Cadence warnings suppressed (chapter-close
+  phase 0 catches up unclassified entries).
 
 **Partial chapter buffer.** Per-story setting
 `stories.settings.partialChapterBuffer: number` (entries). Default 10, minimum 1: the turn's own action reaches the prompt as the slice's last entry. Size of the current-chapter slice in partial mode. Greyed when
@@ -1046,8 +1046,8 @@ limitation. Data-model is forward-compatible.
 
 The active calendar for this story. The tab content is the
 calendar picker plus a read-only summary panel; full spec —
-option-row content, summary sections, swap warnings, edit-
-restrictions interaction — lives in
+option-row content, summary sections, swap warnings, edit-restrictions
+interaction — lives in
 [`patterns/calendar-picker.md`](../../patterns/calendar-picker.md).
 
 Story Settings is one of three host surfaces for the picker
@@ -1059,8 +1059,8 @@ reformatting); details in the pattern doc.
 ### Era flips on this branch
 
 Below the calendar picker + summary, the tab surfaces the era flip
-log for the **current branch** — `branch_era_flips` is branch-
-scoped, so switching branches via the reader's branch navigator and
+log for the **current branch** — `branch_era_flips` is branch-scoped,
+so switching branches via the reader's branch navigator and
 returning here reloads the list against the new branch's flips.
 Authoring lives in the reader (see
 [`reader-composer.md → Era flip`](../reader-composer/reader-composer.md#era-flip));

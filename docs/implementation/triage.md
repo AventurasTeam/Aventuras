@@ -1374,13 +1374,6 @@ the iframe … Received URL: unknown due to CORS`
   reproduced. **Settled by** repeating the tap on a device and reading
   the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
 
-- **Two hyphenated words in App Settings' canon render with a space.**
-  `docs/ui/screens/app-settings/app-settings.md:906` ("warn-and-" /
-  "confirm") and `:1495` ("random-" / "access") break a hyphenated
-  word across lines, so each renders as "warn-and- confirm" and
-  "random- access". Pre-existing. Found at Slice 7.12's review
-  (2026-12-17). **Settled by** rejoining each word on one line.
-
 - **A wizard assist error's `Details` crashes on Android.** Tapping
   `Details` under a failed assist call (seen on Suggest tone)
   on the slot AVD's debug build raised a render error,

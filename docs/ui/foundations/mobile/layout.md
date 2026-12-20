@@ -278,9 +278,9 @@ session 7's per-screen passes cite these bindings.
 
 Existing project terms are preserved where they're load-bearing:
 
-- **`peek drawer`** — kept as the named usage of Sheet for entity-
-  overview content. Save-session quick-edit exception, lead-
-  affordance, "Open in panel" link — all attach to the named
+- **`peek drawer`** — kept as the named usage of Sheet for entity-overview
+  content. Save-session quick-edit exception, lead-affordance,
+  "Open in panel" link — all attach to the named
   usage.
 - **`popover`** — kept as the primitive name. Existing references
   remain valid.

@@ -587,8 +587,8 @@ size, Accent override, the jump-to-bottom switch.
   the schema test's moved cases; `derive-accent.test.ts` and
   `registry.test.ts`; the two provider tests (jsdom), the theme
   provider's following the store among them; `appearance.test.ts`; the
-  hit-slop test; the theme display-name helper; and the key-to-
-  multiplier table against typography.md's four literals.
+  hit-slop test; the theme display-name helper; and the key-to-multiplier
+  table against typography.md's four literals.
 - **Storybook.** The two pickers, the Appearance panel and its phone
   row's secondary line, `SwitchRow`'s phone floor, and the reader's font
   scale. A phone story waits on the tier per the `useTier` lesson when

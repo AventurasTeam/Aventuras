@@ -87,8 +87,8 @@ editor consumer is M7.2.
   validator function (unmapped ids, dangling display-group
   variables) — test-accessible, no editor consumer yet.
 - **`activePackId` semantics** for M2 stories — resolve the
-  milestone open question (literal bundled id vs null-means-
-  bundled) and seed `default_story_settings` accordingly.
+  milestone open question (literal bundled id vs null-means-bundled)
+  and seed `default_story_settings` accordingly.
 
 ## Scope: out
 

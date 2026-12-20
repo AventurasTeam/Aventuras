@@ -731,8 +731,8 @@ that corrects or explains one that already bypassed. Four come from
   to show the moment a problem is reported, not only after the user
   re-enables diagnostics and hits it again.
 - `app.rejection_handled_late` — a retraction: the rejection was in
-  fact caught, just after the tracker's window closed (a deferred-
-  await pattern routinely triggers this). Logged at **warn**,
+  fact caught, just after the tracker's window closed (a deferred-await
+  pattern routinely triggers this). Logged at **warn**,
   carrying the same `id` as the entry it corrects (numeric in the
   renderer/native, `'main:<n>'` from Electron main). It has to bypass
   for the same reason its accusation does — a retraction gated out

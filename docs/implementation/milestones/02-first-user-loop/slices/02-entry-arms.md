@@ -92,8 +92,8 @@ so M3.3 / M3.9 refine rather than rewrite.
 
 ## Acceptance criteria
 
-- Delete arm: deleting an entry captures the full row; reverse-
-  replay restores the row byte-identical (including `metadata`)
+- Delete arm: deleting an entry captures the full row; reverse-replay
+  restores the row byte-identical (including `metadata`)
   and the store patch reappears it — covered by vitest.
 - Content-update: editing content mutates the row and **zero**
   rows land in `deltas` — asserted by test; rollback past the

@@ -279,8 +279,8 @@ contract clause.
 ## What this contract does NOT pin
 
 - **Sheet drag-dismiss threshold per platform** — session 6.
-- **Touch-grammar specifics** for the rail-strip tap, master-
-  detail row-tap, peek's "Open in panel" tap — session 5
+- **Touch-grammar specifics** for the rail-strip tap, master-detail
+  row-tap, peek's "Open in panel" tap — session 5
   (touch grammar).
 - **Per-screen retrofits** of the existing wireframes (reader,
   world, plot, etc.) to render the responsive collapse — session 7.

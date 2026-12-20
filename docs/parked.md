@@ -880,8 +880,8 @@ Two routes when the case lands:
   entity-level data for named fungibles.
 
 Decide route at design pass; lean unique-item-as-batch for
-narrow cases, `entity_stacks` if/when broader stackable-with-
-description demand emerges.
+narrow cases, `entity_stacks` if/when broader stackable-with-description
+demand emerges.
 
 #### Token-trigger classifier cadence mode
 
@@ -1779,8 +1779,8 @@ second Send caller, or a pass kind that can be live while Send is
 enabled. Routed from triage 2026-11-07.
 
 Subsystem-scoped deferrals for the memory pipeline (retrieval,
-classifier cadence, chapter-close, embedding). All parked-until-
-signal — v1 ships without them and they revisit only when real
+classifier cadence, chapter-close, embedding). All parked-until-signal
+— v1 ships without them and they revisit only when real
 usage produces concrete evidence the gap bites.
 
 #### `runSyncStage`'s embed payload scales with the dirty set
@@ -2994,8 +2994,8 @@ Chip inputs are richer (per-element delete affordances, validation
 per chip, preview shape) but more expensive to implement and
 arguably overkill for the underlying simple `string[]` shape. A
 plain comma-separated single-line input may be cheaper to author,
-simpler to implement, and adequate for the common case. Cross-
-cutting reconsideration; affects entity / lore / wizard surfaces
+simpler to implement, and adequate for the common case. Cross-cutting
+reconsideration; affects entity / lore / wizard surfaces
 uniformly. Defer until first chip-input component is implemented
 and the per-feature cost is concrete.
 
@@ -3296,16 +3296,16 @@ it on, turns out to be common.
 #### Observability — cross-window aggregator on Electron
 
 Each Electron window has its own renderer with its own
-`diagnosticsStore`. A user with multiple windows open sees per-
-window state in each hub instance; window A doesn't show window
+`diagnosticsStore`. A user with multiple windows open sees per-window
+state in each hub instance; window A doesn't show window
 B's calls. Acceptable for v1 (multi-window is uncommon), but a
 cross-window aggregator (combining per-window state into a
 unified hub view via main-process IPC) is the natural extension.
 
 Implementation cost is real: main-process recorder + IPC channel
 
-- per-window store reconciliation. Held parked until multi-
-  window debugging becomes a recurring friction.
+- per-window store reconciliation. Held parked until multi-window
+  debugging becomes a recurring friction.
 
 #### Observability — `progressCall` for streaming live byte count
 
@@ -3452,8 +3452,8 @@ right default for the assumed common case.
 The [MultiSelect pattern](./ui/patterns/multi-select.md) ships v1
 without an inline search input inside its overlay. Today's first
 consumer ([Diagnostics Logs Subsystem filter](./ui/screens/diagnostics/diagnostics.md#filters--toolbar-composition))
-runs against ~8 options — well below the threshold where typing-
-to-filter earns its weight.
+runs against ~8 options — well below the threshold where
+typing-to-filter earns its weight.
 
 A `searchable: true` opt-in prop would compose
 [`SearchableOverlayList`](./ui/patterns/searchable-overlay-list.md)
@@ -3743,8 +3743,8 @@ narrative quality is unaffected by the suggestion-fold. Plausible
 empirical failure modes: shorter or shallower prose because the
 model is "saving room" for the trailing block, mid-prose drift from
 pre-composing distinct suggestion seeds, tagged-block leakage into
-prose. If signal emerges in v1 rollout, fall back to suggestion-
-agent-always (route on-turn emission through the dedicated
+prose. If signal emerges in v1 rollout, fall back to suggestion-agent-always
+(route on-turn emission through the dedicated
 `models.suggestion` agent instead of the narrative trailing block,
 regardless of `piggybackMode`). Monitor in field; act on signal.
 

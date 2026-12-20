@@ -224,8 +224,8 @@ criterion 7 met by the timing log — is recorded under
   `chapters_old` column that every chapter close would have to
   rewrite across every row. Immutable input, no write amplification,
   and nothing to drift. Happenings need no schema change — they carry
-  `occurred_at_entry_id`, and the pass already loads the entry-to-
-  chapter map through `loadChapterRanges` for the chapter-match
+  `occurred_at_entry_id`, and the pass already loads the entry-to-chapter
+  map through `loadChapterRanges` for the chapter-match
   boost. Entities, lore and threads need a created-at-chapter column.
   Until then `chaptersOld` is `0` and both decay and the pin signal
   are inert; see [Background](#background).

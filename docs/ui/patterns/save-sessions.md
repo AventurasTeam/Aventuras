@@ -116,8 +116,8 @@ contract — not a per-surface choice:
   - Small amber dot (`#c94`, 8px circle) as a state indicator —
     one constant primitive across surfaces.
   - Text in muted warm tone (`#765`, 12px): bolded
-    `N unsaved change[s]` followed by an em-dash and the comma-
-    separated list of dirty field names. Field names are
+    `N unsaved change[s]` followed by an em-dash and the comma-separated
+    list of dirty field names. Field names are
     user-recognizable labels (`description`, `accent color`,
     `Fast tasks profile temperature`), not internal identifiers.
 - **Actions (right zone):**

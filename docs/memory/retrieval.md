@@ -885,8 +885,8 @@ quality cliffs; that's the user's call.
 When `stories.settings.effectiveDim = N` is non-null:
 
 1. **Stored vectors.** At every embed-write (creates, edits,
-   chapter-close summaries, etc.), the provider returns a native-
-   dim vector. The system truncates to the first N floats and
+   chapter-close summaries, etc.), the provider returns a native-dim
+   vector. The system truncates to the first N floats and
    **re-normalizes to unit length** before storing. Cosine
    similarity on L2-normalized vectors requires this — truncation
    without re-normalization breaks the unit norm and degrades
@@ -2129,8 +2129,8 @@ for a story at `chapterTokenThreshold = 24k`, ~500 tokens/turn
 | Embedding storage (~1.5KB per happening)                 | ~100-150KB  | ~3-5MB         | ~5-10MB        |
 
 The decay-rate defaults below are **guesses calibrated for these
-volumes** — calibrated in the sense of "λ=0.07 produces sensible-
-looking ranking on toy data," not "λ=0.07 has been validated against
+volumes** — calibrated in the sense of "λ=0.07 produces sensible-looking
+ranking on toy data," not "λ=0.07 has been validated against
 real stories." Real testing on real stories will move these numbers,
 possibly by 2× or more in either direction. v1 ships these
 starting points hardcoded, with no override

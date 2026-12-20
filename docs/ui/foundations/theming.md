@@ -294,11 +294,11 @@ lowercase `#rrggbb`, matching the silent-fallback posture above).
 `accentOverride` is ignored — the theme's hand-authored accent
 group applies as-is. The override stays persisted across theme
 switches; switching from an accent-overridable theme to a locked
-one silently dormant-states the override; switching back re-
-applies it. No prompt, no migration.
+one silently dormant-states the override; switching back re-applies
+it. No prompt, no migration.
 
-**Default accent on accent-overridable themes.** Each accent-
-overridable theme declares its own default accent in
+**Default accent on accent-overridable themes.** Each accent-overridable
+theme declares its own default accent in
 `colors` just like any other theme. Users who never
 customize see the default. The picker UI shows `Use theme accent` as a
 special selection alongside any custom hue.
