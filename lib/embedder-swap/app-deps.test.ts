@@ -940,6 +940,21 @@ describe('relabelStory', () => {
     ).rejects.toBeInstanceOf(RelabelBlockedError)
   })
 
+  it("honours the panel's Cancel landing while it runs, writing nothing", async () => {
+    const { ctx, sqlite } = await seedStores(
+      storySettings({ embeddingBackend: 'local' }, MINILM, null),
+    )
+    const engine = await vi.importActual<{ relabelModel: typeof relabelModel }>('./engine')
+    vi.mocked(relabelModel).mockImplementation(async (deps, params) => {
+      embedderSwapStore.requestCancel('s1')
+      return engine.relabelModel(deps, params)
+    })
+
+    await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
+
+    expect(settingsOf(sqlite)).toMatchObject({ embedding_model_id: MINILM })
+  })
+
   // The reader gates its composer on progressFor, not on the in-process lock it
   // cannot see. Without a progress entry a relabel leaves the composer live, and
   // the turn the user writes is rejected by submitTurn with no affordance.

@@ -524,6 +524,7 @@ describe('removeLocalModel', () => {
     vi.mocked(relabelModel).mockImplementation(async () => {
       reached.resolve()
       await release.promise
+      return 'completed'
     })
     const relabel = relabelStory('s3', { modelId: MINILM, backend: 'local' }, ctx)
     await reached.promise

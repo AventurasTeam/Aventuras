@@ -377,7 +377,7 @@ export async function relabelModel(
     /** Dim the target would be read at, or null when only an embed could answer. */
     targetReadDim?: number | null
   },
-): Promise<void> {
+): Promise<'completed' | 'cancelled'> {
   const newModelId = target.modelId
 
   // Rewriting model_id never moves a row between dim families, so a target read at
@@ -427,10 +427,13 @@ export async function relabelModel(
   }
   // The read guard holds the dim unchanged, so a provider target keeps it.
   ops.push(setEmbeddingTargetOp(storyId, target, deps.now(), { dropEffectiveDim: false }))
+  // One batch, so its post is the only boundary a Cancel can stop it at: nothing has written yet.
+  if (deps.isCancelRequested()) return 'cancelled'
   await runProviderGuardedBatch(deps, ops, {
     providerId: target.backend === 'provider' && target.providerId ? target.providerId : null,
     refused: (providerId, cause) => new RelabelProviderRemovedError(storyId, providerId, { cause }),
   })
+  return 'completed'
 }
 
 async function loadAllRows(

@@ -981,7 +981,7 @@ describe('embedder-swap engine', () => {
         oldModelId: OLD,
         target: { modelId: NEW, backend: 'local' },
       }),
-    ).resolves.toBeUndefined()
+    ).resolves.toBe('completed')
 
     expect(embed.calls).toHaveLength(0)
     expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toEqual([])
@@ -995,6 +995,29 @@ describe('embedder-swap engine', () => {
       ).map((r) => r.source_hash),
     ).toEqual([sourceHash(compositeText(['Name 1', 'Desc 1']))])
     expect(storySettings(sqlite)?.embedding_model_id).toBe(NEW)
+  })
+
+  it('8d. relabelModel cancelled before its batch writes nothing and returns cancelled', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps, runSpy } = makeDeps(sqlite, runInTransaction, fn, {
+      isCancelRequested: () => true,
+    })
+
+    await expect(
+      relabelModel(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        oldModelId: OLD,
+        target: { modelId: NEW, backend: 'local' },
+      }),
+    ).resolves.toBe('cancelled')
+
+    expect(runSpy).not.toHaveBeenCalled()
+    expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toEqual(['e1', 'e2', 'e3'])
+    expect(idsForModel(sqlite, 'entities_vec_384', NEW)).toEqual([])
+    expect(storySettings(sqlite)?.embedding_model_id).toBe(OLD)
   })
 
   it('8c. relabelModel at the same model id still writes the backend and provider', async () => {

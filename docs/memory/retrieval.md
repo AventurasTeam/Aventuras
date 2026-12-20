@@ -627,6 +627,8 @@ AlertDialog surfaces three options:
   id actually points to a different model, retrieval quality
   silently degrades and the system has no way to detect that.
   Instantaneous; no swap-target marker (nothing to crash through).
+  A Cancel pressed while it reads the story's vectors stops it before
+  its one transaction posts, leaving everything as it was.
   A provider-backed target fails the transaction whole once that
   provider is no longer stored, so a delete landing first leaves the
   vectors and the story's recorded embedder untouched.
