@@ -25,8 +25,10 @@ The guard's two-surface test passed against code that never ships.
 ## How to apply
 
 - Both projects now run the build's own compiler over app sources
-  (`scripts/react-compiler.ts`, resolved through `babel-preset-expo`). A new
-  Vite-built target must wire it too, first among its babel plugins.
+  (`reactCompilerVitePlugin` in `scripts/react-compiler.ts`, resolved through
+  `babel-preset-expo`). A new Vite-built target must wire it too, as that Vite
+  plugin ahead of any other Babel pass
+  ([why not in plugin-react's](./vite-targets-dont-read-babel-config.md#the-compiler-cant-share-plugin-reacts-babel-pass)).
 - Compiled code imports `react/compiler-runtime`. Keep it in the browser
   project's `optimizeDeps.include`: discovered mid-run, it re-optimizes the
   dependency bundle and fails every story file importing at that moment with

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { transformAsync } from '@babel/core'
 import type { StorybookConfig } from '@storybook/react-native-web-vite'
 
-import { reactCompilerBabelPlugin } from '../scripts/react-compiler'
+import { reactCompilerVitePlugin } from '../scripts/react-compiler'
 
 const dirname =
   typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url))
@@ -43,14 +43,11 @@ const config: StorybookConfig = {
     options: {
       pluginReactOptions: {
         jsxImportSource: 'nativewind',
-        // The preset hardcodes babelrc/configFile false, so babel.config.js never loads:
-        // the build's compiler runs first, as babel-preset-expo orders it, and worklets
-        // injects `updater.__closure`. See lessons-learned/vite-targets-dont-read-babel-config.md.
+        // The preset hardcodes babelrc/configFile false, so babel.config.js never loads: worklets
+        // injects `updater.__closure` here, after the compiler's own pass in viteFinal. See
+        // lessons-learned/vite-targets-dont-read-babel-config.md.
         babel: {
-          plugins: [
-            reactCompilerBabelPlugin(path.resolve(dirname, '..')),
-            'react-native-worklets/plugin',
-          ],
+          plugins: ['react-native-worklets/plugin'],
         },
       },
     },
@@ -83,9 +80,12 @@ const config: StorybookConfig = {
       // Vite hashes optimizer plugins by name only; bump on any change to gorhomWorklets.
       { name: 'worklets-gorhom-bottom-sheet@1', transform: gorhomWorklets },
     ]
-    // `storybook build` doesn't prebundle, so gorhom reaches the regular plugin pipeline there.
     viteConfig.plugins = [
+      // First of the `pre` plugins, so worklets sees compiled code, as babel-preset-expo orders
+      // them. Its own pass: in plugin-react's, retainLines re-breaks the compiler's JSX text.
+      reactCompilerVitePlugin(path.resolve(dirname, '..')),
       ...(viteConfig.plugins ?? []),
+      // `storybook build` doesn't prebundle, so gorhom reaches the regular plugin pipeline there.
       { name: 'worklets-gorhom-bottom-sheet', apply: 'build', transform: gorhomWorklets },
     ]
     return viteConfig
