@@ -7,6 +7,7 @@ import {
   __resetBranchWriteLocks,
   withBranchWriteShared,
 } from '@/lib/actions/delta/branch-write-lock'
+import { deferFetch, jsonResponse, stubFetch } from '@/lib/ai/__tests__/fetch-stubs'
 import { __resetTruncationCheck, checkInputTokens } from '@/lib/ai/truncation-check'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import {
@@ -612,38 +613,10 @@ describe('the launch catalog refresh', () => {
     favoriteModelIds: [],
   }
 
-  const json = (body: unknown) =>
-    new Response(JSON.stringify(body), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    })
   // A macrotask: every microtask a started refresh needs to reach fetch has run by then.
   const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 10))
   const storedModels = () =>
     appSettingsStore.getAppSettings().providers.find((p) => p.id === PROVIDER.id)?.cachedModels
-
-  function stubFetch(answer: () => Promise<Response>) {
-    const fetchMock = vi.fn(answer)
-    vi.stubGlobal('fetch', fetchMock)
-    return fetchMock
-  }
-
-  type Pending = { request: Request; answer: (response: Response) => void }
-
-  function deferFetch(): Pending[] {
-    const pending: Pending[] = []
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        (input: RequestInfo | URL, init?: RequestInit) =>
-          new Promise<Response>((resolve) => {
-            const request = input instanceof Request ? input : new Request(input, init)
-            pending.push({ request, answer: resolve })
-          }),
-      ),
-    )
-    return pending
-  }
 
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -660,7 +633,7 @@ describe('the launch catalog refresh', () => {
     })
     expect(pending[0].request.url).toBe('http://llm.test/v1/models')
 
-    pending[0].answer(json({ data: [{ id: 'm-1' }] }))
+    pending[0].answer(jsonResponse({ data: [{ id: 'm-1' }] }))
     await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1', listed: true }]))
   })
 
@@ -671,25 +644,25 @@ describe('the launch catalog refresh', () => {
       .update(appSettings)
       .set({ providers: 'not-an-array' as unknown as [] })
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-    const fetchMock = stubFetch(async () => json({ data: [] }))
+    const requests = stubFetch(async () => jsonResponse({ data: [] }))
 
     expect((await runBootstrap(ctx, BOOT)).status).toBe('config-corrupt')
     await settle()
 
     expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual([PROVIDER.id])
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(requests).toHaveLength(0)
   })
 
   it('sends no second request on a second boot in the same runtime', async () => {
     await seedRow({ providers: [PROVIDER] })
-    const fetchMock = stubFetch(async () => json({ data: [{ id: 'm-1' }] }))
+    const requests = stubFetch(async () => jsonResponse({ data: [{ id: 'm-1' }] }))
 
     await runBootstrap(ctx, BOOT)
     await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1', listed: true }]))
     await runBootstrap(ctx, BOOT)
     await settle()
 
-    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(requests).toHaveLength(1)
   })
 
   it('logs a rejected launch fetch as a warning, recorded with debug logging off', async () => {

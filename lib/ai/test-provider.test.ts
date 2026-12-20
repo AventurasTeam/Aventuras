@@ -4,6 +4,7 @@ import { APP_SETTINGS_DEFAULTS, type ProviderInstance } from '@/lib/db'
 import { __resetHttpCallKnownSecrets } from '@/lib/diagnostics'
 import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
 
+import { expoCancelledRead, hang, jsonResponse, serve, type Sent } from './__tests__/fetch-stubs'
 import type { ProviderType } from './provider-wire'
 import { NIM_KEY_CHECK_TRY_MS, testProvider, type TestProviderResult } from './test-provider'
 import type { ProviderInstanceWithStub } from './types'
@@ -34,77 +35,12 @@ function valueOf(
   }
 }
 
-type Sent = {
-  method: string
-  url: string
-  headers: Record<string, string>
-  body: string | null
-  signal: AbortSignal
-}
-
-function serve(route: (sent: Sent, index: number) => Response | Promise<Response>): {
-  fetchImpl: typeof fetch
-  sent: Sent[]
-} {
-  const sent: Sent[] = []
-  const fetchImpl: typeof fetch = async (input, init) => {
-    const request = input instanceof Request ? input : new Request(input, init)
-    const entry: Sent = {
-      method: request.method,
-      url: request.url,
-      headers: Object.fromEntries(request.headers.entries()),
-      body: request.method === 'GET' ? null : await request.text(),
-      signal: request.signal,
-    }
-    sent.push(entry)
-    return route(entry, sent.length - 1)
-  }
-  return { fetchImpl, sent }
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  })
-}
-
-// Never answers, rejecting as a fetch does once its signal aborts.
-function hang(signal: AbortSignal): Promise<Response> {
-  return new Promise((_resolve, reject) => {
-    if (signal.aborted) reject(signal.reason)
-    else signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-  })
-}
-
 // `hang`, its rejection held until `released`: a transport that reports a cancellation late.
 function hangReportingLate(signal: AbortSignal, released: Promise<void>): Promise<Response> {
   return hang(signal).catch(async (error: unknown) => {
     await released
     throw error
   })
-}
-
-// expo/fetch on Android: clone() throws, and a cancelled request's text() resolves with the body
-// read so far rather than rejecting.
-function expoCancelledRead(signal: AbortSignal, partial: string, status: number): Response {
-  const response = new Response(null, {
-    status,
-    headers: { 'content-type': 'application/json' },
-  })
-  Object.defineProperty(response, 'clone', {
-    value: () => {
-      throw new Error('Not implemented')
-    },
-  })
-  Object.defineProperty(response, 'text', {
-    value: () =>
-      new Promise<string>((resolve) => {
-        if (signal.aborted) resolve(partial)
-        else signal.addEventListener('abort', () => resolve(partial), { once: true })
-      }),
-  })
-  return response
 }
 
 function later(ms: number, response: Response): Promise<Response> {
@@ -220,13 +156,13 @@ describe('testProvider', () => {
     ],
     ['openai-compatible', { data: [{ id: 'local-model' }] }],
   ])('%s: ok on a listed model, its catalog the key check', async (type, page) => {
-    const { fetchImpl, sent } = serve(() => json(page))
+    const { fetchImpl, sent } = serve(() => jsonResponse(page))
     expect(await testProvider(valueOf(type), { fetchImpl })).toStrictEqual({ ok: true })
     expect(sent).toHaveLength(1)
   })
 
   it('openai-compatible: ok keyless, sending no auth', async () => {
-    const { fetchImpl, sent } = serve(() => json({ data: [{ id: 'local-model' }] }))
+    const { fetchImpl, sent } = serve(() => jsonResponse({ data: [{ id: 'local-model' }] }))
     expect(
       await testProvider(valueOf('openai-compatible', { apiKey: '' }), { fetchImpl }),
     ).toStrictEqual({ ok: true })
@@ -235,7 +171,9 @@ describe('testProvider', () => {
 
   it("openrouter: ok when /key takes the value's key, not the stored one", async () => {
     const { fetchImpl, sent } = serve((_sent, index) =>
-      index === 0 ? json(OPENROUTER_PAGE) : json({ data: { label: 'sk-or-…0001' } }),
+      index === 0
+        ? jsonResponse(OPENROUTER_PAGE)
+        : jsonResponse({ data: { label: 'sk-or-…0001' } }),
     )
     expect(await testProvider(valueOf('openrouter'), { fetchImpl })).toStrictEqual({ ok: true })
     expect(sent.map((request) => `${request.method} ${request.url}`)).toStrictEqual([
@@ -279,7 +217,7 @@ describe('testProvider', () => {
     ],
   ])('nanogpt: checks the key on the personalized route of %s', async (_label, endpoint, url) => {
     const { fetchImpl, sent } = serve((_sent, index) =>
-      index === 0 ? json(NANOGPT_PAGE) : json({ object: 'list', data: [] }),
+      index === 0 ? jsonResponse(NANOGPT_PAGE) : jsonResponse({ object: 'list', data: [] }),
     )
     expect(
       await testProvider(valueOf('nanogpt', endpoint === undefined ? {} : { endpoint }), {
@@ -292,7 +230,9 @@ describe('testProvider', () => {
 
   it('nvidia-nim: names the first model its filter keeps in a POST with no messages; a 400 passes', async () => {
     const { fetchImpl, sent } = serve((_sent, index) =>
-      index === 0 ? json(NIM_PAGE) : json({ status: 400, title: 'Bad Request' }, 400),
+      index === 0
+        ? jsonResponse(NIM_PAGE)
+        : jsonResponse({ status: 400, title: 'Bad Request' }, 400),
     )
     expect(await testProvider(valueOf('nvidia-nim'), { fetchImpl })).toStrictEqual({ ok: true })
     expect(sent).toHaveLength(2)
@@ -309,7 +249,7 @@ describe('testProvider', () => {
 
   it.each([200, 404, 422, 500])('nvidia-nim: a %s on the key check passes', async (status) => {
     const { fetchImpl } = serve((_sent, index) =>
-      index === 0 ? json(NIM_PAGE) : json({ status }, status),
+      index === 0 ? jsonResponse(NIM_PAGE) : jsonResponse({ status }, status),
     )
     expect(await testProvider(valueOf('nvidia-nim'), { fetchImpl })).toStrictEqual({ ok: true })
   })
@@ -320,15 +260,16 @@ describe('testProvider', () => {
       'openrouter',
       (index) =>
         index === 0
-          ? json(OPENROUTER_PAGE)
-          : json({ error: { code: 401, message: 'No auth' } }, 401),
+          ? jsonResponse(OPENROUTER_PAGE)
+          : jsonResponse({ error: { code: 401, message: 'No auth' } }, 401),
       401,
       2,
     ],
     [
       "nanogpt's personalized route 401",
       'nanogpt',
-      (index) => (index === 0 ? json(NANOGPT_PAGE) : json({ error: 'Invalid API key' }, 401)),
+      (index) =>
+        index === 0 ? jsonResponse(NANOGPT_PAGE) : jsonResponse({ error: 'Invalid API key' }, 401),
       401,
       2,
     ],
@@ -337,15 +278,16 @@ describe('testProvider', () => {
       'openrouter',
       (index) =>
         index === 0
-          ? json(OPENROUTER_PAGE)
-          : json({ error: { code: 403, message: 'Denied' } }, 403),
+          ? jsonResponse(OPENROUTER_PAGE)
+          : jsonResponse({ error: { code: 403, message: 'Denied' } }, 403),
       403,
       2,
     ],
     [
       "nanogpt's personalized route 403",
       'nanogpt',
-      (index) => (index === 0 ? json(NANOGPT_PAGE) : json({ error: 'Forbidden' }, 403)),
+      (index) =>
+        index === 0 ? jsonResponse(NANOGPT_PAGE) : jsonResponse({ error: 'Forbidden' }, 403),
       403,
       2,
     ],
@@ -354,36 +296,36 @@ describe('testProvider', () => {
       'nvidia-nim',
       (index) =>
         index === 0
-          ? json(NIM_PAGE)
-          : json({ status: 403, title: 'Forbidden', detail: 'Authorization failed' }, 403),
+          ? jsonResponse(NIM_PAGE)
+          : jsonResponse({ status: 403, title: 'Forbidden', detail: 'Authorization failed' }, 403),
       403,
       2,
     ],
     [
       "nvidia-nim's key check 401",
       'nvidia-nim',
-      (index) => (index === 0 ? json(NIM_PAGE) : json({ status: 401 }, 401)),
+      (index) => (index === 0 ? jsonResponse(NIM_PAGE) : jsonResponse({ status: 401 }, 401)),
       401,
       2,
     ],
     [
       "anthropic's catalog 401",
       'anthropic',
-      () => json({ type: 'error', error: { type: 'authentication_error' } }, 401),
+      () => jsonResponse({ type: 'error', error: { type: 'authentication_error' } }, 401),
       401,
       1,
     ],
     [
       "openai's catalog 401",
       'openai',
-      () => json({ error: { code: 'invalid_api_key' } }, 401),
+      () => jsonResponse({ error: { code: 'invalid_api_key' } }, 401),
       401,
       1,
     ],
     [
       "google's catalog 400 naming API_KEY_INVALID",
       'google',
-      () => json(GOOGLE_KEY_INVALID, 400),
+      () => jsonResponse(GOOGLE_KEY_INVALID, 400),
       400,
       1,
     ],
@@ -399,7 +341,7 @@ describe('testProvider', () => {
 
   it('openrouter: empty once /key passes on an empty list', async () => {
     const { fetchImpl, sent } = serve((_sent, index) =>
-      index === 0 ? json({ data: [] }) : json({ data: { label: 'x' } }),
+      index === 0 ? jsonResponse({ data: [] }) : jsonResponse({ data: { label: 'x' } }),
     )
     expect(await testProvider(valueOf('openrouter'), { fetchImpl })).toStrictEqual({
       ok: false,
@@ -410,7 +352,7 @@ describe('testProvider', () => {
 
   it('openrouter: a refused key on an empty list is auth, not empty', async () => {
     const { fetchImpl } = serve((_sent, index) =>
-      index === 0 ? json({ data: [] }) : json({ error: { code: 401 } }, 401),
+      index === 0 ? jsonResponse({ data: [] }) : jsonResponse({ error: { code: 401 } }, 401),
     )
     expect(await testProvider(valueOf('openrouter'), { fetchImpl })).toStrictEqual({
       ok: false,
@@ -420,7 +362,9 @@ describe('testProvider', () => {
   })
 
   it('nvidia-nim: empty with no key check when its filter keeps nothing', async () => {
-    const { fetchImpl, sent } = serve(() => json(nimPage(['nvidia/embed-qa-4', 'nvidia/nvclip'])))
+    const { fetchImpl, sent } = serve(() =>
+      jsonResponse(nimPage(['nvidia/embed-qa-4', 'nvidia/nvclip'])),
+    )
     expect(await testProvider(valueOf('nvidia-nim'), { fetchImpl })).toStrictEqual({
       ok: false,
       kind: 'empty',
@@ -429,7 +373,7 @@ describe('testProvider', () => {
   })
 
   it('anthropic: an empty list is empty', async () => {
-    const { fetchImpl } = serve(() => json({ data: [], has_more: false }))
+    const { fetchImpl } = serve(() => jsonResponse({ data: [], has_more: false }))
     expect(await testProvider(valueOf('anthropic'), { fetchImpl })).toStrictEqual({
       ok: false,
       kind: 'empty',
@@ -446,7 +390,9 @@ describe('testProvider', () => {
 
   it("network when openrouter's /key rejects", async () => {
     const { fetchImpl } = serve((_sent, index) =>
-      index === 0 ? json(OPENROUTER_PAGE) : Promise.reject(new TypeError('Failed to fetch')),
+      index === 0
+        ? jsonResponse(OPENROUTER_PAGE)
+        : Promise.reject(new TypeError('Failed to fetch')),
     )
     expect(await testProvider(valueOf('openrouter'), { fetchImpl })).toStrictEqual({
       ok: false,
@@ -456,7 +402,7 @@ describe('testProvider', () => {
 
   it("network when NIM's key check rejects before its wait runs out", async () => {
     const { fetchImpl, sent } = serve((_sent, index) =>
-      index === 0 ? json(NIM_PAGE) : Promise.reject(new TypeError('Failed to fetch')),
+      index === 0 ? jsonResponse(NIM_PAGE) : Promise.reject(new TypeError('Failed to fetch')),
     )
     expect(await testProvider(valueOf('nvidia-nim'), { fetchImpl })).toStrictEqual({
       ok: false,
@@ -470,13 +416,15 @@ describe('testProvider', () => {
     [
       "openrouter's /key 500",
       'openrouter',
-      (index) => (index === 0 ? json(OPENROUTER_PAGE) : new Response('down', { status: 500 })),
+      (index) =>
+        index === 0 ? jsonResponse(OPENROUTER_PAGE) : new Response('down', { status: 500 }),
       500,
     ],
     [
       "nanogpt's personalized route 404",
       'nanogpt',
-      (index) => (index === 0 ? json(NANOGPT_PAGE) : json({ error: 'Not found' }, 404)),
+      (index) =>
+        index === 0 ? jsonResponse(NANOGPT_PAGE) : jsonResponse({ error: 'Not found' }, 404),
       404,
     ],
   ])('http with the status on %s', async (_label, type, respond, status) => {
@@ -489,7 +437,7 @@ describe('testProvider', () => {
   })
 
   it('rejects a stub value with a plain error, sending nothing', async () => {
-    const { fetchImpl, sent } = serve(() => json({ data: [] }))
+    const { fetchImpl, sent } = serve(() => jsonResponse({ data: [] }))
     await expect(
       testProvider({ ...valueOf('openai'), type: 'stub' }, { fetchImpl }),
     ).rejects.toThrow(/stub/)
@@ -497,7 +445,7 @@ describe('testProvider', () => {
   })
 
   it('rejects an OpenAI-compatible value with no endpoint, sending nothing', async () => {
-    const { fetchImpl, sent } = serve(() => json({ data: [] }))
+    const { fetchImpl, sent } = serve(() => jsonResponse({ data: [] }))
     await expect(
       testProvider(valueOf('openai-compatible', { endpoint: undefined }), { fetchImpl }),
     ).rejects.toThrow(/endpoint/)
@@ -525,7 +473,7 @@ describe('testProvider', () => {
 
     it('times out at 30 s across both requests: the catalog answers at 20 s, the key check never', async () => {
       const { fetchImpl, sent } = serve((request, index) =>
-        index === 0 ? later(20_000, json(OPENROUTER_PAGE)) : hang(request.signal),
+        index === 0 ? later(20_000, jsonResponse(OPENROUTER_PAGE)) : hang(request.signal),
       )
       const run = watch(testProvider(valueOf('openrouter'), { fetchImpl }))
       await vi.advanceTimersByTimeAsync(29_999)
@@ -539,10 +487,10 @@ describe('testProvider', () => {
 
     it("NIM: a silent model's try ends at 5 s and the next model is asked", async () => {
       const { fetchImpl, sent } = serve((request, index) => {
-        if (index === 0) return json(NIM_PAGE)
+        if (index === 0) return jsonResponse(NIM_PAGE)
         return modelOf(request) === 'z-ai/glm-5.3-flash'
           ? hang(request.signal)
-          : json({ status: 422, title: 'Unprocessable Entity' }, 422)
+          : jsonResponse({ status: 422, title: 'Unprocessable Entity' }, 422)
       })
       const run = watch(testProvider(valueOf('nvidia-nim'), { fetchImpl }))
       await vi.advanceTimersByTimeAsync(4_999)
@@ -560,10 +508,10 @@ describe('testProvider', () => {
 
     it('NIM: a refused key on the next model after a silent one is auth', async () => {
       const { fetchImpl } = serve((request, index) => {
-        if (index === 0) return json(NIM_PAGE)
+        if (index === 0) return jsonResponse(NIM_PAGE)
         return modelOf(request) === 'z-ai/glm-5.3-flash'
           ? hang(request.signal)
-          : json({ status: 403, title: 'Forbidden' }, 403)
+          : jsonResponse({ status: 403, title: 'Forbidden' }, 403)
       })
       const run = watch(testProvider(valueOf('nvidia-nim'), { fetchImpl }))
       await vi.advanceTimersByTimeAsync(5_000)
@@ -572,7 +520,7 @@ describe('testProvider', () => {
 
     it('NIM: every kept model silent until the list runs out is timeout', async () => {
       const { fetchImpl, sent } = serve((request, index) =>
-        index === 0 ? json(NIM_PAGE) : hang(request.signal),
+        index === 0 ? jsonResponse(NIM_PAGE) : hang(request.signal),
       )
       const run = watch(testProvider(valueOf('nvidia-nim'), { fetchImpl }))
       await vi.advanceTimersByTimeAsync(14_999)
@@ -585,7 +533,7 @@ describe('testProvider', () => {
 
     it('NIM: every model silent until the 30 s bound is timeout, six tries in', async () => {
       const { fetchImpl, sent } = serve((request, index) =>
-        index === 0 ? json(NIM_LONG_PAGE) : hang(request.signal),
+        index === 0 ? jsonResponse(NIM_LONG_PAGE) : hang(request.signal),
       )
       const run = watch(testProvider(valueOf('nvidia-nim'), { fetchImpl }))
       await vi.advanceTimersByTimeAsync(29_999)
@@ -603,20 +551,24 @@ describe('testProvider', () => {
         () => valueOf('openai-compatible', { endpoint: undefined }),
       ],
     ])('leaves no timer after refusing %s', async (_label, value) => {
-      const { fetchImpl } = serve(() => json({ data: [] }))
+      const { fetchImpl } = serve(() => jsonResponse({ data: [] }))
       await expect(testProvider(value(), { fetchImpl })).rejects.toThrow()
       expect(vi.getTimerCount()).toBe(0)
     })
 
     it.each<[string, () => Response | Promise<Response>, TestProviderResult]>([
-      ['a 401', () => json({}, 401), { ok: false, kind: 'auth', status: 401 }],
-      ['a 500', () => json({}, 500), { ok: false, kind: 'http', status: 500 }],
+      ['a 401', () => jsonResponse({}, 401), { ok: false, kind: 'auth', status: 401 }],
+      ['a 500', () => jsonResponse({}, 500), { ok: false, kind: 'http', status: 500 }],
       [
         'a rejected fetch',
         () => Promise.reject(new TypeError('Failed to fetch')),
         { ok: false, kind: 'network' },
       ],
-      ['a malformed 200', () => json({ data: {} }), { ok: false, kind: 'http', status: 200 }],
+      [
+        'a malformed 200',
+        () => jsonResponse({ data: {} }),
+        { ok: false, kind: 'http', status: 200 },
+      ],
     ])('leaves no timer once the catalog fails on %s', async (_label, answer, result) => {
       const { fetchImpl } = serve(answer)
       expect(await testProvider(valueOf('openai'), { fetchImpl })).toStrictEqual(result)
@@ -625,7 +577,7 @@ describe('testProvider', () => {
 
     it('NIM: an answered try leaves no timer behind', async () => {
       const { fetchImpl } = serve((_sent, index) =>
-        index === 0 ? json(NIM_PAGE) : json({ status: 400 }, 400),
+        index === 0 ? jsonResponse(NIM_PAGE) : jsonResponse({ status: 400 }, 400),
       )
       expect(await testProvider(valueOf('nvidia-nim'), { fetchImpl })).toStrictEqual({ ok: true })
       expect(vi.getTimerCount()).toBe(0)
@@ -646,7 +598,7 @@ describe('testProvider', () => {
       const controller = new AbortController()
       const reason = new DOMException('stopped', 'AbortError')
       controller.abort(reason)
-      const { fetchImpl, sent } = serve(() => json({ models: [] }))
+      const { fetchImpl, sent } = serve(() => jsonResponse({ models: [] }))
       const error = await testProvider(
         valueOf('google', { endpoint: 'https://generativelanguage.googleapis.com:999999/v1beta' }),
         { fetchImpl, signal: controller.signal },
@@ -664,7 +616,7 @@ describe('testProvider', () => {
       const controller = new AbortController()
       const reason = new DOMException('stopped', 'AbortError')
       const { fetchImpl, sent } = serve((request, index) =>
-        index === 0 ? json(page) : hang(request.signal),
+        index === 0 ? jsonResponse(page) : hang(request.signal),
       )
       const run = watch(testProvider(valueOf(type), { fetchImpl, signal: controller.signal }))
       await vi.advanceTimersByTimeAsync(1_000)
@@ -678,7 +630,7 @@ describe('testProvider', () => {
       const controller = new AbortController()
       const reason = new DOMException('stopped', 'AbortError')
       const { fetchImpl, sent } = serve((request, index) =>
-        index === 0 ? json(NIM_PAGE) : hang(request.signal),
+        index === 0 ? jsonResponse(NIM_PAGE) : hang(request.signal),
       )
       const run = watch(
         testProvider(valueOf('nvidia-nim'), { fetchImpl, signal: controller.signal }),
@@ -703,7 +655,7 @@ describe('testProvider', () => {
           release = resolve
         })
         const { fetchImpl, sent } = serve((request, index) =>
-          index === 0 ? json(page) : hangReportingLate(request.signal, released),
+          index === 0 ? jsonResponse(page) : hangReportingLate(request.signal, released),
         )
         const run = watch(
           testProvider(valueOf('nvidia-nim'), { fetchImpl, signal: controller.signal }),
@@ -728,7 +680,7 @@ describe('testProvider', () => {
         const controller = new AbortController()
         const reason = new DOMException('stopped', 'AbortError')
         const { fetchImpl, sent } = serve((request, index) =>
-          index === 0 ? json(page) : expoCancelledRead(request.signal, '{"data": ', 200),
+          index === 0 ? jsonResponse(page) : expoCancelledRead(request.signal, '{"data": ', 200),
         )
         const run = watch(testProvider(valueOf(type), { fetchImpl, signal: controller.signal }))
         await vi.advanceTimersByTimeAsync(1_000)
@@ -741,7 +693,9 @@ describe('testProvider', () => {
 
     it("openrouter: timeout when the 30 s bound expires during /key's body read that resolves truncated", async () => {
       const { fetchImpl } = serve((request, index) =>
-        index === 0 ? json(OPENROUTER_PAGE) : expoCancelledRead(request.signal, '{"data": ', 200),
+        index === 0
+          ? jsonResponse(OPENROUTER_PAGE)
+          : expoCancelledRead(request.signal, '{"data": ', 200),
       )
       const run = watch(testProvider(valueOf('openrouter'), { fetchImpl }))
       await vi.advanceTimersByTimeAsync(29_999)
@@ -754,7 +708,9 @@ describe('testProvider', () => {
       const controller = new AbortController()
       const reason = new DOMException('stopped', 'AbortError')
       const { fetchImpl, sent } = serve((request, index) =>
-        index === 0 ? json(NIM_PAGE) : expoCancelledRead(request.signal, '{"status": 4', 400),
+        index === 0
+          ? jsonResponse(NIM_PAGE)
+          : expoCancelledRead(request.signal, '{"status": 4', 400),
       )
       const run = watch(
         testProvider(valueOf('nvidia-nim'), { fetchImpl, signal: controller.signal }),
@@ -768,7 +724,9 @@ describe('testProvider', () => {
 
     it("NIM: a 400 whose body read the try's own 5 s wait cut short still passes", async () => {
       const { fetchImpl } = serve((request, index) =>
-        index === 0 ? json(NIM_PAGE) : expoCancelledRead(request.signal, '{"status": 4', 400),
+        index === 0
+          ? jsonResponse(NIM_PAGE)
+          : expoCancelledRead(request.signal, '{"status": 4', 400),
       )
       const run = watch(testProvider(valueOf('nvidia-nim'), { fetchImpl }))
       await vi.advanceTimersByTimeAsync(4_999)
@@ -788,7 +746,9 @@ describe('testProvider: custom headers', () => {
 
   it('openrouter: sends it on the catalog and on /key', async () => {
     const { fetchImpl, sent } = serve((_sent, index) =>
-      index === 0 ? json(OPENROUTER_PAGE) : json({ data: { label: 'sk-or-…0001' } }),
+      index === 0
+        ? jsonResponse(OPENROUTER_PAGE)
+        : jsonResponse({ data: { label: 'sk-or-…0001' } }),
     )
 
     expect(
@@ -802,7 +762,7 @@ describe('testProvider: custom headers', () => {
 
   it('nanogpt: sends it on the personalized route', async () => {
     const { fetchImpl, sent } = serve((_sent, index) =>
-      index === 0 ? json(NANOGPT_PAGE) : json({ object: 'list', data: [] }),
+      index === 0 ? jsonResponse(NANOGPT_PAGE) : jsonResponse({ object: 'list', data: [] }),
     )
 
     expect(
@@ -817,7 +777,9 @@ describe('testProvider: custom headers', () => {
 
   it("nvidia-nim: sends it on the chat check beside the check's JSON content type", async () => {
     const { fetchImpl, sent } = serve((_sent, index) =>
-      index === 0 ? json(NIM_PAGE) : json({ status: 400, title: 'Bad Request' }, 400),
+      index === 0
+        ? jsonResponse(NIM_PAGE)
+        : jsonResponse({ status: 400, title: 'Bad Request' }, 400),
     )
 
     expect(
@@ -833,7 +795,9 @@ describe('testProvider: custom headers', () => {
 
   it("nvidia-nim: a custom Content-Type replaces the chat check's, not joining it", async () => {
     const { fetchImpl, sent } = serve((_sent, index) =>
-      index === 0 ? json(NIM_PAGE) : json({ status: 400, title: 'Bad Request' }, 400),
+      index === 0
+        ? jsonResponse(NIM_PAGE)
+        : jsonResponse({ status: 400, title: 'Bad Request' }, 400),
     )
 
     expect(

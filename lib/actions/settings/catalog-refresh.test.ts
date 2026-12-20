@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CatalogFailureKind } from '@/lib/ai'
+import { deferFetch, jsonResponse, stubFetch } from '@/lib/ai/__tests__/fetch-stubs'
 import {
   APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
@@ -65,47 +66,6 @@ function stored(id: string): ProviderInstance | undefined {
   return appSettingsStore.getAppSettings().providers.find((p) => p.id === id)
 }
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  })
-}
-
-function requestOf(input: RequestInfo | URL, init?: RequestInit): Request {
-  return input instanceof Request ? input : new Request(input, init)
-}
-
-function stubFetch(answer: (request: Request) => Response | Promise<Response>): Request[] {
-  const requests: Request[] = []
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = requestOf(input, init)
-      requests.push(request)
-      return answer(request)
-    }),
-  )
-  return requests
-}
-
-type Pending = { request: Request; answer: (response: Response) => void }
-
-/** Holds each request until the test answers it. */
-function deferFetch(): Pending[] {
-  const pending: Pending[] = []
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(
-      (input: RequestInfo | URL, init?: RequestInit) =>
-        new Promise<Response>((resolve) => {
-          pending.push({ request: requestOf(input, init), answer: resolve })
-        }),
-    ),
-  )
-  return pending
-}
-
 function logsOf(kind: string): Record<string, unknown>[] {
   return getDiagnosticsSnapshot()
     .logEntries.filter((entry) => entry.kind === kind)
@@ -115,8 +75,8 @@ function logsOf(kind: string): Record<string, unknown>[] {
 type Failure = { kind: CatalogFailureKind; status?: number }
 
 const FAILURES: [string, () => Response | Promise<Response>, Failure][] = [
-  ['a 401', () => json({ error: 'bad key' }, 401), { kind: 'auth', status: 401 }],
-  ['a 500', () => json({ error: 'boom' }, 500), { kind: 'http', status: 500 }],
+  ['a 401', () => jsonResponse({ error: 'bad key' }, 401), { kind: 'auth', status: 401 }],
+  ['a 500', () => jsonResponse({ error: 'boom' }, 500), { kind: 'http', status: 500 }],
   [
     'an HTML 200',
     () =>
@@ -128,7 +88,7 @@ const FAILURES: [string, () => Response | Promise<Response>, Failure][] = [
   ],
   [
     'a 200 whose rows carry no id',
-    () => json({ data: [{ model: 'm-a' }, { model: 'm-b' }] }),
+    () => jsonResponse({ data: [{ model: 'm-a' }, { model: 'm-b' }] }),
     { kind: 'http', status: 200 },
   ],
   ['a rejected fetch', () => Promise.reject(new TypeError('Failed to fetch')), { kind: 'network' }],
@@ -138,7 +98,7 @@ describe('refreshProviderCatalog', () => {
   it('fetches with the stored endpoint and key, and stores the list with cachedAt', async () => {
     await storeProviders([LOCAL])
     const requests = stubFetch(() =>
-      json({ data: [{ id: 'm-a', max_model_len: 8192 }, { id: 'nomic-embed-text' }] }),
+      jsonResponse({ data: [{ id: 'm-a', max_model_len: 8192 }, { id: 'nomic-embed-text' }] }),
     )
     const before = Date.now()
 
@@ -161,7 +121,7 @@ describe('refreshProviderCatalog', () => {
 
   it('stores an empty list with cachedAt', async () => {
     await storeProviders([{ ...LOCAL, cachedModels: [{ id: 'old-model' }], cachedAt: 1 }])
-    stubFetch(() => json({ data: [] }))
+    stubFetch(() => jsonResponse({ data: [] }))
     const before = Date.now()
 
     expect(await refreshProviderCatalog('prov_local', ctx())).toEqual({ ok: true, count: 0 })
@@ -193,7 +153,7 @@ describe('refreshProviderCatalog', () => {
 
   it('is superseded, fetching nothing, for a provider not stored', async () => {
     await storeProviders([LOCAL])
-    const requests = stubFetch(() => json({ data: [] }))
+    const requests = stubFetch(() => jsonResponse({ data: [] }))
 
     expect(await refreshProviderCatalog('prov_gone', ctx())).toEqual({
       ok: false,
@@ -211,7 +171,7 @@ describe('refreshProviderCatalog', () => {
     await vi.waitFor(() => expect(pending).toHaveLength(1))
 
     await storeProviders([other])
-    pending[0].answer(json({ data: [{ id: 'm-a' }] }))
+    pending[0].answer(jsonResponse({ data: [{ id: 'm-a' }] }))
 
     expect(await refreshing).toEqual({ ok: false, kind: 'superseded' })
     expect(appSettingsStore.getAppSettings().providers).toEqual([other])
@@ -236,7 +196,7 @@ describe('refreshProviderCatalog', () => {
       },
       ctx(),
     )
-    pending[0].answer(json({ data: [{ id: 'nomic-embed-text' }] }))
+    pending[0].answer(jsonResponse({ data: [{ id: 'nomic-embed-text' }] }))
 
     expect(await refreshing).toEqual({ ok: true, count: 1 })
     expect(stored('prov_local')?.cachedModels).toEqual([
@@ -257,7 +217,7 @@ describe('refreshProviderCatalog', () => {
       { id: 'nomic-embed-text', capabilities: { embedding: true, embeddingDim: 768 } },
     ]
     await storeProviders([{ ...LOCAL, cachedModels }])
-    stubFetch(() => json({ data: [{ id: 'seed/narrative' }, { id: 'nomic-embed-text' }] }))
+    stubFetch(() => jsonResponse({ data: [{ id: 'seed/narrative' }, { id: 'nomic-embed-text' }] }))
 
     expect(await refreshProviderCatalog('prov_local', ctx())).toEqual({ ok: true, count: 2 })
 
@@ -275,7 +235,7 @@ describe('refreshProviderCatalog', () => {
       favoriteModelIds: [],
     }
     await storeProviders([endpointless])
-    const requests = stubFetch(() => json({ data: [] }))
+    const requests = stubFetch(() => jsonResponse({ data: [] }))
 
     await expect(refreshProviderCatalog('prov_local', ctx())).rejects.toThrow(
       'requires an endpoint',
@@ -287,7 +247,7 @@ describe('refreshProviderCatalog', () => {
 
   it('throws a failed write', async () => {
     await storeProviders([LOCAL])
-    stubFetch(() => json({ data: [{ id: 'm-a' }] }))
+    stubFetch(() => jsonResponse({ data: [{ id: 'm-a' }] }))
     vi.mocked(storeModelCatalog).mockRejectedValueOnce(new Error('disk I/O error'))
 
     await expect(refreshProviderCatalog('prov_local', ctx())).rejects.toThrow('disk I/O error')
@@ -297,7 +257,7 @@ describe('refreshProviderCatalog', () => {
 
   it('stores through storeModelCatalog alone, handing it the endpoint it fetched from', async () => {
     await storeProviders([LOCAL])
-    stubFetch(() => json({ data: [{ id: 'm-a', max_model_len: 8192 }] }))
+    stubFetch(() => jsonResponse({ data: [{ id: 'm-a', max_model_len: 8192 }] }))
     const refreshCtx = ctx()
 
     expect(await refreshProviderCatalog('prov_local', refreshCtx)).toEqual({ ok: true, count: 1 })
@@ -323,7 +283,7 @@ describe('refreshProviderCatalog', () => {
 
     const moved: ProviderInstance = { ...LOCAL, endpoint: 'http://moved.test/v1' }
     await storeProviders([moved])
-    pending[0].answer(json({ data: [{ id: 'm-a' }] }))
+    pending[0].answer(jsonResponse({ data: [{ id: 'm-a' }] }))
 
     expect(await refreshing).toEqual({ ok: false, kind: 'superseded' })
     // The endpoint read before the fetch, not the one the store holds by the time it answers.
@@ -340,7 +300,7 @@ describe('refreshProviderCatalog', () => {
   it("keeps a probe's embedding and dimension on a model the id pattern doesn't flag", async () => {
     const probed = { id: 'bge-m3', capabilities: { embedding: true, embeddingDim: 1024 } }
     await storeProviders([{ ...LOCAL, cachedModels: [probed] }])
-    stubFetch(() => json({ data: [{ id: 'bge-m3' }] }))
+    stubFetch(() => jsonResponse({ data: [{ id: 'bge-m3' }] }))
 
     expect(await refreshProviderCatalog('prov_local', ctx())).toEqual({ ok: true, count: 1 })
 
@@ -351,7 +311,7 @@ describe('refreshProviderCatalog', () => {
     await storeProviders([LOCAL])
     // The re-read fails while the providers column still lands: the schema rejects this density.
     await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
-    stubFetch(() => json({ data: [{ id: 'm-a' }] }))
+    stubFetch(() => jsonResponse({ data: [{ id: 'm-a' }] }))
 
     await expect(refreshProviderCatalog('prov_local', ctx())).rejects.toHaveProperty(
       'name',
@@ -392,12 +352,12 @@ describe('refreshCatalogsAtLaunch', () => {
     await settle()
     expect(pending.map(({ request }) => request.url)).toEqual(['http://one.test/v1/models'])
 
-    pending[0].answer(json({ data: [{ id: 'one-model' }] }))
+    pending[0].answer(jsonResponse({ data: [{ id: 'one-model' }] }))
     await vi.waitFor(() => expect(pending).toHaveLength(2))
     expect(modelIds('prov_one')).toEqual(['one-model'])
     expect(pending[1].request.url).toBe('http://two.test/v1/models')
 
-    pending[1].answer(json({ data: [{ id: 'two-model' }] }))
+    pending[1].answer(jsonResponse({ data: [{ id: 'two-model' }] }))
     await run
     expect(modelIds('prov_two')).toEqual(['two-model'])
   })
@@ -432,7 +392,7 @@ describe('refreshCatalogsAtLaunch', () => {
       provider('nim-keyless', 'nvidia-nim'),
       provider('oc-keyless', 'openai-compatible', { endpoint: 'http://local.test/v1' }),
     ])
-    const requests = stubFetch(() => json({ data: [] }))
+    const requests = stubFetch(() => jsonResponse({ data: [] }))
 
     await refreshCatalogsAtLaunch(ctx())
 
@@ -461,7 +421,7 @@ describe('refreshCatalogsAtLaunch', () => {
 
   it('logs a refresh that throws, redacted, and goes on to the next provider', async () => {
     await storeProviders([ONE, TWO])
-    stubFetch(() => json({ data: [{ id: 'listed' }] }))
+    stubFetch(() => jsonResponse({ data: [{ id: 'listed' }] }))
     vi.mocked(storeModelCatalog).mockRejectedValueOnce(new Error('write failed for sk-launch-one'))
 
     await expect(refreshCatalogsAtLaunch(ctx())).resolves.toBeUndefined()
@@ -480,9 +440,9 @@ describe('refreshCatalogsAtLaunch', () => {
     await vi.waitFor(() => expect(pending).toHaveLength(1))
 
     await storeProviders([TWO])
-    pending[0].answer(json({ data: [{ id: 'one-model' }] }))
+    pending[0].answer(jsonResponse({ data: [{ id: 'one-model' }] }))
     await vi.waitFor(() => expect(pending).toHaveLength(2))
-    pending[1].answer(json({ data: [{ id: 'two-model' }] }))
+    pending[1].answer(jsonResponse({ data: [{ id: 'two-model' }] }))
 
     await expect(run).resolves.toBeUndefined()
     expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual(['prov_two'])
@@ -503,9 +463,9 @@ describe('refreshCatalogsAtLaunch', () => {
     await vi.waitFor(() => expect(pending).toHaveLength(1))
 
     await storeProviders([ONE, THREE])
-    pending[0].answer(json({ data: [{ id: 'one-model' }] }))
+    pending[0].answer(jsonResponse({ data: [{ id: 'one-model' }] }))
     await vi.waitFor(() => expect(pending).toHaveLength(2))
-    pending[1].answer(json({ data: [{ id: 'three-model' }] }))
+    pending[1].answer(jsonResponse({ data: [{ id: 'three-model' }] }))
 
     await expect(run).resolves.toBeUndefined()
     expect(pending.map(({ request }) => request.url)).toEqual([
@@ -520,8 +480,8 @@ describe('refreshCatalogsAtLaunch', () => {
     await storeProviders([ONE, TWO])
     stubFetch((request) =>
       new URL(request.url).host === 'one.test'
-        ? json({ error: 'boom' }, 500)
-        : json({ data: [{ id: 'two-model' }] }),
+        ? jsonResponse({ error: 'boom' }, 500)
+        : jsonResponse({ data: [{ id: 'two-model' }] }),
     )
 
     await expect(refreshCatalogsAtLaunch(ctx())).resolves.toBeUndefined()
@@ -547,7 +507,7 @@ describe('refreshCatalogsAtLaunch', () => {
     await vi.waitFor(() => expect(pending).toHaveLength(1))
 
     await storeProviders([ONE, { ...ANTHROPIC, apiKey: '' }])
-    pending[0].answer(json({ data: [{ id: 'one-model' }] }))
+    pending[0].answer(jsonResponse({ data: [{ id: 'one-model' }] }))
     await vi.waitFor(() => expect(modelIds('prov_one')).toEqual(['one-model']))
     await settle()
 
@@ -558,7 +518,7 @@ describe('refreshCatalogsAtLaunch', () => {
 
   it('stores each list through storeModelCatalog with the endpoint it fetched from', async () => {
     await storeProviders([ONE, TWO])
-    stubFetch(() => json({ data: [{ id: 'listed' }] }))
+    stubFetch(() => jsonResponse({ data: [{ id: 'listed' }] }))
 
     await refreshCatalogsAtLaunch(ctx())
 

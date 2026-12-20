@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { providerInstanceSchema } from '@/lib/db'
 import { appSettingsStore } from '@/lib/stores'
 
+import { expoCancelledRead, hang, jsonResponse, serve, type Sent } from './__tests__/fetch-stubs'
 import {
   CATALOG_FETCH_TIMEOUT_MS,
   fetchModelCatalog,
@@ -21,13 +22,6 @@ import {
 } from './catalog-rows'
 import type { ProviderType } from './provider-wire'
 import type { ProviderInstanceWithStub } from './types'
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  })
-}
 
 // A llama.cpp router's /models, trimmed: only a loaded model has `meta`, and `context_length` is
 // the trained maximum, not the window the server runs the model at.
@@ -294,56 +288,6 @@ function valueOf(
     ...(type === 'openai-compatible' ? { endpoint: 'http://localhost:1234/v1' } : {}),
     ...overrides,
   }
-}
-
-type Sent = { method: string; url: string; headers: Record<string, string>; signal: AbortSignal }
-
-function serve(answer: (sent: Sent, index: number) => Response | Promise<Response>): {
-  fetchImpl: typeof fetch
-  sent: Sent[]
-} {
-  const sent: Sent[] = []
-  const fetchImpl: typeof fetch = async (input, init) => {
-    const request = input instanceof Request ? input : new Request(input, init)
-    const entry: Sent = {
-      method: request.method,
-      url: request.url,
-      headers: Object.fromEntries(request.headers.entries()),
-      signal: request.signal,
-    }
-    sent.push(entry)
-    return answer(entry, sent.length - 1)
-  }
-  return { fetchImpl, sent }
-}
-
-// Never answers, rejecting as a fetch does once its signal aborts.
-function hang(signal: AbortSignal): Promise<Response> {
-  return new Promise((_resolve, reject) => {
-    if (signal.aborted) reject(signal.reason)
-    else signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-  })
-}
-
-// Android's expo/fetch: clone() throws, and text() on a cancelled request resolves truncated.
-function expoCancelledRead(signal: AbortSignal, partial: string): Response {
-  const response = new Response(null, {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  })
-  Object.defineProperty(response, 'clone', {
-    value: () => {
-      throw new Error('Not implemented')
-    },
-  })
-  Object.defineProperty(response, 'text', {
-    value: () =>
-      new Promise<string>((resolve) => {
-        if (signal.aborted) resolve(partial)
-        else signal.addEventListener('abort', () => resolve(partial), { once: true })
-      }),
-  })
-  return response
 }
 
 // A port past 65535: the request can't be built, and the transport's error names the URL.

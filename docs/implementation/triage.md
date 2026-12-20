@@ -61,36 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **`lib/ai`'s suites repeat their test scaffolding, with no shared
-  home for it.** Slice 7.1's closing review lifted the phase suites'
-  stalled provider into
-  `lib/pipeline/definitions/__tests__/stalled-provider.ts`, but left
-  three groups that would need a `lib/ai/__tests__/` (or
-  `lib/polyfills/__tests__/`) module: the stall and hang helpers in
-  `generate.test.ts`, `tool-step.test.ts` and `call-timeout.test.ts`
-  (each takes a different argument shape); the swap to React Native's
-  abort classes and its cleanup in `hermes-abort.test.ts` and
-  `lib/polyfills/abort-signal.test.ts`; and the provider fixtures and
-  event-stream builders across `providers.test.ts`,
-  `usage-figures.test.ts` and `request-shape.test.ts`. Slice 7.2 adds
-  two more groups, already drifting apart: the catalog suites'
-  `serve`, `hang`, `expoCancelledRead`, `valueOf` and JSON responders
-  across `catalog.test.ts`, `test-provider.test.ts` and
-  `catalog-redaction.test.ts`; and `json`, `stubFetch` and `deferFetch`
-  in both `lib/boot/bootstrap.test.ts` and
-  `lib/actions/settings/catalog-refresh.test.ts`, which cross two
-  modules (found by its closing review's simplifier, 2026-12-04).
-  Slice 7.6 adds `lib/ai/__tests__/wire-fixtures.ts` (a provider,
-  capture and reply per type), but two groups stay out of it because
-  they would make the fixture import `providers` and `generate`, which
-  `fetch.test.ts`'s diagnostics mock can't load: the sent-body readers
-  `sentBody` (`providers.test.ts`) and `bodyAt`
-  (`reasoning-wire.test.ts`), and the `getModel` mock over
-  `createProviderModel` repeated in about six suites (found by its
-  slice review's simplifier, 2026-12-13).
-  **Settled by** a shared module where the shapes converge, or by
-  deciding the copies read better local.
-
 - **Two catalog filters let non-chat models through.** NIM's
   whole-part filter (`lib/ai/catalog-rows.ts:51-95`) keeps
   `nvidia/nv-embedcode-7b-v1`, `nvidia/nv-rerankqa-mistral-4b-v3` and
