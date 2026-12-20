@@ -26,6 +26,12 @@ reviews:
           doesn't, the change needs a new ADR that supersedes this one.
         - Accuracy: files, functions, settings and behaviour the ADR names match the code in
           this pull request.
+    - path: "docs/{architecture,development}/**"
+      instructions: |
+        These docs are being moved into ADRs. Flag any new paragraph or section that describes a
+        design or a decision. A change adds at most a one-line pointer to its ADR, and only where
+        the doc already lists something the change touches. Edits that keep existing text true
+        are fine.
   pre_merge_checks:
     custom_checks:
       - name: "ADR summaries give instructions"

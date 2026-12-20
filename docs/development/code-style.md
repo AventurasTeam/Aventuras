@@ -5,14 +5,14 @@ comments are in [comments.md](comments.md).
 
 ## Match the surrounding code
 
-Match its naming, file layout, and how much it explains itself. Where matching it would mean a
-dated idiom, [modern-code.md](modern-code.md) wins.
+Match its naming, file layout, and how much it explains itself. Where matching it would mean a dated
+idiom, [modern-code.md](modern-code.md) wins.
 
 ## Svelte
 
 - Svelte 5 runes only (`$state`, `$derived`, `$props`), no legacy store syntax in new code.
-- Logic that needs a test goes in a plain `.ts` module: a `*.svelte.ts` module cannot be imported
-  by a test ([testing.md](testing.md)).
+- Logic that needs a test goes in a plain `.ts` module: a `*.svelte.ts` module cannot be imported by
+  a test ([testing.md](testing.md)).
 
 ## Imports
 
@@ -26,6 +26,6 @@ dated idiom, [modern-code.md](modern-code.md) wins.
 ## Defaults
 
 Never write `?? <default>` for a value that has a default in `ai/core/defaults.ts`. The settings
-store merges every system-services block over its defaults on load, so the key is always
-present, and a fallback at the call site is a second copy of the number that nothing keeps in step
+store merges every system-services block over its defaults on load, so the key is always present,
+and a fallback at the call site is a second copy of the number that nothing keeps in step
 ([ai-services.md](../architecture/ai-services.md#agent-profiles-and-service-resolution)).

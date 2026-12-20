@@ -9,15 +9,16 @@ source. None of it has been tested on a device at the floor version.
 - **Tailwind CSS v4** (4.3.3 when this was checked) depends on Chrome 111 and Safari 16.4
   ([compatibility](https://tailwindcss.com/docs/compatibility)). The page states the list for v4.0
   and gives none for later 4.x releases.
-- **Vite** (8.2 when this was checked) lowers syntax to its default `build.target`, `baseline-widely-available`. Vite 8.2.0
-  resolves that to `chrome111`, `edge111`, `firefox114`, `safari16.4` and `ios16.4`
-  ([build options](https://vite.dev/config/build-options)). Neither `vite.config.js` nor SvelteKit
-  overrides it for the client bundle (SvelteKit sets a target only for SSR).
+- **Vite** (8.2 when this was checked) lowers syntax to its default `build.target`,
+  `baseline-widely-available`. Vite 8.2.0 resolves that to `chrome111`, `edge111`, `firefox114`,
+  `safari16.4` and `ios16.4` ([build options](https://vite.dev/config/build-options)). Neither
+  `vite.config.js` nor SvelteKit overrides it for the client bundle (SvelteKit sets a target only
+  for SSR).
 - **Vite adds no polyfills.** "By default, Vite only handles syntax transforms and does not cover
   polyfills" ([building for production](https://vite.dev/guide/build)).
-- **TypeScript will not catch it.** The generated `$app/tsconfig` that `tsconfig.json` extends
-  sets `target` and `lib` to `esnext` (plus `DOM`), so `check` accepts any API the installed
-  TypeScript knows.
+- **TypeScript will not catch it.** The generated `$app/tsconfig` that `tsconfig.json` extends sets
+  `target` and `lib` to `esnext` (plus `DOM`), so `check` accepts any API the installed TypeScript
+  knows.
 
 Both Chrome 111 and Safari 16.4 were released in March 2023. The example in the rule,
 `Array.prototype.toReversed` (Chrome 110, Safari 16), is from
@@ -39,8 +40,8 @@ released for macOS Ventura, Monterey and Big Sur
 
 - That Big Sur and Monterey qualify with Safari 16.4 installed is an inference: it assumes the
   Safari update also updates the WebKit other apps use, which was not checked.
-- Catalina (10.15) and older are not offered Safari 16.4. "Unsupported macOS versions do not
-  receive WebKit updates" (Tauri page above).
+- Catalina (10.15) and older are not offered Safari 16.4. "Unsupported macOS versions do not receive
+  WebKit updates" (Tauri page above).
 - `tauri.conf.json` sets no minimum macOS version, so Tauri's default of 10.13 applies
   ([config reference](https://v2.tauri.app/reference/config/)).
 
@@ -54,17 +55,17 @@ The `.deb` and `.rpm` use the system's `webkit2gtk-4.1` and declare no minimum v
   ([`webkitgtk-2.38.6`](https://github.com/WebKit/WebKit/blob/webkitgtk-2.38.6/Source/WebKit/Configurations/Version.xcconfig)).
   `webkitgtk-2.40.0` is cut from 616.1.2
   ([`webkitgtk-2.40.0`](https://github.com/WebKit/WebKit/blob/webkitgtk-2.40.0/Configurations/Version.xcconfig)).
-  Safari 16.4 is 615.1.26 (macOS 13.3 row of [Tauri's table](https://v2.tauri.app/reference/webview-versions/)).
-  So 2.40 is the first series at or past Safari 16.4's engine. That compares version numbers; it is
-  not a feature audit.
+  Safari 16.4 is 615.1.26 (macOS 13.3 row of
+  [Tauri's table](https://v2.tauri.app/reference/webview-versions/)). So 2.40 is the first series at
+  or past Safari 16.4's engine. That compares version numbers; it is not a feature audit.
 - [Tauri's Linux table](https://v2.tauri.app/reference/webview-versions/) is stale. It lists 2.36
   for Ubuntu 22.04, which now gets 2.50.x through `jammy-security`
   ([Ubuntu changes](https://lists.ubuntu.com/archives/jammy-changes/2025-November/043026.html),
   [Launchpad](https://launchpad.net/ubuntu/jammy/+source/webkit2gtk)).
 - Listing the [v0.7.11 AppImage](https://github.com/AventurasTeam/Aventuras/releases/tag/v0.7.11)
-  shows `libwebkit2gtk-4.1.so.0` (about 90 MB) and `libjavascriptcoregtk-4.1.so.0` inside it. It
-  is built in the `ubuntu:22.04` container, so its engine is whatever `jammy-security` carried on
-  the build date.
+  shows `libwebkit2gtk-4.1.so.0` (about 90 MB) and `libjavascriptcoregtk-4.1.so.0` inside it. It is
+  built in the `ubuntu:22.04` container, so its engine is whatever `jammy-security` carried on the
+  build date.
 
 ## Android
 

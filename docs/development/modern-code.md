@@ -1,7 +1,7 @@
 # Modern code
 
-Write new code in the current idiom of the installed versions, using the newest feature each
-layer's floor allows. Check the installed version's docs, not memory, for what is current.
+Write new code in the current idiom of the installed versions, using the newest feature each layer's
+floor allows. Check the installed version's docs, not memory, for what is current.
 
 | Layer            | Floor                                                                 |
 | ---------------- | --------------------------------------------------------------------- |
@@ -26,12 +26,12 @@ layer's floor allows. Check the installed version's docs, not memory, for what i
   `Object`, `Record<string, …>` or an index signature; a lookup is keyed by a literal union
   (`Record<ServiceId, …>`), or is a `Map` when its keys are truly dynamic. Derive types with
   `keyof`, `typeof` and indexed access rather than restating them. `satisfies` and discriminated
-  unions with an exhaustive `never` check over casts and boolean flags; narrow `unknown` with a
-  type guard at the boundary over `as` or `any`, and over `Object.keys`/`entries` cast back to
-  the key type.
+  unions with an exhaustive `never` check over casts and boolean flags; narrow `unknown` with a type
+  guard at the boundary over `as` or `any`, and over `Object.keys`/`entries` cast back to the key
+  type.
 - **Tailwind**: v4 names and syntax — `shrink-0`, `grow`, `bg-linear-to-*`, `size-*`, `bg-(--x)` —
-  over v3 aliases and `[var(--x)]`. A value used twice is a token in `@theme` in `src/app.css`,
-  not a repeated arbitrary value; `tv(…)` for a component with variants.
+  over v3 aliases and `[var(--x)]`. A value used twice is a token in `@theme` in `src/app.css`, not
+  a repeated arbitrary value; `tv(…)` for a component with variants.
 - **CSS**: `:has()`, container queries, `dvh`, `color-mix()`, logical properties, `gap` — over JS
   measurement, `vh`, and margin hacks.
 - **SQL**: `RETURNING` over a follow-up `SELECT` or `last_insert_rowid()`, `->>` over
@@ -44,12 +44,11 @@ Some current features are still newer than the floor; the list is in
 
 ## Scope
 
-This applies to code you are already changing, not to a hunt through the codebase. When you edit
-a function or component, modernize the dated idioms in it and in the code it directly touches,
-keeping its behaviour the same. Some swaps change behaviour on their own:
-`ON CONFLICT … DO UPDATE` keeps unlisted columns and the existing row, which `INSERT OR REPLACE`
-deletes and re-inserts; `async` turns a synchronous throw into a rejection. Make one only where it
-behaves the same here — every column is set, nothing depends on the delete, no caller relies on
-the throw — and keep the old idiom otherwise rather than adjusting other code to fit. Leave
-untouched files alone. Modernizations stay out of the commit message: it describes only the
-functional change.
+This applies to code you are already changing, not to a hunt through the codebase. When you edit a
+function or component, modernize the dated idioms in it and in the code it directly touches, keeping
+its behaviour the same. Some swaps change behaviour on their own: `ON CONFLICT … DO UPDATE` keeps
+unlisted columns and the existing row, which `INSERT OR REPLACE` deletes and re-inserts; `async`
+turns a synchronous throw into a rejection. Make one only where it behaves the same here — every
+column is set, nothing depends on the delete, no caller relies on the throw — and keep the old idiom
+otherwise rather than adjusting other code to fit. Leave untouched files alone. Modernizations stay
+out of the commit message: it describes only the functional change.

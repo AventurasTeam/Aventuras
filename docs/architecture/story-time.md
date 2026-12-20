@@ -12,7 +12,8 @@ shown counted from one: `{0, 3, 14, 30}` reads `Y1 D4 14:30` (`formatStoryTime` 
 There is no calendar. Arithmetic goes through total minutes (`toMinutes` / `fromMinutes`), and
 `normalizeTime` carries overflow upward, so every value that is stored is normalized first.
 
-`stories.time_tracker` is the register. Every other stored time is a copy of it, taken at some moment:
+`stories.time_tracker` is the register. Every other stored time is a copy of it, taken at some
+moment:
 
 | Copy                                          | Taken when                                |
 | --------------------------------------------- | ----------------------------------------- |
@@ -32,8 +33,8 @@ entry instead (`startClock`): it keeps a clock edited before the first turn, and
 returning to a story's start does not carry the clock of turns played elsewhere. A checkpoint with
 no clock clears the register only for an unstamped entry; a stamped one keeps its own time.
 
-A zero clock and an absent one are written identically by `addEntry`, so a stored zero cannot be read
-as either. Detection treats it as suspect, never as proof.
+A zero clock and an absent one are written identically by `addEntry`, so a stored zero cannot be
+read as either. Detection treats it as suspect, never as proof.
 
 ## Detection
 
@@ -57,8 +58,8 @@ Anchors belong to the story, not to a branch. An anchor binds to an entry and th
 branch, so a branch that inherits an entry inherits the assertion made about it. The store loads the
 story's anchors and filters to the entries in view where it counts them.
 
-`ON DELETE CASCADE` on `entry_id` is safe only while no path deletes an entry and re-inserts it under
-the same id: such a restore would silently drop every anchor on the re-inserted entries.
+`ON DELETE CASCADE` on `entry_id` is safe only while no path deletes an entry and re-inserts it
+under the same id: such a restore would silently drop every anchor on the re-inserted entries.
 
 ## Boundaries and ranges
 
@@ -77,8 +78,8 @@ stands on to suit that one. Stopping every range at the fork keeps shared entrie
 between points they all share. It also keeps the fork's own ending still, since every branch forked
 there opens on it. Forks are taken from every branch in the story, not just the one in view, and
 kept where their entry is visible. A fork point moves only deliberately: by anchoring it, or by
-restating it as the later boundary of a reconciliation, which warns how many branches open on it.
-A checkpoint is not a boundary: its clock is a copy, updated when its entry moves.
+restating it as the later boundary of a reconciliation, which warns how many branches open on it. A
+checkpoint is not a boundary: its clock is a copy, updated when its entry moves.
 
 A **range** is the stretch between two adjacent boundaries (`selectableRanges`). Adjacent only: a
 range spanning an anchor would have to either violate the assertion or promote it to a constraint.
@@ -118,12 +119,12 @@ has a weight. Reconciling again with unchanged boundaries changes nothing.
 `planReconciliation` (`reconciliation.ts`) turns the new times into every write that must accompany
 them: chapter spans covering the range, a checkpoint whose last entry moved, the clock of each
 world-state snapshot of the rewritten entries (kept, since past states are rebuilt from them), and
-the story clock — **only** when the range reaches the branch's last entry. An interior range makes no claim about where the
-story now stands, and writing the clock anyway would discard a clock adjustment the reader had not
-yet committed by continuing.
+the story clock — **only** when the range reaches the branch's last entry. An interior range makes
+no claim about where the story now stands, and writing the clock anyway would discard a clock
+adjustment the reader had not yet committed by continuing.
 
-A restated boundary that was already anchored is an edit of that anchor, and the plan stores it in the
-same transaction (`plan.anchors`); one that was not anchored is stored nowhere.
+A restated boundary that was already anchored is an edit of that anchor, and the plan stores it in
+the same transaction (`plan.anchors`); one that was not anchored is stored nowhere.
 
 `applyReconciliation` commits the plan as one transaction and publishes it to memory only after the
 commit. The store refuses while a generation holds the story (`assertNotBusy`), re-resolves the
@@ -137,8 +138,8 @@ appeared inside the range.
 
 `setEntryTimes` writes one entry's own beginning and ending as a one-entry plan, so it carries the
 same guarantees. It is offered from the entry and from the reference-points list, not from the
-reconciliation screen, which restates boundaries for the repair instead. The player action before
-a narration moves with it, to the narration's new beginning. Beyond the generation guard it is never
+reconciliation screen, which restates boundaries for the repair instead. The player action before a
+narration moves with it, to the narration's new beginning. Beyond the generation guard it is never
 refused: on a fork point it also updates the checkpoint the branches open on, and the dialog tells
 the reader how many branches and intervals the edit reaches. No other entry moves, so an edit can
 open a gap or an overlap that detection then reports.
@@ -151,8 +152,8 @@ Editing an entry from before a fork has a wider, pre-existing consequence, descr
 The story begins where its opening ends, so the **starting time is the opening's ending**. The story
 is created with it on the clock (`createStoryFromWizard`'s `startingTime`), and the opening entry is
 stamped zero-length at it. It is a reading, not an anchor. A start left blank takes
-`DEFAULT_STARTING_TIME` (`Y1 D1 00:00`, `storyStartFromText`), so the clock never starts at null; only
-text that is not a time stops the step, and the footer then says so and names the field
+`DEFAULT_STARTING_TIME` (`Y1 D1 00:00`, `storyStartFromText`), so the clock never starts at null;
+only text that is not a time stops the step, and the footer then says so and names the field
 (`components/wizard/beginStory.ts`). Generation is still told `(suggest one)` for a blank guidance,
 so a generated opening that returns a time keeps it.
 
@@ -161,11 +162,12 @@ the story, in the order `createStory` picks an opening: generated, written, impo
 (`NarrativeStore.startingTime`).
 
 - **Imported** — a Scenario Vault entry may state one (`scenario_vault.starting_time`), and it
-  applies only to the scenario's first message (`scenarioOpeningStart`, `greetingStart`). The imported opening used is the greeting selected on the step, whether or not
-  **Use This Opening** was pressed; pressing it moves the start typed beside it to the result.
-  The Vault Assistant reads it as text (`toScenarioDetails`) and sets or clears it through
-  `create_scenario` / `update_scenario`: `""` clears it, null leaves it unchanged as for every
-  other field, and text that is not a time is refused rather than dropped.
+  applies only to the scenario's first message (`scenarioOpeningStart`, `greetingStart`). The
+  imported opening used is the greeting selected on the step, whether or not **Use This Opening**
+  was pressed; pressing it moves the start typed beside it to the result. The Vault Assistant reads
+  it as text (`toScenarioDetails`) and sets or clears it through `create_scenario` /
+  `update_scenario`: `""` clears it, null leaves it unchanged as for every other field, and text
+  that is not a time is refused rather than dropped.
 - **Guidance** — what generation is told, through `TIME: opening ends at {{ storyStartingTime }}` in
   the four opening templates, or `(suggest one)` when empty.
 - **Result** — what generation returned, or the guidance when it returned nothing readable
@@ -176,14 +178,15 @@ the story, in the order `createStory` picks an opening: generated, written, impo
 A pack whose opening template predates the variable cannot pass the guidance on.
 `templateReceivesStartingTime` resolves the template that will actually run, before generation and
 before refinement, and the guidance is then disabled and not used as a fallback. It asks the parser,
-as the narrator settings' checks do (`templateReferencesVariable` in `templateReferences.ts`): a read
-anywhere counts, inside `{% if %}` or a `{{-` tag included, and a comment or raw block does not. A
-template that does not parse counts as receiving the start.
+as the narrator settings' checks do (`templateReferencesVariable` in `templateReferences.ts`): a
+read anywhere counts, inside `{% if %}` or a `{{-` tag included, and a comment or raw block does
+not. A template that does not parse counts as receiving the start.
 
 ## Persistence and transport
 
 - Migration `038_time_anchors.sql` adds `time_anchors`; `039_scenario_starting_time.sql` adds
-  `scenario_vault.starting_time`. The schema guarantees are tested in `src-tauri/src/time_anchors.rs`.
+  `scenario_vault.starting_time`. The schema guarantees are tested in
+  `src-tauri/src/time_anchors.rs`.
 - `.avt` export (v1.10.0) and the sync payload both carry `timeAnchors`, omitted when empty. Import
   maps each anchor through the entry id map, drops one whose entry did not survive, and skips one
   whose time cannot be read rather than failing the import.
