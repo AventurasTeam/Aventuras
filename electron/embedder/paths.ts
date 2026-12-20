@@ -4,7 +4,8 @@ import { join, resolve, sep } from 'node:path'
 
 import { app } from 'electron'
 
-import { isValidModelId } from './import-rules'
+import { CORE_LOCAL_FILES } from './core-files'
+import { isValidModelId, isWritableSidecar } from './import-rules'
 
 // Canon roots the embedders dir at Electron's per-app userData on every desktop
 // platform (docs/memory/model-management.md → Storage layout), so models sit next
@@ -73,6 +74,20 @@ const SAFE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 export function assertSafeFileName(fileName: string): string {
   if (!SAFE_FILE_NAME.test(fileName)) {
     throw new Error(`Invalid file name: ${fileName}`)
+  }
+  return fileName
+}
+
+const DOWNLOADABLE_CORE_FILES: readonly string[] = CORE_LOCAL_FILES
+
+/**
+ * A name an install plan downloads: a core file or a sidecar, matched exactly. Every other name
+ * throws, the folder's own files among them, also as a case variant (`META.JSON`) or with a
+ * trailing dot (`meta.json.`), which a case-insensitive volume or Win32 writes as the file itself.
+ */
+export function assertDownloadFileName(fileName: string): string {
+  if (!DOWNLOADABLE_CORE_FILES.includes(fileName) && !isWritableSidecar(fileName)) {
+    throw new Error(`Not a model file a download writes: ${fileName}`)
   }
   return fileName
 }

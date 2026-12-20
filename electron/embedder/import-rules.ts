@@ -28,6 +28,11 @@ export function isValidModelId(id: string): boolean {
   )
 }
 
+/** A graph's external-weights file whose name main can write. */
+export function isWritableSidecar(name: string): boolean {
+  return SIDECAR.test(name) && WRITABLE_NAME.test(name)
+}
+
 /** What keeps a picked set from installing, or null for a complete one: exactly one graph, the
  *  three JSON files, and otherwise only sidecars whose names main can write. */
 export function importSetProblem(files: readonly { name: string }[]): ImportSetProblem | null {
@@ -39,10 +44,7 @@ export function importSetProblem(files: readonly { name: string }[]): ImportSetP
   const seen = new Set<string>()
   const unexpected: string[] = []
   for (const name of names) {
-    const usable =
-      name === graphs[0] ||
-      IMPORT_JSON_FILES.includes(name) ||
-      (SIDECAR.test(name) && WRITABLE_NAME.test(name))
+    const usable = name === graphs[0] || IMPORT_JSON_FILES.includes(name) || isWritableSidecar(name)
     if ((!usable || seen.has(name)) && !unexpected.includes(name)) unexpected.push(name)
     seen.add(name)
   }

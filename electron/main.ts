@@ -24,8 +24,8 @@ import { createImportPicks } from './embedder/imports'
 import { recordTestOutcome } from './embedder/last-test'
 import {
   assertAllowedDownloadUrl,
+  assertDownloadFileName,
   assertOptionalSha256,
-  assertSafeFileName,
   requireModelDir,
 } from './embedder/paths'
 import { evictPipeline, listInstalled, removeInstalledModel } from './embedder/service'
@@ -384,7 +384,7 @@ async function boot(): Promise<void> {
       let expectedSha256: string | null
       try {
         destDir = requireModelDir(args.modelId)
-        fileName = assertSafeFileName(args.fileName)
+        fileName = assertDownloadFileName(args.fileName)
         url = assertAllowedDownloadUrl(args.url)
         expectedSha256 = assertOptionalSha256(args.expectedSha256, args.fileName)
       } catch (error) {

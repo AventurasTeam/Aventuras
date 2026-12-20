@@ -72,7 +72,8 @@ Per-entry shape:
   and files are fetched at this revision. Defends against post-curation
   edits to the model card or weights.
 - **`files`** — one entry per file, keyed by the canonical on-disk
-  name, carrying the HuggingFace repo-relative `repoPath` and the
+  name (the four core files, plus any `*.onnx_data` sidecar), carrying
+  the HuggingFace repo-relative `repoPath` and the
   `sha256` verified after that file's download completes. A file
   and its digest are one record so neither can exist without the
   other; a malformed or missing digest fails the import-time parse.
@@ -193,6 +194,11 @@ copying a folder to a new device transports the agreed-to license
 along with the model. Non-catalog installs (Hugging Face id and
 custom import) always carry `runtime.json`, written with the picked EP
 before their smoke test; a custom import carries no `LICENSE.txt`.
+
+A download writes only the four core files and `*.onnx_data` sidecars,
+each name matched exactly: on desktop main refuses any other name, so
+no download writes one of the folder's own files (`meta.json`,
+`LICENSE.txt`, …), in another casing or with a trailing dot included.
 
 `last-test.json` holds the model's last `Test embedder` outcome: `at`
 (epoch ms), `ok`, and the failure's `message` (capped at 500

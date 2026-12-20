@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import catalogData from './catalog-data.json'
+import { isWritableSidecar } from './download/import-set'
 
 const executionProviderSchema = z.string()
 
@@ -15,14 +16,28 @@ const catalogFileSchema = z
   .strict()
 
 // config.json is required because the desktop transformers.js loader reads it.
+const CORE_FILE_SCHEMAS = {
+  'model.onnx': catalogFileSchema,
+  'config.json': catalogFileSchema,
+  'tokenizer.json': catalogFileSchema,
+  'tokenizer_config.json': catalogFileSchema,
+}
+
+// Any other key is a sidecar: main downloads no other name (electron/embedder/paths.ts).
 const catalogFilesSchema = z
-  .object({
-    'model.onnx': catalogFileSchema,
-    'config.json': catalogFileSchema,
-    'tokenizer.json': catalogFileSchema,
-    'tokenizer_config.json': catalogFileSchema,
-  })
+  .object(CORE_FILE_SCHEMAS)
   .catchall(catalogFileSchema)
+  .superRefine((files, ctx) => {
+    for (const name of Object.keys(files)) {
+      if (!Object.hasOwn(CORE_FILE_SCHEMAS, name) && !isWritableSidecar(name)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name],
+          message: `${name} is neither a core model file nor an .onnx_data sidecar`,
+        })
+      }
+    }
+  })
 
 const catalogDefaultEpSchema = z
   .object({

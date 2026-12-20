@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   assertAllowedDownloadUrl,
+  assertDownloadFileName,
   assertOptionalSha256,
   assertSafeFileName,
   assertSha256,
@@ -145,6 +146,37 @@ describe('assertSafeFileName', () => {
   it('would escape the model dir if unguarded', () => {
     // Pins the reason the guard exists rather than just its regex.
     expect(join('/home/u/embedders/m', '../../../../.bashrc')).toBe('/.bashrc')
+  })
+})
+
+describe('assertDownloadFileName', () => {
+  it.each([
+    'model.onnx',
+    'config.json',
+    'tokenizer.json',
+    'tokenizer_config.json',
+    'model_quantized.onnx_data',
+    'model.onnx_data_1',
+  ])('accepts %s, a name an install plan downloads', (name) => {
+    expect(assertDownloadFileName(name)).toBe(name)
+  })
+
+  it.each([
+    'meta.json',
+    'runtime.json',
+    'LICENSE.txt',
+    'last-test.json',
+    '.attestation',
+    'META.JSON',
+    'Meta.json',
+    'meta.json.',
+    'model.onnx.',
+    'Model.onnx',
+    'model.onnx_data.',
+    'README.md',
+    '../model.onnx_data',
+  ])('refuses %s', (name) => {
+    expect(() => assertDownloadFileName(name)).toThrow(name)
   })
 })
 

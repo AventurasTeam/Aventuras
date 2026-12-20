@@ -439,21 +439,6 @@ slice-planning gate forces its resolution before that slice is planned.
   default is CPU. Found at Slice 7.8's review (2026-12-07). **Settled
   by** looking the entry up by the sanitized folder name.
 
-- **Main downloads any safe file name, its reserved ones included.**
-  The `embedder:download-file` handler checks the name against
-  `electron/embedder/paths.ts`'s safe file-name rule only, which
-  accepts `meta.json`, `runtime.json`, `LICENSE.txt` and
-  `last-test.json`. A renderer can have main write an install's commit
-  marker from a Hugging Face URL, bypassing `persistInstall`'s
-  validation and the license flow. Older than Slice 7.8, which adds the
-  Hugging Face id path as a caller. Found at Slice 7.8's task review
-  (2026-12-07). An exact-name denylist would not hold: the safe-name
-  rule accepts `META.JSON`, which a case-insensitive volume writes as
-  `meta.json`, and `meta.json.`, which Win32's trailing-dot trimming
-  writes as `meta.json`. Added at Slice 7.8's review (2026-12-07).
-  **Settled by** refusing the reserved names in the download request
-  check, compared case-folded, and refusing a trailing dot.
-
 - **Main's manifest check is looser than canon.** `validatedManifest`
   in `electron/embedder/downloads.ts` accepts `documentPrefix` and
   `queryPrefix` on a `catalog` manifest (canon: non-catalog only; the

@@ -16,6 +16,11 @@ const SIDECAR = /\.onnx_data(_\d+)?$/
 // Main's on-disk file-name rule: a sidecar keeps its name, which the graph references.
 const WRITABLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
+/** A graph's external-weights file whose name main can write. */
+export function isWritableSidecar(name: string): boolean {
+  return SIDECAR.test(name) && WRITABLE_NAME.test(name)
+}
+
 /** What keeps a picked set from installing, or null for a complete one: exactly one graph, the
  *  three JSON files, and otherwise only sidecars whose names main can write. First problem wins:
  *  the graph count, then missing files, then unexpected names (a name picked twice among them). */
@@ -28,10 +33,7 @@ export function importSetProblem(files: readonly { name: string }[]): ImportSetP
   const seen = new Set<string>()
   const unexpected: string[] = []
   for (const name of names) {
-    const usable =
-      name === graphs[0] ||
-      IMPORT_JSON_FILES.includes(name) ||
-      (SIDECAR.test(name) && WRITABLE_NAME.test(name))
+    const usable = name === graphs[0] || IMPORT_JSON_FILES.includes(name) || isWritableSidecar(name)
     if ((!usable || seen.has(name)) && !unexpected.includes(name)) unexpected.push(name)
     seen.add(name)
   }

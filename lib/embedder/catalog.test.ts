@@ -117,9 +117,26 @@ describe('embedderCatalogSchema', () => {
   it('rejects a file entry with no sha256 at all — verification must not be skippable', () => {
     const files = entry().files as Record<string, unknown>
     expect(() =>
-      parse([entry({ files: { ...files, 'extra.bin': { repoPath: 'extra.bin' } } })]),
+      parse([
+        entry({ files: { ...files, 'model.onnx_data': { repoPath: 'onnx/model.onnx_data' } } }),
+      ]),
     ).toThrow()
   })
+
+  it('accepts a sidecar file beside the core files', () => {
+    const files = entry().files as Record<string, unknown>
+    const sidecar = { repoPath: 'onnx/model.onnx_data', sha256: 'c'.repeat(64) }
+    expect(parse([entry({ files: { ...files, 'model.onnx_data': sidecar } })])).toBeTruthy()
+  })
+
+  it.each(['meta.json', 'LICENSE.txt', 'README.md', 'META.JSON', 'model.onnx_data.'])(
+    'rejects a file keyed %s, which main never downloads',
+    (name) => {
+      const files = entry().files as Record<string, unknown>
+      const file = { repoPath: name, sha256: 'c'.repeat(64) }
+      expect(() => parse([entry({ files: { ...files, [name]: file } })])).toThrow(name)
+    },
+  )
 
   it('rejects an entry missing config.json', () => {
     const files = { ...(entry().files as Record<string, unknown>) }
