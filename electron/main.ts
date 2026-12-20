@@ -26,7 +26,6 @@ import {
   assertAllowedDownloadUrl,
   assertOptionalSha256,
   assertSafeFileName,
-  modelDir,
   requireModelDir,
 } from './embedder/paths'
 import { evictPipeline, listInstalled, removeInstalledModel } from './embedder/service'
@@ -384,7 +383,7 @@ async function boot(): Promise<void> {
       let url: string
       let expectedSha256: string | null
       try {
-        destDir = modelDir(args.modelId)
+        destDir = requireModelDir(args.modelId)
         fileName = assertSafeFileName(args.fileName)
         url = assertAllowedDownloadUrl(args.url)
         expectedSha256 = assertOptionalSha256(args.expectedSha256, args.fileName)

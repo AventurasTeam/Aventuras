@@ -3,12 +3,7 @@ import { mkdir, open, realpath, rm, stat, type FileHandle } from 'node:fs/promis
 import { basename, join, resolve, sep } from 'node:path'
 
 import { claimFolder } from './folder-claims'
-import {
-  IMPORT_JSON_FILES,
-  importSetProblem,
-  isValidModelId,
-  type ImportSetProblem,
-} from './import-rules'
+import { IMPORT_JSON_FILES, importSetProblem, type ImportSetProblem } from './import-rules'
 import { embeddersRoot, holdsManifest, inspectForWrite, requireModelDir } from './paths'
 import { evictPipeline } from './service'
 import { messageOf } from './thrown'
@@ -237,7 +232,6 @@ export function createImportPicks(deps: {
     if (picked === undefined || picked.senderId !== senderId) {
       return refused('Unknown or released import pick')
     }
-    if (!isValidModelId(modelId)) return refused(`Invalid model id "${modelId}"`)
     let dir: string
     try {
       dir = requireModelDir(modelId, rootOf())

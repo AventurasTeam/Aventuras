@@ -4,6 +4,8 @@ import { join, resolve, sep } from 'node:path'
 
 import { app } from 'electron'
 
+import { isValidModelId } from './import-rules'
+
 // Canon roots the embedders dir at Electron's per-app userData on every desktop
 // platform (docs/memory/model-management.md → Storage layout), so models sit next
 // to the SQLite DB. userData already carries dev/prod separation (dev sets
@@ -43,12 +45,18 @@ export function resolveModelDir(root: string, id: string): string {
   return dir
 }
 
-export function modelDir(id: string): string {
-  return resolveModelDir(embeddersRoot(), id)
+/** `id`'s folder under `root`, userData's embedders/ by default, for an id the import id rule
+ *  accepts; a refused id throws, naming it. */
+export function requireModelDir(id: string, root?: string): string {
+  if (!isValidModelId(id)) {
+    throw new Error(`Invalid model id "${id}": not <namespace>/<model> by the id rule`)
+  }
+  return requireListedModelDir(id, root)
 }
 
-/** `id`'s folder under `root`, userData's embedders/ by default; a refused id throws, naming it. */
-export function requireModelDir(id: string, root?: string): string {
+/** `requireModelDir` without the id rule: a damaged folder's listed id (its name, `--` read as `/`)
+ *  can break the rule, and Remove must still reach it. */
+export function requireListedModelDir(id: string, root?: string): string {
   try {
     return resolveModelDir(root ?? embeddersRoot(), id)
   } catch (error) {

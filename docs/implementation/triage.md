@@ -557,18 +557,6 @@ slice-planning gate forces its resolution before that slice is planned.
   checking canon's upgrade-prompt rule for a non-catalog model, then a
   test either way.
 
-- **Main checks most model ids only through `resolveModelDir`.** Every
-  embedder handler in main but the import stage (the id rule,
-  `electron/embedder/imports.ts:240`) validates its id through
-  `resolveModelDir` alone (`electron/embedder/paths.ts:19-44`), which
-  refuses traversal and an escape from the root but accepts `x`, `...`,
-  `a/b.`, ` /x`, `a b/c` and, off Windows, `a\b`. Win32 trims a name's
-  trailing dots and spaces, so on Windows `a/b.` and `a/b` would share
-  one folder under different claim and call-count keys; unverified on
-  Windows. Older than Slice 7.8. Found at Slice 7.8's review
-  (2026-12-07). **Settled by** checking every handler's id with the
-  import id rule in main.
-
 - **An install commit into an absent folder succeeds.**
   `persistInstall`'s `prepareInstallFolder`
   (`electron/embedder/downloads.ts:453`) makes a missing folder and

@@ -219,6 +219,21 @@ describe('setRuntimeEp', () => {
     expect(lstatSync(join(dir, 'runtime.json')).isSymbolicLink()).toBe(true)
   })
 
+  it('refuses an id the id rule refuses and writes nothing into its folder', async () => {
+    const root = tempRoot('embedders-runtime-ep-')
+    const dir = join(root, 'acme--model.')
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'meta.json'), JSON.stringify({ id: 'acme/model.' }))
+
+    await expect(
+      changeEp(root, { modelId: 'acme/model.', ep: 'coreml', source: 'user', test: false }),
+    ).resolves.toEqual({
+      ok: false,
+      message: expect.stringContaining('Invalid model id "acme/model."'),
+    })
+    expect(readdirSync(dir)).toEqual(['meta.json'])
+  })
+
   it('refuses an id that escapes the root', async () => {
     const { root } = modelFolder({ withMeta: true })
 

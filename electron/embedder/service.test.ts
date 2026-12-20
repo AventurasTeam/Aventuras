@@ -788,6 +788,19 @@ describe('removeInstalledModel', () => {
     expect(builds).toBe(2)
   })
 
+  it('deletes a damaged folder whose listed id breaks the id rule', async () => {
+    const dir = join(root, 'damaged')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'meta.json'), '{ not json')
+    expect(listInstalled(root).map((folder) => folder.id)).toEqual(['damaged'])
+
+    await expect(
+      removeInstalledModel({ modelId: 'damaged' }, { root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(existsSync(dir)).toBe(false)
+  })
+
   it('deletes a folder whose manifest is corrupt by the id derived from its name', async () => {
     const dir = installFolder('acme/custom-embedder', '{ not json')
 

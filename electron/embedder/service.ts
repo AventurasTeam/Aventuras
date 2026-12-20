@@ -3,7 +3,7 @@ import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { isMainExecutionProvider, type ExecutionProviderName } from './execution-providers'
-import { embeddersRoot, requireModelDir } from './paths'
+import { embeddersRoot, requireListedModelDir } from './paths'
 import { messageOf } from './thrown'
 import type { EmbedderErrorEnvelope, EmbedderInstalledFolder, EmbedderWriteResult } from './types'
 
@@ -399,7 +399,7 @@ export async function removeInstalledModel(
   if (typeof modelId !== 'string') return { ok: false, message: 'modelId must be a string' }
   let dir: string
   try {
-    dir = requireModelDir(modelId, deps.root)
+    dir = requireListedModelDir(modelId, deps.root)
   } catch (error) {
     return { ok: false, message: messageOf(error) }
   }
