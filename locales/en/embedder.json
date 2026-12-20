@@ -30,7 +30,7 @@
   },
   "hf": {
     "inputLabel": "Model id or URL",
-    "invalidId": "Enter an id like namespace/model or a huggingface.co model URL: letters, digits, “.”, “_” and “-” only, and no part may start or end with a dot.",
+    "invalidId": "Enter an id like namespace/model or a huggingface.co model URL: letters, digits, “.”, “_” and “-” only; no part may start or end with “.” or “-”, and “..” and “--” aren’t allowed.",
     "notFound": "No public model with that id exists on huggingface.co. Check the id: private models can’t be installed.",
     "gated": "This model is gated: its author asks you to accept terms on huggingface.co before downloading. Aventuras doesn’t sign in to Hugging Face, so gated models can’t be installed.",
     "unreachable": "Aventuras couldn’t reach huggingface.co. Check your connection and try again.",
@@ -83,7 +83,7 @@
     "modelIdLabel": "Model id",
     "filesLabel": "Files:",
     "fileRow": "· {{name}} ({{size}} MB)",
-    "invalidId": "Use namespace/model: letters, digits, “.”, “_” and “-” only, and no part may start or end with a dot.",
+    "invalidId": "Use namespace/model: letters, digits, “.”, “_” and “-” only; no part may start or end with “.” or “-”, and “..” and “--” aren’t allowed.",
     "inCatalog": "This id is a curated catalog model. Install it from the curated catalog instead.",
     "alreadyInstalled": "A model is already installed under this id. Remove it first, or pick another id.",
     "incompleteSet": "These files don’t make a complete model.",

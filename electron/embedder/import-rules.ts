@@ -17,12 +17,14 @@ const SIDECAR = /\.onnx_data(_\d+)?$/
 const WRITABLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const MODEL_ID = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 
-/** `<namespace>/<model>` of safe characters, no `..`, no segment starting or ending with a dot. */
+/** `<namespace>/<model>` of safe characters, no `..` or `--`, no segment starting or ending with
+ *  `.` or `-`: the folder name (`/` → `--`) then maps back to one id. */
 export function isValidModelId(id: string): boolean {
   return (
     MODEL_ID.test(id) &&
     !id.includes('..') &&
-    id.split('/').every((segment) => !segment.startsWith('.') && !segment.endsWith('.'))
+    !id.includes('--') &&
+    id.split('/').every((segment) => !/^[.-]|[.-]$/.test(segment))
   )
 }
 

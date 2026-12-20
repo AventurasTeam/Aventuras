@@ -515,8 +515,9 @@ anything is copied.
 
 User-supplied id format follows the HF convention
 (`<namespace>/<model>`, restricted to safe segment characters
-`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$` with no `..` or leading/trailing
-dots). Collision checks compare `sanitizeModelDirName(id)` (lowercased
+`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$` with no `..` or `--` and no
+segment starting or ending with `.` or `-`, so a folder name maps back
+to one id). Collision checks compare `sanitizeModelDirName(id)` (lowercased
 `/` → `--`) against every existing install under `<embedders-root>`
 (including damaged folders) and every curated catalog entry, so a
 custom import cannot shadow a catalog model or inherit curated

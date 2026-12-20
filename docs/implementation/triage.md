@@ -607,18 +607,6 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-08). **Settled by** one sweep that gives each a home
   in `lib/embedder` (or `lib/utils`) and points the copies at it.
 
-- **Two valid model ids share one folder.** `a--b/c` and `a/b--c` both
-  pass the id rule, and `sanitizeModelDirName` (`/` → `--`) maps both
-  to `a--b--c`, so the collision check refuses the second as installed,
-  and a corrupt-meta folder's fallback name (`--` back to `/`,
-  `lib/embedder/installed.ts:142`) reads `a/b/c`. Canon's id rule
-  ([`model-management.md → Custom file import`](../memory/model-management.md#custom-file-import))
-  allows `--`; Hugging Face's own client refuses it in repo ids
-  (`huggingface_hub`'s `validate_repo_id`). Found at Slice 7.8's
-  review (2026-12-07). **Settled by** refusing `--` in the id rule:
-  canon and both copies (`electron/embedder/import-rules.ts`,
-  `lib/embedder/download/hf-model.ts`).
-
 - **A desktop hash mismatch doesn't stop the download.**
   `lib/embedder/download/driver.ts:69-79` resolves a mismatched file
   rather than throwing, so the dialog downloads every remaining file

@@ -70,12 +70,14 @@ export type HfResolveResult =
   | { ok: true; model: ResolvedHfModel }
   | { ok: false; failure: HfResolveFailure }
 
-/** `<namespace>/<model>` of safe characters, no `..`, no segment starting or ending with a dot. */
+/** `<namespace>/<model>` of safe characters, no `..` or `--`, no segment starting or ending with
+ *  `.` or `-`: the folder name (`/` → `--`) then maps back to one id. */
 export function isValidModelId(id: string): boolean {
   return (
     MODEL_ID_SHAPE.test(id) &&
     !id.includes('..') &&
-    id.split('/').every((segment) => !segment.startsWith('.') && !segment.endsWith('.'))
+    !id.includes('--') &&
+    id.split('/').every((segment) => !/^[.-]|[.-]$/.test(segment))
   )
 }
 
