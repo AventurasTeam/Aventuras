@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react-native'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context'
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
 import { IconAction } from '@/components/ui/icon-action'
@@ -512,7 +512,10 @@ export const ReaderChipOpenInPanelNavigatesOnce: Story = {
 
     const openInWorld = screen.getByRole('link', { name: t('reader:peek.openInWorld') })
     await userEvent.click(openInWorld)
-    await userEvent.click(openInWorld)
+    // The closing Sheet's content is inert, so a second pointer press finds nothing to press;
+    // fireEvent bypasses that and pins the chip's own guard, which a keyboard press still needs.
+    await expect(userEvent.click(openInWorld)).rejects.toThrow(/pointer-events/)
+    fireEvent.click(openInWorld)
     await expect(args.onNavigate).toHaveBeenCalledTimes(1)
     // Spelled out, not built by railRowHref: the expectation must not be the code under test.
     await expect(args.onNavigate).toHaveBeenCalledWith(
