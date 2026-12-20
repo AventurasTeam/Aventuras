@@ -723,24 +723,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found at Slice 7.8's review (2026-12-07). **Settled by** reporting the
   file's size on that path.
 
-- **`KeyboardInsetColumn` claims the keyboard's resize mode per
-  screen.** `components/ui/keyboard-inset-column.native.tsx:24` reads
-  the keyboard through `useReanimatedKeyboardAnimation`, which claims
-  the mode, against the lesson's "claim once at the root"
-  ([`KeyboardProvider` is inert until a hook claims resize mode](lessons-learned/keyboard-resize-mode-must-be-claimed.md)).
-  On the slot AVD the un-claim when such a screen unmounts is a no-op:
-  the library's default mode is the manifest's `adjustResize`, and the
-  window stays `adjust=resize`. The
-  [KAV lesson](lessons-learned/kav-automatic-offset-animation-race.md)'s
-  How to apply also recommends that hook per container and says the
-  keyboard context must be re-provided inside rn-primitives portals,
-  though both portal hosts sit inside `KeyboardProvider`
-  (`app/_layout.tsx:98-130`); the lessons README's KAV line repeats the
-  hook advice. Older than Slice 7.8. Found at Slice 7.8's review
-  (2026-12-07). **Settled by** reading `useKeyboardContext().reanimated`
-  there too, as the dialog keyboard frame now does, and correcting the
-  KAV lesson and its index line.
-
 - **Two EP changes on one model can still run at once in main.**
   `setRuntimeEp` (`electron/embedder/runtime-ep.ts:57-90`) counts a
   change on its folder but doesn't refuse a second, so two documents
@@ -1219,16 +1201,6 @@ the iframe … Received URL: unknown due to CORS`
   check. No spec hits it today. Found at Slice 7.13's harness work
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
-
-- **`platform.md` still sets `KeyboardAvoidingView` as the screen
-  baseline.** [`platform.md`](../ui/foundations/mobile/platform.md)
-  (Keyboard avoidance, around `:27` and `:146-180`) gives Android
-  `behavior="height"`; the code and
-  [`keyboard-resize-mode-must-be-claimed.md`](./lessons-learned/keyboard-resize-mode-must-be-claimed.md)
-  say KAV `height` double-corrects under the claimed resize mode, and
-  screens use `KeyboardInsetColumn`. Found at Slice 7.13's review
-  (2026-12-18). **Settled by** the section describing
-  `KeyboardInsetColumn`.
 
 - **The overlay list re-scrolls a hand-scrolled list when its sections
   change while a row is highlighted.** In `SearchableOverlayList`, the

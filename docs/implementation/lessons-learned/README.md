@@ -198,8 +198,9 @@ slice plans when relevant.
   without waiting.
 - [KAV `automaticOffset` × layout-entering animation race](./kav-automatic-offset-animation-race.md)
   — `react-native-keyboard-controller` KAV measures once;
-  Reanimated-entry containers drive `paddingBottom` off
-  `useReanimatedKeyboardAnimation` directly.
+  Reanimated-entry containers drive `paddingBottom` off the
+  provider's `useKeyboardContext().reanimated`, not a hook that
+  claims resize mode.
 - [gorhom drops a present sent while its modal dismisses](./gorhom-present-during-dismiss.md)
   — a reopen during the slide-out leaves the Sheet open in React over
   nothing, and gorhom's `onDismiss` is the closing render's; the

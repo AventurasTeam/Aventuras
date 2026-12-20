@@ -24,11 +24,11 @@ contracts.
   [`../../principles.md → Stack-aware Return`](../../principles.md#stack-aware-return).
   Empty-stack-confirm is **Android-relevant primarily** (iOS exit
   uses the home indicator's OS default, no app-side confirm).
-- **Keyboard avoidance** via RN's `KeyboardAvoidingView` with
-  platform-aware `behavior` prop (`padding` on iOS, `height` /
-  native `adjustResize` on Android). Save-bar hide-on-keyboard
-  from [`./touch.md → Save bar on phone`](./touch.md#save-bar-on-phone)
-  is implemented via `Keyboard.addListener` events.
+- **Keyboard avoidance** via `KeyboardInsetColumn`, which reserves
+  the soft keyboard's height below a screen's content, over a
+  resize mode the root claims once. The save bar from
+  [`./touch.md → Save bar on phone`](./touch.md#save-bar-on-phone)
+  stays visible above the keyboard.
 - **Sheet drag-dismiss thresholds per platform** — adopt
   community-library defaults (iOS ~25% drag-distance OR ~600
   px/s velocity; Android ~30% / ~500 px/s).
@@ -145,36 +145,48 @@ rule doesn't mislead implementers.
 
 ## Keyboard avoidance
 
-Session 5's save-bar contract (hide while keyboard open, reappear
-on field blur) requires platform-specific keyboard handling. This
-is the **screen-level baseline** for general phone surfaces; the
-Sheet primitive's keyboard handling is more specific and lives in
+This is the **screen-level baseline** for general phone surfaces.
+The Sheet primitive's keyboard handling is more specific and lives
+in
 [`patterns/overlays.md → Sheet — keyboard handling`](../../patterns/overlays.md#sheet--keyboard-handling)
-(gorhom's own keyboard behavior, picked by the sheet's size).
+(gorhom's own keyboard behavior, picked by the sheet's size); Dialog
+and AlertDialog reserve the keyboard in their own frame per
+[`patterns/overlays.md → Dialog — height and scroll`](../../patterns/overlays.md#dialog--height-and-scroll).
 
-**`KeyboardAvoidingView`** with platform-aware `behavior`:
+**Root claim.** `app/_layout.tsx` claims
+`react-native-keyboard-controller`'s resize mode once, inside the
+root `KeyboardProvider` (`useResizeMode`). The claim is global
+window state, so nothing below the root claims it: no surface uses
+the library's animation hooks (`useReanimatedKeyboardAnimation` and
+the like), which claim it too and drop it as they unmount
+([lessons-learned](../../../implementation/lessons-learned/keyboard-resize-mode-must-be-claimed.md#how-to-apply)).
 
-- **iOS**: `behavior="padding"` — view's height shrinks by the
-  keyboard's height; content reflows. Smooth animation aligned
-  with iOS keyboard slide-up.
-- **Android**: `behavior="height"`, OR no `KeyboardAvoidingView`
-  at all if the activity uses `windowSoftInputMode="adjustResize"`
-  in `AndroidManifest.xml` (Android handles natively).
+**`KeyboardInsetColumn`** (`components/ui/`) wraps a screen whose
+control sits at its bottom edge: the reader's composer, the save
+bar of Settings, World, Plot and the chapter timeline, and
+onboarding's footer. On native it pads its bottom by the keyboard's
+height, read from the provider's shared values
+(`useKeyboardContext().reanimated`), less the bottom safe area the
+screen shell already pads. Padding, not translation: the column
+holds `flex-1`, so the control rides above the keyboard and the
+content above it compresses, keeping its top edge. Web and Electron
+have no soft keyboard, and the column is a plain `flex-1` view
+there.
 
-**Save bar hide-on-keyboard implementation:**
+**Not `KeyboardAvoidingView`.** Under the claimed mode, React
+Native's `KeyboardAvoidingView` with `behavior="height"` corrects a
+second time on Android, and the library's own with
+`automaticOffset` measures once and races an entering container's
+animation
+([lessons-learned](../../../implementation/lessons-learned/kav-automatic-offset-animation-race.md)).
+The wizard's step body (`components/wizard/wizard-shell.tsx`) is
+the one exception: a React Native `KeyboardAvoidingView` with
+`padding` on iOS, which doesn't resize the window, and no behavior
+on Android.
 
-The save bar's `display: none` (per
-[`./touch.md → Save bar on phone`](./touch.md#save-bar-on-phone))
-is triggered by keyboard events:
-
-```js
-Keyboard.addListener('keyboardDidShow', () => setSaveBarVisible(false))
-Keyboard.addListener('keyboardDidHide', () => setSaveBarVisible(true))
-```
-
-`KeyboardAvoidingView` handles the layout reflow around the
-visible keyboard. The save-bar-visibility state is independent of
-the avoidance mechanism.
+**Save bar.** The save bar stays visible above the keyboard, per
+[`./touch.md → Save bar on phone`](./touch.md#save-bar-on-phone):
+the column around it is what makes the room.
 
 **Composer keyboard interaction (reader phone):**
 
