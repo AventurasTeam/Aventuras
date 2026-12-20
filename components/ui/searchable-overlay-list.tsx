@@ -317,6 +317,10 @@ function useSearchableList<T>(props: SearchableOverlayListProps<T>) {
 
   const enabledRows = useMemo(() => flattenEnabled(sections), [sections])
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
+  // Bumped by the user's own highlight moves only, which the list scrolls into view; a re-anchor
+  // after a refresh drops the row must not drag a hand-scrolled list back.
+  const [highlightScrollKey, setHighlightScrollKey] = useState(0)
+  const followHighlight = useCallback(() => setHighlightScrollKey((key) => key + 1), [])
 
   // Auto-highlight rule: when the query changes, non-empty auto-highlights the first
   // non-disabled row; empty highlights nothing. We track the previous query so the
@@ -332,6 +336,7 @@ function useSearchableList<T>(props: SearchableOverlayListProps<T>) {
         setHighlightedId(null)
       } else {
         setHighlightedId(enabledRows[0]!.id)
+        followHighlight()
       }
       return
     }
@@ -340,11 +345,12 @@ function useSearchableList<T>(props: SearchableOverlayListProps<T>) {
     if (highlightedId != null && !enabledRows.some((r) => r.id === highlightedId)) {
       setHighlightedId(enabledRows.length > 0 ? enabledRows[0]!.id : null)
     }
-  }, [query, enabledRows, highlightedId])
+  }, [query, enabledRows, highlightedId, followHighlight])
 
   const moveHighlight = useCallback(
     (direction: 1 | -1) => {
       if (enabledRows.length === 0) return
+      followHighlight()
       if (highlightedId == null) {
         setHighlightedId(
           direction === 1 ? enabledRows[0]!.id : enabledRows[enabledRows.length - 1]!.id,
@@ -355,7 +361,7 @@ function useSearchableList<T>(props: SearchableOverlayListProps<T>) {
       const next = Math.min(Math.max(idx + direction, 0), enabledRows.length - 1)
       setHighlightedId(enabledRows[next]!.id)
     },
-    [enabledRows, highlightedId],
+    [enabledRows, highlightedId, followHighlight],
   )
 
   const resetOnOpen = useCallback(() => {
@@ -383,6 +389,7 @@ function useSearchableList<T>(props: SearchableOverlayListProps<T>) {
     setQuery,
     enabledRows,
     highlightedId,
+    highlightScrollKey,
     setHighlightedId,
     moveHighlight,
     resetOnOpen,
@@ -402,6 +409,8 @@ function PopoverControlledBridge({ open: controlled }: { open?: boolean }) {
 type RowListProps<T> = {
   sections: Section<T>[]
   highlightedId: string | null
+  /** A new value scrolls the highlighted row into view (web). */
+  highlightScrollKey: number
   selectedRowIds?: ReadonlySet<string>
   onActivate: (row: Row<T>) => void
   renderRow: (row: Row<T>, state: { highlighted: boolean; selected: boolean }) => ReactNode
@@ -995,6 +1004,7 @@ function RowListNative<T>({
 function RowListWeb<T>({
   sections,
   highlightedId,
+  highlightScrollKey,
   selectedRowIds,
   onActivate,
   renderRow,
@@ -1029,6 +1039,7 @@ function RowListWeb<T>({
     <VirtualizedRowList<T>
       sections={sections}
       highlightedId={highlightedId}
+      highlightScrollKey={highlightScrollKey}
       selectedRowIds={selectedRowIds}
       onActivate={onActivate}
       renderRow={renderRow}
@@ -1147,6 +1158,7 @@ function sectionRuns<T>(virtualItems: VirtualItem[], items: FlatItem<T>[]): Sect
 type VirtualizedRowListProps<T> = {
   sections: Section<T>[]
   highlightedId: string | null
+  highlightScrollKey: number
   selectedRowIds?: ReadonlySet<string>
   onActivate: (row: Row<T>) => void
   renderRow: (row: Row<T>, state: { highlighted: boolean; selected: boolean }) => ReactNode
@@ -1164,6 +1176,7 @@ type VirtualizedRowListProps<T> = {
 function VirtualizedRowList<T>({
   sections,
   highlightedId,
+  highlightScrollKey,
   selectedRowIds,
   onActivate,
   renderRow,
@@ -1219,11 +1232,14 @@ function VirtualizedRowList<T>({
 
   // Keep the keyboard-highlighted row inside the viewport while the user arrows
   // through long lists. `align: 'auto'` only scrolls when out of view.
+  const followedKeyRef = useRef(highlightScrollKey)
   useEffect(() => {
+    if (followedKeyRef.current === highlightScrollKey) return
+    followedKeyRef.current = highlightScrollKey
     if (highlightedId == null) return
     const idx = items.findIndex((it) => it.kind === 'row' && it.row.id === highlightedId)
     if (idx >= 0) virtualizer.scrollToIndex(idx, { align: 'auto' })
-  }, [highlightedId, items, virtualizer])
+  }, [highlightScrollKey, highlightedId, items, virtualizer])
 
   // After the highlight effect, so a request (the user's own press) is the scroll that lands. The
   // section's first slot goes to the top: a sticky header pins there with its first row below it.
@@ -1681,6 +1697,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
       <RowList
         sections={sections}
         highlightedId={list.highlightedId}
+        highlightScrollKey={list.highlightScrollKey}
         selectedRowIds={selectedRowIdsSet}
         onActivate={activate}
         renderRow={renderRow}
@@ -2001,6 +2018,7 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
       <RowList
         sections={sections}
         highlightedId={list.highlightedId}
+        highlightScrollKey={list.highlightScrollKey}
         selectedRowIds={selectedRowIdsSet}
         onActivate={activate}
         renderRow={renderRow}

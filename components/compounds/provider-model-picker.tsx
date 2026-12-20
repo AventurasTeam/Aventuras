@@ -455,8 +455,8 @@ type RefreshTracker = {
   subscribe: (listener: () => void) => () => void
 }
 
-// Busy state stays out of `sections`: rebuilt sections make the substrate re-follow a search's
-// highlighted row, which yanks the list away from the pressed header and drops its focus.
+// Busy state stays out of `sections`, so a refresh's busy flips re-render its `↻` alone, not the
+// whole list.
 function createRefreshTracker(): RefreshTracker {
   const inFlight = new Set<string>()
   const listeners = new Set<() => void>()

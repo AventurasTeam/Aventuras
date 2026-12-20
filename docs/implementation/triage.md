@@ -634,23 +634,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
 
-- **The overlay list re-scrolls a hand-scrolled list when its sections
-  change while a row is highlighted.** In `SearchableOverlayList`, the
-  highlight effect (`components/ui/searchable-overlay-list.tsx`, the
-  `align: 'auto'` scroll that keeps the keyboard-highlighted row in
-  view) runs again whenever `items` changes while any row is
-  highlighted (a typed query highlights its first match; an arrow key
-  highlights with no query), so a list the user scrolled by hand jumps
-  back to the highlighted row whenever a consumer's `sections` change
-  identity, a provider refresh landing among them. The same effect
-  follows the highlight's reset to the first row when a refresh drops
-  the highlighted row, and with a host that keeps its sections in React
-  state that reset commits after a section `scrollRequest` and undoes
-  it (probed at Slice 7.14's review; the zustand-backed form landed
-  correctly). Pre-existing. Found at Slice 7.14's planning
-  (2026-12-18). **Settled by** the effect following the highlight's own
-  user-driven changes only, not a new `sections` identity or a reset.
-
 - **A provider with no rows has no `↻` in the model picker.**
   `ProviderModelPicker` (`components/compounds/provider-model-picker.tsx`)
   skips a provider section with no visible row, unfiltered too, so a

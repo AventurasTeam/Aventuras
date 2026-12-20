@@ -185,16 +185,19 @@ const EXTRA_ROW = { id: 'item-extra', data: { label: 'Item extra' } }
 function InitialScrollDemo({ initialScrollRowId }: { initialScrollRowId: string }) {
   const [query, setQuery] = useState('')
   const [withExtraRow, setWithExtraRow] = useState(false)
+  const [revision, setRevision] = useState(0)
   const sections = useMemo(() => {
-    const filtered = filterLong(query)
+    const filtered = filterLong(query).map((s) => ({ ...s, revision }))
     return withExtraRow ? filtered.map((s) => ({ ...s, rows: [...s.rows, EXTRA_ROW] })) : filtered
-  }, [query, withExtraRow])
+  }, [query, withExtraRow, revision])
   const tier = useTier()
 
-  // F2 re-shapes `sections` while open without touching the query or the highlight.
+  // F2 re-shapes `sections` while open without touching the query or the highlight; F3 hands
+  // over the same rows under a new identity, as a host's refresh landing does.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F2') setWithExtraRow((prev) => !prev)
+      else if (e.key === 'F3') setRevision((prev) => prev + 1)
     }
     document.addEventListener('keydown', onKeyDown, true)
     return () => document.removeEventListener('keydown', onKeyDown, true)
@@ -310,6 +313,54 @@ export const InitialScrollRowPhone: Story = {
   globals: { viewport: { value: 'mobile1' } },
   render: () => <InitialScrollDemo initialScrollRowId={SCROLL_TARGET_ID} />,
   play: () => playInitialScroll({ phone: true }),
+}
+
+/**
+ * searchable-overlay-list.md → Keyboard highlight: the highlighted row scrolls into view on the
+ * user's own moves only, not on new `sections` or the highlight re-anchoring after its row left.
+ */
+export const HighlightScrollFollowsUserMovesOnly: Story = {
+  render: () => <InitialScrollDemo initialScrollRowId="item-999" />,
+  play: async () => {
+    await waitForTier('desktop')
+    await userEvent.click(screen.getByRole('button', { name: 'Pick an item' }))
+    const listbox = await screen.findByRole('listbox', undefined, LIST_WAIT)
+    await waitForStableHeight(listbox)
+    await userEvent.keyboard('{F2}')
+    await waitFor(() => expect(screen.queryByRole('option', { name: 'Item 0' })).toBeVisible())
+
+    // ↑ with nothing highlighted takes the last row, and the list follows it down.
+    await userEvent.keyboard('{ArrowUp}')
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Item extra' })).toBeVisible())
+    await waitForStableHeight(listbox)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    listbox.scrollTop = 2000
+    await waitFor(() => expect(listbox.scrollTop).toBe(2000))
+
+    // A negative check needs a settle window.
+    await userEvent.keyboard('{F3}')
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(listbox.scrollTop).toBe(2000)
+
+    // Dropping the highlighted row re-anchors the highlight on Item 0, far above the viewport.
+    await userEvent.keyboard('{F2}')
+    await waitFor(() => expect(screen.queryByRole('option', { name: 'Item extra' })).toBeNull())
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(listbox.scrollTop).toBe(2000)
+
+    await userEvent.keyboard('{ArrowDown}')
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Item 1' })).toBeVisible())
+    await expect(listbox.scrollTop).toBeLessThan(2000)
+
+    // A typed query's auto-highlight is the user's move too: "1" keeps ~110 rows, Item 1 first.
+    await waitForStableHeight(listbox)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    listbox.scrollTop = 2000
+    await waitFor(() => expect(listbox.scrollTop).toBe(2000))
+    await userEvent.type(screen.getByRole('combobox', { name: 'Item picker' }), '1')
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Item 1' })).toBeVisible())
+    await expect(listbox.scrollTop).toBeLessThan(2000)
+  },
 }
 
 export const InitialScrollRowAbsent: Story = {

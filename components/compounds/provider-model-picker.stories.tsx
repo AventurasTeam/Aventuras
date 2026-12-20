@@ -1028,8 +1028,8 @@ const LONG_AHEAD_PROVIDERS: ProviderSource[] = [
   { ...REFRESH_PROVIDERS[1]!, models: [{ id: 'beta-1' }, { id: 'beta-shared' }] },
 ]
 
-// With a search active the substrate keeps the first match in view whenever the sections change,
-// so a press that rebuilt them would yank the list up and unmount the pressed header.
+// With a search active its first match is highlighted, far above Beta: a press must neither scroll
+// the list back to it nor unmount the pressed header.
 async function playRefreshHoldsScrollAndFocus({ phone }: { phone: boolean }) {
   resetRefreshHarness()
   await waitForTier(phone ? 'phone' : 'desktop')
