@@ -351,7 +351,10 @@ Failure modes during the run:
   partial files, surface `Verification failed. The downloaded file
 doesn't match the expected hash. Try again later.` Don't
   auto-retry; the mismatch may indicate corruption or a rotated
-  upstream that the catalog hasn't caught up to.
+  upstream that the catalog hasn't caught up to. Desktop hashes each
+  file as it streams, so its download stops at the first mismatched
+  file; Android hashes once every file is down, so its mismatch
+  surfaces at the verify step after the whole transfer.
 - **Network drop** — transient blips continue in-session without
   user action (desktop resumes the partial via Range, for a file with
   a published hash; Android retries the same resumable with backoff).

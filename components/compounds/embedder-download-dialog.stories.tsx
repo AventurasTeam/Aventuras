@@ -461,11 +461,25 @@ export const Failed_Validation: Story = {
     expect(args.onClose).toHaveBeenCalledTimes(1)
   },
 }
-export const Failed_HashMismatch = failed({
-  kind: 'hash-mismatch',
-  failingFile: 'tokenizer.json',
-  filesRemoved: true,
-})
+/** Terminal: retrying the same bytes wouldn't help, so Close is the only action. */
+export const Failed_HashMismatch: Story = {
+  ...failed({ kind: 'hash-mismatch', failingFile: 'tokenizer.json', filesRemoved: true }),
+  play: async ({ args }) => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.hashMismatch') },
+      DIALOG_WAIT,
+    )
+    expect(
+      within(dialog).getByText(t('embedder:failure.hashMismatchLead', { file: 'tokenizer.json' })),
+    ).toBeInTheDocument()
+    const actions = within(dialog).getAllByRole('button')
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toHaveAccessibleName(t('embedder:action.close'))
+    await userEvent.click(actions[0])
+    expect(args.onClose).toHaveBeenCalledTimes(1)
+  },
+}
 async function expectSmokeTestCopy(lead: string, hint: string): Promise<void> {
   const dialog = await screen.findByRole(
     'dialog',

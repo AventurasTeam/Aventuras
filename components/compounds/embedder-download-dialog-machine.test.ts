@@ -651,6 +651,25 @@ describe('reducer — downloading state', () => {
     expect(after).toEqual({ kind: 'downloading', meta: sampleMeta, progressByFile: {} })
   })
 
+  it('a mismatch streamed mid-download is a terminal hash mismatch, before any verify step', () => {
+    const downloading: DialogState = {
+      kind: 'downloading',
+      meta: sampleMeta,
+      progressByFile: { 'model.onnx': { kind: 'done' }, 'config.json': { kind: 'waiting' } },
+    }
+    const failed = reducer(downloading, {
+      type: 'verify-failed',
+      file: 'model.onnx',
+      filesRemoved: true,
+    })
+    expect(failed).toEqual({
+      kind: 'failed',
+      meta: sampleMeta,
+      reason: { kind: 'hash-mismatch', failingFile: 'model.onnx', filesRemoved: true },
+    })
+    expect(reducer(failed, { type: 'retry' })).toBe(failed)
+  })
+
   it('cancel from downloading fails as cancelled', () => {
     const after = reducer(
       { kind: 'downloading', meta: sampleMeta, progressByFile: {} },

@@ -19,6 +19,7 @@ import {
   buildDownloadPlan,
   downloadFailureCode,
   EmbedderDownloadError,
+  HashMismatchError,
   embedderPlatformKey,
   executionProvidersFor,
   findInstallCollision,
@@ -1398,6 +1399,12 @@ async function runDownloadStep(
     const detail = messageOf(err)
     if (!at.entered) {
       dispatch({ type: 'embedder-error', message: detail })
+      return
+    }
+    if (err instanceof HashMismatchError) {
+      logger.error('embedder.hash_mismatch', { file: at.file, sha256: err.sha256 })
+      const filesRemoved = await cleanUp(driver, modelId)
+      if (!isCancelled()) dispatch({ type: 'verify-failed', file: at.file, filesRemoved })
       return
     }
     const code = downloadFailureCode(err)

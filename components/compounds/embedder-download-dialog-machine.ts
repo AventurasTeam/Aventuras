@@ -221,6 +221,8 @@ export type PersistInstallArgs = EmbedderPersistInstallArgs
 export type DialogDriver = {
   fetchModelCard(source: CardSource): Promise<ModelCardResult>
   resolveHfModel(input: string): Promise<HfResolveResult>
+  /** A driver that hashes while streaming throws `HashMismatchError` at a mismatched file; one
+   *  that doesn't leaves the mismatch to the verify step. */
   downloadFile(args: {
     modelId: string
     row: DownloadPlanRow
@@ -295,6 +297,17 @@ export function acceptedLicense(state: Extract<DialogState, { kind: 'license' }>
 
 function failed(meta: ModelMeta | null, reason: FailReason): DialogState {
   return { kind: 'failed', meta, reason }
+}
+
+function hashMismatch(
+  meta: ModelMeta,
+  action: Extract<DialogAction, { type: 'verify-failed' }>,
+): DialogState {
+  return failed(meta, {
+    kind: 'hash-mismatch',
+    failingFile: action.file,
+    filesRemoved: action.filesRemoved,
+  })
 }
 
 function licenseState(action: Extract<DialogAction, { type: 'card-fetched' }>): DialogState {
@@ -471,6 +484,8 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
             detail: action.detail,
             filesRemoved: action.filesRemoved,
           })
+        case 'verify-failed':
+          return hashMismatch(state.meta, action)
         case 'embedder-error':
           return failed(state.meta, { kind: 'embedder-error', message: action.message })
         default:
@@ -484,11 +499,7 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
         case 'all-verified':
           return { kind: 'done', meta: state.meta, modelId: action.modelId }
         case 'verify-failed':
-          return failed(state.meta, {
-            kind: 'hash-mismatch',
-            failingFile: action.file,
-            filesRemoved: action.filesRemoved,
-          })
+          return hashMismatch(state.meta, action)
         case 'verify-error':
           return failed(state.meta, {
             kind: 'verify-error',

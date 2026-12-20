@@ -11,7 +11,7 @@ import { __resetRemovalMarksForTest, tryMarkLocalModelForRemoval } from '../loca
 import { EmbedderInitError } from '../types'
 import { buildDownloadPlan, type DownloadPlanRow } from './catalog-files'
 import { createEmbedderDownloadDriver } from './driver'
-import { EmbedderDownloadError } from './failure'
+import { EmbedderDownloadError, HashMismatchError } from './failure'
 import { resolveHfModel } from './hf-model'
 
 const entry = getCatalogEntry('Xenova/all-MiniLM-L6-v2')
@@ -251,7 +251,7 @@ describe('createEmbedderDownloadDriver — computeSha256', () => {
     )
   })
 
-  it("returns main's actual hash after a mismatch, so the container's comparison fails as hash-mismatch", async () => {
+  it("throws a hash mismatch carrying main's hash at the file, and keeps no hash to verify", async () => {
     installBridge({
       downloadFile: vi.fn(
         async () =>
@@ -265,13 +265,13 @@ describe('createEmbedderDownloadDriver — computeSha256', () => {
     })
     const driver = createEmbedderDownloadDriver()
 
-    await expect(
-      driver.downloadFile({ modelId: HF_ID, row: lfsRow, onProgress: vi.fn() }),
-    ).resolves.toBeUndefined()
+    const thrown = await driver
+      .downloadFile({ modelId: HF_ID, row: lfsRow, onProgress: vi.fn() })
+      .catch((error: unknown) => error)
 
-    await expect(driver.computeSha256({ modelId: HF_ID, fileName: 'model.onnx' })).resolves.toBe(
-      'd'.repeat(64),
-    )
+    expect(thrown).toBeInstanceOf(HashMismatchError)
+    expect(thrown).toMatchObject({ fileName: 'model.onnx', sha256: 'd'.repeat(64) })
+    await expect(driver.computeSha256({ modelId: HF_ID, fileName: 'model.onnx' })).rejects.toThrow()
   })
 
   it('throws for a file with no completed download, which the container reads as verify-error', async () => {

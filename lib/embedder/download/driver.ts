@@ -4,7 +4,7 @@ import type { DialogDriver } from '@/components/compounds/embedder-download-dial
 import { logger } from '@/lib/diagnostics'
 
 import { resolveBridge } from './bridge'
-import { EmbedderDownloadError } from './failure'
+import { EmbedderDownloadError, HashMismatchError } from './failure'
 import { resolveHfModel } from './hf-model'
 import { checkInstallArgs } from './install-args'
 import { fetchModelCard } from './model-card'
@@ -65,10 +65,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
             reason: result.reason,
             message: result.message,
           })
-          // Resolved, not thrown: the verify step turns this hash into hash-mismatch (no Retry);
-          // a throw would read as a retryable download failure.
-          streamedHashes.set(key, result.sha256)
-          return
+          throw new HashMismatchError(row.fileName, result.sha256)
         }
         if (result.reason === 'cancelled') throw new DownloadCancelledError()
         logger.error('embedder.download_file_failed', {

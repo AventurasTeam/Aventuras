@@ -15,6 +15,19 @@ export class EmbedderDownloadError extends Error {
   }
 }
 
+/** A file whose streamed SHA-256 isn't the one its row publishes; main has deleted it. */
+export class HashMismatchError extends Error {
+  readonly fileName: string
+  readonly sha256: string
+
+  constructor(fileName: string, sha256: string) {
+    super(`SHA-256 of ${fileName} did not match its published hash`)
+    this.name = 'HashMismatchError'
+    this.fileName = fileName
+    this.sha256 = sha256
+  }
+}
+
 export function downloadFailureCode(error: unknown): DownloadFailureCode {
   return error instanceof EmbedderDownloadError ? error.code : 'unknown'
 }

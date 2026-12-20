@@ -294,7 +294,10 @@ with no pass or fail (the hash itself is written to `.attestation`):
 No auto-retry, and no Retry affordance: the bytes on disk are known
 bad, so retrying them cannot help. Per model-management.md →
 Failure modes, a mismatch may indicate corruption or a rotated
-upstream. Close resolves with `error(hash-mismatch)`.
+upstream. Close resolves with `error(hash-mismatch)`. Desktop hashes
+each file as it streams, so it lands here straight from `downloading`
+at the first mismatched file; Android lands here from `verifying`
+([Download flow](../../memory/model-management.md#download-flow)).
 
 ### Download failed
 

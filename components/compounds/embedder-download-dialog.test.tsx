@@ -11,6 +11,7 @@ import {
   buildDownloadPlan,
   EMBEDDER_CATALOG,
   EmbedderDownloadError,
+  HashMismatchError,
   runModelCleanup,
   toDialogCatalogEntry,
   tryMarkLocalModelForRemoval,
@@ -406,6 +407,33 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     expect(log.indexOf('computeSha256:model.onnx')).toBeLessThan(log.lastIndexOf('deletePartial'))
     expect(driver.persistInstall).not.toHaveBeenCalled()
     expect(driver.smokeTestEmbed).not.toHaveBeenCalled()
+  })
+
+  it('stops at the first file whose streamed hash differs, downloads no more and offers no Retry', async () => {
+    const { driver, log } = fakeDriver({
+      downloadFile: async ({ row: planned }) => {
+        if (planned.fileName === 'model.onnx') {
+          throw new HashMismatchError(planned.fileName, '0'.repeat(64))
+        }
+      },
+    })
+    renderDialog({ init: HF_INIT, driver })
+
+    await acceptLicense()
+    await confirmOptions()
+
+    expect(await screen.findByText(t('embedder:failedTitle.hashMismatch'))).toBeTruthy()
+    await waitFor(() =>
+      expect(log.lastIndexOf('deletePartial')).toBeGreaterThan(
+        log.indexOf('downloadFile:model.onnx'),
+      ),
+    )
+    expect(driver.downloadFile.mock.calls.map(([args]) => args.row.fileName)).toEqual([
+      'model.onnx',
+    ])
+    expect(driver.computeSha256).not.toHaveBeenCalled()
+    expect(driver.persistInstall).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: t('embedder:action.retry') })).toBeNull()
   })
 
   it('clears a leftover partial before the first download, and never on a retry', async () => {

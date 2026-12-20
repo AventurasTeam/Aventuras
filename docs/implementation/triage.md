@@ -442,17 +442,6 @@ slice-planning gate forces its resolution before that slice is planned.
   checking canon's upgrade-prompt rule for a non-catalog model, then a
   test either way.
 
-- **A desktop hash mismatch doesn't stop the download.**
-  `lib/embedder/download/driver.ts:69-79` resolves a mismatched file
-  rather than throwing, so the dialog downloads every remaining file
-  before its verify step reports the mismatch, where canon's
-  [Download flow](../memory/model-management.md#download-flow) has a
-  mismatch on any file abort the download. Older than Slice 7.8; a
-  Hugging Face id's sidecars make the wasted transfer larger. Found at
-  Slice 7.8's review (2026-12-07). **Settled by** failing the step at
-  the first mismatch, as `hash-mismatch` rather than a retryable
-  download failure.
-
 - **Closing App Settings during an install's commit skips its
   adoption.** Unmounting the download dialog mid-commit abandons the run
   (`components/compounds/embedder-download-dialog.tsx:1790-1796`) while
@@ -483,17 +472,6 @@ slice-planning gate forces its resolution before that slice is planned.
   and the dialog stays where it was. Dev builds only; no host enables
   StrictMode. Inferred from the code, not run. Found at Slice 7.8's
   review (2026-12-07). **Settled by** a session per mount.
-
-- **Nothing pins a hash mismatch's missing Retry.** Adding
-  `hash-mismatch` to the dialog's `isRetryable`
-  (`components/compounds/embedder-download-dialog.tsx:960-967`) leaves
-  every dialog test green, and the `Failed_HashMismatch` story
-  (`embedder-download-dialog.stories.tsx:428`) has no play, though
-  canon's
-  [Verification failed](../ui/patterns/embedder-download.md#verification-failed)
-  offers no Retry. Older than Slice 7.8. Found at Slice 7.8's review
-  (2026-12-07). **Settled by** a play on that story asserting Close is
-  its only action.
 
 - **Curated accent swatches are announced by hex, not slot name.**
   [`color.md → Recommended starting palette`](../ui/foundations/color.md#recommended-starting-palette)

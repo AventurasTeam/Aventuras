@@ -149,7 +149,7 @@ export { pickImportFiles, releaseImportPick } from './download/import-pick'
 export { importSetProblem } from './download/import-set'
 export type { ImportSetProblem } from './download/import-set'
 
-export { EmbedderDownloadError, downloadFailureCode } from './download/failure'
+export { EmbedderDownloadError, HashMismatchError, downloadFailureCode } from './download/failure'
 
 export {
   buildDownloadPlan,
