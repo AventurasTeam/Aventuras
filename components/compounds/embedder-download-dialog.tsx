@@ -1795,6 +1795,12 @@ export function EmbedderDownloadDialog({
   }, [onCommitted])
   const reportCommitted = useCallback((modelId: string) => onCommittedRef.current?.(modelId), [])
 
+  // A session per mount: a remount (StrictMode, Fast Refresh) finds the one its unmount abandoned.
+  // Declared before every step effect so it runs first; the confirmed run carries over.
+  useEffect(() => {
+    sessionRef.current = { ...newSession(), run: sessionRef.current?.run ?? null }
+  }, [])
+
   const cardFetching = state.kind === 'card-fetch'
   useEffect(() => {
     if (!cardFetching || init.kind !== 'catalog') return

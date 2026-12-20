@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { StrictMode, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { logger } from '@/lib/diagnostics'
@@ -1659,6 +1659,34 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
       expect(onOpenChange).toHaveBeenCalledWith(false)
     },
   )
+})
+
+describe('EmbedderDownloadDialog — a remount', () => {
+  it('runs an HF-id install to the end under StrictMode, which abandons its first mount', async () => {
+    const { driver } = fakeDriver()
+    const onResolve = vi.fn<(result: DialogResolution) => void>()
+    render(
+      <StrictMode>
+        <EmbedderDownloadDialog
+          open
+          onOpenChange={() => {}}
+          init={HF_INIT}
+          driver={driver}
+          onResolve={onResolve}
+          findCollision={() => null}
+          executionProviders={['cpu']}
+        />
+      </StrictMode>,
+    )
+
+    await acceptLicense()
+    await confirmOptions()
+
+    await waitFor(() =>
+      expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' })),
+    )
+    expect(driver.persistInstall).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("EmbedderDownloadDialog — a commit's host follow-ups", () => {

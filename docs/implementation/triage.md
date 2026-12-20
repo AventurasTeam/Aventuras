@@ -415,15 +415,6 @@ slice-planning gate forces its resolution before that slice is planned.
   checking canon's upgrade-prompt rule for a non-catalog model, then a
   test either way.
 
-- **The download dialog hangs under StrictMode or a Fast Refresh.** Its
-  unmount effect
-  (`components/compounds/embedder-download-dialog.tsx:1790-1796`)
-  abandons the run, and the remount's `ensureSession` (`:1150`) hands
-  back the same, abandoned session, so every step reads as cancelled
-  and the dialog stays where it was. Dev builds only; no host enables
-  StrictMode. Inferred from the code, not run. Found at Slice 7.8's
-  review (2026-12-07). **Settled by** a session per mount.
-
 - **Curated accent swatches are announced by hex, not slot name.**
   [`color.md → Recommended starting palette`](../ui/foundations/color.md#recommended-starting-palette)
   says slot names double as each swatch's `aria-label` and tooltip,
