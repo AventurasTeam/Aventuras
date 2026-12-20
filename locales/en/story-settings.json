@@ -256,6 +256,7 @@
     "swapPending": "A switch is already pending for this story.",
     "reindexNow": "Re-index this story now",
     "reindexing": "Re-indexing {{done}} / {{total}}",
+    "relabelling": "Relabelling…",
     "cancel": "Cancel",
     "busy": "An embedder operation is already running for this story.",
     "actionFailed": "That didn't work. Please try again.",

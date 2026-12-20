@@ -826,6 +826,7 @@ export const SwapInProgress: Story = {
   },
   beforeEach: () => {
     resetStores()
+    embedderSwapStore.beginProgress(STORY_ID, 'reindex')
     embedderSwapStore.setProgress({ storyId: STORY_ID, done: 4, total: 10 })
   },
   play: async () => {
@@ -847,6 +848,22 @@ export const SwapInProgress: Story = {
   },
 }
 
+export const RelabelInProgress: Story = {
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled },
+  beforeEach: () => {
+    resetStores()
+    embedderSwapStore.beginProgress(STORY_ID, 'relabel')
+  },
+  play: async () => {
+    expect(await screen.findByText(t('storySettings:memory.relabelling'))).toBeInTheDocument()
+    expect(
+      screen.queryByText(t('storySettings:memory.reindexing', { done: 0, total: 0 })),
+    ).not.toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('memory-cancel-swap'))
+    await waitFor(() => expect(embedderSwapStore.isCancelRequested(STORY_ID)).toBe(true))
+  },
+}
+
 export const SwapInProgressBeforeRehydrate: Story = {
   // Live progress for this story, but `settings` still reflects the
   // pre-swap row — stores only rehydrate at swap end, so a fresh swap's
@@ -860,6 +877,7 @@ export const SwapInProgressBeforeRehydrate: Story = {
   beforeEach: () => {
     resetStores()
     embeddingStatusStore.setStatus(STORY_ID, 4)
+    embedderSwapStore.beginProgress(STORY_ID, 'reindex')
     embedderSwapStore.setProgress({ storyId: STORY_ID, done: 2, total: 10 })
   },
   play: async () => {

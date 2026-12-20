@@ -733,7 +733,7 @@ async function runStagingSwap(
       recordingLastError(storyId, async () => {
         // Opened before the first await, so a Cancel while the context loads or the target
         // resolves sets a flag the engine's first poll reads.
-        embedderSwapStore.beginProgress(storyId)
+        embedderSwapStore.beginProgress(storyId, 'reindex')
         try {
           const { settings, branchIds } = await loadSwapContext(storyId, ctx)
           const target = resolveTarget(settings)
@@ -891,7 +891,7 @@ export async function relabelStory(
           : null
       // Bracketed like runStagingSwap: without a progress entry the reader's gate stays blind
       // and lets the user write a turn that submitTurn then rejects.
-      embedderSwapStore.beginProgress(storyId)
+      embedderSwapStore.beginProgress(storyId, 'relabel')
       try {
         await relabelModel(composeSwapDeps(storyId, ctx), {
           storyId,

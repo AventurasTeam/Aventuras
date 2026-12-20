@@ -482,7 +482,9 @@ export function MemoryPanel({
       {progress != null ? (
         <View className="flex-row items-center gap-3">
           <Text size="sm">
-            {t('storySettings:memory.reindexing', { done: progress.done, total: progress.total })}
+            {progress.kind === 'reindex'
+              ? t('storySettings:memory.reindexing', { done: progress.done, total: progress.total })
+              : t('storySettings:memory.relabelling')}
           </Text>
           <Button
             testID="memory-cancel-swap"

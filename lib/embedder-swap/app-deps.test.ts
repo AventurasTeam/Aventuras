@@ -255,7 +255,7 @@ describe('callback guards', () => {
     embedderSwapStore.requestCancel('s1')
     expect(guards.isCancelRequested()).toBe(false)
 
-    embedderSwapStore.beginProgress('s1')
+    embedderSwapStore.beginProgress('s1', 'reindex')
     embedderSwapStore.requestCancel('s1')
     expect(guards.isCancelRequested()).toBe(true)
   })
@@ -303,6 +303,25 @@ describe('stale cancel-flag isolation across operations', () => {
     expect(startSwap).toHaveBeenCalledOnce()
     expect(firstPoll).toBe(false)
     expect(result).toBe('completed')
+  })
+
+  it('opens a staging run as a re-index, counting from nothing', async () => {
+    const ctx = await seedStory()
+    let during: unknown = 'never ran'
+    vi.mocked(startSwap).mockImplementation(async () => {
+      during = embedderSwapStore.progressFor(embedderSwapStore.getState(), 's1')
+      return 'completed'
+    })
+
+    await startStorySwap('s1', { modelId: MINILM, backend: 'local' }, ctx)
+
+    expect(during).toEqual({
+      storyId: 's1',
+      kind: 'reindex',
+      done: 0,
+      total: 0,
+      cancelRequested: false,
+    })
   })
 })
 
@@ -1016,7 +1035,7 @@ describe('relabelStory', () => {
 
     // Shape, not non-null: the sentinel is a string, so `not.toBeNull()` would
     // pass even if the hook never fired.
-    expect(during).toMatchObject({ storyId: 's1', cancelRequested: false })
+    expect(during).toEqual({ storyId: 's1', kind: 'relabel', cancelRequested: false })
     expect(embedderSwapStore.progressFor(embedderSwapStore.getState(), 's1')).toBeNull()
   })
 })

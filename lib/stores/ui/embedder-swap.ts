@@ -6,9 +6,15 @@ type SwapDialogState = { storyId: string; preselectModelId?: string } | null
 /**
  * `cancelRequested` lives INSIDE the progress entry, not beside it: a cancel is
  * only meaningful against a staging loop that is actually running, so clearing
- * the entry necessarily clears the flag and none can outlive its run.
+ * the entry necessarily clears the flag and none can outlive its run. A relabel
+ * moves no vectors one by one, so it carries no counts.
  */
-type SwapProgress = { storyId: string; done: number; total: number; cancelRequested: boolean }
+type SwapProgress = { storyId: string; cancelRequested: boolean } & (
+  | { kind: 'reindex'; done: number; total: number }
+  | { kind: 'relabel' }
+)
+
+type SwapCounts = { storyId: string; done: number; total: number }
 
 type EmbedderSwapState = {
   dialog: SwapDialogState
@@ -57,26 +63,27 @@ export const embedderSwapStore = {
   progressFor: (s: EmbedderSwapState, storyId: string | null): SwapProgress | null =>
     storyId == null ? null : (s.progress[storyId] ?? null),
   /** Opens a fresh run's progress entry — necessarily un-cancelled. */
-  beginProgress: (storyId: string): void =>
+  beginProgress: (storyId: string, kind: SwapProgress['kind']): void =>
     store.setState((s) => ({
       progress: {
         ...s.progress,
-        [storyId]: { storyId, done: 0, total: 0, cancelRequested: false },
+        [storyId]:
+          kind === 'reindex'
+            ? { storyId, kind, done: 0, total: 0, cancelRequested: false }
+            : { storyId, kind, cancelRequested: false },
       },
     })),
-  /** Per-batch counts. Preserves a cancel already requested against this run. */
-  setProgress: ({ storyId, done, total }: Omit<SwapProgress, 'cancelRequested'>): void =>
-    store.setState((s) => ({
-      progress: {
-        ...s.progress,
-        [storyId]: {
-          storyId,
-          done,
-          total,
-          cancelRequested: s.progress[storyId]?.cancelRequested ?? false,
-        },
-      },
-    })),
+  /**
+   * Per-batch counts. Preserves a cancel already requested against this run; a no-op with no
+   * re-index running, so a count can't open an entry nothing will clear.
+   */
+  setProgress: ({ storyId, done, total }: SwapCounts): void =>
+    store.setState((s) => {
+      const run = s.progress[storyId]
+      return run?.kind === 'reindex'
+        ? { progress: { ...s.progress, [storyId]: { ...run, done, total } } }
+        : { progress: s.progress }
+    }),
   clearProgress: (storyId: string): void =>
     store.setState((s) => {
       if (s.progress[storyId] == null) return { progress: s.progress }
