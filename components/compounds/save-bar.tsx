@@ -1,5 +1,5 @@
 import { AlertTriangle } from 'lucide-react-native'
-import { useCallback, useMemo } from 'react'
+import { useCallback } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
 import { useTapTooltipTrigger } from '@/components/compounds/truncated-text'
@@ -13,6 +13,8 @@ import { useGlobalHotkey } from '@/hooks/use-global-hotkey'
 import { t } from '@/lib/i18n'
 import { blockingOverlaysStore } from '@/lib/stores'
 import { cn } from '@/lib/utils'
+
+import { shortcutHintFor } from './shortcut-hint'
 
 export function matchesSaveShortcut(e: KeyboardEvent): boolean {
   return (e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')
@@ -87,12 +89,7 @@ export function SaveBar({
     enabled,
   })
 
-  const shortcutHint = useMemo(() => {
-    if (Platform.OS !== 'web') return null
-    const isMac =
-      typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent ?? '')
-    return isMac ? '⌘S' : 'Ctrl+S'
-  }, [])
+  const shortcutHint = shortcutHintFor('S')
 
   return (
     <View

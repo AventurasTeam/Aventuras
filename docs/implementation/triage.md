@@ -835,16 +835,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-14). **Settled by** the Appearance tab's `persist` shape
   on both switches, with a write-failed key of the tab's own.
 
-- **Shortcut hints render unlocalized key names.**
-  `components/compounds/actions-menu.tsx:95` builds `Ctrl+K` into the
-  Actions trigger's label, and `components/compounds/save-bar.tsx:94`
-  shows `Ctrl+S`; keyboards in other languages name the key
-  differently (German ones say `Strg`). Found by Slice 7.10's
-  language proof (2026-12-13), whose scan passed them because the
-  rest of the label was marked. Whether key names are chrome is open.
-  **Settled by** routing the modifier name through `t()`, or recording
-  that key names stay as they are.
-
 - **Remark doesn't parse tables, so a broken one passes both
   pre-commit hooks.** `package.json`'s `remarkConfig` loads no GFM
   plugin, so remark reads a table as a paragraph, and prettier pads

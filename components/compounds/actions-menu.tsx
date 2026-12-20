@@ -1,6 +1,6 @@
 import { MoreVertical } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react'
-import { Platform, View } from 'react-native'
+import { View } from 'react-native'
 
 import { IconAction, type IconActionSize } from '@/components/ui/icon-action'
 import {
@@ -16,6 +16,7 @@ import { blockingOverlaysStore } from '@/lib/stores'
 
 import { isActionsMenuInert } from './actions-menu-logic'
 import { ActionsMenuRow, type ActionsMenuRowData } from './actions-menu-row'
+import { shortcutHintFor } from './shortcut-hint'
 
 type ActionEntry = {
   /** Stable id; unique across all entries the menu surfaces this render. */
@@ -86,16 +87,6 @@ type ActionsMenuProps = {
   onOpenChange?: (open: boolean) => void
 }
 
-// Mac vs Windows / Linux shortcut hint — same heuristic SaveBar uses for ⌘S.
-// Native sees no shortcut at all (the menu opens via tap there).
-function useShortcutHint(): string | null {
-  return useMemo(() => {
-    if (Platform.OS !== 'web') return null
-    const ua = typeof navigator !== 'undefined' ? (navigator.userAgent ?? '') : ''
-    return /Mac|iPhone|iPad|iPod/.test(ua) ? '⌘K' : 'Ctrl+K'
-  }, [])
-}
-
 // Substring match on label; trimmed lowercase. Whole-token / fuzzy is
 // out-of-scope for v1 — the spec wants case-insensitive substring only.
 function entryMatchesQuery(label: string, query: string): boolean {
@@ -157,7 +148,7 @@ function ActionsMenu({
     onOpenChangeRef.current?.(open)
   }, [open])
   const [query, setQuery] = useState('')
-  const shortcutHint = useShortcutHint()
+  const shortcutHint = shortcutHintFor('K')
 
   const matchesMenuShortcut = useCallback(
     (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K'),
