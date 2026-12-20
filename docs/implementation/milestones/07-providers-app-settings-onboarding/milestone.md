@@ -763,10 +763,11 @@ imports a builder and never writes a link by hand.
   row when none is assigned. `profileId` names a profile directly, for
   the banner's link to a broken profile no agent uses.
 - **Links that exist today keep working.** The story-creation gate and
-  the wizard's embed-failure button push `/settings?tab=memory` and
-  `/settings?tab=embedding-models`
-  (`components/app-settings/settings-links.ts`, `embedderGateSettingsHref`). Both tabs stay
-  in the rail (C3). The reader's fix for a missing provider on any slot,
+  the wizard's embed-failure button push `/settings?tab=memory`,
+  `/settings?tab=embedding-models` and, for a provider with no
+  endpoint, `/settings?tab=providers`
+  (`components/app-settings/settings-links.ts`, `embedderGateSettingsHref`).
+  All three tabs stay in the rail (C3). The reader's fix for a missing provider on any slot,
   `Fix profile` by R8's amendment, pushes `slot=<the failing slot>`;
   on `translation` or `retrieval`, which have no Assignments row yet,
   it pushes `/settings?tab=profiles` with no `slot` (Slice 7.14's

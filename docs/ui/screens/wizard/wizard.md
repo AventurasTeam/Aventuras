@@ -989,8 +989,8 @@ Action choices:
 
 An embedder removed since the wizard opened isn't this card: Finish
 re-checks the embedder gate at commit time and opens the "Set up an
-embedder to create stories" dialog instead, whose exits are Back and
-Open Memory settings. A provider-backed story's creation batch also
+embedder to create stories" dialog instead
+([Embedder gate dialogs](#embedder-gate-dialogs)). A provider-backed story's creation batch also
 refuses a provider deleted after that re-check passed: it rolls back
 whole, leaving the draft and its session intact, and Finish opens the
 same dialog with the provider-not-configured body. The next Finish
@@ -1003,6 +1003,32 @@ is the resolution path. The wizard does not silently downgrade to
 a non-embedding mode — story creation requires retrieval to be
 configured, consistent with the
 [Onboarding · Skip-from-Step-4 hard gate](../onboarding/onboarding.md#step-4--pick-an-embedder).
+
+### Embedder gate dialogs
+
+The wizard checks the embedder gate when it opens and again at
+Finish's commit (`components/wizard/finish.ts`); a refusal opens a
+modal AlertDialog over the wizard shell. Every way out of one (Back,
+Escape, a system back) leaves the wizard rather than returning to its
+steps: story creation is hard-gated until an embedder is usable.
+
+- **Set up an embedder to create stories.** The gate refused, at the
+  wizard's open or at Finish. The body names the reason, one line
+  each: no default model (on a provider default, no model name
+  entered); the default model not downloaded; its install missing
+  files, or damaged (remove it in Embedding models and install
+  again); a model this build can't run; and a provider that isn't
+  configured, can't embed, or has no endpoint URL. The footer is
+  `← Back` and one CTA routed by the reason, as the story list's
+  banner routes ([banners.md → Variants](../../patterns/banners.md#variants)):
+  `Open Embedding models` for a model not installed or missing files,
+  `Open Providers` for a provider with no endpoint, and
+  `Open Memory settings` otherwise.
+- **Couldn't check your embedder.** Entry only: reading the installed
+  models failed when the wizard opened, so the gate couldn't answer.
+  The body carries the read's error, and the footer is `← Back` and
+  `Try again`, which runs the check again; a settings route wouldn't
+  fix a failed read.
 
 ## AI-assist pattern
 

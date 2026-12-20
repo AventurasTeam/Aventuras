@@ -1432,14 +1432,6 @@ the iframe … Received URL: unknown due to CORS`
   Slice 7.13's review (2026-12-18). **Settled by** dropping the note
   from the lib comment.
 
-- **The milestone's C6 undercounts the gate's links.**
-  [`milestone.md`](./milestones/07-providers-app-settings-onboarding/milestone.md)
-  C6, "Links that exist today keep working", says the gate pushes only
-  `tab=memory` and `tab=embedding-models`; it also pushes
-  `tab=providers` for `provider-missing-endpoint`. Found at Slice
-  7.13's review (2026-12-18). **Settled by** the sentence naming the
-  third tab.
-
 - **React Compiler 1.0.0 miscompiles a read-then-clear of a
   module-level `let` in a hook closure.**
   `useState(() => { const b = x; x = null; return b })` compiles to a
@@ -1608,15 +1600,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-19). **Settled by** `buildStorySettings` omitting the key on
   a local backend, as the reset's repair path does, beside the seed
   fix above.
-
-- **The wizard's embedder gate dialog has no canon section.** Finish's
-  commit-time gate re-check (`components/wizard/finish.ts`, handled in
-  `app/wizard.tsx`) and the wizard's entry both drop an unusable
-  embedder to the "Set up an embedder to create stories" dialog
-  (`EmbedderGateBlocked`). `wizard.md → Embedder-unavailable on Finish`
-  names it and its exits in one paragraph, but no section gives its
-  bodies per reason or its layout. Found at Slice 7.14's review
-  (2026-12-19). **Settled by** a wizard section for the gate dialog.
 
 - **A refused or failed settings repair still logs as repaired.**
   `resetStorySettings` (`lib/actions/stories/reset-settings.ts`) logs
