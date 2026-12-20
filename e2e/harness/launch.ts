@@ -28,6 +28,9 @@ export function currentMode(): Mode {
 const PACKAGED_APP = join(REPO_ROOT, 'release', 'linux-unpacked', 'aventuras')
 // The dev project's Electron binary: electron.launch resolves it itself, spawnAppProcess can't.
 const DEV_ELECTRON = join(REPO_ROOT, 'node_modules', 'electron', 'dist', 'electron')
+// Dev main otherwise opens a detached DevTools window, which a failure's error-context snapshot
+// captures in place of the app.
+const DEV_ARGS = ['--aventuras-no-devtools-window']
 
 const APP_SCHEME_ORIGIN = 'app://'
 
@@ -73,9 +76,7 @@ function serveDist(): Promise<{ server: Server; origin: string }> {
   })
 }
 
-// The app window is the one serving the app's own origin. In dev, main also
-// opens a detached DevTools window that races it, so first-open order is
-// unreliable; selecting by origin is correct in both modes.
+// The app window is the one serving the app's own origin, whatever else main opens.
 async function selectAppWindow(app: ElectronApplication, originPrefix: string): Promise<Page> {
   const isApp = (page: Page) => page.url().startsWith(originPrefix)
   let window = app.windows().find(isApp)
@@ -196,7 +197,12 @@ export async function launchApp(opts: {
   let app: ElectronApplication | undefined
   try {
     app = await electron.launch({
-      args: ['electron/dist/main.js', ...ozoneArgs, `--user-data-dir=${opts.userDataDir}`],
+      args: [
+        'electron/dist/main.js',
+        ...DEV_ARGS,
+        ...ozoneArgs,
+        `--user-data-dir=${opts.userDataDir}`,
+      ],
       cwd: REPO_ROOT,
       env: { ...process.env, ...display.env, EXPO_WEB_URL: origin },
       timeout: 60_000,
@@ -252,11 +258,15 @@ export async function spawnAppProcess(userDataDir: string): Promise<SpawnedApp> 
     currentMode() === 'packaged'
       ? spawn(PACKAGED_APP, args, { env, stdio })
       : // Without an explicit port, dev main claims 9222 (electron/main.ts).
-        spawn(DEV_ELECTRON, ['electron/dist/main.js', '--remote-debugging-port=0', ...args], {
-          cwd: REPO_ROOT,
-          env: { ...env, EXPO_WEB_URL: 'http://127.0.0.1:9' },
-          stdio,
-        })
+        spawn(
+          DEV_ELECTRON,
+          ['electron/dist/main.js', '--remote-debugging-port=0', ...DEV_ARGS, ...args],
+          {
+            cwd: REPO_ROOT,
+            env: { ...env, EXPO_WEB_URL: 'http://127.0.0.1:9' },
+            stdio,
+          },
+        )
   let stderr = ''
   proc.stderr?.on('data', (chunk: Buffer) => {
     stderr = (stderr + chunk.toString()).slice(-STDERR_TAIL_CHARS)

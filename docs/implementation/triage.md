@@ -1027,14 +1027,6 @@ slice-planning gate forces its resolution before that slice is planned.
   clearing it where the story is left, or recording that it stays open
   by design and what keys root hosts on instead.
 
-- **A failed dev-mode E2E's `error-context.md` snapshots DevTools.** The
-  "Page snapshot" Playwright writes on failure captures the DevTools
-  window ("Select an element in the page to inspect it"), not the app
-  window; seen in `test-results/app-settings-over-story-…-dev/error-context.md`.
-  It makes a failure's triage harder (2026-12-14). **Settled by** pointing
-  the failure snapshot at the app page, or recording that dev-mode
-  failures are read from the trace.
-
 - **A Story Settings save can publish after a run's pre-flight.**
   `saveStorySettingsSession` (`lib/actions/stories/update-story-settings.ts`,
   Story Settings' save, which `updateStorySettings` wraps) checks `generationStore.isUserEditBlocked()`, then awaits its

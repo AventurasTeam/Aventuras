@@ -140,11 +140,14 @@ two the harness absorbs:
   `bind() failed` and `Cannot start http server for devtools`, and
   every `electron.launch` times out after 60s — a mass failure that
   reads like a product bug rather than a port problem.
-- **`firstWindow()` is unreliable in unpackaged/dev mode.** Dev-mode
-  `electron/main.ts` opens a detached DevTools window that races the
-  app window. Select the app window by URL prefix, not by first-open
-  order. (Packaged mode has no DevTools window, so `firstWindow()` is
-  safe there — but the harness selects by URL uniformly.)
+- **Harness launches open no DevTools window.** Dev-mode
+  `electron/main.ts` opens a detached one unless its command line
+  carries `--aventuras-no-devtools-window`, and both harness launch
+  paths pass the switch in `dev`. Without it a failure's
+  `error-context.md` page snapshot captures DevTools instead of the
+  app, and the window races the app's, so `firstWindow()` is unsafe.
+  The harness still selects the app window by URL prefix, not by
+  first-open order.
 - **`__DEV__` is `false` in both modes**, despite one of them being
   named `dev`. `build:web` runs `expo export` with no `--dev` flag, so
   the bundle prelude both modes load hardcodes `__DEV__=false`; the
@@ -198,8 +201,7 @@ landed on a virtual display, not that `Xvfb` is running — those come
 apart exactly in the Wayland case above. During a run each launch's
 display shows up as a socket in `/tmp/.X11-unix/`, and
 `DISPLAY=:<n> xdotool search --name '.*'` on one should list the
-1280x800 `Aventuras` window (and in `dev`, an 800x600
-`Developer Tools` one).
+1280x800 `Aventuras` window.
 
 Three consequences worth knowing:
 
@@ -208,7 +210,7 @@ Three consequences worth knowing:
   Missing, the wrapper warns and runs headed rather than failing.
   On macOS/Windows it is a no-op passthrough.
 - **No other launch shares a display**, so the app window keeps the
-  focus; in `dev` only its own detached DevTools window is beside it.
+  focus.
   Playwright drives input over CDP, and DOM focus is unaffected — but
   a spec asserting on `win.isFocused()` or a blur from another window
   would pass here while being effectively

@@ -55,8 +55,7 @@ The checks that actually discriminate:
 - **Enumerate windows on the virtual display.** During a run, each
   launch's display is a socket in `/tmp/.X11-unix/`, and
   `DISPLAY=:<n> xdotool search --name '.*'` on one should list the
-  1280x800 `Aventuras` window (and in `dev`, the 800x600
-  `Developer Tools` window). Only the 1920x1080 root window means
+  1280x800 `Aventuras` window. Only the 1920x1080 root window means
   nothing is rendering there.
 
 Note that `xdotool` on the session's Xwayland display will **not**
