@@ -997,7 +997,10 @@ a passing `Test embedder` warms them too. All three run once the
 install's commit lands, even when App Settings closed while it
 committed, and the default check reads the settings at that moment. An
 adoption that fails toasts the save failure, and one that lands with a
-stale store toasts the stale copy as a warning.
+stale store toasts the stale copy as a warning. Over the story list no
+story is open
+([Stack-aware Return](../../principles.md#stack-aware-return)), so
+neither warm-up warms anything.
 
 ### Embedding status — across stories
 

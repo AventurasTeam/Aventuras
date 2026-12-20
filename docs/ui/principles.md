@@ -262,6 +262,14 @@ to a fixed parent.
   opening asks first
   ([Affordance loci](#affordance-loci)); another branch of the same
   story is the same story and opens as usual.
+- **A story stays open while its screens are on the stack**: the
+  reader, World, Plot or Chapter Timeline of any of its branches, or
+  its Story Settings, with App Settings or the Diagnostics Hub above
+  them or not. Once the last of them leaves, back to the story list or dropped
+  for another story, the story is no longer open, so what follows the
+  open story from the app root (the embedder switch's resume prompt,
+  the embedding upgrade prompt, App Settings' drain warm-up) stops
+  acting on it, and returning to the story opens it again.
 - **One-shot return targets**: certain entry paths may register an
   override consumed by the next Return. **None is registered today.**
   `Edit info` on a story-list card — the case this provision was

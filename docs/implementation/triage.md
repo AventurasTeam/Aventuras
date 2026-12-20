@@ -126,24 +126,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** adding `remark-gfm` to `remarkConfig` and fixing whatever it
   then reports, or recording why tables stay unchecked.
 
-- **An open story outlives the trip back to the Library.**
-  `currentStoryStore.clear()` (`lib/stores/current-story/current-story.ts:29`)
-  has no production caller, so a story stays open after the user leaves
-  it. Hosts mounted at the root and keyed on the open story, such as
-  `SwapResumeHost`'s `Resume`, can then push its routes over off-story
-  screens like App Settings opened from the Library. Slice 7.15 covers
-  the leaves this opens: the pop check steps past App Settings and the
-  hub onto a route of the same story only, `Open App Settings` pushes
-  rather than pop back to an App Settings off the story's stack, and a
-  screen that opens another story asks first while the open one is
-  busy, then drops every other story's screens from the stack (one
-  story at a time).
-  Slice 7.8's drain kick also targets the story left open
-  ([its notes](./milestones/07-providers-app-settings-onboarding/slices/08-local-embedder-install.md#deviations-from-the-brief)).
-  The open story's lifetime itself is undecided (2026-12-14). **Settled by**
-  clearing it where the story is left, or recording that it stays open
-  by design and what keys root hosts on instead.
-
 - **The app-settings snapshot is readonly only at its top level.**
   `getAppSettings()` hands out the store's live collections, and
   `ReadonlyConfig` (`lib/stores/app-settings/app-settings.ts`) makes a
