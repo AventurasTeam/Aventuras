@@ -1610,7 +1610,9 @@ queries.
 
 - `tags json` — `string[]`. Indexable via `json_each` for
   search/filter. Not shown on library cards (tag phrases are longer
-  than chip format tolerates).
+  than chip format tolerates). A stored list that isn't JSON reads as
+  no tags, logged: no recovery covers tags, so a missing list is the
+  least surprising read, and the story stays listed.
 - `cover_asset_id text FK → assets.id` — optional. Cards are
   text-first; covers are a power-user enhancement, rendered in a
   future visual-identity pass.

@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { STORY_SETTINGS_DEFAULTS, stories } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { logger } from '@/lib/diagnostics'
 
 import { rehydrateStories, storiesStore } from './stories'
 
@@ -42,6 +43,10 @@ describe('storiesStore', () => {
 })
 
 describe('rehydrateStories', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('keeps every story when one holds blobs that are not JSON, reading those as none', async () => {
     storiesStore.__reset()
     const { db, sqlite } = await createTestDb()
@@ -68,5 +73,31 @@ describe('rehydrateStories', () => {
       definition: null,
     })
     expect(rows.find((row) => row.id === 'story_ok')?.settings).toEqual(STORY_SETTINGS_DEFAULTS)
+  })
+
+  it('keeps every story when one holds a tag list that is not JSON, reading it as none', async () => {
+    storiesStore.__reset()
+    const warn = vi.spyOn(logger, 'warn')
+    const { db, sqlite } = await createTestDb()
+    for (const id of ['story_ok', 'story_bad']) {
+      await db.insert(stories).values({
+        id,
+        title: id,
+        status: 'active',
+        createdAt: 1,
+        updatedAt: 1,
+        tags: ['moody'],
+      })
+    }
+    sqlite.exec(`UPDATE stories SET tags = 'not json [' WHERE id = 'story_bad'`)
+
+    await expect(rehydrateStories(db)).resolves.toBe(true)
+
+    const rows = storiesStore.getStories().rows
+    expect(rows.find((row) => row.id === 'story_bad')?.tags).toEqual([])
+    expect(rows.find((row) => row.id === 'story_ok')?.tags).toEqual(['moody'])
+    expect(rows.every((row) => !('tagsUnreadable' in row))).toBe(true)
+    expect(warn).toHaveBeenCalledWith('bootstrap.story_tags_unreadable', { storyId: 'story_bad' })
+    expect(warn).toHaveBeenCalledTimes(1)
   })
 })

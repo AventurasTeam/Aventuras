@@ -389,7 +389,9 @@ convention, and the expectation that subsystems route through
   Changes leaves out, with the distinct `tables`, under the close's
   `actionId`)
 - `bootstrap.*` — boot-time hydration failures (e.g.
-  `app_settings_hydrate_failed`). `app_settings_insert_failed` (the
+  `app_settings_hydrate_failed`), and `story_tags_unreadable` (warn: a
+  story's tags blob isn't JSON and reads as none, with `storyId`).
+  `app_settings_insert_failed` (the
   settings row couldn't be created) is always recorded regardless of
   the master gate — see [Console mirroring](#console-mirroring)
 - `calendar.*` — `format_miss` (a `displayFormat` that fails or

@@ -83,13 +83,24 @@ const storyRowColumns = {
   ...getTableColumns(stories),
   definition: readableJson<StoryDefinition>(stories.definition),
   settings: readableJson<StorySettings>(stories.settings),
+  // Tags have no recovery to badge: a malformed list reads as none, logged below.
+  tags: sql`CASE WHEN json_valid(${stories.tags}) THEN ${stories.tags} ELSE '[]' END`.mapWith(
+    stories.tags,
+  ),
+  tagsUnreadable: sql<boolean>`NOT json_valid(${stories.tags})`.mapWith(Boolean),
 }
 
 /** Re-read story rows from the caller-supplied DB and apply them — keeps the store a pure function
  *  of SQLite. Takes `db` so a write and its re-hydrate hit the same instance (test isolation). */
 export async function rehydrateStories(db: Db): Promise<boolean> {
   try {
-    store.getState().apply(await db.select(storyRowColumns).from(stories))
+    const rows = await db.select(storyRowColumns).from(stories)
+    store.getState().apply(
+      rows.map(({ tagsUnreadable, ...row }) => {
+        if (tagsUnreadable) logger.warn('bootstrap.story_tags_unreadable', { storyId: row.id })
+        return row
+      }),
+    )
     return true
   } catch (err) {
     // A transient read failure keeps the current store (the write already committed).
