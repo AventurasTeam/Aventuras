@@ -16,6 +16,7 @@ import {
   characterRelationshipsStore,
   currentStoryStore,
   entitiesStore,
+  storiesStore,
   entriesStore,
   eraFlipsStore,
   happeningAwarenessStore,
@@ -40,7 +41,7 @@ const DEFINITION = storyDefinitionSchema.parse({
 })
 
 async function seed() {
-  const { db, runInTransaction } = await createTestDb()
+  const { db, sqlite, runInTransaction } = await createTestDb()
   await db.insert(stories).values({
     id: 'story_1',
     title: 'Aria',
@@ -113,7 +114,7 @@ async function seed() {
       updatedAt: 1,
     },
   ])
-  return { ctx: { db, runInTransaction } }
+  return { ctx: { db, runInTransaction }, sqlite }
 }
 
 const loadedBranches = () => ({
@@ -162,6 +163,22 @@ describe('readBranchWorkingSet', () => {
       eraFlips: null,
     })
     expect(currentStoryStore.getCurrentStory()).toBeNull()
+  })
+})
+
+describe('readBranchWorkingSet on a story blob that is not JSON', () => {
+  it.each([
+    ['settings', 'settings-corrupt'],
+    ['definition', 'definition-corrupt'],
+  ] as const)('badges a %s blob %s rather than throwing', async (column, kind) => {
+    const { ctx, sqlite } = await seed()
+    sqlite.prepare(`UPDATE stories SET ${column} = 'not json {' WHERE id = 'story_1'`).run()
+
+    await expect(readBranchWorkingSet('br_1', ctx, () => true)).resolves.toEqual({
+      status: 'failed',
+      kind,
+    })
+    expect(storiesStore.getStories().openFailures.story_1).toBe(kind)
   })
 })
 

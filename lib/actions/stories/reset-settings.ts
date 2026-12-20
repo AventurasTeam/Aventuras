@@ -1,4 +1,5 @@
-import { eq } from 'drizzle-orm'
+import { eq, sql, type SQL } from 'drizzle-orm'
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 
 import {
   branches,
@@ -10,6 +11,7 @@ import {
   storySettingsSchema,
   type DbCtx,
   type SqlOp,
+  type StoryDefinition,
   type StorySettings,
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
@@ -73,13 +75,25 @@ function lockedEmbedding(settings: unknown): {
   }
 }
 
+// json_valid first: the column's JSON mapper throws on a malformed blob, the very blob a repair is
+// for; NULL reads as none, so the repair rebuilds it.
+function readableJson<T>(column: AnySQLiteColumn): SQL<T | null> {
+  return sql`CASE WHEN json_valid(${column}) THEN ${column} END`.mapWith(
+    (text: string): T | null => JSON.parse(text) as T,
+  )
+}
+
 export async function resetStorySettings(
   storyId: string,
   ctx: DbCtx,
   nowMs: number = Date.now(),
 ): Promise<void> {
   const [story] = await ctx.db
-    .select({ id: stories.id, definition: stories.definition, settings: stories.settings })
+    .select({
+      id: stories.id,
+      definition: readableJson<StoryDefinition>(stories.definition),
+      settings: readableJson<unknown>(stories.settings),
+    })
     .from(stories)
     .where(eq(stories.id, storyId))
   if (!story) throw new Error('Story not found')

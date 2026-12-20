@@ -752,6 +752,29 @@ describe('resetStorySettings', () => {
     expect(recovered.settings?.effectiveDim).toBeUndefined()
   })
 
+  it('repairs a settings blob that is not JSON, with its story in the store and its failure cleared', async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    await db.insert(stories).values({
+      id: 'story_1',
+      title: 'Broken',
+      status: 'active',
+      definition: STORY_DEFINITION,
+      settings: seedSettings('adventure', 2, 'old-embed'),
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    sqlite.exec(`UPDATE stories SET settings = 'not json {' WHERE id = 'story_1'`)
+    storiesStore.setOpenFailure({ storyId: 'story_1', kind: 'settings-corrupt' })
+    await hydrateCurrentDefaults()
+
+    await resetStorySettings('story_1', { db, runInTransaction }, 99)
+
+    const [recovered] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+    expect(recovered.settings?.embedding_model_id).toBe('app-embed')
+    expect(recovered.settings?.classifierCadence).toBe(11)
+    expect(storiesStore.getStories().openFailures.story_1).toBeUndefined()
+  })
+
   it('falls back to app defaults when the corrupt blob has no usable trio', async () => {
     const { db, sqlite, runInTransaction } = await createTestDb()
     await db.insert(stories).values({

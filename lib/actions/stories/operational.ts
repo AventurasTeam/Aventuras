@@ -1,4 +1,5 @@
-import { eq, getTableColumns, sql } from 'drizzle-orm'
+import { eq, getTableColumns, sql, type SQL } from 'drizzle-orm'
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 
 import {
   branchEraFlips,
@@ -135,6 +136,14 @@ export type ReadBranchResult =
   | { status: 'failed'; kind: OpenFailureKind }
   | { status: 'cancelled' }
 
+// json_valid first: the column's JSON mapper throws on a malformed blob before the schema checks
+// below can badge it; NULL fails them as corrupt.
+function readableJson(column: AnySQLiteColumn): SQL<unknown> {
+  return sql`CASE WHEN json_valid(${column}) THEN ${column} END`.mapWith((text: string): unknown =>
+    JSON.parse(text),
+  )
+}
+
 // The read half every branch load shares: it fills no store. A parse failure badges the story; a
 // DB error throws.
 export async function readBranchWorkingSet(
@@ -143,7 +152,11 @@ export async function readBranchWorkingSet(
   isCurrentRequest: IsCurrentRequest,
 ): Promise<ReadBranchResult> {
   const [row] = await ctx.db
-    .select({ storyId: stories.id, definition: stories.definition, settings: stories.settings })
+    .select({
+      storyId: stories.id,
+      definition: readableJson(stories.definition),
+      settings: readableJson(stories.settings),
+    })
     .from(branches)
     .innerJoin(stories, eq(stories.id, branches.storyId))
     .where(eq(branches.id, branchId))

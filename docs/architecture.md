@@ -890,7 +890,9 @@ persisted JSON, that's the parse's job to fix, not the reader's.
 
 **Zod-parse failure at load.** Three load-time JSON-parse sites can
 fail: `app_settings` (master config), `stories.definition`,
-`stories.settings` (per-story). Recovery contract:
+`stories.settings` (per-story). A per-story blob that isn't JSON at
+all reads as no value, so it takes the same path as one that fails its
+schema, and the story list still shows every story. Recovery contract:
 
 - **`app_settings` parse failure.** App blocks at a recovery screen —
   _"Couldn't load settings. Open the corrupted file?"_ with two

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { storiesStore } from './stories'
+import { STORY_SETTINGS_DEFAULTS, stories } from '@/lib/db'
+import { createTestDb } from '@/lib/db/__tests__/test-db'
+
+import { rehydrateStories, storiesStore } from './stories'
 
 // The read→apply round-trip is covered by the action tests (insert → action → store reflects it);
 // here we test the in-memory-only surface.
@@ -35,5 +38,35 @@ describe('storiesStore', () => {
     storiesStore.setOpenFailure({ storyId: 'x', kind: 'settings-corrupt' })
     storiesStore.__reset()
     expect(storiesStore.getStories()).toEqual({ rows: [], openFailures: {} })
+  })
+})
+
+describe('rehydrateStories', () => {
+  it('keeps every story when one holds blobs that are not JSON, reading those as none', async () => {
+    storiesStore.__reset()
+    const { db, sqlite } = await createTestDb()
+    for (const id of ['story_ok', 'story_bad']) {
+      await db.insert(stories).values({
+        id,
+        title: id,
+        status: 'active',
+        createdAt: 1,
+        updatedAt: 1,
+        settings: STORY_SETTINGS_DEFAULTS,
+      })
+    }
+    sqlite.exec(
+      `UPDATE stories SET settings = 'not json {', definition = 'nope' WHERE id = 'story_bad'`,
+    )
+
+    await expect(rehydrateStories(db)).resolves.toBe(true)
+
+    const rows = storiesStore.getStories().rows
+    expect(rows.map((row) => row.id).sort()).toEqual(['story_bad', 'story_ok'])
+    expect(rows.find((row) => row.id === 'story_bad')).toMatchObject({
+      settings: null,
+      definition: null,
+    })
+    expect(rows.find((row) => row.id === 'story_ok')?.settings).toEqual(STORY_SETTINGS_DEFAULTS)
   })
 })
