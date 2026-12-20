@@ -789,6 +789,20 @@ tab }`, changing Story Settings' exported snapshot type with this
   persisted section as still dirty in the post-write release, with tests
   on both surfaces. Routed here from the triage inbox (2026-12-20); this slice's `requestTab` calls `requestLeave`.
 
+- **Story saves accept engine-owned embedder keys unguarded.**
+  `saveStorySettingsSession` and `updateStorySettings`
+  (`lib/actions/stories/update-story-settings.ts`) accept
+  `embeddingBackend` and `embedding_provider_id`, since both are in
+  `storySettingsSchema`, so a future section that contributes them
+  writes a reference to a provider a delete may just have removed,
+  with no check that it is stored; no section does today. Routed here
+  from the triage inbox (2026-12-20), since this slice rewrites the save
+  path: settle it with a reference guard on the save (`persist.ts`'s
+  guarded shape, or `runProviderGuardedBatch` in
+  `lib/db/app-settings/provider-stored-ops.ts`) once a section writes
+  them, or by refusing those keys in the save. `setDefaultProvider`,
+  the live half of the same triage item, was guarded in that pass.
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._

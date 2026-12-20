@@ -508,7 +508,8 @@ override's instead
 - **Rename** — change display name.
 - **Set as default** — moves the ⭐ to this provider; replaces the
   current default (one default total). Triggers update of any
-  "App default" sentinel resolutions.
+  "App default" sentinel resolutions. Refused, writing nothing, once
+  the provider is no longer stored (a delete landing first).
 - **Clear model cache** — non-destructive (no confirmation dialog).
   Clears `cachedModels` and `cachedAt` on this provider (dropping
   stale detected `contextWindow`, `toolCalling`, and probed

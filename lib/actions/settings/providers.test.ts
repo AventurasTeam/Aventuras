@@ -11,10 +11,13 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { redactHeaderValue, __resetHttpCallKnownSecrets } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
+import { AppSettingsStaleReferenceError } from './errors'
+import { deleteProvider } from './provider-deletion'
 import {
   addProvider,
   addProviderOps,
   recordProviderEmbeddingDim,
+  setDefaultProvider,
   updateProvider,
 } from './providers'
 
@@ -513,5 +516,33 @@ describe('addProvider and the default provider', () => {
   it('addProviderOps throws on a value the schema rejects, building nothing', () => {
     // @ts-expect-error an unknown provider type, rejected before any op is built
     expect(() => addProviderOps({ ...oaiProvider, type: 'nope' }, db)).toThrow()
+  })
+})
+
+describe('setDefaultProvider', () => {
+  const second = { ...oaiProvider, id: 'prov-2', displayName: 'Second' }
+  const storedDefault = async () =>
+    (await db.select({ id: appSettings.defaultProviderId }).from(appSettings))[0].id
+
+  beforeEach(async () => {
+    await addProvider(oaiProvider, { db, runInTransaction })
+    await addProvider(second, { db, runInTransaction })
+  })
+
+  it('makes a stored provider the default', async () => {
+    await setDefaultProvider('prov-2', { db, runInTransaction })
+
+    expect(await storedDefault()).toBe('prov-2')
+    expect(appSettingsStore.getAppSettings().defaultProviderId).toBe('prov-2')
+  })
+
+  it('refuses a Set as default landing after the provider was deleted, writing nothing', async () => {
+    expect(await deleteProvider('prov-2', { db, runInTransaction })).toEqual({ status: 'deleted' })
+
+    await expect(setDefaultProvider('prov-2', { db, runInTransaction })).rejects.toBeInstanceOf(
+      AppSettingsStaleReferenceError,
+    )
+
+    expect(await storedDefault()).toBe('prov-1')
   })
 })

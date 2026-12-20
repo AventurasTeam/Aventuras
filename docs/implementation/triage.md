@@ -710,43 +710,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the effect following the highlight's own
   user-driven changes only, not a new `sections` identity or a reset.
 
-- **Writers that can still point at a provider a delete just
-  removed.** The delete's in-batch guard covers only its own order.
-  Slice 7.14 guarded the default embedder's commit
-  (`commitProviderEmbedderDefault`), a swap's final write, Wizard
-  Finish's creation batch, a relabel (`relabelModel`) and a settings
-  repair that copies the app's embedder (`resetStorySettings`); two
-  writers of a deletion blocker still write it with no check that the
-  provider is stored: `setDefaultProvider`
-  (`lib/actions/settings/providers.ts`), a live race (a Set as default
-  landing after `deleteProvider` leaves `default_provider_id` naming a
-  gone provider), kept here at the slice's review; and
-  `setEmbedderDefaults` (`lib/actions/settings/embedder.ts`), latent,
-  since both live callers write the local backend with no provider.
-  Unguarded on purpose, since none writes a blocker the delete could
-  outrun: `startSwap`'s marker and phase 1 (a marker never blocks, and
-  phase 2 refuses); `saveStorySettingsSession`'s Models save (an
-  override naming a removed provider is the state a delete leaves by
-  design); a repair carrying the story's own embedder (that reference
-  blocks the delete itself); `duplicateStory` (copies a non-draft
-  source's reference inside its own batch); and `addProviderOps` (its
-  `COALESCE(default_provider_id, …)` names the provider the same
-  statement inserts). Also latent: `saveStorySettingsSession` and
-  `updateStorySettings` (`lib/actions/stories/update-story-settings.ts`)
-  accept `embeddingBackend` and `embedding_provider_id`, since both are
-  in `storySettingsSchema`, so a future section that contributes them
-  writes a story blocker unguarded; no section does today. Two routes
-  make the `setDefaultProvider` race reachable or worse: a card the
-  store still shows after a delete whose re-read failed still offers
-  `Set as default`, and a default left naming a gone provider no longer
-  blocks deleting the last provider, so canon's `providers[].length ≥ 1`
-  invariant (which falls out of the default blocker) breaks too. Found at
-  Slice 7.14's planning (2026-12-18), narrowed at its review. **Settled
-  by** a reference guard on `setDefaultProvider`, and on
-  `setEmbedderDefaults` or the story settings save once a caller writes
-  a provider, in `persist.ts`'s guarded shape or through
-  `runProviderGuardedBatch` (`lib/db/app-settings/provider-stored-ops.ts`).
-
 - **Two picker rows can share an id.** `pickerRowId`
   (`components/compounds/provider-model-picker-scroll.ts`) joins the
   source, provider id and model id with `-`, so model `c` under
