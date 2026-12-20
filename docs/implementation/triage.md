@@ -1024,14 +1024,6 @@ slice-planning gate forces its resolution before that slice is planned.
   constructor is now `brokenHealthOf`, through which every resolver
   failure maps.
 
-- **`useReportedOpen` loses a second change in the same task.**
-  `hooks/use-reported-open.ts:12` compares the next value against the
-  last render's `open`, so a second change before a render is dropped:
-  a `RowEditor` handle's `open()` then `close()` in one task on phone
-  loses the close. Found at Slice 7.7's review (2026-12-16). **Settled
-  by** comparing against a ref that the call updates, or recording that
-  no caller changes twice in a task.
-
 - **Android keeps announcing a `Button` as busy after it loads.** Two
   causes stack. A dropped `busy` key keeps its last native value, so
   `accessibilityState.busy` stays true; and React Native's
