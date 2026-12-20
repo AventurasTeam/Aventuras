@@ -218,7 +218,7 @@ restart). Cancel is a dedicated footer button, not header chrome
 │   tokenizer.json          waiting…                            │
 │   tokenizer_config.json   waiting…                            │
 │                                                               │
-│   Total: 18 / 25 MB                                           │
+│   Total: 18 MB / 25 MB                                        │
 │                                                               │
 │                                       [ Cancel download ]    │
 └─────────────────────────────────────────────────────────────┘
