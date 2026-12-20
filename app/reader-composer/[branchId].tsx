@@ -130,6 +130,7 @@ import {
   passResolvedEntry,
   retryCloseEntry,
   retryPassEntry,
+  runFixAction,
   toCloseFailureMeta,
   toPassFailureMeta,
   toSystemFailureMeta,
@@ -1911,15 +1912,15 @@ function ReaderComposerBody({
 
   const handleRetrySystemEntry = useCallback(async () => retrySystemEntry?.(), [retrySystemEntry])
   const handleFixSystemEntry = useCallback(
-    async () => guardEdit(() => fixAction?.onPress()),
-    [fixAction, guardEdit],
+    async () => runFixAction(fixAction, guardEdit, { branchId }),
+    [fixAction, guardEdit, branchId],
   )
   // One stable action for every row's notice: useProfileFixAction keeps its identity. A notice is
   // always the narrative's, so it follows the narrative override as the story stands now.
   const cutOffFix = useProfileFixAction(true, 'narrative', storyId, openForBranch?.settings.models)
   const handleFixCutOff = useCallback(
-    async () => guardEdit(() => cutOffFix?.onPress()),
-    [cutOffFix, guardEdit],
+    async () => runFixAction(cutOffFix, guardEdit, { branchId }),
+    [cutOffFix, guardEdit, branchId],
   )
   const storyModels = openForBranch?.settings.models
   // The mark's model, else the narrative's as the story stands at the press. The bridge sends an

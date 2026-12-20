@@ -37,6 +37,7 @@ import {
   type TxResult,
 } from '@/lib/pipeline'
 import { appSettingsStore, openEmbedderSwapDialog } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 import { keptSubmissionText } from './composer-draft'
@@ -53,7 +54,7 @@ import {
   turnCutOffContent,
 } from './cut-off-copy'
 import type { PassRefusal } from './send-run'
-import { reportSetWindowFailure, setWindowHref, setWindowLabel } from './set-window'
+import { reportSetWindowFailure, runGuarded, setWindowHref, setWindowLabel } from './set-window'
 
 export type SystemEntryFixAction = { label: string; onPress: () => void } | undefined
 
@@ -664,6 +665,25 @@ function useSetWindowFixAction(
       },
     }
   }, [failure, storyId, storyModels, router])
+}
+
+/**
+ * A system entry's or cut-off notice's fix, run once `guard` lets it through. Settles, logging and
+ * toasting a throw: the reader document fires it, where a rejection goes unlogged.
+ */
+export function runFixAction(
+  action: { onPress: () => void } | undefined,
+  guard: (proceed: () => void) => void,
+  fields: Record<string, unknown>,
+): void {
+  runGuarded(
+    guard,
+    () => action?.onPress(),
+    (error) => {
+      logger.error('reader.fix_failed', { ...fields, error: messageOf(error) })
+      toast.error(t('reader:systemEntry.fixFailed'))
+    },
+  )
 }
 
 export function useSystemEntryActions(

@@ -672,6 +672,11 @@ convention, and the expectation that subsystems route through
   generic lead-failure toast either way). `Dismiss` adds one, with
   its own toast (`components/reader/system-entry-actions.tsx`):
   `system_entry_dismiss_failed` (the delete failed, the entry stands).
+  A fix press adds two, each with its own toast: `fix_failed`
+  (`components/reader/system-entry-actions.tsx` — a system entry's or
+  cut-off notice's fix threw, before or after the edit guard let it
+  through) and `set_window_failed` (`components/reader/set-window.ts`
+  — the same for `Set window`).
   A jump adds two (`components/reader/use-entry-jump.ts`):
   `entry_jump_failed` (a read or the landing behind a chapter or History
   jump threw, and the reader didn't move; it toasts unless a newer jump
