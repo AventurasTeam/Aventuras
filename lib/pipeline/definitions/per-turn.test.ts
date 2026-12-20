@@ -331,6 +331,46 @@ describe('per-turn pipeline declaration', () => {
     expect(result).toEqual({ status: 'aborted' })
   })
 
+  // generation-pipeline.md → User cancel = abort: a Stop wins over a bound that fired first.
+  it('returns aborted, committing nothing, when a cancel lands after the timeout fired', async () => {
+    currentStoryStore.set({
+      storyId: 's1',
+      branchId: 'b1',
+      definition,
+      settings: baseSettings({ partialChapterBuffer: 3 }),
+    })
+    hydrateEntries(phaseDb, 'b1', [])
+    entitiesStore.hydrate('b1', [])
+    const controller = new AbortController()
+    let expired = false
+    streamTextMock.mockReturnValue(
+      streamCall({
+        timedOut: () => expired,
+        timeoutMs: 45_000,
+        stream: {
+          stream: (async function* () {
+            yield { type: 'text-delta', text: 'The lantern gutt' }
+            expired = true
+            controller.abort()
+          })(),
+        },
+      }),
+    )
+    ensurePerTurnPipelineRegistered()
+    const phase = getPipeline(PER_TURN_KIND).phases[2]
+    if (!phase || !('run' in phase)) throw new Error('expected a single-run narrative phase node')
+    const gen = phase.run(perTurnCtx({ abortSignal: controller.signal }))
+    const emitted: string[] = []
+    let next = await gen.next()
+    while (!next.done) {
+      emitted.push(next.value.type)
+      next = await gen.next()
+    }
+
+    expect(next.value).toEqual({ status: 'aborted' })
+    expect(emitted).toEqual(['stream_chunk'])
+  })
+
   // The profile's timeout ends the stream the same graceful way, and what arrived is no reply.
   it('fails as a provider timeout when the timeout ends the stream', async () => {
     currentStoryStore.set({

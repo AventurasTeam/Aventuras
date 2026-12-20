@@ -61,17 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **A Stop that lands after the narrative's bound fired is a cancel, but
-  no test says so.** `lib/pipeline/definitions/per-turn.ts:264-266`
-  checks the run's signal before the bound's `timedOut()`, which is
-  right ([User cancel = abort](../generation-pipeline.md#user-cancel--abort-no-error-path)),
-  yet only a Stop before the bound fires is pinned
-  (`lib/ai/hermes-abort.test.ts`): swapping the two checks leaves the
-  narrative suites green. Pre-existing order; found in Slice 7.1's
-  closing review. **Settled by** a `per-turn.test.ts` case where the
-  bound has fired and the run is cancelled before the phase reads the
-  stream's end, expecting `aborted` and nothing committed.
-
 - **`PreflightFailureHook`'s error is looser than what raises it.**
   `lib/pipeline/types.ts:188-191` types it `PipelineError`, but the
   pre-flight raises only a `config-resolver` error
