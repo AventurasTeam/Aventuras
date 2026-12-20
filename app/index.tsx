@@ -12,6 +12,7 @@ import { AppBannerHost } from '@/components/story/app-banner-host'
 import { DuplicateStoryDialog } from '@/components/story/duplicate-story-dialog'
 import { StoryConfigRecoveryDialog } from '@/components/story/story-config-recovery-dialog'
 import { StoryList, type StoryCardHandlers } from '@/components/story/story-list'
+import { reportStorySettingsResetFailure } from '@/components/story/story-settings-reset-failure'
 import { useDuplicateDoneToast } from '@/components/story/use-duplicate-done-toast'
 import { useStoryDuplicate } from '@/components/story/use-story-duplicate'
 import {
@@ -42,7 +43,6 @@ import {
   resetStorySettings,
   setStoryArchived,
   setStoryFavorite,
-  StorySettingsStaleStoreError,
 } from '@/lib/actions'
 import { db, runInTransaction } from '@/lib/db'
 import { t } from '@/lib/i18n'
@@ -363,20 +363,7 @@ export default function Index() {
             if (operation) {
               void operation.then((outcome) => {
                 handleStoryRecoveryResetOutcome(outcome, {
-                  onResetFailure: (error) => {
-                    // Stale-store is not a failed reset: the repair committed and
-                    // only the mirror is behind, so "try again" would deny a landed write.
-                    const stale = error instanceof StorySettingsStaleStoreError
-                    runAction(Promise.reject(error), {
-                      event: 'action_layer.story_settings_reset_failed',
-                      toastMessage: t(
-                        stale
-                          ? 'landing:errors.resetStorySettingsStale'
-                          : 'landing:errors.resetStorySettingsFailed',
-                      ),
-                      context: { storyId },
-                    })
-                  },
+                  onResetFailure: (error) => reportStorySettingsResetFailure(error, storyId),
                   onReopenFailure: (error) => {
                     dismissStoryRecovery()
                     runAction(Promise.reject(error), {
