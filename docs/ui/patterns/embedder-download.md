@@ -7,7 +7,7 @@ embedding model — license fetch + presentation, accept/decline,
 download with progress, SHA256 verification, and the various
 failure modes that can interrupt any of those steps. Three install
 paths share the dialog: **curated catalog** (the default), **HF id
-input** (power-user, fetches from any HuggingFace model that
+input** (power-user, fetches from any Hugging Face model that
 exposes the right files), and **custom file import** (filesystem-supplied).
 
 Used by (single canonical component invoked from three surfaces):
@@ -424,7 +424,7 @@ re-index trigger in Switch embedder).
 ## Custom HF id variant
 
 A power-user path: instead of picking a curated entry, the user
-types a HuggingFace model id (`<namespace>/<model>`) or pastes a HF
+types a Hugging Face model id (`<namespace>/<model>`) or pastes a HF
 URL. The dialog fetches the model card + file listing live,
 validates the model exposes the files we need, and then proceeds
 through the standard license → download → verify flow.

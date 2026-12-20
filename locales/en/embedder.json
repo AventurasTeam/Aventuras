@@ -1,6 +1,6 @@
 {
   "title": {
-    "hfInput": "Install from HuggingFace",
+    "hfInput": "Install from Hugging Face",
     "resolving": "Resolving model…",
     "install": "Install {{model}}",
     "epPicker": "Install options — {{model}}",
@@ -25,7 +25,7 @@
     "embedderError": "⚠ The install couldn’t run"
   },
   "hfInput": {
-    "hint": "Enter a HuggingFace model id (e.g. namespace/model) or paste a model URL.",
+    "hint": "Enter a Hugging Face model id (e.g. namespace/model) or paste a model URL.",
     "placeholder": "namespace/model"
   },
   "hf": {

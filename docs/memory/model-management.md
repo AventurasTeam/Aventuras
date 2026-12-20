@@ -66,14 +66,14 @@ Per-entry shape:
 }
 ```
 
-- **`id`** — canonical HuggingFace id; doubles as the storage folder
+- **`id`** — canonical Hugging Face id; doubles as the storage folder
   name (sanitized) and the row's `model_id` value in vec0.
 - **`huggingfaceRevision`** — a pinned commit hash. The model card
   and files are fetched at this revision. Defends against post-curation
   edits to the model card or weights.
 - **`files`** — one entry per file, keyed by the canonical on-disk
   name (the four core files, plus any `*.onnx_data` sidecar), carrying
-  the HuggingFace repo-relative `repoPath` and the
+  the Hugging Face repo-relative `repoPath` and the
   `sha256` verified after that file's download completes. A file
   and its digest are one record so neither can exist without the
   other; a malformed or missing digest fails the import-time parse.
@@ -147,7 +147,7 @@ advanced-setup link are
 [`onboarding.md → Step 4 — Pick an embedder`](../ui/screens/onboarding/onboarding.md#step-4--pick-an-embedder).
 A curated pick runs this doc's [Download flow](#download-flow); the
 advanced-setup link lands on App Settings · Embedding models, where
-[custom file import](#custom-file-import) and HuggingFace-id installs
+[custom file import](#custom-file-import) and Hugging Face id installs
 live.
 
 Provider config and embedder config are the two configuration gates
@@ -296,7 +296,7 @@ For curated catalog entries:
 1. User picks a curated model in onboarding, in App Settings ·
    Embedding models · Add model, or in Story Settings · Memory's
    Switch embedder.
-2. App fetches the model card from HuggingFace at the catalog
+2. App fetches the model card from Hugging Face at the catalog
    entry's pinned `huggingfaceRevision`. If the fetch fails
    (network, HF unreachable), block with `Couldn't reach the model
 source. Check your connection and try again.` No cached-license
@@ -431,7 +431,7 @@ refused because a remove of the same id is under way ends the install
 before anything is cleared or written.
 
 **Implementation note — HF endpoints.** The downloader and
-model-card fetch call HuggingFace's documented endpoints directly
+model-card fetch call Hugging Face's documented endpoints directly
 (`/api/models/<id>/revision/<rev>` for card metadata,
 `/api/models/<id>?blobs=true` for a Hugging Face id's commit and file
 listing, `<id>/raw/<rev>/<file>` and `<id>/resolve/<rev>/<file>` for
@@ -488,7 +488,7 @@ Flow:
    `Advanced` holds optional `Document prefix` and `Query prefix` text
    inputs (default empty, preserved verbatim without trimming trailing
    whitespace) and a note that v1 uses mean pooling and L2
-   normalization. (The custom HuggingFace-id path carries the same
+   normalization. (The custom Hugging Face id path carries the same
    collapsed `Advanced` prefix disclosure.)
 2. **Copy** — the files are copied into
    `<embedders-root>/<sanitized-id>/`, the graph renamed `model.onnx`,

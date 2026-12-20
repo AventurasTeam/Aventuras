@@ -299,7 +299,7 @@ not the wizard.
 │                          when it lists any)             │
 │   • OpenAI-compatible / nomic-embed-text                │
 │                                                          │
-│  Advanced setup → install from a HuggingFace id, or     │
+│  Advanced setup → install from a Hugging Face id, or    │
 │  import custom files — Settings · Embedding models      │
 │                                                          │
 │  [ Skip for now ]                          [ Finish ]   │

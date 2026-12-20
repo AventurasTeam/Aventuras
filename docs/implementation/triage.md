@@ -426,12 +426,6 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-07). **Settled by** a failure reason per case, each
   with its own copy and the error's detail.
 
-- **The app spells Hugging Face two ways.** `locales/en/embedder.json`
-  writes "HuggingFace" in the install source label and the id hint, and
-  "Hugging Face" in the gated-model copy; canon writes "Hugging Face".
-  Found at Slice 7.8's review (2026-12-07). **Settled by** one spelling
-  across the locales and canon.
-
 - **The swap's settings read may throw on a malformed blob.**
   `lib/embedder-swap/app-deps.ts`'s `readStorySettings` selects
   `stories.settings` through its JSON-mode column, so a malformed blob
