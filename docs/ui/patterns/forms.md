@@ -518,7 +518,9 @@ and no v1 wireframe needs it.
 
 - **Web** — `field-sizing: content` (modern CSS) handles
   content-driven height with no JS. The `min-h` / `max-h` envelope
-  bounds it.
+  bounds it, counted in the field's own rendered line height (CSS
+  `lh`) plus padding, so a font-size class on the field, such as the
+  reader's scaled edit textarea, keeps `rows` and `maxRows` as lines.
 - **Native** — `onContentSizeChange` updates a measured-height
   state, applied as inline `height` clamped to the
   `[minHeight, maxHeight]` envelope derived from

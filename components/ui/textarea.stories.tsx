@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { View } from 'react-native'
+import { expect } from 'storybook/test'
 
-import { themes } from '@/lib/themes'
+import { themes, useReaderFontScaleRoot } from '@/lib/themes'
 
 import { expectThemeSelection } from './selection-probe'
 import { Text } from './text'
@@ -85,6 +86,29 @@ export const Rows: Story = {
       </View>
     </View>
   ),
+}
+
+function ReaderScaledTextarea() {
+  useReaderFontScaleRoot('xl')
+  return (
+    <View style={{ width: 360 }}>
+      <Textarea className="text-reader-lg" rows={3} maxRows={10} placeholder="Reader-sized" />
+    </View>
+  )
+}
+
+/** forms.md → Textarea — variants: `rows` / `maxRows` count lines of the field's own size. */
+export const ScaledFontKeepsLineCounts: Story = {
+  render: () => <ReaderScaledTextarea />,
+  play: async ({ canvasElement }) => {
+    const style = getComputedStyle(canvasElement.querySelector('textarea')!)
+    const line = parseFloat(style.lineHeight)
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+    // reader-lg's 28px leading at the XL step: the line really is taller than text-sm's 20.
+    await expect(line).toBeGreaterThan(36)
+    await expect(parseFloat(style.minHeight)).toBeCloseTo(3 * line + padding, 0)
+    await expect(parseFloat(style.maxHeight)).toBeCloseTo(10 * line + padding, 0)
+  },
 }
 
 export const States: Story = {

@@ -353,19 +353,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-13). **Settled by** `ColorPicker` taking labelled swatches,
   or color.md dropping the claim, and the locator following.
 
-- **The reader's edit textarea shows fewer lines once scaled.** Slice
-  7.9 scales the edit-mode textarea with the reader font size
-  (`text-reader-lg`), but `Textarea` caps its height from a fixed
-  20 px line (`components/ui/textarea-envelope.ts`,
-  `TEXTAREA_LINE_HEIGHT_PX`, `maxRows` 10). So about 7 lines show
-  before it scrolls at `M`, and about 5 at `XL`, down from 10. The
-  3-row minimum height comes from the same 20 px line, so an empty or
-  short entry opens about 2 lines tall at `M` and 1.5 at `XL`. On web
-  the textarea stays `resize-y`. Found while planning Slice 7.9
-  (2026-12-13); the minimum height by its review. **Settled by** the
-  envelope taking the rendered line height, or the entry card passing
-  scale-aware `rows` and `maxRows`.
-
 - **Accent selection criterion 2 fails for seven swatch and theme
   pairs.** [`color.md`](../ui/foundations/color.md#selection-criteria)
   requires `--accent × --bg-base ≥ 3:1` on every theme's canvas; these

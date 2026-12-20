@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { clamp, computeTextareaEnvelope } from './textarea-envelope'
+import { clamp, computeTextareaEnvelope, computeWebTextareaEnvelope } from './textarea-envelope'
 
 describe('Textarea — height envelope', () => {
   it('clamps to a minimum derived from rows × line-height + padding', () => {
@@ -39,6 +39,15 @@ describe('Textarea — height envelope', () => {
   it('collapses to a fixed height when rows === maxRows', () => {
     const { minHeight, maxHeight } = computeTextareaEnvelope(5, 5, 12)
     expect(minHeight).toBe(maxHeight)
+  })
+})
+
+describe('Textarea — web height envelope', () => {
+  it("counts rows in the field's own line height, whatever font size sets it", () => {
+    expect(computeWebTextareaEnvelope(3, 10, 12)).toEqual({
+      minHeight: 'calc(3lh + 24px)',
+      maxHeight: 'calc(10lh + 24px)',
+    })
   })
 })
 
