@@ -15,6 +15,8 @@ import { TextClassContext } from '@/components/ui/text'
 import { OVERFLOW_HIDDEN, POINTER_EVENTS_NONE } from '@/constants/styles'
 import { cn } from '@/lib/utils'
 
+import { ACCORDION_TRANSITION_MS } from './accordion-timing'
+
 function Accordion({
   children,
   ...props
@@ -25,7 +27,9 @@ function Accordion({
         {...(props as AccordionPrimitive.RootProps)}
         asChild={Platform.OS !== 'web'}
       >
-        <Animated.View layout={LinearTransition.duration(200)}>{children}</Animated.View>
+        <Animated.View layout={LinearTransition.duration(ACCORDION_TRANSITION_MS)}>
+          {children}
+        </Animated.View>
       </AccordionPrimitive.Root>
     </LayoutAnimationConfig>
   )
@@ -42,7 +46,7 @@ function AccordionItem({
       {/* The clip lives here because LinearTransition animates only this frame; children lay out
           at their final size, so expanding content would paint over the next item mid-slide. */}
       <Animated.View
-        layout={Platform.select({ native: LinearTransition.duration(200) })}
+        layout={Platform.select({ native: LinearTransition.duration(ACCORDION_TRANSITION_MS) })}
         style={Platform.select({ native: OVERFLOW_HIDDEN })}
       >
         {/* Styling lives on this plain View rather than on Item: `asChild` routes

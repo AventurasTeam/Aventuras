@@ -6,6 +6,7 @@ import {
   type SettingsPaneScroll,
 } from '@/components/shells/settings-pane-scroll'
 import { Accordion } from '@/components/ui/accordion'
+import { ACCORDION_TRANSITION_MS, isAccordionAnimation } from '@/components/ui/accordion-timing'
 import { EmptyState } from '@/components/ui/empty-state'
 import {
   addCustomModelId,
@@ -70,8 +71,8 @@ const DEFAULT_CTX: DbCtx = { db, runInTransaction }
 
 // The longest a landing waits for the card's Text section to mount.
 const SECTION_WAIT_MS = 3000
-// AccordionItem's native frame transition runs 200 ms; a scroll before it ends clamps short.
-const NATIVE_CARD_SETTLE_MS = 250
+// A scroll before AccordionItem's native frame transition ends clamps short; 50 ms of slack.
+const NATIVE_CARD_SETTLE_MS = ACCORDION_TRANSITION_MS + 50
 // Two passes seen in practice — Radix cancels and restarts the expand once — plus slack.
 const MAX_SETTLE_PASSES = 4
 
@@ -201,7 +202,7 @@ async function cardSettled(): Promise<void> {
         (animation) =>
           animation.playState === 'running' &&
           animation instanceof CSSAnimation &&
-          animation.animationName.startsWith('accordion-'),
+          isAccordionAnimation(animation.animationName),
       )
     if (running.length === 0) return
     await Promise.allSettled(running.map((animation) => animation.finished))

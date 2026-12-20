@@ -1096,15 +1096,6 @@ slice-planning gate forces its resolution before that slice is planned.
   its review (2026-12-16). **Settled by** rewording or deleting the
   comment.
 
-- **The Providers landing's card settle is a copied timing.**
-  `components/app-settings/providers-panel.tsx:64` waits a local 250 ms
-  for `AccordionItem`'s native 200 ms transition, and its web wait
-  matches the `accordion-` keyframe names that `tailwind.config.js`
-  defines, so a change to either moves the landing's scroll without a
-  failing test. Found at Slice 7.7's review (2026-12-16). **Settled
-  by** a timing and name the accordion exports and the landing reads,
-  or a settle signal from the accordion itself.
-
 - **A reader entry's fix can reject across the document's bridge.**
   `handleFixSystemEntry` and `handleFixCutOff`
   (`app/reader-composer/[branchId].tsx:1911-1923`) run the fix inside
