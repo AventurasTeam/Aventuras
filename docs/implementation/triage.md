@@ -61,20 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **An Anthropic stream's null cache counters can wipe the cache
-  figures an entry records.** `@ai-sdk/anthropic` builds the raw usage
-  `tokenFiguresOf` reads (`lib/ai/usage-figures.ts:49-50`) by spreading
-  each event's `usage` over the last, so a `message_delta` whose
-  `cache_read_input_tokens` or `cache_creation_input_tokens` is `null`
-  replaces `message_start`'s number (4.0.113 `dist/index.js:6641-6644`;
-  3.0.81 did the same), while the adapter's own `usage` skips nulls.
-  Anthropic's TypeScript SDK types those counters as `number | null` on
-  the delta; whether the live API sends `null` after a number is
-  unchecked. Pre-existing, found in Slice 7.1's closing review.
-  **Settled by** checking a live stream's events, then either reading
-  the cache figures null-tolerantly or recording that the API never
-  sends `null` there.
-
 - **A Stop that lands after the narrative's bound fired is a cancel, but
   no test says so.** `lib/pipeline/definitions/per-turn.ts:264-266`
   checks the run's signal before the bound's `timedOut()`, which is
