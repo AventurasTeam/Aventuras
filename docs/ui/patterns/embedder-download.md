@@ -428,8 +428,10 @@ write's error as technical detail.
 Reachable when the files verify but writing `LICENSE.txt` /
 `.attestation` / `meta.json` fails. Terminal, with Close — the
 partial install is removed, since a half-written install must never
-read as complete. Its hint suggests checking free space and offers no
-retry, and the write's error shows as technical detail.
+read as complete. Its hint says whether the downloaded files went
+([Files that couldn't be removed](#files-that-couldnt-be-removed)),
+suggests checking free space and offers no retry, and the write's error
+shows as technical detail.
 
 ### Files that couldn't be removed
 

@@ -232,7 +232,10 @@ vi.mock('./embedder-download-dialog', async () => {
         <button
           type="button"
           onClick={() =>
-            end({ kind: 'error', reason: { kind: 'persist-failed', message: 'disk full' } })
+            end({
+              kind: 'error',
+              reason: { kind: 'persist-failed', message: 'disk full', filesRemoved: true },
+            })
           }
         >
           fail-install

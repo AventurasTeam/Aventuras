@@ -1561,7 +1561,11 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
       await waitFor(() =>
         expect(onResolve).toHaveBeenCalledWith({
           kind: 'error',
-          reason: { kind: 'persist-failed', message: 'EACCES: permission denied' },
+          reason: {
+            kind: 'persist-failed',
+            message: 'EACCES: permission denied',
+            filesRemoved: true,
+          },
         }),
       )
       expect(onResolve).toHaveBeenCalledTimes(1)
@@ -1592,7 +1596,11 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
       await waitFor(() =>
         expect(onResolve).toHaveBeenCalledWith({
           kind: 'error',
-          reason: { kind: 'persist-failed', message: 'EACCES: permission denied' },
+          reason: {
+            kind: 'persist-failed',
+            message: 'EACCES: permission denied',
+            filesRemoved: true,
+          },
         }),
       )
       expect(onResolve).toHaveBeenCalledTimes(1)
@@ -1652,7 +1660,11 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
       await waitFor(() =>
         expect(onResolve).toHaveBeenCalledWith({
           kind: 'error',
-          reason: { kind: 'persist-failed', message: 'EACCES: permission denied' },
+          reason: {
+            kind: 'persist-failed',
+            message: 'EACCES: permission denied',
+            filesRemoved: true,
+          },
         }),
       )
       expect(onResolve).toHaveBeenCalledTimes(1)
@@ -1875,6 +1887,24 @@ describe('EmbedderDownloadDialog — a failure says whether its files went', () 
       start: () => confirmImport(),
       removed: t('embedder:import.smokeFailedOneEp'),
       kept: t('embedder:import.smokeFailedOneEpKept'),
+    },
+    'a curated commit': {
+      init: CURATED_INIT,
+      eps: ['cpu'],
+      clearsFirst: 0,
+      over: { smokeTestEmbed: async () => ({ dim: CURATED.dim }), persistInstall: throwing },
+      start: acceptLicense,
+      removed: t('embedder:failure.persistHint'),
+      kept: t('embedder:failure.persistHintKept'),
+    },
+    'an HF-id commit': {
+      init: HF_INIT,
+      eps: ['cpu'],
+      clearsFirst: 1,
+      over: { persistInstall: throwing },
+      start: startHfId,
+      removed: t('embedder:failure.persistHint'),
+      kept: t('embedder:failure.persistHintKept'),
     },
     'an import commit': {
       init: IMPORT_INIT,

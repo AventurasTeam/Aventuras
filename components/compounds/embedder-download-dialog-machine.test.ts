@@ -804,13 +804,18 @@ describe('reducer — verifying state', () => {
     expect(reducer(failed, { type: 'retry' })).toBe(failed)
   })
 
-  it('persist-failed transitions to failed with persist-failed reason', () => {
-    expect(reducer(verifying, { type: 'persist-failed', message: 'disk full' })).toEqual({
-      kind: 'failed',
-      meta: sampleMeta,
-      reason: { kind: 'persist-failed', message: 'disk full' },
-    })
-  })
+  it.each([true, false])(
+    'persist-failed fails with the reason, whether the files went (%s) included',
+    (filesRemoved) => {
+      expect(
+        reducer(verifying, { type: 'persist-failed', message: 'disk full', filesRemoved }),
+      ).toEqual({
+        kind: 'failed',
+        meta: sampleMeta,
+        reason: { kind: 'persist-failed', message: 'disk full', filesRemoved },
+      })
+    },
+  )
 })
 
 describe('reducer — failed state', () => {

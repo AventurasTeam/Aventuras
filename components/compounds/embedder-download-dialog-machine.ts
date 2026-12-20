@@ -125,7 +125,7 @@ export type FailReason =
   | { kind: 'dim-mismatch'; dim: number; expected: number; filesRemoved: boolean }
   /** The HF-id path's runtime.json write, before the smoke test. */
   | { kind: 'runtime-write-failed'; message: string; filesRemoved: boolean }
-  | { kind: 'persist-failed'; message: string }
+  | { kind: 'persist-failed'; message: string; filesRemoved: boolean }
   /** Not retryable: a hold refused under the removal mark, or a run with no download target. */
   | { kind: 'embedder-error'; message: string }
 
@@ -202,7 +202,7 @@ export type DialogAction =
     }
   | { type: 'dim-mismatch'; dim: number; expected: number; filesRemoved: boolean }
   | { type: 'runtime-write-failed'; message: string; filesRemoved: boolean }
-  | { type: 'persist-failed'; message: string }
+  | { type: 'persist-failed'; message: string; filesRemoved: boolean }
   | { type: 'import-confirmed'; values: ImportValues }
   | { type: 'import-phase'; phase: 'copying' | 'testing' | 'saving' }
   | { type: 'import-failed'; failure: ImportFailure }
@@ -546,7 +546,11 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
             filesRemoved: action.filesRemoved,
           })
         case 'persist-failed':
-          return failed(state.meta, { kind: 'persist-failed', message: action.message })
+          return failed(state.meta, {
+            kind: 'persist-failed',
+            message: action.message,
+            filesRemoved: action.filesRemoved,
+          })
         case 'embedder-error':
           return failed(state.meta, { kind: 'embedder-error', message: action.message })
         default:
