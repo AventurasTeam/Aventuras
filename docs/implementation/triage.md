@@ -70,20 +70,6 @@ slice-planning gate forces its resolution before that slice is planned.
   7.1's final review. **Settled by** a reword to "so this shim only ever
   runs on native".
 
-- **Whether `docs/followups.md`'s "Bound the answer" sub-bullet needs
-  v7's wording.** `docs/followups.md:556-571` calls the SDK's answer to
-  an invalid tool call "the whole value and one schema issue per bad
-  entry", and names no SDK version. On v7 the answer opens with
-  `Invalid input for tool <name>:` and then the cause's own name, such
-  as `AI_TypeValidationError`; `lib/ai/tool-step.test.ts:483` and `:519`
-  pin the `AI_JSONParseError` and `AI_TypeValidationError` openings.
-  The final reviewer's framing: a judgment call, since the sentence
-  names no version and the prefix is a few characters on a
-  238,990-character answer. What the answer holds past the prefix is
-  unchecked on v7. **Settled by** the developer's call: leave the text,
-  or have the item's pickup measure a v7 answer when it sets the size
-  past which the answer is bounded.
-
 - **A user cancel logs `pipeline.run_aborted` at error level.**
   `lib/pipeline/runtime/orchestrator.ts:526` calls `logger.error` for
   every abort, a Stop included, so the dev client's LogBox raises a red
@@ -404,15 +390,6 @@ slice-planning gate forces its resolution before that slice is planned.
   for today's writers, which throw `Error`s. Found during Slice 7.4's
   execution (2026-12-06). **Settled by** a guarded stringify in
   `messageOf` (a `try` around `String`, or `Object.prototype.toString`).
-
-- **`MultiSelect` announces no expanded state on desktop.**
-  `components/ui/multi-select.tsx:135,158` sets
-  `accessibilityState={{ expanded: open }}`, which RN Web drops (it maps
-  `aria-expanded`, not `accessibilityState`), so the trigger carries no
-  `aria-expanded` on web; `components/reader/chapter-chip.tsx:30` shows
-  the `aria-expanded` form. Found during Slice 7.4's execution
-  (2026-12-06). **Settled by** adding `aria-expanded={open}` to both
-  triggers, with a test on web.
 
 - **The shared `Popover` can lose a Dialog's focus to its trigger.**
   `components/ui/popover.tsx:126-130` passes `onCloseAutoFocus` through
@@ -1214,13 +1191,6 @@ slice-planning gate forces its resolution before that slice is planned.
   step by `native-bridge-sync.test.ts`; the file is
   `electron/native/bridge-sync.test.ts`. Pre-existing; found by Slice
   7.10's review (2026-12-14). **Settled by** naming the file.
-
-- **CodeRabbit counts the lockfile.** `.coderabbit.yaml:36` filters
-  `!**pnpm-lock.json`, which doesn't match `pnpm-lock.yaml`, so a PR
-  that changes dependencies spends one of CodeRabbit's 100 files on the
-  lockfile, and CodeRabbit reviews it. Pre-existing; found by Slice
-  7.10's review (2026-12-14). **Settled by** filtering `pnpm-lock.yaml`,
-  or recording that the lockfile stays reviewed.
 
 - **The boot dialog's exit can still be skipped.**
   `reportBootFailure` (`electron/boot-failure.ts`) calls

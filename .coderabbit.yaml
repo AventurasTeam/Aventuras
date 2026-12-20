@@ -33,7 +33,6 @@ reviews:
     - '!**/.expo-shared/**'
     - '!**/dist/**'
     - '!**/docs/**'
-    - '!**pnpm-lock.json'
     - '!**/lib/db/migrations/meta/**'
 chat:
   auto_reply: true
