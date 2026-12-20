@@ -9,6 +9,7 @@ import {
   countEmbeddableRows,
   countStaleRows,
   db,
+  embeddingTargetOf,
   execRaw,
   findVecDims,
   isVecFamilyTable,
@@ -18,6 +19,7 @@ import {
   runInTransaction,
   staleRowsQuery,
   stories,
+  storyEmbeddingTarget,
   storySettingsSchema,
   toEmbeddedFieldRow,
   VEC_FAMILIES,
@@ -306,22 +308,22 @@ export function appEmbedderDefaults(app: AppSettingsSnapshot): EmbedderAppDefaul
 }
 
 /**
- * The in-flight swap's target, read back from the marker. An absent
- * `embedding_swap_backend` means the target shares the story's current backend —
- * which is both the same-backend case and what a marker written before
+ * The in-flight swap's target, read back from the marker; null for a provider target with no
+ * provider id. An absent `embedding_swap_backend` means the target shares the story's current
+ * backend — which is both the same-backend case and what a marker written before
  * cross-backend swaps existed meant, so no migration is needed.
  */
-export function markerTarget(settings: StorySettings): EmbeddingTarget {
-  const backend = settings.embedding_swap_backend ?? settings.embeddingBackend
-  return {
-    modelId: settings.embedding_swap_target ?? settings.embedding_model_id,
-    backend,
-    providerId:
-      settings.embedding_swap_backend != null
-        ? settings.embedding_swap_provider_id
-        : settings.embedding_provider_id,
-  }
+export function markerTarget(settings: StorySettings): EmbeddingTarget | null {
+  return embeddingTargetOf(
+    settings.embedding_swap_target ?? settings.embedding_model_id,
+    settings.embedding_swap_backend ?? settings.embeddingBackend,
+    settings.embedding_swap_backend != null
+      ? settings.embedding_swap_provider_id
+      : settings.embedding_provider_id,
+  )
 }
+
+const NO_PROVIDER: EmbedderConfigFailure = { ok: false, reason: 'no-provider' }
 
 type StorySwapResolveInput = {
   story: StorySettings
@@ -515,11 +517,9 @@ export async function embedClassifierDescriptions(
   const { storyId, settings } = open
   // Same reason as resolveDrainConfig's guard: a swap owns the space these would land in.
   if (isStorySwapPending(storyId)) return { vectors: [], dim: 0 }
-  const resolution = await resolveStorySwapConfigLive(storyId, {
-    modelId: settings.embedding_model_id,
-    backend: settings.embeddingBackend,
-    providerId: settings.embedding_provider_id,
-  })
+  const target = storyEmbeddingTarget(settings)
+  if (target == null) return { vectors: [], dim: 0 }
+  const resolution = await resolveStorySwapConfigLive(storyId, target)
   // Re-read past the listing's await: a swap admitted while it ran owns the story now.
   if (!resolution.ok || isStorySwapPending(storyId)) return { vectors: [], dim: 0 }
   return embedTexts(resolution.config, texts, 'document', {
@@ -724,7 +724,7 @@ async function runStagingSwap(
   storyId: string,
   ctx: DbCtx,
   invoke: (deps: SwapDeps, params: SwapParams) => Promise<'completed' | 'cancelled'>,
-  resolveTarget: (settings: StorySettings) => EmbeddingTarget,
+  resolveTarget: (settings: StorySettings) => EmbeddingTarget | null,
   opts: { localTarget?: string; switching: boolean },
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
   return runUserEmbedderAction(
@@ -737,6 +737,7 @@ async function runStagingSwap(
         try {
           const { settings, branchIds } = await loadSwapContext(storyId, ctx)
           const target = resolveTarget(settings)
+          if (target == null) throw new SwapConfigError(storyId, NO_PROVIDER)
           const resolution = await resolveStorySwapConfigLive(storyId, target)
           if (!resolution.ok) throw new SwapConfigError(storyId, resolution)
           const deps = composeSwapDeps(storyId, ctx)
@@ -794,17 +795,7 @@ export function reindexStoryNow(
   storyId: string,
   ctx: DbCtx = defaultCtx(),
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
-  return runStagingSwap(
-    storyId,
-    ctx,
-    reindexStory,
-    (settings) => ({
-      modelId: settings.embedding_model_id,
-      backend: settings.embeddingBackend,
-      providerId: settings.embedding_provider_id,
-    }),
-    { switching: false },
-  )
+  return runStagingSwap(storyId, ctx, reindexStory, storyEmbeddingTarget, { switching: false })
 }
 
 /**
@@ -871,8 +862,8 @@ export async function relabelStory(
 ): Promise<void | StoryEmbedderActionRejection> {
   // Relabel needs no resolved config, so nothing downstream refuses a provider it can't name: its
   // write would store the provider backend with no provider, which the delete guards can't see.
-  if (target.backend === 'provider' && !target.providerId?.trim())
-    throw new SwapConfigError(storyId, { ok: false, reason: 'no-provider' })
+  if (target.backend === 'provider' && target.providerId.trim() === '')
+    throw new SwapConfigError(storyId, NO_PROVIDER)
   return runUserEmbedderAction(
     storyId,
     async () => {
@@ -981,15 +972,9 @@ export function resolveDrainConfig(
   // embedding_stale on rows phase 2 then deletes — vectors gone, flags clean,
   // and nothing re-derives staleness today.
   if (isStorySwapPending(storyId)) return { ok: false, reason: 'no-model' }
-  return resolveStorySwapConfig(
-    storyId,
-    {
-      modelId: open.settings.embedding_model_id,
-      backend: open.settings.embeddingBackend,
-      providerId: open.settings.embedding_provider_id,
-    },
-    installed,
-  )
+  const target = storyEmbeddingTarget(open.settings)
+  if (target == null) return NO_PROVIDER
+  return resolveStorySwapConfig(storyId, target, installed)
 }
 
 /** The listing a drain pass resolves against: none for a provider story, so no scan. */

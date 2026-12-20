@@ -928,7 +928,7 @@ describe('relabelStory', () => {
     )
   })
 
-  it.each([undefined, null, ' '])(
+  it.each(['', ' '])(
     'refuses a provider target whose provider id is %j, writing nothing',
     async (providerId) => {
       const { ctx, sqlite } = await seedStores(
@@ -1930,6 +1930,36 @@ describe('crash recovery resolves its target from the marker', () => {
     // Markers written before cross-backend swaps carry no backend at all; they
     // have to keep resolving rather than needing a migration.
     expect(seen()?.targetConfig).toMatchObject({ backend: 'local', modelId: MINILM })
+  })
+
+  it('refuses to resume a provider marker that names no provider', async () => {
+    const { ctx } = await seedStores(
+      {
+        ...storySettings({ embeddingBackend: 'local' }, MINILM, null),
+        embedding_swap_target: TARGET_MODEL,
+        embedding_swap_backend: 'provider',
+      },
+      [cachedProvider('prov1', [{ id: TARGET_MODEL }])],
+    )
+
+    const resumed = resumeStorySwap('s1', ctx)
+
+    await expect(resumed).rejects.toBeInstanceOf(SwapConfigError)
+    await expect(resumed).rejects.toMatchObject({ reason: 'no-provider' })
+    expect(resumeSwap).not.toHaveBeenCalled()
+  })
+
+  it('refuses to re-index a provider story that names no provider', async () => {
+    const { ctx } = await seedStores(
+      storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, null),
+      [cachedProvider('prov1', [{ id: PROVIDER_MODEL }])],
+    )
+
+    const reindexed = reindexStoryNow('s1', ctx)
+
+    await expect(reindexed).rejects.toBeInstanceOf(SwapConfigError)
+    await expect(reindexed).rejects.toMatchObject({ reason: 'no-provider' })
+    expect(reindexStory).not.toHaveBeenCalled()
   })
 
   it('refuses to resume a story with no marker', async () => {

@@ -28,8 +28,10 @@ import {
 import {
   db,
   embeddingTargetKey,
+  embeddingTargetOf,
   runInTransaction,
   sameEmbeddingTarget,
+  storyEmbeddingTarget,
   type EmbeddingTarget,
   type StorySettings,
 } from '@/lib/db'
@@ -185,13 +187,10 @@ export function MemoryPanel({
     void refreshEmbeddingStatus(storyId)
   }, [storyId])
 
-  const storyTarget = useMemo<EmbeddingTarget>(
-    () => ({
-      modelId: settings.embedding_model_id,
-      backend: settings.embeddingBackend,
-      providerId: settings.embedding_provider_id,
-    }),
-    [settings.embedding_model_id, settings.embeddingBackend, settings.embedding_provider_id],
+  const { embedding_model_id, embeddingBackend, embedding_provider_id } = settings
+  const storyTarget = useMemo(
+    () => storyEmbeddingTarget({ embedding_model_id, embeddingBackend, embedding_provider_id }),
+    [embedding_model_id, embeddingBackend, embedding_provider_id],
   )
 
   const candidates = useMemo<SwapCandidate[]>(() => {
@@ -202,7 +201,7 @@ export function MemoryPanel({
       // The whole target, not the model id: a story on a provider's copy of a
       // model must still be offered the local copy, which is a different
       // embedder that happens to share a name.
-      isCurrent: sameEmbeddingTarget(target, storyTarget),
+      isCurrent: storyTarget != null && sameEmbeddingTarget(target, storyTarget),
     })
 
     const local = (installed ?? [])
@@ -230,7 +229,7 @@ export function MemoryPanel({
     return [
       ...local,
       candidate(
-        { modelId: appEmbeddingModelId, backend: 'provider', providerId: appEmbeddingProviderId },
+        { modelId: appEmbeddingModelId, backend: 'provider', providerId: provider.id },
         storyEmbedderModelLabel({
           embeddingBackend: 'provider',
           embedding_model_id: appEmbeddingModelId,
@@ -253,17 +252,17 @@ export function MemoryPanel({
   const initialTargetKey = useMemo(() => {
     if (preselectModelId == null) return undefined
     const matches = candidates.filter((c) => c.target.modelId === preselectModelId && !c.isCurrent)
-    const appDefaultKey = embeddingTargetKey({
-      modelId: preselectModelId,
-      backend: appEmbeddingBackend ?? 'local',
-      providerId: appEmbeddingProviderId,
-    })
+    const appDefault = embeddingTargetOf(
+      preselectModelId,
+      appEmbeddingBackend ?? 'local',
+      appEmbeddingProviderId,
+    )
     // The app default seats on its exact target or not at all: its other backend's copy
     // shares the label, and a provider copy would re-index the story off-device. A local
     // default waits for its own row; if that never lands, the pick list shows each source.
     const candidate =
       preselectModelId === appEmbeddingModelId
-        ? matches.find((c) => embeddingTargetKey(c.target) === appDefaultKey)
+        ? matches.find((c) => appDefault != null && sameEmbeddingTarget(c.target, appDefault))
         : matches[0]
     return candidate == null ? undefined : embeddingTargetKey(candidate.target)
   }, [
@@ -283,7 +282,7 @@ export function MemoryPanel({
   // Re-index now is ungated, and a dimension the gate saw can be wiped before a commit.
   const ensureTargetDimension = useCallback(
     async (target: EmbeddingTarget): Promise<'ready' | 'stale'> => {
-      if (target.backend !== 'provider' || target.providerId == null) return 'ready'
+      if (target.backend !== 'provider') return 'ready'
       let result: ProviderEmbeddingDimResult
       try {
         result = await ensureDimension({
@@ -322,7 +321,8 @@ export function MemoryPanel({
     if (reindexBlocked) return
     setReindexConfirmOpen(false)
     try {
-      await ensureTargetDimension(storyTarget)
+      // A provider story with no provider id has no dimension to ensure; the engine refuses it.
+      if (storyTarget != null) await ensureTargetDimension(storyTarget)
       reportRejection(await reindexNow(storyId))
     } catch (error) {
       reportEngineFailure('reindex_now', error)

@@ -230,6 +230,16 @@ describe('checkSwapTarget', () => {
     expect(list).not.toHaveBeenCalled()
   })
 
+  it('reads a provider marker that names no provider as no-provider', async () => {
+    const { embedding_swap_provider_id: _providerId, ...unnamed } = PROVIDER_MARKER
+    await seed(unnamed, [provider()])
+
+    await expect(checkSwapTarget(unnamed)).resolves.toEqual({
+      status: 'unresolvable',
+      reason: 'no-provider',
+    })
+  })
+
   it("checks the story's own provider when the marker records no backend", async () => {
     const sameBackend: StorySettings = {
       ...settingsOn('provider', 'text-embedding-3-small'),

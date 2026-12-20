@@ -160,18 +160,6 @@ the iframe … Received URL: unknown due to CORS`
   reproduced. **Settled by** repeating the tap on a device and reading
   the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
 
-- **Three loose types the embedder code builds on.**
-  `EmbeddingTarget.providerId?: string | null`
-  (`lib/db/stories/settings-ops.ts`) lets `null` and `undefined` both
-  mean absent, and the swap gate silently skips a provider target with
-  either; `buildStorySettings`' `effectiveDim?: number | null`
-  (`lib/db/stories/story-settings-defaults.ts`) does the same; the E2E
-  mock's `requests: MockRequest[]` (`e2e/harness/mock-llm.ts`) is
-  mutable where every spec only reads it. Pre-existing, per
-  [`code-conventions.md → Type design`](../code-conventions.md#type-design).
-  Found at Slice 7.12's review (2026-12-17). **Settled by** one
-  absent value for each, and a `readonly` request log.
-
 - **The mock's `/models` route answers NanoGPT's key check.**
   `catalogBody` in `e2e/harness/mock-llm.ts` serves any `GET` ending
   `/models`, NanoGPT's key-check route `/personalized/v1/models`
@@ -179,13 +167,3 @@ the iframe … Received URL: unknown due to CORS`
   check. No spec hits it today. Found at Slice 7.13's harness work
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
-
-- **A provider embedding target may carry no provider id.**
-  `EmbeddingTarget.providerId` (`lib/db/stories/settings-ops.ts`) is
-  `string | null | undefined` whatever the backend, as is the flat
-  `embedding_provider_id` in `StorySettings`, so the provider-stored
-  guards Slice 7.14 added (swap phase 2, relabel, Finish, the settings
-  repair) skip a provider-backed target whose id is missing rather than
-  refuse it. No writer is known to produce one. Pre-existing type. Found
-  at Slice 7.14's review (2026-12-19). **Settled by** a target type that
-  requires the id when the backend is `provider`.

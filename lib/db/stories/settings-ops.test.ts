@@ -10,6 +10,7 @@ import {
   setSwapTargetOp,
   setSwapTargetDimOp,
   setEmbeddingTargetOp,
+  storyEmbeddingTarget,
   type EmbeddingTarget,
 } from './settings-ops'
 import { storySettingsSchema, type StorySettings } from './story-config-schema'
@@ -362,31 +363,45 @@ describe('embeddingTargetKey / sameEmbeddingTarget', () => {
     expect(sameEmbeddingTarget(a, b)).toBe(false)
   })
 
-  it('ignores a provider id on a local target', () => {
-    // A local model is the same local model whatever provider row happens to sit
-    // beside it in settings, so a stray id must not fork its identity.
+  it('takes a provider id on a provider target only (checked by tsc)', () => {
+    // @ts-expect-error a provider target names the provider serving it
+    const unnamed: EmbeddingTarget = { modelId: 'm', backend: 'provider' }
+    // @ts-expect-error a local model is the same local model whatever provider sits beside it
+    const forked: EmbeddingTarget = { modelId: 'm', backend: 'local', providerId: 'prov1' }
+    expect([unnamed, forked]).toHaveLength(2)
+  })
+})
+
+describe('storyEmbeddingTarget', () => {
+  const STORY = { embedding_model_id: 'm' } as const
+
+  it('names a provider story by its provider', () => {
     expect(
-      sameEmbeddingTarget(
-        { modelId: 'm', backend: 'local' },
-        {
-          modelId: 'm',
-          backend: 'local',
-          providerId: 'prov1',
-        },
-      ),
-    ).toBe(true)
+      storyEmbeddingTarget({ ...STORY, embeddingBackend: 'provider', embedding_provider_id: 'p1' }),
+    ).toEqual({ modelId: 'm', backend: 'provider', providerId: 'p1' })
   })
 
-  it('treats an absent and a null provider id as the same target', () => {
-    expect(
-      sameEmbeddingTarget(
-        { modelId: 'm', backend: 'provider' },
-        {
-          modelId: 'm',
-          backend: 'provider',
-          providerId: null,
-        },
-      ),
-    ).toBe(true)
+  it('drops a provider id left beside a local backend', () => {
+    const target = storyEmbeddingTarget({
+      ...STORY,
+      embeddingBackend: 'local',
+      embedding_provider_id: 'p1',
+    })
+
+    expect(target).toEqual({ modelId: 'm', backend: 'local' })
+    expect(target).not.toHaveProperty('providerId')
   })
+
+  it.each([undefined, '', '  '])(
+    'names no target for a provider story whose provider id is %j',
+    (providerId) => {
+      expect(
+        storyEmbeddingTarget({
+          ...STORY,
+          embeddingBackend: 'provider',
+          embedding_provider_id: providerId,
+        }),
+      ).toBeNull()
+    },
+  )
 })

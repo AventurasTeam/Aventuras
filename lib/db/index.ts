@@ -104,11 +104,13 @@ export {
   assertKnownSettingsKeys,
   clearSwapTargetOp,
   embeddingTargetKey,
+  embeddingTargetOf,
   sameEmbeddingTarget,
   setEmbeddingTargetOp,
   setSettingsKeysOps,
   setSwapTargetDimOp,
   setSwapTargetOp,
+  storyEmbeddingTarget,
   type EmbeddingTarget,
   type SwapDimensions,
 } from './stories/settings-ops'
