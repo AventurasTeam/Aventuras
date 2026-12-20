@@ -219,5 +219,36 @@ test.describe('embedder — story settings swap flow', () => {
     // the total is preserved exactly.
     expect(await vecRowsFor(app, originalModelId)).toBe(0)
     expect(await vecRowsFor(app, COPY_MODEL_ID)).toBe(before)
+
+    // --- a cross-model re-index back onto the original model ---
+    // The copy is a ready custom install whose dim comes from its manifest, so this drives the
+    // engine's cross-model path: stage under the target, then delete the source model's rows.
+
+    await expect(storySettings.switchEmbedder(app.window)).toBeEnabled()
+    await storySettings.switchEmbedder(app.window).click()
+    await storySettings
+      .swapCandidate(app.window, { modelId: originalModelId, backend: 'local' })
+      .click()
+    await storySettings.swapNext(app.window).click()
+    await storySettings.swapReindex(app.window).click()
+
+    await expect
+      .poll(
+        async () => {
+          const settings = await readStorySettings(app)
+          return {
+            modelId: settings.embedding_model_id,
+            swapPending: 'embedding_swap_target' in settings,
+            copyRows: await vecRowsFor(app, COPY_MODEL_ID),
+            originalRows: await vecRowsFor(app, originalModelId),
+          }
+        },
+        {
+          message:
+            'a cross-model re-index should restage every row under the target and drop the source',
+          timeout: 90_000,
+        },
+      )
+      .toEqual({ modelId: originalModelId, swapPending: false, copyRows: 0, originalRows: before })
   })
 })

@@ -61,15 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **The parked "Cross-model swap re-index E2E coverage" entry rests on
-  a premise that no longer holds.** [`parked.md`](../parked.md)
-  says "a synthetic id fails catalog dim resolution"; the E2E harness's
-  `idOverride` copy is now a ready non-catalog install whose dim comes
-  from its manifest, so a same-dim cross-model re-index is reachable in
-  E2E. Found at Slice 7.5's review (2026-12-05). **Settled by**
-  re-triaging that entry: a same-dim cross-model E2E, or a reworded
-  reason it stays parked.
-
 - **Every dev launch on Android raises a LogBox warnings toast.**
   `components/ui/controlled-text-sync.native.ts:3-5` deep-imports three
   `react-native/Libraries/Components/TextInput/*NativeComponent`

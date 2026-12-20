@@ -2074,18 +2074,20 @@ Signal: user reports of noticeably stale or missing character data
 in retrieval or the World panel for newly-introduced characters,
 especially on stories running a high `classifierCadence`.
 
-#### Cross-model swap re-index E2E coverage
+#### Cross-dim swap re-index E2E coverage
 
-**Cross-model swap re-index has no E2E coverage.**
-The E2E suite exercises the staging engine via same-model re-index and the
-dialog wiring via relabel, but the `swap-reindex` dialog action's full
-cross-model path is uncovered: the harness's second model is an id-copy of
-MiniLM, and a synthetic id fails catalog dim resolution, while real
-cross-model coverage needs the 768-dim catalog model (~330 MB) downloaded
-per CI run. Unit coverage: the engine's cross-model matrix in
-`lib/embedder-swap/engine.test.ts`. Revisit if a small second
+**A swap across dimension families has no E2E coverage.**
+`e2e/tests/embedder-swap.spec.ts` drives same-model re-index, relabel and,
+since the 2026-12-20 triage pass, a cross-model re-index onto the
+harness's second model, an id-copy of MiniLM installed as a ready custom
+model whose dim comes from its manifest. Both models are 384-dim, so a
+swap that moves a story's vectors to another dim family (the delete of
+the old family, the new family's tables) is uncovered: that needs the
+768-dim catalog model (~330 MB) downloaded per CI run. Unit coverage:
+the engine's cross-model and cross-dim matrix in
+`lib/embedder-swap/engine.test.ts`. Revisit if a small second-dim
 catalog model lands or CI caches grow acceptable. Surfaced by M3.1b
-Task 12 (2026-07-24).
+Task 12 (2026-07-24); narrowed by the 2026-12-20 triage pass.
 
 #### Staleness pill on non-open branches
 

@@ -77,10 +77,13 @@ export const storySettings = {
   swapOptionsTitle: (page: Page, modelLabel: string): Locator =>
     page.getByText(t('storySettings:swap.optionsTitle', { model: modelLabel })),
 
-  // Only the options-pane action the suite drives; Re-index and Keep stay absent, since a locator
-  // for an uncovered control reads as coverage.
+  // The options-pane actions the suite drives; Keep stays absent, since a locator for an
+  // uncovered control reads as coverage.
   swapRelabel: (page: Page): Locator =>
     page.getByRole('button', { name: t('storySettings:swap.relabel') }),
+
+  swapReindex: (page: Page): Locator =>
+    page.getByRole('button', { name: t('storySettings:swap.reindex') }),
 
   // The story-open resume prompt (components/embedder/swap-resume-host.tsx),
   // mounted app-wide off the open story rather than by any one route.
