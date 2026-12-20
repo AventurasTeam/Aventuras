@@ -1,4 +1,4 @@
-import { EMBEDDER_CATALOG, type CatalogModelEntry } from './catalog'
+import { getCatalogEntryForFolder, type CatalogModelEntry } from './catalog'
 import type { InstalledModelInfo } from './installed'
 import { isLocalModelRemovalMarked } from './local/removal-mark'
 import { sanitizeModelDirName } from './local/sanitize'
@@ -18,6 +18,6 @@ export function findInstallCollision(
   if (isLocalModelRemovalMarked(id) || installed.some((model) => model.dirName === dirName)) {
     return { kind: 'installed' }
   }
-  const entry = EMBEDDER_CATALOG.models.find((model) => sanitizeModelDirName(model.id) === dirName)
+  const entry = getCatalogEntryForFolder(id)
   return entry ? { kind: 'catalog', entry } : null
 }
