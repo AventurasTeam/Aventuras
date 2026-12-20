@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Text } from '@/components/ui/text'
 import type { ExecutionProviderName, HfGraphOption } from '@/lib/embedder'
-import { t } from '@/lib/i18n'
+import { byteSizeLabel, t } from '@/lib/i18n'
 
 import type { InstallOptions } from './embedder-download-dialog-machine'
 import { ExecutionProviderSelect } from './execution-provider-select'
@@ -45,7 +45,7 @@ const NO_GRAPHS: readonly HfGraphOption[] = []
 function graphLabel(graph: HfGraphOption): string {
   return t('embedder:options.graphOption', {
     path: graph.repoPath,
-    size: (graph.sizeBytes / 1_000_000).toFixed(1),
+    size: byteSizeLabel(graph.sizeBytes),
   })
 }
 

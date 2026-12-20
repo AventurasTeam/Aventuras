@@ -105,6 +105,14 @@ const sampleBundle: ImportBundle = {
   ],
 }
 
+// The pattern's wireframe sizes: a sub-MB file reads in KB, a small MB one keeps a decimal.
+const SAMPLE_FILE_SIZES: Record<string, string> = {
+  'model_quantized.onnx': '42 MB',
+  'config.json': '1 KB',
+  'tokenizer.json': '1.2 MB',
+  'tokenizer_config.json': '3 KB',
+}
+
 const emptyImport: ImportValues = {
   modelId: '',
   options: { ep: 'cpu', documentPrefix: '', queryPrefix: '' },
@@ -250,7 +258,7 @@ export const EpPicker_GraphsAndAdvanced: Story = {
     expect(
       within(dialog).getByRole('button', { name: t('embedder:options.modelFile') }),
     ).toHaveTextContent(
-      t('embedder:options.graphOption', { path: 'onnx/model.onnx', size: '90.4' }),
+      t('embedder:options.graphOption', { path: 'onnx/model.onnx', size: '90 MB' }),
     )
     expect(
       within(dialog).getByRole('button', { name: t('embedder:executionProvider.label') }),
@@ -601,10 +609,7 @@ export const ImportConfirm_EmptyId: Story = {
     for (const file of sampleBundle.files) {
       expect(
         within(dialog).getByText(
-          t('embedder:import.fileRow', {
-            name: file.name,
-            size: (file.sizeBytes / 1_000_000).toFixed(1),
-          }),
+          t('embedder:import.fileRow', { name: file.name, size: SAMPLE_FILE_SIZES[file.name] }),
         ),
       ).toBeInTheDocument()
     }
@@ -713,10 +718,7 @@ export const ImportConfirm_AfterSmokeFailure: Story = {
     for (const file of sampleBundle.files) {
       expect(
         within(dialog).getByText(
-          t('embedder:import.fileRow', {
-            name: file.name,
-            size: (file.sizeBytes / 1_000_000).toFixed(1),
-          }),
+          t('embedder:import.fileRow', { name: file.name, size: SAMPLE_FILE_SIZES[file.name] }),
         ),
       ).toBeInTheDocument()
     }

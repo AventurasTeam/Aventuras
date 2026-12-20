@@ -399,13 +399,6 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-07). **Settled by** one cancelled-import error both
   drivers throw.
 
-- **The import dialog shows small files as 0.0 MB.** Each picked file's
-  row in `components/compounds/embedder-download-dialog.tsx` formats
-  its size in megabytes with one decimal, so the three JSON files read
-  `0.0 MB` where the pattern's wireframe shows `(1 KB)`. Found at Slice
-  7.8's task review (2026-12-07). **Settled by** one size formatter
-  that picks the unit, shared with the dialog's other size lines.
-
 - **The download dialog's failure copy blurs three cases.** In
   `components/compounds/embedder-download-dialog.tsx`, a download
   path's failed smoke test carries no error detail (the import path

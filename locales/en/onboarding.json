@@ -50,7 +50,7 @@
     "selectLabel": "Embedder model",
     "curatedGroup": "Curated local models",
     "providerGroup": "Provider models",
-    "curatedOption": "{{name}} — {{size}} MB",
+    "curatedOption": "{{name}} — {{size}}",
     "providerOption": "{{provider}} / {{model}}",
     "probing": "Checking the model…",
     "probeTimeout": "The provider didn't answer in time.",

@@ -12,7 +12,7 @@ import {
   type CustomDimResult,
   type DisclosureCaps,
 } from '@/lib/embedder'
-import { t } from '@/lib/i18n'
+import { byteSizeLabel, t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export type EffectiveDimPickerProps = {
@@ -35,14 +35,9 @@ export type EffectiveDimPickerProps = {
   testID?: string
 }
 
-function formatStorage(bytes: number): string {
-  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`
-  return `${Math.round(bytes / 1_000_000)} MB`
-}
-
 function previewLabel(dim: number): string {
   return t('wizard:memoryCost.storagePreview', {
-    size: formatStorage(storagePreviewBytes(dim)),
+    size: byteSizeLabel(storagePreviewBytes(dim)),
     chapters: PROJECTED_CHAPTERS,
   })
 }

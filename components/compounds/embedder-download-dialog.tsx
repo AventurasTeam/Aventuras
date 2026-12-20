@@ -37,7 +37,7 @@ import {
   type InstallCollision,
   type ResolvedHfModel,
 } from '@/lib/embedder'
-import { t } from '@/lib/i18n'
+import { byteSizeLabel, t } from '@/lib/i18n'
 import { webEnterProps } from '@/lib/keyboard'
 import { appSettingsStore } from '@/lib/stores'
 import { useTheme } from '@/lib/themes'
@@ -399,7 +399,6 @@ function LicenseBody({
   licenseKind: LicenseKind
   licenseLink?: string
 }) {
-  const sizeMb = (meta.sizeBytes / 1_000_000).toFixed(0)
   const isModelCard = licenseKind === 'model-card'
   return (
     <View className="gap-3">
@@ -414,7 +413,10 @@ function LicenseBody({
         </Text>
         <Text size="sm">
           <Text variant="muted">{t('embedder:license.sizeLabel')}</Text>
-          {t('embedder:license.sizeValue', { size: sizeMb, count: meta.fileCount })}
+          {t('embedder:license.sizeValue', {
+            size: byteSizeLabel(meta.sizeBytes),
+            count: meta.fileCount,
+          })}
         </Text>
       </View>
       <Text size="sm" className="font-semibold">
@@ -636,7 +638,7 @@ function ImportConfirmBody({
             <Text key={f.name} size="sm">
               {t('embedder:import.fileRow', {
                 name: f.name,
-                size: (f.sizeBytes / 1_000_000).toFixed(1),
+                size: byteSizeLabel(f.sizeBytes),
               })}
             </Text>
           ))}
@@ -751,8 +753,8 @@ function DownloadingBody({
       ))}
       <Text size="sm" variant="muted">
         {t('embedder:downloading.total', {
-          received: (received / 1_000_000).toFixed(1),
-          total: (totalBytes / 1_000_000).toFixed(1),
+          received: byteSizeLabel(received),
+          total: byteSizeLabel(totalBytes),
         })}
       </Text>
     </ScrollView>
@@ -771,7 +773,7 @@ function formatFilePercent(progress: { bytesReceived: number; bytesTotal: number
   const total = knownTotal(progress)
   if (total === null)
     return t('embedder:downloading.unknownSize', {
-      received: (progress.bytesReceived / 1_000_000).toFixed(1),
+      received: byteSizeLabel(progress.bytesReceived),
     })
   const pct = Math.min(100, Math.round((progress.bytesReceived / total) * 100))
   return `${pct}%`

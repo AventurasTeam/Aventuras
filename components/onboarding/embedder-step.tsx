@@ -9,7 +9,7 @@ import { Text } from '@/components/ui/text'
 import { embedGateBody } from '@/components/wizard/embedder-gate-blocked'
 import type { CatalogEntry } from '@/lib/ai'
 import { EMBEDDER_CATALOG, getCatalogEntry } from '@/lib/embedder'
-import { t } from '@/lib/i18n'
+import { byteSizeLabel, t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import { focusOnWeb } from './focus-hand-off'
@@ -30,8 +30,6 @@ export type EmbedderStepProps = {
   onAdvancedSetup: () => void
   disabled?: boolean
 }
-
-const BYTES_PER_MB = 1_000_000
 
 function optionValue(choice: EmbedderChoice): string {
   return `${choice.group}:${choice.modelId}`
@@ -76,7 +74,7 @@ export function EmbedderStep({
       value: optionValue({ group: 'curated', modelId: entry.id }),
       label: t('onboarding:embedder.curatedOption', {
         name: entry.displayName,
-        size: Math.round(entry.size_bytes / BYTES_PER_MB),
+        size: byteSizeLabel(entry.size_bytes),
       }),
       group: curatedGroup,
     })),

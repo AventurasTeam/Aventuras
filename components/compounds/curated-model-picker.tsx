@@ -5,12 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import type { CatalogModelEntry } from '@/lib/embedder'
-import { t } from '@/lib/i18n'
-
-function formatModelSize(bytes: number): string {
-  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`
-  return `${Math.round(bytes / 1_000_000)} MB`
-}
+import { byteSizeLabel, t } from '@/lib/i18n'
 
 export type CuratedModelPickerProps = {
   open: boolean
@@ -65,7 +60,7 @@ function CatalogCard({
         <View className="flex-row flex-wrap items-center gap-1.5">
           <Text size="xs" variant="muted">
             {t('settings:embedding.sizeDimWindow', {
-              size: formatModelSize(entry.size_bytes),
+              size: byteSizeLabel(entry.size_bytes),
               dim: entry.dim,
               window: t('settings:embedding.inputWindow', { count: entry.maxInputTokens }),
             })}

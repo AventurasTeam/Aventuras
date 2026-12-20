@@ -45,7 +45,7 @@ import {
   type ModelFilesMissing,
 } from '@/lib/embedder'
 import { kickStoryDrain } from '@/lib/embedder-swap'
-import { relativeTimeLabel, t } from '@/lib/i18n'
+import { byteSizeLabel, relativeTimeLabel, t } from '@/lib/i18n'
 import {
   appSettingsStore,
   currentStoryStore,
@@ -98,11 +98,6 @@ function epSource(
     entry.default_ep[key] === ep
     ? 'catalog'
     : 'user'
-}
-
-function formatModelSize(bytes: number): string {
-  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`
-  return `${Math.round(bytes / 1_000_000)} MB`
 }
 
 function removeRowMenu(model: InstalledModelInfo): ReactNode {
@@ -549,7 +544,7 @@ function InstalledModelRow({
   const changingEp = epChange?.status === 'testing'
   const catalogName =
     model.source === 'catalog' ? getCatalogEntry(model.id)?.displayName : undefined
-  const size = formatModelSize(model.sizeBytes)
+  const size = byteSizeLabel(model.sizeBytes)
   const sourceTag =
     model.source === 'custom-import'
       ? t('settings:embedding.tagCustom')

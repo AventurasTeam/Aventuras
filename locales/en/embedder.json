@@ -41,7 +41,7 @@
   "options": {
     "hint": "Choose how this model runs. Prefixes can’t be changed after install.",
     "modelFile": "Model file",
-    "graphOption": "{{path}} ({{size}} MB)",
+    "graphOption": "{{path}} ({{size}})",
     "advanced": "Advanced (prefixes & pooling)",
     "documentPrefix": "Document prefix",
     "queryPrefix": "Query prefix",
@@ -58,7 +58,7 @@
     "revisionLabel": "Revision: ",
     "sizeLabel": "Size: ",
     "a11yRegion": "License text",
-    "sizeValue": "{{size}} MB · {{count}} files",
+    "sizeValue": "{{size}} · {{count}} files",
     "modelCardHeading": "Model card — license: {{name}}",
     "licenseHeading": "License — {{name}}",
     "unspecified": "unspecified",
@@ -86,7 +86,7 @@
     "attestation": "You’re importing a custom model. By using it, you assert that you have a license to do so. The file SHA256 hashes are recorded for your reference.",
     "modelIdLabel": "Model id",
     "filesLabel": "Files:",
-    "fileRow": "· {{name}} ({{size}} MB)",
+    "fileRow": "· {{name}} ({{size}})",
     "invalidId": "Use namespace/model: letters, digits, “.”, “_” and “-” only; no part may start or end with “.” or “-”, and “..” and “--” aren’t allowed.",
     "inCatalog": "This id is a curated catalog model. Install it from the curated catalog instead.",
     "alreadyInstalled": "A model is already installed under this id. Remove it first, or pick another id.",
@@ -108,8 +108,8 @@
   "downloading": {
     "waiting": "waiting…",
     "done": "done",
-    "total": "Total: {{received}} / {{total}} MB",
-    "unknownSize": "{{received}} MB"
+    "total": "Total: {{received}} / {{total}}",
+    "unknownSize": "{{received}}"
   },
   "verifying": {
     "ok": "hash matches",
