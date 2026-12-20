@@ -750,6 +750,13 @@ describe("another window's cancel and release", () => {
 describe('one writer per model folder', () => {
   const CORE = ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json']
 
+  // A commit lists only files a stage left in the folder.
+  function stagedFolder(dir: string): string {
+    mkdirSync(dir, { recursive: true })
+    for (const name of CORE) writeFileSync(join(dir, name), `${name} bytes`)
+    return dir
+  }
+
   function importCommit(destDir: string, modelId: string) {
     return persistInstall({
       destDir,
@@ -770,8 +777,7 @@ describe('one writer per model folder', () => {
     const { paths } = sourceSet()
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
-    const dir = join(root, DIR_NAME)
-    mkdirSync(dir)
+    const dir = stagedFolder(join(root, DIR_NAME))
     let release = () => {}
     fsHook.holdWrites = new Promise<void>((resolve) => {
       release = resolve
@@ -795,7 +801,7 @@ describe('one writer per model folder', () => {
       release()
     }
     await expect(committing).resolves.toBeUndefined()
-    expect(readdirSync(dir).sort()).toEqual(['.attestation', 'meta.json'])
+    expect(readdirSync(dir).sort()).toEqual(['.attestation', 'meta.json', ...CORE].sort())
     await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       message: `"${MODEL_ID}" is already installed`,
     })
@@ -806,8 +812,7 @@ describe('one writer per model folder', () => {
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
     const dir = join(root, DIR_NAME)
-    const otherDir = join(root, 'acme--other-import')
-    mkdirSync(otherDir)
+    const otherDir = stagedFolder(join(root, 'acme--other-import'))
 
     const staging = picks.stage(1, { handle, modelId: MODEL_ID })
     await until(() => existsSync(join(dir, 'model.onnx')))
@@ -817,6 +822,7 @@ describe('one writer per model folder', () => {
     await expect(importCommit(otherDir, 'acme/other-import')).resolves.toBeUndefined()
     picks.cancelStage(1, MODEL_ID)
     await expect(staging).resolves.toMatchObject({ ok: false, reason: 'cancelled' })
+    stagedFolder(dir)
     await expect(importCommit(dir, MODEL_ID)).resolves.toBeUndefined()
   })
 })

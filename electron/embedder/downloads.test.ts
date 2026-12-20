@@ -176,6 +176,17 @@ function freshDir(): string {
   return mkdtempSync(join(tmpdir(), 'embedder-dl-'))
 }
 
+const CORE_FILES = ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json']
+
+// What a download or stage leaves for the commit: every file the manifest will list.
+function stageFiles(dir: string, files: readonly string[] = CORE_FILES): string {
+  mkdirSync(dir, { recursive: true })
+  for (const name of files) writeFileSync(join(dir, name), `${name} bytes`)
+  return dir
+}
+
+const stagedDir = (files?: readonly string[]): string => stageFiles(freshDir(), files)
+
 describe('downloadFile — happy path', () => {
   it('streams, verifies, and renames to the final file', async () => {
     const dir = freshDir()
@@ -482,6 +493,7 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
     })
     try {
       await waitUntil(() => existsSync(join(dir, 'model.onnx.part')))
+      stageFiles(dir)
       writeFileSync(join(dir, 'model.onnx'), 'committed graph')
       await persistInstall(persistArgs(dir))
     } finally {
@@ -490,12 +502,9 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
 
     await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
     expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('committed graph')
-    expect(readdirSync(dir).sort()).toEqual([
-      '.attestation',
-      'LICENSE.txt',
-      'meta.json',
-      'model.onnx',
-    ])
+    expect(readdirSync(dir).sort()).toEqual(
+      ['.attestation', 'LICENSE.txt', 'meta.json', ...CORE_FILES].sort(),
+    )
   })
 
   it('refuses to finalize a complete .part on 416 once an install commit landed during the request', async () => {
@@ -514,13 +523,16 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
     })
     try {
       await waitUntil(() => behavior.requestCount > 0)
+      stageFiles(dir)
       await persistInstall(persistArgs(dir))
     } finally {
       answer()
     }
 
     await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
-    expect(readdirSync(dir).sort()).toEqual(['.attestation', 'LICENSE.txt', 'meta.json'])
+    expect(readdirSync(dir).sort()).toEqual(
+      ['.attestation', 'LICENSE.txt', 'meta.json', ...CORE_FILES].sort(),
+    )
   })
 
   it('keeps the refusal and logs it when a refused .part cannot be removed', async () => {
@@ -542,6 +554,7 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
       })
       try {
         await waitUntil(() => behavior.requestCount > 0)
+        stageFiles(dir)
         await persistInstall(persistArgs(dir))
       } finally {
         answer()
@@ -803,8 +816,8 @@ const licenseHash = (text: string | Buffer): string =>
 const ATTESTATION: RequestOf<'catalog'> = {
   source: 'catalog',
   timestamp: 1_700_000_000_000,
-  sourceUrl: 'https://huggingface.co/x',
-  revision: 'rev123',
+  sourceUrl: 'https://huggingface.co/Xenova/all-MiniLM-L6-v2',
+  revision: 'b'.repeat(40),
 }
 const STORED_ATTESTATION: EmbedderAttestation = {
   ...ATTESTATION,
@@ -887,7 +900,7 @@ describe('persistInstall', () => {
   })
 
   it('writes LICENSE.txt, .attestation, then the full manifest through a temporary file', async () => {
-    const dir = freshDir()
+    const dir = stagedDir()
 
     await persistInstall(persistArgs(dir))
 
@@ -896,7 +909,7 @@ describe('persistInstall', () => {
     expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
       id: 'Xenova/all-MiniLM-L6-v2',
       source: 'catalog',
-      installedAt: ATTESTATION.timestamp,
+      installedAt: expect.any(Number),
       dim: 384,
       files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
     })
@@ -910,12 +923,14 @@ describe('persistInstall', () => {
   })
 
   it('keeps a non-empty prefix verbatim, leaves an empty one out, and drops unknown keys', async () => {
-    const dir = freshDir()
+    const dir = stagedDir(HF_FILES)
 
     await persistInstall(
       persistArgs(dir, {
+        modelId: 'acme/nomic-embed',
+        attestation: HF_ATTESTATION,
         manifest: {
-          ...MANIFEST,
+          ...HF_MANIFEST,
           documentPrefix: 'passage: ',
           queryPrefix: '',
           id: 'evil/override',
@@ -926,27 +941,46 @@ describe('persistInstall', () => {
     )
 
     expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
-      id: 'Xenova/all-MiniLM-L6-v2',
-      source: 'catalog',
-      installedAt: ATTESTATION.timestamp,
-      dim: 384,
-      files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
+      id: 'acme/nomic-embed',
+      source: 'hf-id',
+      installedAt: expect.any(Number),
+      dim: 768,
+      files: HF_FILES,
       documentPrefix: 'passage: ',
     })
   })
 
+  it("stamps installedAt from main's clock, keeping the attestation's acceptance time", async () => {
+    const dir = stagedDir()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+
+    try {
+      await persistInstall(persistArgs(dir))
+    } finally {
+      now.mockRestore()
+    }
+
+    const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')) as {
+      installedAt: unknown
+    }
+    expect(meta.installedAt).toBe(1_800_000_000_000)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toMatchObject({
+      timestamp: ATTESTATION.timestamp,
+    })
+  })
+
   it('leaves no meta.json, and no temporary file, when the rename fails', async () => {
-    const dir = freshDir()
+    const dir = stagedDir()
     fsHook.failMetaRename = true
 
     await expect(persistInstall(persistArgs(dir))).rejects.toThrow('EIO: rename failed')
 
     expect(existsSync(join(dir, 'meta.json'))).toBe(false)
-    expect(readdirSync(dir).sort()).toEqual(['.attestation', 'LICENSE.txt'])
+    expect(readdirSync(dir).sort()).toEqual(['.attestation', 'LICENSE.txt', ...CORE_FILES].sort())
   })
 
   it('releases the folder when a commit fails, so a retry into it commits', async () => {
-    const dir = freshDir()
+    const dir = stagedDir()
     fsHook.failMetaRename = true
     await expect(persistInstall(persistArgs(dir))).rejects.toThrow('EIO: rename failed')
     fsHook.failMetaRename = false
@@ -973,6 +1007,9 @@ describe('persistInstall', () => {
     ['an unknown source', { ...MANIFEST, source: 'web' }, /source/],
     ['a source inherited from Object', { ...MANIFEST, source: 'toString' }, /source/],
     ['a prefix that is not a string', { ...MANIFEST, documentPrefix: 3 }, /documentPrefix/],
+    ['a file listed twice', { ...MANIFEST, files: [...MANIFEST.files, 'config.json'] }, /twice/],
+    ['a catalog document prefix', { ...MANIFEST, documentPrefix: 'passage: ' }, /prefixes/],
+    ['a catalog query prefix', { ...MANIFEST, queryPrefix: 'query: ' }, /prefixes/],
   ])('refuses a manifest with %s and writes nothing', async (_label, manifest, message) => {
     const dir = freshDir()
 
@@ -981,26 +1018,94 @@ describe('persistInstall', () => {
     expect(readdirSync(dir)).toEqual([])
   })
 
-  it('refuses an attestation without a finite timestamp and writes nothing', async () => {
-    const dir = freshDir()
+  it.each([
+    ['no finite timestamp', Number.NaN],
+    ['a zero timestamp', 0],
+    ['a negative timestamp', -5],
+    ['a timestamp later than the commit', Date.now() + 60_000],
+  ])('refuses an attestation with %s and writes nothing', async (_label, timestamp) => {
+    const dir = stagedDir()
 
     await expect(
-      persistInstall(persistArgs(dir, { attestation: { ...ATTESTATION, timestamp: Number.NaN } })),
+      persistInstall(persistArgs(dir, { attestation: { ...ATTESTATION, timestamp } })),
     ).rejects.toThrow(/timestamp/)
 
-    expect(readdirSync(dir)).toEqual([])
+    expect(readdirSync(dir).sort()).toEqual([...CORE_FILES].sort())
+  })
+
+  it.each<[string, Record<string, unknown>, RegExp]>([
+    ['a source URL off huggingface.co', { sourceUrl: 'https://example.com/acme/x' }, /sourceUrl/],
+    ['a source URL naming no model id', { sourceUrl: 'https://huggingface.co/x' }, /sourceUrl/],
+    [
+      'a source URL past the model page',
+      { sourceUrl: 'https://huggingface.co/acme/x/tree/main' },
+      /sourceUrl/,
+    ],
+    ['a revision that is not a commit SHA', { revision: 'main' }, /revision/],
+    ['an upper-case revision', { revision: 'B'.repeat(40) }, /revision/],
+  ])('refuses a catalog attestation with %s and writes nothing', async (_label, patch, message) => {
+    const dir = stagedDir()
+
+    await expect(
+      persistInstall(persistArgs(dir, { attestation: { ...ATTESTATION, ...patch } })),
+    ).rejects.toThrow(message)
+
+    expect(readdirSync(dir).sort()).toEqual([...CORE_FILES].sort())
+  })
+
+  it('refuses an hf-id attestation whose source URL is no model page and writes nothing', async () => {
+    const dir = stagedDir(HF_FILES)
+
+    await expect(
+      persistInstall(
+        persistArgs(dir, {
+          modelId: 'acme/nomic-embed',
+          manifest: HF_MANIFEST,
+          attestation: { ...HF_ATTESTATION, sourceUrl: 'https://evil.example/acme/nomic-embed' },
+        }),
+      ),
+    ).rejects.toThrow(/sourceUrl/)
+
+    expect(readdirSync(dir).sort()).toEqual([...HF_FILES].sort())
+  })
+
+  it('refuses a commit into a missing folder and creates none', async () => {
+    const parent = freshDir()
+    const dir = join(parent, 'xenova--all-minilm-l6-v2')
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/missing folder/)
+
+    expect(readdirSync(parent)).toEqual([])
+  })
+
+  it.each<[string, (dir: string) => void]>([
+    ['a manifest file missing from the folder', (dir) => rmSync(join(dir, 'tokenizer.json'))],
+    [
+      'a manifest file that is a folder',
+      (dir) => {
+        rmSync(join(dir, 'tokenizer.json'))
+        mkdirSync(join(dir, 'tokenizer.json'))
+      },
+    ],
+  ])('refuses a commit with %s and writes nothing', async (_label, damage) => {
+    const dir = stagedDir()
+    damage(dir)
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/tokenizer\.json/)
+
+    expect(fsHook.log).toEqual([])
+    expect(existsSync(join(dir, 'meta.json'))).toBe(false)
   })
 
   it('refuses a folder already holding a committed install and writes nothing into it', async () => {
-    const dir = freshDir()
+    const dir = stagedDir()
     const committed = JSON.stringify({ id: 'Xenova/all-MiniLM-L6-v2', dim: 384 })
     writeFileSync(join(dir, 'meta.json'), committed)
-    writeFileSync(join(dir, 'model.onnx'), 'installed weights')
 
     await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/installed model/)
 
     expect(fsHook.log).toEqual([])
-    expect(readdirSync(dir).sort()).toEqual(['meta.json', 'model.onnx'])
+    expect(readdirSync(dir).sort()).toEqual(['meta.json', ...CORE_FILES].sort())
     expect(readFileSync(join(dir, 'meta.json'), 'utf8')).toBe(committed)
   })
 
@@ -1016,7 +1121,7 @@ describe('persistInstall', () => {
   })
 
   it('refuses a LICENSE.txt that is a link and writes no file of the install', async () => {
-    const dir = freshDir()
+    const dir = stagedDir()
     const outside = freshDir()
     writeFileSync(join(outside, 'victim.txt'), 'untouched')
     symlinkSync(join(outside, 'victim.txt'), join(dir, 'LICENSE.txt'))
@@ -1024,11 +1129,11 @@ describe('persistInstall', () => {
     await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/symbolic link/)
 
     expect(readFileSync(join(outside, 'victim.txt'), 'utf8')).toBe('untouched')
-    expect(readdirSync(dir)).toEqual(['LICENSE.txt'])
+    expect(readdirSync(dir).sort()).toEqual(['LICENSE.txt', ...CORE_FILES].sort())
   })
 
   it('refuses an .attestation that is a link and writes no file of the install', async () => {
-    const dir = freshDir()
+    const dir = stagedDir()
     const outside = freshDir()
     writeFileSync(join(outside, 'victim.txt'), 'untouched')
     symlinkSync(join(outside, 'victim.txt'), join(dir, '.attestation'))
@@ -1036,7 +1141,20 @@ describe('persistInstall', () => {
     await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/symbolic link/)
 
     expect(readFileSync(join(outside, 'victim.txt'), 'utf8')).toBe('untouched')
-    expect(readdirSync(dir)).toEqual(['.attestation'])
+    expect(readdirSync(dir).sort()).toEqual(['.attestation', ...CORE_FILES].sort())
+  })
+
+  it('refuses a manifest file that is a link and writes no file of the install', async () => {
+    const dir = stagedDir()
+    const outside = freshDir()
+    writeFileSync(join(outside, 'weights'), 'elsewhere')
+    rmSync(join(dir, 'model.onnx'))
+    symlinkSync(join(outside, 'weights'), join(dir, 'model.onnx'))
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/symbolic link/)
+
+    expect(fsHook.log).toEqual([])
+    expect(existsSync(join(dir, 'meta.json'))).toBe(false)
   })
 })
 
@@ -1047,7 +1165,7 @@ describe('persistInstall — the three sources', () => {
   })
 
   it('commits an hf-id install: LICENSE.txt, the attestation with every file hash, meta.json last', async () => {
-    const dir = freshDir()
+    const dir = stagedDir(HF_FILES)
 
     await persistInstall(
       persistArgs(dir, {
@@ -1066,7 +1184,7 @@ describe('persistInstall — the three sources', () => {
     expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
       id: 'acme/nomic-embed',
       source: 'hf-id',
-      installedAt: HF_ATTESTATION.timestamp,
+      installedAt: expect.any(Number),
       dim: 768,
       files: HF_FILES,
       documentPrefix: 'search_document: ',
@@ -1076,7 +1194,7 @@ describe('persistInstall — the three sources', () => {
   })
 
   it('keeps a prefix ending in whitespace unchanged in meta.json (criterion 18)', async () => {
-    const dir = freshDir()
+    const dir = stagedDir(HF_FILES)
 
     await persistInstall(
       persistArgs(dir, {
@@ -1093,7 +1211,7 @@ describe('persistInstall — the three sources', () => {
   })
 
   it('records a card with no license as an empty name, with the card text as LICENSE.txt', async () => {
-    const dir = freshDir()
+    const dir = stagedDir(HF_FILES)
     const noLicense = { ...HF_ATTESTATION, licenseName: '', licenseKind: 'model-card' as const }
 
     await persistInstall(
@@ -1120,7 +1238,7 @@ describe('persistInstall — the three sources', () => {
   ])(
     'records the SHA-256 of the %s license it writes, not a hash the request names',
     async (_source, input) => {
-      const dir = freshDir()
+      const dir = stagedDir(input.manifest === HF_MANIFEST ? HF_FILES : CORE_FILES)
       const attestation = (input.attestation ?? ATTESTATION) as object
 
       await persistInstall(
@@ -1141,7 +1259,7 @@ describe('persistInstall — the three sources', () => {
   )
 
   it('commits a custom import with the user attestation and no LICENSE.txt', async () => {
-    const dir = freshDir()
+    const dir = stagedDir(IMPORT_FILES)
 
     await persistInstall(
       persistArgs(dir, {
@@ -1157,7 +1275,7 @@ describe('persistInstall — the three sources', () => {
     expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
       id: 'acme/finetune',
       source: 'custom-import',
-      installedAt: IMPORT_ATTESTATION.timestamp,
+      installedAt: expect.any(Number),
       dim: 384,
       files: IMPORT_FILES,
     })
@@ -1169,7 +1287,7 @@ describe('persistInstall — the three sources', () => {
   })
 
   it('drops attestation keys it does not know', async () => {
-    const dir = freshDir()
+    const dir = stagedDir()
 
     await persistInstall(
       persistArgs(dir, { attestation: { ...ATTESTATION, injected: '<script>', files: {} } }),
@@ -1294,8 +1412,7 @@ describe('deletePartial', () => {
   })
 
   it('deletes nothing while an install commits into the folder', async () => {
-    const dir = freshDir()
-    writeFileSync(join(dir, 'model.onnx'), 'weights')
+    const dir = stagedDir()
     let release = () => {}
     fsHook.holdWrites = new Promise<void>((resolve) => {
       release = resolve
@@ -1313,12 +1430,9 @@ describe('deletePartial', () => {
     fsHook.holdWrites = null
     release()
     await expect(committing).resolves.toBeUndefined()
-    expect(readdirSync(dir).sort()).toEqual([
-      '.attestation',
-      'LICENSE.txt',
-      'meta.json',
-      'model.onnx',
-    ])
+    expect(readdirSync(dir).sort()).toEqual(
+      ['.attestation', 'LICENSE.txt', 'meta.json', ...CORE_FILES].sort(),
+    )
   })
 
   it('refuses an install commit into the folder while it deletes it, and releases it after', async () => {
@@ -1341,6 +1455,7 @@ describe('deletePartial', () => {
     await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/being written/)
     release()
     await expect(deleting).resolves.toBe('deleted')
+    stageFiles(dir)
     await expect(persistInstall(persistArgs(dir))).resolves.toBeUndefined()
   })
 

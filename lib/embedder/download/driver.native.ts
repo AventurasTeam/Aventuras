@@ -86,14 +86,12 @@ class DownloadCancelledError extends Error {
   }
 }
 
-// expo's File.rename refuses an existing destination, so a reinstall drops the old manifest just
-// before the rename; a crash between the two leaves no meta.json, which every scan reads as partial.
+// Into an absent meta.json only: expo's File.rename refuses an existing destination, so a manifest
+// that landed since the commit's check fails the commit instead of being replaced.
 function writeManifest(dir: Directory, manifest: LocalModelMeta): void {
   const temp = new File(dir, `meta.json.${crypto.randomUUID()}.tmp`)
-  temp.write(JSON.stringify(manifest, null, 2))
   try {
-    const current = new File(dir, 'meta.json')
-    if (current.exists) current.delete()
+    temp.write(JSON.stringify(manifest, null, 2))
     temp.rename('meta.json')
   } catch (error) {
     // The rename's error is the one to report: a stray temp file never reads as a manifest.
@@ -336,7 +334,13 @@ export function createEmbedderDownloadDriver(): DialogDriver {
         licenseText === null
           ? attestation
           : { ...attestation, licenseSha256: await sha256Hex(licenseText) }
-      if (!dir.exists) dir.create({ intermediates: true })
+      // Checked after the hash's await, with nothing awaited from here to the manifest's rename.
+      if (holdsManifest(dir)) throw new Error(`${modelId} is already installed; refusing to commit`)
+      // File.exists is false for a folder: each listed file must be a file a download or stage left.
+      const absent = meta.files.filter((name) => !new File(dir, name).exists)
+      if (absent.length > 0) {
+        throw new Error(`Refusing to commit ${modelId}: ${absent.join(', ')} not in its folder`)
+      }
       if (licenseText !== null) new File(dir, 'LICENSE.txt').write(licenseText)
       new File(dir, '.attestation').write(JSON.stringify(recorded, null, 2))
       writeManifest(dir, meta)

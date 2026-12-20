@@ -537,8 +537,10 @@ On desktop main refuses one at the stage, at the install commit and
 at each download, which checks before it starts and again once the
 response arrives, before it opens the `.part` file and before each
 rename, so a folder that became an install meanwhile is refused. On
-Android the download and the stage refuse one, and the commit only
-follows one of them.
+Android the download, the stage and the commit refuse one. On both, a
+commit never makes the model's folder: it is refused unless every file
+its manifest lists is a regular file the download or the stage left
+there.
 
 ---
 
@@ -556,7 +558,13 @@ The license SHA256 is computed by whatever writes `LICENSE.txt`, from
 the exact text it writes: Electron main on desktop, the download
 driver on Android. The dialog hands over the text, not a hash; main
 rebuilds the attestation from checked fields, so a hash in the request
-never reaches `.attestation`.
+never reaches `.attestation`. Main refuses a source URL that isn't a
+`https://huggingface.co/<id>` model page under the id rule, a revision
+that isn't a 40-digit lowercase commit SHA, and a timestamp that is
+zero, negative or later than the commit. It keeps that timestamp as
+the acceptance time and stamps `meta.json`'s `installedAt` from its
+own clock. It also refuses a manifest listing a file twice, or
+carrying a prefix on a catalog install.
 
 Acceptance is **per model file**, not per-app-version or per-story.
 Removing and re-downloading a model triggers fresh license fetch

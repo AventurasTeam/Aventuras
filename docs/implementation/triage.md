@@ -419,18 +419,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-07). **Settled by** parsing `default_ep` against the EP
   names, so a bad entry fails the catalog parse.
 
-- **The native `meta.json` write can leave no manifest.**
-  `lib/embedder/download/driver.native.ts`'s `writeManifest` deletes
-  the current file before renaming the temp file into place, and writes
-  the temp file outside its `try`: a rename that throws leaves no
-  `meta.json`, and a failed write leaves a stray temp file. Slice 7.8
-  gave `runtime.json` a swap that puts the old file back
-  (`lib/embedder/local/replace-file.native.ts`); the manifest keeps the
-  old shape, since a restored `meta.json` changes what `deletePartial`
-  keeps. Found at Slice 7.8's review (2026-12-07). **Settled by**
-  deciding whether a failed manifest swap should restore the old file,
-  then sharing the helper.
-
 - **The native runtime's catalog lookup is case-sensitive.**
   `lib/embedder/local/runtime.native.ts`'s session build reads a curated
   model's `default_ep` through `getCatalogEntry(modelId)`, which matches
@@ -438,19 +426,6 @@ slice-planning gate forces its resolution before that slice is planned.
   loses the catalog default and runs CPU. Harmless while every shipped
   default is CPU. Found at Slice 7.8's review (2026-12-07). **Settled
   by** looking the entry up by the sanitized folder name.
-
-- **Main's manifest check is looser than canon.** `validatedManifest`
-  in `electron/embedder/downloads.ts` accepts `documentPrefix` and
-  `queryPrefix` on a `catalog` manifest (canon: non-catalog only; the
-  resolver ignores them there), and duplicate names in `files`, which
-  reach `meta.files`. Older than Slice 7.8. Found at Slice 7.8's task
-  review (2026-12-07). The install commit also stores the attestation's
-  `sourceUrl` and `revision` as any string, and takes the renderer's
-  `timestamp`, checked only as finite, as `meta.json`'s `installedAt`
-  (`electron/embedder/downloads.ts:506`), so a renderer can store
-  `installedAt: -5`. Added at Slice 7.8's review (2026-12-07).
-  **Settled by** refusing both in the manifest check, checking the
-  source URL and revision, and main stamping `installedAt` itself.
 
 - **Main's remove checks for running calls once, then awaits.**
   `removeInstalledModel` in `electron/embedder/service.ts` refuses when
@@ -541,18 +516,6 @@ slice-planning gate forces its resolution before that slice is planned.
   traced. Found at Slice 7.8's device run (2026-12-07). **Settled by**
   checking canon's upgrade-prompt rule for a non-catalog model, then a
   test either way.
-
-- **An install commit into an absent folder succeeds.**
-  `persistInstall`'s `prepareInstallFolder`
-  (`electron/embedder/downloads.ts:453`) makes a missing folder and
-  commits into it, and nothing checks that the folder holds the model's
-  files, so a commit with no download or stage before it leaves only
-  `.attestation` and `meta.json` (and `LICENSE.txt` on a licensed
-  path), which lists as a damaged install with `Remove…` offered.
-  `electron/embedder/imports.test.ts:798` pins such a commit's success,
-  into an empty folder. Older than Slice 7.8. Found at Slice 7.8's
-  review (2026-12-07). **Settled by** refusing a commit into an absent
-  folder.
 
 - **Embedder helpers that need one home.** Slice 7.8's closing
   simplifier pass left these, each needing a shared module rather than

@@ -26,6 +26,8 @@ const disk = vi.hoisted(() => ({
   failRenameTo: null as string | null,
   failDeleteOf: null as RegExp | null,
   failCopyOf: null as RegExp | null,
+  // A matching write lands part of its content, then throws.
+  failWriteOf: null as RegExp | null,
   failDirectoryDelete: false,
   onCopy: null as ((sourceName: string) => void) | null,
 }))
@@ -72,6 +74,10 @@ vi.mock('expo-file-system', () => {
     }
     write(content: string): void {
       disk.log.push(`write ${this.name}`)
+      if (disk.failWriteOf?.test(this.name)) {
+        disk.files.set(this.uri, content.slice(0, 1))
+        throw new Error('write failed')
+      }
       disk.files.set(this.uri, content)
     }
     delete(): void {
@@ -185,6 +191,14 @@ const dirOf = (id: string = MODEL_ID): string => modelDir(id).uri
 const fileAt = (name: string, id: string = MODEL_ID): string | undefined =>
   disk.files.get(`${dirOf(id)}/${name}`)
 
+// What a download or stage leaves for the commit, logging nothing.
+function stageFolder(files: readonly string[], id: string = MODEL_ID): void {
+  disk.dirs.add(dirOf(id))
+  for (const name of files) disk.files.set(`${dirOf(id)}/${name}`, `${name} bytes`)
+}
+
+const stageGemma = (): void => stageFolder(Object.keys(entry.files), entry.id)
+
 const gemmaArgs = (licenseText: string, dim = 768): PersistInstallArgs => ({
   source: 'catalog',
   modelId: entry.id,
@@ -223,6 +237,7 @@ beforeEach(() => {
   disk.failRenameTo = null
   disk.failDeleteOf = null
   disk.failCopyOf = null
+  disk.failWriteOf = null
   disk.failDirectoryDelete = false
   disk.onCopy = null
   vi.mocked(copyAsync).mockClear()
@@ -356,6 +371,7 @@ describe('createEmbedderDownloadDriver (native) — writeRuntimeEp and smokeTest
 
 describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
   it('writes LICENSE.txt, .attestation, then the manifest through a temporary file and a rename', async () => {
+    stageGemma()
     await createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms'))
 
     expect(disk.log).toEqual([
@@ -380,6 +396,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
   })
 
   it('records an HF-id prefix verbatim, trailing whitespace kept', async () => {
+    stageFolder(CORE_FILES)
     await createEmbedderDownloadDriver().persistInstall({
       source: 'hf-id',
       modelId: MODEL_ID,
@@ -418,6 +435,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
       userAttested: true as const,
       files: CORE_HASHES,
     }
+    stageFolder(CORE_FILES)
 
     await createEmbedderDownloadDriver().persistInstall({
       source: 'custom-import',
@@ -438,6 +456,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
   })
 
   it('leaves an empty prefix out of meta.json', async () => {
+    stageFolder(CORE_FILES)
     await createEmbedderDownloadDriver().persistInstall({
       source: 'custom-import',
       modelId: MODEL_ID,
@@ -511,19 +530,53 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
     expect(disk.log).toEqual([])
   })
 
-  it('replaces a meta.json already in the folder', async () => {
-    disk.dirs.add(dirOf(entry.id))
-    disk.files.set(`${dirOf(entry.id)}/meta.json`, JSON.stringify({ id: 'stale' }))
+  it('refuses a folder already holding meta.json and writes nothing into it', async () => {
+    stageGemma()
+    const committed = JSON.stringify({ id: entry.id, dim: 768 })
+    disk.files.set(`${dirOf(entry.id)}/meta.json`, committed)
 
-    await createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms', 512))
+    await expect(
+      createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms', 512)),
+    ).rejects.toThrow(/already installed/)
 
-    expect(JSON.parse(fileAt('meta.json', entry.id) ?? 'null')).toMatchObject({
-      id: entry.id,
-      dim: 512,
-    })
+    expect(disk.log).toEqual([])
+    expect(fileAt('meta.json', entry.id)).toBe(committed)
+  })
+
+  it('refuses a commit into a folder that was never created and creates none', async () => {
+    await expect(
+      createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms')),
+    ).rejects.toThrow(/not in its folder/)
+
+    expect(disk.log).toEqual([])
+    expect(disk.dirs.has(dirOf(entry.id))).toBe(false)
+  })
+
+  it('refuses a commit whose manifest lists a file missing from the folder, writing nothing', async () => {
+    stageGemma()
+    disk.files.delete(`${dirOf(entry.id)}/model_quantized.onnx_data`)
+
+    await expect(
+      createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms')),
+    ).rejects.toThrow(/model_quantized\.onnx_data not in its folder/)
+
+    expect(disk.log).toEqual([])
+  })
+
+  it('leaves no meta.json, and no temporary file, when the temporary write fails', async () => {
+    stageGemma()
+    disk.failWriteOf = /^meta\.json\..+\.tmp$/
+
+    await expect(
+      createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms')),
+    ).rejects.toThrow('write failed')
+
+    expect(fileAt('meta.json', entry.id)).toBeUndefined()
+    expect([...disk.files.keys()].filter((path) => path.endsWith('.tmp'))).toEqual([])
   })
 
   it('leaves no meta.json, and no temporary file, when the rename fails', async () => {
+    stageGemma()
     disk.failRenameTo = 'meta.json'
 
     await expect(
@@ -537,6 +590,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
 
   it("surfaces the rename's error when removing the temporary file fails too", async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    stageGemma()
     disk.failRenameTo = 'meta.json'
     disk.failDeleteOf = /^meta\.json\..+\.tmp$/
 
