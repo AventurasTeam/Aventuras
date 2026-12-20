@@ -683,7 +683,7 @@ slice-planning gate forces its resolution before that slice is planned.
   native it stays at 0, under a Dialog's 50, as the native `Select` did
   before Slice 7.8 gave its layer 60. No Popover opens inside a Dialog
   today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
-  same native layer as `Select`'s.
+  same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
 
 - **A phone `Select` ignores `portalHost`.** `components/ui/select.tsx`'s
   `Content` never passes `portalHost` to `PhoneSheetContent`, so a phone
@@ -1686,7 +1686,7 @@ the iframe … Received URL: unknown due to CORS`
   implementer emptied them by editing the database. Unexplained: a
   missed tap, a failed write, or a rewrite after the clear. Not
   reproduced. **Settled by** repeating the tap on a device and reading
-  the row after it.
+  the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
 
 - **Two hyphenated words in App Settings' canon render with a space.**
   `docs/ui/screens/app-settings/app-settings.md:906` ("warn-and-" /
@@ -1755,7 +1755,7 @@ the iframe … Received URL: unknown due to CORS`
   included, so a NanoGPT `Test` at the mock always passes its key
   check. No spec hits it today. Found at Slice 7.13's harness work
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
-  through the mock, answering that route as the provider does.
+  through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
 
 - **A lib module carries a UI routing note.** `lib/embedder/gate.ts`
   (`:10`) says "'provider-missing-endpoint' is fixed on the providers
