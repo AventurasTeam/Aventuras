@@ -188,10 +188,9 @@ Providers with no store — the `'use dom'` documents, the dev
 entry-card document and Storybook's — take a mount-only
 `initialThemeId` and follow later changes through `setTheme`, which
 accepts registry ids only. A provider nested in another (a Storybook
-decorator's, a story's own) writes its theme over its parent's while
-mounted and, on unmount, hands the root element back to its parent
-provider's current theme, not the one the parent had when the nested
-provider mounted.
+decorator's, a story's own) hands the root element back to its parent
+provider's current theme when it unmounts, not the one the parent had
+when the nested provider mounted.
 
 ### First-launch defaults
 
