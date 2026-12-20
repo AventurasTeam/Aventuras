@@ -950,19 +950,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** routing the modifier name through `t()`, or recording
   that key names stay as they are.
 
-- **Nothing stops a new module-scope `t()`.** A `t()` call evaluated
-  at module load (an option list, a label table) resolves once, in the
-  language the bundle loaded under, so it stays English under a stored
-  language and across a rebuild. Slice 7.10's proof found five such
-  lists and moved them to render; nothing catches the next one, since
-  i18n discipline is convention-only
-  ([code-conventions.md → i18n discipline](../code-conventions.md#i18n-discipline)).
-  Slice 7.10's final review found every case on its base with a
-  ~20-line AST check. Filed from Slice 7.10 (2026-12-14). **Settled
-  by** a lint rule or a unit test that fails on a `t()` call outside any
-  function body in `app/`, `components/`, `hooks/` and `lib/`, and the
-  convention doc naming it.
-
 - **Remark doesn't parse tables, so a broken one passes both
   pre-commit hooks.** `package.json`'s `remarkConfig` loads no GFM
   plugin, so remark reads a table as a paragraph, and prettier pads

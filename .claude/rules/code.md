@@ -156,7 +156,8 @@ Primitives in `components/ui/`, domain-agnostic compounds in
 ## i18n discipline
 
 No raw user-facing strings; chrome routes through `t()`.
-Convention-only: no lint rule catches a raw string. See
+Convention-only: no lint rule catches a raw string. A unit test fails
+on a `t()` call at module scope. See
 [code-conventions.md → i18n discipline](../../docs/code-conventions.md#i18n-discipline).
 
 ## Testing discipline
