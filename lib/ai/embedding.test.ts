@@ -2,6 +2,7 @@ import { getEventListeners } from 'node:events'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { boundedSignal } from '@/lib/abort'
 import {
   __resetDiagnosticsGate,
   __resetHttpCallKnownSecrets,
@@ -9,7 +10,7 @@ import {
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
 } from '@/lib/diagnostics'
-import { EmbedderCallError, EmbedderInitError } from '@/lib/embedder'
+import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '@/lib/embedder'
 
 import {
   DEFAULT_EMBED_BATCH_TOKEN_LIMIT,
@@ -529,7 +530,7 @@ describe('embedViaProvider chunks in flight', () => {
     await vi.waitFor(() => expect(held).toHaveLength(2))
     caller.abort()
 
-    await expect(call).rejects.toBeInstanceOf(EmbedderCallError)
+    await expect(call).rejects.toBeInstanceOf(EmbedderCancelledError)
     await settle()
     expect(network.sent()).toBe(2)
     expect(held.map((wire) => wire.request.signal.aborted)).toEqual([true, true])
@@ -553,7 +554,7 @@ describe('embedViaProvider chunks in flight', () => {
 
     await expect(
       embedViaProvider(provider, 'm', texts(200), { abortSignal: caller.signal }),
-    ).rejects.toThrow('provider embedding aborted')
+    ).rejects.toBeInstanceOf(EmbedderCancelledError)
     expect(network.sent()).toBe(2)
   })
 
@@ -573,8 +574,40 @@ describe('embedViaProvider chunks in flight', () => {
 
     await expect(
       embedViaProvider(provider, 'm', texts(2), { abortSignal: caller.signal }),
-    ).rejects.toThrow('provider embedding aborted')
+    ).rejects.toBeInstanceOf(EmbedderCancelledError)
     expect(network.sent()).toBe(0)
+  })
+
+  // lib/embedder/local/cancel.ts: an expiry aborts like a stop and is told apart by its cause.
+  it("keeps a bounded signal's expiry a failed call, in flight or before it starts", async () => {
+    const held: HeldWire[] = []
+    stubNetwork(holding(held))
+    const bounded = boundedSignal(undefined, 10)
+
+    const inFlight = embedViaProvider(provider, 'm', texts(192), { abortSignal: bounded.signal })
+
+    await expect(inFlight).rejects.toBeInstanceOf(EmbedderCallError)
+    expect(held).toHaveLength(2)
+    await expect(
+      embedViaProvider(provider, 'm', texts(2), { abortSignal: bounded.signal }),
+    ).rejects.toThrow('provider embedding aborted')
+    bounded.dispose()
+  })
+
+  it('keeps a chunk failure that came before a stop a failure', async () => {
+    const held: HeldWire[] = []
+    const caller = new AbortController()
+    stubNetwork((wire) => {
+      if (wire.texts[0] === 't0') return errorResponse(401)
+      // The failure aborts this sibling, and the caller stops on hearing it.
+      wire.request.signal.addEventListener('abort', () => caller.abort())
+      return holding(held)(wire)
+    })
+
+    await expect(
+      embedViaProvider(provider, 'm', texts(192), { abortSignal: caller.signal }),
+    ).rejects.toBeInstanceOf(EmbedderInitError)
+    expect(caller.signal.aborted).toBe(true)
   })
 })
 
@@ -606,7 +639,7 @@ describe('embedViaProvider under a runtime with no AbortSignal.any', () => {
     await vi.waitFor(() => expect(held).toHaveLength(2))
     caller.abort()
 
-    await expect(call).rejects.toBeInstanceOf(EmbedderCallError)
+    await expect(call).rejects.toBeInstanceOf(EmbedderCancelledError)
     expect(held.map((wire) => wire.request.signal.aborted)).toEqual([true, true])
   })
 })

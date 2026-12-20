@@ -664,16 +664,6 @@ the iframe … Received URL: unknown due to CORS`
   it. Found at Slice 7.12's review (2026-12-16). **Settled by** resume
   validating or rebuilding staged rows for the family it will publish.
 
-- **A stop on the provider embed path surfaces as a call failure.**
-  `embedViaProvider` (`lib/ai/embedding.ts`) rejects a caller abort as
-  `EmbedderCallError`, never `EmbedderCancelledError`, so
-  `runSyncStage` (`lib/retrieval/sync.ts:93`) reports a stopped provider
-  embed as an embedder failure. Per-turn retrieval's check of its own
-  signal hides it there; a caller without that check would show the
-  `Switch embedder` failure for a plain stop. Pre-existing. Found at
-  Slice 7.12's review (2026-12-16). **Settled by** classifying a
-  caller abort on the provider path as cancelled.
-
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
   `Clear model cache` tap left the pulled device database with the
