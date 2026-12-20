@@ -49,6 +49,13 @@ const loadQuickCrypto = lazyModule(
   () => import('react-native-quick-crypto') as unknown as Promise<QuickCrypto>,
 )
 
+// The read and the hash run on the JS thread: a macrotask between chunks lets a frame, a press
+// and a Cancel through while a large graph hashes.
+const yieldToEventLoop = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0)
+  })
+
 // Chunked so a large model.onnx never sits fully in memory.
 async function hashFile(file: File): Promise<string> {
   const { createHash } = await loadQuickCrypto()
@@ -61,6 +68,7 @@ async function hashFile(file: File): Promise<string> {
       if (bytes.length === 0) break
       hash.update(bytes)
       remaining -= bytes.length
+      if (remaining > 0) await yieldToEventLoop()
     }
   } finally {
     handle.close()

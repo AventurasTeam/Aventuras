@@ -30,6 +30,7 @@ const disk = vi.hoisted(() => ({
   failWriteOf: null as RegExp | null,
   failDirectoryDelete: false,
   onCopy: null as ((sourceName: string) => void) | null,
+  onRead: null as (() => void) | null,
 }))
 
 vi.mock('expo-file-system', () => {
@@ -108,6 +109,7 @@ vi.mock('expo-file-system', () => {
       let offset = 0
       return {
         readBytes: (length: number): Uint8Array => {
+          disk.onRead?.()
           const chunk = bytes.slice(offset, offset + length)
           offset += chunk.length
           return chunk
@@ -240,6 +242,7 @@ beforeEach(() => {
   disk.failWriteOf = null
   disk.failDirectoryDelete = false
   disk.onCopy = null
+  disk.onRead = null
   vi.mocked(copyAsync).mockClear()
   vi.mocked(getDocumentAsync).mockReset()
   vi.mocked(createDownloadResumable).mockReset()
@@ -381,6 +384,33 @@ describe('createEmbedderDownloadDriver (native) — computeSha256', () => {
     await expect(
       createEmbedderDownloadDriver().computeSha256({ modelId: MODEL_ID, fileName: 'config.json' }),
     ).resolves.toBe(sha256('{"model_type":"bert"}'))
+  })
+
+  it('lets the event loop run between chunks of a large file', async () => {
+    const graph = 'g'.repeat(3 * 1024 * 1024 + 7)
+    disk.dirs.add(dirOf())
+    disk.files.set(`${dirOf()}/model.onnx`, graph)
+    const events: string[] = []
+    disk.onRead = () => events.push('read')
+    const ticker = setInterval(() => events.push('tick'), 0)
+
+    let hashed: string
+    try {
+      hashed = await createEmbedderDownloadDriver().computeSha256({
+        modelId: MODEL_ID,
+        fileName: 'model.onnx',
+      })
+    } finally {
+      clearInterval(ticker)
+    }
+
+    expect(hashed).toBe(sha256(graph))
+    const reads = events.flatMap((event, index) => (event === 'read' ? [index] : []))
+    expect(reads).toHaveLength(4)
+    // A tick lands between every two reads, not only before the first or after the last.
+    for (let i = 1; i < reads.length; i++) {
+      expect(events.slice(reads[i - 1], reads[i])).toContain('tick')
+    }
   })
 })
 

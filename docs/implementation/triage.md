@@ -399,14 +399,6 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-07). **Settled by** one cancelled-import error both
   drivers throw.
 
-- **The native file hash blocks the JS thread.**
-  `lib/embedder/download/driver.native.ts`'s `hashFile` reads and
-  hashes in a loop that never yields, so hashing a 300 MB graph freezes
-  the UI (Cancel included) for its whole duration, after a download and
-  after an import's copy alike. Older than Slice 7.8. Found at Slice
-  7.8's task review (2026-12-07). **Settled by** yielding between
-  chunks, or hashing off the JS thread.
-
 - **The import dialog shows small files as 0.0 MB.** Each picked file's
   row in `components/compounds/embedder-download-dialog.tsx` formats
   its size in megabytes with one decimal, so the three JSON files read
