@@ -133,6 +133,10 @@ slice plans when relevant.
   — react-hook-form subscribes in a passive effect off the web, so a field
   mounting with a row switch shows the row before it; mount fields once the
   form holds the row, and test with the native path forced under jsdom.
+- [`instanceof HTMLElement` passes on native](./instanceof-htmlelement-passes-on-native.md)
+  — React Native polyfills the global with its own element class, so a
+  "web DOM node" check holds on Android; gate DOM-only paths on
+  `Platform.OS === 'web'`.
 
 ### rn-primitives substrate
 

@@ -1121,18 +1121,6 @@ the iframe … Received URL: unknown due to CORS`
   reproduced. **Settled by** repeating the tap on a device and reading
   the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
 
-- **A wizard assist error's `Details` crashes on Android.** Tapping
-  `Details` under a failed assist call (seen on Suggest tone)
-  on the slot AVD's debug build raised a render error,
-  `_domNode.scrollIntoView is not a function`, from `useRevealOnOpen`
-  in `components/compounds/entry-card-system.tsx:53`: `domNode`'s
-  `instanceof HTMLElement` check passes on native, where the node has
-  no `scrollIntoView`. The file's comment says it renders only inside a
-  web document, but `components/wizard/ai-assist.tsx` imports its
-  `DetailsDisclosure` for every platform. Pre-existing. Found at Slice
-  7.12's review (2026-12-17). **Settled by** a native-safe reveal, or
-  a disclosure the wizard can use on native.
-
 - **Three loose types the embedder code builds on.**
   `EmbeddingTarget.providerId?: string | null`
   (`lib/db/stories/settings-ops.ts`) lets `null` and `undefined` both
