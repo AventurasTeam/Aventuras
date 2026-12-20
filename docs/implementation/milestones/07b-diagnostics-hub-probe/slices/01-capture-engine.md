@@ -1004,6 +1004,14 @@ mutate, run, restore with `cp`; never `git stash`):
   the renderer), or does it stay on `console`? Found at Slice 7.10's
   review (2026-12-14).
 
+- **The model card's fetch timeout stops at the headers.**
+  `lib/embedder/download/model-card.ts`'s fetch helper clears its timer
+  once the response headers arrive, so a body that stalls leaves the
+  card fetch waiting until the user cancels. Older than Slice 7.8,
+  whose HF listing fetch now keeps its timer through the body read.
+  Found at Slice 7.8's review (2026-12-07). **Settled by** one fetch
+  helper whose timer covers the body. Routed here from the triage inbox (2026-12-20): this slice's R5 builds that one helper for the model card's requests and the Hugging Face ones, so the settle is its timer also covering the body read.
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._

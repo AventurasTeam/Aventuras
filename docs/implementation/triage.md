@@ -286,17 +286,6 @@ slice-planning gate forces its resolution before that slice is planned.
   line; if it doesn't, pruning the expanded rows only on a landed
   listing.
 
-- **A rejected installed-models listing on the live resolve reaches the
-  reader as an `orchestrator` error, so no embedder fix action is
-  offered.** A desktop IPC failure reading the installed models rejects
-  `resolveStoryEmbedder`; the phase rethrows and the orchestrator maps
-  it to `orchestrator` (once 7b.2 lands it is also captured at stage
-  `resolve` with reason `unexpected`, which is the slice doc's contract
-  with 7b.2), so the reader shows a generic error rather than an
-  `embedder` failure with its fix action. Found at Slice 7.5's PR
-  review (2026-12-05). **Settled by** a fix action for that case, or a
-  decision that a failed read keeps the generic error.
-
 - **A story can be deleted while its embedding swap stages.**
   `deleteStory` (`lib/actions/stories/delete-story.ts`) refuses only
   while one of the story's branches is generating; unlike branch delete
@@ -334,18 +323,6 @@ slice-planning gate forces its resolution before that slice is planned.
   backend, which meets the `{ reason: 'no-model' }` sentinels in
   `lib/embedder-swap/app-deps.ts`. Found at Slice 7.5's review
   (2026-12-05). **Settled by** a blocked arm discriminated by backend.
-
-- **The abort-aware embedder resolve is written twice.** Per-turn
-  retrieval (`lib/pipeline/definitions/per-turn-retrieval.ts`) and the
-  close's happenings (`lib/pipeline/definitions/close-agent/close-happenings.ts`)
-  each wrap the awaited resolve in the same catch: a cancel ends the
-  phase aborted whatever the listing raised, anything else is rethrown,
-  and a cancel after the resolve outranks its failure. Slice 7.5's
-  review left them apart because Slice 7b.2 adds its probe capture
-  inside the retrieval copy's catch. Found at Slice 7.5's review
-  (2026-12-05). **Settled by** one helper taking the signal and the
-  resolve, once 7b.2's capture has landed, or a decision that the two
-  stay apart.
 
 - **A `__proto__` key vanishes from the provider's record fields.**
   zod 4's record parse drops an own `__proto__` key without an error
@@ -510,21 +487,6 @@ slice-planning gate forces its resolution before that slice is planned.
   needs two failed reads. Found during Slice 7.4's CodeRabbit review
   (2026-12-06). **Settled by** a C2 carve-out for guarded writers, or a
   split of 7.3's error (`landed: 'yes' | 'unknown'`).
-
-- **A leave taken during a save can skip the guard after a revert.**
-  `requestLeave`'s clean fast path
-  (`components/settings/save-session-core.tsx:502-511`, Story Settings'
-  code moved verbatim from `components/story-settings/save-session.tsx:410-419`)
-  proceeds while a commit is in flight if the draft was reverted to the
-  stored value during the write. On a route leave the reverted value is
-  lost and the written one lands; on an App Settings tab switch nothing
-  is lost, but the old tab republishes dirty. The window is a revert
-  within the write (tens of milliseconds). Found during Slice 7.4's
-  CodeRabbit review (2026-12-06). Owner: Milestone 7c's Slice 7c.1, which
-  reworks Story Settings' session for per-tab saves. **Settled by**
-  queueing a leave while `committing`, and counting a committed but not
-  persisted section as still dirty in the post-write release, with tests
-  on both surfaces.
 
 - **Two polite live regions are flattened away on Android.**
   `components/compounds/memory-run-banner.tsx:51` and
@@ -709,14 +671,6 @@ slice-planning gate forces its resolution before that slice is planned.
   covers network failures, timeouts and 5xx. Added at Slice 7.8's
   review (2026-12-07). **Settled by** a failure reason per case, each
   with its own copy and the error's detail.
-
-- **The model card's fetch timeout stops at the headers.**
-  `lib/embedder/download/model-card.ts`'s fetch helper clears its timer
-  once the response headers arrive, so a body that stalls leaves the
-  card fetch waiting until the user cancels. Older than Slice 7.8,
-  whose HF listing fetch now keeps its timer through the body read.
-  Found at Slice 7.8's review (2026-12-07). **Settled by** one fetch
-  helper whose timer covers the body.
 
 - **The download writer ignores short writes.**
   `electron/embedder/downloads.ts` writes each received chunk with one
@@ -1385,20 +1339,6 @@ slice-planning gate forces its resolution before that slice is planned.
   before another story opens over a busy one, copies the same cancel and
   its silence (2026-12-15). **Settled by** an error line in the dialog,
   in both, or recording that a silent retry is enough.
-
-- **Milestone 7b's hub entry plans a pop-back that can leave a busy
-  story.** Slice 7b.4 has the hub entry go through `useSurfaceNavigate`,
-  popping back to a hub already in the stack
-  ([its slice](./milestones/07b-diagnostics-hub-probe/slices/04-hub-shell-calls-logs.md)).
-  Since Slice 7.15, App Settings and the hub open over a busy story, and
-  a hub in the stack can sit on the Library or on another story's
-  screen; popping back to it removes the story's screens past both leave
-  guards, the hole Slice 7.15 closed for `Open App Settings` by pushing
-  when the App Settings below isn't on the story's stack
-  ([its notes](./milestones/07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#developer-decisions)).
-  Raised in review of Slice 7.15's follow-up (2026-12-15). **Settled
-  by** Slice 7b.4 taking the same rule, or recording why the hub
-  differs.
 
 - **Two older comments misdescribe their code.**
   `lib/pipeline/types.ts`' `storyId` / `branchId` comment on

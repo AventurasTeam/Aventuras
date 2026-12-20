@@ -774,6 +774,21 @@ tab }`, changing Story Settings' exported snapshot type with this
   a "last played" time would be `last_opened_at`, which the story list
   already shows.
 
+- **A leave taken during a save can skip the guard after a revert.**
+  `requestLeave`'s clean fast path
+  (`components/settings/save-session-core.tsx:502-511`, Story Settings'
+  code moved verbatim from `components/story-settings/save-session.tsx:410-419`)
+  proceeds while a commit is in flight if the draft was reverted to the
+  stored value during the write. On a route leave the reverted value is
+  lost and the written one lands; on an App Settings tab switch nothing
+  is lost, but the old tab republishes dirty. The window is a revert
+  within the write (tens of milliseconds). Found during Slice 7.4's
+  CodeRabbit review (2026-12-06). Owner: Milestone 7c's Slice 7c.1, which
+  reworks Story Settings' session for per-tab saves. **Settled by**
+  queueing a leave while `committing`, and counting a committed but not
+  persisted section as still dirty in the post-write release, with tests
+  on both surfaces. Routed here from the triage inbox (2026-12-20); this slice's `requestTab` calls `requestLeave`.
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._
