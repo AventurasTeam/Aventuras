@@ -32,6 +32,7 @@ export type CustomHeadersFault =
   | { kind: 'blank-name' }
   | { kind: 'not-token'; name: string }
   | { kind: 'dropped-name'; name: string }
+  | { kind: 'reserved-name'; name: string }
   | { kind: 'duplicate-name'; name: string }
   | { kind: 'unsendable-value'; name: string }
 
@@ -153,6 +154,8 @@ function headerFault(
   if (name.trim() === '') return { kind: 'blank-name' }
   if (!isHeaderToken(name)) return { kind: 'not-token', name }
   if (isDroppedHeaderName(name)) return { kind: 'dropped-name', name }
+  // zod's record parse skips a `__proto__` key before any key rule runs, so it would save as nothing.
+  if (name === '__proto__') return { kind: 'reserved-name', name }
   // fetch folds same-named headers together, whatever their casing.
   if (seen.has(name.toLowerCase())) return { kind: 'duplicate-name', name }
   if (!isSendableHeaderValue(value)) return { kind: 'unsendable-value', name }

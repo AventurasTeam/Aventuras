@@ -55,6 +55,7 @@
           "blankName": "A header name can't be blank.",
           "notToken": "\"{{name}}\" isn't a valid header name: use letters, digits and hyphens.",
           "droppedName": "Header \"{{name}}\" can't be sent: the app's requests drop it.",
+          "reservedName": "\"{{name}}\" can't be a header name: it wouldn't be saved.",
           "duplicateName": "Header \"{{name}}\" repeats another name, ignoring case.",
           "unsendableValue": "Header \"{{name}}\" has a value a request can't carry: use printable ASCII only."
         }

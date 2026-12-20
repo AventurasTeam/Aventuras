@@ -446,6 +446,13 @@ describe('providerDraftFault', () => {
       `Header "PROXY-Authorization" can't be sent: the app's requests drop it.`,
     ],
     [
+      'a name the saved record would drop',
+      ANTHROPIC,
+      { customHeadersText: '{"__proto__": "a"}' },
+      { field: 'customHeaders', kind: 'reserved-name', name: '__proto__' },
+      `"__proto__" can't be a header name: it wouldn't be saved.`,
+    ],
+    [
       'names equal but for case',
       ANTHROPIC,
       { customHeadersText: '{"X-Org": "a", "x-org": "b"}' },

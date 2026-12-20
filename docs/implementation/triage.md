@@ -70,16 +70,6 @@ slice-planning gate forces its resolution before that slice is planned.
   re-triaging that entry: a same-dim cross-model E2E, or a reworded
   reason it stays parked.
 
-- **A `__proto__` key vanishes from the provider's record fields.**
-  zod 4's record parse drops an own `__proto__` key without an error
-  (verified), so `contextWindowOverrides` (pre-existing),
-  `capabilityOverrides` and `customHeaders`, whose name rule accepts it
-  as an HTTP token, lose it
-  (`lib/db/app-settings/app-settings-schema.ts:50-53,122,127`). A
-  writer stores the parsed value, so such a key saves as nothing, with
-  no message. Found at Slice 7.3's review (2026-12-05). **Settled by**
-  refusing the key in each record's key schema, with a test per field.
-
 - **The re-read after a settings write shares the boot hydrate's
   paths.** `rehydrateAppSettings` runs `hydrateAppSettings`
   (`lib/stores/app-settings/app-settings.ts:86-122`), so a failed
