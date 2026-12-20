@@ -5,6 +5,7 @@ import { goToReader, goToWorld, openStory } from '../flows/navigation'
 import { takeTurn } from '../flows/turn'
 import { currentBranchId, queryApp, queryScalar } from '../harness/db'
 import { installEmbedderModel } from '../harness/embedder'
+import { escapeRegExp } from '../harness/i18n'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { promptOf, startMockLlm, type MockLlm } from '../harness/mock-llm'
 import {
@@ -689,7 +690,7 @@ test.describe('periodic classifier — unassigned agent', () => {
 // The pass's prompt lists rows as `- [<placeholder>] <name>`, nested places indented
 // (lib/prompts/bundled/periodic-classifier.ts), so a reply can name them once the call is held.
 function placeholderIn(prompt: string, name: string): string {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const escaped = escapeRegExp(name)
   // The name ends at a kind or status, a description, or the line's end, so a longer name it
   // prefixes isn't matched.
   const match = new RegExp(`^\\s*- \\[([a-z]+\\d+)\\] ${escaped}(?= \\(| —|$)`, 'm').exec(prompt)

@@ -6,6 +6,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 import type { ReaderFontScale } from '@/lib/db'
 import type { DensitySetting } from '@/lib/density'
 import { t } from '@/lib/i18n'
+import { escapeRegExp } from '@/lib/regexp'
 import { ThemeProvider, themes } from '@/lib/themes'
 
 import {
@@ -80,8 +81,6 @@ function panelArgs(
     ...overrides,
   }
 }
-
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // The warning's copy with any one-decimal ratio, so its absence isn't checked against one value.
 function lowContrastCopy(): RegExp {

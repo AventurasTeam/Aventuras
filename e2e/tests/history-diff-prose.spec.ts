@@ -5,7 +5,7 @@ import { goToPlot, goToReader, goToWorld, openStory, undoFromReader } from '../f
 import { takeTurn } from '../flows/turn'
 import { currentBranchId, entityState, queryApp } from '../harness/db'
 import { installEmbedderModel } from '../harness/embedder'
-import { t } from '../harness/i18n'
+import { escapeRegExp, t } from '../harness/i18n'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { promptOf, startMockLlm, type MockLlm } from '../harness/mock-llm'
 import { suppressNativeUnloadDialogRace } from '../harness/reload'
@@ -65,7 +65,7 @@ async function undoInReader(page: Page, label: string, confirmTitle?: string): P
 // The pass's prompt lists rows as `- [<placeholder>] <name>`
 // (lib/prompts/bundled/periodic-classifier.ts), so a reply can name them once the call is held.
 function placeholderIn(prompt: string, name: string): string {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const escaped = escapeRegExp(name)
   const match = new RegExp(`^\\s*- \\[([a-z]+\\d+)\\] ${escaped}(?= \\(| —|$)`, 'm').exec(prompt)
   if (match === null) throw new Error(`the pass's prompt lists no "${name}"`)
   return match[1]

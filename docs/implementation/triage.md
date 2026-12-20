@@ -912,17 +912,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** one hex-bytes helper the four share, and the surface builder
   exported beside `deriveAccent`.
 
-- **`escapeRegExp` is copied into seven files.** `lib/history/field-labels.ts`,
-  `lib/pipeline/definitions/close-agent/ids.ts`,
-  `components/reader/peek/peek-content.stories.tsx`,
-  `components/compounds/appearance-settings-panel.stories.tsx` (Slice
-  7.9's), `e2e/locators/rail.ts`, `e2e/harness/i18n.ts` and
-  `e2e/tests/turn-creates.spec.ts` each define their own. Found by
-  Slice 7.9's simplifier pass (2026-12-13). **Settled by** one helper
-  in a lib module the app, the stories and `e2e/` can all import
-  (e2e can't load app barrels at runtime, so check where it may
-  import from first).
-
 - **One abort-shim stream case never checks that the stream didn't
   throw.** `lib/ai/hermes-abort.test.ts`'s "streams the narrative to its
   finish" checks that `readParts`' `thrown` is undefined, which a

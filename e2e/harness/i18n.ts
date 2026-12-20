@@ -3,6 +3,8 @@ import { join } from 'node:path'
 
 import { createInstance } from 'i18next'
 
+import { escapeRegExp } from '@/lib/regexp'
+
 // Loose signature on purpose: lib/i18n augments the i18next module with the
 // app's resource types (strict keys), which we don't want to duplicate in the
 // harness — selectors pass keys as plain strings.
@@ -64,7 +66,7 @@ export const t: Translate = (key, options) => {
   return cached(key, options)
 }
 
-export const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export { escapeRegExp }
 
 // `{{n, number}}` groups digits, so a number slot's sentinel is found as the app formats it.
 const NUMBER_SENTINEL = 987_654_000
