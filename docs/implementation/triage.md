@@ -398,14 +398,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** the dev document taking the stored density, accent
   and font scale as props, or no density provider on web.
 
-- **`min-h-touch` isn't in tailwind-merge's `min-h` group.** The
-  `min-h` entry of `extendTailwindMerge` in `lib/utils.ts` (`:47`)
-  lists only the control-height values, so merging `min-h-touch` with
-  `min-h-0` keeps both and a caller can't override the phone floor, at
-  every `min-h-touch` site. Found while implementing Slice
-  7.9 (2026-12-13). **Settled by** adding `touch` to that group, with
-  a test.
-
 - **`APP_SETTINGS_DEFAULTS.appearance` is cast, not checked.**
   `lib/db/app-settings/app-settings-defaults.ts:42` ends the appearance
   defaults with `as Appearance`, so a required key left out still

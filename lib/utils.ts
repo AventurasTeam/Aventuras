@@ -33,6 +33,9 @@ const CONTROL_HEIGHT_VALUES = [
 const ROW_X_VALUES = ['row-x-xs', 'row-x-sm', 'row-x-md', 'row-x-lg'] as const
 const ROW_Y_VALUES = ['row-y-xs', 'row-y-sm', 'row-y-md', 'row-y-lg'] as const
 
+// Phone tap floor (touch.md) — `min-height` only.
+const TOUCH_FLOOR_VALUES = ['touch'] as const
+
 // Chrome bar height — `height` only (the bar isn't square, so no w / min-h).
 const BAR_HEIGHT_VALUES = ['bar-md'] as const
 
@@ -45,7 +48,7 @@ const twMerge = extendTailwindMerge({
     classGroups: {
       h: [{ h: [...CONTROL_HEIGHT_VALUES, ...BAR_HEIGHT_VALUES] }],
       w: [{ w: [...CONTROL_HEIGHT_VALUES] }],
-      'min-h': [{ 'min-h': [...CONTROL_HEIGHT_VALUES] }],
+      'min-h': [{ 'min-h': [...CONTROL_HEIGHT_VALUES, ...TOUCH_FLOOR_VALUES] }],
       pl: [{ pl: [...ROW_X_VALUES] }],
       pr: [{ pr: [...ROW_X_VALUES] }],
       px: [{ px: [...ROW_X_VALUES] }],
