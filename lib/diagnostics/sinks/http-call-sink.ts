@@ -1,6 +1,12 @@
 import { generateId } from '@/lib/ids'
+import { messageOf } from '@/lib/thrown'
 
-import { redactHeaders, redactResponseHeaders, redactUrl } from './http-redaction'
+import {
+  redactHeaders,
+  redactResponseHeaders,
+  redactSecretsInText,
+  redactUrl,
+} from './http-redaction'
 import { isDiagnosticsEnabled } from '../core/gate'
 import { logger } from '../core/logger'
 import { diagnosticsStore } from '../core/store'
@@ -129,7 +135,7 @@ export const httpCallSink = {
         state: 'failed',
         endedAt: now,
         durationMs: now - startedAt,
-        error: error instanceof Error ? error.message : String(error),
+        error: redactSecretsInText(messageOf(error)),
       }
     })
   },

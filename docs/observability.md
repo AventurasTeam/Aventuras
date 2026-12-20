@@ -847,7 +847,7 @@ httpCallSink.completeCall(id: string, args: {
   bodyCaptured?: false             // written only when given
 }): void
 
-httpCallSink.failCall(id: string, error: string): void
+httpCallSink.failCall(id: string, error: unknown): void
 
 // Boot-configured retained-body byte ceiling (defaults to 50 MiB; native sets 20 MiB from app/_layout.tsx)
 setHttpBodyByteCeiling(bytes: number): void
@@ -875,7 +875,7 @@ const fetchWithCapture = (source: string, actionId?: string) => async (url, opts
     httpCallSink.completeCall(id, { status: res.status /* ... */ })
     return res
   } catch (err) {
-    httpCallSink.failCall(id, String(err))
+    httpCallSink.failCall(id, err)
     throw err
   }
 }
@@ -982,8 +982,10 @@ header whose name is a registered custom header's is stored as
 `'***'`, and any other value goes through `redactHeaderValue`, a
 response's `set-cookie` aside. Same approach extends to
 URL query strings — parse the URL, exact-match each query
-parameter value, redact in place. Body redaction is out of scope:
-provider SDKs don't place keys in bodies. The captured body is the
+parameter value, redact in place. `failCall` stores the error's
+message through `redactSecretsInText`, so a transport rejection that
+quotes the request URL keeps Google's `?key=` out of the row. Body
+redaction is out of scope: provider SDKs don't place keys in bodies. The captured body is the
 body sent, the call's custom JSON merged in
 ([`patterns/model-settings.md → Fields`](./ui/patterns/model-settings.md#fields)),
 so a value the user puts there shows in the capture as typed.

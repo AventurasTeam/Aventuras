@@ -87,6 +87,41 @@ describe('httpCallSink', () => {
     expect(row.durationMs).toBe(300)
   })
 
+  it('stores a rejection that quotes the request URL with its key redacted', () => {
+    registerProviderSecrets({ apiKey: 'AIzaFakeKey0123456789' })
+    const id = httpCallSink.beginCall({
+      method: 'GET',
+      url: 'https://generativelanguage.example.test/v1beta/models?key=AIzaFakeKey0123456789',
+      requestHeaders: {},
+    })
+
+    httpCallSink.failCall(
+      id,
+      new TypeError(
+        'fetch failed: https://generativelanguage.example.test/v1beta/models?key=AIzaFakeKey0123456789 (ECONNRESET)',
+      ),
+    )
+
+    expect(diagnosticsStore.getState().httpCalls[0].error).toBe(
+      'fetch failed: https://generativelanguage.example.test/v1beta/models?key=*** (ECONNRESET)',
+    )
+  })
+
+  it('stores a null-prototype rejection as a label rather than throwing', () => {
+    const id = httpCallSink.beginCall({
+      method: 'GET',
+      url: 'https://api.example.test/v1/models',
+      requestHeaders: {},
+    })
+
+    httpCallSink.failCall(id, Object.create(null))
+
+    expect(diagnosticsStore.getState().httpCalls[0]).toMatchObject({
+      state: 'failed',
+      error: '[uncoercible value]',
+    })
+  })
+
   it('is a no-op while diagnostics are disabled', () => {
     configureDiagnosticsGate({ isEnabled: () => false, isDebugEnabled: () => false })
     const id = httpCallSink.beginCall({

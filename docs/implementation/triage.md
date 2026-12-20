@@ -171,26 +171,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `subsystem` on `phase_failed`, and aligning canon's `phase-logic` type
   with the code's.
 
-- **`failCall` stores a transport error's message unredacted, though
-  `beginCall` redacts the URL.** `lib/diagnostics/sinks/http-call-sink.ts`
-  `failCall` (~:125-135) stores `error.message`, or `String(error)`,
-  as it comes, while `beginCall` stores the URL through `redactUrl`
-  (~:97). A transport rejection whose text quoted the request URL
-  would put Google's `?key=` into the captured row. The code is
-  verified; whether any real transport (Chromium, OkHttp, URLSession)
-  puts the URL in its rejection text is not. Slice 7b.1 rewrites
-  `failCall` (`errorName`) and is the likely owner, though its doc
-  doesn't mention redacting the message. Found at Slice 7.2's review
-  (2026-12-04). **Settled by** passing the stored message through
-  `redactSecretsInText`. The response-body half (Slice 7.3's review,
-  2026-12-05): `completeCall` stores a response body through
-  `snapshotBody` as it comes, so a provider that echoes a key or a
-  custom header value in a body keeps it in the row; and a custom
-  header value under 20 characters never joins the value set, so even
-  the substring pass leaves it in body or error text. Settling it
-  decides the body pass and how a short value is matched there without
-  blanking common words.
-
 - **Two catalog filters let non-chat models through.** NIM's
   whole-part filter (`lib/ai/catalog-rows.ts:51-95`) keeps
   `nvidia/nv-embedcode-7b-v1`, `nvidia/nv-rerankqa-mistral-4b-v3` and
