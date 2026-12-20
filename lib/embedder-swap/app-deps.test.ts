@@ -11,7 +11,9 @@ import {
   buildStorySettings,
   clearSwapTargetOp,
   compositeText,
+  ensureVecTables,
   execRaw,
+  packFloat32,
   setSwapTargetOp,
   sourceHash,
   stories,
@@ -25,6 +27,7 @@ import {
   type StorySettings,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { plantVec } from '@/lib/db/__tests__/vec-fixtures'
 import { logger } from '@/lib/diagnostics'
 import {
   createDrainController,
@@ -71,6 +74,7 @@ import {
   runExclusive,
   startStorySwap,
   storyIdsWithAdmittedLocalTarget,
+  storyVectorDims,
   SwapBusyError,
   SwapConfigError,
   swapMarkerStored,
@@ -1294,6 +1298,54 @@ describe('refreshEmbeddingStatus per story', () => {
     deps.onDrained('s1')
 
     await vi.waitFor(() => expect(embeddingStatusStore.getState().staleByStory).toEqual({}))
+  })
+})
+
+describe('storyVectorDims', () => {
+  it("names the dim families holding the story's vectors under the model, across its branches", async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    sqlite
+      .prepare('INSERT INTO stories (id, title, created_at, updated_at) VALUES (?,?,?,?)')
+      .run('s1', 'S', 1, 1)
+    sqlite
+      .prepare('INSERT INTO stories (id, title, created_at, updated_at) VALUES (?,?,?,?)')
+      .run('s2', 'S2', 1, 1)
+    await db.insert(branches).values([
+      { id: 'b1', storyId: 's1', name: 'main', createdAt: 1 },
+      { id: 'b2', storyId: 's1', name: 'fork', createdAt: 2 },
+      { id: 'b3', storyId: 's2', name: 'main', createdAt: 1 },
+    ])
+    const plant = async (branchId: string, modelId: string, dim: number) => {
+      await ensureVecTables(dim, async (sql) => {
+        sqlite.exec(sql)
+      })
+      plantVec(sqlite, {
+        kind: 'entity',
+        id: `e_${branchId}`,
+        branchId,
+        modelId,
+        dim,
+        sourceHash: sourceHash('h'),
+        vector: packFloat32(new Float32Array(dim)),
+      })
+    }
+    await plant('b1', MINILM, 384)
+    await plant('b2', MINILM, 768)
+    await plant('b3', MINILM, 512)
+    await plant('b1', GEMMA, 1024)
+    vi.stubGlobal('window', {
+      aventurasDb: {
+        query: async (sql: string, params: unknown[]) => ({
+          rows: (sqlite.prepare(sql).all(...(params as string[])) as object[]).map((row) =>
+            Object.values(row),
+          ),
+        }),
+      },
+    })
+
+    await expect(storyVectorDims('s1', MINILM, { db, runInTransaction })).resolves.toEqual([
+      384, 768,
+    ])
   })
 })
 

@@ -36,6 +36,7 @@ export {
   setDrainStatusSink,
   startStorySwap,
   storyAdmissionOwner,
+  storyVectorDims,
   swapMarkerStored,
   withTurnAdmission,
   SwapBusyError,

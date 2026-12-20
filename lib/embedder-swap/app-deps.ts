@@ -10,6 +10,7 @@ import {
   countStaleRows,
   db,
   execRaw,
+  findVecDims,
   isVecFamilyTable,
   listTableNames,
   partitionByStoredVector,
@@ -650,6 +651,24 @@ export async function refreshEmbeddingStatus(
 export function forgetEmbeddingStatus(storyId: string): void {
   latestStatusRequest.delete(storyId)
   embeddingStatusStore.forget(storyId)
+}
+
+/** The dim families holding the story's vectors under `modelId`, across its branches. */
+export async function storyVectorDims(
+  storyId: string,
+  modelId: string,
+  ctx: DbCtx = defaultCtx(),
+): Promise<number[]> {
+  const branchRows = await ctx.db
+    .select({ id: branches.id })
+    .from(branches)
+    .where(eq(branches.storyId, storyId))
+  return findVecDims(
+    await listTableNames(),
+    branchRows.map((branch) => branch.id),
+    modelId,
+    queryRows,
+  )
 }
 
 /**

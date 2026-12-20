@@ -804,7 +804,12 @@ dimension (a default set before the probe rule, or a cache an endpoint
 change or `Clear model cache` wiped) is probed once at run time, and
 the run goes on with the result, rather than failing for a dimension
 it can learn. A truncating story whose native dimension is unknown is
-left as it is. A
+left as it is. A provider story whose dimension, cached or probed, is
+no family its stored vectors are in (a cleared cache re-probed onto an
+upstream of another size) fails the run as an embedder failure naming
+both, rather than read a family holding none of its vectors with
+nothing flagged stale; re-indexing the story moves it onto the served
+dimension, as a same-model cross-dimension swap. A
 successful probe persists the positive dimension on that cached model
 (and same-endpoint `/models` refreshes preserve probed `embeddingDim`
 entries for `customModelIds` so launch refreshes do not strip them;
