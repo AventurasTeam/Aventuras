@@ -21,13 +21,15 @@ vi.mock('@/hooks/use-tier', () => ({ useTier: () => layout.tier }))
 
 // rn-primitives' Root keeps `open` in its own state; the stub's Root reads it from here.
 const root = vi.hoisted(() => ({ open: false }))
+// The host the stub's Portal was last asked to render into.
+const portal = vi.hoisted(() => ({ hostName: undefined as string | undefined }))
 
 // Stands in for rn-primitives' select, whose native build this project can't load: the Portal
 // renders in place while open, and Overlay and Content keep their style.
 vi.mock('@rn-primitives/select', async () => {
   const { createContext, createElement, Fragment, useContext } = await import('react')
   const { View } = await import('react-native')
-  type Props = { style?: object; children?: ReactNode }
+  type Props = { style?: object; hostName?: string; children?: ReactNode }
   const RootContext = createContext({ open: false, onOpenChange: (_open: boolean) => {} })
   const part = ({ children }: Props) => createElement(Fragment, null, children)
   return {
@@ -38,7 +40,10 @@ vi.mock('@rn-primitives/select', async () => {
         children,
       ),
     useRootContext: () => useContext(RootContext),
-    Portal: ({ children }: Props) => (useContext(RootContext).open ? part({ children }) : null),
+    Portal: ({ hostName, children }: Props) => {
+      portal.hostName = hostName
+      return useContext(RootContext).open ? part({ children }) : null
+    },
     Overlay: ({ style, children }: Props) => createElement(View, { style }, children),
     Content: ({ style, children }: Props) => createElement(View, { style }, children),
     Viewport: part,
@@ -96,11 +101,11 @@ vi.mock('@/components/ui/sheet', () => ({
 vi.mock('@/lib/stores', () => ({ useRegisteredOverlay: () => {} }))
 vi.mock('@/lib/themes', () => ({ useTheme: () => ({ theme: { colors: {} } }) }))
 
-function select(open: boolean) {
+function select(open: boolean, portalHost?: string) {
   root.open = open
   return (
     <SelectPrimitive.Root>
-      <SelectPrimitive.Content>
+      <SelectPrimitive.Content portalHost={portalHost}>
         <View testID="options" />
       </SelectPrimitive.Content>
     </SelectPrimitive.Root>
@@ -119,6 +124,7 @@ function layerOf(element: HTMLElement): string | undefined {
 
 beforeEach(() => {
   layout.tier = 'phone'
+  portal.hostName = undefined
   keyboard.dismissKeyboard.mockResolvedValue(undefined)
   keyboard.isKeyboardVisible.mockReturnValue(true)
 })
@@ -172,5 +178,15 @@ describe.each<Tier>(['phone', 'tablet'])("a native %s Select's layer", (tier) =>
     render(select(true))
 
     expect(layerOf(screen.getByTestId('options'))).toBe('60')
+  })
+})
+
+describe.each<Tier>(['phone', 'tablet'])("a native %s Select's portal", (tier) => {
+  it('renders into the host its content names', () => {
+    layout.tier = tier
+
+    render(select(true, 'above-sheets'))
+
+    expect(portal.hostName).toBe('above-sheets')
   })
 })
