@@ -28,6 +28,16 @@ export class HashMismatchError extends Error {
   }
 }
 
+/** A stage the user cancelled: a deliberate stop, never a failed import. */
+export class ImportCancelledError extends Error {
+  readonly cancelled = true
+
+  constructor() {
+    super('Import cancelled')
+    this.name = 'ImportCancelledError'
+  }
+}
+
 export function downloadFailureCode(error: unknown): DownloadFailureCode {
   return error instanceof EmbedderDownloadError ? error.code : 'unknown'
 }

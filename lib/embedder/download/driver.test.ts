@@ -11,7 +11,7 @@ import { __resetRemovalMarksForTest, tryMarkLocalModelForRemoval } from '../loca
 import { EmbedderInitError } from '../types'
 import { buildDownloadPlan, type DownloadPlanRow } from './catalog-files'
 import { createEmbedderDownloadDriver } from './driver'
-import { EmbedderDownloadError, HashMismatchError } from './failure'
+import { EmbedderDownloadError, HashMismatchError, ImportCancelledError } from './failure'
 import { resolveHfModel } from './hf-model'
 
 const entry = getCatalogEntry('Xenova/all-MiniLM-L6-v2')
@@ -516,7 +516,7 @@ describe('createEmbedderDownloadDriver — stageImport', () => {
     expect(bridge.stageImport).toHaveBeenCalledWith({ handle: 'pick-1', modelId: 'acme/finetune' })
   })
 
-  it('throws a cancelled error when main reports the stage cancelled', async () => {
+  it('throws a cancelled import, not a cancelled download, when main reports the stage cancelled', async () => {
     const bridge = makeBridge({
       stageImport: vi.fn(
         async () => ({ ok: false, reason: 'cancelled', message: 'Import cancelled' }) as const,
@@ -524,9 +524,10 @@ describe('createEmbedderDownloadDriver — stageImport', () => {
     })
     vi.stubGlobal('window', { aventurasEmbedder: bridge })
 
-    await expect(
-      createEmbedderDownloadDriver().stageImport({ modelId: 'acme/finetune', bundle }),
-    ).rejects.toMatchObject({ cancelled: true })
+    const staging = createEmbedderDownloadDriver().stageImport({ modelId: 'acme/finetune', bundle })
+
+    await expect(staging).rejects.toBeInstanceOf(ImportCancelledError)
+    await expect(staging).rejects.toMatchObject({ cancelled: true, message: 'Import cancelled' })
   })
 
   it("throws main's message when it refuses the stage", async () => {

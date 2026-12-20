@@ -4,7 +4,7 @@ import type { DialogDriver } from '@/components/compounds/embedder-download-dial
 import { logger } from '@/lib/diagnostics'
 
 import { resolveBridge } from './bridge'
-import { EmbedderDownloadError, HashMismatchError } from './failure'
+import { EmbedderDownloadError, HashMismatchError, ImportCancelledError } from './failure'
 import { resolveHfModel } from './hf-model'
 import { checkInstallArgs } from './install-args'
 import { fetchModelCard } from './model-card'
@@ -93,7 +93,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
     async stageImport({ modelId, bundle }) {
       const result = await resolveBridge().stageImport({ handle: bundle.handle, modelId })
       if (result.ok) return result.files
-      if (result.reason === 'cancelled') throw new DownloadCancelledError()
+      if (result.reason === 'cancelled') throw new ImportCancelledError()
       logger.error('embedder.stage_import_failed', {
         modelId,
         reason: result.reason,

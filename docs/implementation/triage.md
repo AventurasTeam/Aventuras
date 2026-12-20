@@ -392,13 +392,6 @@ slice-planning gate forces its resolution before that slice is planned.
   taken for an App Settings warning. **Settled by** reaching the
   commands through a public API, or a patch that exports them.
 
-- **The desktop stage's cancel reads as a cancelled download.**
-  `lib/embedder/download/driver.ts` rejects a cancelled `stageImport`
-  with `DownloadCancelledError` ("Download cancelled"), where main and
-  the native driver say "Import cancelled". Found at Slice 7.8's task
-  review (2026-12-07). **Settled by** one cancelled-import error both
-  drivers throw.
-
 - **The download dialog's failure copy blurs three cases.** In
   `components/compounds/embedder-download-dialog.tsx`, a download
   path's failed smoke test carries no error detail (the import path
