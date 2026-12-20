@@ -1,8 +1,9 @@
 import { ExternalLink, X } from 'lucide-react-native'
-import { useCallback, useRef, type ReactElement, type Ref, type RefCallback } from 'react'
+import { useCallback, useRef, type ReactElement, type Ref } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
 import { IconAction } from '@/components/ui/icon-action'
+import { mergeRefs } from '@/components/ui/merge-refs'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import type { TriggerProps } from '@/components/ui/searchable-overlay-list'
 import { Text } from '@/components/ui/text'
@@ -38,17 +39,6 @@ type PickerFieldProps = TriggerProps &
     className?: string
   }
 
-// `renderTrigger`'s child sits under `PopoverPrimitive.Trigger asChild`, which composes its
-// own ref/handlers onto top-level props (lessons-learned/aschild-slot-props.md) — hence the merge.
-function mergeRefs<T>(...refs: (Ref<T> | undefined)[]): RefCallback<T> {
-  return (node) => {
-    for (const ref of refs) {
-      if (typeof ref === 'function') ref(node)
-      else if (ref != null) (ref as { current: T | null }).current = node
-    }
-  }
-}
-
 /** The Input-sized trigger the in-overlay pickers share: value or placeholder, optional clear. */
 export function PickerField({
   ref,
@@ -70,6 +60,8 @@ export function PickerField({
   ...rest
 }: PickerFieldProps) {
   const innerRef = useRef<View>(null)
+  // `renderTrigger`'s child sits under `PopoverPrimitive.Trigger asChild`, which composes its own
+  // ref/handlers onto top-level props (lessons-learned/aschild-slot-props.md) — hence the merge.
   const setRef = mergeRefs<View>(innerRef, ref as Ref<View>)
   const invalid = ariaInvalid === true || ariaInvalid === 'true'
   const accessibleLabel =
