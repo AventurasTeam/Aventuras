@@ -251,6 +251,9 @@ type DeriveAccentSurface<M extends ThemeMode = ThemeMode> = {
   bgSunken: string // active theme's --bg-sunken (dark landedTintShare)
 }
 
+// The one builder of a theme's surface, for the provider and App Settings' contrast warning alike.
+function accentSurfaceOf<T extends Theme>(theme: T): DeriveAccentSurface<T['mode']>
+
 // Lowercase #rrggbb; normalizeHexColor (lib/hex-color.ts) is its only source.
 type HexColor = string & { readonly __hexColor: unique symbol }
 

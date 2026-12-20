@@ -11,6 +11,7 @@ export {
 export { curatedAccentSwatches, type AccentSwatch } from './core/accent-swatches'
 export { contrastRatio } from './core/contrast'
 export {
+  accentSurfaceOf,
   deriveAccent,
   resolveThemeWithAccent,
   type DeriveAccentSurface,

@@ -15,7 +15,7 @@ import { Text } from '@/components/ui/text'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
 import { useDensity, type DensityValue } from '@/lib/density'
-import { HEX_COLOR } from '@/lib/hex-color'
+import { hexBytes, normalizeHexColor } from '@/lib/hex-color'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -40,16 +40,6 @@ type ColorPickerProps = {
 
 const DEFAULT_CUSTOM_HEX = '#3b82f6'
 
-function normalizeHex(input: string): string | null {
-  const trimmed = input.trim()
-  if (!HEX_COLOR.test(trimmed)) return null
-  if (trimmed.length === 4) {
-    const [, r, g, b] = trimmed
-    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase()
-  }
-  return trimmed.toLowerCase()
-}
-
 function eqColor(a: string | null, b: string | null): boolean {
   if (a == null || b == null) return a === b
   return a.toLowerCase() === b.toLowerCase()
@@ -62,20 +52,10 @@ function fillStyle(color: string): ViewStyle {
 
 // YIQ contrast heuristic — converts the swatch background to perceived
 // brightness and decides whether the overlaid Check should be dark or light.
-function isLightColor(hex: string): boolean {
-  const raw = hex.startsWith('#') ? hex.slice(1) : hex
-  let r = 0
-  let g = 0
-  let b = 0
-  if (raw.length === 3) {
-    r = parseInt(raw[0]! + raw[0]!, 16)
-    g = parseInt(raw[1]! + raw[1]!, 16)
-    b = parseInt(raw[2]! + raw[2]!, 16)
-  } else if (raw.length === 6) {
-    r = parseInt(raw.slice(0, 2), 16)
-    g = parseInt(raw.slice(2, 4), 16)
-    b = parseInt(raw.slice(4, 6), 16)
-  }
+function isLightColor(color: string): boolean {
+  const hex = normalizeHexColor(color)
+  if (hex === null) return false
+  const [r, g, b] = hexBytes(hex)
   return (r * 299 + g * 587 + b * 114) / 1000 >= 128
 }
 
@@ -183,13 +163,13 @@ function CustomEditor({
   const [hexInput, setHexInput] = useState<string>(initial.toLowerCase())
 
   useEffect(() => {
-    const normalized = normalizeHex(hexInput)
+    const normalized = normalizeHexColor(hexInput)
     if (normalized && normalized !== localHex) {
       setLocalHex(normalized)
     }
   }, [hexInput, localHex])
 
-  const inputValid = normalizeHex(hexInput) !== null
+  const inputValid = normalizeHexColor(hexInput) !== null
   const warning = customWarning?.(localHex) ?? null
   const previewStyle = inputValid ? fillStyle(localHex) : undefined
 

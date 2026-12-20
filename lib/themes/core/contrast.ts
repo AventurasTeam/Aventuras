@@ -1,9 +1,4 @@
-function hexToRgb(hex: string): [number, number, number] {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim())
-  if (!m) throw new Error(`invalid hex: ${hex}`)
-  const n = parseInt(m[1], 16)
-  return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff]
-}
+import { hexBytes } from '@/lib/hex-color'
 
 function srgbToLinear(c: number): number {
   const s = c / 255
@@ -11,7 +6,7 @@ function srgbToLinear(c: number): number {
 }
 
 export function relativeLuminance(hex: string): number {
-  const [r, g, b] = hexToRgb(hex).map(srgbToLinear) as [number, number, number]
+  const [r, g, b] = hexBytes(hex).map(srgbToLinear) as [number, number, number]
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 

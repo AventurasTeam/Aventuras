@@ -363,20 +363,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** `satisfies Appearance`, after checking the other
   casts in that object.
 
-- **`lib/themes`' accent helpers parse hex three ways and build the
-  surface twice.** `lib/themes/core/derive-accent.ts` (`hexToBytes`),
-  `oklab.ts` (`srgbChannels`) and `contrast.ts` (`hexToRgb`) each parse
-  `#rrggbb` privately, beside `ColorPicker`'s own copy; and the
-  `DeriveAccentSurface` a theme yields is built both in
-  `resolveThemeWithAccent` and in the Appearance panel's low-contrast
-  warning (`components/compounds/appearance-settings-panel.tsx`). The
-  two theme helpers came with Slice 7.9; `contrast.ts` and
-  `ColorPicker` are older. Found by Slice 7.9's simplifier pass
-  (2026-12-13), which left them: one parser and an exported
-  surface-of-theme helper need a home in `lib/themes`' API. **Settled
-  by** one hex-bytes helper the four share, and the surface builder
-  exported beside `deriveAccent`.
-
 - **One abort-shim stream case never checks that the stream didn't
   throw.** `lib/ai/hermes-abort.test.ts`'s "streams the narrative to its
   finish" checks that `readParts`' `thrown` is undefined, which a

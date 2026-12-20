@@ -9,6 +9,7 @@ import { Spinner, SPINNER_PX } from '@/components/ui/spinner'
 import { Text } from '@/components/ui/text'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import type { EntryMetadata, SuggestionCategory } from '@/lib/db'
+import { hexBytes } from '@/lib/hex-color'
 import { t } from '@/lib/i18n'
 import { resolveAccentColor, useTheme, type AccentHex } from '@/lib/themes'
 import { cn } from '@/lib/utils'
@@ -83,10 +84,8 @@ function overlaySpinnerPx(stackPx: number): number {
 }
 
 function tintOf(hex: AccentHex, alpha: number): string {
-  const body = hex.slice(1)
-  const full = body.length === 3 ? body.replace(/./g, (c) => c + c) : body
-  const n = Number.parseInt(full, 16)
-  return `rgba(${(n >> 16) & 0xff}, ${(n >> 8) & 0xff}, ${n & 0xff}, ${alpha})`
+  const [r, g, b] = hexBytes(hex)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
 function SuggestionChipRow({

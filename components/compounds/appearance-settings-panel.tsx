@@ -13,6 +13,7 @@ import type { DensitySetting } from '@/lib/density'
 import { normalizeHexColor } from '@/lib/hex-color'
 import { t } from '@/lib/i18n'
 import {
+  accentSurfaceOf,
   contrastRatio,
   curatedAccentSwatches,
   deriveAccent,
@@ -46,12 +47,7 @@ function toReaderFontScale(value: string): ReaderFontScale | undefined {
 function lowContrastWarning(hex: string, theme: Theme): ReactNode {
   const accent = normalizeHexColor(hex)
   if (accent == null) return null
-  const { accentFg } = deriveAccent(accent, {
-    mode: theme.mode,
-    bgBase: theme.colors['--bg-base'],
-    bgRaised: theme.colors['--bg-raised'],
-    bgSunken: theme.colors['--bg-sunken'],
-  })
+  const { accentFg } = deriveAccent(accent, accentSurfaceOf(theme))
   const ratio = contrastRatio(accentFg, accent)
   if (ratio >= MIN_ACCENT_FG_CONTRAST) return null
   // Floored, not rounded: a failing 4.48 must not read as 4.5:1.
