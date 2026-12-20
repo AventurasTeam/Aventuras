@@ -3,6 +3,7 @@ import { mkdir, open, realpath, rm, stat } from 'node:fs/promises'
 import { basename, join, resolve, sep } from 'node:path'
 
 import { claimFolder } from './folder-claims'
+import type { RunExclusive } from './handlers'
 import { IMPORT_JSON_FILES, importSetProblem, type ImportSetProblem } from './import-rules'
 import { embeddersRoot, holdsManifest, inspectForWrite, requireModelDir } from './paths'
 import { evictPipeline } from './service'
@@ -109,13 +110,13 @@ async function copyHashing(
 
 /**
  * Custom-import picks, owned by main: the renderer holds an opaque handle, never a path.
- * `root` defaults to userData's embedders/. `isFolderBusy` is main's own count of embedder calls on
- * a folder: a renderer reload resets the renderer's hold, not this, so a stage checks it too.
+ * `root` defaults to userData's embedders/. A stage holds its folder through `runExclusive`, main's
+ * own count of embedder calls: a renderer reload resets the renderer's hold, not this.
  */
 export function createImportPicks(deps: {
   root?: string
   showOpenDialog: ShowOpenDialog
-  isFolderBusy: (dir: string) => boolean
+  runExclusive: RunExclusive
 }): {
   pick(senderId: number): ReturnType<EmbedderBridge['pickImportFiles']>
   stage(senderId: number, args: unknown): ReturnType<EmbedderBridge['stageImport']>
@@ -186,15 +187,24 @@ export function createImportPicks(deps: {
     } catch (error) {
       return refused(messageOf(error))
     }
-    const inUse = refused(
-      `"${modelId}" is in use: an embedder call is running on its folder. Try again in a moment.`,
-    )
-    if (deps.isFolderBusy(dir)) return inUse
     const root = await realRootOf(rootOf())
+    const run = await deps.runExclusive(dir, () => copyInto(dir, files, root, signal))
+    if (!run.busy) return run.value
+    return refused(
+      `"${modelId}" is in use: an embedder call or a remove holds its folder. Try again in a moment.`,
+    )
+  }
+
+  // No call starts on the folder from the eviction to the last copy: each would read a half-filled one.
+  async function copyInto(
+    dir: string,
+    files: readonly PickedFile[],
+    root: string,
+    signal: AbortSignal,
+  ): Promise<StageResult> {
     try {
       // A leftover partial: no scan lists it, and a session cached on it would outlive its files.
       await evictPipeline(dir)
-      if (deps.isFolderBusy(dir)) return inUse
       await rm(dir, { recursive: true, force: true })
       await mkdir(dir, { recursive: true })
       const staged: { fileName: string; sha256: string }[] = []

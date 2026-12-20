@@ -502,10 +502,10 @@ Flow:
    A stage and a partial delete are also refused while main's
    per-folder call count is above zero (an embed, a token count, a
    smoke test or an execution-provider change running on the folder): a
-   renderer reload resets the renderer's hold, not that count. A partial
-   delete, like a remove, then holds the folder alone until it ends:
-   main refuses any call on the folder meanwhile, and refuses an
-   execution-provider change while another runs on the same folder.
+   renderer reload resets the renderer's hold, not that count. A stage
+   and a partial delete, like a remove, then hold the folder alone until
+   they end: main refuses any call on the folder meanwhile, and refuses
+   an execution-provider change while another runs on the same folder.
 3. **Execution provider** — the picked EP is written to the folder's
    `runtime.json` (`source: 'user'`).
 4. **Smoke-test embed** runs under that EP and must return a vector

@@ -44,7 +44,7 @@ const embedderCalls = embedderCallHandlers()
 const importPicks = createImportPicks({
   // Looked up at call time, so an E2E run can stub the dialog on Electron's module object.
   showOpenDialog: (opts) => dialog.showOpenDialog(opts),
-  isFolderBusy: embedderCalls.isFolderBusy,
+  runExclusive: embedderCalls.runExclusive,
 })
 
 const isDev = !app.isPackaged

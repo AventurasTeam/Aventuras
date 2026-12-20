@@ -36,7 +36,7 @@ export function embedderCallHandlers(root?: string): EmbedderCallHandlers {
   const isFolderBusy = (modelDir: string): boolean => isCounted(modelDir) || exclusive.has(modelDir)
 
   const removalUnderWay = (modelId: string): string =>
-    `Can't use ${modelId}: a remove of its folder is under way.`
+    `Can't use ${modelId}: its folder is being removed or replaced.`
 
   async function onFolder<T>(
     modelId: string,

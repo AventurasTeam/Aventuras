@@ -461,7 +461,7 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
     const picks = createImportPicks({
       root,
       showOpenDialog: async () => ({ canceled: false, filePaths: picked }),
-      isFolderBusy: () => false,
+      runExclusive: alone,
     })
     fsHook.opened = []
 
