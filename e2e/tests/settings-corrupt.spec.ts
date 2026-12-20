@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 import { queryApp } from '../harness/db'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { corruptAppSettings, createSeededUserDataDir, removeUserDataDir } from '../harness/seed'
+import { readStoredSettings } from '../harness/stored-settings'
 import { home } from '../locators/home'
 import { onboarding } from '../locators/onboarding'
 import { recovery } from '../locators/recovery'
@@ -45,12 +46,9 @@ test.describe('settings-corrupt recovery', () => {
 
     // Reset rewrote the singleton to defaults (providers gone, per the copy's warning), Skip
     // stamped it, and every story stayed.
-    const [[providers, completedAt]] = await queryApp(
-      page,
-      `SELECT providers, onboarding_completed_at FROM app_settings WHERE id = 'singleton'`,
-    )
-    expect(JSON.parse(providers as string)).toEqual([])
-    expect(completedAt).not.toBeNull()
+    const stored = await readStoredSettings(page)
+    expect(stored.providers).toEqual([])
+    expect(stored.completedAt).not.toBeNull()
     const [[stories]] = await queryApp(page, `SELECT count(*) FROM stories`)
     expect(Number(stories)).toBeGreaterThan(0)
   })

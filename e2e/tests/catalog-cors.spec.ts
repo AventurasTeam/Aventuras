@@ -3,7 +3,6 @@ import type { AddressInfo } from 'node:net'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { queryApp } from '../harness/db'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import {
   createSeededUserDataDir,
@@ -11,6 +10,7 @@ import {
   setProviderApiKey,
   setProviderEndpoint,
 } from '../harness/seed'
+import { readStoredProviders } from '../harness/stored-settings'
 
 // tech-stack.md → Vercel AI SDK, Desktop transport: Electron main replaces CORS headers and 204s
 // an erroring preflight; each server here needs that. The refresh's Bearer key forces a preflight.
@@ -84,13 +84,9 @@ type StoredCatalog = { ids: string[]; fetched: boolean }
 
 // The fixture seeds one OpenAI-compatible provider. `cachedAt` marks a list a fetch stored.
 async function compatibleCatalog(page: Page): Promise<StoredCatalog> {
-  const [[raw]] = await queryApp(page, `SELECT providers FROM app_settings WHERE id = 'singleton'`)
-  const providers = JSON.parse(raw as string) as {
-    type: string
-    cachedModels?: { id: string }[]
-    cachedAt?: number
-  }[]
-  const compatible = providers.filter((provider) => provider.type === 'openai-compatible')
+  const compatible = (await readStoredProviders(page)).filter(
+    (provider) => provider.type === 'openai-compatible',
+  )
   if (compatible.length !== 1) {
     throw new Error(`expected one openai-compatible provider, found ${compatible.length}`)
   }

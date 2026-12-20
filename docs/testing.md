@@ -271,6 +271,7 @@ e2e/
     display.ts    an Xvfb per launch under E2E_VIRTUAL_DISPLAY
     seed.ts       build a temp userData: seed → temp DB, copy fixture embedder model
     db.ts         typed DB assertions via app.evaluate (entries, deltas, vec rows)
+    stored-settings.ts  app_settings read back and parsed: providers, onboarding columns
     i18n.ts       boot i18next once; t(key, vars) → resolved accessible-name strings
     mock-llm.ts   local HTTP server; a seeded openai-compatible provider points at it
   locators/       role/name + scope-anchor Locator factories, one file per surface
