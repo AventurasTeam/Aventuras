@@ -2316,13 +2316,17 @@ quiet.
 
 ```ts
 type CallRetryError =
-  | {
+  | ({
       tier: 'provider'
       reason: 'auth' | 'network' | 'timeout' | 'unknown'
       detail: string // the error's cause chain, or a timeout's `<target>: timeout after <ms>ms`
-      possibleCapabilityMismatch?: CapabilityHint // see Fatal error categories
-      fromOverride?: boolean // set with the hint: the call ran on the story's override (Fatal error categories)
-    }
+    } & (
+      | { possibleCapabilityMismatch?: undefined; fromOverride?: undefined }
+      | {
+          possibleCapabilityMismatch: CapabilityHint // see Fatal error categories
+          fromOverride: boolean // the call ran on the story's override (Fatal error categories)
+        }
+    ))
   | { tier: 'parse'; detail: string; attempt: number }
   | ({ tier: 'context-window' } & ContextWindowFailure)
   | ({ tier: 'reply-cut-off' } & ReplyCutOffFailure)
@@ -2620,13 +2624,18 @@ undo.
 
 ```ts
 type PipelineError =
-  | {
+  | ({
       kind: 'provider'
       reason: 'auth' | 'network' | 'timeout' | 'unknown'
       detail: string
-      possibleCapabilityMismatch?: CapabilityHint // from CallRetryError, or the narrative's stream error
-      fromOverride?: boolean // set with the hint: the call's settings came from the story's override, so its copy names the override's setting
-    }
+    } & (
+      | { possibleCapabilityMismatch?: undefined; fromOverride?: undefined; target?: undefined }
+      | {
+          possibleCapabilityMismatch: CapabilityHint // from CallRetryError, or the narrative's stream error
+          fromOverride: boolean // the call's settings came from the story's override, so its copy names the override's setting
+          target?: ResolveTarget // the slot the failing call resolved, so the hint's fix follows it; the narrative's carries none
+        }
+    ))
   | {
       kind: 'phase-logic'
       detail: string // malformed output, contract violation

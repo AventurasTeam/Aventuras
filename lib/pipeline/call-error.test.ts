@@ -74,12 +74,14 @@ describe('toPipelineError', () => {
       reason: 'unknown',
       detail: 'thinking is not supported',
       possibleCapabilityMismatch: HINT,
+      fromOverride: false,
     }
     expect(toPipelineError(e, 'classifier')).toStrictEqual({
       kind: 'provider',
       reason: 'unknown',
       detail: 'thinking is not supported',
       possibleCapabilityMismatch: HINT,
+      fromOverride: false,
       target: 'classifier',
     })
   })
@@ -118,12 +120,14 @@ describe('toPipelineError', () => {
         reason: 'unknown',
         detail: 'thinking is not supported',
         possibleCapabilityMismatch: HINT,
+        fromOverride: false,
       }
       expect(toPipelineError(e, target)).toStrictEqual({
         kind: 'provider',
         reason: 'unknown',
         detail: 'thinking is not supported',
         possibleCapabilityMismatch: HINT,
+        fromOverride: false,
         target,
       })
     },

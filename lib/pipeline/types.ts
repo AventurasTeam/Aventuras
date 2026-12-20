@@ -32,19 +32,17 @@ export type ConfigResolverError = {
 export type PhaseLogicSubsystem = 'empty-reply' | 'suggestions-unusable'
 
 export type PipelineError =
-  | ({
-      kind: 'provider'
-      reason: ProviderReason
-      detail: string
-      // Best-effort hint: a 4xx body naming a capability the request carried
-      // (generation-pipeline.md → Fatal error categories).
-      possibleCapabilityMismatch?: CapabilityHint
-      // Set with the hint: the call ran on the story's override, so the copy names its setting.
-      fromOverride?: boolean
-    } & (
-      | { target?: undefined }
-      /** Only with the hint: the slot the failing call resolved, so the hint's fix follows it. */
-      | { possibleCapabilityMismatch: CapabilityHint; target: ResolveTarget }
+  | ({ kind: 'provider'; reason: ProviderReason; detail: string } & (
+      | { possibleCapabilityMismatch?: undefined; fromOverride?: undefined; target?: undefined }
+      | {
+          // Best-effort hint: a 4xx body naming a capability the request carried
+          // (generation-pipeline.md → Fatal error categories).
+          possibleCapabilityMismatch: CapabilityHint
+          // The call ran on the story's override, so the copy names its setting.
+          fromOverride: boolean
+          /** The slot the failing call resolved, so the hint's fix follows it; the narrative's has none. */
+          target?: ResolveTarget
+        }
     ))
   | { kind: 'phase-logic'; detail: string; phaseName?: string; subsystem?: PhaseLogicSubsystem }
   | {

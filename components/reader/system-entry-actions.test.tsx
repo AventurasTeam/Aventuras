@@ -195,6 +195,7 @@ const CLOSE_HINTED = {
   reason: 'unknown',
   detail: "400: 'tool_choice' is not supported",
   possibleCapabilityMismatch: { capability: 'toolCalling', matched: 'tool_choice' },
+  fromOverride: false,
 } satisfies PipelineError
 
 const OVERFLOW_MESSAGE =
@@ -1655,6 +1656,7 @@ describe('profileFixSlot', () => {
         reason: 'unknown',
         detail: 'Bad Request: json_schema is not supported',
         possibleCapabilityMismatch: { capability: 'structuredOutput', matched: 'json_schema' },
+        fromOverride: false,
         target: 'suggestion',
       },
       undefined,
@@ -1681,6 +1683,7 @@ describe('profileFixSlot', () => {
         reason: 'unknown',
         detail: 'thinking is not supported',
         possibleCapabilityMismatch: { capability: 'reasoning', matched: 'thinking' },
+        fromOverride: false,
       },
       'lore-mgmt',
     )
@@ -1812,6 +1815,7 @@ describe('the fix-action table', () => {
             reason: 'unknown',
             detail: 'json_schema is not supported',
             possibleCapabilityMismatch: { capability: 'structuredOutput', matched: 'json_schema' },
+            fromOverride: false,
           },
           'suggestion',
         ),
@@ -2462,6 +2466,7 @@ describe('window and capability-hint entries', () => {
     reason: 'network',
     detail: "400: 'thinking' is not supported for this model",
     possibleCapabilityMismatch: { capability: 'reasoning', matched: 'thinking' },
+    fromOverride: false,
   } satisfies PipelineError
 
   const PASS_HINTED = {
@@ -2469,6 +2474,7 @@ describe('window and capability-hint entries', () => {
     reason: 'unknown',
     detail: 'Bad Request: json_schema is not supported',
     possibleCapabilityMismatch: { capability: 'structuredOutput', matched: 'json_schema' },
+    fromOverride: false,
   } satisfies PipelineError
 
   const TURN_WINDOW_COPY =

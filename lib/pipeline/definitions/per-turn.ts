@@ -293,16 +293,17 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
         : {}),
     })
     const hint = call.capabilityHintOf(streamError)
+    const failure = {
+      kind: 'provider' as const,
+      reason: streamErrorReason(streamError),
+      detail: describeProviderError(streamError),
+    }
     return {
       status: 'failed',
-      error: {
-        kind: 'provider',
-        reason: streamErrorReason(streamError),
-        detail: describeProviderError(streamError),
-        ...(hint !== undefined
-          ? { possibleCapabilityMismatch: hint, fromOverride: call.fromOverride }
-          : {}),
-      },
+      error:
+        hint === undefined
+          ? failure
+          : { ...failure, possibleCapabilityMismatch: hint, fromOverride: call.fromOverride },
     }
   }
 

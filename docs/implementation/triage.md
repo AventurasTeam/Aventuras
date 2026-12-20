@@ -234,17 +234,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** `satisfies Appearance`, after checking the other
   casts in that object.
 
-- **`fromOverride` rides beside a hint by convention.**
-  `CallWithRetryOpts` (`lib/ai/transport/call-with-retry.ts`) ties the
-  call's model id to `carried`, but `fromOverride`, which names whose
-  setting a hint's copy points at, stays an independent optional: a
-  caller passing `carried` on an override call without it gets copy
-  pointing at the global setting (`components/reader/cut-off-copy.ts`
-  reads undefined as global). Both callers pass it today. Found at Slice
-  7.6's slice review (2026-12-13); older than the slice, so filed rather
-  than fixed. **Settled by** carrying it in the same `carried` branch of
-  the options type.
-
 - **The Diagnostics tab's writes have no catch.**
   `components/app-settings/panels/diagnostics-tab-panel.tsx:25-26`
   call `void setDiagnosticsEnabled(next, ctx)` and
@@ -451,11 +440,3 @@ the iframe … Received URL: unknown due to CORS`
   refuse it. No writer is known to produce one. Pre-existing type. Found
   at Slice 7.14's review (2026-12-19). **Settled by** a target type that
   requires the id when the backend is `provider`.
-
-- **`fromOverride` on a provider error is tied to its hint by a
-  comment only.** `PipelineError`'s provider variant
-  (`lib/pipeline/types.ts`) carries `fromOverride?` documented as set
-  with the capability hint, but the type allows it alone; Slice 7.14's
-  review made `target` a union with the hint and left this older field.
-  Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
-  by** `fromOverride` joining the hint's arm of that union.

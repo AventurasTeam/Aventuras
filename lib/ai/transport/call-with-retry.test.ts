@@ -429,7 +429,12 @@ describe('callWithRetry and the capability hint', () => {
         throw rejected()
       },
       (raw) => JSON.parse(raw),
-      { ...opts(new AbortController().signal), carried: () => carried, modelId: 'model-1' },
+      {
+        ...opts(new AbortController().signal),
+        carried: () => carried,
+        modelId: 'model-1',
+        fromOverride: false,
+      },
     )
     expect(res).toMatchObject({
       status: 'failed',

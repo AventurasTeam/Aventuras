@@ -18,14 +18,14 @@ export type ProviderReason = 'auth' | 'network' | 'timeout' | 'unknown'
 
 // lib/ai-local vocabulary; the pipeline maps it to PipelineError, so lib/ai has no upward import.
 export type CallRetryError =
-  | {
-      tier: 'provider'
-      reason: ProviderReason
-      detail: string
-      possibleCapabilityMismatch?: CapabilityHint
-      /** Set with the hint: the call's settings were the story override's, so its copy names it. */
-      fromOverride?: boolean
-    }
+  | ({ tier: 'provider'; reason: ProviderReason; detail: string } & (
+      | { possibleCapabilityMismatch?: undefined; fromOverride?: undefined }
+      | {
+          possibleCapabilityMismatch: CapabilityHint
+          /** The call's settings were the story override's, so the hint's copy names it. */
+          fromOverride: boolean
+        }
+    ))
   | { tier: 'parse'; detail: string; attempt: number }
   | ({ tier: 'context-window' } & ContextWindowFailure)
   | ({ tier: 'reply-cut-off' } & ReplyCutOffFailure)
@@ -315,21 +315,21 @@ export function capabilityHintOf(
 
 type ProviderFailure = Extract<CallRetryError, { tier: 'provider' }>
 
+/**
+ * The failed request as a hint reads it: what it carried, the call's model id (capabilityHintOf),
+ * and whether it ran on the story's override, which the hint's copy names.
+ */
+export type SentRequest = { carried: CarriedCapabilities; modelId: string; fromOverride: boolean }
+
 /** The narrative's stream error: a rejection has a status to read, anything else is the transport. */
 export function streamErrorReason(error: unknown): ProviderReason {
   return APICallError.isInstance(error) ? classifyProviderError(error).error.reason : 'network'
 }
 
-/**
- * `carried`: what the failed request carried, for the hint; a caller that doesn't say gets none.
- * `fromOverride` rides beside a hint, naming whose setting the hint's copy points at; `modelId`
- * is the call's model (capabilityHintOf).
- */
+/** `sent`: the failed request, for the hint; a caller that doesn't say gets none. */
 export function classifyProviderError(
   error: unknown,
-  carried: CarriedCapabilities = CARRIED_NOTHING,
-  fromOverride?: boolean,
-  modelId?: string,
+  sent?: SentRequest,
 ): {
   error: ProviderFailure
   retryable: boolean
@@ -341,18 +341,13 @@ export function classifyProviderError(
   if (APICallError.isInstance(error)) {
     const status = error.statusCode
     const retryAfterMs = parseRetryAfter(error.responseHeaders)
-    const hint = capabilityHintOf(error, carried, modelId)
-    const failure = (reason: ProviderFailure['reason']): ProviderFailure => ({
-      tier: 'provider',
-      reason,
-      detail: describeProviderError(error),
-      ...(hint !== undefined
-        ? {
-            possibleCapabilityMismatch: hint,
-            ...(fromOverride !== undefined ? { fromOverride } : {}),
-          }
-        : {}),
-    })
+    const hint = sent && capabilityHintOf(error, sent.carried, sent.modelId)
+    const failure = (reason: ProviderReason): ProviderFailure => {
+      const unhinted = { tier: 'provider' as const, reason, detail: describeProviderError(error) }
+      return sent !== undefined && hint !== undefined
+        ? { ...unhinted, possibleCapabilityMismatch: hint, fromOverride: sent.fromOverride }
+        : unhinted
+    }
     // An overflow recurs on every attempt, whatever its status.
     const overflow = recognizeOverflow(error) !== null
     if (status === 401 || status === 403) {
