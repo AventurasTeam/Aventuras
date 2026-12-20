@@ -54,11 +54,20 @@ describe('logger', () => {
     ['app.rejection_handled_late', 'warn'],
     ['app.rejection_tracker_unavailable', 'error'],
     ['bootstrap.app_settings_insert_failed', 'error'],
+    ['bootstrap.app_settings_hydrate_failed', 'error'],
+    ['bootstrap.settings_reset_failed', 'error'],
   ] as const)('mirrors %s to console when master is OFF', (kind, level) => {
     const spy = vi.spyOn(console, level).mockImplementation(() => {})
     logger[level](kind, { error: 'boom' })
     expect(diagnosticsStore.getState().logEntries, 'store entry').toHaveLength(1)
     expect(spy, 'console mirror').toHaveBeenCalledWith(kind, { error: 'boom' })
+  })
+
+  it('keeps every other bootstrap kind behind the gate', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    logger.error('bootstrap.recovery_failed', { error: 'boom' })
+    logger.error('bootstrap.app_settings_normalize_failed', { error: 'boom' })
+    expect(diagnosticsStore.getState().logEntries).toEqual([])
   })
 
   it('debug no-ops when debug_level is OFF, but warn/error emit', () => {

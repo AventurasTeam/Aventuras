@@ -24,6 +24,9 @@ const ALWAYS_RECORDED: ReadonlySet<LogKind> = new Set([
   'app.rejection_tracker_unavailable',
   // With no row, no settings write sticks, the capture toggle included.
   'bootstrap.app_settings_insert_failed',
+  // The recovery screen's reset overwrites the row whose failure these describe.
+  'bootstrap.app_settings_hydrate_failed',
+  'bootstrap.settings_reset_failed',
 ])
 
 function emit(

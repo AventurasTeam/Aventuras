@@ -399,9 +399,10 @@ convention, and the expectation that subsystems route through
 - `bootstrap.*` — boot-time hydration failures (e.g.
   `app_settings_hydrate_failed`), and `story_tags_unreadable` (warn: a
   story's tags blob isn't JSON and reads as none, with `storyId`).
-  `app_settings_insert_failed` (the
-  settings row couldn't be created) is always recorded regardless of
-  the master gate — see [Console mirroring](#console-mirroring)
+  `app_settings_insert_failed` (the settings row couldn't be created),
+  `app_settings_hydrate_failed` and `settings_reset_failed` (the
+  recovery screen's reset threw) are always recorded regardless of the
+  master gate — see [Console mirroring](#console-mirroring)
 - `calendar.*` — `format_miss` (a `displayFormat` that fails or
   renders empty, which silently drops every world-time footer in the
   window), `pad_width_invalid`
@@ -730,11 +731,11 @@ Build-time launch config may override the stored default to ON in
 session; this is launch-config-detail, not contract. Production
 builds always default OFF at the stored level.
 
-**Five kinds bypass the master gate**, all in `ALWAYS_RECORDED`
+**Seven kinds bypass the master gate**, all in `ALWAYS_RECORDED`
 (`lib/diagnostics/core/logger.ts`) for the same reason: each is
 either a signal a user cannot be asked to reproduce, or a signal
 that corrects or explains one that already bypassed. Four come from
-`lib/boot/rejection-handler.ts`'s backstop, and one from boot.
+`lib/boot/rejection-handler.ts`'s backstop, and three from boot.
 
 - `app.unhandled_rejection` — the backstop itself. Carries `error`
   (the rejection's stack or message) and `id` — supplied by the
@@ -772,6 +773,19 @@ that corrects or explains one that already bypassed. Four come from
   capture on to catch it: on a fresh install there is then no row, so
   every settings write afterwards updates nothing, the diagnostics
   toggle included.
+- `bootstrap.app_settings_hydrate_failed` — boot's load of the
+  settings row failed: the read threw or the row failed its parse,
+  which sends the app to the settings recovery screen, or only its
+  diagnostics column failed, which loads the toggles off. Carries
+  `error`. Its cause can't be reproduced: the recovery screen's reset
+  overwrites the row it describes, and with the row unreadable the
+  stored toggle can't be read or switched on. A settings write's own
+  re-read logs `action_layer.app_settings_reread_failed` instead, so
+  ordinary write failures stay gated.
+- `bootstrap.settings_reset_failed` — the recovery screen's reset
+  threw (`components/shells/settings-recovery-screen.tsx`). Carries
+  `error`. Diagnostics are effectively off on that pre-Router screen,
+  and a retry that succeeds overwrites the row the failure involved.
 
 The bypass covers **both surfaces**: a bypassing kind writes its
 store entry and mirrors to `console.<level>`, exactly as it would

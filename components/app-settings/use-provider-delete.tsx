@@ -4,7 +4,7 @@ import type { DeleteProviderResult, ProviderDeletionInspection } from '@/lib/act
 import type { ProviderInstance } from '@/lib/db'
 import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
-import type { BootHydrateResult } from '@/lib/stores'
+import type { WriteRereadResult } from '@/lib/stores'
 import { attempt, messageOf, type Attempt } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
@@ -16,7 +16,7 @@ export type ProviderDeletionWriters = {
   inspect: (providerId: string) => Promise<ProviderDeletionInspection>
   remove: (providerId: string) => Promise<DeleteProviderResult>
   /** Re-reads the store, so a card the store still shows after a `missing` goes. */
-  reload: () => Promise<BootHydrateResult>
+  reload: () => Promise<WriteRereadResult>
 }
 
 type OpenDialog = { providerId: string; displayName: string; view: ProviderDeleteDialogView }
@@ -25,9 +25,11 @@ function viewOf(copy: ProviderDeleteCopy, replacedConfirm: boolean): ProviderDel
   return copy.kind === 'blocker' ? { ...copy, replacedConfirm } : { ...copy, phase: 'idle' }
 }
 
-function rereadError(reread: Attempt<BootHydrateResult>): string | null {
+function rereadError(reread: Attempt<WriteRereadResult>): string | null {
   if (!reread.ok) return messageOf(reread.error)
-  return reread.value.status === 'ok' ? null : reread.value.error
+  const { value } = reread
+  if (value.status === 'ok') return null
+  return value.status === 'no-row' ? 'no app_settings row' : value.error
 }
 
 /**

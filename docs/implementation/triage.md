@@ -97,18 +97,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Settings breadcrumb segment behind the tab-switch guard or a Mobile
   expression line saying App Settings shows none.
 
-- **Boot-recovery failures leave no record.** `logger` drops every kind
-  outside its always-recorded set (four `app.*` kinds and the failed
-  settings insert) while diagnostics are off
-  (`lib/diagnostics/core/logger.ts`), and they are effectively off
-  on the pre-Router recovery screen, so its
-  `bootstrap.settings_reset_failed` and the other `bootstrap.*` logs on
-  that path are never kept. Making them reliable adds the kinds to the
-  always-recorded set, a policy change under
-  [`observability.md → Console mirroring`](../observability.md#console-mirroring).
-  Found at Slice 7.4's planning (2026-12-06). **Settled by** that policy
-  call.
-
 - **`font-mono` on an `Input` or `Textarea` crashes Android.** The
   primitives (`components/ui/input.tsx:123-135`,
   `components/ui/textarea.tsx:86-109`) hand a consumer's font-family

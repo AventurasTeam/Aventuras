@@ -23,7 +23,7 @@ import {
   appSettingsStore,
   hydrateAppSettings,
   resetAllStores,
-  type BootHydrateResult,
+  type WriteRereadResult,
 } from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
@@ -1641,12 +1641,13 @@ describe('ProvidersPanel — Remove', () => {
   it.each([
     [
       'reports a corrupt row',
-      async () => ({ status: 'config-corrupt' as const, error: 'appearance.density: invalid' }),
+      async () => ({ status: 'unreadable' as const, error: 'appearance.density: invalid' }),
       'appearance.density: invalid',
     ],
+    ['finds no row', async () => ({ status: 'no-row' as const }), 'no app_settings row'],
     [
       'throws',
-      async (): Promise<BootHydrateResult> => {
+      async (): Promise<WriteRereadResult> => {
         throw new Error('disk I/O error')
       },
       'disk I/O error',
