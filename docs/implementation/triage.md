@@ -807,17 +807,6 @@ the iframe … Received URL: unknown due to CORS`
   Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
   by** `fromOverride` joining the hint's arm of that union.
 
-- **A provider gone before an embedding probe starts reads as an
-  embedder that couldn't start.** `probeEmbeddingDimForProvider`'s
-  pre-check (`lib/actions/settings/embedder.ts`, "Provider … is not
-  configured") returns kind `init`, so the surfaces show
-  `The embedder couldn't start…`, while a provider removed during the
-  probe now reads as `provider-removed`. Reachable after a provider
-  delete, e.g. Story Settings · Memory re-checking a switch target.
-  Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
-  by** the pre-check returning `provider-removed`, with copy that fits
-  both moments (`The provider was removed.`).
-
 - **A cross-provider swap onto the same model id and dimension
   overwrites the source vectors in place.** The swap engine
   (`lib/embedder-swap/engine.ts`, `runPhases` and `cancelSwap`) treats

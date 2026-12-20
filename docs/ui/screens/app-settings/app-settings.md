@@ -1094,8 +1094,8 @@ overhead)` when the default narrative profile's model has a known
     blocks committing and surfaces the typed error inline so no active
     default lands without a cached `embeddingDim`; a failure that lands
     after the card has closed is toasted instead. The commit itself
-    refuses, writing nothing, when the provider was removed while the
-    probe ran (`The provider was removed while this ran.`) or its
+    refuses, writing nothing, when the provider was removed before or
+    while the probe ran (`The provider was removed.`) or its
     endpoint or that dimension moved (`The provider changed while this
 ran. Try again.`). The latest pick wins:
     a pick whose probe ends after a newer default write began (a pick

@@ -184,8 +184,13 @@ export async function probeProviderEmbeddingDim(
   const provider = appSettingsStore
     .getAppSettings()
     .providers.find((candidate) => candidate.id === input.providerId)
+  // Gone before the probe starts reads as gone during it: the same refusal, one copy for both.
   if (provider == null) {
-    return { ok: false, kind: 'init', message: `Provider ${input.providerId} is not configured` }
+    return {
+      ok: false,
+      kind: 'provider-removed',
+      message: `Provider ${input.providerId} is not configured`,
+    }
   }
 
   const bounded = boundedSignal(undefined, EMBEDDING_PROBE_TIMEOUT_MS)

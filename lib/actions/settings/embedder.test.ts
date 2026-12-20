@@ -276,14 +276,14 @@ describe('probeProviderEmbeddingDim', () => {
     ])
   })
 
-  it('fails as init without probing a provider the store does not hold', async () => {
+  it('fails as provider-removed without probing a provider the store does not hold', async () => {
     const runTest = vi.fn<RunEmbedderProbe>()
 
     await expect(
       probeProviderEmbeddingDim({ providerId: 'prov-missing', modelId: 'embed-1' }, ctx(), runTest),
     ).resolves.toEqual({
       ok: false,
-      kind: 'init',
+      kind: 'provider-removed',
       message: 'Provider prov-missing is not configured',
     })
     expect(runTest).not.toHaveBeenCalled()
