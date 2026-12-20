@@ -8,7 +8,7 @@ import {
   appSettingsConfigSchema,
   appSettingsDiagnosticsSchema,
 } from '@/lib/db'
-import { logger, registerProviderSecrets } from '@/lib/diagnostics'
+import { type LogKind, logger, registerProviderSecrets } from '@/lib/diagnostics'
 import { messageOf } from '@/lib/thrown'
 
 // getAppSettings/useAppSettings hand out the LIVE state object's collections;
@@ -83,27 +83,35 @@ function getAppSettings(): AppSettingsSnapshot {
 
 export type BootHydrateResult = { status: 'ok' } | { status: 'config-corrupt'; error: string }
 
-export async function hydrateAppSettings(read: () => Promise<unknown>): Promise<BootHydrateResult> {
-  let raw: unknown
+/** A settings writer's re-read: `no-row` means its `UPDATE` matched nothing, so nothing saved. */
+export type WriteRereadResult =
+  | { status: 'ok' }
+  | { status: 'no-row' }
+  | { status: 'unreadable'; error: string }
+
+type Read = () => Promise<unknown>
+
+// A read that threw is logged under `failedKind`.
+async function readRow(
+  read: Read,
+  failedKind: LogKind,
+): Promise<{ raw: unknown } | { error: string }> {
   try {
-    raw = await read()
+    return { raw: await read() }
   } catch (err) {
     const message = messageOf(err)
-    logger.error('bootstrap.app_settings_hydrate_failed', { error: message })
-    return { status: 'config-corrupt', error: message }
+    logger.error(failedKind, { error: message })
+    return { error: message }
   }
+}
 
-  if (raw === undefined) {
-    store.getState().apply(DEFAULT_SNAPSHOT)
-    return { status: 'ok' }
-  }
-
+function applyRow(raw: unknown, failedKind: LogKind): BootHydrateResult {
   let config: AppSettingsConfig
   try {
     config = appSettingsConfigSchema.parse(raw)
   } catch (err) {
     const message = messageOf(err)
-    logger.error('bootstrap.app_settings_hydrate_failed', { error: message })
+    logger.error(failedKind, { error: message })
     return { status: 'config-corrupt', error: message }
   }
 
@@ -111,15 +119,39 @@ export async function hydrateAppSettings(read: () => Promise<unknown>): Promise<
     (raw as { diagnostics?: unknown }).diagnostics,
   )
   if (!diag.success) {
-    logger.error('bootstrap.app_settings_hydrate_failed', {
-      error: `diagnostics: ${diag.error.message}`,
-    })
+    logger.error(failedKind, { error: `diagnostics: ${diag.error.message}` })
   }
   const diagnostics = diag.success ? diag.data : APP_SETTINGS_DEFAULTS.diagnostics
 
   store.getState().apply({ ...config, diagnostics })
   for (const provider of config.providers) registerProviderSecrets(provider)
   return { status: 'ok' }
+}
+
+const HYDRATE_FAILED = 'bootstrap.app_settings_hydrate_failed'
+const REREAD_FAILED = 'action_layer.app_settings_reread_failed'
+
+/** Boot's load: a missing row, left by a failed boot insert, loads the defaults. */
+export async function hydrateAppSettings(read: Read): Promise<BootHydrateResult> {
+  const row = await readRow(read, HYDRATE_FAILED)
+  if ('error' in row) return { status: 'config-corrupt', error: row.error }
+  if (row.raw === undefined) {
+    store.getState().apply(DEFAULT_SNAPSHOT)
+    return { status: 'ok' }
+  }
+  return applyRow(row.raw, HYDRATE_FAILED)
+}
+
+/** A settings writer's re-read; any failure keeps the store as it was. */
+export async function rereadAppSettings(read: Read): Promise<WriteRereadResult> {
+  const row = await readRow(read, REREAD_FAILED)
+  if ('error' in row) return { status: 'unreadable', error: row.error }
+  if (row.raw === undefined) {
+    logger.error(REREAD_FAILED, { error: 'no app_settings row' })
+    return { status: 'no-row' }
+  }
+  const applied = applyRow(row.raw, REREAD_FAILED)
+  return applied.status === 'ok' ? applied : { status: 'unreadable', error: applied.error }
 }
 
 export const appSettingsStore = {

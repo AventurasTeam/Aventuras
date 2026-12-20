@@ -1,5 +1,5 @@
 import { appSettingsStore, hydrateAppSettings } from './app-settings/app-settings'
-import { rehydrateAppSettings } from './app-settings/app-settings-read'
+import { rehydrateAppSettings, rereadAppSettingsAfterWrite } from './app-settings/app-settings-read'
 import { branchesStore } from './branches/branches'
 import { chaptersStore } from './chapters/chapters'
 import { characterRelationshipsStore } from './character-relationships/character-relationships'
@@ -98,6 +98,7 @@ export {
   recoveryReportStore,
   rehydrateAppSettings,
   rehydrateStories,
+  rereadAppSettingsAfterWrite,
   reportChapter,
   reviewWindowChapter,
   storiesStore,
@@ -124,7 +125,11 @@ export {
 export { openEmbedderSwapDialog } from './ui/embedder-swap'
 export { readerHoldStore, type ReaderHoldToken } from './ui/reader-hold'
 
-export type { AppSettingsSnapshot, BootHydrateResult } from './app-settings/app-settings'
+export type {
+  AppSettingsSnapshot,
+  BootHydrateResult,
+  WriteRereadResult,
+} from './app-settings/app-settings'
 export type { StoreChapter } from './chapters/chapters'
 export type { RelationshipView } from './character-relationships/character-relationships'
 export type { OpenStory } from './current-story/current-story'

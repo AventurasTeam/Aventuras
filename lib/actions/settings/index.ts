@@ -37,6 +37,7 @@ export {
 } from './embedder'
 export type { ProfilePatch, ProviderPatch } from './element-patch'
 export {
+  AppSettingsNotSavedError,
   AppSettingsStaleReferenceError,
   AppSettingsStaleStoreError,
   AppSettingsStaleViewError,

@@ -10,7 +10,11 @@ import {
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
-import { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
+import {
+  AppSettingsNotSavedError,
+  AppSettingsStaleReferenceError,
+  AppSettingsStaleStoreError,
+} from './errors'
 import {
   appSettingsUpdateOp,
   persistAppSettingsOps,
@@ -144,6 +148,18 @@ describe('rehydrateOrThrowStale', () => {
       'AppSettingsStaleStoreError',
     )
   })
+
+  // A missing row matched no UPDATE, so the store keeps what it showed rather than the defaults.
+  it('throws the not-saved error for a missing row, keeping the store', async () => {
+    t.sqlite.exec(`UPDATE app_settings SET default_provider_id = 'prov-raw'`)
+    await rehydrateOrThrowStale({ db: t.db })
+    t.sqlite.exec(`DELETE FROM app_settings`)
+
+    await expect(rehydrateOrThrowStale({ db: t.db })).rejects.toBeInstanceOf(
+      AppSettingsNotSavedError,
+    )
+    expect(appSettingsStore.getAppSettings().defaultProviderId).toBe('prov-raw')
+  })
 })
 
 describe('persistAppSettingsOps', () => {
@@ -185,6 +201,15 @@ describe('persistAppSettingsOps', () => {
       persistAppSettingsOps([appSettingsUpdateOp(t.db, { defaultProviderId: 'prov-1' })], counting),
     ).rejects.toThrow('disk full')
     expect(selects()).toBe(0)
+  })
+
+  it('throws the not-saved error for a write with no row to land on', async () => {
+    t.sqlite.exec(`DELETE FROM app_settings`)
+
+    await expect(
+      persistAppSettingsOps([appSettingsUpdateOp(t.db, { defaultProviderId: 'prov-1' })], ctx()),
+    ).rejects.toHaveProperty('name', 'AppSettingsNotSavedError')
+    expect(appSettingsStore.getAppSettings().defaultProviderId).toBeNull()
   })
 
   it('throws the stale-store error after a landed write whose re-read fails', async () => {

@@ -7,7 +7,7 @@ import {
   redactHeaders,
 } from '@/lib/diagnostics'
 
-import { appSettingsStore, hydrateAppSettings } from './app-settings'
+import { appSettingsStore, hydrateAppSettings, rereadAppSettings } from './app-settings'
 
 const VALID_CONFIG = {
   providers: [],
@@ -20,6 +20,54 @@ beforeEach(() => appSettingsStore.__reset())
 afterEach(() => {
   vi.restoreAllMocks()
   __resetHttpCallKnownSecrets()
+})
+
+// A writer's re-read keeps boot's defaults out: a missing row matched no write.
+describe('rereadAppSettings', () => {
+  async function seeded(): Promise<void> {
+    await hydrateAppSettings(async () => ({ ...VALID_CONFIG, defaultProviderId: 'prov-seeded' }))
+  }
+
+  it('reports no-row for a missing row, logs it as its own kind and keeps the store', async () => {
+    await seeded()
+    const errSpy = vi.spyOn(logger, 'error')
+
+    expect(await rereadAppSettings(async () => undefined)).toEqual({ status: 'no-row' })
+
+    expect(appSettingsStore.getAppSettings().defaultProviderId).toBe('prov-seeded')
+    expect(errSpy).toHaveBeenCalledWith('action_layer.app_settings_reread_failed', {
+      error: 'no app_settings row',
+    })
+    expect(errSpy).not.toHaveBeenCalledWith(
+      'bootstrap.app_settings_hydrate_failed',
+      expect.anything(),
+    )
+  })
+
+  it('reports a read throw and a schema failure as unreadable, under its own kind', async () => {
+    await seeded()
+    const errSpy = vi.spyOn(logger, 'error')
+
+    const threw = await rereadAppSettings(async () => {
+      throw new Error('disk I/O error')
+    })
+    const corrupt = await rereadAppSettings(async () => ({ ...VALID_CONFIG, providers: 'nope' }))
+
+    expect(threw).toEqual({ status: 'unreadable', error: 'disk I/O error' })
+    expect(corrupt.status).toBe('unreadable')
+    expect(appSettingsStore.getAppSettings().defaultProviderId).toBe('prov-seeded')
+    expect(errSpy.mock.calls.map(([kind]) => kind)).toEqual([
+      'action_layer.app_settings_reread_failed',
+      'action_layer.app_settings_reread_failed',
+    ])
+  })
+
+  it('loads a row that parses, as the boot hydrate does', async () => {
+    expect(
+      await rereadAppSettings(async () => ({ ...VALID_CONFIG, defaultProviderId: 'prov-new' })),
+    ).toEqual({ status: 'ok' })
+    expect(appSettingsStore.getAppSettings().defaultProviderId).toBe('prov-new')
+  })
 })
 
 describe('hydrateAppSettings', () => {

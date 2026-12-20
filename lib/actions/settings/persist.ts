@@ -2,9 +2,10 @@ import { eq, sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core'
 
 import { APP_SETTINGS_SINGLETON_ID, appSettings, type SqlOp } from '@/lib/db'
-import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore, rereadAppSettingsAfterWrite } from '@/lib/stores'
 
 import {
+  AppSettingsNotSavedError,
   AppSettingsStaleReferenceError,
   AppSettingsStaleStoreError,
   type RefusalOptions,
@@ -25,11 +26,13 @@ export function appSettingsUpdateOp(
 }
 
 /**
- * Re-reads the row into the store, which also registers the stored secrets for redaction. The
- * write already landed, so a failed re-read is "saved, store stale", never a failed save.
+ * Re-reads the row into the store, which also registers the stored secrets for redaction. A
+ * missing row matched no write: `AppSettingsNotSavedError`. Otherwise the write landed, so a
+ * failed re-read is "saved, store stale", never a failed save.
  */
 export async function rehydrateOrThrowStale(ctx: Pick<DbCtx, 'db'>): Promise<void> {
-  const result = await rehydrateAppSettings(ctx.db)
+  const result = await rereadAppSettingsAfterWrite(ctx.db)
+  if (result.status === 'no-row') throw new AppSettingsNotSavedError()
   if (result.status !== 'ok') throw new AppSettingsStaleStoreError()
 }
 
@@ -140,7 +143,7 @@ export async function runGuarded(
         : (guards.map((guard) => guard.refusal(row)).find((found) => found !== null) ?? null)
     if (refusal === null) throw error
     // The store must show the row the refusal judged, or the caller's own reason can't show.
-    const reread = await rehydrateAppSettings(ctx.db)
+    const reread = await rereadAppSettingsAfterWrite(ctx.db)
     throw refusal({ cause: error, storeReloaded: reread.status === 'ok' })
   }
 }

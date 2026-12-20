@@ -197,6 +197,13 @@ convention, and the expectation that subsystems route through
   regenerate refused as an integrity error, logged with its refusal
   kind), `row_held_twice` (error: two deletes in the log hold one row,
   which a sound log never produces),
+  `app_settings_reread_failed` (error,
+  `lib/stores/app-settings/app-settings.ts`: a settings write's store
+  re-read failed, with `error`; the store keeps what it showed. With no
+  row the write matched nothing, so it throws as not saved; otherwise
+  the write landed and the store is stale. Boot's load logs
+  `bootstrap.app_settings_hydrate_failed` instead, and reads a missing
+  row as the defaults),
   `pending_close_check_failed` (warn: a prose reversal could not read
   whether a manual close pick's end entry survived, so the pick is kept
   for the boundary to refuse),

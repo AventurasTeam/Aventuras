@@ -70,21 +70,6 @@ slice-planning gate forces its resolution before that slice is planned.
   re-triaging that entry: a same-dim cross-model E2E, or a reworded
   reason it stays parked.
 
-- **The re-read after a settings write shares the boot hydrate's
-  paths.** `rehydrateAppSettings` runs `hydrateAppSettings`
-  (`lib/stores/app-settings/app-settings.ts:86-122`), so a failed
-  re-read after a write logs as `bootstrap.app_settings_hydrate_failed`
-  (`:92,106`), and a missing singleton row applies the defaults
-  (`:96-99`), so an `UPDATE` that matched no row resolves as success
-  with nothing written. The second is reachable when boot's singleton
-  insert fails: boot carries on past it by design
-  (`lib/boot/bootstrap.ts:182-196`), and Slice 7.10's review probed a
-  fresh install whose insert was refused: `setDiagnosticsEnabled(true)`
-  and `setUiLanguage` both resolved and changed nothing (2026-12-14).
-  Both are pre-existing. Found at Slice 7.3's review (2026-12-05).
-  **Settled by** a re-read that throws on a missing row and logs under
-  its own key.
-
 - **The settings action tests each build their own fixtures.**
   `catalog-refresh`, `catalog-store`, `commit-ops`, `model-lists`,
   `model-overrides` and `providers` tests under `lib/actions/settings/`

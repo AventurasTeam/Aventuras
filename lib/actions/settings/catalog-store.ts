@@ -8,7 +8,7 @@ import {
   type CachedModel,
   type ProviderInstance,
 } from '@/lib/db'
-import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore, rereadAppSettingsAfterWrite } from '@/lib/stores'
 
 import { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
 import { jsonArg, jsonRewriteArrayElementById } from './json-write'
@@ -50,7 +50,7 @@ async function readRowProvider(
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
   } catch {
     // The store's fresh re-read stands in for the row; only if it fails too is the store stale.
-    const reread = await rehydrateAppSettings(db)
+    const reread = await rereadAppSettingsAfterWrite(db)
     if (reread.status !== 'ok') throw new AppSettingsStaleStoreError()
     const { providers } = appSettingsStore.getAppSettings()
     return providers.find((provider) => provider.id === providerId)
@@ -76,7 +76,7 @@ export async function runGuardedProviderWrite(
   const row = await readRowProvider(ctx.db, providerId)
   if (row === undefined || !isLanded(row)) {
     // Nothing landed: this re-read only catches the store up, so its status isn't this write's.
-    await rehydrateAppSettings(ctx.db)
+    await rereadAppSettingsAfterWrite(ctx.db)
     return 'endpoint-changed'
   }
   await rehydrateOrThrowStale(ctx)

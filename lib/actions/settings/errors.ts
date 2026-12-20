@@ -11,6 +11,17 @@ export class AppSettingsStaleStoreError extends Error {
 }
 
 /**
+ * The settings row is missing, so the write's `UPDATE` matched nothing and nothing was saved: a
+ * failed save, unlike `AppSettingsStaleStoreError`.
+ */
+export class AppSettingsNotSavedError extends Error {
+  constructor() {
+    super('App settings have no row, so nothing was saved')
+    this.name = 'AppSettingsNotSavedError'
+  }
+}
+
+/**
  * A refusal's options. `storeReloaded` is false when the store's re-read after the refusal failed;
  * it defaults to true, which also covers a refusal found in the store before any SQL, since the
  * store already shows its reason.

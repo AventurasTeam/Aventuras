@@ -388,6 +388,7 @@ const CASES = {
 // returns its hydrate result; op builders, pure readers, the value probe, the deletion inspector
 // and errors write nothing.
 const EXCLUDED = [
+  'AppSettingsNotSavedError',
   'AppSettingsStaleReferenceError',
   'AppSettingsStaleStoreError',
   'AppSettingsStaleViewError',
