@@ -2,25 +2,45 @@ import type { StorySettings } from '@/lib/db'
 
 import type { InstalledModelInfo } from './installed'
 import { providerEmbeddingBlock, type ProviderEmbeddingBlock } from './provider-support'
-import { resolveEmbedderConfig, type ModelFilesMissing } from './resolve-config'
+import {
+  resolveEmbedderConfig,
+  type EmbedderConfigFailure,
+  type ModelFilesMissing,
+} from './resolve-config'
 import type { EmbedderConfig } from './types'
 
-// 'no-model' is backend-dependent (local: none selected; provider: no name entered); `backend`
-// picks the copy. 'no-provider' = never selected or instance deleted.
-export type EmbedderGateResult =
-  | { usable: true; config: EmbedderConfig }
-  | {
-      usable: false
-      backend: 'local' | 'provider'
-      reason: 'no-model' | 'missing-local-integration' | ProviderEmbeddingBlock
-    }
-  | {
-      usable: false
-      backend: 'local' | 'provider'
-      reason: 'model-not-installed'
-      modelId: string
-    }
+// Each reason paired with the backend that produces it. 'no-model' alone is either backend's
+// (local: none selected; provider: no name entered), and `backend` picks its copy. 'no-provider' =
+// never selected or instance deleted.
+export type EmbedderGateBlocked =
+  | { usable: false; backend: 'local' | 'provider'; reason: 'no-model' }
+  | { usable: false; backend: 'local'; reason: 'missing-local-integration' }
+  | { usable: false; backend: 'provider'; reason: ProviderEmbeddingBlock }
+  | { usable: false; backend: 'local'; reason: 'model-not-installed'; modelId: string }
   | ({ usable: false; backend: 'local'; modelId: string } & ModelFilesMissing)
+
+export type EmbedderGateResult = { usable: true; config: EmbedderConfig } | EmbedderGateBlocked
+
+/** A resolve failure as the gate's blocked arm; `backend` is the one `no-model` was resolved on. */
+export function embedderGateBlocked(
+  failure: EmbedderConfigFailure,
+  backend: 'local' | 'provider',
+): EmbedderGateBlocked {
+  switch (failure.reason) {
+    case 'no-model':
+      return { usable: false, backend, reason: failure.reason }
+    case 'no-provider':
+      return { usable: false, backend: 'provider', reason: failure.reason }
+    case 'missing-local-integration':
+      return { usable: false, backend: 'local', reason: failure.reason }
+    case 'model-not-installed':
+      return { usable: false, backend: 'local', reason: failure.reason, modelId: failure.modelId }
+    case 'model-files-missing': {
+      const { ok: _ok, ...missing } = failure
+      return { usable: false, backend: 'local', ...missing }
+    }
+  }
+}
 
 // Never runs the model: real init failures surface lazily at Finish
 // (docs/memory/model-management.md -> Embedder failures).
@@ -44,12 +64,7 @@ export function resolveEmbedderGate(
     { installedLocal },
   )
 
-  if (!resolution.ok) {
-    const { ok: _ok, ...failure } = resolution
-    return failure.reason === 'model-files-missing'
-      ? { usable: false, backend: 'local', ...failure }
-      : { usable: false, backend, ...failure }
-  }
+  if (!resolution.ok) return embedderGateBlocked(resolution, backend)
 
   const config = resolution.config
   if (config.backend === 'local') return { usable: true, config }
@@ -58,5 +73,7 @@ export function resolveEmbedderGate(
   const block = providerEmbeddingBlock(
     app.providers.find((entry) => entry.id === config.providerId),
   )
-  return block === null ? { usable: true, config } : { usable: false, backend, reason: block }
+  return block === null
+    ? { usable: true, config }
+    : { usable: false, backend: 'provider', reason: block }
 }

@@ -224,17 +224,6 @@ slice-planning gate forces its resolution before that slice is planned.
   re-triaging that entry: a same-dim cross-model E2E, or a reworded
   reason it stays parked.
 
-- **The creation gate's blocked arm pairs any backend with any reason.**
-  The blocked arm of `resolveEmbedderGate`'s result
-  (`lib/embedder/gate.ts`) types `backend` and `reason` apart, so
-  `{ backend: 'provider', reason: 'missing-local-integration' }`
-  type-checks. Consumers read `backend` only for `no-model`, so nothing
-  misroutes today. Older than Slice 7.5, which added two local reasons
-  to the arm. Tightening it needs the resolver's failures to carry their
-  backend, which meets the `{ reason: 'no-model' }` sentinels in
-  `lib/embedder-swap/app-deps.ts`. Found at Slice 7.5's review
-  (2026-12-05). **Settled by** a blocked arm discriminated by backend.
-
 - **A `__proto__` key vanishes from the provider's record fields.**
   zod 4's record parse drops an own `__proto__` key without an error
   (verified), so `contextWindowOverrides` (pre-existing),
@@ -565,19 +554,6 @@ slice-planning gate forces its resolution before that slice is planned.
   "builds the named provider via the registry", while its mock builds
   it from the config the test holds. Both predate Slice 7.15, raised in
   its review (2026-12-14). **Settled by** rewording both.
-
-- **`StoryEmbedderHealth`'s files-missing variant drops
-  `ModelFilesMissing`'s link.** `lib/embedder/story-embedder-health.ts`
-  types `model-files-missing` with independent
-  `missingFiles: readonly string[]` and `corruptMeta: boolean` fields,
-  where `ModelFilesMissing` (`lib/embedder/resolve-config.ts`) pairs
-  `corruptMeta: true` with no files and `false` with at least one, so
-  `{ corruptMeta: false, missingFiles: [] }` is representable and would
-  read as files missing with none named. Older than Slice 7.16
-  (Slice 7.8's type); found by its review (2026-12-15). **Settled by**
-  `{ kind: 'broken' } & ModelFilesMissing`, whose one production
-  constructor is now `brokenHealthOf`, through which every resolver
-  failure maps.
 
 - **`reasoningIsEnforced` flags a NanoGPT `:thinking` id whose reasoning
   `none` turns off.** `lib/ai/reasoning.ts:28-33` treats any NanoGPT id

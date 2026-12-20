@@ -80,8 +80,8 @@ export type {
   RungParseResult,
 } from './matryoshka'
 
-export { resolveEmbedderGate } from './gate'
-export type { EmbedderGateResult } from './gate'
+export { embedderGateBlocked, resolveEmbedderGate } from './gate'
+export type { EmbedderGateBlocked, EmbedderGateResult } from './gate'
 
 export {
   providerEmbeddingBlock,

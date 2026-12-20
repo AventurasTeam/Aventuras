@@ -8,6 +8,7 @@ import {
   resolveEmbedderConfig,
   type EmbedderAppDefaults,
   type EmbedderConfigFailure,
+  type ModelFilesMissing,
 } from './resolve-config'
 
 export type StoryEmbedderSettings = Pick<
@@ -29,12 +30,7 @@ export type StoryEmbedderHealth =
   | { kind: 'loading' }
   | { kind: 'healthy' }
   | { kind: 'broken'; reason: StoryEmbedderBrokenReason }
-  | {
-      kind: 'broken'
-      reason: 'model-files-missing'
-      missingFiles: readonly string[]
-      corruptMeta: boolean
-    }
+  | ({ kind: 'broken' } & ModelFilesMissing)
 
 export type StoryEmbedderBrokenHealth = Extract<StoryEmbedderHealth, { kind: 'broken' }>
 
@@ -75,14 +71,9 @@ export function resolveStoryEmbedderHealth(
 }
 
 export function brokenHealthOf(failure: EmbedderConfigFailure): StoryEmbedderBrokenHealth {
-  return failure.reason === 'model-files-missing'
-    ? {
-        kind: 'broken',
-        reason: 'model-files-missing',
-        missingFiles: failure.missingFiles,
-        corruptMeta: failure.corruptMeta,
-      }
-    : { kind: 'broken', reason: failure.reason }
+  if (failure.reason !== 'model-files-missing') return { kind: 'broken', reason: failure.reason }
+  const { ok: _ok, modelId: _modelId, ...missing } = failure
+  return { kind: 'broken', ...missing }
 }
 
 /** A local catalog model's display name; any other id raw, a provider's catalog-id copy too. */

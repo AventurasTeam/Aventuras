@@ -33,10 +33,10 @@ import {
   clampEffectiveDim,
   disclosureVisible,
   getCatalogEntry,
+  embedderGateBlocked,
   resolveEmbedderConfig,
   resolveEmbedderGate,
-  type EmbedderConfigFailure,
-  type EmbedderGateResult,
+  type EmbedderGateBlocked,
   type InstalledModelInfo,
   type ModelFilesMissing,
 } from '@/lib/embedder'
@@ -45,7 +45,7 @@ import { checkParentChain, needsLead, parentOfLocations, withPlacement } from '@
 import { activeLead, castPlacement, invalidCastRowIds } from './step-cast-logic'
 import { invalidLoreRowIds, type LabeledPrompt } from './step-world-logic'
 
-export type EmbedderGateBlockedReason = Extract<EmbedderGateResult, { usable: false }>['reason']
+export type EmbedderGateBlockedReason = EmbedderGateBlocked['reason']
 
 type InstallReason = 'model-not-installed' | 'model-files-missing'
 
@@ -61,10 +61,6 @@ export type EmbedBlockedFields =
   | { reason: 'model-not-installed'; backend: 'local' | 'provider'; modelLabel: string }
   | ({ backend: 'local' | 'provider'; modelLabel: string } & ModelFilesMissing)
 
-type EmbedBlockedSource =
-  | Extract<EmbedderGateResult, { usable: false }>
-  | (EmbedderConfigFailure & { backend: 'local' | 'provider' })
-
 export type FinishResult =
   | { status: 'ok'; storyId: string }
   | { status: 'invalid'; reasons: string[] }
@@ -77,8 +73,8 @@ function installLabel(modelId: string): string {
   return getCatalogEntry(modelId)?.displayName ?? modelId
 }
 
-/** The fields a blocked embedder carries to the gate modal, from a gate or resolve failure. */
-export function embedBlockedFields(blocked: EmbedBlockedSource): EmbedBlockedFields {
+/** The fields a blocked embedder carries to the gate modal. */
+export function embedBlockedFields(blocked: EmbedderGateBlocked): EmbedBlockedFields {
   const { backend } = blocked
   if (blocked.reason === 'model-not-installed') {
     return { reason: blocked.reason, backend, modelLabel: installLabel(blocked.modelId) }
@@ -379,7 +375,7 @@ export async function finishWizard(
   if (!embedResolution.ok) {
     return {
       status: 'embed-blocked',
-      ...embedBlockedFields({ ...embedResolution, backend: settings.embeddingBackend }),
+      ...embedBlockedFields(embedderGateBlocked(embedResolution, settings.embeddingBackend)),
     }
   }
   const embedConfig = embedResolution.config
@@ -421,7 +417,7 @@ export async function finishWizard(
     if (err instanceof StoryProviderRemovedError) {
       return {
         status: 'embed-blocked',
-        ...embedBlockedFields({ ok: false, reason: 'no-provider', backend: 'provider' }),
+        ...embedBlockedFields({ usable: false, reason: 'no-provider', backend: 'provider' }),
       }
     }
     throw err
