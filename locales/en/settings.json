@@ -611,7 +611,8 @@
     "debugHint": "Captures debug-level logs. Requires diagnostics capture to be on.",
     "probeTitle": "Memory probe",
     "probeBody": "The memory probe captures a story's per-turn retrieval while diagnostics capture is on and that story's own Probe switch, in its Story Settings · Memory, is on too.",
-    "devRoutes": "Dev routes"
+    "devRoutes": "Dev routes",
+    "writeFailed": "Couldn't save that setting. Try again."
   },
   "diagnosticsHub": {
     "title": "Diagnostics Hub",

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { APP_SETTINGS_DEFAULTS, APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
@@ -14,6 +14,7 @@ import type { UiLanguage } from '@/lib/i18n'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
+import { AppSettingsNotSavedError, AppSettingsStaleStoreError } from './errors'
 import { resetAppSettings } from './reset'
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
@@ -85,6 +86,43 @@ describe('diagnostics toggle actions', () => {
     expect(getDiagnosticsSnapshot().logEntries.length).toBeGreaterThan(0)
     await setDiagnosticsEnabled(false, { db, runInTransaction })
     expect(getDiagnosticsSnapshot().logEntries).toEqual([])
+  })
+
+  // C2: the write landed, so its caller must hear "saved, store stale", never success.
+  it('throws the stale-store error after a landed write whose re-read fails', async () => {
+    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+
+    await expect(setDiagnosticsEnabled(true, { db, runInTransaction })).rejects.toBeInstanceOf(
+      AppSettingsStaleStoreError,
+    )
+    await expect(setDebugLevelEnabled(true, { db, runInTransaction })).rejects.toBeInstanceOf(
+      AppSettingsStaleStoreError,
+    )
+    expect(await readDiagnostics()).toEqual({ enabled: true, debug_level_enabled: true })
+  })
+
+  it('clears the buffers for a landed off-write whose re-read fails', async () => {
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    logger.warn('pipeline.run_aborted')
+    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+
+    await expect(setDiagnosticsEnabled(false, { db, runInTransaction })).rejects.toBeInstanceOf(
+      AppSettingsStaleStoreError,
+    )
+    expect(getDiagnosticsSnapshot().logEntries).toEqual([])
+  })
+
+  it('saves nothing and keeps the buffers when there is no row to write', async () => {
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    logger.warn('pipeline.run_aborted')
+    await db.run(sql`DELETE FROM app_settings`)
+
+    await expect(setDiagnosticsEnabled(false, { db, runInTransaction })).rejects.toBeInstanceOf(
+      AppSettingsNotSavedError,
+    )
+    expect(getDiagnosticsSnapshot().logEntries.map((entry) => entry.kind)).toContain(
+      'pipeline.run_aborted',
+    )
   })
 
   it('toggling twice is reflected live in the store (not a captured snapshot)', async () => {

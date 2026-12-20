@@ -1,22 +1,26 @@
 import { type AppSettingsDiagnostics, appSettings } from '@/lib/db'
 import { clearBuffers } from '@/lib/diagnostics'
-import { rehydrateAppSettings } from '@/lib/stores'
 
+import { AppSettingsStaleStoreError } from './errors'
 import { jsonMergeObject } from './json-write'
-import { appSettingsUpdateOp } from './persist'
+import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
 import type { DbCtx } from '../types'
 
-async function persist(ctx: DbCtx, patch: Partial<AppSettingsDiagnostics>): Promise<void> {
-  await ctx.runInTransaction([
-    appSettingsUpdateOp(ctx.db, {
-      diagnostics: jsonMergeObject(appSettings.diagnostics, patch),
-    }),
-  ])
-  await rehydrateAppSettings(ctx.db)
+function persist(ctx: DbCtx, patch: Partial<AppSettingsDiagnostics>): Promise<void> {
+  return persistAppSettingsOps(
+    [appSettingsUpdateOp(ctx.db, { diagnostics: jsonMergeObject(appSettings.diagnostics, patch) })],
+    ctx,
+  )
 }
 
 export async function setDiagnosticsEnabled(value: boolean, ctx: DbCtx): Promise<void> {
-  await persist(ctx, { enabled: value })
+  try {
+    await persist(ctx, { enabled: value })
+  } catch (error) {
+    // A stale off-write landed: the buffers go, as off means, though the store still shows on.
+    if (!value && error instanceof AppSettingsStaleStoreError) clearBuffers()
+    throw error
+  }
   if (!value) clearBuffers()
 }
 

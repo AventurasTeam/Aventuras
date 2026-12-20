@@ -1401,6 +1401,14 @@ view-logs button) lives in the global Actions (⚲) menu, not in
 this tab body — see
 [Diagnostics Hub](../diagnostics/diagnostics.md).
 
+Both switches write at once, as the
+[Appearance tab's](#app--appearance) controls do: a write that fails
+leaves the switch on the stored value and toasts `Couldn't save that
+setting. Try again.`, and one that lands but can't be read back warns
+`Saved, but the app's copy is stale. Restart the app to see it.` A
+master off-write that lands wipes the in-memory buffers even when it
+can't be read back.
+
 ### Enable diagnostics capture (master gate)
 
 Toggle bound to

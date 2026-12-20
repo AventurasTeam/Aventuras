@@ -155,16 +155,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** `satisfies Appearance`, after checking the other
   casts in that object.
 
-- **The Diagnostics tab's writes have no catch.**
-  `components/app-settings/panels/diagnostics-tab-panel.tsx:25-26`
-  call `void setDiagnosticsEnabled(next, ctx)` and
-  `void setDebugLevelEnabled(next, ctx)`, so a failed write is an
-  unhandled rejection with no toast and no log. The Appearance and
-  Language tabs catch theirs: a stale store warns, anything else
-  toasts an error, and both log. From M7.4; filed from Slice 7.10
-  (2026-12-14). **Settled by** the Appearance tab's `persist` shape
-  on both switches, with a write-failed key of the tab's own.
-
 - **Remark doesn't parse tables, so a broken one passes both
   pre-commit hooks.** `package.json`'s `remarkConfig` loads no GFM
   plugin, so remark reads a table as a paragraph, and prettier pads
