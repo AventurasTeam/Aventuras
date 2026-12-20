@@ -576,6 +576,9 @@ async function runPhases(
             phase: node.name,
             errorKind: result.error.kind,
             errorDetail: pipelineErrorDetail(result.error),
+            ...(result.error.kind === 'phase-logic' && result.error.subsystem !== undefined
+              ? { subsystem: result.error.subsystem }
+              : {}),
           },
           { actionId: run.actionId },
         )

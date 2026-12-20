@@ -306,7 +306,7 @@ describe('describeTurnFailure', () => {
     expect(
       describeTurnFailure({
         kind: 'phase-logic',
-        subsystem: 'narrative-parse',
+        subsystem: 'suggestions-unusable',
         detail: 'bad block',
       }),
     ).toEqual({ content: t('reader:systemEntry.failureMessage'), detail: 'bad block' })

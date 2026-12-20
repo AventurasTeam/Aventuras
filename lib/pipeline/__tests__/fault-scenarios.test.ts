@@ -195,6 +195,24 @@ describe('stub fault scenarios', () => {
     expect(aborted?.level).toBe('error')
   })
 
+  it("logs a phase-logic failure's subsystem on phase_failed", async () => {
+    const { ctx } = await makeHarness()
+    const empty = async function* (): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
+      return {
+        status: 'failed',
+        error: { kind: 'phase-logic', subsystem: 'empty-reply', detail: 'no text' },
+      }
+    }
+    definePipeline({ kind: 'stub', phases: [{ name: 'gen', run: empty }], ...base })
+
+    expect(expectRan(await runPipeline('stub', ctx)).outcome).toBe('failed')
+
+    const logged = getDiagnosticsSnapshot().logEntries.find(
+      (e) => e.kind === 'pipeline.phase_failed',
+    )
+    expect(logged?.fields).toMatchObject({ phase: 'gen', subsystem: 'empty-reply' })
+  })
+
   it('user cancellation → aborted, ambient cleared', async () => {
     const { ctx } = await makeHarness()
     definePipeline({

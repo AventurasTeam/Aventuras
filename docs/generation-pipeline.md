@@ -2626,10 +2626,8 @@ type PipelineError =
   | {
       kind: 'phase-logic'
       detail: string // malformed output, contract violation
-      phaseName?: string // orchestrator auto-fills
-      subsystem?: string // 'classifier' | 'narrative-parse' | 'placeholder-substitute' | ...
-      targetRef?: { kind: string; id: string } // entity/lore/happening being processed
-      retryAttempt?: number // 0-indexed attempt within callWithRetry
+      phaseName?: string // call-site populated
+      subsystem?: 'empty-reply' | 'suggestions-unusable' // a failure the reader gives copy of its own
     }
   | {
       kind: 'action-layer'
@@ -2765,8 +2763,9 @@ the action follows the rule in
 (O4). All optional so existing call sites keep compiling.
 `phaseName` and `subsystem` are call-site populated when the failing
 code knows them; the orchestrator returns a phase's failure as it is,
-and `pipeline.phase_failed` logs the phase either way, so a bare
-`phase-logic` loses nothing a reader needs. An attempt number stays in
+and `pipeline.phase_failed` logs the phase either way, with `subsystem`
+when the failure carries one, so a bare `phase-logic` loses nothing a
+reader needs. An attempt number stays in
 `lib/ai`, where the retry runs, and reaches the pipeline as one
 `recoverable_error` per retried attempt.
 

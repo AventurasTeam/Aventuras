@@ -48,12 +48,18 @@ import { RETRIEVAL_PHASE_NAME, retrievalPhase } from './per-turn-retrieval'
 import { loadPerTurnWorkingSet } from './working-set'
 import { definePipeline } from '../authoring/define'
 import { getPipeline } from '../authoring/registry'
-import type { PhaseContext, PhaseEmittedEvent, PhaseNode, PhaseResult } from '../types'
+import type {
+  PhaseContext,
+  PhaseEmittedEvent,
+  PhaseLogicSubsystem,
+  PhaseNode,
+  PhaseResult,
+} from '../types'
 
 export const PER_TURN_KIND = 'per-turn'
 
 // Tags the phase-logic failure of a reply that finished with no text, so the reader can say so.
-export const EMPTY_REPLY = 'empty-reply'
+export const EMPTY_REPLY = 'empty-reply' satisfies PhaseLogicSubsystem
 
 // The status pill's phase mapping is exhaustive over this union and the phase
 // list below is typed by it, so a phase added to the turn cannot reach the

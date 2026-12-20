@@ -28,6 +28,9 @@ export type ConfigResolverError = {
   phaseName: string
 } & ({ failure: ResolveFailureKind } | { failure: 'tool-calling-off'; modelId: string })
 
+/** The phase-logic failures a reader gives copy of their own. */
+export type PhaseLogicSubsystem = 'empty-reply' | 'suggestions-unusable'
+
 export type PipelineError =
   | ({
       kind: 'provider'
@@ -43,7 +46,7 @@ export type PipelineError =
       /** Only with the hint: the slot the failing call resolved, so the hint's fix follows it. */
       | { possibleCapabilityMismatch: CapabilityHint; target: ResolveTarget }
     ))
-  | { kind: 'phase-logic'; detail: string; phaseName?: string; subsystem?: string }
+  | { kind: 'phase-logic'; detail: string; phaseName?: string; subsystem?: PhaseLogicSubsystem }
   | {
       kind: 'action-layer'
       detail: string
