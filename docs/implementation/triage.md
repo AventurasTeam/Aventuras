@@ -528,17 +528,6 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-06). **Settled by** rows going inert while the Sheet
   closes, in `components/ui/sheet.tsx`, then dropping the local guard.
 
-- **`Popover` has no controlled `open`, so its controlled consumers each
-  sync it by hand.** `@rn-primitives/popover`'s Root takes only
-  `onOpenChange`, so `ImporterMenu`
-  (`components/compounds/importer-menu.tsx:78-83`) and Slice 7.4's add
-  picker (`components/app-settings/add-provider.tsx`) each drive the
-  popover from their `open` prop through the trigger ref's `open()` and
-  `close()`, with their own echo handling. A third controlled menu
-  would copy it again. Found by Slice 7.4's review simplifier
-  (2026-12-06). **Settled by** a controlled `open` on
-  `components/ui/popover.tsx`'s `Popover`, then dropping both copies.
-
 - **The catalog's `default_ep` accepts any string.**
   `lib/embedder/catalog.ts:5` parses each platform's EP as
   `z.string()`, though Slice 7.8 names the set
@@ -662,13 +651,6 @@ slice-planning gate forces its resolution before that slice is planned.
   "Hugging Face" in the gated-model copy; canon writes "Hugging Face".
   Found at Slice 7.8's review (2026-12-07). **Settled by** one spelling
   across the locales and canon.
-
-- **Several dialogs have no description.** The Duplicate story dialog,
-  the chapter review window, the import dialog and the embedder download
-  dialog render no `DialogDescription`, so web logs the missing
-  `aria-describedby` warning and a screen reader gets the title alone.
-  Found at Slice 7.8's review (2026-12-07). **Settled by** a description
-  per dialog, or an explicit opt-out where the title says it all.
 
 - **The swap's settings read may throw on a malformed blob.**
   `lib/embedder-swap/app-deps.ts`'s `readStorySettings` selects
@@ -852,17 +834,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found at Slice 7.8's review (2026-12-07). **Settled by** reporting the
   file's size on that path.
 
-- **A tablet Select's popover ignores the keyboard.**
-  `components/ui/select.tsx:250-262` sizes and places the native
-  popover against the window and safe-area insets, and rn-primitives
-  positions it against the screen, so in a dialog whose field holds the
-  keyboard (Duplicate story's Name, the tablet Edit-time dialog's Year)
-  its options can land under the keyboard. Not reproduced on the slot
-  AVD at tablet density with a three-option list. Older than Slice 7.8,
-  whose `zIndex` 60 is what makes these popovers visible inside
-  dialogs. Found at Slice 7.8's review (2026-12-07). **Settled by**
-  sizing against the keyboard, or closing it as the phone sheet does.
-
 - **`KeyboardInsetColumn` claims the keyboard's resize mode per
   screen.** `components/ui/keyboard-inset-column.native.tsx:24` reads
   the keyboard through `useReanimatedKeyboardAnimation`, which claims
@@ -993,37 +964,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7.9 (2026-12-13). **Settled by** rewriting those bullets from
   the component.
 
-- **`Select`'s radio rows, segment and `md` trigger have no phone-tier
-  touch floor.** `components/ui/select.tsx` (the `RadioBranch` items,
-  around `:654-675`) carry no `min-h-touch`; at compact a single-line
-  row computes to about 34 px, under
-  [`touch.md`](../ui/foundations/mobile/touch.md)'s floor for a
-  tappable list row (computed from the classes, not measured). The
-  segment's `min-h-control-md` (`:599`) and the `md` trigger's
-  `h-control-md` (`:64`, `:70`) are 40 px at compact, where touch.md
-  floors phone controls at 44 at every density: measured at about
-  39 dp on the slot emulator, on Appearance's Reader font size segment
-  and Theme trigger (onboarding's Step 1 reuses the Theme one). Found
-  while implementing Slice 7.9 (2026-12-13); the segment and trigger
-  by its review. **Settled by** the row, segment and trigger taking
-  the floor on phone, as `SwitchRow` does; the M9.5 phone-floor entry
-  in the roadmap covers the `sm` and `xs` triggers.
-
-- **Picking System over an unregistered stored theme id writes
-  nothing.** `ThemePicker` shows System for a `themeId` the registry
-  lacks (`components/compounds/theme-picker.tsx`), and `Select` drops a
-  pick equal to the displayed value (`changesOnly`,
-  `components/ui/select-pick.ts`), so the unknown id stays stored.
-  Nothing visible changes today: the root provider resolves an unknown
-  id to the OS scheme's theme, as it does `'system'`
-  ([`theming.md → Persistence`](../ui/foundations/theming.md#persistence)).
-  The stored id matters only if a later build registers it, reachable
-  by a restore from a newer build or a theme removed from the registry.
-  Raised by review on Slice 7.9's PR (2026-12-13). **Settled by**
-  `Select` taking a separate repeat-detection value, which
-  `ThemePicker` sets to the stored id, or the picker writing `'system'`
-  when the stored id is unregistered (never a silent write on mount).
-
 - **`APP_SETTINGS_DEFAULTS.appearance` is cast, not checked.**
   `lib/db/app-settings/app-settings-defaults.ts:42` ends the appearance
   defaults with `as Appearance`, so a required key left out still
@@ -1147,14 +1087,6 @@ slice-planning gate forces its resolution before that slice is planned.
   English ships. Filed from Slice 7.10 (2026-12-14). **Settled by** a
   macOS check once a second UI language ships.
 
-- **The component inventory lacks rows for four shipped compounds.**
-  [`component-inventory.md`](../ui/component-inventory.md) has no row
-  for `EmbeddingModelsPanel`, `EmbedderDefaultCard`,
-  `RemoveLocalModelDialog` or `ExpandableRow`, all in
-  `components/compounds/` and all shipped before Slice 7.10.
-  Filed from Slice 7.10 (2026-12-14). **Settled by** a row for each
-  under Compounds — shipped.
-
 - **Nothing stops a new module-scope `t()`.** A `t()` call evaluated
   at module load (an option list, a label table) resolves once, in the
   language the bundle loaded under, so it stays English under a stored
@@ -1211,26 +1143,6 @@ slice-planning gate forces its resolution before that slice is planned.
   walk must own the whole `app.evaluate` call, since Playwright
   serialises the function into main. **Settled by** the shared helpers,
   or recording that the copies stay.
-
-- **`Return to Library` has no milestone.** Canon lists it first in the
-  Actions menu's `APP` group
-  ([actions-menu.md → Curated core](../ui/patterns/actions-menu.md#curated-core)),
-  and the story-leave modal names it as the exit from App Settings or
-  the hub that guards itself
-  ([principles.md → Affordance loci](../ui/principles.md#affordance-loci)).
-  No milestone or slice builds it: Milestone 7b's Slice 7b.4 lists it as
-  out of scope. Since Slice 7.15 the menu's `beforeLeaveStory` prop and
-  each in-story route's `guardLeave` stay wired for it, and no entry
-  calls them (2026-12-14). App Settings, canon's named case, passes
-  `beforeLeaveStory={null}` (`app/settings/index.tsx:113`), so the kept
-  wiring doesn't reach that case at all. Until it's built, App Settings
-  with diagnostics off opens an empty Actions menu: `Open App Settings`
-  is absent on its own surface and the hub entry with the gate off,
-  where
-  [actions-menu.md → Surface coverage](../ui/patterns/actions-menu.md#surface-coverage)
-  has `Return to Library` as that menu's one entry. **Settled by**
-  routing it to a milestone, or removing the prop until the entry is
-  built.
 
 - **An open story outlives the trip back to the Library.**
   `currentStoryStore.clear()` (`lib/stores/current-story/current-story.ts:29`)
@@ -1386,19 +1298,6 @@ slice-planning gate forces its resolution before that slice is planned.
   hand. Found at Slice 7.7's review (2026-12-16). **Settled by** a
   shared helper (a hook or an `Input` prop), or recording that five
   copies are the right cost.
-
-- **`touch.md` says horizontal hit slop never overlaps in `gap-2`
-  rows; `IconAction` can.** `docs/ui/foundations/mobile/touch.md:199-201`
-  says horizontal slop stays bounded so adjacent controls in `gap-2`
-  rows never overlap, but `components/ui/hit-slop.ts:17-35` gives
-  `IconAction` sm and md 10 and 8 px of horizontal slop, more than half
-  of `gap-2` (8 px). On native the gap is narrower still: NativeWind's
-  rem is 14 px there, so `gap-2` is 7 dp and two neighbouring 4 dp chip
-  slops overlap by 1 dp; the arithmetic in `hit-slop.ts:9-10` assumes a
-  16 px rem. Slice 7.7 widened its own model row's `×` gap after an
-  Android tap on a chip's edge removed the row. Found at Slice 7.7's
-  review (2026-12-16). **Settled by** shrinking the slop, widening the
-  gaps, or rewording the doc to what the code does.
 
 - **A reader-surface story comment misstates `useSystemEntryActions`.**
   `components/reader/reader-surface.stories.tsx:1675-1676` says the hook
@@ -1573,21 +1472,6 @@ the iframe … Received URL: unknown due to CORS`
   7.11's PR review (2026-12-17). **Settled by** ICU in SQLite, or a
   stored normalised name the guard compares, a profile schema change.
 
-- **`BranchDeleteConfirm`'s accessible description may run its lines
-  together.** `components/reader/branch-delete-confirm.tsx:71-72` builds
-  the AlertDialog's description from separate `Text` children, the
-  second prefixed with `\n\n`, and Testing Library's accessible
-  description joins such children with no space: seen on Slice 7.11's
-  profile delete confirm, built from this template ("…profile.This
-  can't be undone."). The branch confirm's plays match each line with
-  `stringContaining` (`components/reader/branch-delete-confirm.stories.tsx:50-51`),
-  so they pass either way. What a real screen reader says is
-  unverified. Slice 7.11's two dialogs that copied the template now pass
-  one joined string. Pre-existing. Found at Slice 7.11's review
-  (2026-12-17). **Settled by** a screen-reader check on web and
-  Android, then one joined string here too, or the template kept if
-  readers pause between the lines.
-
 - **A custom-header change keeps a provider's cached embedding
   dimensions.** The endpoint wipe clears `cachedModels` only when the
   normalized endpoint changes
@@ -1736,18 +1620,6 @@ the iframe … Received URL: unknown due to CORS`
   tests only, without the `__` its sibling reset has. Found at Slice
   7.12's review (2026-12-17). **Settled by** one helper or constant for
   each.
-
-- **A disabled button's reason reaches no web assistive tech.**
-  `components/ui/button.tsx` passes `disabledReason` as a `title` on
-  its `ReasonTooltip` wrapper and as the Pressable's
-  `accessibilityHint`, which react-native-web drops (its
-  `createDOMProps` maps no hint), so on web the reason is a hover
-  tooltip only: no accessible description, and a disabled button takes
-  no focus to show it. App-wide and pre-existing; a play can assert
-  only the tooltip. Found while giving the swap dialog's failed probe
-  its reason (PR #888, 2026-12-18). **Settled by** an `aria-description`
-  (or a described-by line) on web in `Button` and the other primitives
-  that take `disabledReason`, as its own change.
 
 - **The mock's `/models` route answers NanoGPT's key check.**
   `catalogBody` in `e2e/harness/mock-llm.ts` serves any `GET` ending
@@ -1927,16 +1799,6 @@ the iframe … Received URL: unknown due to CORS`
   Slice 7.14's review (2026-12-18). **Settled by** `toBe` on the call's
   argument, or a `CTX` whose members differ from the default's.
 
-- **A phone Sheet row anchor can land off by a stale header metric.**
-  `initialScrollRowId` on the phone Sheet
-  (`SheetNativeList` in `components/ui/searchable-overlay-list.tsx`)
-  still goes through `scrollToLocation`, whose sticky-header offset
-  reads a header metric that can go stale after an index shift; the
-  section anchor now lands from the cells' own layouts instead. Low
-  impact on a fresh open. Found at Slice 7.14's device check
-  (2026-12-18). **Settled by** the row anchor landing from the cells'
-  layouts as the section anchor does.
-
 - **A local-backend story can carry an `embedding_provider_id`.**
   `buildStorySettings` (`lib/db/stories/story-settings-defaults.ts`)
   copies `app.embeddingProviderId` whatever the backend, while
@@ -2035,16 +1897,6 @@ the iframe … Received URL: unknown due to CORS`
     Found at Slice 7.14's review (2026-12-19). **Settled by** a string
     guard for story slots in `lib/ai` and the other two folded where a
     third caller appears.
-
-- **`SheetNativeList` carries the phone Sheet's whole scroll-anchor
-  machinery inline.** `components/ui/searchable-overlay-list.tsx`
-  passed 2,100 lines, about 250 of them Slice 7.14's section landing
-  (`LayoutReportingCell`, the measured landing, the fallback warning),
-  reworked across several device rounds. Splitting it isn't a safe
-  behaviour-preserving change while no automated test runs the native
-  Sheet's list. Found at Slice 7.14's review (2026-12-19). **Settled
-  by** extracting the anchor logic into its own module once the native
-  path has a test harness or a device check to hold it.
 
 - **A cross-provider swap onto the same model id and dimension
   overwrites the source vectors in place.** The swap engine
