@@ -838,7 +838,11 @@ describe('runCloseTask', () => {
   it.each<[string, ToolStepResult, PipelineError['kind']]>([
     [
       'a failed step',
-      { status: 'failed', error: { tier: 'provider', reason: 'network' }, recoverable: [] },
+      {
+        status: 'failed',
+        error: { tier: 'provider', reason: 'network', detail: 'fetch failed' },
+        recoverable: [],
+      },
       'provider',
     ],
     [
@@ -954,10 +958,10 @@ describe('runCloseTask', () => {
       )
       .mockResolvedValueOnce({
         status: 'failed',
-        error: { tier: 'provider', reason: 'network' },
+        error: { tier: 'provider', reason: 'network', detail: 'reset' },
         recoverable: [
           { tier: 'parse', detail: 'bad json', attempt: 1 },
-          { tier: 'provider', reason: 'network' },
+          { tier: 'provider', reason: 'network', detail: 'refused' },
         ],
       })
 
@@ -974,9 +978,12 @@ describe('runCloseTask', () => {
     ).toEqual([
       { kind: 'provider', reason: 'timeout', detail: 'slow' },
       { kind: 'phase-logic', detail: 'bad json' },
-      { kind: 'provider', reason: 'network' },
+      { kind: 'provider', reason: 'network', detail: 'refused' },
     ])
-    expect(end).toEqual({ status: 'failed', error: { kind: 'provider', reason: 'network' } })
+    expect(end).toEqual({
+      status: 'failed',
+      error: { kind: 'provider', reason: 'network', detail: 'reset' },
+    })
   })
 
   it('sends every step with the cache marker, the run signal and action, firstCall on the first only', async () => {

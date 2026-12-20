@@ -35,7 +35,7 @@ export type PipelineError =
   | ({
       kind: 'provider'
       reason: ProviderReason
-      detail?: string
+      detail: string
       // Best-effort hint: a 4xx body naming a capability the request carried
       // (generation-pipeline.md → Fatal error categories).
       possibleCapabilityMismatch?: CapabilityHint

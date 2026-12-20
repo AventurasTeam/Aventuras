@@ -2319,7 +2319,7 @@ type CallRetryError =
   | {
       tier: 'provider'
       reason: 'auth' | 'network' | 'timeout' | 'unknown'
-      detail?: string
+      detail: string // the error's cause chain, or a timeout's `<target>: timeout after <ms>ms`
       possibleCapabilityMismatch?: CapabilityHint // see Fatal error categories
       fromOverride?: boolean // set with the hint: the call ran on the story's override (Fatal error categories)
     }
@@ -2623,7 +2623,7 @@ type PipelineError =
   | {
       kind: 'provider'
       reason: 'auth' | 'network' | 'timeout' | 'unknown'
-      detail?: string
+      detail: string
       possibleCapabilityMismatch?: CapabilityHint // from CallRetryError, or the narrative's stream error
       fromOverride?: boolean // set with the hint: the call's settings came from the story's override, so its copy names the override's setting
     }

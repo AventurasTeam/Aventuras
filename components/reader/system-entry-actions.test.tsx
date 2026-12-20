@@ -442,12 +442,6 @@ describe('describePassFailure', () => {
     })
   })
 
-  it('falls back to the reason when a provider failure has no detail', () => {
-    expect(
-      describePassFailure({ held: false, error: { kind: 'provider', reason: 'network' } }).detail,
-    ).toBe('network')
-  })
-
   it('carries any other cause in the detail line', () => {
     expect(
       describePassFailure({ held: false, error: { kind: 'phase-logic', detail: 'window read' } }),
@@ -472,7 +466,10 @@ describe('describePassFailure', () => {
       describeTurnFailure(config).content,
     )
     expect(
-      describePassFailure({ held: false, error: { kind: 'provider', reason: 'auth' } }).content,
+      describePassFailure({
+        held: false,
+        error: { kind: 'provider', reason: 'auth', detail: 'Unauthorized' },
+      }).content,
     ).not.toBe(t('reader:systemEntry.failure.llmCall'))
   })
 
@@ -659,9 +656,9 @@ describe('describeCloseFailure', () => {
     expect(describeCloseFailure(CLOSE_UNASSIGNED).content).not.toBe(
       describePassFailure({ held: false, error: CLOSE_UNASSIGNED }).content,
     )
-    expect(describeCloseFailure({ kind: 'provider', reason: 'auth' }).content).not.toBe(
-      t('reader:systemEntry.failure.memory'),
-    )
+    expect(
+      describeCloseFailure({ kind: 'provider', reason: 'auth', detail: 'Unauthorized' }).content,
+    ).not.toBe(t('reader:systemEntry.failure.memory'))
   })
 })
 
@@ -1682,6 +1679,7 @@ describe('profileFixSlot', () => {
       {
         tier: 'provider',
         reason: 'unknown',
+        detail: 'thinking is not supported',
         possibleCapabilityMismatch: { capability: 'reasoning', matched: 'thinking' },
       },
       'lore-mgmt',
@@ -1812,6 +1810,7 @@ describe('the fix-action table', () => {
           {
             tier: 'provider',
             reason: 'unknown',
+            detail: 'json_schema is not supported',
             possibleCapabilityMismatch: { capability: 'structuredOutput', matched: 'json_schema' },
           },
           'suggestion',
@@ -2008,7 +2007,12 @@ describe('useSystemEntryActions', () => {
 
   it('keeps Retry on a failed close entry', () => {
     expect(
-      actionsFor(toCloseFailureMeta({ kind: 'provider', reason: 'network' }, undefined)).onRetry,
+      actionsFor(
+        toCloseFailureMeta(
+          { kind: 'provider', reason: 'network', detail: 'fetch failed' },
+          undefined,
+        ),
+      ).onRetry,
     ).toBe(onRetry)
   })
 

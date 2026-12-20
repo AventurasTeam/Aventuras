@@ -21,7 +21,7 @@ export type CallRetryError =
   | {
       tier: 'provider'
       reason: ProviderReason
-      detail?: string
+      detail: string
       possibleCapabilityMismatch?: CapabilityHint
       /** Set with the hint: the call's settings were the story override's, so its copy names it. */
       fromOverride?: boolean

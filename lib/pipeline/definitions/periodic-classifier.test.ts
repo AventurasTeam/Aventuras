@@ -2830,7 +2830,7 @@ describe('periodicClassifierPhase via runPipeline', () => {
       value: extraction(),
       recoverable: [
         { tier: 'parse', detail: 'Unexpected end of JSON input', attempt: 0 },
-        { tier: 'provider', reason: 'timeout' },
+        { tier: 'provider', reason: 'timeout', detail: 'classifier: timeout after 30000ms' },
       ],
     })
     const result = await runPipeline(PERIODIC_CLASSIFIER_KIND, {
@@ -2844,10 +2844,13 @@ describe('periodicClassifierPhase via runPipeline', () => {
     const logged = getDiagnosticsSnapshot().logEntries.filter(
       (e) => e.kind === 'pipeline.recoverable_error',
     )
-    // The reason too: a provider error with no detail would otherwise log its kind alone.
     expect(logged.map((e) => [e.level, e.fields, e.actionId])).toEqual([
       ['warn', { kind: 'phase-logic', detail: 'Unexpected end of JSON input' }, result.actionId],
-      ['warn', { kind: 'provider', reason: 'timeout' }, result.actionId],
+      [
+        'warn',
+        { kind: 'provider', reason: 'timeout', detail: 'classifier: timeout after 30000ms' },
+        result.actionId,
+      ],
     ])
   })
 
@@ -4573,7 +4576,11 @@ describe('periodicClassifierPhase — retried attempts', () => {
   })
 
   const PARSE_RETRY = { tier: 'parse', detail: 'Unexpected token < in JSON', attempt: 0 } as const
-  const PROVIDER_RETRY = { tier: 'provider', reason: 'timeout' } as const
+  const PROVIDER_RETRY = {
+    tier: 'provider',
+    reason: 'timeout',
+    detail: 'classifier: timeout after 30000ms',
+  } as const
   const passLogs = () =>
     getDiagnosticsSnapshot()
       .logEntries.filter((e) => e.kind === 'classifier.pass_completed')
@@ -4598,7 +4605,7 @@ describe('periodicClassifierPhase — retried attempts', () => {
     }
     const providerEvent = {
       type: 'recoverable_error',
-      error: { kind: 'provider', reason: 'timeout' },
+      error: { kind: 'provider', reason: 'timeout', detail: 'classifier: timeout after 30000ms' },
     }
     expect(events.slice(0, 5)).toEqual([
       parseEvent,

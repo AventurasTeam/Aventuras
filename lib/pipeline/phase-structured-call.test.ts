@@ -52,7 +52,11 @@ const PARSE_RETRY: CallRetryError = {
   detail: 'Unexpected end of JSON input',
   attempt: 1,
 }
-const NETWORK_RETRY: CallRetryError = { tier: 'provider', reason: 'network' }
+const NETWORK_RETRY: CallRetryError = {
+  tier: 'provider',
+  reason: 'network',
+  detail: 'fetch failed',
+}
 // generateStructured's error for an attempt past lore-mgmt's 45 s bound.
 const TIMEOUT: CallRetryError = {
   tier: 'provider',
@@ -172,7 +176,12 @@ describe('phaseStructuredCall', () => {
     controller.abort()
 
     expect(await pending).toEqual({
-      events: [{ type: 'recoverable_error', error: { kind: 'provider', reason: 'network' } }],
+      events: [
+        {
+          type: 'recoverable_error',
+          error: { kind: 'provider', reason: 'network', detail: 'fetch failed' },
+        },
+      ],
       outcome: { status: 'aborted' },
     })
   })

@@ -269,10 +269,6 @@ describe('assistFailureDetail', () => {
     expect(assistFailureDetail({ tier: 'parse', detail: 'bad json', attempt: 2 })).toBe('bad json')
   })
 
-  it('has nothing to disclose for a failure with no line of its own', () => {
-    expect(assistFailureDetail({ tier: 'provider', reason: 'timeout' })).toBeUndefined()
-  })
-
   it('has nothing to disclose where the sentence is already the whole story', () => {
     const refused = {
       tier: 'context-window',
@@ -307,7 +303,13 @@ describe('assistCanRetry', () => {
   })
 
   it('offers a retry after anything else', () => {
-    expect(assistCanRetry({ tier: 'provider', reason: 'timeout' })).toBe(true)
+    expect(
+      assistCanRetry({
+        tier: 'provider',
+        reason: 'timeout',
+        detail: 'wizard-assist: timeout after 30000ms',
+      }),
+    ).toBe(true)
     expect(assistCanRetry({ tier: 'parse', detail: 'x', attempt: 2 })).toBe(true)
   })
 })

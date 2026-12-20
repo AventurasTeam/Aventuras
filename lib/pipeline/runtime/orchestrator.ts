@@ -250,13 +250,12 @@ async function handleEvent(
     generationStore.setCloseProgress(run.runId, progress)
   } else if (event.type === 'recoverable_error') {
     const { error } = event
-    const detail = pipelineErrorDetail(error)
     logger.warn(
       'pipeline.recoverable_error',
       {
         kind: error.kind,
         ...('reason' in error ? { reason: error.reason } : {}),
-        ...(detail !== undefined ? { detail } : {}),
+        detail: pipelineErrorDetail(error),
       },
       { actionId: run.actionId },
     )

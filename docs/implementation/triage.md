@@ -61,19 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **A provider timeout's `detail` is optional though every timeout
-  carries one.** Since Slice 7.1, `classifyProviderError` gives each
-  timeout its `<target>: timeout after <ms>ms` detail
-  (`lib/ai/transport/classify-provider-error.ts`), but `CallRetryError`'s
-  provider failure keeps `detail` optional for every reason, and test
-  fixtures still build detail-less timeouts that production can't
-  produce (`lib/pipeline/definitions/periodic-classifier.test.ts:2831,2848,4585,4610`,
-  `chapter-close-metadata-call.test.ts:551,559`). Older type; found in
-  Slice 7.1's closing review. **Settled by** making the timeout
-  variant's `detail` required
-  ([code-conventions.md → Type design](../code-conventions.md#type-design))
-  and updating those fixtures.
-
 - **`lib/ai`'s suites repeat their test scaffolding, with no shared
   home for it.** Slice 7.1's closing review lifted the phase suites'
   stalled provider into

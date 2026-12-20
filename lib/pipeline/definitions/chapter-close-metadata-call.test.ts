@@ -547,7 +547,7 @@ describe('requestChapterMetadata', () => {
       status: 'ok',
       value: REPLY,
       recoverable: [
-        { tier: 'provider', reason: 'timeout' },
+        { tier: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 30000ms' },
         { tier: 'parse', detail: 'reply was not JSON', attempt: 1 },
       ],
     })
@@ -555,7 +555,10 @@ describe('requestChapterMetadata', () => {
     const { events, outcome } = await drain(phaseCtx())
 
     expect(events).toEqual([
-      { type: 'recoverable_error', error: { kind: 'provider', reason: 'timeout' } },
+      {
+        type: 'recoverable_error',
+        error: { kind: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 30000ms' },
+      },
       { type: 'recoverable_error', error: { kind: 'phase-logic', detail: 'reply was not JSON' } },
     ])
     expect(outcome).toMatchObject({ status: 'ok' })
@@ -653,7 +656,10 @@ describe('requestChapterMetadata', () => {
         new Promise((resolve) => {
           const signal = args[4] as AbortSignal
           const settle = () =>
-            resolve({ status: 'aborted', recoverable: [{ tier: 'provider', reason: 'network' }] })
+            resolve({
+              status: 'aborted',
+              recoverable: [{ tier: 'provider', reason: 'network', detail: 'fetch failed' }],
+            })
           if (signal.aborted) settle()
           else signal.addEventListener('abort', settle)
         }) as never,
@@ -665,7 +671,10 @@ describe('requestChapterMetadata', () => {
 
     expect(outcome).toEqual({ status: 'aborted' })
     expect(events).toEqual([
-      { type: 'recoverable_error', error: { kind: 'provider', reason: 'network' } },
+      {
+        type: 'recoverable_error',
+        error: { kind: 'provider', reason: 'network', detail: 'fetch failed' },
+      },
     ])
   })
 

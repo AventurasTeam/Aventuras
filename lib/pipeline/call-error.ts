@@ -18,7 +18,7 @@ export function toPipelineError(e: CallRetryError, target: ResolveTarget): Pipel
       const error = {
         kind: 'provider' as const,
         reason: e.reason,
-        ...(e.detail !== undefined ? { detail: e.detail } : {}),
+        detail: e.detail,
         ...(e.fromOverride !== undefined ? { fromOverride: e.fromOverride } : {}),
       }
       // Only a hinted entry offers a fix, so the slot rides with the hint alone.
@@ -98,7 +98,7 @@ function describeConfigResolver(e: ConfigResolverError): string {
 }
 
 /** Log and status detail: the arm's own (may span lines), or the window, cut-off or resolver failure described. */
-export function pipelineErrorDetail(e: PipelineError): string | undefined {
+export function pipelineErrorDetail(e: PipelineError): string {
   switch (e.kind) {
     case 'context-window':
       return describeContextWindow(e)
