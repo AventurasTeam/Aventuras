@@ -5,11 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { logger } from '@/lib/diagnostics'
 import { EmbedderInitError } from '@/lib/embedder'
 import {
+  refreshEmbeddingStatus,
   RelabelProviderRemovedError,
   resumeStorySwap,
   SwapBusyError,
   SwapConfigError,
 } from '@/lib/embedder-swap'
+import { t } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
 
 import { useSwapResumeActions } from './use-swap-resume-actions'
@@ -151,6 +153,35 @@ describe('useSwapResumeActions — report', () => {
 
     expect(error).toHaveBeenCalledWith("That didn't work. Please try again.")
     expect(log).toHaveBeenCalledWith('embedder.relabel_failed', { storyId: 's1', error: 'boom' })
+  })
+
+  it("toasts a resume the engine refused mid-turn with the generation gate's reason, as info", async () => {
+    const { info, error, log } = spyOnSurfaces()
+    vi.mocked(resumeStorySwap).mockResolvedValueOnce({
+      status: 'rejected',
+      reason: 'generation in flight',
+    })
+    const { result } = renderHook(() => useSwapResumeActions('s1'))
+
+    result.current.resume()
+
+    await waitFor(() => expect(info).toHaveBeenCalledWith(t('generationGate.inFlight')))
+    expect(error).not.toHaveBeenCalled()
+    expect(log).not.toHaveBeenCalled()
+  })
+
+  it('toasts nothing for a resume that completes', async () => {
+    const { info, error } = spyOnSurfaces()
+    vi.mocked(refreshEmbeddingStatus).mockClear()
+    vi.mocked(resumeStorySwap).mockResolvedValueOnce('completed')
+    const { result } = renderHook(() => useSwapResumeActions('s1'))
+
+    result.current.resume()
+
+    // The refresh runs in the chain's finally, after the outcome's handler.
+    await waitFor(() => expect(refreshEmbeddingStatus).toHaveBeenCalledWith('s1'))
+    expect(info).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
   })
 
   it('gives the resume path, which the story-open prompt calls, the same mapping', async () => {

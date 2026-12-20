@@ -10,7 +10,11 @@ import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-installed-models'
 import { useSwapPreflight } from '@/hooks/use-swap-preflight'
-import { useSwapResumeActions } from '@/hooks/use-swap-resume-actions'
+import {
+  reportRejection,
+  useSwapResumeActions,
+  type EngineActionResult,
+} from '@/hooks/use-swap-resume-actions'
 import {
   AppSettingsStaleStoreError,
   declineEmbeddingUpgrade,
@@ -85,11 +89,11 @@ type MemoryPanelProps = {
   /** Injectable seam for stories/tests — defaults to lib/actions' declineEmbeddingUpgrade. */
   declineUpgrade?: DeclineEmbeddingUpgradeFn
   /** Injectable seam for stories/tests — defaults to lib/embedder-swap's reindexStoryNow. */
-  reindexNow?: (storyId: string) => Promise<unknown>
+  reindexNow?: (storyId: string) => Promise<EngineActionResult>
   /** Injectable seam for stories/tests — defaults to lib/embedder-swap's startStorySwap. */
-  startSwap?: (storyId: string, target: EmbeddingTarget) => Promise<unknown>
+  startSwap?: (storyId: string, target: EmbeddingTarget) => Promise<EngineActionResult>
   /** Injectable seam for stories/tests — defaults to lib/embedder-swap's relabelStory. */
-  relabel?: (storyId: string, target: EmbeddingTarget) => Promise<unknown>
+  relabel?: (storyId: string, target: EmbeddingTarget) => Promise<EngineActionResult>
   /** Defaults to ensureProviderEmbeddingDim(input, ctx). */
   ensureDimension?: (input: ProviderEmbeddingDimInput) => Promise<ProviderEmbeddingDimResult>
   /** Defaults to `embedderPlatformKey()`; null (an unknown platform) hides the EP line. */
@@ -318,7 +322,7 @@ export function MemoryPanel({
     setReindexConfirmOpen(false)
     try {
       await ensureTargetDimension(storyTarget)
-      await reindexNow(storyId)
+      reportRejection(await reindexNow(storyId))
     } catch (error) {
       reportEngineFailure('reindex_now', error)
       // The engine's live check read the disk, so the listing the banner reads may be behind it.
@@ -346,7 +350,7 @@ export function MemoryPanel({
       embedderSwapStore.closeDialog()
       try {
         await ensureTargetDimension(target)
-        await startSwap(storyId, target)
+        reportRejection(await startSwap(storyId, target))
       } catch (error) {
         reportEngineFailure('swap_start', error)
         if (error instanceof SwapConfigError) rescanInstalled()
@@ -397,7 +401,7 @@ export function MemoryPanel({
       try {
         // Relabel's dimension guard reads the target's dim from the store, which a stale one lacks.
         if ((await ensureTargetDimension(target)) === 'stale') return
-        await relabel(storyId, target)
+        reportRejection(await relabel(storyId, target))
       } catch (error) {
         if (error instanceof RelabelBlockedError)
           toast.info(t('storySettings:memory.relabelBlocked'))

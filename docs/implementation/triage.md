@@ -593,21 +593,6 @@ slice-planning gate forces its resolution before that slice is planned.
   it from the config the test holds. Both predate Slice 7.15, raised in
   its review (2026-12-14). **Settled by** rewording both.
 
-- **The Memory panel says nothing when the engine refuses an action.**
-  `reindexStoryNow`, `startStorySwap`, `resumeStorySwap` and
-  `relabelStory` resolve
-  `{ status: 'rejected', reason: 'generation in flight' }` when a turn
-  starts between the click and the call
-  (`lib/embedder-swap/app-deps.test.ts`'s user-origin hard gate pins
-  all four), and their callers ignore the result: no toast, no log.
-  Those are `handleReindexNow`, `handleReindexTarget` and
-  `handleRelabel` in `components/story-settings/memory-panel.tsx`, and
-  `resume` in `hooks/use-swap-resume-actions.ts`, which the story-open
-  resume prompt shares. Older than Slice 7.16; found by its review
-  (2026-12-15). **Settled by** toasting the refusal (`memory.busy`'s
-  kind of line), or recording that the generation gate's disabled state
-  makes it rare enough.
-
 - **A failed listing opens an empty Switch embedder picker.**
   `MemoryPanel` builds its local candidates from `installed ?? []`
   (`components/story-settings/memory-panel.tsx`), and

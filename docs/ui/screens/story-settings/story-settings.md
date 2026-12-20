@@ -807,7 +807,10 @@ the action row):
   this card rather than a duplicate helper line.
 - **A failed action's toast** (`engineFailureNotice`, which the
   story-open resume prompt shares): a busy story reads
-  `An embedder operation is already running for this story.` (info); a
+  `An embedder operation is already running for this story.` (info);
+  a re-index, switch start, relabel or `Resume` the engine refuses
+  because a turn started between the click and the call reads the
+  generation gate's `Generation is in flight. Cancel to edit.` (info); a
   re-index whose current model no longer resolves reads that reason's
   banner line, and the block rescans the installed models so the
   banner agrees; a switch start or `Resume` whose target doesn't

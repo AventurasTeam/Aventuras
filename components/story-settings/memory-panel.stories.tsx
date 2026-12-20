@@ -5,6 +5,7 @@ import { expect, fn, mocked, screen, spyOn, userEvent, waitFor, within } from 's
 
 import { Toaster } from '@/components/ui/toast'
 import type { InstalledModelInfo } from '@/hooks/use-installed-models'
+import type { EngineActionResult } from '@/hooks/use-swap-resume-actions'
 import {
   AppSettingsStaleStoreError,
   StorySettingsStaleStoreError,
@@ -1552,8 +1553,8 @@ function commitRecheckStory(answer: RecheckAnswer): Pick<Story, 'args' | 'before
       settings: buildSettings(),
       listInstalled,
       ensureDimension: recheckSeam(answer),
-      startSwap: fn(async (): Promise<unknown> => undefined),
-      relabel: fn(async (): Promise<unknown> => undefined),
+      startSwap: fn(async (): Promise<EngineActionResult> => 'completed'),
+      relabel: fn(async (): Promise<EngineActionResult> => undefined),
     },
     beforeEach: async () => {
       resetStores()
@@ -1678,7 +1679,7 @@ function reindexNowProbeStory(answer: RecheckAnswer): Pick<Story, 'args' | 'befo
       }),
       listInstalled,
       ensureDimension: recheckSeam(answer),
-      reindexNow: fn(async (): Promise<unknown> => undefined),
+      reindexNow: fn(async (): Promise<EngineActionResult> => 'completed'),
     },
     beforeEach: async () => {
       resetStores()
@@ -1867,7 +1868,7 @@ function engineFailureStory(error: Error): Pick<Story, 'args' | 'beforeEach'> {
       storyId: STORY_ID,
       settings: buildSettings(),
       listInstalled,
-      reindexNow: fn(async (): Promise<unknown> => {
+      reindexNow: fn(async (): Promise<EngineActionResult> => {
         throw error
       }),
     },
@@ -1882,6 +1883,63 @@ async function confirmReindex(): Promise<void> {
   await userEvent.click(await reindexWhenEnabled())
   const dialog = await screen.findByTestId('reindex-confirm')
   await userEvent.click(within(dialog).getByTestId('reindex-confirm-start'))
+}
+
+// A turn that starts between the click and the call holds the story: the engine refuses.
+const MID_TURN_REJECTION: EngineActionResult = {
+  status: 'rejected',
+  reason: 'generation in flight',
+}
+
+async function expectGenerationGateToast(): Promise<void> {
+  const copy = t('generationGate.inFlight')
+  expect(await screen.findByText(copy)).toBeInTheDocument()
+  expect(currentToasts().find((item) => item.message === copy)?.severity).toBe('info')
+  expect(screen.queryByText(COPY.actionFailed)).not.toBeInTheDocument()
+}
+
+export const ReindexRefusedMidTurnSaysWhy: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings(),
+    listInstalled,
+    reindexNow: fn(async (): Promise<EngineActionResult> => MID_TURN_REJECTION),
+  },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+  },
+  play: async ({ args }) => {
+    await confirmReindex()
+    await expectGenerationGateToast()
+    expect(args.reindexNow).toHaveBeenCalledWith(STORY_ID)
+  },
+}
+
+export const SwitchRefusedMidTurnSaysWhy: Story = {
+  ...commitRecheckStory(PROBE_OK),
+  args: {
+    ...commitRecheckStory(PROBE_OK).args,
+    startSwap: fn(async (): Promise<EngineActionResult> => MID_TURN_REJECTION),
+  },
+  play: async ({ args }) => {
+    await commitProviderTarget('swap-reindex')
+    await expectGenerationGateToast()
+    expect(args.startSwap).toHaveBeenCalledWith(STORY_ID, LARGE_TARGET)
+  },
+}
+
+export const RelabelRefusedMidTurnSaysWhy: Story = {
+  ...commitRecheckStory(PROBE_OK),
+  args: {
+    ...commitRecheckStory(PROBE_OK).args,
+    relabel: fn(async (): Promise<EngineActionResult> => MID_TURN_REJECTION),
+  },
+  play: async ({ args }) => {
+    await commitProviderTarget('swap-relabel')
+    await expectGenerationGateToast()
+    expect(args.relabel).toHaveBeenCalledWith(STORY_ID, LARGE_TARGET)
+  },
 }
 
 export const ReindexConfigErrorToastsItsReason: Story = {
@@ -1930,7 +1988,7 @@ export const RefusedReindexRescansTheListing: Story = {
     storyId: STORY_ID,
     settings: buildSettings(),
     listInstalled: switchableListInstalled,
-    reindexNow: fn(async (): Promise<unknown> => {
+    reindexNow: fn(async (): Promise<EngineActionResult> => {
       throw new SwapConfigError(STORY_ID, {
         ok: false,
         reason: 'model-files-missing',
@@ -1970,7 +2028,7 @@ export const RefusedSwitchStartToastsTheTargetLine: Story = {
     storyId: STORY_ID,
     settings: buildSettings(),
     listInstalled: switchableListInstalled,
-    startSwap: fn(async (): Promise<unknown> => {
+    startSwap: fn(async (): Promise<EngineActionResult> => {
       throw new SwapConfigError(STORY_ID, {
         ok: false,
         reason: 'model-not-installed',
