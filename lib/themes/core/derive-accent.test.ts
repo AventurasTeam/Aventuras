@@ -245,3 +245,19 @@ describe('the curated palette and the neutral accent', () => {
     },
   )
 })
+
+// color.md → Selection criteria 2 holds on every theme, locked ones included: a story's accent
+// shows whatever the theme. Criteria 1 and 3 are swept above, on the overridable themes canon names.
+describe('the curated palette on every canvas', () => {
+  describe.each(themes.map((theme): [string, Theme] => [theme.id, theme]))(
+    'on %s',
+    (_id, theme) => {
+      it.each(Object.entries(CURATED_ACCENT_PALETTE))(
+        '%s stands out from the canvas at 3:1',
+        (_slot, hex) => {
+          expect(contrastRatio(hex, theme.colors['--bg-base'])).toBeGreaterThanOrEqual(3)
+        },
+      )
+    },
+  )
+})

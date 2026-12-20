@@ -341,18 +341,6 @@ slice-planning gate forces its resolution before that slice is planned.
   today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
   same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
 
-- **Accent selection criterion 2 fails for seven swatch and theme
-  pairs.** [`color.md`](../ui/foundations/color.md#selection-criteria)
-  requires `--accent × --bg-base ≥ 3:1` on every theme's canvas; these
-  fall short: parchment orange 2.88, parchment green 2.67,
-  catppuccin-latte green 2.91, catppuccin-mocha indigo 2.61,
-  tokyo-night indigo 2.72, cyberpunk indigo 2.93, aventuras indigo
-  2.53. No test guards it (Slice 7.9's sweep covers criteria 1 and 3 on
-  accent-overridable themes); it matters for a per-story accent on any
-  theme. Found while implementing Slice 7.9 (2026-12-13). **Settled
-  by** a test over every theme and swatch, then a palette change or a
-  criterion that names the exceptions.
-
 - **`APP_SETTINGS_DEFAULTS.appearance` is cast, not checked.**
   `lib/db/app-settings/app-settings-defaults.ts:42` ends the appearance
   defaults with `as Appearance`, so a required key left out still

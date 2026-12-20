@@ -12,7 +12,7 @@ import { appSettings } from '../locators/settings'
 // scale only. Panel rules: its stories; setters: appearance.test.ts (docs/testing.md → Coverage).
 
 // Literal, not the palette constant: the expectation isn't the value the picker renders.
-const GREEN = '#16a34a'
+const GREEN = '#169745'
 // The tablet tier (640–1023 px), where a stored 'default' resolves to regular, not compact.
 const TABLET_WIDTH = 820
 

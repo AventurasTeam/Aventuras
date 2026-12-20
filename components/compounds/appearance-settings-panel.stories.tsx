@@ -15,15 +15,15 @@ import {
 } from './appearance-settings-panel'
 
 // Literals, not registry or palette reads: the expectation isn't the constant the panel renders.
-const GREEN = '#16a34a'
+const GREEN = '#169745'
 // Each curated swatch by its slot, with the fill its hex paints.
 const CURATED_FILLS = {
   red: 'rgb(220, 38, 38)',
-  orange: 'rgb(234, 88, 12)',
-  green: 'rgb(22, 163, 74)',
+  orange: 'rgb(229, 83, 0)',
+  green: 'rgb(22, 151, 69)',
   teal: 'rgb(13, 148, 136)',
   blue: 'rgb(37, 99, 235)',
-  indigo: 'rgb(79, 70, 229)',
+  indigo: 'rgb(89, 87, 239)',
   pink: 'rgb(219, 39, 119)',
 } as const
 const greenSwatch = () => t('colorPicker.slot.green')
