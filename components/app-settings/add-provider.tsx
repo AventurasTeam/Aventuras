@@ -130,13 +130,6 @@ export function AddProviderControl({
   )
 }
 
-// The endpoint dialog opens as this Popover closes; Radix would hand focus back to the trigger
-// behind it a tick after the dialog's field took it.
-function keepFocusAnotherSurfaceTook(event: Event) {
-  const active = document.activeElement
-  if (active && active !== document.body) event.preventDefault()
-}
-
 function PopoverPicker({
   label,
   button,
@@ -164,7 +157,7 @@ function PopoverPicker({
   }
 
   return (
-    <Popover ariaLabel={label} onOpenChange={report} onCloseAutoFocus={keepFocusAnotherSurfaceTook}>
+    <Popover ariaLabel={label} onOpenChange={report}>
       <PopoverTrigger ref={triggerRef} asChild>
         {button}
       </PopoverTrigger>

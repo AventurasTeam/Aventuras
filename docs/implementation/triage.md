@@ -381,17 +381,6 @@ slice-planning gate forces its resolution before that slice is planned.
   execution (2026-12-06). **Settled by** a guarded stringify in
   `messageOf` (a `try` around `String`, or `Object.prototype.toString`).
 
-- **The shared `Popover` can lose a Dialog's focus to its trigger.**
-  `components/ui/popover.tsx:126-130` passes `onCloseAutoFocus` through
-  with no guard for focus another surface already took, where
-  `components/ui/searchable-overlay-list.tsx:1382-1386` has one, so a
-  Popover entry that opens a Dialog in the same pass probably loses the
-  dialog's focus to the trigger. Slice 7.4's add picker guards it locally
-  (`components/app-settings/add-provider.tsx`); other consumers are
-  unverified. Found during Slice 7.4's execution (2026-12-06).
-  **Settled by** moving the guard into `PopoverContent`'s default, then
-  dropping the local one.
-
 - **`font-mono` on an `Input` or `Textarea` crashes Android.** The
   primitives (`components/ui/input.tsx:123-135`,
   `components/ui/textarea.tsx:86-109`) hand a consumer's font-family

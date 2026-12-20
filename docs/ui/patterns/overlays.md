@@ -620,9 +620,13 @@ user-facing text; consumers route through their existing
 translation surface.
 
 **Focus management — close.** Default returns focus to the
-trigger element. Override via
+trigger element, unless another surface took focus as the popover
+closed (a dialog its entry opened, another popover): focus stays
+there. Override via
 `onCloseAutoFocus?: (event) => void` with `event.preventDefault()`
-followed by an explicit focus call, mirroring Sheet's pattern.
+followed by an explicit focus call, mirroring Sheet's pattern; the
+consumer's handler runs first, and the default stands down when it
+calls `preventDefault`.
 
 **Focus management — open.** Default focuses the first focusable
 element inside content (rn-primitives default). Override via

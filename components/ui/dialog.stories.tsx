@@ -364,7 +364,7 @@ export const ReturnsFocusPastAHiddenTarget: Story = {
   },
 }
 
-function OpenedFromAMenu() {
+function OpenedFromAMenu({ autoFocusField = false }: { autoFocusField?: boolean }) {
   const [open, setOpen] = useState(false)
   const menu = useRef<ComponentRef<typeof PopoverTrigger>>(null)
   return (
@@ -390,6 +390,7 @@ function OpenedFromAMenu() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogTitle>Opened from a menu</DialogTitle>
+          {autoFocusField ? <Input aria-label="Name" autoFocus /> : null}
         </DialogContent>
       </Dialog>
     </>
@@ -403,6 +404,18 @@ export const ReturnsFocusToTheMenuItOpenedFrom: Story = {
     const menu = screen.getByRole('button', { name: 'Menu' })
     await userEvent.click(menu)
     await userEvent.click(await screen.findByRole('button', { name: 'Open dialog' }))
+    await closeWithEscape()
+    await waitFor(() => expect(menu).toHaveFocus())
+  },
+}
+
+export const ReturnsFocusToTheMenuPastAnAutoFocusedField: Story = {
+  render: () => <OpenedFromAMenu autoFocusField />,
+  play: async () => {
+    const menu = screen.getByRole('button', { name: 'Menu' })
+    await userEvent.click(menu)
+    await userEvent.click(await screen.findByRole('button', { name: 'Open dialog' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus())
     await closeWithEscape()
     await waitFor(() => expect(menu).toHaveFocus())
   },
