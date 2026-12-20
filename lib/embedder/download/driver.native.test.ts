@@ -341,6 +341,38 @@ describe('createEmbedderDownloadDriver (native) — downloadFile', () => {
   })
 })
 
+describe('createEmbedderDownloadDriver (native) — download progress', () => {
+  it('reports the file size as the total once a transfer that named no length ends', async () => {
+    vi.mocked(createDownloadResumable).mockImplementation(((
+      _url: string,
+      fileUri: string,
+      _options: object,
+      onWrite: (progress: { totalBytesWritten: number; totalBytesExpectedToWrite: number }) => void,
+    ) => ({
+      downloadAsync: async () => {
+        disk.files.set(fileUri, 'GRAPH')
+        onWrite({ totalBytesWritten: 5, totalBytesExpectedToWrite: 0 })
+        return { status: 200 }
+      },
+      resumeAsync: async () => ({ status: 200 }),
+      pauseAsync: async () => ({}),
+    })) as unknown as typeof createDownloadResumable)
+    const progress: [number, number][] = []
+
+    await createEmbedderDownloadDriver().downloadFile({
+      modelId: MODEL_ID,
+      row: nullHashRow,
+      onProgress: (received, total) => progress.push([received, total]),
+    })
+
+    expect(progress).toEqual([
+      [5, 0],
+      [5, 5],
+    ])
+    expect(fileAt('config.json')).toBe('GRAPH')
+  })
+})
+
 describe('createEmbedderDownloadDriver (native) — computeSha256', () => {
   it('hashes the file as it sits in the model folder', async () => {
     disk.dirs.add(dirOf())

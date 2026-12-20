@@ -81,6 +81,21 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
+// The paths main streams back to hash: a complete .part's finalize reads it, a fresh download doesn't.
+const readHook = vi.hoisted(() => ({ read: [] as string[] }))
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  const createReadStream = actual.createReadStream as (...args: unknown[]) => unknown
+  return {
+    ...actual,
+    createReadStream: (...args: unknown[]): unknown => {
+      readHook.read.push(String(args[0]))
+      return createReadStream(...args)
+    },
+  }
+})
+
 const PAYLOAD = Buffer.from('a'.repeat(20000) + 'the-quick-brown-fox' + 'b'.repeat(20000))
 const PAYLOAD_SHA = createHash('sha256').update(PAYLOAD).digest('hex')
 
@@ -100,6 +115,8 @@ type ServerBehavior = {
   holdResponse?: Promise<void>
   // When set, a 200 sends the first `bytes` of the body, then the rest once `gate` settles.
   holdBody?: { bytes: number; gate: Promise<void> }
+  // When true, a 200 names no content-length: the body goes out chunked.
+  omitLength?: boolean
 }
 
 async function waitUntil(ready: () => boolean, timeoutMs = 5000): Promise<void> {
@@ -164,7 +181,7 @@ function respond(req: IncomingMessage, res: ServerResponse): void {
     return
   }
 
-  res.writeHead(200, { 'content-length': String(PAYLOAD.length) })
+  res.writeHead(200, behavior.omitLength ? {} : { 'content-length': String(PAYLOAD.length) })
   res.end(PAYLOAD)
 }
 
@@ -223,6 +240,24 @@ describe('downloadFile — happy path', () => {
     })
     expect(lastReceived).toBe(PAYLOAD.length)
     expect(lastTotal).toBe(PAYLOAD.length)
+  })
+
+  it('reports the received size as the total once a response that named no length ends', async () => {
+    behavior.omitLength = true
+    const dir = freshDir()
+    const progress: [number, number][] = []
+
+    await expect(
+      downloadFile({
+        url: baseUrl,
+        destDir: dir,
+        fileName: 'model.onnx',
+        expectedSha256: PAYLOAD_SHA,
+        onProgress: (received, total) => progress.push([received, total]),
+      }),
+    ).resolves.toEqual({ ok: true, sha256: PAYLOAD_SHA })
+
+    expect(progress).toEqual([[PAYLOAD.length, PAYLOAD.length]])
   })
 })
 
@@ -515,6 +550,7 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
     })
     const dir = freshDir()
     writeFileSync(join(dir, 'model.onnx.part'), PAYLOAD)
+    readHook.read = []
 
     const downloading = downloadFile({
       url: baseUrl,
@@ -531,6 +567,10 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
     }
 
     await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
+    // The finalize verified the .part before its refusal, rather than a fresh attempt refusing.
+    expect(readHook.read).toEqual([join(dir, 'model.onnx.part')])
+    expect(behavior.requestCount).toBe(1)
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('model.onnx bytes')
     expect(readdirSync(dir).sort()).toEqual(
       ['.attestation', 'LICENSE.txt', 'meta.json', ...CORE_FILES].sort(),
     )
@@ -662,14 +702,20 @@ describe('downloadFile — resume', () => {
     const dir = freshDir()
     const partPath = join(dir, 'model.onnx.part')
     writeFileSync(partPath, PAYLOAD)
+    const progress: [number, number][] = []
 
     const result = await downloadFile({
       url: baseUrl,
       destDir: dir,
       fileName: 'model.onnx',
       expectedSha256: PAYLOAD_SHA,
+      onProgress: (received, total) => progress.push([received, total]),
     })
     expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
+    // One request: a fallback that downloads the payload afresh would meet the rest too.
+    expect(behavior.requestCount).toBe(1)
+    expect(behavior.lastRange).toBe(`bytes=${PAYLOAD.length}-`)
+    expect(progress).toEqual([[PAYLOAD.length, PAYLOAD.length]])
     expect(existsSync(partPath)).toBe(false)
     expect(
       createHash('sha256')

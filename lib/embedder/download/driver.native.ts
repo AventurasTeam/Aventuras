@@ -283,6 +283,9 @@ export function createEmbedderDownloadDriver(): DialogDriver {
       const finalFile = new File(dir, row.fileName)
       if (finalFile.exists) finalFile.delete()
       partFile.rename(row.fileName)
+      // The whole file is in: a transfer that named no length reported its total as unknown.
+      const size = new File(dir, row.fileName).size ?? 0
+      onProgress(size, size)
     },
 
     // Native has no stream-time hash (desktop hashes inline in main), so read the file back.

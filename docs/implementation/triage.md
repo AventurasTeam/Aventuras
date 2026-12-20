@@ -586,24 +586,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-07). **Settled by** a play on that story asserting Close is
   its only action.
 
-- **The 416 finalize test passes without the finalize.**
-  `electron/embedder/downloads.test.ts:610` ("finalizes a complete
-  .part when the resume request returns 416") stays green with the
-  finalize disabled: the fallback downloads the same payload afresh and
-  meets every assertion. Older than Slice 7.8. Found at Slice 7.8's
-  review (2026-12-07). **Settled by** asserting the run made a single
-  request.
-
-- **A file main finishes on its 416 path counts no bytes.** Main's 416
-  finalize (`electron/embedder/downloads.ts:156-170`) renames a complete
-  `.part` without reporting progress, so the dialog machine's
-  `download-complete`
-  (`components/compounds/embedder-download-dialog-machine.ts:420-431`)
-  finds no earlier progress and stores no `bytesTotal`, and the
-  `Total: X / Y MB` line undercounts. Cosmetic. Older than Slice 7.8.
-  Found at Slice 7.8's review (2026-12-07). **Settled by** reporting the
-  file's size on that path.
-
 - **Curated accent swatches are announced by hex, not slot name.**
   [`color.md → Recommended starting palette`](../ui/foundations/color.md#recommended-starting-palette)
   says slot names double as each swatch's `aria-label` and tooltip,

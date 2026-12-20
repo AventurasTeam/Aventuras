@@ -202,7 +202,9 @@ Cancel resolves with `error(card-fetch-failed)`.
 The catalog entry's files download in sequence. The full manifest
 renders as `waiting…` rows before the first byte arrives, and the
 running total (against the catalog's total size) stays visible for
-the whole phase. Resumable on network blip (continuation, not
+the whole phase. A finished file counts its full size toward it: one
+already on disk, one finalized from a complete partial, and one whose
+response named no length all report that size when they finish. Resumable on network blip (continuation, not
 restart). Cancel is a dedicated footer button, not header chrome
 (amended at M3.1a device review).
 

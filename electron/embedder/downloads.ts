@@ -170,6 +170,8 @@ async function downloadAttempt(
           const refusal = await lateRefusal(destDir, partPath, finalPath)
           if (refusal !== null) return { ok: false, ...refusal }
           await rename(partPath, finalPath)
+          const size = statSync(finalPath).size
+          onProgress?.(size, size)
           return { ok: true, sha256 }
         }
       } catch (error) {
@@ -267,7 +269,8 @@ async function downloadAttempt(
     return { ok: false, reason: 'disk', message: messageOf(error) }
   }
 
-  if (received !== lastEmitted) onProgress?.(received, total)
+  // The whole file is in: a response that named no length has its size now.
+  if (received !== lastEmitted || total < 0) onProgress?.(received, total < 0 ? received : total)
 
   const sha256 = hash.digest('hex')
   if (expectedSha256 !== null && sha256 !== expectedSha256.toLowerCase()) {
