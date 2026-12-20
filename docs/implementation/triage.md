@@ -751,18 +751,3 @@ the iframe … Received URL: unknown due to CORS`
   review made `target` a union with the hint and left this older field.
   Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
   by** `fromOverride` joining the hint's arm of that union.
-
-- **A cross-provider swap onto the same model id and dimension
-  overwrites the source vectors in place.** The swap engine
-  (`lib/embedder-swap/engine.ts`, `runPhases` and `cancelSwap`) treats
-  matching model ids as one vector space (`sameModel` compares model
-  ids only), so a switch to another provider serving the same model id
-  at the same dimension stages as an in-place re-index
-  ([`retrieval.md → Model swap UX`](../memory/retrieval.md#model-swap-ux)).
-  If the two providers' vectors differ, a `Cancel switch` can't restore
-  the source index, and a delete of the target mid-swap (Slice 7.14's
-  provider deletion; the final write then refuses it) forces that
-  cancel. Pre-existing. Found at Slice 7.14's review, from CodeRabbit
-  (2026-12-19). **Settled by** comparing embedder identity (backend,
-  provider and model) rather than the model id for the in-place path,
-  or canon stating that one model id is one vector space.

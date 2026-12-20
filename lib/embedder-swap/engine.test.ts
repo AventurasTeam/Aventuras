@@ -676,6 +676,95 @@ describe('embedder-swap engine', () => {
     expect(ops.filter((op) => op.sql.includes('embedding_stale = 1'))).toHaveLength(5)
   })
 
+  // retrieval.md → Model swap UX: one model id is one vector space, but a cancel can't tell
+  // another embedder's in-place vectors from the source's, so it queues the whole story.
+  const viaProvider = (providerId: string): EmbedderConfig => ({
+    backend: 'provider',
+    providerId,
+    modelId: OLD,
+    dim: DIM,
+    truncation: null,
+  })
+  it.each([
+    [
+      'another provider',
+      { embeddingBackend: 'provider', embedding_provider_id: 'prov-a' },
+      viaProvider('prov-b'),
+    ],
+    ['the local copy', { embeddingBackend: 'provider', embedding_provider_id: 'prov-a' }, cfg(OLD)],
+    ['a provider copy', { embeddingBackend: 'local' }, viaProvider('prov-b')],
+  ] as const)(
+    '5g. a same-model, same-dim switch to %s cancelled mid-way flags every row',
+    async (_label, source, target) => {
+      const { sqlite, runInTransaction, embedded } = await setup({ extraEntities: 20 })
+      seedOldVectors(sqlite, embedded)
+      sqlite
+        .prepare('UPDATE stories SET settings = ? WHERE id = ?')
+        .run(JSON.stringify({ embedding_model_id: OLD, ...source }), 's1')
+      let checks = 0
+      const { fn } = makeEmbedRows(sqlite)
+      const { deps, runSpy } = makeDeps(sqlite, runInTransaction, fn, {
+        isCancelRequested: () => {
+          checks += 1
+          return checks > 1
+        },
+      })
+
+      const result = await startSwap(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        currentModelId: OLD,
+        currentSwapTarget: null,
+        sourceDim: DIM,
+        targetDim: DIM,
+        targetConfig: target,
+      })
+
+      expect(result).toBe('cancelled')
+      expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toHaveLength(23)
+      expect(storySettings(sqlite)?.embedding_swap_target).toBeUndefined()
+      // Batch 1 re-embedded e1 under the target; its vector is no longer the source's.
+      expect(staleFlag(sqlite, 'entities', 'e1')).toBe(1)
+      expect(staleFlag(sqlite, 'chapters', 'c1')).toBe(1)
+      const cancelOps = callsPatching(runSpy, clearsMarker)[0]
+      expect(cancelOps.some((op) => op.sql.includes('DELETE'))).toBe(false)
+    },
+  )
+
+  it('5h. a same-model re-index on its own provider cancelled mid-way flags only the tail', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup({ extraEntities: 20 })
+    seedOldVectors(sqlite, embedded)
+    sqlite.prepare('UPDATE stories SET settings = ? WHERE id = ?').run(
+      JSON.stringify({
+        embedding_model_id: OLD,
+        embeddingBackend: 'provider',
+        embedding_provider_id: 'prov-a',
+      }),
+      's1',
+    )
+    let checks = 0
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn, {
+      isCancelRequested: () => {
+        checks += 1
+        return checks > 1
+      },
+    })
+
+    await expect(
+      reindexStory(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        currentModelId: OLD,
+        currentSwapTarget: null,
+        targetConfig: viaProvider('prov-a'),
+      }),
+    ).resolves.toBe('cancelled')
+
+    expect(staleFlag(sqlite, 'entities', 'e1')).toBe(0)
+    expect(staleFlag(sqlite, 'chapters', 'c1')).toBe(1)
+  })
+
   it('5d. live same-model cross-dimension cancel removes staged family and restores source truth', async () => {
     const { sqlite, runInTransaction, embedded } = await setup({ extraEntities: 20 })
     seedOldVectors(sqlite, embedded)

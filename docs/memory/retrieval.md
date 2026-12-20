@@ -571,7 +571,10 @@ AlertDialog surfaces three options:
   One exception is a standalone same-model, same-dim re-index.
   Staging upserts in place there, so the rows a cancel would delete
   are the story's only vectors — it clears the marker without
-  deleting anything. Matching model ids at different dimensions are
+  deleting anything. One model id is one vector space, so a switch to
+  another embedder (another provider, or the other backend) serving
+  the same model id at the same dimension stages in place the same
+  way. Matching model ids at different dimensions are
   not this exception: the target family is disposable staging and
   the source family remains the rollback copy.
 
@@ -589,6 +592,11 @@ AlertDialog surfaces three options:
     state and a same-model re-embed leaves no trace to recover the
     split from (same `model_id`, and unchanged content hashes to the
     same `source_hash`), so it conservatively queues the whole story.
+  - **Same-model, another embedder** — the in-place rows re-embedded
+    before the cancel came from the target's embedder, and nothing
+    tells them from the source's, so the cancel flags every row, as a
+    crash-recovered cancel does. It reads the source and target
+    embedders off the story's settings and its marker.
   - **Same-model, cross-dimension** — use the recorded target family
     to identify the staged set, delete that family only, and recompute
     those rows' flags against hashes in the preserved source family.

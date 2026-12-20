@@ -349,6 +349,7 @@ export async function cancelSwap(
     currentModelId,
     sameModel,
     crossDimension,
+    storyId,
     sourceDim,
     targetDim,
     tables,
@@ -508,6 +509,24 @@ async function assertStoryLive(
 }
 
 /**
+ * Whether the marker moves the story to another embedder (backend, or provider) under its model id.
+ * A marker with no backend predates cross-backend swaps and names the story's own embedder.
+ */
+async function changesEmbedder(deps: SwapDeps, storyId: string): Promise<boolean> {
+  const rows = await deps.queryAll(
+    `SELECT json_extract(settings, '$.embeddingBackend'),
+            json_extract(settings, '$.embedding_provider_id'),
+            json_extract(settings, '$.embedding_swap_backend'),
+            json_extract(settings, '$.embedding_swap_provider_id')
+       FROM stories WHERE id = ? AND json_valid(settings)`,
+    [storyId],
+  )
+  const [backend, providerId, swapBackend, swapProviderId] = rows[0] ?? []
+  if (swapBackend == null || backend == null) return false
+  return swapBackend !== backend || (swapBackend === 'provider' && swapProviderId !== providerId)
+}
+
+/**
  * Which rows a cancel leaves dirty depends on the direction, because the flag
  * describes the vector the story is left ON.
  *
@@ -527,6 +546,7 @@ async function cancelStaleOps(
     currentModelId,
     sameModel,
     crossDimension,
+    storyId,
     sourceDim,
     targetDim,
     tables,
@@ -537,6 +557,7 @@ async function cancelStaleOps(
     currentModelId: string
     sameModel: boolean
     crossDimension: boolean
+    storyId: string
     sourceDim?: number | null
     targetDim?: number | null
     tables: readonly string[]
@@ -562,7 +583,10 @@ async function cancelStaleOps(
   }
   // A same-model re-embed leaves nothing to recover the split from — same
   // model_id, and unchanged content hashes to the same source_hash — so a cancel
-  // with no live run state (crash recovery) queues the whole story instead.
-  if (unprocessed == null) return flagBranchesEmbeddingStaleOps(branchIds)
+  // with no live run state (crash recovery) queues the whole story instead. So does
+  // one from another embedder: its re-embedded rows aren't the source's vectors.
+  if (unprocessed == null || (await changesEmbedder(deps, storyId))) {
+    return flagBranchesEmbeddingStaleOps(branchIds)
+  }
   return flagEmbeddingStaleOps(unprocessed)
 }
