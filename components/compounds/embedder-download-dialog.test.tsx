@@ -405,6 +405,8 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     expect(await screen.findByText(t('embedder:failedTitle.hashMismatch'))).toBeTruthy()
     await waitFor(() => expect(log.at(-1)).toBe('deletePartial'))
     expect(log.indexOf('computeSha256:model.onnx')).toBeLessThan(log.lastIndexOf('deletePartial'))
+    expect(screen.getByText(t('embedder:failure.hashMismatchHintHf'))).toBeTruthy()
+    expect(screen.queryByText(t('embedder:failure.hashMismatchHint'))).toBeNull()
     expect(driver.persistInstall).not.toHaveBeenCalled()
     expect(driver.smokeTestEmbed).not.toHaveBeenCalled()
   })
@@ -555,6 +557,54 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     expect(driver.fetchModelCard).not.toHaveBeenCalled()
   })
 
+  it("blames a rejected download request on the model's listing, not the bundled catalog", async () => {
+    const { driver } = fakeDriver({
+      downloadFile: async () => {
+        throw new EmbedderDownloadError('invalid-request', 'Refusing a write outside the folder')
+      },
+    })
+    renderDialog({ init: HF_INIT, driver })
+
+    await acceptLicense()
+    await confirmOptions()
+
+    expect(await screen.findByText(t('embedder:failure.downloadHintInvalidRequestHf'))).toBeTruthy()
+    expect(screen.queryByText(t('embedder:failure.downloadHint.invalid-request'))).toBeNull()
+  })
+
+  it('reports a refused listing as terminal, with its status and Close only', async () => {
+    const { driver } = fakeDriver({
+      resolveHfModel: async () => ({
+        ok: false,
+        failure: { kind: 'refused', message: 'HTTP 403 Forbidden' },
+      }),
+    })
+    const { onResolve } = renderDialog({ init: HF_INIT, driver })
+
+    expect(await screen.findByText(t('embedder:hf.refused'))).toBeTruthy()
+    expect(screen.getByText('HTTP 403 Forbidden')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: t('embedder:action.retry') })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.close') }))
+    expect(onResolve).toHaveBeenCalledWith({
+      kind: 'error',
+      reason: { kind: 'resolve-failed', cause: 'refused', message: 'HTTP 403 Forbidden' },
+    })
+  })
+
+  it('reports a rate-limited listing as retryable, with its status', async () => {
+    const { driver } = fakeDriver({
+      resolveHfModel: async () => ({
+        ok: false,
+        failure: { kind: 'rate-limited', message: 'HTTP 429 Too Many Requests' },
+      }),
+    })
+    renderDialog({ init: HF_INIT, driver })
+
+    expect(await screen.findByText(t('embedder:hf.rateLimited'))).toBeTruthy()
+    expect(screen.getByText('HTTP 429 Too Many Requests')).toBeTruthy()
+    expect(screen.getByRole('button', { name: t('embedder:action.retry') })).toBeTruthy()
+  })
+
   it('reports an unreachable Hub as a retryable resolve failure that returns to the input', async () => {
     const { driver } = fakeDriver({
       resolveHfModel: async () => {
@@ -632,7 +682,7 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledTimes(2))
   })
 
-  it('logs a failed runtime.json write as such, not as a failed save', async () => {
+  it('fails a runtime.json write as its own terminal failure, logged as such, not as a failed save', async () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const { driver } = fakeDriver({
       writeRuntimeEp: async () => {
@@ -644,7 +694,9 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     await acceptLicense()
     await confirmOptions()
 
-    expect(await screen.findByText(t('embedder:failedTitle.persistFailed'))).toBeTruthy()
+    expect(await screen.findByText(t('embedder:failedTitle.runtimeWriteFailed'))).toBeTruthy()
+    expect(screen.getByText('EACCES: permission denied')).toBeTruthy()
+    expect(screen.queryByText(t('embedder:failure.persistHint'))).toBeNull()
     expect(error).toHaveBeenCalledWith('embedder.runtime_write_failed', {
       modelId: MODEL_ID,
       ep: 'cpu',
@@ -690,6 +742,7 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
         'The downloaded files were removed. This device couldn’t run the model: check the model card for supported hardware, or try a different model.',
       ),
     ).toBeTruthy()
+    expect(screen.getByText('unsupported operator')).toBeTruthy()
   })
 })
 
@@ -726,14 +779,20 @@ describe('EmbedderDownloadDialog — a curated install', () => {
     })
   })
 
-  it('fails a model whose dimension disagrees with the catalog, logs it and cleans up', async () => {
+  it('fails a model whose dimension disagrees with the catalog as a dimension mismatch, logs it and cleans up', async () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const { driver } = fakeDriver({ smokeTestEmbed: async () => ({ dim: CURATED.dim + 1 }) })
     renderDialog({ init: CURATED_INIT, driver })
 
     await acceptLicense()
 
-    expect(await screen.findByText(t('embedder:failedTitle.smokeTestFailed'))).toBeTruthy()
+    expect(await screen.findByText(t('embedder:failedTitle.dimMismatch'))).toBeTruthy()
+    expect(
+      screen.getByText(
+        t('embedder:failure.dimMismatchLead', { dim: CURATED.dim + 1, expected: CURATED.dim }),
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByText(t('embedder:failure.smokeTestHint'))).toBeNull()
     await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledWith(CURATED.id))
     expect(driver.persistInstall).not.toHaveBeenCalled()
     expect(error).toHaveBeenCalledWith(
@@ -963,6 +1022,7 @@ describe('EmbedderDownloadDialog — a curated install checks every file and can
     await acceptLicense()
 
     expect(await screen.findByText(t('embedder:failedTitle.hashMismatch'))).toBeTruthy()
+    expect(screen.getByText(t('embedder:failure.hashMismatchHint'))).toBeTruthy()
     expect(driver.deletePartial).toHaveBeenCalledWith(CURATED.id)
     expect(driver.smokeTestEmbed).not.toHaveBeenCalled()
     expect(driver.persistInstall).not.toHaveBeenCalled()

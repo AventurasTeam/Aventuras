@@ -308,6 +308,35 @@ describe('resolveHfModel — refusals', () => {
     },
   )
 
+  it('reads a 429 as rate limited, naming the status', async () => {
+    const result = await resolveHfModel(
+      'acme/x',
+      fetchReturning(
+        () => new Response('slow down', { status: 429, statusText: 'Too Many Requests' }),
+      ),
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      failure: { kind: 'rate-limited', message: 'HTTP 429 Too Many Requests' },
+    })
+  })
+
+  it.each([
+    [403, 'Forbidden'],
+    [451, 'Unavailable For Legal Reasons'],
+  ])('reads a %i as refused, naming the status', async (status, statusText) => {
+    const result = await resolveHfModel(
+      'acme/x',
+      fetchReturning(() => new Response('no', { status, statusText })),
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      failure: { kind: 'refused', message: `HTTP ${status} ${statusText}` },
+    })
+  })
+
   it('reads a 5xx as unreachable, naming the status', async () => {
     const result = await resolveHfModel(
       'acme/x',

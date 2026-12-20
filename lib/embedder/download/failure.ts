@@ -38,6 +38,19 @@ export class ImportCancelledError extends Error {
   }
 }
 
+/** A smoke test that ran but embedded at another dimension than the catalog entry declares. */
+export class CatalogDimMismatchError extends Error {
+  readonly dim: number
+  readonly expected: number
+
+  constructor(modelId: string, dim: number, expected: number) {
+    super(`${modelId} embedded at dimension ${dim}; the catalog declares ${expected}`)
+    this.name = 'CatalogDimMismatchError'
+    this.dim = dim
+    this.expected = expected
+  }
+}
+
 export function downloadFailureCode(error: unknown): DownloadFailureCode {
   return error instanceof EmbedderDownloadError ? error.code : 'unknown'
 }

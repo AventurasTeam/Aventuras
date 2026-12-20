@@ -392,26 +392,6 @@ slice-planning gate forces its resolution before that slice is planned.
   taken for an App Settings warning. **Settled by** reaching the
   commands through a public API, or a patch that exports them.
 
-- **The download dialog's failure copy blurs three cases.** In
-  `components/compounds/embedder-download-dialog.tsx`, a download
-  path's failed smoke test carries no error detail (the import path
-  shows one); a catalog dimension mismatch lands in the same state and
-  reads as the device being unable to run the model; and the persist
-  failure's hint ("check available disk space and try again") covers a
-  failure that isn't retryable and, since Slice 7.8, a `runtime.json`
-  permission error. The shapes are older than Slice 7.8. Found at Slice
-  7.8's review (2026-12-07). Hugging Face id runs also reuse curated
-  copy that blames "the bundled catalog"
-  (`failure.downloadHint.invalid-request` and `failure.hashMismatchHint`
-  in `locales/en/embedder.json`), and a Hugging Face API status other
-  than 401 and 404 (403, 429, 451), or a listing the app can't read,
-  reads as unreachable, "Check your connection"
-  (`lib/embedder/download/hf-model.ts:148`, `:152`), where canon's
-  [Unreachable](../ui/patterns/embedder-download.md#validation-rules)
-  covers network failures, timeouts and 5xx. Added at Slice 7.8's
-  review (2026-12-07). **Settled by** a failure reason per case, each
-  with its own copy and the error's detail.
-
 - **The swap's settings read may throw on a malformed blob.**
   `lib/embedder-swap/app-deps.ts`'s `readStorySettings` selects
   `stories.settings` through its JSON-mode column, so a malformed blob

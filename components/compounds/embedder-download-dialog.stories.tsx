@@ -26,6 +26,7 @@ import type {
   ImportBundle,
   ImportValues,
   ModelMeta,
+  ResolveFailCause,
 } from './embedder-download-dialog-machine'
 
 const sampleMeta: ModelMeta = {
@@ -396,7 +397,7 @@ export const Failed_CardFetch = failed({
   kind: 'card-fetch-failed',
   message: 'Network unreachable (no response after 3 retries)',
 })
-const resolveFailed = (cause: 'not-found' | 'gated' | 'unreachable', message: string): Story =>
+const resolveFailed = (cause: ResolveFailCause, message: string): Story =>
   story({ kind: 'failed', meta: null, reason: { kind: 'resolve-failed', cause, message } })
 
 async function expectRetryableResolveFailure(lead: string): Promise<void> {
@@ -428,8 +429,42 @@ export const Failed_Resolve_Unreachable: Story = {
     expect(screen.getByText('fetch failed')).toBeInTheDocument()
   },
 }
+
+/** A 429 reads as a wait, not a connection problem, and stays retryable. */
+export const Failed_Resolve_RateLimited: Story = {
+  ...resolveFailed('rate-limited', 'HTTP 429 Too Many Requests'),
+  play: async () => {
+    await expectRetryableResolveFailure(t('embedder:hf.rateLimited'))
+    expect(screen.getByText('HTTP 429 Too Many Requests')).toBeInTheDocument()
+  },
+}
+
+/** A 403 or 451: asking again gets the same answer, so Close is the only action. */
+export const Failed_Resolve_Refused: Story = {
+  ...resolveFailed('refused', 'HTTP 451 Unavailable For Legal Reasons'),
+  play: async ({ args }) => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.resolveFailed') },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:hf.refused'))).toBeInTheDocument()
+    expect(within(dialog).getByText('HTTP 451 Unavailable For Legal Reasons')).toBeInTheDocument()
+    await expectCloseOnly(dialog, args.onClose)
+  },
+}
+
+async function expectCloseOnly(dialog: HTMLElement, onClose: () => void): Promise<void> {
+  const actions = within(dialog).getAllByRole('button')
+  expect(actions).toHaveLength(1)
+  expect(actions[0]).toHaveAccessibleName(t('embedder:action.close'))
+  await userEvent.click(actions[0])
+  expect(onClose).toHaveBeenCalledTimes(1)
+}
+
 export const Failed_Download = failed({
   kind: 'download-failed',
+  path: 'catalog',
   failingFile: 'model.onnx',
   code: 'network',
   detail: 'connection reset by peer',
@@ -461,9 +496,43 @@ export const Failed_Validation: Story = {
     expect(args.onClose).toHaveBeenCalledTimes(1)
   },
 }
+/** An HF id's rejected request blames the model's listing, not the bundled catalog. */
+export const Failed_Download_InvalidRequestHf: Story = {
+  ...story({
+    kind: 'failed',
+    meta: hfMeta,
+    reason: {
+      kind: 'download-failed',
+      path: 'hf-id',
+      failingFile: 'model.onnx',
+      code: 'invalid-request',
+      detail: 'Refusing a write outside the model folder',
+      filesRemoved: false,
+    },
+  }),
+  play: async () => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.downloadFailed') },
+      DIALOG_WAIT,
+    )
+    expect(
+      within(dialog).getByText(t('embedder:failure.downloadHintInvalidRequestHf')),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText(t('embedder:failure.downloadHint.invalid-request')),
+    ).not.toBeInTheDocument()
+  },
+}
+
 /** Terminal: retrying the same bytes wouldn't help, so Close is the only action. */
 export const Failed_HashMismatch: Story = {
-  ...failed({ kind: 'hash-mismatch', failingFile: 'tokenizer.json', filesRemoved: true }),
+  ...failed({
+    kind: 'hash-mismatch',
+    path: 'catalog',
+    failingFile: 'tokenizer.json',
+    filesRemoved: true,
+  }),
   play: async ({ args }) => {
     const dialog = await screen.findByRole(
       'dialog',
@@ -473,13 +542,30 @@ export const Failed_HashMismatch: Story = {
     expect(
       within(dialog).getByText(t('embedder:failure.hashMismatchLead', { file: 'tokenizer.json' })),
     ).toBeInTheDocument()
-    const actions = within(dialog).getAllByRole('button')
-    expect(actions).toHaveLength(1)
-    expect(actions[0]).toHaveAccessibleName(t('embedder:action.close'))
-    await userEvent.click(actions[0])
-    expect(args.onClose).toHaveBeenCalledTimes(1)
+    expect(within(dialog).getByText(t('embedder:failure.hashMismatchHint'))).toBeInTheDocument()
+    await expectCloseOnly(dialog, args.onClose)
   },
 }
+
+/** An HF id's mismatch names a change on Hugging Face, not the bundled catalog. */
+export const Failed_HashMismatch_HfId: Story = {
+  ...story({
+    kind: 'failed',
+    meta: hfMeta,
+    reason: { kind: 'hash-mismatch', path: 'hf-id', failingFile: 'model.onnx', filesRemoved: true },
+  }),
+  play: async ({ args }) => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.hashMismatch') },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:failure.hashMismatchHintHf'))).toBeInTheDocument()
+    await expectCloseOnly(dialog, args.onClose)
+  },
+}
+const SMOKE_ERROR = 'NNAPI: unsupported operator'
+
 async function expectSmokeTestCopy(lead: string, hint: string): Promise<void> {
   const dialog = await screen.findByRole(
     'dialog',
@@ -488,17 +574,30 @@ async function expectSmokeTestCopy(lead: string, hint: string): Promise<void> {
   )
   expect(within(dialog).getByText(lead)).toBeInTheDocument()
   expect(within(dialog).getByText(hint)).toBeInTheDocument()
+  expect(within(dialog).getByText(SMOKE_ERROR)).toBeInTheDocument()
 }
 
 /** A curated install picks no EP: the plain lead, whatever the platform offers. */
 export const Failed_SmokeTest: Story = {
-  ...failed({ kind: 'smoke-test-failed', ep: 'nnapi', epPicked: false, filesRemoved: true }),
+  ...failed({
+    kind: 'smoke-test-failed',
+    ep: 'nnapi',
+    epPicked: false,
+    message: SMOKE_ERROR,
+    filesRemoved: true,
+  }),
   play: () =>
     expectSmokeTestCopy(t('embedder:failure.smokeTestLead'), t('embedder:failure.smokeTestHint')),
 }
 /** An HF-id install under a picked EP, with others on offer: names it and suggests another. */
 export const Failed_SmokeTest_PickedEp: Story = {
-  ...failed({ kind: 'smoke-test-failed', ep: 'nnapi', epPicked: true, filesRemoved: true }),
+  ...failed({
+    kind: 'smoke-test-failed',
+    ep: 'nnapi',
+    epPicked: true,
+    message: SMOKE_ERROR,
+    filesRemoved: true,
+  }),
   play: () =>
     expectSmokeTestCopy(
       t('embedder:failure.smokeTestLeadEp', { ep: t('embedder:executionProvider.option.nnapi') }),
@@ -511,17 +610,75 @@ export const Failed_SmokeTest_OneEp: Story = {
     {
       kind: 'failed',
       meta: hfMeta,
-      reason: { kind: 'smoke-test-failed', ep: 'cpu', epPicked: true, filesRemoved: true },
+      reason: {
+        kind: 'smoke-test-failed',
+        ep: 'cpu',
+        epPicked: true,
+        message: SMOKE_ERROR,
+        filesRemoved: true,
+      },
     },
     { executionProviders: ['cpu'] },
   ),
   play: () =>
     expectSmokeTestCopy(t('embedder:failure.smokeTestLead'), t('embedder:failure.smokeTestHint')),
 }
-export const Failed_Persist = failed({
-  kind: 'persist-failed',
-  message: 'ENOSPC: no space left on device',
-})
+/** The device ran the model, so the copy names both dimensions and blames the catalog; Close only. */
+export const Failed_DimMismatch: Story = {
+  ...failed({ kind: 'dim-mismatch', dim: 512, expected: 384, filesRemoved: true }),
+  play: async ({ args }) => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.dimMismatch') },
+      DIALOG_WAIT,
+    )
+    expect(
+      within(dialog).getByText(t('embedder:failure.dimMismatchLead', { dim: 512, expected: 384 })),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText(t('embedder:failure.dimMismatchHint'))).toBeInTheDocument()
+    await expectCloseOnly(dialog, args.onClose)
+  },
+}
+
+/** An HF id's runtime.json write failed: its own copy and the error's detail; Close only. */
+export const Failed_RuntimeWrite: Story = {
+  ...story({
+    kind: 'failed',
+    meta: hfMeta,
+    reason: {
+      kind: 'runtime-write-failed',
+      message: 'EACCES: permission denied',
+      filesRemoved: true,
+    },
+  }),
+  play: async ({ args }) => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.runtimeWriteFailed') },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:failure.runtimeWriteLead'))).toBeInTheDocument()
+    expect(within(dialog).getByText(t('embedder:failure.runtimeWriteHint'))).toBeInTheDocument()
+    expect(within(dialog).getByText('EACCES: permission denied')).toBeInTheDocument()
+    await expectCloseOnly(dialog, args.onClose)
+  },
+}
+
+/** Terminal: the hint offers no retry; Close only. */
+export const Failed_Persist: Story = {
+  ...failed({ kind: 'persist-failed', message: 'ENOSPC: no space left on device' }),
+  play: async ({ args }) => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.persistFailed') },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:failure.persistHint'))).toBeInTheDocument()
+    expect(within(dialog).queryByText(/try again/i)).not.toBeInTheDocument()
+    expect(within(dialog).getByText('ENOSPC: no space left on device')).toBeInTheDocument()
+    await expectCloseOnly(dialog, args.onClose)
+  },
+}
 const CATALOG_ENTRY = EMBEDDER_CATALOG.models[0]
 
 /** An HF id naming a catalog entry routes to the curated dialog. */
