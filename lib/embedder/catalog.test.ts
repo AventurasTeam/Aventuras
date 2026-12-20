@@ -144,6 +144,27 @@ describe('embedderCatalogSchema', () => {
     expect(() => parse([entry({ files })])).toThrow()
   })
 
+  it.each<[string, Record<string, string>]>([
+    ['an EP left out of its platform', { android: 'xnnpack' }],
+    ["another platform's EP", { linux: 'dml' }],
+    ['an EP no runtime has', { windows: 'cuda' }],
+    ['a miscased EP', { macos: 'CPU' }],
+  ])('rejects a default_ep naming %s', (_label, override) => {
+    const defaults = entry().default_ep as Record<string, string>
+    expect(() => parse([entry({ default_ep: { ...defaults, ...override } })])).toThrow()
+  })
+
+  it("accepts a default_ep naming each platform's own non-CPU EP", () => {
+    const default_ep = {
+      android: 'nnapi',
+      ios: 'cpu',
+      linux: 'cpu',
+      macos: 'coreml',
+      windows: 'dml',
+    }
+    expect(parse([entry({ default_ep })]).models[0].default_ep).toEqual(default_ep)
+  })
+
   it('rejects a catalog with two default-tagged models', () => {
     expect(() => parse([entry(), entry({ id: 'acme/other' })])).toThrow(/exactly one/)
   })

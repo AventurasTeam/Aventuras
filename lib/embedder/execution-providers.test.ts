@@ -86,11 +86,11 @@ describe('effectiveExecutionProvider', () => {
   })
 
   it('skips a catalog default the table lacks', () => {
-    const cudaOnLinux: CatalogModelEntry = {
+    const dmlOnLinux: CatalogModelEntry = {
       ...CURATED,
-      default_ep: { ...CURATED.default_ep, linux: 'cuda' },
+      default_ep: { ...CURATED.default_ep, linux: 'dml' },
     }
-    expect(effectiveExecutionProvider(undefined, cudaOnLinux, 'linux')).toBe('cpu')
+    expect(effectiveExecutionProvider(undefined, dmlOnLinux, 'linux')).toBe('cpu')
   })
 
   it('runs CPU on an unknown platform, whatever is stored', () => {
@@ -145,11 +145,11 @@ describe('resolveExecutionProvider', () => {
   })
 
   it('skips a catalog default the table lacks for the default', () => {
-    const cudaOnLinux: CatalogModelEntry = {
+    const dmlOnLinux: CatalogModelEntry = {
       ...CURATED,
-      default_ep: { ...CURATED.default_ep, linux: 'cuda' },
+      default_ep: { ...CURATED.default_ep, linux: 'dml' },
     }
-    expect(resolveExecutionProvider(undefined, cudaOnLinux, 'linux')).toEqual({
+    expect(resolveExecutionProvider(undefined, dmlOnLinux, 'linux')).toEqual({
       ep: 'cpu',
       source: 'default',
     })

@@ -79,7 +79,9 @@ Per-entry shape:
   other; a malformed or missing digest fails the import-time parse.
 - **`default_ep`** — per-platform execution provider, set at
   curation time based on our pre-release testing, and one of the
-  platform's [execution providers](#execution-providers-per-platform).
+  platform's [execution providers](#execution-providers-per-platform):
+  a catalog naming any other fails its parse, so a typo never runs CPU
+  quietly.
   v1 default posture is `cpu` everywhere unless we have explicit test
   evidence justifying a non-CPU pick. The desktop keys stay `cpu`:
   Electron main can't read the catalog, so it runs a curated model with

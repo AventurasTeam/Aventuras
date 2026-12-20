@@ -2,8 +2,7 @@ import { z } from 'zod'
 
 import catalogData from './catalog-data.json'
 import { isWritableSidecar } from './download/import-set'
-
-const executionProviderSchema = z.string()
+import { PLATFORM_EXECUTION_PROVIDERS } from './execution-providers'
 
 // One entry per file rather than parallel path/hash maps: a file can't exist
 // without its digest, so the download plan is total and verification can't be
@@ -39,13 +38,14 @@ const catalogFilesSchema = z
     }
   })
 
+// Each platform's default is one its runtime runs: a typo would quietly run CPU in its place.
 const catalogDefaultEpSchema = z
   .object({
-    android: executionProviderSchema,
-    ios: executionProviderSchema,
-    linux: executionProviderSchema,
-    macos: executionProviderSchema,
-    windows: executionProviderSchema,
+    android: z.enum(PLATFORM_EXECUTION_PROVIDERS.android),
+    ios: z.enum(PLATFORM_EXECUTION_PROVIDERS.ios),
+    linux: z.enum(PLATFORM_EXECUTION_PROVIDERS.linux),
+    macos: z.enum(PLATFORM_EXECUTION_PROVIDERS.macos),
+    windows: z.enum(PLATFORM_EXECUTION_PROVIDERS.windows),
   })
   .strict()
 

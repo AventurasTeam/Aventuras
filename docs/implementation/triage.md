@@ -392,15 +392,6 @@ slice-planning gate forces its resolution before that slice is planned.
   taken for an App Settings warning. **Settled by** reaching the
   commands through a public API, or a patch that exports them.
 
-- **The catalog's `default_ep` accepts any string.**
-  `lib/embedder/catalog.ts:5` parses each platform's EP as
-  `z.string()`, though Slice 7.8 names the set
-  (`ExecutionProviderName` in `lib/embedder/execution-providers.ts`). A
-  typo in `catalog-data.json` loads, and `effectiveExecutionProvider`
-  quietly runs CPU in its place. Found at Slice 7.8's task review
-  (2026-12-07). **Settled by** parsing `default_ep` against the EP
-  names, so a bad entry fails the catalog parse.
-
 - **The native runtime's catalog lookup is case-sensitive.**
   `lib/embedder/local/runtime.native.ts`'s session build reads a curated
   model's `default_ep` through `getCatalogEntry(modelId)`, which matches
