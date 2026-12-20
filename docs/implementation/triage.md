@@ -469,14 +469,6 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-07). **Settled by** a failure reason per case, each
   with its own copy and the error's detail.
 
-- **The download writer ignores short writes.**
-  `electron/embedder/downloads.ts` writes each received chunk with one
-  `handle.write` and never checks `bytesWritten`, so a short write
-  would drop bytes while the running hash covers them all. Older than
-  Slice 7.8, whose import copy now writes each chunk whole. Found at
-  Slice 7.8's review (2026-12-07). **Settled by** the same write-all
-  loop the import copy uses.
-
 - **The app spells Hugging Face two ways.** `locales/en/embedder.json`
   writes "HuggingFace" in the install source label and the id hint, and
   "Hugging Face" in the gated-model copy; canon writes "Hugging Face".

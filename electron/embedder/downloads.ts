@@ -21,6 +21,7 @@ import type {
   EmbedderDownloadReason,
   EmbedderManifestInput,
 } from './types'
+import { StalledWriteError, writeAll } from './write-all'
 
 export type DownloadResult =
   | { ok: true; sha256: string }
@@ -241,7 +242,7 @@ async function downloadAttempt(
       const { done, value } = await reader.read()
       if (done) break
       hash.update(value)
-      await handle.write(value)
+      await writeAll(handle, value)
       received += value.byteLength
       if (received - lastEmitted >= PROGRESS_INTERVAL_BYTES) {
         onProgress?.(received, total)
@@ -254,7 +255,9 @@ async function downloadAttempt(
     // failure so it can't replace the error that actually caused the abort.
     await handle.close().catch(() => {})
     if (signal?.aborted) return { ok: false, reason: 'cancelled', message: 'Download cancelled' }
-    if (isDiskError(error)) return { ok: false, reason: 'disk', message: messageOf(error) }
+    if (isDiskError(error) || error instanceof StalledWriteError) {
+      return { ok: false, reason: 'disk', message: messageOf(error) }
+    }
     return { ok: false, reason: 'network', message: messageOf(error) }
   }
 

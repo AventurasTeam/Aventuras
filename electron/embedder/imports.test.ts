@@ -488,7 +488,7 @@ describe('import stage', () => {
     await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toEqual({
       ok: false,
       reason: 'disk',
-      message: 'A write to the import folder made no progress',
+      message: 'A write to the model folder made no progress',
     })
     expect(writes).toHaveBeenCalledTimes(1)
     expect(existsSync(join(root, DIR_NAME))).toBe(false)

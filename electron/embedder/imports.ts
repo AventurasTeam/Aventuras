@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, open, realpath, rm, stat, type FileHandle } from 'node:fs/promises'
+import { mkdir, open, realpath, rm, stat } from 'node:fs/promises'
 import { basename, join, resolve, sep } from 'node:path'
 
 import { claimFolder } from './folder-claims'
@@ -8,6 +8,7 @@ import { embeddersRoot, holdsManifest, inspectForWrite, requireModelDir } from '
 import { evictPipeline } from './service'
 import { messageOf } from './thrown'
 import type { EmbedderBridge } from './types'
+import { writeAll } from './write-all'
 
 type PickResult = Awaited<ReturnType<EmbedderBridge['pickImportFiles']>>
 type StageResult = Awaited<ReturnType<EmbedderBridge['stageImport']>>
@@ -71,16 +72,6 @@ function stagingPlan(files: readonly PickedFile[]): { source: PickedFile; fileNa
       source,
       fileName: source.name.endsWith('.onnx') ? GRAPH_FILE : source.name,
     }))
-}
-
-// A short write leaves the rest of the chunk to write: the hash must describe the bytes on disk.
-async function writeAll(output: FileHandle, bytes: Buffer): Promise<void> {
-  let offset = 0
-  while (offset < bytes.length) {
-    const { bytesWritten } = await output.write(bytes, offset, bytes.length - offset)
-    if (bytesWritten <= 0) throw new Error('A write to the import folder made no progress')
-    offset += bytesWritten
-  }
 }
 
 async function copyHashing(

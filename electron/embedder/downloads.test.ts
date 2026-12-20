@@ -11,6 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { open, type FileHandle } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -777,6 +778,66 @@ describe('downloadFile — range-not-satisfiable', () => {
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.reason).toBe('network')
     expect(behavior.requestCount).toBeLessThanOrEqual(2)
+  })
+})
+
+// The prototype every FileHandle writes through, read off a probe handle.
+async function fileHandlePrototype(): Promise<FileHandle> {
+  const probe = await open(join(freshDir(), 'probe'), 'w')
+  const prototype = Object.getPrototypeOf(probe) as FileHandle
+  await probe.close()
+  return prototype
+}
+
+describe('downloadFile — short writes', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('writes every byte of a chunk the disk takes in short writes', async () => {
+    const prototype = await fileHandlePrototype()
+    const write = prototype.write as (
+      this: FileHandle,
+      buffer: Uint8Array,
+      offset: number,
+      length: number,
+    ) => Promise<{ bytesWritten: number; buffer: Uint8Array }>
+    const writes = vi.spyOn(prototype, 'write').mockImplementation(function (
+      this: FileHandle,
+      buffer: Uint8Array,
+      offset = 0,
+      length = buffer.length - offset,
+    ) {
+      return write.call(this, buffer, offset, Math.min(length, 1000))
+    } as FileHandle['write'])
+    const dir = freshDir()
+
+    await expect(
+      downloadFile({ url: baseUrl, destDir: dir, fileName: 'model.onnx', expectedSha256: null }),
+    ).resolves.toEqual({ ok: true, sha256: PAYLOAD_SHA })
+
+    expect(writes.mock.calls.length).toBeGreaterThan(PAYLOAD.length / 1000)
+    expect(readFileSync(join(dir, 'model.onnx')).equals(PAYLOAD)).toBe(true)
+  })
+
+  it('fails as a disk error, renaming nothing, when a write makes no progress', async () => {
+    const prototype = await fileHandlePrototype()
+    // A second write means the guard let the download retry: fail it loudly rather than loop.
+    const writes = vi.spyOn(prototype, 'write').mockImplementation((async (buffer: Uint8Array) => {
+      if (writes.mock.calls.length > 1) throw new Error('written again after no progress')
+      return { bytesWritten: 0, buffer }
+    }) as unknown as FileHandle['write'])
+    const dir = freshDir()
+
+    await expect(
+      downloadFile({ url: baseUrl, destDir: dir, fileName: 'model.onnx', expectedSha256: null }),
+    ).resolves.toEqual({
+      ok: false,
+      reason: 'disk',
+      message: 'A write to the model folder made no progress',
+    })
+    expect(writes).toHaveBeenCalledTimes(1)
+    expect(existsSync(join(dir, 'model.onnx'))).toBe(false)
   })
 })
 
