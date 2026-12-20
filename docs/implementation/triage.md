@@ -674,15 +674,6 @@ the iframe … Received URL: unknown due to CORS`
   Slice 7.12's review (2026-12-16). **Settled by** classifying a
   caller abort on the provider path as cancelled.
 
-- **The dev seed stores a local embedder default with a provider id.**
-  `lib/db/devtools/seed-dataset.ts:2173-2175` seeds
-  `embeddingProviderId: 'prov_local'` beside a local default, a pair
-  `setEmbedderDefaults` never writes (it stores `null` for local). On
-  the seeded database, re-picking the same local model counts as a
-  change and would drop a stored default `effectiveDim`; the seed stores
-  none, so nothing shows today. Found at Slice 7.12's review
-  (2026-12-16). **Settled by** seeding `embeddingProviderId: null`.
-
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
   `Clear model cache` tap left the pulled device database with the

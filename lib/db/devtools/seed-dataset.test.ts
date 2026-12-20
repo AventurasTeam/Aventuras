@@ -172,6 +172,18 @@ describe('seeded agent assignments', () => {
   })
 })
 
+describe('seeded embedder default', () => {
+  // setEmbedderDefaults stores a provider id only beside a provider backend.
+  it('pairs its local backend with no provider id', () => {
+    const [row] = rowsOf('app_settings') as unknown as {
+      embeddingProviderId: string | null
+      defaultStorySettings: Partial<StorySettings>
+    }[]
+    expect(row!.defaultStorySettings.embeddingBackend ?? 'local').toBe('local')
+    expect(row!.embeddingProviderId).toBeNull()
+  })
+})
+
 describe('seed id substitution contract', () => {
   // Canonical id prefix per LLM-facing kind (docs/data-model.md → ID shape).
   const ENTITY_PREFIX: Record<string, string> = {
