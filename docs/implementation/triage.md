@@ -420,16 +420,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `focusOpeners` (or a dialog `initialFocus` prop), then dropping the
   local one.
 
-- **A ref passed to `Input` or `Textarea` replaces the native text
-  sync's.** `components/ui/input.tsx:124,137` and
-  `components/ui/textarea.tsx:88,111` set `ref={hostRef}` and then
-  spread the rest props, so on native a consumer's `ref` wins and
-  `useControlledTextSync` never gets its host, and a programmatic
-  `value` change stops reaching the field. No consumer passes one today;
-  Slice 7.4's endpoint dialog passes its ref on web only. Found during
-  Slice 7.4's execution (2026-12-06). **Settled by** merging the two
-  refs in the primitives.
-
 - **Two polite live regions are flattened away on Android.**
   `components/compounds/memory-run-banner.tsx:51` and
   `components/compounds/save-bar.tsx:114-118` put `role="status"` and

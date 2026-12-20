@@ -1,14 +1,16 @@
-import { useState, type ComponentProps } from 'react'
+import { useState, type ComponentProps, type Ref } from 'react'
 import { Platform, TextInput, type StyleProp, type TextStyle } from 'react-native'
 
 import { densityTokens, useDensity } from '@/lib/density'
 import { cn } from '@/lib/utils'
 
 import { useControlledTextSync } from './controlled-text-sync'
+import { mergeRefs } from './merge-refs'
 import { useClaimOverlayFieldFocus } from './overlay-field-claim'
 import { clamp, computeTextareaEnvelope } from './textarea-envelope'
 
 type TextareaProps = ComponentProps<typeof TextInput> & {
+  ref?: Ref<TextInput>
   /**
    * Minimum visible rows. Sets the initial height. Default 3.
    */
@@ -28,6 +30,7 @@ type TextareaProps = ComponentProps<typeof TextInput> & {
 }
 
 export function Textarea({
+  ref,
   className,
   rows = 3,
   maxRows = 10,
@@ -48,6 +51,7 @@ export function Textarea({
     multiline,
     onChange,
   })
+  const fieldRef = mergeRefs(hostRef, ref)
   useClaimOverlayFieldFocus(props.autoFocus)
   const { resolved } = useDensity()
   const isDisabled = props.editable === false
@@ -87,7 +91,7 @@ export function Textarea({
 
   return (
     <TextInput
-      ref={hostRef}
+      ref={fieldRef}
       multiline={multiline}
       numberOfLines={Platform.select({ web: rows, native: maxRows })}
       textAlignVertical={textAlignVertical}
