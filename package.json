@@ -14,7 +14,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint:docs": "remark . --quiet --frail",
+    "lint:docs": "remark . --quiet --frail --ignore-path .remarkignore",
     "lint:skills": "sh scripts/check-skills.sh",
     "typecheck": "tsc --noEmit",
     "test": "vitest --project unit --project storybook",

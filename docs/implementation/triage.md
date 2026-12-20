@@ -82,16 +82,6 @@ slice-planning gate forces its resolution before that slice is planned.
   [observability.md](../observability.md#logger-contract) for what the
   event's level is meant to signal.
 
-- **`.remarkignore`'s `.worktrees/` entry makes `pnpm lint:docs` exit 1
-  in every checkout under `.worktrees/`.** `.remarkignore:14` ignores
-  the prefix, and a worktree's own path carries it, so `remark .` stops
-  with "Cannot process specified file: it's ignored" and checks
-  nothing. Workers substitute remark with a scratch ignore file, so the
-  gate never runs as written there. **Settled by** an ignore rule that
-  skips the main checkout's `.worktrees/` without matching a
-  checkout's own path, or by documenting the scratch-file substitute
-  next to the script.
-
 - **An Anthropic stream's null cache counters can wipe the cache
   figures an entry records.** `@ai-sdk/anthropic` builds the raw usage
   `tokenFiguresOf` reads (`lib/ai/usage-figures.ts:49-50`) by spreading
