@@ -309,7 +309,9 @@ slice plans when relevant.
 - [React Compiler shares a capture-free handler across every instance](./compiler-hoists-capture-free-handlers.md)
   — hoisted to module scope, per-instance listeners collapse into one that
   the first cleanup removes; tests now run the build's compiler, and
-  `react/compiler-runtime` stays prebundled in the browser project.
+  `react/compiler-runtime` stays prebundled in the browser project. The
+  same hoist reorders a read-then-clear of a module-level `let` inside a
+  `useState` initializer.
 - [Failed Storybook files with zero failed tests](./storybook-load-flake-zero-failed-tests.md)
   — a file-load flake, not a test failure; contention is ruled out
   empirically and serializing the project breaks isolation, so check

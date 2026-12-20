@@ -36,3 +36,26 @@ The guard's two-surface test passed against code that never ships.
 - A test that calls a component as a plain function breaks once the component
   is compiled: it reads its memo cache, which needs a render. Call it inside
   `renderHook`.
+
+## The same hoisting can reorder a read and a clear
+
+The hoist also miscompiles a lazy `useState` initializer that reads a
+module-level `let` and then clears it. React Compiler 1.0.0 turns
+
+```ts
+useState(() => {
+  const b = pending
+  pending = null
+  return b
+})
+```
+
+into `useState(_temp)` with `function _temp() { pending = null; return pending }`:
+the local is folded away, the clear runs first, and the initializer always
+returns `null`. Reproduced with the build's own compiler (the version
+`babel-preset-expo` resolves) in the 2026-12-20 triage pass; compiling the
+shipped files that hold a module-level `let` found no instance.
+`takePendingLanding`, where Slice 7.13 met it, is a plain function a
+`useCallback` calls. Read and clear such a value in a plain function outside
+the hook, as it does, rather than inline in an initializer the compiler can
+hoist.

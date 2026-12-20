@@ -1432,14 +1432,6 @@ the iframe … Received URL: unknown due to CORS`
   Slice 7.13's review (2026-12-18). **Settled by** dropping the note
   from the lib comment.
 
-- **React Compiler 1.0.0 miscompiles a read-then-clear of a
-  module-level `let` in a hook closure.**
-  `useState(() => { const b = x; x = null; return b })` compiles to a
-  hoisted `_temp` that clears first and returns `null`. Shipped code
-  doesn't do this (`takePendingLanding` isn't a hook). Found at Slice
-  7.13 (2026-12-18). **Settled by** a lessons-learned entry if it
-  recurs.
-
 - **`platform.md` still sets `KeyboardAvoidingView` as the screen
   baseline.** [`platform.md`](../ui/foundations/mobile/platform.md)
   (Keyboard avoidance, around `:27` and `:146-180`) gives Android
@@ -1648,17 +1640,6 @@ the iframe … Received URL: unknown due to CORS`
   Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
   by** the pre-check returning `provider-removed`, with copy that fits
   both moments (`The provider was removed.`).
-
-- **Shape 2's web popover doesn't trap focus as canon says.**
-  `searchable-overlay-list.md → Shape 2` says the substrate opts its
-  Popover into the focus trap, so Tab cycles the search field, any
-  section-header control and the footer; the desktop and tablet web
-  popover (`components/ui/searchable-overlay-list.tsx`) is the
-  non-modal rn-primitives Popover, as its own comment says, and nothing
-  cycles Tab inside it, so Tab past the footer leaves the overlay.
-  Read from the code, not probed. Pre-existing. Found at Slice 7.14's
-  review (2026-12-19). **Settled by** the popover trapping focus as
-  canon says, or canon describing a non-modal popover.
 
 - **Small duplications Slice 7.14 left for want of a shared home.**
   The slice review's simplifier skipped each because it needs a new
