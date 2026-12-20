@@ -1186,12 +1186,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** adding `remark-gfm` to `remarkConfig` and fixing whatever it
   then reports, or recording why tables stay unchecked.
 
-- **`types/native.d.ts` names a test file that doesn't exist.** Its
-  comment (`types/native.d.ts:4`) says the `NativeApi` copy is kept in
-  step by `native-bridge-sync.test.ts`; the file is
-  `electron/native/bridge-sync.test.ts`. Pre-existing; found by Slice
-  7.10's review (2026-12-14). **Settled by** naming the file.
-
 - **The boot dialog's exit can still be skipped.**
   `reportBootFailure` (`electron/boot-failure.ts`) calls
   `sinks.exit(1)` after `showErrorBox`, so a throw from the dialog, or
@@ -1299,17 +1293,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a deep-readonly snapshot type, or recording that
   writers stay copy-and-rehydrate by convention.
 
-- **A failed `Cancel & leave` leaves the dialog open with no message.**
-  When `cancelStoryRuns` rejects, `useStoryLeaveGuard`'s `confirmLeave`
-  (`hooks/use-story-leave-guard.ts`) logs
-  `app.story_leave_cancel_failed` and clears `leaving`, so the dialog
-  stays up with nothing said and a second press retries. Pre-existing,
-  raised in review of Slice 7.15 (2026-12-14). Slice 7.15's
-  `useOpenRouteStory` (`hooks/use-open-route-story.ts`), which asks
-  before another story opens over a busy one, copies the same cancel and
-  its silence (2026-12-15). **Settled by** an error line in the dialog,
-  in both, or recording that a silent retry is enough.
-
 - **Two older comments misdescribe their code.**
   `lib/pipeline/types.ts`' `storyId` / `branchId` comment on
   `PhaseContext` compares to a prior approach ("the generationStore
@@ -1392,13 +1375,6 @@ slice-planning gate forces its resolution before that slice is planned.
   loses the close. Found at Slice 7.7's review (2026-12-16). **Settled
   by** comparing against a ref that the call updates, or recording that
   no caller changes twice in a task.
-
-- **A short story's phone Sheet exits less than its height.**
-  `.storybook/preview.tsx:67`'s `GestureHandlerRootView { flex: 1 }`
-  sizes gorhom's container to the story's own height, so the Sheet in a
-  short story slides out over less than its full height. Found at Slice
-  7.7's review (2026-12-16). **Settled by** a root that fills the
-  viewport, or recording that no story asserts the exit's distance.
 
 - **The "RN-Web blurs after Enter" submit shim is copied five times.**
   `components/reader/branch-create-modal.tsx:59`,
