@@ -28,6 +28,23 @@ for the placement rule.
   **Settled by** an explicit stored value for native in
   `default_story_settings`, a data-model change for a design session. Routed from triage 2026-12-20: Milestone 7c's Slice 7c.9 mounts the card unedited, so no planned slice takes it, and Android is a v1 target. Sketch: an explicit native marker in `default_story_settings` only, read before the platform suggestion.
 
+- **A provider story's vector family can still go partly stale after a
+  dimension change.** Since the 2026-12-20 triage pass,
+  `resolveStoryEmbedder` (`lib/pipeline/definitions/blocking-embed.ts`)
+  refuses a turn whose provider dimension (cached or probed) names a
+  vec family the story's vectors aren't in, as an embedder failure that
+  names re-index. The drain worker resolves without that check, so
+  after a `Clear model cache` and a re-probe at another size it can
+  write stale rows at the new dimension; once that family holds any
+  rows, the resolve check passes and retrieval reads a partly filled
+  family. Story Settings · Memory meanwhile reads healthy while turns
+  fail (unverified). The check also costs every provider turn and close
+  a branches query, a table listing and a `LIMIT 1` per vec family
+  table. Sketch: the drain's resolve applies the same family check
+  (async, or a cached `storyVectorDims` invalidated on a probe record),
+  and Memory's health reads it too. Raised by the same pass's swap
+  work, reasoned from the code.
+
 ## UX
 
 - **Any throw from boot sends the app to the settings-reset screen.**

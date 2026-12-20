@@ -4712,6 +4712,20 @@ phone-wrap helper when a third caller appears, or the next time
 both need the same change in lockstep — not before. Surfaced by
 the Slice 3.6a Task 8 review (2026-08-10).
 
+#### A nested theme provider mounted with its parent loses to it on web
+
+A nested `ThemeProvider` mounted in the same commit as the root never
+shows its theme on web: children's layout effects run first, so the
+root writes `data-theme` last, and a root theme change while a nested
+provider is mounted overwrites it the same way (`DensityProvider`
+behaves the same by effect order, not probed). Only Storybook nests
+one on web today: the dev entry-card document mounts no providers
+inline on web since the 2026-12-20 triage pass, and the reader and
+model-card documents nest only inside a WebView. That pass made a
+nested provider hand `<html>` and `<body>` back to its parent on
+unmount. **Revisit signal:** a web screen that nests a theme or
+density provider. Raised and routed by the 2026-12-20 triage pass.
+
 #### Two small duplications Slice 7.14 left wait for a third caller
 
 The guarded-provider expression in `createStoryWithBranch` and
