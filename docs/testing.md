@@ -82,6 +82,10 @@ settled and load-bearing:
 
 Named for the Playwright projects that select them — `dev` is what
 `pnpm test:e2e` runs, `packaged` what `pnpm test:e2e:packaged` runs.
+Arguments after pnpm's `--` reach Playwright as on its own command
+line: [`scripts/e2e.ts`](../scripts/e2e.ts) drops the `--` pnpm passes
+on, so in `pnpm test:e2e -- x.spec.ts --grep foo` the `--grep` is a
+flag, not two more file filters.
 
 | Mode         | Renderer source                            | Electron main | Used for                           |
 | ------------ | ------------------------------------------ | ------------- | ---------------------------------- |

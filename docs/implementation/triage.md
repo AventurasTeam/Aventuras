@@ -1432,17 +1432,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the section describing
   `KeyboardInsetColumn`.
 
-- **`scripts/e2e.ts` reads Playwright's flags as spec-path filters.**
-  Everything after pnpm's `--` is a filter, so
-  `pnpm test:e2e -- e2e/tests/x.spec.ts --grep foo` silently widens the
-  run, and [`testing.md`](../testing.md) doesn't say so. Found when a
-  mis-scoped run sent two keyless `GET https://openrouter.ai/api/v1/models`
-  from an unrouted native-route case (Slice 7.13, 2026-12-18).
-  pnpm passes the literal `--` on and the script forwards argv as is,
-  so Playwright reads everything after it as filters. **Settled by**
-  the script dropping a leading `--` before it forwards, or
-  `testing.md` naming the trap.
-
 - **A locator comment names a test id the narrative card lacks.**
   `e2e/locators/settings.ts` (around `:359`): the `profileCard`
   comment says the narrative card is reachable through

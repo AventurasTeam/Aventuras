@@ -3,6 +3,8 @@ import { accessSync, constants, existsSync, readdirSync, statSync } from 'node:f
 import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { interactiveFlagGiven, playwrightArgs } from './e2e-args'
+
 // Playwright launcher that keeps Electron off the developer's screen. Electron
 // has no working headless mode on Linux (`--ozone-platform=headless` segfaults
 // in the GLX stack), so a real X server is the only option; Xvfb makes it a
@@ -144,17 +146,9 @@ function onPath(bin: string): boolean {
     })
 }
 
-// Flags whose whole purpose is a window a human looks at — routing them to a
-// virtual display would hide the inspector they just asked for.
-const INTERACTIVE_FLAGS = ['--ui', '--debug', '--headed']
-
-const forwarded = process.argv.slice(2)
+const forwarded = playwrightArgs(process.argv.slice(2))
 const headed =
-  process.env.E2E_HEADED === '1' ||
-  process.env.PWDEBUG === '1' ||
-  forwarded.some((arg) =>
-    INTERACTIVE_FLAGS.some((flag) => arg === flag || arg.startsWith(`${flag}=`)),
-  )
+  process.env.E2E_HEADED === '1' || process.env.PWDEBUG === '1' || interactiveFlagGiven(forwarded)
 const virtualDisplay = process.platform === 'linux' && !headed && onPath('Xvfb')
 
 if (!existsSync(PLAYWRIGHT_CLI)) {
