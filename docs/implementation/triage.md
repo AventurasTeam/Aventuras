@@ -623,27 +623,6 @@ the iframe … Received URL: unknown due to CORS`
   implementation (2026-12-17). **Settled by** one exported constant in
   `lib/db` that both read.
 
-- **A custom-header change keeps a provider's cached embedding
-  dimensions.** The endpoint wipe clears `cachedModels` only when the
-  normalized endpoint changes
-  ([milestone 7 → C2](milestones/07-providers-app-settings-onboarding/milestone.md#c2--settings-writes)),
-  and `recordProviderEmbeddingDim` compares endpoints, not headers. A
-  gateway that picks its upstream by a custom header keeps the old
-  upstream's dimension after a header save, so every embed fails the
-  size check loudly until `Clear model cache`. When the new upstream
-  serves a model of the same dimension, the size check passes and
-  vectors from an incompatible space are stored silently. That silent
-  case belongs to a broader gap: the app can't tell that a different
-  model now sits behind an unchanged model id and endpoint, header or
-  not. An endpoint saved while a run embeds is the same gap: the run
-  keeps the dimension it resolved (or probed) and each embed reads the
-  provider live (milestone 7's C4), so a successor of another size
-  fails the embed while one of the same size stores its vectors
-  silently. Found at Slice 7.12's review (2026-12-16). **Settled by** a
-  ruling on whether a header change joins the endpoint wipe and the
-  probe record's guard, and on detecting a swapped upstream model at
-  all.
-
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
   `Clear model cache` tap left the pulled device database with the

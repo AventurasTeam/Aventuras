@@ -170,7 +170,13 @@ Each provider carries:
   overrides (`contextWindowOverrides`, `capabilityOverrides`),
   `customModelIds`, and `favoriteModelIds`.
 - **Custom headers** — optional key/value pairs for proxy auth or
-  custom routing. Collapsed by default.
+  custom routing. Collapsed by default. A header change doesn't clear
+  `cachedModels`, unlike an endpoint change: a gateway that routes by
+  header to an upstream of another dimension then fails every embed's
+  size check loudly, where a wipe and the
+  [run-time probe](../../../memory/retrieval.md#capability-flags--provider-side)
+  would store that upstream's vectors silently. `Clear model cache` is
+  the deliberate reset.
 - **Embedding batch limit** — collapsed disclosure below Custom headers,
   rendered only on embedding-capable provider types
   (`providerTypeSupportsEmbedding`: OpenAI-compatible alone in v1;
@@ -513,7 +519,8 @@ override's instead
 - **Clear model cache** — non-destructive (no confirmation dialog).
   Clears `cachedModels` and `cachedAt` on this provider (dropping
   stale detected `contextWindow`, `toolCalling`, and probed
-  `embeddingDim` after a same-URL server swap, and resetting this
+  `embeddingDim` after a same-URL server swap or a custom-header change
+  that routes to another upstream, and resetting this
   provider's truncation-toast session dedupe) while preserving
   `contextWindowOverrides`, `capabilityOverrides`, `customModelIds`,
   and `favoriteModelIds`.
