@@ -1166,6 +1166,51 @@ export const PreseatPrefersALocalDefaultOverTheProviderCopy: Story = {
   },
 }
 
+/** Switch embedder stays enabled on a failed listing; its pick list says why no local row shows. */
+export const SwitchPickerSaysTheListingFailed: Story = {
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled: failingListInstalled },
+  beforeEach: async () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    await seedEmbeddingDefault(MINILM, 'local')
+  },
+  play: async () => {
+    await waitFor(() =>
+      expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexListingFailed),
+    )
+    await userEvent.click(switchEmbedderButton())
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(t('storySettings:swap.localModelsFailed'))).toBeInTheDocument()
+    expect(within(dialog).queryByTestId(`swap-candidate-local:${MINILM}`)).toBeNull()
+    expect(
+      within(dialog).getByTestId(`swap-candidate-provider:prov_local:${MINILM}`),
+    ).toBeInTheDocument()
+  },
+}
+
+/** While the listing loads the pick list says so, and the local rows replace the line on landing. */
+export const SwitchPickerWaitsForTheListing: Story = {
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled: lateListInstalled },
+  beforeEach: () => {
+    resetStores()
+    releaseInstalled = null
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    openEmbedderSwapDialog(STORY_ID)
+  },
+  play: async () => {
+    const dialog = await screen.findByRole('alertdialog')
+    expect(
+      await within(dialog).findByText(t('storySettings:swap.localModelsLoading')),
+    ).toBeInTheDocument()
+
+    await waitFor(() => expect(releaseInstalled).not.toBeNull())
+    releaseInstalled?.()
+
+    expect(await within(dialog).findByTestId(`swap-candidate-local:${GEMMA}`)).toBeInTheDocument()
+    expect(within(dialog).queryByTestId('swap-local-models')).toBeNull()
+  },
+}
+
 export const PreseatNeverSeatsTheProviderCopyOfALocalDefault: Story = {
   // The listing fails, so the local default's own row never lands; the provider copy shares
   // its id and label, and seating on it would re-index the story off-device.

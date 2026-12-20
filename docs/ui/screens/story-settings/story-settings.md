@@ -759,7 +759,12 @@ the action row):
   (the generation gate's,
   `An embedder operation is already running for this story.`, or
   `A switch is already pending for this story.`); stays **enabled**
-  when the current embedder is broken.
+  when the current embedder is broken, and while the installed models
+  load or their listing has failed. The pick list then has no local
+  row and says why in its place:
+  `Checking the models installed on this device…` while it loads, or
+  `Couldn't check the models installed on this device, so none are listed. Leave this tab and come back to retry.`
+  once it failed, with no retry button in the dialog.
 - **The dialog's probe gate**, per
   [`retrieval.md → Capability flags — provider-side`](../../../memory/retrieval.md#capability-flags--provider-side):
   picking a provider target whose native `embeddingDim` isn't cached

@@ -497,6 +497,7 @@ export function MemoryPanel({
       <SwapDialog
         open={dialogOpen}
         candidates={candidates}
+        localModels={installed !== null ? 'ready' : listingFailed ? 'failed' : 'loading'}
         initialTargetKey={initialTargetKey}
         targetProbes={targetProbes}
         onTargetSelected={probeTarget}

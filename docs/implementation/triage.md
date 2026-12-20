@@ -593,17 +593,6 @@ slice-planning gate forces its resolution before that slice is planned.
   it from the config the test holds. Both predate Slice 7.15, raised in
   its review (2026-12-14). **Settled by** rewording both.
 
-- **A failed listing opens an empty Switch embedder picker.**
-  `MemoryPanel` builds its local candidates from `installed ?? []`
-  (`components/story-settings/memory-panel.tsx`), and
-  `Switch embedder` stays enabled while the listing has failed, so a
-  local story's picker lists no local model, not even the current one
-  (only a usable app-default provider embedder, if any), and the
-  upgrade prompt's preselect of a local default waits for a row that
-  never lands. Older than Slice 7.16; found by its review (2026-12-15).
-  **Settled by** an empty or failed state in the pick list, or
-  recording that the re-index reason's retry covers it.
-
 - **`StoryEmbedderHealth`'s files-missing variant drops
   `ModelFilesMissing`'s link.** `lib/embedder/story-embedder-health.ts`
   types `model-files-missing` with independent
