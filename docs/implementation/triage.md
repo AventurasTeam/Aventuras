@@ -172,27 +172,6 @@ slice-planning gate forces its resolution before that slice is planned.
   clearing it where the story is left, or recording that it stays open
   by design and what keys root hosts on instead.
 
-- **A Story Settings save can publish after a run's pre-flight.**
-  `saveStorySettingsSession` (`lib/actions/stories/update-story-settings.ts`,
-  Story Settings' save, which `updateStorySettings` wraps) checks `generationStore.isUserEditBlocked()`, then awaits its
-  transaction, a re-read and `rehydrateStories` before
-  `currentStoryStore.set`. A run can register in that window, and the
-  orchestrator's `settleUserWrites()` before pre-flight waits only for
-  delta writes `trackUserWrite` tracks
-  (`lib/actions/delta/apply-delta-action.ts`), not settings saves. So a
-  save that overlaps a run's start can publish overrides after pre-flight
-  read them, and a phase, which reads story settings from the open story,
-  resolves ones pre-flight never validated: it fails after pre-flight
-  passed, or runs on the just-saved model; no data is damaged. It breaks
-  the premise of
-  [generation-pipeline.md → A run's settings](../generation-pipeline.md#a-runs-settings),
-  "nothing changes them while the run is in flight", and of
-  [Action rejection — defense in depth](../generation-pipeline.md#action-rejection--defense-in-depth),
-  where a run settles "every dispatched user write". Pre-existing, raised
-  in review of Slice 7.15 (2026-12-14). **Settled by** settling in-flight
-  Story Settings saves at the gate before pre-flight, or having the phases
-  read `ctx.runSettings.storySettings`.
-
 - **The app-settings snapshot is readonly only at its top level.**
   `getAppSettings()` hands out the store's live collections, and
   `ReadonlyConfig` (`lib/stores/app-settings/app-settings.ts`) makes a

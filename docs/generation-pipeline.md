@@ -1163,7 +1163,9 @@ after. The run therefore settles every dispatched user write
 (`settleUserWrites`) once it registers and before its phases read,
 as the prose-reversal bracket does: the write lands before the run
 reads, never under it, and a chain's successor skips the settle
-because the gate stays up across the handoff.
+because the gate stays up across the handoff. A Story Settings save
+counts as one, tracked from its gate check until it has published to
+the open story, so the run's pre-flight reads what it saved.
 
 ---
 
@@ -1234,7 +1236,9 @@ hidden in diagnostics
 
 Story settings are still read from the open story, which is safe
 because Story Settings keeps its run gate: nothing changes them while
-the run is in flight. Two app-settings reads stay live on purpose. The
+the run is in flight, and a save that passed the gate as the run
+registered is settled before pre-flight
+([Action rejection — defense in depth](#action-rejection--defense-in-depth)). Two app-settings reads stay live on purpose. The
 diagnostics gate is read per call: it isn't a generation setting.
 Provider embeds read live settings, in a run as in the drain and the
 embedder swap: moving only the in-run calls to the snapshot would split

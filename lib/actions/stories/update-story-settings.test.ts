@@ -26,6 +26,7 @@ import {
   StorySettingsUnreadableError,
   updateStorySettings,
 } from './update-story-settings'
+import { reserveRunAfterGateCheck } from '../delta/__tests__/gate-race'
 
 const STORY_DEFINITION = storyDefinitionSchema.parse({
   mode: 'adventure',
@@ -540,6 +541,34 @@ describe('saveStorySettingsSession', () => {
     const [row] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
     expect(row.title).toBe('Aria')
     expect(row.updatedAt).toBe(1)
+  })
+
+  // generation-pipeline.md → A run's settings: a run settles a save that passed the gate before its
+  // pre-flight reads the open story, so nothing changes the settings while it is in flight.
+  it('makes a run reserving right after the gate wait for the save to publish', async () => {
+    const { db, runInTransaction, settings } = await seed()
+    currentStoryStore.set({
+      storyId: 'story_1',
+      branchId: 'branch_1',
+      definition: STORY_DEFINITION,
+      settings,
+    })
+    const race = reserveRunAfterGateCheck(1, () => startRun(PER_TURN_KIND, 'hard-gate'))
+    try {
+      const saving = updateStorySettings(
+        'story_1',
+        { suggestionCount: 4 },
+        { db, runInTransaction },
+        99,
+      )
+      await race.settled
+      // Read as the run's wait ends, where its pre-flight reads the open story's settings.
+      expect(currentStoryStore.getCurrentStory()?.settings.suggestionCount).toBe(4)
+      expect(race.checks()).toBe(1)
+      expect(await saving).toMatchObject({ status: 'ok' })
+    } finally {
+      race.restore()
+    }
   })
 
   it('writes nothing when the column patch fails validation', async () => {
