@@ -203,8 +203,7 @@ export function WindowEditor({
           onKeyPress={(event) => webSubmitOnEnter(event, save)}
           submitBehavior="submit"
           returnKeyType="done"
-          // font-mono's stack reaches an Android TextInput as an array and crashes it.
-          className="web:font-mono"
+          className="font-mono"
         />
       </FormRow>
       <View className="gap-1">

@@ -417,8 +417,7 @@ export function ModelSection(props: ModelSectionProps): ReactElement {
                   submitBehavior="submit"
                   returnKeyType="done"
                   aria-invalid={refusal !== null}
-                  // font-mono's stack reaches an Android TextInput as an array and crashes it.
-                  className="web:font-mono"
+                  className="font-mono"
                 />
               </View>
               <Button variant="secondary" size="sm" loading={busy} onPress={submit}>

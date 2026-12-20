@@ -84,8 +84,8 @@ slice plans when relevant.
   eats the parent row's tap; gate the class on the interactive branch.
 - [A font-family stack class crashes an Android `TextInput`](./font-stack-crashes-android-textinput.md)
   — `font-mono`'s stack reaches the native text field as an array and
-  fails its `fontFamily` cast on mount; web suites can't see it, so put
-  the class behind `web:` on any `TextInput`.
+  fails its `fontFamily` cast on mount; web suites can't see it, so the
+  native `ThemeProvider` resolves every font slot to one family.
 - [Android flattens a live region off a layout-only `View`](./android-flattens-live-regions.md)
   — Fabric merges the region into its parent and TalkBack stays silent;
   give it `collapsable={false}`, keep it mounted before the change, and

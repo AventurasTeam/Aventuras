@@ -321,8 +321,7 @@ function CustomJsonField({
             rows={4}
             editable={!disabled}
             aria-invalid={invalid !== undefined}
-            // font-mono's stack reaches an Android TextInput as an array and crashes it.
-            className="text-xs web:font-mono"
+            className="font-mono text-xs"
           />
         </ReasonTooltip>
         {invalid !== undefined ? (

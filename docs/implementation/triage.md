@@ -81,20 +81,6 @@ slice-planning gate forces its resolution before that slice is planned.
   helper module under `lib/actions/settings/__tests__/` the files
   import.
 
-- **`font-mono` on an `Input` or `Textarea` crashes Android.** The
-  primitives (`components/ui/input.tsx:123-135`,
-  `components/ui/textarea.tsx:86-109`) hand a consumer's font-family
-  class straight to the native `TextInput`; `font-mono` resolves to the
-  comma-separated `--font-mono` stack (`global.css:48`), which reaches
-  Android as an array and fails with "Error while updating property
-  'fontFamily' … ReadableNativeArray cannot be cast to java.lang.String".
-  Slice 7.4's provider card works around it with `web:font-mono`
-  (`components/app-settings/provider-card.tsx`). Found during Slice 7.4's
-  execution (2026-12-06); confirmed on an Android AVD at its review for
-  the `Textarea` too, and recorded in
-  [a font-family stack crashes an Android `TextInput`](lessons-learned/font-stack-crashes-android-textinput.md).
-  **Settled by** a primitive guard (or a single native mono family).
-
 - **Every dev launch on Android raises a LogBox warnings toast.**
   `components/ui/controlled-text-sync.native.ts:3-5` deep-imports three
   `react-native/Libraries/Components/TextInput/*NativeComponent`

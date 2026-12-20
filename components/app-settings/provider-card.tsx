@@ -397,9 +397,7 @@ export function ProviderCard({
       autoCorrect={false}
       keyboardType="url"
       aria-invalid={endpointError !== undefined}
-      // font-mono's stack reaches an Android TextInput as an array and crashes it, so this card's
-      // inputs take it on web only.
-      className="web:font-mono"
+      className="font-mono"
     />
   )
 
@@ -548,7 +546,7 @@ export function ProviderCard({
                 autoCorrect={false}
                 autoComplete="off"
                 aria-invalid={errorFor('apiKey') !== undefined}
-                className="web:font-mono"
+                className="font-mono"
               />
             </View>
             {/* Focus stays on Test: a region mounted before the run announces its line. Empty, it
@@ -612,7 +610,7 @@ export function ProviderCard({
             spellCheck={false}
             rows={4}
             aria-invalid={headersError !== undefined}
-            className="text-xs web:font-mono"
+            className="font-mono text-xs"
           />
           {headersError !== undefined ? (
             <Text size="xs" className="text-danger">
@@ -645,7 +643,7 @@ export function ProviderCard({
                 keyboardType="number-pad"
                 autoCorrect={false}
                 aria-invalid={batchError !== undefined}
-                className="web:font-mono"
+                className="font-mono"
               />
             </FormRow>
             <Text size="xs" variant="muted">
