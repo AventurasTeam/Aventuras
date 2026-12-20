@@ -13,11 +13,14 @@ export const APP_SETTINGS_SINGLETON_ID = 'singleton'
 // Fixed so the defaults stay a constant; uuid-shaped, so it can't meet the dev seed's readable ids.
 export const DEFAULT_NARRATIVE_PROFILE_ID = 'prof_05dc61e7-ae21-48d4-8032-35738267e8e7'
 
+/** The narrative profile's name, in the defaults and in every provider-defaults seed. */
+export const DEFAULT_NARRATIVE_PROFILE_NAME = 'Narrative'
+
 // The narrative profile always exists: unset until a model is picked.
 const DEFAULT_NARRATIVE_PROFILE: ModelProfile = {
   id: DEFAULT_NARRATIVE_PROFILE_ID,
   kind: 'narrative',
-  name: 'Narrative',
+  name: DEFAULT_NARRATIVE_PROFILE_NAME,
 }
 
 export const APP_SETTINGS_DEFAULTS = {

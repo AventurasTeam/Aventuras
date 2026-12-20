@@ -4,6 +4,7 @@ export {
   APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
   DEFAULT_NARRATIVE_PROFILE_ID,
+  DEFAULT_NARRATIVE_PROFILE_NAME,
   ensureAppSettingsSingleton,
 } from './app-settings/app-settings-defaults'
 export { runProviderGuardedBatch } from './app-settings/provider-stored-ops'

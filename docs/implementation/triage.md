@@ -267,18 +267,6 @@ the iframe … Received URL: unknown due to CORS`
   three-state badge for both flags, as `toolCalling` has, or one
   reading of an absent flag across the badges, the form and canon.
 
-- **The `'Narrative'` profile name is spelled out in more than one
-  place.** `DEFAULT_NARRATIVE_PROFILE` sets `name: 'Narrative'`
-  (`lib/db/app-settings/app-settings-defaults.ts:20`), and the defaults
-  seed declares its own `NARRATIVE_NAME = 'Narrative'`
-  (`lib/actions/settings/provider-defaults.ts:40`); the turn fixtures
-  repeat it too (`lib/actions/turns/__tests__/fixtures.ts:68`). The
-  interim `quickWireModel`'s copy went with it in Slice 7.11. The two
-  production copies must agree, since the seed's duplicate-name check
-  treats the narrative profile's name as taken. Found at Slice 7.11's
-  implementation (2026-12-17). **Settled by** one exported constant in
-  `lib/db` that both read.
-
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
   `Clear model cache` tap left the pulled device database with the
