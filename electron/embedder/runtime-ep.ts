@@ -6,7 +6,7 @@ import { isMainExecutionProvider, type ExecutionProviderName } from './execution
 import { inspectForWrite, requireModelDir } from './paths'
 import { retirePipeline, testPipelineUnder } from './service'
 import { messageOf } from './thrown'
-import type { EmbedderWriteResult } from './types'
+import type { EmbedderEpChangeResult, EmbedderWriteResult } from './types'
 
 const RUNTIME_FILE = 'runtime.json'
 
@@ -63,9 +63,9 @@ export async function setRuntimeEp(
     runOnFolder: (
       modelDir: string,
       change: () => Promise<EmbedderWriteResult>,
-    ) => Promise<EmbedderWriteResult>
+    ) => Promise<EmbedderEpChangeResult>
   },
-): Promise<EmbedderWriteResult> {
+): Promise<EmbedderEpChangeResult> {
   try {
     const parsed = parseRequest(args)
     if (!parsed.ok) return parsed

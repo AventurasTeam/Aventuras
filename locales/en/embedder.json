@@ -70,6 +70,10 @@
     "label": "Execution provider",
     "warning": "⚠ A wrong choice can crash the app. A change is tested before it’s saved.",
     "changeFailed": "Couldn’t switch the execution provider. The model keeps the one it had.",
+    "refused": {
+      "folderHeld": "This model’s files are being removed or replaced. Try again once that finishes.",
+      "changeRunning": "Another execution provider change is running on this model. Try again once it finishes."
+    },
     "option": {
       "cpu": "CPU",
       "xnnpack": "XNNPACK",

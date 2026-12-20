@@ -1704,7 +1704,7 @@ describe('deletePartial — a folder an embedder call runs on', () => {
       })
       await expect(
         calls.setRuntimeEp({ modelId: MODEL, ep: 'cpu', source: 'user', test: false }),
-      ).resolves.toEqual({ ok: false, message: expect.stringContaining('remove') })
+      ).resolves.toEqual({ ok: false, reason: 'folder-held' })
       await expect(deletePartial(dir, { runExclusive: calls.runExclusive })).resolves.toBe(
         'claimed',
       )

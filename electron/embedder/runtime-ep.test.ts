@@ -576,7 +576,7 @@ describe("an EP change in main's per-folder call count", () => {
 
     await expect(
       calls.setRuntimeEp({ modelId: MODEL_ID, ep: 'cpu', source: 'user', test: true }),
-    ).resolves.toEqual({ ok: false, message: expect.stringContaining('execution-provider change') })
+    ).resolves.toEqual({ ok: false, reason: 'change-running' })
     expect(tested).toEqual(['coreml'])
 
     testGate.resolve()

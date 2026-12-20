@@ -1,7 +1,12 @@
 import { requireModelDir } from './paths'
 import { setRuntimeEp } from './runtime-ep'
 import { countTokens, embed, releaseRetiredPipelines, smokeTest } from './service'
-import type { EmbedderBridge, EmbedderErrorEnvelope, EmbedderWriteResult } from './types'
+import type {
+  EmbedderBridge,
+  EmbedderEpChangeResult,
+  EmbedderErrorEnvelope,
+  EmbedderWriteResult,
+} from './types'
 
 /** Runs `work` with the folder to itself: `busy`, running nothing, while a call counts on the folder
  *  or another exclusive run holds it. A call that arrives while it runs is refused. */
@@ -17,7 +22,7 @@ export type EmbedderCallHandlers = Pick<
 > & {
   /** `embedder:set-runtime-ep`, validated in `setRuntimeEp`; counted on its folder like the rest,
    *  and refused while another change runs on the folder. */
-  setRuntimeEp(args: unknown): Promise<EmbedderWriteResult>
+  setRuntimeEp(args: unknown): Promise<EmbedderEpChangeResult>
   /** Whether one of these calls, or an exclusive run, holds the folder `requireModelDir` names. */
   isFolderBusy: (modelDir: string) => boolean
   /** A remove's or a partial delete's hold on its folder. */
@@ -69,13 +74,9 @@ export function embedderCallHandlers(root?: string): EmbedderCallHandlers {
   async function runEpChange(
     modelDir: string,
     change: () => Promise<EmbedderWriteResult>,
-  ): Promise<EmbedderWriteResult> {
-    if (exclusive.has(modelDir)) {
-      return { ok: false, message: 'A remove of this model is under way' }
-    }
-    if (epChanges.has(modelDir)) {
-      return { ok: false, message: 'Another execution-provider change is running on this model' }
-    }
+  ): Promise<EmbedderEpChangeResult> {
+    if (exclusive.has(modelDir)) return { ok: false, reason: 'folder-held' }
+    if (epChanges.has(modelDir)) return { ok: false, reason: 'change-running' }
     epChanges.add(modelDir)
     try {
       return await counted(modelDir, change)

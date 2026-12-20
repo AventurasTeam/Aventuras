@@ -936,7 +936,11 @@ story default):
     desktop the test passes only on a non-empty vector of finite
     values; native's pooling already throws on a non-finite one. A
     failed test writes nothing, shows under the picker, and the picker
-    returns to the stored value. `Test embedder` and an EP change
+    returns to the stored value. On desktop main turns a change away
+    untested while a remove, a partial delete or an import's stage
+    holds the folder, or while another change runs on it; each refusal
+    reaches the renderer as a reason and shows under the picker in the
+    app's own copy. `Test embedder` and an EP change
     exclude each other on a row. Warning copy on the picker explains that picking
     the wrong EP can crash the app on next embed call (which surfaces
     at action time per [Embedder failures](#embedder-failures), not at

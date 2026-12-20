@@ -101,6 +101,15 @@ export type EmbedderWriteResult = { ok: true } | { ok: false; message: string }
  *  the folder; any other refusal or failure carries its message. */
 export type EmbedderRemoveResult = EmbedderWriteResult | { ok: false; reason: 'busy' }
 
+/** Why main turned an EP change away before testing it: `folder-held` while a remove, a partial
+ *  delete or an import's stage holds the folder; `change-running` while another change runs on it. */
+export type EmbedderEpChangeRefusal = 'folder-held' | 'change-running'
+
+/** An EP change's outcome: a typed refusal, or a failure carrying its message. */
+export type EmbedderEpChangeResult =
+  | EmbedderWriteResult
+  | { ok: false; reason: EmbedderEpChangeRefusal }
+
 /** What a partial folder's delete did; only `deleted`/`absent` leave no folder. `kept-installed`:
  *  committed install; `claimed`: held by a stage or commit; `busy`: an embedder call or a remove
  *  holds it. */
@@ -158,7 +167,7 @@ export type EmbedderBridge = {
     source: 'catalog' | 'user'
     /** Smoke-test under `ep` in an uncached session first; write nothing on failure. */
     test: boolean
-  }): Promise<EmbedderWriteResult>
+  }): Promise<EmbedderEpChangeResult>
   listInstalled(): Promise<EmbedderInstalledFolder[]>
   downloadFile(args: {
     url: string

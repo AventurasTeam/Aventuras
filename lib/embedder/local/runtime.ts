@@ -1,7 +1,9 @@
 import { logger } from '@/lib/diagnostics'
+import { t } from '@/lib/i18n'
 import { messageOf } from '@/lib/thrown'
 import type {
   EmbedderBridge,
+  EmbedderEpChangeRefusal,
   EmbedderErrorEnvelope,
   EmbedderRemoveResult,
 } from '@/types/embedder-bridge'
@@ -115,8 +117,14 @@ export function smokeTestLocal(modelId: string): Promise<{ dim: number }> {
   })
 }
 
+const EP_CHANGE_REFUSAL_COPY = {
+  'folder-held': 'embedder:executionProvider.refused.folderHeld',
+  'change-running': 'embedder:executionProvider.refused.changeRunning',
+} as const satisfies Record<EmbedderEpChangeRefusal, string>
+
 /** Main smoke-tests `ep` first when asked, writes runtime.json and retires the model's cached
- *  session; a refusal or a failed test rejects with EmbedderInitError and changes nothing. */
+ *  session; a refusal or a failed test rejects with EmbedderInitError and changes nothing. A
+ *  refusal main types carries its copy; any other carries main's message. */
 export function setLocalModelEp(
   modelId: string,
   ep: ExecutionProviderName,
@@ -126,7 +134,9 @@ export function setLocalModelEp(
   return withLocalModelHold(modelId, async () => {
     const result = await resolveBridge().setRuntimeEp({ modelId, ep, source, test: opts.test })
     if (result.ok) return
-    throw new EmbedderInitError(result.message)
+    throw new EmbedderInitError(
+      'reason' in result ? t(EP_CHANGE_REFUSAL_COPY[result.reason]) : result.message,
+    )
   })
 }
 

@@ -960,7 +960,7 @@ describe('removeInstalledModel', () => {
       await expect(calls.smokeTest({ modelId: MODEL })).resolves.toEqual(refused)
       await expect(
         calls.setRuntimeEp({ modelId: MODEL, ep: 'cpu', source: 'user', test: false }),
-      ).resolves.toEqual({ ok: false, message: expect.stringContaining('remove') })
+      ).resolves.toEqual({ ok: false, reason: 'folder-held' })
       await expect(
         removeInstalledModel({ modelId: MODEL }, { root, runExclusive: calls.runExclusive }),
       ).resolves.toEqual({ ok: false, reason: 'busy' })
