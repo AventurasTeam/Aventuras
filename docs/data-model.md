@@ -2106,9 +2106,8 @@ own transaction, against the stored row, so two writes from stale
 views can't both land one name; the defaults seed throws on an entry
 that repeats one. The SQL comparison folds ASCII case only, so two
 names differing only in non-ASCII case can still land from a stale
-view, a known limit filed in
-[`implementation/triage.md`](./implementation/triage.md) (a profile
-name differing only by non-ASCII case).
+view, a known limit parked in
+[`parked.md`](./parked.md#a-profile-name-differing-only-by-non-ascii-case-can-land-from-a-stale-view).
 
 **Assignments — which profile each agent uses.**
 

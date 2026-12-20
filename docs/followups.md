@@ -15,9 +15,33 @@ for the placement rule.
 
 ## Data-model
 
-_None active._
+- **App Settings · Memory can't store a native effective-dim default
+  on phone.** An absent `default_story_settings.effectiveDim` means the
+  platform suggestion
+  ([`app-settings.md → Memory`](./ui/screens/app-settings/app-settings.md#memory),
+  [`wizard.md → Memory cost — Matryoshka effective dim`](./ui/screens/wizard/wizard.md#memory-cost--matryoshka-effective-dim)),
+  and on phone the suggestion is a rung. So a `Native` pick on the
+  Memory card's effective-dim row removes the key, the phone wizard
+  pre-selects the rung anyway, and the row then shows the suggestion.
+  Desktop is unaffected, and each story can still pick native in the
+  wizard. Accepted at Slice 7.12's planning (2026-12-16, its D3).
+  **Settled by** an explicit stored value for native in
+  `default_story_settings`, a data-model change for a design session. Routed from triage 2026-12-20: Milestone 7c's Slice 7c.9 mounts the card unedited, so no planned slice takes it, and Android is a v1 target. Sketch: an explicit native marker in `default_story_settings` only, read before the platform suggestion.
 
 ## UX
+
+- **Any throw from boot sends the app to the settings-reset screen.**
+  `lib/boot/use-bootstrap.ts:25-27` maps every `runBootstrap` rejection
+  to `config-corrupt`, so a bug in boot code outside settings
+  (`registerAllDomains`, the pipeline registrations, `wireDrainWorker`
+  in `lib/boot/bootstrap.ts`) shows the recovery screen, whose Reset
+  erases providers and keys and then reports `ready` for a boot that
+  never finished. The settings hydrate and crash recovery catch their
+  own errors, so no user action is known to trigger it. Older than
+  Slice 7.4, which only made Reset report its outcome. Found at Slice
+  7.4's review (2026-12-06). **Settled by** a separate boot-failure
+  phase (a retry, not a reset) for throws that aren't the settings
+  read. Routed from triage 2026-12-20, needed for v1 with no milestone owning boot. The throw is also silent: `useBootstrap` logs nothing, and a log there would be dropped anyway, since diagnostics read as off until the settings load. Sketch: a boot-failed phase with Retry (safe, since crash recovery and the catalog refresh run once per runtime) and an always-recorded `bootstrap.failed`.
 
 - **The memory probe's screen design.** Milestone 7b's two probe
   screen slices (7b.7, 7b.8) have no slice docs: they wait for one

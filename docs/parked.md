@@ -1423,6 +1423,36 @@ Turkish-specific fold does. Parked 2026-10-24; the signal is a story
 whose names or terms differ only by a folding pair and get treated as
 different things.
 
+#### A profile name differing only by non-ASCII case can land from a stale view
+
+The write-time guard compares `lower(trim(name))` in
+SQLite (`lib/actions/settings/profile-name-guard.ts`), and SQLite's
+`lower()` folds ASCII case only, while the panel's check,
+`sameProfileName` (`lib/ai/profile-names.ts:2`), folds with
+JavaScript's Unicode `toLowerCase`. So `Éclair` beside `éclair` lands
+only when the create or rename comes from a stale view of the
+profiles: the current panel refuses it, and the guard refuses every
+ASCII-case race. Kept as is by the developer (Q81: B). Found at Slice
+7.11's PR review (2026-12-17). **Settled by** ICU in SQLite, or a
+stored normalised name the guard compares, a profile schema change. **Revisit signal:** a profile schema change, which can add the normalised name the guard compares. Routed from triage 2026-12-20.
+
+#### A skipped guarded catalog write can be toasted as saved
+
+`storeModelCatalog` checks the endpoint against the store
+(`lib/actions/settings/catalog-store.ts:147-151`), then writes through
+a SQL `CASE` that skips when the row's endpoint differs (`:98`). A
+session commit landing between the two skips the write. If the row's
+read-back then fails and so does the store's re-read,
+`readRowProvider` throws `AppSettingsStaleStoreError` (`:54`) without
+knowing whether the write landed, as `lib/actions/settings/errors.ts:1-5`
+documents, and App Settings' immediate-write helper
+(`components/app-settings/immediate-write.ts:42-45`) shows
+[C2](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#c2--settings-writes)'s
+"saved, but the app's copy is stale" for a write that never landed. The window is a few milliseconds and
+needs two failed reads. Found during Slice 7.4's CodeRabbit review
+(2026-12-06). **Settled by** a C2 carve-out for guarded writers, or a
+split of 7.3's error (`landed: 'yes' | 'unknown'`). The same guarded path serves `recordProviderEmbeddingDim`. **Revisit signal:** a real read failure on the settings row, which is the only way the window opens. Routed from triage 2026-12-20.
+
 #### Calibrating the token estimate per model
 
 The context window check compares an o200k estimate against the window
@@ -1545,6 +1575,36 @@ with no way for the user to turn it off, since custom JSON can't
 replace a reserved key; none of the servers surveyed does. The fix is a boolean on the provider instance, on by default.
 Parked 2026-10-26; the signal is a report of a server that rejects
 `stream_options`.
+
+#### OpenRouter's `anthropic/` ids get the converted schema under `force-on`
+
+`generateStructured` converts the sent schema on every
+strict wire, OpenRouter included (`sendsStrictSchema`,
+`lib/ai/generate.ts`), so a `force-on` call on an `anthropic/` model
+sends every property required and each optional one as an `anyOf`
+with `null`. The converted fallback classifier and periodic-pass
+schemas carry 18 to 39 union-typed properties, past the 16 Anthropic's
+structured outputs document for a request; whether OpenRouter's
+translation to Anthropic meets that limit is unverified. Found at Slice 7.6's final review (2026-12-13).
+**Settled by** a `force-on` classifier call on an OpenRouter
+`anthropic/` model, then sending that id the unconverted schema if it
+is refused. Checked by the 2026-12-20 triage pass: the unconverted fallback classifier and periodic-pass schemas also carry 18 and 35 to 38 optional properties, past the 24 Anthropic documents, so sending that id the unconverted schema would fail the periodic pass too on any wire that forwards it to `output_config.format`; the direct Anthropic adapter routes such schemas to its JSON tool instead. **Revisit signal:** a refused `force-on` call on an OpenRouter `anthropic/` id, or a chance to probe one. Routed from triage 2026-12-20.
+
+#### Google custom JSON aliases beyond Slice 7.11's reserved spellings stay unreserved
+
+`GEMINI` in `lib/ai/custom-json.ts:43-53` reserves
+`system_instruction`, `tool_config`,
+`generationConfig.max_output_tokens` and `generation_config` whole,
+but not `safety_settings`, while the app sends `safetySettings` on
+every Google call (`lib/ai/provider-options.ts:36-41`; the adapter
+places it at `node_modules/@ai-sdk/google/dist/index.js:3715`). The
+snake_case twins nested inside `generationConfig` (`top_p`,
+`thinking_config`, `response_json_schema`) go out beside the
+adapter's `topP`, `thinkingConfig` and `responseJsonSchema`
+(`index.js:3696-3711`). How Gemini treats the duplicate field is
+unverified. Found at Slice 7.11's implementation (2026-12-16).
+**Settled by** a probe of a duplicate field against Gemini, then
+reserving the aliases or leaving them to the user. Narrowed by the 2026-12-20 triage pass: the app never sets `topP` or `topK`, so `top_p` can't collide (JSON drops the adapter's undefined); the twins that can are `safety_settings` (always) and `generationConfig.thinking_config`, `.response_json_schema` and `.response_mime_type` (when the app sends their camelCase form). Only a user typing snake_case into an advanced field meets it. **Revisit signal:** a Gemini probe of a duplicate field, or a user report; reserving those four paths loses nothing, since the camelCase spelling still works. Routed from triage 2026-12-20.
 
 #### Pre-filling the embedder's window from the catalog
 
@@ -3157,6 +3217,23 @@ and Expo's documented `unstable_settings = { initialRouteName: 'index' }`,
 which seeds the story list under any deep-linked route. Moved here from
 triage 2026-09-13.
 
+**An external `aventuras://` deep link decodes its query values a third time.** `extractExactPathFromURL` in expo-router's
+`build/fork/extractPathFromURL.js:99` decodes each `searchParams`
+value (already decoded once by `URLSearchParams`) and re-joins the
+pairs unencoded, so a value holding `&`, `=`, `#` or `%XX` splits the
+query or lands as a different value. In-app `router.push` links don't
+take that path; the App Settings route reads its link keys from the
+route's own params to avoid the hook's second decode, but an external
+link to a model id with those characters still arrives mangled. Found
+at Slice 7.7's Task 3 review (2026-12-15). Dev builds only:
+`lib/external-link.ts:6-12` drops external links in release, and for
+the initial URL that redirect runs before path extraction
+(`getLinkingConfig.js:68-72`). The decode has no try/catch, so a value
+whose once-decoded form holds a lone `%` throws `URIError` instead of
+arriving mangled. **Settled by** a deep-link entry that re-encodes
+values before the path is extracted, a patch, or recording that no
+external link carries such an id. Folded in from triage 2026-12-20: no app code produces an `aventuras://` link today.
+
 #### Observability — file-based persistent logger
 
 The [observability layer](./observability.md) ships in-memory
@@ -4244,6 +4321,15 @@ empty subtext. Only `en` ships today.
 
 Raised 2026-09-11 in Slice 4.5a's open questions and parked in its
 planning (2026-10-07); the signal is a second UI language shipping.
+
+#### A localized macOS `Edit` menu may lose AppKit's own items
+
+`electron/app-menu.ts:52-53` gives the `editMenu` role a label from
+main's string table. AppKit adds Start Dictation and Emoji & Symbols
+to the menu it finds by title, and under a non-English title it may
+not find it. Unchecked: there is no macOS machine here, and only
+English ships. Filed from Slice 7.10 (2026-12-14). **Settled by** a
+macOS check once a second UI language ships. **Revisit signal:** a second UI language shipping while a macOS build is in testing. Routed from triage 2026-12-20.
 
 #### Reader rejection copy always offers a retry
 

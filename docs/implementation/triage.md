@@ -449,22 +449,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found during Slice 7.4's execution (2026-12-06). **Settled by** a canon
   call between the two docs.
 
-- **A skipped guarded catalog write can be toasted as saved.**
-  `storeModelCatalog` checks the endpoint against the store
-  (`lib/actions/settings/catalog-store.ts:147-151`), then writes through
-  a SQL `CASE` that skips when the row's endpoint differs (`:98`). A
-  session commit landing between the two skips the write. If the row's
-  read-back then fails and so does the store's re-read,
-  `readRowProvider` throws `AppSettingsStaleStoreError` (`:54`) without
-  knowing whether the write landed, as `lib/actions/settings/errors.ts:1-5`
-  documents, and App Settings' immediate-write helper
-  (`components/app-settings/immediate-write.ts:42-45`) shows
-  [C2](milestones/07-providers-app-settings-onboarding/milestone.md#c2--settings-writes)'s
-  "saved, but the app's copy is stale" for a write that never landed. The window is a few milliseconds and
-  needs two failed reads. Found during Slice 7.4's CodeRabbit review
-  (2026-12-06). **Settled by** a C2 carve-out for guarded writers, or a
-  split of 7.3's error (`landed: 'yes' | 'unknown'`).
-
 - **Two polite live regions are flattened away on Android.**
   `components/compounds/memory-run-banner.tsx:51` and
   `components/compounds/save-bar.tsx:114-118` put `role="status"` and
@@ -503,19 +487,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Android AVD at Slice 7.4's review (2026-12-06), where it had been
   taken for an App Settings warning. **Settled by** reaching the
   commands through a public API, or a patch that exports them.
-
-- **Any throw from boot sends the app to the settings-reset screen.**
-  `lib/boot/use-bootstrap.ts:25-27` maps every `runBootstrap` rejection
-  to `config-corrupt`, so a bug in boot code outside settings
-  (`registerAllDomains`, the pipeline registrations, `wireDrainWorker`
-  in `lib/boot/bootstrap.ts`) shows the recovery screen, whose Reset
-  erases providers and keys and then reports `ready` for a boot that
-  never finished. The settings hydrate and crash recovery catch their
-  own errors, so no user action is known to trigger it. Older than
-  Slice 7.4, which only made Reset report its outcome. Found at Slice
-  7.4's review (2026-12-06). **Settled by** a separate boot-failure
-  phase (a retry, not a reset) for throws that aren't the settings
-  read.
 
 - **A closing Sheet's rows still take presses.** gorhom keeps a Sheet's
   content mounted and touchable through its exit animation (about a
@@ -1021,19 +992,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (e2e can't load app barrels at runtime, so check where it may
   import from first).
 
-- **OpenRouter's `anthropic/` ids get the converted schema under
-  `force-on`.** `generateStructured` converts the sent schema on every
-  strict wire, OpenRouter included (`sendsStrictSchema`,
-  `lib/ai/generate.ts`), so a `force-on` call on an `anthropic/` model
-  sends every property required and each optional one as an `anyOf`
-  with `null`. The converted fallback classifier and periodic-pass
-  schemas carry 18 to 39 union-typed properties, past the 16 Anthropic's
-  structured outputs document for a request; whether OpenRouter's
-  translation to Anthropic meets that limit is unverified. Found at Slice 7.6's final review (2026-12-13).
-  **Settled by** a `force-on` classifier call on an OpenRouter
-  `anthropic/` model, then sending that id the unconverted schema if it
-  is refused.
-
 - **`customJson`'s data-model comment is vaguer than its rule.**
   [`data-model.md`](../data-model.md)'s profile shape calls it a
   "per-field merge over constructed payload", where
@@ -1078,14 +1036,6 @@ slice-planning gate forces its resolution before that slice is planned.
   rest of the label was marked. Whether key names are chrome is open.
   **Settled by** routing the modifier name through `t()`, or recording
   that key names stay as they are.
-
-- **A localized macOS `Edit` menu may lose AppKit's own items.**
-  `electron/app-menu.ts:52-53` gives the `editMenu` role a label from
-  main's string table. AppKit adds Start Dictation and Emoji & Symbols
-  to the menu it finds by title, and under a non-English title it may
-  not find it. Unchecked: there is no macOS machine here, and only
-  English ships. Filed from Slice 7.10 (2026-12-14). **Settled by** a
-  macOS check once a second UI language ships.
 
 - **Nothing stops a new module-scope `t()`.** A `t()` call evaluated
   at module load (an option list, a label table) resolves once, in the
@@ -1254,24 +1204,6 @@ slice-planning gate forces its resolution before that slice is planned.
   constructor is now `brokenHealthOf`, through which every resolver
   failure maps.
 
-- **An external `aventuras://` deep link decodes its query values a
-  third time.** `extractExactPathFromURL` in expo-router's
-  `build/fork/extractPathFromURL.js:99` decodes each `searchParams`
-  value (already decoded once by `URLSearchParams`) and re-joins the
-  pairs unencoded, so a value holding `&`, `=`, `#` or `%XX` splits the
-  query or lands as a different value. In-app `router.push` links don't
-  take that path; the App Settings route reads its link keys from the
-  route's own params to avoid the hook's second decode, but an external
-  link to a model id with those characters still arrives mangled. Found
-  at Slice 7.7's Task 3 review (2026-12-15). Dev builds only:
-  `lib/external-link.ts:6-12` drops external links in release, and for
-  the initial URL that redirect runs before path extraction
-  (`getLinkingConfig.js:68-72`). The decode has no try/catch, so a value
-  whose once-decoded form holds a lone `%` throws `URIError` instead of
-  arriving mangled. **Settled by** a deep-link entry that re-encodes
-  values before the path is extracted, a patch, or recording that no
-  external link carries such an id.
-
 - **`P1`'s cached entry misleads in `model-lists.test.ts`.**
   `lib/actions/settings/model-lists.test.ts:37` gives the fixture's
   cached entry the id `'listed'` but no `listed: true`, which misleads
@@ -1361,21 +1293,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `Button` deriving one from its text, and the boolean in the three
   that set busy themselves, each device-checked.
 
-- **Google custom JSON aliases beyond Slice 7.11's reserved spellings
-  stay unreserved.** `GEMINI` in `lib/ai/custom-json.ts:43-53` reserves
-  `system_instruction`, `tool_config`,
-  `generationConfig.max_output_tokens` and `generation_config` whole,
-  but not `safety_settings`, while the app sends `safetySettings` on
-  every Google call (`lib/ai/provider-options.ts:36-41`; the adapter
-  places it at `node_modules/@ai-sdk/google/dist/index.js:3715`). The
-  snake_case twins nested inside `generationConfig` (`top_p`,
-  `thinking_config`, `response_json_schema`) go out beside the
-  adapter's `topP`, `thinkingConfig` and `responseJsonSchema`
-  (`index.js:3696-3711`). How Gemini treats the duplicate field is
-  unverified. Found at Slice 7.11's implementation (2026-12-16).
-  **Settled by** a probe of a duplicate field against Gemini, then
-  reserving the aliases or leaving them to the user.
-
 - **`reasoningIsEnforced` flags a NanoGPT `:thinking` id whose reasoning
   `none` turns off.** `lib/ai/reasoning.ts:28-33` treats any NanoGPT id
   ending in `-thinking` or `:thinking` as always reasoning. Slice 7.11's
@@ -1460,18 +1377,6 @@ the iframe … Received URL: unknown due to CORS`
   list. Found at Slice 7.11's implementation (2026-12-17). **Settled by**
   that sentence naming the story list's banner, or dropping the clause.
 
-- **A profile name differing only by non-ASCII case can land from a
-  stale view.** The write-time guard compares `lower(trim(name))` in
-  SQLite (`lib/actions/settings/profile-name-guard.ts`), and SQLite's
-  `lower()` folds ASCII case only, while the panel's check,
-  `sameProfileName` (`lib/ai/profile-names.ts:2`), folds with
-  JavaScript's Unicode `toLowerCase`. So `Éclair` beside `éclair` lands
-  only when the create or rename comes from a stale view of the
-  profiles: the current panel refuses it, and the guard refuses every
-  ASCII-case race. Kept as is by the developer (Q81: B). Found at Slice
-  7.11's PR review (2026-12-17). **Settled by** ICU in SQLite, or a
-  stored normalised name the guard compares, a profile schema change.
-
 - **A custom-header change keeps a provider's cached embedding
   dimensions.** The endpoint wipe clears `cachedModels` only when the
   normalized endpoint changes
@@ -1539,19 +1444,6 @@ the iframe … Received URL: unknown due to CORS`
   rungs. The shared effective-dim picker carries the copy into App
   Settings · Memory. Found at Slice 7.12's review (2026-12-16).
   **Settled by** rewording the value (C11 allows rewording).
-
-- **App Settings · Memory can't store a native effective-dim default
-  on phone.** An absent `default_story_settings.effectiveDim` means the
-  platform suggestion
-  ([`app-settings.md → Memory`](../ui/screens/app-settings/app-settings.md#memory),
-  [`wizard.md → Memory cost — Matryoshka effective dim`](../ui/screens/wizard/wizard.md#memory-cost--matryoshka-effective-dim)),
-  and on phone the suggestion is a rung. So a `Native` pick on the
-  Memory card's effective-dim row removes the key, the phone wizard
-  pre-selects the rung anyway, and the row then shows the suggestion.
-  Desktop is unaffected, and each story can still pick native in the
-  wizard. Accepted at Slice 7.12's planning (2026-12-16, its D3).
-  **Settled by** an explicit stored value for native in
-  `default_story_settings`, a data-model change for a design session.
 
 - **Story Settings shows a stale save as an error.**
   `components/story-settings/memory-panel.tsx:376` and
