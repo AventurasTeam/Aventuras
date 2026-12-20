@@ -4,6 +4,7 @@ export { relativeTimeLabel } from './relative-time'
 export {
   __addTestUiLanguage,
   __resetUiLanguages,
+  __withTestUiLanguage,
   appliedUiLanguage,
   applyUiLanguage,
   bundledUiLanguages,

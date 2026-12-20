@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { View } from 'react-native'
 import { expect, screen, userEvent, waitFor } from 'storybook/test'
 
-import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
+import { __withTestUiLanguage } from '@/lib/i18n'
 import { themes } from '@/lib/themes'
 import { toast, toastStore, type ToastItem } from '@/lib/toast'
 
@@ -89,11 +89,7 @@ export const DismissInAppliedLanguage: Story = {
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
     toastStore.__reset()
-    __addTestUiLanguage('de', { common: { toast: { dismiss: 'Ausblenden' } } })
-    applyUiLanguage('de')
-    return () => {
-      __resetUiLanguages()
-    }
+    return __withTestUiLanguage('de', { common: { toast: { dismiss: 'Ausblenden' } } })
   },
   render: () => (
     <View className="min-h-screen p-6">

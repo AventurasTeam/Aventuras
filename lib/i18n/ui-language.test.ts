@@ -9,6 +9,7 @@ import { BUNDLED_UI_LANGUAGES, i18n, t } from './i18n'
 import {
   __addTestUiLanguage,
   __resetUiLanguages,
+  __withTestUiLanguage,
   appliedUiLanguage,
   applyUiLanguage,
   bundledUiLanguages,
@@ -116,6 +117,23 @@ describe('the bundled list and its test seam', () => {
     expect(i18n.getResource('en', 'common', 'testOnly')).toBeUndefined()
     expect(commonEn.cancel).toBe('Cancel')
     expect(commonEn).not.toHaveProperty('testOnly')
+  })
+
+  it('registers and applies a language, and hands back the reset', () => {
+    const cleanup = __withTestUiLanguage('de', { common: { languageName: 'Deutsch' } })
+    expect(appliedUiLanguage()).toBe('de')
+    expect(t('common:languageName')).toBe('Deutsch')
+
+    cleanup()
+
+    expect(appliedUiLanguage()).toBe('en')
+    expect(isBundledUiLanguage('de')).toBe(false)
+  })
+
+  it('registers without applying when asked', () => {
+    __withTestUiLanguage('de', { common: { languageName: 'Deutsch' } }, { apply: false })
+    expect(isBundledUiLanguage('de')).toBe(true)
+    expect(appliedUiLanguage()).toBe('en')
   })
 
   it('applies English on reset', () => {

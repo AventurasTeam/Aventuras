@@ -4,7 +4,7 @@ import { View } from 'react-native'
 import { expect, fn, screen, userEvent } from 'storybook/test'
 
 import { Spinner } from '@/components/ui/spinner'
-import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
+import { __withTestUiLanguage } from '@/lib/i18n'
 import { themes } from '@/lib/themes'
 
 import { Tag } from './tag'
@@ -216,11 +216,7 @@ export const RemoveInAppliedLanguage: Story = {
   ),
   beforeEach: () => {
     removeTag.mockClear()
-    __addTestUiLanguage('de', { common: { tag: { remove: 'Entfernen' } } })
-    applyUiLanguage('de')
-    return () => {
-      __resetUiLanguages()
-    }
+    return __withTestUiLanguage('de', { common: { tag: { remove: 'Entfernen' } } })
   },
   play: async () => {
     await userEvent.click(screen.getByRole('button', { name: 'Entfernen' }))

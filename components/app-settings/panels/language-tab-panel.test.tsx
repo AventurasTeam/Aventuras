@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { LanguageSettingsPanelProps } from '@/components/compounds/language-settings-panel'
 import { AppSettingsStaleStoreError } from '@/lib/actions'
-import { APP_SETTINGS_DEFAULTS, db, runInTransaction } from '@/lib/db'
+import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { __addTestUiLanguage, __resetUiLanguages, appliedUiLanguage, i18n, t } from '@/lib/i18n'
-import { hydrateAppSettings, resetAllStores } from '@/lib/stores'
+import { resetAllStores } from '@/lib/stores'
+import { storeUiLanguage } from '@/lib/stores/__tests__/store-ui-language'
 import { toast } from '@/lib/toast'
 
 import { LanguageTabPanel } from './language-tab-panel'
@@ -32,12 +33,6 @@ vi.mock('@/components/compounds/language-settings-panel', () => ({
 }))
 
 const CTX = { db, runInTransaction }
-
-async function storeUiLanguage(uiLanguage: string) {
-  expect(await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, uiLanguage }))).toEqual({
-    status: 'ok',
-  })
-}
 
 const panel = () => screen.getByTestId('panel')
 const pickDe = () => fireEvent.click(screen.getByRole('button', { name: 'pick de' }))

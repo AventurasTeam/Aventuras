@@ -3,9 +3,9 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
 import { __addTestUiLanguage, __resetUiLanguages } from '@/lib/i18n'
-import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore } from '@/lib/stores'
+import { storeUiLanguage } from '@/lib/stores/__tests__/store-ui-language'
 import { ThemeProvider, themes } from '@/lib/themes'
 
 import { useAppSettingsSecondaryLines } from './use-tab-secondary-lines'
@@ -14,12 +14,6 @@ function underTheme(initialThemeId: string) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return <ThemeProvider initialThemeId={initialThemeId}>{children}</ThemeProvider>
   }
-}
-
-async function storeUiLanguage(uiLanguage: string) {
-  expect(await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, uiLanguage }))).toEqual({
-    status: 'ok',
-  })
 }
 
 const lines = () =>

@@ -5,7 +5,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { waitForTier } from '@/hooks/tier-probe'
 import { useTier } from '@/hooks/use-tier'
-import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
+import { __withTestUiLanguage } from '@/lib/i18n'
 
 import { Button } from './button'
 import { SearchableOverlayList, type ScrollRequest, type Section } from './searchable-overlay-list'
@@ -502,17 +502,12 @@ export const TabSkipsRows: Story = {
 /** With no `renderEmpty`, the list's own empty state reads in the UI language. */
 export const DefaultEmptyInAppliedLanguage: Story = {
   render: () => <InOverlayDemo empty />,
-  beforeEach: () => {
-    __addTestUiLanguage('de', {
+  beforeEach: () =>
+    __withTestUiLanguage('de', {
       common: {
         searchableList: { noItems: 'Keine Einträge.', noMatches: 'Nichts für „{{query}}“.' },
       },
-    })
-    applyUiLanguage('de')
-    return () => {
-      __resetUiLanguages()
-    }
-  },
+    }),
   play: async () => {
     await userEvent.click(screen.getByRole('button', { name: 'Pick a country' }))
     expect(await screen.findByText('Keine Einträge.')).toBeInTheDocument()
@@ -524,13 +519,8 @@ export const DefaultEmptyInAppliedLanguage: Story = {
 /** The search's clear button is named in the UI language. */
 export const ClearSearchInAppliedLanguage: Story = {
   render: () => <InOverlayDemo />,
-  beforeEach: () => {
-    __addTestUiLanguage('de', { common: { searchableList: { clearSearch: 'Suche leeren' } } })
-    applyUiLanguage('de')
-    return () => {
-      __resetUiLanguages()
-    }
-  },
+  beforeEach: () =>
+    __withTestUiLanguage('de', { common: { searchableList: { clearSearch: 'Suche leeren' } } }),
   play: async () => {
     await userEvent.click(screen.getByRole('button', { name: 'Pick a country' }))
     const search = await screen.findByRole('combobox')

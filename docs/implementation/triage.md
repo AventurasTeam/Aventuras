@@ -981,23 +981,6 @@ slice-planning gate forces its resolution before that slice is planned.
   guarded the title lookup alone (2026-12-14). **Settled by** exiting
   in a `finally`.
 
-- **The language stories and specs repeat their fixtures.** Nine story
-  files repeat the injected-language setup (register a test language,
-  apply it, reset on cleanup), among them
-  `components/compounds/calendar-picker.stories.tsx`,
-  `components/ui/tag.stories.tsx` and `components/wizard/step-frame.stories.tsx`;
-  `language-picker.stories.tsx` and `theme-picker.stories.tsx` share a
-  recording-bridge `beforeEach` and its four assertions verbatim;
-  `language-tab-panel.test.tsx` and `use-tab-secondary-lines.test.tsx`
-  each define the same `storeUiLanguage()`; and
-  `e2e/tests/ui-language.spec.ts` and `app-menu.spec.ts` each declare
-  the same `MenuLike` type. Each wants a new shared home (a story
-  fixture beside `__addTestUiLanguage`, an E2E harness type), which
-  Slice 7.10's review left out of its range (2026-12-14). A shared E2E
-  walk must own the whole `app.evaluate` call, since Playwright
-  serialises the function into main. **Settled by** the shared helpers,
-  or recording that the copies stay.
-
 - **An open story outlives the trip back to the Library.**
   `currentStoryStore.clear()` (`lib/stores/current-story/current-story.ts:29`)
   has no production caller, so a story stays open after the user leaves
