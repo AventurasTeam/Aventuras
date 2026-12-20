@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
 import { Input } from '@/components/ui/input'
+import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import {
   SearchableOverlayList,
   type Row,
@@ -227,6 +228,7 @@ type PickerTriggerProps = TriggerProps & {
   selectedCapabilities?: Capabilities
   brokenState: 'provider-missing' | 'model-not-in-catalog' | null
   disabled?: boolean
+  disabledReason?: string
   ariaInvalid?: boolean | 'true' | 'false'
 }
 
@@ -241,47 +243,55 @@ function PickerTrigger({
   selectedCapabilities,
   brokenState,
   disabled,
+  disabledReason,
   ariaInvalid,
 }: PickerTriggerProps) {
+  const reason = disabled ? disabledReason : undefined
   return (
-    <Pressable
-      ref={ref as Ref<View>}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      aria-haspopup={ariaHaspopup}
-      aria-expanded={ariaExpanded}
-      aria-controls={ariaControls}
-      aria-label={value ? t('modelPicker.selectedModel', { modelId: value.modelId }) : placeholder}
-      className={cn(
-        'h-control-md flex-row items-center justify-between gap-2 rounded-md border border-border bg-bg-base px-3',
-        disabled && 'opacity-50',
-        ariaInvalid && 'border-danger',
-        brokenState && 'border-warning',
-      )}
-    >
-      <View className="min-w-0 flex-1 flex-row items-center gap-2">
-        {brokenState === 'provider-missing' ? (
-          <Tag tone="warning">
-            <Text size="xs">⚠ {t('modelPicker.providerMissing')}</Text>
-          </Tag>
-        ) : brokenState === 'model-not-in-catalog' && value ? (
-          <Tag tone="warning">
-            <Text size="xs">⚠ {value.modelId}</Text>
-          </Tag>
-        ) : (
-          <Text
-            size="sm"
-            className={cn(value ? 'text-fg-primary' : 'text-fg-muted')}
-            numberOfLines={1}
-          >
-            {value ? value.modelId : placeholder}
-          </Text>
+    // RN-Web's Pressable drops `title`, so the reason's tooltip wraps it.
+    <ReasonTooltip reason={reason}>
+      <Pressable
+        ref={ref as Ref<View>}
+        onPress={onPress}
+        disabled={disabled}
+        accessibilityHint={reason}
+        accessibilityRole="button"
+        aria-haspopup={ariaHaspopup}
+        aria-expanded={ariaExpanded}
+        aria-controls={ariaControls}
+        aria-label={
+          value ? t('modelPicker.selectedModel', { modelId: value.modelId }) : placeholder
+        }
+        className={cn(
+          'h-control-md flex-row items-center justify-between gap-2 rounded-md border border-border bg-bg-base px-3',
+          disabled && 'opacity-50',
+          ariaInvalid && 'border-danger',
+          brokenState && 'border-warning',
         )}
-      </View>
-      <CapabilityIcons capabilities={selectedCapabilities} />
-      <Icon as={ChevronDown} size="sm" className="text-fg-muted" />
-    </Pressable>
+      >
+        <View className="min-w-0 flex-1 flex-row items-center gap-2">
+          {brokenState === 'provider-missing' ? (
+            <Tag tone="warning">
+              <Text size="xs">⚠ {t('modelPicker.providerMissing')}</Text>
+            </Tag>
+          ) : brokenState === 'model-not-in-catalog' && value ? (
+            <Tag tone="warning">
+              <Text size="xs">⚠ {value.modelId}</Text>
+            </Tag>
+          ) : (
+            <Text
+              size="sm"
+              className={cn(value ? 'text-fg-primary' : 'text-fg-muted')}
+              numberOfLines={1}
+            >
+              {value ? value.modelId : placeholder}
+            </Text>
+          )}
+        </View>
+        <CapabilityIcons capabilities={selectedCapabilities} />
+        <Icon as={ChevronDown} size="sm" className="text-fg-muted" />
+      </Pressable>
+    </ReasonTooltip>
   )
 }
 
@@ -766,10 +776,11 @@ function ProviderModelPicker({
         selectedCapabilities={selectedCapabilities}
         brokenState={brokenState}
         disabled={disabled}
+        disabledReason={disabledReason}
         ariaInvalid={ariaInvalid}
       />
     ),
-    [value, placeholder, selectedCapabilities, brokenState, disabled, ariaInvalid],
+    [value, placeholder, selectedCapabilities, brokenState, disabled, disabledReason, ariaInvalid],
   )
 
   const renderFooter = useCallback(
@@ -824,7 +835,6 @@ function ProviderModelPicker({
         escClearsQueryFirst
         sheetSize="tall"
         disabled={disabled}
-        disabledReason={disabledReason}
         aria-invalid={ariaInvalid}
       />
     </View>

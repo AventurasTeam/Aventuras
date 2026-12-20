@@ -651,16 +651,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the effect following the highlight's own
   user-driven changes only, not a new `sections` identity or a reset.
 
-- **A narrative row with no override shows the run gate's reason
-  nowhere.** `SearchableOverlayList` adds the disabled-reason tooltip
-  only on Shape 1's trigger; the Shape 2 dialog ignores
-  `disabledReason`, and `ProviderModelPicker` renders its own trigger,
-  which shows none. During a run a Story Settings row with no override
-  has its picker disabled with no stated reason, where an override
-  row's fields carry the form's tooltips. Found at Slice 7.14's review
-  (2026-12-18). **Settled by** the picker's trigger wrapping itself in
-  the reason tooltip, as Shape 1's does.
-
 - **A provider with no rows has no `↻` in the model picker.**
   `ProviderModelPicker` (`components/compounds/provider-model-picker.tsx`)
   skips a provider section with no visible row, unfiltered too, so a

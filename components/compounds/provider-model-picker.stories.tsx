@@ -558,6 +558,7 @@ export const OpensScrolledToSelection: Story = {
 const LIST_WAIT = { timeout: 5000 }
 const DISABLED_VALUE: ModelRef = { providerId: 'anthropic', modelId: 'claude-sonnet-4-7' }
 const pickWhileGated = fn()
+const GATE_REASON = 'Generation in progress — fields lock until complete'
 
 const listGone = () => waitFor(() => expect(screen.queryByRole('listbox')).toBeNull(), LIST_WAIT)
 
@@ -583,7 +584,7 @@ function DisableToggleHarness() {
         onFavoriteToggle={() => undefined}
         onAddCustom={() => undefined}
         disabled={disabled}
-        disabledReason="Generation in progress — fields lock until complete"
+        disabledReason={GATE_REASON}
       />
       <TierMark />
     </View>
@@ -597,9 +598,12 @@ async function playForceClose({ phone }: { phone: boolean }) {
   await waitForTier(phone ? 'phone' : 'desktop')
   const trigger = screen.getByRole('button', { name: selectedModel(DISABLED_VALUE.modelId) })
   await expect(trigger).toHaveAttribute('aria-disabled', 'true')
+  // provider-model-picker.md → Props: the run gate's reason as the trigger's web tooltip.
+  await expect(trigger.closest('[title]')).toHaveAttribute('title', GATE_REASON)
 
   await userEvent.keyboard('{F2}')
   await waitFor(() => expect(trigger).not.toHaveAttribute('aria-disabled', 'true'))
+  await expect(trigger.closest('[title]')).toBeNull()
   await userEvent.click(trigger)
   await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
   await screen.findByRole('listbox', undefined, LIST_WAIT)
@@ -625,6 +629,10 @@ async function playForceClose({ phone }: { phone: boolean }) {
   await expect(screen.queryByRole('listbox')).toBeNull()
   await expect(pickWhileGated).not.toHaveBeenCalled()
   await expect(trigger).toHaveAccessibleName(selectedModel(DISABLED_VALUE.modelId))
+  // The disabled trigger is pointer-events: none, so the browser's hit test must reach the wrapper.
+  const rect = trigger.getBoundingClientRect()
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+  await expect(hit?.closest('[title]')).toHaveAttribute('title', GATE_REASON)
 
   await userEvent.keyboard('{F2}')
   await waitFor(() => expect(trigger).not.toHaveAttribute('aria-disabled', 'true'))
