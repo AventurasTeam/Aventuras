@@ -1,8 +1,13 @@
 import type { LanguageModelUsage } from 'ai'
 import { eq } from 'drizzle-orm'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import { __resetRegistrationGuard, __resetRegistry, setUiLanguage } from '@/lib/actions'
+import {
+  __resetRegistrationGuard,
+  __resetRegistry,
+  onLogRewritten,
+  setUiLanguage,
+} from '@/lib/actions'
 import {
   __resetBranchWriteLocks,
   withBranchWriteShared,
@@ -987,6 +992,54 @@ describe("crash recovery's logs", () => {
         'bootstrap.classifier_running_reset_failed',
         'bootstrap.classifier_hold_read_failed',
       ]),
+    )
+  })
+
+  // Reverse-replay logs through the global logger, so the hold reaches entries no caller passes on.
+  it("records reverse-replay's own entries and the reversal's debug line", async () => {
+    await seedRow({ diagnostics: { enabled: true, debug_level_enabled: true } })
+    await ctx.db.insert(stories).values({ id: 's1', title: 'T', createdAt: 1, updatedAt: 1 })
+    await ctx.db.insert(branches).values({ id: 'b1', storyId: 's1', name: 'm', createdAt: 1 })
+    await ctx.db.insert(storyEntries).values({
+      id: 'e1',
+      branchId: 'b1',
+      position: 1,
+      kind: 'ai_reply',
+      content: 'x',
+      createdAt: 1,
+    })
+    await ctx.db.insert(pipelineRuns).values({
+      runId: 'r1',
+      kind: 'smoke',
+      actionId: 'act1',
+      storyId: 's1',
+      startedAt: 1,
+      finishedAt: null,
+      outcome: null,
+    })
+    await ctx.db.insert(deltas).values({
+      id: 'd1',
+      branchId: 'b1',
+      entryId: 'e1',
+      actionId: 'act1',
+      logPosition: 1,
+      source: 'ai_classifier',
+      targetTable: 'story_entries',
+      targetId: 'e1',
+      op: 'create',
+      undoPayload: null,
+      encodingVersion: 1,
+      createdAt: 1,
+    })
+    const unregister = onLogRewritten(() => {
+      throw new Error('listener broke')
+    })
+    onTestFinished(unregister)
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    expect(recordedKinds()).toEqual(
+      expect.arrayContaining(['action_layer.log_rewritten_listener_failed', 'pipeline.recovered']),
     )
   })
 

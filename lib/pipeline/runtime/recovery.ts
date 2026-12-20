@@ -2,7 +2,7 @@ import { desc, eq, isNull, sql } from 'drizzle-orm'
 
 import type { IntegrityRefusal } from '@/lib/actions/types'
 import { pipelineRuns, type DbCtx } from '@/lib/db'
-import { logger, type Logger } from '@/lib/diagnostics'
+import { logger } from '@/lib/diagnostics'
 
 import { describeReplayError, reverseRunGroup } from './action-port'
 
@@ -53,11 +53,7 @@ export type BootRecoveryReport = RecoveryReport & {
 
 // Per-orphan failures are logged and reported, so one bad orphan can't block the rest; an
 // uncommitted one keeps its marker open for the next boot. Only the orphan query itself can throw.
-// `log`: boot holds the pass's entries until the stored diagnostics toggle has loaded.
-export async function recoverInFlightRuns(
-  ctx: DbCtx,
-  log: Logger = logger,
-): Promise<RecoveryReport> {
+export async function recoverInFlightRuns(ctx: DbCtx): Promise<RecoveryReport> {
   // Newest first, as undo goes: a close's re-run may have journaled an older orphan's rows. A pass
   // and its successor can start in one millisecond, so insertion order breaks the tie.
   const orphans = await ctx.db
@@ -104,7 +100,7 @@ export async function recoverInFlightRuns(
         deltas: result.deltas,
         ...(closeUndone ? { closeUndone: true as const } : {}),
       })
-      log.debug('pipeline.recovered', {
+      logger.debug('pipeline.recovered', {
         runId: orphan.runId,
         kind: orphan.kind,
         deltas: result.deltas,
@@ -123,7 +119,7 @@ export async function recoverInFlightRuns(
           ? { committed: true as const, refusal: null, ...(closeUndone && { closeUndone }) }
           : { refusal: described?.refusal ?? null }),
       })
-      log.error('pipeline.recovery_failed', {
+      logger.error('pipeline.recovery_failed', {
         runId: orphan.runId,
         kind: orphan.kind,
         actionId: orphan.actionId,

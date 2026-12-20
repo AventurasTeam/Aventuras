@@ -1332,6 +1332,15 @@ re-hydrate the appSettings store) — the same re-hydrate-after-write
 rule as every persisted-mirror store — so one boot hydration carries
 diagnostics and there is no separate diagnostics hydration path.
 
+**Boot holds what the gate drops before its first load.** Crash
+recovery runs before boot loads the settings, while the thunks read the
+store's defaults (off), so boot calls `holdGatedLogs()`
+(`lib/diagnostics/core/logger.ts`) before recovery and releases it once
+the row has loaded: each entry the gate drops in between, whichever
+module logs it, is queued and then re-emitted through the gate as it
+reads at release, keeping its own `emittedAt`. An always-recorded kind
+is written at once, never held.
+
 ### Memory probe gate consolidation
 
 The previously-defined `app_settings.diagnostics.probe_mode_enabled`

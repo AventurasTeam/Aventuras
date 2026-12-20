@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { __resetDiagnosticsGate, configureDiagnosticsGate } from './gate'
-import { logger } from './logger'
+import { holdGatedLogs, logger } from './logger'
 import { diagnosticsStore } from './store'
 
 describe('logger', () => {
@@ -85,6 +85,51 @@ describe('logger', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {})
     logger.debug('pipeline.recovered', { detail: 1 })
     expect(diagnosticsStore.getState().logEntries).toHaveLength(1)
+  })
+
+  describe('holdGatedLogs', () => {
+    it('re-emits what the gate dropped during the hold through the gate as it reads on release', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'debug').mockImplementation(() => {})
+      vi.spyOn(Date, 'now').mockReturnValue(1_000)
+      const release = holdGatedLogs()
+      logger.error('pipeline.recovery_failed', { runId: 'r1' }, { actionId: 'a1' })
+      logger.debug('pipeline.recovered', { runId: 'r2' })
+      expect(diagnosticsStore.getState().logEntries).toEqual([])
+
+      vi.spyOn(Date, 'now').mockReturnValue(2_000)
+      configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+      release()
+
+      expect(diagnosticsStore.getState().logEntries).toMatchObject([
+        { kind: 'pipeline.recovery_failed', emittedAt: 1_000, actionId: 'a1' },
+        { kind: 'pipeline.recovered', emittedAt: 1_000 },
+      ])
+    })
+
+    it('records an always-recorded kind at once, never twice', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const release = holdGatedLogs()
+      logger.error('app.unhandled_rejection', { error: 'boom' })
+      expect(diagnosticsStore.getState().logEntries).toHaveLength(1)
+
+      release()
+
+      expect(diagnosticsStore.getState().logEntries).toHaveLength(1)
+    })
+
+    it('drops a held entry the gate still drops on release, and holds nothing after it', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const release = holdGatedLogs()
+      logger.error('pipeline.recovery_failed', {})
+      release()
+      logger.error('pipeline.run_aborted', {})
+
+      configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+      release()
+
+      expect(diagnosticsStore.getState().logEntries).toEqual([])
+    })
   })
 
   it('warns on a non-snake_case event name in a dev build', () => {
