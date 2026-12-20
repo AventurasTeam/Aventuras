@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createDownloadAborts } from './download-aborts'
+
+// paths.ts imports electron's app for the default root; the keying never reads it.
+vi.mock('electron', () => ({ app: {} }))
 
 describe('download aborts', () => {
   it("aborts a model's older download when a newer one of it begins, and leaves other models' running", () => {
@@ -24,6 +27,17 @@ describe('download aborts', () => {
 
     expect(download.signal.aborted).toBe(true)
     expect(other.signal.aborted).toBe(false)
+  })
+
+  it('treats ids differing in case only as one folder: each aborts and cancels the other', () => {
+    const aborts = createDownloadAborts()
+    const older = aborts.begin('Acme/X', 1)
+
+    const newer = aborts.begin('acme/x', 2)
+    expect(older.signal.aborted).toBe(true)
+
+    aborts.cancel('ACME/x')
+    expect(newer.signal.aborted).toBe(true)
   })
 
   it('aborts every download a window began when its document goes, and leaves another window’s running', () => {
