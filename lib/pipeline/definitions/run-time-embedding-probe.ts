@@ -30,6 +30,6 @@ export function runTimeEmbeddingProbe(): RunTimeEmbeddingProbe {
   return probe
 }
 
-export function runTimeEmbeddingProbeConfigured(): boolean {
+export function __runTimeEmbeddingProbeConfigured(): boolean {
   return probe !== NOT_CONFIGURED
 }

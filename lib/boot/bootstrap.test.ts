@@ -42,7 +42,7 @@ import {
   __resetRunTimeEmbeddingProbe,
   CHAPTER_CLOSE_KIND,
   getPipeline,
-  runTimeEmbeddingProbeConfigured,
+  __runTimeEmbeddingProbeConfigured,
 } from '@/lib/pipeline'
 import {
   __resetClassifierEmbedder,
@@ -513,7 +513,7 @@ describe('runBootstrap', () => {
 
     await runBootstrap(ctx, BOOT)
 
-    expect(runTimeEmbeddingProbeConfigured()).toBe(true)
+    expect(__runTimeEmbeddingProbeConfigured()).toBe(true)
     const provider: ProviderInstance = {
       id: 'prov-1',
       type: 'openai-compatible',

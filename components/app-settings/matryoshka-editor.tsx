@@ -9,7 +9,11 @@ import {
 
 import { FormRow } from '@/components/compounds/form-row'
 import { SwitchRow } from '@/components/compounds/switch-row'
-import { ProbeFailureText, type ProbeFailure } from '@/components/embedder/probe-failure-text'
+import {
+  ProbeFailureText,
+  toProbeFailure,
+  type ProbeFailure,
+} from '@/components/embedder/probe-failure-text'
 import { Button } from '@/components/ui/button'
 import { useChipHitSlop } from '@/components/ui/hit-slop'
 import { isComposing } from '@/components/ui/ime'
@@ -145,9 +149,7 @@ async function probeOutcome(
 ): Promise<ProbeState> {
   try {
     const result = await onProbe()
-    return result.ok
-      ? IDLE
-      : { status: 'failed', failure: { kind: result.kind, message: result.message } }
+    return result.ok ? IDLE : { status: 'failed', failure: toProbeFailure(result) }
   } catch (error) {
     // The dimension landed (C2): the copy is stale, the probe didn't fail.
     if (error instanceof AppSettingsStaleStoreError) {

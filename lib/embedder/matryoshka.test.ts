@@ -6,6 +6,7 @@ import {
   disclosureVisible,
   parseMatryoshkaRungs,
   planMatryoshkaWrite,
+  preselectedDim,
   storagePreviewBytes,
   suggestedDim,
   validateCustomDim,
@@ -117,6 +118,23 @@ describe('clampEffectiveDim', () => {
     expect(clampEffectiveDim(2048, 1536)).toBeNull()
     expect(clampEffectiveDim(512, undefined)).toBeNull()
     expect(clampEffectiveDim(null, 1536)).toBeNull()
+  })
+})
+
+describe('preselectedDim', () => {
+  it('takes a stored dim the model serves over the suggestion', () => {
+    expect(preselectedDim(512, 1536, 768)).toBe(512)
+  })
+
+  it('falls back to the suggestion for a stored dim at or above native, or none stored', () => {
+    expect(preselectedDim(1536, 1536, 768)).toBe(768)
+    expect(preselectedDim(2048, 1536, 768)).toBe(768)
+    expect(preselectedDim(undefined, 1536, 768)).toBe(768)
+    expect(preselectedDim(null, 1536, null)).toBeNull()
+  })
+
+  it('falls back to the suggestion while the native dim is unprobed', () => {
+    expect(preselectedDim(512, undefined, 768)).toBe(768)
   })
 })
 

@@ -1301,24 +1301,6 @@ the iframe … Received URL: unknown due to CORS`
   Found at Slice 7.12's review (2026-12-17). **Settled by** one
   absent value for each, and a `readonly` request log.
 
-- **Small duplications in the embedder UI.** Slice 7.12's review left
-  six for a later pass, each a shared form in another file:
-  `clampEffectiveDim(stored, native) ?? suggestion` in both
-  `components/compounds/embedder-default-card.tsx` and
-  `components/wizard/memory-cost-disclosure.tsx`; a probe result's
-  `{ kind, message }` built in the card, `matryoshka-editor.tsx` and
-  `components/story-settings/use-swap-target-probes.ts`; `rungsOf`
-  (`components/app-settings/matryoshka-badge.ts`) repeating
-  `dimLadder`'s filter, dedupe and sort; `PROBING` defined in both
-  `components/embedder/swap-dialog.tsx` and
-  `use-swap-target-probes.ts`; the `^\d+$` check twice in
-  `lib/embedder/matryoshka.ts` and once in
-  `components/app-settings/batch-limit-draft.ts`; and
-  `runTimeEmbeddingProbeConfigured`, exported from `lib/pipeline` for
-  tests only, without the `__` its sibling reset has. Found at Slice
-  7.12's review (2026-12-17). **Settled by** one helper or constant for
-  each.
-
 - **The mock's `/models` route answers NanoGPT's key check.**
   `catalogBody` in `e2e/harness/mock-llm.ts` serves any `GET` ending
   `/models`, NanoGPT's key-check route `/personalized/v1/models`

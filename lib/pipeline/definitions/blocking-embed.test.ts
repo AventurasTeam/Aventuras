@@ -20,7 +20,7 @@ import { resolveStoryEmbedder } from './blocking-embed'
 import {
   __resetRunTimeEmbeddingProbe,
   configureRunTimeEmbeddingProbe,
-  runTimeEmbeddingProbeConfigured,
+  __runTimeEmbeddingProbeConfigured,
   type RunTimeEmbeddingProbe,
 } from './run-time-embedding-probe'
 
@@ -201,10 +201,10 @@ describe('resolveStoryEmbedder on a provider model with no known dim (R17)', () 
 
 describe('the run-time probe slot', () => {
   it('reads unconfigured until a probe is wired, and again after a reset', () => {
-    expect(runTimeEmbeddingProbeConfigured()).toBe(false)
+    expect(__runTimeEmbeddingProbeConfigured()).toBe(false)
     configureRunTimeEmbeddingProbe(async () => ({ ok: true, dim: 384, ms: 1 }))
-    expect(runTimeEmbeddingProbeConfigured()).toBe(true)
+    expect(__runTimeEmbeddingProbeConfigured()).toBe(true)
     __resetRunTimeEmbeddingProbe()
-    expect(runTimeEmbeddingProbeConfigured()).toBe(false)
+    expect(__runTimeEmbeddingProbeConfigured()).toBe(false)
   })
 })

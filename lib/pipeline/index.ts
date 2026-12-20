@@ -18,7 +18,7 @@ export {
 export {
   __resetRunTimeEmbeddingProbe,
   configureRunTimeEmbeddingProbe,
-  runTimeEmbeddingProbeConfigured,
+  __runTimeEmbeddingProbeConfigured,
   type RunTimeEmbeddingProbe,
 } from './definitions/run-time-embedding-probe'
 export { readSceneSource } from './definitions/entry-reads'

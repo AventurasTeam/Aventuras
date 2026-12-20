@@ -59,14 +59,14 @@ type SwapDialogProps = {
 
 type Stage = 'pick' | 'options'
 
-const PROBING: SwapTargetProbe = { status: 'probing' }
+export const SWAP_TARGET_PROBING: SwapTargetProbe = { status: 'probing' }
 
 function probeOf(
   target: EmbeddingTarget,
   probes: ReadonlyMap<string, SwapTargetProbe>,
 ): SwapTargetProbe | null {
   if (target.backend !== 'provider') return null
-  return probes.get(embeddingTargetKey(target)) ?? PROBING
+  return probes.get(embeddingTargetKey(target)) ?? SWAP_TARGET_PROBING
 }
 
 export function SwapDialog({
