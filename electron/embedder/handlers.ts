@@ -1,17 +1,27 @@
 import { requireModelDir } from './paths'
 import { setRuntimeEp } from './runtime-ep'
 import { countTokens, embed, releaseRetiredPipelines, smokeTest } from './service'
-import type { EmbedderBridge, EmbedderWriteResult } from './types'
+import type { EmbedderBridge, EmbedderErrorEnvelope, EmbedderWriteResult } from './types'
+
+/** Runs `work` with the folder to itself: `busy`, running nothing, while a call counts on the folder
+ *  or another exclusive run holds it. A call that arrives while it runs is refused. */
+export type RunExclusive = <T>(
+  modelDir: string,
+  work: () => Promise<T>,
+) => Promise<{ busy: true } | { busy: false; value: T }>
 
 /** The embedder calls a run makes, as main's IPC handlers answer them. */
 export type EmbedderCallHandlers = Pick<
   EmbedderBridge,
   'embed' | 'countTokens' | 'smokeTest' | 'cancelEmbed'
 > & {
-  /** `embedder:set-runtime-ep`, validated in `setRuntimeEp`; counted on its folder like the rest. */
+  /** `embedder:set-runtime-ep`, validated in `setRuntimeEp`; counted on its folder like the rest,
+   *  and refused while another change runs on the folder. */
   setRuntimeEp(args: unknown): Promise<EmbedderWriteResult>
-  /** Whether one of these calls is running on the folder, as `requireModelDir` resolves it. */
+  /** Whether one of these calls, or an exclusive run, holds the folder `requireModelDir` names. */
   isFolderBusy: (modelDir: string) => boolean
+  /** A remove's or a partial delete's hold on its folder. */
+  runExclusive: RunExclusive
 }
 
 /** The calls over the models under `root`, userData's embedders/ by default. */
@@ -19,11 +29,23 @@ export function embedderCallHandlers(root?: string): EmbedderCallHandlers {
   // Keyed by the renderer's requestId; a cancel lands on the service's next chunk boundary.
   const embedAborts = new Map<string, AbortController>()
   const callsByFolder = new Map<string, number>()
+  const exclusive = new Set<string>()
+  const epChanges = new Set<string>()
 
-  const isFolderBusy = (modelDir: string): boolean => (callsByFolder.get(modelDir) ?? 0) > 0
+  const isCounted = (modelDir: string): boolean => (callsByFolder.get(modelDir) ?? 0) > 0
+  const isFolderBusy = (modelDir: string): boolean => isCounted(modelDir) || exclusive.has(modelDir)
 
-  async function onFolder<T>(modelId: string, call: (modelDir: string) => Promise<T>): Promise<T> {
+  const removalUnderWay = (modelId: string): string =>
+    `Can't use ${modelId}: a remove of its folder is under way.`
+
+  async function onFolder<T>(
+    modelId: string,
+    call: (modelDir: string) => Promise<T>,
+  ): Promise<T | { ok: false; error: EmbedderErrorEnvelope }> {
     const modelDir = requireModelDir(modelId, root)
+    if (exclusive.has(modelDir)) {
+      return { ok: false, error: { kind: 'init', message: removalUnderWay(modelId) } }
+    }
     return counted(modelDir, () => call(modelDir))
   }
 
@@ -40,6 +62,35 @@ export function embedderCallHandlers(root?: string): EmbedderCallHandlers {
         // An EP change may have retired the session a call here was running on.
         void releaseRetiredPipelines(modelDir)
       }
+    }
+  }
+
+  // Two changes on one folder would race their tests, and the last to finish would write runtime.json.
+  async function runEpChange(
+    modelDir: string,
+    change: () => Promise<EmbedderWriteResult>,
+  ): Promise<EmbedderWriteResult> {
+    if (exclusive.has(modelDir)) {
+      return { ok: false, message: 'A remove of this model is under way' }
+    }
+    if (epChanges.has(modelDir)) {
+      return { ok: false, message: 'Another execution-provider change is running on this model' }
+    }
+    epChanges.add(modelDir)
+    try {
+      return await counted(modelDir, change)
+    } finally {
+      epChanges.delete(modelDir)
+    }
+  }
+
+  const runExclusive: RunExclusive = async (modelDir, work) => {
+    if (isFolderBusy(modelDir)) return { busy: true }
+    exclusive.add(modelDir)
+    try {
+      return { busy: false, value: await work() }
+    } finally {
+      exclusive.delete(modelDir)
     }
   }
 
@@ -66,11 +117,12 @@ export function embedderCallHandlers(root?: string): EmbedderCallHandlers {
       return onFolder(modelId, (modelDir) => smokeTest({ modelDir }))
     },
     setRuntimeEp(args) {
-      return setRuntimeEp(args, { root, runOnFolder: counted })
+      return setRuntimeEp(args, { root, runOnFolder: runEpChange })
     },
     async cancelEmbed({ requestId }) {
       embedAborts.get(requestId)?.abort()
     },
     isFolderBusy,
+    runExclusive,
   }
 }

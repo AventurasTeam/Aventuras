@@ -430,15 +430,15 @@ async function boot(): Promise<void> {
   )
   ipcMain.handle('embedder:delete-partial', async (_e, args: { modelId: string }) => {
     const dir = requireModelDir(args.modelId)
-    // A folder holding meta.json stays with its live pipeline, as does one a stage, a commit or a
-    // call of main's holds; the outcome tells the renderer whether the folder went.
+    // A folder holding meta.json stays with its live pipeline, as does one a stage, a commit, a
+    // remove or a call of main's holds; the outcome tells the renderer whether the folder went.
     return deletePartial(dir, {
-      isFolderBusy: embedderCalls.isFolderBusy,
+      runExclusive: embedderCalls.runExclusive,
       beforeDelete: () => evictPipeline(dir),
     })
   })
   ipcMain.handle('embedder:remove-installed', (_e, args: unknown) =>
-    removeInstalledModel(args, { isFolderBusy: embedderCalls.isFolderBusy }),
+    removeInstalledModel(args, { runExclusive: embedderCalls.runExclusive }),
   )
   // A navigation, crash or close while the OS dialog is open releases the sender, staling the pick.
   ipcMain.handle('embedder:pick-import', (event) => importPicks.pick(event.sender.id))

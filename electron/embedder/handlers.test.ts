@@ -101,3 +101,51 @@ describe('the id rule', () => {
     expect(built).toEqual([])
   })
 })
+
+describe('runExclusive', () => {
+  it('is busy while a call counts on the folder, and runs once the call settles', async () => {
+    const tokenizerLoaded = deferred()
+    __setTokenizerFactoryForTest(async () => {
+      await tokenizerLoaded.promise
+      return countingTokenizer
+    })
+    const calls = embedderCallHandlers(ROOT)
+    const dir = requireModelDir(MODEL, ROOT)
+    const work = vi.fn(async () => 'done')
+
+    const counting = calls.countTokens({ modelId: MODEL, texts: ['abc'] })
+    await expect(calls.runExclusive(dir, work)).resolves.toEqual({ busy: true })
+    expect(work).not.toHaveBeenCalled()
+
+    tokenizerLoaded.resolve()
+    await counting
+    await expect(calls.runExclusive(dir, work)).resolves.toEqual({ busy: false, value: 'done' })
+  })
+
+  it('refuses calls and a second run on its folder while it runs, and frees the folder after', async () => {
+    __setTokenizerFactoryForTest(async () => countingTokenizer)
+    const calls = embedderCallHandlers(ROOT)
+    const dir = requireModelDir(MODEL, ROOT)
+    const held = deferred()
+
+    const running = calls.runExclusive(dir, () => held.promise)
+    expect(calls.isFolderBusy(dir)).toBe(true)
+    await expect(calls.countTokens({ modelId: MODEL, texts: ['abc'] })).resolves.toEqual({
+      ok: false,
+      error: { kind: 'init', message: expect.stringContaining('remove') },
+    })
+    await expect(calls.runExclusive(dir, async () => 'second')).resolves.toEqual({ busy: true })
+    await expect(calls.countTokens({ modelId: 'acme/other', texts: ['abc'] })).resolves.toEqual({
+      ok: true,
+      counts: [3],
+    })
+
+    held.resolve()
+    await expect(running).resolves.toEqual({ busy: false, value: undefined })
+    expect(calls.isFolderBusy(dir)).toBe(false)
+    await expect(calls.countTokens({ modelId: MODEL, texts: ['abc'] })).resolves.toEqual({
+      ok: true,
+      counts: [3],
+    })
+  })
+})

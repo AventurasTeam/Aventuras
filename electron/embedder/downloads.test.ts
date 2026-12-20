@@ -19,7 +19,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { deletePartial, downloadFile, persistInstall } from './downloads'
-import { embedderCallHandlers } from './handlers'
+import { embedderCallHandlers, type RunExclusive } from './handlers'
 import { createImportPicks } from './imports'
 import { requireModelDir } from './paths'
 import { __setPipelineFactoryForTest, evictPipeline } from './service'
@@ -1367,7 +1367,8 @@ describe('persistInstall — the three sources', () => {
   })
 })
 
-const idle = (): boolean => false
+// No call or other delete holds the folder.
+const alone: RunExclusive = async (_dir, work) => ({ busy: false, value: await work() })
 
 describe('deletePartial', () => {
   it('runs beforeDelete while the folder still exists, then removes a folder with no meta.json', async () => {
@@ -1378,7 +1379,7 @@ describe('deletePartial', () => {
       folderAtEvict = existsSync(dir)
     })
 
-    await expect(deletePartial(dir, { isFolderBusy: idle, beforeDelete })).resolves.toBe('deleted')
+    await expect(deletePartial(dir, { runExclusive: alone, beforeDelete })).resolves.toBe('deleted')
 
     expect(beforeDelete).toHaveBeenCalledTimes(1)
     expect(folderAtEvict).toBe(true)
@@ -1395,7 +1396,7 @@ describe('deletePartial', () => {
     let entered = false
     fsHook.removed = []
     const deleting = deletePartial(dir, {
-      isFolderBusy: idle,
+      runExclusive: alone,
       beforeDelete: () => {
         entered = true
         return evicted
@@ -1423,7 +1424,7 @@ describe('deletePartial', () => {
 
     const committing = persistInstall(persistArgs(dir))
     await waitUntil(() => fsHook.writesHeld > 0)
-    await expect(deletePartial(dir, { isFolderBusy: idle, beforeDelete })).resolves.toBe('claimed')
+    await expect(deletePartial(dir, { runExclusive: alone, beforeDelete })).resolves.toBe('claimed')
 
     expect(beforeDelete).not.toHaveBeenCalled()
     expect(fsHook.removed).toEqual([])
@@ -1444,7 +1445,7 @@ describe('deletePartial', () => {
     })
     let entered = false
     const deleting = deletePartial(dir, {
-      isFolderBusy: idle,
+      runExclusive: alone,
       beforeDelete: () => {
         entered = true
         return evicted
@@ -1465,7 +1466,7 @@ describe('deletePartial', () => {
     writeFileSync(join(dir, 'model.onnx'), 'weights')
     const beforeDelete = vi.fn(async () => {})
 
-    await expect(deletePartial(dir, { isFolderBusy: idle, beforeDelete })).resolves.toBe(
+    await expect(deletePartial(dir, { runExclusive: alone, beforeDelete })).resolves.toBe(
       'kept-installed',
     )
 
@@ -1479,7 +1480,7 @@ describe('deletePartial', () => {
     writeFileSync(join(outside, 'meta.json'), '{}')
     symlinkSync(join(outside, 'meta.json'), join(dir, 'meta.json'))
 
-    await expect(deletePartial(dir, { isFolderBusy: idle })).resolves.toBe('deleted')
+    await expect(deletePartial(dir, { runExclusive: alone })).resolves.toBe('deleted')
 
     expect(existsSync(dir)).toBe(false)
     expect(readdirSync(outside)).toEqual(['meta.json'])
@@ -1492,7 +1493,7 @@ describe('deletePartial', () => {
     const link = join(parent, 'xenova--all-minilm-l6-v2')
     symlinkSync(outside, link)
 
-    await expect(deletePartial(link, { isFolderBusy: idle })).resolves.toBe('deleted')
+    await expect(deletePartial(link, { runExclusive: alone })).resolves.toBe('deleted')
 
     expect(readdirSync(parent)).toEqual([])
     expect(readdirSync(outside)).toEqual(['keep.txt'])
@@ -1502,7 +1503,7 @@ describe('deletePartial', () => {
     const parent = freshDir()
 
     await expect(
-      deletePartial(join(parent, 'never-created'), { isFolderBusy: idle }),
+      deletePartial(join(parent, 'never-created'), { runExclusive: alone }),
     ).resolves.toBe('absent')
   })
 })
@@ -1542,7 +1543,7 @@ describe('deletePartial — a folder an embedder call runs on', () => {
     await waitUntil(() => running)
     const remove = () =>
       deletePartial(dir, {
-        isFolderBusy: calls.isFolderBusy,
+        runExclusive: calls.runExclusive,
         beforeDelete: () => evictPipeline(dir),
       })
     return { dir, smoke, finish, dispose, remove }
@@ -1562,19 +1563,50 @@ describe('deletePartial — a folder an embedder call runs on', () => {
     expect(existsSync(dir)).toBe(false)
   })
 
-  it('keeps the folder when a call starts on it while the pipeline is evicted', async () => {
-    const dir = freshDir()
+  it('refuses every call that arrives from the eviction to the delete, then deletes', async () => {
+    const root = freshDir()
+    const calls = embedderCallHandlers(root)
+    const dir = requireModelDir(MODEL, root)
+    mkdirSync(dir)
     writeFileSync(join(dir, 'model.onnx.part'), 'partial')
-    let busy = false
+    const built = vi.fn()
+    __setPipelineFactoryForTest(async () => {
+      built()
+      return Object.assign(async () => ({ tolist: () => [[1, 0]], dims: [1, 2] }), {
+        tokenizer: () => ({ input_ids: { dims: [1, 1] } }),
+      })
+    })
+    let evicting = () => {}
+    const evicted = new Promise<void>((resolve) => {
+      evicting = resolve
+    })
+    let entered = false
 
-    const outcome = await deletePartial(dir, {
-      isFolderBusy: () => busy,
-      beforeDelete: async () => {
-        busy = true
+    const deleting = deletePartial(dir, {
+      runExclusive: calls.runExclusive,
+      beforeDelete: () => {
+        entered = true
+        return evicted
       },
     })
+    await waitUntil(() => entered)
+    try {
+      await expect(calls.smokeTest({ modelId: MODEL })).resolves.toEqual({
+        ok: false,
+        error: { kind: 'init', message: expect.stringContaining('remove') },
+      })
+      await expect(
+        calls.setRuntimeEp({ modelId: MODEL, ep: 'cpu', source: 'user', test: false }),
+      ).resolves.toEqual({ ok: false, message: expect.stringContaining('remove') })
+      await expect(deletePartial(dir, { runExclusive: calls.runExclusive })).resolves.toBe(
+        'claimed',
+      )
+    } finally {
+      evicting()
+    }
 
-    expect(outcome).toBe('busy')
-    expect(readdirSync(dir)).toEqual(['model.onnx.part'])
+    await expect(deleting).resolves.toBe('deleted')
+    expect(built).not.toHaveBeenCalled()
+    expect(existsSync(dir)).toBe(false)
   })
 })

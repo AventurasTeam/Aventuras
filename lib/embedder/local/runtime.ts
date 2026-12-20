@@ -2,7 +2,7 @@ import { logger } from '@/lib/diagnostics'
 import type {
   EmbedderBridge,
   EmbedderErrorEnvelope,
-  EmbedderWriteResult,
+  EmbedderRemoveResult,
 } from '@/types/embedder-bridge'
 
 import { abortedEmbedError } from './cancel'
@@ -144,7 +144,8 @@ export async function recordLocalTestOutcome(
   if (!result.ok) throw new Error(result.message)
 }
 
-/** Main evicts the model's cached pipeline and tokenizer, then deletes its folder. */
-export async function removeInstalledLocal(modelId: string): Promise<EmbedderWriteResult> {
+/** Main evicts the model's cached pipeline and tokenizer, then deletes its folder; `busy` when one of
+ *  main's own calls holds it, which the renderer's hold can miss after a reload. */
+export async function removeInstalledLocal(modelId: string): Promise<EmbedderRemoveResult> {
   return resolveBridge().removeInstalled({ modelId })
 }

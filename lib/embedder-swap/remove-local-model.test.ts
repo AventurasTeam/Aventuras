@@ -821,6 +821,21 @@ describe('removeLocalModel', () => {
     expect(installedModelsStore.getState()).toEqual({ status: 'ready', models: [] })
   })
 
+  // A renderer reload drops the renderer's holds while a call of main's still runs on the folder.
+  it('refuses as held when main finds the folder busy, with the mark cleared', async () => {
+    const ctx = await seed()
+    const bridge = stubBridge(async () => ({ ok: false, reason: 'busy' }))
+
+    await expect(removeLocalModel(MINILM, ctx)).resolves.toEqual(REFUSED_HELD)
+
+    expect(bridge.removeInstalled).toHaveBeenCalledOnce()
+    expect(isLocalModelRemovalMarked(MINILM)).toBe(false)
+    expect(installedModelsStore.getState()).toMatchObject({
+      status: 'ready',
+      models: [expect.objectContaining({ id: MINILM })],
+    })
+  })
+
   it('returns a delete that throws as a failure, with the mark cleared', async () => {
     const ctx = await seed()
     stubBridge(async () => {

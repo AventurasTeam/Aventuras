@@ -496,7 +496,10 @@ Flow:
    A stage and a partial delete are also refused while main's
    per-folder call count is above zero (an embed, a token count, a
    smoke test or an execution-provider change running on the folder): a
-   renderer reload resets the renderer's hold, not that count.
+   renderer reload resets the renderer's hold, not that count. A partial
+   delete, like a remove, then holds the folder alone until it ends:
+   main refuses any call on the folder meanwhile, and refuses an
+   execution-provider change while another runs on the same folder.
 3. **Execution provider** — the picked EP is written to the folder's
    `runtime.json` (`source: 'user'`).
 4. **Smoke-test embed** runs under that EP and must return a vector
@@ -624,6 +627,10 @@ that a remove is under way are one step, and while the mark stands the
 runtime refuses embeds, smoke tests and token counts on that model and
 the live resolver reads it as not installed, so an embed admitted after
 the check fails as an embedder error rather than reading deleted files.
+On desktop main keeps the same pair for its own calls, which outlive a
+renderer reload: it refuses a remove while one runs on the folder,
+answering `busy`, which shows as the test line, and refuses every call
+on the folder while its delete runs.
 
 The removal dialog deliberately does **not** offer an inline
 re-index. Re-indexing requires picking a replacement embedder

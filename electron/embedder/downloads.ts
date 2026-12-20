@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import { CORE_LOCAL_FILES } from './core-files'
 import { claimFolder } from './folder-claims'
+import type { RunExclusive } from './handlers'
 import { isValidModelId } from './import-rules'
 import {
   assertSafeFileName,
@@ -552,12 +553,12 @@ export async function persistInstall(args: {
  * Deletes an abandoned install's folder; one with a regular meta.json is committed and stays
  * (`'kept-installed'`). `beforeDelete` (main evicts the pipeline) runs first. A link is unlinked,
  * never followed. A folder a stage or commit holds is `'claimed'` (it could commit mid-check); one
- * main is running a call on is `'busy'`, checked before and after the eviction (a reload resets
- * the renderer's hold, not this).
+ * a call of main's or a remove holds is `'busy'` (a reload resets the renderer's hold, not this),
+ * and from the eviction to the delete no call starts on it.
  */
 export async function deletePartial(
   destDir: string,
-  opts: { isFolderBusy: (dir: string) => boolean; beforeDelete?: () => Promise<void> },
+  opts: { runExclusive: RunExclusive; beforeDelete?: () => Promise<void> },
 ): Promise<EmbedderDeletePartialOutcome> {
   const release = claimFolder(destDir)
   if (release === null) return 'claimed'
@@ -567,13 +568,17 @@ export async function deletePartial(
       throw error
     })
     if (folder?.isDirectory() && (await holdsManifest(destDir))) return 'kept-installed'
-    if (opts.isFolderBusy(destDir)) return 'busy'
-    await opts.beforeDelete?.()
-    if (opts.isFolderBusy(destDir)) return 'busy'
-    if (folder === null) return 'absent'
-    // Without recursion rm drops a link itself; a real folder goes whole.
-    await rm(destDir, { recursive: folder.isDirectory(), force: true })
-    return 'deleted'
+    const run = await opts.runExclusive(
+      destDir,
+      async (): Promise<EmbedderDeletePartialOutcome> => {
+        await opts.beforeDelete?.()
+        if (folder === null) return 'absent'
+        // Without recursion rm drops a link itself; a real folder goes whole.
+        await rm(destDir, { recursive: folder.isDirectory(), force: true })
+        return 'deleted'
+      },
+    )
+    return run.busy ? 'busy' : run.value
   } finally {
     release()
   }

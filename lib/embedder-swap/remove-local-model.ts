@@ -211,7 +211,9 @@ export async function removeLocalModel(
   let result: RemoveLocalModelResult
   try {
     const removal = await removeInstalledLocal(modelId)
-    result = removal.ok ? { status: 'removed' } : { status: 'failed', message: removal.message }
+    if (removal.ok) result = { status: 'removed' }
+    else if ('reason' in removal) result = { status: 'refused', refusal: { kind: 'held' } }
+    else result = { status: 'failed', message: removal.message }
   } catch (error) {
     result = { status: 'failed', message: messageOf(error) }
   } finally {

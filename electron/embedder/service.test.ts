@@ -3,7 +3,9 @@ import { basename, join, sep } from 'node:path'
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { deletePartial } from './downloads'
 import { __setMainPlatformForTest } from './execution-providers'
+import { embedderCallHandlers, type RunExclusive } from './handlers'
 import { requireModelDir } from './paths'
 import {
   __setPipelineFactoryForTest,
@@ -724,7 +726,8 @@ describe('countTokens', () => {
 describe('removeInstalledModel', () => {
   const root = join(USERDATA, 'remove-root')
   const MODEL = 'Xenova/all-MiniLM-L6-v2'
-  const idle = () => false
+  // No call or other delete holds the folder.
+  const alone: RunExclusive = async (_dir, work) => ({ busy: false, value: await work() })
   const unitVectors = async (texts: string[]) => ({
     tolist: () => texts.map(() => [1, 0]),
     dims: [texts.length, 2],
@@ -762,7 +765,7 @@ describe('removeInstalledModel', () => {
     await embed({ modelDir: dir, texts: ['a'] })
 
     await expect(
-      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, runExclusive: alone }),
     ).resolves.toEqual({ ok: true })
 
     expect(disposedWithFolder).toEqual([true])
@@ -781,7 +784,7 @@ describe('removeInstalledModel', () => {
     })
     await countTokens({ modelDir: dir, texts: ['abc'] })
 
-    await removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle })
+    await removeInstalledModel({ modelId: MODEL }, { root, runExclusive: alone })
     installFolder(MODEL)
     await countTokens({ modelDir: dir, texts: ['abc'] })
 
@@ -795,7 +798,7 @@ describe('removeInstalledModel', () => {
     expect(listInstalled(root).map((folder) => folder.id)).toEqual(['damaged'])
 
     await expect(
-      removeInstalledModel({ modelId: 'damaged' }, { root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: 'damaged' }, { root, runExclusive: alone }),
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
@@ -805,7 +808,7 @@ describe('removeInstalledModel', () => {
     const dir = installFolder('acme/custom-embedder', '{ not json')
 
     await expect(
-      removeInstalledModel({ modelId: 'acme/custom-embedder' }, { root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: 'acme/custom-embedder' }, { root, runExclusive: alone }),
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
@@ -820,7 +823,7 @@ describe('removeInstalledModel', () => {
   ])('refuses %s with an envelope and deletes nothing', async (_label, args) => {
     const dir = installFolder(MODEL)
 
-    await expect(removeInstalledModel(args, { root, isFolderBusy: idle })).resolves.toEqual({
+    await expect(removeInstalledModel(args, { root, runExclusive: alone })).resolves.toEqual({
       ok: false,
       message: 'modelId must be a string',
     })
@@ -833,7 +836,7 @@ describe('removeInstalledModel', () => {
     mkdirSync(outside, { recursive: true })
 
     await expect(
-      removeInstalledModel({ modelId: '../outside' }, { root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: '../outside' }, { root, runExclusive: alone }),
     ).resolves.toEqual({
       ok: false,
       message: expect.stringContaining('Invalid model id "../outside"'),
@@ -842,21 +845,93 @@ describe('removeInstalledModel', () => {
     expect(existsSync(outside)).toBe(true)
   })
 
-  it("refuses while one of main's own calls runs on the folder, evicting and deleting nothing", async () => {
+  it("is busy while one of main's own calls runs on the folder, evicting and deleting nothing", async () => {
     const dir = installFolder(MODEL)
+    const calls = embedderCallHandlers(root)
+    let finish = () => {}
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    let running = false
     const dispose = vi.fn(async () => {})
-    __setPipelineFactoryForTest(async () => Object.assign(stubPipeline(unitVectors), { dispose }))
-    await embed({ modelDir: dir, texts: ['a'] })
+    __setPipelineFactoryForTest(async () =>
+      Object.assign(
+        stubPipeline(async (texts) => {
+          running = true
+          await finished
+          return unitVectors(texts)
+        }),
+        { dispose },
+      ),
+    )
+    const smoke = calls.smokeTest({ modelId: MODEL })
+    await vi.waitFor(() => expect(running).toBe(true))
 
     await expect(
-      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: (folder) => folder === dir }),
-    ).resolves.toEqual({
-      ok: false,
-      message: `${MODEL} is running an embedder call. Try again in a moment.`,
-    })
+      removeInstalledModel({ modelId: MODEL }, { root, runExclusive: calls.runExclusive }),
+    ).resolves.toEqual({ ok: false, reason: 'busy' })
 
     expect(existsSync(dir)).toBe(true)
     expect(dispose).not.toHaveBeenCalled()
+    finish()
+    await smoke
+    await expect(
+      removeInstalledModel({ modelId: MODEL }, { root, runExclusive: calls.runExclusive }),
+    ).resolves.toEqual({ ok: true })
+  })
+
+  it('refuses every call, a second remove and a partial delete while it runs, then deletes', async () => {
+    const dir = installFolder(MODEL)
+    // Without it a partial delete asks for the folder rather than keeping it as an install.
+    rmSync(join(dir, 'meta.json'))
+    const calls = embedderCallHandlers(root)
+    let disposing = () => {}
+    const disposed = new Promise<void>((resolve) => {
+      disposing = resolve
+    })
+    let disposeStarted = false
+    let builds = 0
+    __setPipelineFactoryForTest(async () => {
+      builds += 1
+      return Object.assign(stubPipeline(unitVectors), {
+        dispose: async () => {
+          disposeStarted = true
+          await disposed
+        },
+      })
+    })
+    await calls.embed({ modelId: MODEL, texts: ['warm'] })
+    __setTokenizerFactoryForTest(async () => (text: string) => ({
+      input_ids: { dims: [1, text.length] },
+    }))
+
+    const removing = removeInstalledModel(
+      { modelId: MODEL },
+      { root, runExclusive: calls.runExclusive },
+    )
+    await vi.waitFor(() => expect(disposeStarted).toBe(true))
+    try {
+      const refused = {
+        ok: false,
+        error: { kind: 'init', message: expect.stringContaining('remove') },
+      }
+      await expect(calls.embed({ modelId: MODEL, texts: ['a'] })).resolves.toEqual(refused)
+      await expect(calls.countTokens({ modelId: MODEL, texts: ['a'] })).resolves.toEqual(refused)
+      await expect(calls.smokeTest({ modelId: MODEL })).resolves.toEqual(refused)
+      await expect(
+        calls.setRuntimeEp({ modelId: MODEL, ep: 'cpu', source: 'user', test: false }),
+      ).resolves.toEqual({ ok: false, message: expect.stringContaining('remove') })
+      await expect(
+        removeInstalledModel({ modelId: MODEL }, { root, runExclusive: calls.runExclusive }),
+      ).resolves.toEqual({ ok: false, reason: 'busy' })
+      await expect(deletePartial(dir, { runExclusive: calls.runExclusive })).resolves.toBe('busy')
+    } finally {
+      disposing()
+    }
+
+    await expect(removing).resolves.toEqual({ ok: true })
+    expect(builds).toBe(1)
+    expect(existsSync(dir)).toBe(false)
   })
 
   it('still deletes the folder when releasing the pipeline throws, and warns naming it', async () => {
@@ -872,7 +947,7 @@ describe('removeInstalledModel', () => {
     await embed({ modelDir: dir, texts: ['a'] })
 
     await expect(
-      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, runExclusive: alone }),
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
@@ -884,7 +959,7 @@ describe('removeInstalledModel', () => {
 
   it('treats a folder that is already gone as removed', async () => {
     await expect(
-      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, runExclusive: alone }),
     ).resolves.toEqual({ ok: true })
   })
 
@@ -898,7 +973,7 @@ describe('removeInstalledModel', () => {
       readdirHook.failWith = 'ENOENT'
 
       await expect(
-        removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
+        removeInstalledModel({ modelId: MODEL }, { root, runExclusive: alone }),
       ).resolves.toEqual({ ok: true })
     })
 
@@ -907,7 +982,7 @@ describe('removeInstalledModel', () => {
       readdirHook.failWith = 'EACCES'
 
       await expect(
-        removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
+        removeInstalledModel({ modelId: MODEL }, { root, runExclusive: alone }),
       ).resolves.toEqual({ ok: false, message: expect.stringContaining('EACCES') })
     })
   })
@@ -922,7 +997,7 @@ describe('removeInstalledModel', () => {
     symlinkSync(outside, dir)
 
     await expect(
-      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, runExclusive: alone }),
     ).resolves.toEqual({ ok: true })
 
     expect(() => lstatSync(dir)).toThrow()
@@ -939,7 +1014,7 @@ describe('removeInstalledModel', () => {
     symlinkSync(outside, join(dir, 'onnx'))
 
     await expect(
-      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, runExclusive: alone }),
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
@@ -960,7 +1035,7 @@ describe('removeInstalledModel', () => {
       rmHook.lockedPath = join(stuck, 'weights.bin')
 
       await expect(
-        removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
+        removeInstalledModel({ modelId: MODEL }, { root, runExclusive: alone }),
       ).resolves.toEqual({ ok: false, message: expect.stringContaining('EACCES') })
 
       expect(existsSync(join(dir, 'meta.json'))).toBe(true)

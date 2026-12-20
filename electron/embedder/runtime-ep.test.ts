@@ -538,19 +538,54 @@ describe("an EP change in main's per-folder call count", () => {
     await testRunning.promise
 
     await expect(
-      removeInstalledModel({ modelId: MODEL_ID }, { root, isFolderBusy: calls.isFolderBusy }),
-    ).resolves.toEqual({
-      ok: false,
-      message: `${MODEL_ID} is running an embedder call. Try again in a moment.`,
-    })
+      removeInstalledModel({ modelId: MODEL_ID }, { root, runExclusive: calls.runExclusive }),
+    ).resolves.toEqual({ ok: false, reason: 'busy' })
     expect(existsSync(join(dir, 'meta.json'))).toBe(true)
 
     testGate.resolve()
     await expect(changing).resolves.toEqual({ ok: true })
     await expect(
-      removeInstalledModel({ modelId: MODEL_ID }, { root, isFolderBusy: calls.isFolderBusy }),
+      removeInstalledModel({ modelId: MODEL_ID }, { root, runExclusive: calls.runExclusive }),
     ).resolves.toEqual({ ok: true })
     expect(existsSync(dir)).toBe(false)
+  })
+
+  it('refuses a second change on the folder while one runs, and takes one once it ends', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const testRunning = deferred()
+    const testGate = deferred()
+    const tested: string[] = []
+    __setPipelineFactoryForTest(async (_modelDir, ep) =>
+      fakePipeline(async (texts) => {
+        tested.push(ep)
+        if (ep === 'coreml') {
+          testRunning.resolve()
+          await testGate.promise
+        }
+        return unitVectors(texts)
+      }),
+    )
+    const calls = embedderCallHandlers(root)
+    const first = calls.setRuntimeEp({
+      modelId: MODEL_ID,
+      ep: 'coreml',
+      source: 'user',
+      test: true,
+    })
+    await testRunning.promise
+
+    await expect(
+      calls.setRuntimeEp({ modelId: MODEL_ID, ep: 'cpu', source: 'user', test: true }),
+    ).resolves.toEqual({ ok: false, message: expect.stringContaining('execution-provider change') })
+    expect(tested).toEqual(['coreml'])
+
+    testGate.resolve()
+    await expect(first).resolves.toEqual({ ok: true })
+    expect(readRuntime(dir)).toEqual({ ep: 'coreml', source: 'user' })
+    await expect(
+      calls.setRuntimeEp({ modelId: MODEL_ID, ep: 'cpu', source: 'user', test: true }),
+    ).resolves.toEqual({ ok: true })
+    expect(readRuntime(dir)).toEqual({ ep: 'cpu', source: 'user' })
   })
 
   it('releases the pipeline it retires once its own count drops, after it answers', async () => {
@@ -613,7 +648,7 @@ describe("an EP change in main's per-folder call count", () => {
 
     const removing = removeInstalledModel(
       { modelId: MODEL_ID },
-      { root, isFolderBusy: calls.isFolderBusy },
+      { root, runExclusive: calls.runExclusive },
     )
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(existsSync(join(dir, 'meta.json'))).toBe(true)

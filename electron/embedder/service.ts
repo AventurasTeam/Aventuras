@@ -3,9 +3,10 @@ import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { isMainExecutionProvider, type ExecutionProviderName } from './execution-providers'
+import type { RunExclusive } from './handlers'
 import { embeddersRoot, requireListedModelDir } from './paths'
 import { messageOf } from './thrown'
-import type { EmbedderErrorEnvelope, EmbedderInstalledFolder, EmbedderWriteResult } from './types'
+import type { EmbedderErrorEnvelope, EmbedderInstalledFolder, EmbedderRemoveResult } from './types'
 
 type EmbeddingTensor = { tolist(): number[][]; dims: number[] }
 
@@ -388,13 +389,14 @@ export async function testPipelineUnder(
 }
 
 /**
- * Evicts then deletes the payload's model folder under `root` (default userData's embedders/).
- * Never rejects: a bad payload, refused id or a busy folder comes back as an envelope.
+ * Evicts then deletes the payload's model folder under `root` (default userData's embedders/), with
+ * the folder to itself throughout. Never rejects: a bad payload or refused id comes back as a
+ * message, a folder a call or another delete holds as `busy`.
  */
 export async function removeInstalledModel(
   args: unknown,
-  deps: { root?: string; isFolderBusy: (modelDir: string) => boolean },
-): Promise<EmbedderWriteResult> {
+  deps: { root?: string; runExclusive: RunExclusive },
+): Promise<EmbedderRemoveResult> {
   const { modelId } = (args ?? {}) as { modelId?: unknown }
   if (typeof modelId !== 'string') return { ok: false, message: 'modelId must be a string' }
   let dir: string
@@ -403,17 +405,13 @@ export async function removeInstalledModel(
   } catch (error) {
     return { ok: false, message: messageOf(error) }
   }
-  // A renderer reload resets the renderer's hold count while a call here may still run.
-  if (deps.isFolderBusy(dir)) {
-    return {
-      ok: false,
-      message: `${modelId} is running an embedder call. Try again in a moment.`,
-    }
-  }
   try {
-    await evictPipeline(dir)
-    await deleteFolderKeepingManifestLast(dir)
-    return { ok: true }
+    // A renderer reload resets the renderer's hold count while a call here may still run.
+    const run = await deps.runExclusive(dir, async () => {
+      await evictPipeline(dir)
+      await deleteFolderKeepingManifestLast(dir)
+    })
+    return run.busy ? { ok: false, reason: 'busy' } : { ok: true }
   } catch (error) {
     return { ok: false, message: messageOf(error) }
   }

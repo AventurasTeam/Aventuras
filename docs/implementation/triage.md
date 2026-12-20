@@ -427,17 +427,6 @@ slice-planning gate forces its resolution before that slice is planned.
   default is CPU. Found at Slice 7.8's review (2026-12-07). **Settled
   by** looking the entry up by the sanitized folder name.
 
-- **Main's remove checks for running calls once, then awaits.**
-  `removeInstalledModel` in `electron/embedder/service.ts` refuses when
-  the folder's call count is above zero, then awaits the eviction and
-  the delete; a call that starts during those awaits races the delete.
-  Its refusal copy also differs from canon's Removal copy (main says
-  the model "is running an embedder call", canon "is in use by a
-  test"). Older than Slice 7.8. Found at Slice 7.8's review
-  (2026-12-07). **Settled by** a main-side mark the call count refuses
-  while a remove runs, as the renderer's removal mark does, and one
-  refusal copy.
-
 - **The desktop stage's cancel reads as a cancelled download.**
   `lib/embedder/download/driver.ts` rejects a cancelled `stageImport`
   with `DownloadCancelledError` ("Download cancelled"), where main and
@@ -622,16 +611,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `Total: X / Y MB` line undercounts. Cosmetic. Older than Slice 7.8.
   Found at Slice 7.8's review (2026-12-07). **Settled by** reporting the
   file's size on that path.
-
-- **Two EP changes on one model can still run at once in main.**
-  `setRuntimeEp` (`electron/embedder/runtime-ep.ts:57-90`) counts a
-  change on its folder but doesn't refuse a second, so two documents
-  (on macOS: close the window during a slow test, reopen, pick again)
-  can change one model's EP together, and the change whose test
-  finishes last writes `runtime.json`. Within one document the app-wide
-  runs store keeps the picker disabled across an App Settings reopen.
-  Found at Slice 7.8's review (2026-12-07). **Settled by** main refusing
-  a second change on a folder while one runs.
 
 - **Desktop embeds and smoke tests pass a non-finite vector through.**
   `embed` and `smokeTest` in `electron/embedder/service.ts` (`:278`,

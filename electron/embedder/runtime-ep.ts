@@ -58,7 +58,8 @@ export async function setRuntimeEp(
   args: unknown,
   deps: {
     root?: string
-    /** Runs the change in main's per-folder call count, so a Remove is refused until it ends. */
+    /** Runs the change in main's per-folder call count, so a Remove is refused until it ends;
+     *  refuses it while another change or a remove holds the folder. */
     runOnFolder: (
       modelDir: string,
       change: () => Promise<EmbedderWriteResult>,
