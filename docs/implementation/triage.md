@@ -440,15 +440,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7.4's execution (2026-12-06). **Settled by** merging the two
   refs in the primitives.
 
-- **Phone settings section headers: uppercase or sentence case.**
-  [`collapse.md → Two-pane navigation surfaces`](../ui/foundations/mobile/collapse.md#two-pane-navigation-surfaces-world-plot-settings)
-  asks for uppercase section headers on the phone settings list, while
-  [`story-settings.md → Mobile expression`](../ui/screens/story-settings/story-settings.md#mobile-expression)
-  and Slice 7.4 ask for sentence-case captions, which the shared
-  `SettingsShell` renders (`components/shells/settings-shell.tsx:75-78`).
-  Found during Slice 7.4's execution (2026-12-06). **Settled by** a canon
-  call between the two docs.
-
 - **Two polite live regions are flattened away on Android.**
   `components/compounds/memory-run-banner.tsx:51` and
   `components/compounds/save-bar.tsx:114-118` put `role="status"` and
@@ -889,22 +880,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-13). **Settled by** the effect restoring the previous
   values on cleanup.
 
-- **spacing.md puts the web `data-density` on the root element; the
-  provider writes it on `<body>`.**
-  [`spacing.md → Density toggle`](../ui/foundations/spacing.md#density-toggle)
-  says "root element gets `data-density`", but
-  `lib/density/react/density-provider.tsx` sets it on
-  `document.body` (as `global.css` documents), and Slice 7.9's
-  acceptance criteria and E2E read `<body>`. Found while implementing
-  Slice 7.9 (2026-12-13). **Settled by** spacing.md naming the body.
-
-- **`global.css` names the regular weight `--font-weight-regular`;
-  typography.md names it `--font-weight-normal`.** `global.css:20`
-  against the table in
-  [`typography.md → Weights`](../ui/foundations/typography.md#weights).
-  Found while implementing Slice 7.9 (2026-12-13). **Settled by**
-  renaming one to match the other, after a grep for consumers.
-
 - **The dev entry-card document ignores the stored appearance and can
   mask it on web.** `components/dev/entry-card-dev-document.tsx:174-175`:
   on web it renders inline under the root and its storeless
@@ -923,18 +898,6 @@ slice-planning gate forces its resolution before that slice is planned.
   7.9 (2026-12-13). **Settled by** adding `touch` to that group, with
   a test.
 
-- **forms.md's SwitchRow pattern drifted from the component.**
-  [`forms.md → SwitchRow`](../ui/patterns/forms.md#switchrow-pattern)
-  (`:577`, `:584`, `:591`, `:598`) documents press feedback as
-  `bg-bg-raised` (code: `bg-tint-press` and `bg-tint-hover`), an inner
-  Switch with `pointerEvents="none"` (code: `SwitchVisual`), an API
-  without `leading` or `disabledReason`, and a layout bullet without
-  `items-start` for a leading element or the phone floor that
-  [`touch.md`](../ui/foundations/mobile/touch.md) requires
-  (`components/compounds/switch-row.tsx`). Found while implementing
-  Slice 7.9 (2026-12-13). **Settled by** rewriting those bullets from
-  the component.
-
 - **`APP_SETTINGS_DEFAULTS.appearance` is cast, not checked.**
   `lib/db/app-settings/app-settings-defaults.ts:42` ends the appearance
   defaults with `as Appearance`, so a required key left out still
@@ -944,28 +907,6 @@ slice-planning gate forces its resolution before that slice is planned.
   changed a value there. Found at Slice 7.9's review (2026-12-13).
   **Settled by** `satisfies Appearance`, after checking the other
   casts in that object.
-
-- **theming.md names the fallback accent swatch "Default".**
-  [`theming.md → Accent override (opt-in)`](../ui/foundations/theming.md#accent-override-opt-in)
-  says the picker shows "Default" beside the custom hues, where
-  [`app-settings.md → APP · Appearance`](../ui/screens/app-settings/app-settings.md#app--appearance),
-  [`color-picker.md`](../ui/patterns/color-picker.md) and the shipped
-  copy (`settings:appearance.accent.useThemeAccent`) say
-  `Use theme accent`. Older than Slice 7.9. Found at Slice 7.9's review
-  (2026-12-13). **Settled by** theming.md naming the swatch
-  `Use theme accent`.
-
-- **theming.md's `Theme` interface isn't the shipped type.**
-  [`theming.md → Theme data shape`](../ui/foundations/theming.md#theme-data-shape)
-  shows `tokens.colors` and `tokens.fonts`, optional `description`,
-  `family` and `leadingMultiplier`, an optional `accentOverridable` and
-  one `mode` union, where `lib/themes/types.ts` has flat `colors` and
-  `fonts`, none of the three optional fields, a required
-  `accentOverridable` and a light/dark discriminated union carrying
-  `landedTintShare` on dark. Older than Slice 7.9, which edited only
-  the `nameKey` line. Found at Slice 7.9's review (2026-12-13).
-  **Settled by** the block quoting the shipped type, with the unbuilt
-  fields named as planned.
 
 - **`lib/themes`' accent helpers parse hex three ways and build the
   surface twice.** `lib/themes/core/derive-accent.ts` (`hexToBytes`),

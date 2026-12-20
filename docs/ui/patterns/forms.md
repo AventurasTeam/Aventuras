@@ -575,30 +575,34 @@ platform.
 
 ### SwitchRow — visual contract
 
-- **Layout.** Pressable row with `flex-row items-center gap-3`,
-  density-driven row padding (`px-row-x-md py-row-y-md`), and
-  `rounded-md`. Label + hint on the left in a flex-1 column;
-  Switch indicator on the right.
+- **Layout.** Pressable row with `flex-row gap-3`, density-driven row
+  padding (`px-row-x-md py-row-y-md`), and `rounded-md`. Label + hint
+  on the left in a flex-1 column; the switch indicator on the right.
+  The row centres its items (`items-center`); with a `leading` element
+  it aligns top (`items-start`) so the element sits on the label's
+  line, and the switch stays centred (`self-center`). On phone the row
+  takes the touch floor (`min-h-touch`), per
+  [touch.md](../foundations/mobile/touch.md).
 - **Label.** Standard `<Text>` with `font-medium`.
 - **Hint.** Optional second `<Text variant="muted" size="sm">`
   below the label.
-- **Press feedback.** `active:bg-bg-raised` on every tier;
-  `hover:bg-bg-raised` adds a desktop hover affordance.
+- **Press feedback.** The state layers: `active:bg-tint-press` on
+  every tier, plus `hover:bg-tint-hover` on web.
 - **Disabled.** `opacity-50` on the entire row; row presses are
-  blocked.
+  blocked, and `disabledReason` shows as the row's tooltip on web and
+  its accessibility hint.
 
 ### SwitchRow — implementation contract
 
 - **Tap-target plumbing.** Outer Pressable owns the touch +
-  a11y (`role="switch"`, `accessibilityState={{checked, disabled}}`).
-  Inner Switch is wrapped in a View with `pointerEvents="none"` so
-  taps fall through to the row Pressable rather than firing the
-  inner Switch's own onCheckedChange. Required `onCheckedChange`
-  on the inner Switch takes a no-op handler — the inner Switch
-  is purely a visual indicator in this pattern.
-- **API.** `{ label, hint?, checked, onCheckedChange, disabled?,
-className? }`. No size prop — Switch dimensions follow density
-  through the inner Switch primitive.
+  a11y (`role="switch"`, `aria-checked`, `aria-label` from the label,
+  `accessibilityState={{checked, disabled}}`). The indicator is
+  `SwitchVisual`, a non-interactive drawing of the Switch, so there is
+  no inner control for a tap to reach.
+- **API.** `{ label, hint?, leading?, checked, onCheckedChange,
+disabled?, disabledReason?, className? }`. `leading` is optional
+  content before the label (a status icon) inside the tap surface. No
+  size prop — the indicator's dimensions follow density.
 
 ---
 

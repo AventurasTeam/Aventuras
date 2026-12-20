@@ -12,33 +12,42 @@ demo cycling the curated gallery's 10 themes (per
 
 ## Theme data shape
 
-A theme is a TS module exporting:
+A theme is a TS module exporting a `Theme` (`lib/themes/types.ts`):
 
 ```ts
-export interface Theme {
+type ThemeBase = {
   id: string // stable identifier, persisted in app_settings
   name: string // canonical display name (verbatim default)
   nameKey?: ThemeNameKey // optional i18n key, one of the four `settings:themes.*` keys; when set, picker resolves via i18next
-  mode: 'light' | 'dark' // declared; drives `data-theme-mode` for platform-native CSS
-  description?: string // optional one-liner shown in picker
-  family?: string // optional grouping ("Default", "Slate") for picker UX
-  accentOverridable?: boolean // when true, user accent override applies; default false
-  landedTintShare?: number // dark themes only (required there): share of --selection-bg the landed entry card's tint lays over the card — see tokens.md
-  leadingMultiplier?: number // default 1.0; scales reading-text line-heights — see typography.md
-  tokens: {
-    colors: Record<ColorToken, string>
-    fonts?: Partial<Record<FontToken, string>> // omit to inherit defaults
-  }
+  colors: ThemeColorSlots // every color slot, keyed by its CSS var (`'--bg-base'`, …)
+  fonts?: ThemeFontOverrides // omit to inherit defaults
+  accentOverridable: boolean // when true, the user's accent override applies
 }
+
+export type LightTheme = ThemeBase & { mode: 'light' }
+export type DarkTheme = ThemeBase & {
+  mode: 'dark'
+  landedTintShare: number // share of --selection-bg the landed entry card's tint lays over the card — see tokens.md
+}
+
+export type Theme = LightTheme | DarkTheme
 ```
 
-`ColorToken` and `FontToken` are TS string-literal unions matching
+`mode` sets `data-theme`'s companion `class="dark"`; a
+`data-theme-mode` attribute isn't emitted (see the web notes below).
+Three fields are planned and not built: `description` (a one-liner in
+the picker), `family` (a picker grouping such as "Default" or "Slate",
+which [`themes.md`](./themes.md) uses) and `leadingMultiplier` (a
+scale on reading-text line-heights — see
+[`typography.md`](./typography.md)).
+
+`ThemeColorSlots` and `ThemeFontOverrides` are keyed by the CSS vars of
 the slot inventory in [`tokens.md`](./tokens.md). Type-level
 guarantee: themes provide every required color slot or they fail
 to compile.
 
 `accentOverridable: boolean` controls whether the user's accent
-override applies. Default false (locked). Themes whose identity
+override applies. Every theme declares it; a locked theme says `false`. Themes whose identity
 is "neutrals plus a color" (likely Default Light / Default Dark)
 opt in by declaring `accentOverridable: true`. Opinionated themes
 (Parchment, Catppuccin Mocha, Tokyo Night, etc.) leave the flag
@@ -85,14 +94,14 @@ in [`themes.md → Gallery roster`](./themes.md#gallery-roster).
 
 ## Switching mechanism
 
-Active theme's `tokens.colors` and `tokens.fonts` populate CSS
+Active theme's `colors` and `fonts` populate CSS
 vars at the document root on web/Electron (RN Web). On native
 (Expo), NativeWind 4's runtime theming applies the same values
 via its context provider. Theme swap is reactive — token-set
-mutation, no page reload. The `mode` field drives a
-`data-theme-mode` attribute on the root for platform-native CSS
-that wants to react (e.g. an embedded WebView styling its own
-scrollbars).
+mutation, no page reload. The `mode` field toggles `class="dark"`
+on the root; a `data-theme-mode` attribute for platform-native CSS
+(an embedded WebView styling its own scrollbars, say) is deferred,
+as the web notes below say.
 
 The contract describes the **mechanism**; implementation picks
 the platform glue.
@@ -290,8 +299,8 @@ applies it. No prompt, no migration.
 
 **Default accent on accent-overridable themes.** Each accent-
 overridable theme declares its own default accent in
-`tokens.colors` just like any other theme. Users who never
-customize see the default. The picker UI shows "Default" as a
+`colors` just like any other theme. Users who never
+customize see the default. The picker UI shows `Use theme accent` as a
 special selection alongside any custom hue.
 
 ### UI surface
