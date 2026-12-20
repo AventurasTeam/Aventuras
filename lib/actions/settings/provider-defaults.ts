@@ -6,6 +6,7 @@ import {
   overrideSettingsOf,
   PROVIDER_DEFAULTS,
   sameProfileName,
+  seedKeepsModel,
   type ProviderDefaultsTable,
   type ProviderTypeDefaults,
 } from '@/lib/ai'
@@ -67,10 +68,8 @@ function entrySeed(
   modelIds: readonly string[],
 ): ProfileSeed {
   assertNamesUnique(entry)
-  const listed = new Set(modelIds)
-  // An empty list is unknown, not wrong (R25): only a list that lacks the model leaves it unset.
   const modelRefOf = (modelId: string) =>
-    listed.size > 0 && !listed.has(modelId) ? {} : { modelRef: { providerId, modelId } }
+    seedKeepsModel(modelId, modelIds) ? { modelRef: { providerId, modelId } } : {}
   const narrative = modelProfileSchema.parse({
     ...overrideSettingsOf('narrative', entry.narrative),
     ...modelRefOf(entry.narrative.modelId),

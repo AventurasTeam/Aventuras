@@ -809,7 +809,9 @@ slice-planning gate forces its resolution before that slice is planned.
   (`components/compounds/curated-model-picker.tsx:10` copies
   `embedding-models-panel.tsx:102`, and
   `components/embedder/effective-dim-picker.tsx`'s `formatStorage` is a
-  third; the panel imports the picker, so neither can host it);
+  third; the panel imports the picker, so neither can host it; Slice
+  7.13's Step 4, `components/onboarding/embedder-step.tsx`, adds a
+  fourth, MB-only, with "MB" inside its copy key);
   `resolveBridge` (`lib/embedder/download/import-pick.ts:6` copies
   `lib/embedder/download/driver.ts:22`, and `lib/embedder/local/runtime.ts:21`
   has a throwing variant); the model card's result shape
@@ -1122,13 +1124,6 @@ slice-planning gate forces its resolution before that slice is planned.
   the `nameKey` line. Found at Slice 7.9's review (2026-12-13).
   **Settled by** the block quoting the shipped type, with the unbuilt
   fields named as planned.
-
-- **onboarding.md says the theme catalog "ships with session 6".**
-  [`onboarding.md`](../ui/screens/onboarding/onboarding.md) (`:106`)
-  still points at a design session for the catalog, which the theme
-  registry now holds (`lib/themes/core/registry.ts`). Older than Slice
-  7.9. Found at Slice 7.9's review (2026-12-13). **Settled by** the
-  sentence pointing at the registry.
 
 - **`lib/themes`' accent helpers parse hex three ways and build the
   surface twice.** `lib/themes/core/derive-accent.ts` (`hexToBytes`),
@@ -1556,20 +1551,30 @@ slice-planning gate forces its resolution before that slice is planned.
   at Slice 7.7's review (2026-12-16). **Settled by** a catch in both
   handlers that logs and toasts, as `dismissSystemEntry` does.
 
-- **Android keeps announcing a `Button` as busy after it loads.** A
-  `Button` with no `accessibilityLabel` keeps the "busy" content
-  description `components/ui/button.tsx` sets while it loads
-  (`aria-busy={loading ? true : undefined}`), because React Native's
+- **Android keeps announcing a `Button` as busy after it loads.** Two
+  causes stack. A dropped `busy` key keeps its last native value, so
+  `accessibilityState.busy` stays true; and React Native's
   `BaseViewManager.updateViewContentDescription` writes a content
-  description only when its list is non-empty. Seen on Slice 7.7's
-  `+ Add custom model id` submit after an add finished (2026-12-16).
-  Slice 7.14's device check hit the same stale ", busy" on the picker's
-  `↻` and cleared it by always passing the boolean (2026-12-18); the
-  dropped-key shape remains in `button.tsx` and
+  description only when its list is non-empty, so a `Button` with no
+  `accessibilityLabel` can't clear "busy" even once `busy` is false.
+  Seen on Slice 7.7's `+ Add custom model id` submit (2026-12-16), on
+  Slice 7.14's picker `↻`, which has a label, so the boolean alone
+  cleared it (2026-12-18), and on Slice 7.13's wizard, where Step 2's
+  `Next` and Step 4's `Finish` read "busy" after the step before
+  (2026-12-19). Since Slice 7.13's review `components/ui/button.tsx`
+  always passes the boolean, and the wizard's primary and Step 3's
+  `Test` carry explicit labels, which cleared it on the device. About
+  30 other loading `Button`s have no label (for example
+  `components/app-settings/model-section.tsx:431`, `app/wizard.tsx:421`,
+  `components/history/history-tab-view.tsx:79`);
+  `components/compounds/import-dialog.tsx:420-421` passes its own
+  `accessibilityState`, which replaces `Button`'s;
+  `components/reader/suggestion-strip.tsx:315` and
   `components/reader/peek/peek-head.tsx`
-  (`aria-busy={lead.pending || undefined}`), neither device-checked.
-  **Settled by** passing the boolean in both, as the `↻` does, after a
-  device check; or clearing the description when loading ends.
+  (`aria-busy={lead.pending || undefined}`) set busy themselves.
+  **Settled by** an explicit label on each loading `Button`, or
+  `Button` deriving one from its text, and the boolean in the three
+  that set busy themselves, each device-checked.
 
 - **Google custom JSON aliases beyond Slice 7.11's reserved spellings
   stay unreserved.** `GEMINI` in `lib/ai/custom-json.ts:43-53` reserves
@@ -1857,6 +1862,83 @@ the iframe … Received URL: unknown due to CORS`
   its reason (PR #888, 2026-12-18). **Settled by** an `aria-description`
   (or a described-by line) on web in `Button` and the other primitives
   that take `disabledReason`, as its own change.
+
+- **The mock's `/models` route answers NanoGPT's key check.**
+  `catalogBody` in `e2e/harness/mock-llm.ts` serves any `GET` ending
+  `/models`, NanoGPT's key-check route `/personalized/v1/models`
+  included, so a NanoGPT `Test` at the mock always passes its key
+  check. No spec hits it today. Found at Slice 7.13's harness work
+  (2026-12-18). **Settled by** the first spec that drives NanoGPT
+  through the mock, answering that route as the provider does.
+
+- **A lib module carries a UI routing note.** `lib/embedder/gate.ts`
+  (`:10`) says "'provider-missing-endpoint' is fixed on the providers
+  tab, not the memory tab", a screen's routing in a module that knows
+  no screens; `embedderGateSettingsHref` in
+  `components/app-settings/settings-links.ts` now owns it. Found at
+  Slice 7.13's review (2026-12-18). **Settled by** dropping the note
+  from the lib comment.
+
+- **The milestone's C6 undercounts the gate's links.**
+  [`milestone.md`](./milestones/07-providers-app-settings-onboarding/milestone.md)
+  C6, "Links that exist today keep working", says the gate pushes only
+  `tab=memory` and `tab=embedding-models`; it also pushes
+  `tab=providers` for `provider-missing-endpoint`. Found at Slice
+  7.13's review (2026-12-18). **Settled by** the sentence naming the
+  third tab.
+
+- **React Compiler 1.0.0 miscompiles a read-then-clear of a
+  module-level `let` in a hook closure.**
+  `useState(() => { const b = x; x = null; return b })` compiles to a
+  hoisted `_temp` that clears first and returns `null`. Shipped code
+  doesn't do this (`takePendingLanding` isn't a hook). Found at Slice
+  7.13 (2026-12-18). **Settled by** a lessons-learned entry if it
+  recurs.
+
+- **`platform.md` still sets `KeyboardAvoidingView` as the screen
+  baseline.** [`platform.md`](../ui/foundations/mobile/platform.md)
+  (Keyboard avoidance, around `:27` and `:146-180`) gives Android
+  `behavior="height"`; the code and
+  [`keyboard-resize-mode-must-be-claimed.md`](./lessons-learned/keyboard-resize-mode-must-be-claimed.md)
+  say KAV `height` double-corrects under the claimed resize mode, and
+  screens use `KeyboardInsetColumn`. Found at Slice 7.13's review
+  (2026-12-18). **Settled by** the section describing
+  `KeyboardInsetColumn`.
+
+- **`scripts/e2e.ts` reads Playwright's flags as spec-path filters.**
+  Everything after pnpm's `--` is a filter, so
+  `pnpm test:e2e -- e2e/tests/x.spec.ts --grep foo` silently widens the
+  run, and [`testing.md`](../testing.md) doesn't say so. Found when a
+  mis-scoped run sent two keyless `GET https://openrouter.ai/api/v1/models`
+  from an unrouted native-route case (Slice 7.13, 2026-12-18).
+  pnpm passes the literal `--` on and the script forwards argv as is,
+  so Playwright reads everything after it as filters. **Settled by**
+  the script dropping a leading `--` before it forwards, or
+  `testing.md` naming the trap.
+
+- **A locator comment names a test id the narrative card lacks.**
+  `e2e/locators/settings.ts` (around `:359`): the `profileCard`
+  comment says the narrative card is reachable through
+  `profile-card-<id>`; only agent cards carry that id
+  (`components/app-settings/agent-profile-card.tsx:140`), and the
+  narrative card uses `narrative-profile-card`. Found at Slice 7.13's
+  review (2026-12-18). **Settled by** the comment naming agent cards
+  only.
+
+- **Onboarding pieces that need one home.** Slice 7.13's closing
+  simplifier pass left these, each needing a shared module or
+  component rather than a pick among its copies: the step heading
+  (title, rule, optional intro), repeated in the four step components
+  under `components/onboarding/`; the web focus hand-off to an error
+  region on `Retry`, in `provider-config-step.tsx` and
+  `embedder-step.tsx`, close to the shell's `reclaimLostFocus`; the
+  story helpers (`WAIT`, `isDisabled`) repeated across the five
+  onboarding stories files; the reducer-state fixtures shared by
+  `onboarding-machine.test.ts` and `wizard-chrome.test.ts`; and
+  `e2e/tests/app-settings-profiles.spec.ts`'s own `StoredSettings` and
+  `readSettings`, which `e2e/harness/stored-settings.ts` now covers.
+  Found at Slice 7.13's review (2026-12-19). **Settled by** one sweep
+  that gives each a home.
 
 - **The overlay list re-scrolls a hand-scrolled list when its sections
   change while a row is highlighted.** In `SearchableOverlayList`, the

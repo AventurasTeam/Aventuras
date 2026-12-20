@@ -1,0 +1,427 @@
+import { boundedSignal } from '@/lib/abort'
+import {
+  AppSettingsStaleStoreError,
+  EMBEDDING_PROBE_TIMEOUT_MS,
+  type OnboardingBasics,
+  type OnboardingEmbedderPick,
+  type OnboardingExit,
+  type OnboardingExitResult,
+  type OnboardingProviderInput,
+} from '@/lib/actions'
+import type { ProviderInstance } from '@/lib/db'
+import { logger, redactSecretsInText } from '@/lib/diagnostics'
+import type { EmbedderTestResult, ModelFilesMissing } from '@/lib/embedder'
+import { resolveStoredUiLanguage, type UiLanguage } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
+
+import {
+  landingFor,
+  type OnboardingAction,
+  type OnboardingExitRequest,
+  type OnboardingState,
+  type ProviderCheckFailure,
+} from './onboarding-machine'
+import {
+  clearPendingLanding,
+  handOverBasics,
+  markOnboardingExited,
+  setPendingLanding,
+} from './onboarding-session'
+import {
+  hasProviderFieldFault,
+  providerFieldFaults,
+  typedProviderValue,
+  type checkProvider,
+  type testTypedProvider,
+} from './provider-step'
+
+export type OnboardingDeps = {
+  checkProvider: typeof checkProvider
+  testTypedProvider: typeof testTypedProvider
+  probeEmbedder: (
+    provider: ProviderInstance,
+    modelId: string,
+    signal: AbortSignal,
+  ) => Promise<EmbedderTestResult>
+  writeBasics: (basics: OnboardingBasics) => Promise<{ stale: boolean }>
+  completeOnboarding: (exit: OnboardingExit) => Promise<OnboardingExitResult>
+  narrativeModelFor: (input: OnboardingProviderInput) => string | null
+  rebuildInUiLanguage: (code: string) => void
+  appliedUiLanguage: () => UiLanguage
+  mintProviderId: () => string
+  openDownload: (modelId: string) => void
+  notifyStale: () => void
+}
+
+/** How the curated pick `modelId` stands on disk, from the gate on the would-be local default. */
+export type CuratedInstallState = { modelId: string } & (
+  | { kind: 'ready' }
+  | { kind: 'absent' }
+  | { kind: 'damaged'; files: ModelFilesMissing }
+  | { kind: 'listing-failed' }
+)
+
+export type OnboardingController = {
+  pickLanguage: (code: string) => void
+  pickType: (type: OnboardingProviderInput['type']) => void
+  next: () => void
+  retry: () => void
+  test: () => void
+  back: () => void
+  skip: () => void
+  otherProviders: () => void
+  advancedSetup: () => void
+  /** `curated`: null while the listing has no answer; one read for another pick does nothing. */
+  finish: (curated: CuratedInstallState | null) => void
+  installed: (modelId: string) => void
+  dispose: () => void
+}
+
+type CallSlot = 'check' | 'test' | 'probe'
+
+type Call = {
+  signal: AbortSignal
+  token: number
+  /** On its call's answer: false once the call is aborted, else frees its slot. */
+  settle: () => boolean
+}
+
+function typedValueOf(state: OnboardingState): ProviderInstance | null {
+  const { provider, fields } = state
+  return provider === null ? null : typedProviderValue(provider.id, provider.type, fields)
+}
+
+/** The typed value, or null while a field holds what App Settings refuses. */
+function sendableValueOf(state: OnboardingState): ProviderInstance | null {
+  const { provider, fields } = state
+  if (provider === null || hasProviderFieldFault(providerFieldFaults(provider.type, fields))) {
+    return null
+  }
+  return typedProviderValue(provider.id, provider.type, fields)
+}
+
+/** The exit's provider: Step 3's minted id, the typed values and the fetch's outcome. */
+function providerInputOf(state: OnboardingState): OnboardingProviderInput | null {
+  const { provider, fetched, fields } = state
+  if (provider === null || fetched === null) return null
+  const typed = {
+    id: provider.id,
+    apiKey: fields.apiKey,
+    fetched: fetched.kind === 'listed' ? { entries: fetched.entries, at: fetched.at } : null,
+  }
+  const { type } = provider
+  if (type === 'openai-compatible') return { ...typed, type, endpoint: fields.endpoint }
+  return { ...typed, type }
+}
+
+function loggable(error: unknown): string {
+  return redactSecretsInText(messageOf(error))
+}
+
+export function createOnboardingController({
+  deps,
+  dispatch,
+  getState,
+}: {
+  deps: OnboardingDeps
+  dispatch: (action: OnboardingAction) => void
+  /** Must reflect every dispatch synchronously: the guards against a second press read only it. */
+  getState: () => OnboardingState
+}): OnboardingController {
+  let token = 0
+  const calls: Record<CallSlot, AbortController | null> = { check: null, test: null, probe: null }
+
+  function begin(slot: CallSlot): Call {
+    calls[slot]?.abort()
+    const controller = new AbortController()
+    calls[slot] = controller
+    token += 1
+    return {
+      signal: controller.signal,
+      token,
+      settle: () => {
+        if (controller.signal.aborted) return false
+        if (calls[slot] === controller) calls[slot] = null
+        return true
+      },
+    }
+  }
+
+  function abort(...slots: CallSlot[]): void {
+    for (const slot of slots) {
+      calls[slot]?.abort()
+      calls[slot] = null
+    }
+  }
+
+  function exiting(state: OnboardingState): boolean {
+    return state.exit.status === 'pending' || state.exit.status === 'done'
+  }
+
+  async function runExit(request: OnboardingExitRequest): Promise<void> {
+    if (exiting(getState())) return
+    const value = request.exit
+    const provider = value.kind === 'seed' || value.kind === 'finish' ? value.provider : null
+    dispatch({ type: 'exit-started', kind: request.trigger })
+    try {
+      const narrativeModelId = provider === null ? null : deps.narrativeModelFor(provider)
+      setPendingLanding(landingFor(request, narrativeModelId))
+      await deps.completeOnboarding(value)
+    } catch (error) {
+      if (!(error instanceof AppSettingsStaleStoreError)) {
+        clearPendingLanding()
+        logger.error('action_layer.onboarding_exit_failed', {
+          trigger: request.trigger,
+          exit: value.kind,
+          ...(provider === null ? {} : { type: provider.type }),
+          error: loggable(error),
+        })
+        dispatch({ type: 'exit-failed' })
+        return
+      }
+      // Committed: C2's stale store is done, never a second write.
+      logger.warn('action_layer.onboarding_write_stale', { write: value.kind })
+      deps.notifyStale()
+    }
+    markOnboardingExited()
+    dispatch({ type: 'exit-done' })
+  }
+
+  function finishWith(provider: OnboardingProviderInput, embedder: OnboardingEmbedderPick): void {
+    void runExit({ trigger: 'finish', exit: { kind: 'finish', provider, embedder } })
+  }
+
+  async function writeBasics(state: OnboardingState): Promise<void> {
+    if (state.basicsWrite === 'pending') return
+    dispatch({ type: 'basics-write-started' })
+    try {
+      const { stale } = await deps.writeBasics(state.basics)
+      if (stale) {
+        logger.warn('action_layer.onboarding_write_stale', { write: 'basics' })
+        deps.notifyStale()
+      }
+      dispatch({ type: 'basics-written' })
+    } catch (error) {
+      logger.error('action_layer.onboarding_basics_write_failed', { error: loggable(error) })
+      dispatch({ type: 'basics-write-failed' })
+    }
+  }
+
+  function startCheck(state: OnboardingState): void {
+    const value = sendableValueOf(state)
+    if (value === null) return
+    const compatible = value.type === 'openai-compatible'
+    const call = begin('check')
+    dispatch({ type: 'check-started', token: call.token })
+    // OpenAI-compatible advances whatever the fetch's outcome; a native failure holds Step 3.
+    const failed = (failure: ProviderCheckFailure): OnboardingAction =>
+      compatible
+        ? { type: 'check-succeeded', token: call.token, fetched: { kind: 'failed' } }
+        : { type: 'check-failed', token: call.token, failure }
+    void deps.checkProvider(value, { signal: call.signal }).then(
+      (result) => {
+        if (!call.settle()) return
+        dispatch(
+          result.ok
+            ? {
+                type: 'check-succeeded',
+                token: call.token,
+                fetched: { kind: 'listed', entries: result.entries, at: result.at },
+              }
+            : failed(result.failure),
+        )
+      },
+      (error: unknown) => {
+        if (!call.settle()) return
+        logger.error('provider.onboarding_check_threw', {
+          type: value.type,
+          error: loggable(error),
+        })
+        dispatch(failed({ kind: 'unreachable' }))
+      },
+    )
+  }
+
+  function startProbe(
+    state: OnboardingState,
+    provider: OnboardingProviderInput,
+    modelId: string,
+  ): void {
+    const value = typedValueOf(state)
+    if (value === null || state.probe.status === 'running') return
+    const call = begin('probe')
+    const bounded = boundedSignal(call.signal, EMBEDDING_PROBE_TIMEOUT_MS)
+    dispatch({ type: 'probe-started', token: call.token })
+    void deps.probeEmbedder(value, modelId, bounded.signal).then(
+      (result) => {
+        bounded.dispose()
+        if (!call.settle()) return
+        if (!result.ok) {
+          dispatch({
+            type: 'probe-failed',
+            token: call.token,
+            failure: bounded.expired() ? { kind: 'timeout' } : result,
+          })
+          return
+        }
+        const now = getState()
+        if (now.probe.status !== 'running' || now.probe.token !== call.token) return
+        finishWith(provider, { backend: 'provider', modelId, dim: result.dim })
+      },
+      (error: unknown) => {
+        bounded.dispose()
+        if (!call.settle()) return
+        logger.error('embedder.onboarding_probe_threw', {
+          type: value.type,
+          modelId,
+          error: loggable(error),
+        })
+        dispatch({
+          type: 'probe-failed',
+          token: call.token,
+          failure: { ok: false, kind: 'call', message: loggable(error) },
+        })
+      },
+    )
+  }
+
+  return {
+    pickLanguage(code) {
+      const state = getState()
+      if (state.step !== 1 || exiting(state) || state.basicsWrite === 'pending') return
+      const uiLanguage = resolveStoredUiLanguage(code)
+      if (uiLanguage === deps.appliedUiLanguage()) {
+        dispatch({ type: 'basics-changed', basics: { uiLanguage } })
+        return
+      }
+      // Step 1's three picks and nothing else: the remount drops Steps 2-3, a typed key included.
+      handOverBasics({
+        themeId: state.basics.themeId,
+        density: state.basics.density,
+        uiLanguage,
+      })
+      deps.rebuildInUiLanguage(uiLanguage)
+    },
+
+    pickType(type) {
+      const state = getState()
+      if (state.step !== 2 || exiting(state) || state.provider?.type === type) return
+      dispatch({ type: 'type-picked', providerType: type, providerId: deps.mintProviderId() })
+    },
+
+    next() {
+      const state = getState()
+      if (exiting(state)) return
+      if (state.step === 1) void writeBasics(state)
+      else if (state.step === 2) dispatch({ type: 'next' })
+      else if (state.step === 3) startCheck(state)
+    },
+
+    retry() {
+      const state = getState()
+      if (state.step === 3 && !exiting(state)) startCheck(state)
+    },
+
+    test() {
+      const state = getState()
+      const value = sendableValueOf(state)
+      if (state.step !== 3 || exiting(state) || value === null) return
+      const call = begin('test')
+      dispatch({ type: 'test-started', token: call.token })
+      void deps.testTypedProvider(value, { signal: call.signal }).then(
+        (result) => {
+          if (!call.settle()) return
+          dispatch({ type: 'test-finished', token: call.token, result })
+        },
+        (error: unknown) => {
+          if (!call.settle()) return
+          logger.error('provider.onboarding_test_threw', {
+            type: value.type,
+            error: loggable(error),
+          })
+          dispatch({
+            type: 'test-finished',
+            token: call.token,
+            result: { ok: false, kind: 'network' },
+          })
+        },
+      )
+    },
+
+    back() {
+      const state = getState()
+      if (exiting(state)) return
+      abort('check', 'test', 'probe')
+      dispatch({ type: 'back' })
+    },
+
+    skip() {
+      const state = getState()
+      if (exiting(state) || state.basicsWrite === 'pending') return
+      abort('check', 'test', 'probe')
+      if (state.step === 1) {
+        void runExit({ trigger: 'skip', exit: { kind: 'skip-basics', basics: state.basics } })
+        return
+      }
+      if (state.step !== 4) {
+        void runExit({ trigger: 'skip', exit: { kind: 'stamp' } })
+        return
+      }
+      const provider = providerInputOf(state)
+      if (provider === null) return
+      void runExit({ trigger: 'skip', exit: { kind: 'seed', provider } })
+    },
+
+    otherProviders() {
+      const state = getState()
+      if (state.step === 2 && !exiting(state)) {
+        void runExit({ trigger: 'step2-footer', exit: { kind: 'stamp' } })
+      }
+    },
+
+    advancedSetup() {
+      const state = getState()
+      const provider = providerInputOf(state)
+      if (state.step !== 4 || exiting(state) || provider === null) return
+      abort('probe')
+      void runExit({ trigger: 'advanced-setup', exit: { kind: 'seed', provider } })
+    },
+
+    finish(curated) {
+      const state = getState()
+      if (state.step !== 4 || exiting(state)) return
+      const provider = providerInputOf(state)
+      if (provider === null) return
+      const { group, modelId } = state.embedder
+      if (group === 'provider') {
+        startProbe(state, provider, modelId)
+        return
+      }
+      if (curated === null || curated.modelId !== modelId) return
+      switch (curated.kind) {
+        case 'ready':
+          finishWith(provider, { backend: 'local', modelId })
+          return
+        case 'absent':
+          deps.openDownload(modelId)
+          return
+        case 'damaged':
+          dispatch({ type: 'refused', refusal: { kind: 'damaged', modelId, files: curated.files } })
+          return
+        case 'listing-failed':
+          dispatch({ type: 'refused', refusal: { kind: 'listing-failed' } })
+      }
+    },
+
+    installed(modelId) {
+      const state = getState()
+      const provider = providerInputOf(state)
+      if (state.step !== 4 || exiting(state) || provider === null) return
+      finishWith(provider, { backend: 'local', modelId })
+    },
+
+    dispose() {
+      abort('check', 'test', 'probe')
+    },
+  }
+}

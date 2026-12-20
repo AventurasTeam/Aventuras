@@ -104,8 +104,8 @@ export function Button({
         <Pressable
           ref={ref as Ref<View>}
           accessibilityRole="button"
-          // RN Web drops accessibilityState; native maps aria-busy onto it.
-          accessibilityState={{ disabled: !!isDisabled }}
+          // Busy always set (native keeps a dropped key's last value); RN Web reads only aria-busy.
+          accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
           aria-busy={loading ? true : undefined}
           accessibilityHint={isDisabled ? disabledReason : undefined}
           disabled={isDisabled ?? undefined}

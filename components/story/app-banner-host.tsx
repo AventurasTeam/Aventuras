@@ -1,25 +1,20 @@
+import { useRouter } from 'expo-router'
+import type { ReactElement } from 'react'
+
 import { Banner } from '@/components/ui/banner'
-import { t } from '@/lib/i18n'
-import { appSettingsStore } from '@/lib/stores'
 
-type AppBannerHostProps = { onConfigureProvider: () => void }
+import { useAppBanner } from './use-app-banner'
 
-/**
- * Thin priority resolver for app-level banners. One variant is reachable so far
- * (no-providers); embedder + profile-errors join later in priority order.
- */
-export function AppBannerHost({ onConfigureProvider }: AppBannerHostProps) {
-  const noProviders = appSettingsStore.useAppSettings((s) => s.providers.length === 0)
-  if (noProviders) {
-    return (
-      <Banner
-        message={t('landing:banner.aiNotConfigured')}
-        ctaLabel={t('landing:banner.setUpProvider')}
-        onCta={onConfigureProvider}
-      />
-    )
-  }
-  return null
+/** The story list's one app banner, in banners.md's priority; its CTA pushes a settings link. */
+export function AppBannerHost(): ReactElement | null {
+  const router = useRouter()
+  const banner = useAppBanner()
+  if (banner === null) return null
+  return (
+    <Banner
+      message={banner.message}
+      ctaLabel={banner.ctaLabel}
+      onCta={() => router.push(banner.href)}
+    />
+  )
 }
-
-export type { AppBannerHostProps }
