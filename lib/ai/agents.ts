@@ -25,6 +25,15 @@ export function isStoryOverrideTarget(target: ResolveTarget): target is StoryOve
   return !GLOBAL_TARGET_IDS.has(target)
 }
 
+const STORY_TARGET_IDS: ReadonlySet<string> = new Set(STORY_OVERRIDE_TARGETS)
+
+/** `isStoryOverrideTarget` for an untyped string: a route's `?slot=`, a stored failure's target. */
+export function isStoryOverrideTargetValue(
+  value: string | undefined,
+): value is StoryOverrideTarget {
+  return value !== undefined && STORY_TARGET_IDS.has(value)
+}
+
 /**
  * The agents some call resolves. `translation` has no caller yet (M8), nor `retrieval` until a
  * retrieval mode calls a model (parked).

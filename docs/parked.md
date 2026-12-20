@@ -4697,6 +4697,17 @@ phone-wrap helper when a third caller appears, or the next time
 both need the same change in lockstep — not before. Surfaced by
 the Slice 3.6a Task 8 review (2026-08-10).
 
+#### Two small duplications Slice 7.14 left wait for a third caller
+
+The guarded-provider expression in `createStoryWithBranch` and
+`resetStorySettings` (`lib/actions/stories/`), about three lines; and
+the four `*ProviderRemovedError` classes, which a shared base would let
+`components/embedder/engine-failure-copy.ts` test once. Slice 7.14's
+review simplifier left both for want of a shared home; the third
+duplication it named, the story-slot string parsers, got one in the
+2026-12-20 triage pass. **Revisit signal:** a third caller of either.
+Routed from triage 2026-12-20.
+
 #### Thread and happening update handlers record unchanged columns
 
 **Thread and happening update handlers record every column named in

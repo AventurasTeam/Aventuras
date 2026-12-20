@@ -1507,22 +1507,6 @@ the iframe … Received URL: unknown due to CORS`
   by** the pre-check returning `provider-removed`, with copy that fits
   both moments (`The provider was removed.`).
 
-- **Small duplications Slice 7.14 left for want of a shared home.**
-  The slice review's simplifier skipped each because it needs a new
-  module or a file main owns:
-  - the `slot` parsers: `LANDING_SLOTS` / `parseLandingSlot`
-    (`components/story-settings/tabs.ts`) and `STORY_SLOTS` /
-    `isStorySlot` (`components/reader/system-entry-actions.tsx`) both
-    check a string against the story slots, while `lib/ai`'s
-    `isStoryOverrideTarget` only takes a typed target;
-  - the guarded-provider expression in `createStoryWithBranch` and
-    `resetStorySettings` (`lib/actions/stories/`), about three lines;
-  - the four `*ProviderRemovedError` classes, which a shared base would
-    let `components/embedder/engine-failure-copy.ts` test once.
-    Found at Slice 7.14's review (2026-12-19). **Settled by** a string
-    guard for story slots in `lib/ai` and the other two folded where a
-    third caller appears.
-
 - **A cross-provider swap onto the same model id and dimension
   overwrites the source vectors in place.** The swap engine
   (`lib/embedder-swap/engine.ts`, `runPhases` and `cancelSwap`) treats

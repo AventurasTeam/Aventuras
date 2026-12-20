@@ -11,7 +11,7 @@ import {
 } from '@/components/app-settings/settings-links'
 import { MANUAL_CLOSE_REFUSAL, type OwedCloseRun } from '@/lib/actions'
 import {
-  STORY_OVERRIDE_TARGETS,
+  isStoryOverrideTargetValue,
   type CapabilityHint,
   type ContextWindowFailure,
   type ReplyCutOffFailure,
@@ -585,18 +585,12 @@ export function useEmbedderFixAction(storyId: string | null): SystemEntryFixActi
   }
 }
 
-const STORY_SLOTS: ReadonlySet<string> = new Set(STORY_OVERRIDE_TARGETS)
-
-function isStorySlot(target: string | undefined): target is StoryOverrideTarget {
-  return target !== undefined && STORY_SLOTS.has(target)
-}
-
 /**
  * The slot a failure entry's fix points at: its error's target, else a pass's classifier, a close's
  * lore-mgmt, or narrative.
  */
 export function profileFixSlot(failure: SystemFailureMeta | undefined): StoryOverrideTarget {
-  if (isStorySlot(failure?.target)) return failure.target
+  if (isStoryOverrideTargetValue(failure?.target)) return failure.target
   if (failure?.close !== undefined) return 'lore-mgmt'
   if (failure?.pass !== undefined) return 'classifier'
   return 'narrative'

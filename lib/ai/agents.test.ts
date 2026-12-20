@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
 import { LIVE_AGENT_IDS as liveFromBarrel } from '@/lib/ai'
+import { GLOBAL_AGENT_IDS } from '@/lib/db'
 
-import { AGENT_IDS, LIVE_AGENT_IDS } from './agents'
+import {
+  AGENT_IDS,
+  isStoryOverrideTarget,
+  isStoryOverrideTargetValue,
+  LIVE_AGENT_IDS,
+  STORY_OVERRIDE_TARGETS,
+  type ResolveTarget,
+} from './agents'
 
 describe('AGENT_IDS', () => {
   it('is the six v1 agents, narrative excluded', () => {
@@ -31,5 +39,26 @@ describe('LIVE_AGENT_IDS', () => {
 
   it('is exported from the lib/ai barrel', () => {
     expect(liveFromBarrel).toBe(LIVE_AGENT_IDS)
+  })
+})
+
+describe('isStoryOverrideTargetValue', () => {
+  it('takes every story override target', () => {
+    for (const target of STORY_OVERRIDE_TARGETS)
+      expect(isStoryOverrideTargetValue(target)).toBe(true)
+  })
+
+  it.each([...GLOBAL_AGENT_IDS, undefined, '', 'Narrative', 'storyteller'])(
+    'refuses %j',
+    (value) => {
+      expect(isStoryOverrideTargetValue(value)).toBe(false)
+    },
+  )
+
+  it('agrees with isStoryOverrideTarget on every resolve target', () => {
+    const targets: ResolveTarget[] = ['narrative', ...AGENT_IDS]
+    for (const target of targets) {
+      expect(isStoryOverrideTargetValue(target), target).toBe(isStoryOverrideTarget(target))
+    }
   })
 })
