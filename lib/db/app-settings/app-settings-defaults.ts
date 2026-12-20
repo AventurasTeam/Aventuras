@@ -23,6 +23,16 @@ const DEFAULT_NARRATIVE_PROFILE: ModelProfile = {
   name: DEFAULT_NARRATIVE_PROFILE_NAME,
 }
 
+// Annotated rather than `satisfies`, which would narrow each value to its literal and refuse any
+// other in a `Partial<typeof APP_SETTINGS_DEFAULTS>`.
+const DEFAULT_APPEARANCE: Appearance = {
+  themeId: 'system',
+  readerFontScale: 'md',
+  showJumpToBottom: true,
+  readerRailCollapsed: false,
+  density: 'default',
+}
+
 export const APP_SETTINGS_DEFAULTS = {
   providers: [] as ProviderInstance[],
   profiles: [DEFAULT_NARRATIVE_PROFILE],
@@ -37,13 +47,7 @@ export const APP_SETTINGS_DEFAULTS = {
     adventure: [...DEFAULT_SUGGESTION_CATEGORIES.adventure],
     creative: [...DEFAULT_SUGGESTION_CATEGORIES.creative],
   } as { adventure: SuggestionCategory[]; creative: SuggestionCategory[] },
-  appearance: {
-    themeId: 'system',
-    readerFontScale: 'md',
-    showJumpToBottom: true,
-    readerRailCollapsed: false,
-    density: 'default',
-  } as Appearance,
+  appearance: DEFAULT_APPEARANCE,
   uiLanguage: 'en',
   onboardingCompletedAt: null as number | null,
   diagnostics: { enabled: false, debug_level_enabled: false },

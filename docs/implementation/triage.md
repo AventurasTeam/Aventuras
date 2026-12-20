@@ -145,16 +145,6 @@ slice-planning gate forces its resolution before that slice is planned.
   today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
   same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
 
-- **`APP_SETTINGS_DEFAULTS.appearance` is cast, not checked.**
-  `lib/db/app-settings/app-settings-defaults.ts:42` ends the appearance
-  defaults with `as Appearance`, so a required key left out still
-  compiles; `satisfies Appearance` rejects the omission (TS1360,
-  probed) and accepts today's literal. The schema's `.default` covers
-  the read, so nothing breaks today. Older than Slice 7.9, which only
-  changed a value there. Found at Slice 7.9's review (2026-12-13).
-  **Settled by** `satisfies Appearance`, after checking the other
-  casts in that object.
-
 - **Remark doesn't parse tables, so a broken one passes both
   pre-commit hooks.** `package.json`'s `remarkConfig` loads no GFM
   plugin, so remark reads a table as a paragraph, and prettier pads
