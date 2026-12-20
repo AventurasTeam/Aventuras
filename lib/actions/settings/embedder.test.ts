@@ -1158,6 +1158,47 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
       ])
     })
 
+    // app-settings.md → Memory: the commit refuses once the dimension it probed has moved.
+    it('writes nothing and reports the endpoint changed when another probe replaces the dimension before the commit', async () => {
+      const [{ appearance }] = await db
+        .select({ appearance: appSettings.appearance })
+        .from(appSettings)
+      let writes = 0
+      const replacedBeforeTheCommit: typeof runInTransaction = async (ops) => {
+        writes += 1
+        if (writes === 2) {
+          await db.update(appSettings).set({ appearance })
+          await db.run(
+            sql`UPDATE app_settings SET providers = json_set(providers, '$[0].cachedModels[0].capabilities.embeddingDim', 768)`,
+          )
+        }
+        await runInTransaction(ops)
+        if (writes === 1) await breakStoreReads()
+      }
+
+      await expect(
+        commitProviderEmbedderDefault(
+          EMBED_1,
+          { db, runInTransaction: replacedBeforeTheCommit },
+          probed(),
+        ),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'endpoint-changed',
+        message: 'The provider changed while probing',
+      })
+
+      expect(writes).toBe(2)
+      expect(await storedPointers()).toEqual({
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        backend: 'local',
+      })
+      expect((await storedProviders())[0].cachedModels).toEqual([
+        { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 768 } },
+      ])
+    })
+
     it('writes nothing and reports the provider removed when it goes between the row confirming the dimension and the commit', async () => {
       const [{ appearance }] = await db
         .select({ appearance: appSettings.appearance })

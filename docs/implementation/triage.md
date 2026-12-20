@@ -821,19 +821,3 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-19). **Settled by** comparing embedder identity (backend,
   provider and model) rather than the model id for the in-place path,
   or canon stating that one model id is one vector space.
-
-- **The embedder commit's stale-record fallback doesn't hold the
-  probed dimension.** When the dimension record lands but its store
-  re-read fails, `commitProviderEmbedderDefault` commits through
-  `commitAfterStaleRecord` (`lib/actions/settings/embedder.ts`), whose
-  guard checks only that some dimension is held at the probed endpoint;
-  the stale error carries no dimension to hold. So if a second probe
-  replaced the dimension in that window, the default commits with the
-  newer one and returns it read from the store, so the result and the
-  store agree, where the normal path refuses a replaced dimension as
-  `endpoint-changed` (`app-settings.md → Memory` says the commit
-  refuses when that dimension moved). The stale path is Slice 7.12's;
-  Slice 7.14's Q89 guard covered the normal path. Found at Slice 7.14's
-  review, from CodeRabbit (2026-12-19). **Settled by** the stale error
-  carrying the recorded dimension and the fallback's guard holding it,
-  or canon naming the stale path's newest-dimension commit.
