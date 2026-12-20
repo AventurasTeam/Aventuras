@@ -120,6 +120,7 @@ const NIM_KEPT_IDS = [
 // One id per excluded part, each holding that part and no other.
 const NIM_DROPPED_BY_PART: [string, string][] = [
   ['nvidia/embed-qa-4', 'embed'],
+  ['nvidia/nv-rerank-qa-mistral-4b', 'rerank'],
   ['nvidia/nv-retriever-qa-v1', 'retriever'],
   ['baai/bge-m3', 'bge'],
   ['meta/llama-guard-4-12b', 'guard'],
@@ -154,6 +155,8 @@ const NIM_DROPPED_BY_PART: [string, string][] = [
   ['nvidia/llama-3.1-nemoguard-8b-topic-control', 'nemoguard'],
   ['google/shieldgemma-9b', 'shieldgemma'],
   ['nvidia/llama-3.2-nv-embedqa-1b-v1', 'embedqa'],
+  ['nvidia/nv-embedcode-7b-v1', 'embedcode'],
+  ['nvidia/llama-3.2-nv-rerankqa-1b-v2', 'rerankqa'],
 ]
 
 describe('readContextWindow', () => {
@@ -1032,6 +1035,8 @@ describe('nimKeepsModel', () => {
     'nvidia/llama-3.1-nemoguard-8b-topic-control',
     'nvidia/llama-3.2-nv-embedqa-1b-v1',
     'nvidia/nv-embedqa-mistral-7b-v2',
+    'nvidia/nv-embedcode-7b-v1',
+    'nvidia/nv-rerankqa-mistral-4b-v3',
   ])('drops %s, a compound name whole parts alone would let through', (id) => {
     expect(nimKeepsModel(id)).toBe(false)
   })
@@ -1592,6 +1597,19 @@ describe('parseCatalogPage', () => {
       "Google's nano-banana check",
       'google',
       { models: [{ name: 'models/nano-banana-pro-preview' }] },
+      { entries: [] },
+    ],
+    [
+      "Google's -tts check",
+      'google',
+      {
+        models: [
+          {
+            name: 'models/gemini-2.5-flash-preview-tts',
+            supportedGenerationMethods: ['generateContent'],
+          },
+        ],
+      },
       { entries: [] },
     ],
   ])('reads a page emptied by %s alone as an empty page', (_label, type, body, page) => {

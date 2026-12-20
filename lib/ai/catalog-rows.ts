@@ -50,6 +50,7 @@ export function isEmbeddingId(id: string): boolean {
 // `medium`. The compound names stand in for families whose ids fuse the part into one word.
 export const NIM_EXCLUDED_PARTS: ReadonlySet<string> = new Set([
   'embed',
+  'rerank',
   'retriever',
   'bge',
   'guard',
@@ -84,6 +85,8 @@ export const NIM_EXCLUDED_PARTS: ReadonlySet<string> = new Set([
   'nemoguard',
   'shieldgemma',
   'embedqa',
+  'embedcode',
+  'rerankqa',
 ])
 
 /** False when a name part, less trailing digits, is excluded: `starcoder2` reads as `starcoder`. */
@@ -188,8 +191,8 @@ function googleKeepsRow({ id }: CatalogEntry, row: Record<string, unknown>): boo
     methods === undefined ||
     methods === null ||
     (Array.isArray(methods) && methods.includes('generateContent'))
-  // Image models list generateContent too.
-  return generates && !id.includes('-image') && !id.includes('nano-banana')
+  // Image and TTS models list generateContent too.
+  return generates && !id.includes('-image') && !id.includes('nano-banana') && !id.includes('-tts')
 }
 
 function readOpenRouterRow(row: Record<string, unknown>): CatalogEntry | undefined {

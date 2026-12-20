@@ -61,21 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **Two catalog filters let non-chat models through.** NIM's
-  whole-part filter (`lib/ai/catalog-rows.ts:51-95`) keeps
-  `nvidia/nv-embedcode-7b-v1`, `nvidia/nv-rerankqa-mistral-4b-v3` and
-  `nvidia/llama-3.2-nv-rerankqa-1b-v2`: no part is `rerank`, and
-  `embedcode` fuses `embed` into one part. Master dropped them through
-  its 24B floor, which C1 removed. None is in NIM's list today (31 ids,
-  2026-12-04). Google's filter (`googleKeepsRow`, `:185-193`) keeps a
-  `-tts` id that lists `generateContent`, such as
-  `gemini-2.5-flash-preview-tts`; whether
-  Google's live list gives a TTS model `generateContent` is unchecked.
-  Found at Slice 7.2's review (2026-12-04). **Settled by** adding the
-  reranker and fused-embedding parts to `NIM_EXCLUDED_PARTS` and `-tts`
-  to Google's id filter, with Slice 7.2's filter text and
-  [architecture.md → Detection](../architecture.md#detection) amended.
-
 - **The parked "Cross-model swap re-index E2E coverage" entry rests on
   a premise that no longer holds.** [`parked.md`](../parked.md)
   says "a synthetic id fails catalog dim resolution"; the E2E harness's
