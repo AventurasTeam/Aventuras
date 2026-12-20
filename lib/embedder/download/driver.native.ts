@@ -108,7 +108,7 @@ function writeManifest(dir: Directory, manifest: LocalModelMeta): void {
     } catch (cleanupError) {
       logger.warn('embedder.manifest_temp_cleanup_failed', {
         dir: dir.uri,
-        error: cleanupError instanceof Error ? cleanupError.message : String(cleanupError),
+        error: messageOf(cleanupError),
       })
     }
     throw error
@@ -257,7 +257,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
               modelId,
               fileName: row.fileName,
               attempt,
-              error: error instanceof Error ? error.message : String(error),
+              error: messageOf(error),
             })
             if (attempt >= BLIP_BACKOFF_MS.length) throw error
             await new Promise((resolve) => setTimeout(resolve, BLIP_BACKOFF_MS[attempt]))

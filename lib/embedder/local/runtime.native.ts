@@ -171,7 +171,7 @@ async function countWithTokenizer(modelId: string, texts: string[]): Promise<num
   try {
     tokenizer = await getTokenizerOnly(modelId)
   } catch (error) {
-    throw new EmbedderInitError(error instanceof Error ? error.message : String(error), error)
+    throw new EmbedderInitError(messageOf(error), error)
   }
   try {
     return texts.map(
@@ -183,7 +183,7 @@ async function countWithTokenizer(modelId: string, texts: string[]): Promise<num
         }).input_ids.dims.at(-1) ?? 0,
     )
   } catch (error) {
-    throw new EmbedderCallError(error instanceof Error ? error.message : String(error), error)
+    throw new EmbedderCallError(messageOf(error), error)
   }
 }
 
@@ -196,7 +196,7 @@ function getBundle(modelId: string): Promise<SessionBundle> {
   bundle.catch((error: unknown) => {
     logger.error('embedder.bundle_build_failed', {
       modelId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     forgetIfCached(bundles, key, bundle)
   })
@@ -314,7 +314,7 @@ async function embedWithSession(
   try {
     bundle = await getBundle(modelId)
   } catch (error) {
-    throw new EmbedderInitError(error instanceof Error ? error.message : String(error), error)
+    throw new EmbedderInitError(messageOf(error), error)
   }
 
   try {
@@ -350,7 +350,7 @@ async function embedWithSession(
     ) {
       throw error
     }
-    throw new EmbedderCallError(error instanceof Error ? error.message : String(error), error)
+    throw new EmbedderCallError(messageOf(error), error)
   }
 }
 

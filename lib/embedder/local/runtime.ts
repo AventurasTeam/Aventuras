@@ -1,4 +1,5 @@
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 import type {
   EmbedderBridge,
   EmbedderErrorEnvelope,
@@ -80,9 +81,7 @@ async function embedThroughBridge(
     void bridge.cancelEmbed({ requestId }).catch((error: unknown) => {
       // Best-effort side channel: the embed fails through the signal anyway, so
       // a dead cancel must not surface as an unattributed unhandled rejection.
-      logger.warn('embedder.cancel_embed_failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
+      logger.warn('embedder.cancel_embed_failed', { error: messageOf(error) })
     })
   }
   signal.addEventListener('abort', onAbort)
