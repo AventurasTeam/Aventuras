@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router'
 import { useCallback, useEffect } from 'react'
 
+import { storySettingsTabHref } from '@/components/app-settings/settings-links'
 import { useSwapPreflight } from '@/hooks/use-swap-preflight'
 import { useSwapResumeActions } from '@/hooks/use-swap-resume-actions'
 import { swapResumePromptOpen } from '@/lib/embedder-swap'
@@ -53,7 +54,7 @@ export function SwapResumeHost() {
     embedderSwapStore.clearDeferredResumeFor(storyId)
     // Progress renders in the Memory panel, not wherever the prompt fired —
     // navigate first so that panel is mounted to receive it.
-    router.navigate(`/story-settings/${storyId}?tab=memory`)
+    router.navigate(storySettingsTabHref(storyId, 'memory'))
     resume()
   }, [storyId, router, resume])
 

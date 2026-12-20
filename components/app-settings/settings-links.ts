@@ -63,6 +63,9 @@ export type EmbedderGateBlockReason = Extract<EmbedderGateResult, { usable: fals
 const STORY_SETTINGS_SLOT_TAB = 'models' satisfies StorySettingsTabId
 export type StorySettingsSlotHref =
   `/story-settings/${string}?tab=${typeof STORY_SETTINGS_SLOT_TAB}&slot=${string}`
+export type StorySettingsTabHref =
+  | `/story-settings/${string}`
+  | `/story-settings/${string}?tab=${StorySettingsTabId}`
 
 function firstValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
@@ -167,6 +170,15 @@ export function wizardAssistSetupHref(
   providerStored: boolean,
 ): SettingsSlotHref | '/settings?tab=providers&add=1' {
   return providerStored ? settingsSlotHref('wizard-assist') : settingsAddProviderHref()
+}
+
+/** A story's Story Settings screen, on `tab` when given (C6). */
+export function storySettingsTabHref(
+  storyId: string,
+  tab?: StorySettingsTabId,
+): StorySettingsTabHref {
+  const screen = `/story-settings/${encodeURIComponent(storyId)}` as const
+  return tab === undefined ? screen : `${screen}?tab=${tab}`
 }
 
 /** A story's override row on Story Settings · Models, consumed once on arrival (C6). */

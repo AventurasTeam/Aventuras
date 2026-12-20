@@ -11,7 +11,10 @@ import {
 } from 'react'
 import { Platform, View } from 'react-native'
 
-import { settingsWindowEditHref } from '@/components/app-settings/settings-links'
+import {
+  settingsWindowEditHref,
+  storySettingsTabHref,
+} from '@/components/app-settings/settings-links'
 import { type ActionGroup } from '@/components/compounds/actions-menu'
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { StoryStatusPill } from '@/components/compounds/story-status-pill'
@@ -2149,7 +2152,7 @@ function ReaderComposerBody({
       }
       onBack={() => router.back()}
       onOpenStorySettings={() => {
-        if (storyId != null) navigateGuarded(`/story-settings/${storyId}`)
+        if (storyId != null) navigateGuarded(storySettingsTabHref(storyId))
       }}
       storySettingsDisabledReason={readerHeld ? gateReason : undefined}
       actions={
@@ -2175,7 +2178,7 @@ function ReaderComposerBody({
             : {})}
           onOpenMemory={() => {
             if (storyId != null)
-              guardEdit(() => router.push(`/story-settings/${storyId}?tab=memory`))
+              guardEdit(() => router.push(storySettingsTabHref(storyId, 'memory')))
           }}
         />
       }

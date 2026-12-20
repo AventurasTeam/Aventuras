@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 
+import { storySettingsTabHref } from '@/components/app-settings/settings-links'
 import {
   Accordion,
   AccordionContent,
@@ -293,7 +294,7 @@ export function EmbeddingModelsPanel({
   }, [listStoryStatus, installed, focused])
 
   const openStorySettings = useCallback(
-    (storyId: string) => surfaceNavigate(`/story-settings/${storyId}?tab=memory`),
+    (storyId: string) => surfaceNavigate(storySettingsTabHref(storyId, 'memory')),
     [surfaceNavigate],
   )
 

@@ -12,6 +12,7 @@ import {
   settingsTabHref,
   settingsWindowEditHref,
   storySettingsSlotHref,
+  storySettingsTabHref,
   wizardAssistSetupHref,
   type EmbedderGateBlockReason,
   type ProfilesLinkRequest,
@@ -423,6 +424,24 @@ describe('embedderGateSettingsHref', () => {
 
 // C6's Story Settings row and the wizard's chooser.
 describe('story settings and wizard links', () => {
+  it('builds the bare screen link, and one on a tab', () => {
+    expect(storySettingsTabHref('story_1')).toBe('/story-settings/story_1')
+    expect(storySettingsTabHref('story_1', 'memory')).toBe('/story-settings/story_1?tab=memory')
+    expect(storySettingsTabHref('story_1', 'about')).toBe('/story-settings/story_1?tab=about')
+  })
+
+  it.each(['story/1 a?b#c&d', 'story%41'])(
+    'round-trips the story id %s through the screen link',
+    (storyId) => {
+      const url = new URL(storySettingsTabHref(storyId, 'memory'), 'http://localhost')
+      expect(decodeURIComponent(url.pathname)).toBe(`/story-settings/${storyId}`)
+      expect(Object.fromEntries(url.searchParams)).toEqual({ tab: 'memory' })
+      const bare = new URL(storySettingsTabHref(storyId), 'http://localhost')
+      expect(decodeURIComponent(bare.pathname)).toBe(`/story-settings/${storyId}`)
+      expect(bare.search).toBe('')
+    },
+  )
+
   it('builds the Models link with the slot', () => {
     expect(storySettingsSlotHref('story_1', 'classifier')).toBe(
       '/story-settings/story_1?tab=models&slot=classifier',

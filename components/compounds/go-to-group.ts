@@ -1,3 +1,4 @@
+import { storySettingsTabHref } from '@/components/app-settings/settings-links'
 import type { ActionGroup } from '@/components/compounds/actions-menu'
 import { readerHref } from '@/components/reader/reader-href'
 import { t } from '@/lib/i18n'
@@ -42,7 +43,7 @@ const ENTRY: Record<InStorySurface, SurfaceEntry> = {
   'story-settings': {
     id: 'open-story-settings',
     label: () => t('chrome.goTo.openStorySettings'),
-    route: (story) => `/story-settings/${story.storyId}`,
+    route: (story) => storySettingsTabHref(story.storyId),
   },
 }
 

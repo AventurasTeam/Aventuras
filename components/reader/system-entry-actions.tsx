@@ -6,6 +6,7 @@ import {
   settingsSlotHref,
   settingsTabHref,
   storySettingsSlotHref,
+  storySettingsTabHref,
   type SettingsSlotHref,
 } from '@/components/app-settings/settings-links'
 import { MANUAL_CLOSE_REFUSAL, type OwedCloseRun } from '@/lib/actions'
@@ -578,7 +579,7 @@ export function useEmbedderFixAction(storyId: string | null): SystemEntryFixActi
   return {
     label: t('reader:systemEntry.switchEmbedder'),
     onPress: () => {
-      router.navigate(`/story-settings/${storyId}?tab=memory`)
+      router.navigate(storySettingsTabHref(storyId, 'memory'))
       openEmbedderSwapDialog(storyId)
     },
   }

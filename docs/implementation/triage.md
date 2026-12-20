@@ -1423,23 +1423,6 @@ the iframe … Received URL: unknown due to CORS`
   a provider, in `persist.ts`'s guarded shape or through
   `runProviderGuardedBatch` (`lib/db/app-settings/provider-stored-ops.ts`).
 
-- **Story Settings links are still written by hand outside C6's
-  builders.** `components/app-settings/settings-links.ts` builds the
-  Models row's link (`storySettingsSlotHref`, which encodes the story
-  id), but 14 other `/story-settings/<id>` links are template strings
-  at their call sites, none encoding the id: the bare screen from
-  `app/chapter-timeline/[branchId].tsx`, `app/world/[branchId].tsx`,
-  `app/plot/[branchId].tsx`, `app/reader-composer/[branchId].tsx` and
-  `components/compounds/go-to-group.ts` (the Actions menu's Go to); the
-  `?tab=memory` link from those four routes, from
-  `components/reader/system-entry-actions.tsx` (the embed-failure fix),
-  `components/compounds/embedding-models-panel.tsx`,
-  `components/embedder/embedding-upgrade-host.tsx` and
-  `components/embedder/swap-resume-host.tsx`; and `?tab=about` from
-  `app/index.tsx`. Found at Slice 7.14's planning (2026-12-18).
-  **Settled by** a `storySettingsTabHref(storyId, tab)` builder beside
-  the slot one, and those call sites moved onto it.
-
 - **Two picker rows can share an id.** `pickerRowId`
   (`components/compounds/provider-model-picker-scroll.ts`) joins the
   source, provider id and model id with `-`, so model `c` under
