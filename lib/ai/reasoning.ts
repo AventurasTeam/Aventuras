@@ -32,7 +32,7 @@ export function isReasoningOn(level: ReasoningLevel | undefined): boolean {
 }
 
 // NanoGPT publishes a model's thinking variant as its own id (`zai-org/glm-5:thinking`), which
-// always reasons. The suffix is NanoGPT's naming, so no other type reads it.
+// usually always reasons; some turn off at `none`. The suffix is NanoGPT's naming alone.
 export function reasoningIsEnforced(
   type: ProviderInstanceWithStub['type'],
   modelId: string,

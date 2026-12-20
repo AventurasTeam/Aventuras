@@ -270,19 +270,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a deep-readonly snapshot type, or recording that
   writers stay copy-and-rehydrate by convention.
 
-- **`reasoningIsEnforced` flags a NanoGPT `:thinking` id whose reasoning
-  `none` turns off.** `lib/ai/reasoning.ts:28-33` treats any NanoGPT id
-  ending in `-thinking` or `:thinking` as always reasoning. Slice 7.11's
-  probe (2026-12-16, NanoGPT, the app's `streamText`):
-  `qwen/qwen3.6-35b-a3b:thinking` at `none` reported 0 reasoning chars
-  and 0 reasoning tokens against 2619 chars and 706 tokens at `high`,
-  while `z-ai/glm-5.3:thinking` refused `none` outright ("GLM 5.3 always
-  thinks and does not support disabling reasoning."). The form's hedged
-  note (`modelSettings.reasoning.noneMayFail`, `locales/en/common.json:412`)
-  shows on both. Found at Slice 7.11's implementation (2026-12-16).
-  **Settled by** a per-id signal that separates the two, or keeping the
-  hedge.
-
 - **The whole Storybook vitest project aborts on many-core machines.**
   On a 24-core box (Slice 7.11's Task 6 debugging, 2026-12-16), with
   `VITEST_PW_DEBUG=1` and `DEBUG=vitest:browser:pool`, Chromium refuses
