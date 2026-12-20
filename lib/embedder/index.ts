@@ -153,7 +153,9 @@ export {
   CatalogDimMismatchError,
   EmbedderDownloadError,
   HashMismatchError,
+  HfStatusError,
   downloadFailureCode,
+  hfStatusCause,
 } from './download/failure'
 
 export {

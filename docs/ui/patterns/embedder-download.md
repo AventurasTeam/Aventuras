@@ -612,7 +612,9 @@ under the copy as technical detail:
   > and try again.
 
 The detail of a rate-limited, refused or unreachable status names the
-HTTP status.
+HTTP status. The model card and license fetches that follow the resolve
+read a 429, a 403 or a 451 the same way; any other failure of theirs
+reads as Unreachable.
 
 ### Sharded ONNX
 

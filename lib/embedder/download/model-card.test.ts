@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { CatalogEntry } from '@/components/compounds/embedder-download-dialog-machine'
 
+import { HfStatusError } from './failure'
 import { fetchModelCard } from './model-card'
 
 const entry: CatalogEntry = {
@@ -322,4 +323,21 @@ describe('fetchModelCard — hf-id path', () => {
 
     await expect(fetchModelCard(hfSource)).rejects.toThrow(/500/)
   })
+
+  it.each([
+    ['card metadata', 'api', 429],
+    ['card metadata', 'api', 403],
+    ['README', 'readme', 451],
+    ['license text', 'license', 429],
+  ] as const)(
+    'rejects a %s fetch answered %i with its status attached',
+    async (_what, target, status) => {
+      stubFetch({ [target]: () => new Response('no', { status }) })
+
+      const thrown = await fetchModelCard(hfSource).catch((error: unknown) => error)
+
+      expect(thrown).toBeInstanceOf(HfStatusError)
+      expect(thrown).toMatchObject({ status, message: expect.stringContaining(String(status)) })
+    },
+  )
 })

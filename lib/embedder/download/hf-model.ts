@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { messageOf } from '@/lib/thrown'
 
 import type { DownloadPlanRow } from './catalog-files'
+import { hfStatusCause } from './failure'
 
 const HF_ORIGIN = 'https://huggingface.co'
 const FETCH_TIMEOUT_MS = 15_000
@@ -154,11 +155,8 @@ export async function resolveHfModel(
     // An absent repo answers 401, not 404; a private one looks the same to a client with no token.
     if (res.status === 401 || res.status === 404) return notFound()
     const message = `HTTP ${res.status} ${res.statusText}`.trim()
-    if (res.status === 429) return { ok: false, failure: { kind: 'rate-limited', message } }
-    if (res.status === 403 || res.status === 451) {
-      return { ok: false, failure: { kind: 'refused', message } }
-    }
-    return unreachable(message)
+    const cause = hfStatusCause(res.status)
+    return cause === null ? unreachable(message) : { ok: false, failure: { kind: cause, message } }
   }
   const info = hfModelInfoSchema.safeParse(listing.body)
   if (!info.success || !isValidModelId(info.data.id)) {

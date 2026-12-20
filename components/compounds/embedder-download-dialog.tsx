@@ -29,6 +29,8 @@ import {
   downloadFailureCode,
   EmbedderDownloadError,
   HashMismatchError,
+  HfStatusError,
+  hfStatusCause,
   embedderPlatformKey,
   executionProvidersFor,
   findInstallCollision,
@@ -1409,7 +1411,8 @@ async function resolveHfStep(ctx: {
     })
   } catch (err) {
     if (isCancelled()) return
-    dispatch({ type: 'resolve-failed', cause: 'unreachable', message: messageOf(err) })
+    const cause = err instanceof HfStatusError ? hfStatusCause(err.status) : null
+    dispatch({ type: 'resolve-failed', cause: cause ?? 'unreachable', message: messageOf(err) })
   }
 }
 
