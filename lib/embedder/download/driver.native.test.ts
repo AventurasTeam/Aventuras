@@ -13,6 +13,7 @@ import { logger } from '@/lib/diagnostics'
 import { getCatalogEntry } from '../catalog'
 import type { DownloadPlanRow } from './catalog-files'
 import { createEmbedderDownloadDriver } from './driver.native'
+import { ImportCancelledError } from './failure'
 import { resolveHfModel } from './hf-model'
 import { pickImportFiles, releaseImportPick } from './import-pick.native'
 import { modelDir } from '../local/paths.native'
@@ -1029,7 +1030,7 @@ describe('createEmbedderDownloadDriver (native) — stageImport', () => {
     const driver = createEmbedderDownloadDriver()
 
     const staging = driver.stageImport({ modelId: MODEL_ID, bundle })
-    const outcome = expect(staging).rejects.toThrow('Import cancelled')
+    const outcome = expect(staging).rejects.toBeInstanceOf(ImportCancelledError)
     await driver.cancelStage(MODEL_ID)
     expect(disk.dirs.has(dirOf())).toBe(false)
     await outcome
@@ -1044,8 +1045,8 @@ describe('createEmbedderDownloadDriver (native) — stageImport', () => {
       if (sourceName === 'tokenizer_config.json') void driver.cancelStage(MODEL_ID)
     }
 
-    await expect(driver.stageImport({ modelId: MODEL_ID, bundle })).rejects.toThrow(
-      'Import cancelled',
+    await expect(driver.stageImport({ modelId: MODEL_ID, bundle })).rejects.toBeInstanceOf(
+      ImportCancelledError,
     )
 
     expect(copies()).toHaveLength(5)
@@ -1059,7 +1060,7 @@ describe('createEmbedderDownloadDriver (native) — stageImport', () => {
     const driver = createEmbedderDownloadDriver()
 
     const staging = driver.stageImport({ modelId: MODEL_ID, bundle })
-    const outcome = expect(staging).rejects.toThrow('Import cancelled')
+    const outcome = expect(staging).rejects.toBeInstanceOf(ImportCancelledError)
     await driver.cancelStage(MODEL_ID)
     await outcome
 
@@ -1071,7 +1072,7 @@ describe('createEmbedderDownloadDriver (native) — stageImport', () => {
     const bundle = await pickSet(PICKED)
     const driver = createEmbedderDownloadDriver()
     const first = driver.stageImport({ modelId: MODEL_ID, bundle })
-    const firstOutcome = expect(first).rejects.toThrow('Import cancelled')
+    const firstOutcome = expect(first).rejects.toBeInstanceOf(ImportCancelledError)
     await driver.cancelStage(MODEL_ID)
     await firstOutcome
 
