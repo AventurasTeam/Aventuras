@@ -644,18 +644,6 @@ the iframe … Received URL: unknown due to CORS`
   probe record's guard, and on detecting a swapped upstream model at
   all.
 
-- **A resumed swap counts staged rows whatever their dimension.** The
-  swap engine treats a row staged for the target model as done by
-  branch, row and target model alone. If the target's resolved
-  dimension family changes between staging and resume (a capability
-  change, a re-probe, a build whose swap rule differs), resume deletes
-  the old vectors and publishes the new family with those rows invisible
-  to retrieval until a full re-index
-  ([`retrieval.md → Model swap UX`](../memory/retrieval.md#model-swap-ux)).
-  Pre-existing; only a pending swap carried across such a change can hit
-  it. Found at Slice 7.12's review (2026-12-16). **Settled by** resume
-  validating or rebuilding staged rows for the family it will publish.
-
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
   `Clear model cache` tap left the pulled device database with the

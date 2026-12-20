@@ -207,8 +207,17 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
   // Same-model re-index: stagedIds can't tell a pre-existing vector from a freshly
   // re-embedded one (identical model_id), so don't skip anything — re-embed every
   // row. Upserts replace in place (same vector space), so this is idempotent and
-  // partial progress is harmless.
-  const staged = sameModel ? new Set<string>() : await stagedIds(deps, p.branchIds, targetModelId)
+  // partial progress is harmless. Cross-model, a row counts as staged only in the
+  // family phase 2 will publish; one staged elsewhere would stay invisible to retrieval.
+  const countedDim = stagedDim
+  const countedTables =
+    sameModel || countedDim === null || p.branchIds.length === 0
+      ? []
+      : (await deps.listVecTables()).filter((name) => dimFamilyTables(countedDim).includes(name))
+  const staged =
+    countedTables.length === 0
+      ? new Set<string>()
+      : await stagedIds(deps, p.branchIds, targetModelId, countedTables)
   const pending = rows.filter((r) => !staged.has(`${r.branchId}:${r.id}`))
   const total = rows.length
   let done = total - pending.length
@@ -238,7 +247,16 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
       dim != null && dim !== persistedTargetDim
         ? [setSwapTargetDimOp(p.storyId, dim, deps.now())]
         : []
-    await deps.runInTransaction([...ops, ...dimensionOps])
+    // Served at another dim than the staged rows were counted in: they would sit outside the
+    // family phase 2 publishes, so this batch drops them and the loop embeds them again.
+    let restageOps: SqlOp[] = []
+    if (i === 0 && staged.size > 0 && dim != null && dim !== countedDim) {
+      restageOps = deleteBranchModelVecOps(countedTables, p.branchIds, targetModelId)
+      const restaged = rows.filter((r) => staged.has(`${r.branchId}:${r.id}`))
+      pending.push(...restaged)
+      done -= restaged.length
+    }
+    await deps.runInTransaction([...ops, ...dimensionOps, ...restageOps])
     if (dim != null) persistedTargetDim = dim
     done += batch.length
     deps.onProgress(done, total)

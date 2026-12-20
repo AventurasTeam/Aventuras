@@ -577,6 +577,78 @@ describe('embedder-swap engine', () => {
     expect([...new Set(modelIdsIn(sqlite, 'entities_vec_384'))]).toEqual([NEW])
   })
 
+  // retrieval.md → Model swap UX, Resume: staged rows count only in the family phase 2 publishes.
+  it('4b. a resume served at another dim restages the rows staged in the old family', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup({
+      extraEntities: 20,
+      markerTarget: NEW,
+      markerSourceDim: DIM,
+      markerTargetDim: 512,
+    })
+    seedOldVectors(sqlite, embedded)
+    await ensureVecTables(512, async (sql) => sqlite.exec(sql))
+    const staged = embedded.filter((row) => ['e1', 'e2', 'l1'].includes(row.id))
+    seedDimVectors(sqlite, staged, NEW, 512)
+    const resume = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, resume.fn)
+
+    const result = await resumeSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: NEW,
+      sourceDim: DIM,
+      targetDim: 512,
+      targetConfig: cfg(NEW, 768),
+    })
+
+    expect(result).toBe('completed')
+    expect(resume.calls.flat()).toHaveLength(embedded.length)
+    expect(idsForModel(sqlite, 'entities_vec_768', NEW)).toHaveLength(23)
+    expect(idsForModel(sqlite, 'lore_vec_768', NEW)).toEqual(['l1'])
+    expect(idsForModel(sqlite, 'entities_vec_512', NEW)).toEqual([])
+    expect(idsForModel(sqlite, 'lore_vec_512', NEW)).toEqual([])
+    expect(storySettings(sqlite)?.embedding_model_id).toBe(NEW)
+  })
+
+  it('4c. a resume served at the staged dim skips the rows already staged there', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup({
+      extraEntities: 20,
+      markerTarget: NEW,
+      markerSourceDim: DIM,
+      markerTargetDim: 512,
+    })
+    seedOldVectors(sqlite, embedded)
+    await ensureVecTables(512, async (sql) => sqlite.exec(sql))
+    const staged = embedded.filter((row) => ['e1', 'e2', 'l1'].includes(row.id))
+    seedDimVectors(sqlite, staged, NEW, 512)
+    // Staged under the target, but in a family this run won't publish: not counted.
+    await ensureVecTables(768, async (sql) => sqlite.exec(sql))
+    seedDimVectors(
+      sqlite,
+      embedded.filter((row) => row.id === 'e3'),
+      NEW,
+      768,
+    )
+    const resume = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, resume.fn)
+
+    await resumeSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: NEW,
+      sourceDim: DIM,
+      targetDim: 512,
+      targetConfig: cfg(NEW, 512),
+    })
+
+    const resumed = resume.calls.flat().map((row) => row.id)
+    expect(resumed).toHaveLength(embedded.length - staged.length)
+    expect(resumed).toContain('e3')
+    expect(idsForModel(sqlite, 'lore_vec_512', NEW)).toEqual(['l1'])
+  })
+
   it('5. cancelSwap cross-model: deletes NEW, clears marker, re-derives staleness', async () => {
     const { sqlite, runInTransaction, embedded } = await setup({ markerTarget: NEW })
     seedOldVectors(sqlite, embedded)

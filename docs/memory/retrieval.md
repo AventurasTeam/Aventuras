@@ -551,7 +551,10 @@ AlertDialog surfaces three options:
       back to resolvable and re-enables `Resume`).
   - **Resume.** If any rows lack a `model_id = NEW` counterpart,
     continue Phase 1 (skip rows that already have one). Then run
-    Phase 2. When a **resolvable** target fails at runtime (network
+    Phase 2. A counterpart counts only in the marker's target dim
+    family, the one Phase 2 publishes; if the first resumed batch is
+    served at another dimension, it drops NEW's rows from the old
+    family and re-embeds those rows into the new one. When a **resolvable** target fails at runtime (network
     error, provider 5xx/auth failure, ONNX/EP init failure),
     `embedderSwapStore` records `lastErrorByStory[storyId]` (cleared on
     the next Resume/swap start, Cancel, or completion) and both
