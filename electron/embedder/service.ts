@@ -312,7 +312,18 @@ export async function embed(args: {
         pooling: 'mean',
         normalize: true,
       })
-      vectors.push(...output.tolist())
+      const rows = output.tolist()
+      // A NaN or infinity would be stored and ranked as a real vector; native's pooling throws too.
+      if (!rows.every((row) => row.every((value) => Number.isFinite(value)))) {
+        return {
+          ok: false,
+          error: {
+            kind: 'call',
+            message: 'The model produced an embedding with a non-finite value',
+          },
+        }
+      }
+      vectors.push(...rows)
       // The first chunk fixes the dim: a later disagreeing one would return a width
       // describing none of the vectors ahead of it and still pass the facade's dim check.
       const chunkDim = output.dims[output.dims.length - 1] ?? 0

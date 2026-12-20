@@ -16,6 +16,7 @@ import {
   listInstalled,
   readRuntimeEp,
   removeInstalledModel,
+  smokeTest,
 } from './service'
 
 const { USERDATA } = vi.hoisted(() => ({
@@ -398,6 +399,45 @@ describe('chunked embed', () => {
 
     expect(result).toEqual({ ok: false, error: { kind: 'cancelled', message: 'embed cancelled' } })
     expect(calls).toEqual([])
+  })
+
+  it.each([
+    ['NaN', Number.NaN],
+    ['infinity', Number.POSITIVE_INFINITY],
+  ])('fails as a call error when a later chunk holds %s, returning no vectors', async (_l, bad) => {
+    const calls: number[] = []
+    __setPipelineFactoryForTest(async () =>
+      stubPipeline(async (texts: string[]) => {
+        calls.push(texts.length)
+        const poisoned = calls.length === 2
+        return {
+          tolist: () => texts.map((_text, i) => [poisoned && i === 3 ? bad : 0.5, 0.5]),
+          dims: [texts.length, 2],
+        }
+      }),
+    )
+
+    const result = await embed({ modelDir: '/models/non-finite', texts: numberedTexts(32) })
+
+    expect(result).toEqual({
+      ok: false,
+      error: { kind: 'call', message: 'The model produced an embedding with a non-finite value' },
+    })
+    expect(calls).toEqual([16, 16])
+  })
+
+  it('fails a smoke test whose vector holds a non-finite value', async () => {
+    __setPipelineFactoryForTest(async () =>
+      stubPipeline(async (texts: string[]) => ({
+        tolist: () => texts.map(() => [Number.NaN, 1]),
+        dims: [texts.length, 2],
+      })),
+    )
+
+    await expect(smokeTest({ modelDir: '/models/non-finite-smoke' })).resolves.toEqual({
+      ok: false,
+      error: { kind: 'call', message: 'The model produced an embedding with a non-finite value' },
+    })
   })
 })
 

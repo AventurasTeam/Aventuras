@@ -604,15 +604,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found at Slice 7.8's review (2026-12-07). **Settled by** reporting the
   file's size on that path.
 
-- **Desktop embeds and smoke tests pass a non-finite vector through.**
-  `embed` and `smokeTest` in `electron/embedder/service.ts` (`:278`,
-  `:344`) return whatever the pipeline produced, where native's pooling
-  throws on a non-finite value (`lib/embedder/local/pooling.ts:51-52`)
-  and desktop's EP-change test now refuses one (`testPipelineUnder`,
-  `:354`). Older than Slice 7.8. Found at Slice 7.8's review
-  (2026-12-07). **Settled by** the same check in `embed` and
-  `smokeTest`.
-
 - **Curated accent swatches are announced by hex, not slot name.**
   [`color.md → Recommended starting palette`](../ui/foundations/color.md#recommended-starting-palette)
   says slot names double as each swatch's `aria-label` and tooltip,

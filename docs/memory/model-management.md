@@ -747,7 +747,9 @@ Possible failure points:
   EP-incompatible quant, OS API gap (the PoC's `xnnpack` hard-crash
   was an extreme example for our default model).
 - **Embed call failure** post-init — provider mode network
-  failure, rare on-device failure.
+  failure, rare on-device failure. A local embed or smoke test whose
+  vectors hold a non-finite value fails as one, on desktop and Android
+  alike, rather than storing it.
 
 Both surface at the action that triggered them. Story-creation
 finalization that fails to embed initial cast surfaces in the
