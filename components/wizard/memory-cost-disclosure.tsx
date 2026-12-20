@@ -69,6 +69,8 @@ export function MemoryCostDisclosure({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
+        // RN-Web drops accessibilityState from the DOM; aria-expanded is what web reads.
+        aria-expanded={expanded}
         onPress={() => setExpanded((prev) => !prev)}
         className="flex-row items-center gap-2 px-3 py-row-y-md"
       >

@@ -87,6 +87,18 @@ export const CollapsedByDefault: Story = {
   },
 }
 
+/** Web reads the header's state from aria-expanded, which RN Web doesn't derive from accessibilityState. */
+export const HeaderCarriesAriaExpanded: Story = {
+  play: async () => {
+    const headerButton = await screen.findByRole('button')
+    expect(headerButton).toHaveAttribute('aria-expanded', 'false')
+    await toggle()
+    await waitFor(() => expect(headerButton).toHaveAttribute('aria-expanded', 'true'))
+    await toggle()
+    await waitFor(() => expect(headerButton).toHaveAttribute('aria-expanded', 'false'))
+  },
+}
+
 export const ExpandedWithLadder: Story = {
   globals: DESKTOP,
   play: async () => {
