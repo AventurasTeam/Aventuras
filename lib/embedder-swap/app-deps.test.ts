@@ -946,6 +946,22 @@ describe('relabelStory', () => {
     },
   )
 
+  it('logs a settings blob that is not JSON before reporting the story missing', async () => {
+    const { ctx, sqlite } = await seedStores(
+      storySettings({ embeddingBackend: 'local' }, MINILM, null),
+    )
+    sqlite.prepare('UPDATE stories SET settings = ? WHERE id = ?').run('not json {', 's1')
+    const warn = vi.spyOn(logger, 'warn')
+
+    await expect(
+      relabelStory('s1', { modelId: MINILM, backend: 'local' }, ctx),
+    ).rejects.toBeInstanceOf(SwapStoryMissingError)
+    expect(warn).toHaveBeenCalledWith(
+      'embedder.swap_settings_unreadable',
+      expect.objectContaining({ storyId: 's1' }),
+    )
+  })
+
   it('refuses while a swap marker is set', async () => {
     const { ctx } = await seedStores({
       ...storySettings({ embeddingBackend: 'local' }, MINILM, null),

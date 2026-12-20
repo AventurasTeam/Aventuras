@@ -334,14 +334,6 @@ slice-planning gate forces its resolution before that slice is planned.
   taken for an App Settings warning. **Settled by** reaching the
   commands through a public API, or a patch that exports them.
 
-- **The swap's settings read may throw on a malformed blob.**
-  `lib/embedder-swap/app-deps.ts`'s `readStorySettings` selects
-  `stories.settings` through its JSON-mode column, so a malformed blob
-  probably throws in drizzle's mapper before the `safeParse` that is
-  meant to log it and read null. Inferred from the code, not run. Found
-  at Slice 7.8's review (2026-12-07). **Settled by** a test with a
-  malformed blob, then a raw-text read if it throws.
-
 - **A native `Popover` would open behind a Dialog.**
   `components/ui/popover.tsx` raises its overlay to 100 on web only; on
   native it stays at 0, under a Dialog's 50, as the native `Select` did
