@@ -189,6 +189,9 @@ export type ConcurrencyPolicy = {
   yieldsTo?: readonly string[]
 }
 
+/** What pre-flight raises: a resolver failure, or an `orchestrator` error when it throws. */
+export type PreflightError = Extract<PipelineError, { kind: 'config-resolver' | 'orchestrator' }>
+
 /**
  * Reacts to the pipeline's own pre-flight failure. Pre-flight halts before phase
  * 0, so a pipeline that keeps failure bookkeeping in a phase would never record
@@ -198,7 +201,7 @@ export type ConcurrencyPolicy = {
  */
 export type PreflightFailureHook = (
   ctx: Pick<PhaseContext, 'db' | 'branchId'>,
-  error: PipelineError,
+  error: PreflightError,
 ) => Promise<void>
 
 /**

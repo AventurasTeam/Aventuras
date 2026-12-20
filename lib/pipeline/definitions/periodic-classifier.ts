@@ -55,7 +55,6 @@ import { PER_TURN_KIND } from './per-turn'
 import { storesHoldBranch } from './stores-hold-branch'
 import { definePipeline } from '../authoring/define'
 import { getPipeline } from '../authoring/registry'
-import { pipelineErrorDetail } from '../call-error'
 import { phaseStructuredCall } from '../phase-structured-call'
 import type { PhaseContext, PhaseEmittedEvent, PhaseResult, ResolverInput } from '../types'
 
@@ -388,9 +387,7 @@ export function ensurePeriodicClassifierPipelineRegistered(): void {
       ],
       affordance: 'pill-and-banner',
       onPreflightFailure: async (ctx, error) => {
-        const detail = error.kind === 'config-resolver' ? error.failure : pipelineErrorDetail(error)
-        // Undefined only for a provider error with no detail, which no pre-flight raises.
-        await recordFailure(ctx, detail ?? error.kind)
+        await recordFailure(ctx, error.kind === 'config-resolver' ? error.failure : error.detail)
       },
       // A rejected write throws past the phase (orchestrator.ts runPhases) rather than
       // returning `{ status: 'failed' }`, so this hook is what persists the failure.

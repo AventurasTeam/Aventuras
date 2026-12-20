@@ -2952,17 +2952,6 @@ describe('periodicClassifierPhase via runPipeline', () => {
     })
   })
 
-  // The hook's type admits a provider error with no detail, though no pre-flight raises one.
-  it('records the kind of a pre-flight failure that carries no detail', async () => {
-    const { db } = await seedApplyTimeHarness()
-    ensurePeriodicClassifierPipelineRegistered()
-    await getPipeline(PERIODIC_CLASSIFIER_KIND).onPreflightFailure!(
-      { db, branchId: 'b1' },
-      { kind: 'provider', reason: 'timeout' },
-    )
-    expect(await storedStatus(db)).toMatchObject({ state: 'failed', lastError: 'provider' })
-  })
-
   // A failed reversal leaves the write on disk, so the next Send's pass would re-read it.
   // `running` stays, holding the branch, for boot's resetStuckClassifierRunState.
   it('leaves running when the reversal itself cannot commit, deferring to boot recovery', async () => {

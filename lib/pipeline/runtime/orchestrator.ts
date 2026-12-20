@@ -17,6 +17,7 @@ import type {
   PhaseResult,
   PipelineError,
   PipelineInputMap,
+  PreflightError,
   PreflightSnapshot,
   RejectedStart,
   TxResult,
@@ -606,7 +607,7 @@ async function runPhases(
 
 type Preflighted =
   | { snapshot: PreflightSnapshot; error: null }
-  | { snapshot?: never; error: PipelineError }
+  | { snapshot?: never; error: PreflightError }
 
 // A throwing resolver predicate (or any pre-flight error) takes the normal abort path: rejecting
 // would orphan the registered run and its terminal, blocking edits and deadlocking awaitRunTerminal.

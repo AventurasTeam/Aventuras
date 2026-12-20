@@ -61,18 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **`PreflightFailureHook`'s error is looser than what raises it.**
-  `lib/pipeline/types.ts:188-191` types it `PipelineError`, but the
-  pre-flight raises only a `config-resolver` error
-  (`runtime/preflight.ts`) or, from its catch, an `orchestrator` one,
-  so the classifier's hook covers a state that can't occur with
-  `detail ?? error.kind`
-  (`lib/pipeline/definitions/periodic-classifier.ts:392-394`). Older
-  code; found in Slice 7.1's closing review. **Settled by** narrowing
-  the hook's error to those two kinds
-  ([code-conventions.md → Type design](../code-conventions.md#type-design))
-  and dropping the fallback.
-
 - **A provider timeout's `detail` is optional though every timeout
   carries one.** Since Slice 7.1, `classifyProviderError` gives each
   timeout its `<target>: timeout after <ms>ms` detail

@@ -66,7 +66,11 @@ interface Pipeline {
   runSlot?: (branchId: string) => 'pass' | 'close' | 'rerun' | null // read at each reserve, a chained successor's included: the slot the run takes in place of `interruptible`, or null to take that one; the close's reads `pendingRerun`
   concurrencyPolicy: ConcurrencyPolicy
   chainsTo?: (run: RunState, ctx) => string | null | Promise<string | null> // awaited at commit while the run holds the gate; sources its own deps
-  onPreflightFailure?: (ctx, error: PipelineError) => Promise<void> // pre-flight halts before phase 0, so only this hook ever sees that failure
+  // pre-flight halts before phase 0, so only this hook ever sees that failure: a resolver's, or a throw's
+  onPreflightFailure?: (
+    ctx,
+    error: Extract<PipelineError, { kind: 'config-resolver' | 'orchestrator' }>,
+  ) => Promise<void>
   // a phase threw; runs once its rollback has committed, before the run releases
   onPhaseException?: (
     ctx: { db: DbCtx['db']; branchId: string; actionId: string },
