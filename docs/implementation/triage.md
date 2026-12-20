@@ -965,31 +965,6 @@ slice-planning gate forces its resolution before that slice is planned.
   constructor is now `brokenHealthOf`, through which every resolver
   failure maps.
 
-- **Android keeps announcing a `Button` as busy after it loads.** Two
-  causes stack. A dropped `busy` key keeps its last native value, so
-  `accessibilityState.busy` stays true; and React Native's
-  `BaseViewManager.updateViewContentDescription` writes a content
-  description only when its list is non-empty, so a `Button` with no
-  `accessibilityLabel` can't clear "busy" even once `busy` is false.
-  Seen on Slice 7.7's `+ Add custom model id` submit (2026-12-16), on
-  Slice 7.14's picker `↻`, which has a label, so the boolean alone
-  cleared it (2026-12-18), and on Slice 7.13's wizard, where Step 2's
-  `Next` and Step 4's `Finish` read "busy" after the step before
-  (2026-12-19). Since Slice 7.13's review `components/ui/button.tsx`
-  always passes the boolean, and the wizard's primary and Step 3's
-  `Test` carry explicit labels, which cleared it on the device. About
-  30 other loading `Button`s have no label (for example
-  `components/app-settings/model-section.tsx:431`, `app/wizard.tsx:421`,
-  `components/history/history-tab-view.tsx:79`);
-  `components/compounds/import-dialog.tsx:420-421` passes its own
-  `accessibilityState`, which replaces `Button`'s;
-  `components/reader/suggestion-strip.tsx:315` and
-  `components/reader/peek/peek-head.tsx`
-  (`aria-busy={lead.pending || undefined}`) set busy themselves.
-  **Settled by** an explicit label on each loading `Button`, or
-  `Button` deriving one from its text, and the boolean in the three
-  that set busy themselves, each device-checked.
-
 - **`reasoningIsEnforced` flags a NanoGPT `:thinking` id whose reasoning
   `none` turns off.** `lib/ai/reasoning.ts:28-33` treats any NanoGPT id
   ending in `-thinking` or `:thinking` as always reasoning. Slice 7.11's

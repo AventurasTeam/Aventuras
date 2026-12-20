@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from 'class-variance-authority'
-import type { ReactNode, Ref } from 'react'
+import { isValidElement, type ReactNode, type Ref } from 'react'
 import { Platform, Pressable, type PressableProps, type View } from 'react-native'
 
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
@@ -85,6 +85,19 @@ type ButtonProps = Omit<PressableProps, 'children'> &
     disabledReason?: string
   }
 
+// The text a Button's children render, for a label Android can clear "busy" from.
+function textOf(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join('')
+  if (isValidElement<{ children?: ReactNode }>(node)) return ` ${textOf(node.props.children)} `
+  return ''
+}
+
+function labelOf(children: ReactNode): string | undefined {
+  const text = textOf(children).replace(/\s+/g, ' ').trim()
+  return text === '' ? undefined : text
+}
+
 export function Button({
   className,
   variant,
@@ -98,6 +111,10 @@ export function Button({
 }: ButtonProps) {
   const isDisabled = disabled || loading
   const spinnerSlot = SPINNER_SLOT_BY_VARIANT[(variant ?? 'primary') as ButtonVariant]
+  // Android writes a content description only from a non-empty list, so an unlabelled Button
+  // keeps announcing "busy" after it loads.
+  const nativeLabel =
+    Platform.OS === 'web' || props['aria-label'] != null ? undefined : labelOf(children)
   return (
     <ReasonTooltip reason={isDisabled ? disabledReason : undefined}>
       <TextClassContext.Provider value={buttonTextVariants({ variant, size })}>
@@ -111,6 +128,7 @@ export function Button({
           disabled={isDisabled ?? undefined}
           className={cn(isDisabled && 'opacity-50', buttonVariants({ variant, size }), className)}
           {...props}
+          accessibilityLabel={props.accessibilityLabel ?? nativeLabel}
         >
           {loading ? <Spinner size="sm" colorSlot={spinnerSlot} /> : null}
           {children}

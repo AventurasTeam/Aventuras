@@ -502,7 +502,8 @@ file…`. It opens with no trigger, so on close the Dialog primitive
   accessible label.
 - **Spinner / reading state.** Active button receives
   `aria-busy="true"` (web) and
-  `accessibilityState={{ busy: true }}` (RN). Disabled state
+  `accessibilityState={{ busy: true }}` (RN), an idle one `false`
+  rather than no key. Disabled state
   via inline `pointerEvents: 'none'` plus `opacity-50`.
 - **Disclosure (Show details).** `accessibilityRole="button"`
   on the toggle; `aria-expanded` /

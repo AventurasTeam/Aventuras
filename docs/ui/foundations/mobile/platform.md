@@ -263,7 +263,14 @@ RN supports VoiceOver (iOS) and TalkBack (Android) via
 - **Every interactive element gets an `accessibilityLabel`.**
   Icon buttons (`⛭`, `⚲`, `←`, etc.) need explicit labels since
   their visual is a glyph not text. E.g.
-  `accessibilityLabel="Story Settings"` on the `⛭` button.
+  `accessibilityLabel="Story Settings"` on the `⛭` button. A
+  `Button` given no label takes one from its text children on
+  native: Android writes a content description only from a
+  non-empty list, so an unlabelled button that loaded would keep
+  announcing "busy".
+- **Busy is always a boolean.** An element that sets its own busy
+  state passes `false` when idle rather than dropping the key:
+  native keeps a dropped key's last value.
 - **Roles match WAI-ARIA conventions.** Buttons get
   `accessibilityRole="button"`, headings get `header`, lists get
   `list`. A custom interaction gets `adjustable` only when it wires

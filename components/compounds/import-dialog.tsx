@@ -417,8 +417,9 @@ function SourceButton({
       variant="secondary"
       onPress={onPress}
       disabled={disabled}
-      aria-busy={loading}
-      accessibilityState={loading ? { busy: true } : undefined}
+      // Both keys always set: replacing Button's own state, a dropped one keeps its last native value.
+      aria-busy={loading === true}
+      accessibilityState={{ disabled, busy: loading === true }}
       className={cn(disabled && 'opacity-50')}
       // className-only disabled styling still takes a web click; the style gates it.
       style={disabled ? POINTER_EVENTS_NONE : undefined}

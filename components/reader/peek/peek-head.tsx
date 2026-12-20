@@ -50,7 +50,8 @@ function SetLeadAction({ lead, isPhone }: { lead: LeadCandidate; isPhone: boolea
         accessibilityRole="button"
         // WCAG 2.5.3: the accessible name still leads with the visible label.
         aria-label={reason != null ? t('common:disabledWithReason', { label, reason }) : label}
-        aria-busy={lead.pending || undefined}
+        // A boolean, not undefined: native keeps a dropped key's last value.
+        aria-busy={lead.pending}
         disabled={disabled}
         onPress={lead.onSetLead}
         hitSlop={TAG_HIT_SLOP}
