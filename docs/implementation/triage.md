@@ -587,17 +587,6 @@ slice-planning gate forces its resolution before that slice is planned.
   checking canon's upgrade-prompt rule for a non-catalog model, then a
   test either way.
 
-- **Slot detection by component identity breaks after a Fast Refresh.**
-  `components/ui/alert-dialog.tsx`'s `partitionActions` finds the footer
-  with `child.type === AlertDialogFooter`, and
-  `components/compounds/toolbar.tsx` finds its slots the same way. A hot
-  reload gives the module new functions while consumers keep the old
-  ones, so an overflowing AlertDialog then opens with its actions inside
-  the scrolling body. Dev builds only; a device check after editing
-  either file needs a full reload. Found at Slice 7.8's review
-  (2026-12-07). **Settled by** marking the slot components with a static
-  property and matching on it.
-
 - **Main checks most model ids only through `resolveModelDir`.** Every
   embedder handler in main but the import stage (the id rule,
   `electron/embedder/imports.ts:240`) validates its id through

@@ -4,8 +4,8 @@ import fg from 'fast-glob'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
-// AlertDialogContent scrolls its body and pins the actions row, but it pins by identity
-// over its own direct children (`child.type === AlertDialogFooter`). A footer one level
+// AlertDialogContent scrolls its body and pins the actions row, but it pins by the footer's
+// slot marker over its own direct children only. A footer one level
 // deeper — returned from a body component, or wrapped in a View or a fragment — is
 // invisible to that partition, renders inside the scroll region and silently scrolls
 // away with the content: the exact failure the pin exists to prevent, and nothing types
