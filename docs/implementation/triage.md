@@ -259,13 +259,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** `satisfies Appearance`, after checking the other
   casts in that object.
 
-- **One abort-shim stream case never checks that the stream didn't
-  throw.** `lib/ai/hermes-abort.test.ts`'s "streams the narrative to its
-  finish" checks that `readParts`' `thrown` is undefined, which a
-  stream rejecting with `undefined` after its finish also gives; the
-  per-type cases beside it assert `threw` is `false`. Found at Slice 7.6's slice review
-  (2026-12-13). **Settled by** the same assertion there.
-
 - **`fromOverride` rides beside a hint by convention.**
   `CallWithRetryOpts` (`lib/ai/transport/call-with-retry.ts`) ties the
   call's model id to `carried`, but `fromOverride`, which names whose
