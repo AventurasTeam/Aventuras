@@ -778,14 +778,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the picker's trigger wrapping itself in
   the reason tooltip, as Shape 1's does.
 
-- **A refused or failed settings repair still logs as repaired.**
-  `resetStorySettings` (`lib/actions/stories/reset-settings.ts`) logs
-  `action_layer.story_settings_repaired` before its repair batch runs,
-  so a batch that fails, a provider-stored refusal among them, leaves a
-  "repaired" record for a blob that was never overwritten. Pre-existing.
-  Found at Slice 7.14's review (2026-12-19). **Settled by** logging
-  after the batch commits, keeping the issue paths read before it.
-
 - **A provider with no rows has no `↻` in the model picker.**
   `ProviderModelPicker` (`components/compounds/provider-model-picker.tsx`)
   skips a provider section with no visible row, unfiltered too, so a

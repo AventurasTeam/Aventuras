@@ -132,14 +132,6 @@ export async function resetStorySettings(
         .where(eq(branches.storyId, storyId))
       staleOps = flagBranchesEmbeddingStaleOps(branchRows.map((branch) => branch.id))
     }
-    // The blob is overwritten below, so this is the only record of what was wrong
-    // with it. Paths, not values: a settings key can hold user prose.
-    logger.error('action_layer.story_settings_repaired', {
-      storyId,
-      issues: stored.error.issues.map((issue) => issue.path.join('.')),
-      carriedEmbedder: carried !== null,
-      dirtiedBranches: staleOps.length > 0,
-    })
     // A carried reference is the story's own, a deletion blocker already; the app's is read from
     // the store, which a delete can outrun.
     const guardedProviderId =
@@ -162,6 +154,14 @@ export async function resetStorySettings(
           new StorySettingsProviderRemovedError(storyId, providerId, { cause }),
       },
     )
+    // The blob is overwritten now, so this is the only record of what was wrong with it; a refused
+    // or failed batch left it as it was. Paths, not values: a settings key can hold user prose.
+    logger.error('action_layer.story_settings_repaired', {
+      storyId,
+      issues: stored.error.issues.map((issue) => issue.path.join('.')),
+      carriedEmbedder: carried !== null,
+      dirtiedBranches: staleOps.length > 0,
+    })
   }
 
   // Mirrors updateStorySettings: a silent return reports success while the

@@ -231,8 +231,9 @@ convention, and the expectation that subsystems route through
   hook threw after a reversal, a redo or a journal write-back committed,
   with `branchId` and `error`; the other listeners, the store sync and
   the caller's result go on),
-  `story_settings_repaired` (the corrupt-blob repair: carries the failing
-  key paths, since the blob it describes is overwritten in the same call),
+  `story_settings_repaired` (the corrupt-blob repair, logged once its
+  overwrite commits: carries the failing key paths, since the blob it
+  describes is gone by then; a refused or failed repair logs none),
   `thread_save_rejected` / `happening_save_rejected` / `entity_save_rejected` /
   `lore_save_rejected` / `chapter_save_rejected`
   (warn: the in-flight refusal, which the disabled UI should make
