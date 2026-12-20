@@ -326,6 +326,7 @@ export const NoFetchedListMarksNothing: Story = {
     await userEvent.click(trigger)
     const row = await favoriteRow(MISSING_FAVORITE)
     await expect(within(row).queryByTestId('model-picker-broken-favorite')).toBeNull()
+    await expect(within(row).queryByText(`⚠ ${MISSING_FAVORITE.modelId}`)).toBeNull()
   },
 }
 
@@ -344,6 +345,9 @@ export const FetchedListMarksMissingModel: Story = {
     await userEvent.click(trigger)
     const row = await favoriteRow(MISSING_FAVORITE)
     await expect(within(row).getByTestId('model-picker-broken-favorite')).toBeInTheDocument()
+    // provider-model-picker.md → Favorites pinned section: the trigger's warning Tag, named by it.
+    await expect(within(row).getByText(`⚠ ${MISSING_FAVORITE.modelId}`)).toBeInTheDocument()
+    await expect(row).toHaveAccessibleName(new RegExp(`⚠ ${MISSING_FAVORITE.modelId}`))
   },
 }
 

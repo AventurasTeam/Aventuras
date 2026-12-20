@@ -199,9 +199,15 @@ function PickerRow({ row, onFavoriteToggle }: PickerRowProps) {
         </View>
       ) : null}
       <View className="min-w-0 flex-1 flex-col">
-        <Text size="sm" className="text-fg-primary" numberOfLines={1}>
-          {modelRef.modelId}
-        </Text>
+        {brokenFavorite ? (
+          <Tag tone="warning" className="min-w-0 max-w-full self-start">
+            <Text size="xs" numberOfLines={1}>{`⚠ ${modelRef.modelId}`}</Text>
+          </Tag>
+        ) : (
+          <Text size="sm" className="text-fg-primary" numberOfLines={1}>
+            {modelRef.modelId}
+          </Text>
+        )}
         {source === 'favorite' ? (
           <Text size="xs" variant="muted" numberOfLines={1}>
             {providerName}

@@ -577,16 +577,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-16). **Settled by** a fix to the session count or a retry for
   the refused burst, and the lesson revisited against it.
 
-- **The provider model picker's broken favourite has no accessible name
-  and no warning Tag.** A broken favourite row
-  (`components/compounds/provider-model-picker.tsx:161-164`) shows only
-  a warning icon, where
-  [`provider-model-picker.md`](../ui/patterns/provider-model-picker.md)
-  (line 264) asks for the trigger's warning Tag. Slice 7.14 owns the
-  picker's other two departures but not this row. Pre-existing. Found at
-  Slice 7.11's implementation (2026-12-16). **Settled by** the row
-  gaining the Tag, or canon reworded to what the row shows.
-
 - **Capability badges read an absent `reasoning` or `structuredOutput`
   as off; the model settings form reads it as unknown.** A Text row's
   `🧠` and `⚙` draw an undetected flag with no override as off
