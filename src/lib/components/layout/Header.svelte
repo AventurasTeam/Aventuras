@@ -24,7 +24,7 @@
     AlertTriangle,
   } from '@lucide/svelte'
 
-  // Same source as the Active Context panel: this turn's retrieval, or the snapshot the
+  // Same source as the Last Turn's Context panel: this turn's retrieval, or the snapshot the
   // last narration carries when the in-memory one is gone.
   const activeContextCount = $derived(
     snapshotSize(
@@ -298,7 +298,7 @@
     {/if}
 
     <!--
-      Mobile-only menu: Library, Import/Export, Active Context, Settings.
+      Mobile-only menu: Library, Import/Export, Last Turn's Context, Settings.
 
       Everything above Settings is story-scoped, so in the library the menu would hold a
       single item — and a disclosure that opens onto one choice is a tap spent on nothing.
@@ -336,7 +336,7 @@
           <DropdownMenu.Separator />
           <DropdownMenu.Item class="sm:hidden" onclick={() => ui.toggleLorebookDebug()}>
             <Bug class="text-muted-foreground h-4 w-4" />
-            Active Context
+            Last Turn's Context
             {#if activeContextCount > 0}
               <span class="text-muted-foreground ml-auto font-mono text-xs"
                 >{activeContextCount}</span
@@ -370,7 +370,7 @@
         variant="text"
         class="text-muted-foreground hover:text-primary relative hidden min-h-11 min-w-11 sm:flex"
         onclick={() => ui.toggleLorebookDebug()}
-        title="View active context"
+        title="View last turn's context"
       >
         <Bug class="h-5 w-5" />
         {#if activeContextCount > 0}

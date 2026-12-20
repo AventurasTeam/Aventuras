@@ -97,6 +97,21 @@ describe('styleReviewVariables', () => {
     })
   })
 
+  it('puts the most repeated phrases first, keeping the order of ties', () => {
+    const phrases = [
+      { phrase: 'eyes widening', frequency: 3, alternatives: [] },
+      { phrase: 'a beat passed', frequency: 6, alternatives: [] },
+      { phrase: 'the room holds', frequency: 3, alternatives: [] },
+      { phrase: 'a long breath', frequency: 5, alternatives: [] },
+    ]
+    expect(styleReviewVariables(review({ phrases })).stylePatterns.map((p) => p.phrase)).toEqual([
+      'a beat passed',
+      'a long breath',
+      'eyes widening',
+      'the room holds',
+    ])
+  })
+
   it('keeps the count and assessment of a review with no phrases', () => {
     expect(styleReviewVariables(review({ phrases: [] }))).toEqual({
       styleReviewEntries: 24,

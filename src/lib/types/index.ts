@@ -130,6 +130,10 @@ export type StyleReview = {
 /** A review the narrator can be given: one that did not fail. */
 export type StyleGuidance = Extract<StyleReview, { failure: null }>
 
+/** The style review a narration was generated with. */
+export type StyleReviewUsed =
+  { status: 'off' } | { status: 'none' } | { status: 'applied'; reviewId: string }
+
 /** Level of detail requested for chapter summaries. */
 export type SummaryDetail = 'concise' | 'auto' | 'precise'
 
@@ -220,6 +224,11 @@ export interface EntryMetadata {
   originalInput?: string // For translateInput: original user text before translation to English
   /** What retrieval put in the prompt for this turn. Diagnostic only — nothing reads it back. */
   retrievalSnapshot?: RetrievalSnapshot
+  /**
+   * What the narrator got from the Style Reviewer for this turn. Diagnostic only, recorded because
+   * the switch and the expiry settings can change after the turn.
+   */
+  styleReviewUsed?: StyleReviewUsed
 }
 
 export interface Character {

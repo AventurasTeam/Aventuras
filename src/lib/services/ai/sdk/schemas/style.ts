@@ -55,7 +55,10 @@ export function styleReviewVariables(review: StyleGuidance | null): StyleReviewV
   if (!review) return { styleReviewEntries: 0, stylePatterns: [], styleAssessment: '' }
   return {
     styleReviewEntries: review.reviewedEntryCount,
-    stylePatterns: review.phrases.map((p) => ({ ...p, severity: severityOf(p.frequency) })),
+    // Most repeated first, where the narrator is likeliest to act on them; ties keep the reviewer's order.
+    stylePatterns: review.phrases
+      .map((p) => ({ ...p, severity: severityOf(p.frequency) }))
+      .toSorted((a, b) => b.frequency - a.frequency),
     styleAssessment: review.overallAssessment,
   }
 }

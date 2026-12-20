@@ -47,31 +47,49 @@ export function guidanceFor(
     : null
 }
 
-/** What the reviewer had provided when the last response was generated. */
-export interface LastResponseReview {
-  guidance: StyleGuidance | null
-  /** `guidance`'s phrases with the severities the narrator templates read. */
-  patterns: StylePatternVar[]
-  /** Why the newest review on that path failed, when it is newer than `guidance`. */
-  newerFailure: string | null
-}
+/** What the narrator got from the Style Reviewer for the last response. */
+export type LastResponseReview =
+  | {
+      status: 'applied'
+      guidance: StyleGuidance
+      /** `guidance`'s phrases with the severities the narrator templates read. */
+      patterns: StylePatternVar[]
+      /** Why the newest review before that response failed, when it is newer than `guidance`. */
+      newerFailure: string | null
+    }
+  | { status: 'none'; newerFailure: string | null }
+  /** The recorded review is no longer loaded. */
+  | { status: 'missing' }
+  | { status: 'off' }
+  /** The response predates the record. */
+  | { status: 'unrecorded' }
 
 /**
- * The reviews as they stood before the newest narration: a review stored on that narration is
- * for the response after it.
+ * Read from the status recorded on the newest narration, not worked out again: the switch and the
+ * expiry settings may have changed since. A review stored on that narration is for the response
+ * after it, so the newer failure is looked for only before it.
  */
 export function lastResponseReview(
-  entries: readonly PathEntry[],
+  entries: readonly Pick<StoryEntry, 'id' | 'type' | 'metadata'>[],
   reviews: readonly StyleReview[],
-  schedule: { triggerInterval: number; recentEntriesCount: number },
 ): LastResponseReview {
   const last = entries.findLastIndex((entry) => entry.type === 'narration')
-  const path = last === -1 ? entries : entries.slice(0, last)
-  const { review: newest } = newestOnPath(path, reviews)
-  const guidance = guidanceFor(path, reviews, schedule)
-  return {
-    guidance,
-    patterns: styleReviewVariables(guidance).stylePatterns,
-    newerFailure: newest?.failure ?? null,
-  }
+  const used = last === -1 ? undefined : entries[last].metadata?.styleReviewUsed
+  if (!used) return { status: 'unrecorded' }
+  if (used.status === 'off') return used
+
+  const newerFailure = newestOnPath(entries.slice(0, last), reviews).review?.failure ?? null
+  if (used.status === 'none') return { status: 'none', newerFailure }
+
+  const guidance = reviews.find(
+    (review): review is StyleGuidance => review.id === used.reviewId && review.failure === null,
+  )
+  return guidance
+    ? {
+        status: 'applied',
+        guidance,
+        patterns: styleReviewVariables(guidance).stylePatterns,
+        newerFailure,
+      }
+    : { status: 'missing' }
 }

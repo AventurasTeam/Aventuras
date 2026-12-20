@@ -698,6 +698,15 @@
         abortSignal: activeAbortController.signal,
       }
 
+      const reviewer = settings.systemServicesSettings.styleReviewer
+      // Gated on the setting: stored reviews would otherwise outlive switching it off.
+      const styleReview = reviewer.enabled ? ui.styleGuidance(story.entries, reviewer) : null
+      generationMeta.styleReviewUsed = !reviewer.enabled
+        ? { status: 'off' }
+        : styleReview
+          ? { status: 'applied', reviewId: styleReview.id }
+          : { status: 'none' }
+
       const cfg: PipelineConfig = {
         rawInput: userActionContent,
         actionType,
@@ -706,10 +715,7 @@
         storyMode: currentStoryRef.mode ?? 'adventure',
         pov: story.pov,
         tense: story.tense,
-        // Gated on the setting: stored reviews would otherwise outlive switching it off.
-        styleReview: settings.systemServicesSettings.styleReviewer.enabled
-          ? ui.styleGuidance(story.entries, settings.systemServicesSettings.styleReviewer)
-          : null,
+        styleReview,
         activationTracker,
         translationSettings: settings.translationSettings,
         imageSettings: {

@@ -230,7 +230,7 @@ export function buildChapterSummariesBlock(
 /**
  * The Q&A half of the chapter block: what memory retrieval found for this scene.
  *
- * Shared with the Active Context panel, which shows the same text as the injected memory.
+ * Shared with the Last Turn's Context panel, which shows the same text as the injected memory.
  */
 export function buildTimelineFillBlock(timelineFillResult?: TimelineFillResult | null): string {
   if (!timelineFillResult || timelineFillResult.responses.length === 0) return ''
