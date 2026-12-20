@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import {
   APP_SETTINGS_DEFAULTS,
@@ -113,6 +113,17 @@ describe('appSettingsUpdateOp', () => {
 
     expect(row().default_provider_id).toBe('prov-1')
     expect(row('other')).toEqual(other)
+  })
+
+  it('stamps updated_at with the time of the write', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+
+    await t.runInTransaction([appSettingsUpdateOp(t.db, { defaultProviderId: 'prov-1' })])
+
+    expect(row().updated_at).toBe(1_800_000_000_000)
   })
 })
 

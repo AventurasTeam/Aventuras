@@ -1,19 +1,16 @@
-import { eq } from 'drizzle-orm'
-
-import { APP_SETTINGS_SINGLETON_ID, type AppSettingsDiagnostics, appSettings } from '@/lib/db'
+import { type AppSettingsDiagnostics, appSettings } from '@/lib/db'
 import { clearBuffers } from '@/lib/diagnostics'
 import { rehydrateAppSettings } from '@/lib/stores'
 
 import { jsonMergeObject } from './json-write'
+import { appSettingsUpdateOp } from './persist'
 import type { DbCtx } from '../types'
 
 async function persist(ctx: DbCtx, patch: Partial<AppSettingsDiagnostics>): Promise<void> {
   await ctx.runInTransaction([
-    ctx.db
-      .update(appSettings)
-      .set({ diagnostics: jsonMergeObject(appSettings.diagnostics, patch) })
-      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-      .toSQL(),
+    appSettingsUpdateOp(ctx.db, {
+      diagnostics: jsonMergeObject(appSettings.diagnostics, patch),
+    }),
   ])
   await rehydrateAppSettings(ctx.db)
 }

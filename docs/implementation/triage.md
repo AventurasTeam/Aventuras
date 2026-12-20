@@ -85,15 +85,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a re-read that throws on a missing row and logs under
   its own key.
 
-- **No settings write touches `app_settings.updated_at`.** The column
-  (`lib/db/app-settings/app-settings.table.ts:53`) keeps the value the
-  singleton insert or the seed gave it through every write: no writer
-  under `lib/actions/settings/` sets it, on any platform (seen on the
-  slot AVD, where it stayed at the seed's value across a refresh, a
-  fetch and two saves). Nothing reads it today. Pre-existing. Found at
-  Slice 7.3's Android check (2026-12-05). **Settled by** setting it in
-  `appSettingsUpdateOp`, or dropping the column if nothing will read it.
-
 - **The settings action tests each build their own fixtures.**
   `catalog-refresh`, `catalog-store`, `commit-ops`, `model-lists`,
   `model-overrides` and `providers` tests under `lib/actions/settings/`

@@ -12,14 +12,14 @@ import {
 import { jsonArg, jsonRewriteArrayElementById } from './json-write'
 import type { DbCtx } from '../types'
 
-/** The singleton row's `UPDATE`, as one op of a batch. */
+/** The singleton row's `UPDATE`, as one op of a batch; it stamps `updated_at`. */
 export function appSettingsUpdateOp(
   db: DbCtx['db'],
   set: SQLiteUpdateSetSource<typeof appSettings>,
 ): SqlOp {
   return db
     .update(appSettings)
-    .set(set)
+    .set({ ...set, updatedAt: Date.now() })
     .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
     .toSQL()
 }

@@ -9,6 +9,7 @@ import {
 } from '@/lib/db'
 import { isJsonObject } from '@/lib/json-object'
 
+import { appSettingsUpdateOp } from './persist'
 import type { DbCtx } from '../types'
 
 export type NormalizeAppSettingsResult =
@@ -96,6 +97,6 @@ export async function normalizeAppSettingsRow(ctx: DbCtx): Promise<NormalizeAppS
   const columns = Object.keys(patch)
   if (columns.length === 0) return { status: 'noop' }
 
-  await ctx.db.update(appSettings).set(patch).where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  await ctx.runInTransaction([appSettingsUpdateOp(ctx.db, patch)])
   return { status: 'normalized', columns }
 }

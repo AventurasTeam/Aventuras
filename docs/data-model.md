@@ -338,7 +338,7 @@ erDiagram
         integer close_lore_create_cap "app-wide hard cap on create_lore calls per chapter close (0..20, default 3; 0 disables automatic lore creation while keeping update_lore); snapshotted at close start"
         json diagnostics "debug toggles. Includes enabled boolean (master gate for the diagnostics layer — memory probe captures, the in-memory diagnostics store, console mirroring; off by default) and debug_level_enabled boolean (secondary gate for debug-level log emissions; off by default; meaningful only when enabled is on). Per-story memory probe activation in stories.settings.probe_mode_active is no-op while enabled is off. See docs/observability.md → Gating model"
         integer created_at
-        integer updated_at
+        integer updated_at "stamped by every settings write"
     }
 ```
 

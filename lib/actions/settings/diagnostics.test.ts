@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { APP_SETTINGS_DEFAULTS, APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
@@ -45,6 +45,24 @@ describe('diagnostics toggle actions', () => {
     await setDiagnosticsEnabled(true, { db, runInTransaction })
     expect(await readDiagnostics()).toEqual({ enabled: true, debug_level_enabled: false })
     expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(true)
+  })
+
+  it.each([
+    ['setDiagnosticsEnabled', setDiagnosticsEnabled],
+    ['setDebugLevelEnabled', setDebugLevelEnabled],
+  ])('%s stamps updated_at', async (_name, write) => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+
+    await write(true, { db, runInTransaction })
+
+    const [row] = await db
+      .select({ updatedAt: appSettings.updatedAt })
+      .from(appSettings)
+      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+    expect(row?.updatedAt).toBe(1_800_000_000_000)
   })
 
   it('setDebugLevelEnabled preserves enabled', async () => {

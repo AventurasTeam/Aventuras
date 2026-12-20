@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import {
   APP_SETTINGS_DEFAULTS,
@@ -38,6 +38,26 @@ describe('normalizeAppSettingsRow', () => {
     expect(res).toEqual({ status: 'normalized', columns: ['appearance'] })
     expect((await readRow())?.appearance).toEqual(APP_SETTINGS_DEFAULTS.appearance)
     expect((await readRow())?.appearance.showJumpToBottom).toBe(true)
+  })
+
+  it('stamps updated_at when it writes, and leaves it on a noop', async () => {
+    await db.insert(appSettings).values({
+      id: APP_SETTINGS_SINGLETON_ID,
+      ...APP_SETTINGS_DEFAULTS,
+      appearance: {} as never,
+      updatedAt: 5,
+    })
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+
+    await normalizeAppSettingsRow({ db, runInTransaction })
+    expect((await readRow())?.updatedAt).toBe(1_800_000_000_000)
+
+    vi.spyOn(Date, 'now').mockReturnValue(1_900_000_000_000)
+    expect(await normalizeAppSettingsRow({ db, runInTransaction })).toEqual({ status: 'noop' })
+    expect((await readRow())?.updatedAt).toBe(1_800_000_000_000)
   })
 
   it('adds missing defaults add-only — unknown keys and stored values survive', async () => {
