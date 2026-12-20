@@ -228,6 +228,10 @@ Primitive-layer additions on top of that contract:
   `react-native-gesture-handler` (Expo iOS / Android only). Electron
   has no gesture path and ignores the drag affordance; outside-click
   - Escape remain the desktop dismiss surface.
+- **Inert while closing.** A bottom Sheet's content stays mounted
+  through its exit animation, about a second, and takes no presses
+  once `open` turns false: a second tap on a row whose handler closes
+  the Sheet runs nothing.
 
 **Token consumption.** Surface tokens (`--bg-overlay`,
 `--border-strong`, scrim) and radius tokens (`--radius-lg` on the

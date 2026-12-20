@@ -434,17 +434,6 @@ slice-planning gate forces its resolution before that slice is planned.
   taken for an App Settings warning. **Settled by** reaching the
   commands through a public API, or a patch that exports them.
 
-- **A closing Sheet's rows still take presses.** gorhom keeps a Sheet's
-  content mounted and touchable through its exit animation (about a
-  second), so a second tap, or a double-tap, on a row whose handler
-  closes the Sheet runs the handler twice. Slice 7.4's add-provider
-  picker added two providers from one double-tap on phone and now
-  accepts one pick per opening (`components/app-settings/add-provider.tsx`);
-  `components/compounds/overflow-menu.tsx:107-116` has the same shape
-  (every phone Actions-style menu), unverified. Found at Slice 7.4's
-  review (2026-12-06). **Settled by** rows going inert while the Sheet
-  closes, in `components/ui/sheet.tsx`, then dropping the local guard.
-
 - **The catalog's `default_ep` accepts any string.**
   `lib/embedder/catalog.ts:5` parses each platform's EP as
   `z.string()`, though Slice 7.8 names the set

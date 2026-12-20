@@ -63,8 +63,6 @@ type PickerArmProps = {
   types: readonly ProviderType[]
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** False for a row pressed after this opening's pick, which the arm then ignores. */
-  claimPick: () => boolean
   onPick: (type: ProviderType) => void
 }
 
@@ -88,17 +86,6 @@ export function AddProviderControl({
   const afterDismiss = useHeldUntilDismissed(isPhone)
   const [askingEndpoint, setAskingEndpoint] = useState(false)
 
-  // A closing Sheet's rows stay touchable through its exit, so a double tap would add twice.
-  const picked = useRef(false)
-  useEffect(() => {
-    if (open) picked.current = false
-  }, [open])
-  const claimPick = () => {
-    if (picked.current) return false
-    picked.current = true
-    return true
-  }
-
   const pick = (type: ProviderType) => {
     if (type === 'openai-compatible') setAskingEndpoint(true)
     else onAddNative(type)
@@ -116,7 +103,6 @@ export function AddProviderControl({
     types,
     open,
     onOpenChange,
-    claimPick,
     onPick: pick,
   }
 
@@ -130,15 +116,7 @@ export function AddProviderControl({
   )
 }
 
-function PopoverPicker({
-  label,
-  button,
-  types,
-  open,
-  onOpenChange,
-  claimPick,
-  onPick,
-}: PickerArmProps) {
+function PopoverPicker({ label, button, types, open, onOpenChange, onPick }: PickerArmProps) {
   const triggerRef = useRef<ComponentRef<typeof PopoverTrigger>>(null)
   const openRef = useRef(open)
   useLayoutEffect(() => {
@@ -169,7 +147,6 @@ function PopoverPicker({
               type={type}
               isPhone={false}
               onSelect={() => {
-                if (!claimPick()) return
                 triggerRef.current?.close()
                 onPick(type)
               }}
@@ -187,7 +164,6 @@ function SheetPicker({
   types,
   open,
   onOpenChange,
-  claimPick,
   onPick,
   afterDismiss,
 }: PickerArmProps & { afterDismiss: HeldUntilDismissed }) {
@@ -206,7 +182,6 @@ function SheetPicker({
               type={type}
               isPhone
               onSelect={() => {
-                if (!claimPick()) return
                 change(false)
                 // layout.md → Stacking: the Sheet dismisses before the modal it leads to opens.
                 if (type === 'openai-compatible') afterDismiss.hold(() => onPick(type))

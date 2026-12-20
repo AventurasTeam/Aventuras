@@ -284,3 +284,26 @@ export const DialogFromThePhoneSheetReturnsToItsTrigger: Story = {
     await waitFor(() => expect(trigger).toHaveFocus())
   },
 }
+
+/** The Sheet's rows go inert as it closes: a second tap during its exit can't run the entry again. */
+export const SecondTapDuringTheExitRunsNothingPhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: { entries: OPENS_SHEET_ENTRIES.map((entry) => ({ ...entry, onPress: fn() })) },
+  play: async ({ args }) => {
+    const onPress = args.entries[1].onPress
+    await waitFor(() => expect(screen.queryByTitle('More actions')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    const lead = await waitFor(() => screen.getByRole('menuitem', { name: 'Set as lead' }))
+    await waitFor(() => expect(lead).toBeVisible())
+
+    await userEvent.click(lead)
+    expect(onPress).toHaveBeenCalledTimes(1)
+    // userEvent dispatches straight to its target; a real tap goes to what hit-testing finds there.
+    const box = lead.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    expect(lead.contains(hit)).toBe(false)
+    await expect(userEvent.click(lead)).rejects.toThrow(/pointer-events/)
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull(), { timeout: 5000 })
+    expect(onPress).toHaveBeenCalledTimes(1)
+  },
+}

@@ -449,6 +449,10 @@ function BottomSheetContent({
         } as object)
       : null
 
+  // gorhom keeps the rows mounted and touchable through the exit, so a second tap on a row that
+  // closes the sheet would run its handler again.
+  const closingStyle = open ? undefined : POINTER_EVENTS_NONE
+
   return (
     <BottomSheetModal
       ref={sheetRef}
@@ -512,7 +516,7 @@ function BottomSheetContent({
                 className={cn('p-6', className)}
                 {...webDialog}
                 {...(contentProps as ComponentProps<typeof View>)}
-                style={[safeBottomStyle(insets.bottom), style]}
+                style={[safeBottomStyle(insets.bottom), style, closingStyle]}
               >
                 {children}
               </View>
@@ -524,7 +528,7 @@ function BottomSheetContent({
                 className={cn('flex-1 p-6', className)}
                 {...webDialog}
                 {...(contentProps as ComponentProps<typeof View>)}
-                style={[safeBottomStyle(insets.bottom), style]}
+                style={[safeBottomStyle(insets.bottom), style, closingStyle]}
               >
                 {children}
               </View>
