@@ -492,6 +492,9 @@ chapter chip, the `⋯`, the Actions trigger). Popover, the bottom
 Sheet and both dialogs each render `FocusOrigin`
 (`components/ui/focus-return.ts`) as their content mounts, which
 records what held focus then and hands it on as the content unmounts.
+The dialog reads steps 3 and 4 as `open` turns true, before its
+content mounts, so a field of its own with `autoFocus` never counts as
+what held focus.
 A dialog never sends focus to a screen the stack keeps mounted beneath
 the current one, since that element isn't visible. A bottom Sheet's
 rows stay mounted through its exit animation, so the Sheet marks its

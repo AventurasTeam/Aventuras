@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { modalScrimColor } from '@/components/ui/sheet-scrim-probe'
 import { Text } from '@/components/ui/text'
@@ -272,9 +273,11 @@ export const FocusStaysWhenBusy: Story = {
 function OpenedFromState({
   named = false,
   hideNamed = false,
+  autoFocusField = false,
 }: {
   named?: boolean
   hideNamed?: boolean
+  autoFocusField?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [opened, setOpened] = useState(false)
@@ -303,6 +306,7 @@ function OpenedFromState({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent returnFocusTo={named ? target : undefined}>
           <DialogTitle>Opened from state</DialogTitle>
+          {autoFocusField ? <Input aria-label="Name" autoFocus /> : null}
         </DialogContent>
       </Dialog>
     </View>
@@ -323,6 +327,18 @@ export const ReturnsFocusToItsOpener: Story = {
   play: async () => {
     const opener = screen.getByRole('button', { name: 'Open from state' })
     await userEvent.click(opener)
+    await closeWithEscape()
+    await waitFor(() => expect(opener).toHaveFocus())
+  },
+}
+
+/** A field of its own that focuses itself on open doesn't displace the opener. */
+export const ReturnsFocusToItsOpenerPastAnAutoFocusedField: Story = {
+  render: () => <OpenedFromState autoFocusField />,
+  play: async () => {
+    const opener = screen.getByRole('button', { name: 'Open from state' })
+    await userEvent.click(opener)
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus())
     await closeWithEscape()
     await waitFor(() => expect(opener).toHaveFocus())
   },

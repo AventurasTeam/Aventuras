@@ -406,20 +406,6 @@ slice-planning gate forces its resolution before that slice is planned.
   [a font-family stack crashes an Android `TextInput`](lessons-learned/font-stack-crashes-android-textinput.md).
   **Settled by** a primitive guard (or a single native mono family).
 
-- **An auto-focused field in a dialog strands its close focus.**
-  `components/ui/focus-return.ts:73-77`: a field with `autoFocus` takes
-  focus before the dialog's `onOpenAutoFocus` reads its openers, so
-  `focusOpeners` keeps the dialog's own opener (a menu row about to
-  unmount) instead of the overlay's origin, and close focus lands on
-  `<body>`. Any dialog with an auto-focused field opened from a menu row
-  is exposed; Slice 7.4's endpoint dialog focuses its field from
-  `onOpenAutoFocus` instead (`components/app-settings/add-provider.tsx`).
-  Candidates, unverified: `components/reader/branch-create-modal.tsx:94`
-  and `components/story/duplicate-story-dialog.tsx:137`. Found during
-  Slice 7.4's execution (2026-12-06). **Settled by** a substrate fix in
-  `focusOpeners` (or a dialog `initialFocus` prop), then dropping the
-  local one.
-
 - **Two polite live regions are flattened away on Android.**
   `components/compounds/memory-run-banner.tsx:51` and
   `components/compounds/save-bar.tsx:114-118` put `role="status"` and

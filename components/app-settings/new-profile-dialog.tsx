@@ -1,6 +1,6 @@
-import { useRef, useState, type ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
-import { Platform, type TextInput, type TextInputKeyPressEvent } from 'react-native'
+import { Platform, type TextInputKeyPressEvent } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import { Button } from '@/components/ui/button'
@@ -58,7 +58,6 @@ export function NewProfileDialog({
   const [creating, setCreating] = useState(false)
   // Kept, so the refusal shows even when the store couldn't re-read the name that took it.
   const [refusedName, setRefusedName] = useState<string | null>(null)
-  const nameRef = useRef<TextInput>(null)
 
   const fault = nameFaultOf(name, refusedName === null ? takenNames : [...takenNames, refusedName])
   const reason =
@@ -86,13 +85,6 @@ export function NewProfileDialog({
     void submit()
   }
 
-  // An autoFocus field takes focus before the dialog reads its openers (overlays.md → Close
-  // focus), so web focuses it here. Native: autoFocus.
-  const focusName = (event: Event) => {
-    event.preventDefault()
-    nameRef.current?.focus()
-  }
-
   // RN-Web blurs a single-line field after Enter; preventing it keeps focus in the dialog.
   const submitOnEnter = (event: TextInputKeyPressEvent) => {
     if (Platform.OS !== 'web' || event.nativeEvent.key !== 'Enter' || isComposing(event)) return
@@ -109,12 +101,7 @@ export function NewProfileDialog({
         onOpenChange(next)
       }}
     >
-      <DialogContent
-        className={PANEL_CLASS}
-        onOpenAutoFocus={focusName}
-        busy={creating}
-        closeDisabled={creating}
-      >
+      <DialogContent className={PANEL_CLASS} busy={creating} closeDisabled={creating}>
         <DialogHeader>
           <DialogTitle>{t('settings:profiles.create.title')}</DialogTitle>
           <DialogDescription>{t('settings:profiles.create.intro')}</DialogDescription>
@@ -130,8 +117,6 @@ export function NewProfileDialog({
               error={fault === 'taken' ? reason : undefined}
             >
               <Input
-                // On native, Input's own ref syncs the text; a passed one would replace it.
-                {...(Platform.OS === 'web' ? { ref: nameRef } : null)}
                 aria-label={t('settings:profiles.create.name')}
                 aria-invalid={fault === 'taken'}
                 value={field.value}
@@ -142,7 +127,7 @@ export function NewProfileDialog({
                 submitBehavior="submit"
                 returnKeyType="done"
                 editable={!creating}
-                autoFocus={Platform.OS !== 'web'}
+                autoFocus
               />
             </FormRow>
           )}

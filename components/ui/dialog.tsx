@@ -85,7 +85,6 @@ function DialogContent({
   busy = false,
   closeDisabled = false,
   returnFocusTo,
-  onOpenAutoFocus,
   onCloseAutoFocus,
   style,
   children,
@@ -112,7 +111,7 @@ function DialogContent({
   const { open } = DialogPrimitive.useRootContext()
   useRegisteredOverlay(open)
   const contentRef = useRef<View>(null)
-  const focusReturn = useDialogFocusReturn({ returnFocusTo, onOpenAutoFocus, onCloseAutoFocus })
+  const focusReturn = useDialogFocusReturn({ open, returnFocusTo, onCloseAutoFocus })
   // Chromium blurs a button the moment it disables (lessons-learned/rnweb-disabled-under-focus-blurs.md).
   useEffect(() => {
     if (Platform.OS !== 'web' || !open || !busy) return

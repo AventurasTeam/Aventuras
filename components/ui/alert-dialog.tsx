@@ -100,7 +100,6 @@ function AlertDialogContent({
   busy = false,
   returnFocusTo,
   aboveOpenPopover = false,
-  onOpenAutoFocus,
   onCloseAutoFocus,
   style,
   children,
@@ -120,7 +119,7 @@ function AlertDialogContent({
   const { open } = AlertDialogPrimitive.useRootContext()
   useRegisteredOverlay(open)
   const contentRef = useRef<View>(null)
-  const focusReturn = useDialogFocusReturn({ returnFocusTo, onOpenAutoFocus, onCloseAutoFocus })
+  const focusReturn = useDialogFocusReturn({ open, returnFocusTo, onCloseAutoFocus })
   // Chromium blurs a button the moment it disables, and with every action off the dialog is all
   // that's left to hold focus (lessons-learned/rnweb-disabled-under-focus-blurs.md).
   useEffect(() => {
