@@ -533,8 +533,10 @@ User-supplied id format follows the HF convention
 `^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$` with no `..` or `--` and no
 segment starting or ending with `.` or `-`, so a folder name maps back
 to one id). On desktop main checks every model id the renderer sends by
-the same rule, except `Remove`'s: a damaged folder's derived id can
-break it, and the folder must stay removable. Collision checks compare `sanitizeModelDirName(id)` (lowercased
+the same rule, and on Android the download driver and the runtime check
+every id they write under, `Remove`'s excepted on both: a damaged
+folder's derived id can break the rule, and the folder must stay
+removable. Collision checks compare `sanitizeModelDirName(id)` (lowercased
 `/` → `--`) against every existing install under `<embedders-root>`
 (including damaged folders) and every curated catalog entry, so a
 custom import cannot shadow a catalog model or inherit curated

@@ -12,14 +12,14 @@ import { logger } from '@/lib/diagnostics'
 import { messageOf } from '@/lib/thrown'
 
 import { EmbedderDownloadError } from './failure'
-import { isValidModelId, resolveHfModel } from './hf-model'
+import { resolveHfModel } from './hf-model'
 import { resolveImportPick } from './import-pick.native'
 import { importSetProblem, type ImportSetProblem } from './import-set'
 import { checkInstallArgs } from './install-args'
 import { fetchModelCard } from './model-card'
 import { localModelMetaSchema, type LocalModelMeta } from '../installed'
 import { lazyModule } from '../lazy-module'
-import { modelDir } from '../local/paths.native'
+import { requireModelDir } from '../local/paths.native'
 import { evictBundle, setLocalModelEp, smokeTestLocal } from '../local/runtime.native'
 
 const HASH_CHUNK_BYTES = 1024 * 1024
@@ -115,13 +115,6 @@ function writeManifest(dir: Directory, manifest: LocalModelMeta): void {
   }
 }
 
-// An id the rule refuses names no model's folder: `..` resolves to the app's files folder, '' and
-// '.' to the embedders root itself.
-function folderOf(modelId: string): Directory {
-  if (!isValidModelId(modelId)) throw new Error(`${modelId} is not a valid model id`)
-  return modelDir(modelId)
-}
-
 // A committed install is never a partial: no download, stage or delete touches a folder holding one.
 function holdsManifest(dir: Directory): boolean {
   return new File(dir, 'meta.json').exists
@@ -157,7 +150,7 @@ async function stagePick(
 ): Promise<StagedImportFile[]> {
   const picked = resolveImportPick(handle)
   if (!picked) throw new Error('This file pick is no longer available; pick the files again')
-  const dir = folderOf(modelId)
+  const dir = requireModelDir(modelId)
   const problem = importSetProblem(picked)
   if (problem) throw new Error(importSetMessage(problem))
   const targets = picked.map((file) => ({ uri: file.uri, fileName: stagedFileName(file.name) }))
@@ -210,7 +203,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
     async downloadFile({ modelId, row, onProgress }) {
       // Each attempt starts uncancelled: a Cancel stops the attempt it lands on, never the next.
       cancelled = false
-      const dir = folderOf(modelId)
+      const dir = requireModelDir(modelId)
       if (holdsManifest(dir)) {
         throw new EmbedderDownloadError(
           'invalid-request',
@@ -298,7 +291,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
 
     // Native has no stream-time hash (desktop hashes inline in main), so read the file back.
     async computeSha256({ modelId, fileName }) {
-      return (await hashFile(new File(folderOf(modelId), fileName))).toLowerCase()
+      return (await hashFile(new File(requireModelDir(modelId), fileName))).toLowerCase()
     },
 
     async cancelDownload(modelId) {
@@ -346,7 +339,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
 
     async persistInstall(args) {
       const { modelId, licenseText, attestation, manifest } = checkInstallArgs(args)
-      const dir = folderOf(modelId)
+      const dir = requireModelDir(modelId)
       const meta = localModelMetaSchema.parse({
         id: modelId,
         installedAt: attestation.timestamp,
@@ -370,7 +363,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
     },
 
     async deletePartial(modelId) {
-      const dir = folderOf(modelId)
+      const dir = requireModelDir(modelId)
       if (holdsManifest(dir)) return 'kept-installed'
       await evictBundle(modelId)
       if (!dir.exists) return 'absent'

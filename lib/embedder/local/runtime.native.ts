@@ -6,7 +6,7 @@ import { messageOf } from '@/lib/thrown'
 import type { EmbedderInstalledFolder, EmbedderWriteResult } from '@/types/embedder-bridge'
 
 import { abortedEmbedError } from './cancel'
-import { embeddersRoot, modelDir } from './paths.native'
+import { embeddersRoot, modelDir, requireModelDir } from './paths.native'
 import { meanPoolAndNormalize } from './pooling'
 import { onLocalModelIdle, withLocalModelHold } from './removal-mark'
 import { replaceFileText } from './replace-file.native'
@@ -377,7 +377,12 @@ export function setLocalModelEp(
     if (!isExecutionProviderFor(embedderPlatformKey(), ep)) {
       throw new EmbedderInitError(`Execution provider "${ep}" is not available on this device.`)
     }
-    const dir = modelDir(modelId)
+    let dir: Directory
+    try {
+      dir = requireModelDir(modelId)
+    } catch (error) {
+      throw epChangeFailure(error)
+    }
     if (!dir.exists) throw new EmbedderInitError(`No model folder for ${modelId}.`)
     if (opts.test) await testSessionUnder(modelId, ep)
     try {
@@ -498,7 +503,7 @@ export async function recordLocalTestOutcome(
   modelId: string,
   outcome: LastTestOutcome,
 ): Promise<void> {
-  const dir = modelDir(modelId)
+  const dir = requireModelDir(modelId)
   // A test can outlive its model's folder; recording must not bring the folder back.
   if (!new File(dir, 'meta.json').exists) {
     throw new Error(`No installed model in ${dir.name}`)

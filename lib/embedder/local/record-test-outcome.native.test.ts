@@ -60,4 +60,15 @@ describe('recordLocalTestOutcome (native)', () => {
     )
     expect(disk.size).toBe(0)
   })
+
+  it('refuses an id the id rule refuses, writing nothing where it resolves', async () => {
+    // modelDir('..') is the app's documents folder, here holding a meta.json of its own.
+    disk.set('file:///documents/embedders/../meta.json', '{}')
+
+    await expect(recordLocalTestOutcome('..', { at: AT, ok: true })).rejects.toThrow(
+      '.. is not a valid model id',
+    )
+
+    expect([...disk.keys()]).toEqual(['file:///documents/embedders/../meta.json'])
+  })
 })

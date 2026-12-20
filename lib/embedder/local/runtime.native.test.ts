@@ -985,6 +985,25 @@ describe('setLocalModelEp (native)', () => {
     expect(tempFiles('acme--ep-source')).toEqual([])
   })
 
+  // modelDir('..') is the app's documents folder, which the fake tree holds as a folder named '..'.
+  it.each(['..', 'acme--ep/x', 'damaged'])(
+    'refuses the id %s, which the id rule refuses, writing nothing',
+    async (modelId) => {
+      fakeFs.folders['..'] = { ...SEEDED_TOKENIZER }
+      fakeFs.folders['acme--ep--x'] = { ...SEEDED_TOKENIZER }
+      fakeFs.folders.damaged = { ...SEEDED_TOKENIZER }
+
+      const error = await rejectionOf(setLocalModelEp(modelId, 'nnapi', 'user', { test: true }))
+
+      expect(error).toBeInstanceOf(EmbedderInitError)
+      expect(error).toMatchObject({ message: `${modelId} is not a valid model id` })
+      expect(fakeFs.folders['..']).toEqual(SEEDED_TOKENIZER)
+      expect(fakeFs.folders['acme--ep--x']).toEqual(SEEDED_TOKENIZER)
+      expect(fakeFs.folders.damaged).toEqual(SEEDED_TOKENIZER)
+      expect(harness.sessionCreates).toBe(0)
+    },
+  )
+
   it.each<[string, EmbedderPlatformKey | null, ExecutionProviderName]>([
     ["an EP this platform's table lacks", 'android', 'coreml'],
     ['any EP on an unknown platform', null, 'cpu'],

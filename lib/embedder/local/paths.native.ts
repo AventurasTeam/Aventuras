@@ -1,6 +1,7 @@
 import { Directory, Paths } from 'expo-file-system'
 
 import { sanitizeModelDirName } from './sanitize'
+import { isValidModelId } from '../download/hf-model'
 
 // Android canon roots embedders at <internal>/files/embedders/, iOS at
 // <documents>/embedders/ (docs/memory/model-management.md → Storage layout).
@@ -21,4 +22,11 @@ export function modelDir(modelId: string): Directory {
     if (clash) throw new Error(`Model id collides with existing folder: ${clash.name}`)
   }
   return new Directory(root, name)
+}
+
+/** `modelDir` for an id the id rule accepts. Any other names no model's folder and throws: `..`
+ *  resolves to the app's documents folder, '' and '.' to the embedders root. */
+export function requireModelDir(modelId: string): Directory {
+  if (!isValidModelId(modelId)) throw new Error(`${modelId} is not a valid model id`)
+  return modelDir(modelId)
 }
