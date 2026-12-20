@@ -224,26 +224,6 @@ slice-planning gate forces its resolution before that slice is planned.
   re-triaging that entry: a same-dim cross-model E2E, or a reworded
   reason it stays parked.
 
-- **A rescan that fails after a ready listing unmounts the installed
-  Embedding models rows.** `lib/stores/ui/installed-models.ts` replaces
-  a ready listing with `error` when a later refresh fails, so a rescan
-  failing after `Test embedder` unmounts the installed rows and drops
-  that test's result line. The download dialog is exempt: it mounts
-  once at panel level, not per row, and `+ Add model` stays disabled
-  until a fresh listing lands. By design
-  today: a failed listing never reads as empty. Found at Slice 7.5's
-  review (2026-12-05). Since Slice 7.8's review a row's Test result and
-  a kept EP refusal live in an app-wide store
-  (`lib/stores/ui/installed-model-runs.ts`) and come back with the rows,
-  but the panel prunes its expanded rows against each listing and a
-  failed one prunes them all (`installed === null` in `keepListed`,
-  `components/compounds/embedding-models-panel.tsx:135-138`), so they
-  come back inside collapsed rows. Older than Slice 7.8. Added at Slice
-  7.8's review (2026-12-07). **Settled by** a decision whether an error
-  after a ready listing keeps the installed rows and shows an error
-  line; if it doesn't, pruning the expanded rows only on a landed
-  listing.
-
 - **A story can be deleted while its embedding swap stages.**
   `deleteStory` (`lib/actions/stories/delete-story.ts`) refuses only
   while one of the story's branches is generating; unlike branch delete

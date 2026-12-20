@@ -124,8 +124,8 @@ function removeRowMenu(model: InstalledModelInfo): ReactNode {
   return <RemoveLocalModelRowMenu model={model} />
 }
 
-function keepListed(dirNames: string[], installed: readonly InstalledModelInfo[] | null): string[] {
-  const kept = dirNames.filter((dirName) => installed?.some((m) => m.dirName === dirName))
+function keepListed(dirNames: string[], installed: readonly InstalledModelInfo[]): string[] {
+  const kept = dirNames.filter((dirName) => installed.some((m) => m.dirName === dirName))
   return kept.length === dirNames.length ? dirNames : kept
 }
 
@@ -193,13 +193,14 @@ export function EmbeddingModelsPanel({
   const executionProviders = executionProvidersFor(platformKey)
   // Every row's "last tested" reads one clock, retaken per listing so no result postdates it.
   const [nowMs, setNowMs] = useState(() => Date.now())
-  // Pruned when the listing changes, so a folder removed and reinstalled comes back collapsed.
+  // Pruned when a listing lands, so a folder removed and reinstalled comes back collapsed; a failed
+  // listing (null) prunes nothing, so its rows come back as they were.
   const [expanded, setExpanded] = useState<string[]>([])
   const [listedFor, setListedFor] = useState(installed)
   if (listedFor !== installed) {
     setListedFor(installed)
     setNowMs(Date.now())
-    setExpanded((prev) => keepListed(prev, installed))
+    if (installed !== null) setExpanded((prev) => keepListed(prev, installed))
   }
   // Every landing, an unchanged listing's included; a failed one (no listing) prunes nothing. At
   // mount too: listings may have landed while App Settings was closed.

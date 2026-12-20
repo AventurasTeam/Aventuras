@@ -908,6 +908,10 @@ Tapping the row expands to:
   two exclude each other on a row, and a saved pick shows until a
   listing begun after the write lands. Disabled on a damaged install.
 
+A failed listing unmounts the rows and collapses none of them: once a
+listing lands, they come back as they were. A row that leaves a landed
+listing (a removal, say) comes back collapsed.
+
 Rows carry no `Set as default`: [Memory](#memory)'s card picks the
 default embedder.
 
