@@ -1070,14 +1070,6 @@ slice-planning gate forces its resolution before that slice is planned.
   constructor is now `brokenHealthOf`, through which every resolver
   failure maps.
 
-- **`P1`'s cached entry misleads in `model-lists.test.ts`.**
-  `lib/actions/settings/model-lists.test.ts:37` gives the fixture's
-  cached entry the id `'listed'` but no `listed: true`, which misleads
-  now that the flag decides what the remove writer drops. Older than
-  Slice 7.7 (M7.3's fixture); found by its review (2026-12-16). **Settled by**
-  renaming the id or setting the flag, whichever the tests that read it
-  mean.
-
 - **`useReportedOpen` loses a second change in the same task.**
   `hooks/use-reported-open.ts:12` compares the next value against the
   last render's `open`, so a second change before a render is dropped:
