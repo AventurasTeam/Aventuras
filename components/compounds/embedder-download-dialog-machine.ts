@@ -4,6 +4,7 @@ import type {
   HfGraphOption,
   HfResolveResult,
   InstallCollision,
+  ModelCardResult,
   ResolvedHfModel,
 } from '@/lib/embedder'
 import type {
@@ -131,14 +132,7 @@ export type DialogState =
   | { kind: 'hf-input' }
   | { kind: 'resolving'; input: string }
   | { kind: 'card-fetch'; meta: ModelMeta }
-  | ({
-      kind: 'license'
-      meta: ModelMeta
-      licenseText: string
-      licenseName: string
-      licenseKind: LicenseKind
-      licenseLink?: string
-    } & LicenseVariant)
+  | ({ kind: 'license' } & ModelCardResult & LicenseVariant)
   | { kind: 'ep-picker'; meta: ModelMeta; hf: HfSeed; license: AcceptedLicense }
   | {
       kind: 'import-confirm'
@@ -161,14 +155,7 @@ export type DialogState =
 
 export type DialogAction =
   | { type: 'submit-hf-input'; input: string }
-  | ({
-      type: 'card-fetched'
-      meta: ModelMeta
-      licenseText: string
-      licenseName: string
-      licenseKind: LicenseKind
-      licenseLink?: string
-    } & LicenseVariant)
+  | ({ type: 'card-fetched' } & ModelCardResult & LicenseVariant)
   | { type: 'card-fetch-failed'; message: string }
   | { type: 'resolve-failed'; cause: 'not-found' | 'gated' | 'unreachable'; message: string }
   | { type: 'validation-failed'; missingFiles: string[] }
@@ -232,13 +219,7 @@ export type StagedImportFile = { fileName: string; sha256: string }
 export type PersistInstallArgs = EmbedderPersistInstallArgs
 
 export type DialogDriver = {
-  fetchModelCard(source: CardSource): Promise<{
-    meta: ModelMeta
-    licenseText: string
-    licenseName: string
-    licenseKind: LicenseKind
-    licenseLink?: string
-  }>
+  fetchModelCard(source: CardSource): Promise<ModelCardResult>
   resolveHfModel(input: string): Promise<HfResolveResult>
   downloadFile(args: {
     modelId: string

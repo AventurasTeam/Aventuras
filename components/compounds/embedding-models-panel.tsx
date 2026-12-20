@@ -51,6 +51,7 @@ import {
   currentStoryStore,
   installedModelRunsStore,
   installedModelsStore,
+  type TestRun,
 } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
 
@@ -74,7 +75,6 @@ type SetModelEpFn = (
   ep: ExecutionProviderName,
   source: 'catalog' | 'user',
 ) => Promise<void>
-type TestState = 'idle' | 'running' | EmbedderTestResult
 type LastTest = InstalledModelInfo['lastTest']
 
 function setStoredModelEp(
@@ -224,9 +224,7 @@ export function EmbeddingModelsPanel({
       { backend: 'local', modelId, providerId: null },
       { db, runInTransaction },
     ).catch((e: unknown) => {
-      logger.error('embedder.default_save_failed', {
-        error: e instanceof Error ? e.message : String(e),
-      })
+      logger.error('embedder.default_save_failed', { error: messageOf(e) })
     })
   }, [])
 
@@ -531,8 +529,6 @@ function InstalledModelRow({
 }) {
   const testRun = installedModelRunsStore.useTestRun(model.dirName)
   const epChange = installedModelRunsStore.useEpChange(model.dirName)
-  const testState: TestState =
-    testRun === undefined ? 'idle' : testRun.status === 'running' ? 'running' : testRun.result
   const storedEp = effectiveExecutionProvider(
     model.runtimeEp,
     getCatalogEntry(model.id),
@@ -540,7 +536,7 @@ function InstalledModelRow({
   )
   const ready = isInstalledModelReady(model)
   // Exclusive on the row: a test during a provider change could pass on the old provider.
-  const testRunning = testState === 'running'
+  const testRunning = testRun?.status === 'running'
   const changingEp = epChange?.status === 'testing'
   const catalogName =
     model.source === 'catalog' ? getCatalogEntry(model.id)?.displayName : undefined
@@ -618,7 +614,7 @@ function InstalledModelRow({
               {testRunning ? t('settings:embedding.testing') : t('settings:embedding.testButton')}
             </Text>
           </Button>
-          <TestResultLine testState={testState} />
+          <TestResultLine testRun={testRun} />
         </View>
         {executionProviders.length > 1 ? (
           <ExecutionProviderSelect
@@ -689,25 +685,26 @@ function LastTestLine({ lastTest, nowMs }: { lastTest: LastTest; nowMs: number }
   )
 }
 
-function TestResultLine({ testState }: { testState: TestState }) {
-  if (testState === 'idle' || testState === 'running') return null
-  if (testState.ok) {
+function TestResultLine({ testRun }: { testRun: TestRun | undefined }) {
+  if (testRun?.status !== 'done') return null
+  const result = testRun.result
+  if (result.ok) {
     return (
       <Text size="sm" className="text-success">
-        {t('settings:embedding.testOk', { dim: testState.dim, ms: testState.ms })}
+        {t('settings:embedding.testOk', { dim: result.dim, ms: result.ms })}
       </Text>
     )
   }
   return (
     <View className="gap-1">
       <Text size="sm" className="text-danger">
-        {t(`settings:embedding.testFailed.${testState.kind}` as const)}
+        {t(`settings:embedding.testFailed.${result.kind}` as const)}
       </Text>
       <Text size="xs" variant="muted">
         {t('embedder:failure.technicalDetail')}
       </Text>
       <Text size="xs" className="font-mono">
-        {testState.message}
+        {result.message}
       </Text>
     </View>
   )

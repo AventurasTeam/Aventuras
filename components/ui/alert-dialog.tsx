@@ -12,7 +12,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
   type ViewProps,
   type ViewStyle,
@@ -22,6 +21,7 @@ import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 
 import { buttonTextVariants, buttonVariants } from '@/components/ui/button'
 import { DialogKeyboardFrame } from '@/components/ui/dialog-keyboard-frame'
+import { useDialogMaxHeight } from '@/components/ui/dialog-max-height'
 import { FocusOrigin, useDialogFocusReturn } from '@/components/ui/focus-return'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { useScrimClass } from '@/components/ui/scrim'
@@ -65,13 +65,6 @@ function AlertDialogOverlay({
     </FullWindowOverlay>
   )
 }
-
-// The overlay is `position: fixed` and never scrolls, so a panel taller than the
-// viewport escapes past both edges — title above it, actions below it, neither
-// reachable. Cap the panel and scroll its body instead.
-const MAX_HEIGHT_RATIO = 0.9
-// Native caps against the keyboard frame's space above the soft keyboard, as Dialog does.
-const NATIVE_MAX_HEIGHT = `${MAX_HEIGHT_RATIO * 100}%` as const
 
 // Over a Popover held open beneath it: the Popover's web overlay sits at 100 (popover.tsx), above a
 // plain dialog's z-50, so that a Popover opened from a dialog paints over it.
@@ -127,7 +120,7 @@ function AlertDialogContent({
     const content = contentRef.current as unknown as HTMLElement | null
     if (content != null && !content.contains(document.activeElement)) content.focus()
   }, [open, busy])
-  const { height } = useWindowDimensions()
+  const maxHeight = useDialogMaxHeight()
   const { body, actions } = partitionActions(children)
   return (
     <AlertDialogPortal hostName={portalHost}>
@@ -144,10 +137,7 @@ function AlertDialogContent({
             )}
             // Flattened: Radix's AlertDialogContent Slottable layer spreads style, turning an array
             // into indexed keys the DOM rejects (Dialog's content has no such layer).
-            style={StyleSheet.flatten([
-              { maxHeight: Platform.OS === 'web' ? height * MAX_HEIGHT_RATIO : NATIVE_MAX_HEIGHT },
-              style,
-            ])}
+            style={StyleSheet.flatten([{ maxHeight }, style])}
             {...props}
             {...focusReturn}
           >

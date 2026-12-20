@@ -35,6 +35,7 @@ import {
   type HfResolveFailure,
   type ImportSetProblem,
   type InstallCollision,
+  type ModelCardResult,
   type ResolvedHfModel,
 } from '@/lib/embedder'
 import { byteSizeLabel, t } from '@/lib/i18n'
@@ -65,7 +66,6 @@ import {
   type ImportFailure,
   type ImportValues,
   type InstallOptions,
-  type LicenseKind,
   type PersistInstallArgs,
   type VerifyResult,
 } from './embedder-download-dialog-machine'
@@ -83,7 +83,7 @@ function openExternalUrl(url: string): void {
   void Linking.openURL(url).catch((e: unknown) => {
     logger.error('embedder.open_external_failed', {
       url,
-      error: e instanceof Error ? e.message : String(e),
+      error: messageOf(e),
     })
   })
 }
@@ -392,13 +392,7 @@ function LicenseBody({
   licenseName,
   licenseKind,
   licenseLink,
-}: {
-  meta: { source: string; revision: string; sizeBytes: number; fileCount: number }
-  licenseText: string
-  licenseName: string
-  licenseKind: LicenseKind
-  licenseLink?: string
-}) {
+}: ModelCardResult) {
   const isModelCard = licenseKind === 'model-card'
   return (
     <View className="gap-3">
@@ -1272,11 +1266,7 @@ async function fetchCatalogCard(ctx: {
     if (isCancelled()) return
     dispatch({
       type: 'card-fetched',
-      meta: card.meta,
-      licenseText: card.licenseText,
-      licenseName: card.licenseName,
-      licenseKind: card.licenseKind,
-      licenseLink: card.licenseLink,
+      ...card,
       variant: 'catalog',
     })
   } catch (err) {
@@ -1339,11 +1329,7 @@ async function resolveHfStep(ctx: {
     if (isCancelled()) return
     dispatch({
       type: 'card-fetched',
-      meta: card.meta,
-      licenseText: card.licenseText,
-      licenseName: card.licenseName,
-      licenseKind: card.licenseKind,
-      licenseLink: card.licenseLink,
+      ...card,
       variant: 'hf-id',
       hf: hfSeed(model, defaultEp),
     })

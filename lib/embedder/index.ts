@@ -160,6 +160,7 @@ export {
 export type { CatalogDownloadPlanRow, DownloadPlanRow } from './download/catalog-files'
 
 export { fetchModelCard } from './download/model-card'
+export type { ModelCardResult } from './download/model-card'
 
 export {
   hfInstallPlan,

@@ -2,8 +2,8 @@
 // contract: docs/memory/model-management.md → Download flow.
 import type { DialogDriver } from '@/components/compounds/embedder-download-dialog-machine'
 import { logger } from '@/lib/diagnostics'
-import type { EmbedderBridge } from '@/types/embedder-bridge'
 
+import { resolveBridge } from './bridge'
 import { EmbedderDownloadError } from './failure'
 import { resolveHfModel } from './hf-model'
 import { checkInstallArgs } from './install-args'
@@ -17,14 +17,6 @@ class DownloadCancelledError extends Error {
   constructor() {
     super('Download cancelled')
   }
-}
-
-function resolveBridge(): EmbedderBridge {
-  const bridge = globalThis.window?.aventurasEmbedder
-  if (!bridge) {
-    throw new Error('Embedder bridge unavailable — Electron preload not loaded.')
-  }
-  return bridge
 }
 
 function hashKey(modelId: string, fileName: string): string {
