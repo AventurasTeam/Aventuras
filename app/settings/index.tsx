@@ -30,12 +30,13 @@ import {
   APP_SETTINGS_TABS,
   type AppSettingsRailTabId,
 } from '@/components/app-settings/tabs'
+import { appSettingsTitleSegments } from '@/components/app-settings/title-segments'
 import { useAppSettingsTabs } from '@/components/app-settings/use-app-settings-tabs'
 import { useAppSettingsSecondaryLines } from '@/components/app-settings/use-tab-secondary-lines'
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
+import { Breadcrumb } from '@/components/compounds/breadcrumb'
 import { ScreenShell } from '@/components/shells/screen-shell'
 import { SettingsShell } from '@/components/shells/settings-shell'
-import { Text } from '@/components/ui/text'
 import { useMasterDetailBack } from '@/hooks/use-master-detail-back'
 import { useOverlaySurface } from '@/hooks/use-overlay-surface'
 import { useTier } from '@/hooks/use-tier'
@@ -109,7 +110,12 @@ function AppSettingsSurface() {
   return (
     <ScreenShell
       variant="app"
-      title={<Text className="font-semibold">{t('settings:title')}</Text>}
+      title={
+        <Breadcrumb
+          segments={appSettingsTitleSegments(isPhone, selectedTab, requestTab)}
+          testID="app-settings-breadcrumb"
+        />
+      }
       onBack={handleBack}
       actions={
         <AppActionsMenu

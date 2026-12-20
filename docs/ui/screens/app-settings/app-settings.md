@@ -1593,7 +1593,13 @@ expression itself.
   Composer, Data, About, Diagnostics) omit secondary.
 - **Top-bar shape on phone** is the app-level non-root variant per
   [`mobile/navigation.md → Phone`](../../foundations/mobile/navigation.md#phone--640-px):
-  slim single-row `[←] [App Settings] [⚲]`. No `⛭` (this surface
+  slim single-row `[←] [App Settings] [⚲]` in list state. With a tab
+  open the title is a breadcrumb, `[←] [App Settings / <tab>] [⚲]`,
+  as Story Settings' is: `App Settings` is tappable and returns to the
+  tab list through the same guard as `←`
+  ([`save-sessions.md → Session semantics`](../../patterns/save-sessions.md#session-semantics)),
+  and the tab segment is inert. Tablet and desktop, where the rail
+  persists, show `App Settings` alone. No `⛭` (this surface
   isn't in-story; nothing for `⛭` to point to). No `⚙`
   (self-reference per
   [`principles.md → Settings icon scope`](../../principles.md#settings-icon-scope)).

@@ -42,6 +42,7 @@ import {
   type SettingsLinkParams,
 } from './settings-links'
 import { type AppSettingsFormTabId, type AppSettingsRailTabId } from './tabs'
+import { appSettingsTitleSegments } from './title-segments'
 import { useAppSettingsTabs, type AppSettingsTabs } from './use-app-settings-tabs'
 
 // Wrapped, not replaced: the commit runs for real over the test db, and a test can hold or fail one.
@@ -1143,6 +1144,18 @@ const GUARDED_INTENTS: [string, GuardedIntent][] = [
       isPhone: true,
       params: { tab: 'providers' },
       start: (h) => h.tabs().requestTab(null),
+      ran: (h) => h.tabs().activeTab === null,
+    },
+  ],
+  [
+    "a press on the phone breadcrumb's App Settings segment",
+    {
+      isPhone: true,
+      params: { tab: 'providers' },
+      start: (h) => {
+        const { selectedTab, requestTab } = h.tabs()
+        appSettingsTitleSegments(true, selectedTab, requestTab)[0]?.onPress?.()
+      },
       ran: (h) => h.tabs().activeTab === null,
     },
   ],

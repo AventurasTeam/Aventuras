@@ -81,22 +81,6 @@ slice-planning gate forces its resolution before that slice is planned.
   helper module under `lib/actions/settings/__tests__/` the files
   import.
 
-- **App Settings shows no tab context on phone.** With a tab open on
-  phone, App Settings' top bar reads only `App Settings`, while
-  [`collapse.md → Two-pane navigation surfaces`](../ui/foundations/mobile/collapse.md#two-pane-navigation-surfaces-world-plot-settings)
-  has the content route's sub-header or breadcrumb show the selected
-  row (`Story Settings / Generation`), and
-  [`app-settings.md → Mobile expression`](../ui/screens/app-settings/app-settings.md#mobile-expression)
-  draws the phone top bar as `[←] [App Settings] [⚲]`. Story Settings
-  has the breadcrumb. A matching App Settings segment would need the
-  tab-switch guard, since
-  [`save-sessions.md → Session semantics`](../ui/patterns/save-sessions.md#session-semantics)
-  counts a breadcrumb segment among the guarded tab changes. Older than
-  Slice 7.4, which left it. Found at Slice 7.4's planning (2026-12-06).
-  **Settled by** a canon call between the two docs, then either an App
-  Settings breadcrumb segment behind the tab-switch guard or a Mobile
-  expression line saying App Settings shows none.
-
 - **`font-mono` on an `Input` or `Textarea` crashes Android.** The
   primitives (`components/ui/input.tsx:123-135`,
   `components/ui/textarea.tsx:86-109`) hand a consumer's font-family
