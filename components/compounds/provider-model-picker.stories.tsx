@@ -13,6 +13,7 @@ import {
   type ModelRef,
   type ProviderSource,
 } from './provider-model-picker'
+import { pickerRowId } from './provider-model-picker-scroll'
 import { Text } from '../ui/text'
 
 const ANTHROPIC: ProviderSource = {
@@ -176,10 +177,14 @@ function DemoPicker({
 
 const selectedModel = (modelId: string) => t('modelPicker.selectedModel', { modelId })
 
-// Rows carry `<list id>-<rowId>` ids; the provider-section one is the `provider-` twin.
+// Rows carry `<list id>-<pickerRowId>` ids; the list id is a useId.
+function optionRowNow(source: 'favorite' | 'provider', ref: ModelRef): HTMLElement | undefined {
+  const suffix = `-${pickerRowId(source, ref)}`
+  return screen.queryAllByRole('option').find((el) => el.id.endsWith(suffix))
+}
+
 function providerRowNow(ref: ModelRef): HTMLElement {
-  const suffix = `-provider-${ref.providerId}-${ref.modelId}`
-  const row = screen.queryAllByRole('option').find((el) => el.id.endsWith(suffix))
+  const row = optionRowNow('provider', ref)
   if (row === undefined) throw new Error(`No provider row for ${ref.providerId}/${ref.modelId}`)
   return row
 }
@@ -296,14 +301,10 @@ function missingValueTrigger(): HTMLElement {
   })
 }
 
-// Rows carry `<list id>-<rowId>` ids; the favourite twin is the `favorite-` one.
 async function favoriteRow(ref: ModelRef): Promise<HTMLElement> {
-  const suffix = `-favorite-${ref.providerId}-${ref.modelId}`
   let row: HTMLElement | undefined
   await waitFor(async () => {
-    row = screen
-      .getAllByRole('option', { name: new RegExp(ref.modelId) })
-      .find((el) => el.id.endsWith(suffix))
+    row = optionRowNow('favorite', ref)
     await expect(row).toBeDefined()
   })
   return row!
@@ -513,9 +514,7 @@ export const OpensScrolledToSelection: Story = {
     await waitFor(
       async () => {
         const listbox = screen.getByRole('listbox')
-        const row = screen
-          .getAllByRole('option', { name: /model-50/ })
-          .find((el) => el.id.endsWith('-provider-bulk-model-50'))
+        const row = optionRowNow('provider', BULK_SELECTED)
         await expect(row).toBeDefined()
         const box = listbox.getBoundingClientRect()
         const rect = row!.getBoundingClientRect()
@@ -1074,9 +1073,7 @@ async function playRefreshKeepsFocusAsRowsShift({ phone }: { phone: boolean }) {
   landPendingRefresh()
   await screen.findByRole('group', { name: sectionHeader('Beta', 2) })
   await waitFor(() =>
-    expect(
-      screen.queryAllByRole('option').some((el) => el.id.endsWith('-favorite-beta-beta-2')),
-    ).toBe(false),
+    expect(optionRowNow('favorite', { providerId: 'beta', modelId: 'beta-2' })).toBeUndefined(),
   )
   await expectSectionAtTop(sectionHeader('Beta', 2), { providerId: 'beta', modelId: 'beta-1' })
   await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'false'))

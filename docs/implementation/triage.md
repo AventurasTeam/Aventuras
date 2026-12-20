@@ -661,17 +661,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the effect following the highlight's own
   user-driven changes only, not a new `sections` identity or a reset.
 
-- **Two picker rows can share an id.** `pickerRowId`
-  (`components/compounds/provider-model-picker-scroll.ts`) joins the
-  source, provider id and model id with `-`, so model `c` under
-  provider `a-b` and model `b-c` under provider `a` both read
-  `provider-a-b-c`, as the `rowId` it was copied from did. A collision
-  gives the substrate two rows sharing one highlight and selection key.
-  Latent: it needs one provider id to be another's followed by `-`
-  and more, which generated ids (`prov_<uuid>`, `lib/ids/generate.ts`)
-  never are. Pre-existing. Found at Slice 7.14's review (2026-12-18).
-  **Settled by** an id that can't collide, such as a JSON tuple.
-
 - **A narrative row with no override shows the run gate's reason
   nowhere.** `SearchableOverlayList` adds the disabled-reason tooltip
   only on Shape 1's trigger; the Shape 2 dialog ignores

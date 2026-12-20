@@ -37,12 +37,29 @@ const EMBED_ONLY: ProviderSource = {
 const PROVIDERS = [OPENAI, ROUTER, UNFETCHED, UNFETCHED_TWO, EMPTY, EMBED_ONLY]
 
 describe('pickerRowId', () => {
-  it('keys a row by its source, provider and model', () => {
-    expect(pickerRowId('provider', { providerId: 'openai', modelId: 'gpt-5' })).toBe(
-      'provider-openai-gpt-5',
+  it('keeps a provider id ending in the separator apart from its neighbour', () => {
+    expect(pickerRowId('provider', { providerId: 'a-b', modelId: 'c' })).not.toBe(
+      pickerRowId('provider', { providerId: 'a', modelId: 'b-c' }),
     )
-    expect(pickerRowId('favorite', { providerId: 'openai', modelId: 'gpt-5' })).toBe(
-      'favorite-openai-gpt-5',
+    expect(pickerRowId('favorite', { providerId: 'a-b', modelId: 'c' })).not.toBe(
+      pickerRowId('favorite', { providerId: 'a', modelId: 'b-c' }),
+    )
+  })
+
+  it('gives every source, provider and model a distinct id', () => {
+    const providerIds = ['a', 'a-b', 'a:b', 'a%3Ab', 'a b']
+    const modelIds = ['c', 'b-c', 'b:c', ':c', 'b%3Ac', 'b c']
+    const ids = (['favorite', 'provider'] as const).flatMap((source) =>
+      providerIds.flatMap((providerId) =>
+        modelIds.map((modelId) => pickerRowId(source, { providerId, modelId })),
+      ),
+    )
+    expect(new Set(ids).size).toBe(2 * providerIds.length * modelIds.length)
+  })
+
+  it('carries no whitespace, so the row stays a valid aria-activedescendant target', () => {
+    expect(pickerRowId('provider', { providerId: 'my local', modelId: 'llama 3 8b' })).not.toMatch(
+      /\s/,
     )
   })
 })
@@ -60,31 +77,31 @@ describe('initialScrollRowIdOf', () => {
 
   it('anchors a healthy value on its own provider row, not its Favorites twin', () => {
     expect(initialScrollRowIdOf({ providerId: 'openai', modelId: 'gpt-5-mini' }, PROVIDERS)).toBe(
-      'provider-openai-gpt-5-mini',
+      pickerRowId('provider', { providerId: 'openai', modelId: 'gpt-5-mini' }),
     )
   })
 
   it("anchors a model missing from a non-first provider's catalog on its first offered row", () => {
     expect(initialScrollRowIdOf({ providerId: 'router', modelId: 'chat-removed' }, PROVIDERS)).toBe(
-      'provider-router-chat-1',
+      pickerRowId('provider', { providerId: 'router', modelId: 'chat-1' }),
     )
   })
 
   it('anchors a value the list does not offer on its provider’s first offered row', () => {
     expect(initialScrollRowIdOf({ providerId: 'router', modelId: 'embed-1' }, PROVIDERS)).toBe(
-      'provider-router-chat-1',
+      pickerRowId('provider', { providerId: 'router', modelId: 'chat-1' }),
     )
   })
 
   it('anchors a value with no row on an unfetched provider on that provider’s first row', () => {
     expect(initialScrollRowIdOf({ providerId: 'local', modelId: 'probed-gone' }, PROVIDERS)).toBe(
-      'provider-local-probed-1',
+      pickerRowId('provider', { providerId: 'local', modelId: 'probed-1' }),
     )
   })
 
   it('anchors a value matching a later row of an unfetched provider on its own row', () => {
     expect(initialScrollRowIdOf({ providerId: 'local-two', modelId: 'probed-b' }, PROVIDERS)).toBe(
-      'provider-local-two-probed-b',
+      pickerRowId('provider', { providerId: 'local-two', modelId: 'probed-b' }),
     )
   })
 
