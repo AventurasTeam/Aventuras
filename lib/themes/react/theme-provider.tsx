@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useMemo, useState, type ReactElement } from 'react'
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+} from 'react'
 import { useColorScheme } from 'react-native'
 
 import { resolveInitialTheme } from './seed'
@@ -20,12 +27,23 @@ function overrideProperties(theme: Theme): [string, string][] {
   return properties
 }
 
+/** What a provider writes inline on <html>: nothing unless its accent override took. */
+function inlineProperties(theme: Theme, registryTheme: Theme | undefined): Map<string, string> {
+  return new Map(theme === registryTheme ? [] : overrideProperties(theme))
+}
+
 export function ThemeProvider({
   children,
   themeId,
   initialThemeId,
   accentOverride,
 }: ThemeProviderProps): ReactElement {
+  // A nested provider hands <html> back to its parent's current values when it goes.
+  const parent = useContext(ThemeContext)
+  const parentTheme = parent?.theme
+  const parentRegistryTheme = parent?.themes.find((t) => t.id === parentTheme?.id)
+  const parentId = parentTheme?.id
+  const parentMode = parentTheme?.mode
   const prefersDark = useColorScheme() === 'dark'
   const [activeId, setActiveId] = useState(
     () => resolveInitialTheme(themeId ?? initialThemeId, prefersDark).id,
@@ -53,19 +71,31 @@ export function ThemeProvider({
   // screen gets the active theme not the :root fallback. A layout effect: first paint carries it.
   useLayoutEffect(() => {
     if (typeof document === 'undefined') return
-    document.documentElement.setAttribute('data-theme', theme.id)
-    document.documentElement.classList.toggle('dark', theme.mode === 'dark')
-  }, [theme.id, theme.mode])
-  // Removes only what it wrote, so a nested provider with no override never strips the root's.
+    const root = document.documentElement
+    root.setAttribute('data-theme', theme.id)
+    root.classList.toggle('dark', theme.mode === 'dark')
+    return () => {
+      if (parentId === undefined) root.removeAttribute('data-theme')
+      else root.setAttribute('data-theme', parentId)
+      root.classList.toggle('dark', parentMode === 'dark')
+    }
+  }, [theme.id, theme.mode, parentId, parentMode])
+  // Takes back only what it wrote, so a nested provider with no override never strips the root's.
   useLayoutEffect(() => {
     if (typeof document === 'undefined') return
-    if (theme === registryTheme) return
+    const written = inlineProperties(theme, registryTheme)
+    if (written.size === 0) return
     const { style } = document.documentElement
-    const written = overrideProperties(theme)
     for (const [name, cssValue] of written) style.setProperty(name, cssValue)
     return () => {
-      for (const [name] of written) style.removeProperty(name)
+      const restored =
+        parentTheme === undefined ? new Map() : inlineProperties(parentTheme, parentRegistryTheme)
+      for (const name of written.keys()) {
+        const cssValue = restored.get(name)
+        if (cssValue === undefined) style.removeProperty(name)
+        else style.setProperty(name, cssValue)
+      }
     }
-  }, [theme, registryTheme])
+  }, [theme, registryTheme, parentTheme, parentRegistryTheme])
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }

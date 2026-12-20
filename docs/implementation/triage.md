@@ -378,16 +378,6 @@ slice-planning gate forces its resolution before that slice is planned.
   by** a test over every theme and swatch, then a palette change or a
   criterion that names the exceptions.
 
-- **A nested storeless `ThemeProvider` leaves its `data-theme`
-  behind.** The `data-theme` and `.dark` layout effect in
-  `lib/themes/react/theme-provider.tsx` has no cleanup, so a nested
-  provider seeded with another theme (Storybook nesting, the dev
-  entry-card document on web) leaves its `data-theme` on `<html>`
-  after it unmounts; with a root accent override its colors then show
-  under the root's inline accent. Found while implementing Slice 7.9
-  (2026-12-13). **Settled by** the effect restoring the previous
-  values on cleanup.
-
 - **The dev entry-card document ignores the stored appearance and can
   mask it on web.** `components/dev/entry-card-dev-document.tsx:174-175`:
   on web it renders inline under the root and its storeless

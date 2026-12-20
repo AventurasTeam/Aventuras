@@ -116,3 +116,33 @@ describe('DensityProvider — web', () => {
     expect(density()).toBe('regular')
   })
 })
+
+function NestedRoot({ root, nested }: { root: 'compact' | 'regular'; nested: boolean }) {
+  return (
+    <DensityProvider setting={root}>
+      {nested ? <DensityProvider setting="comfortable">{null}</DensityProvider> : null}
+    </DensityProvider>
+  )
+}
+
+describe('DensityProvider — nested (web)', () => {
+  it("shows a nested provider's density while it is mounted and hands back the root's after", () => {
+    const { rerender } = render(<NestedRoot root="compact" nested={false} />)
+    expect(density()).toBe('compact')
+
+    rerender(<NestedRoot root="compact" nested />)
+    expect(density()).toBe('comfortable')
+
+    rerender(<NestedRoot root="compact" nested={false} />)
+    expect(density()).toBe('compact')
+  })
+
+  it('hands back the root density as it is at unmount, not as it was at mount', () => {
+    const { rerender } = render(<NestedRoot root="compact" nested />)
+    rerender(<NestedRoot root="regular" nested />)
+
+    rerender(<NestedRoot root="regular" nested={false} />)
+
+    expect(density()).toBe('regular')
+  })
+})
