@@ -68,15 +68,6 @@ slice-planning gate forces its resolution before that slice is planned.
   today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
   same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
 
-- **Remark doesn't parse tables, so a broken one passes both
-  pre-commit hooks.** `package.json`'s `remarkConfig` loads no GFM
-  plugin, so remark reads a table as a paragraph, and prettier pads
-  mismatched rows without complaint. A table whose cell holds a `|`
-  (which splits the cell even inside a code span) reached a commit in
-  Slice 7.10. Found by that slice's review (2026-12-14). **Settled
-  by** adding `remark-gfm` to `remarkConfig` and fixing whatever it
-  then reports, or recording why tables stay unchecked.
-
 - **The whole Storybook vitest project aborts on many-core machines.**
   On a 24-core box (Slice 7.11's Task 6 debugging, 2026-12-16), with
   `VITEST_PW_DEBUG=1` and `DEBUG=vitest:browser:pool`, Chromium refuses

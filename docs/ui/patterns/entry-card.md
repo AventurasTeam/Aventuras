@@ -928,13 +928,17 @@ No new mechanism.
 
 Per-kind action sets:
 
-| Kind        | edit                                                  | regen | branch | flip-era    | close here  | delete            |
-| ----------- | ----------------------------------------------------- | ----- | ------ | ----------- | ----------- | ----------------- |
-| user_action | yes                                                   | —     | —      | conditional | —           | yes               |
-| ai_reply    | yes                                                   | yes   | yes    | conditional | conditional | yes               |
-| opening     | yes                                                   | —     | yes    | conditional | —           | no (block-delete) |
-| system      | (inline buttons inside content; no top-right cluster) |
-| streaming   | (no actions; cancel via composer)                     |
+| Kind        | edit | regen | branch | flip-era    | close here  | delete            |
+| ----------- | ---- | ----- | ------ | ----------- | ----------- | ----------------- |
+| user_action | yes  | —     | —      | conditional | —           | yes               |
+| ai_reply    | yes  | yes   | yes    | conditional | conditional | yes               |
+| opening     | yes  | —     | yes    | conditional | —           | no (block-delete) |
+| system      | —    | —     | —      | —           | —           | —                 |
+| streaming   | —    | —     | —      | —           | —           | —                 |
+
+A `system` entry carries its buttons inline in its content, with no
+top-right cluster; a `streaming` entry has no actions (cancel via the
+composer).
 
 `flip-era` is conditional: host passes `onFlipEra` only when
 active calendar has eras. Same gating as the
