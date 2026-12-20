@@ -526,7 +526,11 @@ async function assertStoryLive(
   storyId: string,
   expectedTarget: string,
 ): Promise<void> {
-  const rows = await deps.queryAll('SELECT id, settings FROM stories WHERE id = ?', [storyId])
+  // A blob that isn't JSON reads as none: unreadable settings refuse as missing ones do.
+  const rows = await deps.queryAll(
+    'SELECT id, CASE WHEN json_valid(settings) THEN settings END FROM stories WHERE id = ?',
+    [storyId],
+  )
   const row = rows[0]
   if (row === undefined || row[1] == null) throw new SwapStoryMissingError(storyId)
   const settings = JSON.parse(String(row[1])) as { embedding_swap_target?: string | null }

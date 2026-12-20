@@ -1302,6 +1302,31 @@ describe('embedder-swap engine', () => {
     expect(callsPatching(runSpy, flipsModel)).toHaveLength(0)
   })
 
+  it('10d. a hand edit leaving settings that are not JSON refuses the flip as missing', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite, {
+      beforeBatch: (call) => {
+        if (call !== 1) return
+        sqlite.prepare('UPDATE stories SET settings = ? WHERE id = ?').run('not json {', 's1')
+      },
+    })
+    const { deps, runSpy } = makeDeps(sqlite, runInTransaction, fn)
+
+    await expect(
+      startSwap(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        currentModelId: OLD,
+        currentSwapTarget: null,
+        targetConfig: cfg(NEW),
+      }),
+    ).rejects.toBeInstanceOf(SwapStoryMissingError)
+
+    expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toEqual(['e1', 'e2', 'e3'])
+    expect(callsPatching(runSpy, flipsModel)).toHaveLength(0)
+  })
+
   it('10b. null-settings guard: json_patch no-ops, so the flip is refused', async () => {
     const { sqlite, runInTransaction, embedded } = await setup({ settingsNull: true })
     seedOldVectors(sqlite, embedded)
