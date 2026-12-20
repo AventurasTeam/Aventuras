@@ -224,21 +224,6 @@ slice-planning gate forces its resolution before that slice is planned.
   re-triaging that entry: a same-dim cross-model E2E, or a reworded
   reason it stays parked.
 
-- **A story can be deleted while its embedding swap stages.**
-  `deleteStory` (`lib/actions/stories/delete-story.ts`) refuses only
-  while one of the story's branches is generating; unlike branch delete
-  (`lib/actions/stories/delete-branch.ts:83-92`) it checks neither a
-  pending swap nor the story's embedder admission. A re-index or swap
-  started in Story Settings · Memory keeps running after the user goes
-  to the library and deletes the story; by a reading of
-  `lib/embedder-swap/engine.ts:212-218` its staging loop keeps writing
-  vector rows for the deleted branches until `assertStoryLive` stops it.
-  Older than Slice 7.5, whose review stopped the failed run from
-  recording a last swap error for the deleted story. Found at Slice
-  7.5's review (2026-12-05). **Settled by** refusing the delete as busy
-  while a swap is pending, as branch delete does, or cancelling the
-  swap first.
-
 - **A Cancel pressed while resume or relabel reads the installed models
   is lost.** `resumeStorySwap` and `relabelStory`
   (`lib/embedder-swap/app-deps.ts`) open their progress entry only after

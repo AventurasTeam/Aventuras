@@ -35,6 +35,7 @@ import {
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { plantVec } from '@/lib/db/__tests__/vec-fixtures'
 import { refreshEmbeddingStatus } from '@/lib/embedder-swap'
+import { runExclusive } from '@/lib/embedder-swap/app-deps'
 import {
   embedderSwapStore,
   embeddingStatusStore,
@@ -348,6 +349,39 @@ describe('deleteStory', () => {
 
     expect((await deleteStory('victim', ctx, listTables)).status).toBe('rejected')
     expect(await storyRowsOf(db, 'victim')).toHaveLength(1)
+  })
+
+  it('refuses swap-pending, writing nothing, while an embedder operation holds the story', async () => {
+    const { db, listTables, ctx } = await setup()
+    let result: Awaited<ReturnType<typeof deleteStory>> | undefined
+    await runExclusive('victim', async () => {
+      result = await deleteStory('victim', ctx, listTables)
+    })
+
+    expect(result).toEqual({ status: 'rejected', code: 'swap-pending' })
+    expect(await storyRowsOf(db, 'victim')).toHaveLength(1)
+  })
+
+  it('deletes a story whose interrupted swap left only its stored marker', async () => {
+    const { db, listTables, ctx } = await setup()
+    await db
+      .update(stories)
+      .set({ settings: { ...STORY_SETTINGS_DEFAULTS, embedding_swap_target: 'next-embedder' } })
+      .where(eq(stories.id, 'victim'))
+
+    expect(await deleteStory('victim', ctx, listTables)).toEqual({ status: 'deleted' })
+    expect(await storyRowsOf(db, 'victim')).toHaveLength(0)
+  })
+
+  it('deletes under an embedder operation on another story', async () => {
+    const { db, listTables, ctx } = await setup()
+    let result: Awaited<ReturnType<typeof deleteStory>> | undefined
+    await runExclusive('survivor', async () => {
+      result = await deleteStory('victim', ctx, listTables)
+    })
+
+    expect(result).toEqual({ status: 'deleted' })
+    expect(await storyRowsOf(db, 'victim')).toHaveLength(0)
   })
 
   it("deletes under a run or a pending turn on another story's branch", async () => {

@@ -1667,9 +1667,12 @@ transaction; **referenced/shared resources survive.**
 - **Refused before any write** while a run is registered on the story or any
   of its branches, a turn is pending or its body still runs on one of them
   ([Gate derivation](./generation-pipeline.md#gate-derivation-as-a-selector)),
-  or a reversal is in progress: each would go on writing to rows the cascade
-  removes. Read in memory with no await before the batch's post, as branch
-  delete reads its gate.
+  a reversal is in progress, or an embedder operation (a swap, a re-index or a
+  relabel) holds the story's admission: each would go on writing to rows the
+  cascade removes. Read in memory with no await before the batch's post, as
+  branch delete reads its gate. A swap marker stored with no operation running
+  (an interrupted swap) refuses nothing: it writes nothing, and its vectors go
+  with the story.
 
 ### Story duplicate
 

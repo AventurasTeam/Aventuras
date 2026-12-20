@@ -1419,7 +1419,7 @@ describe('lastErrorByStory', () => {
     expect(lastError()).toBeUndefined()
   })
 
-  it('a run that fails because its story was deleted records nothing for it', async () => {
+  it('a run that fails because its story is gone records nothing for it', async () => {
     const { ctx, sqlite } = await seedStores(onProvider(), PROVIDERS)
     const listTables = async (): Promise<string[]> =>
       (
@@ -1437,7 +1437,12 @@ describe('lastErrorByStory', () => {
     })
 
     await vi.waitFor(() => expect(startSwap).toHaveBeenCalledOnce())
-    await expect(deleteStory('s1', ctx, listTables)).resolves.toEqual({ status: 'deleted' })
+    // The app's delete refuses a story whose swap runs; the row goes behind its back here.
+    await expect(deleteStory('s1', ctx, listTables)).resolves.toEqual({
+      status: 'rejected',
+      code: 'swap-pending',
+    })
+    sqlite.prepare("DELETE FROM stories WHERE id = 's1'").run()
     engine.reject(new SwapStoryMissingError('s1'))
 
     await expect(run).rejects.toBeInstanceOf(SwapStoryMissingError)
