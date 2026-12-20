@@ -224,18 +224,6 @@ slice-planning gate forces its resolution before that slice is planned.
   re-triaging that entry: a same-dim cross-model E2E, or a reworded
   reason it stays parked.
 
-- **A Cancel pressed while resume or relabel reads the installed models
-  is lost.** `resumeStorySwap` and `relabelStory`
-  (`lib/embedder-swap/app-deps.ts`) open their progress entry only after
-  the awaited target resolve; a Cancel in that window finds no entry, so
-  the cancel waits on the run, which then opens a fresh,
-  uncancelled entry and completes, and the user gets the "too late"
-  toast. The window is older than Slice 7.5 (the awaited swap context
-  load); the slice's live resolve widens it by one installed-models
-  listing. Found at Slice 7.5's review (2026-12-05). **Settled by** a
-  cancel request the run picks up when it opens its progress entry, or
-  opening the entry before the first await.
-
 - **The creation gate's blocked arm pairs any backend with any reason.**
   The blocked arm of `resolveEmbedderGate`'s result
   (`lib/embedder/gate.ts`) types `backend` and `reason` apart, so

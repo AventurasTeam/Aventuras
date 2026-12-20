@@ -693,25 +693,30 @@ async function runStagingSwap(
     storyId,
     () =>
       recordingLastError(storyId, async () => {
-        const { settings, branchIds } = await loadSwapContext(storyId, ctx)
-        const target = resolveTarget(settings)
-        const resolution = await resolveStorySwapConfigLive(storyId, target)
-        if (!resolution.ok) throw new SwapConfigError(storyId, resolution)
-        const deps = composeSwapDeps(storyId, ctx)
+        // Opened before the first await, so a Cancel while the context loads or the target
+        // resolves sets a flag the engine's first poll reads.
         embedderSwapStore.beginProgress(storyId)
         try {
-          return await invoke(deps, {
-            storyId,
-            branchIds,
-            // Stays OLD until phase-2 commits, so resume and re-index read what the flip replaces.
-            currentModelId: settings.embedding_model_id,
-            currentSwapTarget: settings.embedding_swap_target ?? null,
-            sourceDim: settings.embedding_swap_source_dim,
-            targetDim: settings.embedding_swap_target_dim,
-            targetConfig: resolution.config,
-          })
+          const { settings, branchIds } = await loadSwapContext(storyId, ctx)
+          const target = resolveTarget(settings)
+          const resolution = await resolveStorySwapConfigLive(storyId, target)
+          if (!resolution.ok) throw new SwapConfigError(storyId, resolution)
+          const deps = composeSwapDeps(storyId, ctx)
+          try {
+            return await invoke(deps, {
+              storyId,
+              branchIds,
+              // Stays OLD until phase-2 commits, so resume and re-index read what the flip replaces.
+              currentModelId: settings.embedding_model_id,
+              currentSwapTarget: settings.embedding_swap_target ?? null,
+              sourceDim: settings.embedding_swap_source_dim,
+              targetDim: settings.embedding_swap_target_dim,
+              targetConfig: resolution.config,
+            })
+          } finally {
+            await syncStoresAfterEngine(storyId, ctx)
+          }
         } finally {
-          await syncStoresAfterEngine(storyId, ctx)
           embedderSwapStore.clearProgress(storyId)
         }
       }),

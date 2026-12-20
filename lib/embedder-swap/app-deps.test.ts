@@ -1264,6 +1264,28 @@ describe('cancelStorySwap outcome', () => {
     expect(outcome).toBe('already-completed')
   })
 
+  it('cancels a run whose cancel lands while its target resolves', async () => {
+    const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    let releaseListing: () => void = () => {}
+    vi.mocked(listInstalledLocal).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releaseListing = () => resolve([installedModel(MINILM), installedModel(GEMMA)])
+        }),
+    )
+    vi.mocked(startSwap).mockImplementation(async (deps) =>
+      deps.isCancelRequested() ? 'cancelled' : 'completed',
+    )
+
+    const run = startStorySwap('s1', { modelId: GEMMA, backend: 'local' }, ctx)
+    await vi.waitFor(() => expect(listInstalledLocal).toHaveBeenCalledOnce())
+    const cancelled = cancelStorySwap('s1', ctx)
+    releaseListing()
+
+    expect(await cancelled).toBe('cancelled')
+    expect(await run).toBe('cancelled')
+  })
+
   it('falls through to a direct unwind when the run rejected before its poll', async () => {
     const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
     vi.mocked(startSwap).mockImplementation(async () => {
