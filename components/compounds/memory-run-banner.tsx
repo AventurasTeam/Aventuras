@@ -47,8 +47,9 @@ export function MemoryRunBannerView(props: MemoryRunBannerViewProps): ReactEleme
       />
       <Icon as={tone.icon} size="sm" className={tone.iconClass} />
       {/* Scoped to the label: role="status" implies aria-atomic, so a region spanning the bar
-          would re-announce its buttons too. aria-live is what maps to Android's live region. */}
-      <View role="status" aria-live="polite" className="min-w-0 flex-1">
+          would re-announce its buttons too. Android flattens a layout-only View, region and all
+          (lessons-learned/android-flattens-live-regions.md). */}
+      <View role="status" aria-live="polite" collapsable={false} className="min-w-0 flex-1">
         <Text size="sm" className="text-fg-primary">
           {props.label}
         </Text>
