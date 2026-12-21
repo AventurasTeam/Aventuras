@@ -1488,6 +1488,30 @@ describe('cancelStorySwap outcome', () => {
     expect(await run).toBe('cancelled')
   })
 
+  it('reports cancelled for a relabel stopped before its batch', async () => {
+    const { ctx, sqlite } = await seedStores(
+      storySettings({ embeddingBackend: 'local' }, MINILM, null),
+    )
+    const engine = await vi.importActual<{ relabelModel: typeof relabelModel }>('./engine')
+    let releaseEngine: () => void = () => {}
+    const engineGate = new Promise<void>((resolve) => {
+      releaseEngine = resolve
+    })
+    vi.mocked(relabelModel).mockImplementation(async (deps, params) => {
+      await engineGate
+      return engine.relabelModel(deps, params)
+    })
+
+    const relabel = relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
+    await vi.waitFor(() => expect(relabelModel).toHaveBeenCalledOnce())
+    const cancelled = cancelStorySwap('s1', ctx)
+    releaseEngine()
+
+    expect(await cancelled).toBe('cancelled')
+    expect(await relabel).toBe('cancelled')
+    expect(settingsOf(sqlite)).toMatchObject({ embedding_model_id: MINILM })
+  })
+
   it('falls through to a direct unwind when the run rejected before its poll', async () => {
     const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
     vi.mocked(startSwap).mockImplementation(async () => {

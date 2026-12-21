@@ -859,7 +859,7 @@ export async function relabelStory(
   storyId: string,
   target: EmbeddingTarget,
   ctx: DbCtx = defaultCtx(),
-): Promise<void | StoryEmbedderActionRejection> {
+): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
   // Relabel needs no resolved config, so nothing downstream refuses a provider it can't name: its
   // write would store the provider backend with no provider, which the delete guards can't see.
   if (target.backend === 'provider' && target.providerId.trim() === '')
@@ -893,7 +893,7 @@ export async function relabelStory(
       // and lets the user write a turn that submitTurn then rejects.
       embedderSwapStore.beginProgress(storyId, 'relabel')
       try {
-        await relabelModel(composeSwapDeps(storyId, ctx), {
+        const outcome = await relabelModel(composeSwapDeps(storyId, ctx), {
           storyId,
           branchIds,
           oldModelId: settings.embedding_model_id,
@@ -902,6 +902,7 @@ export async function relabelStory(
           upgradeDeclined: declinedAppDefault(target.modelId),
         })
         await refreshStores(storyId, ctx)
+        return outcome
       } finally {
         embedderSwapStore.clearProgress(storyId)
       }
