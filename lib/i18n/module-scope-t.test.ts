@@ -31,7 +31,9 @@ const isCallee = (node: ts.Node): boolean =>
   (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
   node.parent.expression === node
 
-// Also through `.call(…)` and `.apply(…)`, and `.bind(…)` once its result is called.
+// Also through `.call(…)` and `.apply(…)`, and `.bind(…)` once its result is called. Any other
+// indirection (a parenthesized or bracketed method, `Reflect.apply`) reads as deferred: the scan
+// guards the shapes code writes, not every way to invoke a function.
 function isCalledInPlace(fn: ts.Node): boolean {
   const callee = unwrapped(fn)
   if (isCallee(callee)) return true
