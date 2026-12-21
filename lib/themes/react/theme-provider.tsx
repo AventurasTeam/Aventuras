@@ -1,10 +1,13 @@
 import {
+  createContext,
   useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
+  type RefObject,
 } from 'react'
 import { useColorScheme } from 'react-native'
 
@@ -32,18 +35,39 @@ function inlineProperties(theme: Theme, registryTheme: Theme | undefined): Map<s
   return new Map(theme === registryTheme ? [] : overrideProperties(theme))
 }
 
+/** A provider's current hold on <html>, kept past its unmount so a child can skip over it. */
+type HtmlClaim = {
+  parent: RefObject<HtmlClaim> | null
+  mounted: boolean
+  themeId: string | null
+  dark: boolean
+  inline: ReadonlyMap<string, string>
+}
+
+const HtmlClaimContext = createContext<RefObject<HtmlClaim> | null>(null)
+
+// A whole-tree unmount runs the outer provider's cleanups first, so a child hands <html> back to
+// the nearest provider still mounted, not to a parent that has already gone.
+function nearestMounted(claim: RefObject<HtmlClaim> | null): HtmlClaim | null {
+  let current = claim?.current ?? null
+  while (current !== null && !current.mounted) current = current.parent?.current ?? null
+  return current
+}
+
 export function ThemeProvider({
   children,
   themeId,
   initialThemeId,
   accentOverride,
 }: ThemeProviderProps): ReactElement {
-  // A nested provider hands <html> back to its parent's current values when it goes.
-  const parent = useContext(ThemeContext)
-  const parentTheme = parent?.theme
-  const parentRegistryTheme = parent?.themes.find((t) => t.id === parentTheme?.id)
-  const parentId = parentTheme?.id
-  const parentMode = parentTheme?.mode
+  const parentClaim = useContext(HtmlClaimContext)
+  const claimRef = useRef<HtmlClaim>({
+    parent: parentClaim,
+    mounted: true,
+    themeId: null,
+    dark: false,
+    inline: new Map(),
+  })
   const prefersDark = useColorScheme() === 'dark'
   const [activeId, setActiveId] = useState(
     () => resolveInitialTheme(themeId ?? initialThemeId, prefersDark).id,
@@ -67,35 +91,50 @@ export function ThemeProvider({
     () => ({ theme, setTheme, themes: registryThemes }),
     [theme, setTheme],
   )
+  useLayoutEffect(() => {
+    const claim = claimRef.current
+    claim.mounted = true
+    return () => {
+      claim.mounted = false
+    }
+  }, [])
   // Single writer of data-theme + .dark on <html>, independent of any useTheme consumer, so every
   // screen gets the active theme not the :root fallback. A layout effect: first paint carries it.
   useLayoutEffect(() => {
+    const claim = claimRef.current
+    claim.themeId = theme.id
+    claim.dark = theme.mode === 'dark'
     if (typeof document === 'undefined') return
     const root = document.documentElement
     root.setAttribute('data-theme', theme.id)
     root.classList.toggle('dark', theme.mode === 'dark')
     return () => {
-      if (parentId === undefined) root.removeAttribute('data-theme')
-      else root.setAttribute('data-theme', parentId)
-      root.classList.toggle('dark', parentMode === 'dark')
+      const heir = nearestMounted(claim.parent)
+      if (heir === null || heir.themeId === null) root.removeAttribute('data-theme')
+      else root.setAttribute('data-theme', heir.themeId)
+      root.classList.toggle('dark', heir?.dark === true)
     }
-  }, [theme.id, theme.mode, parentId, parentMode])
+  }, [theme.id, theme.mode])
   // Takes back only what it wrote, so a nested provider with no override never strips the root's.
   useLayoutEffect(() => {
-    if (typeof document === 'undefined') return
+    const claim = claimRef.current
     const written = inlineProperties(theme, registryTheme)
-    if (written.size === 0) return
+    claim.inline = written
+    if (typeof document === 'undefined' || written.size === 0) return
     const { style } = document.documentElement
     for (const [name, cssValue] of written) style.setProperty(name, cssValue)
     return () => {
-      const restored =
-        parentTheme === undefined ? new Map() : inlineProperties(parentTheme, parentRegistryTheme)
+      const restored = nearestMounted(claim.parent)?.inline ?? new Map<string, string>()
       for (const name of written.keys()) {
         const cssValue = restored.get(name)
         if (cssValue === undefined) style.removeProperty(name)
         else style.setProperty(name, cssValue)
       }
     }
-  }, [theme, registryTheme, parentTheme, parentRegistryTheme])
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  }, [theme, registryTheme])
+  return (
+    <HtmlClaimContext.Provider value={claimRef}>
+      <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+    </HtmlClaimContext.Provider>
+  )
 }

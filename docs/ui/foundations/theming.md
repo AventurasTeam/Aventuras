@@ -188,9 +188,10 @@ Providers with no store — the `'use dom'` documents, the dev
 entry-card document and Storybook's — take a mount-only
 `initialThemeId` and follow later changes through `setTheme`, which
 accepts registry ids only. A provider nested in another (a Storybook
-decorator's, a story's own) hands the root element back to its parent
-provider's current theme when it unmounts, not the one the parent had
-when the nested provider mounted.
+decorator's, a story's own) hands the root element back, when it
+unmounts, to the current theme of the nearest provider above it still
+mounted, not the one that provider had when the nested one mounted;
+with none left, as when the whole tree unmounts, it clears the theme.
 
 ### First-launch defaults
 
@@ -275,8 +276,8 @@ lowercase `#rrggbb`, matching the silent-fallback posture above).
   theme, switching dark → light (for `--landed-tint-share`), or
   unmounting calls `removeProperty(...)` so `global.css` regains
   control cleanly. A nested provider takes back only what it wrote:
-  where its parent provider's override took, it restores the parent's
-  values rather than removing them.
+  where the override of the nearest provider above it still mounted
+  took, it restores that provider's values rather than removing them.
 - **Native (`lib/themes/react/theme-provider.native.tsx`).**
   Passes `vars({ ...resolvedTheme.colors, ...nativeFontVars(resolvedTheme) })`
   to the root `<View>` (the five derived color tokens flow
