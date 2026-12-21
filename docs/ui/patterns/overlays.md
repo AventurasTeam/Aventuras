@@ -229,9 +229,11 @@ Primitive-layer additions on top of that contract:
   has no gesture path and ignores the drag affordance; outside-click
   - Escape remain the desktop dismiss surface.
 - **Inert while closing.** A bottom Sheet's content stays mounted
-  through its exit animation, about a second, and takes no presses
-  once `open` turns false: a second tap on a row whose handler closes
-  the Sheet runs nothing.
+  through its exit animation, about a second, and takes no pointer
+  presses once `open` turns false: a second tap on a row whose handler
+  closes the Sheet runs nothing. A keyboard's Enter still reaches the
+  row that holds focus, so a handler that must run once per opening
+  keeps its own guard.
 
 **Token consumption.** Surface tokens (`--bg-overlay`,
 `--border-strong`, scrim) and radius tokens (`--radius-lg` on the

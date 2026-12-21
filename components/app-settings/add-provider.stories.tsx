@@ -341,6 +341,28 @@ export const PhoneSecondTapAddsNothing: Story = {
   },
 }
 
+/** Phone: the closing Sheet blocks taps only, so a second Enter on the focused row adds nothing. */
+export const PhoneSecondEnterAddsNothing: Story = {
+  globals: PHONE,
+  args: spies(),
+  play: async ({ args }) => {
+    await waitForTier('phone', WAIT)
+    await userEvent.click(screen.getByRole('button', { name: COPY.add }))
+    const row = await waitFor(
+      () => screen.getByRole('menuitem', { name: typeName('anthropic') }),
+      WAIT,
+    )
+    await waitFor(() => expect(row).toBeVisible(), WAIT)
+    row.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(args.onAddNative).toHaveBeenCalledTimes(1), WAIT)
+    expect(row).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull(), WAIT)
+    expect(args.onAddNative).toHaveBeenCalledTimes(1)
+  },
+}
+
 const isEndpointDialog = (element: Element) =>
   element.getAttribute('role') === 'dialog' && (element.textContent ?? '').includes(COPY.title)
 
