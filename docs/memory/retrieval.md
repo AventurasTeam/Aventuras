@@ -577,9 +577,11 @@ AlertDialog surfaces three options:
   deleting anything. One model id is one vector space, so a switch to
   another embedder (another provider, or the other backend) serving
   the same model id at the same dimension stages in place the same
-  way. Matching model ids at different dimensions are
-  not this exception: the target family is disposable staging and
-  the source family remains the rollback copy.
+  way, but it is not this exception: its cancel deletes the story's
+  vectors under that model id in the target family (see below).
+  Matching model ids at different dimensions are not this exception
+  either: the target family is disposable staging and the source
+  family remains the rollback copy.
 
   **Which rows a cancel leaves dirty** depends on the direction,
   because `embedding_stale` describes the vector the story is left
@@ -597,8 +599,15 @@ AlertDialog surfaces three options:
     same `source_hash`), so it conservatively queues the whole story.
   - **Same-model, another embedder** — the in-place rows re-embedded
     before the cancel came from the target's embedder, and nothing
-    tells them from the source's, so the cancel flags every row, as a
-    crash-recovered cancel does. It reads the source and target
+    tells them from the source's, so the cancel, live or
+    crash-recovered, flags every row as a crash-recovered re-index
+    cancel does. A flag alone would not re-embed them: they carry the
+    source's `model_id` and `source_hash`, so
+    [revalidation](#compute-lifecycle) reads them fresh. The same batch
+    therefore deletes the story's vectors under that model id in the
+    recorded target family, and every row re-embeds with the source
+    embedder. With no target family recorded no batch committed, so
+    there is nothing to delete. It reads the source and target
     embedders off the story's settings and its marker.
   - **Same-model, cross-dimension** — use the recorded target family
     to identify the staged set, delete that family only, and recompute

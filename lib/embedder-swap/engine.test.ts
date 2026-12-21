@@ -5,8 +5,10 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   clearEmbeddingStaleOp,
   compositeText,
+  dimFamilyTables,
   ensureVecTables,
   packFloat32,
+  partitionByStoredVector,
   sourceHash,
   upsertVecOps,
   type EmbeddedFieldRow,
@@ -788,7 +790,7 @@ describe('embedder-swap engine', () => {
   })
 
   // retrieval.md → Model swap UX: one model id is one vector space, but a cancel can't tell
-  // another embedder's in-place vectors from the source's, so it queues the whole story.
+  // another embedder's in-place vectors from the source's, so it drops them and queues the story.
   const viaProvider = (providerId: string): EmbedderConfig => ({
     backend: 'provider',
     providerId,
@@ -805,7 +807,7 @@ describe('embedder-swap engine', () => {
     ['the local copy', { embeddingBackend: 'provider', embedding_provider_id: 'prov-a' }, cfg(OLD)],
     ['a provider copy', { embeddingBackend: 'local' }, viaProvider('prov-b')],
   ] as const)(
-    '5g. a same-model, same-dim switch to %s cancelled mid-way flags every row',
+    '5g. a same-model, same-dim switch to %s cancelled mid-way re-embeds every row',
     async (_label, source, target) => {
       const { sqlite, runInTransaction, embedded } = await setup({ extraEntities: 20 })
       seedOldVectors(sqlite, embedded)
@@ -832,15 +834,63 @@ describe('embedder-swap engine', () => {
       })
 
       expect(result).toBe('cancelled')
-      expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toHaveLength(23)
       expect(storySettings(sqlite)?.embedding_swap_target).toBeUndefined()
       // Batch 1 re-embedded e1 under the target; its vector is no longer the source's.
       expect(staleFlag(sqlite, 'entities', 'e1')).toBe(1)
       expect(staleFlag(sqlite, 'chapters', 'c1')).toBe(1)
+      // The sync and the drain revalidate a flag against the stored hash before embedding.
+      const { staleRows, freshRows } = await partitionByStoredVector(
+        embedded,
+        OLD,
+        dimFamilyTables(DIM),
+        deps.queryAll,
+      )
+      expect(freshRows).toEqual([])
+      expect(staleRows).toHaveLength(27)
       const cancelOps = callsPatching(runSpy, clearsMarker)[0]
-      expect(cancelOps.some((op) => op.sql.includes('DELETE'))).toBe(false)
+      expect(cancelOps.some((op) => op.sql.startsWith('DELETE'))).toBe(true)
     },
   )
+
+  it('5i. a crash-recovered same-model switch to another provider re-embeds every row', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    sqlite.prepare('UPDATE stories SET settings = ? WHERE id = ?').run(
+      JSON.stringify({
+        embedding_model_id: OLD,
+        embeddingBackend: 'provider',
+        embedding_provider_id: 'prov-a',
+        embedding_swap_target: OLD,
+        embedding_swap_backend: 'provider',
+        embedding_swap_provider_id: 'prov-b',
+        embedding_swap_source_dim: DIM,
+        embedding_swap_target_dim: DIM,
+      }),
+      's1',
+    )
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    await cancelSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      targetModelId: OLD,
+      currentModelId: OLD,
+      sourceDim: DIM,
+      targetDim: DIM,
+    })
+
+    const { staleRows, freshRows } = await partitionByStoredVector(
+      embedded,
+      OLD,
+      dimFamilyTables(DIM),
+      deps.queryAll,
+    )
+    expect(freshRows).toEqual([])
+    expect(staleRows).toHaveLength(7)
+    expect(staleFlag(sqlite, 'lore', 'l1')).toBe(1)
+    expect(storySettings(sqlite)?.embedding_swap_target).toBeUndefined()
+  })
 
   it('5h. a same-model re-index on its own provider cancelled mid-way flags only the tail', async () => {
     const { sqlite, runInTransaction, embedded } = await setup({ extraEntities: 20 })
@@ -874,6 +924,33 @@ describe('embedder-swap engine', () => {
 
     expect(staleFlag(sqlite, 'entities', 'e1')).toBe(0)
     expect(staleFlag(sqlite, 'chapters', 'c1')).toBe(1)
+  })
+
+  it('5j. a switch to another embedder cancelled before any batch keeps the source vectors', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    sqlite.prepare('UPDATE stories SET settings = ? WHERE id = ?').run(
+      JSON.stringify({
+        embedding_model_id: OLD,
+        embeddingBackend: 'local',
+        embedding_swap_target: OLD,
+        embedding_swap_backend: 'provider',
+        embedding_swap_provider_id: 'prov-b',
+      }),
+      's1',
+    )
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    await cancelSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      targetModelId: OLD,
+      currentModelId: OLD,
+    })
+
+    expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toEqual(['e1', 'e2', 'e3'])
+    expect(storySettings(sqlite)?.embedding_swap_target).toBeUndefined()
   })
 
   it('5d. live same-model cross-dimension cancel removes staged family and restores source truth', async () => {
