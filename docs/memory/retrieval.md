@@ -606,9 +606,11 @@ AlertDialog surfaces three options:
     [revalidation](#compute-lifecycle) reads them fresh. The same batch
     therefore deletes the story's vectors under that model id in the
     recorded target family, and every row re-embeds with the source
-    embedder. With no target family recorded no batch committed, so
-    there is nothing to delete. It reads the source and target
-    embedders off the story's settings and its marker.
+    embedder. A fresh switch cancelled before its first batch commits
+    deletes nothing, since the source vectors are untouched; a resumed
+    or crash-recovered cancel can't tell whether an earlier run wrote,
+    so it deletes. It reads the source and target embedders off the
+    story's settings and its marker.
   - **Same-model, cross-dimension** — use the recorded target family
     to identify the staged set, delete that family only, and recompute
     those rows' flags against hashes in the preserved source family.
