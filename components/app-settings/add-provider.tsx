@@ -27,6 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import { Text } from '@/components/ui/text'
 import { useHeldUntilDismissed, type HeldUntilDismissed } from '@/hooks/use-held-until-dismissed'
+import { useOncePerOpening } from '@/hooks/use-once-per-opening'
 import { useTier } from '@/hooks/use-tier'
 import type { ProviderType } from '@/lib/ai'
 import { t } from '@/lib/i18n'
@@ -82,16 +83,7 @@ export function AddProviderControl({
   const afterDismiss = useHeldUntilDismissed(isPhone)
   const [askingEndpoint, setAskingEndpoint] = useState(false)
 
-  // A closing Sheet blocks taps, not an Enter on its focused row, which would add a second time.
-  const picked = useRef(false)
-  useEffect(() => {
-    if (open) picked.current = false
-  }, [open])
-  const claimPick = () => {
-    if (picked.current) return false
-    picked.current = true
-    return true
-  }
+  const claimPick = useOncePerOpening(open)
 
   const pick = (type: ProviderType) => {
     if (type === 'openai-compatible') setAskingEndpoint(true)

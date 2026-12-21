@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import {
   AlertDialog,
@@ -226,6 +226,34 @@ export const ForeignSheetSuppressesTheMenu: Story = {
     expect(screen.getByRole('button', { name: /Actions/ })).toHaveStyle({
       pointerEvents: 'none',
     })
+  },
+}
+
+const openWorldOnce = fn()
+
+/** Phone: a second press before the closing Sheet's inert re-render still runs the entry once. */
+export const SecondPressOnClosingSheetRunsOncePhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => (
+    <ActionsMenu
+      coreGroups={[
+        {
+          id: 'go-to',
+          header: 'Go to',
+          entries: [{ id: 'open-world', label: 'Open World', onActivate: openWorldOnce }],
+        },
+      ]}
+    />
+  ),
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
+    const row = await waitFor(() => screen.getByText('Open World'))
+    await waitFor(() => expect(row).toBeVisible())
+    // fireEvent skips the pointer-events check, as a native tap does before that style commits.
+    fireEvent.click(row)
+    fireEvent.click(row)
+    await waitFor(() => expect(screen.queryByText('Open World')).toBeNull(), { timeout: 5000 })
+    expect(openWorldOnce).toHaveBeenCalledTimes(1)
   },
 }
 

@@ -8,6 +8,7 @@ import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import { Text } from '@/components/ui/text'
 import { useHeldUntilDismissed, type HeldUntilDismissed } from '@/hooks/use-held-until-dismissed'
+import { useOncePerOpening } from '@/hooks/use-once-per-opening'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -79,6 +80,7 @@ function SheetMenu({
   afterDismiss,
 }: OverflowMenuProps & { afterDismiss: HeldUntilDismissed }) {
   const [open, setOpen] = useState(false)
+  const claimPick = useOncePerOpening(open)
 
   useEffect(() => {
     if (disabled) setOpen(false)
@@ -108,6 +110,7 @@ function SheetMenu({
               entry={entry}
               isPhone
               onSelect={() => {
+                if (!claimPick()) return
                 setOpen(false)
                 // gorhom restores a Sheet another one covered, so an entry that opens its own
                 // waits for this one's exit animation to end.

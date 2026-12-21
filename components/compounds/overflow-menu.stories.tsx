@@ -234,6 +234,23 @@ export const ReopeningCancelsPendingEntryPhone: Story = {
 }
 
 /** The Popover has no stacking to wait out: the same entry runs at once there. */
+/** Phone: a second press before the closing Sheet's inert re-render still runs the entry once. */
+export const SecondPressOnClosingSheetRunsOncePhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: { entries: OPENS_SHEET_ENTRIES.map((entry) => ({ ...entry, onPress: fn() })) },
+  play: async ({ args }) => {
+    await waitFor(() => expect(screen.queryByTitle('More actions')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    const lead = await waitFor(() => screen.getByRole('menuitem', { name: 'Set as lead' }))
+    await waitFor(() => expect(lead).toBeVisible())
+    // fireEvent skips the pointer-events check, as a native tap does before that style commits.
+    fireEvent.click(lead)
+    fireEvent.click(lead)
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull(), { timeout: 5000 })
+    expect(args.entries[1].onPress).toHaveBeenCalledTimes(1)
+  },
+}
+
 export const OpensSheetRunsAtOnceDesktop: Story = {
   args: { entries: OPENS_SHEET_ENTRIES.map((entry) => ({ ...entry, onPress: fn() })) },
   play: async ({ args }) => {
