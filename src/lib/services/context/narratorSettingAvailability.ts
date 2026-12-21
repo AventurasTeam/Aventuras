@@ -3,6 +3,8 @@ import {
   PROMPT_TEMPLATES,
   type NarratorSettingReasons,
 } from '#lib/services/prompts/templates/index.ts'
+import { database } from '#lib/services/database.ts'
+import { DEFAULT_PACK_ID } from '#lib/services/packs/index.ts'
 import { ContextBuilder } from './context-builder'
 
 export type { NarratorSettingReasons }
@@ -28,4 +30,14 @@ export async function resolveNarratorSettingAvailability(
     },
     templateName,
   )
+}
+
+/** The same check for an existing story, on the pack it is bound to. */
+export async function resolveStoryNarratorSettingAvailability(
+  storyId: string,
+  mode: string | undefined,
+  customSystemPrompt: string | undefined,
+): Promise<NarratorSettingReasons> {
+  const packId = (await database.getStoryPackId(storyId)) || DEFAULT_PACK_ID
+  return resolveNarratorSettingAvailability(packId, mode, customSystemPrompt)
 }

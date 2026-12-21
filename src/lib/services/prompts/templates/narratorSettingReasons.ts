@@ -1,4 +1,4 @@
-import { variableIsHonoured, type NarratorPrompts } from './templateReferences'
+import { honouredBy, type NarratorPrompts } from './templateReferences'
 
 /** Raw story settings the narrator templates branch on; a pack decides what each value says. */
 export const TARGET_RESPONSE_LENGTH_VAR = 'targetResponseLength'
@@ -32,18 +32,17 @@ export function narratorSettingReasons(
   const styleBlock =
     `style guidance block (one that uses {{ ${STYLE_PATTERNS_VAR} }} or ` +
     `{{ ${STYLE_ASSESSMENT_VAR} }})`
-  const reviewUsed =
-    variableIsHonoured(STYLE_PATTERNS_VAR, prompts) ||
-    variableIsHonoured(STYLE_ASSESSMENT_VAR, prompts)
+  const honoured = honouredBy(prompts)
+  const reviewUsed = honoured(STYLE_PATTERNS_VAR) || honoured(STYLE_ASSESSMENT_VAR)
 
   return {
-    targetResponseLength: variableIsHonoured(TARGET_RESPONSE_LENGTH_VAR, prompts)
+    targetResponseLength: honoured(TARGET_RESPONSE_LENGTH_VAR)
       ? undefined
       : `${neither(`{{ ${TARGET_RESPONSE_LENGTH_VAR} }}`)}, so this setting has no effect. ` +
         (custom
           ? 'Branch on it under # Format in the custom prompt.'
           : "Branch on it under # Format in the template's System part, or choose a pack that has it."),
-    narratorReinforcement: variableIsHonoured(NARRATOR_REINFORCEMENT_VAR, prompts)
+    narratorReinforcement: honoured(NARRATOR_REINFORCEMENT_VAR)
       ? undefined
       : `${neither(`{{ ${NARRATOR_REINFORCEMENT_VAR} }}`)}, so this setting has no effect. ` +
         (custom

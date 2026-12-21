@@ -154,10 +154,10 @@ describe('the review the last response had', () => {
     expect(result).toEqual({ status: 'none', newerFailure: 'provider down' })
   })
 
-  it('says the reviewer was off and shows no review', () => {
-    expect(lastResponseReview(recorded(8, { status: 'off' }), [review('n2')])).toEqual({
-      status: 'off',
-    })
+  it('says the reviewer was off, or the prompts did not use it, and shows no review', () => {
+    for (const status of ['off', 'unused'] as const) {
+      expect(lastResponseReview(recorded(8, { status }), [review('n2')])).toEqual({ status })
+    }
   })
 
   it('says the recorded review is missing when it is not loaded', () => {

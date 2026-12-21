@@ -43,8 +43,9 @@ many entries it read), `stylePatterns` (a list of `phrase`, `frequency`, `severi
 `alternatives`, most repeated first) and `styleAssessment`. The shipped system halves word it as a
 `<style_guidance>` block, looping over the patterns in Liquid, and render it when the review has
 patterns or an assessment. A story whose narrator template references neither `stylePatterns` nor
-`styleAssessment` gets no review at all: on each new turn its Style review step fails with the Story
-Settings reason, before any request is made, and nothing is stored.
+`styleAssessment` gets no review at all: the narrator is passed none, even a stored one, and on each
+new turn its Style review step is skipped with the Story Settings reason, before any request is
+made, and nothing is stored. ActionInput makes the check once per turn, before the narrator call.
 
 A custom system prompt replaces the system half only. The turn message still comes from the pack, so
 Story Settings decides whether either control is available by looking at the `-user` template

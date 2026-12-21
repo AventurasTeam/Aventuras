@@ -282,13 +282,11 @@
       {@const guidance = styleReview.guidance}
       {#if guidance.overallAssessment}
         <div class="space-y-1.5">
-          <div class="flex items-baseline gap-2">
-            <div class="h-2 w-2 shrink-0 translate-y-[-1px] rounded-full bg-sky-500"></div>
-            <h4 class="text-sm font-semibold">Overall assessment</h4>
-            <span class="text-muted-foreground/60 truncate text-[11px]"
-              >The reviewer's summary of the prose</span
-            >
-          </div>
+          {@render groupHeader(
+            'bg-sky-500',
+            'Overall assessment',
+            "The reviewer's summary of the prose",
+          )}
           <p
             class="text-foreground/90 rounded-md border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-sm leading-relaxed"
           >
@@ -298,18 +296,12 @@
       {/if}
       {#if styleReview.patterns.length > 0}
         <div class="space-y-1.5">
-          <div class="flex items-baseline gap-2">
-            <div class="h-2 w-2 shrink-0 translate-y-[-1px] rounded-full bg-amber-500"></div>
-            <h4 class="text-sm font-semibold">
-              Overused patterns
-              <span class="text-muted-foreground ml-1 font-normal"
-                >({styleReview.patterns.length})</span
-              >
-            </h4>
-            <span class="text-muted-foreground/60 truncate text-[11px]"
-              >Phrases the reviewer found repeated too often</span
-            >
-          </div>
+          {@render groupHeader(
+            'bg-amber-500',
+            'Overused patterns',
+            'Phrases the reviewer found repeated too often',
+            styleReview.patterns.length,
+          )}
           <div class="grid gap-1">
             {#each styleReview.patterns as pattern, i (i)}
               <div
@@ -330,14 +322,8 @@
                     >
                   </span>
                 </div>
-                {#if pattern.issue}
-                  {@render patternPart("What's wrong")}
-                  <p class="text-foreground/90 text-xs leading-relaxed">{pattern.issue}</p>
-                {/if}
-                {#if pattern.fix}
-                  {@render patternPart('What to change')}
-                  <p class="text-foreground/90 text-xs leading-relaxed">{pattern.fix}</p>
-                {/if}
+                {@render patternText("What's wrong", pattern.issue)}
+                {@render patternText('What to change', pattern.fix)}
                 {#if pattern.alternatives.length > 0}
                   {@render patternPart('Suggested alternatives')}
                   <ul class="text-muted-foreground list-disc space-y-0.5 pl-5 text-xs">
@@ -358,6 +344,9 @@
           style guidance.
         {:else if styleReview.status === 'off'}
           The Style Reviewer was off for the last response.
+        {:else if styleReview.status === 'unused'}
+          The story's prompts do not use the style review. The narrator got no review-derived style
+          guidance.
         {:else if styleReview.status === 'missing'}
           The style review used for the last response is no longer available.
         {:else}
@@ -372,10 +361,30 @@
     {/if}
   </div>
 {/snippet}
+{#snippet patternText(label: string, text: string)}
+  {#if text}
+    {@render patternPart(label)}
+    <p class="text-foreground/90 text-xs leading-relaxed">{text}</p>
+  {/if}
+{/snippet}
+
 {#snippet patternPart(label: string)}
   <p class="text-muted-foreground pt-0.5 text-[10px] tracking-wide uppercase opacity-70">
     {label}
   </p>
+{/snippet}
+
+{#snippet groupHeader(dotClass: string, label: string, description: string, count?: number)}
+  <div class="flex items-baseline gap-2">
+    <div class={cn('h-2 w-2 shrink-0 translate-y-[-1px] rounded-full', dotClass)}></div>
+    <h4 class="text-sm font-semibold">
+      {label}
+      {#if count !== undefined}
+        <span class="text-muted-foreground ml-1 font-normal">({count})</span>
+      {/if}
+    </h4>
+    <span class="text-muted-foreground/60 truncate text-[11px]">{description}</span>
+  </div>
 {/snippet}
 
 {#snippet tierGroup(
@@ -385,18 +394,12 @@
   canDemote: boolean,
 )}
   <div class="space-y-1.5">
-    <div class="flex items-baseline gap-2">
-      <div
-        class={cn('h-2 w-2 shrink-0 translate-y-[-1px] rounded-full', tierIndicatorColors[tier])}
-      ></div>
-      <h4 class="text-sm font-semibold">
-        {groupLabels[key].label}
-        <span class="text-muted-foreground ml-1 font-normal">({entries.length})</span>
-      </h4>
-      <span class="text-muted-foreground/60 truncate text-[11px]"
-        >{groupLabels[key].description}</span
-      >
-    </div>
+    {@render groupHeader(
+      tierIndicatorColors[tier],
+      groupLabels[key].label,
+      groupLabels[key].description,
+      entries.length,
+    )}
 
     <div class="grid gap-1">
       {#each entries as entry, index (`${entry.type}-${entry.name}-${index}`)}

@@ -14,9 +14,7 @@ const emptyText = (value: unknown) => value ?? ''
 // Models pad the list with blank strings when they have no replacement; a non-string still fails.
 const alternativesList = (value: unknown) =>
   Array.isArray(value)
-    ? value.flatMap((item) =>
-        typeof item !== 'string' ? [item] : item.trim() ? [item.trim()] : [],
-      )
+    ? value.map((item) => (typeof item === 'string' ? item.trim() : item)).filter((i) => i !== '')
     : (value ?? [])
 // The count is printed to the narrator, so a fractional or non-positive one is made a whole count
 // rather than dropping the phrase.

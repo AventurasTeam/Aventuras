@@ -61,6 +61,7 @@ export type LastResponseReview =
   /** The recorded review is no longer loaded. */
   | { status: 'missing' }
   | { status: 'off' }
+  | { status: 'unused' }
   /** The response predates the record. */
   | { status: 'unrecorded' }
 
@@ -76,7 +77,7 @@ export function lastResponseReview(
   const last = entries.findLastIndex((entry) => entry.type === 'narration')
   const used = last === -1 ? undefined : entries[last].metadata?.styleReviewUsed
   if (!used) return { status: 'unrecorded' }
-  if (used.status === 'off') return used
+  if (used.status === 'off' || used.status === 'unused') return used
 
   const newerFailure = newestOnPath(entries.slice(0, last), reviews).review?.failure ?? null
   if (used.status === 'none') return { status: 'none', newerFailure }

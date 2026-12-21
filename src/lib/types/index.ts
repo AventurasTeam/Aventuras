@@ -134,9 +134,12 @@ export type StyleReview = {
 /** A review the narrator can be given: one that did not fail. */
 export type StyleGuidance = Extract<StyleReview, { failure: null }>
 
-/** The style review a narration was generated with. */
+/** The style review a narration was generated with; `unused` when the story's prompts read none. */
 export type StyleReviewUsed =
-  { status: 'off' } | { status: 'none' } | { status: 'applied'; reviewId: string }
+  | { status: 'off' }
+  | { status: 'unused' }
+  | { status: 'none' }
+  | { status: 'applied'; reviewId: string }
 
 /** Level of detail requested for chapter summaries. */
 export type SummaryDetail = 'concise' | 'auto' | 'precise'

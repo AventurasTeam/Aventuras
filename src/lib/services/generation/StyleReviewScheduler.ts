@@ -38,6 +38,8 @@ export interface StyleReviewCheckInput {
   /** Only a new turn may start a review; regenerating and retrying never do. */
   newTurn: boolean
   source: string
+  /** Why no review could reach the narrator, when the story's prompts do not word it. */
+  unusedReason?: string
 }
 
 export interface StyleReviewDependencies {
@@ -49,8 +51,6 @@ export interface StyleReviewDependencies {
     recentEntriesCount: number,
     activityParentId?: string,
   ) => Promise<StyleReviewResult>
-  /** Why no review could reach the narrator, if the story's prompts do not word it. */
-  unusedReason?: () => Promise<string | undefined>
 }
 
 /** Where a due review records itself: a *Style review* step under `parentId`. */
@@ -70,6 +70,8 @@ export interface StyleReviewCheckResult {
   result?: StyleReviewResult
   /** The review was due and threw. */
   failed?: boolean
+  /** The story's prompts do not word a review, so none was considered. */
+  skipped?: boolean
 }
 
 export class StyleReviewScheduler {
@@ -99,6 +101,7 @@ export class StyleReviewScheduler {
       reviews,
       newTurn,
       source,
+      unusedReason,
     } = input
 
     if (!enabled || !storyId || !newTurn) return { triggered: false }
@@ -106,16 +109,13 @@ export class StyleReviewScheduler {
     // An empty parent would put the step at the root of the newest turn.
     const activity = reporting?.parentId ? reporting.activity : NO_ACTIVITY
 
-    // Checked every turn, not only when due: the cause never clears on its own, and nothing is
-    // stored, so the interval keeps counting and a fixed pack gets a due review straight away.
-    const unused = await this.deps.unusedReason?.().catch((error: unknown) => {
-      log('Style review prompt check failed; reviewing anyway', error)
-      return undefined
-    })
-    if (unused) {
+    // Checked every turn, not only when due, and skipped rather than failed: the pack belongs to
+    // the story and the switch is global, so a story may keep a pack without the block on purpose.
+    // Nothing is stored, so the interval keeps counting and a fixed pack gets a review straight away.
+    if (unusedReason) {
       const stepId = activity.startStep('Style review', { parentId: reporting?.parentId })
-      closeStep(activity, stepId, unused)
-      return { triggered: false, failed: true }
+      activity.endStep(stepId, 'skipped', unusedReason)
+      return { triggered: false, skipped: true }
     }
 
     const since = narrationsSinceReview(entries, reviews)

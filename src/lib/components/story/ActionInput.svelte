@@ -19,8 +19,7 @@
   import type { EntryMetadata, Story } from '#lib/types/index.ts'
   import { aiService } from '#lib/services/ai/index.ts'
   import { database } from '#lib/services/database.ts'
-  import { DEFAULT_PACK_ID } from '#lib/services/packs/index.ts'
-  import { resolveNarratorSettingAvailability } from '#lib/services/context/index.ts'
+  import { resolveStoryNarratorSettingAvailability } from '#lib/services/context/index.ts'
   import { SimpleActivationTracker } from '#lib/services/ai/retrieval/EntryRetrievalService.ts'
   import { TranslationService } from '#lib/services/ai/utils/TranslationService.ts'
   import { Send, Wand2, MessageSquare, Brain, Sparkles, PenLine, Square } from '@lucide/svelte'
@@ -352,8 +351,7 @@
     }
   }
 
-  function buildBackgroundTaskDependencies(currentStory: Story): BackgroundTaskDependencies {
-    const storyId = currentStory.id
+  function buildBackgroundTaskDependencies(storyId: string): BackgroundTaskDependencies {
     return {
       chapterService: {
         analyzeForChapter: aiService.analyzeForChapter.bind(aiService),
@@ -374,16 +372,22 @@
             recentEntriesCount,
             activityParentId,
           ),
-        unusedReason: async () => {
-          const packId = (await database.getStoryPackId(storyId)) || DEFAULT_PACK_ID
-          const reasons = await resolveNarratorSettingAvailability(
-            packId,
-            currentStory.mode,
-            currentStory.settings?.customSystemPrompt,
-          )
-          return reasons.styleReview
-        },
       },
+    }
+  }
+
+  /** Why the story's prompts would not use a style review; a check that fails counts as using it. */
+  async function styleReviewUnusedReason(currentStory: Story): Promise<string | undefined> {
+    try {
+      const reasons = await resolveStoryNarratorSettingAvailability(
+        currentStory.id,
+        currentStory.mode,
+        currentStory.settings?.customSystemPrompt,
+      )
+      return reasons.styleReview
+    } catch (error) {
+      console.warn('[ActionInput] Style review prompt check failed; using the review:', error)
+      return undefined
     }
   }
 
@@ -391,6 +395,7 @@
     currentStory: Story,
     countStyleReview: boolean,
     styleReviewSource: string,
+    styleReviewUnused: string | undefined,
   ): BackgroundTaskInput {
     const storyId = currentStory.id
     const branchId = currentStory.currentBranchId ?? null
@@ -409,6 +414,7 @@
         reviews: ui.styleReviews,
         newTurn: countStyleReview,
         source: styleReviewSource,
+        unusedReason: styleReviewUnused,
       },
       styleReviewCallbacks: {
         setLoading: ui.setStyleReviewLoading.bind(ui),
@@ -699,13 +705,17 @@
       }
 
       const reviewer = settings.systemServicesSettings.styleReviewer
-      // Gated on the setting: stored reviews would otherwise outlive switching it off.
-      const styleReview = reviewer.enabled ? ui.styleGuidance(story.entries, reviewer) : null
-      generationMeta.styleReviewUsed = !reviewer.enabled
-        ? { status: 'off' }
-        : styleReview
-          ? { status: 'applied', reviewId: styleReview.id }
-          : { status: 'none' }
+      // One check for the narrator, the record and the after-turn step.
+      const styleReviewUnused = reviewer.enabled
+        ? await styleReviewUnusedReason(currentStoryRef)
+        : undefined
+      // Gated on the setting and the prompts: a stored review would otherwise outlive switching it
+      // off, or go to a story whose prompts never read it.
+      const styleReview =
+        reviewer.enabled && !styleReviewUnused ? ui.styleGuidance(story.entries, reviewer) : null
+      generationMeta.styleReviewUsed = styleReview
+        ? { status: 'applied', reviewId: styleReview.id }
+        : { status: !reviewer.enabled ? 'off' : styleReviewUnused ? 'unused' : 'none' }
 
       const cfg: PipelineConfig = {
         rawInput: userActionContent,
@@ -1015,9 +1025,14 @@
       }
 
       const coordinator = new BackgroundTaskCoordinator(
-        buildBackgroundTaskDependencies(currentStoryRef),
+        buildBackgroundTaskDependencies(currentStoryRef.id),
       )
-      const input = buildBackgroundTaskInput(currentStoryRef, countStyleReview, styleReviewSource)
+      const input = buildBackgroundTaskInput(
+        currentStoryRef,
+        countStyleReview,
+        styleReviewSource,
+        styleReviewUnused,
+      )
       const bgStoryId = currentStoryRef.id
       const bgBranchId = leasedBranchId
       // Another chapter still being created, or another lore run holding the branch, would

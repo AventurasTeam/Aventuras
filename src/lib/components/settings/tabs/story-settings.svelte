@@ -5,7 +5,7 @@
   import { hasRequiredCredentials } from '#lib/services/ai/image/index.ts'
   import { templateEngine } from '#lib/services/templates/engine.ts'
   import { PROMPT_TEMPLATES } from '#lib/services/prompts/templates/index.ts'
-  import { resolveNarratorSettingAvailability } from '#lib/services/context/index.ts'
+  import { resolveStoryNarratorSettingAvailability } from '#lib/services/context/index.ts'
   import { database } from '#lib/services/database.ts'
   import { DEFAULT_PACK_ID } from '#lib/services/packs/binding.ts'
   import type { PresetPack } from '#lib/services/packs/types.ts'
@@ -196,8 +196,7 @@
     let cancelled = false
     // A failed lookup leaves both controls enabled rather than locking them on a read error.
     void (async () => {
-      const packId = (await database.getStoryPackId(storyId)) || DEFAULT_PACK_ID
-      const reasons = await resolveNarratorSettingAvailability(packId, mode, override)
+      const reasons = await resolveStoryNarratorSettingAvailability(storyId, mode, override)
       if (cancelled) return
       lengthUnavailableReason = reasons.targetResponseLength
       reinforcementUnavailableReason = reasons.narratorReinforcement
