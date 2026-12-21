@@ -38,24 +38,13 @@ Response Length works the same way: `targetResponseLength` reaches the template 
 `case` on it. The application writes no length text of its own, and the length buttons show no
 paragraph counts, since what a length means is the pack's to say.
 
-The Style Reviewer's review reaches the narrator the same way, as data: `styleReviewEntries` (how
-many entries it read), `stylePatterns` (a list of `phrase`, `frequency`, `severity`, `issue`, `fix`,
-`alternatives`, most repeated first) and `styleAssessment`. The shipped system halves word it as a
-`<style_guidance>` block, looping over the patterns in Liquid, and render it when the review has
-patterns or an assessment. A story whose narrator template references neither `stylePatterns` nor
-`styleAssessment` gets no review at all: the narrator is passed none, even a stored one, and on each
-new turn its Style review step is skipped with the Story Settings reason, before any request is
-made, and nothing is stored. ActionInput makes the check once per turn, before the narrator call.
+The style review reaches the narrator as data too; see
+[packs-word-the-style-review](../decisions/2026-12-22-packs-word-the-style-review.md).
 
 A custom system prompt replaces the system half only. The turn message still comes from the pack, so
 Story Settings decides whether either control is available by looking at the `-user` template
 regardless of an override — and at the effective system prompt too, since a pack may carry the
-setting in either. The same check on `stylePatterns` and `styleAssessment` drives Story Settings'
-Style Review section, which warns while the Style Reviewer is on; it disables nothing, since the
-reviewer is a global setting and other stories may use it. Each reason names the narrator template
-as the Vault shows it and which of its parts to change. Last Turn's Context shows the review the
-narrator was given for the last response, as recorded on that narration (`styleReviewUsed`), without
-reading the prompts. Only a reference Liquid would evaluate counts (`templateReferences.ts`); a
+setting in either. Only a reference Liquid would evaluate counts (`templateReferences.ts`); a
 comment, a raw block or a quoted name does not. The new-story wizard runs the same check
 (`resolveNarratorSettingAvailability`) against the pack and mode chosen in it, with no custom
 prompt; the SillyTavern import offers neither setting, so its stories start at `dynamic` and `full`.

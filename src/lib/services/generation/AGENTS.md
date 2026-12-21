@@ -9,5 +9,8 @@ it covers.
 - Store each style review on the narration it ran after and read it from the current path, so
   reviews roll back and branch with entries and a failure never replaces guidance.
   [style-reviews-live-on-entries](../../../../docs/decisions/2026-12-04-style-reviews-live-on-entries.md)
+- Pass the style review to narrator templates as data for the pack to word, and skip the review,
+  without a request, for a story whose narrator prompts reference neither review variable.
+  [packs-word-the-style-review](../../../../docs/decisions/2026-12-22-packs-word-the-style-review.md)
 
 <!-- END GENERATED: decisions -->

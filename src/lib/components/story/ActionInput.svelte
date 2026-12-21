@@ -395,6 +395,7 @@
     currentStory: Story,
     countStyleReview: boolean,
     styleReviewSource: string,
+    styleReviewEnabled: boolean,
     styleReviewUnused: string | undefined,
   ): BackgroundTaskInput {
     const storyId = currentStory.id
@@ -408,7 +409,7 @@
         mode,
         pov: story.pov,
         tense: story.tense,
-        enabled: settings.systemServicesSettings.styleReviewer.enabled,
+        enabled: styleReviewEnabled,
         triggerInterval: settings.systemServicesSettings.styleReviewer.triggerInterval,
         recentEntriesCount: settings.systemServicesSettings.styleReviewer.recentEntriesCount,
         reviews: ui.styleReviews,
@@ -705,17 +706,19 @@
       }
 
       const reviewer = settings.systemServicesSettings.styleReviewer
-      // One check for the narrator, the record and the after-turn step.
-      const styleReviewUnused = reviewer.enabled
+      // ADR(packs-word-the-style-review): read once, since settings stay editable during the turn
+      // and the narrator, the record and the after-turn step must follow one switch and one check.
+      const reviewerEnabled = reviewer.enabled
+      const styleReviewUnused = reviewerEnabled
         ? await styleReviewUnusedReason(currentStoryRef)
         : undefined
       // Gated on the setting and the prompts: a stored review would otherwise outlive switching it
       // off, or go to a story whose prompts never read it.
       const styleReview =
-        reviewer.enabled && !styleReviewUnused ? ui.styleGuidance(story.entries, reviewer) : null
+        reviewerEnabled && !styleReviewUnused ? ui.styleGuidance(story.entries, reviewer) : null
       generationMeta.styleReviewUsed = styleReview
         ? { status: 'applied', reviewId: styleReview.id }
-        : { status: !reviewer.enabled ? 'off' : styleReviewUnused ? 'unused' : 'none' }
+        : { status: !reviewerEnabled ? 'off' : styleReviewUnused ? 'unused' : 'none' }
 
       const cfg: PipelineConfig = {
         rawInput: userActionContent,
@@ -1031,6 +1034,7 @@
         currentStoryRef,
         countStyleReview,
         styleReviewSource,
+        reviewerEnabled,
         styleReviewUnused,
       )
       const bgStoryId = currentStoryRef.id
