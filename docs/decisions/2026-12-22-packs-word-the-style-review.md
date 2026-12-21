@@ -41,7 +41,10 @@ with no way out short of turning reviews off everywhere.
   or `styleAssessment`. Only a reference Liquid would evaluate counts (`templateReferences.ts`).
 - **Once per turn.** ActionInput reads the switch and runs the check once, before the narrator call,
   and the narrator, the recorded status and the after-turn step all follow that one result. Settings
-  stay editable during a turn, so a later read could disagree with the narrator's.
+  stay editable during a turn, so a later read could disagree with the narrator's. The narrator
+  still renders the template as it stands when the narrative phase runs, so a pack edit saved during
+  retrieval can leave that one turn's review and its recorded status following the check, not the
+  rendered template; the next turn checks again.
 - **A story that doesn't use it.** The narrator is passed no review, even a stored one. On each new
   turn the Style review step ends as skipped, with the reason Story Settings shows, before any
   request is made, and nothing is stored. Regenerate and retry add no step.
