@@ -609,8 +609,12 @@ AlertDialog surfaces three options:
     embedder. A fresh switch cancelled before its first batch commits
     deletes nothing, since the source vectors are untouched; a resumed
     or crash-recovered cancel can't tell whether an earlier run wrote,
-    so it deletes. It reads the source and target embedders off the
-    story's settings and its marker.
+    so it deletes. When that run wrote nothing, the delete costs a full
+    re-embed by the source embedder and loses no content; the marker
+    doesn't record a committed batch to tell the two apart, a field kept
+    out for a window of seconds between the marker and the first batch
+    (developer's call, 2026-12-21). It reads the source and target
+    embedders off the story's settings and its marker.
   - **Same-model, cross-dimension** — use the recorded target family
     to identify the staged set, delete that family only, and recompute
     those rows' flags against hashes in the preserved source family.
