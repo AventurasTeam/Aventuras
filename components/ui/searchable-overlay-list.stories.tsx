@@ -460,6 +460,22 @@ export const ArrowOpenFollowsHighlight: Story = {
   },
 }
 
+export const ClosingClearsTheHighlight: Story = {
+  render: () => <AsTriggerDemo />,
+  play: async () => {
+    const input = screen.getByRole('combobox')
+    await userEvent.click(input)
+    await userEvent.keyboard('{ArrowDown}')
+    await waitFor(() => expect(input).toHaveAttribute('aria-activedescendant'))
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(input).toHaveAttribute('aria-expanded', 'false'))
+    expect(input).toHaveFocus()
+
+    await userEvent.keyboard('{Enter}')
+    await expect(screen.getByText('picked: nothing')).toBeVisible()
+  },
+}
+
 type Action = { label: string }
 
 const ACTION_SECTIONS: Section<Action>[] = [

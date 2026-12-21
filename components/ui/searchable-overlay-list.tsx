@@ -1740,8 +1740,15 @@ function Shape1Inline<T>(props: SearchableOverlayListProps<T>) {
   const selectedRowIdsSet = useSelectedSet(props.selectedRowIds)
   // Pull stable function refs out of `list` so downstream useCallbacks don't depend on the
   // whole-object reference (which is new every render) — preserves Input focus across renders.
-  const { setQuery, moveHighlight, query: currentQuery, highlightedId } = list
+  const { setQuery, moveHighlight, setHighlightedId, query: currentQuery, highlightedId } = list
   const [open, setOpen] = useState(false)
+  // The field keeps focus once the list closes, and Enter picks the highlight: a closed list holds
+  // none, so the next opening starts fresh too.
+  const wasOpenRef = useRef(open)
+  useEffect(() => {
+    if (!open && wasOpenRef.current) setHighlightedId(null)
+    wasOpenRef.current = open
+  }, [open, setHighlightedId])
   const {
     target: pendingScrollRowId,
     clear: clearInitialScroll,
