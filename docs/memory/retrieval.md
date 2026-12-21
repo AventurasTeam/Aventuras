@@ -629,6 +629,8 @@ AlertDialog surfaces three options:
   in the same write: choosing another model turns the default down as
   surely as Keep does, so the prompt stays away until the app default
   moves on. A re-index onto the story's own model records nothing.
+  A resume counts as what it resumes: a marker naming the story's own
+  embedder is a re-index, any other a switch.
 - **Skip with relabel.** Bulk-updates this story's recorded
   `embedding_model_id` to the new value without recomputing any
   vectors. `model_id` is part of the vec0 pk and the KNN filter, so

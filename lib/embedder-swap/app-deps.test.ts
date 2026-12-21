@@ -1106,6 +1106,38 @@ describe('a switch or relabel off the app default records it declined', () => {
     expect(vi.mocked(reindexStory).mock.lastCall?.[1].upgradeDeclined).toBeUndefined()
   })
 
+  it.each([
+    ['re-index', { embedding_swap_target: MINILM, embedding_swap_backend: 'local' }, undefined],
+    ['re-index with a marker naming no backend', { embedding_swap_target: MINILM }, undefined],
+    [
+      'switch onto a provider copy of its model',
+      {
+        embedding_swap_target: MINILM,
+        embedding_swap_backend: 'provider',
+        embedding_swap_provider_id: 'prov1',
+      },
+      APP_DEFAULT,
+    ],
+  ] as const)('a resumed %s hands the engine its decline', async (_label, marker, declined) => {
+    const { ctx } = await seedWithAppDefault()
+    await ctx.db.update(appSettings).set({ providers: [cachedProvider('prov1', [{ id: MINILM }])] })
+    await rehydrateAppSettings(ctx.db)
+    await ctx.db
+      .update(stories)
+      .set({
+        settings: { ...storySettings({ embeddingBackend: 'local' }, MINILM, null), ...marker },
+      })
+      .where(eq(stories.id, 's1'))
+    await rehydrateStories(ctx.db)
+    vi.mocked(listInstalledLocal).mockResolvedValue([installedModel(MINILM)])
+    vi.mocked(resumeSwap).mockResolvedValue('completed')
+
+    await resumeStorySwap('s1', ctx)
+
+    expect(resumeSwap).toHaveBeenCalledOnce()
+    expect(vi.mocked(resumeSwap).mock.lastCall?.[1].upgradeDeclined).toBe(declined)
+  })
+
   it('a relabel off the app default records it on the story', async () => {
     const { ctx, sqlite } = await seedWithAppDefault()
 

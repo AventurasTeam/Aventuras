@@ -17,6 +17,7 @@ import {
   partitionByStoredVector,
   queryRows,
   runInTransaction,
+  sameEmbeddingTarget,
   staleRowsQuery,
   stories,
   storyEmbeddingTarget,
@@ -725,7 +726,11 @@ async function runStagingSwap(
   ctx: DbCtx,
   invoke: (deps: SwapDeps, params: SwapParams) => Promise<'completed' | 'cancelled'>,
   resolveTarget: (settings: StorySettings) => EmbeddingTarget | null,
-  opts: { localTarget?: string; switching: boolean },
+  opts: {
+    localTarget?: string
+    /** Whether the run moves the story off its embedder: only a switch records the default declined. */
+    switching: (settings: StorySettings, target: EmbeddingTarget) => boolean
+  },
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
   return runUserEmbedderAction(
     storyId,
@@ -751,7 +756,9 @@ async function runStagingSwap(
               sourceDim: settings.embedding_swap_source_dim,
               targetDim: settings.embedding_swap_target_dim,
               targetConfig: resolution.config,
-              upgradeDeclined: opts.switching ? declinedAppDefault(target.modelId) : undefined,
+              upgradeDeclined: opts.switching(settings, target)
+                ? declinedAppDefault(target.modelId)
+                : undefined,
             })
           } finally {
             await syncStoresAfterEngine(storyId, ctx)
@@ -771,8 +778,14 @@ export function startStorySwap(
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
   return runStagingSwap(storyId, ctx, startSwap, () => target, {
     localTarget: localTargetOf(target),
-    switching: true,
+    switching: () => true,
   })
+}
+
+// A resumed marker naming the story's own embedder is an interrupted re-index, not a switch.
+function movesOffStoryEmbedder(settings: StorySettings, target: EmbeddingTarget): boolean {
+  const current = storyEmbeddingTarget(settings)
+  return current == null || !sameEmbeddingTarget(current, target)
 }
 
 export function resumeStorySwap(
@@ -787,7 +800,7 @@ export function resumeStorySwap(
       if (settings.embedding_swap_target == null) throw new SwapNotInProgressError(storyId)
       return markerTarget(settings)
     },
-    { switching: true },
+    { switching: movesOffStoryEmbedder },
   )
 }
 
@@ -795,7 +808,9 @@ export function reindexStoryNow(
   storyId: string,
   ctx: DbCtx = defaultCtx(),
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
-  return runStagingSwap(storyId, ctx, reindexStory, storyEmbeddingTarget, { switching: false })
+  return runStagingSwap(storyId, ctx, reindexStory, storyEmbeddingTarget, {
+    switching: () => false,
+  })
 }
 
 /**
