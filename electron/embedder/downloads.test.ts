@@ -1129,7 +1129,8 @@ describe('persistInstall', () => {
     ['no finite timestamp', Number.NaN],
     ['a zero timestamp', 0],
     ['a negative timestamp', -5],
-    ['a timestamp later than the commit', Date.now() + 60_000],
+    // A fixed far-future time: the table is built at collection, maybe minutes before the case runs.
+    ['a timestamp later than the commit', Date.UTC(2100, 0, 1)],
   ])('refuses an attestation with %s and writes nothing', async (_label, timestamp) => {
     const dir = stagedDir()
 
