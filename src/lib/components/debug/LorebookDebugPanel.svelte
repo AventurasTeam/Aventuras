@@ -264,6 +264,114 @@
   </div>
 {/snippet}
 
+{#snippet styleReviewSection()}
+  <div class="space-y-4">
+    <div class="flex flex-wrap items-center gap-2">
+      <h3 class="flex items-center gap-2 text-base font-semibold">
+        <Feather class="h-4 w-4" />
+        Style Review
+      </h3>
+      {#if styleReview.status === 'applied'}
+        <Badge variant="outline" class="text-muted-foreground font-normal"
+          >{styleReview.guidance.reviewedEntryCount}
+          {styleReview.guidance.reviewedEntryCount === 1 ? 'entry' : 'entries'} reviewed</Badge
+        >
+      {/if}
+    </div>
+    {#if styleReview.status === 'applied'}
+      {@const guidance = styleReview.guidance}
+      {#if guidance.overallAssessment}
+        <div class="space-y-1.5">
+          <div class="flex items-baseline gap-2">
+            <div class="h-2 w-2 shrink-0 translate-y-[-1px] rounded-full bg-sky-500"></div>
+            <h4 class="text-sm font-semibold">Overall assessment</h4>
+            <span class="text-muted-foreground/60 truncate text-[11px]"
+              >The reviewer's summary of the prose</span
+            >
+          </div>
+          <p
+            class="text-foreground/90 rounded-md border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-sm leading-relaxed"
+          >
+            {guidance.overallAssessment}
+          </p>
+        </div>
+      {/if}
+      {#if styleReview.patterns.length > 0}
+        <div class="space-y-1.5">
+          <div class="flex items-baseline gap-2">
+            <div class="h-2 w-2 shrink-0 translate-y-[-1px] rounded-full bg-amber-500"></div>
+            <h4 class="text-sm font-semibold">
+              Overused patterns
+              <span class="text-muted-foreground ml-1 font-normal"
+                >({styleReview.patterns.length})</span
+              >
+            </h4>
+            <span class="text-muted-foreground/60 truncate text-[11px]"
+              >Phrases the reviewer found repeated too often</span
+            >
+          </div>
+          <div class="grid gap-1">
+            {#each styleReview.patterns as pattern, i (i)}
+              <div
+                class="space-y-1 rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1.5 text-sm"
+              >
+                <div class="flex items-center gap-2">
+                  <span class="min-w-0 font-medium text-amber-700 dark:text-amber-400"
+                    >{pattern.phrase}</span
+                  >
+                  <span class="ml-auto flex shrink-0 items-center gap-1">
+                    <Badge
+                      variant="outline"
+                      class={cn(chipClass, 'text-muted-foreground')}
+                      title="Times it was used">{pattern.frequency}×</Badge
+                    >
+                    <Badge variant="outline" class={cn(chipClass, severityChips[pattern.severity])}
+                      >{pattern.severity}</Badge
+                    >
+                  </span>
+                </div>
+                {#if pattern.issue}
+                  {@render patternPart("What's wrong")}
+                  <p class="text-foreground/90 text-xs leading-relaxed">{pattern.issue}</p>
+                {/if}
+                {#if pattern.fix}
+                  {@render patternPart('What to change')}
+                  <p class="text-foreground/90 text-xs leading-relaxed">{pattern.fix}</p>
+                {/if}
+                {#if pattern.alternatives.length > 0}
+                  {@render patternPart('Suggested alternatives')}
+                  <ul class="text-muted-foreground list-disc space-y-0.5 pl-5 text-xs">
+                    {#each pattern.alternatives as alternative, j (j)}
+                      <li>{alternative}</li>
+                    {/each}
+                  </ul>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
+    {:else}
+      <p class="text-muted-foreground text-xs">
+        {#if styleReview.status === 'none'}
+          No style review was in effect for the last response. The narrator got no review-derived
+          style guidance.
+        {:else if styleReview.status === 'off'}
+          The Style Reviewer was off for the last response.
+        {:else if styleReview.status === 'missing'}
+          The style review used for the last response is no longer available.
+        {:else}
+          The style review status was not recorded for this response.
+        {/if}
+      </p>
+    {/if}
+    {#if 'newerFailure' in styleReview && styleReview.newerFailure}
+      <p class="text-xs text-amber-600 dark:text-amber-400">
+        The newest review failed: {styleReview.newerFailure}
+      </p>
+    {/if}
+  </div>
+{/snippet}
 {#snippet patternPart(label: string)}
   <p class="text-muted-foreground pt-0.5 text-[10px] tracking-wide uppercase opacity-70">
     {label}
@@ -452,116 +560,7 @@
           {/each}
 
           <Separator class="my-6" />
-          <div class="space-y-4">
-            <div class="flex flex-wrap items-center gap-2">
-              <h3 class="flex items-center gap-2 text-base font-semibold">
-                <Feather class="h-4 w-4" />
-                Style Review
-              </h3>
-              {#if styleReview.status === 'applied'}
-                <Badge variant="outline" class="text-muted-foreground font-normal"
-                  >{styleReview.guidance.reviewedEntryCount}
-                  {styleReview.guidance.reviewedEntryCount === 1 ? 'entry' : 'entries'} reviewed</Badge
-                >
-              {/if}
-            </div>
-            {#if styleReview.status === 'applied'}
-              {@const guidance = styleReview.guidance}
-              {#if guidance.overallAssessment}
-                <div class="space-y-1.5">
-                  <div class="flex items-baseline gap-2">
-                    <div class="h-2 w-2 shrink-0 translate-y-[-1px] rounded-full bg-sky-500"></div>
-                    <h4 class="text-sm font-semibold">Overall assessment</h4>
-                    <span class="text-muted-foreground/60 truncate text-[11px]"
-                      >The reviewer's summary of the prose</span
-                    >
-                  </div>
-                  <p
-                    class="text-foreground/90 rounded-md border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-sm leading-relaxed"
-                  >
-                    {guidance.overallAssessment}
-                  </p>
-                </div>
-              {/if}
-              {#if styleReview.patterns.length > 0}
-                <div class="space-y-1.5">
-                  <div class="flex items-baseline gap-2">
-                    <div
-                      class="h-2 w-2 shrink-0 translate-y-[-1px] rounded-full bg-amber-500"
-                    ></div>
-                    <h4 class="text-sm font-semibold">
-                      Overused patterns
-                      <span class="text-muted-foreground ml-1 font-normal"
-                        >({styleReview.patterns.length})</span
-                      >
-                    </h4>
-                    <span class="text-muted-foreground/60 truncate text-[11px]"
-                      >Phrases the reviewer found repeated too often</span
-                    >
-                  </div>
-                  <div class="grid gap-1">
-                    {#each styleReview.patterns as pattern, i (i)}
-                      <div
-                        class="space-y-1 rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1.5 text-sm"
-                      >
-                        <div class="flex items-center gap-2">
-                          <span class="min-w-0 font-medium text-amber-700 dark:text-amber-400"
-                            >{pattern.phrase}</span
-                          >
-                          <span class="ml-auto flex shrink-0 items-center gap-1">
-                            <Badge
-                              variant="outline"
-                              class={cn(chipClass, 'text-muted-foreground')}
-                              title="Times it was used">{pattern.frequency}×</Badge
-                            >
-                            <Badge
-                              variant="outline"
-                              class={cn(chipClass, severityChips[pattern.severity])}
-                              >{pattern.severity}</Badge
-                            >
-                          </span>
-                        </div>
-                        {#if pattern.issue}
-                          {@render patternPart("What's wrong")}
-                          <p class="text-foreground/90 text-xs leading-relaxed">{pattern.issue}</p>
-                        {/if}
-                        {#if pattern.fix}
-                          {@render patternPart('What to change')}
-                          <p class="text-foreground/90 text-xs leading-relaxed">{pattern.fix}</p>
-                        {/if}
-                        {#if pattern.alternatives.length > 0}
-                          {@render patternPart('Suggested alternatives')}
-                          <ul class="text-muted-foreground list-disc space-y-0.5 pl-5 text-xs">
-                            {#each pattern.alternatives as alternative, j (j)}
-                              <li>{alternative}</li>
-                            {/each}
-                          </ul>
-                        {/if}
-                      </div>
-                    {/each}
-                  </div>
-                </div>
-              {/if}
-            {:else}
-              <p class="text-muted-foreground text-xs">
-                {#if styleReview.status === 'none'}
-                  No style review was in effect for the last response. The narrator got no
-                  review-derived style guidance.
-                {:else if styleReview.status === 'off'}
-                  The Style Reviewer was off for the last response.
-                {:else if styleReview.status === 'missing'}
-                  The style review used for the last response is no longer available.
-                {:else}
-                  The style review status was not recorded for this response.
-                {/if}
-              </p>
-            {/if}
-            {#if 'newerFailure' in styleReview && styleReview.newerFailure}
-              <p class="text-xs text-amber-600 dark:text-amber-400">
-                The newest review failed: {styleReview.newerFailure}
-              </p>
-            {/if}
-          </div>
+          {@render styleReviewSection()}
 
           <!--
             This panel is where lore management's cost is visible — the entry pinned into
@@ -719,6 +718,10 @@
               Generate a response to see what the narrator was given.
             </p>
           </div>
+          <!-- A review can reach the narrator in a turn that retrieved nothing. -->
+          {#if styleReview.status !== 'unrecorded'}
+            {@render styleReviewSection()}
+          {/if}
         {/if}
       </div>
     </ScrollArea>
