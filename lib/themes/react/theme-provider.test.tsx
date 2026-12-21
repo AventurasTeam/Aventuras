@@ -426,6 +426,23 @@ describe('ThemeProvider — accent override (web)', () => {
     expect(inlineAccent()).toEqual(outer)
   })
 
+  it("keeps a nested override inline when the outer provider's override clears", () => {
+    const { rerender } = render(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    rerender(
+      <AccentRoot
+        themeId="default-dark"
+        accentOverride={OVERRIDE}
+        nested
+        nestedAccent={NESTED_OVERRIDE}
+      />,
+    )
+    expect(inlineAccent()['--accent']).toBe(NESTED_OVERRIDE)
+
+    rerender(<AccentRoot themeId="default-dark" nested nestedAccent={NESTED_OVERRIDE} />)
+
+    expect(inlineAccent()['--accent']).toBe(NESTED_OVERRIDE)
+  })
+
   it('a nested override over an outer provider with none leaves nothing inline once it goes', () => {
     const { rerender } = render(
       <AccentRoot themeId="default-dark" nested nestedAccent={NESTED_OVERRIDE} />,

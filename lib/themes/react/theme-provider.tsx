@@ -61,6 +61,8 @@ export function ThemeProvider({
   accentOverride,
 }: ThemeProviderProps): ReactElement {
   const parentClaim = useContext(HtmlClaimContext)
+  // A parent's change rewrites what both wrote on <html>, so each provider writes its own again.
+  const parentTheme = useContext(ThemeContext)?.theme
   const claimRef = useRef<HtmlClaim>({
     parent: parentClaim,
     mounted: true,
@@ -114,7 +116,7 @@ export function ThemeProvider({
       else root.setAttribute('data-theme', heir.themeId)
       root.classList.toggle('dark', heir?.dark === true)
     }
-  }, [theme.id, theme.mode])
+  }, [theme.id, theme.mode, parentTheme?.id, parentTheme?.mode])
   // Takes back only what it wrote, so a nested provider with no override never strips the root's.
   useLayoutEffect(() => {
     const claim = claimRef.current
@@ -131,7 +133,7 @@ export function ThemeProvider({
         else style.setProperty(name, cssValue)
       }
     }
-  }, [theme, registryTheme])
+  }, [theme, registryTheme, parentTheme])
   return (
     <HtmlClaimContext.Provider value={claimRef}>
       <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
