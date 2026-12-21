@@ -15,9 +15,10 @@ type Story = StoryObj<typeof CompiledJsxText>
 export const KeepsTheSpaceBesideAnExpression: Story = {
   args: { value: 'model' },
   play: async () => {
-    // Vitest and the dev server serve modules unminified: a compiled component reads its memo
-    // cache, so the story is testing the compiler's output, not plain JSX.
-    await expect(String(CompiledJsxText)).toMatch(/\b_c\(\d+\)/)
+    // Proves the story runs the compiler's output, not plain JSX: a compiled component reads its
+    // memo cache through `_c(n)`. A production build may rename `_c`, so it asserts only outside one.
+    if (process.env.NODE_ENV !== 'production')
+      await expect(String(CompiledJsxText)).toMatch(/\b_c\(\d+\)/)
     await expect(screen.getByTestId('compiled-jsx-text-lead').textContent).toBe('⚠ model')
     await expect(screen.getByTestId('compiled-jsx-text-around').textContent).toBe(
       'Hello model world',
