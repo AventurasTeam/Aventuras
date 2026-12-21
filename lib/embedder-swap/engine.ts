@@ -225,7 +225,8 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
   let done = total - pending.length
   deps.onProgress(done, total)
 
-  for (let i = 0; i < pending.length; i += BATCH_SIZE) {
+  // A restage appends to `pending` mid-loop, so `i` advances by the rows each batch took.
+  for (let i = 0; i < pending.length; ) {
     if (deps.isCancelRequested()) {
       await cancelSwap(deps, {
         storyId: p.storyId,
@@ -261,6 +262,7 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
     await deps.runInTransaction([...ops, ...dimensionOps, ...restageOps])
     if (dim != null) persistedTargetDim = dim
     done += batch.length
+    i += batch.length
     deps.onProgress(done, total)
   }
 

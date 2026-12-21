@@ -611,6 +611,45 @@ describe('embedder-swap engine', () => {
     expect(storySettings(sqlite)?.embedding_model_id).toBe(NEW)
   })
 
+  it('4d. a resume with less than a batch pending, served at another dim, restages every row', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup({
+      extraEntities: 13,
+      markerTarget: NEW,
+      markerSourceDim: DIM,
+      markerTargetDim: 512,
+    })
+    seedOldVectors(sqlite, embedded)
+    await ensureVecTables(512, async (sql) => sqlite.exec(sql))
+    seedDimVectors(
+      sqlite,
+      embedded.filter((row) => row.id !== 'c1'),
+      NEW,
+      512,
+    )
+    const resume = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, resume.fn)
+
+    const result = await resumeSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: NEW,
+      sourceDim: DIM,
+      targetDim: 512,
+      targetConfig: cfg(NEW, 768),
+    })
+
+    expect(result).toBe('completed')
+    expect(resume.calls.flat()).toHaveLength(20)
+    expect(idsForModel(sqlite, 'entities_vec_768', NEW)).toHaveLength(16)
+    expect(idsForModel(sqlite, 'lore_vec_768', NEW)).toEqual(['l1'])
+    expect(idsForModel(sqlite, 'happenings_vec_768', NEW)).toEqual(['h1'])
+    expect(idsForModel(sqlite, 'threads_vec_768', NEW)).toEqual(['t1'])
+    expect(idsForModel(sqlite, 'chapter_summaries_vec_768', NEW)).toEqual(['c1'])
+    expect(idsForModel(sqlite, 'entities_vec_512', NEW)).toEqual([])
+    expect(storySettings(sqlite)?.embedding_model_id).toBe(NEW)
+  })
+
   it('4c. a resume served at the staged dim skips the rows already staged there', async () => {
     const { sqlite, runInTransaction, embedded } = await setup({
       extraEntities: 20,
