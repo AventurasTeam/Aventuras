@@ -21,11 +21,25 @@ function isTranslateCall(node: ts.CallExpression): boolean {
 const isStatic = (node: ts.PropertyDeclaration): boolean =>
   ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword) ?? false
 
+function unwrapped(node: ts.Node): ts.Node {
+  let outer = node
+  while (ts.isParenthesizedExpression(outer.parent)) outer = outer.parent
+  return outer
+}
+
+const isCallee = (node: ts.Node): boolean =>
+  (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
+  node.parent.expression === node
+
+// Also through `.call(…)` and `.apply(…)`, and `.bind(…)` once its result is called.
 function isCalledInPlace(fn: ts.Node): boolean {
-  let callee = fn
-  while (ts.isParenthesizedExpression(callee.parent)) callee = callee.parent
-  const { parent } = callee
-  return (ts.isCallExpression(parent) || ts.isNewExpression(parent)) && parent.expression === callee
+  const callee = unwrapped(fn)
+  if (isCallee(callee)) return true
+  const access = callee.parent
+  if (!ts.isPropertyAccessExpression(access) || access.expression !== callee) return false
+  const method = access.name.text
+  if (method === 'call' || method === 'apply') return isCallee(access)
+  return method === 'bind' && isCallee(access) && isCallee(unwrapped(access.parent))
 }
 
 // A function body runs when called, unless it is called where it is defined; an instance field's
@@ -66,6 +80,7 @@ const LABELS = { cancel: () => t('common:cancel') }
 function label() { return t('common:cancel') }
 const Row = () => <Text>{i18n.t('common:cancel')}</Text>
 class Form { label = t('common:cancel') }
+const BOUND = (function () { return t('common:cancel') }).bind(null)
 `
 const AT_LOAD = `
 const CANCEL = t('common:cancel')
@@ -75,6 +90,9 @@ const LABEL = (() => t('common:cancel'))()
 const BY_LABEL = { [t('common:cancel')]() {} }
 class Keyed { [t('common:cancel')] = 1 }
 const FIRST = (function* () { yield t('common:cancel') })().next()
+const VIA_CALL = (function () { return t('common:cancel') }).call(null)
+const VIA_APPLY = (function () { return t('common:cancel') }).apply(null, [])
+const VIA_BIND = (function () { return t('common:cancel') }).bind(null)()
 `
 // No `t(` text anywhere: a comment sits between the callee and its arguments.
 const SPACED = "const SPACED = t /* label */ ('common:cancel')\n"
@@ -95,6 +113,9 @@ describe('no t() runs at module load', () => {
       'at-load.tsx:6',
       'at-load.tsx:7',
       'at-load.tsx:8',
+      'at-load.tsx:9',
+      'at-load.tsx:10',
+      'at-load.tsx:11',
       'spaced.ts:1',
     ])
   })
