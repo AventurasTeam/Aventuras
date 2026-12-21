@@ -299,8 +299,9 @@ non-disabled rows of `sections`.
   and the `+ Add new`-on-no-match case (it is then the only row).
 - `↓`/`↑` move the highlight to the next/previous non-disabled row,
   clamped at the ends (no wrap). The highlighted row scrolls into
-  view on the user's own moves, an arrow key or a typed query's
-  auto-highlight, and only then: new `sections`, or the highlight
+  view on the user's own moves, an arrow key (the one that opens a
+  closed combobox too) or a typed query's auto-highlight, and only
+  then: new `sections`, or the highlight
   re-anchoring after its row left them, leave a list the user
   scrolled by hand where it is.
 - `Enter` activates the highlighted row; it is a no-op when nothing

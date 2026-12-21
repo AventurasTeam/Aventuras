@@ -1137,8 +1137,9 @@ function VirtualizedRowList<T>({
   }, [pendingScrollRowId, items, virtualizer, onInitialScrollDone])
 
   // Keep the keyboard-highlighted row inside the viewport while the user arrows
-  // through long lists. `align: 'auto'` only scrolls when out of view.
-  const followedKeyRef = useRef(highlightScrollKey)
+  // through long lists. `align: 'auto'` only scrolls when out of view. Null at mount: an arrow
+  // key can open the list and move the highlight in one commit, so a mount follows it.
+  const followedKeyRef = useRef<number | null>(null)
   useEffect(() => {
     if (followedKeyRef.current === highlightScrollKey) return
     followedKeyRef.current = highlightScrollKey
