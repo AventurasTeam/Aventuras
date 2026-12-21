@@ -21,11 +21,23 @@ function isTranslateCall(node: ts.CallExpression): boolean {
 const isStatic = (node: ts.PropertyDeclaration): boolean =>
   ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword) ?? false
 
-// A function body runs when called; an instance field's initializer runs per instance.
+function isCalledInPlace(fn: ts.Node): boolean {
+  let callee = fn
+  while (ts.isParenthesizedExpression(callee.parent)) callee = callee.parent
+  const { parent } = callee
+  return (ts.isCallExpression(parent) || ts.isNewExpression(parent)) && parent.expression === callee
+}
+
+// A function body runs when called, unless it is called where it is defined; an instance field's
+// initializer runs per instance; a computed name runs with its declaration. A callback handed to a
+// call at module scope (`KEYS.map((k) => t(k))`) still reads as deferred: telling it from a
+// deferred one (`memo(() => …)`) needs the callee's semantics.
 function runsAtModuleLoad(node: ts.Node): boolean {
-  for (let parent = node.parent; parent != null; parent = parent.parent) {
-    if (ts.isFunctionLike(parent)) return false
-    if (ts.isPropertyDeclaration(parent) && !isStatic(parent)) return false
+  let child = node
+  for (let parent = node.parent; parent != null; child = parent, parent = parent.parent) {
+    const isName = 'name' in parent && parent.name === child
+    if (ts.isFunctionLike(parent) && !isName && !isCalledInPlace(parent)) return false
+    if (ts.isPropertyDeclaration(parent) && !isStatic(parent) && !isName) return false
   }
   return true
 }
@@ -33,7 +45,6 @@ function runsAtModuleLoad(node: ts.Node): boolean {
 export function findModuleScopeTranslations(files: { path: string; src: string }[]): string[] {
   const offenders: string[] = []
   for (const { path, src } of files) {
-    if (!/\bt\(/.test(src)) continue
     const kind = path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
     const source = ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true, kind)
     const visit = (node: ts.Node) => {
@@ -58,7 +69,12 @@ const AT_LOAD = `
 const CANCEL = t('common:cancel')
 export const OPTIONS = [{ label: i18n.t('common:cancel') }]
 class Form { static label = t('common:cancel') }
+const LABEL = (() => t('common:cancel'))()
+const BY_LABEL = { [t('common:cancel')]() {} }
+class Keyed { [t('common:cancel')] = 1 }
 `
+// No `t(` text anywhere: a comment sits between the callee and its arguments.
+const SPACED = "const SPACED = t /* label */ ('common:cancel')\n"
 
 describe('no t() runs at module load', () => {
   it('reads scope, not position (detector is not vacuous)', () => {
@@ -66,8 +82,17 @@ describe('no t() runs at module load', () => {
       findModuleScopeTranslations([
         { path: 'deferred.tsx', src: DEFERRED },
         { path: 'at-load.tsx', src: AT_LOAD },
+        { path: 'spaced.ts', src: SPACED },
       ]),
-    ).toEqual(['at-load.tsx:2', 'at-load.tsx:3', 'at-load.tsx:4'])
+    ).toEqual([
+      'at-load.tsx:2',
+      'at-load.tsx:3',
+      'at-load.tsx:4',
+      'at-load.tsx:5',
+      'at-load.tsx:6',
+      'at-load.tsx:7',
+      'spaced.ts:1',
+    ])
   })
 
   it('no shipped module calls t() outside a function', async () => {
