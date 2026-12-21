@@ -28,22 +28,17 @@ function isCalledInPlace(fn: ts.Node): boolean {
   return (ts.isCallExpression(parent) || ts.isNewExpression(parent)) && parent.expression === callee
 }
 
-// Called in place, a generator still runs its body only on next(); its parameter defaults run at
-// the call.
-function runsInPlace(fn: ts.Node, child: ts.Node): boolean {
-  if (!isCalledInPlace(fn)) return false
-  return !(ts.isFunctionExpression(fn) && fn.asteriskToken !== undefined && fn.body === child)
-}
-
 // A function body runs when called, unless it is called where it is defined; an instance field's
 // initializer runs per instance; a computed name runs with its declaration. A callback handed to a
 // call at module scope (`KEYS.map((k) => t(k))`) still reads as deferred: telling it from a
-// deferred one (`memo(() => …)`) needs the callee's semantics.
+// deferred one (`memo(() => …)`) needs the callee's semantics. A generator called in place counts
+// as run, body included: whether its body runs depends on what consumes it, and a guard errs toward
+// flagging.
 function runsAtModuleLoad(node: ts.Node): boolean {
   let child = node
   for (let parent = node.parent; parent != null; child = parent, parent = parent.parent) {
     const isName = 'name' in parent && parent.name === child
-    if (ts.isFunctionLike(parent) && !isName && !runsInPlace(parent, child)) return false
+    if (ts.isFunctionLike(parent) && !isName && !isCalledInPlace(parent)) return false
     if (ts.isPropertyDeclaration(parent) && !isStatic(parent) && !isName) return false
   }
   return true
@@ -71,7 +66,6 @@ const LABELS = { cancel: () => t('common:cancel') }
 function label() { return t('common:cancel') }
 const Row = () => <Text>{i18n.t('common:cancel')}</Text>
 class Form { label = t('common:cancel') }
-const LAZY = (function* () { yield t('common:cancel') })()
 `
 const AT_LOAD = `
 const CANCEL = t('common:cancel')
@@ -80,7 +74,7 @@ class Form { static label = t('common:cancel') }
 const LABEL = (() => t('common:cancel'))()
 const BY_LABEL = { [t('common:cancel')]() {} }
 class Keyed { [t('common:cancel')] = 1 }
-const EAGER = (function* (label = t('common:cancel')) { yield label })()
+const FIRST = (function* () { yield t('common:cancel') })().next()
 `
 // No `t(` text anywhere: a comment sits between the callee and its arguments.
 const SPACED = "const SPACED = t /* label */ ('common:cancel')\n"
