@@ -170,6 +170,23 @@
   let lengthUnavailableReason = $state<string | undefined>(undefined)
   let reinforcementUnavailableReason = $state<string | undefined>(undefined)
   let styleReviewUnusedReason = $state<string | undefined>(undefined)
+
+  const styleReview = $derived.by(() => {
+    const reviewer = settings.systemServicesSettings.styleReviewer
+    if (!reviewer.enabled) {
+      return {
+        line: 'The Style Reviewer is off. Turn it on in Settings → Advanced.',
+        warning: false,
+      }
+    }
+    if (styleReviewUnusedReason) return { line: styleReviewUnusedReason, warning: true }
+    return {
+      line:
+        `Reviews the last ${reviewer.recentEntriesCount} narration entries every ` +
+        `${reviewer.triggerInterval} turns. Change it in Settings → Advanced.`,
+      warning: false,
+    }
+  })
   $effect(() => {
     const storyId = story.currentStory?.id
     const override = savedCustomPrompt
@@ -278,14 +295,11 @@
     narratorReinforcement={storySettings.narratorReinforcement ?? 'full'}
     onNarratorReinforcementChange={(v) => story.updateStorySettings({ narratorReinforcement: v })}
     narratorReinforcementDisabledReason={reinforcementUnavailableReason}
+    {styleReview}
     disabledFields={{ pov: true, tense: true, visualProseMode: true }}
     disabledReason="Cannot be changed mid-story. Set during story creation."
     voiceDisabledReason="Change it with Edit story, on the story's card in the library."
   />
-
-  {#if settings.systemServicesSettings.styleReviewer.enabled && styleReviewUnusedReason}
-    <p class="text-xs text-amber-600 dark:text-amber-400">{styleReviewUnusedReason}</p>
-  {/if}
 
   <!-- ── Custom System Prompt ─────────────────────────────────────────────── -->
   <div class="border-t pt-4">

@@ -140,7 +140,8 @@ describe('the recorded style review', () => {
 })
 
 describe('a story whose prompts do not word the review', () => {
-  const reason = 'Neither narrator prompt references {{ stylePatterns }}.'
+  const reason =
+    "The Adventure Mode template in this story's prompt pack has no style guidance block."
 
   it('fails the step with the reason on every new turn, without a request or a stored review', async () => {
     const { reporting, steps } = recorded()

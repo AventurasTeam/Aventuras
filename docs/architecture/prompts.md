@@ -42,21 +42,22 @@ The Style Reviewer's review reaches the narrator the same way, as data: `styleRe
 many entries it read), `stylePatterns` (a list of `phrase`, `frequency`, `severity`, `issue`, `fix`,
 `alternatives`, most repeated first) and `styleAssessment`. The shipped system halves word it as a
 `<style_guidance>` block, looping over the patterns in Liquid, and render it when the review has
-patterns or an assessment. A story whose narrator prompts do not reference `stylePatterns` gets no
-review at all: on each new turn its Style review step fails with the Story Settings reason, before
-any request is made, and nothing is stored.
+patterns or an assessment. A story whose narrator template references neither `stylePatterns` nor
+`styleAssessment` gets no review at all: on each new turn its Style review step fails with the Story
+Settings reason, before any request is made, and nothing is stored.
 
 A custom system prompt replaces the system half only. The turn message still comes from the pack, so
 Story Settings decides whether either control is available by looking at the `-user` template
 regardless of an override — and at the effective system prompt too, since a pack may carry the
-setting in either. The same check on `stylePatterns` gives a note under those controls while the
-Style Reviewer is on; it disables nothing, since the reviewer is a global setting and other stories
-may use it. Last Turn's Context shows the review the narrator was given for the last response, as
-recorded on that narration (`styleReviewUsed`), without reading the prompts. Only a reference Liquid
-would evaluate counts (`templateReferences.ts`); a comment, a raw block or a quoted name does not.
-The new-story wizard runs the same check (`resolveNarratorSettingAvailability`) against the pack and
-mode chosen in it, with no custom prompt; the SillyTavern import offers neither setting, so its
-stories start at `dynamic` and `full`.
+setting in either. The same check on `stylePatterns` and `styleAssessment` drives Story Settings'
+Style Review section, which warns while the Style Reviewer is on; it disables nothing, since the
+reviewer is a global setting and other stories may use it. Each reason names the narrator template
+as the Vault shows it and which of its parts to change. Last Turn's Context shows the review the
+narrator was given for the last response, as recorded on that narration (`styleReviewUsed`), without
+reading the prompts. Only a reference Liquid would evaluate counts (`templateReferences.ts`); a
+comment, a raw block or a quoted name does not. The new-story wizard runs the same check
+(`resolveNarratorSettingAvailability`) against the pack and mode chosen in it, with no custom
+prompt; the SillyTavern import offers neither setting, so its stories start at `dynamic` and `full`.
 
 ### Which pack is "the active pack"
 
