@@ -816,6 +816,20 @@ describe('EmbedderDownloadDialog — a curated install', () => {
     })
   })
 
+  it('cleans nothing up when the host unmounts it on the commit, its step still settling', async () => {
+    const { driver } = fakeDriver({ smokeTestEmbed: async () => ({ dim: CURATED.dim }) })
+    let unmount = () => {}
+    const onCommitted = vi.fn(() => unmount())
+    unmount = renderDialog({ init: CURATED_INIT, driver, onCommitted }).unmount
+
+    await acceptLicense()
+
+    await waitFor(() => expect(onCommitted).toHaveBeenCalledWith(CURATED.id))
+    await flush()
+    expect(driver.persistInstall).toHaveBeenCalledTimes(1)
+    expect(driver.deletePartial).not.toHaveBeenCalled()
+  })
+
   it('fails a model whose dimension disagrees with the catalog as a dimension mismatch, logs it and cleans up', async () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const { driver } = fakeDriver({ smokeTestEmbed: async () => ({ dim: CURATED.dim + 1 }) })
@@ -1265,6 +1279,24 @@ async function confirmImport(ep?: ExecutionProviderName): Promise<void> {
 }
 
 describe('EmbedderDownloadDialog — a file import', () => {
+  it('cleans nothing up after a committed import when the host unmounts it on the commit', async () => {
+    const { driver, log } = fakeDriver({
+      stageImport: async () => STAGED,
+      smokeTestEmbed: async () => ({ dim: 256 }),
+    })
+    let unmount = () => {}
+    const onCommitted = vi.fn(() => unmount())
+    unmount = renderDialog({ init: IMPORT_INIT, driver, onCommitted }).unmount
+
+    await confirmImport()
+
+    await waitFor(() => expect(onCommitted).toHaveBeenCalledWith(IMPORT_ID))
+    await flush()
+    // Only the leftover clear before the stage.
+    expect(log.filter((entry) => entry === 'deletePartial')).toHaveLength(1)
+    expect(log.indexOf('deletePartial')).toBeLessThan(log.indexOf('stageImport'))
+  })
+
   it('returns to import-confirm with the picks kept when the smoke test fails, then installs under another EP', async () => {
     let smokeRuns = 0
     const { driver, log } = fakeDriver({
