@@ -60,8 +60,8 @@ function scrubValue(value: unknown, ancestors: readonly object[]): unknown {
 }
 
 /**
- * Writes one record from Electron main to the log. Never throws: a malformed level or kind is
- * coerced, and non-record `fields` are taken as `{}`.
+ * Writes one record from Electron main to the log. A malformed level becomes `error`, a malformed
+ * kind `app.main_log_invalid_kind`, and non-record `fields` `{}`.
  */
 export function ingestMainLog(record: MainLogRecord): void {
   const level = levelOf(record.level)
@@ -69,7 +69,8 @@ export function ingestMainLog(record: MainLogRecord): void {
   const valid = isLogKind(rawKind)
   const kind = valid ? rawKind : INVALID_KIND
   if (!valid && runDriftCheck) {
-    console.warn(`[diagnostics] main-process log kind "${textOf(rawKind)}" has no known subsystem.`)
+    const printed = scrubText(textOf(rawKind))
+    console.warn(`[diagnostics] main-process log kind "${printed}" has no known subsystem.`)
   }
   // Before `fields` is read: a record the gate drops is never walked.
   if (isGated(level, kind)) return

@@ -163,6 +163,14 @@ describe('ingestMainLog', () => {
     expect(entries()[0].fields).toEqual({ rawKind: 'telemetry.***', process: 'main' })
   })
 
+  it('redacts a known secret in the raw kind its dev warning prints', () => {
+    registerProviderSecrets({ apiKey: SECRET })
+
+    ingestMainLog(mainRecord({ kind: `telemetry.${SECRET}` }))
+
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('"telemetry.***"'))
+  })
+
   it('drops a gated record without reading its fields, while app.unhandled_rejection still lands', () => {
     const gated = withCountedFields(mainRecord())
     ingestMainLog(gated.record)
