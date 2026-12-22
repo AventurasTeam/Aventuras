@@ -18,6 +18,7 @@ import {
   removeInstalledModel,
   smokeTest,
 } from './service'
+import { mainLog } from '../observability/logger'
 
 const { USERDATA } = vi.hoisted(() => ({
   USERDATA: `${process.env.TMPDIR ?? '/tmp'}/ave-service-test-${process.pid}-${Math.random()
@@ -537,22 +538,23 @@ describe('listInstalled', () => {
     }
 
     it('drops only that folder, and warns naming it', () => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const warn = vi.spyOn(mainLog, 'warn').mockImplementation(() => {})
       writeFolder('valid--model', {
         'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
       })
-      failCall('readdirSync', writeFolder('broken--model', { 'meta.json': '{}' }), 'EIO')
+      const broken = writeFolder('broken--model', { 'meta.json': '{}' })
+      failCall('readdirSync', broken, 'EIO')
 
       expect(listInstalled().map((folder) => folder.dirName)).toEqual(['valid--model'])
       expect(warn).toHaveBeenCalledTimes(1)
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('broken--model'),
-        expect.objectContaining({ code: 'EIO' }),
-      )
+      expect(warn).toHaveBeenCalledWith('embedder.installed_entry_skipped', {
+        dir: 'broken--model',
+        error: `EIO: readdirSync '${broken}'`,
+      })
     })
 
     it('drops a folder deleted beside the scan without a warning', () => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const warn = vi.spyOn(mainLog, 'warn').mockImplementation(() => {})
       writeFolder('valid--model', {
         'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
       })
@@ -563,7 +565,6 @@ describe('listInstalled', () => {
     })
 
     it('drops a folder holding a file it cannot measure', () => {
-      vi.spyOn(console, 'warn').mockImplementation(() => {})
       const dir = writeFolder('xenova--all-minilm-l6-v2', {
         'meta.json': LEGACY_META,
         'model.onnx': 'weights',
@@ -975,7 +976,7 @@ describe('removeInstalledModel', () => {
   })
 
   it('still deletes the folder when releasing the pipeline throws, and warns naming it', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(mainLog, 'warn').mockImplementation(() => {})
     const dir = installFolder(MODEL)
     __setPipelineFactoryForTest(async () =>
       Object.assign(stubPipeline(unitVectors), {
@@ -991,10 +992,10 @@ describe('removeInstalledModel', () => {
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining(dir),
-      expect.objectContaining({ message: 'session already released' }),
-    )
+    expect(warn).toHaveBeenCalledWith('embedder.session_release_failed', {
+      dir,
+      error: 'session already released',
+    })
   })
 
   it('treats a folder that is already gone as removed', async () => {

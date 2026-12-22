@@ -10,6 +10,7 @@ import { evictPipeline } from './service'
 import { messageOf } from './thrown'
 import type { EmbedderBridge } from './types'
 import { writeAll } from './write-all'
+import { mainLog } from '../observability/logger'
 
 type PickResult = Awaited<ReturnType<EmbedderBridge['pickImportFiles']>>
 type StageResult = Awaited<ReturnType<EmbedderBridge['stageImport']>>
@@ -217,7 +218,7 @@ export function createImportPicks(deps: {
       return { ok: true, files: staged }
     } catch (error) {
       await rm(dir, { recursive: true, force: true }).catch((cleanupError: unknown) => {
-        console.warn(`[embedder] removing the failed import's folder ${dir} failed:`, cleanupError)
+        mainLog.warn('embedder.import_cleanup_failed', { dir, error: messageOf(cleanupError) })
       })
       if (signal.aborted) return { ok: false, reason: 'cancelled', message: 'Import cancelled' }
       return { ok: false, reason: 'disk', message: messageOf(error) }

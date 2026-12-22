@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { batchOn, migrateOn, queryOn, readStoredUiLanguageOn } from './service'
 import type { DbProxyMethod } from './types'
+import { mainLog } from '../observability/logger'
 
 vi.mock('electron', () => ({ app: { isPackaged: false, getPath: () => '/tmp' } }))
 
@@ -124,10 +125,13 @@ describe('readStoredUiLanguageOn', () => {
   }
 
   it('reads null, with a warning, where the read throws', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(mainLog, 'warn').mockImplementation(() => {})
     try {
       expect(readStoredUiLanguageOn(new DatabaseSync(':memory:'))).toBeNull()
       expect(warn).toHaveBeenCalledOnce()
+      expect(warn).toHaveBeenCalledWith('bootstrap.ui_language_read_failed', {
+        error: expect.stringContaining('app_settings'),
+      })
     } finally {
       warn.mockRestore()
     }
@@ -135,7 +139,7 @@ describe('readStoredUiLanguageOn', () => {
 
   it("reads null, silently, after main's own migrate, which leaves the table with no row", async () => {
     const sqlite = await migrated()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(mainLog, 'warn').mockImplementation(() => {})
     try {
       expect(readStoredUiLanguageOn(sqlite)).toBeNull()
       expect(warn).not.toHaveBeenCalled()
@@ -162,7 +166,7 @@ describe('readStoredUiLanguageOn', () => {
   it('reads the singleton row alone, silently', async () => {
     const sqlite = await migrated()
     sqlite.exec(`INSERT INTO app_settings (id, ui_language) VALUES ('other', 'de')`)
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(mainLog, 'warn').mockImplementation(() => {})
     try {
       expect(readStoredUiLanguageOn(sqlite)).toBeNull()
       expect(warn).not.toHaveBeenCalled()

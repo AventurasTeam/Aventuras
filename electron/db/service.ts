@@ -8,6 +8,8 @@ import { app } from 'electron'
 import { getLoadablePath } from 'sqlite-vec'
 
 import type { DbProxyMethod, DbProxyQuery, DbProxyResult } from './types'
+import { messageOf } from '../embedder/thrown'
+import { mainLog } from '../observability/logger'
 
 let sqlite: DatabaseSync | null = null
 
@@ -138,7 +140,7 @@ export function readStoredUiLanguageOn(db: DatabaseSync): string | null {
       .get()?.ui_language
     return typeof value === 'string' ? value : null
   } catch (error) {
-    console.warn('Reading the stored UI language failed; using the OS languages:', error)
+    mainLog.warn('bootstrap.ui_language_read_failed', { error: messageOf(error) })
     return null
   }
 }

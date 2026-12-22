@@ -408,11 +408,19 @@ module.exports = defineConfig([
     },
   },
 
-  // Console is fine in build scripts, dev routes, the Electron main process
-  // (no other diagnostic surface), story action handlers, and the logger
+  // Console is fine in build scripts, dev routes, story action handlers, and the logger
   // module itself (it owns console mirroring + the dev drift warning).
   {
-    files: ['scripts/**', 'app/dev/**', 'electron/**', '**/*.stories.tsx', 'lib/diagnostics/**'],
+    files: ['scripts/**', 'app/dev/**', '**/*.stories.tsx', 'lib/diagnostics/**'],
+    rules: {
+      'no-console': 'off',
+    },
+  },
+
+  // Electron main logs through mainLog, which mirrors to Node's console itself. main.ts keeps
+  // console for the boot failure and the bundle protocol: neither has a renderer to take a record.
+  {
+    files: ['electron/main.ts', 'electron/observability/logger.ts', 'electron/**/*.test.ts'],
     rules: {
       'no-console': 'off',
     },
