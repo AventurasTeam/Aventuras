@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { DbBridge } from './db/types'
 import type { EmbedderBridge, EmbedderDownloadProgress } from './embedder/types'
 import { NATIVE_CHANNELS } from './native/channels'
+import { createMainLogListener } from './native/main-log-listener'
 import type { NativeApi } from './native/types'
 
 const api: NativeApi = {
@@ -28,6 +29,7 @@ const api: NativeApi = {
     ipcRenderer.on(NATIVE_CHANNELS.reloadRequested, listener)
     return () => ipcRenderer.removeListener(NATIVE_CHANNELS.reloadRequested, listener)
   },
+  onMainLog: createMainLogListener(ipcRenderer),
 }
 
 contextBridge.exposeInMainWorld('native', api)
