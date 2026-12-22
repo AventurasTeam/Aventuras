@@ -28,22 +28,23 @@ export type ConfigResolverError = {
   phaseName: string
 } & ({ failure: ResolveFailureKind } | { failure: 'tool-calling-off'; modelId: string })
 
+/** The phase-logic failures a reader gives copy of their own. */
+export type PhaseLogicSubsystem = 'empty-reply' | 'suggestions-unusable'
+
 export type PipelineError =
-  | ({
-      kind: 'provider'
-      reason: ProviderReason
-      detail?: string
-      // Best-effort hint: a 4xx body naming a capability the request carried
-      // (generation-pipeline.md → Fatal error categories).
-      possibleCapabilityMismatch?: CapabilityHint
-      // Set with the hint: the call ran on the story's override, so the copy names its setting.
-      fromOverride?: boolean
-    } & (
-      | { target?: undefined }
-      /** Only with the hint: the slot the failing call resolved, so the hint's fix follows it. */
-      | { possibleCapabilityMismatch: CapabilityHint; target: ResolveTarget }
+  | ({ kind: 'provider'; reason: ProviderReason; detail: string } & (
+      | { possibleCapabilityMismatch?: undefined; fromOverride?: undefined; target?: undefined }
+      | {
+          // Best-effort hint: a 4xx body naming a capability the request carried
+          // (generation-pipeline.md → Fatal error categories).
+          possibleCapabilityMismatch: CapabilityHint
+          // The call ran on the story's override, so the copy names its setting.
+          fromOverride: boolean
+          /** The slot the failing call resolved, so the hint's fix follows it; the narrative's has none. */
+          target?: ResolveTarget
+        }
     ))
-  | { kind: 'phase-logic'; detail: string; phaseName?: string; subsystem?: string }
+  | { kind: 'phase-logic'; detail: string; phaseName?: string; subsystem?: PhaseLogicSubsystem }
   | {
       kind: 'action-layer'
       detail: string
@@ -139,8 +140,7 @@ export type PhaseContext = {
   // vec0 embeds write outside the delta log (generation-pipeline.md → Writes) on
   // the run's handle, not the module global, so a test's db and writes can't diverge.
   runInTransaction: DbCtx['runInTransaction']
-  // Run identity, so a per-turn phase can read the open story / branch stores
-  // without the generationStore self-lookup the interim narrative phase used.
+  // Run identity: the stores are global, so a phase checks the open story and branch are its own.
   storyId: string | null
   branchId: string
   // The app settings pre-flight validated (generation-pipeline.md → A run's settings).
@@ -186,6 +186,9 @@ export type ConcurrencyPolicy = {
   yieldsTo?: readonly string[]
 }
 
+/** What pre-flight raises: a resolver failure, or an `orchestrator` error when it throws. */
+export type PreflightError = Extract<PipelineError, { kind: 'config-resolver' | 'orchestrator' }>
+
 /**
  * Reacts to the pipeline's own pre-flight failure. Pre-flight halts before phase
  * 0, so a pipeline that keeps failure bookkeeping in a phase would never record
@@ -195,7 +198,7 @@ export type ConcurrencyPolicy = {
  */
 export type PreflightFailureHook = (
   ctx: Pick<PhaseContext, 'db' | 'branchId'>,
-  error: PipelineError,
+  error: PreflightError,
 ) => Promise<void>
 
 /**

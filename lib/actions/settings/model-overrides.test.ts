@@ -334,6 +334,24 @@ describe.each(['claude-3.5', 'org/model:tag'])('model id %s', (modelId) => {
   })
 })
 
+describe('a __proto__ model id', () => {
+  it.each<[string, (ctx: DbCtx) => Promise<void>]>([
+    [
+      'setCapabilityOverride',
+      (ctx) => setCapabilityOverride('p1', '__proto__', { set: { reasoning: true } }, ctx),
+    ],
+    ['setContextWindowOverride', (ctx) => setContextWindowOverride('p1', '__proto__', 4096, ctx)],
+  ])('%s refuses it before any SQL, since the re-read would drop the key', async (_name, write) => {
+    const s = await seed()
+    const before = s.row()
+
+    await expect(write(s.ctx)).rejects.toThrow('"__proto__" can\'t key a model override')
+
+    expect(s.runInTransaction).not.toHaveBeenCalled()
+    expect(s.row()).toEqual(before)
+  })
+})
+
 describe('override writers — refusals and a failed re-read', () => {
   const writers: [string, (ctx: DbCtx, providerId: string) => Promise<void>][] = [
     [

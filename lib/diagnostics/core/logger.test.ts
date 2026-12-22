@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { __resetDiagnosticsGate, configureDiagnosticsGate } from './gate'
-import { logger } from './logger'
+import { holdGatedLogs, logger } from './logger'
 import { diagnosticsStore } from './store'
 
 describe('logger', () => {
@@ -54,11 +54,20 @@ describe('logger', () => {
     ['app.rejection_handled_late', 'warn'],
     ['app.rejection_tracker_unavailable', 'error'],
     ['bootstrap.app_settings_insert_failed', 'error'],
+    ['bootstrap.app_settings_hydrate_failed', 'error'],
+    ['bootstrap.settings_reset_failed', 'error'],
   ] as const)('mirrors %s to console when master is OFF', (kind, level) => {
     const spy = vi.spyOn(console, level).mockImplementation(() => {})
     logger[level](kind, { error: 'boom' })
     expect(diagnosticsStore.getState().logEntries, 'store entry').toHaveLength(1)
     expect(spy, 'console mirror').toHaveBeenCalledWith(kind, { error: 'boom' })
+  })
+
+  it('keeps every other bootstrap kind behind the gate', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    logger.error('bootstrap.recovery_failed', { error: 'boom' })
+    logger.error('bootstrap.app_settings_normalize_failed', { error: 'boom' })
+    expect(diagnosticsStore.getState().logEntries).toEqual([])
   })
 
   it('debug no-ops when debug_level is OFF, but warn/error emit', () => {
@@ -76,6 +85,51 @@ describe('logger', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {})
     logger.debug('pipeline.recovered', { detail: 1 })
     expect(diagnosticsStore.getState().logEntries).toHaveLength(1)
+  })
+
+  describe('holdGatedLogs', () => {
+    it('re-emits what the gate dropped during the hold through the gate as it reads on release', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'debug').mockImplementation(() => {})
+      vi.spyOn(Date, 'now').mockReturnValue(1_000)
+      const release = holdGatedLogs()
+      logger.error('pipeline.recovery_failed', { runId: 'r1' }, { actionId: 'a1' })
+      logger.debug('pipeline.recovered', { runId: 'r2' })
+      expect(diagnosticsStore.getState().logEntries).toEqual([])
+
+      vi.spyOn(Date, 'now').mockReturnValue(2_000)
+      configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+      release()
+
+      expect(diagnosticsStore.getState().logEntries).toMatchObject([
+        { kind: 'pipeline.recovery_failed', emittedAt: 1_000, actionId: 'a1' },
+        { kind: 'pipeline.recovered', emittedAt: 1_000 },
+      ])
+    })
+
+    it('records an always-recorded kind at once, never twice', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const release = holdGatedLogs()
+      logger.error('app.unhandled_rejection', { error: 'boom' })
+      expect(diagnosticsStore.getState().logEntries).toHaveLength(1)
+
+      release()
+
+      expect(diagnosticsStore.getState().logEntries).toHaveLength(1)
+    })
+
+    it('drops a held entry the gate still drops on release, and holds nothing after it', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const release = holdGatedLogs()
+      logger.error('pipeline.recovery_failed', {})
+      release()
+      logger.error('pipeline.run_aborted', {})
+
+      configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+      release()
+
+      expect(diagnosticsStore.getState().logEntries).toEqual([])
+    })
   })
 
   it('warns on a non-snake_case event name in a dev build', () => {

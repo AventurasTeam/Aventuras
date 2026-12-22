@@ -888,19 +888,27 @@ export const AssignmentsSaveReadsTheStoreAtSaveTime: Story = {
     const bar = await screen.findByTestId('save-bar', {}, WAIT)
     const save = within(bar).getByRole('button', { name: SAVE })
     await waitFor(() => expect(save).toBeEnabled(), WAIT)
-    // The re-read applies a microtask ahead of the press, and React renders it a microtask after.
     void hydrateAppSettings(async () => ({
       ...APP_SETTINGS_DEFAULTS,
       providers: [LOCAL_TOOLS_OFF],
       profiles: [NARRATIVE, FAST, HEAVY],
       assignments: { ...ASSIGNED, 'wizard-assist': HEAVY.id },
     }))
-    await new Promise<void>((resolve) => {
-      queueMicrotask(() => {
-        expect(appSettingsStore.getAppSettings().assignments['wizard-assist']).toBe(HEAVY.id)
-        fireEvent.click(save)
-        resolve()
-      })
+    // Polled in microtasks: the press lands in the first one after the store applies, ahead of the
+    // render the apply queues behind it, so Save sees a stored pick its last render never showed.
+    await new Promise<void>((resolve, reject) => {
+      let polls = 0
+      const pressOnceStored = () => {
+        if (appSettingsStore.getAppSettings().assignments['wizard-assist'] === HEAVY.id) {
+          fireEvent.click(save)
+          resolve()
+        } else if (++polls > 100) {
+          reject(new Error('the re-read never applied'))
+        } else {
+          queueMicrotask(pressOnceStored)
+        }
+      }
+      queueMicrotask(pressOnceStored)
     })
     await waitFor(
       () =>

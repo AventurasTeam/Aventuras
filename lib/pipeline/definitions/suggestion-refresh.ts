@@ -15,7 +15,13 @@ import { PER_TURN_KIND } from './per-turn'
 import { definePipeline } from '../authoring/define'
 import { getPipeline } from '../authoring/registry'
 import { retriedAttemptEvents, toPipelineError } from '../call-error'
-import type { PhaseContext, PhaseEmittedEvent, PhaseResult, PipelineInputMap } from '../types'
+import type {
+  PhaseContext,
+  PhaseEmittedEvent,
+  PhaseLogicSubsystem,
+  PhaseResult,
+  PipelineInputMap,
+} from '../types'
 
 export const SUGGESTION_REFRESH_KIND = 'suggestion-refresh'
 export const SUGGESTION_EMISSION_PHASE = 'suggestion-emission'
@@ -23,7 +29,7 @@ export const SUGGESTION_TRANSLATION_PHASE = 'suggestion-translation'
 
 // Tags the phase-logic failure raised when the call returned but nothing in it
 // parsed or resolved, so the strip can say that rather than "generation failed".
-export const SUGGESTIONS_UNUSABLE = 'suggestions-unusable'
+export const SUGGESTIONS_UNUSABLE = 'suggestions-unusable' satisfies PhaseLogicSubsystem
 
 function unusable(detail: string): PhaseResult {
   return {

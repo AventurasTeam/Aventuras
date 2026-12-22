@@ -373,12 +373,17 @@ describe('deleteProvider', () => {
       id: 'story_swapping',
       settings: { embeddingBackend: 'local', embedding_swap_provider_id: TARGET.id },
     })
-    const { providers: _providersBefore, ...columnsBefore } = settingsRow()
+    const {
+      providers: _providersBefore,
+      updated_at: _updatedBefore,
+      ...columnsBefore
+    } = settingsRow()
     const storiesBefore = storyRows()
 
     expect(await deleteProvider(TARGET.id, ctx())).toEqual({ status: 'deleted' })
 
-    const { providers, ...columns } = settingsRow()
+    // updated_at is the write's own stamp.
+    const { providers, updated_at: _updatedAt, ...columns } = settingsRow()
     expect(JSON.parse(String(providers))).toEqual([OTHER])
     expect(columns).toEqual(columnsBefore)
     expect(storyRows()).toEqual(storiesBefore)

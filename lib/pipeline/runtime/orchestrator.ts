@@ -17,6 +17,7 @@ import type {
   PhaseResult,
   PipelineError,
   PipelineInputMap,
+  PreflightError,
   PreflightSnapshot,
   RejectedStart,
   TxResult,
@@ -249,13 +250,12 @@ async function handleEvent(
     generationStore.setCloseProgress(run.runId, progress)
   } else if (event.type === 'recoverable_error') {
     const { error } = event
-    const detail = pipelineErrorDetail(error)
     logger.warn(
       'pipeline.recoverable_error',
       {
         kind: error.kind,
         ...('reason' in error ? { reason: error.reason } : {}),
-        ...(detail !== undefined ? { detail } : {}),
+        detail: pipelineErrorDetail(error),
       },
       { actionId: run.actionId },
     )
@@ -525,7 +525,8 @@ async function abortRun(run: RunState, ctx: RunCtx, cause: AbortCause): Promise<
       { actionId: run.actionId },
     )
   turnCaptureSink.endTurn(run.actionId, outcome, cause.reason)
-  logger.error(
+  // A cancel is no failure, and the dev client's LogBox toasts every warn and error line.
+  logger[failure === undefined ? 'debug' : 'error'](
     'pipeline.run_aborted',
     {
       runId: run.runId,
@@ -575,6 +576,9 @@ async function runPhases(
             phase: node.name,
             errorKind: result.error.kind,
             errorDetail: pipelineErrorDetail(result.error),
+            ...(result.error.kind === 'phase-logic' && result.error.subsystem !== undefined
+              ? { subsystem: result.error.subsystem }
+              : {}),
           },
           { actionId: run.actionId },
         )
@@ -602,7 +606,7 @@ async function runPhases(
 
 type Preflighted =
   | { snapshot: PreflightSnapshot; error: null }
-  | { snapshot?: never; error: PipelineError }
+  | { snapshot?: never; error: PreflightError }
 
 // A throwing resolver predicate (or any pre-flight error) takes the normal abort path: rejecting
 // would orphan the registered run and its terminal, blocking edits and deadlocking awaitRunTerminal.

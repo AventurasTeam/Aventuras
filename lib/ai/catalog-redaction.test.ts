@@ -9,6 +9,7 @@ import {
   type HttpCall,
 } from '@/lib/diagnostics'
 
+import { jsonResponse } from './__tests__/fetch-stubs'
 import { fetchModelCatalog } from './catalog'
 import type { ProviderType } from './provider-wire'
 import { testProvider } from './test-provider'
@@ -37,11 +38,7 @@ function unsavedValue(type: ProviderType, apiKey: string): ProviderInstanceWithS
 }
 
 function answering(page: unknown): typeof fetch {
-  return async () =>
-    new Response(JSON.stringify(page), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    })
+  return async () => jsonResponse(page)
 }
 
 function capturedCalls(): readonly HttpCall[] {

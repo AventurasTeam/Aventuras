@@ -146,7 +146,8 @@ function emitOutcomePatches(branchId: string, outcome: OkOutcome): void {
 // before it reads the log, or it would restore over the write once its lock frees.
 const userWrites = new Set<Promise<unknown>>()
 
-function trackUserWrite<T>(write: Promise<T>): Promise<T> {
+/** Registers a user write a run's start must settle; call it in the tick of the write's gate check. */
+export function trackUserWrite<T>(write: Promise<T>): Promise<T> {
   userWrites.add(write)
   write.then(
     () => userWrites.delete(write),

@@ -113,8 +113,9 @@ turn-capture sink, not the logger. The logger is reserved for
 **semantic** emissions where a subsystem deliberately reached for
 "this is noteworthy."
 
-- **`error`** — failure that did not recover (pipeline aborted,
-  provider error after retries exhausted).
+- **`error`** — failure that did not recover (pipeline aborted by a
+  failure, provider error after retries exhausted). A user cancel's
+  `pipeline.run_aborted` logs at `debug`: a cancel is no failure.
 - **`warn`** — degraded path taken or anomaly handled (classifier
   clamped, retry succeeded, soft-fail, schema repair).
 - **`debug`** — verbose detail, off by default even when master is
@@ -196,6 +197,13 @@ convention, and the expectation that subsystems route through
   regenerate refused as an integrity error, logged with its refusal
   kind), `row_held_twice` (error: two deletes in the log hold one row,
   which a sound log never produces),
+  `app_settings_reread_failed` (error,
+  `lib/stores/app-settings/app-settings.ts`: a settings write's store
+  re-read failed, with `error`; the store keeps what it showed. With no
+  row the write matched nothing, so it throws as not saved; otherwise
+  the write landed and the store is stale. Boot's load logs
+  `bootstrap.app_settings_hydrate_failed` instead, and reads a missing
+  row as the defaults),
   `pending_close_check_failed` (warn: a prose reversal could not read
   whether a manual close pick's end entry survived, so the pick is kept
   for the boundary to refuse),
@@ -391,9 +399,10 @@ convention, and the expectation that subsystems route through
 - `bootstrap.*` — boot-time hydration failures (e.g.
   `app_settings_hydrate_failed`), and `story_tags_unreadable` (warn: a
   story's tags blob isn't JSON and reads as none, with `storyId`).
-  `app_settings_insert_failed` (the
-  settings row couldn't be created) is always recorded regardless of
-  the master gate — see [Console mirroring](#console-mirroring)
+  `app_settings_insert_failed` (the settings row couldn't be created),
+  `app_settings_hydrate_failed` and `settings_reset_failed` (the
+  recovery screen's reset threw) are always recorded regardless of the
+  master gate — see [Console mirroring](#console-mirroring)
 - `calendar.*` — `format_miss` (a `displayFormat` that fails or
   renders empty, which silently drops every world-time footer in the
   window), `pad_width_invalid`
@@ -722,11 +731,11 @@ Build-time launch config may override the stored default to ON in
 session; this is launch-config-detail, not contract. Production
 builds always default OFF at the stored level.
 
-**Five kinds bypass the master gate**, all in `ALWAYS_RECORDED`
+**Seven kinds bypass the master gate**, all in `ALWAYS_RECORDED`
 (`lib/diagnostics/core/logger.ts`) for the same reason: each is
 either a signal a user cannot be asked to reproduce, or a signal
 that corrects or explains one that already bypassed. Four come from
-`lib/boot/rejection-handler.ts`'s backstop, and one from boot.
+`lib/boot/rejection-handler.ts`'s backstop, and three from boot.
 
 - `app.unhandled_rejection` — the backstop itself. Carries `error`
   (the rejection's stack or message) and `id` — supplied by the
@@ -764,6 +773,19 @@ that corrects or explains one that already bypassed. Four come from
   capture on to catch it: on a fresh install there is then no row, so
   every settings write afterwards updates nothing, the diagnostics
   toggle included.
+- `bootstrap.app_settings_hydrate_failed` — boot's load of the
+  settings row failed: the read threw or the row failed its parse,
+  which sends the app to the settings recovery screen, or only its
+  diagnostics column failed, which loads the toggles off. Carries
+  `error`. Its cause can't be reproduced: the recovery screen's reset
+  overwrites the row it describes, and with the row unreadable the
+  stored toggle can't be read or switched on. A settings write's own
+  re-read logs `action_layer.app_settings_reread_failed` instead, so
+  ordinary write failures stay gated.
+- `bootstrap.settings_reset_failed` — the recovery screen's reset
+  threw (`components/shells/settings-recovery-screen.tsx`). Carries
+  `error`. Diagnostics are effectively off on that pre-Router screen,
+  and a retry that succeeds overwrites the row the failure involved.
 
 The bypass covers **both surfaces**: a bypassing kind writes its
 store entry and mirrors to `console.<level>`, exactly as it would
@@ -847,7 +869,7 @@ httpCallSink.completeCall(id: string, args: {
   bodyCaptured?: false             // written only when given
 }): void
 
-httpCallSink.failCall(id: string, error: string): void
+httpCallSink.failCall(id: string, error: unknown): void
 
 // Boot-configured retained-body byte ceiling (defaults to 50 MiB; native sets 20 MiB from app/_layout.tsx)
 setHttpBodyByteCeiling(bytes: number): void
@@ -875,7 +897,7 @@ const fetchWithCapture = (source: string, actionId?: string) => async (url, opts
     httpCallSink.completeCall(id, { status: res.status /* ... */ })
     return res
   } catch (err) {
-    httpCallSink.failCall(id, String(err))
+    httpCallSink.failCall(id, err)
     throw err
   }
 }
@@ -982,8 +1004,10 @@ header whose name is a registered custom header's is stored as
 `'***'`, and any other value goes through `redactHeaderValue`, a
 response's `set-cookie` aside. Same approach extends to
 URL query strings — parse the URL, exact-match each query
-parameter value, redact in place. Body redaction is out of scope:
-provider SDKs don't place keys in bodies. The captured body is the
+parameter value, redact in place. `failCall` stores the error's
+message through `redactSecretsInText`, so a transport rejection that
+quotes the request URL keeps Google's `?key=` out of the row. Body
+redaction is out of scope: provider SDKs don't place keys in bodies. The captured body is the
 body sent, the call's custom JSON merged in
 ([`patterns/model-settings.md → Fields`](./ui/patterns/model-settings.md#fields)),
 so a value the user puts there shows in the capture as typed.
@@ -1308,6 +1332,15 @@ re-hydrate the appSettings store) — the same re-hydrate-after-write
 rule as every persisted-mirror store — so one boot hydration carries
 diagnostics and there is no separate diagnostics hydration path.
 
+**Boot holds what the gate drops before its first load.** Crash
+recovery runs before boot loads the settings, while the thunks read the
+store's defaults (off), so boot calls `holdGatedLogs()`
+(`lib/diagnostics/core/logger.ts`) before recovery and releases it once
+the row has loaded: each entry the gate drops in between, whichever
+module logs it, is queued and then re-emitted through the gate as it
+reads at release, keeping its own `emittedAt`. An always-recorded kind
+is written at once, never held.
+
 ### Memory probe gate consolidation
 
 The previously-defined `app_settings.diagnostics.probe_mode_enabled`
@@ -1610,7 +1643,8 @@ stack }`, functions/symbols/bigints stringified). Sanitization and
   print to Node's console directly; they mirror in renderer DevTools
   when the master gate is on. Boot-fatal `app.whenReady().then(boot).catch`
   exits via `reportBootFailure` before any window exists and keeps its
-  direct `console.error`.
+  direct `console.error`; the exit runs even when the dialog throws, so
+  the windowless process never keeps the single-instance lock.
 
 #### Main-process unhandled-rejection handler
 

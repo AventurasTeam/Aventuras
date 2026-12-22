@@ -17,6 +17,21 @@ function numberIn(raw: unknown, ...path: string[]): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
+// The Anthropic adapter builds `raw` by spreading each stream event's usage over the last, so a
+// message_delta's null replaces message_start's number; its own figures skip a null but read a
+// null message_start as 0, so only a figure above 0 there was sent.
+function anthropicCacheFigure(
+  raw: unknown,
+  key: string,
+  adapted: () => number | undefined,
+): number | undefined {
+  const sentNull =
+    raw !== null && typeof raw === 'object' && (raw as Record<string, unknown>)[key] === null
+  if (!sentNull) return numberIn(raw, key)
+  const figure = adapted()
+  return figure !== undefined && figure > 0 ? figure : undefined
+}
+
 function present<K extends string>(key: K, value: number | undefined): Partial<Record<K, number>> {
   return value === undefined ? {} : ({ [key]: value } as Record<K, number>)
 }
@@ -71,8 +86,22 @@ export function tokenFiguresOf(
       return {
         ...counts,
         ...present('reasoning', numberIn(raw, 'output_tokens_details', 'thinking_tokens')),
-        ...present('cacheRead', numberIn(raw, 'cache_read_input_tokens')),
-        ...present('cacheWrite', numberIn(raw, 'cache_creation_input_tokens')),
+        ...present(
+          'cacheRead',
+          anthropicCacheFigure(
+            raw,
+            'cache_read_input_tokens',
+            () => usage.inputTokenDetails.cacheReadTokens,
+          ),
+        ),
+        ...present(
+          'cacheWrite',
+          anthropicCacheFigure(
+            raw,
+            'cache_creation_input_tokens',
+            () => usage.inputTokenDetails.cacheWriteTokens,
+          ),
+        ),
       }
     default:
       return providerType satisfies never

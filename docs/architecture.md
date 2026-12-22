@@ -1183,13 +1183,13 @@ entry, and the fields it reads depend on the provider's type, not on
 the server answering: each type's fetcher knows which fields its
 catalog publishes and what they mean there.
 
-| Type                           | Window                                  | Capability flags                                                                                                             | List filter                                     |
-| ------------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| OpenAI, OpenAI-compatible, NIM | `max_model_len`, then `meta.n_ctx`      | `toolCalling` from `supported_parameters` holding `tools`, then Mistral's `capabilities.function_calling`                    | NIM: exclude patterns, by whole name part       |
-| Anthropic                      | `max_input_tokens`                      | `reasoning` from `capabilities.thinking.supported`, `structuredOutput` from `capabilities.structured_outputs.supported`      | none                                            |
-| Google                         | `inputTokenLimit`                       | `reasoning` from `thinking`                                                                                                  | models that generate content, less image models |
-| OpenRouter                     | `context_length`                        | `supported_parameters`: `tools`, `reasoning` and `structured_outputs` give `toolCalling`, `reasoning` and `structuredOutput` | none                                            |
-| NanoGPT                        | `context_length`, from `?detailed=true` | `capabilities.tool_calling`, `capabilities.reasoning` and `capabilities.structured_output`                                   | none                                            |
+| Type                           | Window                                  | Capability flags                                                                                                             | List filter                                             |
+| ------------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| OpenAI, OpenAI-compatible, NIM | `max_model_len`, then `meta.n_ctx`      | `toolCalling` from `supported_parameters` holding `tools`, then Mistral's `capabilities.function_calling`                    | NIM: exclude patterns, by whole name part               |
+| Anthropic                      | `max_input_tokens`                      | `reasoning` from `capabilities.thinking.supported`, `structuredOutput` from `capabilities.structured_outputs.supported`      | none                                                    |
+| Google                         | `inputTokenLimit`                       | `reasoning` from `thinking`                                                                                                  | models that generate content, less image and TTS models |
+| OpenRouter                     | `context_length`                        | `supported_parameters`: `tools`, `reasoning` and `structured_outputs` give `toolCalling`, `reasoning` and `structuredOutput` | none                                                    |
+| NanoGPT                        | `context_length`, from `?detailed=true` | `capabilities.tool_calling`, `capabilities.reasoning` and `capabilities.structured_output`                                   | none                                                    |
 
 A window value that isn't a positive integer is ignored. The
 OpenAI-compatible read takes `max_model_len` (vLLM, SGLang, TabbyAPI),

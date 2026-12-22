@@ -90,6 +90,16 @@ describe('tokenFiguresOf', () => {
     },
   )
 
+  it('records no Anthropic cache figure that was null on every event', () => {
+    const raw = {
+      input_tokens: 100,
+      cache_read_input_tokens: null,
+      cache_creation_input_tokens: null,
+    }
+
+    expect(tokenFiguresOf(usage(raw), 'anthropic')).toEqual({ prompt: 1200, completion: 300 })
+  })
+
   it('reads no figure of one shape off another provider', () => {
     const anthropicShaped = usage({ cache_read_input_tokens: 900 })
     const openaiShaped = usage({ prompt_tokens_details: { cached_tokens: 900 } })
@@ -166,8 +176,8 @@ const anthropicReply = (extras: object = { ...ANTHROPIC_CACHE, ...ANTHROPIC_THIN
   })
 
 // Cache figures come on message_start alone here, so they must survive a message_delta that
-// carries only the output and thinking counts.
-const anthropicStream = (): Response =>
+// carries only the output and thinking counts, or nulls in their place.
+const anthropicStream = (deltaUsage: object = {}): Response =>
   eventStream([
     {
       event: 'message_start',
@@ -203,7 +213,7 @@ const anthropicStream = (): Response =>
       data: {
         type: 'message_delta',
         delta: { stop_reason: 'end_turn', stop_sequence: null },
-        usage: { output_tokens: 20, ...ANTHROPIC_THINKING },
+        usage: { output_tokens: 20, ...ANTHROPIC_THINKING, ...deltaUsage },
       },
     },
     { event: 'message_stop', data: { type: 'message_stop' } },
@@ -295,6 +305,22 @@ describe('tokenFiguresOf through the real adapters', () => {
     await stream.consumeStream()
 
     expect(tokenFiguresOf(await stream.usage, 'anthropic')).toEqual(ANTHROPIC_FIGURES)
+  })
+
+  it("keeps an Anthropic stream's message_start cache figures over a message_delta's nulls", async () => {
+    answerWith(() =>
+      anthropicStream({ cache_read_input_tokens: null, cache_creation_input_tokens: null }),
+    )
+
+    const stream = streamProviderCall({
+      model: createProviderModel(ANTHROPIC, 'claude-sonnet-4-5', { settings: {} }),
+      prompt: 'Ring the bell.',
+    })
+    await stream.consumeStream()
+    const usage = await stream.usage
+
+    expect(usage.raw).toMatchObject({ cache_read_input_tokens: null })
+    expect(tokenFiguresOf(usage, 'anthropic')).toEqual(ANTHROPIC_FIGURES)
   })
 
   it("reads an OpenAI-compatible server's reasoning and cache figures off a reply", async () => {

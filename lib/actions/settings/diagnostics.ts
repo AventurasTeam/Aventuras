@@ -1,25 +1,26 @@
-import { eq } from 'drizzle-orm'
-
-import { APP_SETTINGS_SINGLETON_ID, type AppSettingsDiagnostics, appSettings } from '@/lib/db'
+import { type AppSettingsDiagnostics, appSettings } from '@/lib/db'
 import { clearBuffers } from '@/lib/diagnostics'
-import { rehydrateAppSettings } from '@/lib/stores'
 
+import { AppSettingsStaleStoreError } from './errors'
 import { jsonMergeObject } from './json-write'
+import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
 import type { DbCtx } from '../types'
 
-async function persist(ctx: DbCtx, patch: Partial<AppSettingsDiagnostics>): Promise<void> {
-  await ctx.runInTransaction([
-    ctx.db
-      .update(appSettings)
-      .set({ diagnostics: jsonMergeObject(appSettings.diagnostics, patch) })
-      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-      .toSQL(),
-  ])
-  await rehydrateAppSettings(ctx.db)
+function persist(ctx: DbCtx, patch: Partial<AppSettingsDiagnostics>): Promise<void> {
+  return persistAppSettingsOps(
+    [appSettingsUpdateOp(ctx.db, { diagnostics: jsonMergeObject(appSettings.diagnostics, patch) })],
+    ctx,
+  )
 }
 
 export async function setDiagnosticsEnabled(value: boolean, ctx: DbCtx): Promise<void> {
-  await persist(ctx, { enabled: value })
+  try {
+    await persist(ctx, { enabled: value })
+  } catch (error) {
+    // A stale off-write landed: the buffers go, as off means, though the store still shows on.
+    if (!value && error instanceof AppSettingsStaleStoreError) clearBuffers()
+    throw error
+  }
   if (!value) clearBuffers()
 }
 

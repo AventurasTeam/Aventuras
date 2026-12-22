@@ -1012,6 +1012,15 @@ mutate, run, restore with `cp`; never `git stash`):
   Found at Slice 7.8's review (2026-12-07). **Settled by** one fetch
   helper whose timer covers the body. Routed here from the triage inbox (2026-12-20): this slice's R5 builds that one helper for the model card's requests and the Hugging Face ones, so the settle is its timer also covering the body read.
 
+- **`failCall`'s rewrite keeps the message redaction.** Since the
+  2026-12-20 triage pass, `failCall`
+  (`lib/diagnostics/sinks/http-call-sink.ts`) stores a failed call's
+  message through `redactSecretsInText`, so a transport rejection that
+  quotes the request URL can't put a `?key=` into the row; a response
+  body stays as it comes, as
+  [observability.md](../../../../observability.md) decides. Default:
+  this slice's `errorName` rewrite keeps both.
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._

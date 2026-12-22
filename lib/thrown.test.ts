@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { attempt, messageOf } from './thrown'
+import { attempt, messageOf, stringifyThrown } from './thrown'
 
 describe('messageOf', () => {
   it("reads an Error's own message, without its class name", () => {
@@ -11,6 +11,27 @@ describe('messageOf', () => {
     expect(messageOf('plain')).toBe('plain')
     expect(messageOf(42)).toBe('42')
     expect(messageOf(undefined)).toBe('undefined')
+  })
+
+  it('labels a null-prototype value rather than throwing', () => {
+    expect(messageOf(Object.create(null))).toBe('[uncoercible value]')
+  })
+
+  it('spells out a plain object rather than [object Object]', () => {
+    expect(messageOf({ code: 'E_GONE' })).toBe('{"code":"E_GONE"}')
+  })
+})
+
+describe('stringifyThrown', () => {
+  it('labels a circular object rather than throwing', () => {
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+    expect(stringifyThrown(circular)).toBe('[uncoercible value]')
+  })
+
+  it('stringifies a primitive as String does', () => {
+    expect(stringifyThrown(null)).toBe('null')
+    expect(stringifyThrown(7n)).toBe('7')
   })
 })
 

@@ -532,7 +532,6 @@ export type GenerateStructuredResult<T> =
 export function describeCallRetryError(error: CallRetryError): string {
   switch (error.tier) {
     case 'provider':
-      return error.detail ?? error.reason
     case 'parse':
       return error.detail
     case 'context-window':

@@ -131,7 +131,9 @@ export function assistFailureReason(error: CallRetryError): string {
 
 /** The failure's own line for the Details disclosure, where the sentence can't hold it all. */
 export function assistFailureDetail(error: CallRetryError): string | undefined {
-  return error.tier === 'provider' || error.tier === 'parse' ? error.detail : undefined
+  const detail = error.tier === 'provider' || error.tier === 'parse' ? error.detail : undefined
+  // A transport that rejects with undefined or '' describes as '', which has nothing to disclose.
+  return detail === undefined || detail.trim() === '' ? undefined : detail
 }
 
 /** A window failure repeats: nothing in the overlay can change the prompt. */

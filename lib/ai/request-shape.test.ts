@@ -88,7 +88,7 @@ function useProvider(
   return { providers: [provider], profiles: [], assignments: {} }
 }
 
-/** The real resolveModel over `config`; getModel builds the named provider via the registry. */
+/** The real resolveModel over `config`; getModel builds the named provider from `config.providers`. */
 function useRealResolve(
   config: ResolveModelConfig,
   type: WireType,

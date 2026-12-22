@@ -19,6 +19,7 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { clearModelCache, storeModelCatalog, type FetchedCatalog } from './catalog-store'
+import { AppSettingsNotSavedError } from './errors'
 import { removeCustomModelId } from './model-lists'
 import { recordProviderEmbeddingDim } from './providers'
 
@@ -462,6 +463,31 @@ describe('storeModelCatalog: the stale store', () => {
     )
 
     expect(rowProvider('p1')?.cachedModels).toBeUndefined()
+  })
+})
+
+// The statement matched no row, so nothing saved: never the endpoint-changed a no-op reads as.
+describe('the guarded provider writers with no settings row', () => {
+  it.each([
+    [
+      'storeModelCatalog',
+      () => storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), ctx()),
+    ],
+    [
+      'recordProviderEmbeddingDim',
+      () =>
+        recordProviderEmbeddingDim(
+          { providerId: 'p1', modelId: 'm1', embeddingDim: 768, endpoint: 'http://x/v1' },
+          ctx(),
+        ),
+    ],
+  ])('%s throws the not-saved error and keeps the store', async (_name, write) => {
+    await storeProviders([P1])
+    testDb.sqlite.exec('DELETE FROM app_settings')
+
+    await expect(write()).rejects.toBeInstanceOf(AppSettingsNotSavedError)
+
+    expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual(['p1'])
   })
 })
 

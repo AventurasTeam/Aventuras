@@ -191,7 +191,7 @@ function isCapabilityHintTag(failure: string | undefined): boolean {
 }
 
 function providerDetail(error: Extract<PipelineError, { kind: 'provider' }>): string {
-  return error.detail != null ? `${error.reason}: ${error.detail}` : error.reason
+  return `${error.reason}: ${error.detail}`
 }
 
 // The persisted `failure` tag: resolver, cut-off and hinted provider entries pick their fix by it.

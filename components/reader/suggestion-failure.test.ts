@@ -54,9 +54,9 @@ describe('describeSuggestionFailure', () => {
         subsystem: SUGGESTIONS_UNUSABLE,
       } as PipelineError),
     ).toBe(t('reader:suggestions.failure.unusable'))
-    expect(describeSuggestionFailure({ kind: 'provider', reason: 'auth' } as PipelineError)).toBe(
-      t('reader:suggestions.failure.llmCall'),
-    )
+    expect(
+      describeSuggestionFailure({ kind: 'provider', reason: 'auth', detail: 'Unauthorized' }),
+    ).toBe(t('reader:suggestions.failure.llmCall'))
   })
 
   it('falls back to the generic strip body with no error', () => {
@@ -239,7 +239,7 @@ describe('suggestionWindowTargetOf', () => {
 
   it.each([
     ['config-resolver', resolverError('no-profile-assigned')],
-    ['provider', { kind: 'provider', reason: 'auth' } as PipelineError],
+    ['provider', { kind: 'provider', reason: 'auth', detail: 'Unauthorized' } as PipelineError],
     ['phase-logic', { kind: 'phase-logic', subsystem: SUGGESTIONS_UNUSABLE } as PipelineError],
     ['orchestrator', { kind: 'orchestrator', detail: 'x' } as PipelineError],
   ])('names nothing for a %s failure', (_kind, error) => {

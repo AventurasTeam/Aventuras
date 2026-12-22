@@ -44,12 +44,7 @@ describe('toPipelineError', () => {
     })
   })
 
-  it('omits detail when absent', () => {
-    const e: CallRetryError = { tier: 'provider', reason: 'timeout' }
-    expect(toPipelineError(e, 'classifier')).toEqual({ kind: 'provider', reason: 'timeout' })
-  })
-
-  it('preserves an empty-string detail (only absent detail is omitted)', () => {
+  it('preserves an empty-string detail', () => {
     const e: CallRetryError = { tier: 'provider', reason: 'auth', detail: '' }
     expect(toPipelineError(e, 'classifier')).toEqual({
       kind: 'provider',
@@ -79,12 +74,14 @@ describe('toPipelineError', () => {
       reason: 'unknown',
       detail: 'thinking is not supported',
       possibleCapabilityMismatch: HINT,
+      fromOverride: false,
     }
     expect(toPipelineError(e, 'classifier')).toStrictEqual({
       kind: 'provider',
       reason: 'unknown',
       detail: 'thinking is not supported',
       possibleCapabilityMismatch: HINT,
+      fromOverride: false,
       target: 'classifier',
     })
   })
@@ -93,12 +90,14 @@ describe('toPipelineError', () => {
     const e: CallRetryError = {
       tier: 'provider',
       reason: 'unknown',
+      detail: 'thinking is not supported',
       possibleCapabilityMismatch: HINT,
       fromOverride,
     }
     expect(toPipelineError(e, 'classifier')).toStrictEqual({
       kind: 'provider',
       reason: 'unknown',
+      detail: 'thinking is not supported',
       possibleCapabilityMismatch: HINT,
       fromOverride,
       target: 'classifier',
@@ -119,12 +118,16 @@ describe('toPipelineError', () => {
       const e: CallRetryError = {
         tier: 'provider',
         reason: 'unknown',
+        detail: 'thinking is not supported',
         possibleCapabilityMismatch: HINT,
+        fromOverride: false,
       }
       expect(toPipelineError(e, target)).toStrictEqual({
         kind: 'provider',
         reason: 'unknown',
+        detail: 'thinking is not supported',
         possibleCapabilityMismatch: HINT,
+        fromOverride: false,
         target,
       })
     },
@@ -182,9 +185,8 @@ describe('toPipelineError', () => {
 })
 
 describe('pipelineErrorDetail', () => {
-  it.each<[string, PipelineError, string | undefined]>([
-    ['provider with a detail', { kind: 'provider', reason: 'network', detail: '503' }, '503'],
-    ['provider without one', { kind: 'provider', reason: 'timeout' }, undefined],
+  it.each<[string, PipelineError, string]>([
+    ['provider', { kind: 'provider', reason: 'network', detail: '503' }, '503'],
     ['phase-logic', { kind: 'phase-logic', detail: 'bad json' }, 'bad json'],
     ['action-layer', { kind: 'action-layer', detail: 'UNIQUE failed' }, 'UNIQUE failed'],
     [
@@ -280,7 +282,6 @@ describe('structuredCallFailure', () => {
       { tier: 'provider', reason: 'network', detail: 'lore-mgmt: connection reset' },
       'lore-mgmt: connection reset',
     ],
-    ['a timeout with no detail', { tier: 'provider', reason: 'timeout' }, 'timeout'],
   ])('leaves %s as it is in lastError', (_label, error, lastError) => {
     expect(
       structuredCallFailure({ status: 'failed', error, recoverable: [] }, CALL).lastError,
@@ -358,6 +359,7 @@ describe('structuredCallFailure', () => {
           error: {
             tier: 'provider',
             reason: 'unknown',
+            detail: 'thinking is not supported',
             possibleCapabilityMismatch: HINT,
             fromOverride: true,
           },

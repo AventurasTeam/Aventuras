@@ -1705,11 +1705,10 @@ describe("a cut reply on Anthropic's force-on path", () => {
 })
 
 describe('describeCallRetryError', () => {
-  it('reads a provider failure as its detail, or its reason when it has none', () => {
+  it('reads a provider failure as its detail', () => {
     expect(
       describeCallRetryError({ tier: 'provider', reason: 'network', detail: '503 upstream' }),
     ).toBe('503 upstream')
-    expect(describeCallRetryError({ tier: 'provider', reason: 'timeout' })).toBe('timeout')
   })
 
   it('reads a parse failure as its detail', () => {

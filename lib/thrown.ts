@@ -1,6 +1,19 @@
+/**
+ * Any thrown value as text, a plain object as its JSON. Never throws: `String()` on a
+ * null-prototype object or a circular object's JSON yields `[uncoercible value]`.
+ */
+export function stringifyThrown(value: unknown): string {
+  try {
+    const text = String(value)
+    return text === '[object Object]' ? JSON.stringify(value) : text
+  } catch {
+    return '[uncoercible value]'
+  }
+}
+
 /** A thrown value's message: an `Error`'s own `message`, anything else stringified. */
 export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return error instanceof Error ? error.message : stringifyThrown(error)
 }
 
 export type Attempt<T> = { ok: true; value: T } | { ok: false; error: unknown }

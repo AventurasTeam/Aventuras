@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { providerInstanceSchema } from '@/lib/db'
 import { appSettingsStore } from '@/lib/stores'
 
+import { expoCancelledRead, hang, jsonResponse, serve, type Sent } from './__tests__/fetch-stubs'
 import {
   CATALOG_FETCH_TIMEOUT_MS,
   fetchModelCatalog,
@@ -21,13 +22,6 @@ import {
 } from './catalog-rows'
 import type { ProviderType } from './provider-wire'
 import type { ProviderInstanceWithStub } from './types'
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  })
-}
 
 // A llama.cpp router's /models, trimmed: only a loaded model has `meta`, and `context_length` is
 // the trained maximum, not the window the server runs the model at.
@@ -126,6 +120,7 @@ const NIM_KEPT_IDS = [
 // One id per excluded part, each holding that part and no other.
 const NIM_DROPPED_BY_PART: [string, string][] = [
   ['nvidia/embed-qa-4', 'embed'],
+  ['nvidia/nv-rerank-qa-mistral-4b', 'rerank'],
   ['nvidia/nv-retriever-qa-v1', 'retriever'],
   ['baai/bge-m3', 'bge'],
   ['meta/llama-guard-4-12b', 'guard'],
@@ -160,6 +155,8 @@ const NIM_DROPPED_BY_PART: [string, string][] = [
   ['nvidia/llama-3.1-nemoguard-8b-topic-control', 'nemoguard'],
   ['google/shieldgemma-9b', 'shieldgemma'],
   ['nvidia/llama-3.2-nv-embedqa-1b-v1', 'embedqa'],
+  ['nvidia/nv-embedcode-7b-v1', 'embedcode'],
+  ['nvidia/llama-3.2-nv-rerankqa-1b-v2', 'rerankqa'],
 ]
 
 describe('readContextWindow', () => {
@@ -294,56 +291,6 @@ function valueOf(
     ...(type === 'openai-compatible' ? { endpoint: 'http://localhost:1234/v1' } : {}),
     ...overrides,
   }
-}
-
-type Sent = { method: string; url: string; headers: Record<string, string>; signal: AbortSignal }
-
-function serve(answer: (sent: Sent, index: number) => Response | Promise<Response>): {
-  fetchImpl: typeof fetch
-  sent: Sent[]
-} {
-  const sent: Sent[] = []
-  const fetchImpl: typeof fetch = async (input, init) => {
-    const request = input instanceof Request ? input : new Request(input, init)
-    const entry: Sent = {
-      method: request.method,
-      url: request.url,
-      headers: Object.fromEntries(request.headers.entries()),
-      signal: request.signal,
-    }
-    sent.push(entry)
-    return answer(entry, sent.length - 1)
-  }
-  return { fetchImpl, sent }
-}
-
-// Never answers, rejecting as a fetch does once its signal aborts.
-function hang(signal: AbortSignal): Promise<Response> {
-  return new Promise((_resolve, reject) => {
-    if (signal.aborted) reject(signal.reason)
-    else signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-  })
-}
-
-// Android's expo/fetch: clone() throws, and text() on a cancelled request resolves truncated.
-function expoCancelledRead(signal: AbortSignal, partial: string): Response {
-  const response = new Response(null, {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  })
-  Object.defineProperty(response, 'clone', {
-    value: () => {
-      throw new Error('Not implemented')
-    },
-  })
-  Object.defineProperty(response, 'text', {
-    value: () =>
-      new Promise<string>((resolve) => {
-        if (signal.aborted) resolve(partial)
-        else signal.addEventListener('abort', () => resolve(partial), { once: true })
-      }),
-  })
-  return response
 }
 
 // A port past 65535: the request can't be built, and the transport's error names the URL.
@@ -1088,6 +1035,8 @@ describe('nimKeepsModel', () => {
     'nvidia/llama-3.1-nemoguard-8b-topic-control',
     'nvidia/llama-3.2-nv-embedqa-1b-v1',
     'nvidia/nv-embedqa-mistral-7b-v2',
+    'nvidia/nv-embedcode-7b-v1',
+    'nvidia/nv-rerankqa-mistral-4b-v3',
   ])('drops %s, a compound name whole parts alone would let through', (id) => {
     expect(nimKeepsModel(id)).toBe(false)
   })
@@ -1648,6 +1597,19 @@ describe('parseCatalogPage', () => {
       "Google's nano-banana check",
       'google',
       { models: [{ name: 'models/nano-banana-pro-preview' }] },
+      { entries: [] },
+    ],
+    [
+      "Google's -tts check",
+      'google',
+      {
+        models: [
+          {
+            name: 'models/gemini-2.5-flash-preview-tts',
+            supportedGenerationMethods: ['generateContent'],
+          },
+        ],
+      },
       { entries: [] },
     ],
   ])('reads a page emptied by %s alone as an empty page', (_label, type, body, page) => {

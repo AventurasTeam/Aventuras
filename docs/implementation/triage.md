@@ -61,160 +61,6 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **The polyfills' crypto comment says its shim "only ever runs there",
-  and "there" reads as web, Electron and Node.** `lib/polyfills/index.ts:3-6`
-  says Hermes exposes no global `crypto`, that web, Electron and Node
-  already provide it, and that "this shim only ever runs there". It
-  means native, where Hermes lacks `crypto`; read as written, it says
-  the shim runs where `crypto` exists. Pre-existing, found in Slice
-  7.1's final review. **Settled by** a reword to "so this shim only ever
-  runs on native".
-
-- **A user cancel logs `pipeline.run_aborted` at error level.**
-  `lib/pipeline/runtime/orchestrator.ts:526` calls `logger.error` for
-  every abort, a Stop included, so the dev client's LogBox raises a red
-  toast on each cancel (seen on Android in Slice 7.1). Pre-existing; the
-  slice changed nothing there. Canon says a cancel has no error path
-  ([User cancel = abort](../generation-pipeline.md#user-cancel--abort-no-error-path)),
-  yet every Stop raises the toast an error does.
-  **Settled by** deciding the level per `cause.reason` (a user cancel
-  at `debug` or `warn`, a phase failure at `error`) and checking
-  [observability.md](../observability.md#logger-contract) for what the
-  event's level is meant to signal.
-
-- **An Anthropic stream's null cache counters can wipe the cache
-  figures an entry records.** `@ai-sdk/anthropic` builds the raw usage
-  `tokenFiguresOf` reads (`lib/ai/usage-figures.ts:49-50`) by spreading
-  each event's `usage` over the last, so a `message_delta` whose
-  `cache_read_input_tokens` or `cache_creation_input_tokens` is `null`
-  replaces `message_start`'s number (4.0.113 `dist/index.js:6641-6644`;
-  3.0.81 did the same), while the adapter's own `usage` skips nulls.
-  Anthropic's TypeScript SDK types those counters as `number | null` on
-  the delta; whether the live API sends `null` after a number is
-  unchecked. Pre-existing, found in Slice 7.1's closing review.
-  **Settled by** checking a live stream's events, then either reading
-  the cache figures null-tolerantly or recording that the API never
-  sends `null` there.
-
-- **A Stop that lands after the narrative's bound fired is a cancel, but
-  no test says so.** `lib/pipeline/definitions/per-turn.ts:264-266`
-  checks the run's signal before the bound's `timedOut()`, which is
-  right ([User cancel = abort](../generation-pipeline.md#user-cancel--abort-no-error-path)),
-  yet only a Stop before the bound fires is pinned
-  (`lib/ai/hermes-abort.test.ts`): swapping the two checks leaves the
-  narrative suites green. Pre-existing order; found in Slice 7.1's
-  closing review. **Settled by** a `per-turn.test.ts` case where the
-  bound has fired and the run is cancelled before the phase reads the
-  stream's end, expecting `aborted` and nothing committed.
-
-- **`PreflightFailureHook`'s error is looser than what raises it.**
-  `lib/pipeline/types.ts:188-191` types it `PipelineError`, but the
-  pre-flight raises only a `config-resolver` error
-  (`runtime/preflight.ts`) or, from its catch, an `orchestrator` one,
-  so the classifier's hook covers a state that can't occur with
-  `detail ?? error.kind`
-  (`lib/pipeline/definitions/periodic-classifier.ts:392-394`). Older
-  code; found in Slice 7.1's closing review. **Settled by** narrowing
-  the hook's error to those two kinds
-  ([code-conventions.md → Type design](../code-conventions.md#type-design))
-  and dropping the fallback.
-
-- **A provider timeout's `detail` is optional though every timeout
-  carries one.** Since Slice 7.1, `classifyProviderError` gives each
-  timeout its `<target>: timeout after <ms>ms` detail
-  (`lib/ai/transport/classify-provider-error.ts`), but `CallRetryError`'s
-  provider failure keeps `detail` optional for every reason, and test
-  fixtures still build detail-less timeouts that production can't
-  produce (`lib/pipeline/definitions/periodic-classifier.test.ts:2831,2848,4585,4610`,
-  `chapter-close-metadata-call.test.ts:551,559`). Older type; found in
-  Slice 7.1's closing review. **Settled by** making the timeout
-  variant's `detail` required
-  ([code-conventions.md → Type design](../code-conventions.md#type-design))
-  and updating those fixtures.
-
-- **`lib/ai`'s suites repeat their test scaffolding, with no shared
-  home for it.** Slice 7.1's closing review lifted the phase suites'
-  stalled provider into
-  `lib/pipeline/definitions/__tests__/stalled-provider.ts`, but left
-  three groups that would need a `lib/ai/__tests__/` (or
-  `lib/polyfills/__tests__/`) module: the stall and hang helpers in
-  `generate.test.ts`, `tool-step.test.ts` and `call-timeout.test.ts`
-  (each takes a different argument shape); the swap to React Native's
-  abort classes and its cleanup in `hermes-abort.test.ts` and
-  `lib/polyfills/abort-signal.test.ts`; and the provider fixtures and
-  event-stream builders across `providers.test.ts`,
-  `usage-figures.test.ts` and `request-shape.test.ts`. Slice 7.2 adds
-  two more groups, already drifting apart: the catalog suites'
-  `serve`, `hang`, `expoCancelledRead`, `valueOf` and JSON responders
-  across `catalog.test.ts`, `test-provider.test.ts` and
-  `catalog-redaction.test.ts`; and `json`, `stubFetch` and `deferFetch`
-  in both `lib/boot/bootstrap.test.ts` and
-  `lib/actions/settings/catalog-refresh.test.ts`, which cross two
-  modules (found by its closing review's simplifier, 2026-12-04).
-  Slice 7.6 adds `lib/ai/__tests__/wire-fixtures.ts` (a provider,
-  capture and reply per type), but two groups stay out of it because
-  they would make the fixture import `providers` and `generate`, which
-  `fetch.test.ts`'s diagnostics mock can't load: the sent-body readers
-  `sentBody` (`providers.test.ts`) and `bodyAt`
-  (`reasoning-wire.test.ts`), and the `getModel` mock over
-  `createProviderModel` repeated in about six suites (found by its
-  slice review's simplifier, 2026-12-13).
-  **Settled by** a shared module where the shapes converge, or by
-  deciding the copies read better local.
-
-- **`phase-logic`'s structured fields reach no log entry, and canon's
-  type doesn't match the code's.** `subsystem` is set at two sites
-  (`lib/pipeline/definitions/per-turn.ts`, `EMPTY_REPLY`;
-  `suggestion-refresh.ts`, `SUGGESTIONS_UNUSABLE`) and read by the
-  reader (`components/reader/system-entry-actions.tsx`,
-  `components/reader/suggestion-failure.ts`), but
-  `pipeline.phase_failed` logs only the phase, `errorKind` and
-  `errorDetail` (`lib/pipeline/runtime/orchestrator.ts`,
-  `pipelineErrorDetail` in `lib/pipeline/call-error.ts`). Canon's type
-  ([generation-pipeline.md → Fatal error categories](../generation-pipeline.md#fatal-error-categories))
-  also carries `targetRef` and `retryAttempt`, which the code's
-  (`lib/pipeline/types.ts:42`) lacks and canon's own prose says stays in
-  `lib/ai`, and its example `subsystem` values aren't the code's. Found
-  at Milestone 7b's canon batch (2026-12-04), which dropped canon's claim
-  that the Diagnostics UI renders them. **Settled by** logging
-  `subsystem` on `phase_failed`, and aligning canon's `phase-logic` type
-  with the code's.
-
-- **`failCall` stores a transport error's message unredacted, though
-  `beginCall` redacts the URL.** `lib/diagnostics/sinks/http-call-sink.ts`
-  `failCall` (~:125-135) stores `error.message`, or `String(error)`,
-  as it comes, while `beginCall` stores the URL through `redactUrl`
-  (~:97). A transport rejection whose text quoted the request URL
-  would put Google's `?key=` into the captured row. The code is
-  verified; whether any real transport (Chromium, OkHttp, URLSession)
-  puts the URL in its rejection text is not. Slice 7b.1 rewrites
-  `failCall` (`errorName`) and is the likely owner, though its doc
-  doesn't mention redacting the message. Found at Slice 7.2's review
-  (2026-12-04). **Settled by** passing the stored message through
-  `redactSecretsInText`. The response-body half (Slice 7.3's review,
-  2026-12-05): `completeCall` stores a response body through
-  `snapshotBody` as it comes, so a provider that echoes a key or a
-  custom header value in a body keeps it in the row; and a custom
-  header value under 20 characters never joins the value set, so even
-  the substring pass leaves it in body or error text. Settling it
-  decides the body pass and how a short value is matched there without
-  blanking common words.
-
-- **Two catalog filters let non-chat models through.** NIM's
-  whole-part filter (`lib/ai/catalog-rows.ts:51-95`) keeps
-  `nvidia/nv-embedcode-7b-v1`, `nvidia/nv-rerankqa-mistral-4b-v3` and
-  `nvidia/llama-3.2-nv-rerankqa-1b-v2`: no part is `rerank`, and
-  `embedcode` fuses `embed` into one part. Master dropped them through
-  its 24B floor, which C1 removed. None is in NIM's list today (31 ids,
-  2026-12-04). Google's filter (`googleKeepsRow`, `:185-193`) keeps a
-  `-tts` id that lists `generateContent`, such as
-  `gemini-2.5-flash-preview-tts`; whether
-  Google's live list gives a TTS model `generateContent` is unchecked.
-  Found at Slice 7.2's review (2026-12-04). **Settled by** adding the
-  reranker and fused-embedding parts to `NIM_EXCLUDED_PARTS` and `-tts`
-  to Google's id filter, with Slice 7.2's filter text and
-  [architecture.md → Detection](../architecture.md#detection) amended.
-
 - **The parked "Cross-model swap re-index E2E coverage" entry rests on
   a premise that no longer holds.** [`parked.md`](../parked.md)
   says "a synthetic id fails catalog dim resolution"; the E2E harness's
@@ -223,40 +69,6 @@ slice-planning gate forces its resolution before that slice is planned.
   E2E. Found at Slice 7.5's review (2026-12-05). **Settled by**
   re-triaging that entry: a same-dim cross-model E2E, or a reworded
   reason it stays parked.
-
-- **A `__proto__` key vanishes from the provider's record fields.**
-  zod 4's record parse drops an own `__proto__` key without an error
-  (verified), so `contextWindowOverrides` (pre-existing),
-  `capabilityOverrides` and `customHeaders`, whose name rule accepts it
-  as an HTTP token, lose it
-  (`lib/db/app-settings/app-settings-schema.ts:50-53,122,127`). A
-  writer stores the parsed value, so such a key saves as nothing, with
-  no message. Found at Slice 7.3's review (2026-12-05). **Settled by**
-  refusing the key in each record's key schema, with a test per field.
-
-- **The re-read after a settings write shares the boot hydrate's
-  paths.** `rehydrateAppSettings` runs `hydrateAppSettings`
-  (`lib/stores/app-settings/app-settings.ts:86-122`), so a failed
-  re-read after a write logs as `bootstrap.app_settings_hydrate_failed`
-  (`:92,106`), and a missing singleton row applies the defaults
-  (`:96-99`), so an `UPDATE` that matched no row resolves as success
-  with nothing written. The second is reachable when boot's singleton
-  insert fails: boot carries on past it by design
-  (`lib/boot/bootstrap.ts:182-196`), and Slice 7.10's review probed a
-  fresh install whose insert was refused: `setDiagnosticsEnabled(true)`
-  and `setUiLanguage` both resolved and changed nothing (2026-12-14).
-  Both are pre-existing. Found at Slice 7.3's review (2026-12-05).
-  **Settled by** a re-read that throws on a missing row and logs under
-  its own key.
-
-- **No settings write touches `app_settings.updated_at`.** The column
-  (`lib/db/app-settings/app-settings.table.ts:53`) keeps the value the
-  singleton insert or the seed gave it through every write: no writer
-  under `lib/actions/settings/` sets it, on any platform (seen on the
-  slot AVD, where it stayed at the seed's value across a refresh, a
-  fetch and two saves). Nothing reads it today. Pre-existing. Found at
-  Slice 7.3's Android check (2026-12-05). **Settled by** setting it in
-  `appSettingsUpdateOp`, or dropping the column if nothing will read it.
 
 - **The settings action tests each build their own fixtures.**
   `catalog-refresh`, `catalog-store`, `commit-ops`, `model-lists`,
@@ -284,26 +96,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** a canon call between the two docs, then either an App
   Settings breadcrumb segment behind the tab-switch guard or a Mobile
   expression line saying App Settings shows none.
-
-- **Boot-recovery failures leave no record.** `logger` drops every kind
-  outside its always-recorded set (four `app.*` kinds and the failed
-  settings insert) while diagnostics are off
-  (`lib/diagnostics/core/logger.ts`), and they are effectively off
-  on the pre-Router recovery screen, so its
-  `bootstrap.settings_reset_failed` and the other `bootstrap.*` logs on
-  that path are never kept. Making them reliable adds the kinds to the
-  always-recorded set, a policy change under
-  [`observability.md → Console mirroring`](../observability.md#console-mirroring).
-  Found at Slice 7.4's planning (2026-12-06). **Settled by** that policy
-  call.
-
-- **`messageOf` can throw on a null-prototype value.** `lib/thrown.ts:3`
-  falls back to `String(error)`, which throws "Cannot convert object to
-  primitive value" for `Object.create(null)`, so a helper that promises
-  never to reject and calls `messageOf` in its catch can reject. Theoretical
-  for today's writers, which throw `Error`s. Found during Slice 7.4's
-  execution (2026-12-06). **Settled by** a guarded stringify in
-  `messageOf` (a `try` around `String`, or `Object.prototype.toString`).
 
 - **`font-mono` on an `Input` or `Textarea` crashes Android.** The
   primitives (`components/ui/input.tsx:123-135`,
@@ -341,44 +133,6 @@ slice-planning gate forces its resolution before that slice is planned.
   today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
   same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
 
-- **`APP_SETTINGS_DEFAULTS.appearance` is cast, not checked.**
-  `lib/db/app-settings/app-settings-defaults.ts:42` ends the appearance
-  defaults with `as Appearance`, so a required key left out still
-  compiles; `satisfies Appearance` rejects the omission (TS1360,
-  probed) and accepts today's literal. The schema's `.default` covers
-  the read, so nothing breaks today. Older than Slice 7.9, which only
-  changed a value there. Found at Slice 7.9's review (2026-12-13).
-  **Settled by** `satisfies Appearance`, after checking the other
-  casts in that object.
-
-- **One abort-shim stream case never checks that the stream didn't
-  throw.** `lib/ai/hermes-abort.test.ts`'s "streams the narrative to its
-  finish" checks that `readParts`' `thrown` is undefined, which a
-  stream rejecting with `undefined` after its finish also gives; the
-  per-type cases beside it assert `threw` is `false`. Found at Slice 7.6's slice review
-  (2026-12-13). **Settled by** the same assertion there.
-
-- **`fromOverride` rides beside a hint by convention.**
-  `CallWithRetryOpts` (`lib/ai/transport/call-with-retry.ts`) ties the
-  call's model id to `carried`, but `fromOverride`, which names whose
-  setting a hint's copy points at, stays an independent optional: a
-  caller passing `carried` on an override call without it gets copy
-  pointing at the global setting (`components/reader/cut-off-copy.ts`
-  reads undefined as global). Both callers pass it today. Found at Slice
-  7.6's slice review (2026-12-13); older than the slice, so filed rather
-  than fixed. **Settled by** carrying it in the same `carried` branch of
-  the options type.
-
-- **The Diagnostics tab's writes have no catch.**
-  `components/app-settings/panels/diagnostics-tab-panel.tsx:25-26`
-  call `void setDiagnosticsEnabled(next, ctx)` and
-  `void setDebugLevelEnabled(next, ctx)`, so a failed write is an
-  unhandled rejection with no toast and no log. The Appearance and
-  Language tabs catch theirs: a stale store warns, anything else
-  toasts an error, and both log. From M7.4; filed from Slice 7.10
-  (2026-12-14). **Settled by** the Appearance tab's `persist` shape
-  on both switches, with a write-failed key of the tab's own.
-
 - **Remark doesn't parse tables, so a broken one passes both
   pre-commit hooks.** `package.json`'s `remarkConfig` loads no GFM
   plugin, so remark reads a table as a paragraph, and prettier pads
@@ -387,15 +141,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7.10. Found by that slice's review (2026-12-14). **Settled
   by** adding `remark-gfm` to `remarkConfig` and fixing whatever it
   then reports, or recording why tables stay unchecked.
-
-- **The boot dialog's exit can still be skipped.**
-  `reportBootFailure` (`electron/boot-failure.ts`) calls
-  `sinks.exit(1)` after `showErrorBox`, so a throw from the dialog, or
-  from `String(error)` on a rejection value with no prototype, leaves
-  the windowless process holding the single-instance lock, the failure
-  the function exists to prevent. Older than Slice 7.10, whose review
-  guarded the title lookup alone (2026-12-14). **Settled by** exiting
-  in a `finally`.
 
 - **An open story outlives the trip back to the Library.**
   `currentStoryStore.clear()` (`lib/stores/current-story/current-story.ts:29`)
@@ -415,27 +160,6 @@ slice-planning gate forces its resolution before that slice is planned.
   clearing it where the story is left, or recording that it stays open
   by design and what keys root hosts on instead.
 
-- **A Story Settings save can publish after a run's pre-flight.**
-  `saveStorySettingsSession` (`lib/actions/stories/update-story-settings.ts`,
-  Story Settings' save, which `updateStorySettings` wraps) checks `generationStore.isUserEditBlocked()`, then awaits its
-  transaction, a re-read and `rehydrateStories` before
-  `currentStoryStore.set`. A run can register in that window, and the
-  orchestrator's `settleUserWrites()` before pre-flight waits only for
-  delta writes `trackUserWrite` tracks
-  (`lib/actions/delta/apply-delta-action.ts`), not settings saves. So a
-  save that overlaps a run's start can publish overrides after pre-flight
-  read them, and a phase, which reads story settings from the open story,
-  resolves ones pre-flight never validated: it fails after pre-flight
-  passed, or runs on the just-saved model; no data is damaged. It breaks
-  the premise of
-  [generation-pipeline.md → A run's settings](../generation-pipeline.md#a-runs-settings),
-  "nothing changes them while the run is in flight", and of
-  [Action rejection — defense in depth](../generation-pipeline.md#action-rejection--defense-in-depth),
-  where a run settles "every dispatched user write". Pre-existing, raised
-  in review of Slice 7.15 (2026-12-14). **Settled by** settling in-flight
-  Story Settings saves at the gate before pre-flight, or having the phases
-  read `ctx.runSettings.storySettings`.
-
 - **The app-settings snapshot is readonly only at its top level.**
   `getAppSettings()` hands out the store's live collections, and
   `ReadonlyConfig` (`lib/stores/app-settings/app-settings.ts`) makes a
@@ -449,29 +173,6 @@ slice-planning gate forces its resolution before that slice is planned.
   error. Pre-existing type, raised in review of Slice 7.15 (2026-12-14).
   **Settled by** a deep-readonly snapshot type, or recording that
   writers stay copy-and-rehydrate by convention.
-
-- **Two older comments misdescribe their code.**
-  `lib/pipeline/types.ts`' `storyId` / `branchId` comment on
-  `PhaseContext` compares to a prior approach ("the generationStore
-  self-lookup the interim narrative phase used"), which
-  [`.claude/rules/code.md`](../../.claude/rules/code.md) bans, and
-  `lib/ai/request-shape.test.ts`' `useRealResolve` says `getModel`
-  "builds the named provider via the registry", while its mock builds
-  it from the config the test holds. Both predate Slice 7.15, raised in
-  its review (2026-12-14). **Settled by** rewording both.
-
-- **`reasoningIsEnforced` flags a NanoGPT `:thinking` id whose reasoning
-  `none` turns off.** `lib/ai/reasoning.ts:28-33` treats any NanoGPT id
-  ending in `-thinking` or `:thinking` as always reasoning. Slice 7.11's
-  probe (2026-12-16, NanoGPT, the app's `streamText`):
-  `qwen/qwen3.6-35b-a3b:thinking` at `none` reported 0 reasoning chars
-  and 0 reasoning tokens against 2619 chars and 706 tokens at `high`,
-  while `z-ai/glm-5.3:thinking` refused `none` outright ("GLM 5.3 always
-  thinks and does not support disabling reasoning."). The form's hedged
-  note (`modelSettings.reasoning.noneMayFail`, `locales/en/common.json:412`)
-  shows on both. Found at Slice 7.11's implementation (2026-12-16).
-  **Settled by** a per-id signal that separates the two, or keeping the
-  hedge.
 
 - **The whole Storybook vitest project aborts on many-core machines.**
   On a 24-core box (Slice 7.11's Task 6 debugging, 2026-12-16), with
@@ -513,18 +214,6 @@ the iframe … Received URL: unknown due to CORS`
   badges. Found at Slice 7.11's planning (2026-12-16). **Settled by** a
   three-state badge for both flags, as `toolCalling` has, or one
   reading of an absent flag across the badges, the form and canon.
-
-- **The `'Narrative'` profile name is spelled out in more than one
-  place.** `DEFAULT_NARRATIVE_PROFILE` sets `name: 'Narrative'`
-  (`lib/db/app-settings/app-settings-defaults.ts:20`), and the defaults
-  seed declares its own `NARRATIVE_NAME = 'Narrative'`
-  (`lib/actions/settings/provider-defaults.ts:40`); the turn fixtures
-  repeat it too (`lib/actions/turns/__tests__/fixtures.ts:68`). The
-  interim `quickWireModel`'s copy went with it in Slice 7.11. The two
-  production copies must agree, since the seed's duplicate-name check
-  treats the narrative profile's name as taken. Found at Slice 7.11's
-  implementation (2026-12-17). **Settled by** one exported constant in
-  `lib/db` that both read.
 
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
@@ -575,11 +264,3 @@ the iframe … Received URL: unknown due to CORS`
   refuse it. No writer is known to produce one. Pre-existing type. Found
   at Slice 7.14's review (2026-12-19). **Settled by** a target type that
   requires the id when the backend is `provider`.
-
-- **`fromOverride` on a provider error is tied to its hint by a
-  comment only.** `PipelineError`'s provider variant
-  (`lib/pipeline/types.ts`) carries `fromOverride?` documented as set
-  with the capability hint, but the type allows it alone; Slice 7.14's
-  review made `target` a union with the hint and left this older field.
-  Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
-  by** `fromOverride` joining the hint's arm of that union.

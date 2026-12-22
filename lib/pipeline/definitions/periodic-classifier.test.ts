@@ -2830,7 +2830,7 @@ describe('periodicClassifierPhase via runPipeline', () => {
       value: extraction(),
       recoverable: [
         { tier: 'parse', detail: 'Unexpected end of JSON input', attempt: 0 },
-        { tier: 'provider', reason: 'timeout' },
+        { tier: 'provider', reason: 'timeout', detail: 'classifier: timeout after 30000ms' },
       ],
     })
     const result = await runPipeline(PERIODIC_CLASSIFIER_KIND, {
@@ -2844,10 +2844,13 @@ describe('periodicClassifierPhase via runPipeline', () => {
     const logged = getDiagnosticsSnapshot().logEntries.filter(
       (e) => e.kind === 'pipeline.recoverable_error',
     )
-    // The reason too: a provider error with no detail would otherwise log its kind alone.
     expect(logged.map((e) => [e.level, e.fields, e.actionId])).toEqual([
       ['warn', { kind: 'phase-logic', detail: 'Unexpected end of JSON input' }, result.actionId],
-      ['warn', { kind: 'provider', reason: 'timeout' }, result.actionId],
+      [
+        'warn',
+        { kind: 'provider', reason: 'timeout', detail: 'classifier: timeout after 30000ms' },
+        result.actionId,
+      ],
     ])
   })
 
@@ -2950,17 +2953,6 @@ describe('periodicClassifierPhase via runPipeline', () => {
       lastSuccessAt: null,
       processedThrough: 0,
     })
-  })
-
-  // The hook's type admits a provider error with no detail, though no pre-flight raises one.
-  it('records the kind of a pre-flight failure that carries no detail', async () => {
-    const { db } = await seedApplyTimeHarness()
-    ensurePeriodicClassifierPipelineRegistered()
-    await getPipeline(PERIODIC_CLASSIFIER_KIND).onPreflightFailure!(
-      { db, branchId: 'b1' },
-      { kind: 'provider', reason: 'timeout' },
-    )
-    expect(await storedStatus(db)).toMatchObject({ state: 'failed', lastError: 'provider' })
   })
 
   // A failed reversal leaves the write on disk, so the next Send's pass would re-read it.
@@ -4584,7 +4576,11 @@ describe('periodicClassifierPhase — retried attempts', () => {
   })
 
   const PARSE_RETRY = { tier: 'parse', detail: 'Unexpected token < in JSON', attempt: 0 } as const
-  const PROVIDER_RETRY = { tier: 'provider', reason: 'timeout' } as const
+  const PROVIDER_RETRY = {
+    tier: 'provider',
+    reason: 'timeout',
+    detail: 'classifier: timeout after 30000ms',
+  } as const
   const passLogs = () =>
     getDiagnosticsSnapshot()
       .logEntries.filter((e) => e.kind === 'classifier.pass_completed')
@@ -4609,7 +4605,7 @@ describe('periodicClassifierPhase — retried attempts', () => {
     }
     const providerEvent = {
       type: 'recoverable_error',
-      error: { kind: 'provider', reason: 'timeout' },
+      error: { kind: 'provider', reason: 'timeout', detail: 'classifier: timeout after 30000ms' },
     }
     expect(events.slice(0, 5)).toEqual([
       parseEvent,

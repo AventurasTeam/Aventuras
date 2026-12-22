@@ -24,16 +24,42 @@ const ALWAYS_RECORDED: ReadonlySet<LogKind> = new Set([
   'app.rejection_tracker_unavailable',
   // With no row, no settings write sticks, the capture toggle included.
   'bootstrap.app_settings_insert_failed',
+  // The recovery screen's reset overwrites the row whose failure these describe.
+  'bootstrap.app_settings_hydrate_failed',
+  'bootstrap.settings_reset_failed',
 ])
+
+// Entries the gate drops while a hold is up, each re-emitted on release.
+let held: (() => void)[] | null = null
+
+/**
+ * Holds every entry the gate would drop until the returned release, which re-emits them through
+ * the gate as it then reads, at their own times. Boot holds across the work it does before the
+ * settings load, while the gate still reads the defaults.
+ */
+export function holdGatedLogs(): () => void {
+  const queue: (() => void)[] = []
+  held = queue
+  return () => {
+    if (held === queue) held = null
+    for (const emitHeld of queue.splice(0)) emitHeld()
+  }
+}
 
 function emit(
   level: LogLevel,
   kind: LogKind,
   fields: Record<string, unknown>,
   actionId: string | undefined,
+  emittedAt = Date.now(),
 ): void {
-  if (!isDiagnosticsEnabled() && !ALWAYS_RECORDED.has(kind)) return
-  if (level === 'debug' && !isDiagnosticsDebugEnabled()) return
+  const gated =
+    (!isDiagnosticsEnabled() && !ALWAYS_RECORDED.has(kind)) ||
+    (level === 'debug' && !isDiagnosticsDebugEnabled())
+  if (gated) {
+    held?.push(() => emit(level, kind, fields, actionId, emittedAt))
+    return
+  }
 
   const state = diagnosticsStore.getState()
   if (runDriftCheck && !EVENT_NAME_REGEX.test(eventNameOf(kind))) {
@@ -44,7 +70,7 @@ function emit(
 
   const entry: LogEntry = {
     id: generateId('log'),
-    emittedAt: Date.now(),
+    emittedAt,
     level,
     kind,
     fields,

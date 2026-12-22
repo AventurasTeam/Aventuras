@@ -13,11 +13,32 @@ export const APP_SETTINGS_SINGLETON_ID = 'singleton'
 // Fixed so the defaults stay a constant; uuid-shaped, so it can't meet the dev seed's readable ids.
 export const DEFAULT_NARRATIVE_PROFILE_ID = 'prof_05dc61e7-ae21-48d4-8032-35738267e8e7'
 
+/** The narrative profile's name, in the defaults and in every provider-defaults seed. */
+export const DEFAULT_NARRATIVE_PROFILE_NAME = 'Narrative'
+
 // The narrative profile always exists: unset until a model is picked.
 const DEFAULT_NARRATIVE_PROFILE: ModelProfile = {
   id: DEFAULT_NARRATIVE_PROFILE_ID,
   kind: 'narrative',
-  name: 'Narrative',
+  name: DEFAULT_NARRATIVE_PROFILE_NAME,
+}
+
+// Annotated rather than `satisfies`, which would narrow each value to its literal and refuse any
+// other in a `Partial<typeof APP_SETTINGS_DEFAULTS>`.
+const DEFAULT_APPEARANCE: Appearance = {
+  themeId: 'system',
+  readerFontScale: 'md',
+  showJumpToBottom: true,
+  readerRailCollapsed: false,
+  density: 'default',
+}
+
+const DEFAULT_CATEGORIES_BY_MODE: {
+  adventure: SuggestionCategory[]
+  creative: SuggestionCategory[]
+} = {
+  adventure: [...DEFAULT_SUGGESTION_CATEGORIES.adventure],
+  creative: [...DEFAULT_SUGGESTION_CATEGORIES.creative],
 }
 
 export const APP_SETTINGS_DEFAULTS = {
@@ -30,17 +51,8 @@ export const APP_SETTINGS_DEFAULTS = {
   classifierWindowMaxEntries: 20,
   defaultStorySettings: { activePackId: BUNDLED_PACK_ID } as Partial<StorySettings>,
   defaultCalendarId: null as string | null,
-  defaultSuggestionCategories: {
-    adventure: [...DEFAULT_SUGGESTION_CATEGORIES.adventure],
-    creative: [...DEFAULT_SUGGESTION_CATEGORIES.creative],
-  } as { adventure: SuggestionCategory[]; creative: SuggestionCategory[] },
-  appearance: {
-    themeId: 'system',
-    readerFontScale: 'md',
-    showJumpToBottom: true,
-    readerRailCollapsed: false,
-    density: 'default',
-  } as Appearance,
+  defaultSuggestionCategories: DEFAULT_CATEGORIES_BY_MODE,
+  appearance: DEFAULT_APPEARANCE,
   uiLanguage: 'en',
   onboardingCompletedAt: null as number | null,
   diagnostics: { enabled: false, debug_level_enabled: false },

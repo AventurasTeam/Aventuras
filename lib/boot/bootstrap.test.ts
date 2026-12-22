@@ -1,12 +1,18 @@
 import type { LanguageModelUsage } from 'ai'
 import { eq } from 'drizzle-orm'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import { __resetRegistrationGuard, __resetRegistry, setUiLanguage } from '@/lib/actions'
+import {
+  __resetRegistrationGuard,
+  __resetRegistry,
+  onLogRewritten,
+  setUiLanguage,
+} from '@/lib/actions'
 import {
   __resetBranchWriteLocks,
   withBranchWriteShared,
 } from '@/lib/actions/delta/branch-write-lock'
+import { deferFetch, jsonResponse, stubFetch } from '@/lib/ai/__tests__/fetch-stubs'
 import { __resetTruncationCheck, checkInputTokens } from '@/lib/ai/truncation-check'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import {
@@ -612,38 +618,10 @@ describe('the launch catalog refresh', () => {
     favoriteModelIds: [],
   }
 
-  const json = (body: unknown) =>
-    new Response(JSON.stringify(body), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    })
   // A macrotask: every microtask a started refresh needs to reach fetch has run by then.
   const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 10))
   const storedModels = () =>
     appSettingsStore.getAppSettings().providers.find((p) => p.id === PROVIDER.id)?.cachedModels
-
-  function stubFetch(answer: () => Promise<Response>) {
-    const fetchMock = vi.fn(answer)
-    vi.stubGlobal('fetch', fetchMock)
-    return fetchMock
-  }
-
-  type Pending = { request: Request; answer: (response: Response) => void }
-
-  function deferFetch(): Pending[] {
-    const pending: Pending[] = []
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        (input: RequestInfo | URL, init?: RequestInit) =>
-          new Promise<Response>((resolve) => {
-            const request = input instanceof Request ? input : new Request(input, init)
-            pending.push({ request, answer: resolve })
-          }),
-      ),
-    )
-    return pending
-  }
 
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -660,7 +638,7 @@ describe('the launch catalog refresh', () => {
     })
     expect(pending[0].request.url).toBe('http://llm.test/v1/models')
 
-    pending[0].answer(json({ data: [{ id: 'm-1' }] }))
+    pending[0].answer(jsonResponse({ data: [{ id: 'm-1' }] }))
     await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1', listed: true }]))
   })
 
@@ -671,25 +649,25 @@ describe('the launch catalog refresh', () => {
       .update(appSettings)
       .set({ providers: 'not-an-array' as unknown as [] })
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-    const fetchMock = stubFetch(async () => json({ data: [] }))
+    const requests = stubFetch(async () => jsonResponse({ data: [] }))
 
     expect((await runBootstrap(ctx, BOOT)).status).toBe('config-corrupt')
     await settle()
 
     expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual([PROVIDER.id])
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(requests).toHaveLength(0)
   })
 
   it('sends no second request on a second boot in the same runtime', async () => {
     await seedRow({ providers: [PROVIDER] })
-    const fetchMock = stubFetch(async () => json({ data: [{ id: 'm-1' }] }))
+    const requests = stubFetch(async () => jsonResponse({ data: [{ id: 'm-1' }] }))
 
     await runBootstrap(ctx, BOOT)
     await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1', listed: true }]))
     await runBootstrap(ctx, BOOT)
     await settle()
 
-    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(requests).toHaveLength(1)
   })
 
   it('logs a rejected launch fetch as a warning, recorded with debug logging off', async () => {
@@ -939,6 +917,139 @@ describe('the diagnostics gate runBootstrap configures', () => {
     await runBootstrap(ctx, BOOT)
     expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
     expect(isDiagnosticsEnabled()).toBe(true)
+  })
+})
+
+// generation-pipeline.md → Recovery-failure policy: recovery runs before the first load, so its
+// entries wait for the stored toggle, or production, whose gate reads off until then, drops them.
+describe("crash recovery's logs", () => {
+  const CAPTURE_ON = { diagnostics: { enabled: true, debug_level_enabled: false } }
+  const recordedKinds = () => getDiagnosticsSnapshot().logEntries.map((entry) => entry.kind)
+
+  async function seedFailedTurnOrphan(): Promise<void> {
+    await ctx.db.insert(stories).values({ id: 's1', title: 'T', createdAt: 1, updatedAt: 1 })
+    await ctx.db.insert(branches).values({ id: 'b1', storyId: 's1', name: 'm', createdAt: 1 })
+    await ctx.db.insert(pipelineRuns).values({
+      runId: 'r-failed',
+      kind: 'per-turn',
+      actionId: 'a-failed',
+      storyId: 's1',
+      startedAt: 1,
+      finishedAt: null,
+      outcome: null,
+    })
+    await ctx.db.insert(deltas).values({
+      id: 'd-failed',
+      branchId: 'b1',
+      entryId: null,
+      actionId: 'a-failed',
+      logPosition: 1,
+      source: 'ai_classifier',
+      targetTable: 'not_registered' as never,
+      targetId: 'missing',
+      op: 'create',
+      undoPayload: null,
+      encodingVersion: 1,
+      createdAt: 1,
+    })
+  }
+
+  beforeEach(() => {
+    clearBuffers()
+  })
+
+  it('records a failed pass once the stored toggle has loaded on', async () => {
+    await seedRow(CAPTURE_ON)
+    ctx.sqlite.exec('DROP TABLE pipeline_runs')
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    expect(recordedKinds()).toContain('bootstrap.recovery_failed')
+  })
+
+  it("records an orphan's failed reversal, with its run", async () => {
+    await seedRow(CAPTURE_ON)
+    await seedFailedTurnOrphan()
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    const failed = getDiagnosticsSnapshot().logEntries.find(
+      (entry) => entry.kind === 'pipeline.recovery_failed',
+    )
+    expect(failed).toMatchObject({ level: 'error', fields: { runId: 'r-failed' } })
+  })
+
+  it('records a failed classifier reset and a failed hold read', async () => {
+    await seedRow(CAPTURE_ON)
+    await seedFailedTurnOrphan()
+    // json_extract throws on it, failing both the reset and the read.
+    ctx.sqlite.exec(`UPDATE branches SET classifier_status = '{not json' WHERE id = 'b1'`)
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    expect(recordedKinds()).toEqual(
+      expect.arrayContaining([
+        'bootstrap.classifier_running_reset_failed',
+        'bootstrap.classifier_hold_read_failed',
+      ]),
+    )
+  })
+
+  // Reverse-replay logs through the global logger, so the hold reaches entries no caller passes on.
+  it("records reverse-replay's own entries and the reversal's debug line", async () => {
+    await seedRow({ diagnostics: { enabled: true, debug_level_enabled: true } })
+    await ctx.db.insert(stories).values({ id: 's1', title: 'T', createdAt: 1, updatedAt: 1 })
+    await ctx.db.insert(branches).values({ id: 'b1', storyId: 's1', name: 'm', createdAt: 1 })
+    await ctx.db.insert(storyEntries).values({
+      id: 'e1',
+      branchId: 'b1',
+      position: 1,
+      kind: 'ai_reply',
+      content: 'x',
+      createdAt: 1,
+    })
+    await ctx.db.insert(pipelineRuns).values({
+      runId: 'r1',
+      kind: 'smoke',
+      actionId: 'act1',
+      storyId: 's1',
+      startedAt: 1,
+      finishedAt: null,
+      outcome: null,
+    })
+    await ctx.db.insert(deltas).values({
+      id: 'd1',
+      branchId: 'b1',
+      entryId: 'e1',
+      actionId: 'act1',
+      logPosition: 1,
+      source: 'ai_classifier',
+      targetTable: 'story_entries',
+      targetId: 'e1',
+      op: 'create',
+      undoPayload: null,
+      encodingVersion: 1,
+      createdAt: 1,
+    })
+    const unregister = onLogRewritten(() => {
+      throw new Error('listener broke')
+    })
+    onTestFinished(unregister)
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    expect(recordedKinds()).toEqual(
+      expect.arrayContaining(['action_layer.log_rewritten_listener_failed', 'pipeline.recovered']),
+    )
+  })
+
+  it('records none of them with the stored toggle off', async () => {
+    await seedRow()
+    ctx.sqlite.exec('DROP TABLE pipeline_runs')
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    expect(recordedKinds()).not.toContain('bootstrap.recovery_failed')
   })
 })
 

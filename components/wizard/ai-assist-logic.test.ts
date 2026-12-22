@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { describeContextWindow, type CallRetryError } from '@/lib/ai'
+import { callWithRetry, describeContextWindow, type CallRetryError } from '@/lib/ai'
 import { t } from '@/lib/i18n'
 
 import {
@@ -259,6 +259,21 @@ describe('assistFailureReason for a prompt over the context window', () => {
 })
 
 describe('assistFailureDetail', () => {
+  it('has nothing to disclose for a transport that rejected with no message', async () => {
+    const result = await callWithRetry(
+      () => Promise.reject(undefined),
+      (raw: string) => raw,
+      { maxProviderAttempts: 1, maxParseAttempts: 1, signal: new AbortController().signal },
+    )
+    if (result.status !== 'failed') throw new Error(`expected a failure, got ${result.status}`)
+
+    expect(result.error).toMatchObject({ tier: 'provider', detail: '' })
+    expect(assistFailureDetail(result.error)).toBeUndefined()
+    expect(
+      assistFailureDetail({ tier: 'provider', reason: 'unknown', detail: '  ' }),
+    ).toBeUndefined()
+  })
+
   it("keeps a provider failure's own line for the disclosure", () => {
     expect(
       assistFailureDetail({ tier: 'provider', reason: 'unknown', detail: 'APICallError: nope' }),
@@ -267,10 +282,6 @@ describe('assistFailureDetail', () => {
 
   it("keeps a parse failure's message", () => {
     expect(assistFailureDetail({ tier: 'parse', detail: 'bad json', attempt: 2 })).toBe('bad json')
-  })
-
-  it('has nothing to disclose for a failure with no line of its own', () => {
-    expect(assistFailureDetail({ tier: 'provider', reason: 'timeout' })).toBeUndefined()
   })
 
   it('has nothing to disclose where the sentence is already the whole story', () => {
@@ -307,7 +318,13 @@ describe('assistCanRetry', () => {
   })
 
   it('offers a retry after anything else', () => {
-    expect(assistCanRetry({ tier: 'provider', reason: 'timeout' })).toBe(true)
+    expect(
+      assistCanRetry({
+        tier: 'provider',
+        reason: 'timeout',
+        detail: 'wizard-assist: timeout after 30000ms',
+      }),
+    ).toBe(true)
     expect(assistCanRetry({ tier: 'parse', detail: 'x', attempt: 2 })).toBe(true)
   })
 })

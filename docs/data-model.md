@@ -338,7 +338,7 @@ erDiagram
         integer close_lore_create_cap "app-wide hard cap on create_lore calls per chapter close (0..20, default 3; 0 disables automatic lore creation while keeping update_lore); snapshotted at close start"
         json diagnostics "debug toggles. Includes enabled boolean (master gate for the diagnostics layer — memory probe captures, the in-memory diagnostics store, console mirroring; off by default) and debug_level_enabled boolean (secondary gate for debug-level log emissions; off by default; meaningful only when enabled is on). Per-story memory probe activation in stories.settings.probe_mode_active is no-op while enabled is off. See docs/observability.md → Gating model"
         integer created_at
-        integer updated_at
+        integer updated_at "stamped by every settings write"
     }
 ```
 
@@ -2025,7 +2025,7 @@ app_settings.providers: Array<{
   displayName: string                        // user-chosen; e.g. 'Anthropic (work)'
   apiKey: string                             // printable ASCII and tab only, as customHeaders values are, since most types send it in a header; edge spaces are kept as typed. See encryption note below
   endpoint?: string                          // override default; required for openai-compatible
-  customHeaders?: Record<string, string>     // header name → value, sent on every call to this provider (catalog fetch, Test, generation, embedding) over the app's fixed headers, so a name the user sets wins. Names are valid HTTP header names, non-empty and unique ignoring case, and none a browser request drops without an error (the Fetch spec's forbidden request-header names, any starting Proxy- or Sec-, User-Agent and Access-Control-Request-Private-Network, ignoring case), refused on both platforms since desktop would send every call without it. Values are printable ASCII, tab allowed. Saved whole, never merged key by key, so a deleted header stays deleted. Values are redacted in diagnostics by header name; see docs/observability.md → Header redaction
+  customHeaders?: Record<string, string>     // header name → value, sent on every call to this provider (catalog fetch, Test, generation, embedding) over the app's fixed headers, so a name the user sets wins. Names are valid HTTP header names, non-empty and unique ignoring case, and none a browser request drops without an error (the Fetch spec's forbidden request-header names, any starting Proxy- or Sec-, User-Agent and Access-Control-Request-Private-Network, ignoring case), refused on both platforms since desktop would send every call without it, nor `__proto__`, which the record parse drops. Values are printable ASCII, tab allowed. Saved whole, never merged key by key, so a deleted header stays deleted. Values are redacted in diagnostics by header name; see docs/observability.md → Header redaction
   embedBatchTokenLimit?: number              // positive integer; max estimated o200k_base tokens packed into one provider embedding HTTP request (unset = 64,000; requests also cap at 96 rows). User-authored: survives catalog refreshes and endpoint edits; orthogonal to per-model maxInputTokens. See docs/memory/model-management.md → Embed failure is blocking
   favoriteModelIds: string[]                 // user's working set; floats to top of selectors
   cachedModels?: Array<{                     // result of /models fetch + native embeddingDim probe; detected/probed facts only, never a user's choice (those live in capabilityOverrides). A refresh keeps the fetched ids plus stored entries for customModelIds. Wiped (with cachedAt) when the provider's normalized endpoint changes; removing a custom id drops that id's entry when it carries no listed flag. Survives offline restarts otherwise. See docs/architecture.md → Detection for what each provider type publishes
@@ -2043,7 +2043,7 @@ app_settings.providers: Array<{
     }
   }>
   customModelIds?: string[]                  // user-added model ids (custom OpenAI-compatible deployments, fine-tunes, or a listed id added under Text models to move it out of Embedding models). Picker walks cachedModels + customModelIds; user overrides in contextWindowOverrides and capabilityOverrides apply identically to listed and custom ids.
-  contextWindowOverrides?: Record<string, number>  // user-set generation window per model id, listed or custom; wins over detected contextWindow and survives catalog refresh and endpoint edits
+  contextWindowOverrides?: Record<string, number>  // user-set generation window per model id, listed or custom; wins over detected contextWindow and survives catalog refresh and endpoint edits. The writers refuse a `__proto__` id here and in capabilityOverrides, a key the record parse drops
   capabilityOverrides?: Record<string, {     // user-set capability overrides per model id, listed or custom; wins over cachedModels[].capabilities via resolveModelCapabilities and survives catalog refresh and endpoint edits. Explicit `false` disables a detected-on flag (absent key = inherit detected; empty per-model objects are pruned).
     reasoning?: boolean
     structuredOutput?: boolean

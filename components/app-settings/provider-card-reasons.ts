@@ -36,6 +36,8 @@ function headersFaultReason(fault: CustomHeadersFault): string {
       return t('settings:providers.draft.faults.headers.notToken', { name: fault.name })
     case 'dropped-name':
       return t('settings:providers.draft.faults.headers.droppedName', { name: fault.name })
+    case 'reserved-name':
+      return t('settings:providers.draft.faults.headers.reservedName', { name: fault.name })
     case 'duplicate-name':
       return t('settings:providers.draft.faults.headers.duplicateName', { name: fault.name })
     case 'unsendable-value':

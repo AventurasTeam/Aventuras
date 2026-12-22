@@ -1131,7 +1131,8 @@ isn't the reason, but stays under a collapsed `Details` with a copy
 button, the same disclosure a reader system entry has
 ([`entry-card.md → System entry`](../../patterns/entry-card.md#system-entry)):
 Diagnostics may not hold it for the user, and on a wrong model id it's
-the line that explains the failure. A reply cut off at its limit
+the line that explains the failure. A failure with a blank line, from a
+transport that rejected with no message, shows no `Details`. A reply cut off at its limit
 gives the limit as the reason, as the reader's cut-off copy does: the
 wizard-assist profile's max output ("…cut off at the wizard-assist
 profile's 1,024-token max output. Raise it, then try again."), the

@@ -108,6 +108,7 @@ export {
   addFavoriteModel,
   addProvider,
   addProviderOps,
+  AppSettingsNotSavedError,
   AppSettingsStaleReferenceError,
   AppSettingsStaleStoreError,
   AppSettingsStaleViewError,

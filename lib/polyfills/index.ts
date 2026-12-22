@@ -2,7 +2,7 @@ import { installAbortSignalShims } from './abort-signal'
 
 // Hermes exposes no global `crypto`, so `crypto.randomUUID()` (the id seam in
 // lib/ids) throws on native; web, Electron, and Node already provide it, so this
-// shim only ever runs there. Math.random is adequate: these ids are local,
+// shim only ever runs on native. Math.random is adequate: these ids are local,
 // single-user primary keys that need uniqueness, not unpredictability.
 
 type Uuid = `${string}-${string}-${string}-${string}-${string}`

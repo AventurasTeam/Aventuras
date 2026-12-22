@@ -8,9 +8,13 @@ import {
   type CachedModel,
   type ProviderInstance,
 } from '@/lib/db'
-import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore, rereadAppSettingsAfterWrite } from '@/lib/stores'
 
-import { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
+import {
+  AppSettingsNotSavedError,
+  AppSettingsStaleReferenceError,
+  AppSettingsStaleStoreError,
+} from './errors'
 import { jsonArg, jsonRewriteArrayElementById } from './json-write'
 import { appSettingsUpdateOp, rehydrateOrThrowStale, runReferenceGuarded } from './persist'
 import type { DbCtx } from '../types'
@@ -33,36 +37,39 @@ const fetchedModelsSchema = providerInstanceSchema.shape.cachedModels
   })
 const cachedAtSchema = providerInstanceSchema.shape.cachedAt.unwrap()
 
+type RowRead = { status: 'no-row' } | { status: 'read'; provider: ProviderInstance | undefined }
+
 /**
- * The provider element as the row holds it after a committed batch, unparsed. A failed read
- * returns it from the store's re-read instead, and throws `AppSettingsStaleStoreError` when that
- * fails too.
+ * The provider element as the row holds it after a committed batch, unparsed. A failed or empty
+ * read asks the store's re-read instead, which tells a missing row from a failed read, and throws
+ * `AppSettingsStaleStoreError` when it fails too.
  */
-async function readRowProvider(
-  db: DbCtx['db'],
-  providerId: string,
-): Promise<ProviderInstance | undefined> {
-  let rows
+async function readRowProvider(db: DbCtx['db'], providerId: string): Promise<RowRead> {
+  let row: { providers: readonly ProviderInstance[] } | undefined
   try {
-    rows = await db
+    ;[row] = await db
       .select({ providers: appSettings.providers })
       .from(appSettings)
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
   } catch {
-    // The store's fresh re-read stands in for the row; only if it fails too is the store stale.
-    const reread = await rehydrateAppSettings(db)
-    if (reread.status !== 'ok') throw new AppSettingsStaleStoreError()
-    const { providers } = appSettingsStore.getAppSettings()
-    return providers.find((provider) => provider.id === providerId)
+    row = undefined
   }
-  return rows[0]?.providers.find((provider) => provider.id === providerId)
+  if (row !== undefined) {
+    return { status: 'read', provider: row.providers.find((p) => p.id === providerId) }
+  }
+  const reread = await rereadAppSettingsAfterWrite(db)
+  if (reread.status === 'no-row') return { status: 'no-row' }
+  if (reread.status !== 'ok') throw new AppSettingsStaleStoreError()
+  const { providers } = appSettingsStore.getAppSettings()
+  return { status: 'read', provider: providers.find((p) => p.id === providerId) }
 }
 
 /**
  * Writes `rewrite(element)` over the stored provider `providerId`, a statement that guards itself
  * in SQL, then reads the row back: `landed` when `isLanded` holds for it, else `endpoint-changed`.
- * A failed store re-read, after a landing or after a failed read-back, throws
- * `AppSettingsStaleStoreError`; not exported from the barrel.
+ * No settings row means the statement matched nothing: `AppSettingsNotSavedError`. A failed store
+ * re-read, after a landing or after a failed read-back, throws `AppSettingsStaleStoreError`; not
+ * exported from the barrel.
  */
 export async function runGuardedProviderWrite(
   providerId: string,
@@ -73,10 +80,12 @@ export async function runGuardedProviderWrite(
   const providers = jsonRewriteArrayElementById(appSettings.providers, providerId, rewrite)
   await ctx.runInTransaction([appSettingsUpdateOp(ctx.db, { providers })])
   // runInTransaction reports nothing, so whether the statement matched is read back.
-  const row = await readRowProvider(ctx.db, providerId)
+  const read = await readRowProvider(ctx.db, providerId)
+  if (read.status === 'no-row') throw new AppSettingsNotSavedError()
+  const row = read.provider
   if (row === undefined || !isLanded(row)) {
     // Nothing landed: this re-read only catches the store up, so its status isn't this write's.
-    await rehydrateAppSettings(ctx.db)
+    await rereadAppSettingsAfterWrite(ctx.db)
     return 'endpoint-changed'
   }
   await rehydrateOrThrowStale(ctx)
@@ -135,7 +144,7 @@ function landCatalogExpr(
  * Stores one catalog fetch with `cachedAt`. `endpoint-changed`, with nothing written, when the
  * provider is gone or its endpoint is no longer the one fetched from, in the store or in the row.
  * A failed store re-read, after a landing or after a failed read-back, throws
- * `AppSettingsStaleStoreError`.
+ * `AppSettingsStaleStoreError`, and a missing settings row `AppSettingsNotSavedError`.
  */
 export async function storeModelCatalog(
   providerId: string,

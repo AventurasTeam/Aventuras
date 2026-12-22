@@ -12,6 +12,7 @@ import {
 } from '@/lib/ai'
 import {
   appSettings,
+  DEFAULT_NARRATIVE_PROFILE_NAME,
   modelProfileSchema,
   type ModelProfile,
   type ProviderInstance,
@@ -39,13 +40,14 @@ export type ResetProfilesResult =
 
 type ProfileSeed = { profiles: ModelProfile[]; assignments: Record<string, string> }
 
-const NARRATIVE_NAME = 'Narrative'
-
 // The tab and the writers treat names as equal trimmed and ignoring case, so a repeat would seed
 // two profiles the user can't tell apart.
 function assertNamesUnique(entry: ProviderTypeDefaults): void {
   const seen: string[] = []
-  for (const name of [NARRATIVE_NAME, ...entry.agentProfiles.map((profile) => profile.name)]) {
+  for (const name of [
+    DEFAULT_NARRATIVE_PROFILE_NAME,
+    ...entry.agentProfiles.map((profile) => profile.name),
+  ]) {
     if (seen.some((earlier) => sameProfileName(earlier, name))) {
       throw new Error(`Provider defaults name "${name}" twice`)
     }
@@ -56,7 +58,11 @@ function assertNamesUnique(entry: ProviderTypeDefaults): void {
 function unsetSeed(): ProfileSeed {
   return {
     profiles: [
-      modelProfileSchema.parse({ id: generateId('prof'), kind: 'narrative', name: NARRATIVE_NAME }),
+      modelProfileSchema.parse({
+        id: generateId('prof'),
+        kind: 'narrative',
+        name: DEFAULT_NARRATIVE_PROFILE_NAME,
+      }),
     ],
     assignments: {},
   }
@@ -75,7 +81,7 @@ function entrySeed(
     ...modelRefOf(entry.narrative.modelId),
     id: generateId('prof'),
     kind: 'narrative',
-    name: NARRATIVE_NAME,
+    name: DEFAULT_NARRATIVE_PROFILE_NAME,
   })
   const agents = entry.agentProfiles.map(({ name, description, defaults }) =>
     modelProfileSchema.parse({

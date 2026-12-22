@@ -527,10 +527,11 @@ describe('completeOnboarding · the skips', () => {
     })
 
     expect(runInTransaction).toHaveBeenCalledTimes(1)
-    const { onboarding_completed_at: stamp, ...rest } = rawRow()
-    const { onboarding_completed_at: unset, ...restBefore } = before
+    const { onboarding_completed_at: stamp, updated_at: updatedAt, ...rest } = rawRow()
+    const { onboarding_completed_at: unset, updated_at: _updatedBefore, ...restBefore } = before
     expect(unset).toBeNull()
     expect(stamp).toBe(STAMP)
+    expect(updatedAt).toBe(STAMP)
     expect(rest).toEqual(restBefore)
     expect(appSettingsStore.getAppSettings().onboardingCompletedAt).toBe(STAMP)
   })

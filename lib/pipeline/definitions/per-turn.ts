@@ -48,12 +48,18 @@ import { RETRIEVAL_PHASE_NAME, retrievalPhase } from './per-turn-retrieval'
 import { loadPerTurnWorkingSet } from './working-set'
 import { definePipeline } from '../authoring/define'
 import { getPipeline } from '../authoring/registry'
-import type { PhaseContext, PhaseEmittedEvent, PhaseNode, PhaseResult } from '../types'
+import type {
+  PhaseContext,
+  PhaseEmittedEvent,
+  PhaseLogicSubsystem,
+  PhaseNode,
+  PhaseResult,
+} from '../types'
 
 export const PER_TURN_KIND = 'per-turn'
 
 // Tags the phase-logic failure of a reply that finished with no text, so the reader can say so.
-export const EMPTY_REPLY = 'empty-reply'
+export const EMPTY_REPLY = 'empty-reply' satisfies PhaseLogicSubsystem
 
 // The status pill's phase mapping is exhaustive over this union and the phase
 // list below is typed by it, so a phase added to the turn cannot reach the
@@ -287,16 +293,17 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
         : {}),
     })
     const hint = call.capabilityHintOf(streamError)
+    const failure = {
+      kind: 'provider' as const,
+      reason: streamErrorReason(streamError),
+      detail: describeProviderError(streamError),
+    }
     return {
       status: 'failed',
-      error: {
-        kind: 'provider',
-        reason: streamErrorReason(streamError),
-        detail: describeProviderError(streamError),
-        ...(hint !== undefined
-          ? { possibleCapabilityMismatch: hint, fromOverride: call.fromOverride }
-          : {}),
-      },
+      error:
+        hint === undefined
+          ? failure
+          : { ...failure, possibleCapabilityMismatch: hint, fromOverride: call.fromOverride },
     }
   }
 

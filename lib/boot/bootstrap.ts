@@ -9,7 +9,12 @@ import {
 } from '@/lib/actions'
 import { configureTruncationNotice, displayEstimate } from '@/lib/ai'
 import { type DbCtx, ensureAppSettingsSingleton } from '@/lib/db'
-import { configureDiagnosticsGate, isDevDiagnosticsForced, logger } from '@/lib/diagnostics'
+import {
+  configureDiagnosticsGate,
+  holdGatedLogs,
+  isDevDiagnosticsForced,
+  logger,
+} from '@/lib/diagnostics'
 import {
   buildDrainController,
   embedClassifierDescriptions,
@@ -119,7 +124,14 @@ export function wireDrainWorker(ctx: DbCtx): void {
 // generation-pipeline.md → Startup recovery pass: once per JS runtime. A later boot in the same
 // runtime (Fast Refresh, a root remount) finds only this process's own runs unfinished, still live,
 // so it waits on the first boot's pass rather than running its own.
-let crashRecovery: Promise<void> | null = null
+let crashRecovery: { done: Promise<void>; releaseLogs: () => void } | null = null
+
+// Recovery runs before the first load, while the diagnostics gate reads the defaults (off), so
+// what it logs, reverse-replay's own entries included, waits for the load.
+function startCrashRecovery(ctx: DbCtx): NonNullable<typeof crashRecovery> {
+  const releaseLogs = holdGatedLogs()
+  return { done: runCrashRecovery(ctx), releaseLogs }
+}
 
 /** Tests boot more than once per module instance. */
 export function __resetCrashRecoveryGuard(): void {
@@ -242,17 +254,25 @@ export async function runBootstrap(ctx: DbCtx, options: BootOptions): Promise<Bo
   ensureChapterClosePipelineRegistered()
   // Before boot first reads the row: a hydrate that finds none loads the defaults, not the seed.
   const inserted = await insertSingleton(ctx, options.osLanguage)
-  crashRecovery ??= runCrashRecovery(ctx)
-  await crashRecovery
-  // Before the first load, so unless the normalize itself fails the store never holds a row without
-  // its narrative profile. A row the normalize's parse rejects stays as stored, for recovery.
-  const normalized = await normalizeBeforeLoad(ctx)
-  // ctx.db (not the module-level default) so recovery and hydrate hit the
-  // same instance.
-  const result = await rehydrateAppSettings(ctx.db)
-  // After the load: until then the diagnostics gate reads the defaults, not the stored toggles.
-  logInsert(inserted)
-  logNormalize(normalized)
+  crashRecovery ??= startCrashRecovery(ctx)
+  const recovery = crashRecovery
+  let result: BootHydrateResult
+  // The hold is global: a throw before the load must not leave it up.
+  try {
+    await recovery.done
+    // Before the first load, so unless the normalize itself fails the store never holds a row
+    // without its narrative profile. A row the normalize's parse rejects stays as stored, for
+    // recovery.
+    const normalized = await normalizeBeforeLoad(ctx)
+    // ctx.db (not the module-level default) so recovery and hydrate hit the
+    // same instance.
+    result = await rehydrateAppSettings(ctx.db)
+    // After the load: until then the diagnostics gate reads the defaults, not the stored toggles.
+    logInsert(inserted)
+    logNormalize(normalized)
+  } finally {
+    recovery.releaseLogs()
+  }
   if (result.status === 'ok') {
     // Not in rehydrateAppSettings (every settings write runs it): a pick waits for the next start.
     applyUiLanguage(appSettingsStore.getAppSettings().uiLanguage)

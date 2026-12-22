@@ -66,7 +66,11 @@ interface Pipeline {
   runSlot?: (branchId: string) => 'pass' | 'close' | 'rerun' | null // read at each reserve, a chained successor's included: the slot the run takes in place of `interruptible`, or null to take that one; the close's reads `pendingRerun`
   concurrencyPolicy: ConcurrencyPolicy
   chainsTo?: (run: RunState, ctx) => string | null | Promise<string | null> // awaited at commit while the run holds the gate; sources its own deps
-  onPreflightFailure?: (ctx, error: PipelineError) => Promise<void> // pre-flight halts before phase 0, so only this hook ever sees that failure
+  // pre-flight halts before phase 0, so only this hook ever sees that failure: a resolver's, or a throw's
+  onPreflightFailure?: (
+    ctx,
+    error: Extract<PipelineError, { kind: 'config-resolver' | 'orchestrator' }>,
+  ) => Promise<void>
   // a phase threw; runs once its rollback has committed, before the run releases
   onPhaseException?: (
     ctx: { db: DbCtx['db']; branchId: string; actionId: string },
@@ -1159,7 +1163,9 @@ after. The run therefore settles every dispatched user write
 (`settleUserWrites`) once it registers and before its phases read,
 as the prose-reversal bracket does: the write lands before the run
 reads, never under it, and a chain's successor skips the settle
-because the gate stays up across the handoff.
+because the gate stays up across the handoff. A Story Settings save
+counts as one, tracked from its gate check until it has published to
+the open story, so the run's pre-flight reads what it saved.
 
 ---
 
@@ -1230,7 +1236,9 @@ hidden in diagnostics
 
 Story settings are still read from the open story, which is safe
 because Story Settings keeps its run gate: nothing changes them while
-the run is in flight. Two app-settings reads stay live on purpose. The
+the run is in flight, and a save that passed the gate as the run
+registered is settled before pre-flight
+([Action rejection — defense in depth](#action-rejection--defense-in-depth)). Two app-settings reads stay live on purpose. The
 diagnostics gate is read per call: it isn't a generation setting.
 Provider embeds read live settings, in a run as in the drain and the
 embedder swap: moving only the in-run calls to the snapshot would split
@@ -1467,7 +1475,14 @@ so each store patcher returns before writing and only a throw ahead of
 that check reaches here; the first story-open hydrates from the
 database either way. Both kinds of failure
 emit `pipeline.recovery_failed` at `error` severity via
-observability — visible in the Diagnostics Hub Logs tab.
+observability — visible in the Diagnostics Hub Logs tab. Recovery runs
+before boot first loads the settings, while the diagnostics gate still
+reads its defaults, so boot holds every entry the gate drops until the
+load: the pass's, reverse-replay's own and boot's
+`bootstrap.recovery_failed`, `classifier_running_reset_failed` and
+`classifier_hold_read_failed`, which then pass the gate as the stored
+toggle sets it
+([`observability.md → Store ownership and gate wiring`](./observability.md#store-ownership-and-gate-wiring)).
 
 The modal reports it too. SQLite ROLLBACK undoes the partial
 reverse-replay, not the orphan's own writes: those stay on disk, and
@@ -2312,13 +2327,17 @@ quiet.
 
 ```ts
 type CallRetryError =
-  | {
+  | ({
       tier: 'provider'
       reason: 'auth' | 'network' | 'timeout' | 'unknown'
-      detail?: string
-      possibleCapabilityMismatch?: CapabilityHint // see Fatal error categories
-      fromOverride?: boolean // set with the hint: the call ran on the story's override (Fatal error categories)
-    }
+      detail: string // the error's cause chain, or a timeout's `<target>: timeout after <ms>ms`
+    } & (
+      | { possibleCapabilityMismatch?: undefined; fromOverride?: undefined }
+      | {
+          possibleCapabilityMismatch: CapabilityHint // see Fatal error categories
+          fromOverride: boolean // the call ran on the story's override (Fatal error categories)
+        }
+    ))
   | { tier: 'parse'; detail: string; attempt: number }
   | ({ tier: 'context-window' } & ContextWindowFailure)
   | ({ tier: 'reply-cut-off' } & ReplyCutOffFailure)
@@ -2616,20 +2635,23 @@ undo.
 
 ```ts
 type PipelineError =
-  | {
+  | ({
       kind: 'provider'
       reason: 'auth' | 'network' | 'timeout' | 'unknown'
-      detail?: string
-      possibleCapabilityMismatch?: CapabilityHint // from CallRetryError, or the narrative's stream error
-      fromOverride?: boolean // set with the hint: the call's settings came from the story's override, so its copy names the override's setting
-    }
+      detail: string
+    } & (
+      | { possibleCapabilityMismatch?: undefined; fromOverride?: undefined; target?: undefined }
+      | {
+          possibleCapabilityMismatch: CapabilityHint // from CallRetryError, or the narrative's stream error
+          fromOverride: boolean // the call's settings came from the story's override, so its copy names the override's setting
+          target?: ResolveTarget // the slot the failing call resolved, so the hint's fix follows it; the narrative's carries none
+        }
+    ))
   | {
       kind: 'phase-logic'
       detail: string // malformed output, contract violation
-      phaseName?: string // orchestrator auto-fills
-      subsystem?: string // 'classifier' | 'narrative-parse' | 'placeholder-substitute' | ...
-      targetRef?: { kind: string; id: string } // entity/lore/happening being processed
-      retryAttempt?: number // 0-indexed attempt within callWithRetry
+      phaseName?: string // call-site populated
+      subsystem?: 'empty-reply' | 'suggestions-unusable' // a failure the reader gives copy of its own
     }
   | {
       kind: 'action-layer'
@@ -2765,8 +2787,9 @@ the action follows the rule in
 (O4). All optional so existing call sites keep compiling.
 `phaseName` and `subsystem` are call-site populated when the failing
 code knows them; the orchestrator returns a phase's failure as it is,
-and `pipeline.phase_failed` logs the phase either way, so a bare
-`phase-logic` loses nothing a reader needs. An attempt number stays in
+and `pipeline.phase_failed` logs the phase either way, with `subsystem`
+when the failure carries one, so a bare `phase-logic` loses nothing a
+reader needs. An attempt number stays in
 `lib/ai`, where the retry runs, and reaches the pipeline as one
 `recoverable_error` per retried attempt.
 

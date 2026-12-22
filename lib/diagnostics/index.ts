@@ -8,7 +8,7 @@ export {
   registerProviderSecrets,
 } from './sinks/http-redaction'
 export { httpCallSink } from './sinks/http-call-sink'
-export { logger, makeLogger } from './core/logger'
+export { holdGatedLogs, logger, makeLogger } from './core/logger'
 export type { Logger } from './core/logger'
 export { clearBuffers, getDiagnosticsSnapshot, useDiagnosticsStore } from './core/store'
 export {

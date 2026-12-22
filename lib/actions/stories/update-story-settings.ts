@@ -8,10 +8,13 @@ import {
   storySettingsPartialSchema,
   storySettingsSchema,
   type DbCtx,
+  type SqlOp,
   type StoryInfoPatch,
   type StorySettings,
 } from '@/lib/db'
 import { currentStoryStore, generationStore, rehydrateStories, storiesStore } from '@/lib/stores'
+
+import { trackUserWrite } from '../delta/apply-delta-action'
 
 /**
  * The write landed but the store could not be re-read, so every rendered copy
@@ -92,6 +95,18 @@ export async function saveStorySettingsSession(
   if (generationStore.isUserEditBlocked()) {
     return { status: 'rejected', reason: 'generation in flight' }
   }
+  // Tracked from the gate, as a delta write is: a run reserved meanwhile settles it before its
+  // pre-flight, so pre-flight reads the settings this save publishes.
+  return trackUserWrite(commitSession(storyId, patch, columnOps, ctx, nowMs))
+}
+
+async function commitSession(
+  storyId: string,
+  patch: StorySettingsSessionPatch,
+  columnOps: readonly SqlOp[],
+  ctx: DbCtx,
+  nowMs: number,
+): Promise<UpdateStorySettingsResult> {
   await ctx.runInTransaction([...settingsOps(storyId, patch.settings ?? {}, nowMs), ...columnOps])
 
   const [row] = await ctx.db

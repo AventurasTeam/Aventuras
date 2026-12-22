@@ -76,6 +76,8 @@ const errorBody = (message: string): string =>
   JSON.stringify({ error: { message, type: 'invalid_request_error' } })
 
 const CARRIED_ALL = { reasoning: true, structuredOutput: true, toolCalling: true } as const
+// A request that carried every capability, on a model id no body here names.
+const SENT_ALL = { carried: CARRIED_ALL, modelId: 'model-1', fromOverride: false } as const
 const CARRIED_NONE = { reasoning: false, structuredOutput: false, toolCalling: false } as const
 
 // vLLM's 400 for a step's `tool_choice: 'auto'` on a server started without a tool parser.
@@ -211,41 +213,42 @@ describe('classifyProviderError', () => {
     [403, 'auth'],
   ] as const)('attaches a capability hint to a %i whose body names one', (status, reason) => {
     expect(
-      classifyProviderError(rejection(status, errorBody('thinking is not supported')), CARRIED_ALL)
+      classifyProviderError(rejection(status, errorBody('thinking is not supported')), SENT_ALL)
         .error,
     ).toEqual({
       tier: 'provider',
       reason,
       detail: expect.any(String),
       possibleCapabilityMismatch: { capability: 'reasoning', matched: 'thinking' },
+      fromOverride: false,
     })
   })
 
   // generation-pipeline.md → Fatal error categories: fromOverride is set with the hint, not alone.
   it("sets fromOverride beside a hint, and on nothing that isn't one", () => {
     const hinted = rejection(400, errorBody('thinking is not supported'))
-    expect(classifyProviderError(hinted, CARRIED_ALL, true).error).toMatchObject({
+    expect(classifyProviderError(hinted, { ...SENT_ALL, fromOverride: true }).error).toMatchObject({
       possibleCapabilityMismatch: { capability: 'reasoning' },
       fromOverride: true,
     })
-    expect(classifyProviderError(hinted, CARRIED_ALL, false).error).toMatchObject({
+    expect(classifyProviderError(hinted, SENT_ALL).error).toMatchObject({
       fromOverride: false,
     })
     const unhinted = rejection(400, errorBody('the prompt was malformed'))
-    expect(classifyProviderError(unhinted, CARRIED_ALL, true).error).not.toHaveProperty(
-      'fromOverride',
-    )
-    expect(classifyProviderError(hinted, CARRIED_ALL).error).not.toHaveProperty('fromOverride')
+    expect(
+      classifyProviderError(unhinted, { ...SENT_ALL, fromOverride: true }).error,
+    ).not.toHaveProperty('fromOverride')
+    expect(classifyProviderError(hinted).error).not.toHaveProperty('fromOverride')
   })
 
   it('attaches no hint to a 5xx or to a body recognized as an overflow', () => {
     const server = classifyProviderError(
       rejection(500, errorBody('thinking failed upstream')),
-      CARRIED_ALL,
+      SENT_ALL,
     )
     const overflow = classifyProviderError(
       rejection(400, errorBody('prompt is too long once thinking is included')),
-      CARRIED_ALL,
+      SENT_ALL,
     )
     expect('possibleCapabilityMismatch' in server.error).toBe(false)
     expect('possibleCapabilityMismatch' in overflow.error).toBe(false)
@@ -254,7 +257,10 @@ describe('classifyProviderError', () => {
   // A caller that doesn't say what its request carried, such as the embedder, gets no hint.
   it('attaches no hint for a capability the request did not carry', () => {
     const error = rejection(400, errorBody('thinking is not supported'))
-    const uncarried = classifyProviderError(error, { ...CARRIED_ALL, reasoning: false })
+    const uncarried = classifyProviderError(error, {
+      ...SENT_ALL,
+      carried: { ...CARRIED_ALL, reasoning: false },
+    })
     expect('possibleCapabilityMismatch' in uncarried.error).toBe(false)
     expect('possibleCapabilityMismatch' in classifyProviderError(error).error).toBe(false)
     for (const message of ['tools are not supported', 'response_format is not supported']) {
@@ -270,17 +276,17 @@ describe('capabilityHintOf, a status with its own cause', () => {
   it.each([401, 429])('gives a %i no hint, whatever its body says', (status) => {
     const error = rejection(status, errorBody('thinking is not supported'))
     expect(capabilityHintOf(error, CARRIED_ALL, undefined)).toBeUndefined()
-    expect(classifyProviderError(error, CARRIED_ALL).error).not.toHaveProperty(
+    expect(classifyProviderError(error, SENT_ALL).error).not.toHaveProperty(
       'possibleCapabilityMismatch',
     )
   })
 
   it('leaves the reason a 401 and a 429 report', () => {
     const body = errorBody('thinking is not supported')
-    expect(classifyProviderError(rejection(401, body), CARRIED_ALL).error).toMatchObject({
+    expect(classifyProviderError(rejection(401, body), SENT_ALL).error).toMatchObject({
       reason: 'auth',
     })
-    expect(classifyProviderError(rejection(429, body), CARRIED_ALL).error).toMatchObject({
+    expect(classifyProviderError(rejection(429, body), SENT_ALL).error).toMatchObject({
       reason: 'network',
     })
   })
@@ -702,8 +708,8 @@ describe('capabilityHintOf', () => {
 
   it("keeps the hint on OpenRouter's 404, an unknown failure it doesn't retry", () => {
     const result = classifyProviderError(rejection(404, OPENROUTER_NO_TOOLS_BODY), {
-      ...CARRIED_NONE,
-      toolCalling: true,
+      ...SENT_ALL,
+      carried: { ...CARRIED_NONE, toolCalling: true },
     })
     expect(result.retryable).toBe(false)
     expect(result.error).toMatchObject({
@@ -790,9 +796,9 @@ describe('capabilityHintOf', () => {
     it('gives no hint for a keyword found only inside the model id', () => {
       expect(capabilityHintOf(notFound, CARRIED_ALL, MODEL)).toBeUndefined()
       expect(capabilityHintOf(notFound, CARRIED_ALL, MODEL.toUpperCase())).toBeUndefined()
-      expect(classifyProviderError(notFound, CARRIED_ALL, false, MODEL).error).not.toHaveProperty(
-        'possibleCapabilityMismatch',
-      )
+      expect(
+        classifyProviderError(notFound, { ...SENT_ALL, modelId: MODEL }).error,
+      ).not.toHaveProperty('possibleCapabilityMismatch')
     })
 
     it('still hints at a keyword the error names beside the model id', () => {

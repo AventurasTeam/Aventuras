@@ -34,7 +34,7 @@ import { db, runInTransaction, type DbCtx, type ProviderInstance } from '@/lib/d
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { generateId } from '@/lib/ids'
-import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore, rereadAppSettingsAfterWrite } from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
 import { AddProviderControl } from './add-provider'
@@ -112,7 +112,7 @@ function deletionWriters(ctx: DbCtx): ProviderDeletionWriters {
   return {
     inspect: (providerId) => inspectProviderDeletion(providerId, ctx.db),
     remove: (providerId) => deleteProvider(providerId, ctx),
-    reload: () => rehydrateAppSettings(ctx.db),
+    reload: () => rereadAppSettingsAfterWrite(ctx.db),
   }
 }
 

@@ -14,6 +14,11 @@ export type CapabilityOverrideChange = {
 const overrideSetSchema = capabilityOverrideSchema.partial().strict()
 const contextWindowSchema = providerInstanceSchema.shape.contextWindowOverrides.unwrap().valueType
 
+// zod's record parse skips a `__proto__` key before any key schema runs, so the re-read would drop it.
+function assertOverrideKey(modelId: string): void {
+  if (modelId === '__proto__') throw new Error('"__proto__" can\'t key a model override')
+}
+
 // The model's value in a json_patch (RFC 7386): set keys as parsed, removed keys as null.
 function overridePatch(change: CapabilityOverrideChange): Record<string, unknown> {
   const parsed = overrideSetSchema.parse(change.set ?? {})
@@ -42,6 +47,7 @@ export function capabilityOverrideExpr(
   modelId: string,
   change: CapabilityOverrideChange,
 ): SQL {
+  assertOverrideKey(modelId)
   const merged = sql`json_patch(
     COALESCE(json_extract(${elem}, '$.capabilityOverrides'), '{}'),
     ${jsonArg({ [modelId]: overridePatch(change) })})`
@@ -79,6 +85,7 @@ export async function setContextWindowOverride(
   tokens: number | null,
   ctx: DbCtx,
 ): Promise<void> {
+  assertOverrideKey(modelId)
   if (tokens !== null && !contextWindowSchema.safeParse(tokens).success) {
     throw new Error(`Invalid context window: ${tokens}`)
   }

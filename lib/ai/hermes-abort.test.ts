@@ -287,8 +287,9 @@ describe("with the shim, on React Native's abort classes", () => {
   it('streams the narrative to its finish', async () => {
     useModel(finishingModel())
 
-    const { parts, thrown } = await readParts(narrative(new AbortController().signal).stream)
+    const { parts, threw, thrown } = await readParts(narrative(new AbortController().signal).stream)
 
+    expect(threw).toBe(false)
     expect(thrown).toBeUndefined()
     expect(parts).toContain('text-delta')
     expect(parts[parts.length - 1]).toBe('finish')

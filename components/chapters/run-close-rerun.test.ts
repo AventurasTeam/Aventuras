@@ -143,9 +143,14 @@ const END = {
       error: { kind: 'provider', reason: 'network', detail: 'socket hang up\n    at TLSSocket' },
     },
   },
+  // describeProviderError reads an undefined throw as ''.
   failedBare: {
     kind: CHAPTER_CLOSE_KIND,
-    result: { ...RUN, outcome: 'failed', error: { kind: 'provider', reason: 'network' } },
+    result: {
+      ...RUN,
+      outcome: 'failed',
+      error: { kind: 'provider', reason: 'unknown', detail: '' },
+    },
   },
   abortedUndone: {
     kind: CHAPTER_CLOSE_KIND,
