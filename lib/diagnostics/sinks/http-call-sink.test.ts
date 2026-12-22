@@ -417,8 +417,10 @@ describe('httpCallSink', () => {
       const unattributed = completed('tier-1-unattributed')
       vi.setSystemTime(3_000)
       const noCapture = completed('tier-1-no-capture', { actionId: 'act-gone' })
+      vi.setSystemTime(3_500)
+      completed('tier-2-late', { actionId: 'act-ended' })
       vi.setSystemTime(4_000)
-      for (let i = 0; i < 497; i += 1) begin(`in-flight-${i}`)
+      for (let i = 0; i < 496; i += 1) begin(`in-flight-${i}`)
       expect(mark()).toBeNull()
 
       begin('overflow-1')
@@ -432,6 +434,9 @@ describe('httpCallSink', () => {
       begin('overflow-3')
       expect(ids()).not.toContain(early)
       expect(mark()).toBe(3_000)
+
+      begin('overflow-4')
+      expect(mark()).toBe(3_500)
     })
   })
 
