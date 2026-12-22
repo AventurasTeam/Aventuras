@@ -80,6 +80,9 @@ async function hashFile(file: File): Promise<string> {
   } finally {
     handle.close()
   }
+  // Callers hash files back to back with no macrotask between them: without this, one file's last
+  // stretch runs on into the next file's first.
+  await yieldToEventLoop()
   return hash.digest('hex') as string
 }
 

@@ -526,6 +526,24 @@ describe('createEmbedderDownloadDriver (native) — computeSha256', () => {
 
     expect(between.map((ran) => ran.includes('tick'))).toEqual([false, true, false])
   })
+
+  it('lets the event loop run before a hash settles, as callers start the next file at once', async () => {
+    disk.dirs.add(dirOf())
+    disk.files.set(`${dirOf()}/config.json`, '{"model_type":"bert"}')
+    const events: string[] = []
+    disk.onRead = () => events.push('read')
+
+    const ticker = setInterval(() => events.push('tick'), 0)
+    try {
+      await createEmbedderDownloadDriver()
+        .computeSha256({ modelId: MODEL_ID, fileName: 'config.json' })
+        .then(() => events.push('settled'))
+    } finally {
+      clearInterval(ticker)
+    }
+
+    expect(events.slice(events.indexOf('read') + 1, events.indexOf('settled'))).toContain('tick')
+  })
 })
 
 describe('createEmbedderDownloadDriver (native) — writeRuntimeEp and smokeTestEmbed', () => {

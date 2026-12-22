@@ -20,6 +20,11 @@ yield. The CPU also clocks down in the gaps, so the hashing itself ran
   by elapsed time, not per item. `hashFile` in
   `lib/embedder/download/driver.native.ts` yields once 50 ms of hashing
   has passed since its last yield.
+- A budget inside one call doesn't bound a chain of calls. An `await`
+  resumes on a microtask, so the download dialog's verify ran one file's
+  last stretch straight into the next file's first, with 102–116 ms
+  frame gaps. `hashFile` also yields at the end of each file, which
+  brought the gaps to 59–64 ms.
 - Time loop variants on a device under the same input. Android's touch
   boost raises the CPU clock while `adb shell input tap` runs, so a run
   with taps comes out faster than an idle one.
