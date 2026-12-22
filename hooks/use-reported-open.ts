@@ -8,19 +8,22 @@ export function useReportedOpen(
   onOpenChange: ((open: boolean) => void) | undefined,
 ): readonly [open: boolean, change: (next: boolean) => void] {
   const [open, setOpen] = useState(false)
+  // Against the last change, not the last render: a handle's open() then close() in one task.
+  const reported = useRef(false)
   const change = (next: boolean) => {
-    if (next === open) return
+    if (next === reported.current) return
+    reported.current = next
     setOpen(next)
     onOpenChange?.(next)
   }
   // A tier flip swaps the arms, and the open one unmounts without closing.
-  const committed = useRef({ open, onOpenChange })
+  const latestOnOpenChange = useRef(onOpenChange)
   useEffect(() => {
-    committed.current = { open, onOpenChange }
+    latestOnOpenChange.current = onOpenChange
   })
   useEffect(
     () => () => {
-      if (committed.current.open) committed.current.onOpenChange?.(false)
+      if (reported.current) latestOnOpenChange.current?.(false)
     },
     [],
   )

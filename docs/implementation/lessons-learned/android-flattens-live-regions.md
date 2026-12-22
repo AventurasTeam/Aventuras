@@ -50,4 +50,5 @@ adb shell settings put secure enabled_accessibility_services \
 adb shell settings put secure accessibility_enabled 1
 ```
 
-Regions still exposed are listed in [`triage.md`](../triage.md).
+Regions still exposed are listed in roadmap M9.2's inline status bullet
+([`roadmap.md`](../roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).

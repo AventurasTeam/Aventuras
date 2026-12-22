@@ -93,21 +93,21 @@ type AutoFocusHandler = (event: Event) => void
  * breath or still exiting; else nothing.
  */
 export function useDialogFocusReturn({
+  open,
   returnFocusTo,
-  onOpenAutoFocus,
   onCloseAutoFocus,
 }: {
+  open: boolean
   returnFocusTo?: RefObject<unknown>
-  onOpenAutoFocus?: AutoFocusHandler
   onCloseAutoFocus?: AutoFocusHandler
-}): { onOpenAutoFocus: AutoFocusHandler; onCloseAutoFocus: AutoFocusHandler } {
+}): { onCloseAutoFocus: AutoFocusHandler } {
   const openedFrom = useRef<(HTMLElement | null)[]>([])
+  // Read as `open` flips, before the portal mounts the content: an `autoFocus` field there takes
+  // focus first, and Radix then skips `onOpenAutoFocus`. A sheet mid-exit is still open here.
+  useLayoutEffect(() => {
+    if (open) openedFrom.current = focusOpeners()
+  }, [open])
   return {
-    onOpenAutoFocus: (event) => {
-      // An overlay still open (a sheet mid-exit) is the one this dialog came from.
-      openedFrom.current = focusOpeners()
-      onOpenAutoFocus?.(event)
-    },
     onCloseAutoFocus: (event) => {
       onCloseAutoFocus?.(event)
       const from = openedFrom.current

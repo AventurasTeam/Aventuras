@@ -36,6 +36,16 @@ describe('useReportedOpen', () => {
     expect(onOpenChange.mock.calls).toEqual([[true]])
   })
 
+  it('reports an open and a close made in one task, as a handle can', () => {
+    const { onOpenChange, hook } = setup()
+    act(() => {
+      hook.result.current[1](true)
+      hook.result.current[1](false)
+    })
+    expect(hook.result.current[0]).toBe(false)
+    expect(onOpenChange.mock.calls).toEqual([[true], [false]])
+  })
+
   it('reports a close when it unmounts open, as a tier flip swaps the arms', () => {
     const { onOpenChange, hook, change } = setup()
     change(true)

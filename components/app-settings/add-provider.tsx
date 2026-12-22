@@ -8,14 +8,7 @@ import {
   type ReactElement,
   type RefObject,
 } from 'react'
-import {
-  Platform,
-  Pressable,
-  View,
-  type TextInput,
-  type TextInputKeyPressEvent,
-  type View as RNView,
-} from 'react-native'
+import { Platform, Pressable, View, type View as RNView } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import { Button } from '@/components/ui/button'
@@ -28,7 +21,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Icon } from '@/components/ui/icon'
-import { isComposing } from '@/components/ui/ime'
+import { webSubmitOnEnter } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
@@ -64,8 +57,6 @@ type PickerArmProps = {
   types: readonly ProviderType[]
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** False for a row pressed after this opening's pick, which the arm then ignores. */
-  claimPick: () => boolean
   onPick: (type: ProviderType) => void
 }
 
@@ -89,17 +80,6 @@ export function AddProviderControl({
   const afterDismiss = useHeldUntilDismissed(isPhone)
   const [askingEndpoint, setAskingEndpoint] = useState(false)
 
-  // A closing Sheet's rows stay touchable through its exit, so a double tap would add twice.
-  const picked = useRef(false)
-  useEffect(() => {
-    if (open) picked.current = false
-  }, [open])
-  const claimPick = () => {
-    if (picked.current) return false
-    picked.current = true
-    return true
-  }
-
   const pick = (type: ProviderType) => {
     if (type === 'openai-compatible') setAskingEndpoint(true)
     else onAddNative(type)
@@ -117,7 +97,6 @@ export function AddProviderControl({
     types,
     open,
     onOpenChange,
-    claimPick,
     onPick: pick,
   }
 
@@ -131,22 +110,7 @@ export function AddProviderControl({
   )
 }
 
-// The endpoint dialog opens as this Popover closes; Radix would hand focus back to the trigger
-// behind it a tick after the dialog's field took it.
-function keepFocusAnotherSurfaceTook(event: Event) {
-  const active = document.activeElement
-  if (active && active !== document.body) event.preventDefault()
-}
-
-function PopoverPicker({
-  label,
-  button,
-  types,
-  open,
-  onOpenChange,
-  claimPick,
-  onPick,
-}: PickerArmProps) {
+function PopoverPicker({ label, button, types, open, onOpenChange, onPick }: PickerArmProps) {
   const triggerRef = useRef<ComponentRef<typeof PopoverTrigger>>(null)
   const openRef = useRef(open)
   useLayoutEffect(() => {
@@ -165,7 +129,7 @@ function PopoverPicker({
   }
 
   return (
-    <Popover ariaLabel={label} onOpenChange={report} onCloseAutoFocus={keepFocusAnotherSurfaceTook}>
+    <Popover ariaLabel={label} onOpenChange={report}>
       <PopoverTrigger ref={triggerRef} asChild>
         {button}
       </PopoverTrigger>
@@ -177,7 +141,6 @@ function PopoverPicker({
               type={type}
               isPhone={false}
               onSelect={() => {
-                if (!claimPick()) return
                 triggerRef.current?.close()
                 onPick(type)
               }}
@@ -195,7 +158,6 @@ function SheetPicker({
   types,
   open,
   onOpenChange,
-  claimPick,
   onPick,
   afterDismiss,
 }: PickerArmProps & { afterDismiss: HeldUntilDismissed }) {
@@ -214,7 +176,6 @@ function SheetPicker({
               type={type}
               isPhone
               onSelect={() => {
-                if (!claimPick()) return
                 change(false)
                 // layout.md → Stacking: the Sheet dismisses before the modal it leads to opens.
                 if (type === 'openai-compatible') afterDismiss.hold(() => onPick(type))
@@ -264,13 +225,6 @@ function AddEndpointDialog({
   // One input with a submit: component state, not a form (code-conventions.md → Forms).
   const [endpoint, setEndpoint] = useState('')
   const [adding, setAdding] = useState(false)
-  const fieldRef = useRef<TextInput>(null)
-  // An autoFocus field takes focus before the dialog reads its openers and hides the menu row it
-  // opened from, so close focus would find nothing (overlays.md → Close focus). Native: autoFocus.
-  const focusField = (event: Event) => {
-    event.preventDefault()
-    fieldRef.current?.focus()
-  }
   const toAdd = endpointToAdd(endpoint)
   const valid = toAdd !== null
   const reason = t('settings:providers.add.endpoint.invalid')
@@ -280,12 +234,6 @@ function AddEndpointDialog({
     if (await onAdd(toAdd)) onClose()
     else setAdding(false)
   }
-  // RN-Web blurs after Enter whatever `submitBehavior` says, dropping focus out of the dialog.
-  const submitOnWeb = (event: TextInputKeyPressEvent) => {
-    if (Platform.OS !== 'web' || event.nativeEvent.key !== 'Enter' || isComposing(event)) return
-    event.preventDefault?.()
-    void add()
-  }
   return (
     <Dialog
       open
@@ -294,12 +242,7 @@ function AddEndpointDialog({
         if (!next && !adding) onClose()
       }}
     >
-      <DialogContent
-        className={DIALOG_PANEL_CLASS}
-        onOpenAutoFocus={focusField}
-        busy={adding}
-        closeDisabled={adding}
-      >
+      <DialogContent className={DIALOG_PANEL_CLASS} busy={adding} closeDisabled={adding}>
         <DialogHeader>
           <DialogTitle>{t('settings:providers.add.endpoint.title')}</DialogTitle>
           <DialogDescription>{t('settings:providers.add.endpoint.description')}</DialogDescription>
@@ -311,8 +254,6 @@ function AddEndpointDialog({
           error={endpoint.trim() !== '' && !valid ? reason : undefined}
         >
           <Input
-            // On native, Input's own ref syncs the text; a passed one would replace it.
-            {...(Platform.OS === 'web' ? { ref: fieldRef } : null)}
             aria-label={t('settings:providers.add.endpoint.label')}
             value={endpoint}
             onChangeText={setEndpoint}
@@ -321,10 +262,10 @@ function AddEndpointDialog({
             autoCorrect={false}
             keyboardType="url"
             onSubmitEditing={() => void add()}
-            onKeyPress={submitOnWeb}
+            onKeyPress={(event) => webSubmitOnEnter(event, () => void add())}
             submitBehavior="submit"
             returnKeyType="done"
-            autoFocus={Platform.OS !== 'web'}
+            autoFocus
           />
         </FormRow>
         <DialogFooter>

@@ -2,7 +2,6 @@ import * as AlertDialogPrimitive from '@rn-primitives/alert-dialog'
 import {
   Children,
   Fragment,
-  isValidElement,
   useEffect,
   useRef,
   type ComponentProps,
@@ -26,6 +25,7 @@ import { DialogKeyboardFrame } from '@/components/ui/dialog-keyboard-frame'
 import { FocusOrigin, useDialogFocusReturn } from '@/components/ui/focus-return'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { useScrimClass } from '@/components/ui/scrim'
+import { hasSlot } from '@/components/ui/slot-marker'
 import { TextClassContext } from '@/components/ui/text'
 import { useRegisteredOverlay } from '@/lib/stores'
 import { cn } from '@/lib/utils'
@@ -88,7 +88,7 @@ function partitionActions(children: ReactNode): { body: ReactNode[]; actions: Re
   const body: ReactNode[] = []
   const actions: ReactNode[] = []
   for (const child of Children.toArray(children)) {
-    if (isValidElement(child) && child.type === AlertDialogFooter) actions.push(child)
+    if (hasSlot(child, FOOTER_SLOT)) actions.push(child)
     else body.push(child)
   }
   return { body, actions }
@@ -100,7 +100,6 @@ function AlertDialogContent({
   busy = false,
   returnFocusTo,
   aboveOpenPopover = false,
-  onOpenAutoFocus,
   onCloseAutoFocus,
   style,
   children,
@@ -120,7 +119,7 @@ function AlertDialogContent({
   const { open } = AlertDialogPrimitive.useRootContext()
   useRegisteredOverlay(open)
   const contentRef = useRef<View>(null)
-  const focusReturn = useDialogFocusReturn({ returnFocusTo, onOpenAutoFocus, onCloseAutoFocus })
+  const focusReturn = useDialogFocusReturn({ open, returnFocusTo, onCloseAutoFocus })
   // Chromium blurs a button the moment it disables, and with every action off the dialog is all
   // that's left to hold focus (lessons-learned/rnweb-disabled-under-focus-blurs.md).
   useEffect(() => {
@@ -176,6 +175,8 @@ function AlertDialogHeader({ className, ...props }: ViewProps) {
   )
 }
 
+const FOOTER_SLOT = 'AlertDialogFooter'
+
 function AlertDialogFooter({ className, ...props }: ViewProps) {
   return (
     <View
@@ -188,6 +189,7 @@ function AlertDialogFooter({ className, ...props }: ViewProps) {
     />
   )
 }
+AlertDialogFooter.slot = FOOTER_SLOT
 
 function AlertDialogTitle({
   className,

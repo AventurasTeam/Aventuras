@@ -143,7 +143,14 @@ function PopoverContent({
     Platform.OS === 'web'
       ? ({
           'aria-describedby': ariaDescribedBy,
-          onCloseAutoFocus,
+          onCloseAutoFocus: (event: Event) => {
+            onCloseAutoFocus?.(event)
+            if (event.defaultPrevented) return
+            // A surface its entry opened (a dialog's field) took focus as it closed: Radix would
+            // hand it back to the trigger.
+            const active = document.activeElement
+            if (active != null && active !== document.body) event.preventDefault()
+          },
           onInteractOutside: (event: Parameters<NonNullable<typeof onInteractOutside>>[0]) => {
             onInteractOutside?.(event)
             if (!dismissable) event.preventDefault()

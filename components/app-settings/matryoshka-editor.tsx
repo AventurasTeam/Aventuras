@@ -1,18 +1,16 @@
 import { useId, useRef, useState, type ReactElement, type Ref } from 'react'
-import {
-  Platform,
-  Pressable,
-  View,
-  type PressableProps,
-  type TextInputKeyPressEvent,
-} from 'react-native'
+import { Platform, Pressable, View, type PressableProps } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import { SwitchRow } from '@/components/compounds/switch-row'
-import { ProbeFailureText, type ProbeFailure } from '@/components/embedder/probe-failure-text'
+import {
+  ProbeFailureText,
+  toProbeFailure,
+  type ProbeFailure,
+} from '@/components/embedder/probe-failure-text'
 import { Button } from '@/components/ui/button'
 import { useChipHitSlop } from '@/components/ui/hit-slop'
-import { isComposing } from '@/components/ui/ime'
+import { webSubmitOnEnter } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Text } from '@/components/ui/text'
@@ -145,9 +143,7 @@ async function probeOutcome(
 ): Promise<ProbeState> {
   try {
     const result = await onProbe()
-    return result.ok
-      ? IDLE
-      : { status: 'failed', failure: { kind: result.kind, message: result.message } }
+    return result.ok ? IDLE : { status: 'failed', failure: toProbeFailure(result) }
   } catch (error) {
     // The dimension landed (C2): the copy is stale, the probe didn't fail.
     if (error instanceof AppSettingsStaleStoreError) {
@@ -305,13 +301,6 @@ export function MatryoshkaEditor({
     setProbe(next)
   }
 
-  // RN-Web blurs after Enter whatever `submitBehavior` says, dropping focus out of the editor.
-  const submitOnWeb = (event: TextInputKeyPressEvent) => {
-    if (Platform.OS !== 'web' || event.nativeEvent.key !== 'Enter' || isComposing(event)) return
-    event.preventDefault?.()
-    save()
-  }
-
   return (
     <ReasonTooltip reason={name}>
       <RowEditor
@@ -403,7 +392,7 @@ export function MatryoshkaEditor({
                 autoCorrect={false}
                 aria-invalid={fieldError !== undefined}
                 onSubmitEditing={save}
-                onKeyPress={submitOnWeb}
+                onKeyPress={(event) => webSubmitOnEnter(event, save)}
                 submitBehavior="submit"
                 returnKeyType="done"
                 // font-mono's stack reaches an Android TextInput as an array and crashes it.

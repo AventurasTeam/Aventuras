@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
-import { Platform, View, type TextInputKeyPressEvent } from 'react-native'
+import { Platform, View } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import { Button } from '@/components/ui/button'
@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { isComposing } from '@/components/ui/ime'
+import { webSubmitOnEnter } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Text } from '@/components/ui/text'
@@ -106,13 +106,6 @@ export function DuplicateStoryDialog({
     onOpenChange(next)
   }
 
-  const handleKeyPress = (event: TextInputKeyPressEvent) => {
-    if (Platform.OS !== 'web' || event.nativeEvent.key !== 'Enter' || isComposing(event)) return
-    // RN-Web blurs a single-line field after Enter; a blank name keeps focus here.
-    event.preventDefault?.()
-    duplicate()
-  }
-
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className={PANEL_CLASS} busy={copying} closeDisabled={copying}>
@@ -128,7 +121,7 @@ export function DuplicateStoryDialog({
                 value={field.value}
                 onChangeText={field.onChange}
                 onBlur={field.onBlur}
-                onKeyPress={handleKeyPress}
+                onKeyPress={(event) => webSubmitOnEnter(event, duplicate)}
                 onSubmitEditing={duplicate}
                 submitBehavior="submit"
                 returnKeyType="done"

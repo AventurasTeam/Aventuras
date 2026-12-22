@@ -14,8 +14,10 @@ import { SectionRows } from './entry-card-tokens'
 
 const QUOTE_LINES = 2
 
-// EntryCard renders only inside a web document, where an RN-Web host ref is its DOM node.
+// Web only: React Native polyfills a global HTMLElement (its own element class, no scrollIntoView),
+// so the instanceof alone passes on native, where the wizard renders DetailsDisclosure.
 function domNode(ref: RefObject<unknown>): HTMLElement | null {
+  if (Platform.OS !== 'web') return null
   const node = ref.current
   return node instanceof HTMLElement ? node : null
 }

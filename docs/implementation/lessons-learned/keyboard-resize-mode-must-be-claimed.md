@@ -57,9 +57,8 @@ has to stay on `adjustPan`, and why it has a separate failure mode of its own.
   per-screen claim un-claims it for the whole app the moment that screen goes
   away. The animation hooks claim it too, so a surface that only needs the
   keyboard's height reads the provider's shared values instead
-  (`useKeyboardContext().reanimated`), as the dialog keyboard frame does.
-  `KeyboardInsetColumn` still reads them through
-  `useReanimatedKeyboardAnimation`, a claim per screen.
+  (`useKeyboardContext().reanimated`), as the dialog keyboard frame and
+  `KeyboardInsetColumn` do.
 - **Do not then tell consumers the window resizes** — see the section below.
   The claim restores keyboard metrics, not a shrinking container, and libraries
   that are told otherwise stop compensating entirely.

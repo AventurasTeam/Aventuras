@@ -2225,9 +2225,9 @@ specifics below.
   rail-as-sheet, never independently. The desktop "collapse
   closes peek" rule maps to "drag-down dismisses sheet
   regardless of state."
-- **Composer keyboard handling.** `KeyboardAvoidingView` per
+- **Composer keyboard handling.** `KeyboardInsetColumn` per
   [platform.md → Keyboard avoidance](../../foundations/mobile/platform.md#keyboard-avoidance)
-  reflows narrative and composer above the soft keyboard. The
+  reserves the soft keyboard's height below narrative and composer. The
   narrative scroll view shrinks; latest entry stays at the top of
   the visible scroll region per the existing scroll-behavior
   rule. Composer textarea sits directly above the keyboard; send

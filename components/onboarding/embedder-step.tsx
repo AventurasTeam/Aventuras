@@ -4,7 +4,6 @@ import { Platform, View } from 'react-native'
 import { FormRow } from '@/components/compounds/form-row'
 import { ProbeFailureText, type ProbeFailure } from '@/components/embedder/probe-failure-text'
 import { Button } from '@/components/ui/button'
-import { Heading } from '@/components/ui/heading'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Text } from '@/components/ui/text'
 import { embedGateBody } from '@/components/wizard/embedder-gate-blocked'
@@ -13,7 +12,9 @@ import { EMBEDDER_CATALOG, getCatalogEntry } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+import { focusOnWeb } from './focus-hand-off'
 import type { EmbedderChoice, EmbedderProbeFailure, Step4Refusal } from './onboarding-machine'
+import { StepHeading } from './step-heading'
 import { StepLink } from './step-link'
 
 export type EmbedderStepProps = {
@@ -91,21 +92,13 @@ export function EmbedderStep({
   // Retry unmounts when the refusal clears, and a focused element that unmounts drops focus on
   // <body>: hand it to the region, which stays mounted.
   const retry = () => {
-    if (Platform.OS === 'web') (refusalRegionRef.current as unknown as HTMLElement | null)?.focus()
+    focusOnWeb(refusalRegionRef.current)
     onRetryListing()
   }
 
   return (
     <View className="gap-5">
-      <View className="gap-2">
-        <Heading level={2} size="base">
-          {t('onboarding:embedder.title')}
-        </Heading>
-        <View className="h-px bg-border" />
-        <Text size="sm" variant="muted">
-          {t('onboarding:embedder.body')}
-        </Text>
-      </View>
+      <StepHeading title={t('onboarding:embedder.title')} intro={t('onboarding:embedder.body')} />
 
       <FormRow label={t('onboarding:embedder.selectLabel')} stacked>
         <View className="gap-1.5">

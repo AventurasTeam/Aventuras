@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
-import { Heading } from '@/components/ui/heading'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
@@ -10,6 +9,8 @@ import { BUILT_PROVIDER_TYPES } from '@/lib/ai'
 import { t } from '@/lib/i18n'
 import { webEnterProps } from '@/lib/keyboard'
 import { cn } from '@/lib/utils'
+
+import { StepHeading } from './step-heading'
 
 export type ProviderTypeStepProps = {
   value: OnboardingProviderType | null
@@ -49,12 +50,7 @@ export function ProviderTypeStep({
 
   return (
     <View className="gap-4">
-      <View className="gap-2">
-        <Heading level={2} size="base">
-          {title}
-        </Heading>
-        <View className="h-px bg-border" />
-      </View>
+      <StepHeading title={title} />
       <Select
         mode="radio"
         label={title}

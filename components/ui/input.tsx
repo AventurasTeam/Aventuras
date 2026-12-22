@@ -12,6 +12,7 @@ import { Platform, TextInput, View } from 'react-native'
 import { cn } from '@/lib/utils'
 
 import { useControlledTextSync } from './controlled-text-sync'
+import { mergeRefs } from './merge-refs'
 import { useClaimOverlayFieldFocus } from './overlay-field-claim'
 
 // Lets a surrounding container (Sheet's gorhom-backed BottomSheetContent in particular)
@@ -64,6 +65,7 @@ function disabledClasses(): string {
 }
 
 type InputProps = ComponentProps<typeof TextInput> & {
+  ref?: Ref<TextInput>
   size?: InputSize
   leading?: ReactNode
   trailing?: ReactNode
@@ -78,6 +80,7 @@ type InputProps = ComponentProps<typeof TextInput> & {
 }
 
 export function Input({
+  ref,
   className,
   size = 'md',
   leading,
@@ -96,6 +99,7 @@ export function Input({
     multiline: props.multiline,
     onChange,
   })
+  const fieldRef = mergeRefs(hostRef, ref)
   useClaimOverlayFieldFocus(props.autoFocus)
   const hasAdornment = leading != null || trailing != null
   const isDisabled = editable === false
@@ -123,7 +127,7 @@ export function Input({
   if (!hasAdornment) {
     return (
       <TextInputComponent
-        ref={hostRef}
+        ref={fieldRef}
         editable={editable}
         onFocus={handleFocus}
         onBlur={handleBlur}
@@ -155,7 +159,7 @@ export function Input({
     >
       {leading != null ? <View className="pl-3 pr-2">{leading}</View> : null}
       <TextInputComponent
-        ref={hostRef}
+        ref={fieldRef}
         editable={editable}
         onFocus={handleFocus}
         onBlur={handleBlur}

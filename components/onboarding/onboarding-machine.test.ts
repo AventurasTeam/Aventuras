@@ -9,11 +9,11 @@ import type { CatalogEntry } from '@/lib/ai'
 import { EMBEDDER_CATALOG } from '@/lib/embedder'
 import { resolveStoredUiLanguage } from '@/lib/i18n'
 
+import { onStep1, onStep2, onStep3, onStep4, run, STORED } from './__tests__/onboarding-states'
 import {
   curatedDefaultChoice,
   initialOnboardingState,
   landingFor,
-  onboardingReducer,
   providerEmbedderOptions,
   type EmbedderChoice,
   type EmbedderProbeFailure,
@@ -25,11 +25,6 @@ import {
   type Step4Refusal,
 } from './onboarding-machine'
 
-const STORED: OnboardingBasics = {
-  themeId: 'system',
-  density: 'default',
-  uiLanguage: resolveStoredUiLanguage('en'),
-}
 const HANDED_OVER: OnboardingBasics = {
   themeId: 'parchment',
   density: 'compact',
@@ -68,37 +63,9 @@ const DAMAGED: Step4Refusal = {
 }
 const PROBE_FAILURE: EmbedderProbeFailure = { ok: false, kind: 'call', message: 'HTTP 404' }
 
-function run(state: OnboardingState, ...actions: OnboardingAction[]): OnboardingState {
-  return actions.reduce(onboardingReducer, state)
-}
-
-function fresh(): OnboardingState {
-  return initialOnboardingState(STORED, null)
-}
-
-function onStep2(): OnboardingState {
-  return run(fresh(), { type: 'basics-write-started' }, { type: 'basics-written' })
-}
-
-function onStep3(providerType: OnboardingProviderType = 'openrouter'): OnboardingState {
-  return run(
-    onStep2(),
-    { type: 'type-picked', providerType, providerId: 'prov_1' },
-    { type: 'next' },
-  )
-}
-
-function onStep4(providerType: OnboardingProviderType, fetched: FetchOutcome): OnboardingState {
-  return run(
-    onStep3(providerType),
-    { type: 'check-started', token: 1 },
-    { type: 'check-succeeded', token: 1, fetched },
-  )
-}
-
 describe('initialOnboardingState', () => {
   it('opens on Step 1 with the stored values when nothing was handed over', () => {
-    expect(fresh()).toEqual({
+    expect(onStep1()).toEqual({
       step: 1,
       basics: STORED,
       basicsWrite: 'idle',
@@ -129,16 +96,16 @@ describe('initialOnboardingState', () => {
 
 describe('Step 1', () => {
   it('patches only the value a picker changed', () => {
-    expect(run(fresh(), { type: 'basics-changed', basics: { density: 'compact' } }).basics).toEqual(
-      {
-        ...STORED,
-        density: 'compact',
-      },
-    )
+    expect(
+      run(onStep1(), { type: 'basics-changed', basics: { density: 'compact' } }).basics,
+    ).toEqual({
+      ...STORED,
+      density: 'compact',
+    })
   })
 
   it('keeps Step 1 up when the write fails, and advances once a retried write lands', () => {
-    const failed = run(fresh(), { type: 'basics-write-started' }, { type: 'basics-write-failed' })
+    const failed = run(onStep1(), { type: 'basics-write-started' }, { type: 'basics-write-failed' })
     expect(failed).toMatchObject({ step: 1, basicsWrite: 'failed' })
     const pending = run(failed, { type: 'basics-write-started' })
     expect(pending).toMatchObject({ step: 1, basicsWrite: 'pending' })
@@ -146,12 +113,12 @@ describe('Step 1', () => {
   })
 
   it('ignores a picker change while the write is pending', () => {
-    const pending = run(fresh(), { type: 'basics-write-started' })
+    const pending = run(onStep1(), { type: 'basics-write-started' })
     expect(run(pending, { type: 'basics-changed', basics: { themeId: 'parchment' } })).toBe(pending)
   })
 
   it('moves the write only from a write it saw start, on Step 1', () => {
-    const state = fresh()
+    const state = onStep1()
     expect(run(state, { type: 'basics-written' })).toBe(state)
     expect(run(state, { type: 'basics-write-failed' })).toBe(state)
     const step2 = onStep2()
@@ -159,7 +126,7 @@ describe('Step 1', () => {
   })
 
   it('does nothing on Back', () => {
-    const state = fresh()
+    const state = onStep1()
     expect(run(state, { type: 'back' })).toBe(state)
   })
 })

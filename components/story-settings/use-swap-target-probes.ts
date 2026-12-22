@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { SwapCandidate, SwapTargetProbe } from '@/components/embedder/swap-dialog'
+import { toProbeFailure } from '@/components/embedder/probe-failure-text'
+import {
+  SWAP_TARGET_PROBING,
+  type SwapCandidate,
+  type SwapTargetProbe,
+} from '@/components/embedder/swap-dialog'
 import {
   AppSettingsStaleStoreError,
   type ProviderEmbeddingDimInput,
@@ -15,12 +20,11 @@ import { toast } from '@/lib/toast'
 
 type EnsureDimension = (input: ProviderEmbeddingDimInput) => Promise<ProviderEmbeddingDimResult>
 
-const PROBING: SwapTargetProbe = { status: 'probing' }
 const READY: SwapTargetProbe = { status: 'ready' }
 
 function probeOutcome(result: ProviderEmbeddingDimResult): SwapTargetProbe {
   if (result.ok) return READY
-  return { status: 'failed', failure: { kind: result.kind, message: result.message } }
+  return { status: 'failed', failure: toProbeFailure(result) }
 }
 
 /**
@@ -78,7 +82,7 @@ export function useSwapTargetProbes(
       if (inFlight.current.has(key)) return
       const token = ++lastToken.current
       inFlight.current.set(key, token)
-      publish((probes) => probes.set(key, PROBING))
+      publish((probes) => probes.set(key, SWAP_TARGET_PROBING))
       const current = () => inFlight.current.get(key) === token
       const settle = (probe: SwapTargetProbe) => {
         if (!current()) return

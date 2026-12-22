@@ -6,6 +6,7 @@ import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, type SelectOption } from '@/components/ui/select'
+import { hasSlot } from '@/components/ui/slot-marker'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
@@ -13,6 +14,10 @@ import { cn } from '@/lib/utils'
 
 // Container threshold for the desktop-vs-narrow layout switch.
 const NARROW_THRESHOLD_PX = 1024
+
+const SEARCH_SLOT = 'Toolbar.Search'
+const CHIPS_SLOT = 'Toolbar.FilterChips'
+const SORT_SLOT = 'Toolbar.Sort'
 
 type ToolbarSearchProps = {
   value: string
@@ -182,10 +187,10 @@ function ToolbarRoot({ className, children, narrow }: ToolbarProps) {
 
   Children.forEach(children, (child) => {
     if (!isValidElement(child)) return
-    if (child.type === ToolbarSearch) searchSlot = child
-    else if (child.type === ToolbarFilterChips) {
+    if (hasSlot(child, SEARCH_SLOT)) searchSlot = child
+    else if (hasSlot(child, CHIPS_SLOT)) {
       chipsSlot = child as ReactElement<{ children?: ReactNode }>
-    } else if (child.type === ToolbarSort) sortSlot = child
+    } else if (hasSlot(child, SORT_SLOT)) sortSlot = child
     else others.push(child)
   })
 
@@ -216,6 +221,10 @@ function ToolbarRoot({ className, children, narrow }: ToolbarProps) {
     </View>
   )
 }
+
+ToolbarSearch.slot = SEARCH_SLOT
+ToolbarFilterChips.slot = CHIPS_SLOT
+ToolbarSort.slot = SORT_SLOT
 
 const Toolbar = Object.assign(ToolbarRoot, {
   Search: ToolbarSearch,

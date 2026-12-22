@@ -1,21 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
-import type { OnboardingBasics, OnboardingProviderType } from '@/lib/actions'
-import { resolveStoredUiLanguage, t } from '@/lib/i18n'
+import type { OnboardingProviderType } from '@/lib/actions'
+import { t } from '@/lib/i18n'
 
 import {
-  initialOnboardingState,
-  onboardingReducer,
-  type OnboardingAction,
-  type OnboardingState,
-} from './onboarding-machine'
+  onStep1,
+  onStep2,
+  onStep2Picked,
+  onStep3,
+  onStep4,
+  run,
+} from './__tests__/onboarding-states'
 import { wizardChrome, type InstalledListing, type WizardChrome } from './wizard-chrome'
 
-const STORED: OnboardingBasics = {
-  themeId: 'system',
-  density: 'default',
-  uiLanguage: resolveStoredUiLanguage('en'),
-}
 const KEY = 'sk-or-v1-0000000000000001'
 const UNSENDABLE_KEY = `${KEY}\n`
 
@@ -30,42 +27,15 @@ const IDLE_CHROME: WizardChrome = {
   exitsDisabled: false,
 }
 
-function run(state: OnboardingState, ...actions: OnboardingAction[]): OnboardingState {
-  return actions.reduce(onboardingReducer, state)
-}
-
-function onStep1(): OnboardingState {
-  return initialOnboardingState(STORED, null)
-}
-
-function onStep2(): OnboardingState {
-  return run(onStep1(), { type: 'basics-write-started' }, { type: 'basics-written' })
-}
-
-function onStep2Picked(providerType: OnboardingProviderType = 'openrouter'): OnboardingState {
-  return run(onStep2(), { type: 'type-picked', providerType, providerId: 'prov_1' })
-}
-
-function onStep3(providerType: OnboardingProviderType = 'openrouter', apiKey = KEY) {
-  return run(
-    onStep2Picked(providerType),
-    { type: 'next' },
-    { type: 'fields-changed', fields: { apiKey } },
-  )
-}
-
-function onStep4(): OnboardingState {
-  return run(
-    onStep3(),
-    { type: 'check-started', token: 1 },
-    { type: 'check-succeeded', token: 1, fetched: { kind: 'failed' } },
-  )
+// Step 3 with a key typed, so a native type's Next isn't held for want of one.
+function onStep3Keyed(providerType: OnboardingProviderType = 'openrouter', apiKey = KEY) {
+  return run(onStep3(providerType), { type: 'fields-changed', fields: { apiKey } })
 }
 
 describe('wizardChrome', () => {
   it('holds nothing on an idle step', () => {
     expect(wizardChrome(onStep1(), SCANNING)).toEqual(IDLE_CHROME)
-    expect(wizardChrome(onStep3(), SCANNING)).toEqual(IDLE_CHROME)
+    expect(wizardChrome(onStep3Keyed(), SCANNING)).toEqual(IDLE_CHROME)
     expect(wizardChrome(onStep4(), READY)).toEqual(IDLE_CHROME)
   })
 
@@ -76,12 +46,14 @@ describe('wizardChrome', () => {
     })
 
     it("holds Step 3's Next while the key can't be sent", () => {
-      expect(wizardChrome(onStep3('openrouter', UNSENDABLE_KEY), READY).primaryDisabled).toBe(true)
+      expect(wizardChrome(onStep3Keyed('openrouter', UNSENDABLE_KEY), READY).primaryDisabled).toBe(
+        true,
+      )
     })
 
     it("holds Step 3's Next while the OpenAI-compatible endpoint is missing", () => {
-      expect(wizardChrome(onStep3('openai-compatible', ''), READY).primaryDisabled).toBe(true)
-      const filled = run(onStep3('openai-compatible', ''), {
+      expect(wizardChrome(onStep3Keyed('openai-compatible', ''), READY).primaryDisabled).toBe(true)
+      const filled = run(onStep3Keyed('openai-compatible', ''), {
         type: 'fields-changed',
         fields: { endpoint: 'http://localhost:11434/v1' },
       })
@@ -89,7 +61,7 @@ describe('wizardChrome', () => {
     })
 
     it('leaves Next free on Step 2 when Back kept a faulted key', () => {
-      const back = run(onStep3('openrouter', UNSENDABLE_KEY), { type: 'back' })
+      const back = run(onStep3Keyed('openrouter', UNSENDABLE_KEY), { type: 'back' })
       expect(back.step).toBe(2)
       expect(wizardChrome(back, READY).primaryDisabled).toBe(false)
     })
@@ -123,7 +95,7 @@ describe('wizardChrome', () => {
     })
 
     it("shows Step 3's Next busy while its check runs, the exits free", () => {
-      const checking = run(onStep3(), { type: 'check-started', token: 1 })
+      const checking = run(onStep3Keyed(), { type: 'check-started', token: 1 })
       expect(wizardChrome(checking, READY)).toEqual({ ...IDLE_CHROME, pending: true })
     })
 
@@ -161,7 +133,11 @@ describe('wizardChrome', () => {
     })
 
     it("shows an exit's failure, and frees the exits again", () => {
-      const failed = run(onStep3(), { type: 'exit-started', kind: 'skip' }, { type: 'exit-failed' })
+      const failed = run(
+        onStep3Keyed(),
+        { type: 'exit-started', kind: 'skip' },
+        { type: 'exit-failed' },
+      )
       expect(wizardChrome(failed, READY)).toEqual({
         ...IDLE_CHROME,
         error: t('onboarding:errors.exitFailed'),

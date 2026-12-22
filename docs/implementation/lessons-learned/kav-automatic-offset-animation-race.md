@@ -28,17 +28,23 @@ first focus. That signature is the giveaway.
 For containers that animate in via transform (Reanimated
 `SlideInDown` / `SlideInRight` / `FadeIn` / etc.), do NOT rely on
 the lib's `KeyboardAvoidingView automaticOffset`. Instead, drive
-`paddingBottom` (or `translateY`) directly off
-`useReanimatedKeyboardAnimation()`'s `height` SharedValue:
+`paddingBottom` (or `translateY`) directly off the root
+`KeyboardProvider`'s `height` SharedValue:
 
 ```tsx
-const keyboard = useReanimatedKeyboardAnimation()
+const keyboard = useKeyboardContext().reanimated
 const animatedStyle = useAnimatedStyle(() => ({
   flex: 1,
-  paddingBottom: -keyboard.height.value, // height is negative when keyboard is open
+  paddingBottom: -keyboard.height.get(), // height is negative when keyboard is open
 }))
 return <Animated.View style={animatedStyle}>{children}</Animated.View>
 ```
+
+Read the provider's shared values, not
+`useReanimatedKeyboardAnimation()`: that hook also claims the
+window's resize mode, which belongs to the root
+([`KeyboardProvider` is inert until a hook claims resize mode](./keyboard-resize-mode-must-be-claimed.md#how-to-apply)).
+`KeyboardInsetColumn` and the dialog keyboard frame both read them.
 
 This works when the container's relationship to the keyboard is
 **structurally known** — e.g., a Sheet anchored at `bottom: 0`
@@ -47,11 +53,11 @@ math needed. The lib's KAV is for cases where the container could
 be anywhere on screen and needs runtime measurement to compute
 overlap.
 
-`KeyboardContext` still needs to be re-provided inside any
-`@rn-primitives/{dialog,popover,portal}` Portal — see
-[rn-primitives Portal context](./rn-primitives-portal-context.md) —
-because `useReanimatedKeyboardAnimation` reads from the same
-context as the KAV.
+Inside an `@rn-primitives/{dialog,popover,portal}` Portal the
+provider's context still reaches the content: both portal hosts
+mount inside `KeyboardProvider` (`app/_layout.tsx`). Only a context
+provided below the hosts has to be re-provided there — see
+[rn-primitives Portal context](./rn-primitives-portal-context.md).
 
 Don't try to "fix" this by re-mounting the KAV with a `key` prop
 tied to animation completion — that still races because the

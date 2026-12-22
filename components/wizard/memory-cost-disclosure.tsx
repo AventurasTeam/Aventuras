@@ -12,6 +12,7 @@ import {
   clampEffectiveDim,
   dimLadder,
   disclosureVisible,
+  preselectedDim,
   suggestedDim,
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
@@ -41,7 +42,7 @@ export function MemoryCostDisclosure({
   const suggestion = suggestedDim(dimLadder(capabilities), platform)
   // wizard.md → Pre-selection hierarchy: a valid app default, else the platform suggestion.
   const nativeDim = capabilities?.embeddingDim
-  const preselection = clampEffectiveDim(defaultEffectiveDim ?? null, nativeDim) ?? suggestion
+  const preselection = preselectedDim(defaultEffectiveDim, nativeDim, suggestion)
 
   const [expanded, setExpanded] = useState(false)
 

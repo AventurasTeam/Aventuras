@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
-import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
+import { useKeyboardContext } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -10,8 +10,7 @@ import { cn } from '@/lib/utils'
  * Reserves the soft keyboard's height below its children so a bottom-anchored
  * control stays above it — the reader's composer, Story Settings' save bar.
  * Padding, not translation: the column holds `flex-1`, so it compresses and
- * the content above keeps its top edge. Hand-driven off the animation hook
- * rather than the library's `KeyboardAvoidingView` — see
+ * the content above keeps its top edge. Not `KeyboardAvoidingView`: see
  * lessons-learned/kav-automatic-offset-animation-race.md.
  */
 export function KeyboardInsetColumn({
@@ -21,7 +20,9 @@ export function KeyboardInsetColumn({
   children: ReactNode
   className?: string
 }) {
-  const keyboard = useReanimatedKeyboardAnimation()
+  // useReanimatedKeyboardAnimation would also claim the window's resize mode, which the root owns
+  // (lessons-learned/keyboard-resize-mode-must-be-claimed.md).
+  const keyboard = useKeyboardContext().reanimated
   const { bottom } = useSafeAreaInsets()
 
   const style = useAnimatedStyle(() => ({

@@ -133,6 +133,10 @@ slice plans when relevant.
   — react-hook-form subscribes in a passive effect off the web, so a field
   mounting with a row switch shows the row before it; mount fields once the
   form holds the row, and test with the native path forced under jsdom.
+- [`instanceof HTMLElement` passes on native](./instanceof-htmlelement-passes-on-native.md)
+  — React Native polyfills the global with its own element class, so a
+  "web DOM node" check holds on Android; gate DOM-only paths on
+  `Platform.OS === 'web'`.
 
 ### rn-primitives substrate
 
@@ -198,8 +202,9 @@ slice plans when relevant.
   without waiting.
 - [KAV `automaticOffset` × layout-entering animation race](./kav-automatic-offset-animation-race.md)
   — `react-native-keyboard-controller` KAV measures once;
-  Reanimated-entry containers drive `paddingBottom` off
-  `useReanimatedKeyboardAnimation` directly.
+  Reanimated-entry containers drive `paddingBottom` off the
+  provider's `useKeyboardContext().reanimated`, not a hook that
+  claims resize mode.
 - [gorhom drops a present sent while its modal dismisses](./gorhom-present-during-dismiss.md)
   — a reopen during the slide-out leaves the Sheet open in React over
   nothing, and gorhom's `onDismiss` is the closing render's; the

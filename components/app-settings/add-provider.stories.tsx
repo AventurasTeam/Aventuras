@@ -311,8 +311,8 @@ export const PhoneSheet: Story = {
   },
 }
 
-/** Phone: the Sheet's rows stay touchable through its exit, yet a double tap adds once. */
-export const PhoneDoubleTapAddsOnce: Story = {
+/** Phone: the Sheet's rows go inert through its exit, so a second tap adds nothing. */
+export const PhoneSecondTapAddsNothing: Story = {
   globals: PHONE,
   args: spies(),
   play: async ({ args }) => {
@@ -327,7 +327,10 @@ export const PhoneDoubleTapAddsOnce: Story = {
       return row
     }
     await userEvent.click(trigger)
-    await userEvent.dblClick(await anthropic())
+    const row = await anthropic()
+    await userEvent.click(row)
+    // userEvent refuses a target hit-testing can't reach, as a real tap would miss it.
+    await expect(userEvent.click(row)).rejects.toThrow(/pointer-events/)
     // The Sheet unmounts its rows as its exit ends: no later tap can land.
     await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull(), WAIT)
     expect(args.onAddNative).toHaveBeenCalledTimes(1)

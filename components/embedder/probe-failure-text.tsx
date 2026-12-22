@@ -10,6 +10,14 @@ export type ProbeFailure = {
   message: string
 }
 
+/** A probe's failed result as the failure its text shows. */
+export function toProbeFailure(result: {
+  kind: Exclude<ProbeFailure['kind'], 'save'>
+  message: string
+}): ProbeFailure {
+  return { kind: result.kind, message: result.message }
+}
+
 export function ProbeFailureText({ failure }: { failure: ProbeFailure }): ReactElement {
   return (
     <View className="gap-1">

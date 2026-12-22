@@ -123,7 +123,8 @@ contract — not a per-surface choice:
 - **Actions (right zone):**
   - **Discard** — bordered button, neutral background.
   - **Save** — solid dark button with the keyboard hint inline
-    (`⌘S` on macOS, `Ctrl-S` on other platforms), bold weight.
+    (`⌘S` on macOS, `Ctrl+S` on other platforms, its `Ctrl` named in
+    the UI's language), bold weight.
 
 **Surface-specific informational notes** (e.g., calendar editor's
 "saving propagates labels to N stories using this calendar") layer

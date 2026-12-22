@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { View } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AlertDialog, AlertDialogContent } from './alert-dialog'
+import { AlertDialog, AlertDialogContent, AlertDialogFooter } from './alert-dialog'
 import { Dialog, DialogContent } from './dialog'
 
 const keyboard = vi.hoisted(() => ({
@@ -134,5 +135,27 @@ describe.each(CONTENTS)('a native %s', (_name, openDialog) => {
     render(openDialog())
 
     expect(keyboard.dismissKeyboard).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("a native AlertDialog's actions row", () => {
+  it('pins a footer a Fast Refresh re-created, by the slot it carries', () => {
+    function RefreshedFooter() {
+      return <View testID="footer" />
+    }
+    RefreshedFooter.slot = AlertDialogFooter.slot
+
+    render(
+      <AlertDialog open onOpenChange={() => {}}>
+        <AlertDialogContent>
+          <View testID="body" />
+          <RefreshedFooter />
+        </AlertDialogContent>
+      </AlertDialog>,
+    )
+
+    const panel = screen.getByTestId('panel')
+    expect(screen.getByTestId('footer').parentElement).toBe(panel)
+    expect(screen.getByTestId('body').parentElement).not.toBe(panel)
   })
 })

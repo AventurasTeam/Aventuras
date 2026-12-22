@@ -67,6 +67,7 @@ export {
   disclosureVisible,
   parseMatryoshkaRungs,
   planMatryoshkaWrite,
+  preselectedDim,
   storagePreviewBytes,
   suggestedDim,
   validateCustomDim,

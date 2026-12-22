@@ -19,6 +19,7 @@ import {
   setProfileReasoning,
   setProviderEndpoint,
 } from '../harness/seed'
+import { readStoredSettings } from '../harness/stored-settings'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
@@ -33,25 +34,12 @@ const SEED_MODEL = 'seed/narrative'
 const CLASSIFIER_PROFILE = 'prof_classifier'
 const CLASSIFIER_NAME = 'Seed Classifier'
 
-type StoredSettings = { profiles: ModelProfile[]; assignments: Record<string, string> }
-
-async function readSettings(page: Page): Promise<StoredSettings> {
-  const [[profiles, assignments]] = await queryApp(
-    page,
-    `SELECT profiles, assignments FROM app_settings WHERE id = 'singleton'`,
-  )
-  return {
-    profiles: JSON.parse(profiles as string) as ModelProfile[],
-    assignments: JSON.parse(assignments as string) as Record<string, string>,
-  }
-}
-
 async function readProfile(page: Page, profileId: string): Promise<ModelProfile | undefined> {
-  return (await readSettings(page)).profiles.find((profile) => profile.id === profileId)
+  return (await readStoredSettings(page)).profiles.find((profile) => profile.id === profileId)
 }
 
 async function profilesNamed(page: Page, name: string): Promise<ModelProfile[]> {
-  return (await readSettings(page)).profiles.filter((profile) => profile.name === name)
+  return (await readStoredSettings(page)).profiles.filter((profile) => profile.name === name)
 }
 
 async function openProfilesTab(page: Page): Promise<void> {
@@ -258,7 +246,7 @@ test.describe('new and duplicate, then delete beside an unsaved Assignments draf
     test.setTimeout(120_000)
     const page = app.window
     await expect(home.newStory(page)).toBeVisible({ timeout: 20_000 })
-    const seededAssignments = (await readSettings(page)).assignments
+    const seededAssignments = (await readStoredSettings(page)).assignments
     expect(seededAssignments).toEqual({
       narrative: 'prof_narrative',
       classifier: CLASSIFIER_PROFILE,
@@ -327,7 +315,7 @@ test.describe('new and duplicate, then delete beside an unsaved Assignments draf
       await appSettings.profileModelOption(page, PICKED_MODEL).click()
 
       await expect(saveSession.saveBarSave(page)).toBeVisible()
-      const stored = await readSettings(page)
+      const stored = await readStoredSettings(page)
       expect(stored.assignments).toEqual(seededAssignments)
       const fresh = stored.profiles.find((profile) => profile.id === freshId)
       expect(fresh).toMatchObject({ name: FRESH_NAME })
@@ -348,9 +336,9 @@ test.describe('new and duplicate, then delete beside an unsaved Assignments draf
       await appSettings.profileDeleteConfirm(dialog).click()
       await expect(dialog).toBeHidden()
       await expect
-        .poll(async () => (await readSettings(page)).profiles.some((p) => p.id === DOOMED_ID))
+        .poll(async () => (await readStoredSettings(page)).profiles.some((p) => p.id === DOOMED_ID))
         .toBe(false)
-      const { assignments } = await readSettings(page)
+      const { assignments } = await readStoredSettings(page)
       expect(assignments).not.toHaveProperty('suggestion')
       expect(assignments).toEqual({
         narrative: 'prof_narrative',
@@ -372,7 +360,7 @@ test.describe('new and duplicate, then delete beside an unsaved Assignments draf
           name: RENAMED,
           modelRef: { providerId: SEED_PROVIDER, modelId: PICKED_MODEL },
         })
-      expect((await readSettings(page)).assignments).toEqual({
+      expect((await readStoredSettings(page)).assignments).toEqual({
         narrative: 'prof_narrative',
         classifier: freshId,
         'wizard-assist': CLASSIFIER_PROFILE,
@@ -416,9 +404,9 @@ test.describe('Reset Profiles from an Anthropic default', () => {
     await expect(dialog).toBeHidden()
 
     await expect
-      .poll(async () => (await readSettings(page)).profiles.map((p) => p.name).sort())
+      .poll(async () => (await readStoredSettings(page)).profiles.map((p) => p.name).sort())
       .toEqual(['Fast tasks', 'Heavy reasoning', 'Narrative'])
-    const { profiles, assignments } = await readSettings(page)
+    const { profiles, assignments } = await readStoredSettings(page)
     const named = (name: string) => profiles.find((profile) => profile.name === name)
     expect(named('Narrative')).toMatchObject({
       kind: 'narrative',

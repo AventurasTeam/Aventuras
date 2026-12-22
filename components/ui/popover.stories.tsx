@@ -1,10 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useRef, useState, type ComponentRef } from 'react'
 import { View } from 'react-native'
-import { expect, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { Button } from './button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './dialog'
+import { expectFocusHeld } from './focus-held-probe'
 import { Heading } from './heading'
+import { Input } from './input'
 import { Popover, PopoverContent, PopoverTrigger } from './popover'
 import { Text } from './text'
 
@@ -252,3 +255,57 @@ export const TallContentScrollsInsideItsBox: Story = {
     expect(box.scrollTop).toBeGreaterThan(0)
   },
 }
+
+function EntryOpensADialog({ autoFocus, onBlur }: { autoFocus: boolean; onBlur: () => void }) {
+  const [open, setOpen] = useState(false)
+  const menu = useRef<ComponentRef<typeof PopoverTrigger>>(null)
+  return (
+    <>
+      <Popover ariaLabel="Menu">
+        <PopoverTrigger ref={menu} asChild>
+          <Button variant="secondary">
+            <Text>Menu</Text>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent accessibilityRole="menu">
+          <Button
+            variant="secondary"
+            onPress={() => {
+              menu.current?.close()
+              setOpen(true)
+            }}
+          >
+            <Text>Rename…</Text>
+          </Button>
+        </PopoverContent>
+      </Popover>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogTitle>Rename</DialogTitle>
+          <Input aria-label="Name" autoFocus={autoFocus} onBlur={onBlur} />
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+function keepsTheDialogsField(autoFocus: boolean): Story {
+  const onBlur = fn()
+  return {
+    render: () => <EntryOpensADialog autoFocus={autoFocus} onBlur={onBlur} />,
+    play: async () => {
+      onBlur.mockClear()
+      await userEvent.click(screen.getByRole('button', { name: 'Menu' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Rename…' }))
+      const field = await screen.findByRole('textbox', { name: 'Name' })
+      await waitFor(() => expect(field).toHaveFocus())
+      await expectFocusHeld(field, 300)
+      expect(onBlur).not.toHaveBeenCalled()
+    },
+  }
+}
+
+/** An entry that opens a Dialog as the popover closes leaves the dialog's field its focus. */
+export const AnEntrysDialogKeepsItsField = keepsTheDialogsField(false)
+
+export const AnEntrysDialogKeepsItsAutoFocusedField = keepsTheDialogsField(true)

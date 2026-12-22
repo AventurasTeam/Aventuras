@@ -199,10 +199,6 @@
     gap: 8px;
     flex-shrink: 0;
   }
-  /* Hidden state removes the bar from layout entirely so its
-     ~48px slot is reclaimed for content. The "slide-down"
-     animation polish lands at session 7 implementation. */
-  .save-bar.hidden { display: none; }
   .save-bar .count { flex: 1; font-size: 12px; color: var(--ink-muted); }
   .save-bar button {
     padding: 5px 12px;
@@ -381,7 +377,7 @@
             <div class="keyboard" id="keyboard">[soft keyboard]</div>
           </div>
           <div style="font-size: 11px; color: var(--ink-muted); margin-top: 8px;">
-            Toggle <strong>Keyboard</strong> in the review bar. With keyboard closed: save bar visible at bottom. With keyboard open: save bar hides (slides down off-screen) to preserve content space. Navigate-away guard remains active throughout.
+            Toggle <strong>Keyboard</strong> in the review bar. With keyboard closed: save bar at the bottom edge. With keyboard open: the save bar stays visible, riding directly above the keyboard, and the fields above it compress to make room; Save stays reachable while typing. Navigate-away guard remains active throughout.
           </div>
         </div>
       </div>
@@ -408,12 +404,12 @@
   <div class="demo-note">
     <strong>What this demonstrates.</strong> Four touch-grammar
     behaviors: hover-translation on icon-actions, status-pill
-    tap-to-popover (icon-only on phone), save-bar hide-on-keyboard,
-    and tap-to-tooltip on inert truncated chrome text.
+    tap-to-popover (icon-only on phone), the save bar riding above
+    the keyboard, and tap-to-tooltip on inert truncated chrome text.
     <br><br>
     <strong>What this does not pin.</strong> Platform-specific
-    keyboard handling (RN <code>KeyboardAvoidingView</code> modes,
-    iOS interactive-dismiss vs Android adjust-resize) — session 6.
+    keyboard handling (how the screen reserves the keyboard's
+    height) — session 6, <code>platform.md</code>.
     Sheet drag-dismiss threshold per platform — session 6.
     Accessibility specifics (screen-reader announcements) —
     session 6. Per-screen wireframe retrofits — session 7.
@@ -428,7 +424,6 @@
     var KB_KEY = 'aventuras-wireframe-touch-kb';
     var modeButtons = Array.prototype.slice.call(document.querySelectorAll('.rb-btn[data-mode]'));
     var kbToggle = document.getElementById('kb-toggle');
-    var saveBar = document.getElementById('save-bar');
     var keyboard = document.getElementById('keyboard');
     var statusPill = document.getElementById('status-pill');
     var pillPopover = document.getElementById('pill-popover');
@@ -447,7 +442,6 @@
     function applyKb(open) {
       kbOpen = !!open;
       keyboard.classList.toggle('show', kbOpen);
-      saveBar.classList.toggle('hidden', kbOpen);
       kbToggle.textContent = kbOpen ? 'Keyboard open' : 'Keyboard closed';
       kbToggle.classList.toggle('active', kbOpen);
       try { localStorage.setItem(KB_KEY, kbOpen ? '1' : '0'); } catch (e) { /* no-op */ }

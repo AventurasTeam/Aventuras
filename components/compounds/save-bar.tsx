@@ -1,5 +1,5 @@
 import { AlertTriangle } from 'lucide-react-native'
-import { useCallback, useMemo } from 'react'
+import { useCallback } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
 import { useTapTooltipTrigger } from '@/components/compounds/truncated-text'
@@ -13,6 +13,8 @@ import { useGlobalHotkey } from '@/hooks/use-global-hotkey'
 import { t } from '@/lib/i18n'
 import { blockingOverlaysStore } from '@/lib/stores'
 import { cn } from '@/lib/utils'
+
+import { shortcutHintFor } from './shortcut-hint'
 
 export function matchesSaveShortcut(e: KeyboardEvent): boolean {
   return (e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')
@@ -87,12 +89,7 @@ export function SaveBar({
     enabled,
   })
 
-  const shortcutHint = useMemo(() => {
-    if (Platform.OS !== 'web') return null
-    const isMac =
-      typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent ?? '')
-    return isMac ? '⌘S' : 'Ctrl+S'
-  }, [])
+  const shortcutHint = shortcutHintFor('S')
 
   return (
     <View
@@ -110,10 +107,13 @@ export function SaveBar({
 
       <View className="min-w-0 shrink flex-row items-center gap-2">
         {/* Scoped to the message: role="status" implies aria-atomic, so a region
-            spanning the bar would re-announce every button label per keystroke. */}
+            spanning the bar would re-announce every button label per keystroke. Android
+            flattens a layout-only View, region and all
+            (lessons-learned/android-flattens-live-regions.md). */}
         <View
           role="status"
           aria-live="polite"
+          collapsable={false}
           className="min-w-0 shrink flex-row items-center gap-2"
         >
           <View className="h-2 w-2 shrink-0 rounded-full bg-warning" aria-hidden />

@@ -85,6 +85,15 @@ export function clampEffectiveDim(
   return effectiveDim < nativeDim ? effectiveDim : null
 }
 
+/** wizard.md → Pre-selection hierarchy: the stored dim when the model serves it, else `suggestion`. */
+export function preselectedDim(
+  stored: number | null | undefined,
+  nativeDim: number | undefined,
+  suggestion: number | null,
+): number | null {
+  return clampEffectiveDim(stored ?? null, nativeDim) ?? suggestion
+}
+
 export type RungParseResult =
   | { ok: true; rungs: number[] }
   | { ok: false; reason: 'empty' }

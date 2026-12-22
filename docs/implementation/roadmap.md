@@ -936,6 +936,18 @@ own.
   can serve all three. `scene-edit-form` and `world-time-edit-form` are
   inline forms with alert lines only, at `xs`. Routed from triage
   2026-11-26.
+  Widened from triage 2026-12-20: on Android these lines don't announce
+  at all. Twelve status and alert regions sit on a layout-only `View`
+  with no `collapsable={false}`, which Fabric flattens away (see
+  [Android flattens a live region off a layout-only `View`](./lessons-learned/android-flattens-live-regions.md)):
+  `remove-local-model` (2), `scene-edit-form`, `world-time-edit-form` (2),
+  `swap-preflight-notice` (2), `branch-create-modal`,
+  `branch-delete-confirm` (2) and `duplicate-story-dialog` (2), by the
+  pass's scan of the code (not run under TalkBack). They also mount
+  together with their text,
+  which announces nothing even on a kept view, so the shared compound
+  wants one always-mounted region whose text changes. The memory banner's
+  and save bar's regions were fixed in the same pass.
 - **M9.2 — `PlacementPicker` copies `EntityPicker`'s row markup.**
   `PlacementPicker` (`components/world/detail/placement-field.tsx`)
   copies `EntityPicker`'s row markup; sharing it means exporting a row

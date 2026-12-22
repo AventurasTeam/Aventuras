@@ -228,6 +228,10 @@ Primitive-layer additions on top of that contract:
   `react-native-gesture-handler` (Expo iOS / Android only). Electron
   has no gesture path and ignores the drag affordance; outside-click
   - Escape remain the desktop dismiss surface.
+- **Inert while closing.** A bottom Sheet's content stays mounted
+  through its exit animation, about a second, and takes no presses
+  once `open` turns false: a second tap on a row whose handler closes
+  the Sheet runs nothing.
 
 **Token consumption.** Surface tokens (`--bg-overlay`,
 `--border-strong`, scrim) and radius tokens (`--radius-lg` on the
@@ -492,6 +496,9 @@ chapter chip, the `⋯`, the Actions trigger). Popover, the bottom
 Sheet and both dialogs each render `FocusOrigin`
 (`components/ui/focus-return.ts`) as their content mounts, which
 records what held focus then and hands it on as the content unmounts.
+The dialog reads steps 3 and 4 as `open` turns true, before its
+content mounts, so a field of its own with `autoFocus` never counts as
+what held focus.
 A dialog never sends focus to a screen the stack keeps mounted beneath
 the current one, since that element isn't visible. A bottom Sheet's
 rows stay mounted through its exit animation, so the Sheet marks its
@@ -617,9 +624,13 @@ user-facing text; consumers route through their existing
 translation surface.
 
 **Focus management — close.** Default returns focus to the
-trigger element. Override via
+trigger element, unless another surface took focus as the popover
+closed (a dialog its entry opened, another popover): focus stays
+there. Override via
 `onCloseAutoFocus?: (event) => void` with `event.preventDefault()`
-followed by an explicit focus call, mirroring Sheet's pattern.
+followed by an explicit focus call, mirroring Sheet's pattern; the
+consumer's handler runs first, and the default stands down when it
+calls `preventDefault`.
 
 **Focus management — open.** Default focuses the first focusable
 element inside content (rn-primitives default). Override via

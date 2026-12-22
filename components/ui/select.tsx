@@ -358,7 +358,12 @@ function Content({
   const usesSheet = Platform.OS !== 'web' && tier === 'phone'
   if (usesSheet) {
     return (
-      <PhoneSheetContent className={props.className} sheetSize={sheetSize} label={label}>
+      <PhoneSheetContent
+        className={props.className}
+        sheetSize={sheetSize}
+        portalHost={props.portalHost}
+        label={label}
+      >
         {props.children}
       </PhoneSheetContent>
     )

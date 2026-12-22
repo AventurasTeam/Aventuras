@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import { EffectiveDimPicker } from '@/components/embedder/effective-dim-picker'
-import { ProbeFailureText, type ProbeFailure } from '@/components/embedder/probe-failure-text'
+import {
+  ProbeFailureText,
+  toProbeFailure,
+  type ProbeFailure,
+} from '@/components/embedder/probe-failure-text'
 import { Button } from '@/components/ui/button'
 import { Heading } from '@/components/ui/heading'
 import { Select, type SelectOption } from '@/components/ui/select'
@@ -23,11 +27,11 @@ import { resolveModelCapabilities } from '@/lib/ai'
 import { db, runInTransaction } from '@/lib/db'
 import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import {
-  clampEffectiveDim,
   dimLadder,
   disclosureVisible,
   getCatalogEntry,
   isInstalledModelReady,
+  preselectedDim,
   suggestedDim,
   testInstalledModel,
   type EmbedderTestResult,
@@ -115,15 +119,6 @@ function sameEmbedder(a: StoredEmbedder, b: StoredEmbedder): boolean {
   return a.backend === b.backend && a.providerId === b.providerId && a.modelId === b.modelId
 }
 
-/** What the wizard pre-selects: the stored dim when the model serves it, else the suggestion. */
-function shownEffectiveDim(
-  stored: number | undefined,
-  nativeDim: number | undefined,
-  suggestion: number | null,
-): number | null {
-  return clampEffectiveDim(stored ?? null, nativeDim) ?? suggestion
-}
-
 async function providerCommitOutcome(
   commit: (pick: ProviderModelPick) => Promise<ProviderEmbedderCommitResult>,
   pick: ProviderModelPick,
@@ -134,7 +129,7 @@ async function providerCommitOutcome(
     // Superseded: a newer default write won, and the store shows it; nothing failed.
     return result.ok || result.kind === 'superseded'
       ? IDLE_PICK
-      : { status: 'failed', pick, failure: { kind: result.kind, message: result.message } }
+      : { status: 'failed', pick, failure: toProbeFailure(result) }
   }
   // C2: a stale store is a landed write, never a failure.
   if (outcome.error instanceof AppSettingsStaleStoreError) return { status: 'stale', pick }
@@ -360,7 +355,7 @@ export function EmbedderDefaultCard({
   const dimValue =
     dimPending !== null
       ? dimPending.dim
-      : shownEffectiveDim(storedEffectiveDim, storedCaps?.embeddingDim, suggestion)
+      : preselectedDim(storedEffectiveDim, storedCaps?.embeddingDim, suggestion)
 
   const runProviderCommit = async (pick: ProviderModelPick) => {
     commitRun.current += 1

@@ -381,17 +381,6 @@ slice-planning gate forces its resolution before that slice is planned.
   execution (2026-12-06). **Settled by** a guarded stringify in
   `messageOf` (a `try` around `String`, or `Object.prototype.toString`).
 
-- **The shared `Popover` can lose a Dialog's focus to its trigger.**
-  `components/ui/popover.tsx:126-130` passes `onCloseAutoFocus` through
-  with no guard for focus another surface already took, where
-  `components/ui/searchable-overlay-list.tsx:1382-1386` has one, so a
-  Popover entry that opens a Dialog in the same pass probably loses the
-  dialog's focus to the trigger. Slice 7.4's add picker guards it locally
-  (`components/app-settings/add-provider.tsx`); other consumers are
-  unverified. Found during Slice 7.4's execution (2026-12-06).
-  **Settled by** moving the guard into `PopoverContent`'s default, then
-  dropping the local one.
-
 - **`font-mono` on an `Input` or `Textarea` crashes Android.** The
   primitives (`components/ui/input.tsx:123-135`,
   `components/ui/textarea.tsx:86-109`) hand a consumer's font-family
@@ -405,54 +394,6 @@ slice-planning gate forces its resolution before that slice is planned.
   the `Textarea` too, and recorded in
   [a font-family stack crashes an Android `TextInput`](lessons-learned/font-stack-crashes-android-textinput.md).
   **Settled by** a primitive guard (or a single native mono family).
-
-- **An auto-focused field in a dialog strands its close focus.**
-  `components/ui/focus-return.ts:73-77`: a field with `autoFocus` takes
-  focus before the dialog's `onOpenAutoFocus` reads its openers, so
-  `focusOpeners` keeps the dialog's own opener (a menu row about to
-  unmount) instead of the overlay's origin, and close focus lands on
-  `<body>`. Any dialog with an auto-focused field opened from a menu row
-  is exposed; Slice 7.4's endpoint dialog focuses its field from
-  `onOpenAutoFocus` instead (`components/app-settings/add-provider.tsx`).
-  Candidates, unverified: `components/reader/branch-create-modal.tsx:94`
-  and `components/story/duplicate-story-dialog.tsx:137`. Found during
-  Slice 7.4's execution (2026-12-06). **Settled by** a substrate fix in
-  `focusOpeners` (or a dialog `initialFocus` prop), then dropping the
-  local one.
-
-- **A ref passed to `Input` or `Textarea` replaces the native text
-  sync's.** `components/ui/input.tsx:124,137` and
-  `components/ui/textarea.tsx:88,111` set `ref={hostRef}` and then
-  spread the rest props, so on native a consumer's `ref` wins and
-  `useControlledTextSync` never gets its host, and a programmatic
-  `value` change stops reaching the field. No consumer passes one today;
-  Slice 7.4's endpoint dialog passes its ref on web only. Found during
-  Slice 7.4's execution (2026-12-06). **Settled by** merging the two
-  refs in the primitives.
-
-- **Two polite live regions are flattened away on Android.**
-  `components/compounds/memory-run-banner.tsx:51` and
-  `components/compounds/save-bar.tsx:114-118` put `role="status"` and
-  `aria-live` on a layout-only `View` with no `collapsable={false}`. RN
-  0.83's view flattening keeps a native view for neither the role nor a
-  live region (`ViewShadowNode.cpp`'s `formsStackingContext` and
-  `formsView`, and Android's `HostPlatformViewTraitsInitializer.h`), so
-  on Android the region leaves the native tree and never announces.
-  Confirmed at Slice 7.4's review on an Android AVD with TalkBack: the
-  save bar's line changed from 1 to 2 unsaved changes with nothing
-  spoken (`nodeLiveRegion=0`), and the card's Test region went silent
-  with only its `collapsable={false}` removed
-  ([Android flattens a live region off a layout-only `View`](lessons-learned/android-flattens-live-regions.md));
-  the banner wasn't run. The banner's comment says `aria-live` is what maps to
-  Android's live region, which holds only while the view survives.
-  Slice 7.4's provider card keeps its Test region with
-  `collapsable={false}`, as `components/reader/branch-chip.tsx:65-66`
-  keeps its anchor. The bare `role="alert"` regions
-  (`components/reader/branch-create-modal.tsx:98`,
-  `components/compounds/scene-edit-form.tsx:219` and others) look
-  exposed too; unverified. Found during Slice 7.4's CodeRabbit review
-  (2026-12-06). **Settled by** `collapsable={false}` on each region, and
-  a TalkBack check.
 
 - **Every dev launch on Android raises a LogBox warnings toast.**
   `components/ui/controlled-text-sync.native.ts:3-5` deep-imports three
@@ -468,17 +409,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Android AVD at Slice 7.4's review (2026-12-06), where it had been
   taken for an App Settings warning. **Settled by** reaching the
   commands through a public API, or a patch that exports them.
-
-- **A closing Sheet's rows still take presses.** gorhom keeps a Sheet's
-  content mounted and touchable through its exit animation (about a
-  second), so a second tap, or a double-tap, on a row whose handler
-  closes the Sheet runs the handler twice. Slice 7.4's add-provider
-  picker added two providers from one double-tap on phone and now
-  accepts one pick per opening (`components/app-settings/add-provider.tsx`);
-  `components/compounds/overflow-menu.tsx:107-116` has the same shape
-  (every phone Actions-style menu), unverified. Found at Slice 7.4's
-  review (2026-12-06). **Settled by** rows going inert while the Sheet
-  closes, in `components/ui/sheet.tsx`, then dropping the local guard.
 
 - **The catalog's `default_ep` accepts any string.**
   `lib/embedder/catalog.ts:5` parses each platform's EP as
@@ -619,12 +549,6 @@ slice-planning gate forces its resolution before that slice is planned.
   today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
   same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
 
-- **A phone `Select` ignores `portalHost`.** `components/ui/select.tsx`'s
-  `Content` never passes `portalHost` to `PhoneSheetContent`, so a phone
-  Select always portals into the default host while the tablet and web
-  paths honour it. Found at Slice 7.8's review (2026-12-07). **Settled
-  by** passing it through.
-
 - **The embedding upgrade prompt showed for a story on a custom
   model.** On the slot AVD, 7.5's "Newer embedding model available"
   prompt appeared on reopening a story just switched to an imported
@@ -632,17 +556,6 @@ slice-planning gate forces its resolution before that slice is planned.
   traced. Found at Slice 7.8's device run (2026-12-07). **Settled by**
   checking canon's upgrade-prompt rule for a non-catalog model, then a
   test either way.
-
-- **Slot detection by component identity breaks after a Fast Refresh.**
-  `components/ui/alert-dialog.tsx`'s `partitionActions` finds the footer
-  with `child.type === AlertDialogFooter`, and
-  `components/compounds/toolbar.tsx` finds its slots the same way. A hot
-  reload gives the module new functions while consumers keep the old
-  ones, so an overflowing AlertDialog then opens with its actions inside
-  the scrolling body. Dev builds only; a device check after editing
-  either file needs a full reload. Found at Slice 7.8's review
-  (2026-12-07). **Settled by** marking the slot components with a static
-  property and matching on it.
 
 - **Main checks most model ids only through `resolveModelDir`.** Every
   embedder handler in main but the import stage (the id rule,
@@ -786,24 +699,6 @@ slice-planning gate forces its resolution before that slice is planned.
   Found at Slice 7.8's review (2026-12-07). **Settled by** reporting the
   file's size on that path.
 
-- **`KeyboardInsetColumn` claims the keyboard's resize mode per
-  screen.** `components/ui/keyboard-inset-column.native.tsx:24` reads
-  the keyboard through `useReanimatedKeyboardAnimation`, which claims
-  the mode, against the lesson's "claim once at the root"
-  ([`KeyboardProvider` is inert until a hook claims resize mode](lessons-learned/keyboard-resize-mode-must-be-claimed.md)).
-  On the slot AVD the un-claim when such a screen unmounts is a no-op:
-  the library's default mode is the manifest's `adjustResize`, and the
-  window stays `adjust=resize`. The
-  [KAV lesson](lessons-learned/kav-automatic-offset-animation-race.md)'s
-  How to apply also recommends that hook per container and says the
-  keyboard context must be re-provided inside rn-primitives portals,
-  though both portal hosts sit inside `KeyboardProvider`
-  (`app/_layout.tsx:98-130`); the lessons README's KAV line repeats the
-  hook advice. Older than Slice 7.8. Found at Slice 7.8's review
-  (2026-12-07). **Settled by** reading `useKeyboardContext().reanimated`
-  there too, as the dialog keyboard frame now does, and correcting the
-  KAV lesson and its index line.
-
 - **Two EP changes on one model can still run at once in main.**
   `setRuntimeEp` (`electron/embedder/runtime-ep.ts:57-90`) counts a
   change on its folder but doesn't refuse a second, so two documents
@@ -940,16 +835,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-14). **Settled by** the Appearance tab's `persist` shape
   on both switches, with a write-failed key of the tab's own.
 
-- **Shortcut hints render unlocalized key names.**
-  `components/compounds/actions-menu.tsx:95` builds `Ctrl+K` into the
-  Actions trigger's label, and `components/compounds/save-bar.tsx:94`
-  shows `Ctrl+S`; keyboards in other languages name the key
-  differently (German ones say `Strg`). Found by Slice 7.10's
-  language proof (2026-12-13), whose scan passed them because the
-  rest of the label was marked. Whether key names are chrome is open.
-  **Settled by** routing the modifier name through `t()`, or recording
-  that key names stay as they are.
-
 - **Remark doesn't parse tables, so a broken one passes both
   pre-commit hooks.** `package.json`'s `remarkConfig` loads no GFM
   plugin, so remark reads a table as a paragraph, and prettier pads
@@ -1069,57 +954,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `{ kind: 'broken' } & ModelFilesMissing`, whose one production
   constructor is now `brokenHealthOf`, through which every resolver
   failure maps.
-
-- **`useReportedOpen` loses a second change in the same task.**
-  `hooks/use-reported-open.ts:12` compares the next value against the
-  last render's `open`, so a second change before a render is dropped:
-  a `RowEditor` handle's `open()` then `close()` in one task on phone
-  loses the close. Found at Slice 7.7's review (2026-12-16). **Settled
-  by** comparing against a ref that the call updates, or recording that
-  no caller changes twice in a task.
-
-- **The "RN-Web blurs after Enter" submit shim is copied five times.**
-  `components/reader/branch-create-modal.tsx:59`,
-  `components/app-settings/add-provider.tsx:278`,
-  `components/reader/branch-rename-input.tsx:108`, and from Slice 7.7
-  `components/app-settings/window-editor.tsx` and
-  `components/app-settings/model-section.tsx`'s custom-id input each
-  guard Enter on web, skip IME composition and `preventDefault` by
-  hand. Found at Slice 7.7's review (2026-12-16). **Settled by** a
-  shared helper (a hook or an `Input` prop), or recording that five
-  copies are the right cost.
-
-- **A reader-surface story comment misstates `useSystemEntryActions`.**
-  `components/reader/reader-surface.stories.tsx:1675-1676` says the hook
-  yields a fix "only for config-resolver and embedder failures", which
-  was false before Slice 7.7 and is more so with `Set window`. Found at
-  its review (2026-12-16). **Settled by** rewording or deleting the
-  comment.
-
-- **Android keeps announcing a `Button` as busy after it loads.** Two
-  causes stack. A dropped `busy` key keeps its last native value, so
-  `accessibilityState.busy` stays true; and React Native's
-  `BaseViewManager.updateViewContentDescription` writes a content
-  description only when its list is non-empty, so a `Button` with no
-  `accessibilityLabel` can't clear "busy" even once `busy` is false.
-  Seen on Slice 7.7's `+ Add custom model id` submit (2026-12-16), on
-  Slice 7.14's picker `↻`, which has a label, so the boolean alone
-  cleared it (2026-12-18), and on Slice 7.13's wizard, where Step 2's
-  `Next` and Step 4's `Finish` read "busy" after the step before
-  (2026-12-19). Since Slice 7.13's review `components/ui/button.tsx`
-  always passes the boolean, and the wizard's primary and Step 3's
-  `Test` carry explicit labels, which cleared it on the device. About
-  30 other loading `Button`s have no label (for example
-  `components/app-settings/model-section.tsx:431`, `app/wizard.tsx:421`,
-  `components/history/history-tab-view.tsx:79`);
-  `components/compounds/import-dialog.tsx:420-421` passes its own
-  `accessibilityState`, which replaces `Button`'s;
-  `components/reader/suggestion-strip.tsx:315` and
-  `components/reader/peek/peek-head.tsx`
-  (`aria-busy={lead.pending || undefined}`) set busy themselves.
-  **Settled by** an explicit label on each loading `Button`, or
-  `Button` deriving one from its text, and the boolean in the three
-  that set busy themselves, each device-checked.
 
 - **`reasoningIsEnforced` flags a NanoGPT `:thinking` id whose reasoning
   `none` turns off.** `lib/ai/reasoning.ts:28-33` treats any NanoGPT id
@@ -1277,18 +1111,6 @@ the iframe … Received URL: unknown due to CORS`
   reproduced. **Settled by** repeating the tap on a device and reading
   the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
 
-- **A wizard assist error's `Details` crashes on Android.** Tapping
-  `Details` under a failed assist call (seen on Suggest tone)
-  on the slot AVD's debug build raised a render error,
-  `_domNode.scrollIntoView is not a function`, from `useRevealOnOpen`
-  in `components/compounds/entry-card-system.tsx:53`: `domNode`'s
-  `instanceof HTMLElement` check passes on native, where the node has
-  no `scrollIntoView`. The file's comment says it renders only inside a
-  web document, but `components/wizard/ai-assist.tsx` imports its
-  `DetailsDisclosure` for every platform. Pre-existing. Found at Slice
-  7.12's review (2026-12-17). **Settled by** a native-safe reveal, or
-  a disclosure the wizard can use on native.
-
 - **Three loose types the embedder code builds on.**
   `EmbeddingTarget.providerId?: string | null`
   (`lib/db/stories/settings-ops.ts`) lets `null` and `undefined` both
@@ -1301,24 +1123,6 @@ the iframe … Received URL: unknown due to CORS`
   Found at Slice 7.12's review (2026-12-17). **Settled by** one
   absent value for each, and a `readonly` request log.
 
-- **Small duplications in the embedder UI.** Slice 7.12's review left
-  six for a later pass, each a shared form in another file:
-  `clampEffectiveDim(stored, native) ?? suggestion` in both
-  `components/compounds/embedder-default-card.tsx` and
-  `components/wizard/memory-cost-disclosure.tsx`; a probe result's
-  `{ kind, message }` built in the card, `matryoshka-editor.tsx` and
-  `components/story-settings/use-swap-target-probes.ts`; `rungsOf`
-  (`components/app-settings/matryoshka-badge.ts`) repeating
-  `dimLadder`'s filter, dedupe and sort; `PROBING` defined in both
-  `components/embedder/swap-dialog.tsx` and
-  `use-swap-target-probes.ts`; the `^\d+$` check twice in
-  `lib/embedder/matryoshka.ts` and once in
-  `components/app-settings/batch-limit-draft.ts`; and
-  `runTimeEmbeddingProbeConfigured`, exported from `lib/pipeline` for
-  tests only, without the `__` its sibling reset has. Found at Slice
-  7.12's review (2026-12-17). **Settled by** one helper or constant for
-  each.
-
 - **The mock's `/models` route answers NanoGPT's key check.**
   `catalogBody` in `e2e/harness/mock-llm.ts` serves any `GET` ending
   `/models`, NanoGPT's key-check route `/personalized/v1/models`
@@ -1326,48 +1130,6 @@ the iframe … Received URL: unknown due to CORS`
   check. No spec hits it today. Found at Slice 7.13's harness work
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
-
-- **A lib module carries a UI routing note.** `lib/embedder/gate.ts`
-  (`:10`) says "'provider-missing-endpoint' is fixed on the providers
-  tab, not the memory tab", a screen's routing in a module that knows
-  no screens; `embedderGateSettingsHref` in
-  `components/app-settings/settings-links.ts` now owns it. Found at
-  Slice 7.13's review (2026-12-18). **Settled by** dropping the note
-  from the lib comment.
-
-- **`platform.md` still sets `KeyboardAvoidingView` as the screen
-  baseline.** [`platform.md`](../ui/foundations/mobile/platform.md)
-  (Keyboard avoidance, around `:27` and `:146-180`) gives Android
-  `behavior="height"`; the code and
-  [`keyboard-resize-mode-must-be-claimed.md`](./lessons-learned/keyboard-resize-mode-must-be-claimed.md)
-  say KAV `height` double-corrects under the claimed resize mode, and
-  screens use `KeyboardInsetColumn`. Found at Slice 7.13's review
-  (2026-12-18). **Settled by** the section describing
-  `KeyboardInsetColumn`.
-
-- **A locator comment names a test id the narrative card lacks.**
-  `e2e/locators/settings.ts` (around `:359`): the `profileCard`
-  comment says the narrative card is reachable through
-  `profile-card-<id>`; only agent cards carry that id
-  (`components/app-settings/agent-profile-card.tsx:140`), and the
-  narrative card uses `narrative-profile-card`. Found at Slice 7.13's
-  review (2026-12-18). **Settled by** the comment naming agent cards
-  only.
-
-- **Onboarding pieces that need one home.** Slice 7.13's closing
-  simplifier pass left these, each needing a shared module or
-  component rather than a pick among its copies: the step heading
-  (title, rule, optional intro), repeated in the four step components
-  under `components/onboarding/`; the web focus hand-off to an error
-  region on `Retry`, in `provider-config-step.tsx` and
-  `embedder-step.tsx`, close to the shell's `reclaimLostFocus`; the
-  story helpers (`WAIT`, `isDisabled`) repeated across the five
-  onboarding stories files; the reducer-state fixtures shared by
-  `onboarding-machine.test.ts` and `wizard-chrome.test.ts`; and
-  `e2e/tests/app-settings-profiles.spec.ts`'s own `StoredSettings` and
-  `readSettings`, which `e2e/harness/stored-settings.ts` now covers.
-  Found at Slice 7.13's review (2026-12-19). **Settled by** one sweep
-  that gives each a home.
 
 - **The overlay list re-scrolls a hand-scrolled list when its sections
   change while a row is highlighted.** In `SearchableOverlayList`, the

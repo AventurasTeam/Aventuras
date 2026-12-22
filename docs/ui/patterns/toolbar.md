@@ -306,11 +306,12 @@ Toolbar deliberately doesn't collapse pieces into a `⋯` menu:
 
 ## Implementation flag
 
-Slot detection iterates `React.Children` and type-checks each
-child against the sub-component identity. `Toolbar.Search`,
-`Toolbar.FilterChips`, and `Toolbar.Sort` need stable identity
-(not arrow-function components defined inline) so the type-check
-matches across renders.
+Slot detection iterates `React.Children` and matches each child on
+a static `slot` marker its component carries (`Toolbar.Search`,
+`Toolbar.FilterChips`, `Toolbar.Sort`), not on the component's
+identity: a Fast Refresh gives the module new functions while the
+consumer keeps elements of the old ones. `AlertDialogContent` finds
+its footer the same way.
 
 ## Storybook (Toolbar)
 
