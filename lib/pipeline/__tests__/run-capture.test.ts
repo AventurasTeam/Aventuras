@@ -10,7 +10,9 @@ import {
   type TurnCaptureSummary,
 } from '@/lib/diagnostics'
 import {
+  __resetRegistry,
   CHAPTER_CLOSE_KIND,
+  configureDeltaActionPort,
   definePipeline,
   ensureChapterClosePipelineRegistered,
   ensurePerTurnPipelineRegistered,
@@ -18,15 +20,19 @@ import {
   ensureSuggestionRefreshPipelineRegistered,
   getPipeline,
   PER_TURN_KIND,
+  pipelineEventBus,
   runPipeline,
+  startPipeline,
   SUGGESTION_REFRESH_KIND,
   type PhaseContext,
   type PhaseEmittedEvent,
   type PhaseFn,
   type PhaseResult,
+  type PipelineError,
 } from '@/lib/pipeline'
+import { generationStore } from '@/lib/stores'
 
-import { expectRan, makeHarness, resetSingletons } from './harness'
+import { expectRan, makeHarness, realDeltaActionPort, resetSingletons } from './harness'
 import { readHeadEntryId } from '../runtime/head-entry'
 
 const base = { affordance: 'invisible', gateBehavior: 'hard-gate', concurrencyPolicy: {} } as const
@@ -330,5 +336,201 @@ describe("the shipped pipelines' anchor modes", () => {
     expect(getPipeline(PER_TURN_KIND).anchorMode).toBe('produced-entry')
     for (const kind of [PERIODIC_CLASSIFIER_KIND, CHAPTER_CLOSE_KIND, SUGGESTION_REFRESH_KIND])
       expect(getPipeline(kind).anchorMode, kind).toBeUndefined()
+  })
+})
+
+describe('phase durations and outcome reasons', () => {
+  const timedBase = {
+    affordance: 'invisible',
+    gateBehavior: 'hard-gate',
+    concurrencyPolicy: {},
+  } as const
+
+  async function* finishes(): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
+    return { status: 'completed' }
+  }
+
+  async function* stopsWhenCancelled(
+    ctx: PhaseContext,
+  ): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
+    return ctx.abortSignal.aborted ? { status: 'aborted' } : { status: 'completed' }
+  }
+
+  function failsWith(error: PipelineError): () => AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
+    return async function* (): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
+      return { status: 'failed', error }
+    }
+  }
+
+  const captureOf = (actionId: string) =>
+    getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === actionId)
+
+  const runAbortedFields = () =>
+    getDiagnosticsSnapshot().logEntries.find((e) => e.kind === 'pipeline.run_aborted')?.fields
+
+  const CONTEXT_WINDOW: PipelineError = {
+    kind: 'context-window',
+    target: 'narrative',
+    detectedBy: 'check',
+    estimate: 71_234,
+    window: 65_536,
+    windowSource: 'configured',
+    providerId: 'prov-1',
+    modelId: 'model-1',
+  }
+
+  const FAILURES: [string, PipelineError, string][] = [
+    [
+      'a provider timeout',
+      { kind: 'provider', reason: 'timeout', detail: 'classifier: timeout after 30000ms' },
+      'timeout',
+    ],
+    ['a context-window failure', CONTEXT_WINDOW, 'context-window'],
+    ['a phase-logic failure', { kind: 'phase-logic', detail: 'model refused' }, 'model refused'],
+  ]
+
+  beforeEach(() => {
+    resetSingletons()
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    resetSingletons()
+  })
+
+  // Under the real clock a stub phase takes 0 ms, so a constant-0 duration would pass.
+  it("sets each exit's durationMs to its at minus its enter's, a parallel group being one node", async () => {
+    const { ctx } = await makeHarness()
+    let clock = 1_000
+    vi.spyOn(Date, 'now').mockImplementation(() => (clock += 5))
+    definePipeline({
+      kind: 'timed',
+      phases: [
+        { name: 'first', run: finishes },
+        {
+          name: 'group',
+          parallel: [
+            { name: 'left', run: finishes },
+            { name: 'right', run: finishes },
+          ],
+        },
+        { name: 'last', run: finishes },
+      ],
+      ...timedBase,
+    })
+
+    const result = expectRan(await runPipeline('timed', ctx))
+
+    const events = captureOf(result.actionId)?.phaseEvents ?? []
+    expect(events.map((e) => [e.phase, e.kind])).toEqual([
+      ['first', 'enter'],
+      ['first', 'exit'],
+      ['group', 'enter'],
+      ['group', 'exit'],
+      ['last', 'enter'],
+      ['last', 'exit'],
+    ])
+    for (const exit of events.filter((e) => e.kind === 'exit')) {
+      const enter = events.find((e) => e.kind === 'enter' && e.phase === exit.phase)
+      expect(exit.durationMs).toBe(exit.at - enter!.at)
+    }
+    expect(events.filter((e) => e.kind === 'enter').some((e) => 'durationMs' in e)).toBe(false)
+  })
+
+  it('records user-cancel for a cancelled run', async () => {
+    const { ctx } = await makeHarness()
+    definePipeline({
+      kind: 'reason-cancel',
+      phases: [{ name: 'p', run: stopsWhenCancelled }],
+      ...timedBase,
+    })
+    pipelineEventBus.subscribe('phase_start', (e) => {
+      generationStore.getTxState().runs.get(e.runId)?.abortController.abort()
+    })
+
+    const result = expectRan(await runPipeline('reason-cancel', ctx))
+
+    expect(result.outcome).toBe('aborted')
+    expect(captureOf(result.actionId)).toMatchObject({
+      outcome: 'aborted',
+      outcomeReason: 'user-cancel',
+    })
+  })
+
+  it.each(FAILURES)(
+    'records %s by its concise reason, while run_aborted keeps the cause',
+    async (_label, error, reason) => {
+      const { ctx } = await makeHarness()
+      definePipeline({
+        kind: 'reason-failed',
+        phases: [{ name: 'p', run: failsWith(error) }],
+        ...timedBase,
+      })
+
+      const result = expectRan(await runPipeline('reason-failed', ctx))
+
+      expect(captureOf(result.actionId)).toMatchObject({ outcome: 'failed', outcomeReason: reason })
+      expect(runAbortedFields()).toMatchObject({ reason: 'phase-failure' })
+    },
+  )
+
+  // App settings are at their defaults: the classifier has no profile assigned.
+  it("records a pre-flight resolver failure's failure", async () => {
+    const { ctx } = await makeHarness()
+    definePipeline({
+      kind: 'reason-preflight',
+      phases: [{ name: 'classify', run: finishes, resolves: [{ target: 'classifier' }] }],
+      ...timedBase,
+    })
+
+    const result = expectRan(await runPipeline('reason-preflight', ctx))
+
+    expect(result.error).toMatchObject({ kind: 'config-resolver', failure: 'no-profile-assigned' })
+    expect(captureOf(result.actionId)).toMatchObject({
+      outcome: 'failed',
+      outcomeReason: 'no-profile-assigned',
+    })
+  })
+
+  it("records a throwing reversal's detail over the failure it replaced", async () => {
+    const { ctx } = await makeHarness()
+    configureDeltaActionPort({
+      ...realDeltaActionPort(),
+      reverseRunGroup: () => Promise.reject(new Error('reverse failed')),
+    })
+    definePipeline({
+      kind: 'reason-reversal',
+      phases: [{ name: 'p', run: failsWith({ kind: 'phase-logic', detail: 'model refused' }) }],
+      ...timedBase,
+    })
+
+    const result = expectRan(await runPipeline('reason-reversal', ctx))
+
+    expect(result.error).toEqual({
+      kind: 'orchestrator',
+      detail: 'reverse-replay failed: reverse failed',
+    })
+    expect(captureOf(result.actionId)?.outcomeReason).toBe('reverse-replay failed: reverse failed')
+  })
+
+  // The contrived trigger chained-and-parallel.test.ts pins: the commit's registry read throws.
+  it('keeps unwound for a run the orchestrator unwinds', async () => {
+    const { ctx } = await makeHarness()
+    async function* dropsRegistry(): AsyncGenerator<never, PhaseResult> {
+      __resetRegistry()
+      return { status: 'completed' }
+    }
+    definePipeline({
+      kind: 'reason-unwound',
+      phases: [{ name: 'p', run: dropsRegistry }],
+      ...timedBase,
+    })
+    let actionId: string | undefined
+    pipelineEventBus.subscribe('run_start', (e) => {
+      actionId = e.actionId
+    })
+
+    await expect(startPipeline('reason-unwound', ctx).origin).rejects.toThrow()
+
+    expect(captureOf(actionId!)).toMatchObject({ outcome: 'failed', outcomeReason: 'unwound' })
   })
 })

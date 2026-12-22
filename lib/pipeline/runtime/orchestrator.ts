@@ -41,6 +41,7 @@ import {
 import { checkConcurrencyContract } from './concurrency'
 import { pipelineEventBus } from './event-bus'
 import { readHeadEntryId } from './head-entry'
+import { outcomeReasonOf } from './outcome-reason'
 import { runPreflight, runPreflightSnapshot } from './preflight'
 
 class ActionLayerError extends Error {
@@ -366,17 +367,20 @@ async function runNode(
   runSettings: PreflightSnapshot,
 ): Promise<PhaseResult> {
   generationStore.setCurrentPhase(run.runId, node.name)
-  turnCaptureSink.appendPhaseEvent(run.actionId, {
-    phase: node.name,
-    kind: 'enter',
-    at: Date.now(),
-  })
+  const enteredAt = Date.now()
+  turnCaptureSink.appendPhaseEvent(run.actionId, { phase: node.name, kind: 'enter', at: enteredAt })
   pipelineEventBus.emit({ type: 'phase_start', runId: run.runId, name: node.name })
   const result =
     'parallel' in node
       ? await runParallelGroup(node.parallel, run, ctx, runSettings)
       : await consumePhase(node.run(phaseContextOf(run, ctx, runSettings)), run, ctx)
-  turnCaptureSink.appendPhaseEvent(run.actionId, { phase: node.name, kind: 'exit', at: Date.now() })
+  const exitedAt = Date.now()
+  turnCaptureSink.appendPhaseEvent(run.actionId, {
+    phase: node.name,
+    kind: 'exit',
+    at: exitedAt,
+    durationMs: exitedAt - enteredAt,
+  })
   generationStore.recordPhaseResult(run.runId, node.name, result)
   pipelineEventBus.emit({ type: 'phase_complete', runId: run.runId, name: node.name, result })
   return result
@@ -563,7 +567,7 @@ async function abortRun(run: RunState, ctx: RunCtx, cause: AbortCause): Promise<
       { runId: run.runId, outcome },
       { actionId: run.actionId },
     )
-  turnCaptureSink.endTurn(run.actionId, outcome, cause.reason)
+  turnCaptureSink.endTurn(run.actionId, outcome, outcomeReasonOf(failure))
   // A cancel is no failure, and the dev client's LogBox toasts every warn and error line.
   logger[failure === undefined ? 'debug' : 'error'](
     'pipeline.run_aborted',
