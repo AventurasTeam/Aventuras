@@ -56,7 +56,9 @@ Measured on `tauri-plugin-http` 2.8.2; the app now runs 2.10.0 with the features
 
 On abort, what the caller sees depends on when the signal fires:
 
-- before the response headers arrive: `new Error('Request cancelled')`;
+- before the response headers arrive: `new Error('Request cancelled')`, unless the plugin's first
+  IPC call fails on its own (a URL outside the scope, say), which rejects with that error as a bare
+  string;
 - after the headers: the body stream errors with the bare string `'Request cancelled'`.
 
 The wrapper honours a signal from `init` or from a `Request` passed as `input`. It deletes the

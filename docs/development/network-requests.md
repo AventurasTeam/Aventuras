@@ -29,8 +29,8 @@ the SDK unread. Read every logged body with `readLoggedBody`, which never throws
 
 - **A timeout makes an abort an `AbortError`.** `loggedFetch` given a `timeoutMs` wraps the request
   in a request guard, which maps a caller's abort to an `AbortError` and its own timeout to a
-  `RequestTimeoutError`. Without one, the plugin rejects with a plain `Error` before the headers,
-  and an aborted or cut stream errors with a bare string
+  `RequestTimeoutError`. Without one, the plugin usually rejects with a plain `Error` before the
+  headers, and an aborted or cut stream errors with a bare string
   ([network-transport.md](../architecture/network-transport.md#how-the-two-differ)). There, check
   `signal.aborted` first; do not rely on `error.name` or the message.
 - **The header timer stops at the headers; the idle timer bounds the body.** A non-streaming
