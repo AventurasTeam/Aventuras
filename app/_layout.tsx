@@ -28,7 +28,12 @@ import { useMemoryRunOutcomes } from '@/hooks/use-memory-run-outcomes'
 import { useMouseHistoryButtons } from '@/hooks/use-mouse-history-buttons'
 import { useOpenStoryLifetime } from '@/hooks/use-open-story-lifetime'
 import { appStackOf, type StackContainer } from '@/hooks/use-replace-story-stack'
-import { registerRejectionHandler, setTruncationSetWindowHandler, useBootstrap } from '@/lib/boot'
+import {
+  registerRejectionHandler,
+  setTruncationSetWindowHandler,
+  subscribeMainProcessLogs,
+  useBootstrap,
+} from '@/lib/boot'
 import { queryClient } from '@/lib/cache'
 import { DrizzleStudioDevTools, useDbMigrations } from '@/lib/db'
 import { DensityProvider } from '@/lib/density'
@@ -105,6 +110,9 @@ export default function RootLayout() {
   // on app_settings being hydrated and can run before migrations finish.
   useEffect(() => registerRejectionHandler(), [])
   useEffect(() => registerKeyRepeatGuard(), [])
+  // Above the language rebuild and keyed on leaving loading, so no rebuild or reset resubscribes.
+  const bootLeftLoading = phase !== 'loading'
+  useEffect(() => (bootLeftLoading ? subscribeMainProcessLogs() : undefined), [bootLeftLoading])
   // The truncation toast's `Set window` goes through the focused route's unsaved-edit guard. It
   // settles: the toast calls it with no catch, so a throw would skip the toast's dismiss.
   useEffect(() => {
