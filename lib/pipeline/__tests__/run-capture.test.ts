@@ -285,11 +285,20 @@ describe('readHeadEntryId', () => {
     expect(await readHeadEntryId(ctx.db, 'b1')).toBe('e_opening')
   })
 
-  // The earlier row goes in first, so index order alone would return it.
+  it('ranks position above createdAt', async () => {
+    const { ctx } = await makeHarness()
+    await ctx.db
+      .insert(storyEntries)
+      .values([entry('e_head', 2, 'ai_reply', 1), entry('e_older', 1, 'ai_reply', 9)])
+
+    expect(await readHeadEntryId(ctx.db, 'b1')).toBe('e_head')
+  })
+
+  // The later row goes in first: a backward index scan alone would return the other one.
   it('breaks a tie on position by the later createdAt', async () => {
     const { ctx } = await makeHarness()
-    await ctx.db.insert(storyEntries).values(entry('e_early', 2, 'ai_reply', 1))
     await ctx.db.insert(storyEntries).values(entry('e_late', 2, 'ai_reply', 5))
+    await ctx.db.insert(storyEntries).values(entry('e_early', 2, 'ai_reply', 1))
 
     expect(await readHeadEntryId(ctx.db, 'b1')).toBe('e_late')
   })
