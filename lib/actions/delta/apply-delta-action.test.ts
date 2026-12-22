@@ -1,11 +1,25 @@
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { branches, deltas, entities, stories, storyEntries, type NewEntity } from '@/lib/db'
+import {
+  branches,
+  deltas,
+  entities,
+  lore,
+  stories,
+  storyEntries,
+  translations,
+  type NewEntity,
+} from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { generationStore, resetAllStores, undoRedoStore } from '@/lib/stores'
 
 import type { DbCtx, DeltaSource, PipelineAction } from '../types'
+import {
+  SQLITE_FAILURE_MESSAGES,
+  type SqliteFailureKind,
+  type SqliteFailureMessage,
+} from './__tests__/sqlite-failure-messages'
 import { applyDeltaAction, applyDeltaActionGroup, settleUserWrites } from './apply-delta-action'
 import {
   __resetBranchWriteLocks,
@@ -13,6 +27,7 @@ import {
   releaseBranchWriteExclusive,
 } from './branch-write-lock'
 import { __redoGroupForTest } from './redo'
+import { DeltaWriteError } from './write-error'
 
 async function seed(db: Awaited<ReturnType<typeof createTestDb>>['db']) {
   await db.insert(stories).values({ id: 's1', title: 'T', createdAt: 1, updatedAt: 1 })
@@ -587,5 +602,225 @@ describe('the branch write lock (generation-pipeline.md → Branch write lock)',
     releaseBranchWriteExclusive('b1', 'act_pass')
     await settling
     expect(await user).toEqual({ status: 'ok', logPosition: 1 })
+  })
+})
+
+type TestDb = Awaited<ReturnType<typeof createTestDb>>['db']
+
+function capturedFailure(
+  platform: SqliteFailureMessage['platform'],
+  kind: SqliteFailureKind,
+): SqliteFailureMessage {
+  const found = SQLITE_FAILURE_MESSAGES.find((m) => m.platform === platform && m.kind === kind)
+  if (found === undefined) throw new Error(`no ${platform} ${kind} capture`)
+  return found
+}
+
+/** Every transaction rejects with `cause`, as the runtime's binding rejects a refused write. */
+const refusing = (db: DbCtx['db'], cause: unknown): DbCtx => ({
+  db,
+  runInTransaction: () => Promise.reject(cause),
+})
+
+// `select` throws `error` while `failing()` holds; every other member is the real handle's.
+function selectThrowing(db: DbCtx['db'], failing: () => boolean, error: Error): DbCtx['db'] {
+  return new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop === 'select' && failing())
+        return () => {
+          throw error
+        }
+      return Reflect.get(target, prop, receiver) as unknown
+    },
+  })
+}
+
+async function rejectionOf(work: Promise<unknown>): Promise<unknown> {
+  return work.then(
+    () => {
+      throw new Error('expected the write to reject')
+    },
+    (e: unknown) => e,
+  )
+}
+
+const character = (id: string): NewEntity => ({
+  id,
+  branchId: 'b1',
+  kind: 'character',
+  name: id,
+  status: 'active',
+  injectionMode: 'auto',
+  createdAt: 1,
+  updatedAt: 1,
+})
+
+const createCharacter = (id: string): PipelineAction => ({
+  kind: 'createEntity',
+  source: 'user_edit',
+  payload: { entry: character(id) },
+})
+
+const describeCharacter = (id: string): PipelineAction => ({
+  kind: 'updateEntity',
+  source: 'user_edit',
+  payload: { branchId: 'b1', id, patch: { description: `${id}, described` } },
+})
+
+const deleteLore = (id: string): PipelineAction => ({
+  kind: 'deleteLore',
+  source: 'user_edit',
+  payload: { branchId: 'b1', id },
+})
+
+async function seedLoreWithTranslation(db: TestDb): Promise<void> {
+  await db.insert(lore).values({
+    id: 'lore_1',
+    branchId: 'b1',
+    title: 'The Ashfall',
+    body: 'Ash fell for a year.',
+    injectionMode: 'auto',
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  await db.insert(translations).values({
+    id: 'tr_1',
+    branchId: 'b1',
+    targetKind: 'lore',
+    targetId: 'lore_1',
+    field: 'title',
+    language: 'cs',
+    translatedText: 'Popelopad',
+    createdAt: 1,
+    updatedAt: 1,
+  })
+}
+
+describe('a write its transaction refuses (DeltaWriteError)', () => {
+  beforeEach(() => {
+    resetAllStores()
+  })
+  afterEach(() => {
+    resetAllStores()
+  })
+
+  it('throws DeltaWriteError for one delta, holding the cause, its message and the target', async () => {
+    const { db } = await createTestDb()
+    await seed(db)
+    const failure = capturedFailure('desktop', 'unique-primary-key')
+    const cause = new Error(failure.message)
+
+    const error = await rejectionOf(
+      applyDeltaAction(
+        { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
+        refusing(db, cause),
+      ),
+    )
+
+    expect(error).toBeInstanceOf(DeltaWriteError)
+    const typed = error as DeltaWriteError
+    expect(typed.name).toBe('DeltaWriteError')
+    expect(typed.message).toBe(failure.message)
+    expect(typed.cause).toBe(cause)
+    expect(typed.targets).toEqual([{ table: 'entities', id: 'char_1' }])
+  })
+
+  it("names a delete's cascaded rows among one delta's targets", async () => {
+    const { db } = await createTestDb()
+    await seed(db)
+    await seedLoreWithTranslation(db)
+    const failure = capturedFailure('android', 'foreign-key')
+
+    const error = await rejectionOf(
+      applyDeltaAction(
+        { action: deleteLore('lore_1'), actionId: 'act_1', branchId: 'b1' },
+        refusing(db, new Error(failure.message)),
+      ),
+    )
+
+    expect(error).toBeInstanceOf(DeltaWriteError)
+    expect((error as DeltaWriteError).targets).toEqual([
+      { table: 'lore', id: 'lore_1' },
+      { table: 'translations', id: 'tr_1' },
+    ])
+  })
+
+  it('throws DeltaWriteError for a group, holding every prepared target', async () => {
+    const { db } = await createTestDb()
+    await seed(db)
+    await seedLoreWithTranslation(db)
+    const failure = capturedFailure('android', 'not-null')
+
+    const error = await rejectionOf(
+      applyDeltaActionGroup(
+        [createCharacter('char_1'), deleteLore('lore_1')],
+        { actionId: 'act_1', branchId: 'b1' },
+        refusing(db, new Error(failure.message)),
+      ),
+    )
+
+    expect(error).toBeInstanceOf(DeltaWriteError)
+    const typed = error as DeltaWriteError
+    expect(typed.message).toBe(failure.message)
+    expect(typed.targets).toEqual([
+      { table: 'entities', id: 'char_1' },
+      { table: 'lore', id: 'lore_1' },
+      { table: 'translations', id: 'tr_1' },
+    ])
+  })
+
+  it.each([
+    [
+      'one delta',
+      (ctx: DbCtx) =>
+        applyDeltaAction(
+          { action: describeCharacter('char_a'), actionId: 'act_1', branchId: 'b1' },
+          ctx,
+        ),
+    ],
+    [
+      'a group',
+      (ctx: DbCtx) =>
+        applyDeltaActionGroup(
+          [describeCharacter('char_a')],
+          { actionId: 'act_1', branchId: 'b1' },
+          ctx,
+        ),
+    ],
+  ])("passes a handler's throw through untyped for %s", async (_label, write) => {
+    const { db, runInTransaction } = await createTestDb()
+    await seed(db)
+    await db.insert(entities).values(character('char_a'))
+    const thrown = new Error('disk I/O error')
+
+    const error = await rejectionOf(
+      write({ db: selectThrowing(db, () => true, thrown), runInTransaction }),
+    )
+
+    expect(error).toBe(thrown)
+  })
+
+  it('passes a throw after the commit through untyped: the readback', async () => {
+    const { db, runInTransaction } = await createTestDb()
+    await seed(db)
+    let committed = false
+    const thrown = new Error('readback failed')
+    const ctx: DbCtx = {
+      db: selectThrowing(db, () => committed, thrown),
+      runInTransaction: async (ops) => {
+        await runInTransaction(ops)
+        committed = true
+      },
+    }
+
+    const error = await rejectionOf(
+      applyDeltaAction(
+        { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
+        ctx,
+      ),
+    )
+
+    expect(error).toBe(thrown)
+    expect(await db.select().from(entities).where(eq(entities.id, 'char_1'))).toHaveLength(1)
   })
 })

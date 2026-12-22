@@ -7,8 +7,10 @@ import { generationStore, resetAllStores } from '@/lib/stores'
 import type { PlaceSaveRefusal } from '@/lib/world'
 
 import { commitRowSave, flatRowSaveResult, type RowSaveResult } from './commit-row-save'
+import { SQLITE_FAILURE_MESSAGES } from '../delta/__tests__/sqlite-failure-messages'
 import { withKeyLock } from '../delta/key-lock'
 import { rowLock } from '../delta/row-locks'
+import { DeltaWriteError } from '../delta/write-error'
 import type { DbCtx, PipelineAction } from '../types'
 
 async function setup() {
@@ -192,6 +194,31 @@ describe('commitRowSave — place rules', () => {
         ctx,
       ),
     ).toMatchObject({ status: 'rejected', code: 'retired-parent' })
+  })
+})
+
+describe('commitRowSave — a write the database refuses', () => {
+  it("logs the cause's message unchanged and rethrows the typed error", async () => {
+    const { db } = await setup()
+    await db.insert(entities).values([loc('loc_a', null), loc('loc_b', null)])
+    const failure = SQLITE_FAILURE_MESSAGES.find(
+      (m) => m.platform === 'desktop' && m.kind === 'not-null',
+    )
+    if (failure === undefined) throw new Error('no desktop not-null capture')
+    const refusing = { db, runInTransaction: () => Promise.reject(new Error(failure.message)) }
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+
+    await expect(save(() => [setParent('loc_a', 'loc_b')], refusing)).rejects.toBeInstanceOf(
+      DeltaWriteError,
+    )
+
+    expect(error).toHaveBeenCalledWith('action_layer.entity_save_failed', {
+      branchId: 'b1',
+      id: 'loc_a',
+      create: false,
+      actions: ['updateEntity'],
+      error: failure.message,
+    })
   })
 })
 
