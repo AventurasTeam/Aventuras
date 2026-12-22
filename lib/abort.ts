@@ -6,7 +6,7 @@ export type AbortCause = 'stop' | 'timeout'
 
 const causes = new WeakMap<AbortSignal, AbortCause>()
 
-/** Which of the two causes aborted `signal`, as recorded by `boundedSignal`. */
+/** Which of the two causes aborted `signal`, as recorded by `boundedSignal` and `linkedAbort`. */
 export function abortCauseOf(signal: AbortSignal): AbortCause {
   return causes.get(signal) ?? 'stop'
 }
@@ -46,14 +46,22 @@ export function boundedSignal(
   }
 }
 
-/** A signal that aborts when `outer` does or when `abort()` is called; `dispose` unhooks `outer`. */
+/**
+ * A signal that aborts when `outer` does, keeping its cause, or when `abort()` is called, a stop;
+ * `dispose` unhooks `outer`.
+ */
 export function linkedAbort(outer: AbortSignal | undefined): {
   signal: AbortSignal
   abort: () => void
   dispose: () => void
 } {
   const controller = new AbortController()
-  const relay = () => controller.abort(outer?.reason)
+  const relay = () => {
+    // The first abort's cause stands: a later outer expiry doesn't turn an abort() into a timeout.
+    if (controller.signal.aborted) return
+    if (outer) causes.set(controller.signal, abortCauseOf(outer))
+    controller.abort(outer?.reason)
+  }
   if (outer?.aborted) relay()
   else outer?.addEventListener('abort', relay)
   return {

@@ -1,5 +1,7 @@
+import { abortCauseOf } from '@/lib/abort'
 import { httpCallSink } from '@/lib/diagnostics'
 import { isJsonObject } from '@/lib/json-object'
+import { messageOf } from '@/lib/thrown'
 
 import { platformFetch } from './platform-fetch'
 
@@ -91,6 +93,12 @@ function rewrittenInit(
   return body === undefined ? init : { ...init, body: JSON.stringify(rewriteBody(body)) }
 }
 
+// The caller's own signal, not the Request's copy, records a timeout; what fetch threw never does.
+function failureFor(err: unknown, signal: AbortSignal | null | undefined): unknown {
+  if (signal?.aborted !== true || abortCauseOf(signal) !== 'timeout') return err
+  return Object.assign(new Error(messageOf(err)), { name: 'TimeoutError' })
+}
+
 export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof fetch {
   const { fetchImpl } = options
 
@@ -156,7 +164,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
               responseHeaders,
               streamed: false,
             })
-            httpCallSink.failCall(id, err)
+            httpCallSink.failCall(id, failureFor(err, givenInit?.signal))
           }
           return response
         }
@@ -171,7 +179,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
               streamed: true,
             })
           } catch (err) {
-            httpCallSink.failCall(id, err)
+            httpCallSink.failCall(id, failureFor(err, givenInit?.signal))
           }
         })()
 
@@ -201,7 +209,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
 
       return response
     } catch (err) {
-      httpCallSink.failCall(id, err)
+      httpCallSink.failCall(id, failureFor(err, givenInit?.signal))
       throw err
     }
   }
