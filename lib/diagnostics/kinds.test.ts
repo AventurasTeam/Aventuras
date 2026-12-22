@@ -1,5 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
+import { MAIN_LOG_SUBSYSTEMS, MAIN_MIRRORED_KINDS } from '@/electron/observability/logger'
+
+import { ALWAYS_RECORDED } from './core/logger'
 import {
   EVENT_NAME_REGEX,
   eventNameOf,
@@ -46,5 +49,18 @@ describe('kinds', () => {
       'history',
     ])
     expectTypeOf<(typeof LOG_SUBSYSTEMS)[number]>().toEqualTypeOf<LogSubsystem>()
+  })
+
+  // electron/ can't import lib/, so main's copies are checked from this side.
+  it("names only renderer subsystems in Electron main's tuple", () => {
+    expect(MAIN_LOG_SUBSYSTEMS.length).toBeGreaterThan(0)
+    for (const subsystem of MAIN_LOG_SUBSYSTEMS) {
+      expect(LOG_SUBSYSTEMS, `main's '${subsystem}'`).toContain(subsystem)
+    }
+  })
+
+  it('mirrors in Electron main only kinds the renderer always records', () => {
+    expect(MAIN_MIRRORED_KINDS.size).toBeGreaterThan(0)
+    for (const kind of MAIN_MIRRORED_KINDS) expect(ALWAYS_RECORDED.has(kind), kind).toBe(true)
   })
 })
