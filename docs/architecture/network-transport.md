@@ -34,7 +34,7 @@ For an app that talks to endpoints the user chooses, that exception is the commo
 
 ## How the two differ
 
-Measured on `tauri-plugin-http` 2.8.2; the app now runs 2.9.0 with the features in
+Measured on `tauri-plugin-http` 2.8.2; the app now runs 2.10.0 with the features in
 [What the app runs](#what-the-app-runs).
 
 |                 | `plugin-http`                                                                                                                                                                                                                  | WebView `fetch`                                                                                                                                                                                                                                                                     |
@@ -49,21 +49,21 @@ Measured on `tauri-plugin-http` 2.8.2; the app now runs 2.9.0 with the features 
 | Streaming       | `ReadableStream`, pull-based, one IPC round trip per reqwest chunk, raw bytes (since 2.4.0)                                                                                                                                    | Native, no IPC                                                                                                                                                                                                                                                                      |
 | Abort           | Cancels the Rust request, including mid-stream (since 2.5.5), but never rejects with an `AbortError`                                                                                                                           | Standard `AbortError`                                                                                                                                                                                                                                                               |
 | Connections     | A new reqwest `Client` per request: no keep-alive, no HTTP/2 reuse (upstream #3024, open)                                                                                                                                      | Pooled                                                                                                                                                                                                                                                                              |
-| Request body    | Buffered, then sent as a JSON number array (`Array.from(new Uint8Array(buf))`), several times its size in the WebView heap                                                                                                     | Native                                                                                                                                                                                                                                                                              |
+| Request body    | Buffered, then sent over IPC as raw bytes. Android's IPC goes through `postMessage`, so there it is a JSON number array, several times its size in the WebView heap                                                            | Native                                                                                                                                                                                                                                                                              |
 | TLS roots       | Bundled webpki roots; the OS store is added with `rustls-tls-native-roots`                                                                                                                                                     | OS store                                                                                                                                                                                                                                                                            |
 | Compression     | With the `gzip`/`brotli`/`zstd` features, negotiated and decoded in Rust; without them, none                                                                                                                                   | Native                                                                                                                                                                                                                                                                              |
 | DevTools        | Only the IPC calls show                                                                                                                                                                                                        | Real Network tab                                                                                                                                                                                                                                                                    |
 
 On abort, what the caller sees depends on when the signal fires:
 
-- before the plugin's first IPC call, or between it and the send: `new Error('Request cancelled')`;
-- while waiting for the response headers, the usual case: the bare string `'Request canceled'` (one
-  "l"), the Rust error serialized over IPC;
+- before the response headers arrive: `new Error('Request cancelled')`, unless the plugin's first
+  IPC call fails on its own (a URL outside the scope, say), which rejects with that error as a bare
+  string;
 - after the headers: the body stream errors with the bare string `'Request cancelled'`.
 
-The wrapper reads the signal from `init` only; a `signal` on a `Request` passed as `input` is
-ignored. It also deletes the plugin's own options (`maxRedirections`, `connectTimeout`, `proxy`,
-`danger`) from the `init` object it is given.
+The wrapper honours a signal from `init` or from a `Request` passed as `input`. It deletes the
+plugin's own options (`maxRedirections`, `connectTimeout`, `proxy`, `danger`) from the `init` object
+it is given.
 
 ## What the server sees
 
@@ -97,7 +97,7 @@ because the helpers send no `Origin`.
 
 ## What the app runs
 
-- `tauri-plugin-http` 2.9.0, crate and npm package, with default features off and `rustls-tls`
+- `tauri-plugin-http` 2.10.0, crate and npm package, with default features off and `rustls-tls`
   (webpki roots, ring), `http2`, `charset`, `system-proxy`, `gzip`, `brotli`, `zstd` and
   `unsafe-headers` on; Windows and Linux add `rustls-tls-native-roots`. Not enabled: `cookies`,
   `dangerous-settings`. It pulls reqwest 0.12. The four `http:allow-fetch*` permissions in

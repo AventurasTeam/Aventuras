@@ -94,15 +94,19 @@
         <span
           class="transition-colors duration-200"
           class:text-primary={isReasoningPhase}
-          class:text-muted-foreground={!isReasoningPhase}>{reasoningTokens}r</span
+          class:text-muted-foreground={!isReasoningPhase}
         >
+          {reasoningTokens}r
+        </span>
         <span class="text-muted-foreground/50 mx-0.5">+</span>
       {/if}
       <span
         class="transition-colors duration-200"
         class:text-primary={isContentPhase}
-        class:text-muted-foreground={!isContentPhase}>{contentTokens}</span
+        class:text-muted-foreground={!isContentPhase}
       >
+        {contentTokens}
+      </span>
       <span class="text-muted-foreground ml-0.5">tokens</span>
     </span>
 
@@ -123,13 +127,15 @@
 
     <!-- Placeholder for action buttons (invisible, reserves space to match StoryEntry) -->
     <div class="invisible flex items-center gap-0.5">
-      <span class="inline-flex h-7 w-7 items-center justify-center"
-        ><Volume2 class="h-4 w-4" /></span
-      >
-      <span class="inline-flex h-7 w-7 items-center justify-center"><Pencil class="h-4 w-4" /></span
-      >
-      <span class="inline-flex h-7 w-7 items-center justify-center"><Trash2 class="h-4 w-4" /></span
-      >
+      <span class="inline-flex h-7 w-7 items-center justify-center">
+        <Volume2 class="h-4 w-4" />
+      </span>
+      <span class="inline-flex h-7 w-7 items-center justify-center">
+        <Pencil class="h-4 w-4" />
+      </span>
+      <span class="inline-flex h-7 w-7 items-center justify-center">
+        <Trash2 class="h-4 w-4" />
+      </span>
     </div>
   </div>
 

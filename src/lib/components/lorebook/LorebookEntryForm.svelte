@@ -398,9 +398,9 @@
         >
           <span class="flex items-center gap-2 text-sm font-medium">
             Hidden Info
-            <span class="text-muted-foreground text-xs font-normal"
-              >(secrets the protagonist doesn't know)</span
-            >
+            <span class="text-muted-foreground text-xs font-normal">
+              (secrets the protagonist doesn't know)
+            </span>
           </span>
           {#if showHiddenInfo}
             <ChevronUp class="text-muted-foreground h-4 w-4" />

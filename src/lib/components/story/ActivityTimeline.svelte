@@ -90,10 +90,12 @@
             : row.running
               ? 'text-foreground'
               : 'text-muted-foreground'}
-          class:line-through={row.skipped}>{row.label}</span
-        >{#if row.detail}<span class="text-muted-foreground/60">
-            · {row.detail}</span
-          >{/if}{#if row.running}<span class="text-primary/60"> …</span>{/if}
+          class:line-through={row.skipped}
+        >
+          {row.label}
+        </span>{#if row.detail}<span class="text-muted-foreground/60">
+            · {row.detail}
+          </span>{/if}{#if row.running}<span class="text-primary/60"> …</span>{/if}
       </span>
     </div>
     {#if row.error}

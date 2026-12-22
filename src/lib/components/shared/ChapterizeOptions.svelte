@@ -76,8 +76,9 @@
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2 pl-6">
             <ScanSearch class="text-muted-foreground h-4 w-4" />
-            <span class="text-muted-foreground text-sm">Populate characters, locations & items</span
-            >
+            <span class="text-muted-foreground text-sm">
+              Populate characters, locations & items
+            </span>
           </div>
           <Switch
             checked={chapterizeIncludeClassification}

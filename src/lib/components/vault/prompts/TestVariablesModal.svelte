@@ -309,9 +309,9 @@
       <ResponsiveModal.Title class="flex items-center gap-2">
         Test Variables
         {#if overrideCount > 0}
-          <Badge variant="default" class="text-[10px]"
-            >{overrideCount} override{overrideCount === 1 ? '' : 's'}</Badge
-          >
+          <Badge variant="default" class="text-[10px]">
+            {overrideCount} override{overrideCount === 1 ? '' : 's'}
+          </Badge>
         {/if}
       </ResponsiveModal.Title>
       <ResponsiveModal.Description>

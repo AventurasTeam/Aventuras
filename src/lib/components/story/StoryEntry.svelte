@@ -1561,9 +1561,9 @@
                the Response info block at both sizes rather than becoming a row in it. -->
           <div class="flex justify-between gap-3">
             <span class="text-muted-foreground shrink-0">Entry number</span>
-            <span class="text-foreground text-right font-medium tabular-nums"
-              >{entryNumber(entry)}</span
-            >
+            <span class="text-foreground text-right font-medium tabular-nums">
+              {entryNumber(entry)}
+            </span>
           </div>
         {/snippet}
         {#if showInfo}

@@ -249,18 +249,21 @@
     <Badge
       variant="outline"
       class="border-green-500/40 bg-green-500/5 text-green-700 dark:text-green-400"
-      >Tier 1: {tierCount(entries, 1)}</Badge
     >
+      Tier 1: {tierCount(entries, 1)}
+    </Badge>
     <Badge
       variant="outline"
       class="border-amber-500/40 bg-amber-500/5 text-amber-700 dark:text-amber-400"
-      >Tier 2: {tierCount(entries, 2)}</Badge
     >
+      Tier 2: {tierCount(entries, 2)}
+    </Badge>
     <Badge
       variant="outline"
       class="border-purple-500/40 bg-purple-500/5 text-purple-700 dark:text-purple-400"
-      >Tier 3: {tierCount(entries, 3)}</Badge
     >
+      Tier 3: {tierCount(entries, 3)}
+    </Badge>
   </div>
 {/snippet}
 
@@ -272,10 +275,10 @@
         Style Review
       </h3>
       {#if styleReview.status === 'applied'}
-        <Badge variant="outline" class="text-muted-foreground font-normal"
-          >{styleReview.guidance.reviewedEntryCount}
-          {styleReview.guidance.reviewedEntryCount === 1 ? 'entry' : 'entries'} reviewed</Badge
-        >
+        <Badge variant="outline" class="text-muted-foreground font-normal">
+          {styleReview.guidance.reviewedEntryCount}
+          {styleReview.guidance.reviewedEntryCount === 1 ? 'entry' : 'entries'} reviewed
+        </Badge>
       {/if}
     </div>
     {#if styleReview.status === 'applied'}
@@ -308,18 +311,20 @@
                 class="space-y-1 rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1.5 text-sm"
               >
                 <div class="flex items-center gap-2">
-                  <span class="min-w-0 font-medium text-amber-700 dark:text-amber-400"
-                    >{pattern.phrase}</span
-                  >
+                  <span class="min-w-0 font-medium text-amber-700 dark:text-amber-400">
+                    {pattern.phrase}
+                  </span>
                   <span class="ml-auto flex shrink-0 items-center gap-1">
                     <Badge
                       variant="outline"
                       class={cn(chipClass, 'text-muted-foreground')}
-                      title="Times it was used">{pattern.frequency}×</Badge
+                      title="Times it was used"
                     >
-                    <Badge variant="outline" class={cn(chipClass, severityChips[pattern.severity])}
-                      >{pattern.severity}</Badge
-                    >
+                      {pattern.frequency}×
+                    </Badge>
+                    <Badge variant="outline" class={cn(chipClass, severityChips[pattern.severity])}>
+                      {pattern.severity}
+                    </Badge>
                   </span>
                 </div>
                 {@render patternText("What's wrong", pattern.issue)}
@@ -415,8 +420,9 @@
 
           <span
             class="text-muted-foreground shrink-0 text-[10px] tracking-wide uppercase opacity-70"
-            >{entry.type}</span
           >
+            {entry.type}
+          </span>
 
           {#if entry.reason && entry.stickyPositionsLeft === undefined}
             <span class="text-muted-foreground min-w-0 truncate text-xs" title={entry.reason}>
@@ -514,13 +520,15 @@
                     <span
                       class="text-muted-foreground bg-background rounded border px-2.5 py-0.5 font-mono text-xs"
                       title="Tokens these two blocks cost in the prompt, counted when they were built"
-                      >~{formatTokens(totalTokens)} tok</span
                     >
+                      ~{formatTokens(totalTokens)} tok
+                    </span>
                   {/if}
                   <span
                     class="text-foreground bg-background rounded border px-2.5 py-0.5 font-mono font-bold"
-                    >{total}</span
                   >
+                    {total}
+                  </span>
                 </div>
               </div>
               {#each sections as section (section.title)}

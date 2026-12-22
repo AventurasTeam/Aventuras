@@ -191,13 +191,13 @@
                     <p class="text-muted-foreground flex justify-between text-xs">
                       <span>{lorebook.loadingMessage || 'Processing...'}</span>
                       {#if lorebook.classificationProgress}
-                        <span
-                          >{Math.round(
+                        <span>
+                          {Math.round(
                             (lorebook.classificationProgress.current /
                               lorebook.classificationProgress.total) *
                               100,
-                          )}%</span
-                        >
+                          )}%
+                        </span>
                       {/if}
                     </p>
                     {#if lorebook.classificationProgress}

@@ -253,9 +253,9 @@
                   </div>
 
                   <div class="flex items-center justify-between pt-2">
-                    <Label class="text-muted-foreground text-sm font-normal"
-                      >Translate my input</Label
-                    >
+                    <Label class="text-muted-foreground text-sm font-normal">
+                      Translate my input
+                    </Label>
                     <Switch
                       checked={settings.translationSettings.translateUserInput}
                       onCheckedChange={(v) =>
@@ -266,9 +266,9 @@
                   </div>
 
                   <div class="flex items-center justify-between">
-                    <Label class="text-muted-foreground text-sm font-normal"
-                      >Translate World State</Label
-                    >
+                    <Label class="text-muted-foreground text-sm font-normal">
+                      Translate World State
+                    </Label>
                     <Switch
                       checked={settings.translationSettings.translateWorldState}
                       onCheckedChange={(v) =>

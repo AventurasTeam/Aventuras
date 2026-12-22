@@ -325,8 +325,10 @@
             <div class="space-y-1.5">
               <Label
                 for="ai-guidance-supp"
-                class="text-muted-foreground text-[10px] tracking-wider uppercase">Guidance</Label
+                class="text-muted-foreground text-[10px] tracking-wider uppercase"
               >
+                Guidance
+              </Label>
               <Textarea
                 id="ai-guidance-supp"
                 value={supportingCharacterGuidance}

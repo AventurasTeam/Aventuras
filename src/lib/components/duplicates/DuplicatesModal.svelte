@@ -223,9 +223,9 @@
           {@const group = groups.find((g) => g.key === previewKey)!}
           <div class="space-y-3">
             <p class="text-muted-foreground text-xs leading-relaxed">
-              Keeping <span class="text-foreground font-medium"
-                >{group.entities.find((e) => e.id === activePlan.primaryId)?.name}</span
-              >
+              Keeping <span class="text-foreground font-medium">
+                {group.entities.find((e) => e.id === activePlan.primaryId)?.name}
+              </span>
               and removing {activePlan.absorbing.join(', ')}. This cannot be undone.
             </p>
 

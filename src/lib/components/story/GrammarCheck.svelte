@@ -154,9 +154,9 @@
                     onclick={() => handleApplySuggestion(issue, suggestionIndex)}
                   >
                     <Check class="h-3 w-3 shrink-0" />
-                    <span class="max-w-[120px] truncate sm:max-w-none"
-                      >{suggestion || '(remove)'}</span
-                    >
+                    <span class="max-w-[120px] truncate sm:max-w-none">
+                      {suggestion || '(remove)'}
+                    </span>
                   </button>
                 {/each}
                 {#if issue.kind.toLowerCase().includes('spell')}

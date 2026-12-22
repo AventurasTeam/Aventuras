@@ -305,9 +305,9 @@
         {#if IconComponent}
           <IconComponent class="h-4 w-4 shrink-0" style="color: {variable.color}" />
         {:else}
-          <span class="shrink-0 text-sm font-medium" style="color: {variable.color}"
-            >{variable.displayName}</span
-          >
+          <span class="shrink-0 text-sm font-medium" style="color: {variable.color}">
+            {variable.displayName}
+          </span>
         {/if}
 
         <code

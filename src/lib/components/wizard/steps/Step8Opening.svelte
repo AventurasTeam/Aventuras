@@ -232,9 +232,9 @@
         <!-- Greeting Selection (if alternate greetings exist) -->
         {#if cardImportedAlternateGreetings.length > 0}
           <div>
-            <Label class="text-muted-foreground mb-2 block text-xs font-medium"
-              >Select Opening</Label
-            >
+            <Label class="text-muted-foreground mb-2 block text-xs font-medium">
+              Select Opening
+            </Label>
             <div class="flex flex-wrap gap-2">
               <Button
                 size="sm"
@@ -386,12 +386,13 @@
             {#if openingReceivesStart === false}
               <p class="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
                 The active prompt pack features the opening template that does not use
-                <code class="bg-muted rounded px-1 py-0.5 font-mono"
-                  >{`{{ ${STARTING_TIME_VAR} }}`}</code
-                >, which means that starting time guidance will have no effect. Add a
-                <code class="bg-muted rounded px-1 py-0.5 font-mono"
-                  >TIME: opening ends at {`{{ ${STARTING_TIME_VAR} }}`}</code
-                > line above the protagonist in the opening templates, or choose a pack that has it.
+                <code class="bg-muted rounded px-1 py-0.5 font-mono">
+                  {`{{ ${STARTING_TIME_VAR} }}`}
+                </code>, which means that starting time guidance will have no effect. Add a
+                <code class="bg-muted rounded px-1 py-0.5 font-mono">
+                  TIME: opening ends at {`{{ ${STARTING_TIME_VAR} }}`}
+                </code> line above the protagonist in the opening templates, or choose a pack that has
+                it.
               </p>
             {/if}
             <div class="flex gap-2">

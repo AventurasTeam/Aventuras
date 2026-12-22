@@ -62,9 +62,9 @@
   >
     <div class="text-muted-foreground mb-2 flex items-center gap-2 text-xs tracking-wide uppercase">
       <span>What do you do?</span>
-      <span class="text-muted-foreground/60 hidden sm:inline"
-        >(Press 1-{ui.actionChoices.length} to quick select)</span
-      >
+      <span class="text-muted-foreground/60 hidden sm:inline">
+        (Press 1-{ui.actionChoices.length} to quick select)
+      </span>
     </div>
 
     {#each ui.actionChoices as choice, index (index)}
