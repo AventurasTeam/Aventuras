@@ -484,12 +484,18 @@ describe('createEmbedderDownloadDriver (native) — computeSha256', () => {
     ).resolves.toBe(sha256('{"model_type":"bert"}'))
   })
 
-  it('lets the event loop run between chunks of a large file', async () => {
+  // Four 1 MiB reads, with the clock moved by `msPerRead` at each; returns what ran between reads.
+  async function hashLargeGraph(msPerRead: number): Promise<string[][]> {
     const graph = 'g'.repeat(3 * 1024 * 1024 + 7)
     disk.dirs.add(dirOf())
     disk.files.set(`${dirOf()}/model.onnx`, graph)
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
     const events: string[] = []
-    disk.onRead = () => events.push('read')
+    disk.onRead = () => {
+      now += msPerRead
+      events.push('read')
+    }
     const ticker = setInterval(() => events.push('tick'), 0)
 
     let hashed: string
@@ -505,10 +511,20 @@ describe('createEmbedderDownloadDriver (native) — computeSha256', () => {
     expect(hashed).toBe(sha256(graph))
     const reads = events.flatMap((event, index) => (event === 'read' ? [index] : []))
     expect(reads).toHaveLength(4)
-    // A tick lands between every two reads, not only before the first or after the last.
-    for (let i = 1; i < reads.length; i++) {
-      expect(events.slice(reads[i - 1], reads[i])).toContain('tick')
-    }
+    return reads.slice(1).map((read, i) => events.slice(reads[i] + 1, read))
+  }
+
+  it('reads on without yielding while the hashing stays under its time budget', async () => {
+    const between = await hashLargeGraph(0)
+
+    expect(between).toEqual([[], [], []])
+  })
+
+  it('lets the event loop run each time 50 ms of hashing has passed since it last did', async () => {
+    // 30 ms a read: the budget runs out at the second read, and not again before the last.
+    const between = await hashLargeGraph(30)
+
+    expect(between.map((ran) => ran.includes('tick'))).toEqual([false, true, false])
   })
 })
 

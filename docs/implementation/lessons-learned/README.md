@@ -125,6 +125,10 @@ slice plans when relevant.
   — the `timeout` option is ignored and there are no idle periods, so the
   task runs when the JS queue first drains, ahead of a WebView's first
   paint; hook the paint signal instead.
+- [On Android, `setTimeout(0)` waits for the next frame](./rn-settimeout-zero-waits-for-a-frame.md)
+  — bridgeless timers fire from a Choreographer frame callback, so each
+  yield costs up to a frame (8.3 ms at 120 Hz); yield a long loop by
+  elapsed time, not per item.
 - [expo-dom's boot script can run after the document's bundle on Android](./expo-dom-boot-script-races-the-bundle.md)
   — react-native-webview injects the host OS and first props from
   `onPageStarted`, so a fast bundle finds them missing and the document
