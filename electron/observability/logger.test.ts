@@ -285,6 +285,18 @@ describe('mainLog', () => {
       page.fire('did-navigate')
       expect(page.listenerCount()).toBe(0)
     })
+
+    it('drains to a sender that subscribes again', () => {
+      const page = fakeSender((sendCount) => {
+        if (sendCount === 1) throw new Error('send failed')
+      })
+      subscribeMainLogs(page.sender)
+      emitNumbered(0, 1)
+
+      subscribeMainLogs(page.sender)
+
+      expect(page.ns()).toEqual([0])
+    })
   })
 
   describe('fields', () => {
