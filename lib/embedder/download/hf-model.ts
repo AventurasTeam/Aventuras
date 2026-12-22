@@ -1,14 +1,15 @@
-// Resolves a HF model id to one commit and the files an install needs; pure apart from `fetch`,
-// shared by both drivers. Spec: docs/ui/patterns/embedder-download.md → Custom HF id variant.
+// Resolves a HF model id to one commit and the files an install needs, shared by both drivers.
+// Spec: docs/ui/patterns/embedder-download.md → Custom HF id variant.
 import { z } from 'zod'
 
+import { logger } from '@/lib/diagnostics'
 import { messageOf } from '@/lib/thrown'
 
 import type { DownloadPlanRow } from './catalog-files'
 import { hfStatusCause } from './failure'
+import { hfRequest } from './hf-request'
 
 const HF_ORIGIN = 'https://huggingface.co'
-const FETCH_TIMEOUT_MS = 15_000
 
 const MODEL_ID_SHAPE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 const HF_MODEL_URL = /^https?:\/\/(?:www\.)?huggingface\.co\/([^?#]*)/i
@@ -105,22 +106,6 @@ export function parseHfModelInput(input: string): { ok: true; id: string } | { o
   return isValidModelId(candidate) ? { ok: true, id: candidate } : { ok: false }
 }
 
-// The timer runs through `read`: a 200 whose body never ends must time out too. AbortSignal.timeout
-// is a static Hermes has historically lacked, so the timer is built by hand, as model-card.ts does.
-async function fetchWithTimeout<T>(
-  fetchImpl: typeof fetch,
-  url: string,
-  read: (res: Response) => Promise<T>,
-): Promise<T> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
-  try {
-    return await read(await fetchImpl(url, { signal: controller.signal }))
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 function notFound(): HfResolveResult {
   return { ok: false, failure: { kind: 'not-found' } }
 }
@@ -140,12 +125,14 @@ export async function resolveHfModel(
   const parsed = parseHfModelInput(input)
   if (!parsed.ok) return notFound()
 
+  const url = `${HF_ORIGIN}/api/models/${parsed.id}?blobs=true`
   let listing: { ok: true; body: unknown } | { ok: false; res: Response }
   try {
-    listing = await fetchWithTimeout(
+    listing = await hfRequest(
       fetchImpl,
-      `${HF_ORIGIN}/api/models/${parsed.id}?blobs=true`,
+      url,
       async (res) => (res.ok ? { ok: true, body: await res.json() } : { ok: false, res }),
+      [401, 404],
     )
   } catch (error) {
     return unreachable(messageOf(error))
@@ -160,7 +147,9 @@ export async function resolveHfModel(
   }
   const info = hfModelInfoSchema.safeParse(listing.body)
   if (!info.success || !isValidModelId(info.data.id)) {
-    return unreachable('Hugging Face returned a model listing this app cannot read')
+    const message = 'Hugging Face returned a model listing this app cannot read'
+    logger.warn('embedder.hf_request_failed', { url, error: message })
+    return unreachable(message)
   }
   // v1 sends no Hugging Face token, so a gated repo can't be downloaded even though it lists its files.
   if (info.data.gated) return { ok: false, failure: { kind: 'gated' } }

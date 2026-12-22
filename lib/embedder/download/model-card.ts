@@ -9,9 +9,9 @@ import { messageOf } from '@/lib/thrown'
 
 import { modelMetaFromCatalogEntry } from './catalog-files'
 import { HfStatusError } from './failure'
+import { hfRequest } from './hf-request'
 
 const HF_ORIGIN = 'https://huggingface.co'
-const FETCH_TIMEOUT_MS = 15_000
 
 // HF-staff mirror of choosealicense.com; standard HF license tags map 1:1 to
 // markdown/<tag>.md. Pinned like model revisions — attested license text must
@@ -20,13 +20,11 @@ const FETCH_TIMEOUT_MS = 15_000
 const LICENSE_DATASET_PATH = 'datasets/choosealicense/licenses'
 const LICENSE_DATASET_REVISION = '20edaed2b9e7dccd366d0654d4536fb377850680'
 
-// AbortSignal.timeout is a static Hermes has historically lacked; build the
-// same behavior from AbortController + setTimeout so this (shared,
-// first-call-in-flow) module doesn't depend on it.
-function fetchWithTimeout(url: string): Promise<Response> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
-  return fetch(url, { signal: controller.signal }).finally(() => clearTimeout(timer))
+// An HfStatusError keeps its status for the dialog; anything else reads as an unreachable source.
+function unreachableUnlessStatus(error: unknown, source: string): Error {
+  return error instanceof HfStatusError
+    ? error
+    : new Error(`Couldn't reach the ${source}: ${messageOf(error)}`)
 }
 
 type CardLicense = { id: string; displayName: string; link?: string }
@@ -53,21 +51,28 @@ function licenseLinkUrl(link: string, id: string, revision: string): string {
   return `${HF_ORIGIN}/${id}/blob/${revision}/${segments.map(encodeURIComponent).join('/')}`
 }
 
+type CardJson = {
+  cardData?: { license?: unknown; license_name?: unknown; license_link?: unknown } | null
+}
+
 async function fetchCardLicense(id: string, revision: string): Promise<CardLicense> {
-  let res: Response
+  let json: CardJson
   try {
-    res = await fetchWithTimeout(`${HF_ORIGIN}/api/models/${id}/revision/${revision}`)
-  } catch (error) {
-    throw new Error(`Couldn't reach the model source: ${messageOf(error)}`)
-  }
-  if (!res.ok) {
-    throw new HfStatusError(
-      res.status,
-      `Model-card metadata fetch failed: ${res.status} ${res.statusText}`,
+    json = await hfRequest(
+      fetch,
+      `${HF_ORIGIN}/api/models/${id}/revision/${revision}`,
+      async (res) => {
+        if (!res.ok) {
+          throw new HfStatusError(
+            res.status,
+            `Model-card metadata fetch failed: ${res.status} ${res.statusText}`,
+          )
+        }
+        return (await res.json()) as CardJson
+      },
     )
-  }
-  const json = (await res.json()) as {
-    cardData?: { license?: unknown; license_name?: unknown; license_link?: unknown } | null
+  } catch (error) {
+    throw unreachableUnlessStatus(error, 'model source')
   }
   const card = json.cardData ?? {}
   const licenseId = licenseTag(card.license)
@@ -106,41 +111,49 @@ async function fetchStandardLicenseText(
   licenseId: string,
 ): Promise<{ title: string; text: string } | null> {
   if (!licenseId || licenseId === 'other') return null
-  let res: Response
   try {
-    res = await fetchWithTimeout(
+    return await hfRequest(
+      fetch,
       `${HF_ORIGIN}/${LICENSE_DATASET_PATH}/raw/${LICENSE_DATASET_REVISION}/markdown/${licenseId}.md`,
+      async (res) => {
+        if (res.status === 404) return null
+        if (!res.ok) {
+          throw new HfStatusError(
+            res.status,
+            `License text fetch failed: ${res.status} ${res.statusText}`,
+          )
+        }
+        const raw = await res.text()
+        return { title: parseFrontmatterTitle(raw) ?? licenseId, text: stripFrontmatter(raw) }
+      },
+      [404],
     )
   } catch (error) {
-    throw new Error(`Couldn't reach the license source: ${messageOf(error)}`)
+    throw unreachableUnlessStatus(error, 'license source')
   }
-  if (res.status === 404) return null
-  if (!res.ok) {
-    throw new HfStatusError(
-      res.status,
-      `License text fetch failed: ${res.status} ${res.statusText}`,
-    )
-  }
-  const raw = await res.text()
-  return { title: parseFrontmatterTitle(raw) ?? licenseId, text: stripFrontmatter(raw) }
 }
 
 // A repo with no README has an empty card: the license dialog still renders, with the no-license copy.
 async function fetchModelCardText(id: string, revision: string): Promise<string> {
-  let res: Response
   try {
-    res = await fetchWithTimeout(`${HF_ORIGIN}/${id}/raw/${revision}/README.md`)
-  } catch (error) {
-    throw new Error(`Couldn't reach the model source: ${messageOf(error)}`)
-  }
-  if (res.status === 404) return ''
-  if (!res.ok) {
-    throw new HfStatusError(
-      res.status,
-      `Model card README fetch failed: ${res.status} ${res.statusText}`,
+    return await hfRequest(
+      fetch,
+      `${HF_ORIGIN}/${id}/raw/${revision}/README.md`,
+      async (res) => {
+        if (res.status === 404) return ''
+        if (!res.ok) {
+          throw new HfStatusError(
+            res.status,
+            `Model card README fetch failed: ${res.status} ${res.statusText}`,
+          )
+        }
+        return stripFrontmatter(await res.text())
+      },
+      [404],
     )
+  } catch (error) {
+    throw unreachableUnlessStatus(error, 'model source')
   }
-  return stripFrontmatter(await res.text())
 }
 
 function cardTarget(source: CardSource): { id: string; revision: string; meta: ModelMeta } {
