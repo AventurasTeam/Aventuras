@@ -2,7 +2,13 @@ import { eq } from 'drizzle-orm'
 
 import type { GroupOutcome, MutationResult } from '@/lib/actions/types'
 import { pipelineRuns, type DbCtx } from '@/lib/db'
-import { logger, makeLogger, turnCaptureSink, type LogKind } from '@/lib/diagnostics'
+import {
+  isDiagnosticsEnabled,
+  logger,
+  makeLogger,
+  turnCaptureSink,
+  type LogKind,
+} from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 import { generationStore, isBranchHeld, RERUN_HELD, type RunState } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
@@ -15,6 +21,7 @@ import type {
   PhaseFn,
   PhaseNode,
   PhaseResult,
+  Pipeline,
   PipelineError,
   PipelineInputMap,
   PreflightError,
@@ -33,6 +40,7 @@ import {
 } from './action-port'
 import { checkConcurrencyContract } from './concurrency'
 import { pipelineEventBus } from './event-bus'
+import { readHeadEntryId } from './head-entry'
 import { runPreflight, runPreflightSnapshot } from './preflight'
 
 class ActionLayerError extends Error {
@@ -162,6 +170,24 @@ function unwindIfRegistered(run: RunState, e: unknown): void {
   if (generationStore.getTxState().runs.has(run.runId)) unwindRun(run, `run threw: ${messageOf(e)}`)
 }
 
+function anchorModeOf(kind: string): NonNullable<Pipeline['anchorMode']> {
+  return getPipeline(kind).anchorMode ?? 'head-entry'
+}
+
+// Fail open: an unread anchor only leaves the run a turn of its own in the inspector.
+async function readHeadAnchor(run: RunState, ctx: RunCtx): Promise<string | undefined> {
+  try {
+    return await readHeadEntryId(ctx.db, run.branchId)
+  } catch (e) {
+    logger.debug(
+      'pipeline.anchor_read_failed',
+      { runId: run.runId, kind: run.kind, error: messageOf(e) },
+      { actionId: run.actionId },
+    )
+    return undefined
+  }
+}
+
 async function beginRun(run: RunState, ctx: RunCtx): Promise<void> {
   try {
     await ctx.db.insert(pipelineRuns).values({
@@ -176,7 +202,16 @@ async function beginRun(run: RunState, ctx: RunCtx): Promise<void> {
     unwindRun(run, `marker insert failed: ${messageOf(e)}`)
     throw e
   }
-  turnCaptureSink.beginTurn({ actionId: run.actionId, kind: run.kind, branchId: run.branchId })
+  const anchorEntryId =
+    anchorModeOf(run.kind) === 'head-entry' && isDiagnosticsEnabled()
+      ? await readHeadAnchor(run, ctx)
+      : undefined
+  turnCaptureSink.beginTurn({
+    actionId: run.actionId,
+    kind: run.kind,
+    branchId: run.branchId,
+    anchorEntryId,
+  })
   pipelineEventBus.emit({
     type: 'run_start',
     runId: run.runId,
@@ -238,7 +273,11 @@ async function handleEvent(
         { actionId: run.actionId },
       )
     }
-    if (event.action.kind === 'createStoryEntry' && event.entryId) {
+    if (
+      event.action.kind === 'createStoryEntry' &&
+      event.entryId &&
+      anchorModeOf(run.kind) === 'produced-entry'
+    ) {
       turnCaptureSink.recordTargetEntry(run.actionId, event.entryId)
     }
   } else if (event.type === 'delta_group_emitted') {
