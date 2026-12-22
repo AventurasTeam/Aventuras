@@ -395,12 +395,12 @@ describe('fetchModelCard — failed requests', () => {
   )
 
   it.each([
-    ['card metadata', 'api', METADATA_URL],
-    ['README', 'readme', README_URL],
-    ['license text', 'license', LICENSE_URL],
+    ['card metadata', 'api', METADATA_URL, 'model source'],
+    ['README', 'readme', README_URL, 'model source'],
+    ['license text', 'license', LICENSE_URL, 'license source'],
   ] as const)(
     'logs a %s fetch that fails with its URL and message, and rejects as unreachable',
-    async (_what, target, url) => {
+    async (_what, target, url, source) => {
       stubFetch({
         [target]: () => {
           throw new TypeError('Failed to fetch')
@@ -410,14 +410,20 @@ describe('fetchModelCard — failed requests', () => {
       const thrown = await fetchModelCard(hfSource).catch((error: unknown) => error)
 
       expect(thrown).not.toBeInstanceOf(HfStatusError)
-      expect(thrown).toMatchObject({
-        message: expect.stringMatching(
-          /^Couldn't reach the (model|license) source: Failed to fetch$/,
-        ),
-      })
+      expect(thrown).toMatchObject({ message: `Couldn't reach the ${source}: Failed to fetch` })
       expect(hfFailures()).toEqual([{ url, error: 'Failed to fetch' }])
     },
   )
+
+  it('logs card metadata answered 404, a failure for that request alone', async () => {
+    stubFetch({ api: () => new Response('not found', { status: 404 }) })
+
+    const thrown = await fetchModelCard(hfSource).catch((error: unknown) => error)
+
+    expect(thrown).toBeInstanceOf(HfStatusError)
+    expect(thrown).toMatchObject({ status: 404 })
+    expect(hfFailures()).toEqual([{ url: METADATA_URL, status: 404 }])
+  })
 
   it('logs nothing for the license text and the README answering 404', async () => {
     stubFetch({
