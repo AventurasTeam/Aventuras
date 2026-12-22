@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test'
 
-import type { ProviderInstance } from '@/lib/db'
-
-import { queryApp } from '../harness/db'
 import { t } from '../harness/i18n'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { createSeededUserDataDir, removeUserDataDir, setProviderModelCache } from '../harness/seed'
+import { storedProvider } from '../harness/stored-settings'
 import { home } from '../locators/home'
 import { saveSession } from '../locators/save-session'
 import { appSettings } from '../locators/settings'
@@ -21,17 +19,7 @@ const CUSTOM_TEXT_ID = 'e2e/custom-text:v1'
 const CUSTOM_EMBEDDING_ID = 'e2e/custom-embed:v1'
 const WINDOW = 32_768
 
-async function readProvider(app: LaunchedApp): Promise<ProviderInstance> {
-  const [[json]] = await queryApp(
-    app.window,
-    `SELECT providers FROM app_settings WHERE id = 'singleton'`,
-  )
-  const provider = (JSON.parse(json as string) as ProviderInstance[]).find(
-    (p) => p.id === SEEDED_PROVIDER,
-  )
-  if (provider === undefined) throw new Error(`app_settings.providers holds no ${SEEDED_PROVIDER}`)
-  return provider
-}
+const readProvider = (app: LaunchedApp) => storedProvider(app.window, SEEDED_PROVIDER)
 
 function ownValue<V>(record: Readonly<Record<string, V>> | undefined, key: string): V | undefined {
   return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined

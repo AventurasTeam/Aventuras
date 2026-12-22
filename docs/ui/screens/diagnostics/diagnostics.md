@@ -948,8 +948,8 @@ enough.
 
 ##### Turn Tag chip
 
-A [Tag](../../patterns/chips.md#tag--pill-labeled-content), accent-
-toned, appended to the secondary chrome cluster of the filter row:
+A [Tag](../../patterns/chips.md#tag--pill-labeled-content), accent-toned,
+appended to the secondary chrome cluster of the filter row:
 
 ```
 … Level [warn][error][debug]   [Subsystem: 4 of 8 ▾]   [Turn: tr_a3kf ×]

@@ -17,7 +17,7 @@
     --leading-reading-multiplier: 1;
     /* useReaderFontScaleRoot overrides it inline on <html> from the stored step. */
     --reader-font-scale: 1;
-    --font-weight-regular: 400;
+    --font-weight-normal: 400;
     --font-weight-medium: 500;
     --font-weight-semibold: 600;
     --font-weight-bold: 700;

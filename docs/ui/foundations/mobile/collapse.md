@@ -147,8 +147,8 @@ Phone (< 640 px) — same collapse for all three surface families:
   default visible state. World/Plot's list shows entity rows with
   category dropdown / search / filter chips / footer "+ New".
   Settings's list shows the section-grouped tabs as a vertical
-  scroll list with uppercase section headers as non-tappable
-  group separators.
+  scroll list with sentence-case caption headers as non-tappable
+  group separators (desktop's rail keeps them uppercase).
 - **Tap a row → content slides in as a full-screen route** within
   the surface. The content-route's chrome includes back-on-left,
   which returns to the list state. Sub-header / breadcrumb at the
@@ -279,8 +279,8 @@ contract clause.
 ## What this contract does NOT pin
 
 - **Sheet drag-dismiss threshold per platform** — session 6.
-- **Touch-grammar specifics** for the rail-strip tap, master-
-  detail row-tap, peek's "Open in panel" tap — session 5
+- **Touch-grammar specifics** for the rail-strip tap, master-detail
+  row-tap, peek's "Open in panel" tap — session 5
   (touch grammar).
 - **Per-screen retrofits** of the existing wireframes (reader,
   world, plot, etc.) to render the responsive collapse — session 7.

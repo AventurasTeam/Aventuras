@@ -265,6 +265,14 @@ translation keys, not inline literals.
 Convention-only: `eslint.config.js` has no literal-string rule, so a
 raw string lints clean and review is what upholds this.
 
+**No `t()` at module scope.** A `t()` evaluated at module load (an
+option list, a label table) resolves once, in the language the bundle
+loaded under, so it stays English under a stored language and across a
+rebuild. Build such lists at render or inside a function.
+`lib/i18n/module-scope-t.test.ts` enforces it: it fails on a `t()` or
+`i18n.t()` call outside any function body in `app/`, `components/`,
+`hooks/` and `lib/`, stories and tests aside.
+
 ## Testing discipline
 
 Unit-test the **logic**: `lib/*` modules, pure functions, reducers,

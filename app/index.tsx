@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRouter, type Href } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 
+import { storySettingsTabHref } from '@/components/app-settings/settings-links'
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { useOnboardingLanding } from '@/components/onboarding/use-onboarding-landing'
 import { readerHref } from '@/components/reader/reader-href'
@@ -116,7 +117,7 @@ export default function Index() {
   const navigateToStory = (branchId: string) => router.push(readerHref(branchId))
 
   const navigateToAbout = (storyId: string) => () =>
-    router.push(`/story-settings/${storyId}?tab=about`)
+    router.push(storySettingsTabHref(storyId, 'about'))
 
   const showStoryRecovery = (recovery: PendingStoryRecovery) => {
     recoveryCoordinator.invalidate()

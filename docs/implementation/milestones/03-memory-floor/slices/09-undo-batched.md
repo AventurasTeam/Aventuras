@@ -27,8 +27,8 @@ targets, and its lagging facts about old turns commit at new tail
 positions, so a bare suffix sweep would over-reverse them. The
 canonical algorithm selects the most recent undoable unit skipping
 classifier groups, then reverses either the positional suffix from
-a prose turn's first `log_position` (filtered by the survival-
-anchor predicate, live since M2.2 and exercised since 3.3) or just
+a prose turn's first `log_position` (filtered by the survival-anchor
+predicate, live since M2.2 and exercised since 3.3) or just
 the `action_id` group otherwise. The sweep itself — barrier drain,
 `reversalInProgress` bracket, watermark clamp — is C3; this slice
 is the selection logic, the redo semantics over batched units, and

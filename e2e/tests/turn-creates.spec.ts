@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { takeTurn, waitForTurnTerminal } from '../flows/turn'
 import { currentBranchId, entityState, queryApp, tailMetadata } from '../harness/db'
 import { installEmbedderModel } from '../harness/embedder'
+import { escapeRegExp } from '../harness/i18n'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { startMockLlm, type MockLlm, type MockRequest } from '../harness/mock-llm'
 import {
@@ -448,8 +449,6 @@ test.describe('turn creates — where a new place sits', () => {
 const BLADE = 'Courier’s Blade'
 const BLADE_REF = /\[(i\d+)\] Courier’s Blade/
 const SCENE_CONDITION = 'its gate smashed open and the yard ankle-deep in rain'
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // No <scene_entities> or <current_location>: the scene, and its place, carry over.
 const waitingNarrative = `E2E-COND-T1 Kael waits out the rain under the arch.

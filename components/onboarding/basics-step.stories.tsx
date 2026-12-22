@@ -5,7 +5,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { OnboardingBasics } from '@/lib/actions'
-import { __addTestUiLanguage, __resetUiLanguages, appliedUiLanguage, t } from '@/lib/i18n'
+import { __withTestUiLanguage, appliedUiLanguage, t } from '@/lib/i18n'
 import { themeDisplayName, themes } from '@/lib/themes'
 
 import { BasicsStep } from './basics-step'
@@ -83,12 +83,8 @@ const meta: Meta<typeof Step1Harness> = {
   },
   args: { onCommit: fn(), onLanguageChange: fn() },
   // A second language through the test seam: only `en` ships.
-  beforeEach: () => {
-    __addTestUiLanguage('de', { common: { languageName: 'Deutsch' } })
-    return () => {
-      __resetUiLanguages()
-    }
-  },
+  beforeEach: () =>
+    __withTestUiLanguage('de', { common: { languageName: 'Deutsch' } }, { apply: false }),
   decorators: [
     (Story) => (
       <>

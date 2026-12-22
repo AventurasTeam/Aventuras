@@ -46,6 +46,7 @@ import {
   profileFixSlot,
   retryCloseEntry,
   retryPassEntry,
+  runFixAction,
   toCloseFailureMeta,
   toPassFailureMeta,
   toSystemFailureMeta,
@@ -1314,6 +1315,69 @@ describe('dismissSystemEntry', () => {
     await dismissSystemEntry({ ...h.deps, submission: { content: ' \n ', composerMode: 'free' } })
 
     expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+// The reader document fires the fix; a throw that reached it would re-reject there, unlogged.
+describe('runFixAction', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const refused = () => {
+    throw new Error('navigation refused')
+  }
+  const runAtOnce = (proceed: () => void) => proceed()
+
+  it('settles a fix that throws, logging it with a toast', () => {
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const toasted = vi.spyOn(toast, 'error').mockReturnValue('')
+
+    expect(() =>
+      runFixAction({ onPress: refused }, runAtOnce, { branchId: 'branch_a' }),
+    ).not.toThrow()
+
+    expect(hasCopy('reader:systemEntry.fixFailed')).toBe(true)
+    expect(toasted).toHaveBeenCalledExactlyOnceWith(t('reader:systemEntry.fixFailed'))
+    expect(logged).toHaveBeenCalledExactlyOnceWith('reader.fix_failed', {
+      branchId: 'branch_a',
+      error: 'navigation refused',
+    })
+  })
+
+  it('settles a fix that throws once the guard lets it through', () => {
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const toasted = vi.spyOn(toast, 'error').mockReturnValue('')
+    let held: (() => void) | undefined
+
+    runFixAction({ onPress: refused }, (proceed) => (held = proceed), { branchId: 'branch_a' })
+    expect(toasted).not.toHaveBeenCalled()
+
+    expect(() => held?.()).not.toThrow()
+    expect(toasted).toHaveBeenCalledOnce()
+    expect(logged).toHaveBeenCalledOnce()
+  })
+
+  it('settles a guard that throws, logging it with a toast', () => {
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const toasted = vi.spyOn(toast, 'error').mockReturnValue('')
+    const onPress = vi.fn()
+
+    expect(() => runFixAction({ onPress }, refused, { branchId: 'branch_a' })).not.toThrow()
+
+    expect(onPress).not.toHaveBeenCalled()
+    expect(toasted).toHaveBeenCalledOnce()
+    expect(logged).toHaveBeenCalledOnce()
+  })
+
+  it('runs a fix through the guard, toasting nothing', () => {
+    const toasted = vi.spyOn(toast, 'error').mockReturnValue('')
+    const onPress = vi.fn()
+
+    runFixAction({ onPress }, runAtOnce, { branchId: 'branch_a' })
+
+    expect(onPress).toHaveBeenCalledOnce()
+    expect(toasted).not.toHaveBeenCalled()
   })
 })
 

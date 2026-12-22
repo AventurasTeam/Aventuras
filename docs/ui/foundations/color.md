@@ -550,8 +550,8 @@ The slot value should:
 
 - Be perceivably distinct from `--bg-base` (the row sits on canvas
   and the tint must read).
-- Stay subtle enough that long lists with multiple recently-
-  classified rows don't visually shout.
+- Stay subtle enough that long lists with multiple recently-classified
+  rows don't visually shout.
 - Support `--fg-primary` × `--recently-classified-bg` ≥ 4.5:1 —
   text on the row must remain readable.
 

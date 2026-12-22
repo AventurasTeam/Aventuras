@@ -12,6 +12,7 @@ import { EntityOverview } from '@/components/world/overview/entity-overview'
 import { formatEntryRef, indexEntryRefs, type EntryRef } from '@/lib/entry-refs'
 import { t } from '@/lib/i18n'
 import type { PlotKind } from '@/lib/list-modules'
+import { escapeRegExp } from '@/lib/regexp'
 import type { LeadLabel } from '@/lib/world'
 
 import { PeekContent } from './peek-content'
@@ -86,10 +87,6 @@ const OPEN_IN_PLOT = t('reader:peek.openInPlot')
 // The ⊙ is an `img` with this name; the counts line repeats the words as text.
 const CK_MARKER = t('plot:commonKnowledgeMarker')
 const ENTRY_INDEX_FAILED = t('plot:entryIndexFailed')
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
 
 // Enabled or disabled: a disabled action's name leads with its label, then the reason.
 const SET_AS_LEAD = new RegExp(`^${escapeRegExp(t('reader:peek.setLead'))}`)

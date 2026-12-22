@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useMemo, type ReactElement } from 'react'
 import { ScrollView, View } from 'react-native'
 
+import { storySettingsTabHref } from '@/components/app-settings/settings-links'
 import { ChapterCard } from '@/components/chapters/chapter-card'
 import { ChapterDeleteConfirm } from '@/components/chapters/chapter-delete-confirm'
 import { ChapterInProgressCard } from '@/components/chapters/chapter-in-progress-card'
@@ -137,7 +138,7 @@ export default function ChapterTimelineRoute(): ReactElement {
       chapterProgress={chapterProgress}
       onBack={handleBack}
       onOpenStorySettings={() => {
-        if (storyId != null) navigateGuarded(`/story-settings/${storyId}`)
+        if (storyId != null) navigateGuarded(storySettingsTabHref(storyId))
       }}
       actions={
         <AppActionsMenu
@@ -155,7 +156,7 @@ export default function ChapterTimelineRoute(): ReactElement {
           beforeTurn={beforeTurn}
           onCancel={cancelPillRun}
           onOpenMemory={() => {
-            if (storyId != null) navigateGuarded(`/story-settings/${storyId}?tab=memory`)
+            if (storyId != null) navigateGuarded(storySettingsTabHref(storyId, 'memory'))
           }}
         />
       }

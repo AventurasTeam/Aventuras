@@ -13,8 +13,8 @@ rationale, and decisions live alongside.
 ## Layout
 
 - **[principles.md](./principles.md)** — cross-cutting decisions
-  that apply across multiple surfaces. Philosophy + architecture-
-  shaped rules (top-bar rule, settings architecture, mode/lead/
+  that apply across multiple surfaces. Philosophy + architecture-shaped
+  rules (top-bar rule, settings architecture, mode/lead/
   narration, injection rules, etc.). Read this first.
 - **[patterns/](./patterns/README.md)** — sibling to principles.
   Component-shaped reusable primitives that the principles imply

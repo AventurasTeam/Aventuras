@@ -918,8 +918,8 @@ the missing filenames) or `⚠ Damaged install` status, `Test embedder`
 disabled, and `⋯ → Remove…` enabled so the user can reclaim disk space
 or reinstall cleanly.
 
-Overflow menu (`⋯`) on the collapsed row: `Remove…` (warn-and-
-confirm; evicts runtime session caches and deletes the folder per
+Overflow menu (`⋯`) on the collapsed row: `Remove…` (warn-and-confirm;
+evicts runtime session caches and deletes the folder per
 [`memory/model-management.md → Removal`](../../../memory/model-management.md#removal)).
 `Remove…` is refused while the model is in use (same link).
 
@@ -1523,8 +1523,8 @@ App Settings is the edit surface for users who already know what
 they want; Onboarding is the hand-hold for first-time setup. They
 share form components (Theme / Language widgets in Step 1
 are literally the same controls as the App / Appearance + Language
-tabs); Onboarding's chrome is different (linear flow vs random-
-access tabs).
+tabs); Onboarding's chrome is different (linear flow vs random-access
+tabs).
 
 The provider chosen during Onboarding seeds the initial default
 provider, the Narrative profile model, and the agent profiles and

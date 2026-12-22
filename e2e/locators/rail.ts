@@ -8,14 +8,12 @@ import type {
   StripGlyphCategory,
 } from '@/lib/reader-rail'
 
-import { t } from '../harness/i18n'
+import { escapeRegExp, t } from '../harness/i18n'
 
 // Rows, chips and search share names with World's and Plot's: scope every locator but the portaled
 // category option inside the rail or strip testID (docs/testing.md → Selector strategy, Tier 3).
 
 const COUNT_SENTINEL = '@@'
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // A counted cell's name carries its count; given none, any count matches.
 function stripCellName(category: StripCategory, count: number | undefined): string | RegExp {

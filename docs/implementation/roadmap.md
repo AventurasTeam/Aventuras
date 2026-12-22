@@ -578,6 +578,25 @@ each names.
   in Assignments and in the story override picker until this pipeline
   reads them (its R12); this slice brings them back. The `retrieval`
   row is hidden the same way and has no pipeline reading it yet.
+- **M8.3 — `Return to Library` has no milestone.** Canon lists it first in the
+  Actions menu's `APP` group
+  ([actions-menu.md → Curated core](../ui/patterns/actions-menu.md#curated-core)),
+  and the story-leave modal names it as the exit from App Settings or
+  the hub that guards itself
+  ([principles.md → Affordance loci](../ui/principles.md#affordance-loci)).
+  No milestone or slice builds it: Milestone 7b's Slice 7b.4 lists it as
+  out of scope. Since Slice 7.15 the menu's `beforeLeaveStory` prop and
+  each in-story route's `guardLeave` stay wired for it, and no entry
+  calls them (2026-12-14). App Settings, canon's named case, passes
+  `beforeLeaveStory={null}` (`app/settings/index.tsx:113`), so the kept
+  wiring doesn't reach that case at all. Until it's built, App Settings
+  with diagnostics off opens an empty Actions menu: `Open App Settings`
+  is absent on its own surface and the hub entry with the gate off,
+  where
+  [actions-menu.md → Surface coverage](../ui/patterns/actions-menu.md#surface-coverage)
+  has `Return to Library` as that menu's one entry. **Settled by**
+  routing it to a milestone, or removing the prop until the entry is
+  built. Routed here by the developer from the triage inbox (2026-12-20): the vault parent shell is the next app-level surface with the same exit. The Actions menu's `beforeLeaveStory` prop stays wired until the entry is built.
 
 **Gates.** M7 (settings surfaces translation toggles).
 
@@ -687,7 +706,7 @@ own.
   a component ships, so these are the ones that skipped the step.
   Backfill in one pass, and consider an inventory-versus-filesystem
   check beside this milestone's story-coverage gate so the list stays
-  whole. Raised 2026-09-14 by Slice 4.4; widened 2026-09-23.
+  whole. Raised 2026-09-14 by Slice 4.4; widened 2026-09-23. Still missing at Milestone 7's close (2026-12-20, folded in from the triage inbox): `EmbeddingModelsPanel`, `EmbedderDefaultCard`, `RemoveLocalModelDialog` and `ExpandableRow` in `components/compounds/`, beside `DialogKeyboardFrame`, `SceneEditForm`, `WorldTimeEditForm`, `RichEntryContent`, `ActionsMenuRow` and most of Milestone 7's domain compounds (App Settings panels, onboarding steps, embedder dialogs, Story Settings panels).
 - **M9.2 — `disabledReason` never reaches the accessibility tree on web.**
   `Button`, `SwitchRow`, `swap-dialog`'s `CandidateRow` and
   `ColorPicker` all pass the reason to `accessibilityHint`, which RN
@@ -745,7 +764,7 @@ own.
   visible says why `Re-index this story now` is disabled (only a
   screen reader's hint), and on web only the tooltip; its plays assert
   the tooltip `title`, as `button.stories.tsx` does. Widened from
-  Slice 7.16's review (2026-12-15).
+  Slice 7.16's review (2026-12-15). Folded in from the triage inbox (2026-12-20): the swap dialog's candidate disabled by a failed probe (PR #888) and `ProviderModelPicker`'s trigger carry their reasons the same way. RN Web 0.21.2 forwards `aria-describedby` but not `aria-description`, so the described-by route is the one that can work.
 - **M9.2 — Emoji stand in for icons across the app; sweep and replace.**
   User-facing chrome carries literal emoji and glyphs where the
   design system has an icon primitive — `✨` prefixes every AI-assist
@@ -857,6 +876,16 @@ own.
   in M9.5 above, so this lands after that fix. Decided 2026-10-09
   (developer): build the Sheet per canon, in the World / Plot shard,
   with the shared row below. Routed from triage 2026-10-09.
+- **M9.2 — `Popover` has no controlled `open`, so its controlled consumers each
+  sync it by hand.** `@rn-primitives/popover`'s Root takes only
+  `onOpenChange`, so `ImporterMenu`
+  (`components/compounds/importer-menu.tsx:78-83`) and Slice 7.4's add
+  picker (`components/app-settings/add-provider.tsx`) each drive the
+  popover from their `open` prop through the trigger ref's `open()` and
+  `close()`, with their own echo handling. A third controlled menu
+  would copy it again. Found by Slice 7.4's review simplifier
+  (2026-12-06). **Settled by** a controlled `open` on
+  `components/ui/popover.tsx`'s `Popover`, then dropping both copies. Routed from the triage inbox (2026-12-20) beside the `ImporterMenu` bullet above, which re-plumbs the same seam. A third shape exists: `SearchableOverlayList`'s `PopoverControlledBridge` drives the root context directly. On native the Portal renders nothing until the trigger is measured, so a shared controlled `open` must go through the trigger handle. No user-visible bug.
 - **M9.2 — Three hand-copied menu-item rows.** (2026-09-22)
   `ImporterMenuItem` (`components/compounds/importer-menu.tsx`),
   `OverflowMenu`'s `MenuItem` (`components/compounds/overflow-menu.tsx`),
@@ -961,6 +990,20 @@ own.
   `aria-pressed`; `Chip` already uses the latter. The ⊙ glyph has had a
   label since 4.5b (`plot:commonKnowledgeMarker`, used by the peek), ready
   for the hidden-text primitive. Widened from triage 2026-10-09.
+- **M9.3 — Picking System over an unregistered stored theme id writes
+  nothing.** `ThemePicker` shows System for a `themeId` the registry
+  lacks (`components/compounds/theme-picker.tsx`), and `Select` drops a
+  pick equal to the displayed value (`changesOnly`,
+  `components/ui/select-pick.ts`), so the unknown id stays stored.
+  Nothing visible changes today: the root provider resolves an unknown
+  id to the OS scheme's theme, as it does `'system'`
+  ([`theming.md → Persistence`](../ui/foundations/theming.md#persistence)).
+  The stored id matters only if a later build registers it, reachable
+  by a restore from a newer build or a theme removed from the registry.
+  Raised by review on Slice 7.9's PR (2026-12-13). **Settled by**
+  `Select` taking a separate repeat-detection value, which
+  `ThemePicker` sets to the stored id, or the picker writing `'system'`
+  when the stored id is unregistered (never a silent write on mount). Routed from the triage inbox (2026-12-20): a restore from a newer build is how an unregistered id gets stored, so the fix belongs with restore.
 - **M9.4 — A failed desktop save of an `.avts` file goes unreported.**
   On desktop and web, `saveAvtsFile` (`lib/avts/save-file.ts`) hands
   the file over as an anchor download and resolves at the hand-off.
@@ -1031,7 +1074,21 @@ own.
   hidden empty one. Raised in 5.11's review; routed from triage
   2026-11-14, whose pass fixed the same entry's raw × label. New
   instance (2026-11-26): the story list's Duplicate dialog
-  (`components/story/duplicate-story-dialog.tsx`) warns on every open.
+  (`components/story/duplicate-story-dialog.tsx`) warns on every open. New instance (2026-12-20, folded in from the triage inbox): `components/compounds/curated-model-picker.tsx` (Slice 7.8) renders no `DialogDescription` either.
+- **M9.5 — `BranchDeleteConfirm`'s accessible description may run its lines
+  together.** `components/reader/branch-delete-confirm.tsx:71-72` builds
+  the AlertDialog's description from separate `Text` children, the
+  second prefixed with `\n\n`, and Testing Library's accessible
+  description joins such children with no space: seen on Slice 7.11's
+  profile delete confirm, built from this template ("…profile.This
+  can't be undone."). The branch confirm's plays match each line with
+  `stringContaining` (`components/reader/branch-delete-confirm.stories.tsx:50-51`),
+  so they pass either way. What a real screen reader says is
+  unverified. Slice 7.11's two dialogs that copied the template now pass
+  one joined string. Pre-existing. Found at Slice 7.11's review
+  (2026-12-17). **Settled by** a screen-reader check on web and
+  Android, then one joined string here too, or the template kept if
+  readers pause between the lines. Routed from the triage inbox (2026-12-20) to the accessibility audit, with a correction: the run-together comes from `dom-accessibility-api`, which Testing Library uses (it trims each element's text and joins inline children with nothing between), so it says nothing about Chrome or TalkBack; RN Web's Text is `pre-wrap` and native Text keeps its newlines. The template is in seven dialogs (rollback, story-config recovery, close re-run, chapter delete, remove local model, re-index confirm, branch delete); one screen-reader check over it settles them all.
 - **M9.5 — A removable `Tag`'s × likely misses the phone tap floor on
   Android.** [`chips.md → Tag`](../ui/patterns/chips.md#tag--pill-labeled-content)
   promises the × its own 44 px target. It is a 20 px circle with
@@ -1051,6 +1108,18 @@ own.
   parent's `overflowInset`, which suggests the clip may not happen;
   if the device agrees, the "never lets slop reach past the parent"
   claim here and in `chips.md → Tag` is wrong.
+- **M9.5 — `touch.md` says horizontal hit slop never overlaps in `gap-2`
+  rows; `IconAction` can.** `docs/ui/foundations/mobile/touch.md:199-201`
+  says horizontal slop stays bounded so adjacent controls in `gap-2`
+  rows never overlap, but `components/ui/hit-slop.ts:17-35` gives
+  `IconAction` sm and md 10 and 8 px of horizontal slop, more than half
+  of `gap-2` (8 px). On native the gap is narrower still: NativeWind's
+  rem is 14 px there, so `gap-2` is 7 dp and two neighbouring 4 dp chip
+  slops overlap by 1 dp; the arithmetic in `hit-slop.ts:9-10` assumes a
+  16 px rem. Slice 7.7 widened its own model row's `×` gap after an
+  Android tap on a chip's edge removed the row. Found at Slice 7.7's
+  review (2026-12-16). **Settled by** shrinking the slop, widening the
+  gaps, or rewording the doc to what the code does. Routed from the triage inbox (2026-12-20) to the slop device pass above. The tightest pair found: `components/reader/branch-navigator.tsx` puts Rename beside the destructive Delete at `gap-1` (3.5 dp on native) with 10 dp of side slop each. EntryCard's clusters render in RN-Web, which drops slop.
 - **M9.5 — `IconAction`s in the reader document sit under the phone
   tap floor.** `IconAction` reaches 44 px through `hitSlop`, which
   RN-Web drops outright, so inside the reader document (Electron, and
@@ -1086,6 +1155,21 @@ own.
   phone today (World and Plot category selects, the composer's mode
   select, the detail tabs, the rail category select, the toolbar sort at
   36 px).
+- **M9.5 — `Select`'s radio rows, segment and `md` trigger have no phone-tier
+  touch floor.** `components/ui/select.tsx` (the `RadioBranch` items,
+  around `:654-675`) carry no `min-h-touch`; at compact a single-line
+  row computes to about 34 px, under
+  [`touch.md`](../ui/foundations/mobile/touch.md)'s floor for a
+  tappable list row (computed from the classes, not measured). The
+  segment's `min-h-control-md` (`:599`) and the `md` trigger's
+  `h-control-md` (`:64`, `:70`) are 40 px at compact, where touch.md
+  floors phone controls at 44 at every density: measured at about
+  39 dp on the slot emulator, on Appearance's Reader font size segment
+  and Theme trigger (onboarding's Step 1 reuses the Theme one). Found
+  while implementing Slice 7.9 (2026-12-13); the segment and trigger
+  by its review. **Settled by** the row, segment and trigger taking
+  the floor on phone, as `SwitchRow` does; the M9.5 phone-floor entry
+  in the roadmap covers the `sm` and `xs` triggers. Routed from the triage inbox (2026-12-20): the fix pattern is `SwitchRow`'s phone `min-h-touch`. All three fall short only at compact density on phone; `scene-edit-form.tsx`'s forced radio rows, with no description, are a live case.
 - **M9.5 — `FormRow`'s error line is announced to no one.**
   `components/compounds/form-row.tsx` renders a validation error as
   plain `text-xs text-danger` text below the control: no live region, and
@@ -1139,6 +1223,24 @@ own.
   Each fix is 5–15 lines; no Storybook play (web) or desktop E2E can
   reach them, so they want a device pass. Raised 2026-09-22 by Slice
   4.3; corrected 2026-09-23.
+- **M9.5 — A phone Sheet row anchor can land off by a stale header metric.**
+  `initialScrollRowId` on the phone Sheet
+  (`SheetNativeList` in `components/ui/searchable-overlay-list.tsx`)
+  still goes through `scrollToLocation`, whose sticky-header offset
+  reads a header metric that can go stale after an index shift; the
+  section anchor now lands from the cells' own layouts instead. Low
+  impact on a fresh open. Found at Slice 7.14's device check
+  (2026-12-18). **Settled by** the row anchor landing from the cells'
+  layouts as the section anchor does. Routed from the triage inbox (2026-12-20): it is the same `scrollToLocation` path as the third gap above, so landing the row anchor from the cells' layouts closes both.
+- **M9.5 — `SheetNativeList` carries the phone Sheet's whole scroll-anchor
+  machinery inline.** `components/ui/searchable-overlay-list.tsx`
+  passed 2,100 lines, about 250 of them Slice 7.14's section landing
+  (`LayoutReportingCell`, the measured landing, the fallback warning),
+  reworked across several device rounds. Splitting it isn't a safe
+  behaviour-preserving change while no automated test runs the native
+  Sheet's list. Found at Slice 7.14's review (2026-12-19). **Settled
+  by** extracting the anchor logic into its own module once the native
+  path has a test harness or a device check to hold it. Routed from the triage inbox (2026-12-20), with a correction: `searchable-overlay-list.sheet-anchor.native.test.tsx` (Slice 7.14) drives the section anchor through a fake `BottomSheetSectionList`, but nothing runs the row anchor or the real list, so the extraction belongs with the row-anchor fix above and its device check.
 - **M9.5 — Native tablet pickers' popovers render screen-wide, not under
   their field.** Seen on `EntityPicker` at tablet tier (`wm density 200`
   on the phone AVD): the popover starts at x=0 and covers the list pane.
@@ -1154,6 +1256,16 @@ own.
   fix is likely a `width` equal to the measured trigger floored as on
   web, about three lines. Cosmetic: the phone Sheet and desktop are
   correct. Raised 2026-09-22 by Slice 4.3; reframed 2026-09-23.
+- **M9.5 — A tablet Select's popover ignores the keyboard.**
+  `components/ui/select.tsx:250-262` sizes and places the native
+  popover against the window and safe-area insets, and rn-primitives
+  positions it against the screen, so in a dialog whose field holds the
+  keyboard (Duplicate story's Name, the tablet Edit-time dialog's Year)
+  its options can land under the keyboard. Not reproduced on the slot
+  AVD at tablet density with a three-option list. Older than Slice 7.8,
+  whose `zIndex` 60 is what makes these popovers visible inside
+  dialogs. Found at Slice 7.8's review (2026-12-07). **Settled by**
+  sizing against the keyboard, or closing it as the phone sheet does. Routed from the triage inbox (2026-12-20) beside the tablet popover pass above. Of the two settles, closing the keyboard detaches the popover: the dialog's keyboard frame grows back as the keyboard hides, moving the trigger after it was measured, so sizing against the keyboard is the safe one. `SearchableOverlayList`'s tablet popovers likely share it.
 - **M9.5 — A bottom `Sheet` closed while it is still presenting can
   stay mounted.** Probed in the Storybook browser runner on 2026-09-23.
   After a normal close the primitive's content leaves the DOM about

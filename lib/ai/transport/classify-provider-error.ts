@@ -7,6 +7,8 @@ import {
   UnsupportedFunctionalityError,
 } from 'ai'
 
+import { escapeRegExp } from '@/lib/regexp'
+
 import type { ResolveTarget } from '../agents'
 import type { ContextWindowFailure } from '../context-window'
 import type { ReplyCutOffFailure } from '../reply-cut-off'
@@ -294,7 +296,7 @@ export function recognizeOverflow(error: unknown): { detail: string } | null {
 function withoutModelId(text: string, modelId: string | undefined): string {
   const id = modelId?.toLowerCase().replace(/`/g, '')
   if (id === undefined || id === '') return text
-  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const escaped = escapeRegExp(id)
   return text.replace(
     new RegExp(`(?<![a-z0-9_:-]|[a-z0-9]\\.)${escaped}(?![a-z0-9_/-]|[.:][a-z0-9])`, 'g'),
     ' ',

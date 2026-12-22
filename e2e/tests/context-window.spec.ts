@@ -1,7 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-import type { ProviderInstance } from '@/lib/db'
-
 import { gatedPassReply, heldRun, passProbe } from '../flows/classifier-pass'
 import { waitForTurnTerminal } from '../flows/turn'
 import { currentBranchId, entryIdOf, pollEntryIdOf, queryApp } from '../harness/db'
@@ -17,6 +15,7 @@ import {
   setContextWindowOverride,
   setProviderEndpoint,
 } from '../harness/seed'
+import { storedProvider } from '../harness/stored-settings'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { memoryBanner } from '../locators/memory-banner'
@@ -79,11 +78,7 @@ async function systemEntryId(page: Page, branchId: string): Promise<string> {
 
 // The user's window for `modelId` on the seeded provider, as stored.
 async function storedWindow(page: Page, modelId: string): Promise<number | undefined> {
-  const [[json]] = await queryApp(page, `SELECT providers FROM app_settings WHERE id = 'singleton'`)
-  const provider = (JSON.parse(json as string) as ProviderInstance[]).find(
-    (p) => p.id === SEED_PROVIDER,
-  )
-  const overrides = provider?.contextWindowOverrides ?? {}
+  const overrides = (await storedProvider(page, SEED_PROVIDER)).contextWindowOverrides ?? {}
   return Object.hasOwn(overrides, modelId) ? overrides[modelId] : undefined
 }
 

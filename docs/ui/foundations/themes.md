@@ -10,8 +10,8 @@ every theme.
 
 10 themes total: 3 light + 7 dark. Two accent-overridable neutral
 defaults (Default Light / Default Dark) plus eight opinionated
-palettes spanning warm-paper, soft-pastel, neon-saturated, deep-
-fantasy, stark-aesthetic, and a brand-keyed signature.
+palettes spanning warm-paper, soft-pastel, neon-saturated, deep-fantasy,
+stark-aesthetic, and a brand-keyed signature.
 
 ## Gallery roster
 
@@ -423,8 +423,8 @@ re-mapped from canonical `comment` to canonical `dark5`
 
 `id: 'royal'` · dark · opinionated
 
-Deep purple canvas + gold accent. Period / gilded / fantasy-
-narrative coded. Old-app port with v2-contract slot mapping;
+Deep purple canvas + gold accent. Period / gilded / fantasy-narrative
+coded. Old-app port with v2-contract slot mapping;
 canvas pulled darker than old-app's `#0d0216` for AAA on body
 prose against the lavender foreground.
 
@@ -622,8 +622,8 @@ The gallery is intentionally bounded for v1. Adding a new
 curated theme post-launch follows the same shape:
 
 1. Author the TS module under `lib/themes/<id>/<id>.ts` declaring
-   the 25 color slots + optional fonts + theme metadata. Type-
-   check guarantees every slot is provided.
+   the 25 color slots + optional fonts + theme metadata. Type-check
+   guarantees every slot is provided.
 2. Run `pnpm themes:audit` (per
    [`color.md → Theme audit utility`](./color.md#theme-audit-utility))
    over the new theme. Clear all AA 4.5:1 floors; aim for AAA on

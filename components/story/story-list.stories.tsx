@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import { expect, fn, screen } from 'storybook/test'
 
 import { Banner } from '@/components/ui/banner'
-import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
+import { __withTestUiLanguage } from '@/lib/i18n'
 import type { StoryCardData } from '@/lib/stores'
 
 import { StoryList } from './story-list'
@@ -105,13 +105,8 @@ export const NoResults: T = {
 /** The sort labels resolve in the applied language, not the one the module loaded under. */
 export const SortLabelInAppliedLanguage: T = {
   args: { ...base, cards, totalCount: 3 },
-  beforeEach: () => {
-    __addTestUiLanguage('de', { landing: { list: { sortLastOpened: 'Zuletzt geöffnet' } } })
-    applyUiLanguage('de')
-    return () => {
-      __resetUiLanguages()
-    }
-  },
+  beforeEach: () =>
+    __withTestUiLanguage('de', { landing: { list: { sortLastOpened: 'Zuletzt geöffnet' } } }),
   play: async () => {
     expect(await screen.findByText('Zuletzt geöffnet')).toBeInTheDocument()
   },

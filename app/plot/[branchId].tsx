@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 
+import { storySettingsTabHref } from '@/components/app-settings/settings-links'
 import type { ActionGroup } from '@/components/compounds/actions-menu'
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { Breadcrumb, type BreadcrumbSegment } from '@/components/compounds/breadcrumb'
@@ -432,7 +433,7 @@ export default function PlotRoute() {
       chapterProgress={chapterProgress}
       onBack={handleBack}
       onOpenStorySettings={() => {
-        if (storyId != null) navigateGuarded(`/story-settings/${storyId}`)
+        if (storyId != null) navigateGuarded(storySettingsTabHref(storyId))
       }}
       actions={
         <AppActionsMenu
@@ -452,7 +453,7 @@ export default function PlotRoute() {
           beforeTurn={beforeTurn}
           onCancel={cancelPillRun}
           onOpenMemory={() => {
-            if (storyId != null) navigateGuarded(`/story-settings/${storyId}?tab=memory`)
+            if (storyId != null) navigateGuarded(storySettingsTabHref(storyId, 'memory'))
           }}
         />
       }

@@ -1348,6 +1348,20 @@ mutate, run, restore with `cp`; never `git stash`):
 - **The review cap.** About 55 non-doc files at this scope, under
   CodeRabbit's 100. Past it, the C2 split under Size.
 
+- **Milestone 7b's hub entry plans a pop-back that can leave a busy
+  story.** Slice 7b.4 has the hub entry go through `useSurfaceNavigate`,
+  popping back to a hub already in the stack
+  ([its slice](./04-hub-shell-calls-logs.md)).
+  Since Slice 7.15, App Settings and the hub open over a busy story, and
+  a hub in the stack can sit on the Library or on another story's
+  screen; popping back to it removes the story's screens past both leave
+  guards, the hole Slice 7.15 closed for `Open App Settings` by pushing
+  when the App Settings below isn't on the story's stack
+  ([its notes](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#developer-decisions)).
+  Raised in review of Slice 7.15's follow-up (2026-12-15). **Settled
+  by** Slice 7b.4 taking the same rule, or recording why the hub
+  differs. Routed here from the triage inbox (2026-12-20). A reachable case: Library → hub → a busy story's Story Settings pushed by Resume → the hub entry pops back to the hub on the Library, past both leave guards; generalising `appSettingsOnStoryStack` (`hooks/story-stack.ts`) to the hub is the likely shape.
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._

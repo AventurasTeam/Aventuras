@@ -258,6 +258,7 @@
     "switchEmbedder": "Switch embedder",
     "setWindow": "Set window",
     "setWindowFailed": "Couldn't open the context window setting. Try again.",
+    "fixFailed": "Couldn't open the fix. Try again.",
     "failureMessage": "Generation failed. Retry to try again.",
     "blockedDetail": "blocked by another operation ({{reason}})",
     "passRetryBlocked": "Memory update couldn't start.",

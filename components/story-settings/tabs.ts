@@ -1,4 +1,4 @@
-import { STORY_OVERRIDE_TARGETS, type StoryOverrideTarget } from '@/lib/ai'
+import { isStoryOverrideTargetValue, type StoryOverrideTarget } from '@/lib/ai'
 
 /**
  * Adding an id to a group here registers the tab: the id union, the
@@ -54,11 +54,9 @@ const INITIAL_TAB_PARAM_STATE: TabParamState = {
   landingSlot: null,
 }
 
-const LANDING_SLOTS: ReadonlySet<string> = new Set(STORY_OVERRIDE_TARGETS)
-
 /** A `?slot=` naming a story override target; any other value lands nowhere (C6). */
 function parseLandingSlot(value: string | undefined): StoryOverrideTarget | null {
-  return value !== undefined && LANDING_SLOTS.has(value) ? (value as StoryOverrideTarget) : null
+  return isStoryOverrideTargetValue(value) ? value : null
 }
 
 /**

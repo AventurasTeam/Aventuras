@@ -18,6 +18,7 @@ import {
   setProviderApiKey,
   setProviderModelCache,
 } from '../harness/seed'
+import { readStoredProviders, storedProvider } from '../harness/stored-settings'
 import { setWindowWidth } from '../harness/window'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
@@ -43,20 +44,6 @@ const DOOMED_KEY = 'sk-e2e-doomed-key-qzw'
 
 type MarkedWindow = Window & { e2eReloadMarker?: true }
 
-async function readProviders(app: LaunchedApp): Promise<ProviderInstance[]> {
-  const [[json]] = await queryApp(
-    app.window,
-    `SELECT providers FROM app_settings WHERE id = 'singleton'`,
-  )
-  return JSON.parse(json as string) as ProviderInstance[]
-}
-
-async function readProvider(app: LaunchedApp, id: string): Promise<ProviderInstance> {
-  const provider = (await readProviders(app)).find((p) => p.id === id)
-  if (provider === undefined) throw new Error(`app_settings.providers holds no ${id}`)
-  return provider
-}
-
 async function readDefaultProviderId(app: LaunchedApp): Promise<string | null> {
   const [[id]] = await queryApp(
     app.window,
@@ -77,15 +64,19 @@ async function readProfilesJson(app: LaunchedApp): Promise<string> {
 // The add step's OpenAI-compatible path, as the add test drives it; resolves the row it wrote.
 async function addCompatibleProvider(app: LaunchedApp): Promise<ProviderInstance> {
   const page = app.window
-  const before = await readProviders(app)
+  const before = await readStoredProviders(app.window)
   await appSettings.addProvider(page).click()
   await appSettings.addPickerType(appSettings.addPicker(page), 'openai-compatible').click()
   const dialog = appSettings.addEndpointDialog(page)
   await appSettings.addEndpointInput(dialog).fill(ADDED_ENDPOINT)
   await appSettings.addEndpointConfirm(dialog).click()
   await expect(dialog).toBeHidden()
-  await expect.poll(async () => (await readProviders(app)).length).toBe(before.length + 1)
-  const added = (await readProviders(app)).find((p) => !before.some((b) => b.id === p.id))
+  await expect
+    .poll(async () => (await readStoredProviders(app.window)).length)
+    .toBe(before.length + 1)
+  const added = (await readStoredProviders(app.window)).find(
+    (p) => !before.some((b) => b.id === p.id),
+  )
   if (added === undefined) throw new Error('no provider row was added')
   return added
 }
@@ -119,7 +110,7 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
   test('a dirty key raises the guard on a tab switch, and Discard keeps the stored key', async () => {
     const page = app.window
     await expect(home.newStory(page)).toBeVisible({ timeout: 20_000 })
-    const stored = await readProvider(app, SEEDED_PROVIDER)
+    const stored = await storedProvider(app.window, SEEDED_PROVIDER)
     expect(stored).toMatchObject({ apiKey: SEEDED_KEY, cachedAt: SEEDED_CACHED_AT })
 
     await appSettings.openFromHome(page).click()
@@ -146,7 +137,7 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     await expect(saveSession.unsavedDialog(page)).toBeVisible()
     await saveSession.unsavedDiscard(page).click()
     await expect(appSettings.profilesTab(page)).toHaveAttribute('aria-selected', 'true')
-    expect(await readProvider(app, SEEDED_PROVIDER)).toEqual(stored)
+    expect(await storedProvider(app.window, SEEDED_PROVIDER)).toEqual(stored)
 
     // Clean now, so the switch back raises nothing.
     await appSettings.providersTab(page).click()
@@ -158,7 +149,7 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
 
   test('a reload with the key dirty is held behind the dialog, and Save writes the new key', async () => {
     const page = app.window
-    const stored = await readProvider(app, SEEDED_PROVIDER)
+    const stored = await storedProvider(app.window, SEEDED_PROVIDER)
     const card = appSettings.providerCard(page, SEEDED_PROVIDER)
     await watchCloseGuard(app)
     await appSettings.keyEdit(card).click()
@@ -177,13 +168,13 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     await expect(saveSession.unsavedDialog(page)).toBeHidden()
     expect(await page.evaluate(() => (window as MarkedWindow).e2eReloadMarker)).toBe(true)
     await expect(appSettings.keyInput(card)).toHaveValue(SAVED_KEY)
-    expect((await readProvider(app, SEEDED_PROVIDER)).apiKey).toBe(SEEDED_KEY)
+    expect((await storedProvider(app.window, SEEDED_PROVIDER)).apiKey).toBe(SEEDED_KEY)
 
     await saveSession.saveBarSave(page).click()
     await expect(saveSession.saveBar(page)).toHaveCount(0)
     // Only the key was dirty, so the commit's patch carries the key alone.
     await expect
-      .poll(() => readProvider(app, SEEDED_PROVIDER))
+      .poll(() => storedProvider(app.window, SEEDED_PROVIDER))
       .toEqual({ ...stored, apiKey: SAVED_KEY })
     await expect(appSettings.maskedKeyEndingIn(card, SAVED_KEY)).toBeVisible()
     await expect(appSettings.keyInClear(card, SAVED_KEY)).toHaveCount(0)
@@ -192,7 +183,7 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
   test('Clear model cache removes the fetched list at once, with no confirm', async () => {
     const page = app.window
     const card = appSettings.providerCard(page, SEEDED_PROVIDER)
-    const stored = await readProvider(app, SEEDED_PROVIDER)
+    const stored = await storedProvider(app.window, SEEDED_PROVIDER)
     expect(stored.cachedAt).toBe(SEEDED_CACHED_AT)
     expect(stored.cachedModels).toContainEqual({ id: SEEDED_MODEL, listed: true })
     // Open since the first test, so the head row shows; the seeded fetch keeps it off "not fetched".
@@ -203,7 +194,7 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     await appSettings.clearModelCacheMenuItem(page).click()
     await expect
       .poll(async () => {
-        const provider = await readProvider(app, SEEDED_PROVIDER)
+        const provider = await storedProvider(app.window, SEEDED_PROVIDER)
         return { hasCachedAt: 'cachedAt' in provider, cachedModels: provider.cachedModels ?? [] }
       })
       .toEqual({ hasCachedAt: false, cachedModels: [] })
@@ -214,7 +205,7 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
 
   test('an added OpenAI-compatible provider and Set as default write at once, with no Save', async () => {
     const page = app.window
-    const before = await readProviders(app)
+    const before = await readStoredProviders(app.window)
     expect(await readDefaultProviderId(app)).toBe(SEEDED_PROVIDER)
 
     await appSettings.addProvider(page).click()
@@ -224,8 +215,12 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     await appSettings.addEndpointConfirm(dialog).click()
     await expect(dialog).toBeHidden()
 
-    await expect.poll(async () => (await readProviders(app)).length).toBe(before.length + 1)
-    const added = (await readProviders(app)).find((p) => !before.some((b) => b.id === p.id))
+    await expect
+      .poll(async () => (await readStoredProviders(app.window)).length)
+      .toBe(before.length + 1)
+    const added = (await readStoredProviders(app.window)).find(
+      (p) => !before.some((b) => b.id === p.id),
+    )
     if (added === undefined) throw new Error('no provider row was added')
     expect(added).toMatchObject({
       type: 'openai-compatible',
@@ -258,9 +253,9 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
 
   test("the Actions menu's jump and the phone ← ask first, and a phone Discard shows the tab list", async () => {
     const page = app.window
-    const providers = await readProviders(app)
+    const providers = await readStoredProviders(app.window)
     const defaultProviderId = await readDefaultProviderId(app)
-    const stored = await readProvider(app, SEEDED_PROVIDER)
+    const stored = await storedProvider(app.window, SEEDED_PROVIDER)
     const card = appSettings.providerCard(page, SEEDED_PROVIDER)
     // On Providers since the first test, with this card open.
     await expect(appSettings.providersTab(page)).toHaveAttribute('aria-selected', 'true')
@@ -273,7 +268,7 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     await expect(saveSession.unsavedDialog(page)).toBeVisible()
     await saveSession.unsavedCancel(page).click()
     await expect(saveSession.unsavedDialog(page)).toBeHidden()
-    expect(await readProviders(app)).toEqual(providers)
+    expect(await readStoredProviders(app.window)).toEqual(providers)
     await expect(page).toHaveURL(/\/settings/)
     await expect(appSettings.providersTab(page)).toHaveAttribute('aria-selected', 'true')
     await expect(appSettings.keyInput(card)).toHaveValue(DISCARDED_KEY)
@@ -310,7 +305,7 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
       await expect(saveSession.unsavedDialog(page)).toBeVisible()
       await saveSession.unsavedDiscard(page).click()
       await expect(saveSession.unsavedDialog(page)).toBeHidden()
-      expect(await readProviders(app)).toEqual(providers)
+      expect(await readStoredProviders(app.window)).toEqual(providers)
       expect(await readDefaultProviderId(app)).toBe(defaultProviderId)
       // A collapse, not a leave: still App Settings, now on its tab list.
       await expect(appSettings.providersTab(page)).toBeVisible()
@@ -325,7 +320,7 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     const page = app.window
     await appSettings.providersTab(page).click()
     await expect(appSettings.providersTab(page)).toHaveAttribute('aria-selected', 'true')
-    const providers = await readProviders(app)
+    const providers = await readStoredProviders(app.window)
     const defaultId = await readDefaultProviderId(app)
     // An earlier serial test moved the default to the provider it added.
     const stored = providers.find((p) => p.id === defaultId)
@@ -340,14 +335,14 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     await expect(dialog.getByRole('button')).toHaveCount(1)
     await appSettings.providerDeleteOk(dialog).click()
     await expect(dialog).toBeHidden()
-    expect(await readProviders(app)).toEqual(providers)
+    expect(await readStoredProviders(app.window)).toEqual(providers)
     expect(await readDefaultProviderId(app)).toBe(stored.id)
     await expect(card).toBeVisible()
   })
 
   test('Remove on an added provider asks first: Cancel keeps it, Delete provider removes it alone', async () => {
     const page = app.window
-    const before = await readProviders(app)
+    const before = await readStoredProviders(app.window)
     const profiles = await readProfilesJson(app)
     const defaultId = await readDefaultProviderId(app)
     const added = await addCompatibleProvider(app)
@@ -363,14 +358,14 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     await expect(dialog.getByText(t('settings:providers.delete.noImpact'))).toBeVisible()
     await appSettings.providerDeleteCancel(dialog).click()
     await expect(dialog).toBeHidden()
-    expect((await readProviders(app)).map((p) => p.id)).toContain(added.id)
+    expect((await readStoredProviders(app.window)).map((p) => p.id)).toContain(added.id)
     await expect(card).toBeVisible()
 
     await appSettings.cardMenu(card, added.displayName).click()
     await appSettings.providerRemoveMenuItem(page).click()
     await appSettings.providerDeleteConfirm(dialog).click()
     await expect(dialog).toBeHidden()
-    await expect.poll(() => readProviders(app)).toEqual(before)
+    await expect.poll(() => readStoredProviders(app.window)).toEqual(before)
     expect(await readProfilesJson(app)).toBe(profiles)
     expect(await readDefaultProviderId(app)).toBe(defaultId)
     await expect(card).toHaveCount(0)
@@ -396,7 +391,7 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     await appSettings.providerDeleteConfirm(dialog).click()
     await expect(dialog).toBeHidden()
     await expect
-      .poll(async () => (await readProviders(app)).some((p) => p.id === added.id))
+      .poll(async () => (await readStoredProviders(app.window)).some((p) => p.id === added.id))
       .toBe(false)
     await expect(card).toHaveCount(0)
     await expect(saveSession.saveBar(page)).toHaveCount(0)

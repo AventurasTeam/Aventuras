@@ -10,7 +10,7 @@ import {
   type WizardItemDraft,
   type WizardLocationDraft,
 } from '@/lib/db'
-import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
+import { __withTestUiLanguage } from '@/lib/i18n'
 import { wizardStore } from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
@@ -894,11 +894,7 @@ export const StatusInAppliedLanguage: Story = {
   beforeEach: () => {
     wizardStore.reset()
     seedCast([characterRow({ id: 'char-1', name: 'Gandalf' })])
-    __addTestUiLanguage('de', { wizard: { cast: { editor: { statusActive: 'Aktiv' } } } })
-    applyUiLanguage('de')
-    return () => {
-      __resetUiLanguages()
-    }
+    return __withTestUiLanguage('de', { wizard: { cast: { editor: { statusActive: 'Aktiv' } } } })
   },
   render: () => <CharacterEditorDemo id="char-1" />,
   play: async () => {

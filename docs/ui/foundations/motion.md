@@ -18,8 +18,8 @@ Three durations, two easings. Structurally locked (per the
 | `--duration-base` | 250 ms | standard transitions — popover / dropdown open-close, tooltip appear, inline-edit focus |
 | `--duration-slow` | 400 ms | major transitions — modal open-close, screen transitions, panel slide                   |
 
-The 150 / 250 / 400 progression sits in the middle of cross-
-platform conventions (Material's 100 / 200 / 400; Apple HIG's
+The 150 / 250 / 400 progression sits in the middle of cross-platform
+conventions (Material's 100 / 200 / 400; Apple HIG's
 200 / 300 / 500). Avoids both "too snappy" (sub-100 ms transitions
 feel jittery) and "too slow" (>500 ms feels sluggish on 60 Hz
 displays). Each token is roughly 1.5–1.7× the previous, giving
@@ -123,8 +123,8 @@ motion — the signal carries through.
 
 - Each common use site has a recommended duration + easing
   combination.
-- The transform-vs-opacity distinction protects vestibular-
-  sensitive users while preserving non-motion fades.
+- The transform-vs-opacity distinction protects vestibular-sensitive
+  users while preserving non-motion fades.
 
 ## Implementation notes
 
@@ -138,8 +138,8 @@ these tokens.
 ### Native (Expo)
 
 RN's `Animated` API takes `duration` (ms) and `easing` functions
-directly. Token values translate to JS constants at theme-
-application time. NativeWind 4's animation utilities (where
+directly. Token values translate to JS constants at theme-application
+time. NativeWind 4's animation utilities (where
 supported) wire to the same tokens.
 
 The `--motion-scale` reduced-motion handling derives a JS

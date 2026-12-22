@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import type { WizardLoreDraft } from '@/lib/db'
-import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
+import { __withTestUiLanguage } from '@/lib/i18n'
 import { wizardStore } from '@/lib/stores'
 
 import { LoreList } from './lore-list'
@@ -337,11 +337,9 @@ export const InjectionModesInAppliedLanguage: Story = {
   beforeEach: () => {
     wizardStore.reset()
     seedLore([loreRow({ id: 'row-1', title: 'Sealed Wells', body: 'Magic flows.' })])
-    __addTestUiLanguage('de', { wizard: { world: { lore: { modes: { always: 'Immer' } } } } })
-    applyUiLanguage('de')
-    return () => {
-      __resetUiLanguages()
-    }
+    return __withTestUiLanguage('de', {
+      wizard: { world: { lore: { modes: { always: 'Immer' } } } },
+    })
   },
   render: () => <LoreListDemo />,
   play: async () => {

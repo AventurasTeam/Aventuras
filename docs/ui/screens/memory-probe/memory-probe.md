@@ -3,8 +3,8 @@
 **Wireframe:** [`memory-probe.html`](./memory-probe.html) — interactive
 
 Power-user diagnostic surface for inspecting per-turn retrieval state
-and re-tuning ranker parameters against captured state. Embedding-
-mode only; gated behind a two-level toggle (App Settings · Diagnostics
+and re-tuning ranker parameters against captured state. Embedding-mode
+only; gated behind a two-level toggle (App Settings · Diagnostics
 master gate + Story Settings · Memory · Probe). Off by default.
 
 The capture model and simulator math contract live in
@@ -38,8 +38,8 @@ Cross-refs:
   per-turn probe entry point lives there.
 - [`app-settings.md`](../app-settings/app-settings.md) — diagnostics
   master gate under the Diagnostics tab governs probe writes.
-- [`story-settings.md`](../story-settings/story-settings.md) — per-
-  story Probe activation + capture-list entry point in Memory tab.
+- [`story-settings.md`](../story-settings/story-settings.md) — per-story
+  Probe activation + capture-list entry point in Memory tab.
 
 ## Surfaces
 
@@ -86,8 +86,8 @@ States:
 
 - `Probe mode: ON · N / 100 captures · X MB` — both toggles on,
   captures accumulating.
-- `Probe mode: OFF (story) · N existing captures · X MB` — app-
-  level on, story-level off. Captures stop; existing inspectable.
+- `Probe mode: OFF (story) · N existing captures · X MB` — app-level
+  on, story-level off. Captures stop; existing inspectable.
 - `Probe mode: OFF (app) · N existing captures · X MB` — app-level
   off. Same behavior; click → opens App Settings · Diagnostics.
 - `Probe mode never on · no captures` — never enabled. Empty state
@@ -376,8 +376,8 @@ Table columns vary by type:
 Result cell glyphs:
 
 - `✓` selected (green)
-- `-` pre-filtered (gray; tooltip: rank/pool size, "below pre-
-  filter cut at 200")
+- `-` pre-filtered (gray; tooltip: rank/pool size, "below pre-filter
+  cut at 200")
 - `⊘` MMR-deduped (gray; tooltip: "redundant with `<other row>`")
 - `↓` below score threshold (gray; tooltip: "score 0.11 < 0.15")
 - `⤴` over-budget (yellow; tooltip: "needs 380 tokens; 200

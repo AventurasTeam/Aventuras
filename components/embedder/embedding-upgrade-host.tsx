@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router'
 import { useCallback, useState } from 'react'
 
+import { storySettingsTabHref } from '@/components/app-settings/settings-links'
 import {
   useInstalledModelsForOpen,
   type InstalledModelInfo,
@@ -125,7 +126,7 @@ export function EmbeddingUpgradeHost({
   const onUpgrade = useCallback(() => {
     if (storyId == null || appDefault == null) return
     setLatch(dismissUpgradePrompt)
-    const href: Href = `/story-settings/${storyId}?tab=memory`
+    const href: Href = storySettingsTabHref(storyId, 'memory')
     // The swap dialog lives in the Memory panel.
     if (navigate != null) navigate(href)
     else router.navigate(href)

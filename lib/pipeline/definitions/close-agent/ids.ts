@@ -1,6 +1,7 @@
 import { nameIdsInProse } from '@/lib/classifier'
 import { IdBiMap, SUBSTITUTABLE_PREFIXES } from '@/lib/ids'
 import { isJsonObject } from '@/lib/json-object'
+import { escapeRegExp } from '@/lib/regexp'
 
 export const TURN_PREFIX = 'entry_'
 const AWARENESS_PREFIX = 'haw_'
@@ -13,8 +14,6 @@ const GENERATED_ID =
   /\b[a-z][a-z0-9]*_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/g
 const BRANCH_QUALIFIER = new RegExp(`\\bbr_${UUID}:`, 'g')
 const BRACKETED = /^\[([^[\]]+)\]$/
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function requirePrefix(id: string, prefix: string): void {
   if (!id.startsWith(prefix)) throw new TypeError(`Expected a ${prefix} id: ${id}`)

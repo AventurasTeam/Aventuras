@@ -760,6 +760,29 @@ The classifier, the route, canon and gates:
   capture with no vectors, as a failed sync does today. This slice
   keeps that; the deep arm's scope is the session's.
 
+- **A rejected installed-models listing on the live resolve reaches the
+  reader as an `orchestrator` error, so no embedder fix action is
+  offered.** A desktop IPC failure reading the installed models rejects
+  `resolveStoryEmbedder`; the phase rethrows and the orchestrator maps
+  it to `orchestrator` (once 7b.2 lands it is also captured at stage
+  `resolve` with reason `unexpected`, which is the slice doc's contract
+  with 7b.2), so the reader shows a generic error rather than an
+  `embedder` failure with its fix action. Found at Slice 7.5's PR
+  review (2026-12-05). **Settled by** a fix action for that case, or a
+  decision that a failed read keeps the generic error. Routed here from the triage inbox (2026-12-20), since this slice rebuilds that catch: its own criterion that the phase rejects with that error changes with the settle. The pass's recommended default is mapping the rejection to an `embedder` init failure (its fix action opens the Memory tab, which already has failed-listing copy), captured at stage `resolve` with reason `unexpected`.
+
+- **The abort-aware embedder resolve is written twice.** Per-turn
+  retrieval (`lib/pipeline/definitions/per-turn-retrieval.ts`) and the
+  close's happenings (`lib/pipeline/definitions/close-agent/close-happenings.ts`)
+  each wrap the awaited resolve in the same catch: a cancel ends the
+  phase aborted whatever the listing raised, anything else is rethrown,
+  and a cancel after the resolve outranks its failure. Slice 7.5's
+  review left them apart because Slice 7b.2 adds its probe capture
+  inside the retrieval copy's catch. Found at Slice 7.5's review
+  (2026-12-05). **Settled by** one helper taking the signal and the
+  resolve, once 7b.2's capture has landed, or a decision that the two
+  stay apart. Routed here from the triage inbox (2026-12-20); settle it after the question above, which changes the catch's shape.
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._

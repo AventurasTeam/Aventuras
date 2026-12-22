@@ -1,6 +1,7 @@
 export {
   AGENT_IDS,
   isStoryOverrideTarget,
+  isStoryOverrideTargetValue,
   STORY_OVERRIDE_TARGETS,
   type AgentId,
   type ResolveTarget,

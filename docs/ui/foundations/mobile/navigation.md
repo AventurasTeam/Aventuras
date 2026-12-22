@@ -151,8 +151,8 @@ Layout: `[Chapter ▾] [<time chip>] [⎇N] ··· [☰ Browse]`.
 The desktop equivalent — chips inline in the top bar plus the
 right-edge rail strip — is unchanged. Tablet inherits the desktop
 expression. **Phone is the only tier with the strip and the only
-tier where Browse is reached via a chip rather than the right-
-edge strip.**
+tier where Browse is reached via a chip rather than the right-edge
+strip.**
 
 ## Title truncation on phone
 
@@ -250,8 +250,8 @@ both remain readable.
 
 ## Status pill on phone
 
-The status pill (gen-state indicator, per the universal-in-story-
-chrome rule) renders in the top-bar's right-aligned icon group
+The status pill (gen-state indicator, per the universal-in-story-chrome
+rule) renders in the top-bar's right-aligned icon group
 on phone. Auto-hides when idle, shows during pipeline phases.
 
 The pill's desktop expression carries a text label

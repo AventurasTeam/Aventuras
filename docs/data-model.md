@@ -901,8 +901,8 @@ conditions, or any entity machinery; they're just quantities.
   ([`piggyback.md → Trailing block format`](./memory/piggyback.md#trailing-block-format)).
 - Depletion: decrement; if count → 0, remove the key from the Record.
 
-**v1 limitations** — locations don't get stackables (loose-fungibles-at-
-locations stay in prose); named fungibles with descriptions ("magical
+**v1 limitations** — locations don't get stackables (loose-fungibles-at-locations
+stay in prose); named fungibles with descriptions ("magical
 arrows blessed by Vael") aren't well-supported (model as a unique item
 entity covering the whole batch, or narrate). Both tracked in followups.
 
@@ -914,8 +914,8 @@ entities; their _contents_ live on whoever holds the container
 relationship is narrative texture, not structural.
 
 Structural one-level containment (`is_container` + `contained_*` on
-`ItemState`) was considered and deferred — cycle prevention, transfer-
-cascade complexity, and a holder-tree UI add cost most narratives don't
+`ItemState`) was considered and deferred — cycle prevention, transfer-cascade
+complexity, and a holder-tree UI add cost most narratives don't
 need. Additive future: those fields can land in v1.5 without breaking
 v1 data; existing satchel entities just gain them when filled in.
 
@@ -1753,8 +1753,8 @@ lifecycle:
   branch-level). It is strictly parsed at story open; corruption has no
   automatic reset path because no valid default can preserve the
   story's defining intent.
-- **`settings`** — operational config (how it generates). Copy-at-
-  creation from `app_settings.default_story_settings`; story owns its
+- **`settings`** — operational config (how it generates). Copy-at-creation
+  from `app_settings.default_story_settings`; story owns its
   values thereafter. Some fields use override-at-render instead
   (models only). An explicit corruption reset repeats the same
   copy-on-create path using the current app-level defaults.
@@ -1898,8 +1898,8 @@ stories.settings: {
 
 `compactionDetail` (a freeform user prose directive on the prior
 schema) is **dropped** in this design pass. The original
-"memory-compaction agent" it directed no longer exists — chapter-
-close lore-mgmt subsumes its role per
+"memory-compaction agent" it directed no longer exists — chapter-close
+lore-mgmt subsumes its role per
 [docs/memory/chapter-close.md](./memory/chapter-close.md). Power
 users can author packs that bias prompts more rigorously than a
 one-line soft hint.
@@ -2069,7 +2069,7 @@ type ModelSettings = {
   structuredOutput?: 'auto' | 'force-on' | 'force-off'  // agents only; a stored 'force-off' behaves as 'auto'. See docs/architecture.md → Structured output
   closeConversation?: 'split' | 'single'     // agents only; chapter close's shape, default split. See docs/memory/chapter-close.md → Conversations
   closeTools?: 'separate' | 'shared'         // agents only; default separate; has no effect under closeConversation 'single'
-  customJson?: Record<string, unknown>       // advanced — per-field merge over constructed payload
+  customJson?: Record<string, unknown>       // advanced — deep merge over the constructed body, reserved paths dropped (patterns/model-settings.md → Fields)
 }
 
 app_settings.profiles: Array<{
@@ -2106,9 +2106,8 @@ own transaction, against the stored row, so two writes from stale
 views can't both land one name; the defaults seed throws on an entry
 that repeats one. The SQL comparison folds ASCII case only, so two
 names differing only in non-ASCII case can still land from a stale
-view, a known limit filed in
-[`implementation/triage.md`](./implementation/triage.md) (a profile
-name differing only by non-ASCII case).
+view, a known limit parked in
+[`parked.md`](./parked.md#a-profile-name-differing-only-by-non-ascii-case-can-land-from-a-stale-view).
 
 **Assignments — which profile each agent uses.**
 
@@ -2185,8 +2184,9 @@ defaults` — it has no presence in the hot render path.
   params blank).
   `assignments` becomes an empty Record. The standard broken-state
   vocabulary surfaces at next fire time — profile cards render
-  warning trim, agent rows show `⚠ No profile assigned`, global
-  banner aggregates.
+  warning trim, agent rows show `⚠ No profile assigned`, and the story
+  list's profile-errors banner aggregates
+  ([`app-settings.md → Per-profile error states`](./ui/screens/app-settings/app-settings.md#per-profile-error-states)).
 
 `Reset to defaults` is a single page-level action on App Settings ·
 Profiles (not per-section), gated behind an AlertDialog confirm —
@@ -2951,8 +2951,8 @@ entry is the audit trail.
 
 **v1 limitation — non-linear narrative.** Single-`worldTime` cleanly
 models linear narrative plus short flashbacks (main clock just
-doesn't advance during memory). It does NOT model structural non-
-linear narratives (alternating timelines, time travel, parallel
+doesn't advance during memory). It does NOT model structural non-linear
+narratives (alternating timelines, time travel, parallel
 chronologies). In those stories, happenings classified during an
 "alternate timeline" chunk inherit the entry's `worldTime` which
 reflects render-order rather than in-world order; the knowledge
@@ -3767,8 +3767,8 @@ Rationale: the old app spread `translated_name`, `translated_description`,
 proliferation that also hard-coded "one target language" and lost prior
 translations if the user reconfigured. Dedicated table fixes all three.
 
-**What is a translation target.** Any user-facing in-story text — AI-
-generated world-state and narrative shown to the user (source → target)
+**What is a translation target.** Any user-facing in-story text — AI-generated
+world-state and narrative shown to the user (source → target)
 and the user's own submitted action text (target → source). The per-kind
 field lists (here, and architecture's `display-translation` phase) are
 illustrative, not exhaustive: any user-facing column on a target row
@@ -3853,8 +3853,8 @@ closed chapter's end; a `system` row is never part of it) simply have
 `chapter_id IS NULL` until a chapter is created that includes them.
 
 **Boundary trigger.** Per-story token threshold
-(`stories.settings.chapterTokenThreshold`, default 24k, user-
-configurable). When the open region's accumulated token count, the sum
+(`stories.settings.chapterTokenThreshold`, default 24k, user-configurable).
+When the open region's accumulated token count, the sum
 of its entries' `content_tokens`, crosses the threshold AND
 `stories.settings.chapterAutoClose=true`, the chapter-close pipeline
 fires. With `chapterAutoClose=false`, the UI shows a "ready to close"

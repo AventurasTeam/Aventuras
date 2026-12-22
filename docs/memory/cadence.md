@@ -160,8 +160,8 @@ the cadence warning is hidden entirely.
 
 `compactionDetail` (a freeform user prose directive on
 `stories.settings`) is **dropped** in this design pass. The original
-"memory-compaction agent" it directed no longer exists — chapter-
-close lore-mgmt subsumes it, and a one-line soft hint adds marginal
+"memory-compaction agent" it directed no longer exists — chapter-close
+lore-mgmt subsumes it, and a one-line soft hint adds marginal
 value at the cost of UX surface. Power users can author packs that
 bias prompts more rigorously.
 

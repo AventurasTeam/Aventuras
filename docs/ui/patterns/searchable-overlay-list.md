@@ -215,11 +215,15 @@ three.
   (`role="combobox"`) pinned at the top, a `role="listbox"` results
   region, and the optional sticky footer.
 - The search input holds DOM focus; `↓`/`↑` move
-  `aria-activedescendant`. **Focus trap on** — the substrate opts
-  its Popover into the trap (the content-rich opt-in described in
-  [`overlays.md → Popover — ARIA contract`](./overlays.md#popover--aria-contract));
-  the Sheet traps by default. Tab cycles the search field, any
-  control a consumer puts in a section header, and the footer fields.
+  `aria-activedescendant`. **The Sheet traps focus**, as every Sheet
+  does, so on phone Tab cycles the search field, any control a
+  consumer puts in a section header, and the footer fields. **The
+  desktop and tablet popover doesn't**: it is the non-modal
+  rn-primitives Popover, whose web root takes no `modal` option (the
+  content-rich opt-in in
+  [`overlays.md → Popover — ARIA contract`](./overlays.md#popover--aria-contract)
+  isn't reachable through it), so Tab past the footer leaves the
+  overlay, as in Shape 1.
 
 ### The `as-trigger`-on-phone tap-proxy
 
@@ -248,11 +252,11 @@ keeps DOM focus, and `↓`/`↑` drive `aria-activedescendant` over the
 `role="option"` rows. The entire delta, switched deterministically
 off `searchPlacement` and the tier:
 
-| Delta              | Shape 1                             | Shape 2                              |
-| ------------------ | ----------------------------------- | ------------------------------------ |
-| Outer overlay role | presentational (popover = position) | `role="dialog"`                      |
-| Focus trap         | none (Tab exits, closes)            | trapped (Tab cycles search ↔ footer) |
-| Trigger identity   | the combobox input itself           | a separate element                   |
+| Delta              | Shape 1                             | Shape 2                                               |
+| ------------------ | ----------------------------------- | ----------------------------------------------------- |
+| Outer overlay role | presentational (popover = position) | `role="dialog"`                                       |
+| Focus trap         | none (Tab exits, closes)            | Sheet only (Tab cycles search ↔ footer); popover none |
+| Trigger identity   | the combobox input itself           | a separate element                                    |
 
 Web `role=` and native best-effort role mapping follow the approach
 [`actions-menu.md → Keyboard & ARIA`](./actions-menu.md#keyboard--aria)

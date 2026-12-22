@@ -43,22 +43,41 @@ export type OpenSetWindowDeps<H> = {
 }
 
 /**
+ * Runs `step` once `guard` lets it through. Settles, handing `report` a throw from either, the
+ * step's when the guard runs it later included: a press the reader document fires must not reject.
+ */
+export function runGuarded(
+  guard: (proceed: () => void) => void,
+  step: () => void,
+  report: (error: unknown) => void,
+): void {
+  try {
+    guard(() => {
+      try {
+        step()
+      } catch (error: unknown) {
+        report(error)
+      }
+    })
+  } catch (error: unknown) {
+    report(error)
+  }
+}
+
+/**
  * Builds a `Set window` link and opens it once `guard` lets it through. Settles, reporting a throw
  * from any step, the open's when the guard runs it later included: no caller of a press catches.
  */
 export function openSetWindow<H>({ href, guard, open, fields }: OpenSetWindowDeps<H>): void {
+  const report = (error: unknown) => reportSetWindowFailure(error, fields)
+  let target: H
   try {
-    const target = href()
-    guard(() => {
-      try {
-        open(target)
-      } catch (error: unknown) {
-        reportSetWindowFailure(error, fields)
-      }
-    })
+    target = href()
   } catch (error: unknown) {
-    reportSetWindowFailure(error, fields)
+    report(error)
+    return
   }
+  runGuarded(guard, () => open(target), report)
 }
 
 export type PushSetWindowDeps = {

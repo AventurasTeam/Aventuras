@@ -856,8 +856,8 @@ Several shapes feed into it:
      ([`observability.md → Store ownership and gate wiring`](./observability.md#store-ownership-and-gate-wiring)).
 2. **Story-level definition** (`stories.definition` JSON on the
    loaded story) — definitional content (`mode`, `narration`,
-   `genre`, `tone`, `setting`, calendar fields). Zod-
-   parsed strictly at story open via the `StoryDefinition` schema.
+   `genre`, `tone`, `setting`, calendar fields). Zod-parsed
+   strictly at story open via the `StoryDefinition` schema.
    Definition is wizard-authored and has no defaults. See
    [Story settings shape](./data-model.md#story-settings-shape).
 3. **Story-level settings** (`stories.settings` JSON on the loaded
@@ -1419,8 +1419,8 @@ and runs the rest in order. `translation-retry` arrives with M8.
 Runs as the first phase of the per-turn pipeline, before retrieval.
 Direction is `target → source` — the user's submitted action arrives
 in the story's target language, the phase calls the translation
-provider to produce the source-language version, and that source-
-language text becomes the `story_entries.content` value the LLM
+provider to produce the source-language version, and that source-language
+text becomes the `story_entries.content` value the LLM
 sees. The user's original target-language text lands in `translations`
 as a row for display fallback. Both writes share the originating
 user-submit `action_id` — CTRL-Z reverses both atomically.
@@ -1578,8 +1578,8 @@ Translation is strictly a display-time surface.
 
 ## Retrieval / injection phase
 
-Fills the prompt's entity / lore / happening / thread / chapter-
-summary slices given token budget, injection modes, scene presence,
+Fills the prompt's entity / lore / happening / thread / chapter-summary
+slices given token budget, injection modes, scene presence,
 and POV-awareness. The full design — embedding infrastructure, query
 construction, candidate pools, hybrid retrieval per type, the ranker
 (scoring + MMR + budget-fill + bypass + chapter-match boost), and

@@ -272,7 +272,8 @@ convention, and the expectation that subsystems route through
   the action's) / `collision_resolve_failed` (error: the resolve
   threw, whether in its tail read, its locks, its build or its delta
   group, then rethrown) — `lib/actions/world/resolve-collision.ts`
-- `classifier.*` — `delta_clamped`, `schema_repair`, `empty_output`,
+- `classifier.*` — `delta_clamped`, `piggyback_parse_failed`,
+  `unresolved_refs`,
   `prompt_trimmed` (`info` when Stage 1 shrunk the turns window to fit
   the budget with zero roster loss; `warn` when Stage 2–4 pruned
   non-relevant rows, relevant descriptions, or auxiliary lists; logged
@@ -283,7 +284,7 @@ convention, and the expectation that subsystems route through
   pass threw, and the hook tried once more), `description_embed_failed`
   (warn: the description embed call threw or hit its 30 s
   `RECONCILE_EMBED_TIMEOUT_MS` bound, so every namesake went unscored)
-- `retrieval.*` — `row_skipped_stale`, `empty_pool`, `knn_error`
+- `retrieval.*` — `embed_failed`, `stale_after_sync`, `timing`, `scores`
 - `provider.*` — `url_redaction_failed`
   (the URL pass failed to parse a span and left it unredacted —
   it fails open, so it must not fail silently),
@@ -292,7 +293,6 @@ convention, and the expectation that subsystems route through
   `http_call_buffer_full`, `wizard_assist_failed` and
   `wizard_assist_threw` (a wizard call that failed, or threw before it
   went out), `wizard_opening_unresolved_refs`,
-  `setup_quick_wire_failed`, `setup_add_custom_failed`,
   `catalog_refresh_failed` (warn,
   `lib/actions/settings/catalog-refresh.ts`: a model-list refresh's
   fetch failed, with `providerId`, `type`, the failure's `kind` and its
@@ -338,7 +338,8 @@ convention, and the expectation that subsystems route through
   `truncation_notice_failed` (warn: the truncation toast's sink threw;
   logged with `providerId`, `modelId` and `error`, and the call that
   reported is unaffected)
-- `embedder.*` — `offline`, `compute_failed`, `staleness_detected`
+- `embedder.*` — `drain_failed`, `download_failed`,
+  `local_runtime_failed`, `input_truncated`, `swap_start_failed`
 - `translation.*` — `soft_failed` (when that followup lands)
 - `memory.*` — periodic-classifier and chapter-close phase
   emissions, among them the close's kinds
@@ -671,6 +672,11 @@ convention, and the expectation that subsystems route through
   generic lead-failure toast either way). `Dismiss` adds one, with
   its own toast (`components/reader/system-entry-actions.tsx`):
   `system_entry_dismiss_failed` (the delete failed, the entry stands).
+  A fix press adds two, each with its own toast: `fix_failed`
+  (`components/reader/system-entry-actions.tsx` — a system entry's or
+  cut-off notice's fix threw, before or after the edit guard let it
+  through) and `set_window_failed` (`components/reader/set-window.ts`
+  — the same for `Set window`).
   A jump adds two (`components/reader/use-entry-jump.ts`):
   `entry_jump_failed` (a read or the landing behind a chapter or History
   jump threw, and the reader didn't move; it toasts unless a newer jump
@@ -730,8 +736,8 @@ that corrects or explains one that already bypassed. Four come from
   to show the moment a problem is reported, not only after the user
   re-enables diagnostics and hits it again.
 - `app.rejection_handled_late` — a retraction: the rejection was in
-  fact caught, just after the tracker's window closed (a deferred-
-  await pattern routinely triggers this). Logged at **warn**,
+  fact caught, just after the tracker's window closed (a deferred-await
+  pattern routinely triggers this). Logged at **warn**,
   carrying the same `id` as the entry it corrects (numeric in the
   renderer/native, `'main:<n>'` from Electron main). It has to bypass
   for the same reason its accusation does — a retraction gated out
@@ -1263,8 +1269,9 @@ zero-dependency infrastructure that everything (the stores included)
 calls for logging, so reading the toggle _from_ `lib/stores` would
 invert the layering and close an import cycle.
 
-The gate is **injected, not imported**. At boot the composition root
-(`app/_layout.tsx`) calls
+The gate is **injected, not imported**. At boot `runBootstrap`
+(reached from `app/_layout.tsx` through `useBootstrap`) calls
+`ensureDiagnosticsGate`, which calls
 `configureDiagnosticsGate({ isEnabled, isDebugEnabled })`, passing
 thunks that read `appSettingsStore.getAppSettings().diagnostics.*` live;
 `lib/diagnostics` holds the thunks (default `() => false` until

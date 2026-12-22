@@ -350,7 +350,7 @@ The sentinel `'default'` lets us change tier-default rules later
 without migrating user data — anyone who hadn't explicitly picked
 a density picks up the new default automatically.
 
-**Web (Storybook + Electron):** root element gets
+**Web (Storybook + Electron):** `<body>` gets
 `data-density="compact|regular|comfortable"` from a Provider.
 CSS vars defined per `[data-density="X"]` block; theme cascade
 (via `[data-theme]`) is independent and composes orthogonally.

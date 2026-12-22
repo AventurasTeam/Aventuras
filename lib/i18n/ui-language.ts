@@ -82,6 +82,20 @@ export function __addTestUiLanguage(
   if (!isBundledUiLanguage(code)) currentBundled = [...currentBundled, code as UiLanguage]
 }
 
+/**
+ * Tests only: registers a language, applies it unless `apply` is false, and returns the reset a
+ * story's `beforeEach` hands back as its cleanup.
+ */
+export function __withTestUiLanguage(
+  code: string,
+  namespaces: Readonly<Record<string, Record<string, unknown>>>,
+  { apply = true }: { apply?: boolean } = {},
+): () => void {
+  __addTestUiLanguage(code, namespaces)
+  if (apply) applyUiLanguage(code)
+  return __resetUiLanguages
+}
+
 /** Tests only: drops test languages and applies 'en'. */
 export function __resetUiLanguages(): void {
   for (const { code, namespace, shipped } of testRegistrations) {

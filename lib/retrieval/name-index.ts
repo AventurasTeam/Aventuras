@@ -1,6 +1,7 @@
 // matchTerms normalizes only its haystack, so every term producer must match that
 // shape or the lookup silently misses — hence the rule in a shared barrel-free module.
 import { normalizeTerm } from '@/lib/keyword-terms'
+import { escapeRegExp } from '@/lib/regexp'
 import { oneLine } from '@/lib/text'
 
 export { normalizeTerm }
@@ -33,15 +34,10 @@ export function entityNameIndexFrom(entities: readonly { name: string }[]): Enti
   return { entityNames }
 }
 
-// Terms come from user-authored names/keywords, which may contain regex metacharacters.
-function escape(term: string): string {
-  return term.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
-}
-
 // Plain \b is ASCII-only — "Zoë" never matches. \p{L}/\p{N} lookarounds cover any
 // script with letter/number boundaries.
 function boundaryPattern(term: string): RegExp {
-  return new RegExp(String.raw`(?<![\p{L}\p{N}_])${escape(term)}(?![\p{L}\p{N}_])`, 'u')
+  return new RegExp(String.raw`(?<![\p{L}\p{N}_])${escapeRegExp(term)}(?![\p{L}\p{N}_])`, 'u')
 }
 
 // Han, kana and hangul carry no inter-word delimiter, so boundary lookarounds never

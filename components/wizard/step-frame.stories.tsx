@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, screen } from 'storybook/test'
 
-import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
+import { __withTestUiLanguage } from '@/lib/i18n'
 import { wizardStore } from '@/lib/stores'
 
 import { StepFrame } from './step-frame'
@@ -59,7 +59,7 @@ export const AdventureFirst: Story = {
 export const OptionsInAppliedLanguage: Story = {
   beforeEach: () => {
     wizardStore.reset()
-    __addTestUiLanguage('de', {
+    return __withTestUiLanguage('de', {
       wizard: {
         frame: {
           mode: { adventure: { label: 'Abenteuer' } },
@@ -67,10 +67,6 @@ export const OptionsInAppliedLanguage: Story = {
         },
       },
     })
-    applyUiLanguage('de')
-    return () => {
-      __resetUiLanguages()
-    }
   },
   play: async () => {
     expect(await screen.findByRole('radio', { name: /Abenteuer/ })).toBeInTheDocument()

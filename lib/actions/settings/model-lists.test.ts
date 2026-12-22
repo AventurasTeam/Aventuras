@@ -34,7 +34,7 @@ const P1: ProviderInstance = {
   apiKey: 'k',
   endpoint: 'http://x/v1',
   favoriteModelIds: ['a'],
-  cachedModels: [{ id: 'listed', capabilities: { embedding: false } }],
+  cachedModels: [{ id: 'listed', capabilities: { embedding: false }, listed: true }],
   customModelIds: ['c'],
 }
 

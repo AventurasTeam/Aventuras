@@ -1,5 +1,6 @@
 import { RETRIEVAL_COUNT, type Delta } from '@/lib/db'
 import { t } from '@/lib/i18n'
+import { escapeRegExp } from '@/lib/regexp'
 import { oneLine } from '@/lib/text'
 
 import { HISTORY_LINK_TABLES, type HistoryLinkTable, type LinkSide } from './link-rows'
@@ -234,8 +235,6 @@ export const SUMMARY_FIELD_SEPARATOR = ', '
 
 // Stands in for an interpolated value, so a rendered summary splits around it.
 const SLOT = '\u0000'
-
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // Split at the slot rather than hard-coding the wording: a locale may put the value first.
 function slotPattern(rendered: string): { pattern: RegExp; lead: string; tail: string } | null {

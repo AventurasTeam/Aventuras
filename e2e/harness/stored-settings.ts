@@ -21,6 +21,8 @@ const SETTINGS_SQL = `SELECT providers, profiles, assignments, default_provider_
     json_extract(appearance, '$.density')
   FROM app_settings WHERE id = 'singleton'`
 
+const PROVIDERS_SQL = `SELECT providers FROM app_settings WHERE id = 'singleton'`
+
 export async function readStoredSettings(page: Page): Promise<StoredSettings> {
   const [
     [
@@ -44,6 +46,18 @@ export async function readStoredSettings(page: Page): Promise<StoredSettings> {
     completedAt: completedAt === null ? null : Number(completedAt),
     density,
   }
+}
+
+export async function readStoredProviders(page: Page): Promise<ProviderInstance[]> {
+  const [[providers]] = await queryApp(page, PROVIDERS_SQL)
+  return JSON.parse(providers as string) as ProviderInstance[]
+}
+
+/** Throws when the stored providers hold no `id`. */
+export async function storedProvider(page: Page, id: string): Promise<ProviderInstance> {
+  const provider = (await readStoredProviders(page)).find((p) => p.id === id)
+  if (provider === undefined) throw new Error(`app_settings.providers holds no ${id}`)
+  return provider
 }
 
 export function narrativeOf(stored: StoredSettings): ModelProfile | undefined {

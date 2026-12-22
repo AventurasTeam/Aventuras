@@ -605,8 +605,8 @@ story params, so the user is naturally comparing "as captured" vs
 Their score path (`score = sim_blend + kw_boost`, no recency, no
 pin) is captured the same way as awareness-routed happenings, but
 with `recency_factor = 1.0` and `pin_signal = 0`. The simulator
-preserves this branching — params that don't apply to common-
-knowledge happenings (per-type `λ`, `pin_signal` overrides) are
+preserves this branching — params that don't apply to common-knowledge
+happenings (per-type `λ`, `pin_signal` overrides) are
 no-ops on those rows.
 
 ### Failed captures

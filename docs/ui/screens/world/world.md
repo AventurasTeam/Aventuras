@@ -1743,8 +1743,8 @@ clears. Both unwind as one step, like the merge.
 The resolve dialog is a write surface; per
 [`principles.md → Edit restrictions during in-flight generation`](../../principles.md#edit-restrictions-during-in-flight-generation),
 the `Resolve →` button is disabled while a turn, a memory update or
-a chapter close is running, with the same disabled-
-tooltip language as the entity save bar. A dialog already open
+a chapter close is running, with the same disabled-tooltip
+language as the entity save bar. A dialog already open
 when generation starts stays open, with every submit disabled and
 that reason under its footer; the write refuses while generation
 is in flight regardless. The pill and strips stay visible —
