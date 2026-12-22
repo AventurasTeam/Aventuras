@@ -335,6 +335,7 @@ pub(crate) fn migrations() -> Vec<Migration> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[expect(deprecated, reason = "aws-lc-rs would be a second TLS provider")]
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     #[cfg_attr(not(all(debug_assertions, feature = "devtools")), allow(unused_mut))]

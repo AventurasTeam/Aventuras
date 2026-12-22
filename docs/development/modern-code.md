@@ -7,7 +7,7 @@ floor allows. Check the installed version's docs, not memory, for what is curren
 | ---------------- | --------------------------------------------------------------------- |
 | JS, CSS, HTML    | Chrome 111 / Safari 16.4 ([platform-support.md](platform-support.md)) |
 | Svelte, Tailwind | the installed 5.x and 4.x                                             |
-| SQL              | the SQLite `libsqlite3-sys` bundles on every platform (3.46)          |
+| SQL              | the SQLite `libsqlite3-sys` bundles on every platform (3.54)          |
 | Rust             | edition 2024                                                          |
 
 ## Per layer
