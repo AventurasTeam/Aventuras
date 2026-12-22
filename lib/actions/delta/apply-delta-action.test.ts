@@ -903,7 +903,7 @@ describe('describeWriteError on the delta action port', () => {
     )
 
     expect(error).toBeInstanceOf(DeltaWriteError)
-    expect(port.describeWriteError(error)).toEqual({})
+    expect(port.describeWriteError(error)).toStrictEqual({})
   })
 
   it('names no row for a group with two targets on the parsed table', async () => {
@@ -918,7 +918,7 @@ describe('describeWriteError on the delta action port', () => {
       ),
     )
 
-    expect(port.describeWriteError(error)).toEqual(failure.expected)
+    expect(port.describeWriteError(error)).toStrictEqual(failure.expected)
   })
 
   it('names the row a group writes twice on different columns', async () => {
@@ -977,7 +977,24 @@ describe('describeWriteError on the delta action port', () => {
         ),
       )
 
-      expect(port.describeWriteError(error)).toEqual(failure.expected)
+      expect(port.describeWriteError(error)).toStrictEqual(failure.expected)
+    },
+  )
+
+  it.each(['check', 'foreign-key', 'unique-expression-index'] as const)(
+    'names no row for a failure with no table (%s)',
+    async (kind) => {
+      const db = await seededDb()
+      const failure = capturedFailure('desktop', kind)
+
+      const error = await rejectionOf(
+        applyDeltaAction(
+          { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
+          refusing(db, new Error(failure.message)),
+        ),
+      )
+
+      expect(port.describeWriteError(error)).toStrictEqual(failure.expected)
     },
   )
 })
