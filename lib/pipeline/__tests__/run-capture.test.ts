@@ -403,6 +403,8 @@ describe('phase durations and outcome reasons', () => {
     let clock = 1_000
     vi.spyOn(Date, 'now').mockImplementation(() => (clock += 5))
     async function* takes100(): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
+      // Suspends first, so an exit read after the phase starts but before it is awaited misses the 100.
+      await Promise.resolve()
       clock += 100
       return { status: 'completed' }
     }
