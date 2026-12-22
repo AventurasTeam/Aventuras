@@ -21,6 +21,7 @@ function fakeSender(behaviour: SendBehaviour = () => {}) {
   const channels = new Set<string>()
   const listeners = new Map<string, Set<() => void>>()
   let destroyed = false
+  let crashed = false
   let sends = 0
   const sender: MainLogSender = {
     send(channel, record) {
@@ -30,6 +31,7 @@ function fakeSender(behaviour: SendBehaviour = () => {}) {
       received.push(record)
     },
     isDestroyed: () => destroyed,
+    isCrashed: () => crashed,
     on(event, listener) {
       listeners.set(event, new Set([...(listeners.get(event) ?? []), listener]))
     },
@@ -47,6 +49,9 @@ function fakeSender(behaviour: SendBehaviour = () => {}) {
     },
     destroy: () => {
       destroyed = true
+    },
+    crash: () => {
+      crashed = true
     },
     listenerCount: () => [...listeners.values()].reduce((sum, set) => sum + set.size, 0),
   }
@@ -160,6 +165,19 @@ describe('mainLog', () => {
       expect(next.ns()).toEqual([0])
     })
 
+    it('returns a live record to the buffer when its only subscriber has crashed', () => {
+      const crashed = fakeSender()
+      subscribeMainLogs(crashed.sender)
+      crashed.crash()
+
+      emitNumbered(0, 1)
+      const next = fakeSender()
+      subscribeMainLogs(next.sender)
+
+      expect(crashed.ns()).toEqual([])
+      expect(next.ns()).toEqual([0])
+    })
+
     it('returns a live record to the buffer when every subscriber throws', () => {
       subscribeMainLogs(throwingSender().sender)
 
@@ -221,6 +239,19 @@ describe('mainLog', () => {
 
       expect(first.ns()).toEqual([0, 1, 2, 3])
       expect(second.ns()).toEqual([3])
+    })
+
+    it('leaves the buffer for the next subscriber when a crashed sender subscribes', () => {
+      emitNumbered(0, 2)
+      const crashed = fakeSender()
+      crashed.crash()
+
+      subscribeMainLogs(crashed.sender)
+      const next = fakeSender()
+      subscribeMainLogs(next.sender)
+
+      expect(crashed.ns()).toEqual([])
+      expect(next.ns()).toEqual([0, 1])
     })
 
     it('drops the oldest when the returned records overfill the buffer', () => {

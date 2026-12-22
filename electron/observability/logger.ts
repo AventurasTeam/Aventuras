@@ -25,6 +25,7 @@ const TEARDOWN_EVENTS: readonly TeardownEvent[] = [
 export type MainLogSender = {
   send(channel: string, record: MainLogRecord): void
   isDestroyed(): boolean
+  isCrashed(): boolean
   on(event: TeardownEvent, listener: () => void): unknown
   removeListener(event: TeardownEvent, listener: () => void): unknown
 }
@@ -102,7 +103,8 @@ function keepNewest(): void {
 
 function sendTo(sender: MainLogSender, record: MainLogRecord): boolean {
   try {
-    if (sender.isDestroyed()) return false
+    // Electron's send to a crashed page returns normally, so only this check sees the loss.
+    if (sender.isDestroyed() || sender.isCrashed()) return false
     sender.send(NATIVE_CHANNELS.mainLog, record)
     return true
   } catch {
