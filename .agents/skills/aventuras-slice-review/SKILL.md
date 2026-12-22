@@ -127,9 +127,7 @@ In your worktree, in this order:
 2. **aventuras-comment-audit** over your own commits, `<head>..HEAD`.
 3. **Gates:** the plan's full local gate list, plus `pnpm lint:docs` over the docs the isolated agents edited.
 4. **Push once.** Never force-push, never rebase, never commit to a lower PR's branch.
-5. **The review loop,** per aventuras-finishing-a-development-branch → Dispatched worker, step 4. Read CodeRabbit's result line as that step says:
-   - **Paused:** fix batches exceed its 5-commit auto-pause. Comment `@coderabbitai review`.
-   - **`Path filters excluded N files`** or **`No files to review`** on a docs-only push is expected.
+5. **The review loop,** per aventuras-finishing-a-development-branch → Dispatched worker, step 4.
 
    Fix a round's comments, then push once for the round.
 
