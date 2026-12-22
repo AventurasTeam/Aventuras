@@ -4,6 +4,7 @@ import type { LockedTable } from './delta/row-locks'
 
 export type { DbCtx } from '@/lib/db'
 export type { DescribedReplayError, IntegrityRefusal, JournalOutcome } from './delta/replay-errors'
+export type { DescribedWriteError } from './delta/write-error'
 export type { RunGroupReversal } from './delta/rerun-journal'
 
 /**

@@ -20,6 +20,7 @@ import {
   type SqliteFailureKind,
   type SqliteFailureMessage,
 } from './__tests__/sqlite-failure-messages'
+import { deltaActionPort } from './action-port'
 import { applyDeltaAction, applyDeltaActionGroup, settleUserWrites } from './apply-delta-action'
 import {
   __resetBranchWriteLocks,
@@ -823,4 +824,160 @@ describe('a write its transaction refuses (DeltaWriteError)', () => {
     expect(error).toBe(thrown)
     expect(await db.select().from(entities).where(eq(entities.id, 'char_1'))).toHaveLength(1)
   })
+})
+
+const countGold = (id: string): PipelineAction => ({
+  kind: 'updateEntityStackables',
+  source: 'user_edit',
+  payload: { branchId: 'b1', id, stackables: { gold: 5 } },
+})
+
+const relate = (subjectId: string, objectId: string): PipelineAction => ({
+  kind: 'upsertCharacterRelationship',
+  source: 'user_edit',
+  payload: { branchId: 'b1', subjectId, objectId, kind: 'mentor', inverseKind: 'student' },
+})
+
+// The captured wrapper and shape around the same failure on a table no capture names.
+function onTable(
+  failure: SqliteFailureMessage,
+  table: string,
+): { message: string; constraintViolated: string } {
+  const from = `${failure.expected.tableName}.`
+  return {
+    message: failure.message.replaceAll(from, `${table}.`),
+    constraintViolated: failure.expected.constraintViolated.replaceAll(from, `${table}.`),
+  }
+}
+
+async function seededDb(...entityIds: string[]): Promise<TestDb> {
+  const { db } = await createTestDb()
+  await seed(db)
+  if (entityIds.length > 0) await db.insert(entities).values(entityIds.map(character))
+  return db
+}
+
+describe('describeWriteError on the delta action port', () => {
+  const port = deltaActionPort()
+
+  beforeEach(() => {
+    resetAllStores()
+  })
+  afterEach(() => {
+    resetAllStores()
+  })
+
+  it.each(['desktop', 'android'] as const)(
+    "names one delta's row on its target's table (%s)",
+    async (platform) => {
+      const db = await seededDb()
+      const failure = capturedFailure(platform, 'unique-primary-key')
+      expect(failure.expected.tableName).toBe('entities')
+
+      const error = await rejectionOf(
+        applyDeltaAction(
+          { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
+          refusing(db, new Error(failure.message)),
+        ),
+      )
+
+      expect(port.describeWriteError(error)).toEqual({ ...failure.expected, targetId: 'char_1' })
+    },
+  )
+
+  it('gives undefined for anything but the typed error, a plain Error with its message included', () => {
+    const failure = capturedFailure('desktop', 'unique-primary-key')
+    expect(port.describeWriteError(new Error(failure.message))).toBeUndefined()
+    expect(port.describeWriteError(failure.message)).toBeUndefined()
+    expect(port.describeWriteError(undefined)).toBeUndefined()
+  })
+
+  it("gives no fields for a typed error whose message doesn't parse", async () => {
+    const db = await seededDb()
+
+    const error = await rejectionOf(
+      applyDeltaAction(
+        { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
+        refusing(db, new Error('database is locked')),
+      ),
+    )
+
+    expect(error).toBeInstanceOf(DeltaWriteError)
+    expect(port.describeWriteError(error)).toEqual({})
+  })
+
+  it('names no row for a group with two targets on the parsed table', async () => {
+    const db = await seededDb()
+    const failure = capturedFailure('desktop', 'unique-primary-key')
+
+    const error = await rejectionOf(
+      applyDeltaActionGroup(
+        [createCharacter('char_1'), createCharacter('char_2')],
+        { actionId: 'act_1', branchId: 'b1' },
+        refusing(db, new Error(failure.message)),
+      ),
+    )
+
+    expect(port.describeWriteError(error)).toEqual(failure.expected)
+  })
+
+  it('names the row a group writes twice on different columns', async () => {
+    const db = await seededDb('char_a')
+    const failure = capturedFailure('android', 'unique-primary-key')
+
+    const error = await rejectionOf(
+      applyDeltaActionGroup(
+        [describeCharacter('char_a'), countGold('char_a')],
+        { actionId: 'act_1', branchId: 'b1' },
+        refusing(db, new Error(failure.message)),
+      ),
+    )
+
+    expect((error as DeltaWriteError).targets).toEqual([
+      { table: 'entities', id: 'char_a' },
+      { table: 'entities', id: 'char_a' },
+    ])
+    expect(port.describeWriteError(error)).toEqual({ ...failure.expected, targetId: 'char_a' })
+  })
+
+  it('names the id a relationship create minted, read from its prepared outcome', async () => {
+    const db = await seededDb('char_a', 'char_b')
+    const failure = capturedFailure('desktop', 'unique-primary-key')
+    expect(failure.expected.tableName).toBe('entities')
+    const renamed = onTable(failure, 'character_relationships')
+
+    const error = await rejectionOf(
+      applyDeltaAction(
+        { action: relate('char_a', 'char_b'), actionId: 'act_1', branchId: 'b1' },
+        refusing(db, new Error(renamed.message)),
+      ),
+    )
+
+    expect(error).toBeInstanceOf(DeltaWriteError)
+    const [target] = (error as DeltaWriteError).targets
+    expect(target).toEqual({ table: 'character_relationships', id: expect.stringMatching(/^rel_/) })
+    expect(port.describeWriteError(error)).toEqual({
+      tableName: 'character_relationships',
+      constraintViolated: renamed.constraintViolated,
+      targetId: target.id,
+    })
+  })
+
+  it.each(['desktop', 'android'] as const)(
+    'names no row for a failure parsed to deltas (%s)',
+    async (platform) => {
+      const db = await seededDb()
+      const failure = capturedFailure(platform, 'unique-two-columns')
+      expect(failure.expected.tableName).toBe('deltas')
+
+      const error = await rejectionOf(
+        applyDeltaAction(
+          { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
+          refusing(db, new Error(failure.message)),
+        ),
+      )
+
+      expect(port.describeWriteError(error)).toEqual(failure.expected)
+    },
+  )
 })

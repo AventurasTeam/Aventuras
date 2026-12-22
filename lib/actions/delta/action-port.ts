@@ -10,6 +10,7 @@ import { reverseCloseForRerun, reverseRunGroup } from './rerun-journal'
 import { describeDeltaReplayError, reverseReplayDeltas } from './reverse-replay'
 import { readRowGuard } from './row-guard'
 import { userDeletedHappeningLink } from './user-precedence'
+import { describeDeltaWriteError } from './write-error'
 
 /**
  * The action layer as lib/pipeline reaches it: boot, the unit setup and the pipeline harness wire
@@ -24,6 +25,7 @@ export function deltaActionPort(): DeltaActionPort {
     reverseReplayDeltas,
     reverseRunGroup,
     describeReplayError: describeDeltaReplayError,
+    describeWriteError: describeDeltaWriteError,
     settleUserWrites,
     holdBranchWriteExclusive,
     releaseBranchWriteExclusive,

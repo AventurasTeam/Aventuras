@@ -1,5 +1,6 @@
 import type {
   DescribedReplayError,
+  DescribedWriteError,
   GroupOutcome,
   MutationResult,
   PipelineAction,
@@ -43,6 +44,8 @@ export type DeltaActionPort = {
   ) => Promise<RunGroupReversal>
   /** Undefined for anything but a DeltaReplayError. */
   describeReplayError: (e: unknown) => DescribedReplayError | undefined
+  /** Undefined for anything but the action layer's typed write error. */
+  describeWriteError: (e: unknown) => DescribedWriteError | undefined
   /** Resolves once every user write dispatched so far has committed or been refused. */
   settleUserWrites: () => Promise<void>
   /** Takes the branch write lock exclusive for `actionId`; idempotent per actionId, never rejects. */
@@ -122,6 +125,10 @@ export function describeReplayError(
   e: unknown,
 ): ReturnType<DeltaActionPort['describeReplayError']> {
   return requirePort().describeReplayError(e)
+}
+
+export function describeWriteError(e: unknown): ReturnType<DeltaActionPort['describeWriteError']> {
+  return requirePort().describeWriteError(e)
 }
 
 export function holdBranchWriteExclusive(
