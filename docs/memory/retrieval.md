@@ -577,9 +577,11 @@ AlertDialog surfaces three options:
   deleting anything. One model id is one vector space, so a switch to
   another embedder (another provider, or the other backend) serving
   the same model id at the same dimension stages in place the same
-  way. Matching model ids at different dimensions are
-  not this exception: the target family is disposable staging and
-  the source family remains the rollback copy.
+  way, but it is not this exception: its cancel deletes the story's
+  vectors under that model id in the target family (see below).
+  Matching model ids at different dimensions are not this exception
+  either: the target family is disposable staging and the source
+  family remains the rollback copy.
 
   **Which rows a cancel leaves dirty** depends on the direction,
   because `embedding_stale` describes the vector the story is left
@@ -597,8 +599,21 @@ AlertDialog surfaces three options:
     same `source_hash`), so it conservatively queues the whole story.
   - **Same-model, another embedder** — the in-place rows re-embedded
     before the cancel came from the target's embedder, and nothing
-    tells them from the source's, so the cancel flags every row, as a
-    crash-recovered cancel does. It reads the source and target
+    tells them from the source's, so the cancel, live or
+    crash-recovered, flags every row as a crash-recovered re-index
+    cancel does. A flag alone would not re-embed them: they carry the
+    source's `model_id` and `source_hash`, so
+    [revalidation](#compute-lifecycle) reads them fresh. The same batch
+    therefore deletes the story's vectors under that model id in the
+    recorded target family, and every row re-embeds with the source
+    embedder. A fresh switch cancelled before its first batch commits
+    deletes nothing, since the source vectors are untouched; a resumed
+    or crash-recovered cancel can't tell whether an earlier run wrote,
+    so it deletes. When that run wrote nothing, the delete costs a full
+    re-embed by the source embedder and loses no content; the marker
+    doesn't record a committed batch to tell the two apart, a field kept
+    out for a window of seconds between the marker and the first batch
+    (developer's call, 2026-12-21). It reads the source and target
     embedders off the story's settings and its marker.
   - **Same-model, cross-dimension** — use the recorded target family
     to identify the staged set, delete that family only, and recompute
@@ -629,6 +644,8 @@ AlertDialog surfaces three options:
   in the same write: choosing another model turns the default down as
   surely as Keep does, so the prompt stays away until the app default
   moves on. A re-index onto the story's own model records nothing.
+  A resume counts as what it resumes: a marker naming the story's own
+  embedder is a re-index, any other a switch.
 - **Skip with relabel.** Bulk-updates this story's recorded
   `embedding_model_id` to the new value without recomputing any
   vectors. `model_id` is part of the vec0 pk and the KNN filter, so

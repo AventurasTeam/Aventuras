@@ -125,6 +125,18 @@ function NestedRoot({ root, nested }: { root: 'compact' | 'regular'; nested: boo
   )
 }
 
+function ThreeLevelRoot({ inner }: { inner: boolean }) {
+  return (
+    <DensityProvider setting="compact">
+      {inner ? (
+        <DensityProvider setting="regular">
+          <DensityProvider setting="comfortable">{null}</DensityProvider>
+        </DensityProvider>
+      ) : null}
+    </DensityProvider>
+  )
+}
+
 describe('DensityProvider — nested (web)', () => {
   it("shows a nested provider's density while it is mounted and hands back the root's after", () => {
     const { rerender } = render(<NestedRoot root="compact" nested={false} />)
@@ -144,5 +156,24 @@ describe('DensityProvider — nested (web)', () => {
     rerender(<NestedRoot root="regular" nested={false} />)
 
     expect(density()).toBe('regular')
+  })
+
+  it('hands back the root density when a middle provider goes with its child', () => {
+    const { rerender } = render(<ThreeLevelRoot inner={false} />)
+    rerender(<ThreeLevelRoot inner />)
+
+    rerender(<ThreeLevelRoot inner={false} />)
+
+    expect(density()).toBe('compact')
+  })
+
+  it('leaves no data-density once the whole tree unmounts', () => {
+    const { rerender, unmount } = render(<NestedRoot root="compact" nested={false} />)
+    rerender(<NestedRoot root="compact" nested />)
+    expect(density()).toBe('comfortable')
+
+    unmount()
+
+    expect(density()).toBeNull()
   })
 })

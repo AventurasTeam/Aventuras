@@ -29,6 +29,10 @@ describe('stringifyThrown', () => {
     expect(stringifyThrown(circular)).toBe('[uncoercible value]')
   })
 
+  it('keeps a string for an object whose toJSON returns nothing', () => {
+    expect(stringifyThrown({ toJSON: () => undefined })).toBe('[object Object]')
+  })
+
   it('stringifies a primitive as String does', () => {
     expect(stringifyThrown(null)).toBe('null')
     expect(stringifyThrown(7n)).toBe('7')

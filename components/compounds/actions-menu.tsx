@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/searchable-overlay-list'
 import { Text } from '@/components/ui/text'
 import { useGlobalHotkey } from '@/hooks/use-global-hotkey'
+import { useOncePerOpening } from '@/hooks/use-once-per-opening'
 import { t } from '@/lib/i18n'
 import { blockingOverlaysStore } from '@/lib/stores'
 
@@ -140,6 +141,7 @@ function ActionsMenu({
   onOpenChange,
 }: ActionsMenuProps) {
   const [open, setOpen] = useState(false)
+  const claimPick = useOncePerOpening(open)
   const onOpenChangeRef = useRef(onOpenChange)
   useEffect(() => {
     onOpenChangeRef.current = onOpenChange
@@ -195,10 +197,13 @@ function ActionsMenu({
     return out
   }, [contextual, coreGroups, query])
 
-  const handleActivate = useCallback((row: Row<ActionsMenuRowData>) => {
-    if (row.data.disabled) return
-    row.data.onActivate()
-  }, [])
+  const handleActivate = useCallback(
+    (row: Row<ActionsMenuRowData>) => {
+      if (row.data.disabled || !claimPick()) return
+      row.data.onActivate()
+    },
+    [claimPick],
+  )
 
   const renderRow = useCallback((row: Row<ActionsMenuRowData>) => <ActionsMenuRow row={row} />, [])
 

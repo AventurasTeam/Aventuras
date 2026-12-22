@@ -144,6 +144,18 @@ function NestedRoot({ rootId, nested }: { rootId: string; nested: boolean }) {
 
 const isDark = () => document.documentElement.classList.contains('dark')
 
+function ThreeLevelRoot({ inner }: { inner: boolean }) {
+  return (
+    <ThemeProvider themeId="default-light">
+      {inner ? (
+        <ThemeProvider initialThemeId="parchment">
+          <ThemeProvider initialThemeId="default-dark">{null}</ThemeProvider>
+        </ThemeProvider>
+      ) : null}
+    </ThemeProvider>
+  )
+}
+
 describe('ThemeProvider — nested (web)', () => {
   it("shows a nested provider's theme while it is mounted and hands back the root's after", () => {
     const { rerender } = render(<NestedRoot rootId="default-light" nested={false} />)
@@ -163,6 +175,25 @@ describe('ThemeProvider — nested (web)', () => {
     rerender(<NestedRoot rootId="parchment" nested={false} />)
 
     expect([dataTheme(), isDark()]).toEqual(['parchment', false])
+  })
+
+  it('hands back the root theme when a middle provider goes with its child', () => {
+    const { rerender } = render(<ThreeLevelRoot inner={false} />)
+    rerender(<ThreeLevelRoot inner />)
+
+    rerender(<ThreeLevelRoot inner={false} />)
+
+    expect([dataTheme(), isDark()]).toEqual(['default-light', false])
+  })
+
+  it('leaves no data-theme or .dark once the whole tree unmounts', () => {
+    const { rerender, unmount } = render(<NestedRoot rootId="default-light" nested={false} />)
+    rerender(<NestedRoot rootId="default-light" nested />)
+    expect([dataTheme(), isDark()]).toEqual(['default-dark', true])
+
+    unmount()
+
+    expect([dataTheme(), isDark()]).toEqual([null, false])
   })
 })
 
@@ -395,6 +426,23 @@ describe('ThemeProvider — accent override (web)', () => {
     expect(inlineAccent()).toEqual(outer)
   })
 
+  it("keeps a nested override inline when the outer provider's override clears", () => {
+    const { rerender } = render(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    rerender(
+      <AccentRoot
+        themeId="default-dark"
+        accentOverride={OVERRIDE}
+        nested
+        nestedAccent={NESTED_OVERRIDE}
+      />,
+    )
+    expect(inlineAccent()['--accent']).toBe(NESTED_OVERRIDE)
+
+    rerender(<AccentRoot themeId="default-dark" nested nestedAccent={NESTED_OVERRIDE} />)
+
+    expect(inlineAccent()['--accent']).toBe(NESTED_OVERRIDE)
+  })
+
   it('a nested override over an outer provider with none leaves nothing inline once it goes', () => {
     const { rerender } = render(
       <AccentRoot themeId="default-dark" nested nestedAccent={NESTED_OVERRIDE} />,
@@ -402,6 +450,25 @@ describe('ThemeProvider — accent override (web)', () => {
     expect(inlineAccent()['--accent']).toBe(NESTED_OVERRIDE)
 
     rerender(<AccentRoot themeId="default-dark" />)
+
+    expect(inlineAccent()).toEqual({})
+  })
+
+  it('leaves nothing inline once a tree with a nested override unmounts whole', () => {
+    const { rerender, unmount } = render(
+      <AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />,
+    )
+    rerender(
+      <AccentRoot
+        themeId="default-dark"
+        accentOverride={OVERRIDE}
+        nested
+        nestedAccent={NESTED_OVERRIDE}
+      />,
+    )
+    expect(inlineAccent()['--accent']).toBe(NESTED_OVERRIDE)
+
+    unmount()
 
     expect(inlineAccent()).toEqual({})
   })

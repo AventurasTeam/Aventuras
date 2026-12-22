@@ -5,7 +5,8 @@
 export function stringifyThrown(value: unknown): string {
   try {
     const text = String(value)
-    return text === '[object Object]' ? JSON.stringify(value) : text
+    // JSON.stringify returns undefined, not a string, for a toJSON that returns nothing.
+    return text === '[object Object]' ? (JSON.stringify(value) ?? text) : text
   } catch {
     return '[uncoercible value]'
   }

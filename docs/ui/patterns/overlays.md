@@ -229,9 +229,13 @@ Primitive-layer additions on top of that contract:
   has no gesture path and ignores the drag affordance; outside-click
   - Escape remain the desktop dismiss surface.
 - **Inert while closing.** A bottom Sheet's content stays mounted
-  through its exit animation, about a second, and takes no presses
-  once `open` turns false: a second tap on a row whose handler closes
-  the Sheet runs nothing.
+  through its exit animation, about a second, and takes no pointer
+  presses once its re-render after `open` turns false commits. A
+  second tap that lands before that commit, a fast double tap on a
+  slow device, still reaches the row, and so does a keyboard's Enter
+  on the row that holds focus. So a row that runs an action once per
+  opening also takes `useOncePerOpening`'s claim, as `OverflowMenu`,
+  `ActionsMenu` and Add provider do.
 
 **Token consumption.** Surface tokens (`--bg-overlay`,
 `--border-strong`, scrim) and radius tokens (`--radius-lg` on the

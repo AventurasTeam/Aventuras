@@ -1212,6 +1212,8 @@ type InstallSession = {
   /** Set once persistInstall is called, cleared when the user starts a new attempt: a cancel from
    *  an in-progress state meanwhile waits for the commit's outcome, even one not yet rendered. */
   persisting: boolean
+  /** Set once persistInstall resolves: the folder holds an install, so nothing is left to clean. */
+  committed: boolean
 }
 
 type StepContext = {
@@ -1237,6 +1239,7 @@ function newSession(): InstallSession {
     leftoverCleared: false,
     keptPartial: false,
     persisting: false,
+    committed: false,
   }
 }
 
@@ -1283,7 +1286,11 @@ function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
   session.abandoned = true
   session.signalAbandoned()
   const { folder, step, transfer } = session
-  if (folder === null || (step === undefined && !onDisk && !session.keptPartial)) {
+  if (
+    folder === null ||
+    session.committed ||
+    (step === undefined && !onDisk && !session.keptPartial)
+  ) {
     return Promise.resolve()
   }
   const { modelId, driver } = folder
@@ -1608,6 +1615,7 @@ async function commitInstall(
       const args = persistArgs({ run, modelId, plan, dim, hashes })
       session.persisting = true
       await driver.persistInstall(args)
+      session.committed = true
       return true
     })
   } catch (err) {
@@ -1750,6 +1758,7 @@ async function runImportStep(
           ...prefixesOf(options),
         },
       })
+      session.committed = true
       return true
     })
   } catch (err) {

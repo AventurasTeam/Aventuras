@@ -354,8 +354,9 @@ a density picks up the new default automatically.
 `data-density="compact|regular|comfortable"` from a Provider.
 CSS vars defined per `[data-density="X"]` block; theme cascade
 (via `[data-theme]`) is independent and composes orthogonally.
-A nested Provider, when it unmounts, hands the attribute back to its
-parent Provider's current density.
+A nested Provider, when it unmounts, hands the attribute back to the
+current density of the nearest Provider above it still mounted, and
+removes it when none is left.
 
 **Native (Expo):** `useDensity()` hook returns the resolved
 density string; primitives map to literal token values via a

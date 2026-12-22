@@ -2089,6 +2089,27 @@ the engine's cross-model and cross-dim matrix in
 catalog model lands or CI caches grow acceptable. Surfaced by M3.1b
 Task 12 (2026-07-24); narrowed by the 2026-12-20 triage pass.
 
+#### A model swapped behind its id goes undetected
+
+**Nothing notices a provider serving another model under the same
+model id.** One model id is one vector space (the developer's ruling,
+2026-12-20): stored vectors are told apart only by `model_id` and dim
+family, and the drain and the blocking sync revalidate a flagged row
+by its stored vector's `source_hash`
+([Compute lifecycle](memory/retrieval.md#compute-lifecycle)). A
+same-URL server swap, or a gateway routing by header to another model
+of the same size, therefore mixes two models' vectors silently. A
+successor of another size fails loudly instead: the embed's size check
+and the run's dim-family check both refuse it. `Re-index this story
+now` re-embeds every row and is the reset; a cancelled re-index leaves
+its remaining rows on the old vectors, which revalidation reads as
+fresh. Detecting the swap needs a model fingerprint, such as a fixed
+probe text's vector compared with a stored one, which v1 doesn't keep.
+Revisit on a report of retrieval quality dropping after a provider
+change that kept the size, or when a provider exposes a model
+revision. Surfaced by the 2026-12-20 triage pass and its stack's
+review.
+
 #### Staleness pill on non-open branches
 
 **Staleness pill can stay lit for stale rows on non-open branches.**
@@ -4757,8 +4778,8 @@ behaves the same by effect order, not probed). Only Storybook nests
 one on web today: the dev entry-card document mounts no providers
 inline on web since the 2026-12-20 triage pass, and the reader and
 model-card documents nest only inside a WebView. That pass made a
-nested provider hand `<html>` and `<body>` back to its parent on
-unmount. **Revisit signal:** a web screen that nests a theme or
+nested provider hand `<html>` and `<body>` back, on unmount, to the
+nearest provider above it that is still mounted. **Revisit signal:** a web screen that nests a theme or
 density provider. Raised and routed by the 2026-12-20 triage pass.
 
 #### Two small duplications Slice 7.14 left wait for a third caller

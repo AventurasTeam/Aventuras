@@ -175,7 +175,7 @@ export async function startSwap(deps: SwapDeps, p: SwapParams): Promise<'complet
   await deps.runInTransaction([
     setSwapTargetOp(p.storyId, targetOf(p.targetConfig), deps.now(), { sourceDim, targetDim }),
   ])
-  return runPhases(deps, { ...p, sourceDim, targetDim })
+  return runPhases(deps, { ...p, sourceDim, targetDim }, { fresh: true })
 }
 
 export async function resumeSwap(
@@ -184,7 +184,7 @@ export async function resumeSwap(
 ): Promise<'completed' | 'cancelled'> {
   if (p.currentSwapTarget == null) throw new SwapNotInProgressError(p.storyId)
   // Marker already set by the original startSwap; resume must not re-set it.
-  return runPhases(deps, p)
+  return runPhases(deps, p, { fresh: false })
 }
 
 // Force a re-index onto the story's current model (target === current). The
@@ -196,7 +196,11 @@ export async function reindexStory(
   return startSwap(deps, p)
 }
 
-async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | 'cancelled'> {
+async function runPhases(
+  deps: SwapDeps,
+  p: SwapParams,
+  { fresh }: { fresh: boolean },
+): Promise<'completed' | 'cancelled'> {
   const targetModelId = p.targetConfig.modelId
   const sameModel = p.currentModelId === targetModelId
 
@@ -225,7 +229,10 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
   let done = total - pending.length
   deps.onProgress(done, total)
 
-  for (let i = 0; i < pending.length; i += BATCH_SIZE) {
+  // A restage appends to `pending` mid-loop, so `i` advances by the rows each batch took.
+  // A resumed run's earlier batches may have written; only a fresh one knows it staged nothing.
+  let wroteTarget = !fresh
+  for (let i = 0; i < pending.length; ) {
     if (deps.isCancelRequested()) {
       await cancelSwap(deps, {
         storyId: p.storyId,
@@ -235,6 +242,7 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
         sourceDim: p.sourceDim,
         targetDim: stagedDim,
         unprocessed: pending.slice(i),
+        nothingStaged: !wroteTarget,
       })
       return 'cancelled'
     }
@@ -259,8 +267,10 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
       done -= restaged.length
     }
     await deps.runInTransaction([...ops, ...dimensionOps, ...restageOps])
+    wroteTarget = true
     if (dim != null) persistedTargetDim = dim
     done += batch.length
+    i += batch.length
     deps.onProgress(done, total)
   }
 
@@ -277,6 +287,7 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
       // Absent unprocessed reads as crash recovery and re-flags every row; the
       // loop finished, so the live-run answer is "none left".
       unprocessed: [],
+      nothingStaged: !wroteTarget,
     })
     return 'cancelled'
   }
@@ -337,6 +348,7 @@ export async function cancelSwap(
     sourceDim,
     targetDim,
     unprocessed,
+    nothingStaged = false,
   }: {
     storyId: string
     branchIds: readonly string[]
@@ -346,22 +358,30 @@ export async function cancelSwap(
     targetDim?: number | null
     /** Rows the live run had not re-embedded yet. Absent for a crash-recovered cancel. */
     unprocessed?: readonly StaleTargetRow[]
+    /** A fresh live run whose first batch never committed: the target wrote no vector. */
+    nothingStaged?: boolean
   },
 ): Promise<void> {
   const sameModel = targetModelId === currentModelId
   const crossDimension =
     sameModel && sourceDim != null && targetDim != null && sourceDim !== targetDim
+  const otherEmbedderInPlace =
+    sameModel && !crossDimension && branchIds.length > 0 && (await changesEmbedder(deps, storyId))
+  const targetFamilyOnly =
+    crossDimension || (otherEmbedderInPlace && targetDim != null && !nothingStaged)
   const tables =
-    branchIds.length > 0 && (!sameModel || crossDimension) ? await deps.listVecTables() : []
+    branchIds.length > 0 && (!sameModel || targetFamilyOnly) ? await deps.listVecTables() : []
   const targetTables =
-    crossDimension && targetDim != null
+    targetFamilyOnly && targetDim != null
       ? tables.filter((table) => dimFamilyTables(targetDim).includes(table))
       : tables
   // A same-model/same-dimension re-index stages in place, so those rows are the
   // story's only vectors. A known cross-dimension run is different: its target
   // family is disposable staging and the source family remains the rollback copy.
+  // Another embedder's in-place rows go too: they carry the source's model id and
+  // hashes, so revalidation would read them fresh and clear the flags below.
   const deleteStagedOps =
-    sameModel && !crossDimension
+    sameModel && !targetFamilyOnly
       ? []
       : deleteBranchModelVecOps(targetTables, branchIds, targetModelId)
   const staleOps = await cancelStaleOps(deps, {
@@ -370,7 +390,7 @@ export async function cancelSwap(
     currentModelId,
     sameModel,
     crossDimension,
-    storyId,
+    otherEmbedderInPlace,
     sourceDim,
     targetDim,
     tables,
@@ -576,7 +596,7 @@ async function cancelStaleOps(
     currentModelId,
     sameModel,
     crossDimension,
-    storyId,
+    otherEmbedderInPlace,
     sourceDim,
     targetDim,
     tables,
@@ -587,7 +607,7 @@ async function cancelStaleOps(
     currentModelId: string
     sameModel: boolean
     crossDimension: boolean
-    storyId: string
+    otherEmbedderInPlace: boolean
     sourceDim?: number | null
     targetDim?: number | null
     tables: readonly string[]
@@ -615,7 +635,7 @@ async function cancelStaleOps(
   // model_id, and unchanged content hashes to the same source_hash — so a cancel
   // with no live run state (crash recovery) queues the whole story instead. So does
   // one from another embedder: its re-embedded rows aren't the source's vectors.
-  if (unprocessed == null || (await changesEmbedder(deps, storyId))) {
+  if (unprocessed == null || otherEmbedderInPlace) {
     return flagBranchesEmbeddingStaleOps(branchIds)
   }
   return flagEmbeddingStaleOps(unprocessed)

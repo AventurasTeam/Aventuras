@@ -1,11 +1,19 @@
 import type { ModelRef, ProviderSource } from './provider-model-picker'
 
+// Per UTF-16 code unit, so a lone surrogate encodes; `_` escapes itself, keeping it injective.
+function rowIdPart(part: string): string {
+  return part.replace(
+    /[^A-Za-z0-9]/g,
+    (unit) => `_${unit.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
+}
+
 /**
  * A row's key: encoding leaves no `:` or whitespace inside a part, so no two refs share one and
- * the row's DOM id stays a valid IDREF for `aria-activedescendant`.
+ * the row's DOM id stays a valid IDREF for `aria-activedescendant`. Never throws.
  */
 export function pickerRowId(source: 'favorite' | 'provider', ref: ModelRef): string {
-  return `${source}:${encodeURIComponent(ref.providerId)}:${encodeURIComponent(ref.modelId)}`
+  return `${source}:${rowIdPart(ref.providerId)}:${rowIdPart(ref.modelId)}`
 }
 
 /**

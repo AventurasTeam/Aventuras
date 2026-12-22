@@ -430,6 +430,52 @@ export const InitialScrollRowAsTriggerTypingDrops: Story = {
   },
 }
 
+/**
+ * searchable-overlay-list.md → Keyboard highlight: ↑ opening a closed combobox highlights the last
+ * row, and the list follows it there over the opening's own anchor.
+ */
+export const ArrowOpenFollowsHighlight: Story = {
+  render: () => <AsTriggerInitialScrollDemo />,
+  play: async () => {
+    await waitForTier('desktop')
+    const input = screen.getByRole('combobox')
+    await userEvent.click(input)
+    await expectRowCentered(SCROLL_TARGET_NAME)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(input).toHaveAttribute('aria-expanded', 'false'))
+
+    await userEvent.keyboard('{ArrowUp}')
+    await waitFor(() =>
+      expect(input).toHaveAttribute('aria-activedescendant', expect.stringMatching(/-item-199$/)),
+    )
+    await waitFor(
+      async () => {
+        const box = screen.getByRole('listbox').getBoundingClientRect()
+        const rect = screen.getByRole('option', { name: 'Item 199' }).getBoundingClientRect()
+        await expect(rect.top).toBeGreaterThanOrEqual(box.top)
+        await expect(rect.bottom).toBeLessThanOrEqual(box.bottom)
+      },
+      { timeout: 5000 },
+    )
+  },
+}
+
+export const ClosingClearsTheHighlight: Story = {
+  render: () => <AsTriggerDemo />,
+  play: async () => {
+    const input = screen.getByRole('combobox')
+    await userEvent.click(input)
+    await userEvent.keyboard('{ArrowDown}')
+    await waitFor(() => expect(input).toHaveAttribute('aria-activedescendant'))
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(input).toHaveAttribute('aria-expanded', 'false'))
+    expect(input).toHaveFocus()
+
+    await userEvent.keyboard('{Enter}')
+    await expect(screen.getByText('picked: nothing')).toBeVisible()
+  },
+}
+
 type Action = { label: string }
 
 const ACTION_SECTIONS: Section<Action>[] = [

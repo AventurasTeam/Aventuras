@@ -62,6 +62,18 @@ describe('pickerRowId', () => {
       /\s/,
     )
   })
+
+  it('keys a model id holding a lone surrogate', () => {
+    expect(pickerRowId('provider', { providerId: 'local', modelId: 'm\ud800' })).toBe(
+      'provider:local:m_d800',
+    )
+  })
+
+  it('keeps ids apart that differ only in a surrogate or in the escape character', () => {
+    const modelIds = ['\ud800', '\udc00', '😀', '_d800', '_', '__', 'é', '_00e9']
+    const ids = modelIds.map((modelId) => pickerRowId('provider', { providerId: 'p', modelId }))
+    expect(new Set(ids).size).toBe(modelIds.length)
+  })
 })
 
 describe('initialScrollRowIdOf', () => {

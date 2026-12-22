@@ -27,6 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import { Text } from '@/components/ui/text'
 import { useHeldUntilDismissed, type HeldUntilDismissed } from '@/hooks/use-held-until-dismissed'
+import { useOncePerOpening } from '@/hooks/use-once-per-opening'
 import { useTier } from '@/hooks/use-tier'
 import type { ProviderType } from '@/lib/ai'
 import { t } from '@/lib/i18n'
@@ -57,6 +58,8 @@ type PickerArmProps = {
   types: readonly ProviderType[]
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** False for a row pressed after this opening's pick, which the arm then ignores. */
+  claimPick: () => boolean
   onPick: (type: ProviderType) => void
 }
 
@@ -80,6 +83,8 @@ export function AddProviderControl({
   const afterDismiss = useHeldUntilDismissed(isPhone)
   const [askingEndpoint, setAskingEndpoint] = useState(false)
 
+  const claimPick = useOncePerOpening(open)
+
   const pick = (type: ProviderType) => {
     if (type === 'openai-compatible') setAskingEndpoint(true)
     else onAddNative(type)
@@ -97,6 +102,7 @@ export function AddProviderControl({
     types,
     open,
     onOpenChange,
+    claimPick,
     onPick: pick,
   }
 
@@ -110,7 +116,15 @@ export function AddProviderControl({
   )
 }
 
-function PopoverPicker({ label, button, types, open, onOpenChange, onPick }: PickerArmProps) {
+function PopoverPicker({
+  label,
+  button,
+  types,
+  open,
+  onOpenChange,
+  claimPick,
+  onPick,
+}: PickerArmProps) {
   const triggerRef = useRef<ComponentRef<typeof PopoverTrigger>>(null)
   const openRef = useRef(open)
   useLayoutEffect(() => {
@@ -141,6 +155,7 @@ function PopoverPicker({ label, button, types, open, onOpenChange, onPick }: Pic
               type={type}
               isPhone={false}
               onSelect={() => {
+                if (!claimPick()) return
                 triggerRef.current?.close()
                 onPick(type)
               }}
@@ -158,6 +173,7 @@ function SheetPicker({
   types,
   open,
   onOpenChange,
+  claimPick,
   onPick,
   afterDismiss,
 }: PickerArmProps & { afterDismiss: HeldUntilDismissed }) {
@@ -176,6 +192,7 @@ function SheetPicker({
               type={type}
               isPhone
               onSelect={() => {
+                if (!claimPick()) return
                 change(false)
                 // layout.md → Stacking: the Sheet dismisses before the modal it leads to opens.
                 if (type === 'openai-compatible') afterDismiss.hold(() => onPick(type))
