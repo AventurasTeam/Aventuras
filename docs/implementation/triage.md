@@ -94,3 +94,9 @@ slice-planning gate forces its resolution before that slice is planned.
   check. No spec hits it today. Found at Slice 7.13's harness work
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
+
+- **`electron/bundle-path.test.ts` leaves a temp folder behind on every
+  run.** Its `beforeAll` (`:13`) makes an `aventuras-bundle-path-*`
+  folder under the system temp directory, and nothing removes it; 627
+  had built up on one machine. Found at Slice 7b.1's review
+  (2026-12-23). **Settled by** an `afterAll` that removes the folder.
