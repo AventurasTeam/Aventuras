@@ -4,6 +4,9 @@ import { join, resolve, sep } from 'node:path'
 
 import { app } from 'electron'
 
+import { CORE_LOCAL_FILES } from './core-files'
+import { isValidModelId, isWritableSidecar } from './import-rules'
+
 // Canon roots the embedders dir at Electron's per-app userData on every desktop
 // platform (docs/memory/model-management.md → Storage layout), so models sit next
 // to the SQLite DB. userData already carries dev/prod separation (dev sets
@@ -43,12 +46,18 @@ export function resolveModelDir(root: string, id: string): string {
   return dir
 }
 
-export function modelDir(id: string): string {
-  return resolveModelDir(embeddersRoot(), id)
+/** `id`'s folder under `root`, userData's embedders/ by default, for an id the import id rule
+ *  accepts; a refused id throws, naming it. */
+export function requireModelDir(id: string, root?: string): string {
+  if (!isValidModelId(id)) {
+    throw new Error(`Invalid model id "${id}": not <namespace>/<model> by the id rule`)
+  }
+  return requireListedModelDir(id, root)
 }
 
-/** `id`'s folder under `root`, userData's embedders/ by default; a refused id throws, naming it. */
-export function requireModelDir(id: string, root?: string): string {
+/** `requireModelDir` without the id rule: a damaged folder's listed id (its name, `--` read as `/`)
+ *  can break the rule, and Remove must still reach it. */
+export function requireListedModelDir(id: string, root?: string): string {
   try {
     return resolveModelDir(root ?? embeddersRoot(), id)
   } catch (error) {
@@ -65,6 +74,20 @@ const SAFE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 export function assertSafeFileName(fileName: string): string {
   if (!SAFE_FILE_NAME.test(fileName)) {
     throw new Error(`Invalid file name: ${fileName}`)
+  }
+  return fileName
+}
+
+const DOWNLOADABLE_CORE_FILES: readonly string[] = CORE_LOCAL_FILES
+
+/**
+ * A name an install plan downloads: a core file or a sidecar, matched exactly. Every other name
+ * throws, the folder's own files among them, also as a case variant (`META.JSON`) or with a
+ * trailing dot (`meta.json.`), which a case-insensitive volume or Win32 writes as the file itself.
+ */
+export function assertDownloadFileName(fileName: string): string {
+  if (!DOWNLOADABLE_CORE_FILES.includes(fileName) && !isWritableSidecar(fileName)) {
+    throw new Error(`Not a model file a download writes: ${fileName}`)
   }
   return fileName
 }

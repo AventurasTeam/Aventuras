@@ -316,6 +316,32 @@ export const ReturningRowStartsCollapsed: Story = {
   },
 }
 
+/** A failed listing unmounts the rows but prunes nothing: the expanded row comes back expanded. */
+export const RowStaysExpandedAcrossFailedListing: Story = {
+  args: { listInstalled: listing(curated(LIGHTWEIGHT), CUSTOM), createDriver: stubDriver },
+  play: async ({ args }) => {
+    const { listInstalled } = args
+    if (listInstalled == null) throw new Error('The story injects listInstalled')
+    const row = await expand(LIGHTWEIGHT.id)
+    await waitFor(() =>
+      expect(triggerOf(row, LIGHTWEIGHT.id)).toHaveAttribute('aria-expanded', 'true'),
+    )
+
+    await refreshInstalledModels(() => Promise.reject(new Error('disk read failed')))
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId(rowTestId(LIGHTWEIGHT.id))).not.toBeInTheDocument()
+
+    await refreshInstalledModels(listInstalled)
+    const back = await rowOf(LIGHTWEIGHT.id)
+    expect(triggerOf(back, LIGHTWEIGHT.id)).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      within(back).getByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
+    ).toBeInTheDocument()
+  },
+}
+
 export const TestSuccess: Story = {
   args: {
     listInstalled: listing(curated(LIGHTWEIGHT)),

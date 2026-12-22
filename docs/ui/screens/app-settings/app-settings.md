@@ -908,6 +908,10 @@ Tapping the row expands to:
   two exclude each other on a row, and a saved pick shows until a
   listing begun after the write lands. Disabled on a damaged install.
 
+A failed listing unmounts the rows and collapses none of them: once a
+listing lands, they come back as they were. A row that leaves a landed
+listing (a removal, say) comes back collapsed.
+
 Rows carry no `Set as default`: [Memory](#memory)'s card picks the
 default embedder.
 
@@ -978,7 +982,11 @@ default for new stories when the default backend is local and no local
 model is set, and warms the open story's pending rows (the drain, a
 warm cache per
 [`retrieval.md → Compute lifecycle`](../../../memory/retrieval.md#compute-lifecycle));
-a passing `Test embedder` warms them too.
+a passing `Test embedder` warms them too. All three run once the
+install's commit lands, even when App Settings closed while it
+committed, and the default check reads the settings at that moment. An
+adoption that fails toasts the save failure, and one that lands with a
+stale store toasts the stale copy as a warning.
 
 ### Embedding status — across stories
 

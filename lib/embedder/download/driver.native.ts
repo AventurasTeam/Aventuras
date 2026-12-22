@@ -12,14 +12,14 @@ import { logger } from '@/lib/diagnostics'
 import { messageOf } from '@/lib/thrown'
 
 import { EmbedderDownloadError } from './failure'
-import { isValidModelId, resolveHfModel } from './hf-model'
+import { resolveHfModel } from './hf-model'
 import { resolveImportPick } from './import-pick.native'
 import { importSetProblem, type ImportSetProblem } from './import-set'
 import { checkInstallArgs } from './install-args'
 import { fetchModelCard } from './model-card'
 import { localModelMetaSchema, type LocalModelMeta } from '../installed'
 import { lazyModule } from '../lazy-module'
-import { modelDir } from '../local/paths.native'
+import { requireModelDir } from '../local/paths.native'
 import { evictBundle, setLocalModelEp, smokeTestLocal } from '../local/runtime.native'
 
 const HASH_CHUNK_BYTES = 1024 * 1024
@@ -49,6 +49,13 @@ const loadQuickCrypto = lazyModule(
   () => import('react-native-quick-crypto') as unknown as Promise<QuickCrypto>,
 )
 
+// The read and the hash run on the JS thread: a macrotask between chunks lets a frame, a press
+// and a Cancel through while a large graph hashes.
+const yieldToEventLoop = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0)
+  })
+
 // Chunked so a large model.onnx never sits fully in memory.
 async function hashFile(file: File): Promise<string> {
   const { createHash } = await loadQuickCrypto()
@@ -61,6 +68,7 @@ async function hashFile(file: File): Promise<string> {
       if (bytes.length === 0) break
       hash.update(bytes)
       remaining -= bytes.length
+      if (remaining > 0) await yieldToEventLoop()
     }
   } finally {
     handle.close()
@@ -86,14 +94,12 @@ class DownloadCancelledError extends Error {
   }
 }
 
-// expo's File.rename refuses an existing destination, so a reinstall drops the old manifest just
-// before the rename; a crash between the two leaves no meta.json, which every scan reads as partial.
+// Into an absent meta.json only: expo's File.rename refuses an existing destination, so a manifest
+// that landed since the commit's check fails the commit instead of being replaced.
 function writeManifest(dir: Directory, manifest: LocalModelMeta): void {
   const temp = new File(dir, `meta.json.${crypto.randomUUID()}.tmp`)
-  temp.write(JSON.stringify(manifest, null, 2))
   try {
-    const current = new File(dir, 'meta.json')
-    if (current.exists) current.delete()
+    temp.write(JSON.stringify(manifest, null, 2))
     temp.rename('meta.json')
   } catch (error) {
     // The rename's error is the one to report: a stray temp file never reads as a manifest.
@@ -102,18 +108,11 @@ function writeManifest(dir: Directory, manifest: LocalModelMeta): void {
     } catch (cleanupError) {
       logger.warn('embedder.manifest_temp_cleanup_failed', {
         dir: dir.uri,
-        error: cleanupError instanceof Error ? cleanupError.message : String(cleanupError),
+        error: messageOf(cleanupError),
       })
     }
     throw error
   }
-}
-
-// An id the rule refuses names no model's folder: `..` resolves to the app's files folder, '' and
-// '.' to the embedders root itself.
-function folderOf(modelId: string): Directory {
-  if (!isValidModelId(modelId)) throw new Error(`${modelId} is not a valid model id`)
-  return modelDir(modelId)
 }
 
 // A committed install is never a partial: no download, stage or delete touches a folder holding one.
@@ -151,7 +150,7 @@ async function stagePick(
 ): Promise<StagedImportFile[]> {
   const picked = resolveImportPick(handle)
   if (!picked) throw new Error('This file pick is no longer available; pick the files again')
-  const dir = folderOf(modelId)
+  const dir = requireModelDir(modelId)
   const problem = importSetProblem(picked)
   if (problem) throw new Error(importSetMessage(problem))
   const targets = picked.map((file) => ({ uri: file.uri, fileName: stagedFileName(file.name) }))
@@ -204,7 +203,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
     async downloadFile({ modelId, row, onProgress }) {
       // Each attempt starts uncancelled: a Cancel stops the attempt it lands on, never the next.
       cancelled = false
-      const dir = folderOf(modelId)
+      const dir = requireModelDir(modelId)
       if (holdsManifest(dir)) {
         throw new EmbedderDownloadError(
           'invalid-request',
@@ -258,7 +257,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
               modelId,
               fileName: row.fileName,
               attempt,
-              error: error instanceof Error ? error.message : String(error),
+              error: messageOf(error),
             })
             if (attempt >= BLIP_BACKOFF_MS.length) throw error
             await new Promise((resolve) => setTimeout(resolve, BLIP_BACKOFF_MS[attempt]))
@@ -285,19 +284,34 @@ export function createEmbedderDownloadDriver(): DialogDriver {
       const finalFile = new File(dir, row.fileName)
       if (finalFile.exists) finalFile.delete()
       partFile.rename(row.fileName)
+      // The whole file is in: a transfer that named no length reported its total as unknown.
+      const size = new File(dir, row.fileName).size ?? 0
+      onProgress(size, size)
     },
 
     // Native has no stream-time hash (desktop hashes inline in main), so read the file back.
     async computeSha256({ modelId, fileName }) {
-      return (await hashFile(new File(folderOf(modelId), fileName))).toLowerCase()
+      return (await hashFile(new File(requireModelDir(modelId), fileName))).toLowerCase()
     },
 
-    async cancelDownload() {
+    async cancelDownload(modelId) {
       cancelled = true
-      // pauseAsync rather than cancelAsync: cancelAsync also unlinks the .part,
-      // which races the deletePartial the dialog runs once this settles.
-      await inFlight?.pauseAsync().catch(() => {})
+      const transfer = inFlight
       inFlight = null
+      if (transfer === null) return
+      try {
+        // pauseAsync rather than cancelAsync: cancelAsync also unlinks the .part,
+        // which races the deletePartial the dialog runs once this settles.
+        await transfer.pauseAsync()
+      } catch (error) {
+        // A transfer left running would hold the model's next attempt: stop it outright.
+        logger.warn('embedder.download_pause_failed', { modelId, error: messageOf(error) })
+        try {
+          await transfer.cancelAsync()
+        } catch (cancelError) {
+          logger.warn('embedder.download_cancel_failed', { modelId, error: messageOf(cancelError) })
+        }
+      }
     },
 
     async stageImport({ modelId, bundle }) {
@@ -325,7 +339,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
 
     async persistInstall(args) {
       const { modelId, licenseText, attestation, manifest } = checkInstallArgs(args)
-      const dir = folderOf(modelId)
+      const dir = requireModelDir(modelId)
       const meta = localModelMetaSchema.parse({
         id: modelId,
         installedAt: attestation.timestamp,
@@ -336,14 +350,20 @@ export function createEmbedderDownloadDriver(): DialogDriver {
         licenseText === null
           ? attestation
           : { ...attestation, licenseSha256: await sha256Hex(licenseText) }
-      if (!dir.exists) dir.create({ intermediates: true })
+      // Checked after the hash's await, with nothing awaited from here to the manifest's rename.
+      if (holdsManifest(dir)) throw new Error(`${modelId} is already installed; refusing to commit`)
+      // File.exists is false for a folder: each listed file must be a file a download or stage left.
+      const absent = meta.files.filter((name) => !new File(dir, name).exists)
+      if (absent.length > 0) {
+        throw new Error(`Refusing to commit ${modelId}: ${absent.join(', ')} not in its folder`)
+      }
       if (licenseText !== null) new File(dir, 'LICENSE.txt').write(licenseText)
       new File(dir, '.attestation').write(JSON.stringify(recorded, null, 2))
       writeManifest(dir, meta)
     },
 
     async deletePartial(modelId) {
-      const dir = folderOf(modelId)
+      const dir = requireModelDir(modelId)
       if (holdsManifest(dir)) return 'kept-installed'
       await evictBundle(modelId)
       if (!dir.exists) return 'absent'

@@ -87,6 +87,18 @@ export const CollapsedByDefault: Story = {
   },
 }
 
+/** Web reads the header's state from aria-expanded, which RN Web doesn't derive from accessibilityState. */
+export const HeaderCarriesAriaExpanded: Story = {
+  play: async () => {
+    const headerButton = await screen.findByRole('button')
+    expect(headerButton).toHaveAttribute('aria-expanded', 'false')
+    await toggle()
+    await waitFor(() => expect(headerButton).toHaveAttribute('aria-expanded', 'true'))
+    await toggle()
+    await waitFor(() => expect(headerButton).toHaveAttribute('aria-expanded', 'false'))
+  },
+}
+
 export const ExpandedWithLadder: Story = {
   globals: DESKTOP,
   play: async () => {
@@ -101,9 +113,9 @@ export const ExpandedWithLadder: Story = {
     expect(within(native).getByText('1536 dim (native)')).toBeInTheDocument()
     expect(within(native).getByText('← suggested')).toBeInTheDocument()
     expect(screen.getAllByText('← suggested')).toHaveLength(1)
-    // dim × 4 bytes × 2250 rows: 512 → ~5 MB, 1024 → ~9 MB, 1536 → ~14 MB.
-    expect(screen.getByText('~5 MB over 30 chapters')).toBeInTheDocument()
-    expect(screen.getByText('~9 MB over 30 chapters')).toBeInTheDocument()
+    // dim × 4 bytes × 2250 rows: 512 → ~4.6 MB, 1024 → ~9.2 MB, 1536 → ~14 MB.
+    expect(screen.getByText('~4.6 MB over 30 chapters')).toBeInTheDocument()
+    expect(screen.getByText('~9.2 MB over 30 chapters')).toBeInTheDocument()
     expect(within(native).getByText('~14 MB over 30 chapters')).toBeInTheDocument()
   },
 }
@@ -217,7 +229,7 @@ export const CustomInputError: Story = {
     await toggle()
     await userEvent.click(await screen.findByText('Custom…'))
     expect(
-      await screen.findByText(/Custom dims not on the model's curated ladder/),
+      await screen.findByText(/Custom dims not on the model's supported ladder/),
     ).toBeInTheDocument()
     const input = await screen.findByTestId('memory-cost-custom')
     await userEvent.type(input, '12.5')

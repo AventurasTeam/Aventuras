@@ -2,9 +2,9 @@
 // contract: docs/memory/model-management.md → Download flow.
 import type { DialogDriver } from '@/components/compounds/embedder-download-dialog-machine'
 import { logger } from '@/lib/diagnostics'
-import type { EmbedderBridge } from '@/types/embedder-bridge'
 
-import { EmbedderDownloadError } from './failure'
+import { resolveBridge } from './bridge'
+import { EmbedderDownloadError, HashMismatchError, ImportCancelledError } from './failure'
 import { resolveHfModel } from './hf-model'
 import { checkInstallArgs } from './install-args'
 import { fetchModelCard } from './model-card'
@@ -17,14 +17,6 @@ class DownloadCancelledError extends Error {
   constructor() {
     super('Download cancelled')
   }
-}
-
-function resolveBridge(): EmbedderBridge {
-  const bridge = globalThis.window?.aventurasEmbedder
-  if (!bridge) {
-    throw new Error('Embedder bridge unavailable — Electron preload not loaded.')
-  }
-  return bridge
 }
 
 function hashKey(modelId: string, fileName: string): string {
@@ -73,10 +65,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
             reason: result.reason,
             message: result.message,
           })
-          // Resolved, not thrown: the verify step turns this hash into hash-mismatch (no Retry);
-          // a throw would read as a retryable download failure.
-          streamedHashes.set(key, result.sha256)
-          return
+          throw new HashMismatchError(row.fileName, result.sha256)
         }
         if (result.reason === 'cancelled') throw new DownloadCancelledError()
         logger.error('embedder.download_file_failed', {
@@ -104,7 +93,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
     async stageImport({ modelId, bundle }) {
       const result = await resolveBridge().stageImport({ handle: bundle.handle, modelId })
       if (result.ok) return result.files
-      if (result.reason === 'cancelled') throw new DownloadCancelledError()
+      if (result.reason === 'cancelled') throw new ImportCancelledError()
       logger.error('embedder.stage_import_failed', {
         modelId,
         reason: result.reason,

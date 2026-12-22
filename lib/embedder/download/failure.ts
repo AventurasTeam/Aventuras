@@ -15,6 +15,42 @@ export class EmbedderDownloadError extends Error {
   }
 }
 
+/** A file whose streamed SHA-256 isn't the one its row publishes; main has deleted it. */
+export class HashMismatchError extends Error {
+  readonly fileName: string
+  readonly sha256: string
+
+  constructor(fileName: string, sha256: string) {
+    super(`SHA-256 of ${fileName} did not match its published hash`)
+    this.name = 'HashMismatchError'
+    this.fileName = fileName
+    this.sha256 = sha256
+  }
+}
+
+/** A stage the user cancelled: a deliberate stop, never a failed import. */
+export class ImportCancelledError extends Error {
+  readonly cancelled = true
+
+  constructor() {
+    super('Import cancelled')
+    this.name = 'ImportCancelledError'
+  }
+}
+
+/** A smoke test that ran but embedded at another dimension than the catalog entry declares. */
+export class CatalogDimMismatchError extends Error {
+  readonly dim: number
+  readonly expected: number
+
+  constructor(modelId: string, dim: number, expected: number) {
+    super(`${modelId} embedded at dimension ${dim}; the catalog declares ${expected}`)
+    this.name = 'CatalogDimMismatchError'
+    this.dim = dim
+    this.expected = expected
+  }
+}
+
 export function downloadFailureCode(error: unknown): DownloadFailureCode {
   return error instanceof EmbedderDownloadError ? error.code : 'unknown'
 }

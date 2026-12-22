@@ -7,7 +7,7 @@ embedding model — license fetch + presentation, accept/decline,
 download with progress, SHA256 verification, and the various
 failure modes that can interrupt any of those steps. Three install
 paths share the dialog: **curated catalog** (the default), **HF id
-input** (power-user, fetches from any HuggingFace model that
+input** (power-user, fetches from any Hugging Face model that
 exposes the right files), and **custom file import** (filesystem-supplied).
 
 Used by (single canonical component invoked from three surfaces):
@@ -202,7 +202,9 @@ Cancel resolves with `error(card-fetch-failed)`.
 The catalog entry's files download in sequence. The full manifest
 renders as `waiting…` rows before the first byte arrives, and the
 running total (against the catalog's total size) stays visible for
-the whole phase. Resumable on network blip (continuation, not
+the whole phase. A finished file counts its full size toward it: one
+already on disk, one finalized from a complete partial, and one whose
+response named no length all report that size when they finish. Resumable on network blip (continuation, not
 restart). Cancel is a dedicated footer button, not header chrome
 (amended at M3.1a device review).
 
@@ -216,7 +218,7 @@ restart). Cancel is a dedicated footer button, not header chrome
 │   tokenizer.json          waiting…                            │
 │   tokenizer_config.json   waiting…                            │
 │                                                               │
-│   Total: 18 / 25 MB                                           │
+│   Total: 18 MB / 25 MB                                        │
 │                                                               │
 │                                       [ Cancel download ]    │
 └─────────────────────────────────────────────────────────────┘
@@ -292,7 +294,10 @@ with no pass or fail (the hash itself is written to `.attestation`):
 No auto-retry, and no Retry affordance: the bytes on disk are known
 bad, so retrying them cannot help. Per model-management.md →
 Failure modes, a mismatch may indicate corruption or a rotated
-upstream. Close resolves with `error(hash-mismatch)`.
+upstream. Close resolves with `error(hash-mismatch)`. Desktop hashes
+each file as it streams, so it lands here straight from `downloading`
+at the first mismatched file; Android lands here from `verifying`
+([Download flow](../../memory/model-management.md#download-flow)).
 
 ### Download failed
 
@@ -390,17 +395,47 @@ A curated run, or a platform with one EP, keeps a plain lead:
 > model: check the model card for supported hardware, or try a
 > different model.
 
+Either lead shows the smoke test's error as technical detail beneath
+the copy, as the import path's does.
+
+### Dimension mismatch
+
+Reachable on the curated path when the smoke-test embed runs but its
+vectors' dimension isn't the catalog entry's `dim`. The device ran the
+model, so the copy doesn't blame the device: it names both dimensions
+and points at the bundled catalog. Terminal, with Close — the
+downloaded files are deleted, since a model whose dimension
+disagrees with the catalog must never read as installed. The title is
+`⚠ Model doesn't match the catalog`:
+
+> The model ran, but its embeddings have 512 dimensions where the
+> catalog declares 384.
+> The downloaded files were removed. This is a problem with the
+> bundled catalog, not your device: try a different model.
+
+### Runtime write failed
+
+Reachable on the HF id path when writing the picked EP's
+`runtime.json` into the staged folder fails (a permission error, say),
+before the smoke test runs. Terminal, with Close — the downloaded
+files are deleted. The title is `⚠ Couldn't save the execution
+provider`; the copy says the EP couldn't be saved, asks the user to
+check that Aventuras can write to its data folder, and shows the
+write's error as technical detail.
+
 ### Persist failed
 
 Reachable when the files verify but writing `LICENSE.txt` /
 `.attestation` / `meta.json` fails. Terminal, with Close — the
 partial install is removed, since a half-written install must never
-read as complete.
+read as complete. Its hint suggests checking free space and offers no
+retry, and the write's error shows as technical detail.
 
 ### Files that couldn't be removed
 
 A failure that deletes its files (a hash mismatch, a full disk, a
-failed smoke test, a failed commit, and the import's failures) deletes
+failed smoke test, a dimension mismatch, a failed runtime write, a
+failed commit, and the import's failures) deletes
 them once its step has settled. When the delete fails, or main refuses
 it (another write holds the folder, or a call is running on it), the
 copy says the files couldn't be removed instead of that they were, and
@@ -422,7 +457,7 @@ re-index trigger in Switch embedder).
 ## Custom HF id variant
 
 A power-user path: instead of picking a curated entry, the user
-types a HuggingFace model id (`<namespace>/<model>`) or pastes a HF
+types a Hugging Face model id (`<namespace>/<model>`) or pastes a HF
 URL. The dialog fetches the model card + file listing live,
 validates the model exposes the files we need, and then proceeds
 through the standard license → download → verify flow.
@@ -447,7 +482,8 @@ Pre-license phase replaces curated's catalog-driven entry:
    ┌────────────────────────────┐
    │ resolving (id, SHA, files) │
    └──────────────┬─────────────┘
-                  ├─ not found / gated / unreachable ──► resolve-failed ── Retry ──► hf-input
+                  ├─ not found / gated / unreachable / rate limited ──► resolve-failed ── Retry ──► hf-input
+                  ├─ refused (403 / 451) ──────────────► resolve-failed ── Close
                   ├─ files missing ────────────────────► validation-failed ── Close
                   ├─ a catalog id ─────────────────────► collision ── Use curated entry ──► curated dialog
                   ├─ an installed id ──────────────────► collision ── Close
@@ -461,8 +497,8 @@ Pre-license phase replaces curated's catalog-driven entry:
 Cancel leaves any state before `downloading`, writing nothing: from
 `hf-input`, `resolving` and `ep-picker` it resolves `cancelled`, and
 `Decline` on the license resolves `declined`. From `resolve-failed` it
-resolves `error(resolve-failed)`, and `Close` on `validation-failed` or
-a collision resolves `error(...)` too. After license accept, `ep-picker` runs, then the flow rejoins the curated
+resolves `error(resolve-failed)`, and `Close` on a refused resolve,
+`validation-failed` or a collision resolves `error(...)` too. After license accept, `ep-picker` runs, then the flow rejoins the curated
 path's downloading → verifying → done states with these differences:
 
 - **The listing's LFS hashes are checked; the rest are computed.** A
@@ -475,7 +511,9 @@ path's downloading → verifying → done states with these differences:
   computed as it downloads and shows it as recorded in `verifying`, with no pass or fail (see
   [Verifying](#verifying)); a retry downloads it from the start again,
   since nothing tells a stale partial from this commit's bytes.
-  `.attestation` records every file's SHA256 either way.
+  `.attestation` records every file's SHA256 either way. A mismatch's
+  hint names a change on Hugging Face since the resolve, not the
+  bundled catalog, and so does a rejected download request's.
 - **`ep-picker` holds the pre-download options**, since there's no
   catalog `default_ep` or curated integration entry to fall back on: a
   `Model file` select when the repo ships more than one graph
@@ -491,7 +529,9 @@ path's downloading → verifying → done states with these differences:
 - **After download** the picked EP goes into the staged `runtime.json`,
   and a smoke-test embed under it records the native `dim` in
   `meta.json`. A failed smoke test deletes the downloaded files and
-  ends in [Smoke test failed](#smoke-test-failed).
+  ends in [Smoke test failed](#smoke-test-failed); a failed
+  `runtime.json` write does too and ends in
+  [Runtime write failed](#runtime-write-failed).
 - **A leftover partial** (a folder under the id with no `meta.json`)
   is cleared before the first download of a dialog run, and the
   download doesn't start if the clear fails or deletes nothing (main
@@ -534,7 +574,7 @@ A sidecar name breaking the rule fails the same way, naming that file.
 
 Before validation the resolve itself can fail, as `resolve-failed`
 (titled `⚠ Couldn't resolve model`) with `Cancel` and `Retry`, which
-returns to `hf-input`. The failure's detail, when it has one, shows
+returns to `hf-input` (a refused resolve has `Close` only). The failure's detail, when it has one, shows
 under the copy as technical detail:
 
 - **Not found** — the API answers 401 or 404 (Hugging Face answers an
@@ -550,11 +590,27 @@ under the copy as technical detail:
   > huggingface.co before downloading.** Aventuras doesn't sign in to
   > Hugging Face, so gated models can't be installed.
 
-- **Unreachable** — a network failure, a timeout, a 5xx, or a listing
-  the app can't read (a published SHA256 that isn't one, say):
+- **Rate limited** — the API answers 429:
+
+  > **Hugging Face is limiting requests right now.** Wait a few
+  > minutes and try again.
+
+- **Refused** — the API answers 403 or 451. Terminal, with `Close`
+  only, since asking again gets the same answer:
+
+  > **Hugging Face refused to list this model.** Its author or
+  > Hugging Face may restrict it, or it may be unavailable in your
+  > region.
+
+- **Unreachable** — a network failure, a timeout, a 5xx or any other
+  status, or a listing the app can't read (a published SHA256 that
+  isn't one, say):
 
   > **Aventuras couldn't reach huggingface.co.** Check your connection
   > and try again.
+
+The detail of a rate-limited, refused or unreachable status names the
+HTTP status.
 
 ### Sharded ONNX
 
@@ -721,7 +777,11 @@ execution providers.
 Plus a **resolution callback** — `(result) => void` — that fires
 when the dialog resolves with one of the values listed under
 [State machine](#state-machine). The host owns what to do with each
-outcome.
+outcome. A host may also pass a **commit callback** —
+`(modelId) => void` — that fires once an install's commit lands,
+before the `installed` resolution, and fires even when the dialog
+unmounted mid-commit, which skips the resolution: what a host does
+after an install belongs there.
 
 ## Mobile expression
 

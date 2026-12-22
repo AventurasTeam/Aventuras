@@ -15,7 +15,6 @@ import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-install
 import { useTier } from '@/hooks/use-tier'
 import {
   AppSettingsStaleStoreError,
-  AppSettingsStaleViewError,
   commitProviderEmbedderDefault,
   probeProviderEmbeddingDim,
   setDefaultEffectiveDim,
@@ -48,6 +47,7 @@ import {
   providerModelOptionValue,
   type ProviderModelPick,
 } from './embedder-default-options'
+import { saveNotice, saveNoticeText, type SaveNoticeKind } from './embedder-default-save'
 
 const ctx = { db, runInTransaction }
 
@@ -79,8 +79,6 @@ type TestState =
   | { status: 'running' }
   | { status: 'done'; result: ProviderEmbeddingDimResult | ({ ok: false } & ProbeFailure) }
   | { status: 'stale' }
-
-type SaveNoticeKind = 'stale' | 'refused' | 'failed'
 
 type StoredEmbedder = {
   backend: 'local' | 'provider'
@@ -166,33 +164,10 @@ async function testOutcome(
   return { status: 'done', result: { ok: false, kind: 'save', message } }
 }
 
-async function saveNotice(
-  write: () => Promise<void>,
-  logKind: Parameters<typeof logger.error>[0],
-  fields: Record<string, unknown>,
-): Promise<SaveNoticeKind | null> {
-  const outcome = await attempt(write)
-  if (outcome.ok) return null
-  if (outcome.error instanceof AppSettingsStaleStoreError) return 'stale'
-  // Refused for a default the row no longer holds: nothing written, the stale copy's case.
-  if (outcome.error instanceof AppSettingsStaleViewError) {
-    logger.warn('embedder.default_write_refused', { ...fields, error: messageOf(outcome.error) })
-    return 'refused'
-  }
-  logger.error(logKind, { ...fields, error: messageOf(outcome.error) })
-  return 'failed'
-}
-
 function SaveNotice({ notice }: { notice: SaveNoticeKind }) {
-  return notice === 'stale' || notice === 'refused' ? (
-    <Text size="sm" className="text-warning">
-      {notice === 'stale'
-        ? t('settings:save.stale')
-        : t('settings:embedderDefault.effectiveDimStale')}
-    </Text>
-  ) : (
-    <Text size="sm" className="text-danger">
-      {t('settings:save.failed')}
+  return (
+    <Text size="sm" className={notice === 'failed' ? 'text-danger' : 'text-warning'}>
+      {saveNoticeText(notice)}
     </Text>
   )
 }

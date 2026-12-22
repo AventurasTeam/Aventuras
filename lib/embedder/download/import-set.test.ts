@@ -82,6 +82,15 @@ const ID_CASES: [string, boolean][] = [
   ['acme/my model', false],
   ['acme', false],
   ['', false],
+  ['..', false],
+  ['a--b/c', false],
+  ['a/b--c', false],
+  ['a-/b', false],
+  ['a/-b', false],
+  ['-a/b', false],
+  ['a/b-', false],
+  ['a/b.', false],
+  ['a-b/c-d', true],
 ]
 
 describe("main's model-id rule", () => {

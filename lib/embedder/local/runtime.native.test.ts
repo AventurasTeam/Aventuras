@@ -269,10 +269,16 @@ const catalogOverrides = vi.hoisted(() => new Map<string, CatalogModelEntry>())
 vi.mock('../catalog', async (importOriginal) => {
   const actual = await importOriginal<{
     getCatalogEntry: (id: string) => CatalogModelEntry | undefined
+    getCatalogEntryForFolder: (id: string) => CatalogModelEntry | undefined
   }>()
+  const { sanitizeModelDirName } = await import('./sanitize')
   return {
     ...actual,
     getCatalogEntry: (id: string) => catalogOverrides.get(id) ?? actual.getCatalogEntry(id),
+    getCatalogEntryForFolder: (id: string) =>
+      [...catalogOverrides.values()].find(
+        (entry) => sanitizeModelDirName(entry.id) === sanitizeModelDirName(id),
+      ) ?? actual.getCatalogEntryForFolder(id),
   }
 })
 
@@ -772,6 +778,29 @@ describe('removeInstalledLocal (native)', () => {
     expect(harness.removalEvents).toEqual(['release', 'delete:xenova--case-model'])
   })
 
+  it("refuses an id derived from a folder that isn't lowercase, deleting neither folder", async () => {
+    fakeFs.folders['Acme--Model'] = { 'meta.json': '{}', 'model.onnx': 'tampered' }
+    fakeFs.folders['acme--model'] = { 'meta.json': '{}', 'model.onnx': 'installed' }
+
+    await expect(removeInstalledLocal('Acme/Model')).resolves.toEqual({
+      ok: false,
+      message: 'Model id collides with existing folder: Acme--Model',
+    })
+
+    expect(Object.keys(fakeFs.folders).sort()).toEqual(['Acme--Model', 'acme--model'])
+    expect(fakeFs.deletedFiles).toEqual([])
+    expect(harness.removalEvents).toEqual([])
+  })
+
+  it('refuses an embed whose folder another folder shadows in case only, building no session', async () => {
+    fakeFs.folders['Acme--Shadowed'] = { ...TOKENIZER_FILES }
+    fakeFs.folders['acme--shadowed'] = { ...TOKENIZER_FILES }
+
+    await expect(embedLocal('acme/shadowed', ['a'])).rejects.toThrow(/collides/)
+
+    expect(harness.sessionCreates).toBe(0)
+  })
+
   it('deletes a folder no session was built from', async () => {
     fakeFs.folders['model-never-loaded'] = {}
 
@@ -887,6 +916,16 @@ describe('the execution provider a session builds under (native)', () => {
     ])
   })
 
+  it('runs the catalog default for a story naming the curated model in other casing', async () => {
+    seed('acme--curated-ep')
+
+    await embedLocal('acme/curated-ep', ['a'])
+
+    expect(harness.createArgs).toEqual([
+      [modelPath('acme--curated-ep'), { executionProviders: ['nnapi'] }],
+    ])
+  })
+
   it.each<[string, string | undefined]>([
     ['no runtime.json', undefined],
     ['an EP the table lacks', JSON.stringify({ ep: 'coreml', source: 'user' })],
@@ -945,6 +984,25 @@ describe('setLocalModelEp (native)', () => {
     expect(runtimeOf('acme--ep-source')).toEqual({ ep: 'cpu', source: 'catalog' })
     expect(tempFiles('acme--ep-source')).toEqual([])
   })
+
+  // modelDir('..') is the app's documents folder, which the fake tree holds as a folder named '..'.
+  it.each(['..', 'acme--ep/x', 'damaged'])(
+    'refuses the id %s, which the id rule refuses, writing nothing',
+    async (modelId) => {
+      fakeFs.folders['..'] = { ...SEEDED_TOKENIZER }
+      fakeFs.folders['acme--ep--x'] = { ...SEEDED_TOKENIZER }
+      fakeFs.folders.damaged = { ...SEEDED_TOKENIZER }
+
+      const error = await rejectionOf(setLocalModelEp(modelId, 'nnapi', 'user', { test: true }))
+
+      expect(error).toBeInstanceOf(EmbedderInitError)
+      expect(error).toMatchObject({ message: `${modelId} is not a valid model id` })
+      expect(fakeFs.folders['..']).toEqual(SEEDED_TOKENIZER)
+      expect(fakeFs.folders['acme--ep--x']).toEqual(SEEDED_TOKENIZER)
+      expect(fakeFs.folders.damaged).toEqual(SEEDED_TOKENIZER)
+      expect(harness.sessionCreates).toBe(0)
+    },
+  )
 
   it.each<[string, EmbedderPlatformKey | null, ExecutionProviderName]>([
     ["an EP this platform's table lacks", 'android', 'coreml'],

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
+import { t } from '@/lib/i18n'
 import type {
   EmbedderBridge,
   EmbedderInstalledFolder,
@@ -367,6 +368,22 @@ describe('setLocalModelEp (desktop)', () => {
     expect(error).toBeInstanceOf(EmbedderInitError)
     expect((error as Error).message).toBe('CoreML could not compile the graph')
   })
+
+  it.each([
+    ['folder-held', t('embedder:executionProvider.refused.folderHeld')],
+    ['change-running', t('embedder:executionProvider.refused.changeRunning')],
+  ] as const)(
+    'rejects a refusal main types as %s with its copy, not English from main',
+    async (reason, copy) => {
+      stubSetRuntimeEp(async () => ({ ok: false, reason }))
+
+      const error = await rejectionOf(setLocalModelEp(MODEL, 'coreml', 'user', { test: true }))
+
+      expect(error).toBeInstanceOf(EmbedderInitError)
+      expect((error as Error).message).toBe(copy)
+      expect(copy).not.toMatch(/^embedder:/)
+    },
+  )
 
   it('holds the model until main answers, so a remove is refused meanwhile', async () => {
     const answer = Promise.withResolvers<EmbedderWriteResult>()

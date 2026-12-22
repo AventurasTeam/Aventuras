@@ -5,6 +5,8 @@ import { join } from 'node:path'
 
 import { CORE_LOCAL_FILES } from './core-files'
 import { claimFolder } from './folder-claims'
+import type { RunExclusive } from './handlers'
+import { isValidModelId } from './import-rules'
 import {
   assertSafeFileName,
   assertSha256,
@@ -19,6 +21,7 @@ import type {
   EmbedderDownloadReason,
   EmbedderManifestInput,
 } from './types'
+import { StalledWriteError, writeAll } from './write-all'
 
 export type DownloadResult =
   | { ok: true; sha256: string }
@@ -167,6 +170,8 @@ async function downloadAttempt(
           const refusal = await lateRefusal(destDir, partPath, finalPath)
           if (refusal !== null) return { ok: false, ...refusal }
           await rename(partPath, finalPath)
+          const size = statSync(finalPath).size
+          onProgress?.(size, size)
           return { ok: true, sha256 }
         }
       } catch (error) {
@@ -239,7 +244,7 @@ async function downloadAttempt(
       const { done, value } = await reader.read()
       if (done) break
       hash.update(value)
-      await handle.write(value)
+      await writeAll(handle, value)
       received += value.byteLength
       if (received - lastEmitted >= PROGRESS_INTERVAL_BYTES) {
         onProgress?.(received, total)
@@ -252,7 +257,9 @@ async function downloadAttempt(
     // failure so it can't replace the error that actually caused the abort.
     await handle.close().catch(() => {})
     if (signal?.aborted) return { ok: false, reason: 'cancelled', message: 'Download cancelled' }
-    if (isDiskError(error)) return { ok: false, reason: 'disk', message: messageOf(error) }
+    if (isDiskError(error) || error instanceof StalledWriteError) {
+      return { ok: false, reason: 'disk', message: messageOf(error) }
+    }
     return { ok: false, reason: 'network', message: messageOf(error) }
   }
 
@@ -262,7 +269,8 @@ async function downloadAttempt(
     return { ok: false, reason: 'disk', message: messageOf(error) }
   }
 
-  if (received !== lastEmitted) onProgress?.(received, total)
+  // The whole file is in: a response that named no length has its size now.
+  if (received !== lastEmitted || total < 0) onProgress?.(received, total < 0 ? received : total)
 
   const sha256 = hash.digest('hex')
   if (expectedSha256 !== null && sha256 !== expectedSha256.toLowerCase()) {
@@ -330,6 +338,7 @@ function validatedManifest(manifest: unknown): EmbedderManifestInput {
     if (typeof file !== 'string') {
       throw new Error(`Invalid manifest files: ${String(file)} is not a file name`)
     }
+    if (fileNames.includes(file)) throw new Error(`Invalid manifest files: ${file} is listed twice`)
     fileNames.push(assertSafeFileName(file))
   }
   const missing = CORE_LOCAL_FILES.filter((core) => !fileNames.includes(core))
@@ -338,6 +347,10 @@ function validatedManifest(manifest: unknown): EmbedderManifestInput {
   }
   const documentPrefix = optionalPrefix(rawDocumentPrefix, 'documentPrefix')
   const queryPrefix = optionalPrefix(rawQueryPrefix, 'queryPrefix')
+  // A curated model's prefixes are the catalog's: the resolver ignores a manifest's.
+  if (source === 'catalog' && (documentPrefix !== undefined || queryPrefix !== undefined)) {
+    throw new Error('Invalid manifest: a catalog install carries no prefixes')
+  }
   return {
     source,
     dim,
@@ -350,6 +363,28 @@ function validatedManifest(manifest: unknown): EmbedderManifestInput {
 function requireString(value: unknown, field: string): string {
   if (typeof value !== 'string') throw new Error(`Invalid attestation ${field}: expected a string`)
   return value
+}
+
+const HF_MODEL_PAGE = 'https://huggingface.co/'
+const COMMIT_SHA = /^[0-9a-f]{40}$/
+
+function validatedSourceUrl(value: unknown): string {
+  const sourceUrl = requireString(value, 'sourceUrl')
+  if (
+    !sourceUrl.startsWith(HF_MODEL_PAGE) ||
+    !isValidModelId(sourceUrl.slice(HF_MODEL_PAGE.length))
+  ) {
+    throw new Error(`Invalid attestation sourceUrl: ${sourceUrl} is not a Hugging Face model page`)
+  }
+  return sourceUrl
+}
+
+function validatedRevision(value: unknown): string {
+  const revision = requireString(value, 'revision')
+  if (!COMMIT_SHA.test(revision)) {
+    throw new Error(`Invalid attestation revision: ${revision} is not a commit SHA`)
+  }
+  return revision
 }
 
 // Exactly the manifest's files, each with its hash.
@@ -396,8 +431,14 @@ function validatedAttestation(
       `Attestation source ${String(raw.source)} does not match manifest source ${manifest.source}`,
     )
   }
+  // The acceptance came before this commit on the same clock: a later one was never accepted.
   const { timestamp } = raw
-  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+  if (
+    typeof timestamp !== 'number' ||
+    !Number.isFinite(timestamp) ||
+    timestamp <= 0 ||
+    timestamp > Date.now()
+  ) {
     throw new Error(`Invalid attestation timestamp: ${String(timestamp)}`)
   }
   switch (manifest.source) {
@@ -406,8 +447,8 @@ function validatedAttestation(
         source: 'catalog',
         timestamp,
         licenseSha256: licenseSha256(licenseText),
-        sourceUrl: requireString(raw.sourceUrl, 'sourceUrl'),
-        revision: requireString(raw.revision, 'revision'),
+        sourceUrl: validatedSourceUrl(raw.sourceUrl),
+        revision: validatedRevision(raw.revision),
       }
     case 'hf-id': {
       const { licenseKind } = raw
@@ -420,8 +461,8 @@ function validatedAttestation(
         licenseName: requireString(raw.licenseName, 'licenseName'),
         licenseKind,
         licenseSha256: licenseSha256(licenseText),
-        sourceUrl: requireString(raw.sourceUrl, 'sourceUrl'),
-        revision: requireString(raw.revision, 'revision'),
+        sourceUrl: validatedSourceUrl(raw.sourceUrl),
+        revision: validatedRevision(raw.revision),
         files: validatedFileHashes(raw.files, manifest.files),
       }
     }
@@ -451,12 +492,18 @@ function validatedLicenseText(
   return value
 }
 
-async function prepareInstallFolder(destDir: string): Promise<void> {
+// A commit follows the download or stage that filled the folder; it never makes the folder.
+async function prepareInstallFolder(destDir: string, files: readonly string[]): Promise<void> {
   const folder = await inspectForWrite(destDir)
+  if (folder === 'absent') throw new Error(`Refusing to install into a missing folder: ${destDir}`)
   if (folder === 'file') throw new Error(`Refusing to install into a file: ${destDir}`)
-  if (folder === 'absent') await mkdir(destDir, { recursive: true })
   if (await holdsManifest(destDir)) {
     throw new Error(`Refusing to install over an installed model: ${destDir}`)
+  }
+  for (const name of files) {
+    if ((await inspectForWrite(join(destDir, name))) !== 'file') {
+      throw new Error(`Refusing to install: ${name} is not a file in ${destDir}`)
+    }
   }
 }
 
@@ -493,7 +540,7 @@ export async function persistInstall(args: {
   const release = claimFolder(args.destDir)
   if (release === null) throw new Error(`Refusing to install: ${args.destDir} is being written`)
   try {
-    await prepareInstallFolder(args.destDir)
+    await prepareInstallFolder(args.destDir, manifest.files)
     const licensePath = join(args.destDir, 'LICENSE.txt')
     const attestationPath = join(args.destDir, '.attestation')
     const targets = [attestationPath, join(args.destDir, 'meta.json')]
@@ -502,11 +549,7 @@ export async function persistInstall(args: {
     await Promise.all(targets.map((target) => inspectForWrite(target)))
     if (licenseText !== null) await writeFile(licensePath, licenseText)
     await writeFile(attestationPath, JSON.stringify(attestation, null, 2))
-    await commitManifest(args.destDir, {
-      id: args.modelId,
-      installedAt: attestation.timestamp,
-      ...manifest,
-    })
+    await commitManifest(args.destDir, { id: args.modelId, installedAt: Date.now(), ...manifest })
   } finally {
     release()
   }
@@ -516,12 +559,12 @@ export async function persistInstall(args: {
  * Deletes an abandoned install's folder; one with a regular meta.json is committed and stays
  * (`'kept-installed'`). `beforeDelete` (main evicts the pipeline) runs first. A link is unlinked,
  * never followed. A folder a stage or commit holds is `'claimed'` (it could commit mid-check); one
- * main is running a call on is `'busy'`, checked before and after the eviction (a reload resets
- * the renderer's hold, not this).
+ * a call of main's or a remove holds is `'busy'` (a reload resets the renderer's hold, not this),
+ * and from the eviction to the delete no call starts on it.
  */
 export async function deletePartial(
   destDir: string,
-  opts: { isFolderBusy: (dir: string) => boolean; beforeDelete?: () => Promise<void> },
+  opts: { runExclusive: RunExclusive; beforeDelete?: () => Promise<void> },
 ): Promise<EmbedderDeletePartialOutcome> {
   const release = claimFolder(destDir)
   if (release === null) return 'claimed'
@@ -531,13 +574,17 @@ export async function deletePartial(
       throw error
     })
     if (folder?.isDirectory() && (await holdsManifest(destDir))) return 'kept-installed'
-    if (opts.isFolderBusy(destDir)) return 'busy'
-    await opts.beforeDelete?.()
-    if (opts.isFolderBusy(destDir)) return 'busy'
-    if (folder === null) return 'absent'
-    // Without recursion rm drops a link itself; a real folder goes whole.
-    await rm(destDir, { recursive: folder.isDirectory(), force: true })
-    return 'deleted'
+    const run = await opts.runExclusive(
+      destDir,
+      async (): Promise<EmbedderDeletePartialOutcome> => {
+        await opts.beforeDelete?.()
+        if (folder === null) return 'absent'
+        // Without recursion rm drops a link itself; a real folder goes whole.
+        await rm(destDir, { recursive: folder.isDirectory(), force: true })
+        return 'deleted'
+      },
+    )
+    return run.busy ? 'busy' : run.value
   } finally {
     release()
   }

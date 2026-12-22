@@ -132,6 +132,24 @@ describe('recordTestOutcome', () => {
     expect(readdirSync(parent).sort()).toEqual(['embedders', 'meta.json'])
   })
 
+  it('refuses an id the id rule refuses and writes nothing into its installed folder', async () => {
+    const root = makeTempRoot('embedders-last-test-')
+    const dir = join(root, 'acme--model.')
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'meta.json'), JSON.stringify({ id: 'acme/model.', installedAt: 0 }))
+
+    const result = await recordTestOutcome(
+      { modelId: 'acme/model.', outcome: { at: AT, ok: true } },
+      root,
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      message: expect.stringContaining('Invalid model id "acme/model."'),
+    })
+    expect(readdirSync(dir)).toEqual(['meta.json'])
+  })
+
   it('refuses a model folder that is a symlink and writes nothing through it', async () => {
     const root = makeTempRoot('embedders-last-test-root-')
     const outside = makeTempRoot('embedders-last-test-outside-')

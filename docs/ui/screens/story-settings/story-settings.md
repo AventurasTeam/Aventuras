@@ -759,7 +759,12 @@ the action row):
   (the generation gate's,
   `An embedder operation is already running for this story.`, or
   `A switch is already pending for this story.`); stays **enabled**
-  when the current embedder is broken.
+  when the current embedder is broken, and while the installed models
+  load or their listing has failed. The pick list then has no local
+  row and says why in its place:
+  `Checking the models installed on this device…` while it loads, or
+  `Couldn't check the models installed on this device, so none are listed. Leave this tab and come back to retry.`
+  once it failed, with no retry button in the dialog.
 - **The dialog's probe gate**, per
   [`retrieval.md → Capability flags — provider-side`](../../../memory/retrieval.md#capability-flags--provider-side):
   picking a provider target whose native `embeddingDim` isn't cached
@@ -807,7 +812,10 @@ the action row):
   this card rather than a duplicate helper line.
 - **A failed action's toast** (`engineFailureNotice`, which the
   story-open resume prompt shares): a busy story reads
-  `An embedder operation is already running for this story.` (info); a
+  `An embedder operation is already running for this story.` (info);
+  a re-index, switch start, relabel or `Resume` the engine refuses
+  because a turn started between the click and the call reads the
+  generation gate's `Generation is in flight. Cancel to edit.` (info); a
   re-index whose current model no longer resolves reads that reason's
   banner line, and the block rescans the installed models so the
   banner agrees; a switch start or `Resume` whose target doesn't
@@ -1257,7 +1265,12 @@ the screen is open. Save commits the tab's dirty fields in one write;
 [Definitional-change confirmation](#definitional-change-confirmations)
 intercepts the commit when applicable. The [Embedder](#embedder) block
 and the Generation tab's [lead](#orthogonal-axes) write at once,
-outside the session.
+outside the session. A write that lands but can't be read back is
+saved, not failed, here as in App Settings: a stale store warns
+`Saved, but this screen is out of date. Reload to see the current values.`,
+and settings that no longer parse toast
+`Saved, but this story's settings can no longer be read. Reset them from your library to keep editing.`
+as an error, since editing can't go on until they're reset.
 
 ## Top-bar
 

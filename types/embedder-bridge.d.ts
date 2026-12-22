@@ -97,8 +97,22 @@ export type EmbedderLastTestOutcome =
 /** A bridge write's outcome: a refusal or failure carries its message. */
 export type EmbedderWriteResult = { ok: true } | { ok: false; message: string }
 
+/** A remove's outcome: `busy` while one of main's calls, another remove or a partial delete holds
+ *  the folder; any other refusal or failure carries its message. */
+export type EmbedderRemoveResult = EmbedderWriteResult | { ok: false; reason: 'busy' }
+
+/** Why main turned an EP change away before testing it: `folder-held` while a remove, a partial
+ *  delete or an import's stage holds the folder; `change-running` while another change runs on it. */
+export type EmbedderEpChangeRefusal = 'folder-held' | 'change-running'
+
+/** An EP change's outcome: a typed refusal, or a failure carrying its message. */
+export type EmbedderEpChangeResult =
+  | EmbedderWriteResult
+  | { ok: false; reason: EmbedderEpChangeRefusal }
+
 /** What a partial folder's delete did; only `deleted`/`absent` leave no folder. `kept-installed`:
- *  committed install; `claimed`: held by a stage or commit; `busy`: an embedder call runs on it. */
+ *  committed install; `claimed`: held by a stage or commit; `busy`: an embedder call or a remove
+ *  holds it. */
 export type EmbedderDeletePartialOutcome =
   | 'deleted'
   | 'absent'
@@ -153,7 +167,7 @@ export type EmbedderBridge = {
     source: 'catalog' | 'user'
     /** Smoke-test under `ep` in an uncached session first; write nothing on failure. */
     test: boolean
-  }): Promise<EmbedderWriteResult>
+  }): Promise<EmbedderEpChangeResult>
   listInstalled(): Promise<EmbedderInstalledFolder[]>
   downloadFile(args: {
     url: string
@@ -189,9 +203,9 @@ export type EmbedderBridge = {
   cancelStage(args: { modelId: string }): Promise<void>
   /** Drops main's paths for a pick; the dialog's host calls it once the dialog resolves. */
   releaseImportPick(args: { handle: string }): Promise<void>
-  /** Evicts the model's cached session and tokenizer, then deletes its folder. Refused while
-   *  one of main's own calls runs on it; never rejects. */
-  removeInstalled(args: { modelId: string }): Promise<EmbedderWriteResult>
+  /** Evicts the model's cached session and tokenizer, then deletes its folder. `busy` while one of
+   *  main's own calls runs on it; never rejects. */
+  removeInstalled(args: { modelId: string }): Promise<EmbedderRemoveResult>
   onDownloadProgress(cb: (progress: EmbedderDownloadProgress) => void): () => void
 }
 

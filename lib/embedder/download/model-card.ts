@@ -151,13 +151,16 @@ function cardTarget(source: CardSource): { id: string; revision: string; meta: M
   }
 }
 
-export async function fetchModelCard(source: CardSource): Promise<{
+/** A fetched card as the license step shows it; `licenseLink` only on a model-card license. */
+export type ModelCardResult = {
   meta: ModelMeta
   licenseText: string
   licenseName: string
   licenseKind: LicenseKind
   licenseLink?: string
-}> {
+}
+
+export async function fetchModelCard(source: CardSource): Promise<ModelCardResult> {
   const { id, revision, meta } = cardTarget(source)
 
   const [cardLicense, modelCardText] = await Promise.all([

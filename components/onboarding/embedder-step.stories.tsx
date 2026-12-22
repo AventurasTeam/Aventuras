@@ -5,7 +5,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { CatalogEntry } from '@/lib/ai'
 import { EMBEDDER_CATALOG, getDefaultCatalogEntry, type CatalogModelEntry } from '@/lib/embedder'
-import { t } from '@/lib/i18n'
+import { byteSizeLabel, t } from '@/lib/i18n'
 
 import { EmbedderStep, type EmbedderStepProps } from './embedder-step'
 import { curatedDefaultChoice, type EmbedderChoice } from './onboarding-machine'
@@ -22,7 +22,7 @@ const EMBED_MODEL: CatalogEntry = { id: 'nomic-embed-text:latest', embedding: tr
 const curatedLabel = (entry: CatalogModelEntry) =>
   t('onboarding:embedder.curatedOption', {
     name: entry.displayName,
-    size: Math.round(entry.size_bytes / 1_000_000),
+    size: byteSizeLabel(entry.size_bytes),
   })
 const providerLabel = (modelId: string) =>
   t('onboarding:embedder.providerOption', {

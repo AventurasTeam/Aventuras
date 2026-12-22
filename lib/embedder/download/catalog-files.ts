@@ -8,6 +8,7 @@ import type {
   ModelMeta,
 } from '@/components/compounds/embedder-download-dialog-machine'
 
+import { CatalogDimMismatchError } from './failure'
 import type { CatalogModelEntry } from '../catalog'
 
 const HF_ORIGIN = 'https://huggingface.co'
@@ -42,9 +43,7 @@ export function buildDownloadPlan(entry: CatalogModelEntry): CatalogDownloadPlan
 
 /** The smoke test's `{ dim }` when it matches the catalog entry's; otherwise throws naming both. */
 export function requireCatalogDim(entry: CatalogModelEntry, dim: number): { dim: number } {
-  if (dim !== entry.dim) {
-    throw new Error(`${entry.id} embedded at dimension ${dim}; the catalog declares ${entry.dim}`)
-  }
+  if (dim !== entry.dim) throw new CatalogDimMismatchError(entry.id, dim, entry.dim)
   return { dim }
 }
 

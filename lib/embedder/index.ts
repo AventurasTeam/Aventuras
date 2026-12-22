@@ -149,7 +149,12 @@ export { pickImportFiles, releaseImportPick } from './download/import-pick'
 export { importSetProblem } from './download/import-set'
 export type { ImportSetProblem } from './download/import-set'
 
-export { EmbedderDownloadError, downloadFailureCode } from './download/failure'
+export {
+  CatalogDimMismatchError,
+  EmbedderDownloadError,
+  HashMismatchError,
+  downloadFailureCode,
+} from './download/failure'
 
 export {
   buildDownloadPlan,
@@ -160,6 +165,7 @@ export {
 export type { CatalogDownloadPlanRow, DownloadPlanRow } from './download/catalog-files'
 
 export { fetchModelCard } from './download/model-card'
+export type { ModelCardResult } from './download/model-card'
 
 export {
   hfInstallPlan,

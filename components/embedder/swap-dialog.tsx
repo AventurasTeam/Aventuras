@@ -33,6 +33,9 @@ type SwapCandidate = {
   isCurrent: boolean
 }
 
+/** The installed local models' listing, which the local candidates come from. */
+export type SwapLocalModels = 'ready' | 'loading' | 'failed'
+
 export type SwapTargetProbe =
   | { status: 'probing' }
   | { status: 'ready' }
@@ -41,6 +44,8 @@ export type SwapTargetProbe =
 type SwapDialogProps = {
   open: boolean
   candidates: readonly SwapCandidate[]
+  /** Loading or failed: `candidates` holds no local rows, and the pick list says why. */
+  localModels: SwapLocalModels
   /**
    * Opens on the options pane for this candidate; ignored until a non-current one matches,
    * and dropped once the user picks a row.
@@ -72,6 +77,7 @@ function probeOf(
 export function SwapDialog({
   open,
   candidates,
+  localModels,
   initialTargetKey,
   onReindex,
   onTargetSelected,
@@ -145,6 +151,7 @@ export function SwapDialog({
         ) : (
           <PickPane
             candidates={candidates}
+            localModels={localModels}
             selectedKey={selectedKey}
             onSelect={selectTarget}
             disabled={disabled}
@@ -180,13 +187,21 @@ export function SwapDialog({
 
 type PickPaneProps = {
   candidates: readonly SwapCandidate[]
+  localModels: SwapLocalModels
   selectedKey: string | null
   onSelect: (key: string) => void
   disabled: boolean
   disabledReason?: string
 }
 
-function PickPane({ candidates, selectedKey, onSelect, disabled, disabledReason }: PickPaneProps) {
+function PickPane({
+  candidates,
+  localModels,
+  selectedKey,
+  onSelect,
+  disabled,
+  disabledReason,
+}: PickPaneProps) {
   return (
     <>
       <AlertDialogHeader>
@@ -209,6 +224,13 @@ function PickPane({ candidates, selectedKey, onSelect, disabled, disabledReason 
           )
         })}
       </View>
+      {localModels === 'ready' ? null : (
+        <Text testID="swap-local-models" size="sm" variant="muted">
+          {localModels === 'loading'
+            ? t('storySettings:swap.localModelsLoading')
+            : t('storySettings:swap.localModelsFailed')}
+        </Text>
+      )}
     </>
   )
 }

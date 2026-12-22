@@ -62,6 +62,10 @@ export type ResolvedHfModel = {
 export type HfResolveFailure =
   | { kind: 'not-found' }
   | { kind: 'gated' }
+  /** 429: retryable later. */
+  | { kind: 'rate-limited'; message: string }
+  /** 403 or 451: asking again gets the same answer. */
+  | { kind: 'refused'; message: string }
   | { kind: 'unreachable'; message: string }
   | { kind: 'validation-failed'; missingFiles: string[] }
   | { kind: 'invalid-file-name'; fileName: string }
@@ -70,12 +74,14 @@ export type HfResolveResult =
   | { ok: true; model: ResolvedHfModel }
   | { ok: false; failure: HfResolveFailure }
 
-/** `<namespace>/<model>` of safe characters, no `..`, no segment starting or ending with a dot. */
+/** `<namespace>/<model>` of safe characters, no `..` or `--`, no segment starting or ending with
+ *  `.` or `-`: the folder name (`/` → `--`) then maps back to one id. */
 export function isValidModelId(id: string): boolean {
   return (
     MODEL_ID_SHAPE.test(id) &&
     !id.includes('..') &&
-    id.split('/').every((segment) => !segment.startsWith('.') && !segment.endsWith('.'))
+    !id.includes('--') &&
+    id.split('/').every((segment) => !/^[.-]|[.-]$/.test(segment))
   )
 }
 
@@ -147,7 +153,12 @@ export async function resolveHfModel(
     const { res } = listing
     // An absent repo answers 401, not 404; a private one looks the same to a client with no token.
     if (res.status === 401 || res.status === 404) return notFound()
-    return unreachable(`HTTP ${res.status} ${res.statusText}`.trim())
+    const message = `HTTP ${res.status} ${res.statusText}`.trim()
+    if (res.status === 429) return { ok: false, failure: { kind: 'rate-limited', message } }
+    if (res.status === 403 || res.status === 451) {
+      return { ok: false, failure: { kind: 'refused', message } }
+    }
+    return unreachable(message)
   }
   const info = hfModelInfoSchema.safeParse(listing.body)
   if (!info.success || !isValidModelId(info.data.id)) {

@@ -67,7 +67,7 @@
     "customPlaceholder": "e.g. 1536",
     "customError": "Enter a positive whole number.",
     "customErrorTooLarge": "Enter a whole number below {{native}}, the model's native dim; for {{native}} itself, pick native.",
-    "customCaveat": "Custom dims not on the model's curated ladder may exhibit quality cliffs.",
+    "customCaveat": "Custom dims not on the model's supported ladder may exhibit quality cliffs.",
     "footer": "Storage estimate assumes a {{chapters}}-chapter story at the default chapter-token threshold; scales linearly with story length."
   },
   "finish": {

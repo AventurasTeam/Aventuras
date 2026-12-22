@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { DbCtx } from '@/lib/actions'
+import { AppSettingsStaleStoreError, type DbCtx } from '@/lib/actions'
 import {
   APP_SETTINGS_DEFAULTS,
   STORY_SETTINGS_DEFAULTS,
@@ -29,6 +29,7 @@ import {
   installedModelsStore,
   resetAllStores,
 } from '@/lib/stores'
+import { toast } from '@/lib/toast'
 
 import type {
   DialogDriver,
@@ -184,6 +185,7 @@ type FakeDialogProps = {
   open: boolean
   init: DialogInit
   onResolve: (result: DialogResolution) => void
+  onCommitted?: (modelId: string) => void
   onOpenChange: (open: boolean) => void
   findCollision?: (id: string) => { kind: string } | null
   executionProviders?: readonly ExecutionProviderName[]
@@ -196,7 +198,7 @@ vi.mock('./embedder-download-dialog', async () => {
   const { useState } = await import('react')
   const META = { displayName: 'x', source: 'x', revision: 'r', sizeBytes: 1, fileCount: 4 }
   function FakeDownloadDialog(props: FakeDialogProps) {
-    const { open, init, onResolve, onOpenChange, findCollision } = props
+    const { open, init, onResolve, onCommitted, onOpenChange, findCollision } = props
     dialogProps.current = props
     const [mountedWith] = useState(init)
     if (!open) return null
@@ -215,7 +217,13 @@ vi.mock('./embedder-download-dialog', async () => {
         <span data-testid="collision-probe">
           {findCollision?.('xenova/all-minilm-l6-v2')?.kind ?? 'none'}
         </span>
-        <button type="button" onClick={() => onResolve({ kind: 'installed', modelId, meta: META })}>
+        <button
+          type="button"
+          onClick={() => {
+            onCommitted?.(modelId)
+            onResolve({ kind: 'installed', modelId, meta: META })
+          }}
+        >
           complete-install
         </button>
         <button type="button" onClick={() => end({ kind: 'cancelled' })}>
@@ -504,6 +512,58 @@ describe('EmbeddingModelsPanel — adoption after an install', () => {
     await installVia('catalog')
 
     expect(setDefaults).not.toHaveBeenCalled()
+  })
+
+  it('adopts and kicks for a commit that lands after App Settings closed', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    openStory('story-open')
+    const { unmount } = renderPanel()
+    await openDialogVia('catalog')
+    const onCommitted = dialogProps.current?.onCommitted
+    if (onCommitted === undefined) throw new Error('The panel must hand the dialog onCommitted')
+
+    unmount()
+    onCommitted(LIGHTWEIGHT.id)
+
+    expect(setDefaults).toHaveBeenCalledWith(
+      { backend: 'local', modelId: LIGHTWEIGHT.id, providerId: null },
+      expect.anything(),
+    )
+    expect(kicks).toEqual(['story-open'])
+  })
+
+  it('reads the default live when the commit lands, not as it was when the dialog opened', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const { unmount } = renderPanel()
+    await openDialogVia('catalog')
+    const onCommitted = dialogProps.current?.onCommitted
+    if (onCommitted === undefined) throw new Error('The panel must hand the dialog onCommitted')
+    unmount()
+    await seed({ embeddingModelId: MULTILINGUAL.id, embeddingBackend: 'local' })
+
+    onCommitted(LIGHTWEIGHT.id)
+
+    expect(setDefaults).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['fails', new Error('SQLITE_BUSY'), 'error', 'settings:save.failed'],
+    [
+      'lands with a stale store',
+      new AppSettingsStaleStoreError(),
+      'warning',
+      'settings:save.stale',
+    ],
+  ] as const)('toasts an adoption that %s', async (_case, thrown, level, key) => {
+    const shown = vi.spyOn(toast, level).mockReturnValue('')
+    setDefaults.mockRejectedValueOnce(thrown)
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel()
+
+    await installVia('catalog')
+
+    await waitFor(() => expect(shown).toHaveBeenCalledWith(t(key)))
+    shown.mockRestore()
   })
 })
 

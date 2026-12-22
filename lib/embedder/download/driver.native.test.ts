@@ -26,8 +26,11 @@ const disk = vi.hoisted(() => ({
   failRenameTo: null as string | null,
   failDeleteOf: null as RegExp | null,
   failCopyOf: null as RegExp | null,
+  // A matching write lands part of its content, then throws.
+  failWriteOf: null as RegExp | null,
   failDirectoryDelete: false,
   onCopy: null as ((sourceName: string) => void) | null,
+  onRead: null as (() => void) | null,
 }))
 
 vi.mock('expo-file-system', () => {
@@ -72,6 +75,10 @@ vi.mock('expo-file-system', () => {
     }
     write(content: string): void {
       disk.log.push(`write ${this.name}`)
+      if (disk.failWriteOf?.test(this.name)) {
+        disk.files.set(this.uri, content.slice(0, 1))
+        throw new Error('write failed')
+      }
       disk.files.set(this.uri, content)
     }
     delete(): void {
@@ -102,6 +109,7 @@ vi.mock('expo-file-system', () => {
       let offset = 0
       return {
         readBytes: (length: number): Uint8Array => {
+          disk.onRead?.()
           const chunk = bytes.slice(offset, offset + length)
           offset += chunk.length
           return chunk
@@ -185,6 +193,14 @@ const dirOf = (id: string = MODEL_ID): string => modelDir(id).uri
 const fileAt = (name: string, id: string = MODEL_ID): string | undefined =>
   disk.files.get(`${dirOf(id)}/${name}`)
 
+// What a download or stage leaves for the commit, logging nothing.
+function stageFolder(files: readonly string[], id: string = MODEL_ID): void {
+  disk.dirs.add(dirOf(id))
+  for (const name of files) disk.files.set(`${dirOf(id)}/${name}`, `${name} bytes`)
+}
+
+const stageGemma = (): void => stageFolder(Object.keys(entry.files), entry.id)
+
 const gemmaArgs = (licenseText: string, dim = 768): PersistInstallArgs => ({
   source: 'catalog',
   modelId: entry.id,
@@ -223,8 +239,10 @@ beforeEach(() => {
   disk.failRenameTo = null
   disk.failDeleteOf = null
   disk.failCopyOf = null
+  disk.failWriteOf = null
   disk.failDirectoryDelete = false
   disk.onCopy = null
+  disk.onRead = null
   vi.mocked(copyAsync).mockClear()
   vi.mocked(getDocumentAsync).mockReset()
   vi.mocked(createDownloadResumable).mockReset()
@@ -243,6 +261,103 @@ describe('createEmbedderDownloadDriver (native) — downloadFile', () => {
 
     expect(fileAt('model.onnx')).toBe('GRAPH')
     expect(fileAt('model.onnx.part')).toBeUndefined()
+  })
+
+  describe('a cancel whose pause fails', () => {
+    // A transfer held mid-flight: it settles once the test lets it, as a stopped one does.
+    function heldTransfer(pause: () => Promise<unknown>, cancel: () => Promise<unknown>) {
+      const settle = deferred()
+      const pauseAsync = vi.fn(pause)
+      const cancelAsync = vi.fn(cancel)
+      let started = false
+      vi.mocked(createDownloadResumable).mockImplementation((() => ({
+        downloadAsync: async () => {
+          started = true
+          await settle.promise
+          return { status: 200 }
+        },
+        resumeAsync: async () => ({ status: 200 }),
+        pauseAsync,
+        cancelAsync,
+      })) as unknown as typeof createDownloadResumable)
+      return { settle, pauseAsync, cancelAsync, started: () => started }
+    }
+
+    it('logs the failure and cancels the transfer outright', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      const transfer = heldTransfer(
+        async () => {
+          throw new Error('pause refused')
+        },
+        async () => {},
+      )
+      const driver = createEmbedderDownloadDriver()
+      const downloading = driver.downloadFile({
+        modelId: MODEL_ID,
+        row: lfsRow,
+        onProgress: vi.fn(),
+      })
+      await vi.waitFor(() => expect(transfer.started()).toBe(true))
+
+      await driver.cancelDownload(MODEL_ID)
+
+      expect(transfer.cancelAsync).toHaveBeenCalledOnce()
+      expect(warn).toHaveBeenCalledWith('embedder.download_pause_failed', {
+        modelId: MODEL_ID,
+        error: 'pause refused',
+      })
+      transfer.settle.resolve()
+      await expect(downloading).rejects.toMatchObject({ cancelled: true })
+    })
+
+    it('settles and logs both when the cancel fails too', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      const transfer = heldTransfer(
+        async () => {
+          throw new Error('pause refused')
+        },
+        async () => {
+          throw new Error('cancel refused')
+        },
+      )
+      const driver = createEmbedderDownloadDriver()
+      const downloading = driver.downloadFile({
+        modelId: MODEL_ID,
+        row: lfsRow,
+        onProgress: vi.fn(),
+      })
+      await vi.waitFor(() => expect(transfer.started()).toBe(true))
+
+      await expect(driver.cancelDownload(MODEL_ID)).resolves.toBeUndefined()
+
+      expect(warn).toHaveBeenCalledWith('embedder.download_cancel_failed', {
+        modelId: MODEL_ID,
+        error: 'cancel refused',
+      })
+      transfer.settle.resolve()
+      await expect(downloading).rejects.toMatchObject({ cancelled: true })
+    })
+
+    it('never cancels a transfer whose pause succeeds, so its .part stays for the cleanup', async () => {
+      const transfer = heldTransfer(
+        async () => ({}),
+        async () => {},
+      )
+      const driver = createEmbedderDownloadDriver()
+      const downloading = driver.downloadFile({
+        modelId: MODEL_ID,
+        row: lfsRow,
+        onProgress: vi.fn(),
+      })
+      await vi.waitFor(() => expect(transfer.started()).toBe(true))
+
+      await driver.cancelDownload(MODEL_ID)
+
+      expect(transfer.pauseAsync).toHaveBeenCalledOnce()
+      expect(transfer.cancelAsync).not.toHaveBeenCalled()
+      transfer.settle.resolve()
+      await expect(downloading).rejects.toMatchObject({ cancelled: true })
+    })
   })
 
   it('refuses a folder that holds meta.json before any transfer', async () => {
@@ -326,6 +441,38 @@ describe('createEmbedderDownloadDriver (native) — downloadFile', () => {
   })
 })
 
+describe('createEmbedderDownloadDriver (native) — download progress', () => {
+  it('reports the file size as the total once a transfer that named no length ends', async () => {
+    vi.mocked(createDownloadResumable).mockImplementation(((
+      _url: string,
+      fileUri: string,
+      _options: object,
+      onWrite: (progress: { totalBytesWritten: number; totalBytesExpectedToWrite: number }) => void,
+    ) => ({
+      downloadAsync: async () => {
+        disk.files.set(fileUri, 'GRAPH')
+        onWrite({ totalBytesWritten: 5, totalBytesExpectedToWrite: 0 })
+        return { status: 200 }
+      },
+      resumeAsync: async () => ({ status: 200 }),
+      pauseAsync: async () => ({}),
+    })) as unknown as typeof createDownloadResumable)
+    const progress: [number, number][] = []
+
+    await createEmbedderDownloadDriver().downloadFile({
+      modelId: MODEL_ID,
+      row: nullHashRow,
+      onProgress: (received, total) => progress.push([received, total]),
+    })
+
+    expect(progress).toEqual([
+      [5, 0],
+      [5, 5],
+    ])
+    expect(fileAt('config.json')).toBe('GRAPH')
+  })
+})
+
 describe('createEmbedderDownloadDriver (native) — computeSha256', () => {
   it('hashes the file as it sits in the model folder', async () => {
     disk.dirs.add(dirOf())
@@ -334,6 +481,33 @@ describe('createEmbedderDownloadDriver (native) — computeSha256', () => {
     await expect(
       createEmbedderDownloadDriver().computeSha256({ modelId: MODEL_ID, fileName: 'config.json' }),
     ).resolves.toBe(sha256('{"model_type":"bert"}'))
+  })
+
+  it('lets the event loop run between chunks of a large file', async () => {
+    const graph = 'g'.repeat(3 * 1024 * 1024 + 7)
+    disk.dirs.add(dirOf())
+    disk.files.set(`${dirOf()}/model.onnx`, graph)
+    const events: string[] = []
+    disk.onRead = () => events.push('read')
+    const ticker = setInterval(() => events.push('tick'), 0)
+
+    let hashed: string
+    try {
+      hashed = await createEmbedderDownloadDriver().computeSha256({
+        modelId: MODEL_ID,
+        fileName: 'model.onnx',
+      })
+    } finally {
+      clearInterval(ticker)
+    }
+
+    expect(hashed).toBe(sha256(graph))
+    const reads = events.flatMap((event, index) => (event === 'read' ? [index] : []))
+    expect(reads).toHaveLength(4)
+    // A tick lands between every two reads, not only before the first or after the last.
+    for (let i = 1; i < reads.length; i++) {
+      expect(events.slice(reads[i - 1], reads[i])).toContain('tick')
+    }
   })
 })
 
@@ -356,6 +530,7 @@ describe('createEmbedderDownloadDriver (native) — writeRuntimeEp and smokeTest
 
 describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
   it('writes LICENSE.txt, .attestation, then the manifest through a temporary file and a rename', async () => {
+    stageGemma()
     await createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms'))
 
     expect(disk.log).toEqual([
@@ -380,6 +555,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
   })
 
   it('records an HF-id prefix verbatim, trailing whitespace kept', async () => {
+    stageFolder(CORE_FILES)
     await createEmbedderDownloadDriver().persistInstall({
       source: 'hf-id',
       modelId: MODEL_ID,
@@ -418,6 +594,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
       userAttested: true as const,
       files: CORE_HASHES,
     }
+    stageFolder(CORE_FILES)
 
     await createEmbedderDownloadDriver().persistInstall({
       source: 'custom-import',
@@ -438,6 +615,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
   })
 
   it('leaves an empty prefix out of meta.json', async () => {
+    stageFolder(CORE_FILES)
     await createEmbedderDownloadDriver().persistInstall({
       source: 'custom-import',
       modelId: MODEL_ID,
@@ -511,19 +689,53 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
     expect(disk.log).toEqual([])
   })
 
-  it('replaces a meta.json already in the folder', async () => {
-    disk.dirs.add(dirOf(entry.id))
-    disk.files.set(`${dirOf(entry.id)}/meta.json`, JSON.stringify({ id: 'stale' }))
+  it('refuses a folder already holding meta.json and writes nothing into it', async () => {
+    stageGemma()
+    const committed = JSON.stringify({ id: entry.id, dim: 768 })
+    disk.files.set(`${dirOf(entry.id)}/meta.json`, committed)
 
-    await createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms', 512))
+    await expect(
+      createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms', 512)),
+    ).rejects.toThrow(/already installed/)
 
-    expect(JSON.parse(fileAt('meta.json', entry.id) ?? 'null')).toMatchObject({
-      id: entry.id,
-      dim: 512,
-    })
+    expect(disk.log).toEqual([])
+    expect(fileAt('meta.json', entry.id)).toBe(committed)
+  })
+
+  it('refuses a commit into a folder that was never created and creates none', async () => {
+    await expect(
+      createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms')),
+    ).rejects.toThrow(/not in its folder/)
+
+    expect(disk.log).toEqual([])
+    expect(disk.dirs.has(dirOf(entry.id))).toBe(false)
+  })
+
+  it('refuses a commit whose manifest lists a file missing from the folder, writing nothing', async () => {
+    stageGemma()
+    disk.files.delete(`${dirOf(entry.id)}/model_quantized.onnx_data`)
+
+    await expect(
+      createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms')),
+    ).rejects.toThrow(/model_quantized\.onnx_data not in its folder/)
+
+    expect(disk.log).toEqual([])
+  })
+
+  it('leaves no meta.json, and no temporary file, when the temporary write fails', async () => {
+    stageGemma()
+    disk.failWriteOf = /^meta\.json\..+\.tmp$/
+
+    await expect(
+      createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms')),
+    ).rejects.toThrow('write failed')
+
+    expect(fileAt('meta.json', entry.id)).toBeUndefined()
+    expect([...disk.files.keys()].filter((path) => path.endsWith('.tmp'))).toEqual([])
   })
 
   it('leaves no meta.json, and no temporary file, when the rename fails', async () => {
+    stageGemma()
     disk.failRenameTo = 'meta.json'
 
     await expect(
@@ -537,6 +749,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
 
   it("surfaces the rename's error when removing the temporary file fails too", async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    stageGemma()
     disk.failRenameTo = 'meta.json'
     disk.failDeleteOf = /^meta\.json\..+\.tmp$/
 

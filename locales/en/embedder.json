@@ -1,6 +1,6 @@
 {
   "title": {
-    "hfInput": "Install from HuggingFace",
+    "hfInput": "Install from Hugging Face",
     "resolving": "Resolving model…",
     "install": "Install {{model}}",
     "epPicker": "Install options — {{model}}",
@@ -19,21 +19,25 @@
     "hashMismatch": "⚠ Verification failed",
     "verifyError": "⚠ Couldn’t verify the download",
     "smokeTestFailed": "⚠ Model couldn’t be loaded",
+    "dimMismatch": "⚠ Model doesn’t match the catalog",
+    "runtimeWriteFailed": "⚠ Couldn’t save the execution provider",
     "persistFailed": "⚠ Couldn’t save the installed model",
     "collisionCatalog": "Already in your curated catalog",
     "collisionInstalled": "Already installed",
     "embedderError": "⚠ The install couldn’t run"
   },
   "hfInput": {
-    "hint": "Enter a HuggingFace model id (e.g. namespace/model) or paste a model URL.",
+    "hint": "Enter a Hugging Face model id (e.g. namespace/model) or paste a model URL.",
     "placeholder": "namespace/model"
   },
   "hf": {
     "inputLabel": "Model id or URL",
-    "invalidId": "Enter an id like namespace/model or a huggingface.co model URL: letters, digits, “.”, “_” and “-” only, and no part may start or end with a dot.",
+    "invalidId": "Enter an id like namespace/model or a huggingface.co model URL: letters, digits, “.”, “_” and “-” only; no part may start or end with “.” or “-”, and “..” and “--” aren’t allowed.",
     "notFound": "No public model with that id exists on huggingface.co. Check the id: private models can’t be installed.",
     "gated": "This model is gated: its author asks you to accept terms on huggingface.co before downloading. Aventuras doesn’t sign in to Hugging Face, so gated models can’t be installed.",
     "unreachable": "Aventuras couldn’t reach huggingface.co. Check your connection and try again.",
+    "rateLimited": "Hugging Face is limiting requests right now. Wait a few minutes and try again.",
+    "refused": "Hugging Face refused to list this model. Its author or Hugging Face may restrict it, or it may be unavailable in your region.",
     "inCatalog": "This model is already in your curated catalog. Use the curated entry instead: you’ll get pre-verified hashes and known metadata.",
     "alreadyInstalled": "{{model}} is already installed. Remove it under Embedding models first to install it again.",
     "useCurated": "Use curated entry"
@@ -41,7 +45,7 @@
   "options": {
     "hint": "Choose how this model runs. Prefixes can’t be changed after install.",
     "modelFile": "Model file",
-    "graphOption": "{{path}} ({{size}} MB)",
+    "graphOption": "{{path}} ({{size}})",
     "advanced": "Advanced (prefixes & pooling)",
     "documentPrefix": "Document prefix",
     "queryPrefix": "Query prefix",
@@ -58,7 +62,7 @@
     "revisionLabel": "Revision: ",
     "sizeLabel": "Size: ",
     "a11yRegion": "License text",
-    "sizeValue": "{{size}} MB · {{count}} files",
+    "sizeValue": "{{size}} · {{count}} files",
     "modelCardHeading": "Model card — license: {{name}}",
     "licenseHeading": "License — {{name}}",
     "unspecified": "unspecified",
@@ -70,6 +74,10 @@
     "label": "Execution provider",
     "warning": "⚠ A wrong choice can crash the app. A change is tested before it’s saved.",
     "changeFailed": "Couldn’t switch the execution provider. The model keeps the one it had.",
+    "refused": {
+      "folderHeld": "This model’s files are being removed or replaced. Try again once that finishes.",
+      "changeRunning": "Another execution provider change is running on this model. Try again once it finishes."
+    },
     "option": {
       "cpu": "CPU",
       "xnnpack": "XNNPACK",
@@ -82,8 +90,8 @@
     "attestation": "You’re importing a custom model. By using it, you assert that you have a license to do so. The file SHA256 hashes are recorded for your reference.",
     "modelIdLabel": "Model id",
     "filesLabel": "Files:",
-    "fileRow": "· {{name}} ({{size}} MB)",
-    "invalidId": "Use namespace/model: letters, digits, “.”, “_” and “-” only, and no part may start or end with a dot.",
+    "fileRow": "· {{name}} ({{size}})",
+    "invalidId": "Use namespace/model: letters, digits, “.”, “_” and “-” only; no part may start or end with “.” or “-”, and “..” and “--” aren’t allowed.",
     "inCatalog": "This id is a curated catalog model. Install it from the curated catalog instead.",
     "alreadyInstalled": "A model is already installed under this id. Remove it first, or pick another id.",
     "incompleteSet": "These files don’t make a complete model.",
@@ -104,8 +112,8 @@
   "downloading": {
     "waiting": "waiting…",
     "done": "done",
-    "total": "Total: {{received}} / {{total}} MB",
-    "unknownSize": "{{received}} MB"
+    "total": "Total: {{received}} / {{total}}",
+    "unknownSize": "{{received}}"
   },
   "verifying": {
     "ok": "hash matches",
@@ -127,12 +135,15 @@
       "unknown": "Downloaded files are kept, so a retry resumes where this left off."
     },
     "downloadHintDiskKept": "There isn’t enough free space, and the partial download couldn’t be removed to reclaim it.",
+    "downloadHintInvalidRequestHf": "The download request was rejected. This looks like a problem with how this model’s files are listed on Hugging Face rather than your device.",
     "validationLead": "This model doesn’t have the required ONNX exports.",
     "validationMissing": "Missing: {{files}}",
     "validationHint": "Some models ship in Python-only formats (PyTorch / safetensors). Check the model card for ONNX export instructions, or try the curated catalog.",
     "hashMismatchLead": "A downloaded file doesn’t match the expected hash: {{file}}",
     "hashMismatchHint": "This can mean a corrupted download, or an upstream change the bundled catalog hasn’t caught up to. The files have been removed — retrying the same bytes wouldn’t help.",
     "hashMismatchHintKept": "This can mean a corrupted download, or an upstream change the bundled catalog hasn’t caught up to. The files couldn’t be removed; installing this model again replaces the ones that don’t match.",
+    "hashMismatchHintHf": "This can mean a corrupted download, or a change on Hugging Face since the model was resolved. The files have been removed — retrying the same bytes wouldn’t help.",
+    "hashMismatchHintHfKept": "This can mean a corrupted download, or a change on Hugging Face since the model was resolved. The files couldn’t be removed; installing this model again clears them first.",
     "verifyErrorLead": "A downloaded file couldn’t be checked: {{file}}",
     "verifyErrorHint": "The file itself may be fine — the check couldn’t run. Retrying resumes from what’s already downloaded.",
     "smokeTestLead": "The model downloaded correctly but couldn’t be loaded.",
@@ -141,8 +152,14 @@
     "smokeTestLeadEp": "The model downloaded and verified, but couldn’t run under {{ep}}.",
     "smokeTestHintOtherEp": "The downloaded files were removed. Install it again and pick another execution provider.",
     "smokeTestHintOtherEpKept": "The downloaded files couldn’t be removed; installing it again clears them first. Pick another execution provider when you do.",
+    "dimMismatchLead": "The model ran, but its embeddings have {{dim}} dimensions where the catalog declares {{expected}}.",
+    "dimMismatchHint": "The downloaded files were removed. This is a problem with the bundled catalog, not your device: try a different model.",
+    "dimMismatchHintKept": "The downloaded files couldn’t be removed; installing this model again reuses or replaces them. This is a problem with the bundled catalog, not your device: try a different model.",
+    "runtimeWriteLead": "The model downloaded and verified, but its execution provider couldn’t be saved.",
+    "runtimeWriteHint": "The downloaded files were removed. Check that Aventuras can write to its data folder, then install the model again.",
+    "runtimeWriteHintKept": "The downloaded files couldn’t be removed; installing it again clears them first. Check that Aventuras can write to its data folder.",
     "persistLead": "The model downloaded and verified, but couldn’t be saved.",
-    "persistHint": "Check available disk space and try again.",
+    "persistHint": "Check that there’s enough free space before installing the model again.",
     "embedderErrorLead": "The embedder refused to work on this model, so the install stopped.",
     "technicalDetail": "Technical detail"
   },

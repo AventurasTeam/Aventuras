@@ -17,13 +17,20 @@ const SIDECAR = /\.onnx_data(_\d+)?$/
 const WRITABLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const MODEL_ID = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 
-/** `<namespace>/<model>` of safe characters, no `..`, no segment starting or ending with a dot. */
+/** `<namespace>/<model>` of safe characters, no `..` or `--`, no segment starting or ending with
+ *  `.` or `-`: the folder name (`/` → `--`) then maps back to one id. */
 export function isValidModelId(id: string): boolean {
   return (
     MODEL_ID.test(id) &&
     !id.includes('..') &&
-    id.split('/').every((segment) => !segment.startsWith('.') && !segment.endsWith('.'))
+    !id.includes('--') &&
+    id.split('/').every((segment) => !/^[.-]|[.-]$/.test(segment))
   )
+}
+
+/** A graph's external-weights file whose name main can write. */
+export function isWritableSidecar(name: string): boolean {
+  return SIDECAR.test(name) && WRITABLE_NAME.test(name)
 }
 
 /** What keeps a picked set from installing, or null for a complete one: exactly one graph, the
@@ -37,10 +44,7 @@ export function importSetProblem(files: readonly { name: string }[]): ImportSetP
   const seen = new Set<string>()
   const unexpected: string[] = []
   for (const name of names) {
-    const usable =
-      name === graphs[0] ||
-      IMPORT_JSON_FILES.includes(name) ||
-      (SIDECAR.test(name) && WRITABLE_NAME.test(name))
+    const usable = name === graphs[0] || IMPORT_JSON_FILES.includes(name) || isWritableSidecar(name)
     if ((!usable || seen.has(name)) && !unexpected.includes(name)) unexpected.push(name)
     seen.add(name)
   }

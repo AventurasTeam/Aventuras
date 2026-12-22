@@ -11,6 +11,11 @@
   "truncationWarning": "{{model}} may have dropped part of the prompt: it counted {{reported, number}} tokens where about {{estimate, number}} were sent. Set its context window.",
   "truncationWarningOnProvider": "{{model}} on {{provider}} may have dropped part of the prompt: it counted {{reported, number}} tokens where about {{estimate, number}} were sent. Set its context window.",
   "truncationSetWindow": "Set window",
+  "byteSize": {
+    "kb": "{{value}} KB",
+    "mb": "{{value}} MB",
+    "gb": "{{value}} GB"
+  },
   "relativeTime": {
     "justNow": "just now",
     "minutes_one": "{{count}}m ago",

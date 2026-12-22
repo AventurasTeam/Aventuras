@@ -6,12 +6,15 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   assertAllowedDownloadUrl,
+  assertDownloadFileName,
   assertOptionalSha256,
   assertSafeFileName,
   assertSha256,
   embeddersRoot,
   holdsManifest,
   inspectForWrite,
+  requireListedModelDir,
+  requireModelDir,
   resolveModelDir,
   sanitizeModelDirName,
 } from './paths'
@@ -80,6 +83,36 @@ describe('resolveModelDir — collision guard', () => {
   })
 })
 
+// Ids resolveModelDir places under the root that the import id rule refuses.
+const RULE_REFUSED_IDS = ['damaged', 'acme/model.', 'a b/c', 'acme/-model', 'a--b/c']
+
+describe('requireModelDir', () => {
+  it.each(RULE_REFUSED_IDS)('refuses %s by the id rule', (id) => {
+    const root = freshRoot()
+    expect(() => resolveModelDir(root, id)).not.toThrow()
+    expect(() => requireModelDir(id, root)).toThrow(`Invalid model id "${id}"`)
+  })
+
+  it('resolves an id the rule accepts', () => {
+    const root = freshRoot()
+    expect(requireModelDir('Xenova/all-MiniLM-L6-v2', root)).toBe(
+      join(root, 'xenova--all-minilm-l6-v2'),
+    )
+  })
+})
+
+describe('requireListedModelDir', () => {
+  it.each(RULE_REFUSED_IDS)('reaches the folder of %s, a damaged listing', (id) => {
+    const root = freshRoot()
+    expect(requireListedModelDir(id, root)).toBe(join(root, sanitizeModelDirName(id)))
+  })
+
+  it('still refuses traversal', () => {
+    const root = freshRoot()
+    expect(() => requireListedModelDir('../x', root)).toThrow('Invalid model id "../x"')
+  })
+})
+
 describe('embeddersRoot', () => {
   it('is an embedders folder under userData', () => {
     expect(embeddersRoot().endsWith(join('aventuras-embedder-test-userdata', 'embedders'))).toBe(
@@ -113,6 +146,37 @@ describe('assertSafeFileName', () => {
   it('would escape the model dir if unguarded', () => {
     // Pins the reason the guard exists rather than just its regex.
     expect(join('/home/u/embedders/m', '../../../../.bashrc')).toBe('/.bashrc')
+  })
+})
+
+describe('assertDownloadFileName', () => {
+  it.each([
+    'model.onnx',
+    'config.json',
+    'tokenizer.json',
+    'tokenizer_config.json',
+    'model_quantized.onnx_data',
+    'model.onnx_data_1',
+  ])('accepts %s, a name an install plan downloads', (name) => {
+    expect(assertDownloadFileName(name)).toBe(name)
+  })
+
+  it.each([
+    'meta.json',
+    'runtime.json',
+    'LICENSE.txt',
+    'last-test.json',
+    '.attestation',
+    'META.JSON',
+    'Meta.json',
+    'meta.json.',
+    'model.onnx.',
+    'Model.onnx',
+    'model.onnx_data.',
+    'README.md',
+    '../model.onnx_data',
+  ])('refuses %s', (name) => {
+    expect(() => assertDownloadFileName(name)).toThrow(name)
   })
 })
 

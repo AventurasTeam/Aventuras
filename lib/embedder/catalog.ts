@@ -1,8 +1,9 @@
 import { z } from 'zod'
 
 import catalogData from './catalog-data.json'
-
-const executionProviderSchema = z.string()
+import { isWritableSidecar } from './download/import-set'
+import { PLATFORM_EXECUTION_PROVIDERS } from './execution-providers'
+import { sanitizeModelDirName } from './local/sanitize'
 
 // One entry per file rather than parallel path/hash maps: a file can't exist
 // without its digest, so the download plan is total and verification can't be
@@ -15,22 +16,37 @@ const catalogFileSchema = z
   .strict()
 
 // config.json is required because the desktop transformers.js loader reads it.
-const catalogFilesSchema = z
-  .object({
-    'model.onnx': catalogFileSchema,
-    'config.json': catalogFileSchema,
-    'tokenizer.json': catalogFileSchema,
-    'tokenizer_config.json': catalogFileSchema,
-  })
-  .catchall(catalogFileSchema)
+const CORE_FILE_SCHEMAS = {
+  'model.onnx': catalogFileSchema,
+  'config.json': catalogFileSchema,
+  'tokenizer.json': catalogFileSchema,
+  'tokenizer_config.json': catalogFileSchema,
+}
 
+// Any other key is a sidecar: main downloads no other name (electron/embedder/paths.ts).
+const catalogFilesSchema = z
+  .object(CORE_FILE_SCHEMAS)
+  .catchall(catalogFileSchema)
+  .superRefine((files, ctx) => {
+    for (const name of Object.keys(files)) {
+      if (!Object.hasOwn(CORE_FILE_SCHEMAS, name) && !isWritableSidecar(name)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name],
+          message: `${name} is neither a core model file nor an .onnx_data sidecar`,
+        })
+      }
+    }
+  })
+
+// Each platform's default is one its runtime runs: a typo would quietly run CPU in its place.
 const catalogDefaultEpSchema = z
   .object({
-    android: executionProviderSchema,
-    ios: executionProviderSchema,
-    linux: executionProviderSchema,
-    macos: executionProviderSchema,
-    windows: executionProviderSchema,
+    android: z.enum(PLATFORM_EXECUTION_PROVIDERS.android),
+    ios: z.enum(PLATFORM_EXECUTION_PROVIDERS.ios),
+    linux: z.enum(PLATFORM_EXECUTION_PROVIDERS.linux),
+    macos: z.enum(PLATFORM_EXECUTION_PROVIDERS.macos),
+    windows: z.enum(PLATFORM_EXECUTION_PROVIDERS.windows),
   })
   .strict()
 
@@ -79,6 +95,12 @@ export const EMBEDDER_CATALOG: EmbedderCatalog = embedderCatalogSchema.parse(cat
 
 export function getCatalogEntry(id: string): CatalogModelEntry | undefined {
   return EMBEDDER_CATALOG.models.find((model) => model.id === id)
+}
+
+/** The entry whose install folder `id` names: ids that differ in case only share one folder. */
+export function getCatalogEntryForFolder(id: string): CatalogModelEntry | undefined {
+  const folder = sanitizeModelDirName(id)
+  return EMBEDDER_CATALOG.models.find((model) => sanitizeModelDirName(model.id) === folder)
 }
 
 export function getDefaultCatalogEntry(): CatalogModelEntry {

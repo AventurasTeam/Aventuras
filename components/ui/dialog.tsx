@@ -8,18 +8,12 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import {
-  Platform,
-  ScrollView,
-  useWindowDimensions,
-  View,
-  type ViewProps,
-  type ViewStyle,
-} from 'react-native'
+import { Platform, ScrollView, View, type ViewProps, type ViewStyle } from 'react-native'
 import { FadeIn, FadeOut } from 'react-native-reanimated'
 import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 
 import { DialogKeyboardFrame } from '@/components/ui/dialog-keyboard-frame'
+import { useDialogMaxHeight } from '@/components/ui/dialog-max-height'
 import { FocusOrigin, useDialogFocusReturn } from '@/components/ui/focus-return'
 import { Icon } from '@/components/ui/icon'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
@@ -69,11 +63,6 @@ function DialogOverlay({
   )
 }
 
-// The fixed overlay never scrolls, so an over-tall panel strands its header and actions off-screen:
-// cap it and scroll inside. Native caps against the space above the soft keyboard.
-const MAX_HEIGHT_RATIO = 0.9
-const NATIVE_MAX_HEIGHT = `${MAX_HEIGHT_RATIO * 100}%` as const
-
 // RN-web's disabled leaves the ×'s children clickable; its sr-only label still reaches Radix close.
 const CLOSE_GATED: ViewStyle = { pointerEvents: 'none' }
 
@@ -121,7 +110,7 @@ function DialogContent({
     )
     if (dialog != null && !dialog.contains(document.activeElement)) dialog.focus()
   }, [open, busy])
-  const { height } = useWindowDimensions()
+  const maxHeight = useDialogMaxHeight()
   return (
     <DialogPortal hostName={portalHost}>
       <DialogOverlay>
@@ -138,10 +127,7 @@ function DialogContent({
               }),
               className,
             )}
-            style={[
-              { maxHeight: Platform.OS === 'web' ? height * MAX_HEIGHT_RATIO : NATIVE_MAX_HEIGHT },
-              style,
-            ]}
+            style={[{ maxHeight }, style]}
             {...props}
             {...focusReturn}
             // Drop the primitive's responder claim: our overlay ignores onPress, and the claim

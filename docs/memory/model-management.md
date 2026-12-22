@@ -66,19 +66,22 @@ Per-entry shape:
 }
 ```
 
-- **`id`** — canonical HuggingFace id; doubles as the storage folder
+- **`id`** — canonical Hugging Face id; doubles as the storage folder
   name (sanitized) and the row's `model_id` value in vec0.
 - **`huggingfaceRevision`** — a pinned commit hash. The model card
   and files are fetched at this revision. Defends against post-curation
   edits to the model card or weights.
 - **`files`** — one entry per file, keyed by the canonical on-disk
-  name, carrying the HuggingFace repo-relative `repoPath` and the
+  name (the four core files, plus any `*.onnx_data` sidecar), carrying
+  the Hugging Face repo-relative `repoPath` and the
   `sha256` verified after that file's download completes. A file
   and its digest are one record so neither can exist without the
   other; a malformed or missing digest fails the import-time parse.
 - **`default_ep`** — per-platform execution provider, set at
   curation time based on our pre-release testing, and one of the
-  platform's [execution providers](#execution-providers-per-platform).
+  platform's [execution providers](#execution-providers-per-platform):
+  a catalog naming any other fails its parse, so a typo never runs CPU
+  quietly.
   v1 default posture is `cpu` everywhere unless we have explicit test
   evidence justifying a non-CPU pick. The desktop keys stay `cpu`:
   Electron main can't read the catalog, so it runs a curated model with
@@ -117,7 +120,8 @@ picker anywhere, on rows or in dialogs, and neither does a platform the
 renderer can't key. A `runtime.json` naming an EP the platform's table
 lacks (a folder copied from another device) runs the default instead:
 a curated entry's `default_ep[platform]`, else CPU (on desktop always
-CPU). A `runtime.json` with no `catalog` or `user` source reads as
+CPU). The curated entry is the one whose folder the id names, so an id
+differing from the catalog's in case only still runs its default. A `runtime.json` with no `catalog` or `user` source reads as
 absent on both sides, so it runs the default too. Where the model's row
 shows a picker, it starts from that default, never the foreign EP.
 
@@ -143,7 +147,7 @@ advanced-setup link are
 [`onboarding.md → Step 4 — Pick an embedder`](../ui/screens/onboarding/onboarding.md#step-4--pick-an-embedder).
 A curated pick runs this doc's [Download flow](#download-flow); the
 advanced-setup link lands on App Settings · Embedding models, where
-[custom file import](#custom-file-import) and HuggingFace-id installs
+[custom file import](#custom-file-import) and Hugging Face id installs
 live.
 
 Provider config and embedder config are the two configuration gates
@@ -156,7 +160,10 @@ v1 imposes on first-launch, written together by the wizard's exit
 
 Each installed model lives in a self-contained folder inside an
 app-private embedders directory. Folder name is the model's
-canonical `id` with `/` replaced by `--` to be filesystem-safe.
+canonical `id` lowercased, with `/` replaced by `--` to be
+filesystem-safe. While another folder's name differs from an id's
+folder name in case only, desktop and Android both refuse that id
+rather than act on either folder.
 
 ```
 <embedders-root>/
@@ -193,6 +200,11 @@ copying a folder to a new device transports the agreed-to license
 along with the model. Non-catalog installs (Hugging Face id and
 custom import) always carry `runtime.json`, written with the picked EP
 before their smoke test; a custom import carries no `LICENSE.txt`.
+
+A download writes only the four core files and `*.onnx_data` sidecars,
+each name matched exactly: on desktop main refuses any other name, so
+no download writes one of the folder's own files (`meta.json`,
+`LICENSE.txt`, …), in another casing or with a trailing dot included.
 
 `last-test.json` holds the model's last `Test embedder` outcome: `at`
 (epoch ms), `ok`, and the failure's `message` (capped at 500
@@ -284,7 +296,7 @@ For curated catalog entries:
 1. User picks a curated model in onboarding, in App Settings ·
    Embedding models · Add model, or in Story Settings · Memory's
    Switch embedder.
-2. App fetches the model card from HuggingFace at the catalog
+2. App fetches the model card from Hugging Face at the catalog
    entry's pinned `huggingfaceRevision`. If the fetch fails
    (network, HF unreachable), block with `Couldn't reach the model
 source. Check your connection and try again.` No cached-license
@@ -339,7 +351,10 @@ Failure modes during the run:
   partial files, surface `Verification failed. The downloaded file
 doesn't match the expected hash. Try again later.` Don't
   auto-retry; the mismatch may indicate corruption or a rotated
-  upstream that the catalog hasn't caught up to.
+  upstream that the catalog hasn't caught up to. Desktop hashes each
+  file as it streams, so its download stops at the first mismatched
+  file; Android hashes once every file is down, so its mismatch
+  surfaces at the verify step after the whole transfer.
 - **Network drop** — transient blips continue in-session without
   user action (desktop resumes the partial via Range, for a file with
   a published hash; Android retries the same resumable with backoff).
@@ -419,7 +434,7 @@ refused because a remove of the same id is under way ends the install
 before anything is cleared or written.
 
 **Implementation note — HF endpoints.** The downloader and
-model-card fetch call HuggingFace's documented endpoints directly
+model-card fetch call Hugging Face's documented endpoints directly
 (`/api/models/<id>/revision/<rev>` for card metadata,
 `/api/models/<id>?blobs=true` for a Hugging Face id's commit and file
 listing, `<id>/raw/<rev>/<file>` and `<id>/resolve/<rev>/<file>` for
@@ -476,7 +491,7 @@ Flow:
    `Advanced` holds optional `Document prefix` and `Query prefix` text
    inputs (default empty, preserved verbatim without trimming trailing
    whitespace) and a note that v1 uses mean pooling and L2
-   normalization. (The custom HuggingFace-id path carries the same
+   normalization. (The custom Hugging Face id path carries the same
    collapsed `Advanced` prefix disclosure.)
 2. **Copy** — the files are copied into
    `<embedders-root>/<sanitized-id>/`, the graph renamed `model.onnx`,
@@ -490,7 +505,10 @@ Flow:
    A stage and a partial delete are also refused while main's
    per-folder call count is above zero (an embed, a token count, a
    smoke test or an execution-provider change running on the folder): a
-   renderer reload resets the renderer's hold, not that count.
+   renderer reload resets the renderer's hold, not that count. A stage
+   and a partial delete, like a remove, then hold the folder alone until
+   they end: main refuses any call on the folder meanwhile, and refuses
+   an execution-provider change while another runs on the same folder.
 3. **Execution provider** — the picked EP is written to the folder's
    `runtime.json` (`source: 'user'`).
 4. **Smoke-test embed** runs under that EP and must return a vector
@@ -515,8 +533,13 @@ anything is copied.
 
 User-supplied id format follows the HF convention
 (`<namespace>/<model>`, restricted to safe segment characters
-`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$` with no `..` or leading/trailing
-dots). Collision checks compare `sanitizeModelDirName(id)` (lowercased
+`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$` with no `..` or `--` and no
+segment starting or ending with `.` or `-`, so a folder name maps back
+to one id). On desktop main checks every model id the renderer sends by
+the same rule, and on Android the download driver and the runtime check
+every id they write under, `Remove`'s excepted on both: a damaged
+folder's derived id can break the rule, and the folder must stay
+removable. Collision checks compare `sanitizeModelDirName(id)` (lowercased
 `/` → `--`) against every existing install under `<embedders-root>`
 (including damaged folders) and every curated catalog entry, so a
 custom import cannot shadow a catalog model or inherit curated
@@ -528,8 +551,10 @@ On desktop main refuses one at the stage, at the install commit and
 at each download, which checks before it starts and again once the
 response arrives, before it opens the `.part` file and before each
 rename, so a folder that became an install meanwhile is refused. On
-Android the download and the stage refuse one, and the commit only
-follows one of them.
+Android the download, the stage and the commit refuse one. On both, a
+commit never makes the model's folder: it is refused unless every file
+its manifest lists is a regular file the download or the stage left
+there.
 
 ---
 
@@ -547,7 +572,13 @@ The license SHA256 is computed by whatever writes `LICENSE.txt`, from
 the exact text it writes: Electron main on desktop, the download
 driver on Android. The dialog hands over the text, not a hash; main
 rebuilds the attestation from checked fields, so a hash in the request
-never reaches `.attestation`.
+never reaches `.attestation`. Main refuses a source URL that isn't a
+`https://huggingface.co/<id>` model page under the id rule, a revision
+that isn't a 40-digit lowercase commit SHA, and a timestamp that is
+zero, negative or later than the commit. It keeps that timestamp as
+the acceptance time and stamps `meta.json`'s `installedAt` from its
+own clock. It also refuses a manifest listing a file twice, or
+carrying a prefix on a catalog install.
 
 Acceptance is **per model file**, not per-app-version or per-story.
 Removing and re-downloading a model triggers fresh license fetch
@@ -607,6 +638,10 @@ that a remove is under way are one step, and while the mark stands the
 runtime refuses embeds, smoke tests and token counts on that model and
 the live resolver reads it as not installed, so an embed admitted after
 the check fails as an embedder error rather than reading deleted files.
+On desktop main keeps the same pair for its own calls, which outlive a
+renderer reload: it refuses a remove while one runs on the folder,
+answering `busy`, which shows as the test line, and refuses every call
+on the folder while its delete runs.
 
 The removal dialog deliberately does **not** offer an inline
 re-index. Re-indexing requires picking a replacement embedder
@@ -723,7 +758,9 @@ Possible failure points:
   EP-incompatible quant, OS API gap (the PoC's `xnnpack` hard-crash
   was an extreme example for our default model).
 - **Embed call failure** post-init — provider mode network
-  failure, rare on-device failure.
+  failure, rare on-device failure. A local embed or smoke test whose
+  vectors hold a non-finite value fails as one, on desktop and Android
+  alike, rather than storing it.
 
 Both surface at the action that triggered them. Story-creation
 finalization that fails to embed initial cast surfaces in the
@@ -902,7 +939,11 @@ story default):
     desktop the test passes only on a non-empty vector of finite
     values; native's pooling already throws on a non-finite one. A
     failed test writes nothing, shows under the picker, and the picker
-    returns to the stored value. `Test embedder` and an EP change
+    returns to the stored value. On desktop main turns a change away
+    untested while a remove, a partial delete or an import's stage
+    holds the folder, or while another change runs on it; each refusal
+    reaches the renderer as a reason and shows under the picker in the
+    app's own copy. `Test embedder` and an EP change
     exclude each other on a row. Warning copy on the picker explains that picking
     the wrong EP can crash the app on next embed call (which surfaces
     at action time per [Embedder failures](#embedder-failures), not at

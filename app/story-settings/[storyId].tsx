@@ -16,6 +16,7 @@ import { SettingsShell } from '@/components/shells/settings-shell'
 import { AboutPanel } from '@/components/story-settings/about-panel'
 import { AuthoringAidsPanel } from '@/components/story-settings/authoring-aids-panel'
 import { storyPillPhase, useStoryGenerationGate } from '@/components/story-settings/generation-run'
+import { toastLandedWrite } from '@/components/story-settings/landed-write-toast'
 import { MemoryKnobsPanel } from '@/components/story-settings/memory-knobs-panel'
 import { MemoryPanel } from '@/components/story-settings/memory-panel'
 import { ModelsPanel } from '@/components/story-settings/models-panel'
@@ -93,13 +94,8 @@ export default function StorySettingsRoute() {
         unreadable,
         error: error instanceof Error ? error.message : String(error),
       })
-      toast.error(
-        stale
-          ? t('storySettings:save.stale')
-          : unreadable
-            ? t('storySettings:save.unreadable')
-            : t('storySettings:save.failed'),
-      )
+      if (stale || unreadable) toastLandedWrite(stale ? 'stale' : 'unreadable')
+      else toast.error(t('storySettings:save.failed'))
     },
     [storyId],
   )

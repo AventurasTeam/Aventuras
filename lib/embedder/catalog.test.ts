@@ -4,6 +4,7 @@ import {
   EMBEDDER_CATALOG,
   embedderCatalogSchema,
   getCatalogEntry,
+  getCatalogEntryForFolder,
   getDefaultCatalogEntry,
   localModelMaxInputTokens,
 } from './catalog'
@@ -58,6 +59,12 @@ describe('EMBEDDER_CATALOG', () => {
 
   it('getCatalogEntry returns undefined for an unknown id', () => {
     expect(getCatalogEntry('nonexistent/model')).toBeUndefined()
+  })
+
+  it('getCatalogEntryForFolder finds an entry by an id in other casing, as its folder does', () => {
+    expect(getCatalogEntry('xenova/all-minilm-l6-v2')).toBeUndefined()
+    expect(getCatalogEntryForFolder('xenova/all-minilm-l6-v2')?.id).toBe('Xenova/all-MiniLM-L6-v2')
+    expect(getCatalogEntryForFolder('nonexistent/model')).toBeUndefined()
   })
 
   // Main can't read the catalog, so on desktop a curated model with no runtime.json runs CPU.
@@ -117,14 +124,52 @@ describe('embedderCatalogSchema', () => {
   it('rejects a file entry with no sha256 at all — verification must not be skippable', () => {
     const files = entry().files as Record<string, unknown>
     expect(() =>
-      parse([entry({ files: { ...files, 'extra.bin': { repoPath: 'extra.bin' } } })]),
+      parse([
+        entry({ files: { ...files, 'model.onnx_data': { repoPath: 'onnx/model.onnx_data' } } }),
+      ]),
     ).toThrow()
   })
+
+  it('accepts a sidecar file beside the core files', () => {
+    const files = entry().files as Record<string, unknown>
+    const sidecar = { repoPath: 'onnx/model.onnx_data', sha256: 'c'.repeat(64) }
+    expect(parse([entry({ files: { ...files, 'model.onnx_data': sidecar } })])).toBeTruthy()
+  })
+
+  it.each(['meta.json', 'LICENSE.txt', 'README.md', 'META.JSON', 'model.onnx_data.'])(
+    'rejects a file keyed %s, which main never downloads',
+    (name) => {
+      const files = entry().files as Record<string, unknown>
+      const file = { repoPath: name, sha256: 'c'.repeat(64) }
+      expect(() => parse([entry({ files: { ...files, [name]: file } })])).toThrow(name)
+    },
+  )
 
   it('rejects an entry missing config.json', () => {
     const files = { ...(entry().files as Record<string, unknown>) }
     delete files['config.json']
     expect(() => parse([entry({ files })])).toThrow()
+  })
+
+  it.each<[string, Record<string, string>]>([
+    ['an EP left out of its platform', { android: 'xnnpack' }],
+    ["another platform's EP", { linux: 'dml' }],
+    ['an EP no runtime has', { windows: 'cuda' }],
+    ['a miscased EP', { macos: 'CPU' }],
+  ])('rejects a default_ep naming %s', (_label, override) => {
+    const defaults = entry().default_ep as Record<string, string>
+    expect(() => parse([entry({ default_ep: { ...defaults, ...override } })])).toThrow()
+  })
+
+  it("accepts a default_ep naming each platform's own non-CPU EP", () => {
+    const default_ep = {
+      android: 'nnapi',
+      ios: 'cpu',
+      linux: 'cpu',
+      macos: 'coreml',
+      windows: 'dml',
+    }
+    expect(parse([entry({ default_ep })]).models[0].default_ep).toEqual(default_ep)
   })
 
   it('rejects a catalog with two default-tagged models', () => {

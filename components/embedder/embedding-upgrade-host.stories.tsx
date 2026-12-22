@@ -273,7 +273,10 @@ export const KeepStaleStoreIsNotAFailure: Story = {
   ...openedOnOlderModel(declineThrowing(new StorySettingsStaleStoreError())),
   play: async () => {
     await press('keep')
-    expect(await screen.findByText(t('storySettings:save.stale'))).toBeInTheDocument()
+    const stale = t('storySettings:save.stale')
+    expect(await screen.findByText(stale)).toBeInTheDocument()
+    // C2: a landed write warns, never errors.
+    expect(currentToasts().find((item) => item.message === stale)?.severity).toBe('warning')
     expect(screen.queryByText(t('storySettings:upgrade.keepFailed'))).not.toBeInTheDocument()
     expect(screen.queryByText(t('storySettings:upgrade.keepError'))).not.toBeInTheDocument()
     expect(isDeferred()).toBe(false)

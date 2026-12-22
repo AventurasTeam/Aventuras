@@ -50,14 +50,14 @@
     "selectLabel": "Embedder model",
     "curatedGroup": "Curated local models",
     "providerGroup": "Provider models",
-    "curatedOption": "{{name}} — {{size}} MB",
+    "curatedOption": "{{name}} — {{size}}",
     "providerOption": "{{provider}} / {{model}}",
     "probing": "Checking the model…",
     "probeTimeout": "The provider didn't answer in time.",
     "damagedHint": "Advanced setup below opens Embedding models. Or pick another model.",
     "listingFailed": "Couldn't read the installed models.",
     "retry": "Retry",
-    "advancedSetup": "Advanced setup → install from a HuggingFace id, or import custom files — Settings · Embedding models"
+    "advancedSetup": "Advanced setup → install from a Hugging Face id, or import custom files — Settings · Embedding models"
   },
   "landing": {
     "connected": "{{provider}} connected. Default model: {{model}}. Change anytime in Settings."

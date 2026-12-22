@@ -24,9 +24,8 @@ import { createImportPicks } from './embedder/imports'
 import { recordTestOutcome } from './embedder/last-test'
 import {
   assertAllowedDownloadUrl,
+  assertDownloadFileName,
   assertOptionalSha256,
-  assertSafeFileName,
-  modelDir,
   requireModelDir,
 } from './embedder/paths'
 import { evictPipeline, listInstalled, removeInstalledModel } from './embedder/service'
@@ -45,7 +44,7 @@ const embedderCalls = embedderCallHandlers()
 const importPicks = createImportPicks({
   // Looked up at call time, so an E2E run can stub the dialog on Electron's module object.
   showOpenDialog: (opts) => dialog.showOpenDialog(opts),
-  isFolderBusy: embedderCalls.isFolderBusy,
+  runExclusive: embedderCalls.runExclusive,
 })
 
 const isDev = !app.isPackaged
@@ -384,8 +383,8 @@ async function boot(): Promise<void> {
       let url: string
       let expectedSha256: string | null
       try {
-        destDir = modelDir(args.modelId)
-        fileName = assertSafeFileName(args.fileName)
+        destDir = requireModelDir(args.modelId)
+        fileName = assertDownloadFileName(args.fileName)
         url = assertAllowedDownloadUrl(args.url)
         expectedSha256 = assertOptionalSha256(args.expectedSha256, args.fileName)
       } catch (error) {
@@ -431,15 +430,15 @@ async function boot(): Promise<void> {
   )
   ipcMain.handle('embedder:delete-partial', async (_e, args: { modelId: string }) => {
     const dir = requireModelDir(args.modelId)
-    // A folder holding meta.json stays with its live pipeline, as does one a stage, a commit or a
-    // call of main's holds; the outcome tells the renderer whether the folder went.
+    // A folder holding meta.json stays with its live pipeline, as does one a stage, a commit, a
+    // remove or a call of main's holds; the outcome tells the renderer whether the folder went.
     return deletePartial(dir, {
-      isFolderBusy: embedderCalls.isFolderBusy,
+      runExclusive: embedderCalls.runExclusive,
       beforeDelete: () => evictPipeline(dir),
     })
   })
   ipcMain.handle('embedder:remove-installed', (_e, args: unknown) =>
-    removeInstalledModel(args, { isFolderBusy: embedderCalls.isFolderBusy }),
+    removeInstalledModel(args, { runExclusive: embedderCalls.runExclusive }),
   )
   // A navigation, crash or close while the OS dialog is open releases the sender, staling the pick.
   ipcMain.handle('embedder:pick-import', (event) => importPicks.pick(event.sender.id))

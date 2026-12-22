@@ -64,6 +64,8 @@
     "cancelSwap": "Cancel switch",
     "resumeLater": "Later",
     "sourceLocal": "On this device",
+    "localModelsLoading": "Checking the models installed on this device…",
+    "localModelsFailed": "Couldn't check the models installed on this device, so none are listed. Leave this tab and come back to retry.",
     "preflight": {
       "checking": "Checking the target model…",
       "unresolvableTitle": "This switch can't resume",

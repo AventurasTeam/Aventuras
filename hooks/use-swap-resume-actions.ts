@@ -11,6 +11,7 @@ import {
   refreshEmbeddingStatus,
   resumeStorySwap,
   SwapConfigError,
+  type StoryEmbedderActionRejection,
 } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
 import { messageOf } from '@/lib/thrown'
@@ -35,6 +36,14 @@ const SUBJECT_OF_OP: Record<EngineOp, EngineFailureSubject> = {
   relabel: 'target',
   decline_upgrade: 'current',
   cancel_swap: 'current',
+}
+
+/** What a user-started engine action resolves to; `rejected` touched nothing. */
+export type EngineActionResult = 'completed' | 'cancelled' | void | StoryEmbedderActionRejection
+
+/** A turn began between the click and the call, so the engine refused: say why, as memory.busy does. */
+export function reportRejection(result: EngineActionResult): void {
+  if (typeof result === 'object') toast.info(t('generationGate.inFlight'))
 }
 
 export type SwapResumeActions = {
@@ -74,6 +83,7 @@ export function useSwapResumeActions(storyId: string | null): SwapResumeActions 
   const resume = useCallback(() => {
     if (storyId == null) return
     void resumeStorySwap(storyId, ctx)
+      .then(reportRejection)
       .catch((error: unknown) => report('resume', error))
       .finally(() => void refreshEmbeddingStatus(storyId))
   }, [storyId, report])

@@ -6,12 +6,12 @@ import { messageOf } from '@/lib/thrown'
 import type { EmbedderInstalledFolder, EmbedderWriteResult } from '@/types/embedder-bridge'
 
 import { abortedEmbedError } from './cancel'
-import { embeddersRoot, modelDir } from './paths.native'
+import { embeddersRoot, modelDir, requireModelDir } from './paths.native'
 import { meanPoolAndNormalize } from './pooling'
 import { onLocalModelIdle, withLocalModelHold } from './removal-mark'
 import { replaceFileText } from './replace-file.native'
 import { sanitizeModelDirName } from './sanitize'
-import { getCatalogEntry } from '../catalog'
+import { getCatalogEntryForFolder } from '../catalog'
 import {
   effectiveExecutionProvider,
   isExecutionProviderFor,
@@ -171,7 +171,7 @@ async function countWithTokenizer(modelId: string, texts: string[]): Promise<num
   try {
     tokenizer = await getTokenizerOnly(modelId)
   } catch (error) {
-    throw new EmbedderInitError(error instanceof Error ? error.message : String(error), error)
+    throw new EmbedderInitError(messageOf(error), error)
   }
   try {
     return texts.map(
@@ -183,7 +183,7 @@ async function countWithTokenizer(modelId: string, texts: string[]): Promise<num
         }).input_ids.dims.at(-1) ?? 0,
     )
   } catch (error) {
-    throw new EmbedderCallError(error instanceof Error ? error.message : String(error), error)
+    throw new EmbedderCallError(messageOf(error), error)
   }
 }
 
@@ -196,7 +196,7 @@ function getBundle(modelId: string): Promise<SessionBundle> {
   bundle.catch((error: unknown) => {
     logger.error('embedder.bundle_build_failed', {
       modelId,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     forgetIfCached(bundles, key, bundle)
   })
@@ -254,7 +254,7 @@ async function createBundle(modelId: string, ep: ExecutionProviderName): Promise
 async function buildBundle(modelId: string): Promise<SessionBundle> {
   const ep = effectiveExecutionProvider(
     await readRuntimeEp(modelDir(modelId)),
-    getCatalogEntry(modelId),
+    getCatalogEntryForFolder(modelId),
     embedderPlatformKey(),
   )
   return createBundle(modelId, ep)
@@ -314,7 +314,7 @@ async function embedWithSession(
   try {
     bundle = await getBundle(modelId)
   } catch (error) {
-    throw new EmbedderInitError(error instanceof Error ? error.message : String(error), error)
+    throw new EmbedderInitError(messageOf(error), error)
   }
 
   try {
@@ -350,7 +350,7 @@ async function embedWithSession(
     ) {
       throw error
     }
-    throw new EmbedderCallError(error instanceof Error ? error.message : String(error), error)
+    throw new EmbedderCallError(messageOf(error), error)
   }
 }
 
@@ -377,7 +377,12 @@ export function setLocalModelEp(
     if (!isExecutionProviderFor(embedderPlatformKey(), ep)) {
       throw new EmbedderInitError(`Execution provider "${ep}" is not available on this device.`)
     }
-    const dir = modelDir(modelId)
+    let dir: Directory
+    try {
+      dir = requireModelDir(modelId)
+    } catch (error) {
+      throw epChangeFailure(error)
+    }
     if (!dir.exists) throw new EmbedderInitError(`No model folder for ${modelId}.`)
     if (opts.test) await testSessionUnder(modelId, ep)
     try {
@@ -498,7 +503,7 @@ export async function recordLocalTestOutcome(
   modelId: string,
   outcome: LastTestOutcome,
 ): Promise<void> {
-  const dir = modelDir(modelId)
+  const dir = requireModelDir(modelId)
   // A test can outlive its model's folder; recording must not bring the folder back.
   if (!new File(dir, 'meta.json').exists) {
     throw new Error(`No installed model in ${dir.name}`)

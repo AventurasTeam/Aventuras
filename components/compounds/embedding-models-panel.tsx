@@ -45,16 +45,18 @@ import {
   type ModelFilesMissing,
 } from '@/lib/embedder'
 import { kickStoryDrain } from '@/lib/embedder-swap'
-import { relativeTimeLabel, t } from '@/lib/i18n'
+import { byteSizeLabel, relativeTimeLabel, t } from '@/lib/i18n'
 import {
   appSettingsStore,
   currentStoryStore,
   installedModelRunsStore,
   installedModelsStore,
+  type TestRun,
 } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
 
 import { CuratedModelPicker } from './curated-model-picker'
+import { saveNotice, toastSaveNotice } from './embedder-default-save'
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
 import type {
   DialogDriver,
@@ -74,7 +76,6 @@ type SetModelEpFn = (
   ep: ExecutionProviderName,
   source: 'catalog' | 'user',
 ) => Promise<void>
-type TestState = 'idle' | 'running' | EmbedderTestResult
 type LastTest = InstalledModelInfo['lastTest']
 
 function setStoredModelEp(
@@ -83,6 +84,25 @@ function setStoredModelEp(
   source: 'catalog' | 'user',
 ): Promise<void> {
   return setLocalModelEp(modelId, ep, source, { test: true })
+}
+
+// Settings read live: the render that opened the dialog may be long stale when the commit lands.
+// Only into an empty local slot: `embeddingModelId` doubles as the provider arm's model name, so
+// adopting under a provider backend sends a catalog id to the API at embed time.
+async function adoptFirstLocalModel(modelId: string): Promise<void> {
+  const settings = appSettingsStore.getAppSettings()
+  const backend = settings.defaultStorySettings.embeddingBackend ?? 'local'
+  if (backend !== 'local' || settings.embeddingModelId !== null) return
+  const notice = await saveNotice(
+    () =>
+      setEmbedderDefaults(
+        { backend: 'local', modelId, providerId: null },
+        { db, runInTransaction },
+      ),
+    'embedder.default_save_failed',
+    { modelId },
+  )
+  if (notice !== null) toastSaveNotice(notice)
 }
 
 // The catalog's own default is recorded as `catalog`, so the row reads as never overridden.
@@ -100,17 +120,12 @@ function epSource(
     : 'user'
 }
 
-function formatModelSize(bytes: number): string {
-  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`
-  return `${Math.round(bytes / 1_000_000)} MB`
-}
-
 function removeRowMenu(model: InstalledModelInfo): ReactNode {
   return <RemoveLocalModelRowMenu model={model} />
 }
 
-function keepListed(dirNames: string[], installed: readonly InstalledModelInfo[] | null): string[] {
-  const kept = dirNames.filter((dirName) => installed?.some((m) => m.dirName === dirName))
+function keepListed(dirNames: string[], installed: readonly InstalledModelInfo[]): string[] {
+  const kept = dirNames.filter((dirName) => installed.some((m) => m.dirName === dirName))
   return kept.length === dirNames.length ? dirNames : kept
 }
 
@@ -176,19 +191,16 @@ export function EmbeddingModelsPanel({
     refresh,
   } = useInstalledModels(listInstalled)
   const executionProviders = executionProvidersFor(platformKey)
-  const backend = appSettingsStore.useAppSettings(
-    (s) => s.defaultStorySettings.embeddingBackend ?? 'local',
-  )
-  const embeddingModelId = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
   // Every row's "last tested" reads one clock, retaken per listing so no result postdates it.
   const [nowMs, setNowMs] = useState(() => Date.now())
-  // Pruned when the listing changes, so a folder removed and reinstalled comes back collapsed.
+  // Pruned when a listing lands, so a folder removed and reinstalled comes back collapsed; a failed
+  // listing (null) prunes nothing, so its rows come back as they were.
   const [expanded, setExpanded] = useState<string[]>([])
   const [listedFor, setListedFor] = useState(installed)
   if (listedFor !== installed) {
     setListedFor(installed)
     setNowMs(Date.now())
-    setExpanded((prev) => keepListed(prev, installed))
+    if (installed !== null) setExpanded((prev) => keepListed(prev, installed))
   }
   // Every landing, an unchanged listing's included; a failed one (no listing) prunes nothing. At
   // mount too: listings may have landed while App Settings was closed.
@@ -223,17 +235,6 @@ export function EmbeddingModelsPanel({
     (id: string) => findInstallCollision(id, listingRef.current),
     [],
   )
-
-  const setDefault = useCallback((modelId: string) => {
-    void setEmbedderDefaults(
-      { backend: 'local', modelId, providerId: null },
-      { db, runInTransaction },
-    ).catch((e: unknown) => {
-      logger.error('embedder.default_save_failed', {
-        error: e instanceof Error ? e.message : String(e),
-      })
-    })
-  }, [])
 
   // The drain embeds only the open story's rows, so the kick names the story open when it fires.
   // It only warms them: retrieval embeds any row still stale before it reads.
@@ -298,15 +299,14 @@ export function EmbeddingModelsPanel({
     [surfaceNavigate],
   )
 
-  const onInstalled = useCallback(
+  // From the commit, not the resolution: App Settings closing mid-commit skips only the latter.
+  const onCommitted = useCallback(
     (modelId: string) => {
       refresh()
-      // Only into an empty local slot: `embeddingModelId` doubles as the provider arm's model
-      // name, so adopting under a provider backend sends a catalog id to the API at embed time.
-      if (backend === 'local' && embeddingModelId === null) setDefault(modelId)
+      void adoptFirstLocalModel(modelId)
       kickOpenStoryDrain()
     },
-    [refresh, backend, embeddingModelId, setDefault, kickOpenStoryDrain],
+    [refresh, kickOpenStoryDrain],
   )
 
   // Counts opens, so a dialog that resolved remounts with a fresh reducer and resolve-once
@@ -384,9 +384,7 @@ export function EmbeddingModelsPanel({
 
   const onResolve = (ended: DialogSession, result: DialogResolution) => {
     closeSession(ended.key)
-    if (result.kind === 'installed') {
-      onInstalled(result.modelId)
-    } else if (result.kind === 'error') {
+    if (result.kind === 'error') {
       // A failed commit may have written meta.json before the error reached us: list it.
       refresh()
     } else if (result.kind === 'use-curated') {
@@ -503,6 +501,7 @@ export function EmbeddingModelsPanel({
           init={session.init}
           driver={session.driver}
           onResolve={(result) => onResolve(session, result)}
+          onCommitted={onCommitted}
           findCollision={findCollision}
           executionProviders={executionProviders}
         />
@@ -536,8 +535,6 @@ function InstalledModelRow({
 }) {
   const testRun = installedModelRunsStore.useTestRun(model.dirName)
   const epChange = installedModelRunsStore.useEpChange(model.dirName)
-  const testState: TestState =
-    testRun === undefined ? 'idle' : testRun.status === 'running' ? 'running' : testRun.result
   const storedEp = effectiveExecutionProvider(
     model.runtimeEp,
     getCatalogEntry(model.id),
@@ -545,11 +542,11 @@ function InstalledModelRow({
   )
   const ready = isInstalledModelReady(model)
   // Exclusive on the row: a test during a provider change could pass on the old provider.
-  const testRunning = testState === 'running'
+  const testRunning = testRun?.status === 'running'
   const changingEp = epChange?.status === 'testing'
   const catalogName =
     model.source === 'catalog' ? getCatalogEntry(model.id)?.displayName : undefined
-  const size = formatModelSize(model.sizeBytes)
+  const size = byteSizeLabel(model.sizeBytes)
   const sourceTag =
     model.source === 'custom-import'
       ? t('settings:embedding.tagCustom')
@@ -623,7 +620,7 @@ function InstalledModelRow({
               {testRunning ? t('settings:embedding.testing') : t('settings:embedding.testButton')}
             </Text>
           </Button>
-          <TestResultLine testState={testState} />
+          <TestResultLine testRun={testRun} />
         </View>
         {executionProviders.length > 1 ? (
           <ExecutionProviderSelect
@@ -694,25 +691,26 @@ function LastTestLine({ lastTest, nowMs }: { lastTest: LastTest; nowMs: number }
   )
 }
 
-function TestResultLine({ testState }: { testState: TestState }) {
-  if (testState === 'idle' || testState === 'running') return null
-  if (testState.ok) {
+function TestResultLine({ testRun }: { testRun: TestRun | undefined }) {
+  if (testRun?.status !== 'done') return null
+  const result = testRun.result
+  if (result.ok) {
     return (
       <Text size="sm" className="text-success">
-        {t('settings:embedding.testOk', { dim: testState.dim, ms: testState.ms })}
+        {t('settings:embedding.testOk', { dim: result.dim, ms: result.ms })}
       </Text>
     )
   }
   return (
     <View className="gap-1">
       <Text size="sm" className="text-danger">
-        {t(`settings:embedding.testFailed.${testState.kind}` as const)}
+        {t(`settings:embedding.testFailed.${result.kind}` as const)}
       </Text>
       <Text size="xs" variant="muted">
         {t('embedder:failure.technicalDetail')}
       </Text>
       <Text size="xs" className="font-mono">
-        {testState.message}
+        {result.message}
       </Text>
     </View>
   )

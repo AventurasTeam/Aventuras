@@ -92,7 +92,7 @@ export const GraphAndProviderSelects: Story = {
   },
   play: async () => {
     expect(screen.getByRole('button', { name: t('embedder:options.modelFile') })).toHaveTextContent(
-      t('embedder:options.graphOption', { path: 'onnx/model.onnx', size: '90.4' }),
+      t('embedder:options.graphOption', { path: 'onnx/model.onnx', size: '90 MB' }),
     )
     expect(
       screen.getByRole('button', { name: t('embedder:executionProvider.label') }),

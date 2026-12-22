@@ -1760,6 +1760,19 @@ and its flag clear are source-guarded. **Revisit signal:** a measured
 sync-stage cost on Android for the first turn after a quiet stretch.
 Routed from triage 2026-11-07.
 
+#### A damaged model folder whose derived id doesn't name it can't be removed
+
+A hand-made folder whose name isn't lowercase, or holds an empty
+segment (`foo--`, `a----b`), lists as a damaged install whose derived
+id doesn't name its folder. Every bridge method keys on the model id,
+so `Remove…` can't reach it: desktop and, since the 2026-12-20 triage
+pass, Android refuse the case clash rather than delete another model's
+folder, and an empty segment derives an id both refuse as a path.
+Removing by the listed folder would settle it. Reachable only by
+tampering with app storage, which the pass treated as trusted.
+**Revisit signal:** a user reporting a damaged row they can't remove.
+Routed from triage 2026-12-20; the case-clash half was fixed.
+
 #### Send can start a turn on a branch that turns held after its check
 
 `submitTurn` reads `owedWorkAtSend` (held first) and, with nothing owed,

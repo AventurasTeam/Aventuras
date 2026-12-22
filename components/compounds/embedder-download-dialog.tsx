@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import { Controller, type Control } from 'react-hook-form'
 import { Linking, Platform, ScrollView, View } from 'react-native'
 
@@ -17,8 +25,10 @@ import { logger } from '@/lib/diagnostics'
 import {
   awaitModelCleanup,
   buildDownloadPlan,
+  CatalogDimMismatchError,
   downloadFailureCode,
   EmbedderDownloadError,
+  HashMismatchError,
   embedderPlatformKey,
   executionProvidersFor,
   findInstallCollision,
@@ -35,9 +45,10 @@ import {
   type HfResolveFailure,
   type ImportSetProblem,
   type InstallCollision,
+  type ModelCardResult,
   type ResolvedHfModel,
 } from '@/lib/embedder'
-import { t } from '@/lib/i18n'
+import { byteSizeLabel, t } from '@/lib/i18n'
 import { webEnterProps } from '@/lib/keyboard'
 import { appSettingsStore } from '@/lib/stores'
 import { useTheme } from '@/lib/themes'
@@ -57,6 +68,7 @@ import {
   type DialogInit,
   type DialogResolution,
   type DialogState,
+  type DownloadPath,
   type FailReason,
   type FileProgress,
   type HfInstallOptions,
@@ -65,8 +77,8 @@ import {
   type ImportFailure,
   type ImportValues,
   type InstallOptions,
-  type LicenseKind,
   type PersistInstallArgs,
+  type ResolveFailCause,
   type VerifyResult,
 } from './embedder-download-dialog-machine'
 import { InstallOptionsForm, type InstallOptionsFormValues } from './install-options-form'
@@ -83,7 +95,7 @@ function openExternalUrl(url: string): void {
   void Linking.openURL(url).catch((e: unknown) => {
     logger.error('embedder.open_external_failed', {
       url,
-      error: e instanceof Error ? e.message : String(e),
+      error: messageOf(e),
     })
   })
 }
@@ -197,6 +209,10 @@ function failedTitle(reason: FailReason): string {
       return t('embedder:failedTitle.verifyError')
     case 'smoke-test-failed':
       return t('embedder:failedTitle.smokeTestFailed')
+    case 'dim-mismatch':
+      return t('embedder:failedTitle.dimMismatch')
+    case 'runtime-write-failed':
+      return t('embedder:failedTitle.runtimeWriteFailed')
     case 'persist-failed':
       return t('embedder:failedTitle.persistFailed')
     case 'embedder-error':
@@ -392,14 +408,7 @@ function LicenseBody({
   licenseName,
   licenseKind,
   licenseLink,
-}: {
-  meta: { source: string; revision: string; sizeBytes: number; fileCount: number }
-  licenseText: string
-  licenseName: string
-  licenseKind: LicenseKind
-  licenseLink?: string
-}) {
-  const sizeMb = (meta.sizeBytes / 1_000_000).toFixed(0)
+}: ModelCardResult) {
   const isModelCard = licenseKind === 'model-card'
   return (
     <View className="gap-3">
@@ -414,7 +423,10 @@ function LicenseBody({
         </Text>
         <Text size="sm">
           <Text variant="muted">{t('embedder:license.sizeLabel')}</Text>
-          {t('embedder:license.sizeValue', { size: sizeMb, count: meta.fileCount })}
+          {t('embedder:license.sizeValue', {
+            size: byteSizeLabel(meta.sizeBytes),
+            count: meta.fileCount,
+          })}
         </Text>
       </View>
       <Text size="sm" className="font-semibold">
@@ -636,7 +648,7 @@ function ImportConfirmBody({
             <Text key={f.name} size="sm">
               {t('embedder:import.fileRow', {
                 name: f.name,
-                size: (f.sizeBytes / 1_000_000).toFixed(1),
+                size: byteSizeLabel(f.sizeBytes),
               })}
             </Text>
           ))}
@@ -751,8 +763,8 @@ function DownloadingBody({
       ))}
       <Text size="sm" variant="muted">
         {t('embedder:downloading.total', {
-          received: (received / 1_000_000).toFixed(1),
-          total: (totalBytes / 1_000_000).toFixed(1),
+          received: byteSizeLabel(received),
+          total: byteSizeLabel(totalBytes),
         })}
       </Text>
     </ScrollView>
@@ -771,7 +783,7 @@ function formatFilePercent(progress: { bytesReceived: number; bytesTotal: number
   const total = knownTotal(progress)
   if (total === null)
     return t('embedder:downloading.unknownSize', {
-      received: (progress.bytesReceived / 1_000_000).toFixed(1),
+      received: byteSizeLabel(progress.bytesReceived),
     })
   const pct = Math.min(100, Math.round((progress.bytesReceived / total) * 100))
   return `${pct}%`
@@ -851,7 +863,7 @@ function TechnicalDetail({ detail }: { detail: string }) {
   )
 }
 
-function resolveFailedLead(cause: 'not-found' | 'gated' | 'unreachable'): string {
+function resolveFailedLead(cause: ResolveFailCause): string {
   switch (cause) {
     case 'not-found':
       return t('embedder:hf.notFound')
@@ -859,7 +871,31 @@ function resolveFailedLead(cause: 'not-found' | 'gated' | 'unreachable'): string
       return t('embedder:hf.gated')
     case 'unreachable':
       return t('embedder:hf.unreachable')
+    case 'rate-limited':
+      return t('embedder:hf.rateLimited')
+    case 'refused':
+      return t('embedder:hf.refused')
   }
+}
+
+function downloadHint(reason: Extract<FailReason, { kind: 'download-failed' }>): string {
+  if (reason.code === 'disk' && !reason.filesRemoved)
+    return t('embedder:failure.downloadHintDiskKept')
+  if (reason.code === 'invalid-request' && reason.path === 'hf-id') {
+    return t('embedder:failure.downloadHintInvalidRequestHf')
+  }
+  return t(`embedder:failure.downloadHint.${reason.code}` as const)
+}
+
+function hashMismatchHint(reason: Extract<FailReason, { kind: 'hash-mismatch' }>): string {
+  if (reason.path === 'hf-id') {
+    return reason.filesRemoved
+      ? t('embedder:failure.hashMismatchHintHf')
+      : t('embedder:failure.hashMismatchHintHfKept')
+  }
+  return reason.filesRemoved
+    ? t('embedder:failure.hashMismatchHint')
+    : t('embedder:failure.hashMismatchHintKept')
 }
 
 function FailedBody({
@@ -902,9 +938,7 @@ function FailedBody({
         <View className="gap-2">
           <Text>{t('embedder:failure.downloadLead', { file: reason.failingFile })}</Text>
           <Text variant="muted" size="sm">
-            {reason.code === 'disk' && !reason.filesRemoved
-              ? t('embedder:failure.downloadHintDiskKept')
-              : t(`embedder:failure.downloadHint.${reason.code}` as const)}
+            {downloadHint(reason)}
           </Text>
           <TechnicalDetail detail={reason.detail} />
         </View>
@@ -926,9 +960,7 @@ function FailedBody({
         <View className="gap-2">
           <Text>{t('embedder:failure.hashMismatchLead', { file: reason.failingFile })}</Text>
           <Text variant="muted" size="sm">
-            {reason.filesRemoved
-              ? t('embedder:failure.hashMismatchHint')
-              : t('embedder:failure.hashMismatchHintKept')}
+            {hashMismatchHint(reason)}
           </Text>
         </View>
       )
@@ -954,9 +986,35 @@ function FailedBody({
           <Text variant="muted" size="sm">
             {smokeTestHint(otherEp, reason.filesRemoved)}
           </Text>
+          <TechnicalDetail detail={reason.message} />
         </View>
       )
     }
+    case 'dim-mismatch':
+      return (
+        <View className="gap-2">
+          <Text>
+            {t('embedder:failure.dimMismatchLead', { dim: reason.dim, expected: reason.expected })}
+          </Text>
+          <Text variant="muted" size="sm">
+            {reason.filesRemoved
+              ? t('embedder:failure.dimMismatchHint')
+              : t('embedder:failure.dimMismatchHintKept')}
+          </Text>
+        </View>
+      )
+    case 'runtime-write-failed':
+      return (
+        <View className="gap-2">
+          <Text>{t('embedder:failure.runtimeWriteLead')}</Text>
+          <Text variant="muted" size="sm">
+            {reason.filesRemoved
+              ? t('embedder:failure.runtimeWriteHint')
+              : t('embedder:failure.runtimeWriteHintKept')}
+          </Text>
+          <TechnicalDetail detail={reason.message} />
+        </View>
+      )
     case 'persist-failed':
       return (
         <View className="gap-2">
@@ -991,7 +1049,7 @@ function smokeTestHint(otherEp: boolean, filesRemoved: boolean): string {
 function isRetryable(reason: FailReason): boolean {
   return (
     reason.kind === 'card-fetch-failed' ||
-    reason.kind === 'resolve-failed' ||
+    (reason.kind === 'resolve-failed' && reason.cause !== 'refused') ||
     reason.kind === 'download-failed' ||
     reason.kind === 'verify-error'
   )
@@ -1107,6 +1165,9 @@ type EmbedderDownloadDialogProps = {
   init: DialogInit
   driver: DialogDriver
   onResolve: (result: DialogResolution) => void
+  /** Once an install's commit lands, before its resolution, and even after an unmount that skips
+   *  the resolution: the host's follow-ups to an install belong here. */
+  onCommitted?: (modelId: string) => void
   /** Ids an HF-id or import install must not take; the panel builds it from the installed listing.
    *  Default: the catalog and the removal mark only. */
   findCollision?: (id: string) => InstallCollision | null
@@ -1270,11 +1331,7 @@ async function fetchCatalogCard(ctx: {
     if (isCancelled()) return
     dispatch({
       type: 'card-fetched',
-      meta: card.meta,
-      licenseText: card.licenseText,
-      licenseName: card.licenseName,
-      licenseKind: card.licenseKind,
-      licenseLink: card.licenseLink,
+      ...card,
       variant: 'catalog',
     })
   } catch (err) {
@@ -1289,7 +1346,9 @@ function resolveFailureAction(failure: HfResolveFailure): DialogAction {
     case 'gated':
       return { type: 'resolve-failed', cause: failure.kind, message: '' }
     case 'unreachable':
-      return { type: 'resolve-failed', cause: 'unreachable', message: failure.message }
+    case 'rate-limited':
+    case 'refused':
+      return { type: 'resolve-failed', cause: failure.kind, message: failure.message }
     case 'validation-failed':
       return { type: 'validation-failed', missingFiles: failure.missingFiles }
     case 'invalid-file-name':
@@ -1337,11 +1396,7 @@ async function resolveHfStep(ctx: {
     if (isCancelled()) return
     dispatch({
       type: 'card-fetched',
-      meta: card.meta,
-      licenseText: card.licenseText,
-      licenseName: card.licenseName,
-      licenseKind: card.licenseKind,
-      licenseLink: card.licenseLink,
+      ...card,
       variant: 'hf-id',
       hf: hfSeed(model, defaultEp),
     })
@@ -1369,9 +1424,14 @@ function installTarget(run: DownloadRun | null): InstallTarget {
 }
 
 async function runDownloadStep(
-  ctx: StepContext & { modelId: string; plan: readonly DownloadPlanRow[]; clearLeftover: boolean },
+  ctx: StepContext & {
+    path: DownloadPath
+    modelId: string
+    plan: readonly DownloadPlanRow[]
+    clearLeftover: boolean
+  },
 ): Promise<void> {
-  const { session, driver, modelId, plan, clearLeftover, isCancelled, dispatch } = ctx
+  const { session, driver, path, modelId, plan, clearLeftover, isCancelled, dispatch } = ctx
   session.keptPartial = false
   const at: { entered: boolean; file: string } = { entered: false, file: '' }
   try {
@@ -1412,13 +1472,19 @@ async function runDownloadStep(
       dispatch({ type: 'embedder-error', message: detail })
       return
     }
+    if (err instanceof HashMismatchError) {
+      logger.error('embedder.hash_mismatch', { file: at.file, sha256: err.sha256 })
+      const filesRemoved = await cleanUp(driver, modelId)
+      if (!isCancelled()) dispatch({ type: 'verify-failed', path, file: at.file, filesRemoved })
+      return
+    }
     const code = downloadFailureCode(err)
     logger.error('embedder.download_failed', { file: at.file, code, error: detail })
     // Kept bytes let a retry resume, but on a full disk they only hold the space.
     let filesRemoved = false
     if (code === 'disk') filesRemoved = await cleanUp(driver, modelId)
     else session.keptPartial = true
-    dispatch({ type: 'download-failed', file: at.file, code, detail, filesRemoved })
+    dispatch({ type: 'download-failed', path, file: at.file, code, detail, filesRemoved })
   } finally {
     session.transfer = null
   }
@@ -1480,6 +1546,29 @@ const COMMIT_FAILURE_EVENT = {
   persist: 'embedder.persist_failed',
 } as const satisfies Record<CommitPhase, `embedder.${string}`>
 
+function commitFailureAction(
+  phase: CommitPhase,
+  err: unknown,
+  ctx: { ep: ExecutionProviderName; epPicked: boolean; filesRemoved: boolean },
+): DialogAction {
+  const message = messageOf(err)
+  switch (phase) {
+    case 'runtime':
+      return { type: 'runtime-write-failed', message, filesRemoved: ctx.filesRemoved }
+    case 'smoke':
+      return err instanceof CatalogDimMismatchError
+        ? {
+            type: 'dim-mismatch',
+            dim: err.dim,
+            expected: err.expected,
+            filesRemoved: ctx.filesRemoved,
+          }
+        : { type: 'smoke-test-failed', ...ctx, message }
+    case 'persist':
+      return { type: 'persist-failed', message }
+  }
+}
+
 async function commitInstall(
   ctx: StepContext & {
     run: DownloadRun
@@ -1487,6 +1576,7 @@ async function commitInstall(
     plan: readonly DownloadPlanRow[]
     defaultEp: ExecutionProviderName
     hashes: Readonly<Record<string, string>>
+    onCommitted: (modelId: string) => void
   },
 ): Promise<void> {
   const { session, driver, run, modelId, plan, defaultEp, hashes, isCancelled, dispatch } = ctx
@@ -1522,13 +1612,13 @@ async function commitInstall(
     const filesRemoved = await cleanUp(driver, modelId)
     if (isCancelled()) return
     dispatch(
-      at.phase === 'smoke'
-        ? { type: 'smoke-test-failed', ep, epPicked: run.kind === 'hf-id', filesRemoved }
-        : { type: 'persist-failed', message },
+      commitFailureAction(at.phase, err, { ep, epPicked: run.kind === 'hf-id', filesRemoved }),
     )
     return
   }
-  if (committed && !isCancelled()) dispatch({ type: 'all-verified', modelId })
+  if (!committed) return
+  ctx.onCommitted(modelId)
+  if (!isCancelled()) dispatch({ type: 'all-verified', modelId })
 }
 
 async function runVerifyStep(
@@ -1537,9 +1627,10 @@ async function runVerifyStep(
     modelId: string
     plan: readonly DownloadPlanRow[]
     defaultEp: ExecutionProviderName
+    onCommitted: (modelId: string) => void
   },
 ): Promise<void> {
-  const { session, driver, modelId, plan, isCancelled, dispatch } = ctx
+  const { session, driver, run, modelId, plan, isCancelled, dispatch } = ctx
   const hashes: Record<string, string> = {}
   for (const planned of plan) {
     if (isCancelled()) return
@@ -1559,7 +1650,9 @@ async function runVerifyStep(
     if (planned.expectedSha256 !== null && hash !== planned.expectedSha256) {
       logger.error('embedder.hash_mismatch', { file: planned.fileName })
       const filesRemoved = await cleanUp(driver, modelId)
-      if (!isCancelled()) dispatch({ type: 'verify-failed', file: planned.fileName, filesRemoved })
+      if (!isCancelled()) {
+        dispatch({ type: 'verify-failed', path: run.kind, file: planned.fileName, filesRemoved })
+      }
       return
     }
     hashes[planned.fileName] = hash
@@ -1593,7 +1686,12 @@ function importFailureOf(
 
 /** Confirm, copy, write the picked EP, smoke test under it, commit: the custom-import order. */
 async function runImportStep(
-  ctx: StepContext & { modelId: string; bundle: ImportBundle; options: InstallOptions },
+  ctx: StepContext & {
+    modelId: string
+    bundle: ImportBundle
+    options: InstallOptions
+    onCommitted: (modelId: string) => void
+  },
 ): Promise<void> {
   const { session, driver, modelId, bundle, options, isCancelled, dispatch } = ctx
   const at: { entered: boolean; staged: boolean; phase: ImportPhase } = {
@@ -1668,7 +1766,9 @@ async function runImportStep(
   } finally {
     session.transfer = null
   }
-  if (committed && !isCancelled()) dispatch({ type: 'all-verified', modelId })
+  if (!committed) return
+  ctx.onCommitted(modelId)
+  if (!isCancelled()) dispatch({ type: 'all-verified', modelId })
 }
 
 export function EmbedderDownloadDialog({
@@ -1677,6 +1777,7 @@ export function EmbedderDownloadDialog({
   init,
   driver,
   onResolve,
+  onCommitted,
   findCollision = collisionWithCatalogOrMark,
   executionProviders = executionProvidersFor(embedderPlatformKey()),
 }: EmbedderDownloadDialogProps) {
@@ -1687,6 +1788,18 @@ export function EmbedderDownloadDialog({
   const sessionRef = useRef<InstallSession | null>(null)
   const resolvedRef = useRef(false)
   const closeOnCommitRef = useRef(false)
+  // Read when a commit lands, which may be after this dialog unmounted.
+  const onCommittedRef = useRef(onCommitted)
+  useLayoutEffect(() => {
+    onCommittedRef.current = onCommitted
+  }, [onCommitted])
+  const reportCommitted = useCallback((modelId: string) => onCommittedRef.current?.(modelId), [])
+
+  // A session per mount: a remount (StrictMode, Fast Refresh) finds the one its unmount abandoned.
+  // Declared before every step effect so it runs first; the confirmed run carries over.
+  useEffect(() => {
+    sessionRef.current = { ...newSession(), run: sessionRef.current?.run ?? null }
+  }, [])
 
   const cardFetching = state.kind === 'card-fetch'
   useEffect(() => {
@@ -1734,6 +1847,7 @@ export function EmbedderDownloadDialog({
       runDownloadStep({
         session,
         driver,
+        path: target.run.kind,
         modelId: target.modelId,
         plan: target.plan,
         clearLeftover,
@@ -1765,6 +1879,7 @@ export function EmbedderDownloadDialog({
         modelId: target.modelId,
         plan: target.plan,
         defaultEp,
+        onCommitted: reportCommitted,
         isCancelled: () => cancelled || session.abandoned,
         dispatch,
       }),
@@ -1772,7 +1887,7 @@ export function EmbedderDownloadDialog({
     return () => {
       cancelled = true
     }
-  }, [verifying, driver, init, defaultEp])
+  }, [verifying, driver, init, defaultEp, reportCommitted])
 
   const importValues = state.kind === 'importing' ? state.values : null
   useEffect(() => {
@@ -1788,6 +1903,7 @@ export function EmbedderDownloadDialog({
         modelId: importValues.modelId,
         bundle: init.bundle,
         options: importValues.options,
+        onCommitted: reportCommitted,
         isCancelled: () => cancelled || session.abandoned,
         dispatch,
       }),
@@ -1795,7 +1911,7 @@ export function EmbedderDownloadDialog({
     return () => {
       cancelled = true
     }
-  }, [importValues, driver, init])
+  }, [importValues, driver, init, reportCommitted])
 
   // An unmount mid-step (App Settings closed under the dialog) cancels and cleans up too.
   useEffect(() => {

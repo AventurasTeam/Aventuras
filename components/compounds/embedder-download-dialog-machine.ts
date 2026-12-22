@@ -4,6 +4,7 @@ import type {
   HfGraphOption,
   HfResolveResult,
   InstallCollision,
+  ModelCardResult,
   ResolvedHfModel,
 } from '@/lib/embedder'
 import type {
@@ -86,22 +87,29 @@ export type DownloadFailureCode =
   | 'leftover-kept'
   | 'unknown'
 
+/** `refused` (403 or 451) is the one cause a Retry can't help. */
+export type ResolveFailCause = 'not-found' | 'gated' | 'unreachable' | 'rate-limited' | 'refused'
+
+/** Which source a download installs from: copy that blames the bundled catalog is the curated one's. */
+export type DownloadPath = 'catalog' | 'hf-id'
+
 /** `filesRemoved`: the run's files are gone; false when its cleanup kept or failed to delete them,
  *  or when a download failure kept them for Retry. */
 export type FailReason =
   | { kind: 'cancelled' }
   | { kind: 'card-fetch-failed'; message: string }
-  | { kind: 'resolve-failed'; cause: 'not-found' | 'gated' | 'unreachable'; message: string }
+  | { kind: 'resolve-failed'; cause: ResolveFailCause; message: string }
   | { kind: 'collision'; modelId: string; collision: InstallCollision }
   | {
       kind: 'download-failed'
+      path: DownloadPath
       failingFile: string
       code: DownloadFailureCode
       detail: string
       filesRemoved: boolean
     }
   | { kind: 'validation-failed'; missingFiles: string[] }
-  | { kind: 'hash-mismatch'; failingFile: string; filesRemoved: boolean }
+  | { kind: 'hash-mismatch'; path: DownloadPath; failingFile: string; filesRemoved: boolean }
   // Hash not computable (missing native module, unreadable file, bridge gone); unlike a
   // genuine mismatch, retryable.
   | { kind: 'verify-error'; failingFile: string; message: string }
@@ -110,8 +118,13 @@ export type FailReason =
       kind: 'smoke-test-failed'
       ep: ExecutionProviderName
       epPicked: boolean
+      message: string
       filesRemoved: boolean
     }
+  /** The smoke test ran, but at another dimension than the catalog entry's. */
+  | { kind: 'dim-mismatch'; dim: number; expected: number; filesRemoved: boolean }
+  /** The HF-id path's runtime.json write, before the smoke test. */
+  | { kind: 'runtime-write-failed'; message: string; filesRemoved: boolean }
   | { kind: 'persist-failed'; message: string }
   /** Not retryable: a hold refused under the removal mark, or a run with no download target. */
   | { kind: 'embedder-error'; message: string }
@@ -131,14 +144,7 @@ export type DialogState =
   | { kind: 'hf-input' }
   | { kind: 'resolving'; input: string }
   | { kind: 'card-fetch'; meta: ModelMeta }
-  | ({
-      kind: 'license'
-      meta: ModelMeta
-      licenseText: string
-      licenseName: string
-      licenseKind: LicenseKind
-      licenseLink?: string
-    } & LicenseVariant)
+  | ({ kind: 'license' } & ModelCardResult & LicenseVariant)
   | { kind: 'ep-picker'; meta: ModelMeta; hf: HfSeed; license: AcceptedLicense }
   | {
       kind: 'import-confirm'
@@ -161,16 +167,9 @@ export type DialogState =
 
 export type DialogAction =
   | { type: 'submit-hf-input'; input: string }
-  | ({
-      type: 'card-fetched'
-      meta: ModelMeta
-      licenseText: string
-      licenseName: string
-      licenseKind: LicenseKind
-      licenseLink?: string
-    } & LicenseVariant)
+  | ({ type: 'card-fetched' } & ModelCardResult & LicenseVariant)
   | { type: 'card-fetch-failed'; message: string }
-  | { type: 'resolve-failed'; cause: 'not-found' | 'gated' | 'unreachable'; message: string }
+  | { type: 'resolve-failed'; cause: ResolveFailCause; message: string }
   | { type: 'validation-failed'; missingFiles: string[] }
   | { type: 'collision'; modelId: string; collision: InstallCollision }
   | { type: 'license-accepted' }
@@ -184,6 +183,7 @@ export type DialogAction =
   | { type: 'all-downloaded' }
   | {
       type: 'download-failed'
+      path: DownloadPath
       file: string
       code: DownloadFailureCode
       detail: string
@@ -191,14 +191,17 @@ export type DialogAction =
     }
   | { type: 'verify-progress'; file: string; result: 'ok' | 'fail' | 'hashed' }
   | { type: 'all-verified'; modelId: string }
-  | { type: 'verify-failed'; file: string; filesRemoved: boolean }
+  | { type: 'verify-failed'; path: DownloadPath; file: string; filesRemoved: boolean }
   | { type: 'verify-error'; file: string; message: string }
   | {
       type: 'smoke-test-failed'
       ep: ExecutionProviderName
       epPicked: boolean
+      message: string
       filesRemoved: boolean
     }
+  | { type: 'dim-mismatch'; dim: number; expected: number; filesRemoved: boolean }
+  | { type: 'runtime-write-failed'; message: string; filesRemoved: boolean }
   | { type: 'persist-failed'; message: string }
   | { type: 'import-confirmed'; values: ImportValues }
   | { type: 'import-phase'; phase: 'copying' | 'testing' | 'saving' }
@@ -232,14 +235,10 @@ export type StagedImportFile = { fileName: string; sha256: string }
 export type PersistInstallArgs = EmbedderPersistInstallArgs
 
 export type DialogDriver = {
-  fetchModelCard(source: CardSource): Promise<{
-    meta: ModelMeta
-    licenseText: string
-    licenseName: string
-    licenseKind: LicenseKind
-    licenseLink?: string
-  }>
+  fetchModelCard(source: CardSource): Promise<ModelCardResult>
   resolveHfModel(input: string): Promise<HfResolveResult>
+  /** A driver that hashes while streaming throws `HashMismatchError` at a mismatched file; one
+   *  that doesn't leaves the mismatch to the verify step. */
   downloadFile(args: {
     modelId: string
     row: DownloadPlanRow
@@ -314,6 +313,18 @@ export function acceptedLicense(state: Extract<DialogState, { kind: 'license' }>
 
 function failed(meta: ModelMeta | null, reason: FailReason): DialogState {
   return { kind: 'failed', meta, reason }
+}
+
+function hashMismatch(
+  meta: ModelMeta,
+  action: Extract<DialogAction, { type: 'verify-failed' }>,
+): DialogState {
+  return failed(meta, {
+    kind: 'hash-mismatch',
+    path: action.path,
+    failingFile: action.file,
+    filesRemoved: action.filesRemoved,
+  })
 }
 
 function licenseState(action: Extract<DialogAction, { type: 'card-fetched' }>): DialogState {
@@ -485,11 +496,14 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
         case 'download-failed':
           return failed(state.meta, {
             kind: 'download-failed',
+            path: action.path,
             failingFile: action.file,
             code: action.code,
             detail: action.detail,
             filesRemoved: action.filesRemoved,
           })
+        case 'verify-failed':
+          return hashMismatch(state.meta, action)
         case 'embedder-error':
           return failed(state.meta, { kind: 'embedder-error', message: action.message })
         default:
@@ -503,11 +517,7 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
         case 'all-verified':
           return { kind: 'done', meta: state.meta, modelId: action.modelId }
         case 'verify-failed':
-          return failed(state.meta, {
-            kind: 'hash-mismatch',
-            failingFile: action.file,
-            filesRemoved: action.filesRemoved,
-          })
+          return hashMismatch(state.meta, action)
         case 'verify-error':
           return failed(state.meta, {
             kind: 'verify-error',
@@ -519,6 +529,20 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
             kind: 'smoke-test-failed',
             ep: action.ep,
             epPicked: action.epPicked,
+            message: action.message,
+            filesRemoved: action.filesRemoved,
+          })
+        case 'dim-mismatch':
+          return failed(state.meta, {
+            kind: 'dim-mismatch',
+            dim: action.dim,
+            expected: action.expected,
+            filesRemoved: action.filesRemoved,
+          })
+        case 'runtime-write-failed':
+          return failed(state.meta, {
+            kind: 'runtime-write-failed',
+            message: action.message,
             filesRemoved: action.filesRemoved,
           })
         case 'persist-failed':
@@ -534,7 +558,9 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
       if (state.reason.kind === 'card-fetch-failed' && state.meta) {
         return { kind: 'card-fetch', meta: state.meta }
       }
-      if (state.reason.kind === 'resolve-failed') return { kind: 'hf-input' }
+      if (state.reason.kind === 'resolve-failed' && state.reason.cause !== 'refused') {
+        return { kind: 'hf-input' }
+      }
       // Restarts the manifest. A finished file with a published hash short-circuits in the driver;
       // one without downloads again, as an unfinished one does.
       if (

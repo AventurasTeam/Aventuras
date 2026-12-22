@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import { persistInstall } from './downloads'
-import { embedderCallHandlers } from './handlers'
+import { embedderCallHandlers, type RunExclusive } from './handlers'
 import { createImportPicks } from './imports'
 import { __setPipelineFactoryForTest } from './service'
 import type { EmbedderBridge } from './types'
@@ -131,9 +131,12 @@ function sourceSet(files: Record<string, string | Buffer> = SOURCE_FILES): {
   return { dir, paths }
 }
 
+// No call or delete holds the folder.
+const alone: RunExclusive = async (_dir, work) => ({ busy: false, value: await work() })
+
 function createPicks(
   filePaths: string[],
-  opts: { root?: string; canceled?: boolean; isFolderBusy?: (dir: string) => boolean } = {},
+  opts: { root?: string; canceled?: boolean; runExclusive?: RunExclusive } = {},
 ) {
   const root = opts.root ?? tempDir('import-root-')
   const showOpenDialog = vi.fn(
@@ -142,8 +145,8 @@ function createPicks(
       filePaths,
     }),
   )
-  const isFolderBusy = opts.isFolderBusy ?? ((): boolean => false)
-  return { root, showOpenDialog, picks: createImportPicks({ root, showOpenDialog, isFolderBusy }) }
+  const runExclusive = opts.runExclusive ?? alone
+  return { root, showOpenDialog, picks: createImportPicks({ root, showOpenDialog, runExclusive }) }
 }
 
 async function pickHandle(
@@ -488,7 +491,7 @@ describe('import stage', () => {
     await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toEqual({
       ok: false,
       reason: 'disk',
-      message: 'A write to the import folder made no progress',
+      message: 'A write to the model folder made no progress',
     })
     expect(writes).toHaveBeenCalledTimes(1)
     expect(existsSync(join(root, DIR_NAME))).toBe(false)
@@ -633,7 +636,7 @@ describe('a pick pending across a navigation', () => {
         new Promise((resolve) => {
           answers.push(() => resolve({ canceled: false, filePaths }))
         }),
-      isFolderBusy: () => false,
+      runExclusive: alone,
     })
     return { picks, answers }
   }
@@ -750,6 +753,13 @@ describe("another window's cancel and release", () => {
 describe('one writer per model folder', () => {
   const CORE = ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json']
 
+  // A commit lists only files a stage left in the folder.
+  function stagedFolder(dir: string): string {
+    mkdirSync(dir, { recursive: true })
+    for (const name of CORE) writeFileSync(join(dir, name), `${name} bytes`)
+    return dir
+  }
+
   function importCommit(destDir: string, modelId: string) {
     return persistInstall({
       destDir,
@@ -770,8 +780,7 @@ describe('one writer per model folder', () => {
     const { paths } = sourceSet()
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
-    const dir = join(root, DIR_NAME)
-    mkdirSync(dir)
+    const dir = stagedFolder(join(root, DIR_NAME))
     let release = () => {}
     fsHook.holdWrites = new Promise<void>((resolve) => {
       release = resolve
@@ -795,7 +804,7 @@ describe('one writer per model folder', () => {
       release()
     }
     await expect(committing).resolves.toBeUndefined()
-    expect(readdirSync(dir).sort()).toEqual(['.attestation', 'meta.json'])
+    expect(readdirSync(dir).sort()).toEqual(['.attestation', 'meta.json', ...CORE].sort())
     await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       message: `"${MODEL_ID}" is already installed`,
     })
@@ -806,8 +815,7 @@ describe('one writer per model folder', () => {
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
     const dir = join(root, DIR_NAME)
-    const otherDir = join(root, 'acme--other-import')
-    mkdirSync(otherDir)
+    const otherDir = stagedFolder(join(root, 'acme--other-import'))
 
     const staging = picks.stage(1, { handle, modelId: MODEL_ID })
     await until(() => existsSync(join(dir, 'model.onnx')))
@@ -817,6 +825,7 @@ describe('one writer per model folder', () => {
     await expect(importCommit(otherDir, 'acme/other-import')).resolves.toBeUndefined()
     picks.cancelStage(1, MODEL_ID)
     await expect(staging).resolves.toMatchObject({ ok: false, reason: 'cancelled' })
+    stagedFolder(dir)
     await expect(importCommit(dir, MODEL_ID)).resolves.toBeUndefined()
   })
 })
@@ -831,7 +840,7 @@ describe('a stage into a folder an embedder call runs on', () => {
     const { paths } = sourceSet()
     const root = tempDir('import-root-')
     const calls = embedderCallHandlers(root)
-    const { picks } = createPicks(paths, { root, isFolderBusy: calls.isFolderBusy })
+    const { picks } = createPicks(paths, { root, runExclusive: calls.runExclusive })
     const handle = await pickHandle(picks)
     const dir = join(root, DIR_NAME)
     mkdirSync(dir)
@@ -896,32 +905,49 @@ describe('a stage into a folder an embedder call runs on', () => {
     expect(graphAtDispose).toBe('leftover graph')
   })
 
-  it('clears nothing when a call starts on the folder while its pipeline is evicted', async () => {
+  it('refuses every call that arrives from the eviction to the last copy, then stages', async () => {
     const { paths } = sourceSet()
     const root = tempDir('import-root-')
-    let busy = false
-    const { picks } = createPicks(paths, { root, isFolderBusy: () => busy })
+    const calls = embedderCallHandlers(root)
+    const { picks } = createPicks(paths, { root, runExclusive: calls.runExclusive })
     const handle = await pickHandle(picks)
     const dir = join(root, DIR_NAME)
     mkdirSync(dir)
     writeFileSync(join(dir, 'model.onnx'), 'leftover graph')
-    // The eviction disposes the folder's cached pipeline; a call arrives while it does.
+    const refused = {
+      ok: false,
+      error: { kind: 'init', message: expect.stringContaining('replaced') },
+    }
+    // The eviction disposes the leftover's cached pipeline; a call arrives while it does.
+    let duringEviction: unknown = null
     __setPipelineFactoryForTest(async () =>
       Object.assign(async () => ({ tolist: () => [[1, 0]], dims: [1, 2] }), {
         tokenizer: () => ({ input_ids: { dims: [1, 1] } }),
         dispose: async () => {
-          busy = true
+          duringEviction = await calls.smokeTest({ modelId: MODEL_ID })
         },
       }),
     )
-    await embedderCallHandlers(root).smokeTest({ modelId: MODEL_ID })
-
-    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
-      ok: false,
-      reason: 'invalid-request',
-      message: expect.stringContaining('in use'),
+    await calls.smokeTest({ modelId: MODEL_ID })
+    let release = () => {}
+    fsHook.holdCreates = new Promise<void>((resolve) => {
+      release = resolve
     })
-    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('leftover graph')
+    fsHook.createsHeld = 0
+
+    const staging = picks.stage(1, { handle, modelId: MODEL_ID })
+    try {
+      await until(() => fsHook.createsHeld > 0)
+      await expect(calls.countTokens({ modelId: MODEL_ID, texts: ['a'] })).resolves.toEqual(refused)
+    } finally {
+      fsHook.holdCreates = null
+      release()
+    }
+
+    await expect(staging).resolves.toMatchObject({ ok: true })
+    expect(duringEviction).toEqual(refused)
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('graph bytes')
+    expect(calls.isFolderBusy(dir)).toBe(false)
   })
 })
 

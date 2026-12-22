@@ -50,6 +50,7 @@ const handlers = {
   onRelabel: fn(),
   onDismiss: fn(),
   targetProbes: new Map<string, SwapTargetProbe>(),
+  localModels: 'ready' as const,
 }
 
 const PROVIDER_KEY = 'provider:prov-openai-compat:text-embedding-3-small'
@@ -94,6 +95,38 @@ function withProbes(
 
 export const PickPane: Story = {
   args: { open: true, candidates, ...handlers },
+}
+
+const providerOnly = candidates.filter((candidate) => candidate.target.backend === 'provider')
+
+/** No local rows yet: the list says the installed models are still being checked. */
+export const LocalModelsLoading: Story = {
+  args: { open: true, candidates: providerOnly, ...handlers, localModels: 'loading' },
+  play: async () => {
+    expect(await screen.findByText(t('storySettings:swap.localModelsLoading'))).toBeInTheDocument()
+    expect(screen.getByTestId(`swap-candidate-${PROVIDER_KEY}`)).toBeInTheDocument()
+  },
+}
+
+/** A failed listing: the failed copy in place of the local rows, and no retry in the dialog. */
+export const LocalModelsFailed: Story = {
+  args: { open: true, candidates: providerOnly, ...handlers, localModels: 'failed' },
+  play: async () => {
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(t('storySettings:swap.localModelsFailed'))).toBeInTheDocument()
+    expect(within(dialog).queryByText(t('storySettings:swap.localModelsLoading'))).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /retry/i })).toBeNull()
+    expect(within(dialog).getByTestId(`swap-candidate-${PROVIDER_KEY}`)).toBeInTheDocument()
+  },
+}
+
+/** A ready listing says nothing about it. */
+export const LocalModelsReadySaysNothing: Story = {
+  args: { open: true, candidates, ...handlers },
+  play: async () => {
+    await screen.findByTestId('swap-candidate-local:bge-small')
+    expect(screen.queryByTestId('swap-local-models')).toBeNull()
+  },
 }
 
 export const CurrentCandidateUnselectable: Story = {
@@ -291,6 +324,7 @@ export const ReopenResetsPickPane: Story = {
   render: () => (
     <ReopenHarness
       candidates={candidates}
+      localModels="ready"
       onReindex={fn()}
       onKeep={fn()}
       onRelabel={fn()}

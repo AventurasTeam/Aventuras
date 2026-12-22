@@ -1,8 +1,11 @@
 import { logger } from '@/lib/diagnostics'
+import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 import type {
   EmbedderBridge,
+  EmbedderEpChangeRefusal,
   EmbedderErrorEnvelope,
-  EmbedderWriteResult,
+  EmbedderRemoveResult,
 } from '@/types/embedder-bridge'
 
 import { abortedEmbedError } from './cancel'
@@ -80,9 +83,7 @@ async function embedThroughBridge(
     void bridge.cancelEmbed({ requestId }).catch((error: unknown) => {
       // Best-effort side channel: the embed fails through the signal anyway, so
       // a dead cancel must not surface as an unattributed unhandled rejection.
-      logger.warn('embedder.cancel_embed_failed', {
-        error: error instanceof Error ? error.message : String(error),
-      })
+      logger.warn('embedder.cancel_embed_failed', { error: messageOf(error) })
     })
   }
   signal.addEventListener('abort', onAbort)
@@ -116,8 +117,14 @@ export function smokeTestLocal(modelId: string): Promise<{ dim: number }> {
   })
 }
 
+const EP_CHANGE_REFUSAL_COPY = {
+  'folder-held': 'embedder:executionProvider.refused.folderHeld',
+  'change-running': 'embedder:executionProvider.refused.changeRunning',
+} as const satisfies Record<EmbedderEpChangeRefusal, string>
+
 /** Main smoke-tests `ep` first when asked, writes runtime.json and retires the model's cached
- *  session; a refusal or a failed test rejects with EmbedderInitError and changes nothing. */
+ *  session; a refusal or a failed test rejects with EmbedderInitError and changes nothing. A
+ *  refusal main types carries its copy; any other carries main's message. */
 export function setLocalModelEp(
   modelId: string,
   ep: ExecutionProviderName,
@@ -127,7 +134,9 @@ export function setLocalModelEp(
   return withLocalModelHold(modelId, async () => {
     const result = await resolveBridge().setRuntimeEp({ modelId, ep, source, test: opts.test })
     if (result.ok) return
-    throw new EmbedderInitError(result.message)
+    throw new EmbedderInitError(
+      'reason' in result ? t(EP_CHANGE_REFUSAL_COPY[result.reason]) : result.message,
+    )
   })
 }
 
@@ -144,7 +153,8 @@ export async function recordLocalTestOutcome(
   if (!result.ok) throw new Error(result.message)
 }
 
-/** Main evicts the model's cached pipeline and tokenizer, then deletes its folder. */
-export async function removeInstalledLocal(modelId: string): Promise<EmbedderWriteResult> {
+/** Main evicts the model's cached pipeline and tokenizer, then deletes its folder; `busy` when one of
+ *  main's own calls holds it, which the renderer's hold can miss after a reload. */
+export async function removeInstalledLocal(modelId: string): Promise<EmbedderRemoveResult> {
   return resolveBridge().removeInstalled({ modelId })
 }

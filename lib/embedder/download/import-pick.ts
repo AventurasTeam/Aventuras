@@ -1,15 +1,8 @@
 // Desktop: main opens the file picker and keeps the paths (electron/embedder/imports.ts), so the
 // bundle carries names, sizes and main's handle. Android's copy is import-pick.native.ts.
 import type { ImportBundle } from '@/components/compounds/embedder-download-dialog-machine'
-import type { EmbedderBridge } from '@/types/embedder-bridge'
 
-function resolveBridge(): EmbedderBridge {
-  const bridge = globalThis.window?.aventurasEmbedder
-  if (!bridge) {
-    throw new Error('Embedder bridge unavailable — Electron preload not loaded.')
-  }
-  return bridge
-}
+import { resolveBridge } from './bridge'
 
 /** The picked files, or null when the user cancels; a refused pick throws main's message. */
 export async function pickImportFiles(): Promise<ImportBundle | null> {
