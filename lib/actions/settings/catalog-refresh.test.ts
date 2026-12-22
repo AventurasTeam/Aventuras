@@ -1,4 +1,3 @@
-import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CatalogFailureKind } from '@/lib/ai'
@@ -17,8 +16,9 @@ import {
   getDiagnosticsSnapshot,
   __resetHttpCallKnownSecrets,
 } from '@/lib/diagnostics'
-import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
+import { appSettingsStore, resetAllStores } from '@/lib/stores'
 
+import { breakTheReRead, storeProviders } from './__tests__/settings-fixtures'
 import { refreshCatalogsAtLaunch, refreshProviderCatalog } from './catalog-refresh'
 import { storeModelCatalog } from './catalog-store'
 import { recordProviderEmbeddingDim, updateProvider } from './providers'
@@ -28,11 +28,12 @@ vi.mock('./catalog-store', { spy: true })
 vi.mock('./providers', { spy: true })
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
+let sqlite: Awaited<ReturnType<typeof createTestDb>>['sqlite']
 let runInTransaction: Awaited<ReturnType<typeof createTestDb>>['runInTransaction']
 const ctx = () => ({ db, runInTransaction })
 
 beforeEach(async () => {
-  ;({ db, runInTransaction } = await createTestDb())
+  ;({ db, sqlite, runInTransaction } = await createTestDb())
   await db.insert(appSettings).values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS })
   clearBuffers()
   configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
@@ -52,14 +53,6 @@ const LOCAL: ProviderInstance = {
   apiKey: 'sk-stored-key',
   endpoint: 'http://stored.test/v1',
   favoriteModelIds: [],
-}
-
-async function storeProviders(providers: ProviderInstance[]): Promise<void> {
-  await db
-    .update(appSettings)
-    .set({ providers })
-    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-  expect(await rehydrateAppSettings(db)).toEqual({ status: 'ok' })
 }
 
 function stored(id: string): ProviderInstance | undefined {
@@ -96,7 +89,7 @@ const FAILURES: [string, () => Response | Promise<Response>, Failure][] = [
 
 describe('refreshProviderCatalog', () => {
   it('fetches with the stored endpoint and key, and stores the list with cachedAt', async () => {
-    await storeProviders([LOCAL])
+    await storeProviders(db, [LOCAL])
     const requests = stubFetch(() =>
       jsonResponse({ data: [{ id: 'm-a', max_model_len: 8192 }, { id: 'nomic-embed-text' }] }),
     )
@@ -120,7 +113,7 @@ describe('refreshProviderCatalog', () => {
   })
 
   it('stores an empty list with cachedAt', async () => {
-    await storeProviders([{ ...LOCAL, cachedModels: [{ id: 'old-model' }], cachedAt: 1 }])
+    await storeProviders(db, [{ ...LOCAL, cachedModels: [{ id: 'old-model' }], cachedAt: 1 }])
     stubFetch(() => jsonResponse({ data: [] }))
     const before = Date.now()
 
@@ -138,7 +131,7 @@ describe('refreshProviderCatalog', () => {
         cachedModels: [{ id: 'old-model' }],
         cachedAt: 1,
       }
-      await storeProviders([before])
+      await storeProviders(db, [before])
       stubFetch(answer)
 
       expect(await refreshProviderCatalog('prov_local', ctx())).toEqual({ ok: false, ...failure })
@@ -152,7 +145,7 @@ describe('refreshProviderCatalog', () => {
   )
 
   it('is superseded, fetching nothing, for a provider not stored', async () => {
-    await storeProviders([LOCAL])
+    await storeProviders(db, [LOCAL])
     const requests = stubFetch(() => jsonResponse({ data: [] }))
 
     expect(await refreshProviderCatalog('prov_gone', ctx())).toEqual({
@@ -165,12 +158,12 @@ describe('refreshProviderCatalog', () => {
 
   it('is superseded and writes nothing when the provider goes while its fetch runs', async () => {
     const other: ProviderInstance = { ...LOCAL, id: 'prov_other', endpoint: 'http://other.test/v1' }
-    await storeProviders([LOCAL, other])
+    await storeProviders(db, [LOCAL, other])
     const pending = deferFetch()
     const refreshing = refreshProviderCatalog('prov_local', ctx())
     await vi.waitFor(() => expect(pending).toHaveLength(1))
 
-    await storeProviders([other])
+    await storeProviders(db, [other])
     pending[0].answer(jsonResponse({ data: [{ id: 'm-a' }] }))
 
     expect(await refreshing).toEqual({ ok: false, kind: 'superseded' })
@@ -180,7 +173,7 @@ describe('refreshProviderCatalog', () => {
   })
 
   it('keeps a dimension stored before its fetch landed', async () => {
-    await storeProviders([
+    await storeProviders(db, [
       { ...LOCAL, cachedModels: [{ id: 'nomic-embed-text', capabilities: { embedding: true } }] },
     ])
     const pending = deferFetch()
@@ -216,7 +209,7 @@ describe('refreshProviderCatalog', () => {
       },
       { id: 'nomic-embed-text', capabilities: { embedding: true, embeddingDim: 768 } },
     ]
-    await storeProviders([{ ...LOCAL, cachedModels }])
+    await storeProviders(db, [{ ...LOCAL, cachedModels }])
     stubFetch(() => jsonResponse({ data: [{ id: 'seed/narrative' }, { id: 'nomic-embed-text' }] }))
 
     expect(await refreshProviderCatalog('prov_local', ctx())).toEqual({ ok: true, count: 2 })
@@ -234,7 +227,7 @@ describe('refreshProviderCatalog', () => {
       apiKey: 'sk-stored-key',
       favoriteModelIds: [],
     }
-    await storeProviders([endpointless])
+    await storeProviders(db, [endpointless])
     const requests = stubFetch(() => jsonResponse({ data: [] }))
 
     await expect(refreshProviderCatalog('prov_local', ctx())).rejects.toThrow(
@@ -246,7 +239,7 @@ describe('refreshProviderCatalog', () => {
   })
 
   it('throws a failed write', async () => {
-    await storeProviders([LOCAL])
+    await storeProviders(db, [LOCAL])
     stubFetch(() => jsonResponse({ data: [{ id: 'm-a' }] }))
     vi.mocked(storeModelCatalog).mockRejectedValueOnce(new Error('disk I/O error'))
 
@@ -256,7 +249,7 @@ describe('refreshProviderCatalog', () => {
   })
 
   it('stores through storeModelCatalog alone, handing it the endpoint it fetched from', async () => {
-    await storeProviders([LOCAL])
+    await storeProviders(db, [LOCAL])
     stubFetch(() => jsonResponse({ data: [{ id: 'm-a', max_model_len: 8192 }] }))
     const refreshCtx = ctx()
 
@@ -276,13 +269,13 @@ describe('refreshProviderCatalog', () => {
   })
 
   it('is superseded and writes nothing when the endpoint changes while its fetch runs', async () => {
-    await storeProviders([{ ...LOCAL, cachedModels: [{ id: 'old-model' }], cachedAt: 1 }])
+    await storeProviders(db, [{ ...LOCAL, cachedModels: [{ id: 'old-model' }], cachedAt: 1 }])
     const pending = deferFetch()
     const refreshing = refreshProviderCatalog('prov_local', ctx())
     await vi.waitFor(() => expect(pending).toHaveLength(1))
 
     const moved: ProviderInstance = { ...LOCAL, endpoint: 'http://moved.test/v1' }
-    await storeProviders([moved])
+    await storeProviders(db, [moved])
     pending[0].answer(jsonResponse({ data: [{ id: 'm-a' }] }))
 
     expect(await refreshing).toEqual({ ok: false, kind: 'superseded' })
@@ -299,7 +292,7 @@ describe('refreshProviderCatalog', () => {
 
   it("keeps a probe's embedding and dimension on a model the id pattern doesn't flag", async () => {
     const probed = { id: 'bge-m3', capabilities: { embedding: true, embeddingDim: 1024 } }
-    await storeProviders([{ ...LOCAL, cachedModels: [probed] }])
+    await storeProviders(db, [{ ...LOCAL, cachedModels: [probed] }])
     stubFetch(() => jsonResponse({ data: [{ id: 'bge-m3' }] }))
 
     expect(await refreshProviderCatalog('prov_local', ctx())).toEqual({ ok: true, count: 1 })
@@ -308,9 +301,8 @@ describe('refreshProviderCatalog', () => {
   })
 
   it('lets a stale-store error through unwrapped, with the list on disk', async () => {
-    await storeProviders([LOCAL])
-    // The re-read fails while the providers column still lands: the schema rejects this density.
-    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    await storeProviders(db, [LOCAL])
+    breakTheReRead(sqlite)
     stubFetch(() => jsonResponse({ data: [{ id: 'm-a' }] }))
 
     await expect(refreshProviderCatalog('prov_local', ctx())).rejects.toHaveProperty(
@@ -344,7 +336,7 @@ describe('refreshCatalogsAtLaunch', () => {
   const modelIds = (id: string) => stored(id)?.cachedModels?.map((model) => model.id)
 
   it('refreshes one provider at a time in stored order, each after the last has stored its list', async () => {
-    await storeProviders([ONE, TWO])
+    await storeProviders(db, [ONE, TWO])
     const pending = deferFetch()
     const run = refreshCatalogsAtLaunch(ctx())
 
@@ -375,7 +367,7 @@ describe('refreshCatalogsAtLaunch', () => {
       favoriteModelIds: [],
       ...fields,
     })
-    await storeProviders([
+    await storeProviders(db, [
       provider('oc-no-endpoint', 'openai-compatible', { apiKey: 'sk-oc-key' }),
       provider('oc-blank-endpoint', 'openai-compatible', { apiKey: 'sk-oc-key', endpoint: '   ' }),
       provider('oc-slash-endpoint', 'openai-compatible', { apiKey: 'sk-oc-key', endpoint: '/' }),
@@ -420,7 +412,7 @@ describe('refreshCatalogsAtLaunch', () => {
   })
 
   it('logs a refresh that throws, redacted, and goes on to the next provider', async () => {
-    await storeProviders([ONE, TWO])
+    await storeProviders(db, [ONE, TWO])
     stubFetch(() => jsonResponse({ data: [{ id: 'listed' }] }))
     vi.mocked(storeModelCatalog).mockRejectedValueOnce(new Error('write failed for sk-launch-one'))
 
@@ -434,12 +426,12 @@ describe('refreshCatalogsAtLaunch', () => {
   })
 
   it('goes on to the next provider when one is removed while its fetch runs', async () => {
-    await storeProviders([ONE, TWO])
+    await storeProviders(db, [ONE, TWO])
     const pending = deferFetch()
     const run = refreshCatalogsAtLaunch(ctx())
     await vi.waitFor(() => expect(pending).toHaveLength(1))
 
-    await storeProviders([TWO])
+    await storeProviders(db, [TWO])
     pending[0].answer(jsonResponse({ data: [{ id: 'one-model' }] }))
     await vi.waitFor(() => expect(pending).toHaveLength(2))
     pending[1].answer(jsonResponse({ data: [{ id: 'two-model' }] }))
@@ -457,12 +449,12 @@ describe('refreshCatalogsAtLaunch', () => {
       apiKey: 'sk-launch-three',
       endpoint: 'http://three.test/v1',
     }
-    await storeProviders([ONE, TWO, THREE])
+    await storeProviders(db, [ONE, TWO, THREE])
     const pending = deferFetch()
     const run = refreshCatalogsAtLaunch(ctx())
     await vi.waitFor(() => expect(pending).toHaveLength(1))
 
-    await storeProviders([ONE, THREE])
+    await storeProviders(db, [ONE, THREE])
     pending[0].answer(jsonResponse({ data: [{ id: 'one-model' }] }))
     await vi.waitFor(() => expect(pending).toHaveLength(2))
     pending[1].answer(jsonResponse({ data: [{ id: 'three-model' }] }))
@@ -477,7 +469,7 @@ describe('refreshCatalogsAtLaunch', () => {
   })
 
   it('goes on to the next provider after a fetch that fails', async () => {
-    await storeProviders([ONE, TWO])
+    await storeProviders(db, [ONE, TWO])
     stubFetch((request) =>
       new URL(request.url).host === 'one.test'
         ? jsonResponse({ error: 'boom' }, 500)
@@ -501,12 +493,12 @@ describe('refreshCatalogsAtLaunch', () => {
       apiKey: 'sk-ant-launch',
       favoriteModelIds: [],
     }
-    await storeProviders([ONE, ANTHROPIC])
+    await storeProviders(db, [ONE, ANTHROPIC])
     const pending = deferFetch()
     const run = refreshCatalogsAtLaunch(ctx())
     await vi.waitFor(() => expect(pending).toHaveLength(1))
 
-    await storeProviders([ONE, { ...ANTHROPIC, apiKey: '' }])
+    await storeProviders(db, [ONE, { ...ANTHROPIC, apiKey: '' }])
     pending[0].answer(jsonResponse({ data: [{ id: 'one-model' }] }))
     await vi.waitFor(() => expect(modelIds('prov_one')).toEqual(['one-model']))
     await settle()
@@ -517,7 +509,7 @@ describe('refreshCatalogsAtLaunch', () => {
   })
 
   it('stores each list through storeModelCatalog with the endpoint it fetched from', async () => {
-    await storeProviders([ONE, TWO])
+    await storeProviders(db, [ONE, TWO])
     stubFetch(() => jsonResponse({ data: [{ id: 'listed' }] }))
 
     await refreshCatalogsAtLaunch(ctx())

@@ -19,6 +19,7 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { __resetHttpCallKnownSecrets, redactHeaderValue, redactHeaders } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
+import { breakTheReRead, rowProvider } from './__tests__/settings-fixtures'
 import { commitAppSettingsOps, type AppSettingsOp } from './commit-ops'
 import { deleteProfile } from './profiles'
 import { updateProvider } from './providers'
@@ -95,14 +96,8 @@ function rawRow(): Record<string, unknown> {
     .get(APP_SETTINGS_SINGLETON_ID) as Record<string, unknown>
 }
 
-function rowColumn<T>(name: 'providers' | 'profiles' | 'assignments'): T {
+function rowColumn<T>(name: 'profiles' | 'assignments'): T {
   return JSON.parse(rawRow()[name] as string) as T
-}
-
-function rowProvider(id: string): ProviderInstance {
-  const found = rowColumn<ProviderInstance[]>('providers').find((p) => p.id === id)
-  if (found === undefined) throw new Error(`The row holds no provider ${id}`)
-  return found
 }
 
 function rowProfile(id: string): ModelProfile {
@@ -124,11 +119,6 @@ const rename = (providerId: string, displayName: string): AppSettingsOp => ({
   providerId,
   patch: { set: { displayName } },
 })
-
-// An unparseable value in a column no op touches: the write lands, the re-read is config-corrupt.
-function breakTheReRead(): void {
-  t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
-}
 
 // Records each transaction and each select, the store's re-read among them, in order.
 function recordingCtx(): { ctx: DbCtx; events: string[] } {
@@ -177,7 +167,7 @@ describe('commitAppSettingsOps', () => {
       recorded,
     )
     expect(events).toEqual(['transaction', 'select'])
-    expect(rowProvider('prov-1').displayName).toBe('Renamed')
+    expect(rowProvider(t.sqlite, 'prov-1').displayName).toBe('Renamed')
     expect(rowProfile('prof-a').temperature).toBe(1.1)
     expect(rowColumn('assignments')).toStrictEqual({ classifier: 'prof-a', 'lore-mgmt': 'prof-b' })
     expect(appSettingsStore.getAppSettings().assignments).toStrictEqual({
@@ -203,7 +193,7 @@ describe('commitAppSettingsOps', () => {
         patch: { remove: ['endpoint', 'customHeaders', 'embedBatchTokenLimit'] },
       },
     ])
-    for (const held of [rowProvider('prov-1'), storeProvider('prov-1')]) {
+    for (const held of [rowProvider(t.sqlite, 'prov-1'), storeProvider('prov-1')]) {
       expect(held.displayName).toBe('Local')
       expect(Object.keys(held)).not.toContain('endpoint')
       expect(Object.keys(held)).not.toContain('customHeaders')
@@ -219,7 +209,7 @@ describe('commitAppSettingsOps', () => {
         patch: { set: { customHeaders: { 'X-A': 'a' } } },
       },
     ])
-    expect(rowProvider('prov-1').customHeaders).toStrictEqual({ 'X-A': 'a' })
+    expect(rowProvider(t.sqlite, 'prov-1').customHeaders).toStrictEqual({ 'X-A': 'a' })
   })
 
   it("writes a profile's customJson whole, its nulls and empty objects kept", async () => {
@@ -346,11 +336,11 @@ describe('commitAppSettingsOps', () => {
   })
 
   it('throws AppSettingsStaleStoreError when the write lands and the re-read fails', async () => {
-    breakTheReRead()
+    breakTheReRead(t.sqlite)
     await expect(commit([rename('prov-1', 'Renamed')])).rejects.toMatchObject({
       name: 'AppSettingsStaleStoreError',
     })
-    expect(rowProvider('prov-1').displayName).toBe('Renamed')
+    expect(rowProvider(t.sqlite, 'prov-1').displayName).toBe('Renamed')
   })
 
   it('lands a rename and then a key change on one provider in one list', async () => {
@@ -358,7 +348,10 @@ describe('commitAppSettingsOps', () => {
       rename('prov-1', 'Renamed'),
       { kind: 'patch-provider', providerId: 'prov-1', patch: { set: { apiKey: 'sk-new-key' } } },
     ])
-    expect(rowProvider('prov-1')).toMatchObject({ displayName: 'Renamed', apiKey: 'sk-new-key' })
+    expect(rowProvider(t.sqlite, 'prov-1')).toMatchObject({
+      displayName: 'Renamed',
+      apiKey: 'sk-new-key',
+    })
   })
 })
 
@@ -369,7 +362,7 @@ describe('updateProvider', () => {
       { set: { displayName: 'Renamed' }, remove: ['customHeaders'] },
       ctx,
     )
-    const stored = rowProvider('prov-1')
+    const stored = rowProvider(t.sqlite, 'prov-1')
     expect(stored.displayName).toBe('Renamed')
     expect(Object.keys(stored)).not.toContain('customHeaders')
     expect(storeProvider('prov-1')).toStrictEqual(stored)
@@ -450,7 +443,7 @@ describe('the endpoint wipe', () => {
 
   it('keeps the cache when the normalized endpoint is unchanged', async () => {
     await commit([setEndpoint('prov-1', 'http://x/v1/ ')])
-    const stored = rowProvider('prov-1')
+    const stored = rowProvider(t.sqlite, 'prov-1')
     expect(stored.endpoint).toBe('http://x/v1/ ')
     expect(stored.cachedModels).toStrictEqual(PROV_1.cachedModels)
     expect(stored.cachedAt).toBe(1000)
@@ -461,14 +454,14 @@ describe('the endpoint wipe', () => {
     ['removed', { kind: 'patch-provider', providerId: 'prov-1', patch: { remove: ['endpoint'] } }],
   ])('clears the cache and keeps the user fields when the endpoint is %s', async (_label, op) => {
     await commit([op])
-    expectCacheCleared(rowProvider('prov-1'))
-    expect(rowProvider('prov-2').cachedModels).toStrictEqual(PROV_2.cachedModels)
+    expectCacheCleared(rowProvider(t.sqlite, 'prov-1'))
+    expect(rowProvider(t.sqlite, 'prov-2').cachedModels).toStrictEqual(PROV_2.cachedModels)
   })
 
   it("clears the cache when the row's endpoint moved on since the store's read", async () => {
     moveRowEndpointTo('http://y/v1')
     await commit([setEndpoint('prov-1', 'http://x/v1/')])
-    const stored = rowProvider('prov-1')
+    const stored = rowProvider(t.sqlite, 'prov-1')
     expect(stored.endpoint).toBe('http://x/v1/')
     expectCacheCleared(stored)
   })
@@ -476,7 +469,7 @@ describe('the endpoint wipe', () => {
   it("clears the cache when the row lost its endpoint since the store's read", async () => {
     t.sqlite.exec(`UPDATE app_settings SET providers = json_remove(providers, '$[0].endpoint')`)
     await commit([setEndpoint('prov-1', 'http://x/v1/')])
-    const stored = rowProvider('prov-1')
+    const stored = rowProvider(t.sqlite, 'prov-1')
     expect(stored.endpoint).toBe('http://x/v1/')
     expectCacheCleared(stored)
   })
@@ -486,7 +479,7 @@ describe('the endpoint wipe', () => {
       `UPDATE app_settings SET providers = json_set(providers, '$[1].endpoint', 'http://z/v1')`,
     )
     await commit([setEndpoint('prov-2', '')])
-    const stored = rowProvider('prov-2')
+    const stored = rowProvider(t.sqlite, 'prov-2')
     expect(stored.endpoint).toBe('')
     expect(Object.keys(stored)).not.toContain('cachedModels')
     expect(Object.keys(stored)).not.toContain('cachedAt')
@@ -495,12 +488,12 @@ describe('the endpoint wipe', () => {
   it("keeps the cache on a rename while the row's endpoint moved on", async () => {
     moveRowEndpointTo('http://y/v1')
     await commit([rename('prov-1', 'Renamed')])
-    expect(rowProvider('prov-1').cachedModels).toStrictEqual(PROV_1.cachedModels)
+    expect(rowProvider(t.sqlite, 'prov-1').cachedModels).toStrictEqual(PROV_1.cachedModels)
   })
 
   it('keeps the cache of a provider with no endpoint patched to an empty one', async () => {
     await commit([setEndpoint('prov-2', '')])
-    const stored = rowProvider('prov-2')
+    const stored = rowProvider(t.sqlite, 'prov-2')
     expect(stored.endpoint).toBe('')
     expect(stored.cachedModels).toStrictEqual(PROV_2.cachedModels)
     expect(stored.cachedAt).toBe(2000)
@@ -525,7 +518,7 @@ describe('the endpoint wipe', () => {
 
   it('re-arms the notice once the batch lands, though the re-read then fails', async () => {
     suspectTruncation('prov-1')
-    breakTheReRead()
+    breakTheReRead(t.sqlite)
     await expect(commit([setEndpoint('prov-1', 'http://y/v1')])).rejects.toMatchObject({
       name: 'AppSettingsStaleStoreError',
     })
@@ -536,7 +529,7 @@ describe('the endpoint wipe', () => {
   it('applies two endpoint changes on one provider in order: x to y and back clears the cache', async () => {
     suspectTruncation('prov-1')
     await commit([setEndpoint('prov-1', 'http://y/v1'), setEndpoint('prov-1', 'http://x/v1')])
-    const stored = rowProvider('prov-1')
+    const stored = rowProvider(t.sqlite, 'prov-1')
     expect(stored.endpoint).toBe('http://x/v1')
     expectCacheCleared(stored)
     suspectTruncation('prov-1')
@@ -546,7 +539,7 @@ describe('the endpoint wipe', () => {
   it('judges a second endpoint op against the first: x to x/ and back keeps the cache', async () => {
     suspectTruncation('prov-1')
     await commit([setEndpoint('prov-1', 'http://x/v1/'), setEndpoint('prov-1', 'http://x/v1')])
-    const stored = rowProvider('prov-1')
+    const stored = rowProvider(t.sqlite, 'prov-1')
     expect(stored.endpoint).toBe('http://x/v1')
     expect(stored.cachedModels).toStrictEqual(PROV_1.cachedModels)
     expect(stored.cachedAt).toBe(1000)

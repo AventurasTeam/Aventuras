@@ -12,19 +12,36 @@ describe('embedderSwapStore', () => {
 
   it('closeDialog clears dialog state but not progress', () => {
     openEmbedderSwapDialog('story-1')
+    embedderSwapStore.beginProgress('story-1', 'reindex')
     embedderSwapStore.setProgress({ storyId: 'story-1', done: 3, total: 10 })
     embedderSwapStore.closeDialog()
     expect(embedderSwapStore.getState().dialog).toBeNull()
     expect(embedderSwapStore.getState().progress['story-1']).toEqual({
       storyId: 'story-1',
+      kind: 'reindex',
       done: 3,
       total: 10,
       cancelRequested: false,
     })
   })
 
+  it('opens a relabel with no counts, and per-batch counts leave it so', () => {
+    embedderSwapStore.beginProgress('story-1', 'relabel')
+    embedderSwapStore.setProgress({ storyId: 'story-1', done: 1, total: 4 })
+    expect(embedderSwapStore.getState().progress['story-1']).toEqual({
+      storyId: 'story-1',
+      kind: 'relabel',
+      cancelRequested: false,
+    })
+  })
+
+  it('opens no entry for a count with no run in flight', () => {
+    embedderSwapStore.setProgress({ storyId: 'story-1', done: 1, total: 4 })
+    expect(embedderSwapStore.getState().progress['story-1']).toBeUndefined()
+  })
+
   it('requestCancel flips the cancel flag the engine polls', () => {
-    embedderSwapStore.beginProgress('story-1')
+    embedderSwapStore.beginProgress('story-1', 'reindex')
     embedderSwapStore.requestCancel('story-1')
     expect(embedderSwapStore.isCancelRequested('story-1')).toBe(true)
     embedderSwapStore.clearProgress('story-1')
@@ -33,34 +50,34 @@ describe('embedderSwapStore', () => {
   })
 
   it('per-batch setProgress keeps a cancel already requested against the run', () => {
-    embedderSwapStore.beginProgress('story-1')
+    embedderSwapStore.beginProgress('story-1', 'reindex')
     embedderSwapStore.requestCancel('story-1')
     embedderSwapStore.setProgress({ storyId: 'story-1', done: 16, total: 64 })
     expect(embedderSwapStore.isCancelRequested('story-1')).toBe(true)
   })
 
   it('beginProgress opens a run that is necessarily un-cancelled', () => {
-    embedderSwapStore.beginProgress('story-1')
+    embedderSwapStore.beginProgress('story-1', 'reindex')
     embedderSwapStore.requestCancel('story-1')
-    embedderSwapStore.beginProgress('story-1')
+    embedderSwapStore.beginProgress('story-1', 'reindex')
     expect(embedderSwapStore.isCancelRequested('story-1')).toBe(false)
   })
 
   it('a second story staging concurrently cannot disturb the first run', () => {
-    embedderSwapStore.beginProgress('story-1')
+    embedderSwapStore.beginProgress('story-1', 'reindex')
     embedderSwapStore.requestCancel('story-1')
 
     // The swap lock is per-story, so story-2 may legitimately start while
     // story-1 is mid-stage. It must not inherit or clear story-1's cancel.
-    embedderSwapStore.beginProgress('story-2')
+    embedderSwapStore.beginProgress('story-2', 'reindex')
     expect(embedderSwapStore.isCancelRequested('story-1')).toBe(true)
     expect(embedderSwapStore.isCancelRequested('story-2')).toBe(false)
 
     // Nor may story-1's per-batch reporting overwrite story-2's counts.
     embedderSwapStore.setProgress({ storyId: 'story-1', done: 8, total: 64 })
     embedderSwapStore.setProgress({ storyId: 'story-2', done: 1, total: 2 })
-    expect(embedderSwapStore.getState().progress['story-1']?.done).toBe(8)
-    expect(embedderSwapStore.getState().progress['story-2']?.done).toBe(1)
+    expect(embedderSwapStore.getState().progress['story-1']).toMatchObject({ done: 8 })
+    expect(embedderSwapStore.getState().progress['story-2']).toMatchObject({ done: 1 })
 
     // And finishing one leaves the other's run untouched.
     embedderSwapStore.clearProgress('story-2')
@@ -80,7 +97,7 @@ describe('embedderSwapStore', () => {
   })
 
   it('deferring does not touch the swap marker or progress', () => {
-    embedderSwapStore.beginProgress('story-1')
+    embedderSwapStore.beginProgress('story-1', 'reindex')
     embedderSwapStore.deferResume('story-1')
     // Later hides the prompt, never the condition behind it.
     expect(embedderSwapStore.getState().progress['story-1']?.storyId).toBe('story-1')

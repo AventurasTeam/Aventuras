@@ -278,10 +278,12 @@ lowercase `#rrggbb`, matching the silent-fallback posture above).
   where its parent provider's override took, it restores the parent's
   values rather than removing them.
 - **Native (`lib/themes/react/theme-provider.native.tsx`).**
-  Passes `vars({ ...resolvedTheme.colors, ...(resolvedTheme.fonts ?? {}) })`
+  Passes `vars({ ...resolvedTheme.colors, ...nativeFontVars(resolvedTheme) })`
   to the root `<View>` (the five derived color tokens flow
   automatically; `--landed-tint-share` is CSS-only inside
-  WebViews).
+  WebViews). `nativeFontVars` gives all three font slots one family
+  each, per
+  [`typography.md → Native resolver`](./typography.md#native-resolver).
 - **Context (`useTheme()`).** `theme` exposes the **effective**
   resolved theme (overridden `colors` and dark
   `landedTintShare`); `themes` remains the unmodified registry

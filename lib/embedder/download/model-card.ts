@@ -8,6 +8,7 @@ import type {
 import { messageOf } from '@/lib/thrown'
 
 import { modelMetaFromCatalogEntry } from './catalog-files'
+import { HfStatusError } from './failure'
 
 const HF_ORIGIN = 'https://huggingface.co'
 const FETCH_TIMEOUT_MS = 15_000
@@ -60,7 +61,10 @@ async function fetchCardLicense(id: string, revision: string): Promise<CardLicen
     throw new Error(`Couldn't reach the model source: ${messageOf(error)}`)
   }
   if (!res.ok) {
-    throw new Error(`Model-card metadata fetch failed: ${res.status} ${res.statusText}`)
+    throw new HfStatusError(
+      res.status,
+      `Model-card metadata fetch failed: ${res.status} ${res.statusText}`,
+    )
   }
   const json = (await res.json()) as {
     cardData?: { license?: unknown; license_name?: unknown; license_link?: unknown } | null
@@ -112,7 +116,10 @@ async function fetchStandardLicenseText(
   }
   if (res.status === 404) return null
   if (!res.ok) {
-    throw new Error(`License text fetch failed: ${res.status} ${res.statusText}`)
+    throw new HfStatusError(
+      res.status,
+      `License text fetch failed: ${res.status} ${res.statusText}`,
+    )
   }
   const raw = await res.text()
   return { title: parseFrontmatterTitle(raw) ?? licenseId, text: stripFrontmatter(raw) }
@@ -128,7 +135,10 @@ async function fetchModelCardText(id: string, revision: string): Promise<string>
   }
   if (res.status === 404) return ''
   if (!res.ok) {
-    throw new Error(`Model card README fetch failed: ${res.status} ${res.statusText}`)
+    throw new HfStatusError(
+      res.status,
+      `Model card README fetch failed: ${res.status} ${res.statusText}`,
+    )
   }
   return stripFrontmatter(await res.text())
 }

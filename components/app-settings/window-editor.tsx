@@ -94,7 +94,7 @@ function WindowChip({ figure, className, ...slotProps }: WindowChipProps): React
       className={cn(CHIP_CLASS, known ? FILLED_CHIP : UNKNOWN_CHIP, className)}
       {...slotProps}
     >
-      <Text size="xs" className={cn('web:font-mono', known ? 'text-fg-primary' : 'text-fg-muted')}>
+      <Text size="xs" className={cn('font-mono', known ? 'text-fg-primary' : 'text-fg-muted')}>
         {figure.source === 'unknown'
           ? t('settings:providers.models.window.chip.unknownLabel')
           : windowChipLabel(figure.tokens)}
@@ -203,8 +203,7 @@ export function WindowEditor({
           onKeyPress={(event) => webSubmitOnEnter(event, save)}
           submitBehavior="submit"
           returnKeyType="done"
-          // font-mono's stack reaches an Android TextInput as an array and crashes it.
-          className="web:font-mono"
+          className="font-mono"
         />
       </FormRow>
       <View className="gap-1">

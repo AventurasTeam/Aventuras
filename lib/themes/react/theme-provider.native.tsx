@@ -5,6 +5,7 @@ import { View, useColorScheme } from 'react-native'
 import { resolveInitialTheme } from './seed'
 import { ThemeContext, type ThemeContextValue, type ThemeProviderProps } from './theme-context'
 import { resolveThemeWithAccent } from '../core/derive-accent'
+import { nativeFontVars } from '../core/native-font'
 import { themes as registryThemes } from '../core/registry'
 
 export function ThemeProvider({
@@ -33,7 +34,8 @@ export function ThemeProvider({
     [registryTheme, accentOverride],
   )
   // --landed-tint-share is CSS-only: it matters inside the WebView documents, never to native views.
-  const themeVars = useMemo(() => vars({ ...theme.colors, ...(theme.fonts ?? {}) }), [theme])
+  // Every font slot as one family: native takes no stack, and a TextInput handed one crashes.
+  const themeVars = useMemo(() => vars({ ...theme.colors, ...nativeFontVars(theme) }), [theme])
   const value = useMemo<ThemeContextValue>(
     () => ({ theme, setTheme, themes: registryThemes }),
     [theme, setTheme],

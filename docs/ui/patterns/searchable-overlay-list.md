@@ -113,7 +113,7 @@ type SearchableOverlayListProps<T> = {
   onQueryChange: (query: string) => void // consumer filters → recomputes sections
   sections: Section<T>[] // POST-filter, in display order
   renderRow: (row: Row<T>, state: { highlighted: boolean; selected: boolean }) => ReactNode
-  renderEmpty?: (query: string) => ReactNode // shown when sections flatten to 0 rows
+  renderEmpty?: (query: string) => ReactNode // shown when no section draws: no rows, no header-only section
   renderFooter?: () => ReactNode // sticky, inside the overlay, every tier
   selectedRowIds?: readonly string[] // see "Selected rows" below
 
@@ -413,7 +413,9 @@ hover and cursor may momentarily tint two rows, which is accepted.
 while the overlay is open — disabled rows render non-interactive and
 are skipped by highlight navigation. If the currently-highlighted
 row becomes disabled, the substrate advances the highlight to the
-nearest still-enabled row, or clears it if none remain. In
+nearest still-enabled row in list order (the following one on a tie),
+or clears it if none remain. A highlighted row that leaves `sections`
+altogether hands the highlight to the first enabled row. In
 `as-trigger` mode the whole control honors the
 [edit-restrictions principle](../principles.md#edit-restrictions-during-in-flight-generation)
 via `disabled` / `disabledReason`.

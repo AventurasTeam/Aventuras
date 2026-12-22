@@ -28,6 +28,7 @@ import {
 import { __addTestUiLanguage, __resetUiLanguages, resolveStoredUiLanguage } from '@/lib/i18n'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
+import { breakTheReRead } from './__tests__/settings-fixtures'
 import {
   completeOnboarding,
   writeOnboardingBasics,
@@ -172,11 +173,6 @@ function named(profiles: readonly ModelProfile[], name: string): ModelProfile {
   return profile
 }
 
-// The store's re-read fails while the batch's own columns still land: the schema rejects it.
-function corruptAppearance(): void {
-  t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
-}
-
 function basicsAndStamp() {
   const row = rawRow()
   const appearance = JSON.parse(row.appearance as string) as { themeId?: string; density?: string }
@@ -250,7 +246,7 @@ describe('writeOnboardingBasics', () => {
 
   it('remembers a stale write and still runs the next two', async () => {
     await seedRow()
-    corruptAppearance()
+    breakTheReRead(t.sqlite)
 
     expect(await writeOnboardingBasics(basics(), ctx())).toEqual({ stale: true })
 
@@ -559,7 +555,7 @@ describe('completeOnboarding · the skips', () => {
 
   it('skip-basics: a stale basics write still resolves once the stamp re-reads', async () => {
     await seedRow()
-    corruptAppearance()
+    breakTheReRead(t.sqlite)
 
     expect(await completeOnboarding({ kind: 'skip-basics', basics: basics() }, ctx())).toEqual({
       narrativeModelId: null,
@@ -609,7 +605,7 @@ describe('completeOnboarding · failures', () => {
 
   it('a re-read that fails after the commit rejects with AppSettingsStaleStoreError, the exit landed', async () => {
     await seedRow()
-    corruptAppearance()
+    breakTheReRead(t.sqlite)
 
     const error = await completeOnboarding({ kind: 'seed', provider: native() }, ctx(), {
       table: FIXTURE_TABLE,

@@ -170,8 +170,10 @@ ruling stands.
   code outside the run's phases needs it.
 - **No copy.** The snapshot holds the store's collections by reference.
   That is safe: a write replaces the state (`apply`), and `ReadonlyConfig`
-  makes an in-place mutation a type error
-  (`lib/stores/app-settings/app-settings.ts:14-28`).
+  makes an in-place mutation of a collection a type error
+  (`lib/stores/app-settings/app-settings.ts:14-28`); a nested write
+  still compiles, so writers keep to copy-and-rehydrate by convention
+  ([code-conventions.md → State placement](../../../../code-conventions.md#state-placement)).
 - **One builder.** A test-side builder, for example
   `lib/pipeline/__tests__/phase-context.ts` exporting
   `phaseContextFor(overrides)`, fills every field and takes any of them

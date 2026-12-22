@@ -25,6 +25,7 @@ import '@/global.css'
 import { reusesAppSettings } from '@/hooks/story-stack'
 import { useMemoryRunOutcomes } from '@/hooks/use-memory-run-outcomes'
 import { useMouseHistoryButtons } from '@/hooks/use-mouse-history-buttons'
+import { useOpenStoryLifetime } from '@/hooks/use-open-story-lifetime'
 import { appStackOf, type StackContainer } from '@/hooks/use-replace-story-stack'
 import { registerRejectionHandler, setTruncationSetWindowHandler, useBootstrap } from '@/lib/boot'
 import { queryClient } from '@/lib/cache'
@@ -117,6 +118,7 @@ export default function RootLayout() {
     return () => setTruncationSetWindowHandler(null)
   }, [router, container])
   useMouseHistoryButtons()
+  useOpenStoryLifetime()
 
   if (error) throw error
   if (!success || phase === 'loading') return null

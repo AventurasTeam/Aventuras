@@ -44,6 +44,9 @@
       .logo { width: 28px; height: 28px; border: 1px dashed var(--line); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--ink-muted); }
       .crumbs { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
       .crumb-primary { font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+      /* Phone detail state only: `App Settings / <tab>` (app-settings.md -> Mobile expression). */
+      .crumb-tab { display: none; font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+      .crumb-sep { color: var(--ink-faint); font-weight: 400; margin-right: 6px; }
       .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
       .icon-btn { position: relative; width: 30px; height: 30px; border: 1px dashed var(--line); border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--ink-muted); font-size: 14px; cursor: pointer; }
 
@@ -294,6 +297,10 @@
       @container (max-width: 639px) {
         header.topbar { padding: 8px 12px; gap: 8px; }
         .topbar-right { gap: 6px; }
+        .crumbs { gap: 6px; }
+        /* The parent segment goes back to the tab list through the same guard as the phone back. */
+        body[data-md-state="detail"] .crumb-parent { font-weight: 400; color: var(--ink-muted); cursor: pointer; text-decoration: underline; }
+        body[data-md-state="detail"] .crumb-tab { display: inline; }
 
         .md-layout { grid-template-columns: 1fr; }
         /* The save bar rides on the dirty tab's own route (mobile/touch.md ->
@@ -447,7 +454,8 @@
     <header class="topbar">
       <div class="logo">A</div>
       <div class="crumbs">
-        <span class="crumb-primary">App Settings</span>
+        <span class="crumb-primary crumb-parent" id="crumb-parent">App Settings</span>
+        <span class="crumb-tab"><span class="crumb-sep">/</span><span id="crumb-tab-label">Profiles</span></span>
       </div>
       <div class="topbar-right">
         <div class="icon-btn" title="Actions">&#9906;</div>
@@ -739,8 +747,8 @@
                       <span class="pin on">&#9733;</span>
                       <span class="m-name">llama3.1:70b</span>
                       <span class="m-caps">
-                        <span class="cap-badge" title="capability data unavailable">&#129504;</span>
-                        <span class="cap-badge" title="capability data unavailable">&#9881;</span>
+                        <span class="cap-badge unknown" title="capability data unavailable">&#129504;</span>
+                        <span class="cap-badge unknown" title="capability data unavailable">&#9881;</span>
                         <span class="cap-badge unknown" title="capability data unavailable &middot; chapter close still runs">&#128295;</span>
                       </span>
                       <span class="win-chip set" data-win="llama" title="context window &middot; set by you">32k</span>
@@ -755,8 +763,8 @@
                       <span class="pin">&#9734;</span>
                       <span class="m-name">qwen2.5-coder:32b</span>
                       <span class="m-caps">
-                        <span class="cap-badge">&#129504;</span>
-                        <span class="cap-badge">&#9881;</span>
+                        <span class="cap-badge unknown" title="capability data unavailable">&#129504;</span>
+                        <span class="cap-badge unknown" title="capability data unavailable">&#9881;</span>
                         <span class="cap-badge unknown" title="capability data unavailable &middot; chapter close still runs">&#128295;</span>
                       </span>
                       <span class="win-chip unknown" data-win="qwen" title="context window &middot; unknown">ctx ?</span>
@@ -771,8 +779,8 @@
                       <span class="pin">&#9734;</span>
                       <span class="m-name">my-custom-finetune <span style="font-size: 10px; color: var(--ink-faint);">(custom id)</span></span>
                       <span class="m-caps">
-                        <span class="cap-badge">&#129504;</span>
-                        <span class="cap-badge">&#9881;</span>
+                        <span class="cap-badge unknown" title="capability data unavailable">&#129504;</span>
+                        <span class="cap-badge unknown" title="capability data unavailable">&#9881;</span>
                         <span class="cap-badge unknown" title="capability data unavailable &middot; chapter close still runs">&#128295;</span>
                       </span>
                       <span class="win-chip unknown" title="context window &middot; unknown">ctx ?</span>
@@ -1861,12 +1869,20 @@
         }
         function setTab(tabId) {
           activeTab = tabId;
+          const nav = document.querySelector('.nav-item[data-nav="' + tabId + '"]');
+          if (nav) document.getElementById('crumb-tab-label').textContent = nav.firstChild.textContent.trim();
           document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === tabId));
           document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.nav === tabId));
           document.querySelectorAll('[data-tab].rb-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
           syncSaveBar();
         }
         document.querySelectorAll('.nav-item').forEach((n) => n.addEventListener('click', () => setTab(n.dataset.nav)));
+        // Phone detail state: the breadcrumb's `App Settings` returns to the tab list (the app guards it).
+        document.getElementById('crumb-parent').addEventListener('click', () => {
+          const phone = document.getElementById('vp-tier-readout').textContent === 'phone';
+          if (!phone || document.body.dataset.mdState !== 'detail') return;
+          document.querySelector('.rb-btn[data-md-state="list"]').click();
+        });
         document.querySelectorAll('[data-tab].rb-btn').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
 
         // profile expand/collapse

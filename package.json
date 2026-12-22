@@ -199,6 +199,7 @@
     "prettier-plugin-tailwindcss": "^0.7.2",
     "remark-cli": "^12.0.1",
     "remark-frontmatter": "^5.0.0",
+    "remark-gfm": "^4.0.1",
     "remark-lint-no-duplicate-headings": "^4.0.1",
     "remark-preset-lint-recommended": "^7.0.1",
     "remark-validate-links": "^13.1.0",
@@ -206,6 +207,7 @@
     "tailwindcss": "^3.4.19",
     "tsx": "^4.21.0",
     "typescript": "~5.9.3",
+    "unist-util-visit": "^5.1.0",
     "vite": "^8.0.9",
     "vitest": "^4.1.5",
     "wait-on": "^9.0.5"
@@ -214,6 +216,7 @@
   "remarkConfig": {
     "plugins": [
       "remark-frontmatter",
+      "remark-gfm",
       [
         "remark-validate-links",
         {
@@ -221,7 +224,8 @@
         }
       ],
       "remark-preset-lint-recommended",
-      "remark-lint-no-duplicate-headings"
+      "remark-lint-no-duplicate-headings",
+      "./scripts/remark-table-columns.mjs"
     ]
   },
   "author": {

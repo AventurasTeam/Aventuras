@@ -1128,4 +1128,59 @@ export const SectionRefreshKeepsFocusAsRowsShiftPhone: Story = {
   play: () => playRefreshKeepsFocusAsRowsShift({ phone: true }),
 }
 
+const UNFETCHED_BETA: ProviderSource = {
+  id: 'beta',
+  name: 'Beta',
+  models: [],
+  hasFetchedList: false,
+}
+const emptyNote = () => t('modelPicker.noModelsFetched')
+
+/**
+ * provider-model-picker.md → Section collapse: unfiltered, a provider with no models keeps its
+ * header and `↻` over a muted line; a search hides it like any section with no match.
+ */
+export const EmptyProviderKeepsItsRefresh: Story = {
+  render: () => <RefreshDemo initialProviders={[REFRESH_PROVIDERS[0]!, UNFETCHED_BETA]} />,
+  play: async () => {
+    resetRefreshHarness()
+    await waitForTier('desktop')
+    await userEvent.click(screen.getByRole('button', { name: t('modelPicker.placeholder') }))
+    const beta = await screen.findByRole('group', { name: sectionHeader('Beta', 0) }, LIST_WAIT)
+    await expect(within(beta).getByText(emptyNote())).toBeVisible()
+
+    const search = screen.getByRole('combobox')
+    await userEvent.type(search, 'alpha')
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: sectionHeader('Beta', 0) })).toBeNull(),
+    )
+    await expect(screen.queryByText(emptyNote())).toBeNull()
+    await userEvent.clear(search)
+    const back = await screen.findByRole('group', { name: sectionHeader('Beta', 0) })
+
+    const refresh = within(back).getByRole('button', { name: refreshLabel('Beta') })
+    await userEvent.click(refresh)
+    await waitFor(() => expect(refreshProviderSpy).toHaveBeenCalledWith('beta'))
+    landPendingRefresh()
+    const refreshed = await screen.findByRole('group', { name: sectionHeader('Beta', 4) })
+    await expect(within(refreshed).queryByText(emptyNote())).toBeNull()
+    // One header tree with or without the note: the pressed `↻` stays mounted and focused.
+    await expect(refresh.isConnected).toBe(true)
+    await expect(document.activeElement).toBe(refresh)
+  },
+}
+
+/** A provider with no models as the only section still draws its header, not the empty state. */
+export const SoleEmptyProviderKeepsItsRefresh: Story = {
+  render: () => <RefreshDemo initialProviders={[UNFETCHED_BETA]} />,
+  play: async () => {
+    await waitForTier('desktop')
+    await userEvent.click(screen.getByRole('button', { name: t('modelPicker.placeholder') }))
+    const beta = await screen.findByRole('group', { name: sectionHeader('Beta', 0) }, LIST_WAIT)
+    await expect(within(beta).getByRole('button', { name: refreshLabel('Beta') })).toBeVisible()
+    await expect(within(beta).getByText(emptyNote())).toBeVisible()
+    await expect(screen.queryByText(t('modelPicker.noMatch', { query: '' }))).toBeNull()
+  },
+}
+
 // No ThemeMatrix — picker portals through Popover / Sheet, escaping per-row theme scope.

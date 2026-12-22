@@ -67,7 +67,7 @@ function InputWindowChip({ tokens, className, ...slotProps }: InputWindowChipPro
     >
       <Text
         size="xs"
-        className={cn('web:font-mono', tokens === undefined ? 'text-fg-muted' : 'text-fg-primary')}
+        className={cn('font-mono', tokens === undefined ? 'text-fg-muted' : 'text-fg-primary')}
       >
         {tokens === undefined
           ? t('settings:providers.inputWindow.chipUnsetLabel')
@@ -172,8 +172,7 @@ export function InputWindowEditor({
           onKeyPress={(event) => webSubmitOnEnter(event, save)}
           submitBehavior="submit"
           returnKeyType="done"
-          // font-mono's stack reaches an Android TextInput as an array and crashes it.
-          className="web:font-mono"
+          className="font-mono"
         />
       </FormRow>
       <View className="gap-1">

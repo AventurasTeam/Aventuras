@@ -1,5 +1,5 @@
-import type { StorySettings } from '@/lib/db'
-import { embedderReadDim, type EmbedderConfig } from '@/lib/embedder'
+import { storyEmbeddingTarget, type StorySettings } from '@/lib/db'
+import { embedderReadDim, type EmbedderConfig, type EmbedderConfigResolution } from '@/lib/embedder'
 import {
   embeddingProviderFor,
   resolveStorySwapConfigLive,
@@ -29,11 +29,11 @@ export async function resolveStoryEmbedder(
   actionId: string,
   vectorDims: (storyId: string, modelId: string) => Promise<number[]> = storyVectorDims,
 ): Promise<{ config: EmbedderConfig; dim: number } | PhaseFailure> {
-  const resolution = await resolveStorySwapConfigLive(storyId, {
-    modelId: settings.embedding_model_id,
-    backend: settings.embeddingBackend,
-    providerId: settings.embedding_provider_id,
-  })
+  const target = storyEmbeddingTarget(settings)
+  const resolution: EmbedderConfigResolution =
+    target != null
+      ? await resolveStorySwapConfigLive(storyId, target)
+      : { ok: false, reason: 'no-provider' }
   if (!resolution.ok) return embedderInitFailure(`embedder not configured: ${resolution.reason}`)
   const { config } = resolution
   if (config.backend === 'local') return { config, dim: config.dim }

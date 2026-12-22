@@ -1,16 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
-import {
-  APP_SETTINGS_DEFAULTS,
-  APP_SETTINGS_SINGLETON_ID,
-  appSettings,
-  type DbCtx,
-  type ProviderInstance,
-  type SqlOp,
-} from '@/lib/db'
-import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { rehydrateAppSettings, resetAllStores } from '@/lib/stores'
+import type { DbCtx, ProviderInstance } from '@/lib/db'
+import { resetAllStores } from '@/lib/stores'
 
+import { seedSettings } from './__tests__/settings-fixtures'
 import {
   clearDetectedContextWindow,
   setCapabilityOverride,
@@ -50,31 +43,7 @@ const P2: ProviderInstance = {
   contextWindowOverrides: { m1: 1000 },
 }
 
-async function seed(p1: ProviderInstance = P1) {
-  const t = await createTestDb()
-  await t.db
-    .insert(appSettings)
-    .values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS, providers: [p1, P2] })
-  const hydrated = await rehydrateAppSettings(t.db)
-  if (hydrated.status !== 'ok') throw new Error(`seed rejected: ${hydrated.error}`)
-  const runInTransaction = vi.fn((ops: SqlOp[]) => t.runInTransaction(ops))
-  const ctx: DbCtx = { db: t.db, runInTransaction }
-  const row = () =>
-    t.sqlite.prepare(`SELECT * FROM app_settings WHERE id = 'singleton'`).get() as Record<
-      string,
-      unknown
-    >
-  const provider = (id: string): ProviderInstance => {
-    const stored = JSON.parse(row().providers as string) as ProviderInstance[]
-    const found = stored.find((p) => p.id === id)
-    if (found === undefined) throw new Error(`no stored provider ${id}`)
-    return found
-  }
-  // The store's re-read fails while the writer's own column still lands.
-  const corruptAppearance = () =>
-    t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
-  return { ctx, runInTransaction, row, provider, corruptAppearance }
-}
+const seed = (p1: ProviderInstance = P1) => seedSettings({ providers: [p1, P2] })
 
 describe('setCapabilityOverride', () => {
   it('stores an explicit false over a detected true and leaves the detected entry alone', async () => {
@@ -390,7 +359,7 @@ describe('override writers — refusals and a failed re-read', () => {
     '%s throws the stale-store error after a landed write, and the row holds it',
     async (name, write) => {
       const s = await seed()
-      s.corruptAppearance()
+      s.breakTheReRead()
 
       await expect(write(s.ctx, 'p1')).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
 

@@ -199,13 +199,16 @@ this design's landing was the surface that correction UX wired to.
 
 Per-kind action sets:
 
-| Kind      | edit                                                  | regen | branch | flip-era    | delete            |
-| --------- | ----------------------------------------------------- | ----- | ------ | ----------- | ----------------- |
-| user      | yes                                                   | —     | —      | conditional | yes               |
-| ai        | yes                                                   | yes   | yes    | conditional | yes               |
-| opening   | yes                                                   | —     | yes    | conditional | no (block-delete) |
-| system    | (inline buttons inside content; no top-right cluster) |
-| streaming | (no actions; cancel via composer)                     |
+| Kind      | edit | regen | branch | flip-era    | delete            |
+| --------- | ---- | ----- | ------ | ----------- | ----------------- |
+| user      | yes  | —     | —      | conditional | yes               |
+| ai        | yes  | yes   | yes    | conditional | yes               |
+| opening   | yes  | —     | yes    | conditional | no (block-delete) |
+| system    | —    | —     | —      | —           | —                 |
+| streaming | —    | —     | —      | —           | —                 |
+
+`system`: inline buttons inside content, no top-right cluster.
+`streaming`: no actions; cancel via composer.
 
 `flip-era` conditional: host passes `onFlipEra` only when active
 calendar has eras. Same gating as the

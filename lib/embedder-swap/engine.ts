@@ -457,7 +457,7 @@ export async function relabelModel(
   // One batch, so its post is the only boundary a Cancel can stop it at: nothing has written yet.
   if (deps.isCancelRequested()) return 'cancelled'
   await runProviderGuardedBatch(deps, ops, {
-    providerId: target.backend === 'provider' && target.providerId ? target.providerId : null,
+    providerId: target.backend === 'provider' ? target.providerId : null,
     refused: (providerId, cause) => new RelabelProviderRemovedError(storyId, providerId, { cause }),
   })
   return 'completed'

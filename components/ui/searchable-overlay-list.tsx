@@ -62,6 +62,8 @@ import { t } from '@/lib/i18n'
 import { useRegisteredOverlay } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
+import { useSearchableList } from './use-searchable-list'
+
 type Row<T> = {
   id: string
   disabled?: boolean
@@ -224,10 +226,9 @@ function SelectedMark() {
   return <Icon as={Check} size="md" aria-hidden className="ml-2 shrink-0 text-fg-muted" />
 }
 
-function flattenEnabled<T>(sections: Section<T>[]): Row<T>[] {
-  const out: Row<T>[] = []
-  for (const s of sections) for (const r of s.rows) if (!r.disabled) out.push(r)
-  return out
+// A header-only section still draws its header, so only a list with neither rows nor headers is empty.
+function rendersNothing<T>(sections: Section<T>[]): boolean {
+  return sections.every((section) => section.rows.length === 0 && section.header == null)
 }
 
 // Memoize the array→Set conversion so the substrate's selected-row lookups stay O(1)
@@ -300,101 +301,6 @@ function useScrollRequestTarget<T>(
   }
   const clear = useCallback(() => setSectionId(null), [])
   return { sectionId, clear }
-}
-
-// Centralised query + highlight state shared across the two shapes.
-function useSearchableList<T>(props: SearchableOverlayListProps<T>) {
-  const { onQueryChange, sections, valueLabel, searchPlacement } = props
-
-  const [query, setQueryState] = useState('')
-  const setQuery = useCallback(
-    (next: string) => {
-      setQueryState(next)
-      onQueryChange(next)
-    },
-    [onQueryChange],
-  )
-
-  const enabledRows = useMemo(() => flattenEnabled(sections), [sections])
-  const [highlightedId, setHighlightedId] = useState<string | null>(null)
-  // Bumped by the user's own highlight moves only, which the list scrolls into view; a re-anchor
-  // after a refresh drops the row must not drag a hand-scrolled list back.
-  const [highlightScrollKey, setHighlightScrollKey] = useState(0)
-  const followHighlight = useCallback(() => setHighlightScrollKey((key) => key + 1), [])
-
-  // Auto-highlight rule: when the query changes, non-empty auto-highlights the first
-  // non-disabled row; empty highlights nothing. We track the previous query so the
-  // rule only fires on actual query transitions — without this, every other render
-  // (e.g. after an ArrowDown manually set the highlight) would force-reset it to null
-  // for empty queries and wipe the user's keyboard navigation.
-  const prevQueryRef = useRef(query)
-  useEffect(() => {
-    const queryChanged = prevQueryRef.current !== query
-    prevQueryRef.current = query
-    if (queryChanged) {
-      if (!query || enabledRows.length === 0) {
-        setHighlightedId(null)
-      } else {
-        setHighlightedId(enabledRows[0]!.id)
-        followHighlight()
-      }
-      return
-    }
-    // Sections changed (consumer filter, in-flight disable, etc.): validate the
-    // current highlight still maps to an enabled row, else clear / re-anchor.
-    if (highlightedId != null && !enabledRows.some((r) => r.id === highlightedId)) {
-      setHighlightedId(enabledRows.length > 0 ? enabledRows[0]!.id : null)
-    }
-  }, [query, enabledRows, highlightedId, followHighlight])
-
-  const moveHighlight = useCallback(
-    (direction: 1 | -1) => {
-      if (enabledRows.length === 0) return
-      followHighlight()
-      if (highlightedId == null) {
-        setHighlightedId(
-          direction === 1 ? enabledRows[0]!.id : enabledRows[enabledRows.length - 1]!.id,
-        )
-        return
-      }
-      const idx = enabledRows.findIndex((r) => r.id === highlightedId)
-      const next = Math.min(Math.max(idx + direction, 0), enabledRows.length - 1)
-      setHighlightedId(enabledRows[next]!.id)
-    },
-    [enabledRows, highlightedId, followHighlight],
-  )
-
-  const resetOnOpen = useCallback(() => {
-    // in-overlay opens with an empty query; as-trigger seeds from valueLabel.
-    const seed = searchPlacement === 'as-trigger' ? (valueLabel ?? '') : ''
-    setQueryState(seed)
-    onQueryChange(seed)
-    setHighlightedId(null)
-  }, [searchPlacement, valueLabel, onQueryChange])
-
-  const resetOnClose = useCallback(() => {
-    // Mirrors resetOnOpen: as-trigger combobox closes back to the committed value
-    // (otherwise the consumer that wired onQueryChange→onValueChange would receive a
-    // spurious '' that wipes the freshly-picked value — the mobile-only Autocomplete bug).
-    // in-overlay (Picker / ActionsMenu) keeps the empty-on-close behavior since their
-    // onQueryChange is a filter setter, separate from the committed value.
-    const seed = searchPlacement === 'as-trigger' ? (valueLabel ?? '') : ''
-    setQueryState(seed)
-    onQueryChange(seed)
-    setHighlightedId(null)
-  }, [searchPlacement, valueLabel, onQueryChange])
-
-  return {
-    query,
-    setQuery,
-    enabledRows,
-    highlightedId,
-    highlightScrollKey,
-    setHighlightedId,
-    moveHighlight,
-    resetOnOpen,
-    resetOnClose,
-  }
 }
 
 // Controlled-open bridge for the rn-primitives Popover Root (which only emits onOpenChange).
@@ -922,7 +828,7 @@ function RowListNative<T>({
   className,
   style,
 }: RowListProps<T>) {
-  const isEmpty = sections.every((s) => s.rows.length === 0)
+  const isEmpty = rendersNothing(sections)
   if (isEmpty) {
     return (
       <View className={className} style={style}>
@@ -1027,7 +933,7 @@ function RowListWeb<T>({
     const active = document.activeElement
     if (active === null || active === document.body) onFocusLost?.()
   }, [sections, pendingScrollSectionId, onFocusLost])
-  const isEmpty = sections.every((s) => s.rows.length === 0)
+  const isEmpty = rendersNothing(sections)
   if (isEmpty) {
     return (
       <div className={className} style={style as CSSProperties}>

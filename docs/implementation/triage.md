@@ -53,6 +53,16 @@ slice-planning gate forces its resolution before that slice is planned.
     failed once in a full parallel Storybook run (145 files) at a
     commit whose `components/wizard/` matched main's, and passed 3 of
     3 alone. The other two full runs that day were green.
+  - 2026-12-20, the 2026-12-20 triage pass: whole-project runs abort
+    with the many-core signature
+    ([parked](../parked.md#the-storybook-project-aborts-on-many-core-machines)),
+    and six-chunk runs localised the two real story regressions that
+    pass met, so the trigger did not fire. The same pass made a nested
+    `ThemeProvider` and `DensityProvider` hand `data-theme`, `.dark` and
+    `data-density` back to their parent on unmount. A leftover
+    `data-density` on `<body>` is the residual state the 2026-08-24
+    observation named, so a serial run may behave differently now; it
+    was not re-run serially.
 
   **Revisit trigger.** A browser-project regression that a parallel run
   cannot localise. That is the moment the missing debugging move costs
@@ -61,159 +71,12 @@ slice-planning gate forces its resolution before that slice is planned.
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
 
-- **The parked "Cross-model swap re-index E2E coverage" entry rests on
-  a premise that no longer holds.** [`parked.md`](../parked.md)
-  says "a synthetic id fails catalog dim resolution"; the E2E harness's
-  `idOverride` copy is now a ready non-catalog install whose dim comes
-  from its manifest, so a same-dim cross-model re-index is reachable in
-  E2E. Found at Slice 7.5's review (2026-12-05). **Settled by**
-  re-triaging that entry: a same-dim cross-model E2E, or a reworded
-  reason it stays parked.
-
-- **The settings action tests each build their own fixtures.**
-  `catalog-refresh`, `catalog-store`, `commit-ops`, `model-lists`,
-  `model-overrides` and `providers` tests under `lib/actions/settings/`
-  each define their own seed, row-read and broken-re-read helpers
-  (`seed`, `rowProvider`, `breakTheReRead`, `storeProviders`), close
-  copies of one another. Slices 7.4, 7.7 and 7.11 add more tests on the
-  same writers. Found by Slice 7.3's review simplifier (2026-12-05),
-  which left them for want of a shared home. **Settled by** one test
-  helper module under `lib/actions/settings/__tests__/` the files
-  import.
-
-- **App Settings shows no tab context on phone.** With a tab open on
-  phone, App Settings' top bar reads only `App Settings`, while
-  [`collapse.md → Two-pane navigation surfaces`](../ui/foundations/mobile/collapse.md#two-pane-navigation-surfaces-world-plot-settings)
-  has the content route's sub-header or breadcrumb show the selected
-  row (`Story Settings / Generation`), and
-  [`app-settings.md → Mobile expression`](../ui/screens/app-settings/app-settings.md#mobile-expression)
-  draws the phone top bar as `[←] [App Settings] [⚲]`. Story Settings
-  has the breadcrumb. A matching App Settings segment would need the
-  tab-switch guard, since
-  [`save-sessions.md → Session semantics`](../ui/patterns/save-sessions.md#session-semantics)
-  counts a breadcrumb segment among the guarded tab changes. Older than
-  Slice 7.4, which left it. Found at Slice 7.4's planning (2026-12-06).
-  **Settled by** a canon call between the two docs, then either an App
-  Settings breadcrumb segment behind the tab-switch guard or a Mobile
-  expression line saying App Settings shows none.
-
-- **`font-mono` on an `Input` or `Textarea` crashes Android.** The
-  primitives (`components/ui/input.tsx:123-135`,
-  `components/ui/textarea.tsx:86-109`) hand a consumer's font-family
-  class straight to the native `TextInput`; `font-mono` resolves to the
-  comma-separated `--font-mono` stack (`global.css:48`), which reaches
-  Android as an array and fails with "Error while updating property
-  'fontFamily' … ReadableNativeArray cannot be cast to java.lang.String".
-  Slice 7.4's provider card works around it with `web:font-mono`
-  (`components/app-settings/provider-card.tsx`). Found during Slice 7.4's
-  execution (2026-12-06); confirmed on an Android AVD at its review for
-  the `Textarea` too, and recorded in
-  [a font-family stack crashes an Android `TextInput`](lessons-learned/font-stack-crashes-android-textinput.md).
-  **Settled by** a primitive guard (or a single native mono family).
-
-- **Every dev launch on Android raises a LogBox warnings toast.**
-  `components/ui/controlled-text-sync.native.ts:3-5` deep-imports three
-  `react-native/Libraries/Components/TextInput/*NativeComponent`
-  modules for their `Commands`, and React Native warns "Deep imports
-  from the 'react-native' package are deprecated" for each as the
-  bundle loads, so the dev client shows "Open debugger to view
-  warnings" on the home screen at every launch (a boot catalog refresh
-  against an unreachable endpoint adds its `provider.catalog_refresh_failed`
-  warning when diagnostics are on). The toast hides real warnings and
-  swallows taps at the bottom of the screen; a React Native release
-  that drops deep imports breaks the module outright. Found on an
-  Android AVD at Slice 7.4's review (2026-12-06), where it had been
-  taken for an App Settings warning. **Settled by** reaching the
-  commands through a public API, or a patch that exports them.
-
 - **A native `Popover` would open behind a Dialog.**
   `components/ui/popover.tsx` raises its overlay to 100 on web only; on
   native it stays at 0, under a Dialog's 50, as the native `Select` did
   before Slice 7.8 gave its layer 60. No Popover opens inside a Dialog
   today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
   same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
-
-- **Remark doesn't parse tables, so a broken one passes both
-  pre-commit hooks.** `package.json`'s `remarkConfig` loads no GFM
-  plugin, so remark reads a table as a paragraph, and prettier pads
-  mismatched rows without complaint. A table whose cell holds a `|`
-  (which splits the cell even inside a code span) reached a commit in
-  Slice 7.10. Found by that slice's review (2026-12-14). **Settled
-  by** adding `remark-gfm` to `remarkConfig` and fixing whatever it
-  then reports, or recording why tables stay unchecked.
-
-- **An open story outlives the trip back to the Library.**
-  `currentStoryStore.clear()` (`lib/stores/current-story/current-story.ts:29`)
-  has no production caller, so a story stays open after the user leaves
-  it. Hosts mounted at the root and keyed on the open story, such as
-  `SwapResumeHost`'s `Resume`, can then push its routes over off-story
-  screens like App Settings opened from the Library. Slice 7.15 covers
-  the leaves this opens: the pop check steps past App Settings and the
-  hub onto a route of the same story only, `Open App Settings` pushes
-  rather than pop back to an App Settings off the story's stack, and a
-  screen that opens another story asks first while the open one is
-  busy, then drops every other story's screens from the stack (one
-  story at a time).
-  Slice 7.8's drain kick also targets the story left open
-  ([its notes](./milestones/07-providers-app-settings-onboarding/slices/08-local-embedder-install.md#deviations-from-the-brief)).
-  The open story's lifetime itself is undecided (2026-12-14). **Settled by**
-  clearing it where the story is left, or recording that it stays open
-  by design and what keys root hosts on instead.
-
-- **The app-settings snapshot is readonly only at its top level.**
-  `getAppSettings()` hands out the store's live collections, and
-  `ReadonlyConfig` (`lib/stores/app-settings/app-settings.ts`) makes a
-  `push` or an index assignment on them a type error, but a nested
-  write such as `providers[0].apiKey = …`, `diagnostics.enabled = …` or
-  `defaultStorySettings.chapterTokenThreshold = …` compiles. Since
-  Slice 7.15 a run's snapshot holds those objects by reference for the
-  whole run, so such a write would reach a running run's later phases.
-  No writer does it today: each persists, then rehydrates through a Zod
-  parse. Slice 7.15's "No copy" bullet calls an in-place mutation a type
-  error. Pre-existing type, raised in review of Slice 7.15 (2026-12-14).
-  **Settled by** a deep-readonly snapshot type, or recording that
-  writers stay copy-and-rehydrate by convention.
-
-- **The whole Storybook vitest project aborts on many-core machines.**
-  On a 24-core box (Slice 7.11's Task 6 debugging, 2026-12-16), with
-  `VITEST_PW_DEBUG=1` and `DEBUG=vitest:browser:pool`, Chromium refuses
-  a burst of requests with `net::ERR_INSUFFICIENT_RESOURCES`: module
-  scripts and the tester iframes' own navigations, across several
-  sessions within about 300 ms. A failed iframe navigation lands on a
-  cross-origin error page, so the orchestrator throws `Cannot connect to
-the iframe … Received URL: unknown due to CORS`
-  (`node_modules/@vitest/browser/dist/client/__vitest_browser__/orchestrator-DM4mHHP0.js:170`),
-  which ends the run, and queued files never run. Reproduced on main
-  `d9486b402` (3 of 4 full runs failed, with 35, 95 and 121 refused
-  requests) and on the branch without its new stories (1 of 4). Failures
-  track fast runs (died 70-127 s in; passing runs took 144-217 s).
-  vitest opens `min(12, cpus - 1)` tester sessions
-  (`node_modules/vitest/dist/chunks/cli-api.Cjt90eJu.js:2392`): 12 here,
-  3 on CI's 4-vCPU runner, which is green. `maxWorkers: 6`, Chromium's
-  `--disable-features=MojoIpcz` and `taskset -c 0-5` did not fix it (two
-  full runs still aborted). Unknown: which Chromium limit is hit, the
-  per-process 2700 outstanding-requests cap or a failed response-buffer
-  allocation. [The lesson on zero-failed-test files](lessons-learned/storybook-load-flake-zero-failed-tests.md)
-  names a different cause, and this evidence does not settle the
-  mechanism. Pre-existing. Found at Slice 7.11's implementation
-  (2026-12-16). **Settled by** a fix to the session count or a retry for
-  the refused burst, and the lesson revisited against it.
-
-- **Capability badges read an absent `reasoning` or `structuredOutput`
-  as off; the model settings form reads it as unknown.** A Text row's
-  `🧠` and `⚙` draw an undetected flag with no override as off
-  (`components/app-settings/capability-badge.ts:45-53`), and a press
-  flips it against `detected ?? false` (`:40-41`), so it cycles absent
-  → `true` → absent and never stores `false`, per the two-state rule in
-  [`app-settings.md → Models — split by capability`](../ui/screens/app-settings/app-settings.md#models--split-by-capability).
-  The form and the wire read the same absent flag as unknown: reasoning
-  shows with the capability-unavailable note, and `Native` takes no
-  sent-anyway hint. OpenAI, NVIDIA NIM, OpenAI-compatible and custom ids
-  never detect either flag, so the form's `Reasoning: not supported`
-  state and the `Native` hint can't be reached there through the
-  badges. Found at Slice 7.11's planning (2026-12-16). **Settled by** a
-  three-state badge for both flags, as `toolCalling` has, or one
-  reading of an absent flag across the badges, the form and canon.
 
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
@@ -224,18 +87,6 @@ the iframe … Received URL: unknown due to CORS`
   reproduced. **Settled by** repeating the tap on a device and reading
   the row after it. Held by the 2026-12-20 triage pass: `clearModelCache` reads correctly, expo-sqlite sets no WAL journal (so a pulled file misses nothing), and any probe after the clear re-records the dimension by design, Slice 7.12's run-time probe and a switch target's probe among them. **Revisit trigger.** The next Android check that touches providers: tap the clear with no story or dialog open, then pull the row.
 
-- **Three loose types the embedder code builds on.**
-  `EmbeddingTarget.providerId?: string | null`
-  (`lib/db/stories/settings-ops.ts`) lets `null` and `undefined` both
-  mean absent, and the swap gate silently skips a provider target with
-  either; `buildStorySettings`' `effectiveDim?: number | null`
-  (`lib/db/stories/story-settings-defaults.ts`) does the same; the E2E
-  mock's `requests: MockRequest[]` (`e2e/harness/mock-llm.ts`) is
-  mutable where every spec only reads it. Pre-existing, per
-  [`code-conventions.md → Type design`](../code-conventions.md#type-design).
-  Found at Slice 7.12's review (2026-12-17). **Settled by** one
-  absent value for each, and a `readonly` request log.
-
 - **The mock's `/models` route answers NanoGPT's key check.**
   `catalogBody` in `e2e/harness/mock-llm.ts` serves any `GET` ending
   `/models`, NanoGPT's key-check route `/personalized/v1/models`
@@ -243,24 +94,3 @@ the iframe … Received URL: unknown due to CORS`
   check. No spec hits it today. Found at Slice 7.13's harness work
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
-
-- **A provider with no rows has no `↻` in the model picker.**
-  `ProviderModelPicker` (`components/compounds/provider-model-picker.tsx`)
-  skips a provider section with no visible row, unfiltered too, so a
-  provider with nothing fetched (or a cleared cache and no custom ids)
-  draws no header and so no section `↻`, the case where a refresh helps
-  most; the provider card's `⟳` in App Settings still refreshes it.
-  Canon is silent on empty provider sections. Pre-existing section
-  policy. Found at Slice 7.14's review (2026-12-19). **Settled by** a
-  canon call on whether an empty provider section renders its header
-  with `↻` (and an empty-state line), then the picker following it.
-
-- **A provider embedding target may carry no provider id.**
-  `EmbeddingTarget.providerId` (`lib/db/stories/settings-ops.ts`) is
-  `string | null | undefined` whatever the backend, as is the flat
-  `embedding_provider_id` in `StorySettings`, so the provider-stored
-  guards Slice 7.14 added (swap phase 2, relabel, Finish, the settings
-  repair) skip a provider-backed target whose id is missing rather than
-  refuse it. No writer is known to produce one. Pre-existing type. Found
-  at Slice 7.14's review (2026-12-19). **Settled by** a target type that
-  requires the id when the backend is `provider`.

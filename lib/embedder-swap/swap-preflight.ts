@@ -34,6 +34,7 @@ export async function checkSwapTarget(
 ): Promise<SwapPreflight> {
   if (settings.embedding_swap_target == null) return RESOLVABLE
   const target = markerTarget(settings)
+  if (target == null) return { status: 'unresolvable', reason: 'no-provider' }
   const app = appSettingsStore.getAppSettings()
   if (target.backend === 'provider') {
     const block = providerEmbeddingBlock(app.providers.find((p) => p.id === target.providerId))

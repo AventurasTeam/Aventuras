@@ -99,11 +99,10 @@ export function packEmbedBatches(
 
 function embedFailure(err: unknown): EmbedderInitError | EmbedderCallError {
   const { error } = classifyProviderError(err)
-  const message = error.detail ?? error.reason
   // Auth is a config problem, not a transient call failure: nothing embeds until the key is
   // fixed, so it surfaces as an init error (lib/embedder/types.ts).
-  if (error.reason === 'auth') return new EmbedderInitError(message, err)
-  return new EmbedderCallError(message, err)
+  if (error.reason === 'auth') return new EmbedderInitError(error.detail, err)
+  return new EmbedderCallError(error.detail, err)
 }
 
 /**

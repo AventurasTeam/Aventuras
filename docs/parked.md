@@ -2074,18 +2074,20 @@ Signal: user reports of noticeably stale or missing character data
 in retrieval or the World panel for newly-introduced characters,
 especially on stories running a high `classifierCadence`.
 
-#### Cross-model swap re-index E2E coverage
+#### Cross-dim swap re-index E2E coverage
 
-**Cross-model swap re-index has no E2E coverage.**
-The E2E suite exercises the staging engine via same-model re-index and the
-dialog wiring via relabel, but the `swap-reindex` dialog action's full
-cross-model path is uncovered: the harness's second model is an id-copy of
-MiniLM, and a synthetic id fails catalog dim resolution, while real
-cross-model coverage needs the 768-dim catalog model (~330 MB) downloaded
-per CI run. Unit coverage: the engine's cross-model matrix in
-`lib/embedder-swap/engine.test.ts`. Revisit if a small second
+**A swap across dimension families has no E2E coverage.**
+`e2e/tests/embedder-swap.spec.ts` drives same-model re-index, relabel and,
+since the 2026-12-20 triage pass, a cross-model re-index onto the
+harness's second model, an id-copy of MiniLM installed as a ready custom
+model whose dim comes from its manifest. Both models are 384-dim, so a
+swap that moves a story's vectors to another dim family (the delete of
+the old family, the new family's tables) is uncovered: that needs the
+768-dim catalog model (~330 MB) downloaded per CI run. Unit coverage:
+the engine's cross-model and cross-dim matrix in
+`lib/embedder-swap/engine.test.ts`. Revisit if a small second-dim
 catalog model lands or CI caches grow acceptable. Surfaced by M3.1b
-Task 12 (2026-07-24).
+Task 12 (2026-07-24); narrowed by the 2026-12-20 triage pass.
 
 #### Staleness pill on non-open branches
 
@@ -4456,6 +4458,39 @@ Playwright detached and relay SIGTERM, SIGHUP and SIGINT to its group.
 **Revisit signal:** an orphaned run seen colliding with a later one.
 Routed from triage 2026-11-07.
 
+#### The Storybook project aborts on many-core machines
+
+On a 24-core box (Slice 7.11's Task 6 debugging, 2026-12-16), with
+`VITEST_PW_DEBUG=1` and `DEBUG=vitest:browser:pool`, Chromium refuses
+a burst of requests with `net::ERR_INSUFFICIENT_RESOURCES`: module
+scripts and the tester iframes' own navigations, across several
+sessions within about 300 ms. A failed iframe navigation lands on a
+cross-origin error page, so the orchestrator throws `Cannot connect to
+the iframe … Received URL: unknown due to CORS`
+(`node_modules/@vitest/browser/dist/client/__vitest_browser__/orchestrator-DM4mHHP0.js:170`),
+which ends the run, and queued files never run. Reproduced on main
+`d9486b402` (3 of 4 full runs failed, with 35, 95 and 121 refused
+requests) and on the branch without its new stories (1 of 4). Failures
+track fast runs (died 70-127 s in; passing runs took 144-217 s).
+vitest opens `min(12, cpus - 1)` tester sessions
+(`node_modules/vitest/dist/chunks/cli-api.Cjt90eJu.js:2392`): 12 here,
+3 on CI's 4-vCPU runner, which is green. `maxWorkers: 6`, Chromium's
+`--disable-features=MojoIpcz` and `taskset -c 0-5` did not fix it (two
+full runs still aborted). Unknown: which Chromium limit is hit, the
+per-process 2700 outstanding-requests cap or a failed response-buffer
+allocation. [The lesson on zero-failed-test files](./implementation/lessons-learned/storybook-load-flake-zero-failed-tests.md)
+names a different cause, and this evidence does not settle the
+mechanism. Pre-existing. Found at Slice 7.11's implementation
+(2026-12-16). **Settled by** a fix to the session count or a retry for
+the refused burst, and the lesson revisited against it. Measured in the 2026-12-20 triage pass on a quiet 24-core
+machine: 8 of 11 whole-project runs aborted, at the default session
+count (1 of 3), `--maxWorkers=4` (5 of 5) and `--maxWorkers=3` (2 of
+3), so a session cap is not the fix; six chunks of about 33 files all
+ran. The workaround is in
+[the zero-failed-test lesson](./implementation/lessons-learned/storybook-load-flake-zero-failed-tests.md).
+**Revisit signal:** a Vitest or Chromium release, or CI on a runner
+with more cores showing the abort. Routed from triage 2026-12-20.
+
 #### The teardown spec's rejected-close hang has no cause yet
 
 `teardown.spec.ts`'s "a rejected close still ends the app before its
@@ -4711,6 +4746,20 @@ this counts two rather than three. Extract a small shared
 phone-wrap helper when a third caller appears, or the next time
 both need the same change in lockstep — not before. Surfaced by
 the Slice 3.6a Task 8 review (2026-08-10).
+
+#### A nested theme provider mounted with its parent loses to it on web
+
+A nested `ThemeProvider` mounted in the same commit as the root never
+shows its theme on web: children's layout effects run first, so the
+root writes `data-theme` last, and a root theme change while a nested
+provider is mounted overwrites it the same way (`DensityProvider`
+behaves the same by effect order, not probed). Only Storybook nests
+one on web today: the dev entry-card document mounts no providers
+inline on web since the 2026-12-20 triage pass, and the reader and
+model-card documents nest only inside a WebView. That pass made a
+nested provider hand `<html>` and `<body>` back to its parent on
+unmount. **Revisit signal:** a web screen that nests a theme or
+density provider. Raised and routed by the 2026-12-20 triage pass.
 
 #### Two small duplications Slice 7.14 left wait for a third caller
 

@@ -666,7 +666,11 @@ export const Failed_RuntimeWrite: Story = {
 
 /** Terminal: the hint offers no retry; Close only. */
 export const Failed_Persist: Story = {
-  ...failed({ kind: 'persist-failed', message: 'ENOSPC: no space left on device' }),
+  ...failed({
+    kind: 'persist-failed',
+    message: 'ENOSPC: no space left on device',
+    filesRemoved: true,
+  }),
   play: async ({ args }) => {
     const dialog = await screen.findByRole(
       'dialog',
@@ -676,6 +680,25 @@ export const Failed_Persist: Story = {
     expect(within(dialog).getByText(t('embedder:failure.persistHint'))).toBeInTheDocument()
     expect(within(dialog).queryByText(/try again/i)).not.toBeInTheDocument()
     expect(within(dialog).getByText('ENOSPC: no space left on device')).toBeInTheDocument()
+    await expectCloseOnly(dialog, args.onClose)
+  },
+}
+
+/** A commit whose cleanup kept its files says so, instead of that they were removed. */
+export const Failed_Persist_Kept: Story = {
+  ...failed({
+    kind: 'persist-failed',
+    message: 'EACCES: permission denied',
+    filesRemoved: false,
+  }),
+  play: async ({ args }) => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.persistFailed') },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:failure.persistHintKept'))).toBeInTheDocument()
+    expect(within(dialog).queryByText(t('embedder:failure.persistHint'))).not.toBeInTheDocument()
     await expectCloseOnly(dialog, args.onClose)
   },
 }

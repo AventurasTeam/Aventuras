@@ -127,7 +127,7 @@ function usesFolder(settings: StorySettings, folder: string): boolean {
     return true
   if (settings.embedding_swap_target == null) return false
   const target = markerTarget(settings)
-  return target.backend === 'local' && sanitizeModelDirName(target.modelId) === folder
+  return target?.backend === 'local' && sanitizeModelDirName(target.modelId) === folder
 }
 
 function storedUsesFolder(stored: StoredSettings, folder: string): boolean {

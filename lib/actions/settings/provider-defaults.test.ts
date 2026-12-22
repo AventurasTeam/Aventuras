@@ -17,6 +17,7 @@ import {
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
+import { breakTheReRead } from './__tests__/settings-fixtures'
 import { clearModelCache, storeModelCatalog } from './catalog-store'
 import { removeCustomModelId } from './model-lists'
 import { buildProfileSeedOps, resetProfiles } from './provider-defaults'
@@ -771,8 +772,7 @@ describe('resetProfiles', () => {
 
   it('throws the stale-store error when the re-read fails, the seed on disk', async () => {
     await seedRow({ providers: [ANTHROPIC], defaultProviderId: ANTHROPIC.id })
-    // The re-read fails while the seed still lands: the schema rejects this density.
-    t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    breakTheReRead(t.sqlite)
 
     await expect(resetProfiles(shown(), ctx(), { table: TABLE })).rejects.toHaveProperty(
       'name',

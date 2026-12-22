@@ -10,6 +10,7 @@ import {
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
+import { breakTheReRead } from './__tests__/settings-fixtures'
 import {
   AppSettingsNotSavedError,
   AppSettingsStaleReferenceError,
@@ -53,11 +54,6 @@ function row(id: string = APP_SETTINGS_SINGLETON_ID): Row {
 
 function ctx() {
   return { db: t.db, runInTransaction: t.runInTransaction }
-}
-
-// Store re-read fails while the writer's own columns still land: the schema rejects this density.
-function corruptAppearance(): void {
-  t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
 }
 
 // Counts the batches and the selects reaching the database (rehydrateAppSettings' re-read is one).
@@ -141,7 +137,7 @@ describe('rehydrateOrThrowStale', () => {
   })
 
   it('throws the stale-store error when the row no longer parses', async () => {
-    corruptAppearance()
+    breakTheReRead(t.sqlite)
 
     await expect(rehydrateOrThrowStale({ db: t.db })).rejects.toHaveProperty(
       'name',
@@ -213,7 +209,7 @@ describe('persistAppSettingsOps', () => {
   })
 
   it('throws the stale-store error after a landed write whose re-read fails', async () => {
-    corruptAppearance()
+    breakTheReRead(t.sqlite)
 
     await expect(
       persistAppSettingsOps([appSettingsUpdateOp(t.db, { defaultProviderId: 'prov-1' })], ctx()),
@@ -255,7 +251,7 @@ describe('runReferenceGuarded', () => {
 
 describe('the providers.ts writers under a failed re-read', () => {
   it('addProvider throws the stale-store error, and the row holds the provider', async () => {
-    corruptAppearance()
+    breakTheReRead(t.sqlite)
 
     await expect(addProvider(PROVIDER, ctx())).rejects.toHaveProperty(
       'name',
@@ -282,7 +278,7 @@ describe('the providers.ts writers under a failed re-read', () => {
   it.each(writes)(
     '%s throws the stale-store error, and the row holds its write',
     async (_name, write, landed) => {
-      corruptAppearance()
+      breakTheReRead(t.sqlite)
 
       await expect(write()).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
       landed(row())

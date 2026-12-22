@@ -428,8 +428,10 @@ write's error as technical detail.
 Reachable when the files verify but writing `LICENSE.txt` /
 `.attestation` / `meta.json` fails. Terminal, with Close — the
 partial install is removed, since a half-written install must never
-read as complete. Its hint suggests checking free space and offers no
-retry, and the write's error shows as technical detail.
+read as complete. Its hint says whether the downloaded files went
+([Files that couldn't be removed](#files-that-couldnt-be-removed)),
+suggests checking free space and offers no retry, and the write's error
+shows as technical detail.
 
 ### Files that couldn't be removed
 
@@ -610,7 +612,9 @@ under the copy as technical detail:
   > and try again.
 
 The detail of a rate-limited, refused or unreachable status names the
-HTTP status.
+HTTP status. The model card and license fetches that follow the resolve
+read a 429, a 403 or a 451 the same way; any other failure of theirs
+reads as Unreachable.
 
 ### Sharded ONNX
 

@@ -50,6 +50,16 @@ export function isStoryRoute(
   return params.branchId === branchId || storyBranches.some((row) => row.id === params.branchId)
 }
 
+/** Whether any of the story's in-story routes is on the stack; App Settings and the hub aren't. */
+export function storyOnStack(
+  routes: readonly StackRoute[],
+  storyId: string,
+  branchId: string,
+  storyBranches: readonly { id: string }[],
+): boolean {
+  return routes.some((route) => isStoryRoute(route, storyId, branchId, storyBranches))
+}
+
 /**
  * Whether the last App Settings in `routes` sits on the story's stack (popping back stays in the
  * story); true with none.

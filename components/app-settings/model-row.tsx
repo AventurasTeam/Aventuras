@@ -112,7 +112,7 @@ function CapabilityBadge({
 }) {
   const hitSlop = useChipHitSlop()
   const once = useOneAtATime()
-  const visual = badgeVisual(capability, detected, override)
+  const visual = badgeVisual(detected, override)
   const name = t(`settings:providers.models.badgeState.${visual}`, {
     capability: t(`settings:providers.models.badges.${capability}`),
   })
@@ -206,7 +206,7 @@ export function ModelRow({
         favorite={row.favorite}
         onPress={() => favoriteOnce(onToggleFavorite)}
       />
-      <Text size="sm" numberOfLines={1} className="min-w-0 flex-1 web:font-mono">
+      <Text size="sm" numberOfLines={1} className="min-w-0 flex-1 font-mono">
         {row.id}
       </Text>
       {section === 'text' ? (

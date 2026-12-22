@@ -86,13 +86,16 @@ Used by:
   the nearest one it does, a model that can't turn reasoning off gets
   its lowest setting for `none`, and an OpenAI id the adapter doesn't
   take as a reasoning model gets no reasoning field at all.
-  **Conditional** rendering rules:
-  - Provider known + model supports → control visible.
-  - Provider known + model doesn't → control hidden, info text
+  **Conditional** rendering rules, on the model's resolved `reasoning`
+  flag, detected or set by its
+  [`🧠` badge](../screens/app-settings/app-settings.md#models--split-by-capability):
+  - `true` → control visible.
+  - `false` → control hidden, info text
     `Reasoning: not supported` with a line that no level is sent to
     this model: a model flagged off gets no reasoning field whatever
     level is stored, so a level the user can't see never goes out.
-  - Capability data unavailable → control visible, info text
+  - Absent (unknown: detection reported nothing and no badge set it,
+    or there is no model or provider) → control visible, info text
     `Reasoning: capability data unavailable — the level applies if the model supports it`.
   - Model the app treats as always reasoning (its id's reasoning
     capability is `enforced`; today NanoGPT ids ending `:thinking` or

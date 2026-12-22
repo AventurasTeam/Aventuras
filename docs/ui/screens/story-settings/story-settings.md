@@ -802,7 +802,8 @@ the action row):
   while the embedder turns broken can't start a re-index.
 - **Active progress (`progress != null`):** inline
   `Re-indexing <done> / <total>` row with a `Cancel` button below the
-  action row.
+  action row; a relabel, which re-embeds nothing and so counts
+  nothing, reads `Relabelling…` there instead.
 - **Interrupted swap (`embedding_swap_target != null && progress == null`):**
   inline recovery card below the action row carrying the open-time
   target pre-flight, inline `embedderSwapStore.lastErrorByStory`

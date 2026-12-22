@@ -24,30 +24,29 @@ function setTo(capability: BadgeCapability, value: boolean): CapabilityOverrideC
 }
 
 /**
- * The override one click writes (app-settings.md → Capability badges per category): the flipped
- * value, stored only where it differs from detection (absent counts as off), else the key removed.
- * `toolCalling` with nothing detected cycles no key → `true` → `false` → no key instead.
+ * The override one click writes (app-settings.md → Capability badges per category). With nothing
+ * detected it cycles no key → `true` → `false` → no key; over a detected value it stores the
+ * flipped value where it differs from detection, else removes the key.
  */
 export function nextBadgeChange(
   capability: BadgeCapability,
   detected: boolean | undefined,
   override: boolean | undefined,
 ): CapabilityOverrideChange {
-  if (capability === 'toolCalling' && detected === undefined) {
+  if (detected === undefined) {
     if (override === undefined) return setTo(capability, true)
     return override ? setTo(capability, false) : { remove: [capability] }
   }
-  const next = !(override ?? detected ?? false)
-  return next === (detected ?? false) ? { remove: [capability] } : setTo(capability, next)
+  const next = !(override ?? detected)
+  return next === detected ? { remove: [capability] } : setTo(capability, next)
 }
 
-/** Any stored override reads as the user's; only `toolCalling` has an unknown state. */
+/** Any stored override reads as the user's; with neither override nor detection, unknown. */
 export function badgeVisual(
-  capability: BadgeCapability,
   detected: boolean | undefined,
   override: boolean | undefined,
 ): BadgeVisual {
   if (override !== undefined) return override ? 'user-on' : 'user-off'
   if (detected !== undefined) return detected ? 'detected-on' : 'off'
-  return capability === 'toolCalling' ? 'unknown' : 'off'
+  return 'unknown'
 }

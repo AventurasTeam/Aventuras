@@ -17,6 +17,7 @@ import {
 } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
+import { breakTheReRead } from './__tests__/settings-fixtures'
 import {
   commitProviderEmbedderDefault,
   ensureProviderEmbeddingDim,
@@ -33,10 +34,11 @@ import { AppSettingsStaleStoreError, AppSettingsStaleViewError } from './errors'
 import { addProvider } from './providers'
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
+let sqlite: Awaited<ReturnType<typeof createTestDb>>['sqlite']
 let runInTransaction: Awaited<ReturnType<typeof createTestDb>>['runInTransaction']
 
 beforeEach(async () => {
-  ;({ db, runInTransaction } = await createTestDb())
+  ;({ db, sqlite, runInTransaction } = await createTestDb())
   await db.insert(appSettings).values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS })
   await rehydrateAppSettings(db)
 })
@@ -340,8 +342,7 @@ describe('probeProviderEmbeddingDim', () => {
 
   it('rejects with AppSettingsStaleStoreError, the dimension in the row, when the store re-read fails (C2)', async () => {
     await addProvider(provider, ctx())
-    // The re-read fails while the providers column still lands: the schema rejects this density.
-    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    breakTheReRead(sqlite)
     const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
 
     await expect(probeProviderEmbeddingDim(EMBED_1, ctx(), runTest)).rejects.toBeInstanceOf(
@@ -373,7 +374,7 @@ describe('probeProviderEmbeddingDim', () => {
       await db.run(
         sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', 'http://moved.test/v1')`,
       )
-      await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+      breakTheReRead(sqlite)
       failNextSelect = true
       await runInTransaction(ops)
     }
@@ -412,7 +413,7 @@ describe('probeProviderEmbeddingDim', () => {
     })
     const unreadableAfterTheWrite: typeof runInTransaction = async (ops) => {
       await runInTransaction(ops)
-      await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+      breakTheReRead(sqlite)
       failSelects = true
     }
     const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
@@ -858,7 +859,7 @@ describe('setDefaultEffectiveDim', () => {
       providerId: 'prov-1',
       defaults: { embeddingBackend: 'provider' },
     })
-    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    breakTheReRead(sqlite)
 
     await expect(setDefaultEffectiveDim(256, SHOWN, ctx())).rejects.toMatchObject({
       name: 'AppSettingsStaleViewError',
@@ -973,9 +974,6 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
 
   describe('when the dimension record cannot re-read the store (C2)', () => {
     const MOVED = 'http://moved.test/v1'
-    const breakStoreReads = () =>
-      db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
-
     /**
      * The first write (the dimension's record) is followed by a failing re-read; with `mendTo`,
      * the second write (the default's commit) finds the row readable again.
@@ -988,7 +986,7 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
           await db.update(appSettings).set({ appearance: mendTo })
         }
         await runInTransaction(ops)
-        if (writes === 1) await breakStoreReads()
+        if (writes === 1) breakTheReRead(sqlite)
       }
       return run
     }
@@ -1041,7 +1039,7 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
           await db.run(
             sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', ${MOVED})`,
           )
-          await breakStoreReads()
+          breakTheReRead(sqlite)
           failNextSelect = true
         }
         await runInTransaction(ops)
@@ -1088,7 +1086,7 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
           await db.run(
             sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', ${MOVED})`,
           )
-          await breakStoreReads()
+          breakTheReRead(sqlite)
           failNextSelect = true
         }
       }
@@ -1129,7 +1127,7 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
           )
         }
         await runInTransaction(ops)
-        if (writes === 1) await breakStoreReads()
+        if (writes === 1) breakTheReRead(sqlite)
       }
 
       await expect(
@@ -1173,7 +1171,7 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
           )
         }
         await runInTransaction(ops)
-        if (writes === 1) await breakStoreReads()
+        if (writes === 1) breakTheReRead(sqlite)
       }
 
       await expect(
@@ -1211,7 +1209,7 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
           await db.run(sql`UPDATE app_settings SET providers = json('[]')`)
         }
         await runInTransaction(ops)
-        if (writes === 1) await breakStoreReads()
+        if (writes === 1) breakTheReRead(sqlite)
       }
 
       await expect(
@@ -1273,7 +1271,7 @@ describe('commitProviderEmbedderDefault (probe, then commit)', () => {
                 sql`UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', 'http://x/v1/')`,
               )
             }
-            await breakStoreReads()
+            breakTheReRead(sqlite)
             failNextSelect = true
           }
         }

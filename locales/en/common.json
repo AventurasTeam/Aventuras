@@ -379,6 +379,7 @@
     "providerListLabel": "Providers",
     "noProviders": "No providers configured. Add one in App Settings → Providers.",
     "noMatch": "No models match \"{{query}}\".",
+    "noModelsFetched": "No models fetched",
     "capability": {
       "reasoning": "Reasoning",
       "structuredOutput": "Structured output"

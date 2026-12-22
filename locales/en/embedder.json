@@ -159,7 +159,8 @@
     "runtimeWriteHint": "The downloaded files were removed. Check that Aventuras can write to its data folder, then install the model again.",
     "runtimeWriteHintKept": "The downloaded files couldn’t be removed; installing it again clears them first. Check that Aventuras can write to its data folder.",
     "persistLead": "The model downloaded and verified, but couldn’t be saved.",
-    "persistHint": "Check that there’s enough free space before installing the model again.",
+    "persistHint": "The downloaded files were removed. Check that there’s enough free space before installing the model again.",
+    "persistHintKept": "The downloaded files couldn’t be removed; installing this model again reuses or replaces them. Check that there’s enough free space first.",
     "embedderErrorLead": "The embedder refused to work on this model, so the install stopped.",
     "technicalDetail": "Technical detail"
   },

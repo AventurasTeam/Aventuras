@@ -51,6 +51,24 @@ export class CatalogDimMismatchError extends Error {
   }
 }
 
+/** A Hugging Face request answered with a status the caller treats as a failure. */
+export class HfStatusError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'HfStatusError'
+    this.status = status
+  }
+}
+
+/** A Hugging Face status with its own failure: 429 waits, 403 and 451 refuse. Others: null. */
+export function hfStatusCause(status: number): 'rate-limited' | 'refused' | null {
+  if (status === 429) return 'rate-limited'
+  if (status === 403 || status === 451) return 'refused'
+  return null
+}
+
 export function downloadFailureCode(error: unknown): DownloadFailureCode {
   return error instanceof EmbedderDownloadError ? error.code : 'unknown'
 }

@@ -25,18 +25,17 @@ the bad value, logs it and falls back to the system font.
 
 ## How to apply
 
-- Put a font-stack class on a native text field only behind the web
-  variant: `className="web:font-mono"`. NativeWind's native preset
-  defines no `web:` variant, so the class emits nothing there and the
-  field keeps the system font.
-- Watch for it on any `TextInput`, not only `Input` and `Textarea`:
-  any family class whose value is a stack does the same.
-- `font-mono` on `Text` is safe but shows the system font on Android,
-  not a monospace one.
-- A device check is the only test that sees it. When a slice adds or
-  restyles a native text field, expand it on the AVD and watch
-  logcat for `fontFamily`.
-
-A primitive-level guard (`Input`/`Textarea` refusing a stack on
-native, or a single native mono family) is open in
-[`triage.md`](../triage.md).
+- The native `ThemeProvider` hands NativeWind one family per font slot
+  (`nativeFontVars`, per
+  [`typography.md → Native resolver`](../../ui/foundations/typography.md#native-resolver)),
+  overriding `global.css`'s stacks for everything under it, portals
+  and sheets included: `font-mono` on a native `Input` or `Textarea`
+  is safe there.
+- Keep the resolver the only source of a native font value: a new font
+  slot goes into `nativeFontVars` before any class reads it, and no
+  component passes a stack through `style.fontFamily`.
+- A text field rendered outside every `ThemeProvider` would read the
+  `global.css` stack again and crash; the app mounts none there.
+- A device check is the only test that sees it. When a slice adds a
+  font slot or restyles a native text field, expand it on the AVD and
+  watch logcat for `fontFamily`.

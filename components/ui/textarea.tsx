@@ -48,7 +48,6 @@ export function Textarea({
   const { hostRef, fieldProps } = useControlledTextSync({
     value,
     defaultValue,
-    multiline,
     onChange,
   })
   const fieldRef = mergeRefs(hostRef, ref)

@@ -6,7 +6,6 @@ type TextInputProps = ComponentProps<typeof TextInput>
 export type ControlledTextSyncArgs = {
   value: TextInputProps['value']
   defaultValue: TextInputProps['defaultValue']
-  multiline: TextInputProps['multiline']
   onChange: TextInputProps['onChange']
 }
 

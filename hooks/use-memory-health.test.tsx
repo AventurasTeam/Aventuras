@@ -74,7 +74,7 @@ describe('useMemoryHealth', () => {
   })
 
   it('reads a swap marker with a live run as running, not paused', () => {
-    embedderSwapStore.beginProgress('s1')
+    embedderSwapStore.beginProgress('s1', 'reindex')
     render(<Probe storyId="s1" swapTarget="model-b" />)
     expect(latest).toEqual({ ...HEALTHY, swapRunning: true })
   })

@@ -29,6 +29,8 @@ import {
   downloadFailureCode,
   EmbedderDownloadError,
   HashMismatchError,
+  HfStatusError,
+  hfStatusCause,
   embedderPlatformKey,
   executionProvidersFor,
   findInstallCollision,
@@ -1020,7 +1022,9 @@ function FailedBody({
         <View className="gap-2">
           <Text>{t('embedder:failure.persistLead')}</Text>
           <Text variant="muted" size="sm">
-            {t('embedder:failure.persistHint')}
+            {reason.filesRemoved
+              ? t('embedder:failure.persistHint')
+              : t('embedder:failure.persistHintKept')}
           </Text>
           <TechnicalDetail detail={reason.message} />
         </View>
@@ -1299,7 +1303,12 @@ function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
 // Past persistInstall the import's only failure is the commit's own.
 function commitResolutionOf(state: DialogState): DialogResolution | null {
   if (state.kind === 'import-confirm' && state.failure !== null) {
-    return { kind: 'error', reason: { kind: 'persist-failed', message: state.failure.message } }
+    const { failure } = state
+    const filesRemoved = failure.kind !== 'stage-failed' && failure.filesRemoved
+    return {
+      kind: 'error',
+      reason: { kind: 'persist-failed', message: failure.message, filesRemoved },
+    }
   }
   return resolutionOf(state)
 }
@@ -1402,7 +1411,8 @@ async function resolveHfStep(ctx: {
     })
   } catch (err) {
     if (isCancelled()) return
-    dispatch({ type: 'resolve-failed', cause: 'unreachable', message: messageOf(err) })
+    const cause = err instanceof HfStatusError ? hfStatusCause(err.status) : null
+    dispatch({ type: 'resolve-failed', cause: cause ?? 'unreachable', message: messageOf(err) })
   }
 }
 
@@ -1565,7 +1575,7 @@ function commitFailureAction(
           }
         : { type: 'smoke-test-failed', ...ctx, message }
     case 'persist':
-      return { type: 'persist-failed', message }
+      return { type: 'persist-failed', message, filesRemoved: ctx.filesRemoved }
   }
 }
 

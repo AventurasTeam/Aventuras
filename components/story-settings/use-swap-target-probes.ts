@@ -70,8 +70,8 @@ export function useSwapTargetProbes(
 
   const probeTarget = useCallback(
     (target: EmbeddingTarget) => {
+      if (target.backend !== 'provider') return
       const { providerId, modelId } = target
-      if (target.backend !== 'provider' || providerId == null) return
       const key = embeddingTargetKey(target)
       if (resolveModelCapabilities(providerId, modelId, providers)?.embeddingDim != null) {
         inFlight.current.delete(key)

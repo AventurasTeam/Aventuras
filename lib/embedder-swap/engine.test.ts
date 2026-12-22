@@ -1776,12 +1776,11 @@ describe('relabel refuses a target provider no longer stored', () => {
     const { fn } = makeEmbedRows(sqlite)
     const { deps } = makeDeps(sqlite, runInTransaction, fn)
 
-    // A stale provider id riding on a local target names nothing the story embeds through.
     await relabelModel(deps, {
       storyId: 's1',
       branchIds: ['b1'],
       oldModelId: OLD,
-      target: { modelId: NEW, backend: 'local', providerId: 'prov_gone' },
+      target: { modelId: NEW, backend: 'local' },
     })
 
     expect(storySettings(sqlite)?.embedding_model_id).toBe('model-new')

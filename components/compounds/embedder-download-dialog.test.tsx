@@ -12,6 +12,7 @@ import {
   EMBEDDER_CATALOG,
   EmbedderDownloadError,
   HashMismatchError,
+  HfStatusError,
   runModelCleanup,
   toDialogCatalogEntry,
   tryMarkLocalModelForRemoval,
@@ -590,6 +591,41 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
       kind: 'error',
       reason: { kind: 'resolve-failed', cause: 'refused', message: 'HTTP 403 Forbidden' },
     })
+  })
+
+  it.each([
+    [429, 'Too Many Requests', 'embedder:hf.rateLimited', true],
+    [403, 'Forbidden', 'embedder:hf.refused', false],
+    [451, 'Unavailable For Legal Reasons', 'embedder:hf.refused', false],
+  ] as const)(
+    'reads a card fetch answered %i as the listing would, not as unreachable',
+    async (status, statusText, lead, retryable) => {
+      const detail = `Model-card metadata fetch failed: ${status} ${statusText}`
+      const { driver } = fakeDriver({
+        fetchModelCard: async () => {
+          throw new HfStatusError(status, detail)
+        },
+      })
+      renderDialog({ init: HF_INIT, driver })
+
+      expect(await screen.findByText(t(lead))).toBeTruthy()
+      expect(screen.getByText(detail)).toBeTruthy()
+      expect(screen.queryByText(t('embedder:hf.unreachable'))).toBeNull()
+      expect(screen.queryByRole('button', { name: t('embedder:action.retry') }) !== null).toBe(
+        retryable,
+      )
+    },
+  )
+
+  it('reads a card fetch with any other status as unreachable', async () => {
+    const { driver } = fakeDriver({
+      fetchModelCard: async () => {
+        throw new HfStatusError(500, 'Model-card metadata fetch failed: 500 Server Error')
+      },
+    })
+    renderDialog({ init: HF_INIT, driver })
+
+    expect(await screen.findByText(t('embedder:hf.unreachable'))).toBeTruthy()
   })
 
   it('reports a rate-limited listing as retryable, with its status', async () => {
@@ -1561,7 +1597,11 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
       await waitFor(() =>
         expect(onResolve).toHaveBeenCalledWith({
           kind: 'error',
-          reason: { kind: 'persist-failed', message: 'EACCES: permission denied' },
+          reason: {
+            kind: 'persist-failed',
+            message: 'EACCES: permission denied',
+            filesRemoved: true,
+          },
         }),
       )
       expect(onResolve).toHaveBeenCalledTimes(1)
@@ -1592,7 +1632,11 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
       await waitFor(() =>
         expect(onResolve).toHaveBeenCalledWith({
           kind: 'error',
-          reason: { kind: 'persist-failed', message: 'EACCES: permission denied' },
+          reason: {
+            kind: 'persist-failed',
+            message: 'EACCES: permission denied',
+            filesRemoved: true,
+          },
         }),
       )
       expect(onResolve).toHaveBeenCalledTimes(1)
@@ -1652,7 +1696,11 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
       await waitFor(() =>
         expect(onResolve).toHaveBeenCalledWith({
           kind: 'error',
-          reason: { kind: 'persist-failed', message: 'EACCES: permission denied' },
+          reason: {
+            kind: 'persist-failed',
+            message: 'EACCES: permission denied',
+            filesRemoved: true,
+          },
         }),
       )
       expect(onResolve).toHaveBeenCalledTimes(1)
@@ -1875,6 +1923,24 @@ describe('EmbedderDownloadDialog — a failure says whether its files went', () 
       start: () => confirmImport(),
       removed: t('embedder:import.smokeFailedOneEp'),
       kept: t('embedder:import.smokeFailedOneEpKept'),
+    },
+    'a curated commit': {
+      init: CURATED_INIT,
+      eps: ['cpu'],
+      clearsFirst: 0,
+      over: { smokeTestEmbed: async () => ({ dim: CURATED.dim }), persistInstall: throwing },
+      start: acceptLicense,
+      removed: t('embedder:failure.persistHint'),
+      kept: t('embedder:failure.persistHintKept'),
+    },
+    'an HF-id commit': {
+      init: HF_INIT,
+      eps: ['cpu'],
+      clearsFirst: 1,
+      over: { persistInstall: throwing },
+      start: startHfId,
+      removed: t('embedder:failure.persistHint'),
+      kept: t('embedder:failure.persistHintKept'),
     },
     'an import commit': {
       init: IMPORT_INIT,

@@ -11,7 +11,7 @@ import type {
 import { logger } from '@/lib/diagnostics'
 import { messageOf } from '@/lib/thrown'
 
-import { EmbedderDownloadError } from './failure'
+import { EmbedderDownloadError, ImportCancelledError } from './failure'
 import { resolveHfModel } from './hf-model'
 import { resolveImportPick } from './import-pick.native'
 import { importSetProblem, type ImportSetProblem } from './import-set'
@@ -118,13 +118,6 @@ function writeManifest(dir: Directory, manifest: LocalModelMeta): void {
 // A committed install is never a partial: no download, stage or delete touches a folder holding one.
 function holdsManifest(dir: Directory): boolean {
   return new File(dir, 'meta.json').exists
-}
-
-class ImportCancelledError extends Error {
-  readonly cancelled = true
-  constructor() {
-    super('Import cancelled')
-  }
 }
 
 function importSetMessage(problem: ImportSetProblem): string {

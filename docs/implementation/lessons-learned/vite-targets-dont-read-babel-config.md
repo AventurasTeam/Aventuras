@@ -11,8 +11,26 @@ Storybook — the repo's one Vite target — now passes the plugin explicitly vi
 `framework.options.pluginReactOptions.babel.plugins` in `.storybook/main.ts`.
 The preset spreads that object _after_ its own two flags, so it merges without
 ever re-opening `babel.config.js`. **A new Vite-built target starts from zero
-again and must do the same.** React Compiler is wired there too, ahead of
-worklets ([compiled tests](./compiler-hoists-capture-free-handlers.md)).
+again and must do the same.** React Compiler runs ahead of worklets, as its
+own Vite plugin rather than in that list
+([compiled tests](./compiler-hoists-capture-free-handlers.md); the next
+section says why).
+
+## The compiler can't share plugin-react's Babel pass
+
+`vite-plugin-rnw` runs a nested `@vitejs/plugin-react` 5 whose dev transform
+sets Babel's `retainLines` unless it spots the compiler by the bare name
+`babel-plugin-react-compiler`. The repo passes the compiler resolved through
+`babel-preset-expo`, to test the version the build ships, so it isn't spotted.
+The compiler rewrites multi-line JSX text to its trimmed value but keeps the
+original locations; `retainLines` then puts the line break back before the
+next `{expression}`, and the JSX transform after it trims that line's trailing
+space. `⚠ {value}` on its own line rendered as `⚠value` in every story, while
+Metro, which turns JSX into calls in the same Babel pass, kept the space.
+`reactCompilerVitePlugin` (`scripts/react-compiler.ts`) gives the compiler a
+pass of its own with `retainLines` off, first among the `pre` plugins so
+worklets still sees compiled code; `components/dev/compiled-jsx-text.stories.tsx`
+pins both the compiled output and the space.
 
 ## Libraries in `node_modules` are prebundled without the plugin
 
@@ -64,6 +82,8 @@ _both_ modes with no loud half to catch it.
 - Any new Vite-built target that compiles this repo's components declares
   `react-native-worklets/plugin` in its own Babel plugin list. Assume
   `babel.config.js` is invisible to it.
+- Give it the compiler through `reactCompilerVitePlugin`, never in a Babel pass
+  that may set `retainLines`.
 - Never pass `[]` as a placeholder dependency array. List the real values, or
   omit the argument.
 - Explicit dependency arrays remain the house style at web-reachable call

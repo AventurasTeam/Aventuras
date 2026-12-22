@@ -178,7 +178,7 @@ export function ProviderConfigStep({
                 autoComplete="off"
                 editable={!disabled}
                 aria-invalid={keyError !== undefined}
-                className="web:font-mono"
+                className="font-mono"
               />
             </View>
             <Button

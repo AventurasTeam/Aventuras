@@ -2,14 +2,40 @@ import { storySettingsSchema, type StorySettings } from './story-config-schema'
 import type { SqlOp } from '../types'
 
 /**
- * Where a swap is sending the story. `backend` and `providerId` ride along: the marker is
- * the only record of the target after a crash, and a provider model id resolved against the
- * still-local backend fails as `model-not-installed`.
+ * An embedder a story embeds under, or a swap is sending it to. `backend` and `providerId` ride
+ * along: the marker is the only record of the target after a crash, and a provider model id
+ * resolved against the still-local backend fails as `model-not-installed`. Only a provider target
+ * names a provider.
  */
-export type EmbeddingTarget = {
-  modelId: string
-  backend: 'provider' | 'local'
-  providerId?: string | null
+export type EmbeddingTarget =
+  | { modelId: string; backend: 'provider'; providerId: string }
+  | { modelId: string; backend: 'local'; providerId?: never }
+
+/**
+ * The target stored fields name: a local backend drops any provider id beside it, and a provider
+ * backend with a blank or absent id names no target at all, as the resolver refuses it.
+ */
+export function embeddingTargetOf(
+  modelId: string,
+  backend: EmbeddingTarget['backend'],
+  providerId: string | null | undefined,
+): EmbeddingTarget | null {
+  if (backend === 'local') return { modelId, backend }
+  return providerId != null && providerId.trim() !== '' ? { modelId, backend, providerId } : null
+}
+
+/** The target a story's settings embed under; null for a provider backend with no provider id. */
+export function storyEmbeddingTarget(
+  settings: Pick<
+    StorySettings,
+    'embeddingBackend' | 'embedding_model_id' | 'embedding_provider_id'
+  >,
+): EmbeddingTarget | null {
+  return embeddingTargetOf(
+    settings.embedding_model_id,
+    settings.embeddingBackend,
+    settings.embedding_provider_id,
+  )
 }
 
 /**
@@ -30,7 +56,7 @@ export function embeddingTargetKey(target: EmbeddingTarget): string {
   // common (`nomic-embed-text:latest`), but it is the trailing segment, so it
   // cannot make one key parse two ways.
   return target.backend === 'provider'
-    ? `provider:${encodeURIComponent(target.providerId ?? '')}:${target.modelId}`
+    ? `provider:${encodeURIComponent(target.providerId)}:${target.modelId}`
     : `local:${target.modelId}`
 }
 
@@ -121,7 +147,7 @@ export function setSwapTargetOp(
     {
       embedding_swap_target: target.modelId,
       embedding_swap_backend: target.backend,
-      embedding_swap_provider_id: target.providerId ?? null,
+      embedding_swap_provider_id: target.backend === 'provider' ? target.providerId : null,
       embedding_swap_source_dim: dimensions.sourceDim,
       embedding_swap_target_dim: dimensions.targetDim,
     },
@@ -167,7 +193,7 @@ export function setEmbeddingTargetOp(
     {
       embedding_model_id: target.modelId,
       embeddingBackend: target.backend,
-      embedding_provider_id: isProvider ? (target.providerId ?? null) : null,
+      embedding_provider_id: isProvider ? target.providerId : null,
       ...(!isProvider || opts.dropEffectiveDim ? { effectiveDim: null } : {}),
       ...(opts.upgradeDeclined !== undefined
         ? { embedding_upgrade_declined: opts.upgradeDeclined }

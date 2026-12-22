@@ -91,6 +91,16 @@ Three tiers, narrowest first:
 SQLite remains canonical for persistent data; the Zustand tier is
 the in-memory working copy.
 
+The app-settings snapshot (`getAppSettings()`, `useAppSettings()`)
+hands out the store's live objects, and a run's snapshot holds them by
+reference for the whole run. Its type is readonly one level deep only:
+a `push` or an index assignment on its collections fails to compile,
+but a nested write (`providers[0].apiKey = …`) does not. Writers stay
+**copy, persist, rehydrate** by convention: they never mutate what the
+snapshot returns, and the store changes only through a rehydrate's
+Zod parse. A deep-readonly type was measured at about 108 type errors
+across 40 files (2026-12-20), too wide a ripple for what it guards.
+
 Infrastructure `lib/*` modules that own runtime state internally —
 the `lib/diagnostics` gate, the `lib/toast` queue — keep that store
 **in-module**, not in `lib/stores`. The three tiers above govern the
