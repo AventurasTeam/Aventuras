@@ -30,34 +30,30 @@
     [Slice 7c.3](./03-classifier-panel-piggyback.md) and
     [Slice 7c.8](./08-memory-headroom.md) (the Memory branch; 7c.8 also
     reads the stored definition this slice re-types in the panel data).
-  - `components/compounds/app-actions-menu.tsx`, with Milestone 7's
-    [Slice 7.10](../../07-providers-app-settings-onboarding/slices/10-language-data-about-diagnostics.md)
-    (`:63`); `app-actions-menu-pure.tsx` (stories and test only here),
+  - `components/compounds/app-actions-menu.tsx`,
     `app-actions-menu.test.tsx` and `app-actions-menu-pure.stories.tsx`,
     with Milestone 7b's
-    [Slice 7b.4](../../07b-diagnostics-hub-probe/slices/04-hub-shell-calls-logs.md).
-  - `app/_layout.tsx`, one mount, with 7.9, 7.10, 7.13 and
+    [Slice 7b.4](../../07b-diagnostics-hub-probe/slices/04-hub-shell-calls-logs.md),
+    which edits the menu's hub push (`app-actions-menu.tsx:106`) while
+    this slice edits the group built at `:96-102`.
+  - `app/_layout.tsx`, one mount, with
     [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md).
   - One prop line in each in-story route's `AppActionsMenu` (C8, the
     in-story routes): the reader
-    (`app/reader-composer/[branchId].tsx:2121`, whose other lines 7.9
-    and 7.10 edit), World (`app/world/[branchId].tsx:602`), Plot
-    (`app/plot/[branchId].tsx:442`) and the Chapter Timeline
-    (`app/chapter-timeline/[branchId].tsx:142-149`), where
+    (`app/reader-composer/[branchId].tsx:2162`), World
+    (`app/world/[branchId].tsx:603`), Plot
+    (`app/plot/[branchId].tsx:443`) and the Chapter Timeline
+    (`app/chapter-timeline/[branchId].tsx:146`), where
     [Slice 7c.7](./07-regenerate-summary.md) edits the confirm's hook,
-    the chapter cards' wiring and the confirm's render (`:94-114`,
-    `:178-196`, `:217-229`): the pair 7c.2 ┄ 7c.7.
-- **Ordered before this slice, so no pair:** Milestone 7's 7.7, 7.14 and
-  [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md)
-  (7.15 → 7.7 and 7.15 → 7.14 → 7c.1 → 7c.2). This slice rebases on
-  what they leave: 7.15's hub push off `beforeLeaveStory` (`:84`), its
-  doc comment (`:31-35`) and `onOpenAppSettings` in the Actions menu
-  files, 7.7's mount in `app/_layout.tsx`, and 7.7's, 7.14's and 7.15's
-  reader-route lines.
+    the chapter cards' wiring and the confirm's render (`:95-115`,
+    `:179-197`, `:218-230`): the pair 7c.2 ┄ 7c.7.
   - Barrels and locale files: `lib/db/index.ts`, `lib/stores/index.ts`,
     `lib/world/index.ts`, `locales/en/story-settings.json`,
     `locales/en/common.json` and `locales/en/world.json` gain entries;
     nothing is renamed.
+- **Edits files App Settings runs on:** the shared session core and its
+  snapshot (`components/settings/`), for the confirm note and the typed
+  refusal. App Settings' session tests hold them (criterion 52).
 - **Size:** about 19 tasks. The definition builder 1; the lead and
   leadless-branch reads with `startsNeedingLead` 1; the action's
   definition write, states, read-back and open-story patch 1; the lock,
@@ -94,8 +90,8 @@ app's root.
 ## Background
 
 The Generation tab renders Authoring aids alone
-(`app/story-settings/[storyId].tsx:273-281`), and a section contributes
-settings and columns only (`components/story-settings/save-session.tsx:36-40`),
+(`app/story-settings/[storyId].tsx:280-288`), and a section contributes
+settings and columns only (`components/story-settings/save-session.tsx:47`),
 so `stories.definition` keeps whatever the wizard wrote. The lead is a
 per-branch flag with two logged writers, `setBranchLead` and
 `unsetBranchLead` (`lib/actions/stories/set-lead.ts:114-155`), each
@@ -154,6 +150,10 @@ summary differ, canon wins.
 - [save-sessions.md → Session semantics](../../../../ui/patterns/save-sessions.md#session-semantics),
   [Invalid draft](../../../../ui/patterns/save-sessions.md#invalid-draft)
   and [Navigate-away guard](../../../../ui/patterns/save-sessions.md#navigate-away-guard--global-intercept)
+- Slice 7.4's
+  [Implementation notes](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md#implementation-notes)
+  (what the shared session core holds, and where this slice's channel,
+  rank and note go)
 - [code-conventions.md → State placement](../../../../code-conventions.md#state-placement),
   [Action layer](../../../../code-conventions.md#action-layer),
   [i18n discipline](../../../../code-conventions.md#i18n-discipline)
@@ -182,7 +182,7 @@ summary differ, canon wins.
   and `assertKnownDefinitionKeys(keys)` in a new
   `lib/db/stories/definition-ops.ts`, exported from `lib/db`. They
   mirror `setSettingsKeysOps` and `assertKnownSettingsKeys`
-  (`lib/db/stories/settings-ops.ts:63-109`): one
+  (`lib/db/stories/settings-ops.ts:85-137`): one
   `UPDATE stories SET definition = json_set(definition, '$.<key>', json(?), …), updated_at = ? WHERE id = ?`,
   each key checked against `storyDefinitionSchema.shape`
   (`lib/db/stories/story-config-schema.ts:41-49`) with `Object.hasOwn`,
@@ -192,15 +192,25 @@ summary differ, canon wins.
   the update writes nothing: the builder's doc says so, and the action
   checks the column first (below).
 - **The patch type.** `StorySettingsSessionPatch`
-  (`lib/actions/stories/update-story-settings.ts:45-48`) gains
+  (`lib/actions/stories/update-story-settings.ts:48-51`) gains
   `definition?: Partial<StoryDefinition>`.
-- **The action.** `saveStorySettingsSession` (`:76-126`), for a patch
+- **The embedder's keys are refused.** A settings patch that sets
+  `embeddingBackend`, `embedding_model_id`, `embedding_provider_id`,
+  `effectiveDim` or any `embedding_swap_*` key throws before any write,
+  beside `assertKnownSettingsKeys` (`:61`), in `updateStorySettings` too,
+  which goes through the same function. All pass the schema today and no
+  section sends them; a section that did would write past the checks the
+  embedder's own writers hold, that a provider is still stored among
+  them. `embedding_upgrade_declined` stays writable: the upgrade prompt
+  writes it through `updateStorySettings`
+  (`lib/actions/stories/embedding-upgrade.ts:17`).
+- **The action.** `saveStorySettingsSession` (`:79-101`), for a patch
   whose `definition` has a defined key:
   1. Drops `undefined` values and runs `assertKnownDefinitionKeys` on
      the rest before any read, so an unknown key throws with nothing
-     written, as `settingsOps` does (`:50-60`).
+     written, as `settingsOps` does (`:53-63`).
   2. Reads `status` and `current_branch_id` in one select, beside the
-     column patch's draft check (`:82-90`). A draft story is
+     column patch's draft check (`:85-93`). A draft story is
      `{ status: 'rejected', reason: 'draft story' }`; a story with no
      current branch throws.
   3. Takes `withBranchLeadLock(currentBranchId, …)` (exported from
@@ -214,26 +224,29 @@ summary differ, canon wins.
      value the schema refuses throws before any write (a section bug,
      never user input).
   5. Runs the needs-a-lead check (next section), then the existing gate
-     check (`:92`), then awaits one `runInTransaction` holding the
+     check (`update-story-settings.ts:95`), then hands the write to
+     `trackUserWrite` in that same tick, as today (`:98-100`), so a run
+     reserved right after waits for it before its pre-flight. The write
+     is `commitSession`'s one `runInTransaction` (`:110`), holding the
      settings ops, the column ops and `setDefinitionKeysOps(…)` for the
      changed keys. Nothing awaits between the gate check and the write.
-     The lock is held across the awaited transaction and released when
-     it settles.
+     The lock is held until `commitSession` settles, its read-back
+     included.
 - **Without a definition** the action is today's: no lock, no
   definition read, no change to its order.
 - **The read-back.** After the write the action reads `settings` and
   `definition` together. The settings parse and its corrupt path stay
-  as they are (`:103-114`). When the save carried a definition, the
+  as they are (`:118-129`). When the save carried a definition, the
   read-back definition is parsed with `storyDefinitionSchema`; a failure
   throws after `rehydrateStories`, with no copy of its own, since the
   merged value was parsed before the write and this can't be reached
   from the app.
 - **The open story.** When the open story is this one
-  (`:123-124`), its patch carries the parsed `definition` beside
+  (`:138-139`), its patch carries the parsed `definition` beside
   `settings`, only when the save wrote a definition. A run reads
-  `open.definition` (`lib/pipeline/definitions/generation-context.ts:390`),
+  `open.definition` (`lib/pipeline/definitions/generation-context.ts:388`),
   so the next turn uses the saved one with no reload.
-- **The rejection union** (`:40-42`) becomes
+- **The rejection union** (`update-story-settings.ts:43-45`) becomes
   `'generation in flight' | 'draft story' | 'needs lead' | 'definition unreadable'`.
 
 ### The save's needs-a-lead check (C2, R2)
@@ -266,22 +279,21 @@ summary differ, canon wins.
   pending or failed it publishes none, so Save stays enabled and the
   action is the backstop. A draft that returns to the stored mode and
   narration is clean, so its reason is ignored
-  (`save-session-state.ts:69-71`).
+  (`components/settings/save-session-snapshot.ts:81-83`).
 - **A refused save is never silent: the route toasts it.** The bar and
   the leave dialog render only published section reasons
   (`save-session-chrome.tsx:17-24,38-48,62-69`), and every caller drops
-  the save's outcome (`:49`; `save-session.tsx:444,465`). So when the
+  the save's outcome (`:49`; `save-session-core.tsx:535,556`). So when the
   section published nothing (its read pending or failed) and the
   action refuses, only a toast can say why. The mapping lives in
   `components/story-settings/save-rejection.ts`:
   `saveRejectionError(reason, client: QueryClient): Error`. For
   `'needs lead'` it shows an error toast with the lead-required copy,
   invalidates every branch's lead query (`refreshBranchLead(client)`),
-  and returns a `StorySettingsInvalidSaveError` carrying the same copy
-  and the section id `definition`; for every other reason it returns
+  and returns a `StorySettingsInvalidSaveError`; for every other reason it returns
   `new Error(reason)`, which keeps the generic failed toast
-  (`[storyId].tsx:81-102`), `'definition unreadable'` included. The
-  route's `onCommit` (`:71-79`) throws what it returns. The toast shows
+  (`[storyId].tsx:85-101`), `'definition unreadable'` included. The
+  route's `onCommit` (`:75-83`) throws what it returns. The toast shows
   on every `'needs lead'` refusal, not only when the section published
   nothing: the route can't see the session's snapshot, and the refusal
   is rare, since a section whose read has landed refuses Save first.
@@ -293,45 +305,51 @@ summary differ, canon wins.
 
 ### The session (C2)
 
-In `components/story-settings/save-session.tsx` and
-`save-session-state.ts`, against the per-tab session 7c.1 leaves:
+Story Settings' session is the shared core
+(`components/settings/save-session-core.tsx`, `save-session-snapshot.ts`)
+behind a wrapper that holds its contribution and its merge
+(`components/story-settings/save-session.tsx`), as 7c.1 leaves them:
 
-- **The definition channel.** `SectionCallbacks` (`:36-40`) and
-  `SectionRegistration` (`:519-570`) gain
+- **The definition channel** is the wrapper's, since the core never
+  reads a contribution. Its `SectionRegistration` (`:119-167`) gains
   `getDefinitionPatch?: () => Partial<StoryDefinition>`, under
   `getColumnPatch`'s contract: top-level keys, each value replaced
   whole, only the changed keys diffed against the section's own
-  baseline, side-effect free (it is read twice). `readDraft`
-  (`:138-140`) carries it, the commit (`:305-331`) merges it with a
-  third `reportKeyCollision` owner map (`:113-134`), and `merged` gains
+  baseline, side-effect free (it is read twice). `SectionDraft` (`:47`)
+  and the contribution the hook builds (`:173-182`) carry it, and
+  `mergeSectionDrafts` (`:50-67`) merges it with a third
+  `reportKeyCollision` owner map (`:25-45`), its result gaining
   `definition` when a key is set.
-- **Order within a tab.** Since Slice 7.4 the shared core has the rank:
-  `SectionRegistration` and `SectionDirtyState` carry `rank?: number`
-  (`components/settings/save-session-core.tsx`,
-  `save-session-snapshot.ts`), and `railOrdered` sorts by tab order,
-  then rank (absent reads as 0), then id, for the bar and the merge
-  alike. Story Settings' wrapper `SectionRegistration` gains
-  `rank?: number` and passes it through. The definition section ranks
-  `-1`, so its dirty fields and flagged fields come before Authoring
-  aids', whose id sorts first today.
-- **The confirm's extra line.** `SectionRegistration` and
-  `SectionDirtyState` gain `confirmNote?: string`, compared in
-  `upsertSection` (`:84-102`); `SaveSessionSnapshot` gains
-  `confirmNotes: readonly string[]`, the dirty sections' notes in the
-  same order. `DefinitionalChangeDialog`
+- **Order within a tab** is the core's: `railOrdered`
+  (`save-session-snapshot.ts:60-70`) sorts by tab, then a section's
+  `rank` (absent reads as 0), then id, for the bar and the merge alike.
+  Story Settings' wrapper `SectionRegistration` gains `rank?: number`
+  and passes it through. The definition section ranks `-1`, so its
+  dirty fields and flagged fields come before Authoring aids', whose id
+  sorts first today.
+- **The confirm's extra line** goes in the core, beside `flaggedFields`.
+  Both `SectionRegistration`s and `SectionDirtyState` gain
+  `confirmNote?: string`, compared in `upsertSection`
+  (`save-session-snapshot.ts:96-115`) and in the publish effect's
+  dependencies (`save-session-core.tsx:651-665`); `SaveSessionSnapshot`
+  gains `confirmNotes: readonly string[]`, the dirty sections' notes in
+  the same order. `DefinitionalChangeDialog`
   (`components/story-settings/definitional-change-dialog.tsx:25-78`)
   gains `notes?: readonly string[]`, rendered after the bullets inside
   the description, and `StorySettingsConfirmDialog`
   (`save-session-chrome.tsx:77-88`) passes `snapshot.confirmNotes`.
-- **The invalid error.** `StorySettingsInvalidSaveError(reason, sectionId)`,
-  exported from `save-session.tsx`. The commit's catch (`:332-355`)
-  checks it first: it returns `{ status: 'invalid', reason }`, logs
-  `action_layer.story_settings_save_blocked` with the section id as the
-  invalid-draft path does (`:284-286`), calls no `onSaveFailed`, resets
-  nothing, and leaves a waiting leave queued. Any other throw is
-  unchanged. If Slice 7.4 generalized the session and its core already
-  maps a typed commit error to `invalid` (its stale-reference path),
-  Story Settings uses that hook instead of a check of its own.
+- **The invalid error.** `StorySettingsInvalidSaveError(message)`,
+  exported from the wrapper and recognised by its `classifyCommitError`
+  (`save-session.tsx:69-73`). The core already turns one kind of commit
+  error into `invalid`, with no `onSaveFailed`, no reset and a waiting
+  leave still queued: `stale-reference`
+  (`save-session-core.tsx:394-407`), which App Settings uses. It returns
+  the reason the sections publish, or none, and logs
+  `action_layer.story_settings_save_blocked` with its cause. This refusal
+  is a kind of its own, `refused`, that takes the same path and logs
+  `refused` as the cause. The core never reads the error: nothing on
+  either settings surface reads the outcome's reason, and the toast below
+  carries the copy. Any other throw is unchanged.
 
 ### Definition states (C2)
 
@@ -347,7 +365,7 @@ In `components/story-settings/save-session.tsx` and
   itself (criterion 48). 7c.1 doesn't edit this file.
 - `AboutPanel` keeps its `definition: StoryDefinition | null` prop; the
   route passes the `ok` arm's value, else null (its accent fallback,
-  `about-panel.tsx:72-73`).
+  `about-panel.tsx:71-72`).
 - The Generation panel renders each state (below). `missing` and
   `corrupt` mount no definition section, so no definition patch can be
   built over them; the action's refusal is the backstop.
@@ -364,7 +382,7 @@ In `components/story-settings/save-session.tsx` and
   - The query key is
     `['branch-lead', branchId, settleCount, loadedSignature]`.
     `settleCount` is the generation store's
-    (`lib/stores/generation/generation.ts:278,302,364`), as
+    (`lib/stores/generation/generation.ts:282,306,368`), as
     `useEntryIndex` keys on it (`hooks/use-entry-index.ts:94-111`): it
     rises when a run ends or aborts, so a pass that creates the branch's
     first character refreshes it, and when a reversal ends, which
@@ -421,7 +439,7 @@ In `components/story-settings/save-session.tsx` and
   returns whether the draft's save would be refused for want of a lead
   from the stored definition, the draft and the lead read. The section
   keeps a baseline it resets on Reset, as `AboutPanel` does
-  (`about-panel.tsx:53-69`).
+  (`about-panel.tsx:50-69`).
 - **Mode and narration** are `Select` segments: `Adventure | Creative`,
   `1st | 2nd | 3rd`.
 - **Genre and tone** each render a preset picker, a label input and the
@@ -433,7 +451,7 @@ In `components/story-settings/save-session.tsx` and
   two rows at narrow width. **Setting** is prose only. No AI assist.
 - **The warn-boxes (R6.7).** The flagged-fields box at the tab's top
   shows once the story has a turn, by the route's `storyHasTurns` read,
-  which fails closed (`[storyId].tsx:103-127`), and says a save that
+  which fails closed (`[storyId].tsx:102-126`), and says a save that
   changes mode, narration or wrap POV asks first. The story-content box
   above Story content shows on every story but a draft, first turn or
   not and during a run, with canon's copy (edits propagate from the next
@@ -511,7 +529,7 @@ In `components/story-settings/save-session.tsx` and
 ### Authoring aids reads the draft mode (C2, C4)
 
 - `AuthoringAidsPanel`'s `definition: StoryDefinition | null` prop
-  (`authoring-aids-panel.tsx:50-56`) becomes
+  (`authoring-aids-panel.tsx:49-55`) becomes
   `mode: StoryMode | ComposerModeProblem`, where
   `ComposerModeProblem = 'missing' | 'unrecognized'`. The Generation
   panel passes the draft mode for `ok` and `'missing'` for `missing`.
@@ -519,9 +537,12 @@ In `components/story-settings/save-session.tsx` and
   `isStoryMode` accepts it, and `'unrecognized'` only when it doesn't,
   so a definition broken elsewhere (a missing `genre`) gates the
   composer controls on its mode as today
-  (`authoring-aids-panel.tsx:139-141`). The composer modes gate, wrap
-  POV's inert rule and `Reset to mode defaults` (`:139-169`) read it,
-  with their existing missing and unrecognised copies.
+  (`authoring-aids-panel.tsx:138-140`). The composer modes gate, wrap
+  POV's inert rule and `Reset to mode defaults` (`:138-168`) read it,
+  with their existing missing and unrecognised copies. The panel's
+  `action_layer.unrecognized_story_mode` log (`:142-145`) names the raw
+  mode, which the new prop doesn't carry: planning moves it beside the
+  parse, or drops the raw value from it.
 - **If 7c.9 has not landed,** this slice declares and exports
   `ComposerModeProblem` from `authoring-aids-panel.tsx`, and 7c.9 moves
   it to `composer-controls.tsx` when it lifts the controls, keeping
@@ -540,15 +561,15 @@ In `app/story-settings/[storyId].tsx`, after 7c.1 (the lines cited are
 today's; 7c.1 moves tab selection into its tab hook, and the plan maps
 them):
 
-- The Generation branch (`:273-281`) renders `GenerationPanel` with the
+- The Generation branch (`:280-288`) renders `GenerationPanel` with the
   row's `currentBranchId`, the panel data's definition state and story
   status, and `hasTurns`, which the route hands from
-  `StorySettingsRoute` (`:106-127`) to `StorySettingsSurface`.
+  `StorySettingsRoute` (`:102-126`) to `StorySettingsSurface`.
 - `onCommit` throws `saveRejectionError(result.reason, client)` for a
   rejected result (above).
-- The Actions menu (`:348-366`) gets `gateReason={disabledReason}` and
+- The Actions menu (`:358-376`) gets `gateReason={disabledReason}` and
   `closeChapter={{ branchId: openBranchId, canClose }}` only for an
-  open story, and `story` whenever `currentBranchId` is known.
+  open story, and `story` whenever `currentBranchId` is known, as today.
 - The Generation panel calls `useRefetchBranchLeadOnFocus(currentBranchId)`
   (the connected menu calls it too), and `useLeadlessBranchCount`
   refreshes its own key on focus (above).
@@ -565,9 +586,9 @@ them):
   disable with `gateReason`; the group is undefined when neither is
   present. Capability outranks the gate.
 - **The connected menu.** `AppActionsMenu`'s `closeChapter` prop
-  (`app-actions-menu.tsx:23`) becomes `{ branchId: string; canClose: boolean }`,
+  (`app-actions-menu.tsx:29`) becomes `{ branchId: string; canClose: boolean }`,
   and a new `gateReason?: string` prop carries the run gate's reason.
-  With `story`, the menu builds the group (`:74-80`) whether or not
+  With `story`, the menu builds the group (`:96-102`) whether or not
   `closeChapter` is given, reads `hasCharacter` from
   `useBranchLead(story.branchId)` (true when `characters` is non-empty
   on a ready read) and calls `useRefetchBranchLeadOnFocus` for it. No
@@ -577,15 +598,15 @@ them):
   directly, never `beforeNavigate`.
 - **The five hosts.** Each passes its own gate reason as `gateReason`
   and its close inputs without it:
-  - reader (`app/reader-composer/[branchId].tsx:2121`): `gateReason`,
+  - reader (`app/reader-composer/[branchId].tsx:2162`): `gateReason`,
     `closeChapter={{ branchId, canClose: chapterProgress.canClose }}`;
-  - World (`app/world/[branchId].tsx:602`), Plot
-    (`app/plot/[branchId].tsx:442`) and the Timeline
-    (`app/chapter-timeline/[branchId].tsx:145`): the same, from
+  - World (`app/world/[branchId].tsx:603`), Plot
+    (`app/plot/[branchId].tsx:443`) and the Timeline
+    (`app/chapter-timeline/[branchId].tsx:146`): the same, from
     `useStoryGenerationGate`'s `gateReason`;
   - Story Settings: `disabledReason`, with `closeChapter` only for an
     open story (above).
-- **The pure menu** (`app-actions-menu-pure.tsx:50`) assumes nothing
+- **The pure menu** (`app-actions-menu-pure.tsx:63`) assumes nothing
   about close entries and is unchanged; its stories and the connected
   test change.
 
@@ -603,7 +624,7 @@ them):
   lead a guard would offer only to discard the change the lead is for.
 - **The host.** `LeadPickerHost(): ReactElement | null` in
   `components/entity/lead-picker-host.tsx`, mounted in `app/_layout.tsx`
-  right after `<ChapterOverlaysHost />` (`:121`). It accepts any
+  right after `<ChapterOverlaysHost />` (`:163`). It accepts any
   story's branch: no open-branch prune like the close modal's
   (`chapter-overlays-host.tsx:160-164`). It resolves `useBranchLead`,
   `useLeadWrite` and the branch's gate
@@ -615,7 +636,7 @@ them):
   `No lead` (the field's alone). Rows disable with the uniform
   in-flight tooltip while the branch's gate holds. A pick calls
   `set`, toasts `world:lead.set` on success as World does
-  (`app/world/[branchId].tsx:494`), and closes; a refusal toasts and
+  (`app/world/[branchId].tsx:495`), and closes; a refusal toasts and
   closes. Dismissal closes it. Dialog on desktop, Sheet on phone, per
   the overlays pattern; it registers as a blocking overlay.
 
@@ -638,7 +659,9 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
   `STORY TOOLS` is "present only when a story is open"; it becomes
   present on every in-story surface, the story open or not, and
   `Set lead character…` opens the picker at the app's root for the
-  surface's branch.
+  surface's branch. `GO TO` carries the same clause and is built for
+  Story Settings of a story that isn't open already, so its sentence
+  changes with it.
 - [story-settings.md → Story content](../../../../ui/screens/story-settings/story-settings.md#story-content):
   the preset picker's wording, if planning keeps `PresetBrowser` (Open
   questions).
@@ -647,9 +670,9 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
   `Set lead character…` first), and a `LeadPickerHost` row beside
   `ChapterOverlaysHost`'s.
 - Comments: `panel-data.ts:27-31`, `story-tools-group.ts:13-15`, and in
-  `app-actions-menu.tsx` the `closeChapter` prop doc (`:18-23`, which
+  `app-actions-menu.tsx` the `closeChapter` prop doc (`:24-29`, which
   carries the gate reason and builds `STORY TOOLS` only with the prop)
-  and the line beside the builder call (`:73`, which now sits beside
+  and the line beside the builder call (`:95`, which now sits beside
   the picker opener too).
 
 ## Scope: out
@@ -690,7 +713,10 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
    settings, columns and a definition reaches one `runInTransaction`
    call holding all three kinds of op, and the row then holds all three.
 3. Same file: an unknown definition key throws with `updated_at`,
-   `settings` and `definition` unchanged.
+   `settings` and `definition` unchanged. A settings patch that sets
+   any of the embedder's keys, one case per key, throws the same way,
+   through `updateStorySettings` as well; `embedding_upgrade_declined`
+   still saves.
 4. Same file: a null definition and one failing the schema (an off-enum
    mode; a missing `genre`) each return `'definition unreadable'` with
    the row unchanged, including the same patch's settings; a
@@ -725,7 +751,10 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
     started; after release the save returns `ok`, the unset returns
     `needs-lead`, L is still flagged and the stored mode is `adventure`.
 12. Same file: a run reserved while a definition save waits for the lock
-    makes it return `'generation in flight'` with nothing written.
+    makes it return `'generation in flight'` with nothing written. One
+    reserved right after its gate check waits for the save, and finds
+    the new definition on the open story (`reserveRunAfterGateCheck`, as
+    the settings save's case uses it).
 13. `lib/world/lead.test.ts`: `startsNeedingLead` is true from creative
     and third to adventure, to first and to second, and false between
     two definitions that both need a lead, two that both don't, and
@@ -745,28 +774,30 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
 **The session.**
 
 16. `components/story-settings/save-session.test.tsx`: two sections'
-    definition patches merge into `onCommit`'s `definition`; a key both
+    definition patches, both on one tab, merge into `onCommit`'s
+    `definition`; a key both
     return throws in dev and logs
     `action_layer.story_settings_key_collision` in prod; a clean
     section's `getDefinitionPatch` is never called; a commit with no
     definition key passes no `definition`.
 17. Same file: an `onCommit` throwing `StorySettingsInvalidSaveError`
-    returns `{ status: 'invalid', reason }`, calls no `onSaveFailed`,
-    logs `action_layer.story_settings_save_blocked` with the section
-    id, leaves the sections dirty, and keeps a waiting leave queued
+    returns `{ status: 'invalid' }`, calls no `onSaveFailed`, logs
+    `action_layer.story_settings_save_blocked` with the cause `refused`,
+    leaves the sections dirty, and keeps a waiting leave queued
     with Save, Discard and Cancel answerable. The same holds when no
-    section has published a reason: the snapshot carries no
-    `invalidReason`, so Save stays enabled for a retry.
+    section has published a reason: the snapshot reports nothing
+    invalid, so Save stays enabled for a retry.
     `components/story-settings/save-rejection.test.ts`, with the toast
     and the query client mocked: `saveRejectionError('needs lead', …)`
     shows one error toast with the lead-required copy, invalidates
-    `['branch-lead']`, and returns a `StorySettingsInvalidSaveError`
-    with that copy and the section id `definition`; each other reason
-    returns a plain `Error` and shows no toast.
-18. `save-session-state.test.ts`: on one tab, a `rank: -1` section's
-    dirty and flagged fields come before an unranked section whose id
-    sorts first; `confirmNotes` lists the notes of dirty sections only,
-    in that order.
+    `['branch-lead']`, and returns a `StorySettingsInvalidSaveError`;
+    each other reason returns a plain `Error` and shows no toast.
+18. `save-session.test.tsx`: Story Settings' section hook hands the core
+    its `rank`, so on one tab a `rank: -1` section's dirty and flagged
+    fields come before an unranked section whose id sorts first (the
+    order itself is pinned in `save-session-core.test.tsx`).
+    `save-session-state.test.ts`: `confirmNotes` lists the notes of
+    dirty sections only, in that order.
 19. `components/story-settings/panel-data.test.ts`: the `ready` arm's
     definition is `ok` with the parsed value, `missing` for null,
     `corrupt` with `mode: null` for an off-enum mode, and `corrupt` with
@@ -914,9 +945,11 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
 44. On an adventure story whose branch has no lead, a Memory knob edit
     saves, and then a genre label edit saves, each landing in the
     database.
-45. With no story open, Story Settings reached from the library card's
-    `Edit info`: ⚲ lists `Set lead character…` and no `Close chapter…`,
-    and a pick flags the character in the database.
+45. With no story open, Story Settings reached from the library through
+    App Settings · Embedding models, the story's own row: ⚲ lists
+    `Set lead character…` and no `Close chapter…`, and a pick flags the
+    character in the database. (The library card's `Edit info` opens the
+    story on its way, so it can't stand in.)
 46. On the seeded fork with the sibling branch's flag cleared and a lead
     on the current branch of a creative and third story, changing
     narration to first and pressing Save raises the confirm with "1
@@ -943,34 +976,34 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
     its note for a missing or unreadable one, with its own
     `storyDefinitionSchema` parse removed; its stories for `ok`,
     `missing` and `corrupt` pass.
-49. If Slice 7.10 or 7b.4 has landed, in `app-actions-menu.tsx`: the
-    menu still reads `useDiagnosticsGate()`'s `effectiveEnabled` (7.10),
-    and the hub push keeps its route parameter and self-omission
-    (7b.4). `app-actions-menu.test.tsx` and
-    `app-actions-menu-pure.stories.tsx` keep their cases and plays beside
-    this slice's; `e2e/locators/chrome.ts` and the inventory's
-    `AppActionsMenu` row keep their edits. Slice 7.15 has always landed
-    first (Metadata): this slice rebases on its hub entry off
-    `beforeLeaveStory`, `onOpenAppSettings` and their cases, and keeps
-    them.
-50. If Slice 7.9, 7.10, 7.13 or 7b.1 has landed, in `app/_layout.tsx`:
-    the `AppearanceProviders` wrapper with its store reads (7.9), the language
-    rebuild (7.10), the onboarding gate (7.13), and the main-log bridge
-    and native ceiling in `RootLayout`'s effect (7b.1) stay; the host
-    sits inside the tree the rebuild remounts, after
-    `ChapterOverlaysHost`.
-51. If [Slice 7c.7](./07-regenerate-summary.md) has landed: the Chapter
-    Timeline route keeps its confirm's hook (`:94-114`), its chapter
-    cards' wiring (`:178-196`) and the confirm's render (`:217-229`),
-    and this slice changes only the `AppActionsMenu` props
-    (`:142-149`). If Slice 7.9 or 7.10 has landed, the reader route
-    keeps their lines and this slice changes only its `AppActionsMenu`
-    props (`:2118-2126`); 7.7's, 7.14's and 7.15's lines are there
-    before it.
-52. If Slice 7.4 generalized the session: the definition channel, rank
-    and confirm note live in Story Settings' contribution or the shared
-    core as 7.4's Implementation notes direct, and criteria 16 to 18 pass
-    there.
+49. In `app-actions-menu.tsx` the menu still reads
+    `useDiagnosticsGate()`'s `effectiveEnabled`, and `Open App Settings`
+    keeps its self-omission and its stack rule (`:72-94`), with their
+    cases unedited. If
+    [Slice 7b.4](../../07b-diagnostics-hub-probe/slices/04-hub-shell-calls-logs.md)
+    has landed, the hub push also keeps its route parameter, stack rule
+    and self-omission; `app-actions-menu.test.tsx` and
+    `app-actions-menu-pure.stories.tsx` keep its cases and plays beside
+    this slice's; and `e2e/locators/chrome.ts` and the inventory's
+    `AppActionsMenu` row keep its edits.
+50. In `app/_layout.tsx` the host sits right after `ChapterOverlaysHost`,
+    inside the tree the language rebuild remounts
+    (`UiLanguageRebuildRoot`), and nothing else there changes. If
+    [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md)
+    has landed, its main-log bridge and native ceiling stay outside that
+    tree.
+51. The reader, World, Plot and Chapter Timeline routes change in their
+    `AppActionsMenu` props alone. If
+    [Slice 7c.7](./07-regenerate-summary.md) has landed, the Timeline
+    keeps its edits to the confirm's hook, the chapter cards' wiring and
+    the confirm's render (Metadata has the lines). If
+    [Slice 7c.5](./05-close-conversations-lore-cap.md) has landed,
+    `lib/db/index.ts` keeps its exports.
+52. The definition channel lives in Story Settings' contribution and its
+    merge, and the confirm note and the typed refusal in the shared core.
+    App Settings' session tests and the core's existing cases pass
+    unedited; Story Settings' cases that compare a whole snapshot gain
+    `confirmNotes`.
 
 **Gates and canon.**
 
@@ -1029,14 +1062,6 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
 - **A pending lead read.** The section publishes no lead reason while
   the read is pending or failed; the action refuses behind it and the
   route's toast says why. Recommended as written.
-- **The invalid error's reason through the core.** The shared core's
-  `stale-reference` path (`components/settings/save-session-core.tsx`,
-  the commit's catch) returns the reason the sections publish, or none,
-  and never reads the error, so `StorySettingsInvalidSaveError`'s
-  `reason` wouldn't reach the outcome through that hook as it stands.
-  Default: the classifier hands the error's reason over (a
-  `{ kind, reason }` result), or the definition section publishes its
-  reason before it throws. Found at Slice 7.4's review (2026-12-06).
 - **The milestone's unaudited C2 items** (the settle-counter key with
   the focus refetch, has-a-character from the query on every screen,
   the stored definition read inside the lock) are re-read against the

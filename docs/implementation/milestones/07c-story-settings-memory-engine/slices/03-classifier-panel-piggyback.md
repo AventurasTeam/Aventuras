@@ -3,13 +3,14 @@
 ## Metadata
 
 - **Milestone:** [Milestone 7c: Story Settings, Story Defaults and the memory engine](../milestone.md)
-- **Depends on:** Milestone 7's
-  [Slice 7.1](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md),
-  whose bare `classifier_status.lastError` the failed line shows, and
-  [Slice 7.3](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md),
-  whose gate makes `piggybackMode` alone decide whether piggyback fires,
-  which the toggle rests on
-  ([Dependency graph](../milestone.md#dependency-graph)).
+- **Depends on:** nothing left to land
+  ([Dependency graph](../milestone.md#dependency-graph)). It rests on
+  two pieces of Milestone 7, both on `main`:
+  [Slice 7.1](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md)'s
+  bare `classifier_status.lastError`, which the failed line shows, and
+  [Slice 7.3](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md)'s
+  gate, which makes `piggybackMode` alone decide whether piggyback
+  fires, and which the toggle rests on.
 - **Blocks:** [Slice 7c.9](./09-story-defaults.md), whose Memory mirror
   renders this slice's toggle from the knobs' draft with both slots
   empty.
@@ -19,64 +20,46 @@
   `ClassifierCadenceSection`, and the `recordSlot` and `statusSlot`
   props. Consumes
   [C1](../milestone.md#c1--story-settings-saves-per-tab)'s rule that a
-  link out asks first, through the session's `requestLeave`, which
-  exists today. Follows [C8](../milestone.md#c8--shared-files) and
+  link out asks first, through the session's `requestLeave`. Follows
+  [C8](../milestone.md#c8--shared-files) and
   [C9](../milestone.md#c9--canon).
 - **Gated by C9:** cleared. R5 and R6.3 landed in canon (2026-12-04),
   the button's two extra states with them.
 - **Shares files, unordered (C8).** Each has an "If Slice X has landed"
-  criterion below (criteria 30 to 38).
+  criterion below (criteria 30 to 32 and 35 to 37).
   - With [Slice 7c.8](./08-memory-headroom.md) (C3):
     `components/story-settings/memory-knob-sections.tsx`,
     `memory-knobs.ts`, `memory-knobs-panel.tsx` and the route's Memory
-    branch (`app/story-settings/[storyId].tsx:290-305`), different
+    branch (`app/story-settings/[storyId].tsx:299-315`), different
     sections of each: 7c.8 adds `summarySlot` to
     `RetrievalBudgetsSection`, `budgetTotalOf` to `memory-knobs.ts` and
     `budgetsSummary` to `MemoryKnobsPanel` (C3). And the estimator's
-    `piggybackMode` input, which the second to land wires. Also
-    `lib/pipeline/definitions/generation-context.ts`, where this slice
-    fixes one comment and 7c.8 splits the builder into
-    `readGenerationSources` and `assembleGenerationContext`, keeping
-    `buildGenerationContext`'s signature (C8). And the wireframe
-    `docs/ui/screens/story-settings/story-settings.html`: this slice
-    moves the Classifier section's `classifier context` row, 7c.8 edits
-    the Retrieval budgets section; each edits its own section.
+    `piggybackMode` input, which the second to land wires. And the
+    wireframe `docs/ui/screens/story-settings/story-settings.html`: this
+    slice moves the Classifier section's `classifier context` row, 7c.8
+    edits the Retrieval budgets section; each edits its own section.
   - With [Slice 7c.1](./01-story-settings-per-tab-saves.md) and
     [Slice 7c.2](./02-generation-tab-lead.md): the Story Settings route.
     This slice touches only its Memory branch.
-  - With Milestone 7's
-    [Slice 7.4](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md)
-    (the route's shell import and props, since it renames the settings
-    shell) and
-    [Slice 7.14](../../07-providers-app-settings-onboarding/slices/14-story-overrides-fix-actions.md)
-    (the `slot` read beside `tab`, and the Models branch): the Story
-    Settings route, on lines apart from the Memory branch (C8, "The
-    Story Settings route, across milestones").
   - With [Slice 7c.7](./07-regenerate-summary.md): `per-turn.ts` (this
-    slice the narrative report's build at `:466-475`, 7c.7 the
-    `blockedBy` at `:612`), `per-turn.test.ts` (this slice's
-    `blockCutOff` cases, 7c.7's `blockedBy` assertion at `:202`),
+    slice the narrative report's build at `:459-468`, 7c.7 the
+    `blockedBy` at `:605`), `per-turn.test.ts` (this slice's
+    `blockCutOff` cases, 7c.7's `blockedBy` assertion at `:209-213`),
     `hooks/use-memory-run-outcomes.test.tsx` (this slice's three
     expected strings, 7c.7's regen case) and the `lib/pipeline` barrel,
     where both append. Different lines in each.
   - `e2e/locators/story-settings.ts` and `e2e/harness/seed.ts`, which
     most slices here extend; each adds its own (C8).
-  - With Milestone 7's
-    [Slice 7.7](../../07-providers-app-settings-onboarding/slices/07-model-lists-capability-editors.md)
-    and
-    [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md),
-    and Milestone 7b's
+  - With Milestone 7b's
     [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md)
-    and
-    [Slice 7b.6](../../07b-diagnostics-hub-probe/slices/06-per-turn-inspector.md):
-    `lib/pipeline/definitions/per-turn.ts` and
-    `per-turn-piggyback.ts`; with 7.7 also
-    `lib/db/story-entries/entry-metadata.ts`, in another arm.
-- **Shares files, ordered (no pair):** 7.1 and 7.3 land first and edit
-  `per-turn.ts`, `per-turn-piggyback.ts` and `e2e/harness/seed.ts`
-  (7.3 removes `disablePiggybackCapability` and leaves
-  `setPiggybackMode`). Line numbers in this doc are at `18146ae18`,
-  before either; the executor re-reads them. Locale files: this slice
+    (`lib/pipeline/definitions/per-turn.ts`) and
+    [Slice 7b.6](../../07b-diagnostics-hub-probe/slices/06-per-turn-inspector.md)
+    (`per-turn.ts` and `per-turn-piggyback.ts`).
+- **Works in files Milestone 7 left changed:** `per-turn.ts`,
+  `per-turn-piggyback.ts`, `lib/db/story-entries/entry-metadata.ts` and
+  the Story Settings route. Criteria 33, 34 and 38 list what this slice
+  keeps of its code.
+- **Shares files with no pair to keep.** Locale files: this slice
   adds keys and changes two values in `locales/en/common.json`, and
   renames none. `lib/pipeline/index.ts` gains exports, appended beside
   7c.7's and 7c.8's; `lib/piggyback/index.ts` gains one, and no other
@@ -92,9 +75,9 @@
   toggle and the slots 1; the panel and Run-now state functions with
   their hook 1; the status view, Run now and their stories 1; the
   record's hook and view 1; the record's empty states, the link and the
-  phone story 1; the route's Memory branch 1; the toasts and the
-  comment 1; E2E 1; canon, mutation checks and gates 1. If planning
-  lands past 18, split into two stacked PRs: the engine (the owed read,
+  phone story 1; the route's Memory branch 1; the toasts 1; E2E 1;
+  canon, mutation checks and gates 1. If planning lands past 18, split
+  into two stacked PRs: the engine (the owed read,
   `readClassifierPanel`, `blockCutOff`, the record's read and builder,
   the toasts) as the lower, and the screen (the toggle, the slots, the
   views, the route, E2E) as the upper.
@@ -124,12 +107,12 @@ missing. The engine parts exist but don't fit a screen:
 and close only for the open story
 (`lib/pipeline/definitions/memory-chain.ts:114-129`), while Story
 Settings is often entered with no story open
-(`app/story-settings/[storyId].tsx:192-195`); `runClassifierNow`
+(`app/story-settings/[storyId].tsx:196-198`); `runClassifierNow`
 refuses off the open story's branch
 (`lib/actions/classifier/run-now.ts:17-18`). The stored status holds
 four keys and nothing per pass (`lib/db/world-json-types.ts:3-8`), so
 R5 cut the status block to what is stored, and an in-block cut is only
-logged today (`per-turn.ts:393`). Where this summary and canon differ,
+logged today (`per-turn.ts:385-386`). Where this summary and canon differ,
 canon wins.
 
 ## Required reading
@@ -138,9 +121,8 @@ canon wins.
   whole; [C1](../milestone.md#c1--story-settings-saves-per-tab) ("A
   link out asks first", "The run gate is unchanged");
   [C8](../milestone.md#c8--shared-files) (the per-turn files,
-  `entry-metadata.ts`, the route, the Memory knobs' files,
-  `generation-context.ts`, the E2E harness) and
-  [C9](../milestone.md#c9--canon)
+  `entry-metadata.ts`, the route, the Memory knobs' files, the E2E
+  harness) and [C9](../milestone.md#c9--canon)
 - [milestone.md → Open questions](../milestone.md#open-questions): R5
   and R6.3, and "Canon that disagrees with itself" (where
   `classifierContextEntries` sits);
@@ -175,11 +157,12 @@ canon wins.
 - [save-sessions.md → Navigate-away guard](../../../../ui/patterns/save-sessions.md#navigate-away-guard--global-intercept)
 - Milestone 7's
   [Slice 7.3 → Piggyback's switch](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md#piggybacks-switch-r19)
-  (what 7.3 takes, and the E2E helper it leaves),
+  (the gate the toggle drives),
   [Slice 7.1 → Bare lastError](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md#bare-lasterror)
   and
   [Slice 7.7 → The model a failure names](../../07-providers-app-settings-onboarding/slices/07-model-lists-capability-editors.md#the-model-a-failure-names-c9)
-  (its `cutOffMark` and `entry-metadata.ts` edits beside this slice's)
+  (the `modelRef` on `cutOffMark` and in `entry-metadata.ts`, beside
+  this slice's lines)
 - [code-conventions.md → Module structure](../../../../code-conventions.md#module-structure),
   [State placement](../../../../code-conventions.md#state-placement),
   [i18n discipline](../../../../code-conventions.md#i18n-discipline)
@@ -235,7 +218,7 @@ canon wins.
   it renders what Story Defaults needs (7c.9) and reads no store and no
   database. `MemoryKnobsPanel` (`memory-knobs-panel.tsx:22-28`) gains
   the same two optional props and passes them through, as it passes
-  `embedder` (`:27,69`).
+  `embedder` (`:27,68`).
 - **The section's order** is canon's, less `classifierContextEntries`,
   which stays under Prompt context where the code has it
   (`memory-knob-sections.tsx:244-260`; canon edit below): cadence and
@@ -249,7 +232,7 @@ block as cut off, not as a model that can't write the block
 ([Entry metadata shape](../../../../data-model.md#entry-metadata-shape)).
 
 - **The schema.** `stateReport` in `entryMetadataSchema`
-  (`lib/db/story-entries/entry-metadata.ts:112-186`) gains
+  (`lib/db/story-entries/entry-metadata.ts:124-198`) gains
   `blockCutOff: z.literal(true).optional()`. The object isn't strict, so
   without this field a written mark is stripped on parse. It is nested
   under `stateReport`, which Milestone 7b's Slice 7b.3 already kinds as
@@ -259,22 +242,22 @@ block as cut off, not as a model that can't write the block
   takes an optional `blockCutOff?: true` and writes it when given. Its
   emptiness check doesn't change: a narrative attempt that fired always
   reports, since a missing or empty block fails `state`
-  (`per-turn.ts:363-366`, `lib/piggyback/parse.test.ts:240`).
+  (`per-turn.ts:356-360`, `lib/piggyback/parse.test.ts:235-250`).
 - **Three write points.**
-  - **The narrative report** (`per-turn.ts:466-475`) passes
+  - **The narrative report** (`per-turn.ts:459-468`) passes
     `blockCutOff: true` when `cut?.inBlock` is true. That is the case
-    `per-turn.ts:393` logs as `in-block` and `:527` keeps out of
+    `per-turn.ts:386` logs as `in-block` and `:520` keeps out of
     `cutOff`; the log line and `cutOff` stay as they are. Only the
     narrative's own report carries it: with piggyback off the narrative
     writes no report, so the mark has nowhere to go and the turn reads
     as not tried.
   - **The fallback's rebuild after a recovered turn**
-    (`per-turn-piggyback.ts:676-687`) passes
+    (`per-turn-piggyback.ts:664-675`) passes
     `priorReport?.blockCutOff`, beside the prior `failedFields` and
-    `raw` it already carries. `withFoldChanges` (`:445-463`) spreads the
+    `raw` it already carries. `withFoldChanges` (`:433-451`) spreads the
     rebuilt report, so the field survives it. These are the turns the
     record counts.
-  - **The fallback's own failure** (`:574-576`) spreads `priorReport`,
+  - **The fallback's own failure** (`:562-564`) spreads `priorReport`,
     so it already carries the mark. A test pins it.
 
 ### The owed read, with no side effect
@@ -392,12 +375,24 @@ maps, and writes nothing. It works with no story open.
     entries wait;
   - running: the running line, with no figure;
   - held: canon's held warning;
-  - failed: canon's failed line with the bare reason, and the sentence
+  - failed: canon's failed line with the reason (below), and the sentence
     `It runs again before your next turn.` only when `owed`. No
     `View error details` (R5). A failed status with no stored error
     reads the line without a reason;
   - unreadable: a muted line that the state couldn't be read; loading
     renders nothing.
+- **The failed line's reason.** `lastError` isn't always a sentence. A
+  classifier that doesn't resolve stores the bare `ResolveFailureKind`
+  (`lib/pipeline/definitions/periodic-classifier.ts:390`,
+  `lib/pipeline/call-error.ts:67-69`), and a reply that never parses
+  stores the parser's whole message, which may span lines
+  (`lib/ai/transport/call-with-retry.ts:106-109`). So the line maps the
+  five kinds to short text of its own, held exhaustive by
+  `satisfies Record<ResolveFailureKind, string>`, and prints any other
+  reason on one line (`oneLine`, `lib/text`), clamped to three. The
+  reader's texts for the same kinds open with `Memory update failed:`
+  (`components/reader/system-entry-actions.tsx:116-122`), so they can't
+  follow `Last run failed:`.
 - **Loading happens once per branch.** The hook keeps its last read
   while a re-read runs (React Query's previous data), so a settle or a
   save doesn't blank the block or flicker Run now; a failed re-read
@@ -439,14 +434,17 @@ maps, and writes nothing. It works with no story open.
   the focus (Required reading); the button keeps no focus-dependent
   behaviour, and focus returning to the panel is not required.
 - **The reason** rides the `Button`'s `disabledReason`
-  (`components/ui/button.tsx:83,99,106`), the tooltip and accessibility
-  hint every gated control uses.
+  (`components/ui/button.tsx:85,119,127`), the tooltip and accessibility
+  hint every gated control uses. On web it shows only as the `title` of
+  the button's tooltip wrapper (`components/ui/reason-tooltip.tsx`):
+  RN Web drops the hint.
 - **A press** calls `runClassifierNow(branchId, ctx)` with the app's
   `db` and `runInTransaction`. The pill and banner show the pass, which
   chains nothing (a pass started alone). On a refused start it toasts
   `retryRefusalText(blockedBy, 'reader:systemEntry.passRetryBlocked')`
-  (`components/reader/system-entry-actions.tsx:360-368`), which names
-  the remedy and never the code, and logs
+  (`components/reader/system-entry-actions.tsx:409-416`), which names
+  the remedy and never the code, a pending embedder swap's refusal
+  (`run-now.ts:19-20`) included, and logs
   `app.run_classifier_now_refused` (warn, `branchId`, `blockedBy`). A
   failed pass needs nothing here: `useMemoryRunOutcomes` toasts it and
   the status block re-reads on the settle. A throw logs
@@ -486,7 +484,7 @@ maps, and writes nothing. It works with no story open.
     `CLASSIFIER_FAILURE_FIELD` (`lib/piggyback/unapplied.ts:4`). It is
     checked before parsed: a turn whose fold and fallback both failed
     keeps the layer `piggyback_tagged_block`
-    (`per-turn-piggyback.ts:574-576`);
+    (`per-turn-piggyback.ts:562-564`);
   - **cut off** is a fell-back turn with `cutCause` or `blockCutOff`;
   - **parsed** when the layer is `piggyback_tagged_block` (a cut there
     is ignored);
@@ -525,10 +523,13 @@ maps, and writes nothing. It works with no story open.
 - **The link** calls the wired component's `onOpenEntry(entryId)`,
   which the route builds as
   `session.requestLeave(() => surfaceNavigate(readerHref(branchId, entryId)))`,
-  the breadcrumb's path (`[storyId].tsx:325`). A dirty tab asks first
+  the breadcrumb's path (`[storyId].tsx:335`). A dirty tab asks first
   (C1); the reader beneath is reused and lands on the entry
-  (`app/reader-composer/[branchId].tsx:1864-1877`), or one is pushed
-  when none is.
+  (`app/reader-composer/[branchId].tsx:1896-1905`), or one is pushed
+  when none is. A pushed reader opens the story when it isn't the open
+  one, and asks first while the open one is busy
+  (`hooks/use-open-route-story.ts`), so the link adds no guard of its
+  own.
 - **The hook.** `components/story-settings/use-piggyback-record.ts`
   exports `usePiggybackRecord(branchId)`: a React Query keyed by the
   branch and `settleCount`, re-read on focus, so the record updates as
@@ -536,14 +537,14 @@ maps, and writes nothing. It works with no story open.
 
 ### The route's Memory branch
 
-`app/story-settings/[storyId].tsx:290-305` passes, when
-`currentBranchId` (`:201`) is set:
+`app/story-settings/[storyId].tsx:299-315` passes, when
+`currentBranchId` (`:208`) is set:
 
 - `recordSlot`: `PiggybackRecord` with `branchId`, the stored
   `piggybackMode` from `data.settings`, and `onOpenEntry` as above;
 - `statusSlot`: `ClassifierStatusBlock` with `branchId`, `data.settings`,
-  `openOnBranch` (`openBranchId === currentBranchId`, `:148-150`),
-  `editBlocked` and `disabledReason` (`:202-208`).
+  `openOnBranch` (`openBranchId === currentBranchId`, `:147-149`),
+  `editBlocked` and `disabledReason` (`:209-215`).
 
 With no current branch both are null. Nothing else in the route
 changes.
@@ -551,23 +552,18 @@ changes.
 ### The reader's two toasts
 
 `chrome.memoryUpdateFailed` and `chrome.chapterCloseFailed`
-(`locales/en/common.json:211-212`) become `Memory update failed.` and
+(`locales/en/common.json:233-234`) become `Memory update failed.` and
 `Chapter close failed.`, as
 [During a memory update](../../../../ui/screens/reader-composer/reader-composer.md#during-a-memory-update)
 has them. `hooks/use-memory-run-outcomes.ts` doesn't change; its test's
 three expected strings (`use-memory-run-outcomes.test.tsx:208,240,577`)
 follow.
 
-### Comment and canon edits in this PR
+### Canon edits in this PR
 
 R5's and R6.3's own text landed with the canon pass (C9, 2026-12-04).
-This PR makes the
-rest:
+This PR makes the rest:
 
-- **The comment** at `lib/pipeline/definitions/generation-context.ts:53-56`
-  says the narrative's piggyback decision rests on the mode and the
-  resolved model's capability. After Slice 7.3 it is the story's
-  `piggybackMode` alone; Slice 7.3's sweep doesn't reach this line.
 - [story-settings.md → Classifier](../../../../ui/screens/story-settings/story-settings.md#classifier):
   the Cadence config bullet drops `classifierContextEntries`, which
   [Prompt context](../../../../ui/screens/story-settings/story-settings.md#prompt-context)
@@ -578,6 +574,9 @@ rest:
   a turn counts once, a cut-off turn under cut off and not also under
   fell back; a zero count is left out of its line; and the five
   fell-back turns are among the 20 counted (Open questions).
+- [classifier.md → Status block](../../../../memory/classifier.md#status-block):
+  the failed line's reason reads as text when the stored error is a
+  resolver code, and any other prints on one line, clamped.
 - [observability.md → Subsystem emission inventory](../../../../observability.md#subsystem-emission-inventory):
   the four `app` kinds above, with their levels and fields.
 
@@ -585,10 +584,10 @@ rest:
 
 `storySettings`, under `memory.knobs`: the toggle's label and hint and
 `field.piggybackMode`; under a new `memory.classifier` group: the status
-lines and their parts, Run now and its two reasons, the generic
-start-failed toast, and the record's lines, counts, cut copy per cause,
-unknown model, heading, footnote, empty and failed states. No key is
-renamed.
+lines and their parts, the failed line's five resolver reasons, Run now
+and its two reasons, the generic start-failed toast, and the record's
+lines, counts, cut copy per cause, unknown model, heading, footnote,
+empty and failed states. No key is renamed.
 
 ### E2E harness
 
@@ -597,21 +596,17 @@ name), `Run classifier now`, and the status block's and the record's
 scopes (testIDs, Tier 3), and a record row's entry link by
 `entryRef`, and a seed helper only if the spec needs a status the app
 can't reach from the UI. Both files are shared with most slices here;
-each adds its own (C8). The spec turns
-piggyback on or off with `setPiggybackMode`
-(`e2e/harness/seed.ts:378-380`), which Slice 7.3 leaves in place.
+each adds its own (C8). The seeded stories have piggyback on
+(`lib/db/devtools/seed-dataset.ts:154`), and `setPiggybackMode`
+(`e2e/harness/seed.ts:625-627`) sets it per story before launch.
 
 ## Scope: out
 
-- The piggyback gate reading the mode alone, removing
-  `taggedBlockReliable`, the dev seed's flag, the mock server's text,
-  `disablePiggybackCapability` and the `piggybackFires` description in
-  `templateContextMap.ts` ([Slice 7.3](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md#piggybacks-switch-r19)).
-- Bare `lastError` at its three writers, and the `classifier:` prefix
-  that logs and reader system entries keep
-  ([Slice 7.1](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md#bare-lasterror)).
-- `modelRef` on a `window` cut-off mark and on `systemFailure`
-  ([Slice 7.7](../../07-providers-app-settings-onboarding/slices/07-model-lists-capability-editors.md#the-model-a-failure-names-c9)).
+- What Milestone 7 shipped and this slice only reads: the gate on the
+  mode alone (`resolvePiggybackFires`, `per-turn-piggyback.ts:48-51`),
+  the bare `lastError` at its three writers, with the `classifier:`
+  prefix kept in logs and reader system entries, and `modelRef` on a
+  `window` cut-off mark and on `systemFailure`.
 - The Story Defaults toggle, with no record and no status
   ([Slice 7c.9](./09-story-defaults.md)).
 - Headroom and its estimator; this slice wires only the draft's
@@ -622,9 +617,10 @@ piggyback on or off with `setPiggybackMode`
   tab ([Slice 7c.2](./02-generation-tab-lead.md)).
 - The periodic pass's prompt budget and reconcile's embed timeout
   ([Slice 7c.6](./06-periodic-pass-window.md)).
-- The embedder block (Milestone 7's
-  [Slice 7.16](../../07-providers-app-settings-onboarding/slices/16-story-embedder-block.md))
-  and the Probe section (Milestone 7b's 7b.7).
+- The embedder block, and the Probe section (Milestone 7b's 7b.7),
+  whose switch saves with the tab as a section of its own, never as a
+  key of `MemoryKnobsDraft`
+  ([story-settings.md → Probe](../../../../ui/screens/story-settings/story-settings.md#probe)).
 - The cadence field, its buffer-aware indicator and
   `Create mentioned places`, shipped in Slice 4.4. Cadence stays in the
   save session; "in-place" in canon means on the panel.
@@ -731,9 +727,11 @@ piggyback on or off with `setPiggybackMode`
     place between the cadence and mentioned places; the tab-order case
     lists all eleven keys; every knob key resolves a field label.
 17. `components/story-settings/memory-knobs-panel.stories.tsx`: the
-    toggle renders enabled and saves through the session, the patch
-    carrying `piggybackMode: 'off'` (a `PiggybackToggleSaves` story
-    beside `MentionedPlacesToggleSaves`); it disables with the panel in
+    toggle renders enabled and saves through the session, a stored `on`
+    switched to a patch carrying `piggybackMode: 'off'` (a
+    `PiggybackToggleSaves` story beside `MentionedPlacesToggleSaves`);
+    `ThresholdPresetChipWritesTokens`, which pins the whole patch, gains
+    the key; it disables with the panel in
     `Disabled`; a record slot renders under the toggle and a status slot
     after `Create mentioned places`, and with neither slot the section
     renders as before.
@@ -752,11 +750,14 @@ piggyback on or off with `setPiggybackMode`
     - failed with `owed`: the bare reason and
       `It runs again before your next turn.`; failed without it: the
       reason, and that sentence absent; failed with no stored error:
-      the line with no reason. No failed story has a details control;
+      the line with no reason; failed with `no-model-selected`: its
+      text, and no code; failed with a reason of several lines: one
+      paragraph, clamped to three. No failed story has a details
+      control;
     - `Run classifier now`: disabled with its reason (asserted as the
-      button's hint) for a run in flight, held and not open; disabled
-      with no hint while loading; enabled in idle, failed and
-      unreadable.
+      `title` of the button's tooltip wrapper, as `button.stories.tsx`
+      reads it) for a run in flight, held and not open; disabled with no
+      `title` while loading; enabled in idle, failed and unreadable.
 19. `components/story-settings/piggyback-record.stories.tsx`, one story
     per state, each play asserting its copy through the app's i18n keys:
     - on with nothing tried: the none-yet line;
@@ -776,13 +777,15 @@ piggyback on or off with `setPiggybackMode`
 20. Same stories: pressing a fell-back line's `entry #n` calls
     `onOpenEntry` with that entry's id.
 
-**Toasts and the comment.**
+**The toasts.**
 
 21. `grep -n "runs again before your next turn" locales/en/common.json`
-    prints nothing; `hooks/use-memory-run-outcomes.test.tsx` passes
-    with `Memory update failed.` and `Chapter close failed.`.
-22. `grep -n "resolved model capability" lib/pipeline/definitions/generation-context.ts`
     prints nothing.
+22. `hooks/use-memory-run-outcomes.test.tsx` passes with
+    `Memory update failed.` and `Chapter close failed.`;
+    `periodic-classifier-failures.spec.ts` and
+    `chapter-close-owed.spec.ts`, which read the copy through its keys,
+    pass unedited.
 
 **End to end.**
 
@@ -791,8 +794,9 @@ piggyback on or off with `setPiggybackMode`
     (`setClassifierCadence`), so no pass chains:
     - before any turn, the record says no turn has tried piggyback;
     - three turns on the mock: one with a parsing `<state>` block, one
-      with a malformed block, and one cut inside its block
-      (`cutNextNarrative`). The database shows the third's
+      with a malformed block, and one cut right after its `<state>`
+      opener (`cutNextNarrative`), since a block cut between two whole
+      tags can parse clean and count as parsed. The database shows the third's
       `stateReport.blockCutOff` true and no `cutOff` (Tier 1). The record
       then reads one `seed/narrative` line with one parsed, one fell
       back and one cut off, and lists two fell-back turns;
@@ -844,10 +848,11 @@ mutate, run, restore with `cp`; never `git stash`):
     database (its story renders with no providers), so Slice 7c.9 can
     mount it in Story Defaults; the toggle's label and hint name no
     story, branch or model (review check on the locale keys).
-29. The route's diff touches only the Memory branch (`:290-305`) and
+29. The route's diff touches only the Memory branch (`:299-315`) and
     its imports.
 
-**If the other slice landed first.**
+**What the shared files keep.** Criteria 33, 34 and 38 are Milestone 7's
+code, on `main`; the others hold if the other slice landed first.
 
 30. If [Slice 7c.8](./08-memory-headroom.md) has landed:
     `memory-knob-sections.tsx` keeps `RetrievalBudgetsSection`'s
@@ -855,62 +860,56 @@ mutate, run, restore with `cp`; never `git stash`):
     `memory-knobs-panel.tsx` keeps `budgetsSummary` beside `recordSlot`
     and `statusSlot`; the route's Memory branch keeps its
     `budgetsSummary` and the headroom line's `active` beside this
-    slice's two props. 7c.8's tests and stories pass unedited. And this
-    slice wires the draft's `piggybackMode` into `useMemoryHeadroom`'s
-    settings and its debounced re-run (C3), so the assembly derives
-    whether piggyback fires, whether suggestions ride it and the ids in
-    brackets from the draft: 7c.8's criterion 9 case, toggling the
-    draft's `piggybackMode` with a stubbed estimator larger for `on`,
-    passes. The comment fix (criterion 22) sits on the flags type
-    wherever 7c.8's split of `buildGenerationContext` into
-    `readGenerationSources` and `assembleGenerationContext` put it.
+    slice's two props; `lib/pipeline/index.ts` keeps 7c.8's exports.
+    7c.8's tests and stories pass unedited. And this slice wires the
+    draft's `piggybackMode` into `useMemoryHeadroom`'s settings and its
+    debounced re-run (C3), so the assembly derives whether piggyback
+    fires, whether suggestions ride it and the ids in brackets from the
+    draft: 7c.8's criterion 9 case, toggling the draft's `piggybackMode`
+    with a stubbed estimator larger for `on`, passes.
 31. If [Slice 7c.1](./01-story-settings-per-tab-saves.md) has landed:
-    the route keeps `requestTab`, `selectTab`, `activeTab` and its tab
-    effects outside the Memory branch; the Memory branch gains only this
+    the route keeps the `requestTab` and `activeTab` it takes from 7c.1's
+    tab hook, outside the Memory branch; the Memory branch gains only this
     slice's two props; the record's link still goes through the
     session's `requestLeave`, C1's path for a link out. 7c.1's route and
     session tests pass unedited.
 32. If [Slice 7c.2](./02-generation-tab-lead.md) has landed: the route
     keeps its Generation branch, the `'needs lead'` mapping in
     `onCommit`, the Actions menu's props (`gateReason` and the
-    `closeChapter` shape), the `hasTurns` handoff from
-    `StorySettingsRoute` to `StorySettingsSurface`, and its lead query's
-    focus refresh.
-33. If Milestone 7's
-    [Slice 7.7](../../07-providers-app-settings-onboarding/slices/07-model-lists-capability-editors.md)
-    has landed: `cutOffMark` (`per-turn.ts:122-144`) keeps `modelRef` on
-    a `window` mark; `entry-metadata.ts` keeps `modelRef` in the
-    `cutOff` and `systemFailure` arms. `blockCutOff` stays in
-    `stateReport`, and the record reads `cutOff.cause` alone.
-34. If Milestone 7's
-    [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md)
-    has landed: `per-turn.ts:151` and `per-turn-piggyback.ts:513` keep
-    reading the run's settings snapshot beside this slice's lines.
+    `closeChapter` shape), and the `hasTurns` handoff from
+    `StorySettingsRoute` to `StorySettingsSurface`.
+33. The cut-off marks: `cutOffMark` (`per-turn.ts:129-149`) keeps
+    `modelRef` on a `window` mark, and `entry-metadata.ts` keeps it in
+    the `cutOff` window arm and in `systemFailure`. `blockCutOff` stays
+    in `stateReport`, and the record reads `cutOff.cause` alone.
+34. The run's settings: `per-turn.ts:157` and
+    `per-turn-piggyback.ts:501` keep reading `ctx.runSettings`, since
+    lint bans `appSettingsStore` under `lib/pipeline/definitions/`, and
+    new pipeline cases build their context with `phaseContextFor`
+    (`lib/pipeline/__tests__/phase-context.ts`).
 35. If Milestone 7b's
     [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md)
-    has landed: `per-turn.ts`'s `definePipeline` literal keeps its
-    `anchorMode`, and any summary line 7b.1 records there stays.
+    has landed: `per-turn.ts`'s `definePipeline` literal (`:599-608`)
+    keeps its `anchorMode`.
 36. If Milestone 7b's
     [Slice 7b.6](../../07b-diagnostics-hub-probe/slices/06-per-turn-inspector.md)
-    has landed: `per-turn.ts:436` and `per-turn-piggyback.ts:639` keep
+    has landed: `per-turn.ts:429` and `per-turn-piggyback.ts:627` keep
     `classifierEmbedder(ctx.actionId)`.
 37. If [Slice 7c.7](./07-regenerate-summary.md) has landed: `per-turn.ts`
-    keeps `'chapter-summary-regen'` in the `blockedBy` at `:612`, and
-    `per-turn.test.ts` its assertion of that array (`:202`), beside this
+    keeps `'chapter-summary-regen'` in the `blockedBy` at `:605`, and
+    `per-turn.test.ts` its assertion of that array (`:209-213`), beside this
     slice's `blockCutOff` cases; `hooks/use-memory-run-outcomes.test.tsx`
     keeps 7c.7's case that a regen's `run_complete` posts nothing,
     beside this slice's three changed strings; `lib/pipeline/index.ts`
     keeps 7c.7's exports beside this slice's. 7c.7's tests pass
     unedited.
-38. If Milestone 7's
-    [Slice 7.4](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md)
-    or
-    [Slice 7.14](../../07-providers-app-settings-onboarding/slices/14-story-overrides-fix-actions.md)
-    has landed: `app/story-settings/[storyId].tsx` keeps 7.4's import
-    of the renamed shell and its props, and 7.14's `slot` read beside
-    `tab` and its Models branch; this slice's `recordSlot` and
-    `statusSlot` props sit in the Memory branch beside them (review
-    check against the diff), and 7.4's and 7.14's tests pass unedited.
+38. The route: `app/story-settings/[storyId].tsx` keeps `SettingsShell`
+    and its props, the `slot` read beside `tab`, the Models branch's
+    landing, and the `active` its Memory branch hands the embedder block
+    (`:309`), which rescans the installed models when the tab is shown.
+    This slice's `recordSlot` and `statusSlot` sit beside the last
+    (review check against the diff), and `tabs.test.ts` and the
+    embedder and Models panels' stories pass unedited.
 
 ## Tests
 
@@ -959,7 +958,8 @@ mutate, run, restore with `cp`; never `git stash`):
 - **Reads while the Memory tab is hidden.** Every panel stays mounted
   (C1), so the two reads run whenever Story Settings is open. They are
   two small queries keyed on settles; recommended: no visibility gate.
-  If 7c.8 builds one for the estimator, planning may reuse it.
+  If planning wants one, the route already derives it for the embedder
+  block, `activeTab === 'memory'` (`[storyId].tsx:309`).
 
 ## Implementation notes
 
