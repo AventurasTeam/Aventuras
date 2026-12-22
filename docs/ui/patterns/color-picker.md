@@ -24,9 +24,10 @@ Used by:
 
 ```ts
 type ColorValue = string // hex, e.g. '#3b82f6'
+type ColorSwatch = { color: ColorValue; label: string } // label = aria-label + tooltip
 
 type ColorPickerProps = {
-  swatches: ColorValue[] // curated palette, order = render order
+  swatches: readonly ColorSwatch[] // curated palette, order = render order
   value: ColorValue | null // null = fallback state
   onChange: (next: ColorValue | null) => void
 
@@ -36,6 +37,7 @@ type ColorPickerProps = {
   allowCustom?: boolean // default false
   customWarning?: (hex: ColorValue) => ReactNode | null
   disabled?: boolean
+  disabledReason?: string // each swatch's native accessibility hint while disabled
   className?: string
   testID?: string
 }
@@ -76,10 +78,11 @@ verbatim, that curated swatch shows selected and the `+ custom`
 chip stays at `+`, regardless of how the user originally set the
 value. No provenance state.
 
-**Swatch tooltips.** Curated swatches expose their slot name
-(`red`, `orange`, etc.) as `aria-label` and hover tooltip. Supports
-color-blind users for whom hue alone is not a discriminator. The
-`(none)` swatch tooltip = `fallbackLabel` prop.
+**Swatch tooltips.** Curated swatches expose their `label`, the
+translated slot name (`Red`, `Orange`, etc.), as `aria-label` and
+hover tooltip, never their hex. Supports color-blind users for whom
+hue alone is not a discriminator. The `(none)` swatch tooltip =
+`fallbackLabel` prop.
 
 **Keyboard.** Each swatch is a focusable button; left/right arrow
 keys move focus within the row (roving tabindex). Enter / Space
@@ -137,9 +140,9 @@ hex field = Apply (when valid). Esc = Cancel.
 ## Consumer wiring shape
 
 ```tsx
-// Both consumers derive the render-order array from the palette record —
-// CURATED_ACCENT_PALETTE is a Record<CuratedAccentSlot, string>, not an array.
-const curatedSwatches = CURATED_ACCENT_SLOTS.map((slot) => CURATED_ACCENT_PALETTE[slot])
+// Every consumer takes the curated row from lib/themes, called at render so the
+// slot names follow the applied UI language.
+const curatedSwatches = curatedAccentSwatches()
 
 // App Settings — Appearance · Accent override
 // Read fallbackColor from the unmodified registry entry (not useTheme().theme,

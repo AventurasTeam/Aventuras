@@ -9,7 +9,12 @@ import { commitAppSettingsOps } from './commit-ops'
 import type { ProviderPatch } from './element-patch'
 import { AppSettingsStaleReferenceError } from './errors'
 import { jsonArg } from './json-write'
-import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
+import {
+  appSettingsUpdateOp,
+  persistAppSettingsOps,
+  rehydrateOrThrowStale,
+  runReferenceGuarded,
+} from './persist'
 import type { DbCtx } from '../types'
 
 /**
@@ -99,6 +104,13 @@ export async function recordProviderEmbeddingDim(
   )
 }
 
+/**
+ * A provider the row no longer holds, a delete landing first, throws
+ * `AppSettingsStaleReferenceError` with nothing written; clearing the default needs no guard.
+ */
 export async function setDefaultProvider(id: string | null, ctx: DbCtx): Promise<void> {
-  await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, { defaultProviderId: id })], ctx)
+  const ops = [appSettingsUpdateOp(ctx.db, { defaultProviderId: id })]
+  if (id === null) return persistAppSettingsOps(ops, ctx)
+  await runReferenceGuarded({ providerIds: [id], profileIds: [] }, ops, ctx)
+  await rehydrateOrThrowStale(ctx)
 }

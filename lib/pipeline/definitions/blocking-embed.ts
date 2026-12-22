@@ -1,6 +1,10 @@
 import type { StorySettings } from '@/lib/db'
 import { embedderReadDim, type EmbedderConfig } from '@/lib/embedder'
-import { embeddingProviderFor, resolveStorySwapConfigLive } from '@/lib/embedder-swap'
+import {
+  embeddingProviderFor,
+  resolveStorySwapConfigLive,
+  storyVectorDims,
+} from '@/lib/embedder-swap'
 
 import { runTimeEmbeddingProbe } from './run-time-embedding-probe'
 import type { PhaseFailure } from '../types'
@@ -23,6 +27,7 @@ export async function resolveStoryEmbedder(
   settings: StorySettings,
   signal: AbortSignal,
   actionId: string,
+  vectorDims: (storyId: string, modelId: string) => Promise<number[]> = storyVectorDims,
 ): Promise<{ config: EmbedderConfig; dim: number } | PhaseFailure> {
   const resolution = await resolveStorySwapConfigLive(storyId, {
     modelId: settings.embedding_model_id,
@@ -32,6 +37,24 @@ export async function resolveStoryEmbedder(
   if (!resolution.ok) return embedderInitFailure(`embedder not configured: ${resolution.reason}`)
   const { config } = resolution
   if (config.backend === 'local') return { config, dim: config.dim }
+  const resolved = await resolveProviderDim(config, signal, actionId)
+  if ('status' in resolved) return resolved
+  // A provider can come to serve its model at another dim (a cleared cache re-probed onto a new
+  // upstream). That family holds none of the story's vectors and nothing flags them stale.
+  const stored = await vectorDims(storyId, config.modelId)
+  if (stored.length > 0 && !stored.includes(resolved.dim)) {
+    return embedderInitFailure(
+      `the story's vectors for ${config.modelId} are stored at dim ${stored.join('/')}, but its provider serves dim ${resolved.dim}; re-index the story`,
+    )
+  }
+  return resolved
+}
+
+async function resolveProviderDim(
+  config: Extract<EmbedderConfig, { backend: 'provider' }>,
+  signal: AbortSignal,
+  actionId: string,
+): Promise<{ config: EmbedderConfig; dim: number } | PhaseFailure> {
   const readDim = embedderReadDim(config)
   if (readDim !== null) return { config, dim: readDim }
 

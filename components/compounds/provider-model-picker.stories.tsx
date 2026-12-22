@@ -13,6 +13,7 @@ import {
   type ModelRef,
   type ProviderSource,
 } from './provider-model-picker'
+import { pickerRowId } from './provider-model-picker-scroll'
 import { Text } from '../ui/text'
 
 const ANTHROPIC: ProviderSource = {
@@ -176,10 +177,14 @@ function DemoPicker({
 
 const selectedModel = (modelId: string) => t('modelPicker.selectedModel', { modelId })
 
-// Rows carry `<list id>-<rowId>` ids; the provider-section one is the `provider-` twin.
+// Rows carry `<list id>-<pickerRowId>` ids; the list id is a useId.
+function optionRowNow(source: 'favorite' | 'provider', ref: ModelRef): HTMLElement | undefined {
+  const suffix = `-${pickerRowId(source, ref)}`
+  return screen.queryAllByRole('option').find((el) => el.id.endsWith(suffix))
+}
+
 function providerRowNow(ref: ModelRef): HTMLElement {
-  const suffix = `-provider-${ref.providerId}-${ref.modelId}`
-  const row = screen.queryAllByRole('option').find((el) => el.id.endsWith(suffix))
+  const row = optionRowNow('provider', ref)
   if (row === undefined) throw new Error(`No provider row for ${ref.providerId}/${ref.modelId}`)
   return row
 }
@@ -287,6 +292,30 @@ export const BrokenFavorite: Story = {
   ),
 }
 
+/**
+ * provider-model-picker.md → Favorites pinned section: a `[Provider]` Tag on the model id's line,
+ * ahead of the capability column; the provider-section twin needs none.
+ */
+export const FavoriteRowCarriesProviderTag: Story = {
+  render: () => <DemoPicker />,
+  play: async () => {
+    const ref: ModelRef = { providerId: 'openai', modelId: 'gpt-5' }
+    await userEvent.click(screen.getByRole('button', { name: selectedModel('claude-sonnet-4-7') }))
+    const favorite = await favoriteRow(ref)
+    const id = within(favorite).getByText(ref.modelId).getBoundingClientRect()
+    const tag = within(favorite).getByText('OpenAI').getBoundingClientRect()
+    const caps = within(favorite)
+      .getByTestId('model-picker-capability-reasoning')
+      .getBoundingClientRect()
+    const tagCenter = (tag.top + tag.bottom) / 2
+    await expect(tagCenter).toBeGreaterThan(id.top)
+    await expect(tagCenter).toBeLessThan(id.bottom)
+    await expect(tag.left).toBeGreaterThanOrEqual(id.right)
+    await expect(tag.right).toBeLessThanOrEqual(caps.left)
+    await expect(within(await providerRow(ref)).queryByText('OpenAI')).toBeNull()
+  },
+}
+
 const MISSING_ID = 'claude-removed-model'
 const MISSING_FAVORITE: ModelRef = { providerId: 'anthropic', modelId: 'claude-deprecated-model' }
 
@@ -296,14 +325,10 @@ function missingValueTrigger(): HTMLElement {
   })
 }
 
-// Rows carry `<list id>-<rowId>` ids; the favourite twin is the `favorite-` one.
 async function favoriteRow(ref: ModelRef): Promise<HTMLElement> {
-  const suffix = `-favorite-${ref.providerId}-${ref.modelId}`
   let row: HTMLElement | undefined
   await waitFor(async () => {
-    row = screen
-      .getAllByRole('option', { name: new RegExp(ref.modelId) })
-      .find((el) => el.id.endsWith(suffix))
+    row = optionRowNow('favorite', ref)
     await expect(row).toBeDefined()
   })
   return row!
@@ -325,6 +350,7 @@ export const NoFetchedListMarksNothing: Story = {
     await userEvent.click(trigger)
     const row = await favoriteRow(MISSING_FAVORITE)
     await expect(within(row).queryByTestId('model-picker-broken-favorite')).toBeNull()
+    await expect(within(row).queryByText(`⚠ ${MISSING_FAVORITE.modelId}`)).toBeNull()
   },
 }
 
@@ -343,6 +369,9 @@ export const FetchedListMarksMissingModel: Story = {
     await userEvent.click(trigger)
     const row = await favoriteRow(MISSING_FAVORITE)
     await expect(within(row).getByTestId('model-picker-broken-favorite')).toBeInTheDocument()
+    // provider-model-picker.md → Favorites pinned section: the trigger's warning Tag, named by it.
+    await expect(within(row).getByText(`⚠ ${MISSING_FAVORITE.modelId}`)).toBeInTheDocument()
+    await expect(row).toHaveAccessibleName(new RegExp(`⚠ ${MISSING_FAVORITE.modelId}`))
   },
 }
 
@@ -513,9 +542,7 @@ export const OpensScrolledToSelection: Story = {
     await waitFor(
       async () => {
         const listbox = screen.getByRole('listbox')
-        const row = screen
-          .getAllByRole('option', { name: /model-50/ })
-          .find((el) => el.id.endsWith('-provider-bulk-model-50'))
+        const row = optionRowNow('provider', BULK_SELECTED)
         await expect(row).toBeDefined()
         const box = listbox.getBoundingClientRect()
         const rect = row!.getBoundingClientRect()
@@ -531,6 +558,7 @@ export const OpensScrolledToSelection: Story = {
 const LIST_WAIT = { timeout: 5000 }
 const DISABLED_VALUE: ModelRef = { providerId: 'anthropic', modelId: 'claude-sonnet-4-7' }
 const pickWhileGated = fn()
+const GATE_REASON = 'Generation in progress — fields lock until complete'
 
 const listGone = () => waitFor(() => expect(screen.queryByRole('listbox')).toBeNull(), LIST_WAIT)
 
@@ -556,7 +584,7 @@ function DisableToggleHarness() {
         onFavoriteToggle={() => undefined}
         onAddCustom={() => undefined}
         disabled={disabled}
-        disabledReason="Generation in progress — fields lock until complete"
+        disabledReason={GATE_REASON}
       />
       <TierMark />
     </View>
@@ -570,9 +598,12 @@ async function playForceClose({ phone }: { phone: boolean }) {
   await waitForTier(phone ? 'phone' : 'desktop')
   const trigger = screen.getByRole('button', { name: selectedModel(DISABLED_VALUE.modelId) })
   await expect(trigger).toHaveAttribute('aria-disabled', 'true')
+  // provider-model-picker.md → Props: the run gate's reason as the trigger's web tooltip.
+  await expect(trigger.closest('[title]')).toHaveAttribute('title', GATE_REASON)
 
   await userEvent.keyboard('{F2}')
   await waitFor(() => expect(trigger).not.toHaveAttribute('aria-disabled', 'true'))
+  await expect(trigger.closest('[title]')).toBeNull()
   await userEvent.click(trigger)
   await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'))
   await screen.findByRole('listbox', undefined, LIST_WAIT)
@@ -598,6 +629,10 @@ async function playForceClose({ phone }: { phone: boolean }) {
   await expect(screen.queryByRole('listbox')).toBeNull()
   await expect(pickWhileGated).not.toHaveBeenCalled()
   await expect(trigger).toHaveAccessibleName(selectedModel(DISABLED_VALUE.modelId))
+  // The disabled trigger is pointer-events: none, so the browser's hit test must reach the wrapper.
+  const rect = trigger.getBoundingClientRect()
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+  await expect(hit?.closest('[title]')).toHaveAttribute('title', GATE_REASON)
 
   await userEvent.keyboard('{F2}')
   await waitFor(() => expect(trigger).not.toHaveAttribute('aria-disabled', 'true'))
@@ -993,8 +1028,8 @@ const LONG_AHEAD_PROVIDERS: ProviderSource[] = [
   { ...REFRESH_PROVIDERS[1]!, models: [{ id: 'beta-1' }, { id: 'beta-shared' }] },
 ]
 
-// With a search active the substrate keeps the first match in view whenever the sections change,
-// so a press that rebuilt them would yank the list up and unmount the pressed header.
+// With a search active its first match is highlighted, far above Beta: a press must neither scroll
+// the list back to it nor unmount the pressed header.
 async function playRefreshHoldsScrollAndFocus({ phone }: { phone: boolean }) {
   resetRefreshHarness()
   await waitForTier(phone ? 'phone' : 'desktop')
@@ -1074,9 +1109,7 @@ async function playRefreshKeepsFocusAsRowsShift({ phone }: { phone: boolean }) {
   landPendingRefresh()
   await screen.findByRole('group', { name: sectionHeader('Beta', 2) })
   await waitFor(() =>
-    expect(
-      screen.queryAllByRole('option').some((el) => el.id.endsWith('-favorite-beta-beta-2')),
-    ).toBe(false),
+    expect(optionRowNow('favorite', { providerId: 'beta', modelId: 'beta-2' })).toBeUndefined(),
   )
   await expectSectionAtTop(sectionHeader('Beta', 2), { providerId: 'beta', modelId: 'beta-1' })
   await waitFor(() => expect(refresh).toHaveAttribute('aria-busy', 'false'))

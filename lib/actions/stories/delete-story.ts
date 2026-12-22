@@ -25,7 +25,7 @@ import {
   wizardSessions,
   type SqlOp,
 } from '@/lib/db'
-import { forgetEmbeddingStatus } from '@/lib/embedder-swap'
+import { forgetEmbeddingStatus, storyAdmissionOwner } from '@/lib/embedder-swap'
 import { embedderSwapStore, generationStore, rehydrateStories, undoRedoStore } from '@/lib/stores'
 
 import type { DbCtx } from '../types'
@@ -72,7 +72,10 @@ export function branchRowDeleteOps(
   ]
 }
 
-export type DeleteStoryResult = { status: 'deleted' } | { status: 'rejected'; code: 'story-busy' }
+export type DeleteStoryRefusalCode = 'story-busy' | 'swap-pending'
+export type DeleteStoryResult =
+  | { status: 'deleted' }
+  | { status: 'rejected'; code: DeleteStoryRefusalCode }
 
 /** Transactional cascade of a story's entire owned graph, child -> parent. No DB-level FK cascade exists. */
 export async function deleteStory(
@@ -97,9 +100,13 @@ export async function deleteStory(
   ops.push(ctx.db.delete(branches).where(eq(branches.storyId, storyId)).toSQL())
   ops.push(ctx.db.delete(stories).where(eq(stories.id, storyId)).toSQL())
 
-  // No await before the batch: a run, pending turn or reversal would keep writing to removed rows.
+  // No await before the batch: a run, pending turn, reversal or embedder operation (swap, re-index,
+  // relabel) would keep writing to removed rows.
   if (generationStore.isAnyStoryBranchBusy(storyId, branchIds))
     return { status: 'rejected', code: 'story-busy' }
+  // Not the stored marker: an interrupted swap writes nothing, and its story stays deletable.
+  if (storyAdmissionOwner(storyId) === 'embedder')
+    return { status: 'rejected', code: 'swap-pending' }
   await ctx.runInTransaction(ops)
   // An importer that keeps source ids would inherit this story's stale Later, swap error, count.
   embedderSwapStore.clearDeferredUpgradeFor(storyId)

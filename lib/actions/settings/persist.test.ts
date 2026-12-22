@@ -232,7 +232,13 @@ describe('the providers.ts writers under a failed re-read', () => {
   const writes: [string, () => Promise<void>, (r: Row) => void][] = [
     [
       'setDefaultProvider',
-      () => setDefaultProvider('prov-1', ctx()),
+      async () => {
+        // Its reference guard refuses a provider the row doesn't hold.
+        t.sqlite
+          .prepare('UPDATE app_settings SET providers = json(?)')
+          .run(JSON.stringify([PROVIDER]))
+        await setDefaultProvider('prov-1', ctx())
+      },
       (r) => expect(r.default_provider_id).toBe('prov-1'),
     ],
   ]

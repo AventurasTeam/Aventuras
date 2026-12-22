@@ -251,6 +251,9 @@ type DeriveAccentSurface<M extends ThemeMode = ThemeMode> = {
   bgSunken: string // active theme's --bg-sunken (dark landedTintShare)
 }
 
+// The one builder of a theme's surface, for the provider and App Settings' contrast warning alike.
+function accentSurfaceOf<T extends Theme>(theme: T): DeriveAccentSurface<T['mode']>
+
 // Lowercase #rrggbb; normalizeHexColor (lib/hex-color.ts) is its only source.
 type HexColor = string & { readonly __hexColor: unique symbol }
 
@@ -480,22 +483,26 @@ Every value in the palette must:
 
 ### Recommended starting palette
 
-Seven swatches, Tailwind 600-level baseline. Three values align
-with the [audit utility](#theme-audit-utility) sample set so
-derivation coverage naturally extends.
+Seven swatches, Tailwind 600-level baseline. Orange, green and
+indigo leave it at their own hue, by the least change that clears
+criterion 2 on every canvas. Two values align with the
+[audit utility](#theme-audit-utility) sample set so derivation
+coverage naturally extends.
 
-| Slot     | Hex       | Notes                    |
-| -------- | --------- | ------------------------ |
-| `red`    | `#dc2626` | matches audit sample set |
-| `orange` | `#ea580c` |                          |
-| `green`  | `#16a34a` | matches audit sample set |
-| `teal`   | `#0d9488` |                          |
-| `blue`   | `#2563eb` | matches audit sample set |
-| `indigo` | `#4f46e5` |                          |
-| `pink`   | `#db2777` |                          |
+| Slot     | Hex       | Notes                                                   |
+| -------- | --------- | ------------------------------------------------------- |
+| `red`    | `#dc2626` | matches audit sample set                                |
+| `orange` | `#e55300` | darker than 600 (`#ea580c`): Parchment's canvas         |
+| `green`  | `#169745` | darker than 600 (`#16a34a`): Parchment's, Latte's       |
+| `teal`   | `#0d9488` |                                                         |
+| `blue`   | `#2563eb` | matches audit sample set                                |
+| `indigo` | `#5957ef` | between 500 and 600: the dark canvases, white text kept |
+| `pink`   | `#db2777` |                                                         |
 
-Slot names double as `aria-label` and hover tooltips on the picker
-UI; the picker has no separate visible labels per swatch.
+Slot names, translated, double as `aria-label` and hover tooltips on
+the picker UI (`curatedAccentSwatches()` in `lib/themes` pairs each
+hex with its name); the picker has no separate visible labels per
+swatch.
 
 ### Yellow / amber omission
 

@@ -59,6 +59,13 @@ const PROVIDER_CHANGED: ProviderEmbeddingDimResult = {
 
 const SUPERSEDED: ProviderEmbedderCommitResult = { ok: false, kind: 'superseded' }
 
+/** Stale after a record the row confirmed: `dim` is the dimension it holds, for a commit to hold. */
+class EmbeddingDimRecordedStaleError extends AppSettingsStaleStoreError {
+  constructor(readonly dim: number) {
+    super()
+  }
+}
+
 const pendingDimensionProbes = new Map<string, Promise<ProviderEmbeddingDimResult>>()
 
 // Each default write bumps it as it begins; a provider pick writes only while its bump is the
@@ -184,8 +191,13 @@ export async function probeProviderEmbeddingDim(
   const provider = appSettingsStore
     .getAppSettings()
     .providers.find((candidate) => candidate.id === input.providerId)
+  // Gone before the probe starts reads as gone during it: the same refusal, one copy for both.
   if (provider == null) {
-    return { ok: false, kind: 'init', message: `Provider ${input.providerId} is not configured` }
+    return {
+      ok: false,
+      kind: 'provider-removed',
+      message: `Provider ${input.providerId} is not configured`,
+    }
   }
 
   const bounded = boundedSignal(undefined, EMBEDDING_PROBE_TIMEOUT_MS)
@@ -238,6 +250,7 @@ export async function probeProviderEmbeddingDim(
         },
       )
       if (!confirmed) return PROVIDER_CHANGED
+      throw new EmbeddingDimRecordedStaleError(result.dim)
     }
     throw error
   }
@@ -352,18 +365,20 @@ async function readHeldDimension(held: SQL, db: DbCtx['db']): Promise<number | n
 }
 
 /**
- * After a landed record's failed re-read (C2): the default moves only if the row holds the dim at
- * the probed endpoint, checked in the commit's own batch (a NULL `providers` rolls it back whole).
- * Refused writes nothing; landed resolves ok once the store re-reads, stale only if it can't.
+ * After a landed record's failed re-read (C2): the default moves only if the row still holds the
+ * recorded dim at the probed endpoint, checked in the commit's own batch (a NULL `providers` rolls
+ * it back whole). Refused writes nothing; landed resolves ok once the store re-reads, stale only if
+ * it can't.
  */
 async function commitAfterStaleRecord(
   input: ProviderEmbeddingDimInput,
+  recordedDim: number,
   probedEndpoint: string | undefined,
   isLatest: () => boolean,
   ctx: DbCtx,
 ): Promise<ProviderEmbedderCommitResult> {
   if (!isLatest()) return SUPERSEDED
-  const held = heldDimensionSql(input.providerId, input.modelId, probedEndpoint)
+  const held = heldDimensionSql(input.providerId, input.modelId, probedEndpoint, recordedDim)
   try {
     await ctx.runInTransaction(heldDimensionCommitOps(input, held, ctx.db))
   } catch (error) {
@@ -402,8 +417,8 @@ export async function commitProviderEmbedderDefault(
   } catch (error) {
     // Stale here means the row confirmed the dimension landed, so the pick still commits, its
     // batch guarded against an endpoint moved since.
-    if (error instanceof AppSettingsStaleStoreError) {
-      return commitAfterStaleRecord(input, probedEndpoint, isLatest, ctx)
+    if (error instanceof EmbeddingDimRecordedStaleError) {
+      return commitAfterStaleRecord(input, error.dim, probedEndpoint, isLatest, ctx)
     }
     throw error
   }

@@ -1,7 +1,11 @@
 import type { ModelRef, ProviderSource } from './provider-model-picker'
 
+/**
+ * A row's key: encoding leaves no `:` or whitespace inside a part, so no two refs share one and
+ * the row's DOM id stays a valid IDREF for `aria-activedescendant`.
+ */
 export function pickerRowId(source: 'favorite' | 'provider', ref: ModelRef): string {
-  return `${source}-${ref.providerId}-${ref.modelId}`
+  return `${source}:${encodeURIComponent(ref.providerId)}:${encodeURIComponent(ref.modelId)}`
 }
 
 /**

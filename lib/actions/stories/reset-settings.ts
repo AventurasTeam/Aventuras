@@ -1,4 +1,5 @@
-import { eq } from 'drizzle-orm'
+import { eq, sql, type SQL } from 'drizzle-orm'
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 
 import {
   branches,
@@ -10,6 +11,7 @@ import {
   storySettingsSchema,
   type DbCtx,
   type SqlOp,
+  type StoryDefinition,
   type StorySettings,
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
@@ -73,13 +75,25 @@ function lockedEmbedding(settings: unknown): {
   }
 }
 
+// json_valid first: the column's JSON mapper throws on a malformed blob, the very blob a repair is
+// for; NULL reads as none, so the repair rebuilds it.
+function readableJson<T>(column: AnySQLiteColumn): SQL<T | null> {
+  return sql`CASE WHEN json_valid(${column}) THEN ${column} END`.mapWith(
+    (text: string): T | null => JSON.parse(text) as T,
+  )
+}
+
 export async function resetStorySettings(
   storyId: string,
   ctx: DbCtx,
   nowMs: number = Date.now(),
 ): Promise<void> {
   const [story] = await ctx.db
-    .select({ id: stories.id, definition: stories.definition, settings: stories.settings })
+    .select({
+      id: stories.id,
+      definition: readableJson<StoryDefinition>(stories.definition),
+      settings: readableJson<unknown>(stories.settings),
+    })
     .from(stories)
     .where(eq(stories.id, storyId))
   if (!story) throw new Error('Story not found')
@@ -118,14 +132,8 @@ export async function resetStorySettings(
         embeddingModelId: carried ? carried.modelId : appSettings.embeddingModelId,
         embeddingProviderId: carried ? carried.providerId : appSettings.embeddingProviderId,
       },
-      carried ? carried.effectiveDim : null,
+      carried?.effectiveDim ?? undefined,
     )
-    if (settings.embeddingBackend === 'local') {
-      // Truncation is provider-only, so on local both keys describe nothing while
-      // still reading live — as the swap engine drops them on a flip to local.
-      delete settings.embedding_provider_id
-      delete settings.effectiveDim
-    }
     // A dropped carry relabels the story onto an embedder that never wrote its
     // vectors, and nothing re-derives staleness from a relabel: retrieval misses
     // silently while the pill calls the index current, forever. Flagged on every
@@ -138,14 +146,6 @@ export async function resetStorySettings(
         .where(eq(branches.storyId, storyId))
       staleOps = flagBranchesEmbeddingStaleOps(branchRows.map((branch) => branch.id))
     }
-    // The blob is overwritten below, so this is the only record of what was wrong
-    // with it. Paths, not values: a settings key can hold user prose.
-    logger.error('action_layer.story_settings_repaired', {
-      storyId,
-      issues: stored.error.issues.map((issue) => issue.path.join('.')),
-      carriedEmbedder: carried !== null,
-      dirtiedBranches: staleOps.length > 0,
-    })
     // A carried reference is the story's own, a deletion blocker already; the app's is read from
     // the store, which a delete can outrun.
     const guardedProviderId =
@@ -168,6 +168,14 @@ export async function resetStorySettings(
           new StorySettingsProviderRemovedError(storyId, providerId, { cause }),
       },
     )
+    // The blob is overwritten now, so this is the only record of what was wrong with it; a refused
+    // or failed batch left it as it was. Paths, not values: a settings key can hold user prose.
+    logger.error('action_layer.story_settings_repaired', {
+      storyId,
+      issues: stored.error.issues.map((issue) => issue.path.join('.')),
+      carriedEmbedder: carried !== null,
+      dirtiedBranches: staleOps.length > 0,
+    })
   }
 
   // Mirrors updateStorySettings: a silent return reports success while the

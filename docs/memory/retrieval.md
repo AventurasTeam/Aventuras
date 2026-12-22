@@ -551,7 +551,10 @@ AlertDialog surfaces three options:
       back to resolvable and re-enables `Resume`).
   - **Resume.** If any rows lack a `model_id = NEW` counterpart,
     continue Phase 1 (skip rows that already have one). Then run
-    Phase 2. When a **resolvable** target fails at runtime (network
+    Phase 2. A counterpart counts only in the marker's target dim
+    family, the one Phase 2 publishes; if the first resumed batch is
+    served at another dimension, it drops NEW's rows from the old
+    family and re-embeds those rows into the new one. When a **resolvable** target fails at runtime (network
     error, provider 5xx/auth failure, ONNX/EP init failure),
     `embedderSwapStore` records `lastErrorByStory[storyId]` (cleared on
     the next Resume/swap start, Cancel, or completion) and both
@@ -571,7 +574,10 @@ AlertDialog surfaces three options:
   One exception is a standalone same-model, same-dim re-index.
   Staging upserts in place there, so the rows a cancel would delete
   are the story's only vectors — it clears the marker without
-  deleting anything. Matching model ids at different dimensions are
+  deleting anything. One model id is one vector space, so a switch to
+  another embedder (another provider, or the other backend) serving
+  the same model id at the same dimension stages in place the same
+  way. Matching model ids at different dimensions are
   not this exception: the target family is disposable staging and
   the source family remains the rollback copy.
 
@@ -589,6 +595,11 @@ AlertDialog surfaces three options:
     state and a same-model re-embed leaves no trace to recover the
     split from (same `model_id`, and unchanged content hashes to the
     same `source_hash`), so it conservatively queues the whole story.
+  - **Same-model, another embedder** — the in-place rows re-embedded
+    before the cancel came from the target's embedder, and nothing
+    tells them from the source's, so the cancel flags every row, as a
+    crash-recovered cancel does. It reads the source and target
+    embedders off the story's settings and its marker.
   - **Same-model, cross-dimension** — use the recorded target family
     to identify the staged set, delete that family only, and recompute
     those rows' flags against hashes in the preserved source family.
@@ -613,7 +624,11 @@ AlertDialog surfaces three options:
   [story-open upgrade prompt](#the-story-open-upgrade-prompt) stops
   firing. Recorded wherever this option is chosen, Story Settings
   included: the suppression describes a model the user declined, not
-  the surface they declined it on.
+  the surface they declined it on. A switch that commits, or a
+  relabel, onto any model other than the app default records it too,
+  in the same write: choosing another model turns the default down as
+  surely as Keep does, so the prompt stays away until the app default
+  moves on. A re-index onto the story's own model records nothing.
 - **Skip with relabel.** Bulk-updates this story's recorded
   `embedding_model_id` to the new value without recomputing any
   vectors. `model_id` is part of the vec0 pk and the KNN filter, so
@@ -627,9 +642,12 @@ AlertDialog surfaces three options:
   id actually points to a different model, retrieval quality
   silently degrades and the system has no way to detect that.
   Instantaneous; no swap-target marker (nothing to crash through).
+  A Cancel pressed while it reads the story's vectors stops it before
+  its one transaction posts, leaving everything as it was.
   A provider-backed target fails the transaction whole once that
   provider is no longer stored, so a delete landing first leaves the
-  vectors and the story's recorded embedder untouched.
+  vectors and the story's recorded embedder untouched; one naming no
+  provider is refused before anything runs.
 
 #### The story-open upgrade prompt
 
@@ -790,7 +808,12 @@ dimension (a default set before the probe rule, or a cache an endpoint
 change or `Clear model cache` wiped) is probed once at run time, and
 the run goes on with the result, rather than failing for a dimension
 it can learn. A truncating story whose native dimension is unknown is
-left as it is. A
+left as it is. A provider story whose dimension, cached or probed, is
+no family its stored vectors are in (a cleared cache re-probed onto an
+upstream of another size) fails the run as an embedder failure naming
+both, rather than read a family holding none of its vectors with
+nothing flagged stale; re-indexing the story moves it onto the served
+dimension, as a same-model cross-dimension swap. A
 successful probe persists the positive dimension on that cached model
 (and same-endpoint `/models` refreshes preserve probed `embeddingDim`
 entries for `customModelIds` so launch refreshes do not strip them;

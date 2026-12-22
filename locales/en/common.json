@@ -52,7 +52,16 @@
     "customColorValue": "Custom color {{hex}}",
     "hexColor": "Hex color",
     "invalidHex": "Enter a hex color, e.g. {{example}}",
-    "apply": "Apply"
+    "apply": "Apply",
+    "slot": {
+      "red": "Red",
+      "orange": "Orange",
+      "green": "Green",
+      "teal": "Teal",
+      "blue": "Blue",
+      "indigo": "Indigo",
+      "pink": "Pink"
+    }
   },
   "jsonViewer": {
     "title": "Raw JSON",

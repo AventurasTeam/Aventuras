@@ -92,7 +92,7 @@ export function buildStorySettings(
   },
   // Not folded into `app`: the dim is per story (the wizard's Matryoshka pick, or the dim a
   // repaired story carries), not copied off an app-level column like the two above.
-  effectiveDim?: number | null,
+  effectiveDim?: number,
 ): StorySettings {
   const appPalette = app.defaultSuggestionCategories[mode]
   const settings = storySettingsSchema.parse({
@@ -110,12 +110,18 @@ export function buildStorySettings(
     // must not outrank the app-level embedder columns or the story's own dim.
     embedding_model_id: app.embeddingModelId ?? STORY_SETTINGS_DEFAULTS.embedding_model_id,
     embedding_provider_id: app.embeddingProviderId ?? undefined,
-    effectiveDim: effectiveDim ?? undefined,
+    effectiveDim,
   })
   // Zod keeps an `undefined` override as a present own property with no bindable form
   // in the key-scoped settings write. Pruned here so the overrides stay unconditional.
   for (const [key, value] of Object.entries(settings)) {
     if (value === undefined) delete (settings as Record<string, unknown>)[key]
+  }
+  // Both are provider-only (data-model.md → stories.settings); on local they would still read
+  // as live, as the swap engine drops them on a flip to local.
+  if (settings.embeddingBackend === 'local') {
+    delete settings.embedding_provider_id
+    delete settings.effectiveDim
   }
   return settings
 }

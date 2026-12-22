@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   APP_SETTINGS_DEFAULTS,
@@ -23,6 +23,16 @@ import {
   __runTimeEmbeddingProbeConfigured,
   type RunTimeEmbeddingProbe,
 } from './run-time-embedding-probe'
+
+const { storedDims } = vi.hoisted(() => ({
+  storedDims: vi.fn<(storyId: string, modelId: string) => Promise<number[]>>(),
+}))
+
+// No bridge to list vec tables through; each test says where the story's vectors are.
+vi.mock('@/lib/embedder-swap', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  storyVectorDims: storedDims,
+}))
 
 const MODEL = 'text-embedding-3-small'
 
@@ -61,6 +71,10 @@ async function seedStory(
   await rehydrateStories(db)
   return settings
 }
+
+beforeEach(() => {
+  storedDims.mockReset().mockResolvedValue([])
+})
 
 afterEach(() => {
   __resetRunTimeEmbeddingProbe()
@@ -196,6 +210,52 @@ describe('resolveStoryEmbedder on a provider model with no known dim (R17)', () 
       dim: 768,
     })
     expect(probe).not.toHaveBeenCalled()
+  })
+})
+
+// retrieval.md → Capability flags — provider-side: a served dim the story's vectors aren't in.
+describe('resolveStoryEmbedder on a provider serving another dim than the story stores', () => {
+  const failure = (stored: string, served: number) => ({
+    status: 'failed',
+    error: {
+      kind: 'embedder',
+      reason: 'init',
+      detail: `the story's vectors for ${MODEL} are stored at dim ${stored}, but its provider serves dim ${served}; re-index the story`,
+      staleCount: null,
+    },
+  })
+
+  it('fails the run when a cleared cache re-probes onto another dim', async () => {
+    const settings = await seedStory([provider([{ id: MODEL, capabilities: { embedding: true } }])])
+    configureRunTimeEmbeddingProbe(async () => ({ ok: true, dim: 768, ms: 3 }))
+    storedDims.mockResolvedValue([1536])
+
+    await expect(
+      resolveStoryEmbedder('s1', settings, new AbortController().signal, 'act_1'),
+    ).resolves.toEqual(failure('1536', 768))
+    expect(storedDims).toHaveBeenCalledWith('s1', MODEL)
+  })
+
+  it('fails the run on a cached dim the story stores none of its vectors at', async () => {
+    const settings = await seedStory([
+      provider([{ id: MODEL, capabilities: { embedding: true, embeddingDim: 768 } }]),
+    ])
+    storedDims.mockResolvedValue([384, 1536])
+
+    await expect(
+      resolveStoryEmbedder('s1', settings, new AbortController().signal, 'act_1'),
+    ).resolves.toEqual(failure('384/1536', 768))
+  })
+
+  it('reads at a dim one of the story families holds', async () => {
+    const settings = await seedStory([
+      provider([{ id: MODEL, capabilities: { embedding: true, embeddingDim: 768 } }]),
+    ])
+    storedDims.mockResolvedValue([768, 1536])
+
+    await expect(
+      resolveStoryEmbedder('s1', settings, new AbortController().signal, 'act_1'),
+    ).resolves.toMatchObject({ dim: 768 })
   })
 })
 

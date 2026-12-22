@@ -2171,7 +2171,7 @@ const appSettingsRow: NewAppSettings = {
   },
   defaultProviderId: 'prov_local',
   embeddingModelId: 'Xenova/all-MiniLM-L6-v2',
-  embeddingProviderId: 'prov_local',
+  embeddingProviderId: null,
   defaultStorySettings: { activePackId: BUNDLED_PACK_ID },
   defaultCalendarId: DEFAULT_CALENDAR_ID,
   defaultSuggestionCategories: {

@@ -532,7 +532,7 @@
       "init": "The embedder couldn’t start. Check the model’s install or its provider’s settings.",
       "call": "The embedder started but the test embed failed.",
       "endpoint-changed": "The provider changed while this ran. Try again.",
-      "provider-removed": "The provider was removed while this ran.",
+      "provider-removed": "The provider was removed.",
       "save": "Couldn’t save. Try again."
     }
   },

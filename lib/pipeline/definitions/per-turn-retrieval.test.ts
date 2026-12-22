@@ -90,6 +90,8 @@ vi.mock('@/lib/embedder-swap', async (importOriginal) => {
     ...actual,
     refreshEmbeddingStatus: refreshEmbeddingStatusMock,
     composeRetrievalEmbedDeps: composeRetrievalEmbedDepsMock,
+    // No bridge to list vec tables through: the story holds no vectors yet.
+    storyVectorDims: async () => [],
   }
 })
 

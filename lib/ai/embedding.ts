@@ -1,10 +1,11 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { embedMany, type EmbeddingModel } from 'ai'
 
-import { linkedAbort } from '@/lib/abort'
+import { abortCauseOf, linkedAbort } from '@/lib/abort'
 import { registerProviderSecrets } from '@/lib/diagnostics'
 import {
   EmbedderCallError,
+  EmbedderCancelledError,
   EmbedderInitError,
   providerHasEmbeddingEndpoint,
   providerTypeSupportsEmbedding,
@@ -130,7 +131,14 @@ export async function embedViaProvider(
   // C5: one composed signal reaches the SDK, shared by every chunk so a failure aborts the rest.
   const batch = linkedAbort(opts.abortSignal)
   const vectors = new Array<Float32Array>(texts.length)
-  const run: { next: number; done: number; failure?: { error: unknown } } = { next: 0, done: 0 }
+  const run: { next: number; done: number; failure?: { error: unknown; stopped: boolean } } = {
+    next: 0,
+    done: 0,
+  }
+  // A caller's stop is a cancel, as the local runtime reports one (lib/embedder/local/cancel.ts);
+  // its bounded signal's expiry aborts the same way and stays a failed call.
+  const callerStopped = (): boolean =>
+    opts.abortSignal?.aborted === true && abortCauseOf(opts.abortSignal) !== 'timeout'
 
   const runChunks = async (): Promise<void> => {
     while (run.failure === undefined && !batch.signal.aborted && run.next < batches.length) {
@@ -151,7 +159,7 @@ export async function embedViaProvider(
       } catch (error) {
         // The first failure is the call's; the siblings it aborts reject after it, unread.
         if (run.failure === undefined) {
-          run.failure = { error }
+          run.failure = { error, stopped: callerStopped() }
           batch.abort()
         }
         return
@@ -166,9 +174,16 @@ export async function embedViaProvider(
   } finally {
     batch.dispose()
   }
+  if (run.failure?.stopped === true) {
+    throw new EmbedderCancelledError('provider embedding cancelled', run.failure.error)
+  }
   if (run.failure !== undefined) throw embedFailure(run.failure.error)
   // A caller abort with no chunk in flight leaves nothing to reject.
-  if (run.done < batches.length) throw new EmbedderCallError('provider embedding aborted')
+  if (run.done < batches.length) {
+    throw callerStopped()
+      ? new EmbedderCancelledError('provider embedding cancelled')
+      : new EmbedderCallError('provider embedding aborted')
+  }
 
   const dim = vectors[0]?.length ?? 0
   if (vectors.some((vector) => vector.length !== dim)) {

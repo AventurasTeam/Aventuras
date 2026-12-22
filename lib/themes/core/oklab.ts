@@ -1,3 +1,5 @@
+import { hexBytes } from '@/lib/hex-color'
+
 import { themes } from './registry'
 
 /** Gamma-encoded sRGB channels, each 0–1. */
@@ -5,10 +7,9 @@ export type Rgb = readonly [number, number, number]
 
 export type Oklab = readonly [number, number, number]
 
-/** `#rrggbb` → gamma-encoded channels, 0–1. */
+/** `#rgb` or `#rrggbb` → gamma-encoded channels, 0–1. */
 export function srgbChannels(hex: string): Rgb {
-  const n = parseInt(hex.slice(1), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => c / 255) as [number, number, number]
+  return hexBytes(hex).map((c) => c / 255) as [number, number, number]
 }
 
 /** `top` laid at `share` over an opaque `under`, unrounded: CSS `color-mix(in srgb)` over a card. */

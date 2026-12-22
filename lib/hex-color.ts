@@ -17,3 +17,11 @@ export function normalizeHexColor(value: string | null | undefined): HexColor | 
   const expanded = digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits
   return `#${expanded}` as HexColor
 }
+
+/** The 0–255 channels of a `#rgb` or `#rrggbb` colour, either case; throws on anything else. */
+export function hexBytes(hex: string): [number, number, number] {
+  const normalized = normalizeHexColor(hex)
+  if (normalized === null) throw new Error(`invalid hex: ${hex}`)
+  const n = parseInt(normalized.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}

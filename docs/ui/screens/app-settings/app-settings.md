@@ -170,7 +170,13 @@ Each provider carries:
   overrides (`contextWindowOverrides`, `capabilityOverrides`),
   `customModelIds`, and `favoriteModelIds`.
 - **Custom headers** — optional key/value pairs for proxy auth or
-  custom routing. Collapsed by default.
+  custom routing. Collapsed by default. A header change doesn't clear
+  `cachedModels`, unlike an endpoint change: a gateway that routes by
+  header to an upstream of another dimension then fails every embed's
+  size check loudly, where a wipe and the
+  [run-time probe](../../../memory/retrieval.md#capability-flags--provider-side)
+  would store that upstream's vectors silently. `Clear model cache` is
+  the deliberate reset.
 - **Embedding batch limit** — collapsed disclosure below Custom headers,
   rendered only on embedding-capable provider types
   (`providerTypeSupportsEmbedding`: OpenAI-compatible alone in v1;
@@ -508,11 +514,13 @@ override's instead
 - **Rename** — change display name.
 - **Set as default** — moves the ⭐ to this provider; replaces the
   current default (one default total). Triggers update of any
-  "App default" sentinel resolutions.
+  "App default" sentinel resolutions. Refused, writing nothing, once
+  the provider is no longer stored (a delete landing first).
 - **Clear model cache** — non-destructive (no confirmation dialog).
   Clears `cachedModels` and `cachedAt` on this provider (dropping
   stale detected `contextWindow`, `toolCalling`, and probed
-  `embeddingDim` after a same-URL server swap, and resetting this
+  `embeddingDim` after a same-URL server swap or a custom-header change
+  that routes to another upstream, and resetting this
   provider's truncation-toast session dedupe) while preserving
   `contextWindowOverrides`, `capabilityOverrides`, `customModelIds`,
   and `favoriteModelIds`.
@@ -1094,8 +1102,8 @@ overhead)` when the default narrative profile's model has a known
     blocks committing and surfaces the typed error inline so no active
     default lands without a cached `embeddingDim`; a failure that lands
     after the card has closed is toasted instead. The commit itself
-    refuses, writing nothing, when the provider was removed while the
-    probe ran (`The provider was removed while this ran.`) or its
+    refuses, writing nothing, when the provider was removed before or
+    while the probe ran (`The provider was removed.`) or its
     endpoint or that dimension moved (`The provider changed while this
 ran. Try again.`). The latest pick wins:
     a pick whose probe ends after a newer default write began (a pick

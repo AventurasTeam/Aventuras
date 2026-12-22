@@ -134,6 +134,38 @@ describe('ThemeProvider — web', () => {
   })
 })
 
+function NestedRoot({ rootId, nested }: { rootId: string; nested: boolean }) {
+  return (
+    <ThemeProvider themeId={rootId}>
+      {nested ? <ThemeProvider initialThemeId="default-dark">{null}</ThemeProvider> : null}
+    </ThemeProvider>
+  )
+}
+
+const isDark = () => document.documentElement.classList.contains('dark')
+
+describe('ThemeProvider — nested (web)', () => {
+  it("shows a nested provider's theme while it is mounted and hands back the root's after", () => {
+    const { rerender } = render(<NestedRoot rootId="default-light" nested={false} />)
+    expect([dataTheme(), isDark()]).toEqual(['default-light', false])
+
+    rerender(<NestedRoot rootId="default-light" nested />)
+    expect([dataTheme(), isDark()]).toEqual(['default-dark', true])
+
+    rerender(<NestedRoot rootId="default-light" nested={false} />)
+    expect([dataTheme(), isDark()]).toEqual(['default-light', false])
+  })
+
+  it('hands back the root theme as it is at unmount, not as it was at mount', () => {
+    const { rerender } = render(<NestedRoot rootId="default-light" nested />)
+    rerender(<NestedRoot rootId="parchment" nested />)
+
+    rerender(<NestedRoot rootId="parchment" nested={false} />)
+
+    expect([dataTheme(), isDark()]).toEqual(['parchment', false])
+  })
+})
+
 describe('ThemeProvider — following a themeId prop', () => {
   let db: Awaited<ReturnType<typeof createTestDb>>['db']
   let runInTransaction: Awaited<ReturnType<typeof createTestDb>>['runInTransaction']
@@ -241,17 +273,25 @@ function AccentRoot({
   themeId,
   accentOverride,
   nested = false,
+  nestedAccent,
 }: {
   themeId: string
   accentOverride?: string | null
   nested?: boolean
+  nestedAccent?: string
 }) {
   return (
     <ThemeProvider themeId={themeId} accentOverride={accentOverride}>
-      {nested ? <ThemeProvider initialThemeId="default-dark">{null}</ThemeProvider> : null}
+      {nested ? (
+        <ThemeProvider initialThemeId="default-dark" accentOverride={nestedAccent}>
+          {null}
+        </ThemeProvider>
+      ) : null}
     </ThemeProvider>
   )
 }
+
+const NESTED_OVERRIDE = '#db2777'
 
 describe('ThemeProvider — accent override (web)', () => {
   it('an override on Default Dark writes the five accent tokens and the share inline on <html>', () => {
@@ -335,6 +375,35 @@ describe('ThemeProvider — accent override (web)', () => {
 
     rerender(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
     expect(inlineAccent()).toEqual(outer)
+  })
+
+  it("a nested provider with its own override, unmounted, hands back the outer's six", () => {
+    const { rerender } = render(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    const outer = derivedInline(defaultDark)
+
+    rerender(
+      <AccentRoot
+        themeId="default-dark"
+        accentOverride={OVERRIDE}
+        nested
+        nestedAccent={NESTED_OVERRIDE}
+      />,
+    )
+    expect(inlineAccent()['--accent']).toBe(NESTED_OVERRIDE)
+
+    rerender(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    expect(inlineAccent()).toEqual(outer)
+  })
+
+  it('a nested override over an outer provider with none leaves nothing inline once it goes', () => {
+    const { rerender } = render(
+      <AccentRoot themeId="default-dark" nested nestedAccent={NESTED_OVERRIDE} />,
+    )
+    expect(inlineAccent()['--accent']).toBe(NESTED_OVERRIDE)
+
+    rerender(<AccentRoot themeId="default-dark" />)
+
+    expect(inlineAccent()).toEqual({})
   })
 
   it('a dormant override comes back: Default Dark → Parchment → Default Dark re-applies all six', () => {

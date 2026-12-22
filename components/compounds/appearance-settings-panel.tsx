@@ -13,9 +13,9 @@ import type { DensitySetting } from '@/lib/density'
 import { normalizeHexColor } from '@/lib/hex-color'
 import { t } from '@/lib/i18n'
 import {
+  accentSurfaceOf,
   contrastRatio,
-  CURATED_ACCENT_PALETTE,
-  CURATED_ACCENT_SLOTS,
+  curatedAccentSwatches,
   deriveAccent,
   themes,
   type Theme,
@@ -38,8 +38,6 @@ export type AppearanceSettingsPanelProps = {
   onShowJumpToBottomChange: (show: boolean) => void
 }
 
-const ACCENT_SWATCHES = CURATED_ACCENT_SLOTS.map((slot) => CURATED_ACCENT_PALETTE[slot])
-
 const MIN_ACCENT_FG_CONTRAST = 4.5
 
 function toReaderFontScale(value: string): ReaderFontScale | undefined {
@@ -49,12 +47,7 @@ function toReaderFontScale(value: string): ReaderFontScale | undefined {
 function lowContrastWarning(hex: string, theme: Theme): ReactNode {
   const accent = normalizeHexColor(hex)
   if (accent == null) return null
-  const { accentFg } = deriveAccent(accent, {
-    mode: theme.mode,
-    bgBase: theme.colors['--bg-base'],
-    bgRaised: theme.colors['--bg-raised'],
-    bgSunken: theme.colors['--bg-sunken'],
-  })
+  const { accentFg } = deriveAccent(accent, accentSurfaceOf(theme))
   const ratio = contrastRatio(accentFg, accent)
   if (ratio >= MIN_ACCENT_FG_CONTRAST) return null
   // Floored, not rounded: a failing 4.48 must not read as 4.5:1.
@@ -107,7 +100,7 @@ export function AppearanceSettingsPanel({
       {activeTheme?.accentOverridable ? (
         <FormRow label={t('settings:appearance.accent.label')}>
           <ColorPicker
-            swatches={ACCENT_SWATCHES}
+            swatches={curatedAccentSwatches()}
             value={normalizeHexColor(accentOverride)}
             onChange={onAccentChange}
             fallbackColor={activeTheme.colors['--accent']}

@@ -1610,7 +1610,9 @@ queries.
 
 - `tags json` — `string[]`. Indexable via `json_each` for
   search/filter. Not shown on library cards (tag phrases are longer
-  than chip format tolerates).
+  than chip format tolerates). A stored list that isn't JSON reads as
+  no tags, logged: no recovery covers tags, so a missing list is the
+  least surprising read, and the story stays listed.
 - `cover_asset_id text FK → assets.id` — optional. Cards are
   text-first; covers are a power-user enhancement, rendered in a
   future visual-identity pass.
@@ -1667,9 +1669,12 @@ transaction; **referenced/shared resources survive.**
 - **Refused before any write** while a run is registered on the story or any
   of its branches, a turn is pending or its body still runs on one of them
   ([Gate derivation](./generation-pipeline.md#gate-derivation-as-a-selector)),
-  or a reversal is in progress: each would go on writing to rows the cascade
-  removes. Read in memory with no await before the batch's post, as branch
-  delete reads its gate.
+  a reversal is in progress, or an embedder operation (a swap, a re-index or a
+  relabel) holds the story's admission: each would go on writing to rows the
+  cascade removes. Read in memory with no await before the batch's post, as
+  branch delete reads its gate. A swap marker stored with no operation running
+  (an interrupted swap) refuses nothing: it writes nothing, and its vectors go
+  with the story.
 
 ### Story duplicate
 
@@ -1819,7 +1824,7 @@ stories.settings: {
   embedding_swap_provider_id?: string  // target's provider, set alongside embedding_swap_backend='provider'; cleared with the rest of the marker at Phase 2
   embedding_swap_source_dim?: number   // storage family the story reads before Phase 2; lets cancellation distinguish in-place same-dim re-indexing from a same-model-id swap staged into another dim family
   embedding_swap_target_dim?: number   // storage family Phase 1 stages into. Seeded from resolved config and corrected atomically with the first batch if the served dimension differs
-  embedding_upgrade_declined?: string  // app-default model id the user declined at the story-open upgrade prompt. Suppresses that prompt for as long as app_settings.embedding_model_id still equals this value; a default change to any other model lifts it. Optional, so no backfill migration is owed. See docs/memory/retrieval.md → Model swap UX
+  embedding_upgrade_declined?: string  // app-default model id the user declined at the story-open upgrade prompt, or by a committed switch or relabel onto another model. Suppresses that prompt for as long as app_settings.embedding_model_id still equals this value; a default change to any other model lifts it. Optional, so no backfill migration is owed. See docs/memory/retrieval.md → Model swap UX
   embedding_provider_id?: string    // required when embeddingBackend === 'provider'; FK into app_settings.providers[].id picking which provider supplies the embedding endpoint. Distinct from the narrative-side provider routing (a user may run e.g. OpenAI for narrative and a local OpenAI-compatible server for embeddings; only an OpenAI-compatible provider embeds in v1). Null / undefined when embeddingBackend === 'local'.
   retrievalBudgets: {                // per-type token budgets, hard partitions in v1 (no spillover); see docs/memory/retrieval.md → Per-type retrieval budgets
     entities: number

@@ -58,6 +58,8 @@ export type SwapParams = {
   /** Storage family phase 1 is expected to write; the embed response remains authoritative. */
   targetDim?: number | null
   targetConfig: EmbedderConfig
+  /** The app default phase 2 records as declined (retrieval.md → Keep on the current model). */
+  upgradeDeclined?: string
 }
 
 export class SwapInProgressError extends Error {
@@ -207,8 +209,17 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
   // Same-model re-index: stagedIds can't tell a pre-existing vector from a freshly
   // re-embedded one (identical model_id), so don't skip anything — re-embed every
   // row. Upserts replace in place (same vector space), so this is idempotent and
-  // partial progress is harmless.
-  const staged = sameModel ? new Set<string>() : await stagedIds(deps, p.branchIds, targetModelId)
+  // partial progress is harmless. Cross-model, a row counts as staged only in the
+  // family phase 2 will publish; one staged elsewhere would stay invisible to retrieval.
+  const countedDim = stagedDim
+  const countedTables =
+    sameModel || countedDim === null || p.branchIds.length === 0
+      ? []
+      : (await deps.listVecTables()).filter((name) => dimFamilyTables(countedDim).includes(name))
+  const staged =
+    countedTables.length === 0
+      ? new Set<string>()
+      : await stagedIds(deps, p.branchIds, targetModelId, countedTables)
   const pending = rows.filter((r) => !staged.has(`${r.branchId}:${r.id}`))
   const total = rows.length
   let done = total - pending.length
@@ -238,7 +249,16 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
       dim != null && dim !== persistedTargetDim
         ? [setSwapTargetDimOp(p.storyId, dim, deps.now())]
         : []
-    await deps.runInTransaction([...ops, ...dimensionOps])
+    // Served at another dim than the staged rows were counted in: they would sit outside the
+    // family phase 2 publishes, so this batch drops them and the loop embeds them again.
+    let restageOps: SqlOp[] = []
+    if (i === 0 && staged.size > 0 && dim != null && dim !== countedDim) {
+      restageOps = deleteBranchModelVecOps(countedTables, p.branchIds, targetModelId)
+      const restaged = rows.filter((r) => staged.has(`${r.branchId}:${r.id}`))
+      pending.push(...restaged)
+      done -= restaged.length
+    }
+    await deps.runInTransaction([...ops, ...dimensionOps, ...restageOps])
     if (dim != null) persistedTargetDim = dim
     done += batch.length
     deps.onProgress(done, total)
@@ -294,6 +314,7 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
       setEmbeddingTargetOp(p.storyId, targetOf(p.targetConfig), deps.now(), {
         dropEffectiveDim:
           p.targetConfig.backend === 'provider' && p.targetConfig.truncation === null,
+        upgradeDeclined: p.upgradeDeclined,
       }),
       clearSwapTargetOp(p.storyId, deps.now()),
     ],
@@ -349,6 +370,7 @@ export async function cancelSwap(
     currentModelId,
     sameModel,
     crossDimension,
+    storyId,
     sourceDim,
     targetDim,
     tables,
@@ -369,6 +391,7 @@ export async function relabelModel(
     oldModelId,
     target,
     targetReadDim,
+    upgradeDeclined,
   }: {
     storyId: string
     branchIds: readonly string[]
@@ -376,8 +399,10 @@ export async function relabelModel(
     target: EmbeddingTarget
     /** Dim the target would be read at, or null when only an embed could answer. */
     targetReadDim?: number | null
+    /** The app default the relabel records as declined (retrieval.md → Keep on the current model). */
+    upgradeDeclined?: string
   },
-): Promise<void> {
+): Promise<'completed' | 'cancelled'> {
   const newModelId = target.modelId
 
   // Rewriting model_id never moves a row between dim families, so a target read at
@@ -426,11 +451,16 @@ export async function relabelModel(
     }
   }
   // The read guard holds the dim unchanged, so a provider target keeps it.
-  ops.push(setEmbeddingTargetOp(storyId, target, deps.now(), { dropEffectiveDim: false }))
+  ops.push(
+    setEmbeddingTargetOp(storyId, target, deps.now(), { dropEffectiveDim: false, upgradeDeclined }),
+  )
+  // One batch, so its post is the only boundary a Cancel can stop it at: nothing has written yet.
+  if (deps.isCancelRequested()) return 'cancelled'
   await runProviderGuardedBatch(deps, ops, {
     providerId: target.backend === 'provider' && target.providerId ? target.providerId : null,
     refused: (providerId, cause) => new RelabelProviderRemovedError(storyId, providerId, { cause }),
   })
+  return 'completed'
 }
 
 async function loadAllRows(
@@ -496,12 +526,34 @@ async function assertStoryLive(
   storyId: string,
   expectedTarget: string,
 ): Promise<void> {
-  const rows = await deps.queryAll('SELECT id, settings FROM stories WHERE id = ?', [storyId])
+  // A blob that isn't JSON reads as none: unreadable settings refuse as missing ones do.
+  const rows = await deps.queryAll(
+    'SELECT id, CASE WHEN json_valid(settings) THEN settings END FROM stories WHERE id = ?',
+    [storyId],
+  )
   const row = rows[0]
   if (row === undefined || row[1] == null) throw new SwapStoryMissingError(storyId)
   const settings = JSON.parse(String(row[1])) as { embedding_swap_target?: string | null }
   const marker = settings.embedding_swap_target ?? null
   if (marker !== expectedTarget) throw new SwapMarkerChangedError(storyId, expectedTarget, marker)
+}
+
+/**
+ * Whether the marker moves the story to another embedder (backend, or provider) under its model id.
+ * A marker with no backend predates cross-backend swaps and names the story's own embedder.
+ */
+async function changesEmbedder(deps: SwapDeps, storyId: string): Promise<boolean> {
+  const rows = await deps.queryAll(
+    `SELECT json_extract(settings, '$.embeddingBackend'),
+            json_extract(settings, '$.embedding_provider_id'),
+            json_extract(settings, '$.embedding_swap_backend'),
+            json_extract(settings, '$.embedding_swap_provider_id')
+       FROM stories WHERE id = ? AND json_valid(settings)`,
+    [storyId],
+  )
+  const [backend, providerId, swapBackend, swapProviderId] = rows[0] ?? []
+  if (swapBackend == null || backend == null) return false
+  return swapBackend !== backend || (swapBackend === 'provider' && swapProviderId !== providerId)
 }
 
 /**
@@ -524,6 +576,7 @@ async function cancelStaleOps(
     currentModelId,
     sameModel,
     crossDimension,
+    storyId,
     sourceDim,
     targetDim,
     tables,
@@ -534,6 +587,7 @@ async function cancelStaleOps(
     currentModelId: string
     sameModel: boolean
     crossDimension: boolean
+    storyId: string
     sourceDim?: number | null
     targetDim?: number | null
     tables: readonly string[]
@@ -559,7 +613,10 @@ async function cancelStaleOps(
   }
   // A same-model re-embed leaves nothing to recover the split from — same
   // model_id, and unchanged content hashes to the same source_hash — so a cancel
-  // with no live run state (crash recovery) queues the whole story instead.
-  if (unprocessed == null) return flagBranchesEmbeddingStaleOps(branchIds)
+  // with no live run state (crash recovery) queues the whole story instead. So does
+  // one from another embedder: its re-embedded rows aren't the source's vectors.
+  if (unprocessed == null || (await changesEmbedder(deps, storyId))) {
+    return flagBranchesEmbeddingStaleOps(branchIds)
+  }
   return flagEmbeddingStaleOps(unprocessed)
 }

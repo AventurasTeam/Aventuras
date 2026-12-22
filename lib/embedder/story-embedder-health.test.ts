@@ -12,6 +12,7 @@ import {
   storyEmbedderModelLabel,
   storyEmbedderReasonText,
   type StoryEmbedderBrokenReason,
+  type StoryEmbedderHealth,
   type StoryEmbedderSettings,
 } from './story-embedder-health'
 
@@ -243,5 +244,18 @@ describe('storyEmbedderModelLabel', () => {
 
   it.each(['', '   '])('gives a blank id %j no label', (id) => {
     expect(storyEmbedderModelLabel(local(id))).toBeNull()
+  })
+})
+
+describe('the files-missing arm keeps the install failure link', () => {
+  it('pairs a readable manifest with named files and a damaged one with none (checked by tsc)', () => {
+    const unrepresentable = [
+      // @ts-expect-error files missing, with none named
+      { kind: 'broken', reason: 'model-files-missing', corruptMeta: false, missingFiles: [] },
+      // @ts-expect-error a damaged manifest names no files
+      { kind: 'broken', reason: 'model-files-missing', corruptMeta: true, missingFiles: ['a'] },
+    ] satisfies StoryEmbedderHealth[]
+
+    expect(unrepresentable).toHaveLength(2)
   })
 })

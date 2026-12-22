@@ -1,6 +1,5 @@
 import type { StoryInfo, StoryInfoPatch } from '@/lib/db'
 import { HEX_COLOR } from '@/lib/hex-color'
-import { CURATED_ACCENT_PALETTE, CURATED_ACCENT_SLOTS } from '@/lib/themes'
 
 export type AboutDraft = {
   title: string
@@ -25,10 +24,6 @@ export const ABOUT_KEYS: readonly AboutKey[] = [
   'status',
   'favorite',
 ]
-
-export const ACCENT_SWATCHES: string[] = CURATED_ACCENT_SLOTS.map(
-  (slot) => CURATED_ACCENT_PALETTE[slot],
-)
 
 // Trimmed, blank as null — on both sides of the dirty check: the wizard stores it untrimmed.
 function descriptionColumn(value: string): string | null {

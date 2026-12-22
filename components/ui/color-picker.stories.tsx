@@ -4,20 +4,12 @@ import { View } from 'react-native'
 import { expect, screen, userEvent } from 'storybook/test'
 
 import { t } from '@/lib/i18n'
+import { curatedAccentSwatches } from '@/lib/themes'
 
 import { ColorPicker, type ColorValue } from './color-picker'
 import { Text } from './text'
 
-const SAMPLE_PALETTE = [
-  '#ef4444',
-  '#f97316',
-  '#eab308',
-  '#22c55e',
-  '#0ea5e9',
-  '#6366f1',
-  '#a855f7',
-  '#ec4899',
-]
+const SAMPLE_PALETTE = curatedAccentSwatches()
 
 const FALLBACK = '#64748b'
 
@@ -48,6 +40,14 @@ export const Default: Story = {
         </Text>
       </View>
     )
+  },
+  // color-picker.md → Swatch tooltips: a swatch is named and tooltipped by its label, never its hex.
+  play: async () => {
+    const red = screen.getByRole('button', { name: t('colorPicker.slot.red') })
+    await expect(red.closest('[title]')).toHaveAttribute('title', t('colorPicker.slot.red'))
+    await expect(screen.queryByRole('button', { name: '#dc2626' })).toBeNull()
+    const none = screen.getByRole('button', { name: 'Use theme accent' })
+    await expect(none.closest('[title]')).toHaveAttribute('title', 'Use theme accent')
   },
 }
 
@@ -93,7 +93,7 @@ export const Disabled: Story = {
     <View className="flex-col items-start gap-3 p-8">
       <ColorPicker
         swatches={SAMPLE_PALETTE}
-        value={SAMPLE_PALETTE[3]}
+        value={SAMPLE_PALETTE[3]?.color ?? null}
         onChange={() => undefined}
         fallbackColor={FALLBACK}
         fallbackLabel="Use theme accent"

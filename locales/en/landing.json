@@ -30,7 +30,8 @@
     "body": "This permanently removes the story and all its branches, entries, and world data. This cannot be undone.",
     "cancel": "Cancel",
     "confirm": "Delete",
-    "running": "A run is still going on this story."
+    "running": "A run is still going on this story.",
+    "reindexing": "This story's memory is still being re-indexed."
   },
   "duplicate": {
     "title": "Duplicate story",

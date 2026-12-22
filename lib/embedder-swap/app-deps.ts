@@ -10,6 +10,7 @@ import {
   countStaleRows,
   db,
   execRaw,
+  findVecDims,
   isVecFamilyTable,
   listTableNames,
   partitionByStoredVector,
@@ -542,16 +543,24 @@ function defaultCtx(): DbCtx {
   return { db, runInTransaction }
 }
 
+// Read as text past the column's JSON mapper, which throws on a malformed blob: json_valid nulls it
+// in SQL, so it reaches the schema check below as no settings.
+const readableSettingsText = sql<
+  string | null
+>`CASE WHEN json_valid(${stories.settings}) THEN ${stories.settings} END`
+
 // A missing row and a Zod-rejected row are one answer: no settings blob to swap.
 // They are not one diagnosis — SwapStoryMissingError downstream cannot tell them
 // apart, so the rejected blob says so here or nothing does.
 async function readStorySettings(storyId: string, ctx: DbCtx): Promise<StorySettings | null> {
   const [row] = await ctx.db
-    .select({ settings: stories.settings })
+    .select({ settings: readableSettingsText })
     .from(stories)
     .where(eq(stories.id, storyId))
   if (!row) return null
-  const parsed = storySettingsSchema.safeParse(row.settings)
+  const parsed = storySettingsSchema.safeParse(
+    row.settings === null ? null : (JSON.parse(row.settings) as unknown),
+  )
   if (!parsed.success) {
     logger.warn('embedder.swap_settings_unreadable', {
       storyId,
@@ -644,6 +653,24 @@ export function forgetEmbeddingStatus(storyId: string): void {
   embeddingStatusStore.forget(storyId)
 }
 
+/** The dim families holding the story's vectors under `modelId`, across its branches. */
+export async function storyVectorDims(
+  storyId: string,
+  modelId: string,
+  ctx: DbCtx = defaultCtx(),
+): Promise<number[]> {
+  const branchRows = await ctx.db
+    .select({ id: branches.id })
+    .from(branches)
+    .where(eq(branches.storyId, storyId))
+  return findVecDims(
+    await listTableNames(),
+    branchRows.map((branch) => branch.id),
+    modelId,
+    queryRows,
+  )
+}
+
 /**
  * How many rows a full re-index would re-embed — every embeddable row across
  * the story's branches, not just the stale ones the drain sees. Returns null
@@ -682,40 +709,57 @@ async function recordingLastError(
   }
 }
 
+/**
+ * The app default a committed move onto `targetModelId` declines: choosing another model turns the
+ * default down as Keep does (retrieval.md → Keep on the current model). Raw, as Keep records it.
+ */
+function declinedAppDefault(targetModelId: string): string | undefined {
+  const appDefault = appSettingsStore.getAppSettings().embeddingModelId
+  if (appDefault == null || appDefault.trim() === '' || appDefault === targetModelId)
+    return undefined
+  return appDefault
+}
+
 async function runStagingSwap(
   storyId: string,
   ctx: DbCtx,
   invoke: (deps: SwapDeps, params: SwapParams) => Promise<'completed' | 'cancelled'>,
   resolveTarget: (settings: StorySettings) => EmbeddingTarget,
-  localTarget?: string,
+  opts: { localTarget?: string; switching: boolean },
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
   return runUserEmbedderAction(
     storyId,
     () =>
       recordingLastError(storyId, async () => {
-        const { settings, branchIds } = await loadSwapContext(storyId, ctx)
-        const target = resolveTarget(settings)
-        const resolution = await resolveStorySwapConfigLive(storyId, target)
-        if (!resolution.ok) throw new SwapConfigError(storyId, resolution)
-        const deps = composeSwapDeps(storyId, ctx)
+        // Opened before the first await, so a Cancel while the context loads or the target
+        // resolves sets a flag the engine's first poll reads.
         embedderSwapStore.beginProgress(storyId)
         try {
-          return await invoke(deps, {
-            storyId,
-            branchIds,
-            // Stays OLD until phase-2 commits, so resume and re-index read what the flip replaces.
-            currentModelId: settings.embedding_model_id,
-            currentSwapTarget: settings.embedding_swap_target ?? null,
-            sourceDim: settings.embedding_swap_source_dim,
-            targetDim: settings.embedding_swap_target_dim,
-            targetConfig: resolution.config,
-          })
+          const { settings, branchIds } = await loadSwapContext(storyId, ctx)
+          const target = resolveTarget(settings)
+          const resolution = await resolveStorySwapConfigLive(storyId, target)
+          if (!resolution.ok) throw new SwapConfigError(storyId, resolution)
+          const deps = composeSwapDeps(storyId, ctx)
+          try {
+            return await invoke(deps, {
+              storyId,
+              branchIds,
+              // Stays OLD until phase-2 commits, so resume and re-index read what the flip replaces.
+              currentModelId: settings.embedding_model_id,
+              currentSwapTarget: settings.embedding_swap_target ?? null,
+              sourceDim: settings.embedding_swap_source_dim,
+              targetDim: settings.embedding_swap_target_dim,
+              targetConfig: resolution.config,
+              upgradeDeclined: opts.switching ? declinedAppDefault(target.modelId) : undefined,
+            })
+          } finally {
+            await syncStoresAfterEngine(storyId, ctx)
+          }
         } finally {
-          await syncStoresAfterEngine(storyId, ctx)
           embedderSwapStore.clearProgress(storyId)
         }
       }),
-    localTarget,
+    opts.localTarget,
   )
 }
 
@@ -724,28 +768,43 @@ export function startStorySwap(
   target: EmbeddingTarget,
   ctx: DbCtx = defaultCtx(),
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
-  return runStagingSwap(storyId, ctx, startSwap, () => target, localTargetOf(target))
+  return runStagingSwap(storyId, ctx, startSwap, () => target, {
+    localTarget: localTargetOf(target),
+    switching: true,
+  })
 }
 
 export function resumeStorySwap(
   storyId: string,
   ctx: DbCtx = defaultCtx(),
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
-  return runStagingSwap(storyId, ctx, resumeSwap, (settings) => {
-    if (settings.embedding_swap_target == null) throw new SwapNotInProgressError(storyId)
-    return markerTarget(settings)
-  })
+  return runStagingSwap(
+    storyId,
+    ctx,
+    resumeSwap,
+    (settings) => {
+      if (settings.embedding_swap_target == null) throw new SwapNotInProgressError(storyId)
+      return markerTarget(settings)
+    },
+    { switching: true },
+  )
 }
 
 export function reindexStoryNow(
   storyId: string,
   ctx: DbCtx = defaultCtx(),
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
-  return runStagingSwap(storyId, ctx, reindexStory, (settings) => ({
-    modelId: settings.embedding_model_id,
-    backend: settings.embeddingBackend,
-    providerId: settings.embedding_provider_id,
-  }))
+  return runStagingSwap(
+    storyId,
+    ctx,
+    reindexStory,
+    (settings) => ({
+      modelId: settings.embedding_model_id,
+      backend: settings.embeddingBackend,
+      providerId: settings.embedding_provider_id,
+    }),
+    { switching: false },
+  )
 }
 
 /**
@@ -810,6 +869,10 @@ export async function relabelStory(
   target: EmbeddingTarget,
   ctx: DbCtx = defaultCtx(),
 ): Promise<void | StoryEmbedderActionRejection> {
+  // Relabel needs no resolved config, so nothing downstream refuses a provider it can't name: its
+  // write would store the provider backend with no provider, which the delete guards can't see.
+  if (target.backend === 'provider' && !target.providerId?.trim())
+    throw new SwapConfigError(storyId, { ok: false, reason: 'no-provider' })
   return runUserEmbedderAction(
     storyId,
     async () => {
@@ -845,6 +908,7 @@ export async function relabelStory(
           oldModelId: settings.embedding_model_id,
           target,
           targetReadDim,
+          upgradeDeclined: declinedAppDefault(target.modelId),
         })
         await refreshStores(storyId, ctx)
       } finally {

@@ -1,4 +1,4 @@
-import { normalizeHexColor, type HexColor } from '@/lib/hex-color'
+import { hexBytes, normalizeHexColor, type HexColor } from '@/lib/hex-color'
 
 import { contrastRatio } from './contrast'
 import { deriveLandedTintShare, srgbChannels } from './oklab'
@@ -82,12 +82,6 @@ function hslToHex({ h, s, l }: Hsl): string {
   return bytesToHex([channel(0), channel(8), channel(4)].map((c) => c * 255))
 }
 
-// Whole 0–255 channels, so the mix rounds as color-mix(in srgb) does, free of float noise at .5.
-function hexToBytes(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-
 function deriveColors(accent: HexColor, surface: DeriveAccentSurface): AccentColors {
   const accentFg =
     contrastRatio(WHITE, accent) >= contrastRatio(NEAR_BLACK, accent) ? WHITE : NEAR_BLACK
@@ -96,10 +90,21 @@ function deriveColors(accent: HexColor, surface: DeriveAccentSurface): AccentCol
   const hsl = hexToHsl(accent)
   const accentHover = hslToHex({ ...hsl, l: Math.min(100, Math.max(0, hsl.l + delta)) })
   const share = SELECTION_ACCENT_SHARE[surface.mode]
-  const base = hexToBytes(surface.bgBase)
-  const top = hexToBytes(accent)
+  // Whole 0–255 channels, so the mix rounds as color-mix(in srgb) does, free of float noise at .5.
+  const base = hexBytes(surface.bgBase)
+  const top = hexBytes(accent)
   const selectionBg = bytesToHex(base.map((c, i) => c + (top[i] - c) * share))
   return { accentHover, accentFg, focusRing: accent, selectionBg }
+}
+
+/** The surface a theme gives `deriveAccent`: its mode and the three backgrounds a tint lands on. */
+export function accentSurfaceOf<T extends Theme>(theme: T): DeriveAccentSurface<T['mode']> {
+  return {
+    mode: theme.mode,
+    bgBase: theme.colors['--bg-base'],
+    bgRaised: theme.colors['--bg-raised'],
+    bgSunken: theme.colors['--bg-sunken'],
+  }
 }
 
 function landedShareOn(selectionBg: string, surface: DeriveAccentSurface): number {
@@ -137,12 +142,7 @@ export function resolveThemeWithAccent(
   const accent = normalizeHexColor(accentOverride)
   if (accent === null) return theme
   const authored = theme.colors
-  const surface: DeriveAccentSurface = {
-    mode: theme.mode,
-    bgBase: authored['--bg-base'],
-    bgRaised: authored['--bg-raised'],
-    bgSunken: authored['--bg-sunken'],
-  }
+  const surface = accentSurfaceOf(theme)
   const derived = deriveColors(accent, surface)
   const override: Record<AccentOverrideSlot, string> = {
     '--accent': accent,

@@ -11,17 +11,7 @@ import { type ColorValue } from '@/components/ui/color-picker'
 import { Heading } from '@/components/ui/heading'
 import { Switch } from '@/components/ui/switch'
 import { Text } from '@/components/ui/text'
-
-const SWATCHES: ColorValue[] = [
-  '#ef4444',
-  '#f97316',
-  '#facc15',
-  '#22c55e',
-  '#06b6d4',
-  '#3b82f6',
-  '#8b5cf6',
-  '#ec4899',
-]
+import { curatedAccentSwatches } from '@/lib/themes'
 
 const FALLBACK: ColorValue = '#9ca3af'
 
@@ -76,7 +66,7 @@ export default function SuggestionCategoriesEditorDevRoute() {
         <SuggestionCategoriesEditor
           categories={categories}
           onChange={setCategories}
-          swatches={SWATCHES}
+          swatches={curatedAccentSwatches()}
           fallbackColor={FALLBACK}
           disabled={!masterEnabled}
         />

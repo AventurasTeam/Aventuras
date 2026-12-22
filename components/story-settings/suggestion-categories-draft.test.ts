@@ -4,7 +4,6 @@ import type { SuggestionCategory as StoredCategory } from '@/lib/db'
 import { CURATED_ACCENT_PALETTE } from '@/lib/themes'
 
 import {
-  SUGGESTION_SWATCHES,
   sameStoredCategories,
   toDraft,
   toStored,
@@ -177,11 +176,5 @@ describe('sameStoredCategories', () => {
 
   it('detects an added or removed row', () => {
     expect(sameStoredCategories(base, [base[0]!])).toBe(false)
-  })
-})
-
-describe('SUGGESTION_SWATCHES', () => {
-  it('is the curated palette, in slot order', () => {
-    expect(SUGGESTION_SWATCHES).toEqual(Object.values(CURATED_ACCENT_PALETTE))
   })
 })

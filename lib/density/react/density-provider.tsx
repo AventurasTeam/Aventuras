@@ -1,7 +1,14 @@
 // Web density provider. Sets `data-density` attribute on the
 // document body so CSS vars defined per `[data-density="X"]` block
 // in global.css resolve from any descendant.
-import { useCallback, useLayoutEffect, useMemo, useState, type ReactElement } from 'react'
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+} from 'react'
 
 import { useTier } from '@/hooks/use-tier'
 
@@ -17,6 +24,8 @@ export function DensityProvider({
   children,
   setting: followedSetting,
 }: DensityProviderProps): ReactElement {
+  // A nested provider hands <body> back to its parent's current density when it goes.
+  const parentResolved = useContext(DensityContext)?.resolved
   const tier = useTier()
   const [setting, setSetting] = useState<DensitySetting>(followedSetting ?? 'default')
   // Followed during render, not in an effect, so a change never paints a frame of the old density.
@@ -31,8 +40,13 @@ export function DensityProvider({
   // A layout effect, so the first paint already carries the density.
   useLayoutEffect(() => {
     if (typeof document === 'undefined') return
-    document.body.setAttribute('data-density', resolved)
-  }, [resolved])
+    const { body } = document
+    body.setAttribute('data-density', resolved)
+    return () => {
+      if (parentResolved === undefined) body.removeAttribute('data-density')
+      else body.setAttribute('data-density', parentResolved)
+    }
+  }, [resolved, parentResolved])
 
   const value = useMemo<DensityContextValue>(
     () => ({ setting, resolved, setSetting: updateSetting }),

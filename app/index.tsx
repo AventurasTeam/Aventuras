@@ -434,7 +434,14 @@ export default function Index() {
                   if (id)
                     runAction(
                       deleteStory(id, ctx).then((result) => {
-                        if (result.status === 'rejected') toast.info(t('landing:delete.running'))
+                        if (result.status !== 'rejected') return
+                        toast.info(
+                          t(
+                            result.code === 'swap-pending'
+                              ? 'landing:delete.reindexing'
+                              : 'landing:delete.running',
+                          ),
+                        )
                       }),
                       {
                         event: 'action_layer.story_delete_failed',

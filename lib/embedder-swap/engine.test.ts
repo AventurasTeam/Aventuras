@@ -577,6 +577,78 @@ describe('embedder-swap engine', () => {
     expect([...new Set(modelIdsIn(sqlite, 'entities_vec_384'))]).toEqual([NEW])
   })
 
+  // retrieval.md → Model swap UX, Resume: staged rows count only in the family phase 2 publishes.
+  it('4b. a resume served at another dim restages the rows staged in the old family', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup({
+      extraEntities: 20,
+      markerTarget: NEW,
+      markerSourceDim: DIM,
+      markerTargetDim: 512,
+    })
+    seedOldVectors(sqlite, embedded)
+    await ensureVecTables(512, async (sql) => sqlite.exec(sql))
+    const staged = embedded.filter((row) => ['e1', 'e2', 'l1'].includes(row.id))
+    seedDimVectors(sqlite, staged, NEW, 512)
+    const resume = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, resume.fn)
+
+    const result = await resumeSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: NEW,
+      sourceDim: DIM,
+      targetDim: 512,
+      targetConfig: cfg(NEW, 768),
+    })
+
+    expect(result).toBe('completed')
+    expect(resume.calls.flat()).toHaveLength(embedded.length)
+    expect(idsForModel(sqlite, 'entities_vec_768', NEW)).toHaveLength(23)
+    expect(idsForModel(sqlite, 'lore_vec_768', NEW)).toEqual(['l1'])
+    expect(idsForModel(sqlite, 'entities_vec_512', NEW)).toEqual([])
+    expect(idsForModel(sqlite, 'lore_vec_512', NEW)).toEqual([])
+    expect(storySettings(sqlite)?.embedding_model_id).toBe(NEW)
+  })
+
+  it('4c. a resume served at the staged dim skips the rows already staged there', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup({
+      extraEntities: 20,
+      markerTarget: NEW,
+      markerSourceDim: DIM,
+      markerTargetDim: 512,
+    })
+    seedOldVectors(sqlite, embedded)
+    await ensureVecTables(512, async (sql) => sqlite.exec(sql))
+    const staged = embedded.filter((row) => ['e1', 'e2', 'l1'].includes(row.id))
+    seedDimVectors(sqlite, staged, NEW, 512)
+    // Staged under the target, but in a family this run won't publish: not counted.
+    await ensureVecTables(768, async (sql) => sqlite.exec(sql))
+    seedDimVectors(
+      sqlite,
+      embedded.filter((row) => row.id === 'e3'),
+      NEW,
+      768,
+    )
+    const resume = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, resume.fn)
+
+    await resumeSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: NEW,
+      sourceDim: DIM,
+      targetDim: 512,
+      targetConfig: cfg(NEW, 512),
+    })
+
+    const resumed = resume.calls.flat().map((row) => row.id)
+    expect(resumed).toHaveLength(embedded.length - staged.length)
+    expect(resumed).toContain('e3')
+    expect(idsForModel(sqlite, 'lore_vec_512', NEW)).toEqual(['l1'])
+  })
+
   it('5. cancelSwap cross-model: deletes NEW, clears marker, re-derives staleness', async () => {
     const { sqlite, runInTransaction, embedded } = await setup({ markerTarget: NEW })
     seedOldVectors(sqlite, embedded)
@@ -674,6 +746,95 @@ describe('embedder-swap engine', () => {
     const ops = opsOf(runSpy)[0]
     expect(ops.some((op) => op.sql.includes('DELETE'))).toBe(false)
     expect(ops.filter((op) => op.sql.includes('embedding_stale = 1'))).toHaveLength(5)
+  })
+
+  // retrieval.md → Model swap UX: one model id is one vector space, but a cancel can't tell
+  // another embedder's in-place vectors from the source's, so it queues the whole story.
+  const viaProvider = (providerId: string): EmbedderConfig => ({
+    backend: 'provider',
+    providerId,
+    modelId: OLD,
+    dim: DIM,
+    truncation: null,
+  })
+  it.each([
+    [
+      'another provider',
+      { embeddingBackend: 'provider', embedding_provider_id: 'prov-a' },
+      viaProvider('prov-b'),
+    ],
+    ['the local copy', { embeddingBackend: 'provider', embedding_provider_id: 'prov-a' }, cfg(OLD)],
+    ['a provider copy', { embeddingBackend: 'local' }, viaProvider('prov-b')],
+  ] as const)(
+    '5g. a same-model, same-dim switch to %s cancelled mid-way flags every row',
+    async (_label, source, target) => {
+      const { sqlite, runInTransaction, embedded } = await setup({ extraEntities: 20 })
+      seedOldVectors(sqlite, embedded)
+      sqlite
+        .prepare('UPDATE stories SET settings = ? WHERE id = ?')
+        .run(JSON.stringify({ embedding_model_id: OLD, ...source }), 's1')
+      let checks = 0
+      const { fn } = makeEmbedRows(sqlite)
+      const { deps, runSpy } = makeDeps(sqlite, runInTransaction, fn, {
+        isCancelRequested: () => {
+          checks += 1
+          return checks > 1
+        },
+      })
+
+      const result = await startSwap(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        currentModelId: OLD,
+        currentSwapTarget: null,
+        sourceDim: DIM,
+        targetDim: DIM,
+        targetConfig: target,
+      })
+
+      expect(result).toBe('cancelled')
+      expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toHaveLength(23)
+      expect(storySettings(sqlite)?.embedding_swap_target).toBeUndefined()
+      // Batch 1 re-embedded e1 under the target; its vector is no longer the source's.
+      expect(staleFlag(sqlite, 'entities', 'e1')).toBe(1)
+      expect(staleFlag(sqlite, 'chapters', 'c1')).toBe(1)
+      const cancelOps = callsPatching(runSpy, clearsMarker)[0]
+      expect(cancelOps.some((op) => op.sql.includes('DELETE'))).toBe(false)
+    },
+  )
+
+  it('5h. a same-model re-index on its own provider cancelled mid-way flags only the tail', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup({ extraEntities: 20 })
+    seedOldVectors(sqlite, embedded)
+    sqlite.prepare('UPDATE stories SET settings = ? WHERE id = ?').run(
+      JSON.stringify({
+        embedding_model_id: OLD,
+        embeddingBackend: 'provider',
+        embedding_provider_id: 'prov-a',
+      }),
+      's1',
+    )
+    let checks = 0
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn, {
+      isCancelRequested: () => {
+        checks += 1
+        return checks > 1
+      },
+    })
+
+    await expect(
+      reindexStory(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        currentModelId: OLD,
+        currentSwapTarget: null,
+        targetConfig: viaProvider('prov-a'),
+      }),
+    ).resolves.toBe('cancelled')
+
+    expect(staleFlag(sqlite, 'entities', 'e1')).toBe(0)
+    expect(staleFlag(sqlite, 'chapters', 'c1')).toBe(1)
   })
 
   it('5d. live same-model cross-dimension cancel removes staged family and restores source truth', async () => {
@@ -981,7 +1142,7 @@ describe('embedder-swap engine', () => {
         oldModelId: OLD,
         target: { modelId: NEW, backend: 'local' },
       }),
-    ).resolves.toBeUndefined()
+    ).resolves.toBe('completed')
 
     expect(embed.calls).toHaveLength(0)
     expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toEqual([])
@@ -995,6 +1156,29 @@ describe('embedder-swap engine', () => {
       ).map((r) => r.source_hash),
     ).toEqual([sourceHash(compositeText(['Name 1', 'Desc 1']))])
     expect(storySettings(sqlite)?.embedding_model_id).toBe(NEW)
+  })
+
+  it('8d. relabelModel cancelled before its batch writes nothing and returns cancelled', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps, runSpy } = makeDeps(sqlite, runInTransaction, fn, {
+      isCancelRequested: () => true,
+    })
+
+    await expect(
+      relabelModel(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        oldModelId: OLD,
+        target: { modelId: NEW, backend: 'local' },
+      }),
+    ).resolves.toBe('cancelled')
+
+    expect(runSpy).not.toHaveBeenCalled()
+    expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toEqual(['e1', 'e2', 'e3'])
+    expect(idsForModel(sqlite, 'entities_vec_384', NEW)).toEqual([])
+    expect(storySettings(sqlite)?.embedding_model_id).toBe(OLD)
   })
 
   it('8c. relabelModel at the same model id still writes the backend and provider', async () => {
@@ -1114,6 +1298,31 @@ describe('embedder-swap engine', () => {
     // snapshot name the old model again: vectors gone, flags clean, nothing to
     // re-derive from. Failing loudly leaves the story exactly as it was.
     expect(storySettings(sqlite)?.embedding_model_id).toBe(OLD)
+    expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toEqual(['e1', 'e2', 'e3'])
+    expect(callsPatching(runSpy, flipsModel)).toHaveLength(0)
+  })
+
+  it('10d. a hand edit leaving settings that are not JSON refuses the flip as missing', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    const { fn } = makeEmbedRows(sqlite, {
+      beforeBatch: (call) => {
+        if (call !== 1) return
+        sqlite.prepare('UPDATE stories SET settings = ? WHERE id = ?').run('not json {', 's1')
+      },
+    })
+    const { deps, runSpy } = makeDeps(sqlite, runInTransaction, fn)
+
+    await expect(
+      startSwap(deps, {
+        storyId: 's1',
+        branchIds: ['b1'],
+        currentModelId: OLD,
+        currentSwapTarget: null,
+        targetConfig: cfg(NEW),
+      }),
+    ).rejects.toBeInstanceOf(SwapStoryMissingError)
+
     expect(idsForModel(sqlite, 'entities_vec_384', OLD)).toEqual(['e1', 'e2', 'e3'])
     expect(callsPatching(runSpy, flipsModel)).toHaveLength(0)
   })
@@ -1239,6 +1448,62 @@ describe('embedder-swap engine', () => {
     const s = storySettings(sqlite)
     expect(s?.embedding_model_id).toBe(NEW)
     expect(s?.effectiveDim).toBe(512)
+  })
+
+  it('11g. the flip and a relabel record the app default they were given as declined', async () => {
+    const flip = await setup({ markerTarget: NEW })
+    seedOldVectors(flip.sqlite, flip.embedded)
+    const flipDeps = makeDeps(flip.sqlite, flip.runInTransaction, makeEmbedRows(flip.sqlite).fn)
+    await resumeSwap(flipDeps.deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: NEW,
+      targetConfig: cfg(NEW),
+      upgradeDeclined: 'app/default',
+    })
+
+    const relabel = await setup()
+    seedOldVectors(relabel.sqlite, relabel.embedded)
+    const relabelDeps = makeDeps(
+      relabel.sqlite,
+      relabel.runInTransaction,
+      makeEmbedRows(relabel.sqlite).fn,
+    )
+    await relabelModel(relabelDeps.deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      oldModelId: OLD,
+      target: { modelId: NEW, backend: 'local' },
+      upgradeDeclined: 'app/default',
+    })
+
+    expect(storySettings(flip.sqlite)).toMatchObject({
+      embedding_model_id: NEW,
+      embedding_upgrade_declined: 'app/default',
+    })
+    expect(storySettings(relabel.sqlite)).toMatchObject({
+      embedding_model_id: NEW,
+      embedding_upgrade_declined: 'app/default',
+    })
+  })
+
+  it('11h. a flip given no app default leaves a recorded decline alone', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    sqlite
+      .prepare('UPDATE stories SET settings = ? WHERE id = ?')
+      .run(JSON.stringify({ embedding_model_id: OLD, embedding_upgrade_declined: 'app/old' }), 's1')
+    const { deps } = makeDeps(sqlite, runInTransaction, makeEmbedRows(sqlite).fn)
+
+    await relabelModel(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      oldModelId: OLD,
+      target: { modelId: NEW, backend: 'local' },
+    })
+
+    expect(storySettings(sqlite)?.embedding_upgrade_declined).toBe('app/old')
   })
 
   it('11e. relabel onto a local target drops effectiveDim', async () => {

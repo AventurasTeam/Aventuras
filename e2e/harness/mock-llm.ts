@@ -264,7 +264,7 @@ export type MockLlm = {
   /** Every served embeddings request, in order; chat calls stay in `requests`. */
   readonly embeddingRequests: readonly { model: string; input: string[] }[]
   /** Every completion request received, in order. */
-  requests: MockRequest[]
+  readonly requests: readonly MockRequest[]
   /**
    * Answers every held call, then stops. Rejects with a scripted reply's throw, else with every
    * lane still holding steps that wasn't set `mayEndEarly`; either is reported once.

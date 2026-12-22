@@ -15,3 +15,18 @@ export function computeTextareaEnvelope(
     maxHeight: maxRows * lineHeight + padY * 2,
   }
 }
+
+/**
+ * Web's envelope in `lh`, the textarea's own rendered line height, so `rows` and `maxRows` stay
+ * line counts under any font size a caller's class sets (forms.md → Textarea — variants).
+ */
+export function computeWebTextareaEnvelope(
+  rows: number,
+  maxRows: number,
+  padY: number,
+): { minHeight: string; maxHeight: string } {
+  return {
+    minHeight: `calc(${rows}lh + ${padY * 2}px)`,
+    maxHeight: `calc(${maxRows}lh + ${padY * 2}px)`,
+  }
+}

@@ -11,7 +11,9 @@ import {
   buildStorySettings,
   clearSwapTargetOp,
   compositeText,
+  ensureVecTables,
   execRaw,
+  packFloat32,
   setSwapTargetOp,
   sourceHash,
   stories,
@@ -25,6 +27,7 @@ import {
   type StorySettings,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { plantVec } from '@/lib/db/__tests__/vec-fixtures'
 import { logger } from '@/lib/diagnostics'
 import {
   createDrainController,
@@ -71,6 +74,7 @@ import {
   runExclusive,
   startStorySwap,
   storyIdsWithAdmittedLocalTarget,
+  storyVectorDims,
   SwapBusyError,
   SwapConfigError,
   swapMarkerStored,
@@ -165,7 +169,7 @@ function storySettings(
   defaultStorySettings: Partial<StorySettings>,
   embeddingModelId: string | null,
   embeddingProviderId: string | null,
-  effectiveDim?: number | null,
+  effectiveDim?: number,
 ): StorySettings {
   return buildStorySettings(
     'adventure',
@@ -924,6 +928,44 @@ describe('relabelStory', () => {
     )
   })
 
+  it.each([undefined, null, ' '])(
+    'refuses a provider target whose provider id is %j, writing nothing',
+    async (providerId) => {
+      const { ctx, sqlite } = await seedStores(
+        storySettings({ embeddingBackend: 'local' }, MINILM, null),
+      )
+
+      const relabel = relabelStory(
+        's1',
+        { modelId: PROVIDER_MODEL, backend: 'provider', providerId },
+        ctx,
+      )
+
+      await expect(relabel).rejects.toBeInstanceOf(SwapConfigError)
+      await expect(relabel).rejects.toMatchObject({ reason: 'no-provider' })
+      expect(settingsOf(sqlite)).toMatchObject({
+        embedding_model_id: MINILM,
+        embeddingBackend: 'local',
+      })
+    },
+  )
+
+  it('logs a settings blob that is not JSON before reporting the story missing', async () => {
+    const { ctx, sqlite } = await seedStores(
+      storySettings({ embeddingBackend: 'local' }, MINILM, null),
+    )
+    sqlite.prepare('UPDATE stories SET settings = ? WHERE id = ?').run('not json {', 's1')
+    const warn = vi.spyOn(logger, 'warn')
+
+    await expect(
+      relabelStory('s1', { modelId: MINILM, backend: 'local' }, ctx),
+    ).rejects.toBeInstanceOf(SwapStoryMissingError)
+    expect(warn).toHaveBeenCalledWith(
+      'embedder.swap_settings_unreadable',
+      expect.objectContaining({ storyId: 's1' }),
+    )
+  })
+
   it('refuses while a swap marker is set', async () => {
     const { ctx } = await seedStores({
       ...storySettings({ embeddingBackend: 'local' }, MINILM, null),
@@ -938,6 +980,21 @@ describe('relabelStory', () => {
         ctx,
       ),
     ).rejects.toBeInstanceOf(RelabelBlockedError)
+  })
+
+  it("honours the panel's Cancel landing while it runs, writing nothing", async () => {
+    const { ctx, sqlite } = await seedStores(
+      storySettings({ embeddingBackend: 'local' }, MINILM, null),
+    )
+    const engine = await vi.importActual<{ relabelModel: typeof relabelModel }>('./engine')
+    vi.mocked(relabelModel).mockImplementation(async (deps, params) => {
+      embedderSwapStore.requestCancel('s1')
+      return engine.relabelModel(deps, params)
+    })
+
+    await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
+
+    expect(settingsOf(sqlite)).toMatchObject({ embedding_model_id: MINILM })
   })
 
   // The reader gates its composer on progressFor, not on the in-process lock it
@@ -961,6 +1018,84 @@ describe('relabelStory', () => {
     // pass even if the hook never fired.
     expect(during).toMatchObject({ storyId: 's1', cancelRequested: false })
     expect(embedderSwapStore.progressFor(embedderSwapStore.getState(), 's1')).toBeNull()
+  })
+})
+
+// retrieval.md → Keep on the current model: a committed switch or relabel off the app default
+// declines it too, so the story-open prompt stays away until the default moves on.
+describe('a switch or relabel off the app default records it declined', () => {
+  const APP_DEFAULT = GEMMA
+
+  async function seedWithAppDefault(): Promise<{
+    ctx: DbCtx
+    sqlite: Awaited<ReturnType<typeof createTestDb>>['sqlite']
+  }> {
+    const seeded = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    await seeded.ctx.db.update(appSettings).set({ embeddingModelId: APP_DEFAULT })
+    await rehydrateAppSettings(seeded.ctx.db)
+    return seeded
+  }
+
+  it.each([
+    ['another model', 'acme/custom', APP_DEFAULT],
+    ['the app default', APP_DEFAULT, undefined],
+  ] as const)(
+    'a switch onto %s hands the engine its decline',
+    async (_label, modelId, declined) => {
+      const { ctx } = await seedWithAppDefault()
+      vi.mocked(listInstalledLocal).mockResolvedValue([
+        installedModel(MINILM),
+        installedModel(GEMMA),
+        installedModel('acme/custom', { source: 'custom-import' }),
+      ])
+      vi.mocked(startSwap).mockResolvedValue('completed')
+
+      await startStorySwap('s1', { modelId, backend: 'local' }, ctx)
+
+      expect(startSwap).toHaveBeenCalledOnce()
+      expect(vi.mocked(startSwap).mock.lastCall?.[1].upgradeDeclined).toBe(declined)
+    },
+  )
+
+  it('a resume hands the engine the app default, a re-index none', async () => {
+    const { ctx } = await seedWithAppDefault()
+    await ctx.db
+      .update(stories)
+      .set({
+        settings: {
+          ...storySettings({ embeddingBackend: 'local' }, MINILM, null),
+          embedding_swap_target: 'acme/custom',
+        },
+      })
+      .where(eq(stories.id, 's1'))
+    await rehydrateStories(ctx.db)
+    vi.mocked(listInstalledLocal).mockResolvedValue([
+      installedModel(MINILM),
+      installedModel('acme/custom', { source: 'custom-import' }),
+    ])
+    vi.mocked(resumeSwap).mockResolvedValue('completed')
+    vi.mocked(reindexStory).mockResolvedValue('completed')
+
+    await resumeStorySwap('s1', ctx)
+    await ctx.db
+      .update(stories)
+      .set({ settings: storySettings({ embeddingBackend: 'local' }, MINILM, null) })
+      .where(eq(stories.id, 's1'))
+    await reindexStoryNow('s1', ctx)
+
+    expect(vi.mocked(resumeSwap).mock.lastCall?.[1].upgradeDeclined).toBe(APP_DEFAULT)
+    expect(vi.mocked(reindexStory).mock.lastCall?.[1].upgradeDeclined).toBeUndefined()
+  })
+
+  it('a relabel off the app default records it on the story', async () => {
+    const { ctx, sqlite } = await seedWithAppDefault()
+
+    await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
+
+    expect(settingsOf(sqlite)).toMatchObject({
+      embedding_model_id: 'e2e/minilm-copy',
+      embedding_upgrade_declined: APP_DEFAULT,
+    })
   })
 })
 
@@ -1244,6 +1379,54 @@ describe('refreshEmbeddingStatus per story', () => {
   })
 })
 
+describe('storyVectorDims', () => {
+  it("names the dim families holding the story's vectors under the model, across its branches", async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    sqlite
+      .prepare('INSERT INTO stories (id, title, created_at, updated_at) VALUES (?,?,?,?)')
+      .run('s1', 'S', 1, 1)
+    sqlite
+      .prepare('INSERT INTO stories (id, title, created_at, updated_at) VALUES (?,?,?,?)')
+      .run('s2', 'S2', 1, 1)
+    await db.insert(branches).values([
+      { id: 'b1', storyId: 's1', name: 'main', createdAt: 1 },
+      { id: 'b2', storyId: 's1', name: 'fork', createdAt: 2 },
+      { id: 'b3', storyId: 's2', name: 'main', createdAt: 1 },
+    ])
+    const plant = async (branchId: string, modelId: string, dim: number) => {
+      await ensureVecTables(dim, async (sql) => {
+        sqlite.exec(sql)
+      })
+      plantVec(sqlite, {
+        kind: 'entity',
+        id: `e_${branchId}`,
+        branchId,
+        modelId,
+        dim,
+        sourceHash: sourceHash('h'),
+        vector: packFloat32(new Float32Array(dim)),
+      })
+    }
+    await plant('b1', MINILM, 384)
+    await plant('b2', MINILM, 768)
+    await plant('b3', MINILM, 512)
+    await plant('b1', GEMMA, 1024)
+    vi.stubGlobal('window', {
+      aventurasDb: {
+        query: async (sql: string, params: unknown[]) => ({
+          rows: (sqlite.prepare(sql).all(...(params as string[])) as object[]).map((row) =>
+            Object.values(row),
+          ),
+        }),
+      },
+    })
+
+    await expect(storyVectorDims('s1', MINILM, { db, runInTransaction })).resolves.toEqual([
+      384, 768,
+    ])
+  })
+})
+
 describe('cancelStorySwap outcome', () => {
   it('reports nothing-pending when no swap is in flight and no marker is set', async () => {
     const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
@@ -1262,6 +1445,28 @@ describe('cancelStorySwap outcome', () => {
     await run
 
     expect(outcome).toBe('already-completed')
+  })
+
+  it('cancels a run whose cancel lands while its target resolves', async () => {
+    const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    let releaseListing: () => void = () => {}
+    vi.mocked(listInstalledLocal).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releaseListing = () => resolve([installedModel(MINILM), installedModel(GEMMA)])
+        }),
+    )
+    vi.mocked(startSwap).mockImplementation(async (deps) =>
+      deps.isCancelRequested() ? 'cancelled' : 'completed',
+    )
+
+    const run = startStorySwap('s1', { modelId: GEMMA, backend: 'local' }, ctx)
+    await vi.waitFor(() => expect(listInstalledLocal).toHaveBeenCalledOnce())
+    const cancelled = cancelStorySwap('s1', ctx)
+    releaseListing()
+
+    expect(await cancelled).toBe('cancelled')
+    expect(await run).toBe('cancelled')
   })
 
   it('falls through to a direct unwind when the run rejected before its poll', async () => {
@@ -1419,7 +1624,7 @@ describe('lastErrorByStory', () => {
     expect(lastError()).toBeUndefined()
   })
 
-  it('a run that fails because its story was deleted records nothing for it', async () => {
+  it('a run that fails because its story is gone records nothing for it', async () => {
     const { ctx, sqlite } = await seedStores(onProvider(), PROVIDERS)
     const listTables = async (): Promise<string[]> =>
       (
@@ -1437,7 +1642,12 @@ describe('lastErrorByStory', () => {
     })
 
     await vi.waitFor(() => expect(startSwap).toHaveBeenCalledOnce())
-    await expect(deleteStory('s1', ctx, listTables)).resolves.toEqual({ status: 'deleted' })
+    // The app's delete refuses a story whose swap runs; the row goes behind its back here.
+    await expect(deleteStory('s1', ctx, listTables)).resolves.toEqual({
+      status: 'rejected',
+      code: 'swap-pending',
+    })
+    sqlite.prepare("DELETE FROM stories WHERE id = 's1'").run()
     engine.reject(new SwapStoryMissingError('s1'))
 
     await expect(run).rejects.toBeInstanceOf(SwapStoryMissingError)

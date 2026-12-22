@@ -5,6 +5,7 @@ import { normalizeHexColor, type HexColor } from '@/lib/hex-color'
 import { CURATED_ACCENT_PALETTE, NEUTRAL_ACCENT } from './accent-palette'
 import { contrastRatio } from './contrast'
 import {
+  accentSurfaceOf as surfaceOf,
   deriveAccent,
   resolveThemeWithAccent,
   type DeriveAccentSurface,
@@ -38,15 +39,6 @@ function themeById<M extends Theme['mode']>(id: string, mode: M): Extract<Theme,
   const theme = themes.find((t): t is Extract<Theme, { mode: M }> => t.id === id && t.mode === mode)
   if (theme === undefined) throw new Error(`${id} is not a ${mode} theme in the registry`)
   return theme
-}
-
-function surfaceOf<T extends Theme>(theme: T): DeriveAccentSurface<T['mode']> {
-  return {
-    mode: theme.mode,
-    bgBase: theme.colors['--bg-base'],
-    bgRaised: theme.colors['--bg-raised'],
-    bgSunken: theme.colors['--bg-sunken'],
-  }
 }
 
 // HSL lightness, 0–100.
@@ -250,6 +242,22 @@ describe('the curated palette and the neutral accent', () => {
           expect(landedTint(resolved, card), card).toBeGreaterThanOrEqual(LANDED_TINT_FLOOR)
         }
       })
+    },
+  )
+})
+
+// color.md → Selection criteria 2 holds on every theme, locked ones included: a story's accent
+// shows whatever the theme. Criteria 1 and 3 are swept above, on the overridable themes canon names.
+describe('the curated palette on every canvas', () => {
+  describe.each(themes.map((theme): [string, Theme] => [theme.id, theme]))(
+    'on %s',
+    (_id, theme) => {
+      it.each(Object.entries(CURATED_ACCENT_PALETTE))(
+        '%s stands out from the canvas at 3:1',
+        (_slot, hex) => {
+          expect(contrastRatio(hex, theme.colors['--bg-base'])).toBeGreaterThanOrEqual(3)
+        },
+      )
     },
   )
 })

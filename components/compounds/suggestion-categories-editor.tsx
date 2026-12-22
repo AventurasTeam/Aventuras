@@ -45,7 +45,7 @@ import {
   findDuplicateLabelIds,
 } from '@/components/compounds/suggestion-category-labels'
 import { Button } from '@/components/ui/button'
-import { ColorPicker, type ColorValue } from '@/components/ui/color-picker'
+import { ColorPicker, type ColorSwatch, type ColorValue } from '@/components/ui/color-picker'
 import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
 import { Input } from '@/components/ui/input'
@@ -79,7 +79,7 @@ type SuggestionCategoriesEditorProps = {
   /** Fires on every mutation: reorder, edit field, toggle, add, delete. */
   onChange: (next: SuggestionCategory[]) => void
   /** Swatch palette the per-row ColorPicker offers. */
-  swatches: ColorValue[]
+  swatches: readonly ColorSwatch[]
   /** Color a row falls back to when its `color` is null. */
   fallbackColor: ColorValue
   /** Localized label for the fallback swatch. */
@@ -145,7 +145,7 @@ const DisabledReasonContext = createContext<string | undefined>(undefined)
 
 type RowContentProps = RowState &
   RowHandlers & {
-    swatches: ColorValue[]
+    swatches: readonly ColorSwatch[]
     fallbackColor: ColorValue
     fallbackColorLabel: string
     disabled?: boolean
@@ -291,7 +291,7 @@ function SortableWebRow({
 }: {
   rowState: RowState
   handlers: RowHandlers
-  swatches: ColorValue[]
+  swatches: readonly ColorSwatch[]
   fallbackColor: ColorValue
   fallbackColorLabel: string
   disabled?: boolean
@@ -392,7 +392,7 @@ function PhoneRowShell({
 }: {
   rowState: RowState
   handlers: RowHandlers
-  swatches: ColorValue[]
+  swatches: readonly ColorSwatch[]
   fallbackColor: ColorValue
   fallbackColorLabel: string
   disabled?: boolean
@@ -594,7 +594,7 @@ function SuggestionCategoriesEditor({
 type WebListProps = {
   rowStates: RowState[]
   handlers: RowHandlers
-  swatches: ColorValue[]
+  swatches: readonly ColorSwatch[]
   fallbackColor: ColorValue
   fallbackColorLabel: string
   disabled?: boolean
@@ -655,7 +655,7 @@ function WebList({
 type PhoneListProps = {
   rowStates: RowState[]
   handlers: RowHandlers
-  swatches: ColorValue[]
+  swatches: readonly ColorSwatch[]
   fallbackColor: ColorValue
   fallbackColorLabel: string
   disabled?: boolean
@@ -855,7 +855,7 @@ type SortablePhoneRowProps = {
   sortableProps: ReturnType<ReturnType<typeof useSortableList<SuggestionCategory>>['getItemProps']>
   rowState: RowState
   handlers: RowHandlers
-  swatches: ColorValue[]
+  swatches: readonly ColorSwatch[]
   fallbackColor: ColorValue
   fallbackColorLabel: string
   onDragStart: (id: string) => void

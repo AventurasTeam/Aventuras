@@ -187,7 +187,10 @@ a persisted `'system'` keeps tracking the OS across launches.
 Providers with no store — the `'use dom'` documents, the dev
 entry-card document and Storybook's — take a mount-only
 `initialThemeId` and follow later changes through `setTheme`, which
-accepts registry ids only.
+accepts registry ids only. A provider nested in another (a Storybook
+decorator's, a story's own) hands the root element back to its parent
+provider's current theme when it unmounts, not the one the parent had
+when the nested provider mounted.
 
 ### First-launch defaults
 
@@ -271,7 +274,9 @@ lowercase `#rrggbb`, matching the silent-fallback posture above).
   isolated. Clearing the override, switching to a non-overridable
   theme, switching dark → light (for `--landed-tint-share`), or
   unmounting calls `removeProperty(...)` so `global.css` regains
-  control cleanly.
+  control cleanly. A nested provider takes back only what it wrote:
+  where its parent provider's override took, it restores the parent's
+  values rather than removing them.
 - **Native (`lib/themes/react/theme-provider.native.tsx`).**
   Passes `vars({ ...resolvedTheme.colors, ...(resolvedTheme.fonts ?? {}) })`
   to the root `<View>` (the five derived color tokens flow

@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { useControlledTextSync } from './controlled-text-sync'
 import { mergeRefs } from './merge-refs'
 import { useClaimOverlayFieldFocus } from './overlay-field-claim'
-import { clamp, computeTextareaEnvelope } from './textarea-envelope'
+import { clamp, computeTextareaEnvelope, computeWebTextareaEnvelope } from './textarea-envelope'
 
 type TextareaProps = ComponentProps<typeof TextInput> & {
   ref?: Ref<TextInput>
@@ -79,7 +79,8 @@ export function Textarea({
 
   const platformStyle: StyleProp<TextStyle> =
     Platform.OS === 'web'
-      ? { minHeight, maxHeight }
+      ? // RN's style types know no CSS lengths; RN Web hands the strings to the DOM as written.
+        (computeWebTextareaEnvelope(rows, maxRows, padY) as TextStyle)
       : { height: clamp(measuredHeight, minHeight, maxHeight) }
 
   const focusedClass = isInvalid

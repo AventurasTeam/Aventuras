@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { StorySettings } from '@/lib/db'
 
 import { corruptInstalledModel, installedModel } from './__tests__/installed-fixtures'
-import { resolveEmbedderGate } from './gate'
+import { embedderGateBlocked, resolveEmbedderGate, type EmbedderGateBlocked } from './gate'
 
 type GateApp = {
   embeddingModelId: string | null
@@ -232,6 +232,41 @@ describe('resolveEmbedderGate — provider', () => {
         usable: false,
         backend: 'provider',
         reason: 'provider-cannot-embed',
+      })
+    },
+  )
+})
+
+describe('the blocked arm pairs each reason with its backend', () => {
+  it('refuses a reason on a backend that cannot produce it (checked by tsc)', () => {
+    const misrouted = [
+      // @ts-expect-error a provider gate has no local integration to miss
+      { usable: false, backend: 'provider', reason: 'missing-local-integration' },
+      // @ts-expect-error a local gate has no provider to block
+      { usable: false, backend: 'local', reason: 'provider-cannot-embed' },
+      // @ts-expect-error only a local model is installed or not
+      { usable: false, backend: 'provider', reason: 'model-not-installed', modelId: CUSTOM_ID },
+    ] satisfies EmbedderGateBlocked[]
+    const noModel = [
+      { usable: false, backend: 'local', reason: 'no-model' },
+      { usable: false, backend: 'provider', reason: 'no-model' },
+    ] satisfies EmbedderGateBlocked[]
+
+    expect([...misrouted, ...noModel]).toHaveLength(5)
+  })
+
+  it.each([
+    ['no-provider', 'local', 'provider'],
+    ['missing-local-integration', 'provider', 'local'],
+    ['no-model', 'provider', 'provider'],
+    ['no-model', 'local', 'local'],
+  ] as const)(
+    'maps a %s failure resolved on %s to the %s backend',
+    (reason, resolvedOn, backend) => {
+      expect(embedderGateBlocked({ ok: false, reason }, resolvedOn)).toEqual({
+        usable: false,
+        backend,
+        reason,
       })
     },
   )

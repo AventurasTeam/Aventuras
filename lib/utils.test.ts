@@ -73,3 +73,13 @@ describe('cn with the reader sizes', () => {
     expect(cn('text-fg-muted', 'text-reader-xs')).toBe('text-fg-muted text-reader-xs')
   })
 })
+
+describe('cn with the phone tap floor', () => {
+  it('lets a later min-height replace the floor, and the floor replace an earlier one', () => {
+    expect(cn('min-h-touch', 'min-h-0')).toBe('min-h-0')
+    expect(cn('min-h-touch justify-center', 'min-h-control-md')).toBe(
+      'justify-center min-h-control-md',
+    )
+    expect(cn('min-h-0', 'min-h-touch')).toBe('min-h-touch')
+  })
+})

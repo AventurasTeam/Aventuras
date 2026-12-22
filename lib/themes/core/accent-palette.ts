@@ -26,11 +26,11 @@ const accentHex = (value: string) => value as AccentHex
 
 export const CURATED_ACCENT_PALETTE: Record<CuratedAccentSlot, AccentHex> = {
   red: accentHex('#dc2626'),
-  orange: accentHex('#ea580c'),
-  green: accentHex('#16a34a'),
+  orange: accentHex('#e55300'),
+  green: accentHex('#169745'),
   teal: accentHex('#0d9488'),
   blue: accentHex('#2563eb'),
-  indigo: accentHex('#4f46e5'),
+  indigo: accentHex('#5957ef'),
   pink: accentHex('#db2777'),
 }
 

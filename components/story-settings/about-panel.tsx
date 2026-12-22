@@ -15,10 +15,9 @@ import { Text } from '@/components/ui/text'
 import { Textarea } from '@/components/ui/textarea'
 import { isStoryMode, type StoryDefinition, type StoryInfo } from '@/lib/db'
 import { t } from '@/lib/i18n'
-import { NEUTRAL_ACCENT } from '@/lib/themes'
+import { curatedAccentSwatches, NEUTRAL_ACCENT } from '@/lib/themes'
 
 import {
-  ACCENT_SWATCHES,
   aboutColumnPatch,
   aboutDirtyKeys,
   toAboutDraft,
@@ -131,7 +130,7 @@ export function AboutPanel({
       <FormRow label={t('storySettings:about.accentColor')}>
         <ColorPicker
           testID="about-accent"
-          swatches={ACCENT_SWATCHES}
+          swatches={curatedAccentSwatches()}
           value={draft.accentColor}
           onChange={(accentColor) => setDraft((prev) => ({ ...prev, accentColor }))}
           fallbackColor={fallbackAccent}

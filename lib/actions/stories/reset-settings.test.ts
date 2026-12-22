@@ -1,7 +1,7 @@
 import { type DatabaseSync } from 'node:sqlite'
 
 import { eq } from 'drizzle-orm'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   APP_SETTINGS_DEFAULTS,
@@ -17,6 +17,7 @@ import {
   type SqlOp,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { logger } from '@/lib/diagnostics'
 import { hydrateAppSettings, resetAllStores, storiesStore } from '@/lib/stores'
 
 import { resetStorySettings, StorySettingsProviderRemovedError } from './reset-settings'
@@ -46,6 +47,7 @@ type TestDb = Awaited<ReturnType<typeof createTestDb>>
 
 afterEach(() => {
   resetAllStores()
+  vi.restoreAllMocks()
 })
 
 // Distinct from DEFAULT_SUGGESTION_CATEGORIES so the "rebuilds current
@@ -321,7 +323,7 @@ describe('resetStorySettings', () => {
     const locked = buildStorySettings(
       'adventure',
       {
-        defaultStorySettings: { classifierCadence: 2 },
+        defaultStorySettings: { classifierCadence: 2, embeddingBackend: 'provider' },
         embeddingModelId: 'locked-embed',
         embeddingProviderId: 'provider_locked',
         defaultSuggestionCategories: { adventure: [], creative: [] },
@@ -750,6 +752,29 @@ describe('resetStorySettings', () => {
     expect(recovered.settings?.effectiveDim).toBeUndefined()
   })
 
+  it('repairs a settings blob that is not JSON, with its story in the store and its failure cleared', async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    await db.insert(stories).values({
+      id: 'story_1',
+      title: 'Broken',
+      status: 'active',
+      definition: STORY_DEFINITION,
+      settings: seedSettings('adventure', 2, 'old-embed'),
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    sqlite.exec(`UPDATE stories SET settings = 'not json {' WHERE id = 'story_1'`)
+    storiesStore.setOpenFailure({ storyId: 'story_1', kind: 'settings-corrupt' })
+    await hydrateCurrentDefaults()
+
+    await resetStorySettings('story_1', { db, runInTransaction }, 99)
+
+    const [recovered] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+    expect(recovered.settings?.embedding_model_id).toBe('app-embed')
+    expect(recovered.settings?.classifierCadence).toBe(11)
+    expect(storiesStore.getStories().openFailures.story_1).toBeUndefined()
+  })
+
   it('falls back to app defaults when the corrupt blob has no usable trio', async () => {
     const { db, sqlite, runInTransaction } = await createTestDb()
     await db.insert(stories).values({
@@ -830,6 +855,47 @@ describe('resetStorySettings refuses an app embedder provider no longer stored',
     expect(
       sqlite.prepare(`SELECT providers FROM app_settings WHERE id = 'singleton'`).get(),
     ).toEqual({ providers: '[{"id":"prov_other","name":"prov_other"}]' })
+  })
+
+  const repairedLogs = (error: { mock: { calls: unknown[][] } }) =>
+    error.mock.calls.filter(([event]) => event === 'action_layer.story_settings_repaired')
+
+  it('logs the repair, with the issue paths read before it, once its batch commits', async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    await seedCorruptStory(db, sqlite, CORRUPT_NO_TRIO)
+    storeProviders(sqlite, ['prov_app'])
+    await hydrateProviderDefaults()
+    const error = vi.spyOn(logger, 'error')
+
+    await resetStorySettings('story_1', { db, runInTransaction }, 99)
+
+    expect(repairedLogs(error)).toEqual([
+      [
+        'action_layer.story_settings_repaired',
+        expect.objectContaining({
+          storyId: 'story_1',
+          issues: expect.arrayContaining(['embedding_model_id', 'effectiveDim']),
+        }),
+      ],
+    ])
+  })
+
+  it('logs no repair when its batch is refused', async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    await seedCorruptStory(db, sqlite, CORRUPT_NO_TRIO)
+    storeProviders(sqlite, ['prov_app'])
+    await hydrateProviderDefaults()
+    const error = vi.spyOn(logger, 'error')
+    const deleteLandsFirst: TestDb['runInTransaction'] = async (ops) => {
+      if (writesStory(ops)) storeProviders(sqlite, [])
+      return runInTransaction(ops)
+    }
+
+    await expect(
+      resetStorySettings('story_1', { db, runInTransaction: deleteLandsFirst }, 99),
+    ).rejects.toBeInstanceOf(StorySettingsProviderRemovedError)
+
+    expect(repairedLogs(error)).toEqual([])
   })
 
   it('repairs onto the app embedder while its provider is still stored', async () => {

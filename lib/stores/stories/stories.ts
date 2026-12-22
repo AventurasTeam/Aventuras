@@ -1,9 +1,16 @@
-import { eq, sql } from 'drizzle-orm'
-import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
+import { eq, getTableColumns, sql, type SQL } from 'drizzle-orm'
+import type { AnySQLiteColumn, BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 
-import { chapters, stories, type Story as StoryRow, type dbSchema } from '@/lib/db'
+import {
+  chapters,
+  stories,
+  type Story as StoryRow,
+  type StoryDefinition,
+  type StorySettings,
+  type dbSchema,
+} from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 
 export type OpenFailureKind = 'definition-corrupt' | 'settings-corrupt'
@@ -64,11 +71,37 @@ function getStories(): StoriesSnapshot {
 
 type Db = BaseSQLiteDatabase<'async' | 'sync', unknown, typeof dbSchema>
 
+// json_valid first: the column's JSON mapper throws on a malformed blob, failing every row's read.
+// A malformed blob reads as `malformed` instead.
+function readableJson<T>(column: AnySQLiteColumn, malformed: SQL): SQL<T | null> {
+  return sql`CASE WHEN json_valid(${column}) THEN ${column} WHEN ${column} IS NOT NULL THEN ${malformed} END`.mapWith(
+    (text: string): T | null => JSON.parse(text) as T,
+  )
+}
+
+const storyRowColumns = {
+  ...getTableColumns(stories),
+  definition: readableJson<StoryDefinition>(stories.definition, sql`NULL`),
+  // Fails the schema as any corrupt blob does; NULL would read as a draft not yet given settings.
+  settings: readableJson<StorySettings>(stories.settings, sql`'{}'`),
+  // Tags have no recovery to badge: a malformed list reads as none, logged below.
+  tags: sql`CASE WHEN json_valid(${stories.tags}) THEN ${stories.tags} ELSE '[]' END`.mapWith(
+    stories.tags,
+  ),
+  tagsUnreadable: sql<boolean>`NOT json_valid(${stories.tags})`.mapWith(Boolean),
+}
+
 /** Re-read story rows from the caller-supplied DB and apply them — keeps the store a pure function
  *  of SQLite. Takes `db` so a write and its re-hydrate hit the same instance (test isolation). */
 export async function rehydrateStories(db: Db): Promise<boolean> {
   try {
-    store.getState().apply(await db.select().from(stories))
+    const rows = await db.select(storyRowColumns).from(stories)
+    store.getState().apply(
+      rows.map(({ tagsUnreadable, ...row }) => {
+        if (tagsUnreadable) logger.warn('bootstrap.story_tags_unreadable', { storyId: row.id })
+        return row
+      }),
+    )
     return true
   } catch (err) {
     // A transient read failure keeps the current store (the write already committed).

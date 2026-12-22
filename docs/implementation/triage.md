@@ -224,44 +224,6 @@ slice-planning gate forces its resolution before that slice is planned.
   re-triaging that entry: a same-dim cross-model E2E, or a reworded
   reason it stays parked.
 
-- **A story can be deleted while its embedding swap stages.**
-  `deleteStory` (`lib/actions/stories/delete-story.ts`) refuses only
-  while one of the story's branches is generating; unlike branch delete
-  (`lib/actions/stories/delete-branch.ts:83-92`) it checks neither a
-  pending swap nor the story's embedder admission. A re-index or swap
-  started in Story Settings · Memory keeps running after the user goes
-  to the library and deletes the story; by a reading of
-  `lib/embedder-swap/engine.ts:212-218` its staging loop keeps writing
-  vector rows for the deleted branches until `assertStoryLive` stops it.
-  Older than Slice 7.5, whose review stopped the failed run from
-  recording a last swap error for the deleted story. Found at Slice
-  7.5's review (2026-12-05). **Settled by** refusing the delete as busy
-  while a swap is pending, as branch delete does, or cancelling the
-  swap first.
-
-- **A Cancel pressed while resume or relabel reads the installed models
-  is lost.** `resumeStorySwap` and `relabelStory`
-  (`lib/embedder-swap/app-deps.ts`) open their progress entry only after
-  the awaited target resolve; a Cancel in that window finds no entry, so
-  the cancel waits on the run, which then opens a fresh,
-  uncancelled entry and completes, and the user gets the "too late"
-  toast. The window is older than Slice 7.5 (the awaited swap context
-  load); the slice's live resolve widens it by one installed-models
-  listing. Found at Slice 7.5's review (2026-12-05). **Settled by** a
-  cancel request the run picks up when it opens its progress entry, or
-  opening the entry before the first await.
-
-- **The creation gate's blocked arm pairs any backend with any reason.**
-  The blocked arm of `resolveEmbedderGate`'s result
-  (`lib/embedder/gate.ts`) types `backend` and `reason` apart, so
-  `{ backend: 'provider', reason: 'missing-local-integration' }`
-  type-checks. Consumers read `backend` only for `no-model`, so nothing
-  misroutes today. Older than Slice 7.5, which added two local reasons
-  to the arm. Tightening it needs the resolver's failures to carry their
-  backend, which meets the `{ reason: 'no-model' }` sentinels in
-  `lib/embedder-swap/app-deps.ts`. Found at Slice 7.5's review
-  (2026-12-05). **Settled by** a blocked arm discriminated by backend.
-
 - **A `__proto__` key vanishes from the provider's record fields.**
   zod 4's record parse drops an own `__proto__` key without an error
   (verified), so `contextWindowOverrides` (pre-existing),
@@ -372,93 +334,12 @@ slice-planning gate forces its resolution before that slice is planned.
   taken for an App Settings warning. **Settled by** reaching the
   commands through a public API, or a patch that exports them.
 
-- **The swap's settings read may throw on a malformed blob.**
-  `lib/embedder-swap/app-deps.ts`'s `readStorySettings` selects
-  `stories.settings` through its JSON-mode column, so a malformed blob
-  probably throws in drizzle's mapper before the `safeParse` that is
-  meant to log it and read null. Inferred from the code, not run. Found
-  at Slice 7.8's review (2026-12-07). **Settled by** a test with a
-  malformed blob, then a raw-text read if it throws.
-
 - **A native `Popover` would open behind a Dialog.**
   `components/ui/popover.tsx` raises its overlay to 100 on web only; on
   native it stays at 0, under a Dialog's 50, as the native `Select` did
   before Slice 7.8 gave its layer 60. No Popover opens inside a Dialog
   today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
   same native layer as `Select`'s. Held by the 2026-12-20 triage pass, because the settle as written regresses: an AlertDialog opened from an open Popover lifts itself above it on web only (`AlertDialogContent`'s `aboveOpenPopover && Platform.OS === 'web'`, used by `BranchDeleteConfirm`), so giving the native Popover the Select's layer would paint the branch navigator's Popover over the delete confirm on a native tablet. **Revisit trigger.** The first Popover opened inside a Dialog: lift the Popover and `SearchableOverlayList`'s native popover together, drop the web gate on the lift, and check it on a device.
-
-- **The embedding upgrade prompt showed for a story on a custom
-  model.** On the slot AVD, 7.5's "Newer embedding model available"
-  prompt appeared on reopening a story just switched to an imported
-  model, naming the app default as the newer one. Seen once, not
-  traced. Found at Slice 7.8's device run (2026-12-07). **Settled by**
-  checking canon's upgrade-prompt rule for a non-catalog model, then a
-  test either way.
-
-- **Curated accent swatches are announced by hex, not slot name.**
-  [`color.md → Recommended starting palette`](../ui/foundations/color.md#recommended-starting-palette)
-  says slot names double as each swatch's `aria-label` and tooltip,
-  but `ColorPicker` labels a curated swatch with its hex
-  (`components/ui/color-picker.tsx:429`, `ariaLabel={swatch}`), so a
-  screen reader reads "#2563eb". Its `swatches` prop takes bare hexes,
-  so no slot name reaches it. Older than Slice 7.9, whose E2E locator
-  (`appSettings.accentSwatch` in `e2e/locators/settings.ts`) matches
-  the hex for that reason. Found while planning Slice 7.9
-  (2026-12-13). **Settled by** `ColorPicker` taking labelled swatches,
-  or color.md dropping the claim, and the locator following.
-
-- **The reader's edit textarea shows fewer lines once scaled.** Slice
-  7.9 scales the edit-mode textarea with the reader font size
-  (`text-reader-lg`), but `Textarea` caps its height from a fixed
-  20 px line (`components/ui/textarea-envelope.ts`,
-  `TEXTAREA_LINE_HEIGHT_PX`, `maxRows` 10). So about 7 lines show
-  before it scrolls at `M`, and about 5 at `XL`, down from 10. The
-  3-row minimum height comes from the same 20 px line, so an empty or
-  short entry opens about 2 lines tall at `M` and 1.5 at `XL`. On web
-  the textarea stays `resize-y`. Found while planning Slice 7.9
-  (2026-12-13); the minimum height by its review. **Settled by** the
-  envelope taking the rendered line height, or the entry card passing
-  scale-aware `rows` and `maxRows`.
-
-- **Accent selection criterion 2 fails for seven swatch and theme
-  pairs.** [`color.md`](../ui/foundations/color.md#selection-criteria)
-  requires `--accent × --bg-base ≥ 3:1` on every theme's canvas; these
-  fall short: parchment orange 2.88, parchment green 2.67,
-  catppuccin-latte green 2.91, catppuccin-mocha indigo 2.61,
-  tokyo-night indigo 2.72, cyberpunk indigo 2.93, aventuras indigo
-  2.53. No test guards it (Slice 7.9's sweep covers criteria 1 and 3 on
-  accent-overridable themes); it matters for a per-story accent on any
-  theme. Found while implementing Slice 7.9 (2026-12-13). **Settled
-  by** a test over every theme and swatch, then a palette change or a
-  criterion that names the exceptions.
-
-- **A nested storeless `ThemeProvider` leaves its `data-theme`
-  behind.** The `data-theme` and `.dark` layout effect in
-  `lib/themes/react/theme-provider.tsx` has no cleanup, so a nested
-  provider seeded with another theme (Storybook nesting, the dev
-  entry-card document on web) leaves its `data-theme` on `<html>`
-  after it unmounts; with a root accent override its colors then show
-  under the root's inline accent. Found while implementing Slice 7.9
-  (2026-12-13). **Settled by** the effect restoring the previous
-  values on cleanup.
-
-- **The dev entry-card document ignores the stored appearance and can
-  mask it on web.** `components/dev/entry-card-dev-document.tsx:174-175`:
-  on web it renders inline under the root and its storeless
-  `DensityProvider` writes the `'default'`-resolved `data-density` on
-  `<body>`, masking a stored density until it next changes; it also
-  gets none of the three settings props the reader document now takes.
-  Dev tooling only. Found while implementing Slice 7.9 (2026-12-13).
-  **Settled by** the dev document taking the stored density, accent
-  and font scale as props, or no density provider on web.
-
-- **`min-h-touch` isn't in tailwind-merge's `min-h` group.** The
-  `min-h` entry of `extendTailwindMerge` in `lib/utils.ts` (`:47`)
-  lists only the control-height values, so merging `min-h-touch` with
-  `min-h-0` keeps both and a caller can't override the phone floor, at
-  every `min-h-touch` site. Found while implementing Slice
-  7.9 (2026-12-13). **Settled by** adding `touch` to that group, with
-  a test.
 
 - **`APP_SETTINGS_DEFAULTS.appearance` is cast, not checked.**
   `lib/db/app-settings/app-settings-defaults.ts:42` ends the appearance
@@ -469,20 +350,6 @@ slice-planning gate forces its resolution before that slice is planned.
   changed a value there. Found at Slice 7.9's review (2026-12-13).
   **Settled by** `satisfies Appearance`, after checking the other
   casts in that object.
-
-- **`lib/themes`' accent helpers parse hex three ways and build the
-  surface twice.** `lib/themes/core/derive-accent.ts` (`hexToBytes`),
-  `oklab.ts` (`srgbChannels`) and `contrast.ts` (`hexToRgb`) each parse
-  `#rrggbb` privately, beside `ColorPicker`'s own copy; and the
-  `DeriveAccentSurface` a theme yields is built both in
-  `resolveThemeWithAccent` and in the Appearance panel's low-contrast
-  warning (`components/compounds/appearance-settings-panel.tsx`). The
-  two theme helpers came with Slice 7.9; `contrast.ts` and
-  `ColorPicker` are older. Found by Slice 7.9's simplifier pass
-  (2026-12-13), which left them: one parser and an exported
-  surface-of-theme helper need a home in `lib/themes`' API. **Settled
-  by** one hex-bytes helper the four share, and the surface builder
-  exported beside `deriveAccent`.
 
 - **One abort-shim stream case never checks that the stream didn't
   throw.** `lib/ai/hermes-abort.test.ts`'s "streams the narrative to its
@@ -593,19 +460,6 @@ slice-planning gate forces its resolution before that slice is planned.
   it from the config the test holds. Both predate Slice 7.15, raised in
   its review (2026-12-14). **Settled by** rewording both.
 
-- **`StoryEmbedderHealth`'s files-missing variant drops
-  `ModelFilesMissing`'s link.** `lib/embedder/story-embedder-health.ts`
-  types `model-files-missing` with independent
-  `missingFiles: readonly string[]` and `corruptMeta: boolean` fields,
-  where `ModelFilesMissing` (`lib/embedder/resolve-config.ts`) pairs
-  `corruptMeta: true` with no files and `false` with at least one, so
-  `{ corruptMeta: false, missingFiles: [] }` is representable and would
-  read as files missing with none named. Older than Slice 7.16
-  (Slice 7.8's type); found by its review (2026-12-15). **Settled by**
-  `{ kind: 'broken' } & ModelFilesMissing`, whose one production
-  constructor is now `brokenHealthOf`, through which every resolver
-  failure maps.
-
 - **`reasoningIsEnforced` flags a NanoGPT `:thinking` id whose reasoning
   `none` turns off.** `lib/ai/reasoning.ts:28-33` treats any NanoGPT id
   ending in `-thinking` or `:thinking` as always reasoning. Slice 7.11's
@@ -644,16 +498,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-16). **Settled by** a fix to the session count or a retry for
   the refused burst, and the lesson revisited against it.
 
-- **The provider model picker's broken favourite has no accessible name
-  and no warning Tag.** A broken favourite row
-  (`components/compounds/provider-model-picker.tsx:161-164`) shows only
-  a warning icon, where
-  [`provider-model-picker.md`](../ui/patterns/provider-model-picker.md)
-  (line 264) asks for the trigger's warning Tag. Slice 7.14 owns the
-  picker's other two departures but not this row. Pre-existing. Found at
-  Slice 7.11's implementation (2026-12-16). **Settled by** the row
-  gaining the Tag, or canon reworded to what the row shows.
-
 - **Capability badges read an absent `reasoning` or `structuredOutput`
   as off; the model settings form reads it as unknown.** A Text row's
   `🧠` and `⚙` draw an undetected flag with no override as off
@@ -681,58 +525,6 @@ the iframe … Received URL: unknown due to CORS`
   treats the narrative profile's name as taken. Found at Slice 7.11's
   implementation (2026-12-17). **Settled by** one exported constant in
   `lib/db` that both read.
-
-- **A custom-header change keeps a provider's cached embedding
-  dimensions.** The endpoint wipe clears `cachedModels` only when the
-  normalized endpoint changes
-  ([milestone 7 → C2](milestones/07-providers-app-settings-onboarding/milestone.md#c2--settings-writes)),
-  and `recordProviderEmbeddingDim` compares endpoints, not headers. A
-  gateway that picks its upstream by a custom header keeps the old
-  upstream's dimension after a header save, so every embed fails the
-  size check loudly until `Clear model cache`. When the new upstream
-  serves a model of the same dimension, the size check passes and
-  vectors from an incompatible space are stored silently. That silent
-  case belongs to a broader gap: the app can't tell that a different
-  model now sits behind an unchanged model id and endpoint, header or
-  not. An endpoint saved while a run embeds is the same gap: the run
-  keeps the dimension it resolved (or probed) and each embed reads the
-  provider live (milestone 7's C4), so a successor of another size
-  fails the embed while one of the same size stores its vectors
-  silently. Found at Slice 7.12's review (2026-12-16). **Settled by** a
-  ruling on whether a header change joins the endpoint wipe and the
-  probe record's guard, and on detecting a swapped upstream model at
-  all.
-
-- **A resumed swap counts staged rows whatever their dimension.** The
-  swap engine treats a row staged for the target model as done by
-  branch, row and target model alone. If the target's resolved
-  dimension family changes between staging and resume (a capability
-  change, a re-probe, a build whose swap rule differs), resume deletes
-  the old vectors and publishes the new family with those rows invisible
-  to retrieval until a full re-index
-  ([`retrieval.md → Model swap UX`](../memory/retrieval.md#model-swap-ux)).
-  Pre-existing; only a pending swap carried across such a change can hit
-  it. Found at Slice 7.12's review (2026-12-16). **Settled by** resume
-  validating or rebuilding staged rows for the family it will publish.
-
-- **A stop on the provider embed path surfaces as a call failure.**
-  `embedViaProvider` (`lib/ai/embedding.ts`) rejects a caller abort as
-  `EmbedderCallError`, never `EmbedderCancelledError`, so
-  `runSyncStage` (`lib/retrieval/sync.ts:93`) reports a stopped provider
-  embed as an embedder failure. Per-turn retrieval's check of its own
-  signal hides it there; a caller without that check would show the
-  `Switch embedder` failure for a plain stop. Pre-existing. Found at
-  Slice 7.12's review (2026-12-16). **Settled by** classifying a
-  caller abort on the provider path as cancelled.
-
-- **The dev seed stores a local embedder default with a provider id.**
-  `lib/db/devtools/seed-dataset.ts:2173-2175` seeds
-  `embeddingProviderId: 'prov_local'` beside a local default, a pair
-  `setEmbedderDefaults` never writes (it stores `null` for local). On
-  the seeded database, re-picking the same local model counts as a
-  change and would drop a stored default `effectiveDim`; the seed stores
-  none, so nothing shows today. Found at Slice 7.12's review
-  (2026-12-16). **Settled by** seeding `embeddingProviderId: null`.
 
 - **`Clear model cache` did not take on Android.** In Slice 7.12's
   Android check (2026-12-17, the slot's AVD, debug APK) a
@@ -763,104 +555,6 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
 
-- **The overlay list re-scrolls a hand-scrolled list when its sections
-  change while a row is highlighted.** In `SearchableOverlayList`, the
-  highlight effect (`components/ui/searchable-overlay-list.tsx`, the
-  `align: 'auto'` scroll that keeps the keyboard-highlighted row in
-  view) runs again whenever `items` changes while any row is
-  highlighted (a typed query highlights its first match; an arrow key
-  highlights with no query), so a list the user scrolled by hand jumps
-  back to the highlighted row whenever a consumer's `sections` change
-  identity, a provider refresh landing among them. The same effect
-  follows the highlight's reset to the first row when a refresh drops
-  the highlighted row, and with a host that keeps its sections in React
-  state that reset commits after a section `scrollRequest` and undoes
-  it (probed at Slice 7.14's review; the zustand-backed form landed
-  correctly). Pre-existing. Found at Slice 7.14's planning
-  (2026-12-18). **Settled by** the effect following the highlight's own
-  user-driven changes only, not a new `sections` identity or a reset.
-
-- **Writers that can still point at a provider a delete just
-  removed.** The delete's in-batch guard covers only its own order.
-  Slice 7.14 guarded the default embedder's commit
-  (`commitProviderEmbedderDefault`), a swap's final write, Wizard
-  Finish's creation batch, a relabel (`relabelModel`) and a settings
-  repair that copies the app's embedder (`resetStorySettings`); two
-  writers of a deletion blocker still write it with no check that the
-  provider is stored: `setDefaultProvider`
-  (`lib/actions/settings/providers.ts`), a live race (a Set as default
-  landing after `deleteProvider` leaves `default_provider_id` naming a
-  gone provider), kept here at the slice's review; and
-  `setEmbedderDefaults` (`lib/actions/settings/embedder.ts`), latent,
-  since both live callers write the local backend with no provider.
-  Unguarded on purpose, since none writes a blocker the delete could
-  outrun: `startSwap`'s marker and phase 1 (a marker never blocks, and
-  phase 2 refuses); `saveStorySettingsSession`'s Models save (an
-  override naming a removed provider is the state a delete leaves by
-  design); a repair carrying the story's own embedder (that reference
-  blocks the delete itself); `duplicateStory` (copies a non-draft
-  source's reference inside its own batch); and `addProviderOps` (its
-  `COALESCE(default_provider_id, …)` names the provider the same
-  statement inserts). Also latent: `saveStorySettingsSession` and
-  `updateStorySettings` (`lib/actions/stories/update-story-settings.ts`)
-  accept `embeddingBackend` and `embedding_provider_id`, since both are
-  in `storySettingsSchema`, so a future section that contributes them
-  writes a story blocker unguarded; no section does today. Two routes
-  make the `setDefaultProvider` race reachable or worse: a card the
-  store still shows after a delete whose re-read failed still offers
-  `Set as default`, and a default left naming a gone provider no longer
-  blocks deleting the last provider, so canon's `providers[].length ≥ 1`
-  invariant (which falls out of the default blocker) breaks too. Found at
-  Slice 7.14's planning (2026-12-18), narrowed at its review. **Settled
-  by** a reference guard on `setDefaultProvider`, and on
-  `setEmbedderDefaults` or the story settings save once a caller writes
-  a provider, in `persist.ts`'s guarded shape or through
-  `runProviderGuardedBatch` (`lib/db/app-settings/provider-stored-ops.ts`).
-
-- **Two picker rows can share an id.** `pickerRowId`
-  (`components/compounds/provider-model-picker-scroll.ts`) joins the
-  source, provider id and model id with `-`, so model `c` under
-  provider `a-b` and model `b-c` under provider `a` both read
-  `provider-a-b-c`, as the `rowId` it was copied from did. A collision
-  gives the substrate two rows sharing one highlight and selection key.
-  Latent: it needs one provider id to be another's followed by `-`
-  and more, which generated ids (`prov_<uuid>`, `lib/ids/generate.ts`)
-  never are. Pre-existing. Found at Slice 7.14's review (2026-12-18).
-  **Settled by** an id that can't collide, such as a JSON tuple.
-
-- **A narrative row with no override shows the run gate's reason
-  nowhere.** `SearchableOverlayList` adds the disabled-reason tooltip
-  only on Shape 1's trigger; the Shape 2 dialog ignores
-  `disabledReason`, and `ProviderModelPicker` renders its own trigger,
-  which shows none. During a run a Story Settings row with no override
-  has its picker disabled with no stated reason, where an override
-  row's fields carry the form's tooltips. Found at Slice 7.14's review
-  (2026-12-18). **Settled by** the picker's trigger wrapping itself in
-  the reason tooltip, as Shape 1's does.
-
-- **A local-backend story can carry an `embedding_provider_id`.**
-  `buildStorySettings` (`lib/db/stories/story-settings-defaults.ts`)
-  copies `app.embeddingProviderId` whatever the backend, while
-  `docs/data-model.md` (`stories.settings`) says the key is null or
-  undefined when `embeddingBackend` is `local`. The dev seed's app
-  settings hold a local backend with `embeddingProviderId:
-'prov_local'` (the seed entry above), so a story created in the app
-  on a seeded database carries it; the seed's own stories don't.
-  `resetStorySettings` already drops the key on local. Harmless to the
-  embedder today (a local story's resolver ignores it) but it reads as a
-  provider reference to a scan. Found at Slice 7.14's review
-  (2026-12-19). **Settled by** `buildStorySettings` omitting the key on
-  a local backend, as the reset's repair path does, beside the seed
-  fix above.
-
-- **A refused or failed settings repair still logs as repaired.**
-  `resetStorySettings` (`lib/actions/stories/reset-settings.ts`) logs
-  `action_layer.story_settings_repaired` before its repair batch runs,
-  so a batch that fails, a provider-stored refusal among them, leaves a
-  "repaired" record for a blob that was never overwritten. Pre-existing.
-  Found at Slice 7.14's review (2026-12-19). **Settled by** logging
-  after the batch commits, keeping the issue paths read before it.
-
 - **A provider with no rows has no `↻` in the model picker.**
   `ProviderModelPicker` (`components/compounds/provider-model-picker.tsx`)
   skips a provider section with no visible row, unfiltered too, so a
@@ -889,45 +583,3 @@ the iframe … Received URL: unknown due to CORS`
   review made `target` a union with the hint and left this older field.
   Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
   by** `fromOverride` joining the hint's arm of that union.
-
-- **A provider gone before an embedding probe starts reads as an
-  embedder that couldn't start.** `probeEmbeddingDimForProvider`'s
-  pre-check (`lib/actions/settings/embedder.ts`, "Provider … is not
-  configured") returns kind `init`, so the surfaces show
-  `The embedder couldn't start…`, while a provider removed during the
-  probe now reads as `provider-removed`. Reachable after a provider
-  delete, e.g. Story Settings · Memory re-checking a switch target.
-  Pre-existing. Found at Slice 7.14's review (2026-12-19). **Settled
-  by** the pre-check returning `provider-removed`, with copy that fits
-  both moments (`The provider was removed.`).
-
-- **A cross-provider swap onto the same model id and dimension
-  overwrites the source vectors in place.** The swap engine
-  (`lib/embedder-swap/engine.ts`, `runPhases` and `cancelSwap`) treats
-  matching model ids as one vector space (`sameModel` compares model
-  ids only), so a switch to another provider serving the same model id
-  at the same dimension stages as an in-place re-index
-  ([`retrieval.md → Model swap UX`](../memory/retrieval.md#model-swap-ux)).
-  If the two providers' vectors differ, a `Cancel switch` can't restore
-  the source index, and a delete of the target mid-swap (Slice 7.14's
-  provider deletion; the final write then refuses it) forces that
-  cancel. Pre-existing. Found at Slice 7.14's review, from CodeRabbit
-  (2026-12-19). **Settled by** comparing embedder identity (backend,
-  provider and model) rather than the model id for the in-place path,
-  or canon stating that one model id is one vector space.
-
-- **The embedder commit's stale-record fallback doesn't hold the
-  probed dimension.** When the dimension record lands but its store
-  re-read fails, `commitProviderEmbedderDefault` commits through
-  `commitAfterStaleRecord` (`lib/actions/settings/embedder.ts`), whose
-  guard checks only that some dimension is held at the probed endpoint;
-  the stale error carries no dimension to hold. So if a second probe
-  replaced the dimension in that window, the default commits with the
-  newer one and returns it read from the store, so the result and the
-  store agree, where the normal path refuses a replaced dimension as
-  `endpoint-changed` (`app-settings.md → Memory` says the commit
-  refuses when that dimension moved). The stale path is Slice 7.12's;
-  Slice 7.14's Q89 guard covered the normal path. Found at Slice 7.14's
-  review, from CodeRabbit (2026-12-19). **Settled by** the stale error
-  carrying the recorded dimension and the fallback's guard holding it,
-  or canon naming the stale path's newest-dimension commit.
