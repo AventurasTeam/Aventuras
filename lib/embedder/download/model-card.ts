@@ -51,14 +51,12 @@ function licenseLinkUrl(link: string, id: string, revision: string): string {
   return `${HF_ORIGIN}/${id}/blob/${revision}/${segments.map(encodeURIComponent).join('/')}`
 }
 
-type CardJson = {
-  cardData?: { license?: unknown; license_name?: unknown; license_link?: unknown } | null
-}
+type CardData = { license?: unknown; license_name?: unknown; license_link?: unknown }
 
 async function fetchCardLicense(id: string, revision: string): Promise<CardLicense> {
-  let json: CardJson
+  let card: CardData
   try {
-    json = await hfRequest(
+    card = await hfRequest(
       fetch,
       `${HF_ORIGIN}/api/models/${id}/revision/${revision}`,
       async (res) => {
@@ -68,13 +66,17 @@ async function fetchCardLicense(id: string, revision: string): Promise<CardLicen
             `Model-card metadata fetch failed: ${res.status} ${res.statusText}`,
           )
         }
-        return (await res.json()) as CardJson
+        // Checked inside `read`, so the helper logs a body that isn't an object.
+        const body: unknown = await res.json()
+        if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+          throw new Error('Hugging Face returned model-card metadata that is not an object')
+        }
+        return (body as { cardData?: CardData | null }).cardData ?? {}
       },
     )
   } catch (error) {
     throw unreachableUnlessStatus(error, 'model source')
   }
-  const card = json.cardData ?? {}
   const licenseId = licenseTag(card.license)
   const licenseName = optionalString(card.license_name)
   const link = optionalString(card.license_link)

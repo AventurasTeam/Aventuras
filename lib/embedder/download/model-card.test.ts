@@ -445,6 +445,34 @@ describe('fetchModelCard — failed requests', () => {
     expect(hfFailures()).toEqual([{ url: METADATA_URL, error: expect.any(String) }])
   })
 
+  it.each(['null', '[]', '"a card"'])(
+    'logs card metadata reading %s, which is no object, and rejects as unreachable',
+    async (body) => {
+      const message = 'Hugging Face returned model-card metadata that is not an object'
+      stubFetch({ api: () => textResponse(body) })
+
+      const thrown = await fetchModelCard(hfSource).catch((error: unknown) => error)
+
+      expect(thrown).not.toBeInstanceOf(HfStatusError)
+      expect(thrown).toMatchObject({ message: `Couldn't reach the model source: ${message}` })
+      expect(hfFailures()).toEqual([{ url: METADATA_URL, error: message }])
+    },
+  )
+
+  it.each([
+    ['without cardData', {}],
+    ['with a null cardData', { cardData: null }],
+  ])('reads card metadata %s as an empty card and logs nothing', async (_what, body) => {
+    stubFetch({ api: () => jsonResponse(body), readme: () => textResponse('# Tiny embedder') })
+
+    await expect(fetchModelCard(hfSource)).resolves.toMatchObject({
+      licenseKind: 'model-card',
+      licenseName: '',
+      licenseText: '# Tiny embedder',
+    })
+    expect(hfFailures()).toEqual([])
+  })
+
   it('rejects a README body that never ends once the timer fires, and logs it', async () => {
     vi.useFakeTimers()
     vi.stubGlobal(

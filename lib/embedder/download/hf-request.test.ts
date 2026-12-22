@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { logger, type Logger } from '@/lib/diagnostics'
 
 import { HfStatusError } from './failure'
-import { HF_REQUEST_TIMEOUT_MS, hfRequest } from './hf-request'
+import { hfRequest } from './hf-request'
 
 const LISTING_URL = 'https://huggingface.co/api/models/acme/x?blobs=true'
 
@@ -198,7 +198,7 @@ describe('hfRequest', () => {
       },
     )
 
-    await vi.advanceTimersByTimeAsync(HF_REQUEST_TIMEOUT_MS - 1)
+    await vi.advanceTimersByTimeAsync(14_999)
     expect(outcome).toBe('pending')
     await vi.advanceTimersByTimeAsync(1)
 
