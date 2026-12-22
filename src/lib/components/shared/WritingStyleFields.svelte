@@ -202,18 +202,12 @@
         value={selectedLength}
         onValueChange={(v) => onTargetLengthChange?.(v as TargetLength)}
         disabled={lengthDisabled}
-        class="grid grid-cols-2 gap-2 sm:grid-cols-4 {lengthDisabled ? 'opacity-50' : ''}"
+        class="grid-cols-2 sm:grid-cols-4"
       >
         {#each lengthOptions as item (item.id)}
-          <Label
-            for={`length-${item.id}`}
-            class="border-muted bg-popover has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5 has-[:focus-visible]:ring-ring flex flex-col items-center justify-center rounded-md border-2 p-3 text-center has-[:focus-visible]:ring-2 {lengthDisabled
-              ? 'cursor-not-allowed'
-              : 'hover:bg-accent hover:text-accent-foreground cursor-pointer'}"
-          >
-            <RadioGroup.Item value={item.id} id={`length-${item.id}`} class="sr-only" />
-            <span class="font-medium">{item.label}</span>
-          </Label>
+          <RadioGroup.Card value={item.id}>
+            {item.label}
+          </RadioGroup.Card>
         {/each}
       </RadioGroup.Root>
       <p
@@ -238,19 +232,13 @@
         value={narratorReinforcement}
         onValueChange={(v) => onNarratorReinforcementChange?.(v as NarratorReinforcement)}
         disabled={reinforcementDisabled}
-        class="grid grid-cols-3 gap-2 {reinforcementDisabled ? 'opacity-50' : ''}"
+        class="grid-cols-3"
       >
         {#each REINFORCEMENT_OPTIONS as item (item.id)}
-          <Label
-            for={`reinforcement-${item.id}`}
-            class="border-muted bg-popover has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5 has-[:focus-visible]:ring-ring flex flex-col items-center justify-center rounded-md border-2 p-3 text-center has-[:focus-visible]:ring-2 {reinforcementDisabled
-              ? 'cursor-not-allowed'
-              : 'hover:bg-accent hover:text-accent-foreground cursor-pointer'}"
-          >
-            <RadioGroup.Item value={item.id} id={`reinforcement-${item.id}`} class="sr-only" />
-            <span class="font-medium">{item.label}</span>
+          <RadioGroup.Card value={item.id}>
+            <span>{item.label}</span>
             <span class="text-muted-foreground text-xs">{item.short}</span>
-          </Label>
+          </RadioGroup.Card>
         {/each}
       </RadioGroup.Root>
       <p
@@ -283,26 +271,14 @@
       class="grid grid-cols-1 gap-4 md:grid-cols-3"
     >
       {#each IMAGE_MODES as option (option.value)}
-        {@const locked = modeLocked(option.value)}
-        <div class="relative" class:opacity-50={locked}>
-          <Label
-            for="img-{option.value}"
-            class="border-muted bg-popover has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5 has-[:focus-visible]:ring-ring flex h-full flex-col justify-between rounded-xl border-2 p-4 has-[:focus-visible]:ring-2 {locked
-              ? 'cursor-not-allowed'
-              : 'hover:bg-accent cursor-pointer'}"
-          >
-            <div class="mb-2 flex w-full items-start justify-between">
-              <span class="font-semibold">{option.label}</span>
-              <RadioGroup.Item
-                value={option.value}
-                id="img-{option.value}"
-                disabled={locked}
-                class="sr-only"
-              />
-            </div>
-            <div class="text-muted-foreground text-xs font-normal">{option.description}</div>
-          </Label>
-        </div>
+        <RadioGroup.Card
+          value={option.value}
+          disabled={modeLocked(option.value)}
+          class="items-stretch justify-between rounded-xl p-4 text-left"
+        >
+          <span class="mb-2 font-semibold">{option.label}</span>
+          <span class="text-muted-foreground text-xs font-normal">{option.description}</span>
+        </RadioGroup.Card>
       {/each}
     </RadioGroup.Root>
 

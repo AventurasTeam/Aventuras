@@ -18,10 +18,6 @@
 
   let { selectedPOV, selectedTense, onPOVChange, onTenseChange, disabled, reasons }: Props =
     $props()
-
-  const uid = $props.id()
-  const OPTION =
-    'border-muted bg-popover hover:bg-accent hover:text-accent-foreground has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-focus-visible:ring-ring flex cursor-pointer flex-col items-center justify-center rounded-md border-2 p-3 text-center has-focus-visible:ring-2'
 </script>
 
 <section class="grid gap-4 sm:gap-8 md:grid-cols-2">
@@ -37,15 +33,8 @@
       disabled={disabled?.pov}
     >
       {#each ['first', 'second', 'third'] as pov, i (i)}
-        <Label for={`${uid}-pov-${pov}`} class={OPTION}>
-          <RadioGroup.Item
-            value={pov}
-            id={`${uid}-pov-${pov}`}
-            class="sr-only"
-            disabled={disabled?.pov}
-          />
-          <span class="font-medium capitalize">{pov}</span>
-        </Label>
+        <!-- The whole field is dimmed when disabled. -->
+        <RadioGroup.Card value={pov} class="capitalize disabled:opacity-100">{pov}</RadioGroup.Card>
       {/each}
     </RadioGroup.Root>
     <p class="text-muted-foreground min-h-5 text-xs">
@@ -74,15 +63,10 @@
       disabled={disabled?.tense}
     >
       {#each ['present', 'past'] as tense, i (i)}
-        <Label for={`${uid}-tense-${tense}`} class={OPTION}>
-          <RadioGroup.Item
-            value={tense}
-            id={`${uid}-tense-${tense}`}
-            class="sr-only"
-            disabled={disabled?.tense}
-          />
-          <span class="font-medium capitalize">{tense}</span>
-        </Label>
+        <!-- The whole field is dimmed when disabled. -->
+        <RadioGroup.Card value={tense} class="capitalize disabled:opacity-100">
+          {tense}
+        </RadioGroup.Card>
       {/each}
     </RadioGroup.Root>
     <p class="text-muted-foreground min-h-5 text-xs">
