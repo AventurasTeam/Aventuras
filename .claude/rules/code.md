@@ -135,8 +135,9 @@ runtime state in-module, not in `lib/stores`. See
 Semantic diagnostics route through `logger` (`error` / `warn` / `debug`)
 from `@/lib/diagnostics` — never direct `console.*`, which bypasses the
 master gate and never lands in `diagnosticsStore`. The ban is
-mechanically enforced by `no-console` (off only inside `lib/diagnostics`
-and the dev-only paths in `eslint.config.js`). See
+mechanically enforced by `no-console` (off only inside `lib/diagnostics`,
+`electron/main.ts`, main's emitter and the dev-only paths in
+`eslint.config.js`; Electron main logs through `mainLog`). See
 [observability.md → Logger contract](../../docs/observability.md#logger-contract)
 and [observability.md → Direct-console drift](../../docs/observability.md#direct-console-drift).
 

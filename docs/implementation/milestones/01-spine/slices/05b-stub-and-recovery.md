@@ -65,7 +65,9 @@ pre-first-delta clean orphans (delta count = 0), and returns a
 logged (`pipeline.recovery_failed`); boot is never blocked and
 the orphan retries next boot. For milestone 1 the report is
 merely logged via `logger` on any orphans recovered; the recovery
-modal that consumes it lands with the Diagnostics Hub later.
+modal that consumes it shipped later as `CrashRecoveryModalHost`
+(`components/story/crash-recovery-modal-host.tsx`, mounted in
+`app/_layout.tsx`).
 
 ## Required reading
 
@@ -288,8 +290,10 @@ Cross-cutting deferrals surfaced during the build were routed to the
 The chained-execution context-threading gap is recorded on the
 [M5.2 roadmap entry](../../../roadmap.md) — the first real `chainsTo`
 consumer (per-turn → chapter-close) will own it. The structured
-`action-layer` `PipelineError` fields and their `CallRetryError`
-→ `PipelineError` mapper are owned by [roadmap M7.3](../../../roadmap.md)
-(the Diagnostics UI that renders them). The `callWithRetry` signature
+`action-layer` `PipelineError` fields are filled by
+[Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md)
+from the action layer's typed write error, and the `CallRetryError`
+→ `PipelineError` mapper ships as `toPipelineError`
+(`lib/pipeline/call-error.ts`). The `callWithRetry` signature
 reconciliation is resolved — `generation-pipeline.md` now documents
 the discriminated `ok` / `failed` / `aborted` union.

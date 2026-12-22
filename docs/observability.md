@@ -53,7 +53,8 @@ Three storage modes coexist:
   oldest request/response bodies evicted past the retained-body byte
   ceiling — 50 MiB desktop/web, 20 MiB native) and structured log
   entries (~500 cap). No story dimension; ring buffers ordered by
-  time-of-emission.
+  arrival, so a main-process entry's `emittedAt` can be older than the
+  one before it.
 
 All three in-memory slices live in **one renderer-side Zustand
 `diagnosticsStore`** with three slices: `turnCaptures`,
@@ -177,7 +178,17 @@ Illustrative, not exhaustive. The contract is the **shape**
 convention, and the expectation that subsystems route through
 `logger` from their first commit:
 
-- `pipeline.*` — `phase_failed`, `run_aborted`, `recovered`,
+- `pipeline.*` — `phase_failed`, `run_aborted` (error, or debug for a
+  cancel; when the failure it reports is a write the database refused,
+  it carries that failure's write fields: `tableName`, `targetId` when
+  one row is named, and `constraintViolated`), `phase_exception`
+  (error, the orchestrator: a phase threw, with `runId`, `errorKind`
+  and `errorDetail`, plus the same write fields for a refused write,
+  per [Fatal error categories](./generation-pipeline.md#fatal-error-categories)),
+  `anchor_read_failed` (debug, the orchestrator: a `head-entry` run's
+  head read threw, with `runId`, `kind` and `error`, under the run's
+  `actionId`; the capture keeps no anchor and the run goes on),
+  `recovered`,
   `phase_exception_hook_failed` (error: a pipeline's failure hook threw
   after its rollback committed; for the periodic classifier both record
   attempts failed, and the branch stays `running` until boot recovery),
@@ -348,7 +359,19 @@ convention, and the expectation that subsystems route through
   logged with `providerId`, `modelId` and `error`, and the call that
   reported is unaffected)
 - `embedder.*` — `drain_failed`, `download_failed`,
-  `local_runtime_failed`, `input_truncated`, `swap_start_failed`
+  `local_runtime_failed`, `input_truncated`, `swap_start_failed`,
+  `hf_request_failed` (warn, `lib/embedder/download/hf-request.ts`,
+  and `hf-model.ts` for a listing it can't read: a Hugging Face
+  metadata request failed, which is the fetch or the read failing or
+  timing out, a status its caller doesn't treat as an answer, or a
+  response that arrived but can't be read — a model card's metadata that
+  isn't an object included; with `url` and `status`, or `url` and
+  `error`, the message), and `session_release_failed`,
+  `installed_entry_skipped`, `file_cleanup_failed` and
+  `import_cleanup_failed`, which the native runtime and Electron main
+  both log (main through `mainLog`, per
+  [Main-process emit](#main-process-emit-electron), with `dir`, or
+  `file` for a leftover download file, and `error`)
 - `translation.*` — `soft_failed` (when that followup lands)
 - `memory.*` — periodic-classifier and chapter-close phase
   emissions, among them the close's kinds
@@ -398,7 +421,11 @@ convention, and the expectation that subsystems route through
   `actionId`)
 - `bootstrap.*` — boot-time hydration failures (e.g.
   `app_settings_hydrate_failed`), and `story_tags_unreadable` (warn: a
-  story's tags blob isn't JSON and reads as none, with `storyId`).
+  story's tags blob isn't JSON and reads as none, with `storyId`), and
+  `ui_language_read_failed` (warn, Electron main,
+  `electron/db/service.ts`: the stored UI language couldn't be read
+  before the window opened, with `error`; the window takes the OS
+  languages).
   `app_settings_insert_failed` (the settings row couldn't be created),
   `app_settings_hydrate_failed` and `settings_reset_failed` (the
   recovery screen's reset threw) are always recorded regardless of the
@@ -814,7 +841,13 @@ master gate (always fires, regardless of
 in-memory `logEntries` slice. An ESLint rule banning direct
 `console.*` calls outside the logger module — with a narrow
 allowance for on-purpose dev-only paths — keeps the discipline
-enforced. Lands when the logger module is built.
+enforced: `no-console` in `eslint.config.js`. In `electron/` it is off
+only for `electron/main.ts`, whose boot-failure dialog and
+bundle-protocol error fire when no renderer could receive a record,
+for the main emitter (`electron/observability/logger.ts`), which
+mirrors its two always-recorded kinds, and for tests. Every other
+main-process diagnostic goes through `mainLog`
+([Main-process emit](#main-process-emit-electron)).
 
 ## Structural sinks
 
@@ -850,6 +883,7 @@ type HttpCall = {
   streamed?: boolean
   bodyCaptured?: false             // a streamed response on native, completed at its headers: no responseBody ever, and durationMs is time to headers
   error?: string
+  errorName?: string               // the thrown Error's name ('TypeError', ...); 'TimeoutError' when the call failed on its expired bound, whatever was thrown
 }
 
 httpCallSink.beginCall(args: {
@@ -874,6 +908,35 @@ httpCallSink.failCall(id: string, error: unknown): void
 // Boot-configured retained-body byte ceiling (defaults to 50 MiB; native sets 20 MiB from app/_layout.tsx)
 setHttpBodyByteCeiling(bytes: number): void
 ```
+
+**A call that fails because its bound expired is named
+`TimeoutError`.** No platform throws an error of that name: desktop
+rejects with the bare abort reason before the headers and with an
+`AbortError` during the body, and Android's fetch throws an `Error`.
+So the capture reads the signal it was handed instead. When that signal
+was aborted because its bound expired (`abortCauseOf(signal) ===
+'timeout'`, `lib/abort.ts`), `failCall` gets an `Error` named
+`TimeoutError` carrying the thrown value's message. The capture still
+rethrows what `fetch` threw, so callers classify the failure as before.
+`linkedAbort` copies its outer signal's cause, so a provider embedding
+call that timed out is named too. On Android a bound that expires while
+a body is being read leaves the row completed, not failed: a streamed
+call's row was completed at its headers, and a non-streamed read
+resolves truncated instead of rejecting. Neither row carries an
+`errorName`.
+
+**A call whose request can't be built is recorded failed.** An
+unparseable URL, a header value the `Request` refuses or a custom-JSON
+rewrite that throws fails before the call goes out. The capture still
+begins a row, with the call's method and redacted URL and no headers or
+body, fails it with the thrown error and rethrows that error. A header
+the request refuses is usually the pasted key with a stray character,
+so no header is stored. `beginCall` never throws on a URL it can't
+parse: it redacts it as text instead. On a call through the AI SDK, the
+SDK builds its own `Headers` first, so a header value the platform
+refuses throws there and leaves no row; only the catalog fetch and
+`Test` record that case. Android's whatwg-fetch `Request` refuses
+neither a URL nor a header value, so there neither fails at the build.
 
 #### Pairing
 
@@ -947,8 +1010,12 @@ Capturing it is
   the row cap. Whenever a whole-row victim carries an `actionId`,
   `diagnosticsStore` records
   `lastEvictedTurnCallAt = Math.max(prev ?? 0, victim.startedAt)`
-  (reset to `null` by `clearBuffers()`), driving Tab 2's exact
-  buffer-truth caveat.
+  (reset to `null` by `clearBuffers()`), driving Tab 2's buffer-truth
+  caveat. The caveat is conservative, not exact: it never misses a run
+  that lost a call, but a whole-row eviction of a later run's call
+  raises the mark past an older run that lost nothing, which then shows
+  it too. A body stripped on byte pressure (below) is no whole-row
+  eviction and moves nothing.
 
 - **Body-only eviction on byte pressure:** `httpCallSink` estimates each
   row's retained body footprint once on `beginCall` and `completeCall`
@@ -1006,7 +1073,10 @@ response's `set-cookie` aside. Same approach extends to
 URL query strings — parse the URL, exact-match each query
 parameter value, redact in place. `failCall` stores the error's
 message through `redactSecretsInText`, so a transport rejection that
-quotes the request URL keeps Google's `?key=` out of the row. Body
+quotes the request URL keeps Google's `?key=` out of the row. It
+stores the error's `name` as `errorName` only when the thrown value is
+an `Error` whose `name` is a string; a thrown string or plain object
+leaves `errorName` out. Body
 redaction is out of scope: provider SDKs don't place keys in bodies. The captured body is the
 body sent, the call's custom JSON merged in
 ([`patterns/model-settings.md → Fields`](./ui/patterns/model-settings.md#fields)),
@@ -1193,8 +1263,12 @@ on `'exit'` in `runNode`, and passes a concise `outcomeReason` to
 `endTurn` in `abortRun`: `'user-cancel'` on cancel; for failures,
 `failure.reason` (`provider` / `embedder`), `failure.kind`
 (`context-window` / `reply-cut-off`), `failure.failure`
-(`config-resolver`), or `pipelineErrorDetail(failure) ?? failure.kind`
-(`phase-logic` / `action-layer` / `orchestrator`).
+(`config-resolver`), or `pipelineErrorDetail(failure)`, else its
+`kind` when that detail is empty (`phase-logic` / `action-layer` /
+`orchestrator`). The failure read is the one the run ends with: when
+the reversal throws, that is the reversal's own error. A run that threw
+past the orchestrator's own ending is ended by `unwindRun`, with
+outcome `'failed'` and the reason `'unwound'`.
 
 #### No explicit cross-slice linking
 
@@ -1209,7 +1283,9 @@ append-coordination across sinks.
 Cap ~100 captures. When `beginTurn` pushes over cap, the oldest
 **finalized** capture evicts. In-flight captures (`endedAt`
 undefined) are protected. Pathological "100 concurrent in-flight" →
-silent skip + debug log entry (essentially impossible given pipeline
+the new capture is dropped with a warn,
+`pipeline.turn_capture_buffer_full` (with the `cap`), the only signal
+that a run went uncaptured (essentially impossible given pipeline
 single-writer-per-branch).
 
 Eviction is **per capture**, not per turn group. A turn (grouped on
@@ -1365,8 +1441,9 @@ explicit "Clear all captures" action.
 
 Because the gate is a pull-getter (above), nothing in
 `lib/diagnostics` observes the flip — the **toggle action** clears
-the buffers as the off-write's side effect (`clearBuffers()`),
-idempotent so writing an already-off value is harmless. Keep the action
+the buffers as the off-write's side effect (`clearBuffers()`, which
+also resets `lastEvictedTurnCallAt` to `null`), idempotent so writing
+an already-off value is harmless. Keep the action
 pure (no `__DEV__` guard inside `setDiagnosticsEnabled` so unit tests
 can exercise buffer clearing directly); in `__DEV__` builds the master
 switch in App Settings · Diagnostics renders checked and locked,
@@ -1509,10 +1586,11 @@ stays on their device. This matches the local data strategy
   one, which is asked for turn by turn
   ([`probe.md → Capture cost`](./memory/probe.md#capture-cost)).
 
-Ring buffers are bounded arrays with O(1) amortized eviction
-(head-pointer rotation, no shifting). Zustand selector-based
-subscribers re-render only when their slice changes — UI cost
-scales with what's visible, not buffer churn.
+The ring buffers are bounded arrays (500 log entries, 500 calls and
+100 captures), and every write replaces its buffer with a new array:
+a copy bounded by the cap, with no head-pointer rotation. Zustand
+selector-based subscribers re-render only when their slice changes —
+UI cost scales with what's visible, not buffer churn.
 
 **Master gate OFF → all sinks no-op at function entry**, except the
 `ALWAYS_RECORDED` kinds' store write (Console mirroring, above). A
@@ -1606,17 +1684,25 @@ export type MainLogRecord = {
   channel, so drained and live emissions stay strictly FIFO with no
   `invoke`-Promise race, no duplicates, and no gaps.
 - **Cross-tsconfig sync guard:** Because `electron/tsconfig.json`
-  compiles separately (`rootDir: "."`), `electron/native/bridge-sync.test.ts`
-  asserts full-file containment of `electron/native/types.ts` inside
-  `types/native.d.ts` (matching `lib/embedder/bridge-contract.test.ts`)
-  and asserts that every `MainLogSubsystem` member exists in
-  `lib/diagnostics/kinds.ts`'s `LOG_SUBSYSTEMS`.
+  compiles separately (`rootDir: "."`, no path aliases),
+  `electron/native/bridge-sync.test.ts` asserts full-file containment
+  of `electron/native/types.ts` inside `types/native.d.ts` (matching
+  `lib/embedder/bridge-contract.test.ts`), and nothing else: a file
+  under `electron/` can't import `lib/`. The subsystems check is
+  `lib/diagnostics/kinds.test.ts`'s, which imports the emitter: every
+  member of `MAIN_LOG_SUBSYSTEMS`, the exported tuple
+  `MainLogSubsystem` derives from, is in `LOG_SUBSYSTEMS`, and every
+  kind main mirrors to its console (`MAIN_MIRRORED_KINDS`) is in
+  `ALWAYS_RECORDED`.
 
 #### Main-process emitter and pre-attach buffer
 
 `electron/observability/logger.ts` exposes `mainLog.{error,warn,debug}`
-(typed against `MainLogSubsystem = 'app' | 'bootstrap' | 'embedder'`)
-plus `subscribeMainLogs` / `unsubscribeMainLogs`:
+(typed against `MainLogSubsystem`, derived from the exported tuple
+`MAIN_LOG_SUBSYSTEMS = ['app', 'bootstrap', 'embedder']`) plus
+`subscribeMainLogs` / `unsubscribeMainLogs`. It imports nothing from
+`electron` at runtime and takes its senders as parameters, so the unit
+project tests it with fakes:
 
 - **Clone-safe & never-throwing:** Before buffering or sending, `fields`
   is recursively normalized into HTML Structured Clone-safe plain values
@@ -1627,17 +1713,35 @@ stack }`, functions/symbols/bigints stringified). Sanitization and
 - **Pre-attach buffer (`MAIN_LOG_BUFFER_CAP = 100`, FIFO):** While no
   renderer is subscribed (boot before mount, full reload, crash, or
   macOS windowless state), records append to a bounded FIFO buffer
-  (oldest drops at cap). The buffer drains once to the first window that
-  subscribes; later windows receive live broadcasts only. If every
-  subscriber in a live send pass is already destroyed/crashed or throws
-  (`delivered === 0`), the record falls back to the pre-attach buffer.
+  (oldest drops at cap). Main drains whatever the buffer holds to
+  whichever window subscribes, spliced and sent before the subscribe
+  returns, so drained and live records stay in order; a window that
+  subscribes while the buffer is empty gets live records only. Once
+  every subscriber is gone, records buffer again and the next
+  subscriber gets them first. There is no once-only flag: a drain that
+  ran once would strand every record buffered after a reload. A record
+  is undelivered to a sender that is destroyed or crashed
+  (`isCrashed()`: a `send` to a crashed page returns normally, so only
+  the check sees it), or whose send throws. A drain stops at the first
+  undelivered record, and the unsent records go back to the front of
+  the buffer in order. If no subscriber in a live send pass takes a
+  record (`delivered === 0`), it falls back to the pre-attach buffer,
+  still within the cap.
 - **Subscriber lifecycle:** Stored in `Map<WebContents, () => void>`
   with teardown callbacks detaching on explicit unsubscribe,
   `destroyed`, `render-process-gone`, and committed main-frame
   `did-navigate` (matching `windowGuards` in `electron/main.ts` — Expo
   Router transitions raise `did-navigate-in-page` and keep the
   subscription, while full reloads re-arm the buffer until the new
-  renderer re-subscribes).
+  renderer re-subscribes). A repeat subscribe from the same window
+  replaces its subscription. Two gaps lose records, both before main
+  can know. Between a reload being asked for and its committed
+  `did-navigate`, a record goes to the old page, and goes with that
+  page's in-memory log. Between a renderer crash and
+  `render-process-gone`, a record raised is lost. Either way the two
+  mirrored kinds still reach Node's console, and a gated record is gone.
+  With no other window subscribed, a record raised after either event
+  reaches the next subscriber exactly once, within the cap.
 - **Console mirroring in main:** Only `ALWAYS_RECORDED` kinds
   (`app.unhandled_rejection`, `app.rejection_handled_late`) mirror
   unconditionally to Node `console.<level>`. Gated main logs do not
@@ -1675,10 +1779,14 @@ once at startup in `electron/main.ts`, immediately after
 
 - **`LOG_SUBSYSTEMS` and `ingestMainLog`:** `lib/diagnostics/kinds.ts`
   materializes `LOG_SUBSYSTEMS` as a runtime `const` tuple deriving
-  `LogSubsystem`. `lib/diagnostics/core/logger.ts` exports
+  `LogSubsystem`. `lib/diagnostics/core/ingest-main-log.ts` exports
   `ingestMainLog(record: MainLogRecord)` (re-exported from
-  `lib/diagnostics/index.ts`), sharing internal `emit` with an optional
-  `emittedAt?: number` parameter:
+  `lib/diagnostics/index.ts`), writing through `core/logger.ts`'s
+  internal `emit`, which takes an optional `emittedAt?: number`, and
+  sharing its gate predicate and `ALWAYS_RECORDED`. It sits beside the
+  logger, not in it: its scrub imports `redactSecretsInText` from
+  `sinks/http-redaction.ts`, which imports the logger, so inside
+  `logger.ts` it would close an import cycle:
   1. Validates `level` (fallback `'error'`) and checks `record.kind`'s
      subsystem prefix against `LOG_SUBSYSTEMS`; an invalid kind warns in
      dev and coerces to `'app.main_log_invalid_kind'` with `rawKind` in
@@ -1697,10 +1805,15 @@ ALWAYS_RECORDED.has(kind)`, plus `isDiagnosticsDebugEnabled()` for
 - **Hydrated boot subscription (`lib/boot/main-log-bridge.ts`):**
   `subscribeMainProcessLogs()` probes `window.native?.onMainLog` (no-op
   on Android/iOS/plain web) and is mounted in `app/_layout.tsx` once
-  `phase !== 'loading'` — after `runBootstrap()` has run both
-  `ensureDiagnosticsGate()` and `rehydrateAppSettings()` (which
-  adds the stored keys to `knownSecrets`). Drained boot records thus
-  evaluate against the hydrated gate and populated secret list.
+  `phase !== 'loading'`, in `RootLayout`'s own effect keyed on that
+  boolean, above the tree a language pick remounts — after
+  `runBootstrap()` has run both `ensureDiagnosticsGate()` and
+  `rehydrateAppSettings()` (which adds the stored keys to
+  `knownSecrets`). In `ready`, drained boot records thus evaluate
+  against the hydrated gate and populated secret list. In
+  `config-corrupt` the settings never loaded and the gate reads its
+  defaults: a gated main record drained then is dropped, and an
+  always-recorded one lands.
 - **Diagnostics Hub (Tab 4 — Logs):** No new columns, filter chips, or
   subsystem entries. Main-process records order reverse-chronologically by
   `emittedAt`, show `—` in the `actionId` column, and identify their
