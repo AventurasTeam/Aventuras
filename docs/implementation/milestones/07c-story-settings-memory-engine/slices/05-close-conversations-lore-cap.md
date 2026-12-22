@@ -3,25 +3,37 @@
 ## Metadata
 
 - **Milestone:** [Milestone 7c: Story Settings, Story Defaults and the memory engine](../milestone.md)
-- **Depends on:** none to start. The engine starts on day one
-  ([Dependency graph](../milestone.md#dependency-graph)). One task, the
-  two switches in the model settings form
-  ([below](#the-form-task-after-slice-711)), waits for Milestone 7's
-  [Slice 7.11](../../07-providers-app-settings-onboarding/slices/11-profiles-model-settings-form.md)
-  and may land as a PR of its own after the engine.
+- **Depends on:** none. Day-one startable
+  ([Dependency graph](../milestone.md#dependency-graph)).
 - **Blocks:** [Slice 7c.9](./09-story-defaults.md), through the lore
   cap alone: the column, the config key and its bounds. 7c.9 waits for
-  the lore cap's PR (the first of the stacked PRs below, or the one
-  engine PR if the slice isn't split), never for the switches or the
-  form task.
+  the lore cap's PR (the first of the two stacked PRs below, or the one
+  PR if the slice isn't split), never for the switches.
 - **Contracts:** provides
   [C5](../milestone.md#c5--a-closes-switches-and-the-lore-cap) whole.
   Follows [C7](../milestone.md#c7--prompts-after-the-guard-lands) (the
   lore template's edit), [C8](../milestone.md#c8--shared-files) and
-  [C9](../milestone.md#c9--canon). The form task consumes 7.11's
-  `ModelSettingsForm`, its draft helpers and `ownerFieldsOf`.
-- **Gated by C9:** no. None of R1 to R6 touches this slice. The canon its own open questions settle is
-  edited in its own PR (below).
+  [C9](../milestone.md#c9--canon).
+- **Gated by C9:** no. None of R1 to R6 touches this slice. The canon
+  its own open questions settle is edited in its own PR (below).
+- **Builds on Milestone 7, all landed:**
+  - `lib/ai/tool-step.ts` as
+    [Slice 7.1](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md)
+    and
+    [Slice 7.6](../../07-providers-app-settings-onboarding/slices/06-provider-adapters.md)
+    left it. This slice edits three comments there and no code: a part's
+    conversation rides in the request's `messages` (`:184`), and a reset
+    hangs on the window stop `failedOutcome` returns (`:244-251`).
+  - The run's settings snapshot, the lint fence around it and
+    `phaseContextFor`, from
+    [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md),
+    for the lore cap's read.
+  - `ModelSettingsForm`, its draft helpers, `ownerFieldsOf` and the
+    profile card's dirty fields, from
+    [Slice 7.11](../../07-providers-app-settings-onboarding/slices/11-profiles-model-settings-form.md),
+    and the override rows
+    [Slice 7.14](../../07-providers-app-settings-onboarding/slices/14-story-overrides-fix-actions.md)
+    put on that form.
 - **Shares files (C8).** Each is an unordered pair with a "second to
   land" criterion under
   [Acceptance criteria](#acceptance-criteria):
@@ -33,53 +45,36 @@
     7c.4's `close-agent/render-parity.test.ts`, and
     `lib/prompts/bundled/system-half-stability.test.ts`, which 7c.4
     rewrites and this slice adds one case to.
-  - Milestone 7's 7.1, 7.6 and 7.15: `lib/ai/tool-step.test.ts`. This
-    slice expects no edit to `lib/ai/tool-step.ts` itself: a part's
-    conversation rides in the request's `messages` (`:181`) and a reset
-    hangs on the window stop `failedOutcome` already returns
-    (`:243-246`).
-  - 7.6 and 7.11: `lib/ai/model-settings.ts`, the model settings schema
-    and `lib/ai/model-settings.test.ts`. 7.6 also: the schema tests
-    `lib/db/app-settings/app-settings-schema.test.ts` and
-    `lib/db/stories/story-config-schema.test.ts`, where both add cases;
-    and `scripts/mock-llm/routing.ts` and `routing.test.ts`, where it
-    changes force-on routing and this slice adds `toolTaskOf`.
-  - 7.14, for the form task: `components/compounds/model-settings-form.tsx`
-    and its stories.
-  - 7.15: the cap's read (the run's settings snapshot), and the test
-    helpers `closePhaseContext`
-    (`lib/pipeline/definitions/close-agent/__tests__/agent-loop.ts`) and
-    the close awareness fixture, which 7.15 moves onto
-    `phaseContextFor` and this slice makes park the cap.
-  - Milestone 7b's 7b.1: `lib/pipeline/definitions/chapter-close-boundary.ts`,
-    where 7b.1 records summaries in `parkRange` and `parkRerunRange` and
-    this slice reads the cap at the top of `closeBoundaryPhase`.
-  - 7.3, 7.9 and 7.10: the app settings schema, defaults and store, and
-    the reset.
-  - The migration, with 7.9's, any 7.5 adds, 7b.2's and any 7b.5 adds: no
-    edge. Whichever merges later is regenerated on top of the ones before
-    it (C8's migration rule), so this slice waits for none of them.
-  - 7.2 and 7.3: `e2e/harness/mock-llm.ts`,
-    `scripts/mock-llm/completions.ts` and `e2e/harness/seed.ts`.
-- **Size:** about 23 tasks.
-  - The lore cap, 7: the migration fact and the migration with its
-    test 1; the schema key, defaults, store and the reset's test 1; the
-    read at the boundary phase and its parking, with the mid-close
-    change test 1; the cap through the tool context and the hand-built
-    test contexts 1; `startLore`, the cap-0 filter on a task's own tools
-    where its tool list is sent (`close-agent/run-task.ts:191-192`),
-    `planCreateLore`, the note and the description 1; the template's
-    wording at 0 and its variable's description 1; the E2E close at 0
-    and its seed helper 1.
-  - The switches, 14: the carrier fact on the AI SDK 1; the two keys
-    and the slot value 1; the close's shape and the part union 1; what
-    a step offers and the outside-task refusal 1; the part conversation
-    (open, join, append the final message) 1; the empty finish and a
-    diverged system half 1; the task-start reset 1; the mid-task reset
-    2; the prior-stop clear and the log timing 1; the mock's task
-    queues 1; the dev mock and testing.md 1; the E2E close under
-    `single` 1; canon, mutation checks and gates 1.
-  - The form task, 2: the controls 1; their stories and draft tests 1.
+  - Slices [7c.1](./01-story-settings-per-tab-saves.md) and
+    [7c.2](./02-generation-tab-lead.md), on the `lib/db/index.ts` barrel;
+    [7c.6](./06-periodic-pass-window.md), on other descriptions in
+    `lib/prompts/templateContextMap.ts`.
+  - The migration, with
+    [Slice 7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md)'s
+    and any
+    [Slice 7b.5](../../07b-diagnostics-hub-probe/slices/05-delta-log.md)
+    adds: no edge. Whichever merges later is regenerated on top of the
+    ones before it (C8's migration rule), so this slice waits for
+    neither.
+- **Size:** about 22 tasks.
+  - The lore cap, 6: the migration with its test 1; the schema key,
+    defaults, store and the reset's test 1; the cap from the run's
+    snapshot through the tool context and the hand-built test contexts,
+    with the mid-close change test 1;
+    `startLore`, the cap-0 filter on a task's own tools where its tool
+    list is sent (`close-agent/run-task.ts:191-192`), `planCreateLore`,
+    the note and the description 1; the template's wording at 0 and its
+    variable's description 1; the E2E close at 0 and its seed helper 1.
+  - The switches, 16: the carried tail on the four wires 1; the two
+    keys, the slot value and the profile card's field list 1; the
+    close's shape and the part union 1; what a step offers and the
+    outside-task refusal 1; the part conversation (open, join, append
+    the final message) 1; the empty finish and a diverged system half 1;
+    the task-start reset 1; the mid-task reset 2; the prior-stop clear
+    and the log timing 1; the form's two segments 1; their stories and
+    draft tests 1; the mock's task queues 1; the dev mock and testing.md
+    1; the E2E close under `single` 1; canon, mutation checks and gates
+    1.
   - **Why one slice past twenty.** The two halves meet where a task's
     tool list is sent (`close-agent/run-task.ts:191-192`, C8): the cap
     filters a task's own tools, and the switches decide whether a step
@@ -88,17 +83,16 @@
     contract; as one slice, the seam is written once. 7c.9 still needs
     only the lore cap, which the fallback below lands first.
   - **Fallback split**, if planning lands past 24 or review wants it
-    smaller: three stacked PRs.
-    1. **The lore cap** (the 7 tasks above), on `main`. It holds the
+    smaller: two stacked PRs.
+    1. **The lore cap** (the 6 tasks above), on `main`. It holds the
        only migration, the cap-0 filter on a task's own tools, and the
-       3a canon line on the Lore task's own list; 7c.9 waits for this PR
-       alone.
-    2. **The switches** (the 14), on the first. The part union is built
+       3a canon line on the cap's refusal; 7c.9 waits for this PR alone.
+    2. **The switches** (the 16), on the first. The part union is built
        from the tools the first PR's filter leaves, where a task's tool
        list is sent, and the 3a canon line on the `shared` union lands
-       here.
-    3. **The form task**, after Slice 7.11, on whichever is merged, with
-       its own review ([below](#the-form-task-after-slice-711)).
+       here. The form's segments stay with the keys: once the schema and
+       the owner table hold them, a form without the segments leaves a
+       profile two fields nobody can see or set.
 
 ## Goal
 
@@ -108,11 +102,11 @@ the two model settings keys and their `'lore-mgmt'` slot value; the
 driver's per-part tool union, its outside-task refusal, a part's
 conversation and its four resets with their logs; the
 `close_lore_create_cap` column with its config key, defaults and store
-fields; the cap's one read at a close's start and what the Lore task,
+fields; the cap's read from the run's snapshot and what the Lore task,
 its tools and its template do with it; per-task queues on a shared tool
-list in the mock; and, after Slice 7.11, the two switches in the model
-settings form. It builds no writer and no control for the cap, which
-are 7c.9's (C4).
+list in the mock; and the two switches' segments in the model settings
+form. It builds no writer and no control for the cap, which are 7c.9's
+(C4).
 
 ## Background
 
@@ -135,13 +129,13 @@ differs.
   whole;
   [C7](../milestone.md#c7--prompts-after-the-guard-lands) (who edits
   prompts, and the parity tests);
-  [C8](../milestone.md#c8--shared-files) (the `tool-step.ts`, model
-  settings, app settings, run-time reads, chapter-close metadata, close
-  task files and E2E harness bullets, and the migration rule)
+  [C8](../milestone.md#c8--shared-files) (the chapter-close files, the
+  close task files, the parity test files and the E2E harness, and the
+  migration rule)
 - [milestone.md → Definition of done](../milestone.md#definition-of-done):
   "A close honours its profile" and "The lore cap is a setting"; and
-  [Open questions](../milestone.md#open-questions): the 7c.5 fact, and
-  the canon that disagrees with itself
+  [Open questions](../milestone.md#open-questions): the canon that
+  disagrees with itself
 - [chapter-close.md → Conversations](../../../../memory/chapter-close.md#conversations),
   whole: the switches, the outside-task refusal, the `single` lifecycle,
   the resets and the read check
@@ -159,6 +153,8 @@ differs.
   [Which fields an owner shows](../../../../ui/patterns/model-settings.md#which-fields-an-owner-shows)
 - [data-model.md → App settings storage](../../../../data-model.md#app-settings-storage):
   `ModelSettings` and the chapter-close lore create cap
+- [generation-pipeline.md → A run's settings](../../../../generation-pipeline.md#a-runs-settings):
+  the snapshot the cap is read from
 - [observability.md → Subsystem emission inventory](../../../../observability.md#subsystem-emission-inventory):
   `memory.close_tool_outside_task` and
   `memory.close_conversation_reset`
@@ -181,18 +177,16 @@ differs.
   (`cutChapterRangeParts`, which criterion 33 holds) and
   [7c.4 → Run-time key parity](./04-bundled-pack-guard.md#run-time-key-parity)
   (`close-agent/render-parity.test.ts`, which criterion 34 holds)
-- Milestone 7, on paper:
-  [7.1 → The migration](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md#the-migration)
-  (the SDK's system-message rule and the `instructions` rename);
-  [7.11 → Scope: in](../../07-providers-app-settings-onboarding/slices/11-profiles-model-settings-form.md#scope-in)
-  (the owner table, the form and its draft);
-  [7.14 → What this slice adds to 7.11's form](../../07-providers-app-settings-onboarding/slices/14-story-overrides-fix-actions.md#what-this-slice-adds-to-711s-form);
-  [7.15 → The phases read the snapshot](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#the-phases-read-the-snapshot-c4)
-  and its
-  [C4](../../07-providers-app-settings-onboarding/milestone.md#c4--a-runs-settings-and-what-counts-as-leaving-a-story)
-- Milestone 7b, on paper:
-  [7b.1 → Run summaries](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md#run-summaries-c1)
-  (its edits in `chapter-close-boundary.ts`)
+- Milestone 7's Implementation notes, where a slice's own contract and
+  what shipped differ:
+  [7.1](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md#implementation-notes)
+  (the SDK's aliases and the sent body),
+  [7.11](../../07-providers-app-settings-onboarding/slices/11-profiles-model-settings-form.md#implementation-notes)
+  (the form and the Profiles tab's dirty labels),
+  [7.14 → What a later slice must remember](../../07-providers-app-settings-onboarding/slices/14-story-overrides-fix-actions.md#what-a-later-slice-must-remember)
+  and
+  [7.15 → Implementer choices](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#implementer-choices)
+  (the lint fence, `phaseContextFor` and the snapshot's type)
 - Rationale only, never authority:
   [the close conversation exploration → Decisions](../../../../explorations/2026-11-28-close-conversation-tools.md#decisions)
   and
@@ -200,106 +194,97 @@ differs.
 
 ## Scope: in
 
-### First tasks: two facts (C5)
+### The carrier under the AI SDK (C5)
 
-**The migration.** The milestone's open fact: does a 0 to 20 check on
-the new column force a table rebuild under drizzle-kit here, and if so,
-is the range held by the schema and the writer alone.
-
-- What the repository shows: drizzle-kit (`^0.31.10`) rebuilds a table
-  for a new CHECK. `lib/db/migrations/0016_entity_collision_pair_check.sql`
-  and `0025_m6_entities_lead_check.sql` each create `__new_entities`,
-  copy every row, drop the old table and rename. M6.8 generated a
-  column and the check naming it as two migrations (`0023`, a plain
-  `ALTER TABLE ... ADD`, then `0025`).
-- The task generates the check on a scratch branch, reads the SQL, and
-  records the answer in Implementation notes. The recommended answer is
-  in [Open questions](#open-questions): no check, the range held by the
-  config schema and 7c.9's writer.
-
-**The carrier under the AI SDK.** A carried conversation reaches the
-provider as `user`, `assistant` and `tool` messages after the pair, the
-system half only in the call's system parameter.
+The switches' first task. A carried conversation reaches the provider
+as `user`, `assistant` and `tool` messages after the pair, the system
+half only in the call's system parameter.
 
 - `generateToolStep` puts the user half first in `messages` and the
-  system half in `instructions` (`lib/ai/tool-step.ts:179-190`), and
-  `ToolStepRequest.messages` is "what follows the pair" (`:48-49`). A
+  system half in `instructions` (`lib/ai/tool-step.ts:182-197`), and
+  `ToolStepRequest.messages` is "What follows the pair" (`:48-49`). A
   part's conversation therefore goes as
   `{ prompt: { system, user: openingUser }, messages: tail }`, with no
   change to the request type, the window check or the cache marker.
-- Slice 7.1 moves to an SDK that rejects a system message inside
-  `messages`, renames `system` (`:188`), and keeps
-  `allowSystemInMessages` off. The tail never holds one: a later task's
-  instructions arrive as its user half, a user message, and its system
-  half must equal the conversation's or the conversation resets
-  (below).
-- The task adds a case to `lib/ai/tool-step.test.ts` that sends a
-  carried tail on both captured-fetch providers and pins the wire order,
-  and the runner's tests assert that no carried message has role
-  `system`. Both pass on today's SDK and must pass on 7.1's.
+- The SDK rejects a system message inside `messages` unless a call sets
+  `allowSystemInMessages`, and none does
+  (`lib/ai/transport/provider-call.ts:7-13`). The tail never holds one:
+  a later task's instructions arrive as its user half, a user message,
+  and its system half must equal the conversation's or the conversation
+  resets (below).
+- The seven provider types speak four wires: Chat Completions,
+  Anthropic's Messages, OpenAI's Responses and Google's.
+  `lib/ai/tool-step.test.ts` captures all four and sends a call with its
+  answer on each (`:310-348`, `:369-398`, `:665-690`, `:721-749`), but
+  no case sends an assistant's closing text with another user message
+  after it, which is what joins two tasks. The task adds that case per
+  wire and pins the order sent, and the runner's tests assert that no
+  carried message has role `system`.
 
 ### The lore cap: the column and the setting (C5)
 
 - **The column.** `closeLoreCreateCap: integer('close_lore_create_cap').notNull().default(3)`
   in `lib/db/app-settings/app-settings.table.ts` (`:12-54`), a constant
   default as the table's other columns have (`:48-53`). One migration,
-  generated with `pnpm db:generate` on current `main`. Of this one,
-  Slices 7.9's and 7b.2's, and any 7.5 or 7b.5 adds, whichever merges
-  later is regenerated on top of the ones before it (C8), so none waits
-  for another. A
-  migration test in `lib/db/__tests__/`, as
-  `migrate-m4-model-overrides.test.ts` builds one.
+  generated with `pnpm db:generate` on current `main`, so after
+  `0026_m7_reader_font_scale` and after whichever of Slice 7b.2's and
+  any 7b.5 adds has merged (C8). A migration test in
+  `lib/db/__tests__/`, on `migration-runners.ts`, as
+  `migrate-m7-reader-font-scale.test.ts` builds one: it finds its step
+  by name, so another slice's migration can renumber it.
+- **What a check would cost.** drizzle-kit (0.31.10), run on `main`'s
+  schema, generates a plain `ALTER TABLE ... ADD` for the column. A 0 to
+  20 check added after it rebuilds the table: a `__new_app_settings`
+  with every column, a copy, a drop and a rename, as
+  `0025_m6_entities_lead_check.sql` does for `entities`. The column and
+  the check in one step generate a copy that selects the new column from
+  the old table, which SQLite refuses. So a check is a second migration
+  that rebuilds `app_settings`. The recommended answer is no check
+  ([Open questions](#open-questions)): the range is held by the config
+  schema and 7c.9's writer.
 - **The config key.** `closeLoreCreateCap` in `appSettingsConfigSchema`
-  (`app-settings-schema.ts:98-119`):
+  (`app-settings-schema.ts:213-234`):
   `z.number().int().min(0).max(20).default(3)`. Hydration parses every
-  row through it (`lib/stores/app-settings/app-settings.ts:105`), and
+  row through it (`lib/stores/app-settings/app-settings.ts:111`), and
   so does 7c.9's operation before it writes (C4). The bounds are
   exported from `lib/db` as `CLOSE_LORE_CREATE_CAP_MIN` (0) and
   `CLOSE_LORE_CREATE_CAP_MAX` (20), the names 7c.9's operation and
   control read.
 - **The default and the store.** `closeLoreCreateCap: 3` in
-  `APP_SETTINGS_DEFAULTS` (`app-settings-defaults.ts:12-36`), and the
+  `APP_SETTINGS_DEFAULTS` (`app-settings-defaults.ts:44-59`), and the
   field in the store's `DEFAULT_SNAPSHOT` and `getAppSettings`
-  (`app-settings.ts:37-52,64-82`). A top-level key, in no block another
-  slice owns (C8).
+  (`app-settings.ts:37-52,64-82`). A top-level key.
 - **The constant goes.** `LORE_CREATE_CAP` and its "no setting for it
   yet" comment (`close-agent/lore-tools.ts:26-27`).
 - **No writer and no control** (C4). Until 7c.9 lands nothing in the
   app writes the column. The reset restores it with no code of its own,
-  since it writes `APP_SETTINGS_DEFAULTS` whole
-  (`lib/actions/settings/reset.ts:8-14`); drizzle drops a key with no
+  since it writes `APP_SETTINGS_DEFAULTS` whole, the language aside
+  (`lib/actions/settings/reset.ts:9-17`); drizzle drops a key with no
   column silently, so the reset's test reads the column, not the store.
 
-### The lore cap: one read per close (C5)
+### The lore cap: the run's snapshot (C5)
 
-- **Where.** At the top of `closeBoundaryPhase`
-  (`lib/pipeline/definitions/chapter-close-boundary.ts:82-87`), before
-  the early return a re-run takes (`:86-87`) and before the boundary
-  call (`:117`). The boundary is the close's first phase
-  (`chapter-close.ts:33`). The read is synchronous, beside the phase's
-  other store read at `:86`.
-- **Parked.** A new accessor pair in `close-intermediates.ts`, beside
-  `setCloseModelConfig` (`:123-141`): `setCloseLoreCap` and
-  `requireCloseLoreCap`, which returns the orchestrator failure
-  `requireCloseModelConfig` returns when nothing was parked.
-- **The snapshot.** If Slice 7.15 has landed, the read is the run's
-  settings snapshot (`ctx.runSettings.appSettings`, under the field name
-  7.15 ships); if not, it reads `appSettingsStore.getAppSettings()` and
-  7.15's doc gains the site as a seventh read.
-- **Carried to every part.** The agent phase takes the parked value
-  after its no-task return (`chapter-close-agent.ts:119-122`) and its
-  config read (`:133`), and puts it in the context every entry shares
-  (`:142-152`). `ToolContext` gains `loreCreateCap: number`
+- **The read.** `closeAgentPhase` reads
+  `ctx.runSettings.appSettings.closeLoreCreateCap` after its no-task
+  return (`chapter-close-agent.ts:119-122`) and puts it in the context
+  every entry shares (`:142-152`). That is the cap as the close started:
+  `driveRun` takes the snapshot at each run's pre-flight, before any
+  phase (`lib/pipeline/runtime/orchestrator.ts:621-626`), and every
+  phase of the run gets the same one (`lib/pipeline/types.ts:147,160`),
+  so a change made during a close reaches the next close. Nothing is
+  parked, and no earlier phase reads the cap. The live store is out of
+  reach: a lint fence bans `appSettingsStore` under
+  `lib/pipeline/definitions/` (`eslint.config.js:369-399`).
+- **Carried to every part.** `ToolContext` gains `loreCreateCap: number`
   (`close-agent/tool.ts:35-51`), which `toolContextOf` copies
   (`close-agent/dispatch.ts:52-66`), so a task's start (through
   `TaskPromptContext`) and every write tool (through `WriteContext`)
   read it.
-- **Test contexts.** `closePhaseContext` and the close awareness
-  fixture park 3 unless a test gives another, and `closePhaseContext`
-  takes `null` to park none, as its `modelConfig` option does
-  (`close-agent/__tests__/agent-loop.ts:56-79`). Every `ToolContext` a
-  test builds by hand names the field (about 20 files under
-  `lib/pipeline/definitions/`, which `pnpm typecheck` lists).
+- **Test contexts.** `phaseContextFor` takes the snapshot from the
+  stores when a test builds its context, so a test stores its cap first
+  or passes `runSettings`. Every `ToolContext` a test builds by hand
+  names the field (17 files under `lib/pipeline/definitions/`, which
+  `pnpm typecheck` lists).
 - **Not elsewhere.** Phase 0's catch-up passes are runs of their own and
   read nothing here. `chapter-close-metadata.ts` gains no line, so the
   metadata phase 7c.7 reuses stays as it is (C8).
@@ -345,32 +330,43 @@ system half only in the call's system parameter.
 ### The two keys and the slot value (C5)
 
 - **The schema.** `modelSettingsSchema`
-  (`lib/db/app-settings/model-settings-schema.ts:7-15`) gains
+  (`lib/db/app-settings/model-settings-schema.ts:20-29`) gains
   `closeConversation: z.enum(['split', 'single']).optional()` and
   `closeTools: z.enum(['separate', 'shared']).optional()`, with no
   default. The profile and override schemas spread it
-  (`app-settings-schema.ts:83`, `lib/db/stories/story-config-schema.ts:98`),
-  so both parse the keys.
+  (`app-settings-schema.ts:198`, `lib/db/stories/story-config-schema.ts:98`),
+  so both parse the keys, and the profile patch writer, which reads its
+  keys from the schema, takes them with no edit
+  (`lib/actions/settings/element-patch.ts:48-52`). The test that pins a
+  stored `closeConversation` as stripped
+  (`lib/db/stories/story-config-schema.test.ts:460-470`) goes.
 - **The slot value.** `FIELD_SLOTS` (`lib/ai/model-settings.ts:6-13`)
-  types a field as `'all'`, `'agents'` or `'lore-mgmt'`, and both keys
-  take `'lore-mgmt'`. The `satisfies` at `:13` keeps the table and the
-  schema from drifting.
-- **The override's fields.** `overrideFieldsOf` (`:25-27`) gains its
-  third branch: a `'lore-mgmt'` field belongs to the `lore-mgmt`
-  override alone. `overrideSettingsOf` then copies the keys onto a
-  `lore-mgmt` override made from a profile and drops them for any other
-  target, as
+  types a field as `'all'` or `'agents'`; both keys take a third value,
+  `'lore-mgmt'`. They sit between `structuredOutput` and `customJson`,
+  the form's order, which `ownerFieldsOf` returns. The `satisfies` at
+  `:13` keeps the table and the schema from drifting.
+- **Who holds them.** `slotHolds` (`:26-36`), whose switch is
+  exhaustive, gains the third arm: an agent profile and the `lore-mgmt`
+  override hold a `'lore-mgmt'` field, and no other owner does.
+  `overrideFieldsOf` (`:46-48`) and `ownerFieldsOf` (`:51-54`) both read
+  it. `overrideSettingsOf` then copies the keys onto a `lore-mgmt`
+  override made from a profile and drops them for any other target, as
   [An override row](../../../../ui/screens/story-settings/story-settings.md#an-override-row)
   has it; Story Settings' copy goes through it already
-  (`components/story-settings/models-panel-state.ts:136`).
-- **Resolution.** `modelSettingsOf` (`:17-22`) keeps both keys, as it
-  keeps every listed field, so `resolveModel('lore-mgmt', …).params`
+  (`components/story-settings/models-panel-state.ts:99`).
+- **The profile card's dirty fields.** `SETTINGS_FIELD_ORDER`
+  (`components/app-settings/profiles-panel-state.ts:38-45`) is keyed by
+  every field of `ModelSettings`, so the two keys are a type error until
+  it lists them, in the same order. The save bar names a changed field
+  through `settings:profiles.dirty.fields`
+  (`components/app-settings/profile-draft-section.tsx:31-36`), which
+  gains a label for each. A story's override rows carry one label per
+  slot and need none.
+- **Resolution.** `modelSettingsOf` (`model-settings.ts:39-43`) keeps
+  both keys, as it keeps every listed field, so `resolveModel('lore-mgmt', …).params`
   carries them from the profile or the story's override
-  (`lib/ai/resolve-model.ts:65,85`). `buildCallSettings` picks fields by
-  name (`lib/ai/generate.ts:80-100`), so neither key reaches a provider.
-- **If Slice 7.11 has landed,** `ownerFieldsOf` reads the new value: an
-  agent profile and a `lore-mgmt` override hold both keys, a narrative
-  profile and every other override neither.
+  (`lib/ai/resolve-model.ts:71,91`). `buildCallSettings` picks fields by
+  name (`lib/ai/generate.ts:89-102`), so neither key reaches a provider.
 
 ### The close's shape and the tools each task is offered
 
@@ -396,9 +392,9 @@ system half only in the call's system parameter.
     `update_character`, `update_faction`, `update_thread`,
     `merge_threads`, `update_place`, `update_item`, `set_keywords`,
     `mark_common_knowledge`, `retire_entity`, `flag_duplicate`.
-  - Built once per close. The cap is parked and the slots don't change
-    inside a run, so the list a step sends never changes inside a close,
-    which a carried conversation needs.
+  - Built once per close. Neither the cap nor the slots change inside a
+    run, so the list a step sends never changes inside a close, which a
+    carried conversation needs.
 - **What a step offers** (`run-task.ts:191`). Under `shared`, a prose
   task (`perPart`) sends the union; Happenings and Awareness (`before`
   and `after`) always send their own tools, so `read_turns`,
@@ -451,12 +447,13 @@ system half only in the call's system parameter.
 - **A normal finish.** The final step's model message is appended as the
   SDK returned it, through `stepMessages` (`:99-140`), so the next task's
   user message follows an assistant turn. Today it is dropped (`:231`).
-  A finish whose model message holds no text that isn't blank clears
-  the conversation instead (`empty-finish`; see
-  [Open questions](#open-questions) for what counts).
+  A finish with no text that isn't blank clears the conversation instead
+  (`empty-finish`; see [Open questions](#open-questions) for what
+  counts). The SDK returns no model message at all for a reply that
+  holds nothing, so there may be none to append.
 - **`firstCall`** is `step === 1` on a fresh conversation and false on a
   carried one (`:213`), so a carried overflow comes back as a `window`
-  stop (`tool-step.ts:243-246`), the hook the resets below hang on.
+  stop (`tool-step.ts:244-251`), the hook the resets below hang on.
 - **The read set** starts fresh for every task, seeded from that task's
   own start (`:186-188`), whether or not its conversation carries
   earlier tasks'. `CloseIds` is chapter-wide and never resets.
@@ -513,7 +510,7 @@ earlier task's turns.
 - **`empty-finish` is a new trigger value**: canon's list has none for
   this clear ([Open questions](#open-questions)), and this PR adds it.
 - The overflow behind a reset still logs `provider.context_window` at
-  `warn` from the step (`tool-step.ts:240-242`).
+  `warn` from the step (`tool-step.ts:246`).
 
 ### The mock's tool lanes (C8)
 
@@ -529,121 +526,118 @@ a spec can't script one task apart from another.
   optional `task`, and a call takes the queue set for its list and its
   task before the list's own. `MockRequest` gains `task`; `agent` stays
   the lane key. `close()`'s unspent report names a task's queue by list
-  and task. The comment at `:41-42` says so. A spec that sets no task,
+  and task. The comment at `:42-43` says so. A spec that sets no task,
   and every existing spec, runs unchanged.
 - **The dev mock** (`scripts/mock-llm/completions.ts`). Its lanes
-  stay keyed by tool list, and the log entry it builds (`:169-182`) and
-  pushes (`:189`) records the request's task, so a shared lane's log
-  reads per task. The lane comment at `:141` ("each task's tool list
-  opens its own") is false under `shared` and says so.
+  stay keyed by tool list, and the log entry it builds (`:168-183`) and
+  pushes (`:188`) records the request's task, a new field of `LogEntry`
+  (`scripts/mock-llm/log.ts:35-54`), so a shared lane's log reads per
+  task. The lane comment at
+  `completions.ts:140` ("each task's tool list opens its
+  own") is false under `shared` and says so.
 
 ### Seed helpers and E2E
 
 - `e2e/harness/seed.ts` gains `setProfileCloseShape`, which sets a
-  profile's two keys, beside `setProfileStructuredOutput`
-  (`:143-167`), and `setCloseLoreCreateCap(dbPath, cap)`. The fixture
-  assigns `lore-mgmt` to `prof_classifier`
-  (`lib/db/devtools/seed-dataset.ts`), which the spec sets.
+  profile's two keys through `updateProfile` (`:292-316`), as
+  `setProfileReasoning` does (`:329-337`), and
+  `setCloseLoreCreateCap(dbPath, cap)`, which throws when it changed no
+  row, as `setStoredUiLanguage` does (`:232-245`). The fixture assigns
+  `lore-mgmt` to `prof_classifier` (`lib/db/devtools/seed-dataset.ts`),
+  which the spec sets.
 - `e2e/tests/chapter-close-shape.spec.ts`, two cases on the seeded hero
   story, built on the auto-close spec's setup
   (`e2e/tests/chapter-close-auto.spec.ts`, `seedCloseTaskStarts`):
   a one-part close under `single`, and a close at cap 0. What each
   asserts is under [Acceptance criteria](#acceptance-criteria).
+- **Under `single`, each task's queue ends with a step of text.** The
+  auto-close spec lets an empty queue end a task, and the harness
+  answers that with an empty step (`e2e/harness/mock-llm.ts:440-441`):
+  an empty finish, which would clear the conversation at every task.
 
 ### Canon and comments this PR edits
 
 - `docs/observability.md` →
   [Subsystem emission inventory](../../../../observability.md#subsystem-emission-inventory):
   `close_conversation_reset`'s trigger list gains `'empty-finish'`, and
-  its level goes from `info` to `debug` (`:340`).
+  its level goes from `info` to `debug` (`:363-367`).
 - `docs/memory/chapter-close.md` →
   [Conversations](../../../../memory/chapter-close.md#conversations):
   the empty-finish clear logs `empty-finish`, what counts as an empty
   finish, and the reset log's level, `debug` for `info` (`:183-184`).
-  → [3a](../../../../memory/chapter-close.md#3a--lore-creation), two
-  lines: at cap 0 the Lore task's own list omits `create_lore` and
-  `planCreateLore`'s cap refusal is a backstop a cap-0 close never
-  reaches (with the lore cap's half); and under `shared` the union
-  omits it too (with the switches' half, under the fallback split).
+  → [3a](../../../../memory/chapter-close.md#3a--lore-creation), which
+  has a cap of 0 omit `create_lore` from the Lore task's list, two lines
+  more: `planCreateLore`'s refusal is then a backstop a cap-0 close
+  never reaches (with the lore cap's half), and under `shared` the union
+  omits the tool too (with the switches' half, under the fallback
+  split).
 - `docs/ui/patterns/model-settings.md` →
   [Fields](../../../../ui/patterns/model-settings.md#fields), Chapter
   close: what the Tools segment shows under `single` and that picking
   `single` leaves the stored Tools value
   ([Open questions](#open-questions)). This settles the disagreement
-  with `chapter-close.md`, which needs no edit for it.
+  with `chapter-close.md`, which needs no edit for it. Its Unset
+  paragraph, which gives structured output alone no unset, gains the two
+  segments. `docs/ui/screens/app-settings/app-settings.html` follows it:
+  the segment shows `shared` while Conversation is `single` and its
+  stored value again under `split`, where the wireframe disables it and
+  leaves the stored value lit.
 - `docs/data-model.md` →
   [App settings storage](../../../../data-model.md#app-settings-storage):
-  the cap's range is held by the config schema and its writer, if Task
-  1 so settles.
+  the cap's range is held by the config schema and its writer, if the
+  column gets no check ([Open questions](#open-questions)).
 - `docs/testing.md` → [Mock LLM](../../../../testing.md#mock-llm), Tool
   lanes: a task's queue on a shared list, and `MockRequest.task`.
 - Code comments: `lore-tools.ts:26` goes with the constant;
   `lore.ts:37-38` follows the cap-0 skip; `run-task.ts:152` and the
   docblock at `:167-170` say a task may share its part's conversation;
-  `scripts/mock-llm/completions.ts:141` and `e2e/harness/mock-llm.ts:41-42`
-  say a shared list serves several tasks.
+  `scripts/mock-llm/completions.ts:140` and `e2e/harness/mock-llm.ts:42-43`
+  say a shared list serves several tasks; `lib/ai/tool-step.ts:48`, `:51`
+  and `:247` say that a carried task's first call isn't its
+  conversation's first.
 
-### The form task, after Slice 7.11
+### The form's two segments
 
-One task, in Slice 7.11's `ModelSettingsForm`
-(`components/compounds/model-settings-form.tsx`). It needs from 7.11:
-the form and its owner prop, `ownerFieldsOf`, the draft helpers
-(`model-settings-draft.ts`), the `Select` in segment mode its structured
-output control uses, and the form's locale namespace. If 7.11 hasn't
-landed when the engine is ready, this task ships as a PR of its own
-later, and Slice 7c.9 doesn't wait for it.
-
-**Its review.** The task stays in this slice. If it lands with the
-engine, the slice's closing review covers it. If it lands later, that
-PR gets a review of its own, which holds criteria 31, 32 and 38 and
-the gates criterion's story and lint parts (45), and the engine's
-review holds the rest. Implementation notes record which way it went
-and the later review's outcome.
+In `ModelSettingsForm` (`components/compounds/model-settings-form.tsx:343-532`),
+which a profile card and an override row both render.
 
 - **Where it shows.** For an owner whose `ownerFieldsOf` holds the two
-  keys, a `Chapter close` label over two segment selectors:
-  Conversation (`split` / `single`) and Tools (`separate` / `shared`).
-  That is an agent profile and a `lore-mgmt` override
+  keys (`:357`), between structured output and custom JSON, a
+  `Chapter close` label over two segment selectors: Conversation
+  (`split` / `single`) and Tools (`separate` / `shared`). That is an
+  agent profile and a `lore-mgmt` override
   ([Which fields an owner shows](../../../../ui/patterns/model-settings.md#which-fields-an-owner-shows)).
+  Each is a `Select` in segment mode in a `FormRow`, as structured
+  output's control is (`:230-268`).
 - **The agent profile's note.** On an agent profile, a line under the
   label says the segments do nothing for any other agent. The
   `lore-mgmt` override shows no such line.
 - **Values.** Unset shows `split` and `separate`. Picking a segment
   writes its value; there is no unset, as structured output's control
-  has none (7.11). `single` carries canon's hint that it needs a large
-  window.
+  has none. `single` carries canon's hint that it needs a large window.
 - **Tools under `single`.** Disabled, showing `shared`, with a line that
   one conversation always shares its tools. Picking `single` writes
   `closeConversation` alone; the stored `closeTools` stays and shows
   again when Conversation goes back to `split` (the recommended answer
   in [Open questions](#open-questions)).
-- **Disabled** with the form, as every field is.
-- **The draft.** The two keys ride in the draft's `settings` as any
-  field does; `settingsPatch` sets a picked value, and `parseDraft`
-  passes a close key through untouched for an owner that doesn't show
-  it (7.11's rule).
-- **Locale keys** beside the form's own, in its namespace.
-- **7.14's rows** show the segments on the `lore-mgmt` override with no
-  edit of their own, through the owner table.
+- **Disabled** with the form and its reason, as every field is.
+- **The draft.** The two keys ride in the draft's `settings` through
+  `setSetting` (`:366-367`), as any field does. `draftOf`, `parseDraft`
+  and `settingsPatch` (`components/compounds/model-settings-draft.ts`)
+  carry every field `FIELD_SLOTS` lists, so they need no edit, and a
+  close key stored on an owner that doesn't show it passes through
+  untouched.
+- **Locale keys** in the form's block, `modelSettings` in
+  `locales/en/common.json`.
+- **The override rows** (`components/story-settings/models-panel.tsx`)
+  show the segments on the `lore-mgmt` override with no edit of their
+  own, through the owner table.
 
 ## Scope: out
 
 - The cap's write operation, the `App-wide limits` row and the Memory
   tab's mirror: [Slice 7c.9](./09-story-defaults.md)
   ([C4](../milestone.md#c4--what-story-defaults-writes)).
-- `ModelSettingsForm` itself, its draft helpers, `ownerFieldsOf` and the
-  Profiles tab: Milestone 7's
-  [Slice 7.11](../../07-providers-app-settings-onboarding/slices/11-profiles-model-settings-form.md).
-  The override rows on Story Settings · Models, their collapsible block
-  and their landing:
-  [Slice 7.14](../../07-providers-app-settings-onboarding/slices/14-story-overrides-fix-actions.md).
-  `reasoning` in place of `thinking`:
-  [Slice 7.6](../../07-providers-app-settings-onboarding/slices/06-provider-adapters.md).
-- The SDK move, `instructions`, and the per-attempt bound inside
-  `generateToolStep`:
-  [Slice 7.1](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md).
-  The run's settings snapshot and `phaseContextFor`:
-  [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md).
 - `Regenerate summary`, the metadata call's parameterisation and the
   part cut's reuse: [Slice 7c.7](./07-regenerate-summary.md).
 - The variable registry's restructure, the pack validators and the close
@@ -654,27 +648,30 @@ and the later review's outcome.
   one.
 - Cache breakpoints past the system half on Anthropic under `single`:
   the cache marker stays on the system prefix
-  (`lib/ai/tool-step.ts:173-175`).
+  (`lib/ai/tool-step.ts:175-178`).
 - Measuring the switches and the prompts on real models:
   [followups → Tuning and play testing](../../../../followups.md#tuning-and-play-testing)
-  ("Tune the close's agent").
+  ("Tune the close's agent"). `pnpm probe:close` numbers a step by the
+  replies its request sends back (`scripts/close-probe.ts:301-314`),
+  which counts earlier tasks' replies under `single`; its profiles set
+  neither switch, so it reads right until that measuring sets one.
 
 ## Acceptance criteria
 
 **The migration and the setting.**
 
-1. Task 1's finding is in Implementation notes: the SQL drizzle-kit
-   generates for a check on the column, and the decision (review
-   check). Without a check, `lib/db/migrations` gains one migration, a
-   plain `ALTER TABLE` adding `close_lore_create_cap` to `app_settings`
-   as an integer, `DEFAULT 3 NOT NULL`, journaled in `migrations.js`;
-   `pnpm db:check` and `pnpm db:check:format` pass; it was generated on
-   current `main`. Of this migration, Slices 7.9's and 7b.2's, and any
-   7.5 or 7b.5 adds, whichever merged later was regenerated on top of the
-   ones before it: its journal entry follows those already on `main`.
-2. `lib/db/__tests__/migrate-m7c-lore-cap.test.ts`: a singleton inserted
-   at the previous tag reads `close_lore_create_cap` 3 after the
-   migration, and an insert writing `NULL` to the column fails.
+1. `lib/db/migrations` gains one migration, a plain `ALTER TABLE`
+   adding `close_lore_create_cap` to `app_settings` as an integer,
+   `DEFAULT 3 NOT NULL`, journaled in `migrations.js`; `pnpm db:check`
+   and `pnpm db:check:format` pass. It was generated on current `main`:
+   its journal entry follows `0026_m7_reader_font_scale` and those of
+   Slices 7b.2 and 7b.5 that merged first. (If planning takes the check,
+   a second migration follows it, the rebuild.)
+2. `lib/db/__tests__/migrate-m7c-lore-cap.test.ts`, under both runners
+   of `migration-runners.ts`: a singleton inserted at the previous tag
+   reads `close_lore_create_cap` 3 after the migration, a row inserted
+   after it with no value for the column reads 3, and an insert writing
+   `NULL` to it fails.
 3. `lib/db/app-settings/app-settings-schema.test.ts`: the config key
    parses 0 and 20, refuses -1, 21 and 2.5, and reads an absent key as
    the default, 3. In `lib/db/app-settings/app-settings-defaults.test.ts`
@@ -682,40 +679,26 @@ and the later review's outcome.
 4. `lib/stores/app-settings/app-settings.test.ts`: a row with the cap at
    7 hydrates to `getAppSettings().closeLoreCreateCap` 7; an absent row
    gives 3; a row holding 25 is `config-corrupt`.
-5. A reset test in `lib/actions/settings/` (beside 7.10's reset tests
-   if they exist): with the column set to 0 by SQL, `resetAppSettings`
-   leaves it 3, read back by SQL, and the store at 3. A defaults object
-   without the key turns it red (mutation check), since the reset
-   writes through `.set()`. `lib/db/__tests__/app-settings.test.ts`
-   pins the column's own default: `ensureAppSettingsSingleton` leaves 3.
+5. `lib/actions/settings/reset.test.ts`: with the column set to 0 by
+   SQL, `resetAppSettings` leaves it 3, read back by SQL, and the store
+   at 3. A defaults object without the key turns it red (mutation
+   check), since the reset writes through `.set()`.
 6. `grep -rn "LORE_CREATE_CAP\b" lib scripts e2e` prints nothing.
 
 **The read.**
 
-7. `lib/pipeline/definitions/close-intermediates.test.ts`:
-   `requireCloseLoreCap` returns what `setCloseLoreCap` parked, and the
-   orchestrator failure when nothing was.
-8. The read sits above every await of the boundary phase:
-   - `lib/pipeline/definitions/chapter-close-boundary.test.ts`, "over
-     candidates": with the cap at 2 and a scripted boundary reply whose
-     call sets the store to 0, the phase parks 2; with a pick, and with a
-     `pendingRerun` (which returns at `:86-87`), it parks the cap too.
-   - `lib/pipeline/definitions/chapter-close.test.ts`, a manual close
-     (`runClose`) over the Lore task alone, cut into two parts: with the
-     cap at 2, a database proxy sets the store to 0 at the boundary
-     phase's first `select` (the `openRegionSeries` read, as
-     `chapter-close-boundary.test.ts`'s pick test does at `:303-319`),
-     and the mocked metadata reply sets it to 9. The Lore task reads
-     `creates` 2 in both parts and two creates land.
-   - Each turns that test red (mutation checks): the read moved to the
-     top of the metadata phase (it sees 0), and the agent phase reading
-     the store (it sees 9). Once Slice 7.15 has landed the read is the
-     run's snapshot, neither store change reaches it, and the mutation
-     to check is a read of the live store instead.
-9. `close-agent/driver.test.ts`: with a task in the slots and
-   `closePhaseContext` parking no cap (`null`), the agent phase fails as
-   it does with no model config, before any entry; with no task in any
-   slot it completes without the cap.
+7. `close-agent/driver.test.ts`: every entry's context holds the cap of
+   the phase context's snapshot, 3 by default and 7 when the store held
+   7 as the context was built.
+8. `lib/pipeline/definitions/chapter-close.test.ts`, a manual close
+   (`runClose`) over the Lore task alone, cut into two parts: with the
+   cap at 2, the mocked metadata reply sets the store to 9. The Lore
+   task reads `creates` 2 in both parts and two creates land. The agent
+   phase reading the live store turns it red (mutation check: it sees
+   9), and the lint fence refuses that import.
+9. This slice's diff has no line of
+   `lib/pipeline/definitions/chapter-close-boundary.ts` or
+   `close-intermediates.ts` (review check).
 10. `git diff main -- lib/pipeline/definitions/chapter-close-metadata.ts`
     prints nothing.
 
@@ -745,17 +728,22 @@ and the later review's outcome.
 **The keys and the slot value.**
 
 14. `lib/ai/model-settings.test.ts`, with literal lists:
-    `overrideFieldsOf('lore-mgmt')` holds both keys; `classifier`,
-    `translation`, `suggestion` and `retrieval` hold every field but
-    them; `narrative` holds neither them nor `structuredOutput`.
-    `overrideSettingsOf('lore-mgmt', s)` keeps both keys and
-    `overrideSettingsOf('classifier', s)` drops them; `modelSettingsOf`
-    keeps both from a profile. Giving the keys to every agent override
-    turns it red (mutation check).
+    `overrideFieldsOf('lore-mgmt')`, and `ownerFieldsOf` for that
+    override and for an agent profile, hold both keys between
+    `structuredOutput` and `customJson`; the `classifier`,
+    `translation`, `suggestion` and `retrieval` overrides hold every
+    field but them; the narrative profile and override hold neither them
+    nor `structuredOutput`. `overrideSettingsOf('lore-mgmt', s)` keeps
+    both keys and `overrideSettingsOf('classifier', s)` drops them;
+    `modelSettingsOf` keeps both from a profile. Giving the keys to
+    every agent override turns it red (mutation check).
 15. `lib/db/app-settings/app-settings-schema.test.ts` and
     `lib/db/stories/story-config-schema.test.ts`: a profile and a
-    `lore-mgmt` override parse `closeConversation: 'single'` and
-    `closeTools: 'shared'`, and refuse `closeConversation: 'both'`.
+    `lore-mgmt` override parse and keep `closeConversation: 'single'`
+    and `closeTools: 'shared'`, and refuse `closeConversation: 'both'`.
+    `components/app-settings/profiles-panel-state.test.ts`: an agent
+    card's changed close keys are listed between `structuredOutput` and
+    `customJson`, and `profileDraftToPatch` sets both.
 
 **The shape, the union and outside-task calls.**
 
@@ -820,17 +808,19 @@ and the later review's outcome.
     the part's last prose task logs nothing. Logging at the stop instead
     of at the next task's start turns it red (mutation check).
 24. Same file: a finish whose model message holds only blank text, or
-    reasoning alone, clears the conversation, and the next task logs
-    `empty-finish`. A stand-in task with another system half logs
-    `system-diverged` before its first step, which sends its own system
-    half and no earlier message.
+    reasoning alone, or that has no model message, clears the
+    conversation, and the next task logs `empty-finish`. A stand-in task
+    with another system half logs `system-diverged` before its first
+    step, which sends its own system half and no earlier message.
 25. Same file: after a close with one reset of each kind, the report's
     `stopped` holds only the stops, and each task yielded one
     `close_task_start`.
 26. `lib/ai/tool-step.test.ts`: a request whose `messages` carry an
     assistant tool call, its tool result, an assistant text and a user
-    message goes out on openai-compatible and on Anthropic in that order
-    after the pair, the system half only where today's cases put it.
+    message goes out in that order after the pair on each of the four
+    wires (openai-compatible, Anthropic, OpenAI, Google), the system
+    half only where today's cases put it. The file's other cases pass
+    unedited, and `lib/ai/tool-step.ts` changes in comments alone.
 
 **The mock.**
 
@@ -847,8 +837,9 @@ and the later review's outcome.
 
 28. `e2e/tests/chapter-close-shape.spec.ts`, `single`: with
     `prof_classifier` set to `single` and `closeTools` unset, and each
-    task scripted on its own queue, one auto close lands every task's
-    scripted write (Tier 1: the rows in the database).
+    task scripted on its own queue, a step of text last, one auto close
+    lands every task's scripted write (Tier 1: the rows in the
+    database).
     - On the mock's requests, every Lore, Identity, Threads, Upkeep and
       Lifecycle request offers the 14 tools; Happenings offers its 3 and
       Awareness its 2.
@@ -865,7 +856,7 @@ and the later review's outcome.
 30. `pnpm test:e2e -- chapter-close` passes after `pnpm build:web`, with
     `chapter-close-auto.spec.ts` unedited.
 
-**The form task** (after Slice 7.11).
+**The form.**
 
 31. `components/compounds/model-settings-form.stories.tsx`, plays at
     desktop width and `phone390`:
@@ -878,11 +869,14 @@ and the later review's outcome.
     - with `closeTools: 'separate'` stored, picking `single` disables
       Tools showing `shared` and hands `onChange` a draft with
       `closeConversation: 'single'` and `closeTools` still `separate`;
-      picking `split` again shows `separate`.
+      picking `split` again shows `separate`;
+    - in `components/story-settings/models-panel.stories.tsx`, the
+      `lore-mgmt` row shows the segments and the `classifier` row none.
 32. `components/compounds/model-settings-draft.test.ts`: a `classifier`
-    override's stored `closeConversation` survives `parseDraft` and is
-    absent from both of `settingsPatch`'s lists; a picked `single` is in
-    its set list.
+    override's stored `closeConversation`, and an agent profile's, each
+    with another field edited, survive `parseDraft` and are absent from
+    both of `settingsPatch`'s lists; a picked `single` is in its set
+    list.
 
 **Second to land.** Each holds on the slice that lands second.
 
@@ -905,111 +899,71 @@ and the later review's outcome.
     variable or include a close template gains here goes in
     `TEMPLATE_VARIABLES` in this PR; before 7c.4 lands, a new close-only
     variable joins `CLOSE_ONLY_CHAPTER_VARIABLES`. This slice adds none.
-35. **Slice 7.1** (`lib/ai/tool-step.ts` and its test). If 7.1 has
-    landed, criterion 26 passes on its SDK with the system half sent
-    through 7.1's renamed parameter and `allowSystemInMessages` unset,
-    7.1's per-attempt bound cases pass unedited, and the runner's reset
-    still reads the `window` stop a non-first call returns.
-36. **Slice 7.6** (`FIELD_SLOTS`, the schema, `tool-step.test.ts`, the
-    dev mock's routing). If 7.6 has landed, `reasoning: 'all'` stays
-    beside the two keys, `thinking` doesn't come back, 7.6's assertion
-    that every override target keeps `reasoning` passes, and its cases
-    in `tool-step.test.ts` pass beside criterion 26's.
-    `scripts/mock-llm/routing.ts` keeps 7.6's force-on routing (the
-    converted schema `blockFromResponseFormat` renders) beside
-    `toolTaskOf`, and `scripts/mock-llm/routing.test.ts` keeps 7.6's
-    force-on cases beside criterion 27's.
-    `lib/db/app-settings/app-settings-schema.test.ts` and
-    `lib/db/stories/story-config-schema.test.ts` keep 7.6's `reasoning`
-    cases beside criterion 15's, each slice's kept by the other.
-37. **Slice 7.11** (`lib/ai/model-settings.ts` and its test, the form's
-    draft). If 7.11 has landed, `ownerFieldsOf` returns both keys for an
-    agent profile and a `lore-mgmt` override and neither for the
-    narrative profile or any other override, and its literal lists in
-    `model-settings.test.ts` say so. Until this slice's form task lands,
-    the owner table gives an agent profile and a `lore-mgmt` override
-    two fields the form has no control for: saving either through the
-    form keeps its stored `closeConversation` and `closeTools` (a case
-    in `components/compounds/model-settings-draft.test.ts`: a draft of
-    such an owner, edited in another field, leaves both keys out of
-    `settingsPatch`'s remove list), as a field an owner doesn't show is
-    kept.
-38. **Slice 7.14** (the form task). If 7.14 has landed, the form keeps
-    `onRefreshProvider` and 7.14's play in the form's stories, and a
-    play on its override rows shows the segments on the `lore-mgmt` row
-    and none on the `classifier` row.
-39. **Slice 7.15.** If 7.15 has landed, the cap's read is
-    `ctx.runSettings.appSettings` (its shipped name), the boundary phase
-    reads no store for it, `closePhaseContext` and the close awareness
-    fixture park the cap beside `phaseContextFor`, and
-    `tool-step.test.ts:774` keeps 7.15's argument.
-40. **Slice 7b.1** (`chapter-close-boundary.ts`). If 7b.1 has landed,
-    `parkRange` and `parkRerunRange` keep their `recordSummary` calls,
-    and the cap's read stays above the re-run branch.
-41. **Slices 7.3, 7.9 and 7.10.** If they have landed, the cap is a
-    top-level key beside 7.3's provider and profile shapes, 7.9's
-    appearance block and 7.10's language seed; `DEFAULT_SNAPSHOT` and
-    `getAppSettings` keep their fields; criterion 5's reset test passes
-    against 7.10's reset unedited.
-42. **Slices 7.2 and 7.3** (the mock). If they have landed,
-    `e2e/harness/mock-llm.ts` keeps 7.2's `serveOpenRouterCatalog`,
-    `completions.ts:110-114` keeps 7.3's text, and `e2e/harness/seed.ts`
-    keeps both slices' helpers.
+
+    **Slices 7c.1 and 7c.2** (`lib/db/index.ts`). If either has landed,
+    the barrel keeps its exports beside the cap's two bounds.
+
+    **Slices 7c.6 and 7c.7.** If 7c.6 has landed, its six descriptions in
+    `templateContextMap.ts` stay beside this slice's `closeLoreLimits`.
+    If 7c.7 has landed, `chapter-close.test.ts` keeps its pinned array
+    beside this slice's cases.
 
 **Mutation checks**, each recorded in the PR (copy aside, mutate, run,
 restore with `cp`; never `git stash`):
 
-43. Besides those named above: the union keeping `create_lore` at cap 0
+35. Besides those named above: the union keeping `create_lore` at cap 0
     (16); `startLore` skipping at cap 0 with a lore row on the branch
     (11); the harness serving a task's queue to another task (27); the
     outside-task refusal naming every offered tool (18).
 
 **Docs and gates.**
 
-44. The canon and comment edits under Scope: in are in the PR (review
+36. The canon and comment edits under Scope: in are in the PR (review
     check).
-45. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
+37. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
     `pnpm typecheck` (with the git-ignored `expo-env.d.ts` moved aside),
     `pnpm lint:docs`, `pnpm test:run` and `pnpm test:e2e` pass.
 
 ## Tests
 
 - **Unit (vitest, `--project unit`).** The schema, defaults, store and
-  migration on the migrated test database; the intermediates accessors;
-  the slot table and override fields; the shape, the union and the
-  runner's paths in a new `close-agent/conversation.test.ts`, driven as
+  migration on the migrated test database; the slot table and override
+  fields; the shape, the union and the runner's paths in a new
+  `close-agent/conversation.test.ts`, driven as
   `driver.test.ts` drives `runCloseTask` (a mocked `generateToolStep`,
   `stepWith` from `close-agent/__tests__/agent-loop.ts`); the Lore task
   and tools at their cap; the mid-close change in
-  `chapter-close-boundary.test.ts` and `chapter-close.test.ts`, which
-  mock `@/lib/ai` and run the real pipeline; the carried tail through
-  the captured fetch in `tool-step.test.ts`. Each expectation is a
-  literal, never read from the constant under test, and each new
-  assertion is mutation-checked: green alone doesn't show a test can
-  fail.
+  `chapter-close.test.ts`, which mocks `@/lib/ai`'s calls and runs the
+  real pipeline; the carried tail through the captured fetch in
+  `tool-step.test.ts`; the profile card's dirty fields and the form's
+  draft. Each expectation is a literal, never read from the constant
+  under test, and each new assertion is mutation-checked: green alone
+  doesn't show a test can fail.
 - **Mock (vitest).** `routing.test.ts`, `harness-tool-steps.test.ts` and
   `server.test.ts` under `scripts/mock-llm/`.
 - **E2E (Playwright, desktop).** `e2e/tests/chapter-close-shape.spec.ts`,
   two cases, asserting in the database and on the mock's received
   requests.
-- **Stories (`storybook` project), form task.** The form's plays at
-  desktop and phone width; the draft's tests in the unit project.
-- **Manual.** None for the engine. For the form task, a desktop smoke of
-  an agent profile's segments through the `electron-app` MCP.
+- **Stories (`storybook` project).** The form's plays at desktop and
+  phone width, and the override rows'.
+- **Manual.** None for the engine. For the form, a desktop smoke of an
+  agent profile's segments through the `electron-app` MCP: pick, save,
+  reopen.
 
 ## Open questions
 
-- **The column's check** (Task 1). Recommended: no check. The config
-  schema holds 0 to 20, hydration parses every row through it, and
-  7c.9's operation parses before it writes (C4). A check costs a rebuild
-  of `app_settings` and a second migration, which every later migration
-  in three milestones orders against. If planning wants the check, the
-  two migrations follow C8's rule together.
+- **The column's check.** Recommended: no check. The config schema holds
+  0 to 20, hydration parses every row through it, and 7c.9's operation
+  parses before it writes (C4). A check costs a second migration that
+  rebuilds `app_settings`
+  ([above](#the-lore-cap-the-column-and-the-setting-c5)), for a range no
+  other writer can break. If planning wants it, the two migrations
+  follow C8's rule together.
 - **Cap 0 under `shared`.** Recommended: the union drops `create_lore`
-  (13 tools), as the Lore task's own list does. The cap is parked at the
-  close's start, so the list stays fixed for the whole close and a
-  carried conversation never sees it change; the prefix differs only
-  from a close under another cap. Keeping the tool and refusing it would
+  (13 tools), as the Lore task's own list does. The cap is fixed for the
+  run, so the list stays fixed for the whole close and a carried
+  conversation never sees it change; the prefix differs only from a
+  close under another cap. Keeping the tool and refusing it would
   offer the model a write it can never make, and spend its steps.
   Canon's 3a gets the line.
 - **The Tools segment under `single`.** `model-settings.md` has it
@@ -1025,12 +979,13 @@ restore with `cp`; never `git stash`):
   didn't stop, and `prior-stop` reads as a row in `close_report.stopped`.
   `observability.md` and `chapter-close.md` take the edit.
 - **What counts as an empty finish.** Canon says "no non-empty assistant
-  message". Recommended: a final model message with no text part that
-  isn't blank, reasoning alone included, since a template that strips
-  earlier turns' reasoning would leave an empty assistant turn.
+  message". Recommended: a final reply with no text part that isn't
+  blank, reasoning alone and no model message at all included, since a
+  template that strips earlier turns' reasoning would leave an empty
+  assistant turn.
 - **A close key on another override.** `overrideSettingsOf` keeps the
   keys off any override but `lore-mgmt`'s, so only a hand-edited or
-  imported row can hold one, and 7.11's `parseDraft` passes it through.
+  imported row can hold one, and `parseDraft` passes it through.
   Recommended: accepted. It is inert: the close resolves `lore-mgmt`
   alone, and `buildCallSettings` never sends it. No strip.
 - **"Writes so far" after a mid-task reset.** The templates head the

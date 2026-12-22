@@ -50,8 +50,8 @@ directory (`NN-name/`) with a `milestone.md` definition and a
   (providers and their model lists, profiles and assignments, embedding
   models, appearance, language, diagnostics switches), local and
   provider embedders finished, and onboarding with the story list's
-  banner. Cut from the roadmap's M7 entry with M7b and M7c, which stay
-  roadmap entries; sixteen slices, four day-one startable.
+  banner. Cut from the roadmap's M7 entry with M7b and M7c; sixteen
+  slices, four day-one startable.
 - [Milestone 7b — Diagnostics Hub and memory probe](./07b-diagnostics-hub-probe/milestone.md).
   See what the app did: the sinks brought up to canon (a call buffer
   that never locks, an anchor and summary per run, Electron main's
@@ -68,4 +68,4 @@ directory (`NN-name/`) with a `milestone.md` definition and a
   Story Defaults; and behind them a close's conversation and tool
   switches, the lore cap as a setting, a periodic pass that fits its
   model's window, a bundled-pack guard in CI and `Regenerate summary`.
-  Cut from the roadmap's M7 entry; nine slices, four day-one startable.
+  Cut from the roadmap's M7 entry; nine slices, seven day-one startable.

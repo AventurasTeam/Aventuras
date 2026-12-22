@@ -20,7 +20,7 @@
 - **Pairs, unordered (each has an acceptance criterion under "The
   pairs"):**
   - [Slice 7c.2](./02-generation-tab-lead.md) on the Chapter Timeline's
-    route: it changes the Actions menu's props (`:142-149`), this slice
+    route: it changes the Actions menu's props (`:144-149`), this slice
     the cards and the confirm (C8).
   - [Slice 7c.3](./03-classifier-panel-piggyback.md) on `per-turn.ts`,
     `per-turn.test.ts`, `hooks/use-memory-run-outcomes.test.tsx` and the
@@ -31,30 +31,27 @@
     `periodic-classifier.ts` and the run summary type (C6).
   - [Slice 7c.4](./04-bundled-pack-guard.md) on the chapter metadata
     templates and the merge render's parity test (C7).
-  - Milestone 7's
-    [Slice 7.1](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md)
-    (its bound tests in `chapter-close-metadata-call.test.ts`),
-    [Slice 7.3](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md)
-    (the `no-model-selected` failure kind, which every exhaustive
-    resolver-copy map takes) and
-    [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md)
-    (the settings read at `chapter-close-metadata-call.ts:106`,
-    `lib/pipeline/types.ts`, the orchestrator, `phaseContextFor`).
   - Milestone 7b's
     [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md)
     (the `per-turn.ts` pipeline literal, `lib/pipeline/types.ts`, the
     orchestrator's event handling, the summary type, and
     `eslint.config.js`, where this slice adds one name to the list at
-    `:55-58` and 7b.1 edits a comment) and
+    `:55-58` and 7b.1 edits the comment at `:411-413`) and
     [Slice 7b.3](../../07b-diagnostics-hub-probe/slices/03-change-prose.md)
     (the reader's undo copy tests).
   - The two `blockedBy` literals this slice widens sit in files Slices
-    7.1, 7.3, 7.7, 7.15, 7b.1 and 7b.6 also edit (`per-turn.ts`; and
-    `periodic-classifier.ts`, with 7.1, 7.15, 7b.1 and 7b.6).
+    7b.1 and 7b.6 also edit (`per-turn.ts` and
+    `periodic-classifier.ts`).
+- **Works in files Milestone 7 left changed.** That milestone has
+  shipped. Criteria 47, 48, 53 and 54 list what this slice keeps of its
+  code: the per-attempt bound's tests, the run's settings snapshot, the
+  resolver's failure kinds, and the two pipeline literals it widens.
 - **Shares files with no pair to keep:** `locales/en/common.json`,
   `reader.json` and `chapters.json` (own keys only, C8);
   `e2e/harness/` (own helpers only, C8); `docs/ui/component-inventory.md`,
-  its own rows.
+  its own rows; `eslint.config.js` with Milestone 7b's
+  [Slice 7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md),
+  whose edit is to the settings-store rule (`:371`, `:382`).
 - **Size:** about 18 tasks. The kind, its declaration and the five
   pinned tests 1; the progress event, its run state and fence 1; the
   metadata call parameterised 1; the shared part cut 1; the run's phase
@@ -87,7 +84,7 @@ kind. Canon defines the run as the close's Phase 2 alone, on any closed
 chapter, under a hard gate with a pill and a banner, never
 interruptible, and undone as its own unseen target. Most of the engine
 is reuse: the close's metadata call is the close's in four places
-(`lib/pipeline/definitions/chapter-close-metadata-call.ts:104,110,117,142`)
+(`lib/pipeline/definitions/chapter-close-metadata-call.ts:98,104,111,136`)
 and its re-run cut writes close intermediates
 (`chapter-close-metadata.ts:81-107`). Most of the chrome selects runs in
 ways that skip a run that isn't interruptible, and nothing is
@@ -122,7 +119,8 @@ quietly (C6). Canon wins wherever this summary differs.
   [Resolution table](../../../../generation-pipeline.md#resolution-table),
   [Run-scoped state](../../../../generation-pipeline.md#run-scoped-state--intermediates-and-per-kind-contexts)
   (its `PipelineInputMap` text),
-  [Config pre-flight validation](../../../../generation-pipeline.md#config-pre-flight-validation)
+  [Config pre-flight validation](../../../../generation-pipeline.md#config-pre-flight-validation),
+  [A run's settings](../../../../generation-pipeline.md#a-runs-settings)
   and [Recovery modal](../../../../generation-pipeline.md#recovery-modal)
 - [observability.md → Run summary and outcome reporting](../../../../observability.md#run-summary-and-outcome-reporting)
   and [Anchor attribution](../../../../observability.md#anchor-attribution)
@@ -133,10 +131,9 @@ quietly (C6). Canon wins wherever this summary differs.
   [C1](../../07b-diagnostics-hub-probe/milestone.md#c1--what-the-sinks-hold)
   and [Slice 7b.1 → Run summaries (C1)](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md#run-summaries-c1)
 - Milestone 7's
-  [Slice 7.15 → The phases read the snapshot (C4)](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#the-phases-read-the-snapshot-c4)
-  and its
-  [first task](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#first-task-the-snapshot-on-the-context-and-one-builder)
-  (`runSettings`, `phaseContextFor`)
+  [Slice 7.15 → Implementer choices](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#implementer-choices):
+  `phaseContextFor`, the `RunSettings` type, and the lint rule that
+  keeps `appSettingsStore` out of a phase's file
 - [Portaled overlays outlive screen focus → How to apply](../../../lessons-learned/portaled-overlay-outlives-screen-focus.md#how-to-apply):
   the confirm closes when the Timeline loses focus
 - [Staleness flags are cleared by the drain → How to apply](../../../lessons-learned/staleness-flags-are-cleared-by-the-drain.md#how-to-apply):
@@ -151,18 +148,18 @@ quietly (C6). Canon wins wherever this summary differs.
   applies to it too: `pipeline_runs.kind` persists it and boot recovery
   reads it back. Exported through `lib/chapters` and `lib/pipeline`, as
   the close's kind is (`lib/pipeline/index.ts:9`).
-- `BlockingKind` (`lib/pipeline/types.ts:169-174`) gains the kind.
-  `PipelineInputMap` (`:117-119`) gains
+- `BlockingKind` (`lib/pipeline/types.ts:177-182`) gains the kind.
+  `PipelineInputMap` (`:122-124`) gains
   `'chapter-summary-regen': { chapterId: string }`, so `runPipeline`
   requires the input at its call site.
-- The four mutating pipelines' `blockedBy` gain it: `per-turn.ts:612`,
-  `periodic-classifier.ts:431`, `chapter-close.ts:45` and
-  `suggestion-refresh.ts:256`. The five tests pinning those arrays
-  change with them: `lib/pipeline/definitions/per-turn.test.ts:202`,
-  `lib/actions/turns/submit-turn.test.ts:110`,
+- The four mutating pipelines' `blockedBy` gain it: `per-turn.ts:605`,
+  `periodic-classifier.ts:427`, `chapter-close.ts:45` and
+  `suggestion-refresh.ts:262`. The five tests pinning those arrays
+  change with them: `lib/pipeline/definitions/per-turn.test.ts:209`,
+  `lib/actions/turns/submit-turn.test.ts:119`,
   `lib/pipeline/definitions/chapter-close.test.ts:253`,
-  `lib/pipeline/definitions/periodic-classifier.test.ts:2289` and
-  `lib/pipeline/definitions/suggestion-refresh.test.ts:220`.
+  `lib/pipeline/definitions/periodic-classifier.test.ts:2291` and
+  `lib/pipeline/definitions/suggestion-refresh.test.ts:218`.
 - **The declaration,** in a new
   `lib/pipeline/definitions/chapter-summary-regen.ts`, registered by
   `ensureChapterSummaryRegenPipelineRegistered()`, idempotent, called at
@@ -187,13 +184,13 @@ quietly (C6). Canon wins wherever this summary differs.
 - `MetadataProgress`, `Readonly<{ part; total; stage }>` with `stage`
   `'part' | 'merge'`, beside `CloseProgress` in
   `lib/stores/generation/generation.ts` (`:15-20`). `RunState`
-  (`:22-45`) gains `metadataProgress?`. `generationStore.setMetadataProgress(runId, progress)`
+  (`:22-46`) gains `metadataProgress?`. `generationStore.setMetadataProgress(runId, progress)`
   stores a copy of the run with it, a no-op for an unknown run, as
-  `setCloseProgress` does (`:353-360`).
-- `PhaseEmittedEvent` (`lib/pipeline/types.ts:82-89`) gains canon's
+  `setCloseProgress` does (`:357-364`).
+- `PhaseEmittedEvent` (`lib/pipeline/types.ts:87-94`) gains canon's
   `metadata_progress`, `({ type: 'metadata_progress' } & MetadataProgress)`.
-- `handleEvent` (`lib/pipeline/runtime/orchestrator.ts:208-271`) sets it
-  in a branch beside `close_task_start`'s (`:251-254`), and the bus
+- `handleEvent` (`lib/pipeline/runtime/orchestrator.ts:204-266`) sets it
+  in a branch beside `close_task_start`'s (`:247-250`), and the bus
   forwards it as it does every event.
 - `setMetadataProgress` joins `CLOSE_PROGRESS_MUTATORS`
   (`eslint.config.js:55-58`), so only `lib/pipeline/runtime/**` calls it.
@@ -220,23 +217,24 @@ export type MetadataCallSite = {
 - Both sites are exported constants of
   `lib/pipeline/definitions/chapter-close-metadata-call.ts`, beside the
   type, since 7c.4's `chapter-render-parity.test.ts` imports both:
-  - `CLOSE_METADATA_SITE`: `CLOSE_PHASE.metadata` (`:142`),
-    `'chapter-close'` (`:104`), `'chapter-close-metadata'` (`:110`),
+  - `CLOSE_METADATA_SITE`: `CLOSE_PHASE.metadata` (`:136`),
+    `'chapter-close'` (`:98`), `'chapter-close-metadata'` (`:104`),
     `progress: false`;
   - `REGEN_METADATA_SITE`: phase name `chapter-metadata`, label and lead
     site `chapter-summary-regen`, `progress: true`.
-- `readMetadataInputs(ctx, site, previous?)` (`:99-125`). `site.label`
-  and `site.leadSite` replace `:104` and `:110`. With no `previous`, the
-  previous summary is the latest chapter's (`:117`), the close's case.
+- `readMetadataInputs(ctx, site, previous?)` (`:93-119`). `site.label`
+  and `site.leadSite` replace `:98` and `:104`. With no `previous`, the
+  previous summary is the latest chapter's (`:111`), the close's case.
   With `{ before: sequenceNumber }` it is the summary of the branch's
   chapter with the highest `sequenceNumber` below that one in
   `chaptersStore`, or null. It stays one synchronous section with its
-  `storesHoldBranch` check, and keeps the single `appSettingsStore`
-  read at `:106` that Slice 7.15 moves: parameterised, not forked (C6).
-- `metadataCall` (`:134-152`) takes `site.phaseName` where `:142` names
+  `storesHoldBranch` check, and keeps its one settings read,
+  `ctx.runSettings.appSettings` (`:100`): parameterised, not forked
+  (C6).
+- `metadataCall` (`:128-146`) takes `site.phaseName` where `:136` names
   `CLOSE_PHASE.metadata`.
 - `requestChapterMetadata(ctx, range, parts, inputs, site)`
-  (`:159-199`). With `site.progress` and more than one part, it yields
+  (`:153-193`). With `site.progress` and more than one part, it yields
   `{ type: 'metadata_progress', part, total, stage: 'part' }` before
   each part's call (`part` from 1, `total` the part count), and
   `{ stage: 'merge', part: total, total }` before the merge. A single
@@ -277,14 +275,20 @@ parts) under `REGEN_METADATA_SITE`.
   `readMetadataInputs(ctx, REGEN_METADATA_SITE, { before: row.sequenceNumber })`:
   the preceding chapter's summary, the current threads, the open story's
   mode and narration, the lead and names from the branch's stores, and
-  lore-mgmt's config with the story's override. Lead marks walk each
-  entry's stamp, as a close's do. The store reads run in their own
-  synchronous section after the row read, which is what the function's
-  rule asks (`:95-98`).
+  lore-mgmt's config: the run's settings snapshot with the open story's
+  override. Lead marks walk each entry's stamp, as a close's do. The
+  store reads run in their own synchronous section after the row read,
+  which is what the function's rule asks
+  (`chapter-close-metadata-call.ts:89-92`).
+- **No live settings.** The phase's file imports no `appSettingsStore`:
+  `eslint.config.js:369-399` bans it under `lib/pipeline/definitions/`.
+  An App Settings edit made mid-run reaches the next run, never this
+  one's later calls.
 - **The parts.** `cutChapterRangeParts` on the row's range and the
-  inputs' config, on the current window; an empty range fails
-  `phase-logic`. Then `requestChapterMetadata` with the same site. A
-  cancel returns `aborted`, a failed call `failed`.
+  inputs' config, so on the window of the model that config resolves,
+  not on the parts the close cut; an empty range fails `phase-logic`.
+  Then `requestChapterMetadata` with the same site. A cancel returns
+  `aborted`, a failed call `failed`.
 - **The no-op guard.** The normalized `{ title, summary, theme, keywords }`
   equal to the row read at the start, keywords in order, completes the
   phase with nothing emitted.
@@ -294,7 +298,7 @@ parts) under `REGEN_METADATA_SITE`.
   Timeline save's does (`lib/actions/chapters/save-chapter.ts:17`). The
   handler flips `embedding_stale` when `summary` or `theme` changed
   (`lib/actions/chapters/register.ts:109-116`,
-  `lib/db/embeddings/stale.ts:45`), not on a title-only change.
+  `lib/db/embeddings/stale.ts:46`), not on a title-only change.
 - **Untouched:** `close_report`, `token_count`, `closed_at`, every
   entry's `chapter_id`, lore and world state.
 
@@ -353,8 +357,8 @@ parts) under `REGEN_METADATA_SITE`.
   developer's decision at promotion): canon disables the button only in
   flight or while the branch is held until restart, the regen embeds
   nothing, and it writes only what a Timeline save writes, which
-  refuses neither. Planning checks how a swap's staging treats an
-  `embedding_stale` flip made mid-swap, as it would a Timeline save's.
+  refuses neither. The switch keeps a flip made under it (Open
+  questions).
 - Its result: a refusal, a pre-flight failure, `aborted`, `failed` with
   its error, or a commit resolved into `updated` or `unchanged` by
   whether the run's action id left a delta on the branch, one read after
@@ -368,7 +372,7 @@ parts) under `REGEN_METADATA_SITE`.
 Every site below compiles unchanged today and does the wrong thing.
 
 - **The banner's selector.** `selectBannerRun(txState, scope)` beside
-  `selectMemoryRun` (`lib/stores/generation/generation.ts:459-469`):
+  `selectMemoryRun` (`lib/stores/generation/generation.ts:466-476`):
   the scope's pass or close as `selectMemoryRun` finds it, else its
   `chapter-summary-regen` run. `useMemoryRunBanner`
   (`components/compounds/use-memory-run-banner.ts:98-100`) selects
@@ -384,10 +388,10 @@ Every site below compiles unchanged today and does the wrong thing.
   No `Before your turn` form: it never runs under a Send.
 - **The banner's Cancel.** For a run with no `interruptible`, `onCancel`
   calls `awaitRunTerminal(run.kind, run.branchId, 'cancel')`
-  (`generation.ts:474-486`), as `cancelSendRun` does
+  (`generation.ts:481-492`), as `cancelSendRun` does
   (`components/reader/send-run.ts:38-42`). `interruptMemoryRuns` (`:109`)
   filters on `interruptible` and would abort nothing
-  (`generation.ts:488-494`); a pass or close keeps it.
+  (`generation.ts:495-501`); a pass or close keeps it.
 - **The banner's end.** No done state. When the run leaves the store the
   banner falls back to a held close result (`:112-123`), which the regen
   leaves alone: it writes neither `closeResult` nor the chapter's report.
@@ -403,10 +407,10 @@ Every site below compiles unchanged today and does the wrong thing.
   `regenerating-summary`, blocking in `PHASE_APPEARANCE` (`:23-34`).
   `phaseCopy` reads `regenerating summary…`
   (`chrome.generationStatusPill.phase.regeneratingSummary`) and
-  `cancelCopy` (`:92-105`) `Cancel summary regeneration`
+  `cancelCopy` (`:92-106`) `Cancel summary regeneration`
   (`chrome.generationStatusPill.cancelSummaryRegen`).
 - **The blockers table.** `RUN_BLOCKERS`
-  (`components/reader/system-entry-actions.tsx:352-358`) gains the kind,
+  (`components/reader/system-entry-actions.tsx:400-406`) gains the kind,
   so a pass Retry, close Retry or manual close it refuses toasts
   `Unavailable while generating.`, not the entry's own line.
 - **Story Settings' and the Timeline's gate reason.**
@@ -417,7 +421,8 @@ Every site below compiles unchanged today and does the wrong thing.
   already picks a hard-gate run that isn't interruptible (`:42-48`) and
   its Cancel already uses `awaitRunTerminal` (`:96-101`). The reader's
   tooltips and its head-reversal reason go through the same function
-  (`app/reader-composer/[branchId].tsx:857-870`).
+  (`app/reader-composer/[branchId].tsx:873-886`), and so do its branch
+  switch's and branch delete's refusals.
 - **Story Settings' and the Timeline's pill phase.**
   `StorySettingsGenerationPhase` (`:20-24`) and
   `storySettingsGenerationPhase` (`:164-169`) map the kind to
@@ -427,7 +432,25 @@ Every site below compiles unchanged today and does the wrong thing.
   kind, since its start posts its own; `isUserEditBlocked` and
   `isHeadReversalBlocked` already hold a hard-gate run that isn't
   interruptible (`generation.ts:91-108`), so undo, edits, Send and head
-  reversals wait.
+  reversals wait. The guards that count any run on the story need no
+  entry for the kind either:
+  - **Leaving.** The leave guard and an in-story route opening another
+    story ask while `isStoryBusy` holds
+    (`hooks/use-story-leave-guard.ts:24-26`,
+    `hooks/use-open-route-story.ts:50-56`). `Cancel & leave` ends a
+    regen through `cancelStoryRuns` (`generation.ts:517-531`), and its
+    cancelled toast shows on the screen the user left for. App Settings
+    and the Diagnostics Hub open above a running regen without asking.
+  - **The embedder.** A switch, a re-index or a relabel is refused while
+    a regen runs (`lib/embedder-swap/app-deps.ts:272`), and removing a
+    local model the story uses is refused with the story `generating`
+    (`lib/embedder-swap/remove-local-model.ts:141-147`). The drain waits
+    for the run to end, then embeds the row it flagged
+    (`lib/boot/bootstrap.ts:110-115`).
+  - **The reader's failure copy and fixes.** The worker vocabularies,
+    `FIX_LABEL` and `profileFixSlot`
+    (`components/reader/system-entry-actions.tsx:137-144,312-339,592-597`)
+    serve system entries, and a regen writes none.
 
 ### The Timeline
 
@@ -439,13 +462,13 @@ Every site below compiles unchanged today and does the wrong thing.
   `opensSheet` on phone, as `Re-run close…` is.
   `chapters:actions.regenerateLandsLater` goes.
 - **The dirty card.** The route
-  (`app/chapter-timeline/[branchId].tsx:178-196`) wires
+  (`app/chapter-timeline/[branchId].tsx:179-197`) wires
   `onRegenerate` through `guard`, the Timeline's Save, Discard or
   Cancel, so a Save commits the draft as its own `user_edit` group
   before the confirm opens. The route's other lines this slice adds are
-  the confirm's hook beside the delete confirm's (`:94-114`) and its
-  render beside the delete confirm's (`:217-229`). It leaves the
-  Actions menu's props (`:142-149`) to Slice 7c.2.
+  the confirm's hook beside the delete confirm's (`:95-115`) and its
+  render beside the delete confirm's (`:218-230`). It leaves the
+  Actions menu's props (`:144-149`) to Slice 7c.2.
 - **The confirm.** `ChapterRegenerateConfirm` in
   `components/chapters/chapter-regenerate-confirm.tsx`, an
   `AlertDialog` with props only: `open`, `chapterNumber`,
@@ -460,7 +483,7 @@ Every site below compiles unchanged today and does the wrong thing.
   `useChapterDeleteConfirm` is (Open questions): `open(row)` takes the
   model from `loreModelOf(open.settings)`; losing focus dismisses it,
   and the route renders it only while focused, as it does the delete
-  confirm (`[branchId].tsx:217-218`). `Regenerate` closes the confirm
+  confirm (`[branchId].tsx:218-219`). `Regenerate` closes the confirm
   at once, then starts.
 - **The toasts.** `runSummaryRegen` in
   `components/chapters/run-summary-regen.ts` starts the run and toasts
@@ -469,10 +492,11 @@ Every site below compiles unchanged today and does the wrong thing.
   maps each result, as `rerunEndNotice` does
   (`components/chapters/run-close-rerun.ts:84-104`):
   - pre-flight failure: error, naming lore-mgmt's issue, from
-    `SUMMARY_REGEN_RESOLVER_COPY`, one key per `ResolveFailureKind`,
-    held exhaustive by `satisfies Record<ResolveFailureKind, string>`,
-    as the reader's resolver maps are held
-    (`components/reader/system-entry-actions.tsx:98-120`). It doesn't
+    `SUMMARY_REGEN_RESOLVER_COPY`, one key per `ResolveFailureKind`
+    (`lib/ai/resolve-model.ts:40`, five of them), held exhaustive by
+    `satisfies Record<ResolveFailureKind, string>`, as the reader's turn
+    and pass maps are held
+    (`components/reader/system-entry-actions.tsx:107-122`). It doesn't
     reuse the close's copy, whose lines open `Chapter close failed:`. A
     `tool-calling-off` failure can't occur, since the phase requires no
     capability; the type still admits it, and it reads as the failed
@@ -482,10 +506,17 @@ Every site below compiles unchanged today and does the wrong thing.
   - `aborted`: info, `Summary regeneration cancelled. Chapter <N> is as it was.`
     A Cancel that lands after the commit gets the commit's toast;
   - `failed`: warning, `Couldn't regenerate chapter <N>'s summary.` with
-    the error detail's first line, as the re-run's notice adds it;
+    the error detail's first line, as the re-run's notice adds it, and
+    without it when that line is empty. No toast here carries a fix
+    action, as none of the re-run's does;
   - refusals: `reader:actions.blockedWhileGenerating` for busy or a
     blocking kind, `generationGate.rerunHeld` for `RERUN_HELD`, and a
-    `chapters:regenerateNotice.startFailed` otherwise.
+    `chapters:regenerateNotice.startFailed` otherwise;
+  - a start that throws, on a failed marker insert for one
+    (`lib/pipeline/runtime/orchestrator.ts:175-178,704-707`): an error
+    log and the `startFailed` toast, as `runCloseRerun` does
+    (`components/chapters/run-close-rerun.ts:218-235`). The confirm has
+    closed by then and nothing else would say so.
 - **The card refreshes in place.** The delta patches `chaptersStore`
   (`register.ts:145`), and the clean row session refreshes untouched
   fields on a change to its own row
@@ -528,6 +559,14 @@ Every site below compiles unchanged today and does the wrong thing.
 - `docs/ui/component-inventory.md`: the ChapterCard row (`onRegenerate`;
   the button live), a shipped row for `ChapterRegenerateConfirm`, and
   the MemoryRunBanner row (the three regen labels and their Cancel).
+- `docs/ui/patterns/toast.md` → Used by: Chapter Timeline, a summary
+  regeneration's end. Updated, success; unchanged or cancelled, info;
+  failed, warning; a pre-flight failure or a start that failed, error. No
+  action.
+- `docs/implementation/roadmap.md` → M8.1's note on the two policies that
+  pick the pill's run: the reader's fallback is `selectBannerRun`, which
+  M8.1's shared pick replaces, and a summary regeneration is the first
+  run the two policies disagree on.
 - **Not this PR:** R6.4's text, which landed with the canon pass: the
   second phase is marked as M8's in `chapter-close.md`, `principles.md`
   and `architecture.md → Translation as a pipeline concern`.
@@ -548,8 +587,8 @@ Every site below compiles unchanged today and does the wrong thing.
   inspector's `ch. <seq>` formatting: its Slice 7b.6.
 - The bundled pack guard and its parity tests:
   [Slice 7c.4](./04-bundled-pack-guard.md). No template changes here.
-- The per-attempt timeout: Milestone 7's Slice 7.1. The run's settings
-  snapshot: its Slice 7.15.
+- The metadata call's per-attempt bound and the run's settings snapshot:
+  shipped, and used as they stand.
 - History's prose for a chapter row: Milestone 7b's Slice 7b.3.
 - Steering a regeneration, or comparing the old and new metadata: not
   in canon.
@@ -686,7 +725,8 @@ Every site below compiles unchanged today and does the wrong thing.
     refusal; a manual close with `story-busy`, its own check
     (`lib/actions/chapters/close-chain.ts:107-109`); `removeChapter`
     with `in-flight` (`lib/actions/chapters/remove-chapter.ts:35`); a
-    re-run's start with `story-busy`.
+    re-run's start with `story-busy`. `cancelStoryRuns`, the story-leave
+    dialog's cancel, ends that regen `aborted` with the row unchanged.
 
 **The chrome, one criterion per site (C6)**
 
@@ -744,7 +784,8 @@ Every site below compiles unchanged today and does the wrong thing.
 40. `components/chapters/run-summary-regen.test.ts`: each result maps to
     canon's toast and severity, each refusal to its copy, and each
     `ResolveFailureKind` to a line of `SUMMARY_REGEN_RESOLVER_COPY` naming
-    lore-mgmt, none of them the close's.
+    lore-mgmt, none of them the close's; a `runPipeline` that rejects logs
+    one error and shows the `startFailed` toast.
 41. `components/chapters/use-chapter-row-session.test.tsx`: a store
     patch of the expanded, clean row's four fields refreshes the form,
     which stays clean on the same row.
@@ -787,33 +828,37 @@ Every site below compiles unchanged today and does the wrong thing.
     `setCloseModelConfig` and `setCloseParts` calls after this slice's
     helper, `closeMetadataPhase` keeps its own `setCloseModelConfig`
     (`chapter-close-metadata.ts:138` today), no close intermediate is
-    written by the regen, and 7c.5's tests pass unedited.
+    written by the regen, `chapter-close.test.ts` keeps 7c.5's cases
+    beside this slice's pinned array, and 7c.5's tests pass unedited.
 45. Slice 7c.6: if it has landed, `periodic-classifier.ts` keeps its
     pass-body edits and this slice changes only the `blockedBy` literal
-    (`:431` today); the summary type and sink method are 7c.6's as
-    built (criterion 43).
+    (`:427` today); `per-turn.test.ts` keeps its assertion at `:2907`;
+    the summary type and sink method are 7c.6's as built (criterion 43).
 46. Slice 7c.4: if it has landed, the regen renders the three chapter
     metadata templates through the unchanged builders, so it adds no
     `TEMPLATE_VARIABLES` entry, and 7c.4's
     `lib/pipeline/definitions/chapter-render-parity.test.ts` passes on
     the parameterised call, for a close (`CLOSE_METADATA_SITE`) and for
     a regen (its site and `{ before }`), with its assertions unchanged.
-47. Slice 7.1: if it has landed, its per-attempt bound cases in
-    `chapter-close-metadata-call.test.ts` keep their assertions and pass
-    with the close's site argument.
-48. Slice 7.15: if it has landed, `readMetadataInputs` reads its
-    `ctx.runSettings` at the one site 7.15 moved, the regen's phase gets
-    the snapshot from the orchestrator like any phase, its tests build
-    contexts with `phaseContextFor`, and `PhaseContext` and the
-    orchestrator keep 7.15's threading. If it hasn't, the regen reads at
-    `:106` too, and 7.15's list of six sites needs no new entry.
+47. The per-attempt bound: its cases in
+    `chapter-close-metadata-call.test.ts` (`:682-735`, `:936-994`) keep
+    their assertions and pass with the close's site argument.
+48. The run's settings: `readMetadataInputs` still reads
+    `ctx.runSettings` once, `PhaseContext` and the orchestrator keep
+    their `runSettings` threading, `pnpm lint` passes with no exemption
+    for the regen's file, and its tests build contexts with
+    `phaseContextFor` (`lib/pipeline/__tests__/phase-context.ts`). In
+    `chapter-summary-regen.test.ts`, an App Settings write that moves
+    lore-mgmt to another model during the first of three part calls
+    leaves the later calls and the merge on the first model.
 49. Slice 7b.1: if it has landed, `per-turn.ts`'s `definePipeline`
     literal keeps `anchorMode: 'produced-entry'` beside the widened
     `blockedBy`; `handleEvent` keeps 7b.1's produced-entry check beside
     the new `metadata_progress` branch; the close's summary record after
     `nextSequenceNumber` stays in `closeMetadataPhase`, past the
     re-run's return; `eslint.config.js` keeps 7b.1's comment edit beside
-    this slice's added name; and 7b.1's capture tests pass unedited.
+    this slice's added name and, if Slice 7b.2 has landed, its edit to
+    the settings-store rule; and 7b.1's capture tests pass unedited.
     With the gate on, the regen's capture anchors at the head entry.
 50. Slice 7b.3: if it has landed, `undo-copy.test.ts`,
     `use-reader-undo.test.tsx` and the `undo-confirm` story plays keep
@@ -821,35 +866,35 @@ Every site below compiles unchanged today and does the wrong thing.
     added beside them. If 7b.3 is still open, it rebases (C8).
 51. Slice 7c.2: if it has landed, the Timeline's `AppActionsMenu` keeps
     `gateReason` as its own prop and `closeChapter={{ branchId, canClose }}`
-    (`app/chapter-timeline/[branchId].tsx:142-149` today); this slice's
+    (`app/chapter-timeline/[branchId].tsx:144-149` today); this slice's
     diff touches none of those lines, the cards and the confirm still
     take `gateReason` from `useStoryGenerationGate` as before, and
     7c.2's cases in `components/compounds/app-actions-menu.test.tsx`
     pass unedited.
 52. Slice 7c.3: if it has landed, `per-turn.ts` keeps 7c.3's in-block
-    cut-off mark in the narrative report (`:466-475` today) beside the
+    cut-off mark in the narrative report (`:459-468` today) beside the
     widened `blockedBy`; `per-turn.test.ts` keeps 7c.3's piggyback cases
-    beside this slice's array at `:202`;
+    beside this slice's array at `:209`;
     `hooks/use-memory-run-outcomes.test.tsx` keeps 7c.3's three expected
     strings (`:208,240,577` today) beside this slice's regen case; and
-    `lib/pipeline/index.ts` keeps 7c.3's exports beside this slice's.
-53. Slice 7.3: if it has landed, `SUMMARY_REGEN_RESOLVER_COPY` holds
-    `no-model-selected`, with a line saying lore-mgmt's profile has no
-    model, and `pnpm typecheck` passes. If 7.3 lands second, its
-    typecheck fails until it adds the kind to this map, as it does to
-    the reader's maps.
-54. The widened `blockedBy` literals: whichever of Slices 7.1, 7.3, 7.7,
-    7.15, 7b.1 and 7b.6 has landed, `per-turn.ts` and
-    `periodic-classifier.ts` keep their lines. This slice's diff in each
-    file is one array element (`per-turn.ts:612`,
-    `periodic-classifier.ts:431` today) and, if the constant is used, its
-    import. Their tests in those files pass with only the two pinned
-    arrays changed (`per-turn.test.ts:202`,
-    `periodic-classifier.test.ts:2289` today).
+    `lib/pipeline/index.ts` keeps 7c.3's exports beside this slice's. If
+    [Slice 7c.8](./08-memory-headroom.md) has landed, the barrel keeps its
+    exports too.
+53. The resolver's failure kinds: `SUMMARY_REGEN_RESOLVER_COPY` holds
+    all five, `no-model-selected` among them with a line saying
+    lore-mgmt's profile has no model, and `pnpm typecheck` passes.
+54. The widened `blockedBy` literals: this slice's diff in `per-turn.ts`
+    and `periodic-classifier.ts` is one array element each
+    (`per-turn.ts:605`, `periodic-classifier.ts:427` today) and, if the
+    constant is used, its import, so both keep Milestone 7's lines and,
+    where they have landed, Slice 7b.1's and 7b.6's. The tests in those
+    files pass with only the two pinned arrays changed
+    (`per-turn.test.ts:209`, `periodic-classifier.test.ts:2291` today).
 
 **Canon and gates**
 
-55. The four doc edits in Scope are in. These each print a line:
+55. The six doc edits in Scope are in, `toast.md`'s and `roadmap.md`'s by
+    review. These each print a line:
 
     ```sh
     grep -nE 'when .summary. or .theme. changed' docs/memory/chapter-close.md
@@ -886,9 +931,11 @@ Every site below compiles unchanged today and does the wrong thing.
 - **Storybook plays.** The card's, the confirm's and the pill's.
 - **E2E (desktop).** `e2e/tests/chapter-summary-regen.spec.ts`, with
   `holdNextStructured('chapter-metadata')` for the held run and
-  `setStructured` for the replies; a regen confirm locator joins
-  `e2e/locators/chapter-timeline.ts`. Rows are found by title and id,
-  never by position.
+  `setStructured` for the replies. A regen confirm locator joins
+  `e2e/locators/chapter-timeline.ts`, the banner's label
+  `e2e/locators/memory-banner.ts`, and the pill's phase
+  `e2e/locators/status-pill.ts`, which holds only its error states
+  today. Rows are found by title and id, never by position.
 - **Manual smoke.** On the desktop dev app, a regen of a multi-part
   chapter shows the part and merge labels. Optional and non-blocking:
   the same on the slot emulator, recorded in Implementation notes.
@@ -901,9 +948,9 @@ Every site below compiles unchanged today and does the wrong thing.
   a pass or a close. The regen's `blockedBy` holds both, so the
   orchestrator refuses it for every run of a re-run's chain, whose
   successors swap in within one store update
-  (`generation.ts:257-280`). The gap before the chain's first reserve
+  (`generation.ts:261-284`). The gap before the chain's first reserve
   sits under the re-run start's pending mark
-  (`close-rerun.ts:495-525,604-633`), which the start's busy check
+  (`close-rerun.ts:495-519,604-633`), which the start's busy check
   refuses. Criterion 24 pins that gap.
 - **The diagnostics `phaseName`.** Recommended: `chapter-metadata`, the
   regen's own phase name, so its phase events, its pre-flight errors and
@@ -919,9 +966,16 @@ Every site below compiles unchanged today and does the wrong thing.
   `removeChapter` refuses `in-flight`, the re-run's start refuses busy,
   and the close's `blockedBy` names the kind. Criterion 25 pins it.
 - **A swap's staging and a mid-swap stale flip.** Settled: the regen is
-  not refused while a swap is pending (Scope, Starting a regeneration).
-  Planning checks how a swap's staging treats an `embedding_stale` flip
-  made mid-swap, which a Timeline save can already make.
+  not refused while a swap is pending (Scope, Starting a regeneration),
+  and the switch never loses its flip, as it never loses a Timeline
+  save's. A staged batch writes a row's vector and clears its flag only
+  while the row still holds the text it embedded
+  (`embeddedSourceGuard`, `lib/db/embeddings/stale.ts:101-110`); a row
+  staged before the write keeps the flag the write set, and the final
+  batch touches no flag (`lib/embedder-swap/engine.ts:318-337`). A
+  cancelled switch clears a flag only where the row's text matches the
+  vector it keeps (`:591-642`). So the row reads stale until the next
+  sync or drain embeds it.
 
 ## Implementation notes
 

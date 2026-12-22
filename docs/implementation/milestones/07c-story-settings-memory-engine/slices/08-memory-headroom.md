@@ -3,16 +3,17 @@
 ## Metadata
 
 - **Milestone:** [Milestone 7c: Story Settings, Story Defaults and the memory engine](../milestone.md)
-- **Depends on:** Milestone 7's
-  [Slice 7.7](../../07-providers-app-settings-onboarding/slices/07-model-lists-capability-editors.md),
-  which builds the `edit=window` landing and its builder that
-  `Set window` pushes
-  ([Dependency graph](../milestone.md#dependency-graph)). Through it:
-  Slice 7.4 (the renamed settings shell, which mounts every panel, and
-  `components/app-settings/settings-links.ts`), Slice 7.3 (after it
-  `piggybackMode` alone decides whether piggyback fires) and Slice 7.15
-  (the leave rule a push to App Settings rests on). Of all that, the
-  `lib/` layer below reads only 7.3's switch.
+- **Depends on:** nothing left to land
+  ([Dependency graph](../milestone.md#dependency-graph)). It builds on
+  Milestone 7, all on `main`: the `edit=window` landing with its builder
+  `settingsWindowEditHref`
+  (`components/app-settings/settings-links.ts:133-138`) and
+  `openSetWindow` (`components/reader/set-window.ts:71-81`), the push
+  every `Set window` goes through; `SettingsShell`, which mounts every
+  panel; the gate that makes `piggybackMode` alone decide whether
+  piggyback fires; and the leave rule under which a push to App Settings
+  isn't leaving the story. Of all that, the `lib/` layer below reads only
+  the gate.
 - **Blocks:** [Slice 7c.9](./09-story-defaults.md), which passes its
   own summary into `summarySlot` and reads `budgetTotalOf`.
 - **Contracts:** provides the budgets half of
@@ -32,10 +33,8 @@
 - **Shares files, unordered (C8):**
   - [Slice 7c.3](./03-classifier-panel-piggyback.md):
     `memory-knob-sections.tsx`, `memory-knobs.ts`,
-    `memory-knobs-panel.tsx`, the route's Memory branch, the estimator's
-    `piggybackMode` input (C3), and the comment at
-    `generation-context.ts:53-56` that 7c.3 fixes.
-    And the wireframe
+    `memory-knobs-panel.tsx`, the route's Memory branch and the
+    estimator's `piggybackMode` input (C3). And the wireframe
     `docs/ui/screens/story-settings/story-settings.html`, each slice in
     its own section.
   - [Slice 7c.1](./01-story-settings-per-tab-saves.md) and
@@ -49,28 +48,21 @@
     where 7c.6 appends `countPromptText` and `countStructuredPrompt`
     and this slice `promptEstimateOf`, and `lib/ai/window-check.test.ts`,
     where both add parity cases.
-  - Milestone 7's
-    [Slice 7.14](../../07-providers-app-settings-onboarding/slices/14-story-overrides-fix-actions.md):
-    the one `Set window` push from Story Settings (C1), and the Story
-    Settings route, where 7.14 reads `slot` beside `tab` and edits the
-    Models branch, and this slice the Memory branch (C8, the route
-    across milestones).
-  - Milestone 7's Slices 7.5 and 7.12 and Milestone 7b's
+  - Milestone 7b's
     [Slice 7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md):
+    `lib/retrieval/run.ts`, where 7b.2 instruments `runRetrievalPass` and
+    adds a field to the thread and the chapter candidate in
+    `assembleCandidates`, beside two of the three row-text expressions
+    this slice replaces there: the second to land keeps both;
     `lib/pipeline/definitions/per-turn-retrieval.ts`, where this slice
-    removes one comment.
-  - Milestone 7b's Slice 7b.2 also: `lib/retrieval/run.ts`, where 7b.2
-    instruments `runRetrievalPass` and adds a field to the thread and the
-    chapter candidate in `assembleCandidates`, beside two of the three
-    row-text expressions this slice replaces there: the second to land
-    keeps both;
-    `lib/retrieval/ranker.ts`, which 7b.2 edits and this slice doesn't;
-    and the retrieval barrel, append-only.
-  - Milestone 7's Slices 7.1, 7.6 and 7.11: the `lib/ai` barrel,
-    append-only. With
-    [Slice 7.1](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md)
-    also `lib/ai/window-check.test.ts`, which it edits and runs as its
-    SDK regression net.
+    removes one comment; and the retrieval barrel, append-only. 7b.2 also
+    edits `lib/retrieval/ranker.ts` and `source-rows.ts`, which this
+    slice only calls.
+- **Works in files Milestone 7 left changed:** the Models tab's override
+  row, whose inline `Set window` push this slice moves
+  ([C1](../milestone.md#c1--story-settings-saves-per-tab)), the Story
+  Settings route, the `lib/ai` barrel and `lib/ai/window-check.test.ts`.
+  Criteria 23, 26 and 27 list what stays.
 - **Size:** about 18 tasks. The context split 1; the count helper 1;
   the floor read 1; the three row texts named 1; the estimator and its
   render step 1; the parity test 1; the window and state function 1;
@@ -106,7 +98,7 @@ a baseline from that window: the per-turn narrative prompt rendered
 with every retrieved bucket empty but the structural floor in place.
 The one builder of that prompt, `buildGenerationContext`, reads the
 open story's stores and refuses any branch but the open one
-(`lib/pipeline/definitions/generation-context.ts:382-390`), while
+(`lib/pipeline/definitions/generation-context.ts:380-388`), while
 Story Settings may show a story that isn't open, and the estimate must
 reflect an unsaved draft. Under R1 only the Memory tab can hold an
 unsaved change when the line computes, so it reads that tab's draft and
@@ -147,7 +139,8 @@ stored values for the rest. Canon wins where this summary differs.
   and [C4](../../07-providers-app-settings-onboarding/milestone.md#c4--a-runs-settings-and-what-counts-as-leaving-a-story);
   [Slice 7.7 → The Providers landings](../../07-providers-app-settings-onboarding/slices/07-model-lists-capability-editors.md#the-providers-landings-c6s-second-and-third-rows);
   [Slice 7.14 → Story Settings · Models: the override form](../../07-providers-app-settings-onboarding/slices/14-story-overrides-fix-actions.md#story-settings--models-the-override-form)
-  (the window line's `Set window`)
+  (the window line's `Set window`) and its
+  [What a later slice must remember](../../07-providers-app-settings-onboarding/slices/14-story-overrides-fix-actions.md#what-a-later-slice-must-remember)
 - [code-conventions.md → Module structure](../../../../code-conventions.md#module-structure),
   [State placement](../../../../code-conventions.md#state-placement),
   [i18n discipline](../../../../code-conventions.md#i18n-discipline)
@@ -173,12 +166,12 @@ below holds either way.
 
 **Why the turn's builder can't serve as it is.**
 `buildGenerationContext` takes run identity and flags only
-(`generation-context.ts:368-371`). It refuses unless the open story is
-this branch and the entities store holds it (`:382-388`), takes
-`definition` and `settings` from the open story (`:390`), the branch's
-entities and lead from `entitiesStore` (`:413`, `:500-504`), and the
+(`generation-context.ts:366-369`). It refuses unless the open story is
+this branch and the entities store holds it (`:380-386`), takes
+`definition` and `settings` from the open story (`:388`), the branch's
+entities and lead from `entitiesStore` (`:411`, `:498-502`), and the
 floor and ranked rows from the retrieval phase's intermediate
-(`:432-433`). With no intermediate the floor renders empty, not
+(`:430-431`). With no intermediate the floor renders empty, not
 missing. The estimator runs from a story that may not be open, over a
 draft, with a floor no pass ranked.
 
@@ -186,33 +179,32 @@ draft, with a floor no pass ranked.
 
 - `generation-context.ts` splits in three. `readGenerationSources`
   holds today's SQLite reads of the buffer, the last turns and the
-  scene source (`:397-412`). `assembleGenerationContext(sources, flags)`
-  holds the transform (`:415-595`) and reads no store: it takes the
+  scene source (`:395-410`). `assembleGenerationContext(sources, flags)`
+  holds the transform (`:413-593`) and reads no store: it takes the
   `definition`, the `settings`, those reads, the branch's `Entity[]`,
   the id map, and a retrieval input of the floor, the selected rows per
   type and `selectedLocationIds`, or none. `buildGenerationContext`
   keeps its signature, its guards and its store reads, and calls the
-  two. Its three callers (`per-turn.ts:179`,
-  `per-turn-piggyback.ts:498`, `suggestion-refresh.ts:121`) don't
+  two. Its three callers (`per-turn.ts:171`,
+  `per-turn-piggyback.ts:486`, `suggestion-refresh.ts:127`) don't
   change. The names are this slice's; only the file is shared.
 - The estimator calls the same two with the branch's entities read
   from SQLite, as the working-set load reads them
-  (`lib/actions/stories/operational.ts:182`), and with the floor below
+  (`lib/actions/stories/operational.ts:195`), and with the floor below
   and every selected list empty.
-- Touches `generation-context.ts` alone among existing pipeline files,
-  where 7c.3 fixes the comment at `:53-56`; 7c.4 edits its test. No
-  behaviour changes: `generation-context.test.ts` passes with additions
-  only.
+- Touches `generation-context.ts` alone among existing pipeline files;
+  7c.4 edits its test. No behaviour changes:
+  `generation-context.test.ts` passes with additions only.
 - What stays duplicated is the narrative phase's glue: the two flags,
-  the two renders and the sections input (`per-turn.ts:169-199`,
-  `:219-224`), about twenty lines of calls to exported functions.
+  the two renders and the sections input (`per-turn.ts:162-191`,
+  `:211-216`), about twenty lines of calls to exported functions.
   `per-turn.ts` is a hotspot C8 doesn't list for this slice, so it is
   not edited; the parity test holds the glue.
 
 **Option B: a second builder held by the parity test.**
 
 - A builder in the estimator's file rebuilds the context from SQLite,
-  copying the transform (`:415-595`): about 180 lines with the entity,
+  copying the transform (`generation-context.ts:413-593`): about 180 lines with the entity,
   floor and lead projections.
 - Touches no existing file.
 - Every later change to the context, a variable, a projection or a
@@ -230,16 +222,16 @@ existing tests already pin.
 - `promptEstimateOf(prompt: PromptHalves, sections?: PromptSectionsInput): number`
   in `lib/ai/prompt-sections.ts`, exported from `lib/ai`. It returns
   what the window check counts for that request: the system half
-  through the count cache when it isn't blank (`promptParams`,
-  `lib/ai/generate.ts:217-222`; `countPromptTokens`,
-  `lib/ai/context-window.ts:165-187`), plus the user half as
+  through the count cache when it isn't blank (`promptParams`, which
+  leaves a blank half's `instructions` out, `lib/ai/generate.ts:237-242`;
+  `countPromptTokens`, `lib/ai/context-window.ts:188-210`), plus the user half as
   `countSections` prices it (`prompt-sections.ts:41-97`), its history
   from stored counts through `countWithStoredProse`. Without
   `sections`, the user text is counted whole.
 - `countSections` keeps its log. The counting moves into a helper both
   call, so `promptEstimateOf` logs nothing and primes nothing: the
-  check primes the user half (`generate.ts:276-281`) only for a text it
-  will send.
+  check primes the user half (`generate.ts:301`) only for a text it will
+  send.
 - Like the check, it reserves nothing for the reply and adds no margin.
 
 ### The floor without a pass
@@ -252,7 +244,7 @@ existing tests already pin.
   `buildStructuralFloor` as `runRetrievalPass` does
   (`lib/retrieval/run.ts:316-342`), with no sync stage, no embed and no
   write. It returns the floor and the source rows, which the row-cost
-  measure also reads.
+  measure also reads for every type but happenings.
 - **It stays a copy**, about ten lines of glue over functions already
   exported, held to `runRetrieval`'s floor by a test. An export from
   `run.ts:316-342` would sit on the very lines Milestone 7b's Slice
@@ -300,11 +292,11 @@ function estimateNarrativeBaseline(
   `piggybackFires` from `resolvePiggybackFires({ piggybackMode })` and
   `suggestionsFire` from that and
   `resolveSuggestionEmission(settings).settingsAllowEmission`, as
-  `per-turn.ts:169-177` composes them.
+  `per-turn.ts:162-177` composes them.
 - **Render**, in `narrativeBaselinePrompt`, as the narrative phase
   does: the sectioned render and the render with every entry's content
-  blank (`per-turn.ts:188-198`), returned as the prompt halves and the
-  sections input the call gets (`:219-224`), history prose included.
+  blank (`per-turn.ts:180-190`), returned as the prompt halves and the
+  sections input the call gets (`:211-216`), history prose included.
 - **Count**, in `estimateNarrativeBaseline`: `baselineTokens` is
   `promptEstimateOf` over that prompt and those sections;
   `bufferTokens` is the sections' history prose tokens, read from the
@@ -314,7 +306,8 @@ function estimateNarrativeBaseline(
 - **The bundled pack.** `renderTemplate` renders the bundled pack only
   (`lib/prompts/index.ts:42-50`); the Pack tab is parked.
 - **No store.** It reads none, so a story that isn't open estimates as
-  an open one does.
+  an open one does. Lint already bans `appSettingsStore` under
+  `lib/pipeline/definitions/`.
 - **Failures are a state.** `narrativeBaselinePrompt` may throw;
   `estimateNarrativeBaseline` turns a throwing read or render into
   `{ status: 'error' }`, logs one warning, and never rejects.
@@ -334,7 +327,8 @@ database (`lib/pipeline/definitions/__tests__/phase-db.ts`):
   place on the map with no parent. The same rows go to SQLite and to
   the stores a turn reads.
 - **The turn.** The per-turn pipeline's narrative phase runs, as
-  `per-turn.test.ts:157-174` runs it, with a mocked `streamText` that
+  `per-turn.test.ts:162-181` runs it, its context built with
+  `phaseContextFor` (`lib/pipeline/__tests__/phase-context.ts`), with a mocked `streamText` that
   records its options, and with a retrieval intermediate whose floor is
   `readStructuralFloor`'s and whose every bundle selected nothing.
 - **The assertions.** `narrativeBaselinePrompt`'s `prompt` equals the
@@ -354,8 +348,8 @@ database (`lib/pipeline/definitions/__tests__/phase-db.ts`):
 
 - **The window** comes from the stored narrative target:
   `resolveModel('narrative', modelConfigOf(appSettings, storedSettings))`
-  (`lib/ai/resolve-model.ts:19-29`, `:71-101`), then
-  `generationWindow` (`lib/ai/context-window.ts:42-55`). App settings
+  (`lib/ai/resolve-model.ts:19-29`, `:77-107`), then
+  `generationWindow` (`lib/ai/context-window.ts:72-78`). App settings
   come through `appSettingsStore.useAppSettings`, so a window set in
   App Settings shows on return without a new estimate. The Models tab's
   draft is never read (R1).
@@ -379,7 +373,8 @@ database (`lib/pipeline/definitions/__tests__/phase-db.ts`):
   show the baseline's figure when there is one, and the loading or
   error note when there isn't.
 - **Rounding never overstates headroom.** Figures over 1,000 round to
-  the hundred: a remaining figure down, a used or over figure up.
+  the hundred: a remaining figure down, a used or over figure up, as
+  `displayEstimate` already rounds (`lib/ai/context-window.ts:326-328`).
 - **Copy and treatment** are canon's: the total line, and the warnings
   as `Tag tone="warning"` with a muted explanation, the cadence
   indicator's treatment (`memory-knob-sections.tsx:301-308`).
@@ -447,36 +442,45 @@ owns the estimate's lifecycle.
 
 - **One push.** `useSetWindowPush()` in
   `components/story-settings/set-window.ts` returns
-  `(ref: { providerId: string; modelId: string }) => void`. It runs
-  Story Settings' session's `requestLeave`
-  (`components/story-settings/save-session.tsx:410-419`, or its
-  successor if Slice 7.4 generalized the session) with a push of 7.7's
-  `edit=window` link for the ref, built by 7.7's builder in
-  `components/app-settings/settings-links.ts`. Clean, it pushes at
-  once; dirty, the Unsaved changes dialog decides. No story-leave
-  modal: a push to App Settings isn't leaving the story under Milestone
-  7's leave rule (its C4).
+  `(ref: { providerId: string; modelId: string }) => void`. It calls
+  `openSetWindow` (`components/reader/set-window.ts:71-81`) with the
+  link `settingsWindowEditHref` builds for the ref, Story Settings'
+  session's `requestLeave`
+  (`components/settings/save-session-core.tsx:503-512`) as the guard and
+  `router.push` as the open. Clean, it pushes at once; dirty, the
+  Unsaved changes dialog decides. `openSetWindow` never throws at its
+  caller: it logs `reader.set_window_failed` and toasts. The fields it
+  logs are the ref, as the truncation toast's are
+  (`app/_layout.tsx:115`). No story-leave modal: a push to App Settings
+  isn't leaving the story under Milestone 7's leave rule (its C4).
 - **The line's link** shows in `unknownWindow` only, with the resolved
   narrative target's provider and model as the ref.
-- **Shared with 7.14's override row.** 7.14 pushes the same link
-  inline and exports nothing
-  ([Slice 7.14 → the override form](../../07-providers-app-settings-onboarding/slices/14-story-overrides-fix-actions.md#story-settings--models-the-override-form)).
-  If 7.14 has landed, this slice moves that inline push into
-  `useSetWindowPush` and points the row at it; if not, 7.14 calls this
-  one. Either way one function emits the link from Story Settings, and
-  this slice adds no builder (C8).
+- **Shared with the Models tab's override row**, which pushes the same
+  link inline: `setWindowFor(target)` in
+  `components/story-settings/models-panel.tsx:271-278`, handed to the
+  form as `onSetWindow` (`:358`). This slice moves that push into
+  `useSetWindowPush` and hands the row the function it returns.
+  `setWindowFor` goes, and with it the panel's `useRouter`,
+  `useStorySettingsSaveSession`, `openSetWindow` and
+  `settingsWindowEditHref`, which nothing else there reads. The one
+  difference is the failure log, which names the ref where the row's
+  named its slot. After it one function emits the link from Story
+  Settings, and this slice adds no builder (C8).
 
 ### The route
 
-- **The Memory branch** (`app/story-settings/[storyId].tsx:290-305`)
+- **The Memory branch** (`app/story-settings/[storyId].tsx:299-315`)
   passes `budgetsSummary`, which renders `MemoryHeadroomLine` with the
-  story id, the current branch (`:201`), the stored settings and
-  definition from the panel data (`:195-200`), the draft, and `active`.
+  story id, the current branch (`:208`), the stored settings and
+  definition from the panel data (`:200-203`), the draft, and `active`.
 - **`active`** is true only while the shell shows the Memory tab and
-  the screen is focused: `activeTab === 'memory'` (`:179-180`) and
-  `useIsFocused` (`:145`). Until 7c.1 lands that is the route's current
-  selection. Once it has, `activeTab` is the value 7c.1's tab hook
-  returns, which the route keeps bound to that name
+  the screen is focused: `activeTab === 'memory'` (`:183-184`) and
+  `useIsFocused` (`:144`). The embedder block in the same branch takes
+  an `active` of its own (`:309`), the shown tab without the focus, and
+  rescans the installed models each time it turns true: it stays as it
+  is. Until 7c.1 lands, `activeTab` is the route's current selection;
+  after it, the value 7c.1's tab hook returns, which the route keeps
+  bound to that name
   ([Slice 7c.1](./01-story-settings-per-tab-saves.md)). A
   `requestTab('memory')` that the leave prompt defers changes no
   `activeTab` until the queued `selectTab` runs, and the line never
@@ -530,9 +534,13 @@ written for the recommended answer and follows planning's.
   `tokenCost` (`lib/retrieval/ranker.ts:143-149`) over the row's text:
   an entity's `entityRenderedText` over the floor read's views
   (`rendered-text.ts:171-176`), lore's `loreRenderedText`, and the
-  three named above. A pure `rowsOverBudget(costs, budget)` returns
-  the count of rows over the budget, the type's row count and the
-  largest cost.
+  three named above. The source rows leave happenings out on purpose
+  (`lib/retrieval/source-rows.ts:32-39`) and `loadHappeningRows` reads
+  them by id, so the measure reads the branch's happenings itself, in
+  this file, with the awareness of the scope a turn takes
+  (`awarenessScope`, `per-turn-retrieval.ts:78-83`). A pure
+  `rowsOverBudget(costs, budget)` returns the count of rows over the
+  budget, the type's row count and the largest cost.
 - **Pool by a row's own attributes**: not `disabled`, not `always`
   (floor rows spend no budget), a poolable status; happenings priced
   at the branch's current scene. The current scene's floor seating is
@@ -551,7 +559,7 @@ written for the recommended answer and follows planning's.
   the largest cost. No per-input prop: the warning stays inside C3's
   slot, which Story Defaults fills without it. It never blocks Save.
 - **The stale comment.** The comment at
-  `lib/pipeline/definitions/per-turn-retrieval.ts:255-258`, which says
+  `lib/pipeline/definitions/per-turn-retrieval.ts:276-279`, which says
   the Story Settings warning doesn't exist yet, goes. The
   `retrieval.type_seated_nothing` and `retrieval.candidate_too_large`
   logs stay.
@@ -595,10 +603,10 @@ row-size warning; none is renamed (C8).
     the edge case's "below the median happening size" becomes the
     settled measure.
   - The wireframe, `story-settings.html`, gains the warning beside the
-    headroom line's preview cycle (`:1004-1012`, and its script at
-    `:1590-1643`), in the same commit. Slice 7c.3 edits the same file's
+    headroom line's preview cycle (`:1003-1012`, and its script at
+    `:1550-1603`), in the same commit. Slice 7c.3 edits the same file's
     classifier panel; neither touches the other's section.
-- **Comments.** The comment at `per-turn-retrieval.ts:255-258` (above).
+- **Comments.** The comment at `per-turn-retrieval.ts:276-279` (above).
 
 ## Scope: out
 
@@ -607,15 +615,18 @@ row-size warning; none is renamed (C8).
   its own node into `summarySlot`.
 - **The `piggybackMode` key, its toggle and its record**:
   [Slice 7c.3](./03-classifier-panel-piggyback.md). This slice only
-  reads the key once it exists. The rule that the mode alone decides
-  whether piggyback fires: Milestone 7's Slice 7.3.
+  reads the key once it exists.
 - **Tab selection, the guarded entry and the deferred `tab`
   parameter**: [Slice 7c.1](./01-story-settings-per-tab-saves.md).
 - **The definition save and its parsed states**:
   [Slice 7c.2](./02-generation-tab-lead.md).
-- **The `Set window` landing, its builder and the window editor**:
-  Milestone 7's Slice 7.7. **The Models tab's override form and its
-  window line**: Slice 7.14, apart from the shared push.
+- **The `Set window` landing, its builder and the window editor**, and
+  **the Models tab's override form and its window line**, all shipped in
+  Milestone 7, apart from the shared push.
+- **The Probe section** of the same tab (Milestone 7b's 7b.7), whose
+  switch saves as a section of its own and is no key of the draft the
+  line reads
+  ([story-settings.md → Probe](../../../../ui/screens/story-settings/story-settings.md#probe)).
 - **The budgets' runtime behaviour**, which stays literal: no clamping
   against the window, no spillover
   ([Structural floor takes budget first](../../../../memory/retrieval.md#structural-floor-takes-budget-first)).
@@ -723,14 +734,15 @@ row-size warning; none is renamed (C8).
 **`Set window`.**
 
 14. `components/story-settings/set-window.test.tsx`: clean, the push
-    goes at once to 7.7's `edit=window` link for the ref; dirty, the
-    Unsaved changes dialog opens, Discard pushes, Cancel pushes
-    nothing. Outside tests and stories, `rg -n "edit=window"` over
-    `components/story-settings` and `app/story-settings` finds no
-    hand-built link.
+    goes at once to `settingsWindowEditHref`'s link for the ref; dirty,
+    the Unsaved changes dialog opens, Discard pushes, Cancel pushes
+    nothing; a push that throws is logged and toasted, not thrown.
+    Outside tests and stories, `rg -ln "settingsWindowEditHref"` over
+    `components/story-settings` and `app/story-settings` prints
+    `set-window.ts` alone, where it prints `models-panel.tsx` today.
 15. `e2e/tests/story-settings-headroom.spec.ts`, on the seeded dataset,
     whose `seed/narrative` model has no window
-    (`lib/db/devtools/seed-dataset.ts:2141-2147`): the app opens
+    (`lib/db/devtools/seed-dataset.ts:2134-2145`): the app opens
     `/story-settings/<hero story>?tab=memory` by URL, the story never
     opened, and the line shows the unknown-window copy with a figure.
     A budget edit, `Set window`, then Discard in the Unsaved changes
@@ -738,7 +750,9 @@ row-size warning; none is renamed (C8).
     open, and the story's stored budgets are unchanged in the database.
     Setting 65,536 there writes `contextWindowOverrides` on `prov_local`
     in the database, and back on Story Settings the line shows the
-    known-window copy for 65,536.
+    known-window copy for 65,536. The editor's locators exist
+    (`windowEditor`, `windowInput` and `windowSave` in
+    `e2e/locators/settings.ts`).
 
 **The row-size warning** (for the recommended measure; planning's
 answer replaces it, recorded in Implementation notes).
@@ -761,8 +775,8 @@ answer replaces it, recorded in Implementation notes).
     largest cost, and Save still commits (play).
 18. `rg -n "Until the Story Settings warning exists" lib` prints
     nothing, and `git diff main -- lib/pipeline/definitions/per-turn-retrieval.ts`
-    shows only that comment's lines removed, whether or not 7.5, 7.12
-    and 7b.2 have landed.
+    shows only that comment's lines removed, whether or not 7b.2 has
+    landed.
 
 **The pairs.**
 
@@ -770,14 +784,11 @@ answer replaces it, recorded in Implementation notes).
     its `piggybackMode` key and toggle, `recordSlot` and `statusSlot`
     on `ClassifierCadenceSection` and `MemoryKnobsPanel`, and the
     route's props for them stay; `useMemoryHeadroom`'s settings take
-    the draft's `piggybackMode` (criterion 9); its comment fix at the
-    former `generation-context.ts:53-56` stays wherever the split moved
-    `piggybackFires`' documentation; its tests pass unedited.
+    the draft's `piggybackMode` (criterion 9); its tests pass unedited.
 20. If [Slice 7c.1](./01-story-settings-per-tab-saves.md) has landed:
-    `active` reads the `activeTab` its hook returns, `requestTab`,
-    `selectTab` and the route's effects stay outside the Memory branch
-    (review check against the diff), and its route and session tests
-    pass unedited.
+    `active` reads the `activeTab` its hook returns, and the route's use
+    of the hook stays outside the Memory branch (review check against
+    the diff), and its route and session tests pass unedited.
 21. If [Slice 7c.2](./02-generation-tab-lead.md) has landed: its
     Generation branch, its refusal mapping in `onCommit` and its menu
     props stay; the line reads `StoryDefinitionState` and its own parse
@@ -789,15 +800,15 @@ answer replaces it, recorded in Implementation notes).
     cases it re-pointed in `generation-context.test.ts` (each
     `generationContext` template's keys) pass unedited, run on
     `buildGenerationContext`, which keeps its signature.
-23. If Milestone 7's Slice 7.14 has landed: its override row's
-    `onSetWindow` is the function `useSetWindowPush` returns and no
-    inline push of the link remains (review check against the diff),
-    and its criterion 8 passes unedited. In
-    `app/story-settings/[storyId].tsx` the route keeps 7.14's `slot`
-    read beside `tab` and its Models branch, and this slice's
-    Memory-branch props (`budgetsSummary`, `active`) sit beside them
-    (review check against the diff); 7.14's `slot` landing tests pass
-    unedited.
+23. The Models tab's override row: its `onSetWindow` is the function
+    `useSetWindowPush` returns and no inline push of the link remains
+    (review check against the diff), and the four `SetWindow…` plays in
+    `models-panel.stories.tsx` (Slice 7.14's criterion 8) pass unedited.
+    In `app/story-settings/[storyId].tsx` the route keeps the `slot`
+    read beside `tab`, the Models branch's landing and the embedder
+    block's `active`, and this slice's Memory-branch props
+    (`budgetsSummary`, `active`) sit beside them (review check against
+    the diff); the `slot` landing tests in `tabs.test.ts` pass unedited.
 24. If [Slice 7c.6](./06-periodic-pass-window.md) has landed:
     `git diff main -- lib/ai/index.ts` adds `promptEstimateOf` and
     removes nothing, so `countPromptText` and `countStructuredPrompt`
@@ -816,18 +827,10 @@ answer replaces it, recorded in Implementation notes).
     `lib/retrieval/index.ts`, `lib/ai/index.ts` and
     `lib/pipeline/index.ts` adds this slice's names and removes none.
     If Slice 7b.2 has landed, the retrieval barrel keeps its exports
-    (`REDUNDANCY_K` and `RetrievalFaultError` among them); if Milestone
-    7's Slices 7.1, 7.6 or 7.11 have landed, `lib/ai/index.ts` keeps
-    theirs; if Slices 7c.3 or 7c.7 have landed, `lib/pipeline/index.ts`
-    keeps theirs.
-27. If Milestone 7's
-    [Slice 7.1](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md)
-    has landed: criterion 2's cases pass on its SDK version in
-    `lib/ai/window-check.test.ts`, beside its edits there, and
-    `promptEstimateOf` follows any change 7.1 made to how the system
-    half reaches the request (`promptParams`' `system` moving to
-    `instructions`, `lib/ai/generate.ts:217-222` today), so a blank
-    half counts zero only while the request still leaves it out.
+    (`REDUNDANCY_K` and `RetrievalFaultError` among them); if Slices
+    7c.3 or 7c.7 have landed, `lib/pipeline/index.ts` keeps theirs.
+27. `lib/ai/window-check.test.ts`' existing cases pass unedited beside
+    criterion 2's, on `ai` 7: the file is the SDK's regression net.
 28. If [Slice 7c.3](./03-classifier-panel-piggyback.md) has landed:
     `docs/ui/screens/story-settings/story-settings.html` keeps its
     classifier panel edits, and this slice's diff there stays in the
@@ -846,7 +849,7 @@ answer replaces it, recorded in Implementation notes).
     `id="budget-row-warn"`, is found once by `rg -c` in
     `story-settings.html`.
 30. `pnpm typecheck`, `pnpm lint`, `pnpm format:check`,
-    `pnpm compiler:check` and `pnpm test:run` pass.
+    `pnpm compiler:check`, `pnpm test:run` and `pnpm test:e2e` pass.
 
 ## Tests
 
@@ -895,7 +898,7 @@ answer replaces it, recorded in Implementation notes).
     scope (`assembleCandidates`, `run.ts:773-905`), so those two sizes
     move with the scene;
     lore, thread and chapter sizes don't. A turn logs the rows too
-    large for their budget (`per-turn-retrieval.ts:268-288`) and
+    large for their budget (`per-turn-retrieval.ts:289-309`) and
     stores nothing.
   - _Candidates._ (a) The median row cost per type, canon's words. (b)
     The largest row per type. (c) The count of a type's rows that cost

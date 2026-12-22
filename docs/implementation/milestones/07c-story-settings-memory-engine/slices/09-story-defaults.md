@@ -4,45 +4,39 @@
 
 - **Milestone:** [Milestone 7c: Story Settings, Story Defaults and the memory engine](../milestone.md)
 - **Depends on:**
-  [Milestone 7's Slice 7.12](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md),
-  which follows 7.3, 7.4 and 7.7: `commitAppSettingsOps` and its
-  operation union (7.3), the tab registry and the per-tab session
-  (7.4), and the Memory tab's `EmbedderDefaultCard` with its
-  effective-dimension row (7.12).
   [Slice 7c.3](./03-classifier-panel-piggyback.md): `piggybackMode` in
   the Memory knobs' draft and `ClassifierCadenceSection`'s two optional
   slots.
   [Slice 7c.5](./05-close-conversations-lore-cap.md)'s lore cap PR
-  alone (the first of its three stacked PRs under its split, else its
-  engine PR; never its form task): the `close_lore_create_cap` column,
+  alone (the first of its two stacked PRs under its split, else its one
+  PR; never its switches): the `close_lore_create_cap` column,
   `closeLoreCreateCap` in the config schema, the defaults and the
   store, and the bounds `CLOSE_LORE_CREATE_CAP_MIN` and
   `CLOSE_LORE_CREATE_CAP_MAX` from `lib/db`.
   [Slice 7c.8](./08-memory-headroom.md): `RetrievalBudgetsSection`'s
   `summarySlot` (a node) and `budgetTotalOf` in `memory-knobs.ts`
   ([Dependency graph](../milestone.md#dependency-graph)).
-- **Blocks:** none.
-- **Pairs with, no edge:**
-  - [Slice 7c.2](./02-generation-tab-lead.md), on
-    `components/story-settings/authoring-aids-panel.tsx` and the
-    Composer controls ([C4](../milestone.md#c4--what-story-defaults-writes)).
-  - Milestone 7's
-    [Slice 7.9](../../07-providers-app-settings-onboarding/slices/09-appearance.md),
-    [Slice 7.10](../../07-providers-app-settings-onboarding/slices/10-language-data-about-diagnostics.md),
-    [Slice 7.11](../../07-providers-app-settings-onboarding/slices/11-profiles-model-settings-form.md)
-    and
-    [Slice 7.13](../../07-providers-app-settings-onboarding/slices/13-onboarding-banners.md),
-    on 7.4's tab registry and its test, 7.3's rehydrate test table and
-    the `lib/actions/settings` barrel
-    ([C8](../milestone.md#c8--shared-files)).
-  - Each pair's "second to land" job is an acceptance criterion below.
-- **Shares files with ordered slices, so no mirror:** 7.3's commit
-  module, union and two pinned tests; 7.4's registry, its test and its
-  session's collision check; 7.12's card, mounted unedited; 7c.3's and
-  7c.8's knob files (`memory-knobs.ts`, `memory-knob-sections.tsx`),
-  read and never edited; 7c.5's store field, read. This slice doesn't
-  edit `app/settings/index.tsx`
+- **Builds on Milestone 7,** which has shipped: `commitAppSettingsOps`
+  and its operation union
+  ([Slice 7.3](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md)),
+  the tab registry and the per-tab session
+  ([Slice 7.4](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md)),
+  and the Memory tab's `EmbedderDefaultCard` with its
+  effective-dimension row
+  ([Slice 7.12](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md)),
+  mounted unedited. Criterion 23 lists what this slice keeps of its
+  code. It doesn't edit `app/settings/index.tsx`
   ([C8](../milestone.md#c8--shared-files)).
+- **Blocks:** none.
+- **Pairs with, no edge:** [Slice 7c.2](./02-generation-tab-lead.md), on
+  `components/story-settings/authoring-aids-panel.tsx` and the Composer
+  controls ([C4](../milestone.md#c4--what-story-defaults-writes)); and
+  [Slice 7c.1](./01-story-settings-per-tab-saves.md), on
+  `components/app-settings/save-session.test.tsx`. The "second to land"
+  jobs are criterion 22.
+- **Shares files with ordered slices, so no mirror:** 7c.3's and 7c.8's
+  knob files (`memory-knobs.ts`, `memory-knob-sections.tsx`), read and
+  never edited; 7c.5's store field, read.
 - **Contracts:** provides
   [C4](../milestone.md#c4--what-story-defaults-writes). Consumes
   [C3](../milestone.md#c3--the-memory-tabs-sections-serve-two-hosts)
@@ -62,12 +56,12 @@
   and the default window 1; the Memory panel 1; the budgets' summary 1;
   the lore cap's section 1; the Composer prefs section 1; the
   categories section, its tabs, empty copy and reset 2; the registry
-  and its test 1; stories 1; E2E 1; canon, the wireframe, the
-  inventory, the stale comment and gates 1. That sums to the
-  milestone's figure of 16. If planning passes 20, split into two
-  stacked PRs: the operations, the pinned tests and the Composer
-  controls' lift (no App Settings surface) as the lower; the two
-  panels, the registry, the stories and the E2E as the upper.
+  and the tests that pin it 1; stories 1; E2E 1; canon, the inventory,
+  the stale comment and gates 1. That sums to the milestone's figure
+  of 16. If planning passes 20, split into two stacked PRs: the
+  operations, the pinned tests and the Composer controls' lift (no App
+  Settings surface) as the lower; the two panels, the registry, the
+  stories and the E2E as the upper.
 
 ## Goal
 
@@ -88,20 +82,22 @@ rail.
 Story Defaults hold the values a new story copies at creation and never
 re-reads
 ([principles → Settings architecture](../../../../ui/principles.md#settings-architecture--split-by-location)).
-Today the Memory tab renders only the default-embedder card and
-Composer renders "Coming soon" (`app/settings/index.tsx:165-168`), the
-one writer of `default_story_settings` sets the backend alone
-(`lib/actions/settings/embedder.ts:17-33`), the palettes have no
-writer, and the lore cap is a constant until Slice 7c.5 stores it.
-`buildStorySettings` spreads the stored defaults over the code defaults
-key by key, takes a stored wrap POV for adventure only, and substitutes
-the built-in palette for an empty one
-(`lib/db/stories/story-settings-defaults.ts:82-124`). An absent key
+Today the Memory tab renders only the default-embedder card
+(`components/app-settings/panels/memory-tab-panel.tsx:12-14`), and
+`composer` is a tab id with no rail entry and no panel
+(`components/app-settings/tabs.ts:84-85`). The writers of
+`default_story_settings` set the backend and the effective dimension
+alone (`lib/actions/settings/embedder.ts:86-99,135-155`), the palettes
+have no writer, and the lore cap is a constant until Slice 7c.5 stores
+it. The wizard's Finish hands the store's defaults to
+`buildStorySettings` (`app/wizard.tsx:245-251`,
+`components/wizard/finish.ts:312`), which spreads them over the code
+defaults key by key, takes a stored wrap POV for adventure only, and
+substitutes the built-in palette for an empty one
+(`lib/db/stories/story-settings-defaults.ts:82-127`). An absent key
 tracks the current code default, which is why the partial schema
 unwraps the inner defaults
-(`lib/db/stories/story-config-schema.ts:162-177`). Milestone 7's
-operations, registry, session and card exist on paper only; where a
-name below is "7.3's" or "7.4's", the shipped name wins. Canon is
+(`lib/db/stories/story-config-schema.ts:162-177`). Canon is
 authoritative; it carries R6.5 and R6.8.
 
 ## Required reading
@@ -132,7 +128,8 @@ authoritative; it carries R6.5 and R6.8.
   [The shell](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md#the-shell-c3-c6)
   and its
   [Acceptance criteria](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md#acceptance-criteria)
-  9 (the registry test this slice edits); read its Implementation notes
+  9 (the registry test this slice edits); read its
+  [Implementation notes](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md#implementation-notes)
   first
 - [Slice 7.12 → App Settings · Memory: the default-embedder card](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md#app-settings--memory-the-default-embedder-card)
 - [app-settings.md → STORY DEFAULTS](../../../../ui/screens/app-settings/app-settings.md#story-defaults),
@@ -141,9 +138,8 @@ authoritative; it carries R6.5 and R6.8.
   [Composer prefs](../../../../ui/screens/app-settings/app-settings.md#composer-prefs)
   and
   [Suggestion categories](../../../../ui/screens/app-settings/app-settings.md#suggestion-categories);
-  and [Save session](../../../../ui/screens/app-settings/app-settings.md#save-session),
-  which Milestone 7's R4 (one session per tab) and this milestone's
-  R6.5 replace
+  and [Save session](../../../../ui/screens/app-settings/app-settings.md#save-session)
+  (the form tabs, and the write-at-once controls on them)
 - [story-settings.md → Generation tab](../../../../ui/screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)
   (Authoring aids),
   [Suggestion categories](../../../../ui/screens/story-settings/story-settings.md#suggestion-categories)
@@ -174,22 +170,40 @@ authoritative; it carries R6.5 and R6.8.
 
 ## Scope: in
 
-### First task
+### What Milestone 7 shipped
 
-Read 7.4's and 7.3's Implementation notes and record in the plan: the
-session's section hook (the App Settings counterpart of
-`useStorySettingsSection`) and whether it re-reads a section's
-operations after the commit as Story Settings' session does
-(`components/story-settings/save-session.tsx:363-388`); how the
-registry keeps `composer` out of the rail and how a panel receives the
-tab switch the card's `Manage` uses; the operation kind names 7.3
-shipped. The names below follow those.
+The seams this slice builds on:
+
+- **The section hook is `useAppSettingsSection`**
+  (`components/app-settings/save-session.tsx:140-178`): `id`, `tab`,
+  `rank`, `dirtyFields`, `getOps`, `getDraftSnapshot`, `invalidReason`
+  and `reset`. The session reads `getOps` once, to build the write, and
+  compares `getDraftSnapshot()` before the commit and after it; a
+  section whose draft didn't move is reset
+  (`components/settings/save-session-core.tsx:372-393,435-451`).
+  `getDraftSnapshot` is required, and each section here returns its
+  draft.
+- **Sections order by tab, `rank`, then `id`**
+  (`components/settings/save-session-snapshot.ts:56-70`), in the save
+  bar's list and in the commit. Each panel ranks its sections in the
+  order they show: by id alone the lore cap would lead the Memory knobs,
+  and the categories the Composer prefs.
+- **A Save that lands with a failed re-read resets its drafts,** and a
+  second dirty tab throws in dev (`resetOnStaleStore` and
+  `singleDirtyTab`, `components/app-settings/save-session.tsx:96-109`).
+- **A panel switches tabs through `requestTab`,** in the
+  `AppSettingsPanelData` every tab's panel gets
+  (`components/app-settings/tab-panels.tsx:17-24`). The card's `Manage`
+  uses it today.
+- **`AppSettingsOp` holds three kinds,** `patch-provider`,
+  `patch-profile` and `set-assignment`
+  (`lib/actions/settings/commit-ops.ts:39-42`). The kinds below follow
+  their naming.
 
 ### The three operations (C4)
 
 In a new `lib/actions/settings/story-defaults.ts`, dispatched by
-`commitAppSettingsOps` beside 7.3's three kinds. The kind names here
-are this doc's; follow 7.3's naming.
+`commitAppSettingsOps` beside 7.3's three kinds.
 
 - **The allow-list.** `DEFAULT_STORY_SETTINGS_KEYS`, a record
   `satisfies Record<DefaultStorySettingsKey, true>` as
@@ -209,18 +223,19 @@ are this doc's; follow 7.3's naming.
   `DefaultStorySettingsKey`: a knob added to the draft without joining
   the list fails `pnpm typecheck`.
 - **Patch the default story settings:**
-  `{ kind: 'default-story-settings', set, remove }`, with `set` typed
-  `Partial<Pick<StorySettings, DefaultStorySettingsKey>>` and `remove`
-  `readonly DefaultStorySettingsKey[]`. Never `embeddingBackend`,
-  `effectiveDim`, an embedder id, a swap marker, `models`,
-  `probe_mode_active`, `activePackId`, `packVariables`, `translation`
-  or `suggestionCategories`: the card's writers own the first two, and
-  the rest are per-story or another slice's.
+  `{ kind: 'patch-default-story-settings', patch }`, `patch` shaped as
+  the element patches are: an optional `set` typed
+  `Partial<Pick<StorySettings, DefaultStorySettingsKey>>` and an
+  optional `remove`, `readonly DefaultStorySettingsKey[]`. Never
+  `embeddingBackend`, `effectiveDim`, an embedder id, a swap marker,
+  `models`, `probe_mode_active`, `activePackId`, `packVariables`,
+  `translation` or `suggestionCategories`: the card's writers own the
+  first two, and the rest are per-story or another slice's.
 - **Set one mode's default palette:**
-  `{ kind: 'default-suggestion-categories', mode, categories }`, with
+  `{ kind: 'set-default-suggestion-categories', mode, categories }`, with
   `mode` a `StoryMode` and `categories` stored rows. The mode's array is
   replaced whole, an empty one included; the other mode is untouched.
-- **Set the lore cap:** `{ kind: 'lore-create-cap', value }`, an
+- **Set the lore cap:** `{ kind: 'set-lore-create-cap', value }`, an
   integer from 0 to 20.
 - **7.3's rules, applied to each.**
   - Before any SQL is built, the op is applied in JS to the value the
@@ -231,64 +246,70 @@ are this doc's; follow 7.3's naming.
     schema's `closeLoreCreateCap` field for the third, which holds the
     integer between `CLOSE_LORE_CREATE_CAP_MIN` and
     `CLOSE_LORE_CREATE_CAP_MAX` (0 and 20). Whether the column also
-    carries a check is 7c.5's first-task answer, recommended none; this
+    carries a check is 7c.5's Open question, recommended none; this
     parse is the write path's bound either way. A failure throws and
     writes nothing; the values written are the parsed ones.
   - A key outside the allow-list in `set` or `remove`, a key in both,
-    a `set` value of `undefined`, or a mode other than `adventure` or
-    `creative`, each cast past the type, throws before any SQL, as
-    `assertKnownSettingsKeys` does for story settings
-    (`lib/actions/stories/update-story-settings.ts:50-58`).
+    or a mode other than `adventure` or `creative`, each cast past the
+    type, throws before any SQL, as `checkedPatch` does for an element
+    patch (`lib/actions/settings/element-patch.ts:82-103`). As there, an
+    explicit `undefined` in `set` leaves its key as it is.
+  - Ops apply in list order to a working copy (`commit-ops.ts:66-99`),
+    so a second op on the same value sees the first's result.
 - **The statements edit in SQL, key by key.** The first is one
   `UPDATE` of `default_story_settings` through `json_remove` for each
   removed key and `json_set` for each set key, each value through
   `json(?)` and replaced whole (`retrievalBudgets` and
   `keywordRetrieval` included), as `setSettingsKeysOps` writes story
-  settings (`lib/db/stories/settings-ops.ts:84-108`); the keys
+  settings (`lib/db/stories/settings-ops.ts:112-137`); the keys
   interpolated are allow-listed literals only. The second is
   `json_set` on `$.adventure` or `$.creative` alone. Neither writes a
   whole column built in JS, so a card write that lands between the
   store read and the commit survives it. The third sets
   `close_lore_create_cap`; its test reads the value back, since Drizzle
   drops a key it has no column for without an error.
-- **Commit.** No new kind names a provider or profile, so none takes
-  7.3's stale-reference guard. They commit in list order inside 7.3's
-  one transaction with its one rehydrate, and raise its stale-store
-  error as its kinds do. This slice exports no new writer function from
-  the `lib/actions/settings` barrel: the operations go through
+- **Commit.** No new kind names a provider or profile, so none adds to
+  `referencesOf` (`commit-ops.ts:49-64`), which feeds the in-batch
+  guard. They commit in list order inside the one transaction with its
+  one rehydrate, and raise `AppSettingsStaleStoreError` as its kinds do.
+  This slice exports no new writer function from the
+  `lib/actions/settings` barrel: the operations go through
   `commitAppSettingsOps`.
 - **7.3's two pinned tests.** `patch-keys.typecheck.ts`' record of kinds
-  holds six; it gains `@ts-expect-error` lines for the allow-list
-  (Acceptance criteria). `rehydrate-invariant.test.ts` gains one row per
-  new kind, each committed through `commitAppSettingsOps`.
-- **7.4's collision check.** Its dev check, which refuses two sections
-  setting one key on one element, covers the three kinds: one default
-  story settings key set or removed by two sections, one mode set by
-  two sections, and two cap operations.
+  (`_opKinds`) holds six; the file gains `@ts-expect-error` lines for the
+  allow-list (Acceptance criteria). `rehydrate-invariant.test.ts` gains
+  one row per new kind, each committed through `commitAppSettingsOps`,
+  in a table of their own that runs through the same check: the barrel
+  check holds `CASES`' names equal to the barrel's exported functions
+  (`:430-437`), so a row named for a kind can't join it.
+- **7.4's collision check.** `writtenKeys`
+  (`components/app-settings/save-session.tsx:37-46`), which feeds the
+  dev check that refuses two sections writing one key on one element,
+  gains a case per kind: one default story settings key set or removed
+  by two sections, one mode set by two sections, and two cap operations.
 
 ### The Composer controls (C4)
 
 - **`ComposerControls`**, in
   `components/story-settings/composer-controls.tsx`, holds the four
   controls lifted out of `AuthoringAidsPanel`
-  (`components/story-settings/authoring-aids-panel.tsx:217-271`, gated
-  at `:148-159`):
-  composer modes, wrap POV, suggestions and suggestions per turn, with
-  their test ids and copy keys unchanged. Props:
+  (`components/story-settings/authoring-aids-panel.tsx:216-270`, gated
+  at `:147-158`): composer modes, wrap POV, suggestions and suggestions
+  per turn, with their test ids and copy keys unchanged. Props:
   - `value: ComposerPrefs`, where `ComposerPrefs` is
     `Pick<StorySettings, 'composerModesEnabled' | 'composerWrapPov' | 'suggestionsEnabled' | 'suggestionCount'>`,
     exported with `COMPOSER_PREFS_KEYS`;
   - `onChange: (next: ComposerPrefs) => void`;
   - `mode?: StoryMode | ComposerModeProblem`, where
     `ComposerModeProblem` is `'missing' | 'unrecognized'`, today's two
-    problem copies (`authoring-aids-panel.tsx:139-155`), declared and
+    problem copies (`authoring-aids-panel.tsx:138-154`), declared and
     exported here; if Slice 7c.2 landed first, it moves here from
     `authoring-aids-panel.tsx`, where 7c.2 declared it, and its
     importers follow;
   - `disabled?: boolean` and `disabledReason?: string`, the host's run
     gate.
 - **The gates move with the controls.** `modesGateHint` and
-  `wrapPovInert` (`:150-159`) become the component's. With `mode`
+  `wrapPovInert` (`:149-158`) become the component's. With `mode`
   absent nothing gates on mode: the modes switch is live and wrap POV
   is inert only while modes and suggestions are both off. `creative`
   and the two problems gate as today. With `mode` absent, wrap POV's
@@ -297,7 +318,7 @@ are this doc's; follow 7.3's naming.
   `locales/en/story-settings.json`.
 - **`AuthoringAidsPanel` renders it** with the four values it holds
   today and its mode: the one it derives from its `definition` prop
-  today (`:139-141`), or, once Slice 7c.2 has landed, its
+  today (`:138-140`), or, once Slice 7c.2 has landed, its
   `mode: StoryMode | ComposerModeProblem` prop, which replaces
   `definition`. It keeps its session registration, flagged wrap POV,
   the categories editor, the suggestions gate on the editor and
@@ -315,32 +336,44 @@ unit-tested:
   over `STORY_SETTINGS_DEFAULTS`, the shallow spread `buildStorySettings`
   makes (`story-settings-defaults.ts:98-100`); a stored
   `retrievalBudgets` or `keywordRetrieval` is whole by its schema.
+- **A draft is held only once edited,** as the Providers and Profiles
+  tabs hold theirs (`components/app-settings/use-provider-drafts.ts:25-45`):
+  with none held, a section shows the store's values and reads clean,
+  and its `reset` drops the held one. A draft seeded into state at
+  mount, as `MemoryKnobsPanel` seeds its own
+  (`memory-knobs-panel.tsx:40`), would turn this tab dirty with no edit:
+  a Save whose re-read failed re-seeds it from the old values, and the
+  next write that re-reads the store moves the baseline under it.
 - **The Memory draft and its operation, with the knobs' own helpers.**
   The draft is `toMemoryKnobsDraft(filled)` and the sections' baseline
   the same, read live (`memory-knobs.ts:86-99`); dirty is
   `memoryKnobsDirtyKeys(draft, filled)` and the invalid reason
-  `validateMemoryKnobs(draft)` (`:122-133,167-178`). The operation takes
-  `toMemoryKnobsPatch(draft)` (`:136-160`) and splits `MEMORY_KNOBS_KEYS`
-  by `memoryKnobsDirtyKeys(draft, STORY_SETTINGS_DEFAULTS)`: a key whose
-  draft value differs from the code default is set, a key equal to it
-  is removed (the recommended answer under
-  [Open questions](#open-questions)).
+  `validateMemoryKnobs(draft)` (`:122-133,167-178`). The operation, built
+  when the session asks for it, takes the dirty keys at that moment: one
+  whose draft value equals the code default is removed, any other is set
+  from `toMemoryKnobsPatch(draft)` (`:136-160`).
 - **Composer prefs:** the filled values for three keys, and wrap POV as
   the stored `composerWrapPov`, else `defaultComposerWrapPov('adventure')`
   (first person), never `STORY_SETTINGS_DEFAULTS`' mode-agnostic third.
-  The operation splits the four keys the same way, against those
+  The operation splits its changed keys the same way, against those
   defaults.
-- **An operation is a function of its section's draft alone.** Story
-  Settings' session reads each committed section's contribution again
-  after the store refresh and resets only those that read the same
-  (`save-session.tsx:363-388`; the knobs panel's comment at
-  `memory-knobs-panel.tsx:49`). An operation diffed against the stored
-  baseline would read empty after its own save, so the tab would keep a
-  stale bar and a queued leave would wait. Keys and removals come out
-  in `MEMORY_KNOBS_KEYS` order, so two reads compare equal.
+- **An operation holds only what changed,** as the Providers and Profiles
+  tabs' sections build theirs
+  (`components/app-settings/provider-draft-section.tsx:42-48`,
+  `assignments-zone.tsx:141-143`). The session compares drafts after the
+  commit, never operations, so a diff the reload empties does no harm.
+  Writing the whole group instead would undo a save: one that lands with
+  a failed re-read leaves the store behind the row and resets the draft
+  to it, and the next Save would write those old values back. That still
+  holds inside one key: `retrievalBudgets`, `keywordRetrieval` and a
+  mode's palette are each written whole, so a second edit in the same one
+  writes its older neighbours back. Accepted: it takes a failed re-read
+  first, the fields show the old values, and the toast has asked for a
+  restart. Keys and removals come out in `MEMORY_KNOBS_KEYS` order.
 - **The default narrative window:** `resolveModel('narrative', …)`
-  over `modelConfigOf(app, undefined)`, then `generationWindow` for the
-  model it lands on (`lib/ai/context-window.ts:42-55`); any resolve
+  over `modelConfigOf(app, undefined)`
+  (`lib/ai/resolve-model.ts:19-29,77-107`), then `generationWindow` for
+  the model it lands on (`lib/ai/context-window.ts:71-78`); any resolve
   failure, `no-model-selected` included, is unknown.
 - **The budgets' summary state:** from 7c.8's
   `budgetTotalOf(draft)` (the five budgets summed, null while one is
@@ -376,28 +409,28 @@ knobs' files.
   when the window is known, and a warning when the total exceeds it
   that never disables Save. It recomputes as the draft and the
   narrative profile change.
-- **The embedder card** after Keyword retrieval, as 7.12 leaves it,
+- **The embedder card** after Keyword retrieval, unedited, its
   effective-dimension row included, writing at once through its own
-  actions. Its `Manage` switches to Embedding models through the same
-  guarded switch the rail uses, so a dirty Memory tab raises Save,
-  Discard or Cancel first. A card write rehydrates the store and leaves
-  the Memory draft and its dirty fields as they were, since their keys
-  are disjoint. That a new story whose wizard pick is native takes no
-  stored default dimension rests on 7.12's fix to `buildStorySettings`
-  (`lib/db/stories/story-settings-defaults.ts:116`); this slice adds no
-  workaround.
+  actions. Its `Manage` switches to Embedding models through
+  `requestTab`, the guarded switch the rail uses, so a dirty Memory tab
+  raises Save, Discard or Cancel first. A card write rehydrates the
+  store and leaves the Memory draft and its dirty fields as they were,
+  since their keys are disjoint. A new story whose wizard pick is native
+  takes no stored default dimension: `buildStorySettings` overrides it
+  (`lib/db/stories/story-settings-defaults.ts:109-113,120-125`).
 - **App-wide limits,** below the card under its own heading with R6.5's
-  helper copy "Applies from the next chapter close": the
+  helper copy "Applies from the next chapter close.": the
   `Lore creates per chapter` row, a `Stepper` bounded by
   `CLOSE_LORE_CREATE_CAP_MIN` and `CLOSE_LORE_CREATE_CAP_MAX` over the
   store's `closeLoreCreateCap`, captioned "0 disables automatic lore
   creation; existing lore can still be updated."
-- **Two sections, through 7.4's hook, on tab `memory`:** the knobs (id
-  `story-defaults-memory`, dirty labels from
-  `storySettings:memory.knobs.field.<key>`, its invalid reason from
-  `storySettings:memory.knobs.invalid.<problem>`) returning the patch
-  operation, and the cap (`story-defaults-lore-cap`) returning the cap
-  operation. One Save commits both in one `commitAppSettingsOps` call.
+- **Two sections, through `useAppSettingsSection`, on tab `memory`,
+  ranked in this order:** the knobs (id `story-defaults-memory`, dirty
+  labels from `storySettings:memory.knobs.field.<key>`, its invalid
+  reason from `storySettings:memory.knobs.invalid.<problem>`) returning
+  the patch operation, and the cap (`story-defaults-lore-cap`) returning
+  the cap operation. One Save commits both in one `commitAppSettingsOps`
+  call.
 
 ### The Composer tab (C4, R6.5)
 
@@ -414,17 +447,20 @@ tab's panel.
   per mode, each mounting `SuggestionCategoriesEditor` once over that
   mode's draft (`toDraft`, `toStored` and `sameStoredCategories` from
   `components/story-settings/suggestion-categories-draft.ts`), with
-  `minRows={0}`, the shared swatches, and delete behind the same
-  confirm Authoring aids uses. Not dimmed by the default
+  `minRows={0}`, the shared swatches, and delete behind a confirm shaped
+  as Authoring aids', whose body is its own: new stories start without
+  the category, and existing stories keep their list. Authoring aids'
+  body speaks of chips a story already shows. Not dimmed by the default
   `suggestionsEnabled` (see [Open questions](#open-questions)).
 - **Two sections, one per mode,** `story-defaults-categories-adventure`
   and `-creative`, both registered by the panel above the `Tabs` with
   their drafts held there, so switching the mode tab unmounts no section
-  and keeps the other mode's edits. Each returns its mode's operation
-  whenever it is dirty, built from its draft alone.
+  and keeps the other mode's edits. They rank after the Composer prefs,
+  Adventure first, and their dirty labels name the mode. Each returns its
+  mode's operation whenever it is dirty.
 - **An empty list is allowed and says so.** The invalid reason runs
   `validateDraft` only on a non-empty list, since its `empty-list`
-  problem is the story's floor (`suggestion-categories-draft.ts:66-76`);
+  problem is the story's floor (`suggestion-categories-draft.ts:56-66`);
   an empty or duplicate label names its mode. An empty tab shows copy
   saying new stories of that mode start with the built-in categories.
 - **`Reset to bundled defaults`** in the section's overflow,
@@ -434,15 +470,28 @@ tab's panel.
 
 ### The registry and the rail (C4)
 
-In 7.4's registry (`components/app-settings/tabs.ts` in its doc):
-
-- `memory` becomes a form tab whose panel is `StoryDefaultsMemoryPanel`.
-- `composer` becomes a form tab whose panel is
-  `StoryDefaultsComposerPanel`, and joins the rail after `memory` in
-  the STORY DEFAULTS group, by undoing whichever mechanism 7.4 used to
-  keep it out. The rail then holds ten tabs. `translation` (M8) and
-  `calendar` (M8.3) stay out.
-- 7.4's registry test changes its three assertions to match.
+- **`components/app-settings/tabs.ts`.** `memory` becomes a form tab.
+  `composer` becomes an entry of `TABS`, a form tab after `memory` in
+  the STORY DEFAULTS group, labelled by `settings:tabs.composer`, which
+  the locale already holds. Its special case goes with it: the extra
+  member of `AppSettingsTabId` (`:84-85`) and the id appended to
+  `APP_SETTINGS_TAB_IDS` (`:115-118`), which the module's duplicate-id
+  check would refuse. The rail then holds ten tabs. `translation` (M8)
+  and `calendar` (M8.3) stay out.
+- **`components/app-settings/tab-panels.tsx`.** Memory's tab renders
+  `StoryDefaultsMemoryPanel` where it renders the bare card today, and
+  hands it `requestTab`; Composer's renders
+  `StoryDefaultsComposerPanel`. The tabs' adapters sit in
+  `components/app-settings/panels/`, `memory-tab-panel.tsx` among them.
+- **The tests that pin today's registry change with it:**
+  - `tabs.test.ts`: the rail list, the groups, `composer` outside the
+    rail, the form and instant lists, the rail order and the type
+    unions;
+  - `tab-panels.test.tsx`: `composer` unmapped, and Memory's body;
+  - `settings-links.test.ts` (`:47`) and `save-session.test.tsx`
+    (`:1301-1326`), which use `composer` as a tab no link opens;
+  - `save-session.test.tsx` (`:790-793`), which types a section's tab as
+    Providers or Profiles.
 
 ### Canon, comments and inventory its PR makes
 
@@ -454,12 +503,10 @@ the edits no ruling lists:
   draft and Save commits it; an empty list reads as not configured and
   new stories take the built-in set.
 - `data-model.md → App settings storage`, the Story Defaults paragraph:
-  the keys the allow-list holds, and, if the developer takes the
-  recommended answer, that an absent key tracks the current code
-  default and App Settings stores only the keys that differ from it.
-- `app-settings.html`, the Memory panel: the Retrieval budgets total
-  line canon's Story Defaults section specifies, which the wireframe
-  lacks.
+  the keys the allow-list holds, and that a Save writes only the keys the
+  user changed and removes one set back to the code default.
+  [Story settings shape](../../../../data-model.md#story-settings-shape)
+  already says an absent key follows it.
 - The stale comment at `lib/db/stories/story-settings-defaults.ts:49-56`,
   which says the app-level defaults carry only `activePackId`.
 - `docs/ui/component-inventory.md`: `ComposerControls` shipped.
@@ -467,18 +514,15 @@ the edits no ruling lists:
 ## Scope: out
 
 - The embedder card, its picker, probe-then-commit, the
-  effective-dimension row and `setEmbedderDefaults`: Milestone 7's
-  [Slice 7.12](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md)
-  (the local side, 7.5), with its fix to `buildStorySettings` so a
-  stored default `effectiveDim` doesn't reach a story whose pick is
-  native. This slice mounts the card unedited.
-- The registry's other entries, the per-tab session, the shell, the
-  guards and `app/settings/index.tsx`: Milestone 7's
-  [Slice 7.4](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md).
-  The reset's rewrite: [Slice 7.10](../../07-providers-app-settings-onboarding/slices/10-language-data-about-diagnostics.md);
-  this slice relies on it writing the defaults whole.
-- `commitAppSettingsOps`, its three kinds and the stale-reference
-  guard: [Slice 7.3](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md).
+  effective-dimension row and its writers: shipped with Milestone 7, and
+  mounted unedited.
+- The registry's other entries, the session core, the shell, the guards
+  and `app/settings/index.tsx`. `resetAppSettings`
+  (`lib/actions/settings/reset.ts`) stays as it is: it writes the
+  defaults whole, so it covers the three new values.
+- Story Settings' Probe section and `probe_mode_active`: per story, with
+  no default
+  ([Milestone 7b → The probe's screen slices](../../07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices)).
 - Story Defaults · Translation (M8) and · Calendar with
   `default_calendar_id` (M8.3).
 - The classifier status block, the piggyback record and
@@ -490,13 +534,14 @@ the edits no ruling lists:
 - The cap's column, its migration, its config key and bounds, the
   close's read at its start and the lore template's wording at 0:
   [Slice 7c.5](./05-close-conversations-lore-cap.md)'s lore cap PR. Its
-  close switches and their controls in the model settings form: 7c.5's
-  later PRs, which this slice doesn't wait for.
+  close switches and their controls in the model settings form, which
+  this slice doesn't wait for, are 7c.5's too.
 - Authoring aids reading the draft `mode`, the Generation tab and the
   definition save: [Slice 7c.2](./02-generation-tab-lead.md). Story
   Settings' per-tab saves: [Slice 7c.1](./01-story-settings-per-tab-saves.md).
 - Story Settings' `Reset to defaults`, which reads the Story Defaults as
-  they stand (`lib/actions/stories/reset-settings.ts:82`): unchanged.
+  they stand (`lib/actions/stories/reset-settings.ts:101-108`):
+  unchanged.
 - `classifierWindowMaxEntries`: internal by the 2026-12-01 ruling, no
   control.
 
@@ -504,17 +549,13 @@ the edits no ruling lists:
 
 Every vitest file below runs with `pnpm vitest run --project unit`
 followed by its path. Mutation checks copy the file aside and restore it
-by copy, never `git stash`, and are recorded in the PR. The operation
-cases of criteria 13 and 14, criterion 21's "no
-`chapterTokenThreshold`", and the op mutation check under Tests assume
-the recommended answer (c) to the first Open question; if planning
-answers otherwise, criteria written to planning's answer replace them.
+by copy, never `git stash`, and are recorded in the PR.
 
 **The operations** (`lib/actions/settings/story-defaults.test.ts`, new,
 on `createTestDb`):
 
-1. A default-story-settings op setting `classifierCadence: 7` and a
-   whole `retrievalBudgets` and removing `chapterTokenThreshold`
+1. A `patch-default-story-settings` op setting `classifierCadence: 7`
+   and a whole `retrievalBudgets` and removing `chapterTokenThreshold`
    commits through `commitAppSettingsOps` in one `runInTransaction`
    call and one rehydrate. The row's `default_story_settings` then holds
    both set keys, no `chapterTokenThreshold`, and every other key it
@@ -542,10 +583,10 @@ on `createTestDb`):
 5. Cap ops of 0 and 20 land, read back from `close_lore_create_cap` in
    SQL and from the store; -1, 21 and 2.5 throw before any SQL with the
    row unchanged.
-6. After a commit of all three kinds, `resetAppSettings` (with 7.10's
-   arguments if it has landed) leaves `default_story_settings` equal to
-   `APP_SETTINGS_DEFAULTS.defaultStorySettings`, the cap at 3, and both
-   palettes at `DEFAULT_SUGGESTION_CATEGORIES`.
+6. After a commit of all three kinds,
+   `resetAppSettings(ctx, uiLanguage)` leaves `default_story_settings`
+   equal to `APP_SETTINGS_DEFAULTS.defaultStorySettings`, the cap at 3,
+   and both palettes at `DEFAULT_SUGGESTION_CATEGORIES`.
 7. The allow-list's keys equal a fifteen-name list written out in the
    test, not derived from the constant, and include none of
    `embeddingBackend`, `embedding_model_id`, `embedding_provider_id`,
@@ -558,7 +599,7 @@ on `createTestDb`):
 
 8. `lib/actions/settings/__tests__/patch-keys.typecheck.ts` pins exactly
    six kinds in its `satisfies` record, and holds `@ts-expect-error`
-   lines for a default-story-settings `set` naming `embeddingBackend`,
+   lines for a default story settings `set` naming `embeddingBackend`,
    `effectiveDim`, `embedding_model_id`, `models` and
    `suggestionCategories`, a `remove` naming `effectiveDim`, and a
    categories op with mode `'horror'`: `pnpm typecheck` fails if the
@@ -569,8 +610,9 @@ on `createTestDb`):
    key to `MemoryKnobsDraft` that the allow-list lacks fails
    `pnpm typecheck` (mutation check).
 9. `lib/actions/settings/rehydrate-invariant.test.ts` holds one row per
-   new kind and passes; its barrel check passes with this slice's
-   exports.
+   new kind, in a table beside `CASES` that runs through the same check,
+   and passes; its barrel check passes with this slice's exports and no
+   new name in `EXCLUDED`.
 
 **The Composer controls:**
 
@@ -595,14 +637,15 @@ new):
 13. With nothing stored the Memory draft equals
     `toMemoryKnobsDraft(STORY_SETTINGS_DEFAULTS)` and with
     `classifierCadence: 7` stored it carries 7; a draft equal to the
-    code defaults yields an op that sets nothing and removes every knob
-    key; cadence 7 alone sets `classifierCadence` and removes the rest;
-    one budget changed sets the whole `retrievalBudgets`; the op built
-    from one draft over two different stored values is the same,
-    compared with `toEqual`.
+    stored values yields no op; cadence 7 over nothing stored sets
+    `classifierCadence` alone; the code default over a stored 7 removes
+    it alone; with 7 stored, an edit to the protected buffer alone yields
+    an op that doesn't name `classifierCadence`; one budget changed sets
+    the whole `retrievalBudgets`.
 14. With nothing stored the Composer draft reads first person, modes on,
-    suggestions on and a count of 3; wrap POV `first` removes
-    `composerWrapPov` and `third` sets it.
+    suggestions on and a count of 3; wrap POV `third` over
+    nothing stored sets `composerWrapPov`, and `first` over a stored
+    `third` removes it.
 15. The summary state, on literal numbers: total only with the window
     unknown or the narrative profile unresolved; total of the window at
     3000 of 8192; the warning at 9000 of 8192; nothing for a null
@@ -610,19 +653,25 @@ new):
 
 **The Memory and Composer tabs:**
 
-16. A vitest on 7.4's session with the real commit against
+16. A vitest on App Settings' session with the real commit against
     `createTestDb` (for example
-    `components/app-settings/story-defaults-session.test.tsx`): a cadence
+    `components/app-settings/story-defaults-session.test.tsx`), the
+    sections and the card stubbed as `providers-panel.test.tsx` stubs
+    its cards, since the unit project can't load their chrome: a cadence
     edit on the Memory panel commits one `commitAppSettingsOps` call
     whose op sets `classifierCadence`; after it the tab is clean and a
     leave queued behind the Save proceeds; a cadence and a cap edit
-    commit two ops in one call; Discard restores the stored values; a
-    `setEmbedderDefaults` call while the tab is dirty leaves the draft
-    and its dirty fields unchanged; with the tab dirty, the card's
-    `Manage` raises the guard and Cancel keeps Memory; two test sections
-    on one tab returning `default-story-settings` ops that set one key
-    throw in dev through 7.4's collision check, and two with disjoint
-    keys commit.
+    commit two ops in one call, the bar listing the cadence first;
+    Discard restores the stored values; after a Save that landed with a
+    failed re-read, a second Save of another knob leaves the first one's
+    value in the row; with nothing edited, a cadence
+    changed in the row and rehydrated leaves the tab clean and shows the
+    new value; a `setEmbedderDefaults` call while the tab is dirty leaves
+    the draft and its dirty fields unchanged; with the tab dirty, the
+    card's `Manage` raises the guard and Cancel keeps Memory; a Save with
+    two test sections on one tab returning `patch-default-story-settings`
+    ops that set one key is `rejected` in dev by `mergeAppSettingsOps`
+    with nothing written, and two with disjoint keys commit.
 17. `components/app-settings/story-defaults-memory-panel.stories.tsx`,
     plays: the five sections in order, Keyword retrieval among them,
     then the card, then App-wide limits with its helper and caption; the
@@ -637,15 +686,19 @@ new):
     duplicate label makes the tab invalid with a reason naming the
     mode; `Reset to bundled defaults`, after its confirm, restores the
     Adventure list and leaves a Creative edit in place; a delete asks
-    first.
+    first, with the defaults' own body; with both modes dirty the bar
+    names each.
 
 **The registry:**
 
-19. 7.4's registry test (`components/app-settings/tabs.test.ts`, or
-    wherever 7.4 put it): ten rail tabs; `composer` in STORY DEFAULTS
-    after `memory`; Providers, Profiles, Memory and Composer form tabs
-    and the rest instant; Memory's panel `StoryDefaultsMemoryPanel` and
-    Composer's `StoryDefaultsComposerPanel`; no `translation`.
+19. `components/app-settings/tabs.test.ts`: ten rail tabs; `composer` in
+    STORY DEFAULTS after `memory`; Providers, Profiles, Memory and
+    Composer form tabs and the rest instant; no `translation`.
+    `components/app-settings/tab-panels.test.tsx`: Memory's body
+    `StoryDefaultsMemoryPanel` and Composer's
+    `StoryDefaultsComposerPanel`, and Memory's `Manage` still routed
+    through `requestTab`. `settings-links.test.ts` reads `tab=composer`
+    as the Composer tab.
 20. The branch's diff leaves `app/settings/index.tsx` untouched
     (`git diff --stat origin/main...HEAD -- app/settings/index.tsx`
     prints nothing).
@@ -684,30 +737,27 @@ new):
     `grep -rn "ComposerModeProblem" components` shows it declared only
     there; `Reset to mode defaults` keeps reading the same `mode`; 7c.2's
     stories and tests for wrap POV unlocking under an unsaved switch to
-    adventure pass.
-23. If Milestone 7's Slice 7.9 has landed: the registry keeps 7.9's
-    Appearance entry, panel and secondary line;
-    `rehydrate-invariant.test.ts` keeps its appearance setters' rows;
-    `lib/actions/settings/index.ts` keeps their exports.
-24. If Slice 7.10 has landed: the registry keeps its Language, Data,
-    About and Diagnostics entries; the registry test keeps "Appearance's
-    and Language's entries carry a secondary line and no other entry
-    does"; the rehydrate table and the barrel keep `setUiLanguage`;
-    criterion 6 calls `resetAppSettings` with its signature, and this
-    slice edits no line of `lib/actions/settings/reset.ts`.
-25. If Slice 7.11 has landed: the registry keeps Profiles as a form tab
-    with its panel; the barrel doesn't regain `setAssignments` or
-    `quickWireModel`; the rehydrate table keeps 7.11's rows.
-26. If Slice 7.13 has landed: the barrel keeps the onboarding exit
-    action's export and the rehydrate table its row or named exclusion.
+    adventure pass. If
+    [Slice 7c.1](./01-story-settings-per-tab-saves.md) has landed,
+    `components/app-settings/save-session.test.tsx` keeps the snapshot
+    shape it left.
+
+**What Milestone 7 left:**
+
+23. The branch's diff keeps every registry entry but `memory`'s kind,
+    with a secondary line on Appearance and Language alone
+    (`tabs.test.ts`' case for it passes unedited); every row of `CASES`
+    in the rehydrate test; and every export of
+    `lib/actions/settings/index.ts`. It edits no line of
+    `lib/actions/settings/reset.ts`.
 
 **Gates:**
 
-27. `grep -rn "carries just activePackId" lib` prints nothing (the
+24. `grep -rn "carries just activePackId" lib` prints nothing (the
     stale comment); `grep -n "ComposerControls" docs/ui/component-inventory.md`
-    prints its shipped row; the canon and wireframe edits under Scope: in
-    are in the diff (review check).
-28. `pnpm typecheck` with `tsc -p electron/tsconfig.json`, `pnpm lint`,
+    prints its shipped row; the canon edits under Scope: in are in the
+    diff (review check).
+25. `pnpm typecheck` with `tsc -p electron/tsconfig.json`, `pnpm lint`,
     `pnpm format:check`, `pnpm compiler:check`, `pnpm test:run`,
     `pnpm test:e2e` and `pnpm lint:docs` pass on the branch's tip.
 
@@ -718,52 +768,35 @@ new):
   failures, the unknown key, the in-SQL key-scoped writes with their
   interleaved cases, the empty palette through `buildStorySettings`,
   the cap's bounds and read-back, and the reset. The draft helpers and
-  the summary state on literal values. The session test through 7.4's
-  session. Mutation checks: the allow-list check, the JS parse, the
-  key-scoped write (criterion 2), the mode-scoped write (criterion 4),
-  and the op built from the stored baseline instead of the code
-  defaults, which must turn criterion 13's stability case red, and
-  criterion 16's clean-after-save case too where 7.4's session re-reads
-  a section after its commit.
+  the summary state on literal values. The session test through App
+  Settings' session. Mutation checks: the allow-list check, the JS
+  parse, the key-scoped write (criterion 2), the mode-scoped write
+  (criterion 4), the op built from the whole draft instead of its
+  changed keys, which must turn criterion 13's protected-buffer case red
+  and criterion 16's second Save with it, and
+  the draft seeded at mount, which must turn criterion 16's rehydrate
+  case red.
 - **Typecheck.** `patch-keys.typecheck.ts` and
   `story-defaults-keys.typecheck.ts` under `pnpm typecheck`.
 - **Storybook.** `ComposerControls`, both panels at desktop and
   `phone390`, and Authoring aids' existing stories unchanged. The
-  panels' harnesses model the store, not the prop, so a Save play sees
-  the refreshed values at once. Plays run in the `storybook` project
-  under `pnpm test:run`, several times slower on CI.
+  panels' harnesses commit into `appSettingsStore`, as
+  `profiles-panel.stories.tsx` does (`restoreWith`, `:1040-1046`), so a
+  Save play sees the refreshed values at once. Plays run in the
+  `storybook` project under `pnpm test:run`, several times slower on CI.
 - **E2E (desktop).** `app-settings-story-defaults.spec.ts` only, on the
-  wizard's existing adventure flow (`e2e/flows/create-story.ts`), with
-  a locator module beside 7.4's App Settings locators: roles and names
-  through i18n, a `testID` only to scope a section or a mode's tab. The
-  emptied palette stays a unit test.
+  wizard's existing adventure flow (`e2e/flows/create-story.ts`), its
+  locators beside `memoryTab` in `e2e/locators/settings.ts`: roles and
+  names through i18n, a `testID` only to scope a section or a mode's
+  tab. The emptied palette stays a unit test.
 - **Device.** On the slot AVD, never blocking: both tabs' pushed screens
   with the bar above the keyboard, and the mode tabs at phone width.
 
 ## Open questions
 
-- **What the default-story-settings operation writes.** Developer, at
-  planning; recommended (c).
-  - (a) Every key of the knobs' patch, as Story Settings saves: the
-    first Save freezes today's code defaults into the row, and a later
-    code default never reaches new stories, against the partial
-    schema's rule that an absent key tracks the code default
-    (`story-config-schema.ts:162-167`).
-  - (b) Only the keys that changed against the stored baseline, with a
-    remove for a key set back to its default: the op reads empty when
-    the session re-reads it after the store refresh
-    (`save-session.tsx:363-388`), so the tab keeps a stale bar and a
-    queued leave waits, unless 7.4's session drops that rule.
-  - (c) The draft against the code defaults: set a key whose value
-    differs, remove one equal to it. A function of the draft alone, so
-    the re-read compares equal; no code default is frozen; a key set
-    back to its default is removed. Its cost: a Save rewrites the
-    group's other non-default keys with the values they hold, and the
-    only other writers of the column, the card's, touch disjoint keys.
-    `data-model.md` then gains the sentence under Scope: in.
 - **Whether the default palette dims with the default suggestions
   switch off.** Story Settings dims its editor
-  (`authoring-aids-panel.tsx:284`), but a default palette still seeds a
+  (`authoring-aids-panel.tsx:283`), but a default palette still seeds a
   story that turns suggestions on later, and canon's Story Defaults
   section names no gate. Recommended: not dimmed. Developer, at
   planning.

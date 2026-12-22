@@ -25,37 +25,24 @@
     `lib/pipeline/definitions/classifier-context.test.ts`, whose parity
     case this slice re-points and whose other cases 7c.6 rewrites to
     render the listings of its new `classifier-listing.ts`; and
-    `lib/prompts/templateContextMap.ts`, where 7c.6 rewrites the
-    descriptions of the classifier context's `entities`, `places` and
-    `threads` (`:438-485`), which describe the whole-branch listing it
-    removes, inside the entries this slice restructures.
+    `lib/prompts/templateContextMap.ts`, where 7c.6 rewrites six of the
+    classifier context's descriptions (`entities`, `places`,
+    `placesUnplaced`, `happenings`, `threads` and `relationships`,
+    `:438-492`), which describe the whole-branch listing it removes,
+    inside the entries this slice restructures.
   - [Slice 7c.7](./07-regenerate-summary.md): the metadata call it
     parameterises with a `MetadataCallSite`, beside the merge render
     this slice pins
-    (`lib/pipeline/definitions/chapter-close-metadata-call.ts:192-195`).
-  - Milestone 7's
-    [Slice 7.3](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md#piggybacks-switch-r19):
-    the `piggybackFires` description
-    (`lib/prompts/templateContextMap.ts:385`), one line above a
-    `required` line this slice deletes.
+    (`lib/pipeline/definitions/chapter-close-metadata-call.ts:186-189`).
   - [Slice 7c.8](./08-memory-headroom.md): `generation-context.ts`
     and its test. 7c.8 splits the builder into `readGenerationSources`
     and a pure `assembleGenerationContext` and keeps
     `buildGenerationContext`'s signature; this slice edits only
     `generation-context.test.ts`.
-    [Slice 7c.3](./03-classifier-panel-piggyback.md) fixes a comment in
-    the source (`:53-56`) and shares no line with this slice.
-  - Milestone 7's
-    [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#first-task-the-snapshot-on-the-context-and-one-builder):
-    the `PhaseContext` the new parity tests build. 7.15 makes its
-    `runSettings` field required and adds the shared test builder
-    `phaseContextFor`.
-- **Read, not edited:** `chapter-close-boundary-call.ts` (Milestone 7's
-  Slices 7.1 and 7.15 edit it), `chapter-close-metadata-call.ts` (7.1,
-  7.15 and 7c.7), and the close agent's task files (7c.5).
-  `components/wizard/wizard-assist.ts` is edited here around `:156`
-  (`generateFromState`, `:142-158`), which Slice 7.1 cites and doesn't
-  edit. No other slice of the three milestones names
+- **Read, not edited:** `chapter-close-boundary-call.ts`,
+  `chapter-close-metadata-call.ts` (7c.7 edits it), and the close
+  agent's task files (7c.5). No other slice of Milestones 7b and 7c
+  names `components/wizard/wizard-assist.ts`,
   `lib/prompts/validate-includes.ts`, `engine.ts`, `types.ts`,
   `load-pack.ts`, `bundled/index.ts` or the new `validate-pack.ts`.
 - **Size:** about 14 tasks. The analysis over the bundled pack 1; the
@@ -80,11 +67,9 @@ with typed categories and derived display groups; `validateRegistry` as
 a full self-consistency check; `validatePackIncludes` over macro edges
 and cycles; `validatePackVariables`, which holds the bundled pack to
 zero issues; the four macros regrouped (R4); and run-time key parity at
-every render site. It closes two
-[roadmap](../../../roadmap.md#m7c--story-settings--story-defaults--memory-engine)
-items carried here: `validateRegistry` can't catch an undeclared
-variable, and a context group promises variables some templates never
-get.
+every render site. It closes two gaps carried here from earlier
+milestones: `validateRegistry` can't catch an undeclared variable, and
+a context group promises variables some templates never get.
 
 ## Background
 
@@ -108,8 +93,8 @@ wins.
 
 - [milestone.md → C7](../milestone.md#c7--prompts-after-the-guard-lands),
   whole; [C8](../milestone.md#c8--shared-files) (the
-  `templateContextMap.ts`, close agent, `generation-context.ts` and
-  "Read, not edited" bullets) and [C9](../milestone.md#c9--canon)
+  `templateContextMap.ts`, parity test, close agent and
+  `generation-context.ts` bullets) and [C9](../milestone.md#c9--canon)
 - [milestone.md → Open questions](../milestone.md#open-questions): R4
   and R6.2; and
   [Definition of done](../milestone.md#definition-of-done), "The
@@ -125,8 +110,9 @@ wins.
 - [parked.md → Pack validation contract](../../../../parked.md#pack-validation-contract)
   and [Story Settings' Pack tab](../../../../parked.md#story-settings-pack-tab):
   what stays parked
-- [Slice 7.3 → Piggyback's switch (R19)](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md#piggybacks-switch-r19):
-  the description line both slices edit
+- [Slice 7.15 → First task: the snapshot on the context, and one builder](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#first-task-the-snapshot-on-the-context-and-one-builder):
+  `phaseContextFor` (`lib/pipeline/__tests__/phase-context.ts`), which
+  the chapter and close parity tests build their contexts with
 - [code-conventions.md → Type design](../../../../code-conventions.md#type-design)
   and [Testing discipline](../../../../code-conventions.md#testing-discipline)
 - [A setup import breaks per-file `vi.mock` → How to apply](../../../lessons-learned/test-setup-import-graph-breaks-mocks.md#how-to-apply):
@@ -154,8 +140,8 @@ Implementation notes.
   include's hash keys bind as the macro's own names, its values read
   at the site; a macro's own `assign` isn't a read; a `for` variable
   isn't a read.
-- **What a planning probe found at `18146ae18`, LiquidJS 10.27.0**
-  (`package.json:122`, read in `node_modules/liquidjs`), for the task
+- **What a probe found at `a27d38d5c`, LiquidJS 10.27.0**
+  (`package.json:127`, read in `node_modules/liquidjs`), for the task
   to re-run, not to trust:
   - every template's reads fall inside its render's keys; the 17
     filter names the pack uses are all in `engine.filters`;
@@ -180,9 +166,13 @@ Implementation notes.
     `liquid.node.js:3554-3563`); the pack's one use, a `where_exp`,
     reads only its loop variable (`lib/prompts/bundled/entity-state.ts:39`);
   - **three throws.** A missing macro throws `ENOENT` from the
-    analysis, an include cycle overflows the stack, and a parse error
-    throws `ParseError`. An unknown filter neither fails the parse nor
-    the analysis, so only the walk finds it.
+    analysis, a parse error throws `ParseError`, and an include cycle
+    overflows the stack, but only where every macro around it opens
+    with its include: a macro counts as seen once its first child is
+    analysed (`liquid.node.js:2606-2608`), so any other cycle ends
+    quietly, and only the macro-edge walk below finds it. The render of
+    either overflows. An unknown filter neither fails the parse nor the
+    analysis, so only the filter walk finds it.
 - **If the run disagrees,** a read outside its render's keys is a
   bundled bug: the task stops and raises it with the developer before
   the registry is built around it.
@@ -239,7 +229,7 @@ Implementation notes.
   `variableNamesForTemplate(id: TemplateId): ReadonlySet<string>`.
 - **The three chapter-only sets go** (`:820-848`), with their
   consumers moved to the entries: `templateContextMap.test.ts`,
-  `chapter-context.test.ts` (`:77-84,91-122`, and `:577`, where the
+  `chapter-context.test.ts` (`:76-84,91-124`, and `:577`, where the
   close-prose probe takes the first close-only name),
   `bundled/chapter-boundary.test.ts:29` and
   `bundled/system-half-stability.test.ts:519`. The last one's probe
@@ -301,12 +291,18 @@ edges below, or before it, so no commit fails `loadPack(bundledPack)`.
   names `sourceMacroId` and `sourceMacroGroup` where a template's names
   `templateId` and `templateGroup`. A cycle is
   `{ reason: 'include-cycle', cycle: string[] }`. Readers today are
-  `load-pack.ts` and tests only.
+  `load-pack.ts` and tests only; `bundled-pack.test.ts:195`, which
+  reads `macroId` off every violation, narrows on `reason` first.
 - **`loadPack` rejects all three** through `PackLoadError`, as it does
   today for a template's (`lib/prompts/load-pack.ts:21-25`). A cycle
   would otherwise overflow the stack at the first render.
-- `extractIncludes` stays the regex it is (`:5-11`); its misses are
-  the next validator's to catch (below).
+- `extractIncludes` stays the regex it is (`:5-11`). It misses an
+  include inside a `{% liquid %}` tag, which the analysis still
+  follows: the next validator catches a missing macro or an undeclared
+  read there, but not a group mismatch or a cycle. No bundled source
+  has one, and a test holds the pack to that: for each source, the set
+  of ids the regex finds equals the set of names in the include tags the
+  parser finds, 54 tags in all (criterion 13).
 
 ### `validatePackVariables` (`lib/prompts/validate-pack.ts`)
 
@@ -336,11 +332,11 @@ pack's templates need no shipped template's entry.
 
 - **Collisions first.** It applies `createEngine`'s rule itself (a
   macro id equal to a template id or a half key,
-  `lib/prompts/engine.ts:26-30`), reports each, and with any stops
+  `lib/prompts/engine.ts:25-29`), reports each, and with any stops
   there, since no engine can be built.
 - **Then includes.** Each violation `validatePackIncludes` finds
   becomes an `include-violation`. A template whose includes reach a
-  missing macro or a cycle isn't analysed: the analysis would throw or
+  missing macro or a cycle isn't analysed: the analysis can throw or
   overflow. A group mismatch doesn't stop the analysis.
 - **Then each template:** `unmapped-template` when the registry has no
   entry for its id (it is still parsed and its filters walked, with no
@@ -348,8 +344,8 @@ pack's templates need no shipped template's entry.
   isn't the registry's (it is still checked against its entry).
 - **Then each half:**
   - its parse and analysis in one `try`; anything thrown is a
-    `parse-error` carrying the message, which also covers an include
-    the regex missed;
+    `parse-error` carrying the message, which also covers a missing
+    macro whose include the regex missed;
   - each read outside `variableNamesForTemplate(id)` is an
     `undeclared-variable`;
   - each filter name the walk finds that isn't an own key of
@@ -430,9 +426,11 @@ export function wizardTemplateContext(
   signatures, so `step-world.tsx`, `step-opening.tsx`, `cast-list.tsx`
   and `step-cast.stories.tsx` don't change.
 - Outside the file, only `wizard-assist.test.ts` calls
-  `wizardTemplateContext` (eleven sites): each passes a shape, and the
-  case that lets extra keys through (`:707-711`) becomes one case per
-  shape.
+  `wizardTemplateContext` (eleven sites): each passes a shape. The two
+  cases that pass extra keys become one case per shape: the one that
+  lets them through (`:707-711`), and the one that checks them against
+  the registry (`:556-571`), whose one call holds `current`,
+  `instruction` and `suggested`, which no shape does.
 - Rendered prompts don't change: no refine template reads `guidance`.
 
 ### Run-time key parity
@@ -440,7 +438,7 @@ export function wizardTemplateContext(
 Bidirectional at every render: the keys a render passes equal
 `variableNamesForTemplate(id)`. Each capture of `renderTemplate` goes
 through `vi.mock('@/lib/prompts')` around the real one, as
-`close-agent/turns-guard.test.ts:20-32` does, and each case asserts it
+`close-agent/turns-guard.test.ts:20-33` does, and each case asserts it
 captured at least one render, so a mock that didn't apply fails rather
 than passes empty.
 
@@ -448,15 +446,23 @@ than passes empty.
   and `:631-635` run per template over the three `generationContext`
   ids; `classifier-context.test.ts:23-37` against the periodic
   classifier's entry; `chapter-context.test.ts`'s metadata, part and
-  merge builders (`:91-122`, `:459-475`) against their entries.
+  merge builders (`:91-124`, `:459-475`) against their entries. The
+  renders behind the first two add no key to what the builder returns
+  (`per-turn.ts:180,186`, `per-turn-piggyback.ts:495`,
+  `suggestion-refresh.ts:133`, `periodic-classifier.ts:225`), so the
+  builder's case covers them.
 - **The chapter render sites,** new in
   `lib/pipeline/definitions/chapter-render-parity.test.ts`:
   `requestChapterBoundary`, whose context is an inline literal
   (`chapter-close-boundary-call.ts:128-133`), and
   `requestChapterMetadata` over one part (`chapterMetadata`) and over
   three (each `chapterMetadataPart` render and the merge,
-  `chapter-close-metadata-call.ts:192-195`). Inputs come through
-  `readMetadataInputs`. Once 7c.7 has parameterised them, the cases
+  `chapter-close-metadata-call.ts:186-189`). Inputs come through
+  `readBoundaryInputs` and `readMetadataInputs`, which read the app
+  settings off `ctx.runSettings`. The context is
+  `phaseContextFor`'s, built after the case seeds its stores: its
+  default `runSettings` is the snapshot pre-flight would take at that
+  moment. Once 7c.7 has parameterised the metadata call, the cases
   call `readMetadataInputs(ctx, site, previous?)` and
   `requestChapterMetadata(ctx, range, parts, inputs, site)` with
   `CLOSE_METADATA_SITE`, and again with `REGEN_METADATA_SITE` and a
@@ -466,7 +472,11 @@ than passes empty.
   task def's `render`, the five through `renderClosePrompt`
   (`close-agent/turns.ts:123-130`, its prose render and its blank one)
   and the inline Happenings and Awareness renders
-  (`happenings.ts:163-168`, `close-awareness.ts:289-296`).
+  (`happenings.ts:163-168`, `close-awareness.ts:289-296`). Each runs on
+  its own def's `start`, over a `TaskPromptContext` as
+  `turns.test.ts:85-113` builds one, its `phase` from
+  `phaseContextFor`; a `start` with nothing to show returns null, so
+  each case seeds the rows its task lists.
 - **The wizard,** new in `components/wizard/wizard-render-parity.test.ts`:
   each of the 13 exported functions, driven with a fake
   `deps.generate`.
@@ -487,10 +497,9 @@ than passes empty.
   registry's above.
 - The stale comment in `lib/prompts/bundled/system-half-stability.test.ts:17-20`,
   which says `piggybackFires` "follows the narrative model's
-  assignment". After Milestone 7's Slice 7.3 the story's mode alone
-  decides it, and 7.3's sweep misses this file (C8). The parenthetical
-  is reworded so it holds on either side of 7.3: `piggybackFires` is
-  one of the values the story's settings fix.
+  assignment". The story's `piggybackMode` alone decides it
+  (`lib/pipeline/definitions/per-turn.ts:162-164`), and the
+  parenthetical is reworded to say so.
 
 ## Scope: out
 
@@ -509,19 +518,13 @@ than passes empty.
   keeps load structural.
 - Template wording: the lore task's wording at a cap of 0 and what a
   carried conversation's later tasks are told
-  ([Slice 7c.5](./05-close-conversations-lore-cap.md)); the
-  `piggybackFires` description (Milestone 7's Slice 7.3). This slice
+  ([Slice 7c.5](./05-close-conversations-lore-cap.md)). This slice
   changes no template or macro source.
-- The stale piggyback comment in `generation-context.ts:53-56`
-  ([Slice 7c.3](./03-classifier-panel-piggyback.md)); splitting
-  `buildGenerationContext` for the estimator
+- Splitting `buildGenerationContext` for the estimator
   ([Slice 7c.8](./08-memory-headroom.md)).
 - The periodic pass's lean baseline and trim
   ([Slice 7c.6](./06-periodic-pass-window.md)), which renders through
   the same template and builder.
-- The roadmap's Pack-template row, whose parked bullet still has both
-  validators landing with the Pack tab: the milestone's commit, from
-  its contract audit.
 - `templateReads` and the builders' skipping of work behind unread
   variables: unchanged.
 
@@ -603,8 +606,11 @@ than passes empty.
     `validatePackVariables(bundledPack)` returns `[]`; at every include
     site each name the macro reads alone is a key there or in its
     template's entry; every macro's include sites pass one key set; the
-    19 macros' groups are written out. A fixture pack in the same file
-    turns the first rule red on the enclosing-scope case of criterion 12.
+    19 macros' groups are written out; for each source the set of ids
+    `extractIncludes` returns equals the set of the parsed include tags'
+    names, which an include moved into a `{% liquid %}` tag turns red. A
+    fixture pack in the same file turns the first rule red on the
+    enclosing-scope case of criterion 12.
 14. `git diff --stat main -- lib/prompts/bundled` lists no template or
     macro source file besides `index.ts`, and nothing under
     `__snapshots__`.
@@ -616,8 +622,8 @@ than passes empty.
     keys; no refine context holds `guidance`; the two list calls carry
     `suggested`.
 16. `components/wizard/wizard-assist.test.ts` passes with only its
-    `wizardTemplateContext` arguments and the extra-keys case changed,
-    and `git diff --stat main -- components/wizard` lists only
+    `wizardTemplateContext` arguments and the two extra-keys cases
+    changed, and `git diff --stat main -- components/wizard` lists only
     `wizard-assist.ts`, its test and the new parity test.
 
 **Run-time key parity.**
@@ -646,12 +652,13 @@ than passes empty.
     `grep -n "narrative model's assignment" lib/prompts/bundled/system-half-stability.test.ts`
     prints nothing.
 
-**Second to land.**
+**Second to land, and what Milestone 7 left.**
 
 21. If [Slice 7c.5](./05-close-conversations-lore-cap.md) has landed:
     `close-agent/render-parity.test.ts` drives the renders as 7c.5 left
     them, the lore task's case on the keys `startLore` supplies, a cap
-    of 0 included; any key or template 7c.5 added is in
+    of 0 included, over a branch with a lore row, since `startLore`
+    returns null at 0 with none; any key or template 7c.5 added is in
     `TEMPLATE_VARIABLES` (a new template also in `TEMPLATE_GROUPS`);
     `closeLoreLimits`' description keeps 7c.5's wording in the
     restructured entry; `system-half-stability.test.ts` keeps any case
@@ -664,9 +671,10 @@ than passes empty.
     entry both ways on the context `buildClassifierContext` builds from
     a `classifier-listing.ts` listing, every key present; the periodic
     template is unedited; and in `lib/prompts/templateContextMap.ts`
-    the classifier context's `entities`, `places` and `threads` keep
-    7c.6's descriptions in the restructured entries, with no
-    `required` line and no key added or removed.
+    the classifier context's `entities`, `places`, `placesUnplaced`,
+    `happenings`, `threads` and `relationships` keep 7c.6's descriptions
+    in the restructured entries, with no `required` line and no key
+    added or removed.
 23. If [Slice 7c.7](./07-regenerate-summary.md) has landed:
     `chapter-render-parity.test.ts` drives
     `readMetadataInputs(ctx, site, previous?)` and
@@ -674,25 +682,21 @@ than passes empty.
     close (`CLOSE_METADATA_SITE`) and for a regenerate run
     (`REGEN_METADATA_SITE` with `{ before }`), with its assertions
     unchanged and no new `TEMPLATE_VARIABLES` entry.
-24. If Milestone 7's Slice 7.3 has landed: `piggybackFires`'
-    description in `VARIABLES.generationContext` keeps 7.3's wording,
-    with no `required` line;
-    `grep -n "capability-flagged" lib/prompts/templateContextMap.ts`
-    prints nothing, though it matches today's wording (`:385`); and
-    `grep -rn "taggedBlockReliable" lib` prints nothing.
+24. `piggybackFires`' description in `VARIABLES.generationContext`
+    (`lib/prompts/templateContextMap.ts:385`) keeps Milestone 7's
+    wording, that the story's `piggybackMode` decides it, with no
+    `required` line under it.
 25. If [Slice 7c.8](./08-memory-headroom.md) has landed: the
     `generationContext` parity cases in `generation-context.test.ts`
     still drive `buildGenerationContext`, whose signature 7c.8 keeps
     over `readGenerationSources` and `assembleGenerationContext`, and
-    pass unedited beside 7c.8's added cases. 7c.3's comment fix in
-    `generation-context.ts` needs nothing from this slice: the source
-    isn't edited here.
-26. If Milestone 7's Slice 7.15 has landed: the parity tests that build
-    a `PhaseContext` (`chapter-render-parity.test.ts`, and any other
-    this slice adds) build it with `phaseContextFor`, whose
-    `runSettings` default supplies the settings `readMetadataInputs`
-    and the boundary call read, and pass with their expected keys
-    unchanged; no context is spelt out by hand.
+    pass unedited beside 7c.8's added cases.
+26. `chapter-render-parity.test.ts` and
+    `close-agent/render-parity.test.ts` build every `PhaseContext` with
+    `phaseContextFor`, or a helper that delegates to it; none is spelt
+    out by hand. The re-pointed `generation-context.test.ts` cases keep
+    that file's own four-field `phaseCtx`, the pick
+    `buildGenerationContext` takes.
 
 **Mutation checks,** each recorded in the PR (copy aside, mutate, run,
 restore with `cp`; never `git stash`):
@@ -747,10 +751,10 @@ restore with `cp`; never `git stash`):
 - **Where the chapter render captures live.** Recommended: the new
   `chapter-render-parity.test.ts`, borrowing the setup of
   `chapter-close-metadata-call.test.ts` rather than adding to it, since
-  Slice 7.1 pins its bound tests there and 7c.7 drives the
+  that file already holds the call's timeout cases and 7c.7 drives the
   parameterised call there. If the setup can't be borrowed without
-  copying it whole, the cases join that file, and the second to land
-  of 7.1, 7c.7 and this slice keeps the others' cases.
+  copying it whole, the cases join that file, beside the timeout cases,
+  and the second to land of 7c.7 and this slice keeps the other's.
 - **Fixture registries.** `validateRegistry` and `validatePackVariables`
   take an optional `PromptRegistry` so each kind can be proven on a
   fixture; planning picks its shape. Neither has a caller outside

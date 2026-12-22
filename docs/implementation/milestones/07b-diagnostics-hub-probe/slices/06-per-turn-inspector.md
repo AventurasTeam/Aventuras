@@ -54,7 +54,7 @@
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md),
     which passes `blockCutOff` into the narrative report's build
     (`:459-468`); `per-turn-piggyback.ts` with 7c.3, at its fallback
-    rebuilds (`:433-451`, `:661-673`). This slice binds the action id
+    rebuild (`:664-675`). This slice binds the action id
     at `per-turn.ts:429` and `per-turn-piggyback.ts:627`.
 - **Size:** about 21 tasks. The slot updaters and registry entry 1;
   grouping, keys and selection resolution 1; labels and summaries 1;
@@ -989,8 +989,8 @@ mutate, run, restore with `cp`; never `git stash`):
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
     has landed, `per-turn.ts:429` and `per-turn-piggyback.ts:627` sit
     beside its `blockCutOff` lines, which stay: the narrative report's
-    build (`per-turn.ts:459-468`) and the fallback rebuilds
-    (`per-turn-piggyback.ts:433-451,661-673`). If
+    build (`per-turn.ts:459-468`) and the fallback rebuild
+    (`per-turn-piggyback.ts:664-675`). If
     [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
     has landed, `periodic-classifier.ts:427` and `per-turn.ts:605` keep
     `chapter-summary-regen` in their `blockedBy`. 7c.3's, 7c.6's and

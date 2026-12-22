@@ -18,34 +18,29 @@
   the other's lines (Acceptance criteria, "Shared files"):
   - `lib/pipeline/definitions/periodic-classifier.ts` with
     [Slice 7c.7](./07-regenerate-summary.md) (the `blockedBy` array,
-    `:431-436`), Milestone 7's
-    [Slice 7.1](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md)
-    (the `@/lib/ai` import at `:3`, the `phaseStructuredCall` import and
-    call at `:60` and `:247`, the hooks at `:391-409`, and its tests
-    pinning `lastError`; it removes `PASS_TIMEOUT_DEFAULT_MS`),
-    [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md)
-    (`:193`), and Milestone 7b's
+    `:427-432`), and Milestone 7b's
     [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md)
-    (its summary after `:201-214`) and
+    (its summary after `:204-212`, and `turnCaptureSink` in the
+    diagnostics import, `:37`) and
     [Slice 7b.6](../../07b-diagnostics-hub-probe/slices/06-per-turn-inspector.md)
-    (`:285`). This slice edits the pass body (`:196-334`), the import
-    block, and `readKnownHappenings` (`:92-109`), which no other slice
+    (`:283`). This slice edits the pass body (`:194-332`), the import
+    block, and `readKnownHappenings` (`:90-107`), which no other slice
     names.
+  - `lib/pipeline/definitions/periodic-classifier.test.ts` with 7c.7
+    (the pinned array, `:2291`), 7b.1 (its summary cases) and 7b.6 (the
+    embedder's exact arguments, `:1836-1839`, which this slice also
+    edits).
+  - `lib/pipeline/definitions/per-turn.test.ts` with 7c.3, 7c.7 and
+    7b.6: this slice changes one assertion (`:2907`) and keeps their
+    cases.
   - `lib/diagnostics/types.ts`, the turn-capture sink and the
     diagnostics barrel with 7b.1 and 7c.7 (C6), only if this slice
     lands first of the three.
-  - `lib/ai/index.ts` with 7.1, 7.2, 7.3, 7.6 and 7.11, and with
+  - `lib/ai/index.ts` with
     [Slice 7c.8](./08-memory-headroom.md), which exports
     `promptEstimateOf`: append-only, two names here.
-  - `lib/ai/window-check.test.ts` with 7.1, which edits `:433` and
-    `:454` and runs the file as its SDK regression net, and with 7c.8,
-    which adds its own parity case: this slice adds its structured
-    cases.
-  - `lib/ai/context-window.ts` with 7.1, which edits one literal
-    (`:296`) and adds two `case` labels (`:202-203`); this slice adds
-    `countStructuredPrompt`.
-  - Read, not edited: `lib/pipeline/phase-structured-call.ts` and
-    `lib/ai/prompt-schema.ts`, which 7.1 edits.
+  - `lib/ai/window-check.test.ts` with 7c.8, which adds its own parity
+    case: this slice adds its structured cases.
   - With [Slice 7c.4](./04-bundled-pack-guard.md):
     `lib/pipeline/definitions/classifier-context.test.ts`, whose
     variable-set case (`:23-37`) 7c.4 re-points at the periodic
@@ -55,9 +50,6 @@
     `category`) while this slice rewrites six of their descriptions.
     This slice adds no template variable and edits nothing under
     `lib/prompts/bundled`.
-  - `lib/prompts/templateContextMap.ts` also with Milestone 7's
-    [Slice 7.3](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md),
-    which rewrites the `piggybackFires` description (`:385`).
   - Not shared: `lib/classifier/reconcile.ts` and its test, which 7b.6
     leaves to this slice. Of `reconcile.ts`'s callers only
     `periodic-classifier.ts` is edited; `per-turn-creates.ts`,
@@ -95,7 +87,7 @@ holding it until the user cancels.
 Today the pass lists the whole branch (every entity of any status with
 its description, the whole place tree, every thread and relationship),
 renders once, writes `running`, then calls
-(`periodic-classifier.ts:193-255`, `classifier-context.ts:121-166`).
+(`periodic-classifier.ts:191-253`, `classifier-context.ts:121-166`).
 Once that prompt passes a known window the pre-send check refuses it,
 and since an owed pass must succeed before the next turn, the branch
 stops. Canon's Prompt budget replaces this with a deterministic lean
@@ -111,8 +103,8 @@ where this summary differs, canon wins.
 - [milestone.md → C6](../milestone.md#c6--a-new-run-kind-and-two-run-summaries),
   [C7](../milestone.md#c7--prompts-after-the-guard-lands),
   [C8](../milestone.md#c8--shared-files) (the `periodic-classifier.ts`,
-  `lib/ai/index.ts`, run-time settings reads, read-not-edited and
-  classifier-embeds bullets) and [C9](../milestone.md#c9--canon)
+  `lib/ai/index.ts` and classifier-embeds bullets) and
+  [C9](../milestone.md#c9--canon)
 - [milestone.md → Definition of done](../milestone.md#definition-of-done):
   "The periodic pass fits a small window" and "A hung description
   embed doesn't stall a turn"
@@ -136,6 +128,8 @@ where this summary differs, canon wins.
 - [chapter-close.md → Parts](../../../../memory/chapter-close.md#parts)
   (the 32,000-token unknown-window ceiling the budget matches)
 - [generation-pipeline.md → ID placeholder substitution](../../../../generation-pipeline.md#id-placeholder-substitution)
+  and
+  [A run's settings](../../../../generation-pipeline.md#a-runs-settings)
 - [observability.md → Logger contract](../../../../observability.md#logger-contract)
   (three levels, no `info`),
   [Subsystem emission inventory](../../../../observability.md#subsystem-emission-inventory)
@@ -146,10 +140,6 @@ where this summary differs, canon wins.
   [Slice 7b.1 → Run summaries (C1)](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md#run-summaries-c1)
   and
   [Slice 7b.6 → The action id on the classifier's description embeds](../../07b-diagnostics-hub-probe/slices/06-per-turn-inspector.md#the-action-id-on-the-classifiers-description-embeds)
-- [Slice 7.1 → Per-attempt timeouts](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md#per-attempt-timeouts),
-  [Bare `lastError`](../../07-providers-app-settings-onboarding/slices/01-sdk-v7-abort-contract.md#bare-lasterror)
-  and
-  [Slice 7.15 → The phases read the snapshot (C4)](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#the-phases-read-the-snapshot-c4)
 - [code-conventions.md → Module structure](../../../../code-conventions.md#module-structure)
   (`lib/pipeline` imports `lib/ai` and `lib/classifier` through their
   barrels) and
@@ -162,28 +152,32 @@ where this summary differs, canon wins.
 ### The window and the budget, before `running`
 
 The phase keeps its reads and its empty-window return
-(`periodic-classifier.ts:176-214`) and then runs, in this order: the
-resolve, the fit, the run summary, the `running` write (`:245` today),
+(`periodic-classifier.ts:174-212`) and then runs, in this order: the
+resolve, the fit, the run summary, the `running` write (`:243` today),
 the call. Nothing between the empty-window return and the `running`
 write writes the status, except a failed resolve.
 
 - **The resolve.** `modelConfigOf(cfg, open.settings)` moves up from
-  `:242`; `resolveModel('classifier', …)` and
+  `:240`; `resolveModel('classifier', …)` and
   `generationWindow(modelConfig.providers, providerId, modelId)` follow,
   as `closeWindowTokens` does for the close
   (`lib/pipeline/definitions/chapter-close-metadata.ts:31-49`). A story's
   classifier override resolves to its own model and that model's window.
-- **No new settings read.** The resolve reads through the `cfg` binding
-  of `:193`. It adds no `appSettingsStore` reference, so when Slice 7.15
-  moves `:193` to the run's snapshot, the resolve reads the snapshot with
-  no edit of its own, and 7.15's doc gains no site for this slice.
+- **No live settings read.** The resolve reads through the `cfg`
+  binding of `periodic-classifier.ts:191`, the run's own app settings
+  (`ctx.runSettings.appSettings`). `eslint.config.js:370-386` refuses an
+  `appSettingsStore` import in every source file under
+  `lib/pipeline/definitions/` but one, so in the two this slice adds.
 - **A failed resolve** fails the phase before `running`: the status
   takes `nextStatusOnFailure` with the bare kind as `lastError`, and the
   phase returns a `config-resolver` error for target `classifier` and
   phase `classify`, the shape `structuredCallFailure` gives its
-  `not-configured` arm (`lib/pipeline/call-error.ts:64-74`). Pre-flight
-  already resolved the target, so this guards a settings change between
-  pre-flight and the phase.
+  `not-configured` arm (`lib/pipeline/call-error.ts:67-76`). Pre-flight
+  already resolved the target from the same settings, and nothing
+  changes them while the run is in flight
+  ([generation-pipeline.md → A run's settings](../../../../generation-pipeline.md#a-runs-settings)),
+  so no user action reaches this arm. `resolveModel` returns it, and the
+  phase handles it as `closeWindowTokens`' callers do.
 - **The budget.** `classifierTargetBudget(window, maxOutput)` in the new
   `lib/pipeline/definitions/classifier-budget.ts`: for a known window
   `W`, `max(0, W − max(maxOutput ?? 0, min(4096, floor(W / 4))))`; for an
@@ -191,19 +185,20 @@ write writes the status, except a failed resolve.
   `lib/chapters/cut-parts.ts:4`, through the `lib/chapters` barrel the
   file already imports). `maxOutput` is `resolved.params.maxOutput`: the
   pass passes no `defaultMaxOutput`, so the call's ceiling is the
-  settings' alone (`lib/ai/generate.ts:496`).
+  settings' alone (`lib/ai/generate.ts:562`).
 - **A cancel during the fit** returns `aborted` at the next await,
   having written nothing; `onInterrupt` restores the status the run
   found, which is unchanged. **A throw during the fit** reaches
-  `onPhaseException` (`:398-409`), which records the failure; `running`
+  `onPhaseException` (`periodic-classifier.ts:394-406`), which records the failure; `running`
   was never written.
 
 ### Counting as the pre-send check counts
 
-- **Two names join the `lib/ai` barrel** (`lib/ai/index.ts:11-20`, the
+- **Two names join the `lib/ai` barrel** (`lib/ai/index.ts:12-24`, the
   context-window block): `countPromptText`, which exists
-  (`lib/ai/context-window.ts:118-120`), and a new `countStructuredPrompt`
-  beside it in `context-window.ts`:
+  (`lib/ai/context-window.ts:141-143`; its doc comment, `:140`, keeps it
+  to `lib/ai`'s own counting and follows), and a new
+  `countStructuredPrompt` beside it in `context-window.ts`:
 
   ```ts
   /** The pre-send check's count of a structured call's prompt, before the call is made. */
@@ -215,16 +210,19 @@ write writes the status, except a failed resolve.
   ```
 
 - **It counts the two texts the request will carry, not four parts.**
-  Unless `structuredOutput` is `'force-on'` (`generate.ts:516`), the
+  Unless `structuredOutput` is `'force-on'` (`generate.ts:582`), the
   system text is the system half with the contract's system text joined
   as `appendToLastSystem` joins it (`prompt-schema.ts:133-141`), or the
   contract's text alone when the half is blank, since `promptParams`
-  leaves a blank half out (`generate.ts:217-222`); the user text is
+  leaves a blank half out (`generate.ts:237-242`); the user text is
   `withClosing(user, closing)` (`prompt-schema.ts:129-131`). Under
   `'force-on'` they are the non-blank system half and the user half as
-  they are. Each text goes through `countPromptText`, and the two counts
-  are summed: what `countPromptTokens` makes of the request
-  (`context-window.ts:165-187`), so the fit's figure is the check's
+  they are: the schema goes out as the request's response format (about
+  2,000 tokens), which the check doesn't count, so the fit doesn't
+  either. Each text goes
+  through `countPromptText`, and the two counts are summed: what
+  `countPromptTokens` makes of the request
+  (`context-window.ts:188-210`), so the fit's figure is the check's
   estimate, not an approximation of it. Summing the system half, the
   user half and the two contract texts apart, as canon words it, isn't:
   the tokenizer merges across the joins.
@@ -251,7 +249,7 @@ no LLM call.
     (`lib/classifier/window.ts:68`);
   - every entity of any kind and status whose name or a keyword,
     normalized with `normalizeTerm`, `matchTerms` hits
-    (`lib/retrieval/name-index.ts:72`) in a turn's prose, each turn
+    (`lib/retrieval/name-index.ts:68`) in a turn's prose, each turn
     matched on its own so no hit spans two turns;
   - the faction of every relevant character (`characterFactionId`).
 - **The lists.** Known entities: relevant rows full; non-relevant
@@ -264,8 +262,9 @@ no LLM call.
   or `triggeredAtEntryId` is a recent entry, or `matchTerms` hits its
   title in a turn's prose.
 - **Recent entries, read once per window.** `readKnownHappenings`
-  (`periodic-classifier.ts:92-109`) also returns the recent entry ids it
-  reads, and the threads' rule reads that set.
+  (`periodic-classifier.ts:90-107`) also returns the recent entry ids it
+  reads, and the threads' rule reads that set. Its other caller is
+  `scripts/classifier-parse-probe.ts:140-146`.
 - **Two invariants the renders keep.** Every listed place's ancestors
   are listed, so the tree is built over every location and then
   filtered, and each row keeps its full-tree depth. Every id the prompt
@@ -370,17 +369,17 @@ directly and run on the test database.
 - **The watermark on a cut window.** A cut window is truncated and
   covers through turn `k`'s position, never a system row's. Every later
   read of the window in the phase is the fitted one: `sceneOf` in the
-  reconcile loop (`:310`), the planner's `window` (`:325`) and
-  `writeSuccess` (`:367`).
+  reconcile loop (`periodic-classifier.ts:308`), the planner's `window` (`:323`) and
+  `writeSuccess` (`:365`).
 
 ### What reconcile and the planner receive
 
-- **Entities stay the full branch** (`:184`): reconcile's namesakes,
+- **Entities stay the full branch** (`periodic-classifier.ts:182`): reconcile's namesakes,
   `name-taken`, placement and sibling matching see every stored row.
 - **The fitted render's map, happenings and threads** replace the full
-  sets: the map handed to `substituteClassifierIds` (`:271-279`), the
-  happenings and threads given to `idNames` (`:269`), and the planner's
-  `happenings` and `threads` (`:330-331`). A reference to a happening or
+  sets: the map handed to `substituteClassifierIds` (`:269-277`), the
+  happenings and threads given to `idNames` (`:267`), and the planner's
+  `threads` and `happenings` (`:328-329`). A reference to a happening or
   thread the sent prompt didn't list lands in `unseenRefs`
   (`lib/classifier/plan-plot.ts:130-142,249-256`) and writes nothing.
 
@@ -434,8 +433,11 @@ directly and run on the test database.
   `boundedSignal(signal, RECONCILE_EMBED_TIMEOUT_MS)` (`lib/abort.ts:14-47`),
   calls the embedder with the bounded signal, and races the call against
   that signal's abort, so the wait ends at the bound even when an
-  embedder ignores its signal. The losing call's later rejection is
-  caught, and the bound is disposed in `finally`.
+  embedder ignores its signal. The one boot wires does, in part, on a
+  local model: it lists the installed models first, a read that takes no
+  signal (`lib/embedder-swap/app-deps.ts:523`), and one inference can't
+  be interrupted (`lib/embedder/service.ts:40-42`). The losing call's
+  later rejection is caught, and the bound is disposed in `finally`.
 - **Telling an expiry from a cancel.** After a failed or abandoned call,
   in this order: the outer `signal` aborted is a cancel, unscored with no
   log, as today (`:150`); `bounded.expired()` is an expiry, which logs
@@ -443,20 +445,27 @@ directly and run on the test database.
   `{ error: 'description embed timed out after 30000ms' }`, trips the
   breaker and returns unscored; any other error logs its message as
   today and leaves the breaker alone. Passing the bounded signal as
-  `signal` instead would read an expiry as a cancel and log nothing.
+  `signal` instead would read an expiry as a cancel and log nothing. The
+  order reads the signals, not the error's class. A provider embed and a
+  local one do throw `EmbedderCancelledError` for a cancel and
+  `EmbedderCallError` for an expiry (`lib/ai/embedding.ts:137-140`,
+  `lib/embedder/local/cancel.ts:13-20`), but an abandoned call has thrown
+  nothing yet. The local runtime logs an expiry too, as
+  `embedder.local_runtime_failed` at `error`; that line stays.
 - **`EmbedDescriptions` is unchanged** (`:35-39`), so Slice 7b.6's
   `classifierEmbedder(actionId)` and the boot wiring
-  (`lib/embedder-swap/app-deps.ts:416-425`, `lib/boot/bootstrap.ts:150`)
+  (`lib/embedder-swap/app-deps.ts:512-530`, `lib/boot/bootstrap.ts:248`)
   need nothing from this slice.
 - **The per-turn item matcher gets the bound with no edit.** `itemFlag`
-  (`lib/pipeline/definitions/per-turn-creates.ts:298-313`) and its two
-  callers, the turn (`per-turn.ts:436`) and the fallback
-  (`per-turn-piggyback.ts:639`), reach the bound through the default.
-  They score items concurrently (`per-turn-creates.ts:328-333`), so
+  (`lib/pipeline/definitions/per-turn-creates.ts:298-315`) and its two
+  callers, the turn (`per-turn.ts:429`) and the fallback
+  (`per-turn-piggyback.ts:627`), reach the bound through the default.
+  They score items concurrently (`per-turn-creates.ts:328-336`), so
   several items share one 30-second window, and they pass no breaker.
 - **The stale comment** at `reconcile.ts:6-7` says the thresholds' tuning
   surface is "parked until the M7.5 probe work"; it points at the
-  followups' tuning and play-testing section instead.
+  followups' tuning and play-testing section instead, which this PR gives
+  an entry for the two name-match bands (0.75 and 0.5).
 
 ### The circuit breaker
 
@@ -487,8 +496,8 @@ embedBreaker?: EmbedBreaker
   breaker makes `scoreDescriptions` return unscored with no call and no
   log; the namesakes are still found and decided on null scores.
 - The pass creates one `{ tripped: false }` per run in `deps`
-  (`periodic-classifier.ts:282-288`), beside the embedder, and both
-  loops share it, characters then factions (`:289-320`).
+  (`periodic-classifier.ts:280-286`), beside the embedder, and both
+  loops share it, characters then factions (`:287-318`).
 - Only an expiry trips it. A slow call that returns, or a call that
   throws, leaves the next candidate its own full bound.
 
@@ -505,6 +514,24 @@ embedBreaker?: EmbedBreaker
   retired row or an old closed thread being listed give that row the
   relevance the case means (in a turn's scene, or named in its prose),
   rather than asserting it absent.
+- **`ctxWith` wires a classifier.** The harness of
+  `periodic-classifier.test.ts` (`:128-236`) leaves the app settings at
+  their defaults, which assign no profile, and `generateStructured` is
+  mocked, so nothing resolves a model today. With the resolve in the
+  phase, every case that reaches a window would fail on
+  `no-profile-assigned`. `ctxWith` hydrates `CLASSIFIER_WIRED_CONFIG`
+  (`:95-117`) after its `resetAllStores()` and before `phaseContextFor`,
+  which takes the run's settings as it builds the context
+  (`lib/pipeline/__tests__/phase-context.ts:29`).
+- **Assertions that the embedder got the run's own signal.** It gets the
+  bounded one, and Vitest never finds two `AbortSignal`s equal, so these
+  go red: `reconcile.test.ts:448,643,720`,
+  `per-turn-creates.test.ts:1327,1400,1426-1429,1457-1460`,
+  `per-turn.test.ts:2907` and `periodic-classifier.test.ts:1836-1839`.
+  Each keeps its texts. Those about a cancel (`reconcile.test.ts:720`,
+  `per-turn-creates.test.ts:1400`, `per-turn.test.ts:2907`) assert that
+  aborting the run's signal while the embed waits aborts the signal the
+  embedder was given.
 
 ### Canon this PR edits
 
@@ -525,19 +552,21 @@ embedBreaker?: EmbedBreaker
 - `observability.md` →
   [Subsystem emission inventory](../../../../observability.md#subsystem-emission-inventory):
   `prompt_trimmed` is `debug` for Stage 1, `warn` for Stages 2 to 4.
+- `followups.md` →
+  [Tuning and play testing](../../../../followups.md#tuning-and-play-testing):
+  an entry for the reconcile's two name-match bands, which nothing there
+  names today.
 
 ## Scope: out
 
 - The status block, `Run classifier now` and the piggyback record:
   [Slice 7c.3](./03-classifier-panel-piggyback.md).
-- Bare `lastError`, the per-attempt timeout, `PASS_TIMEOUT_DEFAULT_MS`
-  and `boundedStructuredCall`'s outer bound: Milestone 7's Slice 7.1.
-- The run's settings snapshot and moving `:193` onto it: Slice 7.15.
+- The structured call's own bound, which `generateStructured` sets per
+  attempt (`ATTEMPT_TIMEOUT_DEFAULT_MS`), unchanged.
 - The action id on description embeds, `classifierEmbedder(actionId)`
   and `embedClassifierDescriptions` (`lib/embedder-swap/app-deps.ts`):
-  Milestone 7b's Slice 7b.6. The boot wiring in `lib/boot/bootstrap.ts`
-  and `embedTexts`' shape: Milestone 7's Slice 7.12 and 7b.6.
-- `chapter-summary-regen`, its `blockedBy` entry at `:431-436`, and its
+  Milestone 7b's Slice 7b.6.
+- `chapter-summary-regen`, its `blockedBy` entry at `:427-432`, and its
   summary site: [Slice 7c.7](./07-regenerate-summary.md).
 - The bundled pack guard and `TEMPLATE_VARIABLES`:
   [Slice 7c.4](./04-bundled-pack-guard.md). This slice changes no
@@ -545,8 +574,8 @@ embedBreaker?: EmbedBreaker
 - `classifierWindowMaxEntries`, which stays the turn cap it is, internal
   (decided 2026-12-01).
 - The piggyback fallback classifier's prompt, which canon leaves outside
-  the budget; chapter close's Threads task listing every thread
-  ([`parked.md`](../../../../parked.md)).
+  the budget; chapter close's Threads task listing every open thread
+  ([`parked.md`](../../../../parked.md#a-chapter-closes-threads-task-lists-every-open-thread)).
 - Retrieval's and close 3e's embed bound (`EMBED_TIMEOUT_MS`), unchanged.
 - The narrative prompt's headroom in Story Settings:
   [Slice 7c.8](./08-memory-headroom.md).
@@ -574,16 +603,18 @@ so no case passes on a budget that never constrained it.
    `configured`.
 3. Same file, calling the phase directly (through the orchestrator,
    pre-flight's resolve of `PERIODIC_CLASSIFIER_RESOLVES`,
-   `periodic-classifier.ts:65`, fails first), with no profile assigned
-   to `classifier`: the phase returns `failed` with a `config-resolver` error (`no-profile-assigned`,
-   target `classifier`, phase `classify`), the status reads `failed`
-   with `lastError` `no-profile-assigned`, no status write in the run has
-   state `running`, and no structured call is made.
+   `periodic-classifier.ts:63`, fails first), with no profile assigned
+   to `classifier`: the phase returns `failed` with a `config-resolver`
+   error (`no-profile-assigned`, target `classifier`, phase `classify`),
+   the status reads `failed` with `lastError` `no-profile-assigned`, no
+   status write in the run has state `running`, and no structured call
+   is made.
 4. Same file: a run whose signal aborts while the fit awaits its window
    reads returns `aborted`, writes no `running` and leaves the status as
    it found it.
-5. `git diff main -- lib/pipeline/definitions/periodic-classifier.ts`
-   adds no `appSettingsStore` reference.
+5. The fit reads the run's app settings, not the live store: with the
+   classifier's configured window changed in `appSettingsStore` after the
+   run's context is built, case 2's log still reads `window` 8,192.
 
 **Counting.**
 
@@ -781,8 +812,9 @@ counter).
     later rejects. Guarding the log on the bounded signal fails this
     (mutation check).
 30. The outer signal aborted at 10 seconds: unscored, no log, the
-    breaker untripped. An embedder that throws: its message is logged,
-    the breaker untripped. A call answering at 29 seconds scores.
+    breaker untripped, and the signal the embedder was given aborted. An
+    embedder that throws: its message is logged, the breaker untripped. A
+    call answering at 29 seconds scores.
 31. A tripped breaker: unscored with no embedder call and no log;
     `reconcileNewEntity` with an exact namesake then flags `no-signal`.
 32. `periodic-classifier.test.ts`: three new characters with namesakes
@@ -816,39 +848,22 @@ counter).
 **Shared files.** Each holds if the other slice landed first.
 
 37. Slice 7c.7: `periodic-classifier.ts`'s `blockedBy` keeps
-    `chapter-summary-regen` (`:431-436`), and the test that pins the array
-    keeps it; the summary type stays as 7c.7 built it.
-38. Slice 7.1: `PASS_TIMEOUT_DEFAULT_MS` and its import of
-    `CALL_TIMEOUT_DEFAULT_MS` stay gone; the hooks at `:391-409` keep
-    their bare `lastError`; 7.1's cases at
-    `periodic-classifier.test.ts:2863,2904,2947` pass with the bare
-    cause, and so does this slice's resolve-failure case.
-    `lib/ai/context-window.ts` keeps `countStructuredPrompt` beside
-    7.1's `:296` edit, and `lib/ai/window-check.test.ts` keeps this
-    slice's parity cases beside 7.1's `:433` and `:454` edits. The
-    cases pass on 7.1's SDK version, and `countStructuredPrompt` follows
-    any change 7.1 makes to how the system half or the contract reaches
-    the request (`prompt-schema.ts:133-141`, the system message kept in
-    middleware).
-39. Slice 7.15: the `cfg` at `:193` is the run's snapshot, the resolve
-    reads through it, and `grep -c appSettingsStore` on
-    `periodic-classifier.ts` prints 0.
-40. Slice 7b.1: no `recordSummary` call sits at the empty-window return;
+    `chapter-summary-regen` (`:427-432`), and the test that pins the array
+    keeps it (`periodic-classifier.test.ts:2291`); the summary type stays
+    as 7c.7 built it.
+38. Slice 7b.1: no `recordSummary` call sits at the empty-window return;
     the one call follows the fit; 7b.1's case that an empty window holds
-    no summary passes, and its case on a pass's positions reads the
+    no summary passes, and its cases on a pass's positions read the
     fitted window.
-41. Slice 7b.6: `deps` holds `embedDescriptions: classifierEmbedder(ctx.actionId)`
+39. Slice 7b.6: `deps` holds `embedDescriptions: classifierEmbedder(ctx.actionId)`
     beside `embedBreaker`, and its case that a configured embedder
-    receives the run's action id passes.
-42. Slice 7.3, on `lib/prompts/templateContextMap.ts`: its
-    `piggybackFires` description (`:385` today) keeps 7.3's wording, and
-    this slice's diff of the file touches only the six
-    `classifierContext` descriptions (criterion 35).
-43. Slices 7.1, 7.2, 7.3, 7.6, 7.11 and 7c.8: `lib/ai/index.ts` keeps
-    their exports, 7c.8's `promptEstimateOf` among them, beside this
-    slice's two. If 7c.8 has landed, `lib/ai/window-check.test.ts` keeps
-    its `streamText` case beside this slice's structured ones.
-44. Slice 7c.4: the variable-set case of `classifier-context.test.ts`
+    receives the run's action id passes: at
+    `periodic-classifier.test.ts:1836-1839` the assertion checks the
+    texts, a signal and `h.ctx.actionId`.
+40. Slice 7c.8: `lib/ai/index.ts` keeps `promptEstimateOf` beside this
+    slice's two names, and `lib/ai/window-check.test.ts` its `streamText`
+    case beside this slice's structured ones.
+41. Slice 7c.4: the variable-set case of `classifier-context.test.ts`
     (`:23-37` today) keeps 7c.4's form, the builder's keys equal to the
     periodic classifier's registry entry both ways, every key present,
     with its context built from a listing.
@@ -859,13 +874,13 @@ counter).
 
 **The gate.**
 
-45. Each mutation check above is recorded in the PR: the file copied
+42. Each mutation check above is recorded in the PR: the file copied
     aside, mutated, the named test run red, the file restored with `cp`,
     never `git stash`. Also red: `running` written before or during the
     fit (case 4); the planner given every happening (case 22's second
     half). The tier-order and staged-place mutations are cases 15 and
     16's.
-46. `pnpm lint`, `pnpm format:check`, `pnpm typecheck`,
+43. `pnpm lint`, `pnpm format:check`, `pnpm typecheck`,
     `pnpm compiler:check`, `pnpm test:run`, `pnpm lint:docs` and
     `pnpm test:e2e` pass; the existing periodic-classifier specs pass
     unedited.
@@ -886,7 +901,7 @@ counter).
   - `lib/pipeline/definitions/periodic-classifier-window.test.ts` (new):
     the pass through the orchestrator on `MockLanguageModelV4`, where
     the real pre-send check runs. The other pass suites mock
-    `generateStructured` (`periodic-classifier.test.ts:81-84`), so the
+    `generateStructured` (`periodic-classifier.test.ts:82-85`), so the
     check never runs there.
   - `lib/classifier/reconcile.test.ts`: the bound, a cancel, the breaker.
   - `lib/pipeline/definitions/per-turn-creates.test.ts`: the item bound.
