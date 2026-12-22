@@ -1,7 +1,14 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { generateStructured } from '@/lib/ai'
 import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
+import {
+  __resetDiagnosticsGate,
+  clearBuffers,
+  configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
+  turnCaptureSink,
+} from '@/lib/diagnostics'
 import { runPreflight } from '@/lib/pipeline/runtime/preflight'
 import type {
   PhaseContext,
@@ -950,5 +957,62 @@ describe('suggestion-refresh emission phase', () => {
     expect(prompt).toContain('The gate groans open.')
     expect(prompt).toContain('THE LATEST TURN.')
     expect(events[0]).toMatchObject({ entryId: 'entry-2' })
+  })
+})
+
+describe("suggestion-refresh emission phase's run summary", () => {
+  const summary = () =>
+    getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === 'act_1')?.summary
+
+  beforeEach(() => {
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    turnCaptureSink.beginTurn({ actionId: 'act_1', kind: SUGGESTION_REFRESH_KIND, branchId: 'b1' })
+  })
+
+  afterEach(() => {
+    clearBuffers()
+    __resetDiagnosticsGate()
+  })
+
+  it('records the anchor entry, not a user_action tail', async () => {
+    openStory()
+    hydrate([
+      TARGET_ENTRY,
+      { ...TARGET_ENTRY, id: 'entry-action', position: 2, kind: 'user_action', content: 'I run.' },
+    ])
+    wireAppSettings()
+    generateStructuredMock.mockResolvedValue(okChips([{ categoryRef: 'cat1', text: 'Draw.' }]))
+
+    const { result } = await runEmission()
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(summary()).toEqual({ kind: 'suggestion-refresh', targetEntryId: 'entry-1' })
+  })
+
+  it('records the anchor before the call, so a failed call keeps it', async () => {
+    openStory()
+    hydrate()
+    wireAppSettings()
+    generateStructuredMock.mockResolvedValue({
+      status: 'failed',
+      recoverable: [],
+      error: { tier: 'provider', reason: 'network', detail: 'boom' },
+    })
+
+    const { result } = await runEmission()
+
+    expect(result).toMatchObject({ status: 'failed' })
+    expect(summary()).toEqual({ kind: 'suggestion-refresh', targetEntryId: 'entry-1' })
+  })
+
+  it('records nothing when no entry anchors the refresh', async () => {
+    openStory()
+    hydrate([{ ...TARGET_ENTRY, id: 'entry-system', kind: 'system' }])
+    wireAppSettings()
+
+    const { result } = await runEmission()
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(summary()).toBeUndefined()
   })
 })

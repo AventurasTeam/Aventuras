@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { generateStructured, modelConfigOf } from '@/lib/ai'
+import { turnCaptureSink } from '@/lib/diagnostics'
 import {
   findSuggestionAnchor,
   resolveSuggestionEmission,
@@ -120,6 +121,10 @@ async function* suggestionEmissionPhase(
     ctx.log.warn('classifier.suggestions_refresh_no_anchor', { branchId: ctx.branchId })
     return { status: 'completed' }
   }
+  turnCaptureSink.recordSummary(ctx.actionId, {
+    kind: 'suggestion-refresh',
+    targetEntryId: target.id,
+  })
 
   const guidance = input.refreshGuidance.trim()
   const cfg = ctx.runSettings.appSettings
