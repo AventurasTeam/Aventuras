@@ -513,14 +513,14 @@
               <div class="flex flex-wrap gap-1.5 pt-0.5">
                 {#if Array.isArray(protagonist.traits)}
                   {#each protagonist.traits as trait, i (i)}
-                    <Badge variant="secondary" class="h-5 px-1.5 text-[10px] font-normal"
-                      >{trait}</Badge
-                    >
+                    <Badge variant="secondary" class="h-5 px-1.5 text-[10px] font-normal">
+                      {trait}
+                    </Badge>
                   {/each}
                 {:else if typeof protagonist.traits === 'string'}
-                  <Badge variant="secondary" class="h-5 px-1.5 text-[10px] font-normal"
-                    >{protagonist.traits}</Badge
-                  >
+                  <Badge variant="secondary" class="h-5 px-1.5 text-[10px] font-normal">
+                    {protagonist.traits}
+                  </Badge>
                 {/if}
               </div>
             {/if}

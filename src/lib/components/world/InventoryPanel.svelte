@@ -257,9 +257,9 @@
                 <h4 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
                   Editing {item.name}
                 </h4>
-                <Button variant="text" size="icon" class="h-6 w-6" onclick={cancelEdit}
-                  ><X class="h-4 w-4" /></Button
-                >
+                <Button variant="text" size="icon" class="h-6 w-6" onclick={cancelEdit}>
+                  <X class="h-4 w-4" />
+                </Button>
               </div>
 
               <div class="grid grid-cols-2 gap-3">
@@ -347,9 +347,9 @@
                     <Select.Item value="" disabled>No locations available</Select.Item>
                   {:else}
                     {#each story.locations as location (location.id)}
-                      <Select.Item value={location.id} label={location.name}
-                        >{location.name}</Select.Item
-                      >
+                      <Select.Item value={location.id} label={location.name}>
+                        {location.name}
+                      </Select.Item>
                     {/each}
                   {/if}
                 </Select.Content>
@@ -502,9 +502,9 @@
                 <h4 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
                   Editing {item.name}
                 </h4>
-                <Button variant="text" size="icon" class="h-6 w-6" onclick={cancelEdit}
-                  ><X class="h-4 w-4" /></Button
-                >
+                <Button variant="text" size="icon" class="h-6 w-6" onclick={cancelEdit}>
+                  <X class="h-4 w-4" />
+                </Button>
               </div>
 
               <div class="grid grid-cols-2 gap-3">
@@ -592,9 +592,9 @@
                     <Select.Item value="" disabled>No locations available</Select.Item>
                   {:else}
                     {#each story.locations as location (location.id)}
-                      <Select.Item value={location.id} label={location.name}
-                        >{location.name}</Select.Item
-                      >
+                      <Select.Item value={location.id} label={location.name}>
+                        {location.name}
+                      </Select.Item>
                     {/each}
                   {/if}
                 </Select.Content>
@@ -757,9 +757,9 @@
                 <h4 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
                   Editing {item.name}
                 </h4>
-                <Button variant="text" size="icon" class="h-6 w-6" onclick={cancelEdit}
-                  ><X class="h-4 w-4" /></Button
-                >
+                <Button variant="text" size="icon" class="h-6 w-6" onclick={cancelEdit}>
+                  <X class="h-4 w-4" />
+                </Button>
               </div>
 
               <div class="grid grid-cols-2 gap-3">
@@ -840,9 +840,9 @@
                     <Select.Item value="" disabled>No locations available</Select.Item>
                   {:else}
                     {#each story.locations as location (location.id)}
-                      <Select.Item value={location.id} label={location.name}
-                        >{location.name}</Select.Item
-                      >
+                      <Select.Item value={location.id} label={location.name}>
+                        {location.name}
+                      </Select.Item>
                     {/each}
                   {/if}
                 </Select.Content>

@@ -235,18 +235,21 @@
     <Badge
       variant="outline"
       class="border-green-500/40 bg-green-500/5 text-green-700 dark:text-green-400"
-      >Tier 1: {tierCount(entries, 1)}</Badge
     >
+      Tier 1: {tierCount(entries, 1)}
+    </Badge>
     <Badge
       variant="outline"
       class="border-amber-500/40 bg-amber-500/5 text-amber-700 dark:text-amber-400"
-      >Tier 2: {tierCount(entries, 2)}</Badge
     >
+      Tier 2: {tierCount(entries, 2)}
+    </Badge>
     <Badge
       variant="outline"
       class="border-purple-500/40 bg-purple-500/5 text-purple-700 dark:text-purple-400"
-      >Tier 3: {tierCount(entries, 3)}</Badge
     >
+      Tier 3: {tierCount(entries, 3)}
+    </Badge>
   </div>
 {/snippet}
 
@@ -265,9 +268,9 @@
         {groupLabels[key].label}
         <span class="text-muted-foreground ml-1 font-normal">({entries.length})</span>
       </h4>
-      <span class="text-muted-foreground/60 truncate text-[11px]"
-        >{groupLabels[key].description}</span
-      >
+      <span class="text-muted-foreground/60 truncate text-[11px]">
+        {groupLabels[key].description}
+      </span>
     </div>
 
     <div class="grid gap-1">
@@ -284,8 +287,9 @@
 
           <span
             class="text-muted-foreground shrink-0 text-[10px] tracking-wide uppercase opacity-70"
-            >{entry.type}</span
           >
+            {entry.type}
+          </span>
 
           {#if entry.reason && entry.stickyPositionsLeft === undefined}
             <span class="text-muted-foreground min-w-0 truncate text-xs" title={entry.reason}>
@@ -383,13 +387,15 @@
                     <span
                       class="text-muted-foreground bg-background rounded border px-2.5 py-0.5 font-mono text-xs"
                       title="Tokens these two blocks cost in the prompt, counted when they were built"
-                      >~{formatTokens(totalTokens)} tok</span
                     >
+                      ~{formatTokens(totalTokens)} tok
+                    </span>
                   {/if}
                   <span
                     class="text-foreground bg-background rounded border px-2.5 py-0.5 font-mono font-bold"
-                    >{total}</span
                   >
+                    {total}
+                  </span>
                 </div>
               </div>
               {#each sections as section (section.title)}

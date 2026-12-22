@@ -142,9 +142,9 @@
             </div>
 
             <div class="mb-2 space-y-1.5">
-              <Label class="text-muted-foreground text-[10px] tracking-wider uppercase"
-                >Appearance</Label
-              >
+              <Label class="text-muted-foreground text-[10px] tracking-wider uppercase">
+                Appearance
+              </Label>
               <Textarea
                 value={protagonistVisualDescriptors}
                 oninput={(e) => onProtagonistDescriptorsChange(e.currentTarget.value)}

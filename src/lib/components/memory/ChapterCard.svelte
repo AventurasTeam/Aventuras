@@ -111,9 +111,9 @@
         </span>
         {#if chapter.title}
           <span class="text-muted-foreground hidden text-sm sm:inline">—</span>
-          <span class="text-primary max-w-[150px] truncate text-sm sm:max-w-none"
-            >{chapter.title}</span
-          >
+          <span class="text-primary max-w-[150px] truncate text-sm sm:max-w-none">
+            {chapter.title}
+          </span>
         {/if}
       </div>
     </div>
@@ -235,10 +235,11 @@
           {entries.length}
           {entries.length === 1 ? 'entry' : 'entries'}{#if entryRange}<span
               class="text-muted-foreground/70 ml-1 inline-flex items-center gap-0.5"
-              >(<MilestoneIcon class="h-3.5 w-3.5" />{entryRange.first === entryRange.last
+            >
+              (<MilestoneIcon class="h-3.5 w-3.5" />{entryRange.first === entryRange.last
                 ? `${entryRange.first}`
-                : `${entryRange.first} → ${entryRange.last}`})</span
-            >{/if}
+                : `${entryRange.first} → ${entryRange.last}`})
+            </span>{/if}
         </span>
       </Button>
     </div>

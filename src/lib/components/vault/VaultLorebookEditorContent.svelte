@@ -878,9 +878,9 @@
                     class="border-surface-700 bg-surface-900 flex justify-between rounded-lg border p-2.5"
                   >
                     <span class="text-surface-400">Active Entries</span>
-                    <span class="text-surface-200 font-semibold"
-                      >{entries.filter((e) => e.injectionMode !== 'never').length}</span
-                    >
+                    <span class="text-surface-200 font-semibold">
+                      {entries.filter((e) => e.injectionMode !== 'never').length}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1017,9 +1017,9 @@
                     </div>
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-1.5 text-xs font-medium">
-                        <span class={cn('truncate', isBeingRemoved && 'line-through')}
-                          >{entry.name}</span
-                        >
+                        <span class={cn('truncate', isBeingRemoved && 'line-through')}>
+                          {entry.name}
+                        </span>
                         {#if pendingAction === 'edit'}
                           <span class="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500"
                           ></span>

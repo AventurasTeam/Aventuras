@@ -550,9 +550,9 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <span class="text-muted-foreground text-[10px] font-semibold tracking-wider uppercase"
-          >Size</span
-        >
+        <span class="text-muted-foreground text-[10px] font-semibold tracking-wider uppercase">
+          Size
+        </span>
         <Select.Root
           type="single"
           value={String(pageSize)}

@@ -183,9 +183,9 @@
           <div class="flex items-start gap-2.5">
             <AlertCircle class="text-destructive mt-0.5 h-5 w-5 flex-shrink-0" />
             <div>
-              <AlertTitle class="text-destructive mb-0 text-sm font-semibold"
-                >Lore Management Failed</AlertTitle
-              >
+              <AlertTitle class="text-destructive mb-0 text-sm font-semibold">
+                Lore Management Failed
+              </AlertTitle>
               <AlertDescription class="text-destructive/90 mt-0.5 text-xs">
                 {ui.loreManagementError}
               </AlertDescription>

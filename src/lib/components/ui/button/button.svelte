@@ -168,8 +168,9 @@
     >
       {#if Icon}<Icon class={responsiveIconClass} />{/if}
       {#if mobileLabel}<span data-button-label class="inline sm:hidden">{mobileLabel}</span>{/if}
-      {#if label}<span data-button-label class="hidden -translate-y-px sm:inline">{label}</span
-        >{/if}
+      {#if label}<span data-button-label class="hidden -translate-y-px sm:inline">
+          {label}
+        </span>{/if}
       {#if children && !label}<span class="hidden sm:inline">{@render children()}</span>{/if}
       {#if EndIcon}<EndIcon class="hidden h-3 w-3 opacity-50 sm:inline" />{/if}
     </a>
@@ -184,8 +185,9 @@
     >
       {#if Icon}<Icon class={responsiveIconClass} />{/if}
       {#if mobileLabel}<span data-button-label class="inline sm:hidden">{mobileLabel}</span>{/if}
-      {#if label}<span data-button-label class="hidden -translate-y-px sm:inline">{label}</span
-        >{/if}
+      {#if label}<span data-button-label class="hidden -translate-y-px sm:inline">
+          {label}
+        </span>{/if}
       {#if children && !label}<span class="hidden sm:inline">{@render children()}</span>{/if}
       {#if EndIcon}<EndIcon class="hidden h-3 w-3 opacity-50 sm:inline" />{/if}
     </button>

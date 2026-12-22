@@ -8,7 +8,7 @@ import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
-import type { LanguageModelV4 } from '@ai-sdk/provider'
+import type { LanguageModelV3, LanguageModelV4 } from '@ai-sdk/provider'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import { createPollinations } from 'ai-sdk-pollinations'
 import { createXai } from '@ai-sdk/xai'
@@ -51,7 +51,7 @@ function createProviderFromProfile(options: {
   structuredOutputs?: boolean
   manualBody?: string
   serviceId?: string
-}) {
+}): (modelId: string) => LanguageModelV3 | LanguageModelV4 {
   const { profile, presetId, debugId, structuredOutputs, manualBody, serviceId } = options
   const fetch = createTimeoutFetch(
     settings.apiSettings.llmTimeoutMs,
