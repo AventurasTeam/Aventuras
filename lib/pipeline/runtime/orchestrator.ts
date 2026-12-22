@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 
-import type { GroupOutcome, MutationResult } from '@/lib/actions/types'
+import type { DescribedWriteError, GroupOutcome, MutationResult } from '@/lib/actions/types'
 import { pipelineRuns, type DbCtx } from '@/lib/db'
 import {
   isDiagnosticsEnabled,
@@ -33,6 +33,7 @@ import {
   applyDeltaAction,
   applyDeltaActionGroupWithOutcomes,
   describeReplayError,
+  describeWriteError,
   holdBranchWriteExclusive,
   releaseBranchWriteExclusive,
   reverseRunGroup,
@@ -46,10 +47,12 @@ import { runPreflight, runPreflightSnapshot } from './preflight'
 
 class ActionLayerError extends Error {
   readonly detail: string
-  constructor(detail: string) {
+  readonly write: DescribedWriteError | undefined
+  constructor(detail: string, write?: DescribedWriteError) {
     super(detail)
     this.name = 'ActionLayerError'
     this.detail = detail
+    this.write = write
   }
 }
 
@@ -57,6 +60,21 @@ class ActionRejectedError extends ActionLayerError {
   constructor(reason: string) {
     super(reason)
     this.name = 'ActionRejectedError'
+  }
+}
+
+// A refusal can name a table of its own; only a write the database refused sets constraintViolated.
+function writeFieldsOf(error: PipelineError): {
+  tableName?: string
+  targetId?: string
+  constraintViolated?: string
+} {
+  if (error.kind !== 'action-layer' || error.constraintViolated === undefined) return {}
+  const { tableName, targetId, constraintViolated } = error
+  return {
+    ...(tableName === undefined ? {} : { tableName }),
+    ...(targetId === undefined ? {} : { targetId }),
+    constraintViolated,
   }
 }
 
@@ -233,7 +251,7 @@ async function dispatchGroup(
       ctx,
     )
   } catch (e) {
-    throw new ActionLayerError(messageOf(e))
+    throw new ActionLayerError(messageOf(e), describeWriteError(e))
   }
 }
 
@@ -258,7 +276,7 @@ async function handleEvent(
     } catch (e) {
       // A throw from the action layer (e.g. a DB constraint) is an action-layer
       // failure, not an orchestrator bug — preserve the kind for diagnostics.
-      throw new ActionLayerError(messageOf(e))
+      throw new ActionLayerError(messageOf(e), describeWriteError(e))
     }
     if (result.status === 'rejected') {
       // A handler marks a rejection 'noop' when the action was well-formed and
@@ -575,7 +593,13 @@ async function abortRun(run: RunState, ctx: RunCtx, cause: AbortCause): Promise<
       runId: run.runId,
       outcome,
       reason: cause.reason,
-      ...(failure ? { errorKind: failure.kind, errorDetail: pipelineErrorDetail(failure) } : {}),
+      ...(failure
+        ? {
+            errorKind: failure.kind,
+            errorDetail: pipelineErrorDetail(failure),
+            ...writeFieldsOf(failure),
+          }
+        : {}),
     },
     { actionId: run.actionId },
   )
@@ -635,11 +659,16 @@ async function runPhases(
   } catch (e) {
     const error: PipelineError =
       e instanceof ActionLayerError
-        ? { kind: 'action-layer', detail: e.detail }
+        ? { kind: 'action-layer', detail: e.detail, ...e.write }
         : { kind: 'orchestrator', detail: messageOf(e) }
     logger.error(
       'pipeline.phase_exception',
-      { runId: run.runId, errorKind: error.kind, errorDetail: error.detail },
+      {
+        runId: run.runId,
+        errorKind: error.kind,
+        errorDetail: error.detail,
+        ...writeFieldsOf(error),
+      },
       { actionId: run.actionId },
     )
     return { kind: 'aborted', cause: { reason: 'phase-failure', error, threw: true } }
