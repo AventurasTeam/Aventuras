@@ -681,5 +681,18 @@ describe('createFetchWithCapture', () => {
       expect(failure()).toBe(rewriteError)
       expect(fetchImpl).not.toHaveBeenCalled()
     })
+
+    it('records the build error itself when the signal has already timed out', async () => {
+      const bounded = boundedSignal(undefined, 1)
+      await vi.waitFor(() => expect(bounded.signal.aborted).toBe(true))
+      const wrappedFetch = createFetchWithCapture({ source: 'unit-test' })
+
+      const thrown = await settle(
+        wrappedFetch('http://example.test:99999/v1', { signal: bounded.signal }),
+      )
+
+      expect(thrown).toBeInstanceOf(TypeError)
+      expect(failure()).toBe(thrown)
+    })
   })
 })
