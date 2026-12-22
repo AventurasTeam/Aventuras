@@ -849,9 +849,9 @@
               {/if}
             </p>
             <div class={PAIR_ROW}>
-              <Button variant="outline" class={PAIR_BUTTON} onclick={discardReceived}
-                >Discard</Button
-              >
+              <Button variant="outline" class={PAIR_BUTTON} onclick={discardReceived}>
+                Discard
+              </Button>
               <Button class={PAIR_BUTTON} onclick={retryReceived}>Import</Button>
             </div>
           </div>

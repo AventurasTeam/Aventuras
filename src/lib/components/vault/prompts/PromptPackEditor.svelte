@@ -386,9 +386,9 @@
       {:else if fullPack}
         <h2 class="min-w-0 shrink truncate font-semibold">{fullPack.pack.name}</h2>
         {#if isEditorDirty}
-          <Badge variant="outline" class="shrink-0 border-yellow-500/50 text-xs text-yellow-500"
-            >Unsaved</Badge
-          >
+          <Badge variant="outline" class="shrink-0 border-yellow-500/50 text-xs text-yellow-500">
+            Unsaved
+          </Badge>
         {/if}
       {/if}
 
@@ -406,12 +406,12 @@
               size="sm"
               class="mr-1 gap-0"
             >
-              <ToggleGroup.Item value="system" class="h-7 rounded-r-none px-2.5 text-xs"
-                >System</ToggleGroup.Item
-              >
-              <ToggleGroup.Item value="user" class="h-7 rounded-l-none px-2.5 text-xs"
-                >User</ToggleGroup.Item
-              >
+              <ToggleGroup.Item value="system" class="h-7 rounded-r-none px-2.5 text-xs">
+                System
+              </ToggleGroup.Item>
+              <ToggleGroup.Item value="user" class="h-7 rounded-l-none px-2.5 text-xs">
+                User
+              </ToggleGroup.Item>
             </ToggleGroup.Root>
           {/if}
 
@@ -503,12 +503,12 @@
             size="sm"
             class="gap-0"
           >
-            <ToggleGroup.Item value="system" class="h-7 rounded-r-none px-2.5 text-xs"
-              >System</ToggleGroup.Item
-            >
-            <ToggleGroup.Item value="user" class="h-7 rounded-l-none px-2.5 text-xs"
-              >User</ToggleGroup.Item
-            >
+            <ToggleGroup.Item value="system" class="h-7 rounded-r-none px-2.5 text-xs">
+              System
+            </ToggleGroup.Item>
+            <ToggleGroup.Item value="user" class="h-7 rounded-l-none px-2.5 text-xs">
+              User
+            </ToggleGroup.Item>
           </ToggleGroup.Root>
         {/if}
 

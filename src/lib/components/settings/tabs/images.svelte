@@ -1681,9 +1681,9 @@
                             <span class="block truncate">
                               <code class="text-xs">{input.nodeId}</code>
                               {input.title}
-                              <span class="text-muted-foreground"
-                                >{input.name}: {previewOf(input.value)}</span
-                              >
+                              <span class="text-muted-foreground">
+                                {input.name}: {previewOf(input.value)}
+                              </span>
                             </span>
                           </Label>
                         </div>
@@ -1769,9 +1769,9 @@
                 {#if selectedReferenceInputs.length > 0}
                   <div class="flex items-center justify-between gap-3 pt-1">
                     <div>
-                      <Label for="comfy-input-references"
-                        >Store references in the input folder</Label
-                      >
+                      <Label for="comfy-input-references">
+                        Store references in the input folder
+                      </Label>
                       <p class="text-muted-foreground">
                         Use this if reference images fail to load. ComfyUI never clears this folder;
                         the default temp folder is emptied on restart.
@@ -1791,9 +1791,9 @@
                 </summary>
                 <ol class="text-muted-foreground mt-1 space-y-1.5 pl-1">
                   <li>
-                    <span class="text-foreground font-medium"
-                      >1. Start ComfyUI with CORS enabled:</span
-                    >
+                    <span class="text-foreground font-medium">
+                      1. Start ComfyUI with CORS enabled:
+                    </span>
                     <br />
                     <code class="bg-muted mt-0.5 inline-block rounded px-1.5 py-0.5 text-[11px]">
                       python main.py --enable-cors-header

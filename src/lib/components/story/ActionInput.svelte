@@ -1585,14 +1585,18 @@
           {#if !stopBlockedBy}<button
               onclick={handleStopGeneration}
               class="flex h-11 w-11 flex-shrink-0 -translate-y-0.5 animate-pulse items-center justify-center rounded-lg p-0 text-red-400 transition-all hover:text-red-300 active:scale-95 sm:translate-y-0"
-              title="Stop generation"><Square class="h-6 w-6" /></button
+              title="Stop generation"
             >
+              <Square class="h-6 w-6" />
+            </button>
           {:else}<button
               aria-disabled="true"
               onclick={() => ui.showToast(stopBlockedBy!, 'info')}
               class="flex h-11 w-11 flex-shrink-0 cursor-not-allowed items-center justify-center rounded-lg p-0 text-red-400 opacity-50"
-              title={stopBlockedBy}><Square class="h-6 w-6" /></button
-            >{/if}
+              title={stopBlockedBy}
+            >
+              <Square class="h-6 w-6" />
+            </button>{/if}
         {:else}<button
             onclick={handleSubmit}
             disabled={!inputValue.trim() || blockGeneration}
@@ -1605,8 +1609,10 @@
               ? 'AI configuration incomplete — check Settings'
               : awaitingAnswer
                 ? SEND_WAITS
-                : `Send direction (${sendKeyHint})`}><Send class="h-6 w-6" /></button
-          >{/if}
+                : `Send direction (${sendKeyHint})`}
+          >
+            <Send class="h-6 w-6" />
+          </button>{/if}
       </div>
     </div>
   {:else}
@@ -1634,8 +1640,9 @@
                 ? actionActiveStyles[type]
                 : `text-surface-500 hover:${actionButtonStyles[type]}`}"
               onclick={() => (actionType = type)}
-              ><Icon class="h-3 w-3 sm:h-3.5 sm:w-3.5" /><span>{actionLabels[type]}</span></button
-            >{/each}
+            >
+              <Icon class="h-3 w-3 sm:h-3.5 sm:w-3.5" /><span>{actionLabels[type]}</span>
+            </button>{/each}
         </div>
       {/if}
       <div class="mb-3 flex items-center gap-1 sm:mb-0 sm:items-end sm:p-1">
@@ -1661,14 +1668,18 @@
           {#if !stopBlockedBy}<button
               onclick={handleStopGeneration}
               class="flex h-11 w-11 shrink-0 -translate-y-0.5 animate-pulse items-center justify-center rounded-lg p-0 text-red-400 transition-all hover:text-red-300 active:scale-95 sm:translate-y-0"
-              title="Stop generation"><Square class="h-6 w-6" /></button
+              title="Stop generation"
             >
+              <Square class="h-6 w-6" />
+            </button>
           {:else}<button
               aria-disabled="true"
               onclick={() => ui.showToast(stopBlockedBy!, 'info')}
               class="flex h-11 w-11 shrink-0 cursor-not-allowed items-center justify-center rounded-lg p-0 text-red-400 opacity-50"
-              title={stopBlockedBy}><Square class="h-6 w-6" /></button
-            >{/if}
+              title={stopBlockedBy}
+            >
+              <Square class="h-6 w-6" />
+            </button>{/if}
         {:else}<button
             onclick={handleSubmit}
             disabled={!inputValue.trim() || blockGeneration}
@@ -1682,8 +1693,10 @@
               ? 'AI configuration incomplete — check Settings'
               : awaitingAnswer
                 ? SEND_WAITS
-                : `Send (${sendKeyHint})`}><Send class="h-6 w-6" /></button
-          >{/if}
+                : `Send (${sendKeyHint})`}
+          >
+            <Send class="h-6 w-6" />
+          </button>{/if}
       </div>
     </div>
   {/if}

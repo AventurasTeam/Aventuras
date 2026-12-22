@@ -1261,9 +1261,9 @@
                                   {:else}
                                     <Wrench class="text-surface-500 h-3 w-3 flex-shrink-0" />
                                   {/if}
-                                  <span class="text-surface-300 font-medium"
-                                    >{formatToolCallName(toolCall.name)}</span
-                                  >
+                                  <span class="text-surface-300 font-medium">
+                                    {formatToolCallName(toolCall.name)}
+                                  </span>
                                 </div>
                               {/each}
                             </div>
@@ -1311,9 +1311,9 @@
                               {:else}
                                 <Wrench class="text-surface-500 h-3 w-3 flex-shrink-0" />
                               {/if}
-                              <span class="text-surface-400 font-medium"
-                                >{formatToolCallName(toolCall.name)}</span
-                              >
+                              <span class="text-surface-400 font-medium">
+                                {formatToolCallName(toolCall.name)}
+                              </span>
                             </div>
                           {/if}
                           {#if toolCall.imageUrl}

@@ -91,8 +91,10 @@
         </p>
         <p class="text-muted-foreground mt-1 max-w-sm text-xs">
           Custom variables let you add configurable values to your templates. Use <code
-            class="bg-muted rounded px-1 py-0.5 font-mono">{`{{ variable_name }}`}</code
-          > syntax in templates.
+            class="bg-muted rounded px-1 py-0.5 font-mono"
+          >
+            {`{{ variable_name }}`}
+          </code> syntax in templates.
         </p>
         <Button variant="outline" size="sm" class="mt-4 gap-1" onclick={handleAddVariable}>
           <Plus class="h-3.5 w-3.5" />

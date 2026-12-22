@@ -210,9 +210,9 @@
           {/if}
         </div>
         {#if settings.uiSettings.showWordCount}
-          <span class="text-muted-foreground hidden text-sm sm:-translate-y-px lg:inline"
-            >({story.wordCount} words)</span
-          >
+          <span class="text-muted-foreground hidden text-sm sm:-translate-y-px lg:inline">
+            ({story.wordCount} words)
+          </span>
         {/if}
       {:else}
         <!-- App Branding (Library Mode) -->
@@ -338,9 +338,9 @@
             <Bug class="text-muted-foreground h-4 w-4" />
             Active Context
             {#if activeContextCount > 0}
-              <span class="text-muted-foreground ml-auto font-mono text-xs"
-                >{activeContextCount}</span
-              >
+              <span class="text-muted-foreground ml-auto font-mono text-xs">
+                {activeContextCount}
+              </span>
             {/if}
           </DropdownMenu.Item>
           <DropdownMenu.Separator class="sm:hidden" />

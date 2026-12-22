@@ -483,12 +483,12 @@
                       <!-- Wrapped rather than truncated: a name the reader chose is the only thing
                        telling these rows apart, and a touch device has no tooltip to fall back
                        on. The list is a handful of rows, so the vertical space is affordable. -->
-                      <span class="text-surface-200 block text-sm break-words"
-                        >{landmark.label}</span
-                      >
-                      <span class="text-surface-500 block truncate text-xs"
-                        >{landmark.branchName}</span
-                      >
+                      <span class="text-surface-200 block text-sm break-words">
+                        {landmark.label}
+                      </span>
+                      <span class="text-surface-500 block truncate text-xs">
+                        {landmark.branchName}
+                      </span>
                     </span>
                   </button>
                   {#if landmark.kind === 'tail'}
@@ -640,9 +640,9 @@
                       >
                         <Bookmark class="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
                         <span class="min-w-0 flex-1">
-                          <span class="text-surface-200 block text-sm break-words"
-                            >{orphan.label}</span
-                          >
+                          <span class="text-surface-200 block text-sm break-words">
+                            {orphan.label}
+                          </span>
                           <span class="text-destructive block truncate text-xs">orphaned</span>
                         </span>
                       </button>

@@ -178,9 +178,9 @@
             <h4 class="text-accent-400 text-xs font-semibold tracking-wider uppercase">
               Editing Current Location
             </h4>
-            <Button variant="text" size="icon" class="h-6 w-6" onclick={cancelEdit}
-              ><X class="h-4 w-4" /></Button
-            >
+            <Button variant="text" size="icon" class="h-6 w-6" onclick={cancelEdit}>
+              <X class="h-4 w-4" />
+            </Button>
           </div>
 
           <div class="space-y-1">
@@ -354,9 +354,9 @@
                 <h4 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
                   Editing {location.name}
                 </h4>
-                <Button variant="text" size="icon" class="h-6 w-6" onclick={cancelEdit}
-                  ><X class="h-4 w-4" /></Button
-                >
+                <Button variant="text" size="icon" class="h-6 w-6" onclick={cancelEdit}>
+                  <X class="h-4 w-4" />
+                </Button>
               </div>
 
               <div class="space-y-1">

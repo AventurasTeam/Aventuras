@@ -185,9 +185,9 @@
           <Settings2 class="text-primary h-5 w-5" />
         </div>
         <div class="flex-1 text-center md:text-left">
-          <ResponsiveModal.Title class="text-2xl font-semibold sm:text-xl"
-            >Settings</ResponsiveModal.Title
-          >
+          <ResponsiveModal.Title class="text-2xl font-semibold sm:text-xl">
+            Settings
+          </ResponsiveModal.Title>
           <p class="text-muted-foreground hidden text-sm md:block">
             Configure your Aventuras experience
           </p>

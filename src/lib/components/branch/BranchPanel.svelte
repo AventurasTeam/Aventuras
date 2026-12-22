@@ -439,8 +439,10 @@
           {:else}
             <span
               class="text-surface-200 text-sm whitespace-nowrap {nameFill}"
-              data-current-name={isCurrent(branch.id) || undefined}>{branch.name}</span
+              data-current-name={isCurrent(branch.id) || undefined}
             >
+              {branch.name}
+            </span>
             <span class="text-surface-500 text-xs">{getBranchEntryCount(branch.id)}</span>
             {#if isCurrent(branch.id)}
               <span class="bg-accent-500 h-2 w-2 rounded-full" title="Current branch"></span>
@@ -518,8 +520,10 @@
           <GitBranch class="text-surface-400 h-4 w-4" />
           <span
             class="text-surface-200 text-sm {nameFill}"
-            data-current-name={isCurrent(null) || undefined}>Main</span
+            data-current-name={isCurrent(null) || undefined}
           >
+            Main
+          </span>
           <span class="text-surface-500 text-xs">{getBranchEntryCount(null)}</span>
           {#if isCurrent(null)}
             <span class="bg-accent-500 h-2 w-2 rounded-full" title="Current branch"></span>

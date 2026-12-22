@@ -101,8 +101,9 @@
       </li>
       {#if summary.addedVariables.length > 0}
         <li>
-          Variables added: <span class="font-mono text-xs">{summary.addedVariables.join(', ')}</span
-          >
+          Variables added: <span class="font-mono text-xs">
+            {summary.addedVariables.join(', ')}
+          </span>
         </li>
       {/if}
       {#if summary.removedVariables.length > 0}

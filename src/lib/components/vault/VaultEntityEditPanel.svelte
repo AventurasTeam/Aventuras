@@ -474,9 +474,14 @@
       class="border-surface-700 bg-surface-900 flex shrink-0 items-center justify-end gap-2 border-t px-4 py-2.5"
     >
       {#if isViewMode}
-        <Button variant="outline" size="sm" class="border-surface-600 h-7 text-xs" onclick={onClose}
-          >Close</Button
+        <Button
+          variant="outline"
+          size="sm"
+          class="border-surface-600 h-7 text-xs"
+          onclick={onClose}
         >
+          Close
+        </Button>
         <Button
           size="sm"
           class="h-7 gap-1.5 bg-blue-600 text-xs text-white hover:bg-blue-500"
@@ -486,9 +491,14 @@
           Save
         </Button>
       {:else}
-        <Button variant="outline" size="sm" class="border-surface-600 h-7 text-xs" onclick={onClose}
-          >Cancel</Button
+        <Button
+          variant="outline"
+          size="sm"
+          class="border-surface-600 h-7 text-xs"
+          onclick={onClose}
         >
+          Cancel
+        </Button>
         <Button
           size="sm"
           class="h-7 gap-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-500"

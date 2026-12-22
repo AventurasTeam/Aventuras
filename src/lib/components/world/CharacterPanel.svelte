@@ -843,9 +843,9 @@
             {#if pendingProtagonistId === character.id}
               <div class="border-border bg-muted/40 mt-2 rounded-md border p-2.5">
                 <p class="text-muted-foreground mb-1.5 text-xs">
-                  New role for <span class="text-foreground font-medium"
-                    >{currentProtagonistName}</span
-                  >:
+                  New role for <span class="text-foreground font-medium">
+                    {currentProtagonistName}
+                  </span>:
                 </p>
                 <div class="flex gap-2">
                   <Input

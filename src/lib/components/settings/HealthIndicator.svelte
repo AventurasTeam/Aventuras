@@ -65,9 +65,9 @@
       <X class="h-3 w-3 text-red-500" />
     {/if}
     {#if showLatency}
-      <span class="text-muted-foreground text-[0.65rem] tabular-nums"
-        >{formatLatency(health.latencyMs)}</span
-      >
+      <span class="text-muted-foreground text-[0.65rem] tabular-nums">
+        {formatLatency(health.latencyMs)}
+      </span>
     {/if}
   </span>
 {/if}

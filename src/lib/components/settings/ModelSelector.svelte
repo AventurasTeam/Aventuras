@@ -156,9 +156,9 @@
         {#if isModelMissing}
           <span class="hidden text-[0.7rem] text-yellow-500 md:inline">Not in profile list</span>
         {:else if availableModels.length === 0}
-          <span class="text-muted-foreground hidden text-[0.7rem] md:inline"
-            >No models available</span
-          >
+          <span class="text-muted-foreground hidden text-[0.7rem] md:inline">
+            No models available
+          </span>
         {/if}
         {#if onRefreshModels}
           <Button

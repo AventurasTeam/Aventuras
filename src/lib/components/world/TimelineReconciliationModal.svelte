@@ -1070,9 +1070,9 @@
         {:else if anchor}
           <span class="text-foreground font-medium">{stamp(anchor.assertedTime)}</span>
         {:else}
-          <span class="text-muted-foreground"
-            >{boundary.time ? stamp(boundary.time) : 'Not set'}</span
-          >
+          <span class="text-muted-foreground">
+            {boundary.time ? stamp(boundary.time) : 'Not set'}
+          </span>
         {/if}
       </span>
       <!-- Inert rather than gone while its own editor is open: a control that closes what it
