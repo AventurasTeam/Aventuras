@@ -333,7 +333,8 @@ type HubState = {
 - **Slots.** One per tab, holding its filters, expand state and focus.
   This slice adds `calls` and `logs` (their fields under each tab
   below). 7b.5, 7b.6 and 7b.7 each add theirs: a key in `HubSlots` and
-  its initial value in the store's initial state, nothing else.
+  its initial value in the store's initial state. 7b.7 alone adds one
+  thing more, the probe's arrival (below).
 - **Actions.** Read with `useHub(selector)` and `getHub()`.
   - `openTab(id)`: the strip's and the Select's switch. Drops a pending
     arrival meant for another tab.
@@ -440,7 +441,12 @@ type PendingArrival =
     })
 ```
 
-The delta forms carry both focus fields or neither.
+The delta forms carry both focus fields or neither. 7b.7 adds a
+member to both unions, for the reader's probe action, a branch and an
+entry, and its case to `arrive`: held, and the selection moves, as an
+inspector arrival's does. Nothing here is built for it, but `arrive`
+switches on the arrival's `tab` so a case can join without rewriting the
+others.
 
 - **Into Call log or Logs: applied at once.** The store call applies the
   arrival to the tab's slot in the same update that switches the tab, so
@@ -551,7 +557,7 @@ const DEFAULT_HUB_TAB: HubTabId = 'turns'
 ### The route (C2)
 
 `app/diagnostics/index.tsx` replaces the stub and stays the only route.
-Tabs, and any detail a tab pushes on phone, are state.
+Tabs, and any detail a tab pushes, are state.
 
 - **Pure view and connected route.** The view
   (`components/diagnostics/hub-view.tsx`) takes the entry list, the
@@ -592,6 +598,10 @@ Tabs, and any detail a tab pushes on phone, are state.
   directly (`hooks/use-mouse-history-buttons.ts:22-28`) and leaves even
   with a detail pushed, as on App Settings today: recorded in
   `docs/implementation/triage.md`, not closed (C2).
+- **On phone a pushed detail hides the hub's rows (C2).** While the
+  active entry's `isPushed` is true, the view renders neither the tab
+  Select nor the story row at the phone tier, for every tab. Tablet and
+  desktop keep both.
 - **The overlay surface.** The route calls `useOverlaySurface()`
   (`hooks/use-overlay-surface.ts`) with no guard, as App Settings and
   every in-story route call it with theirs. Without it a toast's
@@ -630,7 +640,7 @@ Tabs, and any detail a tab pushes on phone, are state.
 - **Tablet and phone: the Select.** Canon's two answers for tablet
   disagree: the hub doc draws a strip on tablet and up
   (`diagnostics.md` Mobile expression), the Tabs pattern a Select for
-  more than three tabs on tablet (`tabs.md:49-53`), which `DetailTabs`
+  more than three tabs on tablet (`tabs.md:51-55`), which `DetailTabs`
   implements (`components/compounds/detail-tabs.tsx:24`). The pattern
   wins: five labels with badges overflow a 640 px tablet, and the hub
   doc is corrected (Canon below). The `Select` takes `mode="dropdown"`,
@@ -821,7 +831,7 @@ type HubRowListProps<T> = {
   the Call log and Logs use this. Without them it passes `undefined`,
   and the host's `renderRow` gives each row its own expansion: 7b.6's
   pane keeps a Calls row and a Logs row open at once in one list, as
-  canon's independent section scopes ask (`diagnostics.md:321`).
+  canon's independent section scopes ask (`diagnostics.md:324`).
 - **Focus.** Given a one-shot focus id, the list scrolls that row into
   view and reports it done; the host then clears it. A list in a covered
   hub does neither (The cross-tab arrival).
@@ -1041,7 +1051,7 @@ doc edit:
     in `lib/stores/ui/`, not "the diagnostics store", which holds
     buffers only (C2).
   - Tab 3:
-    - Row shape (`:579-580`): the action chip, and any trailing action,
+    - Row shape (`:582-583`): the action chip, and any trailing action,
       sit beside the row's trigger, not nested in it; the trigger spans
       chevron to duration;
     - Row expansion: a failed call shows its status and headers when it
@@ -1052,7 +1062,7 @@ doc edit:
     - Implementation notes: rows added above don't move the rows in
       view.
   - Tab 4:
-    - Row shape (`:827-831`): the action chip beside the trigger, not
+    - Row shape (`:830-834`): the action chip beside the trigger, not
       nested in it, as in Tab 3;
     - Empty states: the focus-hidden state with `Clear Kind`;
     - Cross-tab nav: on phone the focus row's Sheet opens once; the
@@ -1212,7 +1222,9 @@ with `pnpm vitest run --project storybook <file>`.
 13. Same file: a stub entry whose `back` reports a pushed detail shows
     `Diagnostics · <subtitle>`, and the top bar's back calls its
     `stepBack` and not the leave callback; with nothing pushed it calls
-    the leave callback.
+    the leave callback. At phone width the pushed entry shows neither the
+    tab Select nor the story row, and stepping back shows both again; at
+    tablet and desktop width both stay.
 14. Same file, at tablet and phone width: the tabs are a dropdown Select
     whose open rows each show their badge, and it stays a dropdown with
     the badges' descriptions set; each option's `description` equals its
@@ -1491,7 +1503,7 @@ mutate, run, restore with `cp`; never `git stash`):
   CodeRabbit's 100. Past it, the C2 split under Size.
 - **The pushed title's form.** Canon's top bar reads
   `Diagnostics · <Subtitle>` with a detail pushed
-  (`diagnostics.md:507`), and this doc follows it. App Settings on phone
+  (`diagnostics.md:510`), and this doc follows it. App Settings on phone
   shows a breadcrumb instead, `App Settings / <tab>`, whose first segment
   is tappable and goes back to the list
   (`components/app-settings/title-segments.ts`). The default is canon's,

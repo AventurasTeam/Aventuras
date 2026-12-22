@@ -60,8 +60,10 @@
     `lib/pipeline/definitions/per-turn-retrieval.ts`, where this slice
     removes one comment.
   - Milestone 7b's Slice 7b.2 also: `lib/retrieval/run.ts`, where 7b.2
-    instruments `runRetrievalPass` and this slice replaces three
-    row-text expressions in `assembleCandidates`;
+    instruments `runRetrievalPass` and adds a field to the thread and the
+    chapter candidate in `assembleCandidates`, beside two of the three
+    row-text expressions this slice replaces there: the second to land
+    keeps both;
     `lib/retrieval/ranker.ts`, which 7b.2 edits and this slice doesn't;
     and the retrieval barrel, append-only.
   - Milestone 7's Slices 7.1, 7.6 and 7.11: the `lib/ai` barrel,
@@ -518,7 +520,8 @@ written for the recommended answer and follows planning's.
   line's input); a thread's `title (status)` and description; a
   chapter's title, summary and theme. `assembleCandidates` calls them
   in place of its three `lines(...)` expressions: three call sites in
-  `run.ts`, no candidate changed, and no line Slice 7b.2 adds touched.
+  `run.ts`, no candidate changed, and Slice 7b.2's two added candidate
+  fields kept if it has landed.
   The measure calls the same functions, so the ranker and the measure
   can't price different texts.
 - **The measure.** `readRowCosts(queryAll, input)` in

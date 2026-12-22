@@ -56,9 +56,9 @@
     this slice reads the cap at the top of `closeBoundaryPhase`.
   - 7.3, 7.9 and 7.10: the app settings schema, defaults and store, and
     the reset.
-  - The migration, with 7.9's, any 7.5 adds and any 7b.5 adds: no edge.
-    Whichever of them merges second is regenerated on top of the first
-    (C8's migration rule), so this slice waits for none of them.
+  - The migration, with 7.9's, any 7.5 adds, 7b.2's and any 7b.5 adds: no
+    edge. Whichever merges later is regenerated on top of the ones before
+    it (C8's migration rule), so this slice waits for none of them.
   - 7.2 and 7.3: `e2e/harness/mock-llm.ts`,
     `scripts/mock-llm/completions.ts` and `e2e/harness/seed.ts`.
 - **Size:** about 23 tasks.
@@ -244,8 +244,9 @@ system half only in the call's system parameter.
   in `lib/db/app-settings/app-settings.table.ts` (`:12-54`), a constant
   default as the table's other columns have (`:48-53`). One migration,
   generated with `pnpm db:generate` on current `main`. Of this one,
-  Slice 7.9's, and any 7.5 or 7b.5 adds, whichever merges second is
-  regenerated on top of the first (C8), so none waits for another. A
+  Slices 7.9's and 7b.2's, and any 7.5 or 7b.5 adds, whichever merges
+  later is regenerated on top of the ones before it (C8), so none waits
+  for another. A
   migration test in `lib/db/__tests__/`, as
   `migrate-m4-model-overrides.test.ts` builds one.
 - **The config key.** `closeLoreCreateCap` in `appSettingsConfigSchema`
@@ -668,9 +669,9 @@ and the later review's outcome.
    plain `ALTER TABLE` adding `close_lore_create_cap` to `app_settings`
    as an integer, `DEFAULT 3 NOT NULL`, journaled in `migrations.js`;
    `pnpm db:check` and `pnpm db:check:format` pass; it was generated on
-   current `main`. Of this migration, Slice 7.9's, and any 7.5 or 7b.5
-   adds, whichever merged second was regenerated on top of the first:
-   when this PR merges second, its journal entry follows theirs.
+   current `main`. Of this migration, Slices 7.9's and 7b.2's, and any
+   7.5 or 7b.5 adds, whichever merged later was regenerated on top of the
+   ones before it: its journal entry follows those already on `main`.
 2. `lib/db/__tests__/migrate-m7c-lore-cap.test.ts`: a singleton inserted
    at the previous tag reads `close_lore_create_cap` 3 after the
    migration, and an insert writing `NULL` to the column fails.

@@ -254,13 +254,14 @@ erDiagram
     probe_captures {
         text id PK
         text branch_id FK "composite PK with id; branch-scoped, but NOT copied on fork or duplicate (like pipeline_runs; see the Branch-copy manifest)"
-        text target_entry_id "the entry whose retrieval pass this capture diagnoses; FK-less ref into story_entries, branch-scoped"
+        text target_entry_id "the user action whose retrieval pass this capture diagnoses; FK-less ref into story_entries, branch-scoped. Gone with its turn when the turn failed or was rolled back"
+        text action_id "the run's; equals the action_id on its reply's create delta, which is how a reply finds its capture across regenerates and forks"
         integer captured_at
         text capture_mode "light | deep; light stores per-row sims + score components, deep adds candidate vectors. See docs/memory/probe.md → Capture model"
         text embedding_model_id "nullable; model active at capture (null on a resolve-stage failure when unset); bound to deep-mode vectors for vector-space validity. Light captures are model-agnostic post-capture (sims are pre-computed cosines)."
         text failure_reason "nullable CaptureFailureReason (init | call | unexpected, decoupled from EmbedderErrorKind); set when retrieval failed in the embedder family or on a non-embedder fault (capture-then-rethrow). An empty pool is a success, not a failure. Mirrored inside payload beside failure_stage and failure_detail so replay can refuse without the row. Banner-rendered in inspect UI; simulate disabled."
-        blob payload "gzipped JSON of full capture record per docs/memory/probe.md → Capture format (queries + per-type pool + funnel summary + structural floor + prompt-buffer cost + stale counts + params snapshot + failure_reason/failure_stage/failure_detail)"
-        integer payload_size "pre-compression byte count; surfaces as storage-usage indicator in capture-list UI"
+        text summary "JSON built from the payload at write: format version, entry and chapter numbers, the action's first words, seated counts, tokens, budget skips, failure stage and detail. What the capture list reads instead of unpacking payloads. See docs/memory/probe.md → Capture format"
+        blob payload "gzipped JSON of full capture record per docs/memory/probe.md → Capture format (queries + per-type pool + funnel summary + structural floor + prompt-buffer cost + stale counts + params snapshot + failure_reason/failure_stage/failure_detail). Last column, so reading the others never walks it; its stored length is the size the UI shows"
     }
     %% Not delta-logged — captures are diagnostic, not story state. Rollback must NOT unwind probe data. See docs/memory/probe.md → Capture format
     %% Forking does NOT copy captures to the new branch — they're meaningful only against the candidate pool that existed when written; new branch starts empty. See docs/memory/probe.md → Capture model

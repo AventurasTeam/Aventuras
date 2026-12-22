@@ -15,8 +15,8 @@ toggle itself is the discovery point.
 Surface inventory plus per-tab detail for Tabs 2, 3, 4, and 5. The
 doc names the structural pieces (top-bar, tab strip, story-anchor
 selector, cross-tab nav, empty states, mobile expression) plus the
-full body spec for each new tab below. Tab 1 (Memory probe)
-references the existing [`memory-probe.md`](../memory-probe/memory-probe.md).
+full body spec for each of those tabs. Tab 1 (Memory probe) has a doc of
+its own, [`memory-probe.md`](../memory-probe/memory-probe.md).
 
 ## Top-bar
 
@@ -59,18 +59,21 @@ passes.
 
 Five tabs, in order:
 
-| #   | Tab                | Anchor                | Source                       | Status                                                         |
-| --- | ------------------ | --------------------- | ---------------------------- | -------------------------------------------------------------- |
-| 1   | Memory probe       | Story                 | `probe_captures` (persisted) | Existing — see [memory probe](../memory-probe/memory-probe.md) |
-| 2   | Per-turn inspector | Story + turn          | `turnCaptures` (in-memory)   | New — see [Tab 2](#tab-2--per-turn-inspector) below            |
-| 3   | Call log           | App-global            | `httpCalls` (in-memory)      | New — see [Tab 3](#tab-3--call-log) below                      |
-| 4   | Logs               | App-global            | `logEntries` (in-memory)     | New — see [Tab 4](#tab-4--logs) below                          |
-| 5   | Delta log          | Story (branch-scoped) | `deltas` (persisted)         | New — see [Tab 5](#tab-5--delta-log) below                     |
+| #   | Tab                | Anchor                | Source                       | Status                                                        |
+| --- | ------------------ | --------------------- | ---------------------------- | ------------------------------------------------------------- |
+| 1   | Memory probe       | Story                 | `probe_captures` (persisted) | Own doc — see [memory probe](../memory-probe/memory-probe.md) |
+| 2   | Per-turn inspector | Story + turn          | `turnCaptures` (in-memory)   | New — see [Tab 2](#tab-2--per-turn-inspector) below           |
+| 3   | Call log           | App-global            | `httpCalls` (in-memory)      | New — see [Tab 3](#tab-3--call-log) below                     |
+| 4   | Logs               | App-global            | `logEntries` (in-memory)     | New — see [Tab 4](#tab-4--logs) below                         |
+| 5   | Delta log          | Story (branch-scoped) | `deltas` (persisted)         | New — see [Tab 5](#tab-5--delta-log) below                    |
 
 Tab strip renders via the
 [Tabs primitive](../../patterns/tabs.md); optional per-tab count
 badges render to the right of each label. Per-tab rules:
 
+- Tab 1 (Memory probe): the selected branch's captures, neutral color.
+  A failed capture doesn't tone it: captures persist, so an old failure
+  would keep it red for good.
 - Tab 2 (Per-turn inspector): story-scoped count (render-time filter
   by `branchId`), max-severity color over the outcome ladder
   (`failed` → danger, else `aborted` → warn, else neutral).
@@ -83,11 +86,11 @@ badges render to the right of each label. Per-tab rules:
 
 ### Tab 1 — Memory probe
 
-Existing tab content per
-[`memory-probe.md`](../memory-probe/memory-probe.md). The hub doc
-references rather than relocates the existing screen — keeps the
-memory-probe design integrity intact. Tab anchored to the story
-selector.
+Specified in [`memory-probe.md`](../memory-probe/memory-probe.md): the
+capture list, and one capture opened to inspect or simulate. Anchored to
+the story selector, branch included. An open capture is the tab's pushed
+detail at every tier. The inspector's runs, the Call log and Logs read the
+current session; this tab, like the Delta log, reads the database.
 
 ### Tab 2 — Per-turn inspector
 
@@ -1408,7 +1411,8 @@ ring-buffer wipe semantics from
 - **Master ON + buffers empty** — per-tab copy ("No turns
   captured yet — trigger a turn to start" / "No calls yet" / "No
   log entries yet" / "No delta rows yet"). Memory probe's empty
-  state stays as documented in its own screen doc.
+  states are in
+  [its own doc](../memory-probe/memory-probe.md#empty-states).
 
 ## Mobile expression
 
@@ -1420,8 +1424,14 @@ per the existing
 Each tab body inherits whatever list-pane / two-pane pattern fits
 its shape: per-turn inspector uses two-pane (collapses to
 list-first on phone per the standard rule); Call log, Logs, and
-Delta log are single-list with row expansion. Memory probe's
-existing mobile design carries over unchanged.
+Delta log are single-list with row expansion. Memory probe's is in
+[its own doc](../memory-probe/memory-probe.md#mobile-expression).
+
+**A pushed detail hides the hub's own rows on phone.** While the active
+tab holds one (the inspector's detail, an open capture), the tab picker
+and the story row are hidden, and Back brings them back with the tab's
+list. The detail's own header names what is open; two more rows above it
+would leave little of a phone's height for the content.
 
 Story selector strip on phone collapses to a single-row affordance
 showing only the active story name with a tap-to-switch picker;
@@ -1438,14 +1448,6 @@ shows neither, as on every tier ([Story selector](#story-selector)).
   [Cross-window aggregator](../../../parked.md#observability--cross-window-aggregator-on-electron).
   Until then: open the hub in the window where the work is
   happening.
-- **Memory probe tab relocation question.** This design pass
-  references the existing
-  [`memory-probe.md`](../memory-probe/memory-probe.md) rather
-  than relocating its content under `diagnostics/`. If future
-  passes find the cross-doc reference structurally awkward, the
-  memory-probe content can be relocated via `git mv` to
-  `screens/diagnostics/memory-probe/` with inbound anchor sweeps.
-  Not load-bearing for v1.
 
 ## Top-bar Actions menu
 

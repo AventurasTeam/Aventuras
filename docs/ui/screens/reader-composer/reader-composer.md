@@ -250,7 +250,7 @@ finalize with visual identity):
 | regen      | ↻     | Regenerate this AI reply                                                                                                                                                                                        |
 | branch     | ⎇     | Branch from this entry — opens the [creation modal](./branch-navigator/branch-navigator.md#branch-creation--modal)                                                                                              |
 | flip era   | 📅    | Flip era from this entry — opens the [flip-era modal](#era-flip). Conditional: renders only when active calendar has eras.                                                                                      |
-| probe      | 🔍    | Open the [memory probe](../memory-probe/memory-probe.md) for this turn. Conditional: renders only when probe mode is active at app + story level.                                                               |
+| probe      | 🔍    | Open the [memory probe](../memory-probe/memory-probe.md) on this turn's capture, in the Diagnostics Hub. Conditional: renders only when probe mode is active at app + story level.                              |
 | close here | ⁂     | `Close chapter here` — opens the [chapter-close modal](../chapter-timeline/chapter-timeline.md#chapter-close-modal) with this reply picked as the end. Conditional: renders only on a reply in the open region. |
 | delete     | ×     | Delete this entry — opens the [rollback confirmation](./rollback-confirm/rollback-confirm.md) (cascade preview + counts modal)                                                                                  |
 
@@ -274,11 +274,12 @@ conditional visibility:
   (`app_settings.diagnostics.enabled` or `__DEV__`) and
   `stories.settings.probe_mode_active`. Off by default — the
   affordance is hidden, not greyed-out, to keep the daily-use
-  reader uncluttered for users who don't tune. See
+  reader uncluttered for users who don't tune. On either half of a turn
+  it opens the Diagnostics Hub on the capture behind the standing reply.
+  Under the same two switches the composer shows a small `Deep` checkbox
+  beside Send, which asks for a deep capture of the next turn. Both are
+  specified in
   [`memory-probe.md → Entry points → From reader-composer`](../memory-probe/memory-probe.md#from-reader-composer).
-  Per-turn deep-mode capture is opted in via a separate small
-  checkbox next to the composer's Send button when probe mode is
-  on; it resets after one turn.
 - `[close here]` renders only on a reply no chapter has closed, the
   rows a chapter can end on. The host decides, so the rule keeps one
   copy, and it is disabled while a run holds the gate, as branch is.

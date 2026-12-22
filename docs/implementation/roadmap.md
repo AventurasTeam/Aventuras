@@ -23,7 +23,7 @@ defined `milestone.md`.
   [M6 — Branches + diff cache](./milestones/06-branches-diff-cache/milestone.md),
   [M7 — Providers, App Settings and onboarding](./milestones/07-providers-app-settings-onboarding/milestone.md),
   [M7b — Diagnostics Hub and memory probe](./milestones/07b-diagnostics-hub-probe/milestone.md)
-  (cut from the M7 entry; its two probe screen slices await a design
+  (cut from the M7 entry; its two probe screen slices await a planning
   session), and
   [M7c — Story Settings, Story Defaults and the memory engine](./milestones/07c-story-settings-memory-engine/milestone.md)
   (cut from the M7 entry).
@@ -217,11 +217,11 @@ with its Call log, Logs, delta log and per-turn inspector.
 
 **Still to plan: the probe's screens.** Slices 7b.7 (activation, entry
 points and the capture list) and 7b.8 (inspect and simulate) are named
-in that milestone doc and have no slice docs. They wait for one design
-session
-([`followups.md`](../followups.md#ux), "The memory probe's screen
-design"); a second planning pass then writes both. What that pass
-starts from is in the milestone doc's
+in that milestone doc and have no slice docs. Their design landed
+2026-12-22
+([`memory-probe.md`](../ui/screens/memory-probe/memory-probe.md),
+[`probe.md`](../memory/probe.md)); a second planning pass writes both.
+What that pass starts from is in the milestone doc's
 [The probe's screen slices](./milestones/07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices).
 Carried for them, each under the sketch id it was filed with; the
 engine half of the first two is Slice 7b.2's:
@@ -257,13 +257,6 @@ engine half of the first two is Slice 7b.2's:
   items (`held`/`loose` tags), Active threads, and Always-injected
   (kind tags). Raised 2026-10-19 by the entity-state implementation;
   routed by its slice review; contract settled 2026-11-30.
-- **M7.5 — The probe's chapter pointer stays null after a close.**
-  `chapter_id` is captured from the open-region tail
-  (`per-turn-retrieval.ts:206`), where
-  [`probe.md`](../memory/probe.md#what-gets-captured--light-mode-default)
-  and Story Settings' "newest pointer (chapter + turn)" want a real
-  chapter. Read the entry's current chapter instead. The null is read
-  from the code, not run after a close. Moved here at M5's promotion (2026-11-01).
 - **M7.1 — The probe's two gate readers.** Story Settings · Memory's
   Probe section, the only writer of `probe_mode_active`, reads the
   effective gate, and App Settings · Diagnostics gains the per-story
@@ -1690,8 +1683,8 @@ the screen its goal requires; later milestones extend.
   - **M3.5** — Minimal developer-only inspector (logs / impl
     debug).
   - **M7b** — The capture's format and the simulator engine (Slice
-    7b.2); the rich user-facing surface in Slices 7b.7 and 7b.8, after
-    the probe design session.
+    7b.2); the rich user-facing surface in Slices 7b.7 and 7b.8, as the
+    Diagnostics Hub's first tab.
 - **Diagnostics Hub**
   ([diagnostics.md](../ui/screens/diagnostics/diagnostics.md)).
   - **M1.7b** — The route as a stub, behind the Actions menu's entry.

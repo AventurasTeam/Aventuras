@@ -2121,21 +2121,17 @@ clears it). Cosmetic-only; resolve if per-branch status or a
 story-wide drain scope lands. Surfaced by M3.1b final review
 (2026-07-25).
 
-#### Probe browse route decodes every payload
+#### Per-row pin overrides in the probe simulator
 
-**The probe browse route decodes every payload in the story to
-render a list that shows none of them.** `capturesForStoryQuery`
-selects `pc.payload`, `decodeCaptures` gunzips and `JSON.parse`s all
-of them, and `app/dev/probe-captures.tsx` retains the lot — while the
-list rows render only column data (`id`, `branch_id`, `capture_mode`,
-`payload_size`, `failure_reason`). Harmless at light-capture scale
-(~3-6 kB each, measured on a real dev story), but a deep capture runs
-~18 MB uncompressed at dim 768 on a scale-assumption pool, and the
-slice's own manual AC asks for deep captures to be browsed. Failure
-is self-trapping: Delete is unreachable without loading first. Fix is
-a payload-free list query plus decode-on-View, which also moves
-corruption detection onto the specific row. Deferred as latent.
-Surfaced by the Slice 3.5 review (2026-08-09).
+A deep capture can answer "what if this row were pinned, or not": it
+stores each row's age apart from its pin, so an overridden `pin_signal`
+re-scores exactly
+([`probe.md → Simulatable parameters`](./memory/probe.md#simulatable-parameters)).
+v1 builds no control for it, since it needs one per table row rather than
+one per value, and a lore row's priority is one edit away in World. The
+simulator's edit is an object, so the field joins it without changing a
+caller. Revisit if tuning keeps asking about single rows. Decided at the
+probe's design session (2026-12-22).
 
 #### Nothing decides when a degenerate retrieval query should be dropped
 
