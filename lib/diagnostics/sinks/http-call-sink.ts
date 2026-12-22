@@ -1,6 +1,7 @@
 import { generateId } from '@/lib/ids'
 import { messageOf } from '@/lib/thrown'
 
+import { evictionOrder } from './http-call-tiers'
 import {
   redactHeaders,
   redactResponseHeaders,
@@ -12,7 +13,7 @@ import { logger } from '../core/logger'
 import { diagnosticsStore } from '../core/store'
 import type { HttpCall } from '../types'
 
-const HTTP_CALLS_CAP = 200
+const HTTP_CALLS_CAP = 500
 
 type BeginCallArgs = {
   method: string
@@ -55,24 +56,23 @@ function appendHttpCall(row: HttpCall): void {
       return { httpCalls: [...state.httpCalls, row] }
     }
 
-    const residentActions = new Set(state.turnCaptures.map((capture) => capture.actionId))
-    const evictIdx = state.httpCalls.findIndex(
-      (candidate) =>
-        candidate.state !== 'in_flight' &&
-        (candidate.actionId === undefined || !residentActions.has(candidate.actionId)),
-    )
-
-    if (evictIdx === -1) {
+    const victimIdx = evictionOrder(state.httpCalls, state.turnCaptures).at(0)
+    if (victimIdx === undefined) {
       logger.debug('provider.http_call_buffer_full', { cap: HTTP_CALLS_CAP })
       return {}
     }
 
+    const victim = state.httpCalls[victimIdx]
     return {
       httpCalls: [
-        ...state.httpCalls.slice(0, evictIdx),
-        ...state.httpCalls.slice(evictIdx + 1),
+        ...state.httpCalls.slice(0, victimIdx),
+        ...state.httpCalls.slice(victimIdx + 1),
         row,
       ],
+      // A run started by this time may have lost calls.
+      ...(victim.actionId !== undefined
+        ? { lastEvictedTurnCallAt: Math.max(state.lastEvictedTurnCallAt ?? 0, victim.startedAt) }
+        : {}),
     }
   })
 }

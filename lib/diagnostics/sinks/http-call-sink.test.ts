@@ -2,8 +2,39 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { httpCallSink } from './http-call-sink'
 import { __resetHttpCallKnownSecrets, registerProviderSecrets } from './http-redaction'
+import { turnCaptureSink } from './turn-capture-sink'
 import { __resetDiagnosticsGate, configureDiagnosticsGate } from '../core/gate'
-import { diagnosticsStore } from '../core/store'
+import { diagnosticsStore, getDiagnosticsSnapshot } from '../core/store'
+
+type CallExtra = { actionId?: string; requestBody?: unknown }
+
+function begin(name: string, extra: CallExtra = {}): string {
+  return httpCallSink.beginCall({
+    method: 'POST',
+    url: `https://api.example.test/${name}`,
+    requestHeaders: {},
+    ...extra,
+  })
+}
+
+function completed(name: string, extra: CallExtra = {}): string {
+  const id = begin(name, extra)
+  httpCallSink.completeCall(id, { status: 200, responseHeaders: {} })
+  return id
+}
+
+function liveCapture(actionId: string): void {
+  turnCaptureSink.beginTurn({ actionId, kind: 'per-turn', branchId: 'b1' })
+}
+
+function endedCapture(actionId: string): void {
+  liveCapture(actionId)
+  turnCaptureSink.endTurn(actionId, 'completed')
+}
+
+function ids(): string[] {
+  return diagnosticsStore.getState().httpCalls.map((row) => row.id)
+}
 
 describe('httpCallSink', () => {
   beforeEach(() => {
@@ -293,35 +324,115 @@ describe('httpCallSink', () => {
     })
   })
 
-  it('caps at 200 and evicts oldest completed rows while preserving in-flight rows', () => {
-    const firstInFlightId = httpCallSink.beginCall({
-      method: 'GET',
-      url: 'https://api.example.test/first-in-flight',
-      requestHeaders: {},
+  describe('the 500-row cap', () => {
+    const bufferFullLogs = () =>
+      diagnosticsStore
+        .getState()
+        .logEntries.filter((entry) => entry.kind === 'provider.http_call_buffer_full')
+        .map((entry) => entry.fields)
+
+    it('evicts tier 1 oldest first, then tier 2, then tier 3, never an in-flight row, and drops a call when every row is in flight', () => {
+      endedCapture('act-ended')
+      liveCapture('act-live')
+      const tier2 = completed('tier-2', { actionId: 'act-ended' })
+      const tier3 = completed('tier-3', { actionId: 'act-live' })
+      const unattributed = completed('tier-1-unattributed')
+      const noCapture = completed('tier-1-no-capture', { actionId: 'act-gone' })
+      const inFlight = Array.from({ length: 496 }, (_, i) => begin(`in-flight-${i}`))
+      const evictable = () =>
+        ids().filter((id) => [tier2, tier3, unattributed, noCapture].includes(id))
+      expect(ids()).toHaveLength(500)
+
+      const overflow = [begin('overflow-1')]
+      expect(evictable()).toEqual([tier2, tier3, noCapture])
+      overflow.push(begin('overflow-2'))
+      expect(evictable()).toEqual([tier2, tier3])
+      overflow.push(begin('overflow-3'))
+      expect(evictable()).toEqual([tier3])
+      overflow.push(begin('overflow-4'))
+      expect(evictable()).toEqual([])
+      expect(bufferFullLogs()).toEqual([])
+
+      const dropped = begin('overflow-5')
+
+      expect(ids()).toHaveLength(500)
+      expect(ids()).not.toContain(dropped)
+      expect(ids()).toEqual([...inFlight, ...overflow])
+      expect(bufferFullLogs()).toEqual([{ cap: 500 }])
     })
 
-    for (let i = 0; i < 199; i += 1) {
-      const id = httpCallSink.beginCall({
-        method: 'GET',
-        url: `https://api.example.test/completed-${i}`,
-        requestHeaders: {},
-      })
-      httpCallSink.completeCall(id, { status: 200, responseHeaders: {} })
-    }
+    it('records a new call when the calls of 100 ended captures hold every row', () => {
+      const runCalls: string[] = []
+      for (let run = 0; run < 100; run += 1) {
+        liveCapture(`act-${run}`)
+        for (let call = 0; call < 5; call += 1) {
+          runCalls.push(completed(`run-${run}-${call}`, { actionId: `act-${run}` }))
+        }
+        turnCaptureSink.endTurn(`act-${run}`, 'completed')
+      }
+      expect(ids()).toEqual(runCalls)
 
-    expect(diagnosticsStore.getState().httpCalls).toHaveLength(200)
+      const fresh = begin('fresh')
 
-    const overflowId = httpCallSink.beginCall({
-      method: 'GET',
-      url: 'https://api.example.test/overflow',
-      requestHeaders: {},
+      expect(ids()).toEqual([...runCalls.slice(1), fresh])
     })
 
-    const rows = diagnosticsStore.getState().httpCalls
-    expect(rows).toHaveLength(200)
-    expect(rows.some((row) => row.id === firstInFlightId)).toBe(true)
-    expect(rows.some((row) => row.url === 'https://api.example.test/completed-0')).toBe(false)
-    expect(rows.some((row) => row.id === overflowId)).toBe(true)
+    it('keeps every call a live close makes one at a time once ended captures hold every row', () => {
+      for (let run = 0; run < 100; run += 1) {
+        liveCapture(`act-${run}`)
+        for (let call = 0; call < 5; call += 1) {
+          completed(`run-${run}-${call}`, { actionId: `act-${run}` })
+        }
+        turnCaptureSink.endTurn(`act-${run}`, 'completed')
+      }
+      turnCaptureSink.beginTurn({ actionId: 'act-close', kind: 'chapter-close', branchId: 'b1' })
+
+      const closeCalls: string[] = []
+      for (let call = 0; call < 30; call += 1) {
+        closeCalls.push(completed(`close-${call}`, { actionId: 'act-close' }))
+      }
+
+      expect(ids()).toHaveLength(500)
+      expect(ids().slice(-30)).toEqual(closeCalls)
+    })
+
+    it('evicts a live capture oldest call first, a failed one too, once its calls hold every row', () => {
+      liveCapture('act-close')
+      const failed = begin('close-failed', { actionId: 'act-close' })
+      httpCallSink.failCall(failed, new Error('request failed'))
+      const closeCalls = [failed]
+      for (let call = 1; call < 501; call += 1) {
+        closeCalls.push(completed(`close-${call}`, { actionId: 'act-close' }))
+      }
+
+      expect(ids()).toEqual(closeCalls.slice(1))
+    })
+
+    it('raises lastEvictedTurnCallAt to an attributed victim start, never lowers it, and leaves it for an unattributed victim', () => {
+      const mark = () => getDiagnosticsSnapshot().lastEvictedTurnCallAt
+      endedCapture('act-ended')
+      vi.setSystemTime(1_000)
+      const early = completed('tier-2-early', { actionId: 'act-ended' })
+      vi.setSystemTime(2_000)
+      const unattributed = completed('tier-1-unattributed')
+      vi.setSystemTime(3_000)
+      const noCapture = completed('tier-1-no-capture', { actionId: 'act-gone' })
+      vi.setSystemTime(4_000)
+      for (let i = 0; i < 497; i += 1) begin(`in-flight-${i}`)
+      expect(mark()).toBeNull()
+
+      begin('overflow-1')
+      expect(ids()).not.toContain(unattributed)
+      expect(mark()).toBeNull()
+
+      begin('overflow-2')
+      expect(ids()).not.toContain(noCapture)
+      expect(mark()).toBe(3_000)
+
+      begin('overflow-3')
+      expect(ids()).not.toContain(early)
+      expect(mark()).toBe(3_000)
+    })
   })
 
   it('snapshots mutable request and response bodies before storing', () => {
