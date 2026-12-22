@@ -1,6 +1,12 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import { EVENT_NAME_REGEX, eventNameOf, type LogKind } from './kinds'
+import {
+  EVENT_NAME_REGEX,
+  eventNameOf,
+  LOG_SUBSYSTEMS,
+  type LogKind,
+  type LogSubsystem,
+} from './kinds'
 
 describe('kinds', () => {
   it('extracts the event-name half after the first dot', () => {
@@ -21,5 +27,24 @@ describe('kinds', () => {
     // @ts-expect-error unknown subsystem prefix is not assignable to LogKind
     const bad: LogKind = 'unknown_subsystem.event'
     void bad
+  })
+
+  it('lists the thirteen subsystems as the runtime tuple LogSubsystem derives from', () => {
+    expect(LOG_SUBSYSTEMS).toEqual([
+      'pipeline',
+      'action_layer',
+      'classifier',
+      'retrieval',
+      'provider',
+      'embedder',
+      'translation',
+      'memory',
+      'bootstrap',
+      'calendar',
+      'app',
+      'reader',
+      'history',
+    ])
+    expectTypeOf<(typeof LOG_SUBSYSTEMS)[number]>().toEqualTypeOf<LogSubsystem>()
   })
 })

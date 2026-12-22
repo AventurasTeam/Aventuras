@@ -17,7 +17,7 @@ export type Logger = { error: LogFn; warn: LogFn; debug: LogFn }
 // tab and console never disagree. Unhandled rejections and uncaught errors can't be reproduced on
 // request, and the retraction signals must bypass with them. Policy:
 // docs/observability.md#console-mirroring.
-const ALWAYS_RECORDED: ReadonlySet<LogKind> = new Set([
+export const ALWAYS_RECORDED: ReadonlySet<LogKind> = new Set([
   'app.unhandled_rejection',
   'app.uncaught_error',
   'app.rejection_handled_late',
@@ -46,17 +46,21 @@ export function holdGatedLogs(): () => void {
   }
 }
 
-function emit(
+export function isGated(level: LogLevel, kind: LogKind): boolean {
+  return (
+    (!isDiagnosticsEnabled() && !ALWAYS_RECORDED.has(kind)) ||
+    (level === 'debug' && !isDiagnosticsDebugEnabled())
+  )
+}
+
+export function emit(
   level: LogLevel,
   kind: LogKind,
   fields: Record<string, unknown>,
   actionId: string | undefined,
   emittedAt = Date.now(),
 ): void {
-  const gated =
-    (!isDiagnosticsEnabled() && !ALWAYS_RECORDED.has(kind)) ||
-    (level === 'debug' && !isDiagnosticsDebugEnabled())
-  if (gated) {
+  if (isGated(level, kind)) {
     held?.push(() => emit(level, kind, fields, actionId, emittedAt))
     return
   }

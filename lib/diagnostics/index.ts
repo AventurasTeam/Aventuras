@@ -14,6 +14,7 @@ export {
   setHttpBodyByteCeiling,
 } from './sinks/http-body-bytes'
 export { holdGatedLogs, logger, makeLogger } from './core/logger'
+export { ingestMainLog } from './core/ingest-main-log'
 export type { Logger } from './core/logger'
 export {
   clearBuffers,
@@ -30,6 +31,7 @@ export {
 } from './core/gate'
 export { turnCaptureSink } from './sinks/turn-capture-sink'
 export { startStallMeter } from './stall-meter'
+export { LOG_SUBSYSTEMS } from './kinds'
 export type { LogKind, LogSubsystem } from './kinds'
 export type {
   HttpCall,

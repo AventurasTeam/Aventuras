@@ -28,4 +28,13 @@ describe('lib/diagnostics public-API surface', () => {
     expect(diagnostics.HTTP_BODIES_BYTE_CEILING_NATIVE).toBe(20 * 1024 * 1024)
     expect(typeof diagnostics.setHttpBodyByteCeiling).toBe('function')
   })
+
+  it('exposes the main-process ingest and the subsystem tuple, not the logger internals', async () => {
+    const diagnostics = await import('@/lib/diagnostics')
+    expect(typeof diagnostics.ingestMainLog).toBe('function')
+    expect(diagnostics.LOG_SUBSYSTEMS).toContain('embedder')
+    expect('emit' in diagnostics).toBe(false)
+    expect('isGated' in diagnostics).toBe(false)
+    expect('ALWAYS_RECORDED' in diagnostics).toBe(false)
+  })
 })

@@ -1,17 +1,20 @@
-export type LogSubsystem =
-  | 'pipeline'
-  | 'action_layer'
-  | 'classifier'
-  | 'retrieval'
-  | 'provider'
-  | 'embedder'
-  | 'translation'
-  | 'memory'
-  | 'bootstrap'
-  | 'calendar'
-  | 'app'
-  | 'reader'
-  | 'history'
+export const LOG_SUBSYSTEMS = [
+  'pipeline',
+  'action_layer',
+  'classifier',
+  'retrieval',
+  'provider',
+  'embedder',
+  'translation',
+  'memory',
+  'bootstrap',
+  'calendar',
+  'app',
+  'reader',
+  'history',
+] as const
+
+export type LogSubsystem = (typeof LOG_SUBSYSTEMS)[number]
 
 export type LogKind = `${LogSubsystem}.${string}`
 
