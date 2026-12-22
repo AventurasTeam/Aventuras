@@ -16,43 +16,19 @@
 - **Gated by C8:** no longer. The `bodyCaptured` field (R4) and the
   mapper's code (R3) waited on those rulings' canon text, which landed
   2026-12-04.
-- **Shares files with Milestone 7, and one doc line with Slice 7b.2,
-  unordered ([C7](../milestone.md#c7--shared-files)).** Different lines in each;
-  the second to land rebases and keeps the other's (Acceptance criteria,
-  "Shared files").
-  - `lib/pipeline/runtime/orchestrator.ts` and `lib/pipeline/types.ts`
-    with
-    [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md):
-    both edit `runNode` and `runPhases`, and 7.15 adds a required
-    `PhaseContext` field beside this slice's `Pipeline.anchorMode`.
-  - `periodic-classifier.ts`, `suggestion-refresh.ts` and `per-turn.ts`
-    under `lib/pipeline/definitions/`, with 7.15, 7.1
-    (`periodic-classifier.ts`, `per-turn.ts`), 7.3 (`per-turn.ts`) and
-    [Slice 7.7](../../07-providers-app-settings-onboarding/slices/07-model-lists-capability-editors.md)
-    (`cutOffMark` in `per-turn.ts`).
-  - `lib/ai/transport/fetch.ts` with
-    [Slice 7.6](../../07-providers-app-settings-onboarding/slices/06-provider-adapters.md),
-    whose custom-JSON merge goes in the same function, and 7.3.
-  - `lib/diagnostics/index.ts` and
-    `lib/diagnostics/sinks/http-call-sink.test.ts` with 7.2 and
-    [Slice 7.3](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md)
-    (the secret-registration exports, a custom-header case) and
-    [Slice 7.10](../../07-providers-app-settings-onboarding/slices/10-language-data-about-diagnostics.md)
-    (`isDevDiagnosticsForced`).
-  - `electron/main.ts` with 7.10, 7.2, 7.5 and 7.8. This slice
-    registers the rejection handlers before `boot()` runs and leaves the
-    boot chain's `.catch` as canon has it; 7.10 rebuilds that `.catch`'s
-    dialog from the stored language and builds the menu after
-    `initDb()`.
-  - `observability.md`'s `retrieval.*` inventory line with
-    [Slice 7b.2](./02-probe-capture-simulator.md), which adds
-    `retrieval.unexpected_failed` to it.
-  - The two `NativeApi` copies, `electron/preload.ts` and
-    `electron/native/bridge-sync.test.ts` with 7.10 (the OS version
-    member).
-  - `app/_layout.tsx` with 7.7, 7.9, 7.10 and 7.13.
-  - `lib/embedder/download/model-card.ts` with
-    [Slice 7.8](../../07-providers-app-settings-onboarding/slices/08-local-embedder-install.md).
+- **Works in files Milestone 7 left changed
+  ([C7](../milestone.md#c7--shared-files)).** That milestone has shipped.
+  Criteria 32 to 36 list what this slice keeps of its code, in the
+  orchestrator and `lib/pipeline/types.ts`, `per-turn.ts`, the capture
+  fetch, `lib/diagnostics`, `electron/main.ts`, the native bridge and
+  `app/_layout.tsx`.
+- **Shares `eslint.config.js` with
+  [Slice 7b.2](./02-probe-capture-simulator.md), unordered
+  ([C7](../milestone.md#c7--shared-files)).** 7b.2 drops
+  `per-turn-retrieval.ts` from the `appSettingsStore` fence's `ignores`
+  (`:371`) and rewords its message; this slice corrects the comment at
+  `:411-413`. The second to land rebases and keeps the other's edit
+  (criterion 38).
 - **Shares files with Milestone 7c, unordered
   ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
   Different lines in each; the second to land keeps the other's
@@ -67,10 +43,10 @@
     ([Open questions](../milestone.md#open-questions), "What Milestone 7c
     takes from this one").
   - `periodic-classifier.ts` with 7c.6, which moves the pass's summary
-    from after the empty-window return (`:201-214`), where this slice
+    from after the empty-window return (`:204-212`), where this slice
     records it, to after its prompt fit, with the fitted window's
     positions.
-  - With 7c.7: the `per-turn.ts` pipeline literal (`:606-615`), where it
+  - With 7c.7: the `per-turn.ts` pipeline literal (`:599-608`), where it
     adds `chapter-summary-regen` to the `blockedBy` beside this slice's
     `anchorMode`; `lib/pipeline/types.ts` (the kind in `BlockingKind`,
     its input in `PipelineInputMap`, a `metadata_progress` event); the
@@ -87,25 +63,24 @@
   - `per-turn.ts` with
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md),
     which passes `blockCutOff` into the narrative report's build
-    (`:466-475`).
+    (`:459-468`).
   - `app/_layout.tsx` with
     [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md),
     which mounts `<LeadPickerHost />` after `<ChapterOverlaysHost />`.
-- **Size:** about 21 tasks. The call buffer 4 (the store's mark,
+- **Size:** about 22 tasks. The call buffer 4 (the store's mark,
   `errorName` and the barrel; the tiers; the byte ceiling;
   `bodyCaptured`); the captures 5
   (anchors, the summary type, the close's sites, the pass's and the
   refresh's sites, durations and reasons with the grouping test); main's
-  log 6 (`LOG_SUBSYSTEMS` with `ingestMainLog`, main's emitter, the
-  rejection handler with its switch, the bridge copies and preload, the
-  renderer bridge and its mount, the E2E spec with the packaged check);
-  the mapper 4 (the failure text, the typed error, the parser on the
-  port, the orchestrator's fields); R5's helper 1; canon and comments 1.
-  The layout's 17 counted the mapper as 2 and main's log as 5. If
-  planning lands past 24, the split is main's log: its six tasks become a
-  slice of their own (or the upper of two stacked PRs), since they share
-  only `lib/diagnostics/kinds.ts`, the barrel and `app/_layout.tsx` with
-  the rest.
+  log 7 (`LOG_SUBSYSTEMS` with `ingestMainLog`, main's emitter, main's
+  five warnings, the rejection handler with its switch, the bridge copies
+  and preload, the renderer bridge and its mount, the E2E spec with the
+  packaged check); the mapper 4 (the failure text, the typed error, the
+  parser on the port, the orchestrator's fields); R5's helper 1; canon
+  and comments 1. If planning lands past 24, the split is main's log: its
+  seven tasks become a slice of their own (or the upper of two stacked
+  PRs), since they share only `lib/diagnostics/kinds.ts`, the barrel and
+  `app/_layout.tsx` with the rest.
 
 ## Goal
 
@@ -115,25 +90,27 @@ that strips bodies and keeps rows, and a mark for the newest whole-row
 eviction of a run's call); a native streamed call marked as never having
 had its body captured (R4); an anchor and a typed summary on every run, a
 duration on every phase exit and a concise reason on every abort;
-Electron main's log emitter and unhandled-rejection handler, drained into
-the renderer's log over a new bridge channel; a failed database write
-that names its table, row and constraint on the log entries that report
-it (R3); and a log line for a failed Hugging Face request (R5). Nothing
-here renders: the hub's tabs are 7b.4's and 7b.6's.
+Electron main's log emitter, main's five warnings on it, and its
+unhandled-rejection handler, all drained into the renderer's log over a
+new bridge channel; a failed database write that names its table, row and
+constraint on the log entries that report it (R3); and a log line for a
+failed Hugging Face request (R5). Nothing here renders: the hub's tabs
+are 7b.4's and 7b.6's.
 
 ## Background
 
 Canon's sinks are ahead of the code. The call buffer caps at 200 and
 never evicts a call whose run still has a capture
-(`lib/diagnostics/sinks/http-call-sink.ts:9,42-68`), so once resident
+(`lib/diagnostics/sinks/http-call-sink.ts:15,48-74`), so once resident
 runs fill it every new call is dropped. Every capture starts with no
-anchor (`lib/pipeline/runtime/orchestrator.ts:183`), so a chapter close
+anchor (`lib/pipeline/runtime/orchestrator.ts:179`), so a chapter close
 or a classifier pass is a turn of its own, and no phase writes a summary.
 Electron main has no structured log: nothing in `electron/main.ts`
-handles a rejection, and nothing carries a record to the renderer. A
-failed write reaches the log as SQLite's message alone, wrapped one frame
-after the throw (`orchestrator.ts:203-205,226-230`), because nothing
-there holds the write it failed on.
+handles a rejection, and nothing carries a record to the renderer. Five
+faults main recovers from go to `console.warn` and reach no log. A
+failed write reaches the log as SQLite's message alone, wrapped one
+frame after the throw (`orchestrator.ts:199-201,222-226`), because
+nothing there holds the write it failed on.
 
 ## Required reading
 
@@ -157,8 +134,9 @@ there holds the write it failed on.
   [Run summary and outcome reporting](../../../../observability.md#run-summary-and-outcome-reporting)
   and [Eviction](../../../../observability.md#eviction)
 - [observability.md → Subsystem emission inventory](../../../../observability.md#subsystem-emission-inventory)
-  (the kinds this slice adds and the lines it corrects)
-- [observability.md → Store ownership and gate wiring](../../../../observability.md#store-ownership-and-gate-wiring),
+  (the kinds this slice adds)
+- [observability.md → Store ownership and gate wiring](../../../../observability.md#store-ownership-and-gate-wiring)
+  (its last paragraph too: what boot holds until the settings load),
   [Wipe semantics](../../../../observability.md#wipe-semantics) (what
   `clearBuffers()` resets, the new mark included) and
   [Performance budget](../../../../observability.md#performance-budget)
@@ -214,8 +192,8 @@ there holds the write it failed on.
 
 ### The call buffer (C1)
 
-- `HTTP_CALLS_CAP` goes from 200 to 500 (`http-call-sink.ts:9`).
-- `appendHttpCall` (`:42-68`) drops the lock on resident actions. At the
+- `HTTP_CALLS_CAP` goes from 200 to 500 (`http-call-sink.ts:15`).
+- `appendHttpCall` (`:48-74`) drops the lock on resident actions. At the
   cap it evicts the oldest call that isn't in flight from the first
   tier that has one:
   - Tier 1: no `actionId`, or an `actionId` no capture in
@@ -236,14 +214,16 @@ there holds the write it failed on.
   row's retained body bytes are estimated on `beginCall` and on
   `completeCall` (`string.length * 2`; a non-string is measured as its
   JSON), in a module-level `WeakMap` keyed by the row object.
-  `finalizeCall` replaces the row (`:70-86`) for `completeCall` and for
-  `failCall` (`:125-135`) alike, so it carries the old row's estimate to
+  `finalizeCall` replaces the row (`:76-92`) for `completeCall` and for
+  `failCall` (`:131-141`) alike, so it carries the old row's estimate to
   the replacement, and `completeCall` adds the response's. A failed row
   keeps its request body, and without the carried estimate it would
-  hold bytes the total never counts and never be stripped. After each
-  `beginCall` and `completeCall`, and at
-  once when `setHttpBodyByteCeiling` lowers the ceiling, while the total
-  exceeds the ceiling the oldest eligible row, in the same tier order, is
+  hold bytes the total never counts and never be stripped. One row can
+  be finalized twice: a refused event stream whose capture read fails is
+  completed, then failed (`lib/ai/transport/fetch.ts:152-159`). After each
+  `beginCall` and `completeCall`, and at once when
+  `setHttpBodyByteCeiling` lowers the ceiling, while the total exceeds
+  the ceiling the oldest eligible row, in the same tier order, is
   replaced with its two bodies removed and `bodiesEvicted: true`.
   Eligible means not in flight, not already stripped, holding bytes, and
   not the row just added or just completed. Every other field stays.
@@ -253,10 +233,14 @@ there holds the write it failed on.
 - **The ceilings.** `HTTP_BODIES_BYTE_CEILING_DESKTOP` (50 MiB, the
   default), `HTTP_BODIES_BYTE_CEILING_NATIVE` (20 MiB) and
   `setHttpBodyByteCeiling(bytes)`. `app/_layout.tsx` sets the native one
-  when `Platform.OS` isn't `web`, before any call can be captured.
+  when `Platform.OS` isn't `web`, before any call can be captured: at
+  module scope, or in an effect that runs on mount. Boot itself makes
+  captured calls, since `runBootstrap` starts the launch catalog refresh
+  (`lib/boot/bootstrap.ts:280`) before the phase leaves `loading`, so the
+  main-log bridge's effect runs too late to set it.
   `lib/diagnostics` and `lib/boot/bootstrap.ts` import nothing from
   `react-native` (canon), so this slice doesn't edit `bootstrap.ts`.
-- The cap test at `http-call-sink.test.ts:164` is rewritten for 500 and
+- The cap test at `http-call-sink.test.ts:238` is rewritten for 500 and
   the tiers.
 
 ### A body native never captured (R4)
@@ -264,11 +248,14 @@ there holds the write it failed on.
 - `HttpCall` (`lib/diagnostics/types.ts:14-31`) gains
   `bodiesEvicted?: boolean` and `bodyCaptured?: false`. `completeCall`
   takes `bodyCaptured?: false` and writes it only when given.
-- The native streaming branch (`lib/ai/transport/fetch.ts:79-91`)
-  completes at the headers with `bodyCaptured: false`. Its `durationMs`
-  is then time to headers, which `completeCall` already computes there.
-  No other branch passes the field: every other path completes with the
-  body or fails the call.
+- The native streaming branch (`lib/ai/transport/fetch.ts:125-137`)
+  completes at the headers with `bodyCaptured: false`, a refused event
+  stream (a non-2xx status) included. Its `durationMs` is then time to
+  headers, which `completeCall` already computes there.
+- No other branch passes the field: every other path completes with the
+  body or fails the call. A refusal whose capture read fails does both
+  (`:152-159`): it is completed with its status and no body, then failed,
+  and its bodyless `completeCall` sets no `bodyCaptured`.
 - Such a row still holds its request body, so byte pressure can strip it
   and leave both marks. Which notes show is the hub's (C1: each body
   slot its own).
@@ -276,24 +263,30 @@ there holds the write it failed on.
 ### A failed call's error name (C1)
 
 - `HttpCall` gains `errorName?: string`: the thrown error's `name` when
-  it has one. `failCall` (`http-call-sink.ts:125`) sets it from an
+  it has one. `failCall` (`http-call-sink.ts:131-141`) sets it from an
   `Error`'s `name` and leaves it out for a thrown non-`Error`. 7b.4 shows
   it as the failed row's error kind.
-- The capture fetch reaches `failCall` only with `String(err)` today
-  (`lib/ai/transport/fetch.ts:103,134`), which loses the name before the
-  sink sees it. Both sites pass the thrown value itself. The row's
-  `error` then holds the message alone (`network down`, not
+- `failCall` goes on storing the message as
+  `redactSecretsInText(messageOf(error))` (`:138`), so a transport
+  rejection that quotes the request URL can't put a `?key=` into the row.
+  A response body stays as it comes, as
+  [Header redaction](../../../../observability.md#header-redaction)
+  decides.
+- The capture fetch hands `failCall` only `String(err)` today, at three
+  sites (`lib/ai/transport/fetch.ts:158,173,203`), which loses the name
+  before the sink sees it. All three pass the thrown value itself. The
+  row's `error` then holds the message alone (`network down`, not
   `Error: network down`), with the name in `errorName`;
-  `fetch.test.ts:107,172` flip with it.
+  `fetch.test.ts:108,173,230` flip with it.
 
 ### Run anchors (C1)
 
-- `Pipeline` (`lib/pipeline/types.ts:215-233`) gains
+- `Pipeline` (`lib/pipeline/types.ts:226-244`) gains
   `anchorMode?: 'head-entry' | 'produced-entry'`, read as `head-entry`
   when absent. `per-turn.ts` declares `produced-entry` in its
-  `definePipeline` (`:606-615`); no other definition declares one.
+  `definePipeline` (`:599-608`); no other definition declares one.
 - **The head read.** For a `head-entry` run, and only while
-  `isDiagnosticsEnabled()` is true, `beginRun` (`orchestrator.ts:169-190`)
+  `isDiagnosticsEnabled()` is true, `beginRun` (`orchestrator.ts:165-186`)
   reads the branch's head narrative entry after the marker insert and
   before `beginTurn`: `kind` `opening` or `ai_reply`, ordered by
   `position` then `created_at`, both descending, one row. It passes that
@@ -305,8 +298,8 @@ there holds the write it failed on.
   logs `pipeline.anchor_read_failed` at debug under the run's
   `actionId`. Neither fails the run.
 - A `produced-entry` run reads nothing, and `handleEvent` calls
-  `recordTargetEntry` (`:245-247`) only for such a run. Only `per-turn`
-  emits `createStoryEntry` from a phase (`per-turn.ts:542-560`), so no
+  `recordTargetEntry` (`:241-243`) only for such a run. Only `per-turn`
+  emits `createStoryEntry` from a phase (`per-turn.ts:536-555`), so no
   run loses an anchor.
 - Pipeline tests run with the gate on
   (`lib/pipeline/__tests__/harness.ts:60`), so the read runs in every
@@ -336,23 +329,23 @@ there holds the write it failed on.
     (`chapter-close-metadata.ts:120-121`) and never reaches `:145`, so
     its summary stays as Phase 1 wrote it.
   - **Periodic classifier.** After the empty-window return
-    (`periodic-classifier.ts:201-214`),
+    (`periodic-classifier.ts:204-212`),
     `{ kind: 'periodic-classifier', fromPosition, toPosition }` from the
     first and last turn of the window the prompt carries; nothing for an
     empty window. Canon records it after any prompt-budget trim; there is
     none today, and Milestone 7c's prompt-budget work moves the call.
   - **Suggestion refresh.** `{ kind: 'suggestion-refresh', targetEntryId }`
     once `findSuggestionAnchor` returns the anchor
-    (`suggestion-refresh.ts:112`).
+    (`suggestion-refresh.ts:118`).
 
 ### Phase durations and outcome reasons (C1)
 
-- `runNode` (`orchestrator.ts:326-342`) sets the exit event's
+- `runNode` (`orchestrator.ts:323-344`) sets the exit event's
   `durationMs` to its exit time minus its own enter time. A parallel
   group is one node: one enter, one exit.
 - `abortRun` passes canon's concise reason to `endTurn` where it passes
-  `cause.reason` today (`:525`). It reads the failure the run ends with,
-  after a throwing reversal has replaced it (`:492-500`):
+  `cause.reason` today (`:527`). It reads the failure the run ends with,
+  after a throwing reversal has replaced it (`:494-502`):
   - a cancel with no failure: `'user-cancel'`;
   - `provider` and `embedder`: the failure's `reason`;
   - `context-window` and `reply-cut-off`: its `kind`;
@@ -363,8 +356,11 @@ there holds the write it failed on.
   One pure function maps it, so its cases test alone.
 
 - `pipeline.run_aborted` keeps `reason: cause.reason`
-  (`lib/pipeline/__tests__/fault-scenarios.test.ts:191` pins it).
-- `unwindRun` keeps `'unwound'` (`:158`), which two tests pin
+  (`lib/pipeline/__tests__/fault-scenarios.test.ts:191` pins it) and its
+  level, debug for a run with no failure to report and error otherwise
+  (`:529`): the dev client toasts every warn and error line, and a cancel
+  is no failure.
+- `unwindRun` keeps `'unwound'` (`:154`), which two tests pin
   (`chained-and-parallel.test.ts:752,783`) and canon's list gains.
 
 ### Electron main's emitter (C1)
@@ -403,8 +399,10 @@ As canon's Main-process emit draws it:
     record buffered after a reload.
   - Subscribers in a `Map<WebContents, () => void>`, torn down on
     unsubscribe, `destroyed`, `render-process-gone` and `did-navigate`,
-    as the window guards are (`electron/main.ts:219,246`); an in-page
-    navigation keeps the subscription.
+    as the window guards are (`electron/main.ts:236,264`); an in-page
+    navigation keeps the subscription. The listeners are the module's
+    own, not a line in `createWindow`'s `releaseSender()` (`:204-207`),
+    so its test drives each teardown with fakes.
   - Main mirrors to Node's console only the `ALWAYS_RECORDED` kinds it
     emits (`app.unhandled_rejection`, `app.rejection_handled_late`); a
     gated record prints nothing in main.
@@ -415,27 +413,76 @@ As canon's Main-process emit draws it:
   mints `'main:<n>'` ids in a `WeakMap<Promise<unknown>, string>`; uses
   the extraction ladder and the `'<unreportable rejection reason>'`
   fallback of `lib/boot/rejection-handler.ts:21-49`, copied, since main
-  can't import `lib/`. It emits `app.unhandled_rejection` with `error`
-  and `id`, and `app.rejection_handled_late` with `id`. No
-  `uncaughtException` hook.
+  can't import `lib/`. Main's own `contentOf`
+  (`electron/boot-failure.ts`) isn't that ladder: it writes a plain
+  object as `[object Object]`, not as JSON. The handler emits
+  `app.unhandled_rejection` with `error` and `id`, and
+  `app.rejection_handled_late` with `id`. No `uncaughtException` hook.
 - **Registration.** In `electron/main.ts`, right after
-  `requestSingleInstanceLock()` confirms the primary instance (`:47-48`)
-  and before `app.whenReady().then(boot)` (`:413-422`); a second
+  `requestSingleInstanceLock()` confirms the primary instance (`:59-60`)
+  and before `app.whenReady().then(boot)` (`:465-476`); a second
   instance registers nothing. The subscribe and unsubscribe handlers are
   `ipcMain.on` listeners beside the other `native:` handlers in `boot()`
-  (from `:292`).
-- **What keeps `console`.** The boot chain's `.catch` keeps its
-  `console.error` and `reportBootFailure`, as canon says: it exits before
-  any window exists. The bundle protocol's `console.error` (`:88`) stays
-  too: it fires when the window can't load, so no renderer would receive
-  a record.
+  (from `:322`).
+- **What keeps `console`.** Two calls, beside the emitter's own mirror.
+  The boot chain's `.catch` keeps its `console.error` and
+  `reportBootFailure`, as canon says: it exits before any window exists.
+  The bundle protocol's `console.error` (`:100`) stays too: it fires when
+  the window can't load, so no renderer would receive a record. Every
+  `console.warn` moves to the emitter (below).
 - **A way to raise one.** A command-line switch,
   `--aventuras-raise-main-rejection`, read right after the handler
   registers, raises one unhandled rejection in main before `whenReady`,
   so before any window exists. It works in every build, packaged
   included, since the Definition of done's check runs in the packaged
   app; nothing in the UI reaches it. `aventuras-no-devtools-window`
-  (`electron/main.ts:269`) is the precedent.
+  (`electron/main.ts:290`) is the precedent.
+
+### Main's warnings on its log (C1)
+
+Every `console.warn` in `electron/` becomes a `mainLog.warn` (settled
+2026-12-22):
+
+| Call site                                              | Kind                                | Fields          |
+| ------------------------------------------------------ | ----------------------------------- | --------------- |
+| `electron/db/service.ts:141`, `readStoredUiLanguageOn` | `bootstrap.ui_language_read_failed` | `error`         |
+| `electron/embedder/service.ts:119`, `settleDisposal`   | `embedder.session_release_failed`   | `dir`, `error`  |
+| `electron/embedder/service.ts:547`, `listInstalled`    | `embedder.installed_entry_skipped`  | `dir`, `error`  |
+| `electron/embedder/downloads.ts:95`, `lateRefusal`     | `embedder.file_cleanup_failed`      | `file`, `error` |
+| `electron/embedder/imports.ts:220`, `copyInto`         | `embedder.import_cleanup_failed`    | `dir`, `error`  |
+
+- **Kinds.** The four `embedder.*` kinds are ones Android already logs, so
+  a kind names one fault on either platform: a session release
+  (`lib/embedder/local/runtime.native.ts:110`, which has the model id
+  where main has only its folder), a folder the scan skips (`:494`), a
+  leftover file's delete (`lib/embedder/local/replace-file.native.ts:10`)
+  and a failed import's cleanup
+  (`lib/embedder/download/driver.native.ts:174`). `error` is the message,
+  as theirs is (`messageOf`, `electron/embedder/thrown.ts`).
+- **Importing it is safe at all five.** The emitter imports nothing from
+  `electron` at runtime and nothing from these modules, so no import
+  cycle forms. `scripts/close-probe-embedder.ts` loads
+  `electron/embedder/service.ts` outside Electron, which the emitter's
+  type-only `electron` import keeps working. Nothing subscribes there, so
+  a warning in that script prints nothing.
+- **Before the window.** Only the stored-language read runs then:
+  `boot()` makes it (`electron/main.ts:305`) before `createWindow()`
+  (`:458`), and the pre-attach buffer carries its record to the renderer.
+  If boot fails between the two, the record goes with the process.
+- **With a window but no subscriber.** The other four follow an IPC call,
+  so a window exists, but the renderer subscribes only once boot has left
+  `loading`, and a reload drops the subscription. A reload or a crash is
+  also what aborts a running import (`releaseSender()`, `:204-207`), so
+  that cleanup's record is usually a buffered one.
+- **Gated like any kind.** None joins `ALWAYS_RECORDED`: with diagnostics
+  off the renderer drops the record, and main prints nothing.
+- **Tests.** Nine spies on `console.warn` move to `mainLog.warn`:
+  `electron/db/service.test.ts:127,138,165`,
+  `electron/embedder/service.test.ts:540,555,566,978`,
+  `electron/embedder/downloads.test.ts:586` and
+  `electron/embedder/imports.test.ts:508`. Three of them assert silence
+  (`db/service.test.ts:138,165`, `embedder/service.test.ts:555`) and
+  would pass on `console` whatever the code did.
 
 ### The bridge and renderer ingestion (C1)
 
@@ -464,37 +511,40 @@ As canon's Main-process emit draws it:
   `lib/diagnostics/kinds.ts`, from which `LogSubsystem` (`:1-14`)
   derives.
 - **`ingestMainLog(record)`** in `lib/diagnostics/core/logger.ts`,
-  sharing `emit` (`:29-62`) through an optional `emittedAt`. In canon's
-  order: validate `level` (else `error`) and the kind's subsystem prefix
-  (else `app.main_log_invalid_kind` with `rawKind`, and a warning in
-  dev); apply the renderer's gate before reading `fields`; scrub every
-  string leaf through `redactSecretsInText`, each guarded; stamp
-  `process: 'main'` last, keep a finite `emittedAt`, mint the id, push,
-  mirror. No `actionId`. It reuses `ALWAYS_RECORDED` (`:20-27`) and adds
-  no kind to it.
+  writing through `emit` (`:49-88`), which already takes an `emittedAt`.
+  In canon's order: validate `level` (else `error`) and the kind's
+  subsystem prefix (else `app.main_log_invalid_kind` with `rawKind`, and
+  a warning in dev); apply the renderer's gate before reading `fields`,
+  which `emit`'s own check is too late for; scrub every string leaf
+  through `redactSecretsInText`, each guarded; stamp `process: 'main'`
+  last, keep a finite `emittedAt`, mint the id, push, mirror. No
+  `actionId`. It reuses `ALWAYS_RECORDED` (`:20-30`) and adds no kind to
+  it. `holdGatedLogs` (`:32-47`) stays as it is: boot releases its hold
+  before the phase leaves `loading`, so no main record arrives in one.
 - **`lib/boot/main-log-bridge.ts`**: `subscribeMainProcessLogs()`, a
   no-op returning a no-op where `window.native?.onMainLog` is absent
   (Android, iOS, plain web), else subscribing `ingestMainLog` and
   returning the unsubscribe. Exported from `lib/boot`.
 - **The mount.** An effect of `RootLayout` itself
-  (`app/_layout.tsx:57-73`), keyed on one boolean, boot having left
-  `loading`, so a later phase change (a reset from `config-corrupt` to
-  `ready`) doesn't resubscribe. Not a component in the returned tree:
-  7.10's rebuild remounts that tree, and a bridge inside it would
-  subscribe twice (C1). By the time the effect runs, `runBootstrap` has
-  hydrated the gate and the secrets, so drained records meet both.
+  (`app/_layout.tsx:93-121`, above its early returns), keyed on one
+  boolean, boot having left `loading`, so a later phase change (a reset
+  from `config-corrupt` to `ready`) doesn't resubscribe. Not a component
+  in the returned tree: a language pick remounts everything under
+  `UiLanguageRebuildRoot` (`:153`), and a bridge there would subscribe
+  twice (C1). By the time the effect runs, `runBootstrap` has hydrated
+  the gate and the secrets, so drained records meet both.
 
 ### The write-error mapper (C6, R3)
 
 - **The typed error.** Both `runInTransaction` calls in
-  `lib/actions/delta/apply-delta-action.ts` (`:208` for one delta,
-  `:388` for a group) gain a catch that rethrows a typed error (for
+  `lib/actions/delta/apply-delta-action.ts` (`:209` for one delta,
+  `:389` for a group) gain a catch that rethrows a typed error (for
   example `DeltaWriteError`). It holds the cause, the cause's message as
   its own `message`, and the prepared targets: each prepared outcome's
   `targetTable` and `targetId`, and each row its delete cascades
   (`cascadedRows`, `:134-137`).
-- **Only the transaction.** A handler's throw (`:188`, `:338`) and a
-  throw after the commit (the readback at `:219-222`, the store patches)
+- **Only the transaction.** A handler's throw (`:189`, `:339`) and a
+  throw after the commit (the readback at `:220-223`, the store patches)
   pass through as they are.
 - **What counts as a prepared write** is C6's: each action's target row
   and the rows its delete cascades to, not the `deltas` log row, whose id
@@ -532,35 +582,49 @@ As canon's Main-process emit draws it:
   each optional, for the typed error and `undefined` for anything else.
   Its result type is exported from `lib/actions/types.ts`, the one
   module `lib/pipeline` may deep-import. No state at module level.
-- **The orchestrator.** `ActionLayerError` (`orchestrator.ts:42-49`)
-  carries the fields; the two catches (`:203-205`, `:226-230`) fill them
-  from `describeWriteError(e)`; `runPhases`' catch (`:582-591`) spreads
+- **The orchestrator.** `ActionLayerError` (`orchestrator.ts:38-45`)
+  carries the fields; the two catches (`:199-201`, `:222-226`) fill them
+  from `describeWriteError(e)`; `runPhases`' catch (`:592-603`) spreads
   them into the `action-layer` error and onto
-  `pipeline.phase_exception`'s fields. `ActionRejectedError` (`:51-56`),
+  `pipeline.phase_exception`'s fields. `ActionRejectedError` (`:47-52`),
   a refusal, carries none.
-- `pipeline.run_aborted` (`:526-535`) carries them when the failure it
-  reports is an `action-layer` error holding them. When the reversal
-  threw, that failure is the reversal's (`:492-500`) and the entry
-  carries none.
-- The refusals stay unmapped: `chapter-close-metadata.ts:184`,
-  `close-agent/close-stackables.ts:115`,
+- **Which errors put them on a log entry.** Only an `action-layer` error
+  whose `constraintViolated` is set. Every failure the parser maps sets
+  it, and no refusal does, though two refusals name a table of their own
+  (`tableName` at `close-agent/close-stackables.ts:117` and
+  `close-agent/close-awareness.ts:348`).
+- `pipeline.run_aborted` (`:529-538`) carries them when the failure it
+  reports passes that test. When the reversal threw, that failure is the
+  reversal's (`:494-502`) and the entry carries none.
+- The refusals stay unmapped and unedited:
+  `chapter-close-metadata.ts:184`, `close-agent/close-stackables.ts:115`,
   `close-agent/close-awareness.ts:346`.
 - The fields also ride the run's `TxResult.error` and the bus's
   `run_complete` error. No screen reads them.
 
 ### Hugging Face request failures (R5)
 
-- One helper in `lib/embedder/download/` performs a Hugging Face request
-  with the module's timeout (today `fetchWithTimeout`,
-  `model-card.ts:24-28`). It logs a failure at warn,
-  `embedder.hf_request_failed`, with the URL and the status or the
-  error's message, then returns the response or rethrows as today. It
-  takes the statuses its caller treats as an answer: the license
-  dataset's 404 means no standard text (`:88`) and logs nothing.
-- The three requests in `model-card.ts` (`:35`, `:82-84`, `:99`) call
-  it, and so does every request 7.8 adds.
+- Four requests go to Hugging Face: the model card's metadata, license
+  text and README (`model-card.ts:59,111-113,132`) and the listing an id
+  resolves through (`hf-model.ts:145`). Each file has a
+  `fetchWithTimeout` of its own: `model-card.ts:26-30` clears its timer
+  once the headers arrive, so a body that stalls hangs the card until the
+  user cancels, while `hf-model.ts:110-122` keeps it through the body.
+- One helper in `lib/embedder/download/` replaces both, on the second's
+  signature: the caller's `fetch`, the URL and a `read` that runs inside
+  the timer. So a stalled card body fails as an unreachable source does.
+- It logs a failure at warn, `embedder.hf_request_failed`, with the URL
+  and the status or the error's message, then returns or rethrows as
+  today. It takes the statuses its caller treats as an answer, which log
+  nothing: the license dataset's 404 (no standard text,
+  `model-card.ts:117`), the README's 404 (an empty card, `:136`) and the
+  listing's 401 and 404 (no such model, `hf-model.ts:156`).
+- Callers go on throwing `HfStatusError` for any other status
+  (`model-card.ts:64,119,138`): the dialog reads it to tell a rate limit
+  or a refusal from an unreachable source
+  (`components/compounds/embedder-download-dialog.tsx:1421`).
 - File downloads already log their failures
-  (`lib/embedder/download/driver.ts:84`, `driver.native.ts:152`).
+  (`lib/embedder/download/driver.ts:62,71`, `driver.native.ts:249`).
 - Neither goes through `createFetchWithCapture`: the call log holds the
   provider transport's requests only (R5).
 
@@ -571,9 +635,10 @@ As canon's Main-process emit draws it:
 `setHttpBodyByteCeiling`, the two ceiling constants and `ingestMainLog`.
 `HttpCall`, exported already, carries `bodiesEvicted`, `bodyCaptured`
 and `errorName`. `lastEvictedTurnCallAt` reaches readers through
-`useDiagnosticsStore` and `getDiagnosticsSnapshot`. `MainLogRecord` comes from `types/native.d.ts`,
-as `lib/embedder` takes its bridge types
-(`lib/embedder/download/driver.ts:6`). A deep import fails lint
+`useDiagnosticsStore` and `getDiagnosticsSnapshot`. `MainLogRecord` comes
+from `types/native.d.ts`, as `lib/embedder` takes its bridge types from
+`types/embedder-bridge.d.ts` (`lib/embedder/installed.ts:3-7`). A deep
+import fails lint
 (`lib/diagnostics/__tests__/eslint-rules.test.ts:24-31`).
 
 ### Canon, docs and comments this PR edits
@@ -585,11 +650,10 @@ rest:
   - Ring buffer behavior: the `lastEvictedTurnCallAt` caveat is
     conservative, not exact; a whole-row eviction of a later run's call
     can raise the mark past an older run that lost nothing (C1).
-  - Performance budget (`:1378-1381`): both sinks replace a bounded
+  - Performance budget (`:1511-1514`): both sinks replace a bounded
     array on each write; there is no head-pointer rotation.
-  - The `failCall` signature takes `error: unknown` and stores an
-    `Error`'s message, else `String(error)` (`http-call-sink.ts:125`);
-    the `HttpCall` block gains `errorName` (C1).
+  - The `HttpCall` block gains `errorName`, and Header redaction's
+    sentence on what `failCall` stores names it (C1).
   - `turnCaptureSink` → Eviction: a buffer full of in-flight captures
     drops the new one with a warn, `pipeline.turn_capture_buffer_full`
     (`turn-capture-sink.ts:39-43`).
@@ -607,20 +671,27 @@ rest:
     once to the first window that subscribes".
   - Subsystem emission inventory: `pipeline.anchor_read_failed`; the
     write fields on `pipeline.phase_exception` and
-    `pipeline.run_aborted`; `embedder.hf_request_failed`; and the
-    `retrieval.*` line (`:284`), which names kinds the code no longer
-    emits, rewritten from the code's kinds. 7b.2 adds
-    `retrieval.unexpected_failed` to the same line.
+    `pipeline.run_aborted`; `embedder.hf_request_failed`; and main's five
+    warnings, `bootstrap.ui_language_read_failed` on the `bootstrap.*`
+    line and `session_release_failed`, `installed_entry_skipped`,
+    `file_cleanup_failed` and `import_cleanup_failed` on the `embedder.*`
+    line, which main and the native runtime both log. The `retrieval.*`
+    line is 7b.2's.
+- `generation-pipeline.md` → Fatal error categories, "Where they show":
+  the two log entries take the fields only from an error whose
+  `constraintViolated` is set. The sentence that a refusal carries none
+  becomes true of the entries, not of the error, since two refusals name
+  a table.
 - `diagnostics.md` → Buffer-truth indication: "stays exact under tiered
-  eviction" (`:359`) becomes conservative, with the same reason.
+  eviction" (`:377`) becomes conservative, with the same reason.
 - `docs/implementation/milestones/01-spine/slices/05b-stub-and-recovery.md`:
   the recovery modal that "lands with the Diagnostics Hub later"
-  (`:67-68`) ships as `CrashRecoveryModalHost` (`app/_layout.tsx:116`);
+  (`:67-68`) ships as `CrashRecoveryModalHost` (`app/_layout.tsx:158`);
   the carried follow-up (`:289-294`) that sends the `action-layer`
   fields and a `CallRetryError` mapper to M7.3 now points at this slice
   for the fields and at `toPipelineError` (`lib/pipeline/call-error.ts:15`),
   which ships.
-- `eslint.config.js:360-362`: the comment says Electron main has "no
+- `eslint.config.js:411-413`: the comment says Electron main has "no
   other diagnostic surface". It has `mainLog` now, and keeps `console`
   for the boot failure and the bundle protocol.
 - `types/native.d.ts`' header names `native-bridge-sync.test.ts`; the
@@ -642,23 +713,19 @@ rest:
 - The `chapter-summary-regen` site (Milestone 7c, with its pipeline),
   `translation-retry`'s (Milestone 8), and moving the classifier's
   summary after a prompt-budget trim (Milestone 7c).
-- The action id on the retrieval and close embeds
-  ([Slice 7.12](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md))
-  and on the classifier's description embeds (7b.6).
+- The action id on the classifier's description embeds (7b.6). The
+  retrieval and close embeds carry theirs.
 - `captureProbe`'s gate and every retrieval failure capture
   ([Slice 7b.2](./02-probe-capture-simulator.md)). This slice doesn't
   edit `lib/pipeline/definitions/per-turn-retrieval.ts`.
-- `useDiagnosticsGate()`, `isDevDiagnosticsForced()` and the
-  Diagnostics tab's locked switch (Slice 7.10).
-- The redaction set that only grows and `registerProviderSecrets` (7.2,
-  7.3). `ingestMainLog` calls `redactSecretsInText`, whichever set it
-  reads.
+- The set of known secrets and how it grows: `ingestMainLog` calls
+  `redactSecretsInText` on it as it stands.
 - Embedder downloads and Hugging Face requests in the call log (ruled
   out, R5); capturing streamed bodies on native, which
   [`parked.md`](../../../../parked.md#observability--streamed-response-bodies-on-native)
-  already holds (this milestone's commit adds the entry).
-- Main-process emissions beyond the rejection handler: `bootstrap` and
-  `embedder` wait for a caller in main.
+  already holds.
+- Main-process emissions beyond the rejection handler and main's five
+  warnings.
 - R3's, R4's and R5's canon text, and the hub's wireframe (the canon
   pass, C8).
 
@@ -687,10 +754,11 @@ rest:
    after `clearBuffers()` a new call isn't stripped against bytes from
    before. A failed call's request body counts: past the ceiling, an
    older failed row is stripped like a completed one.
-5. `app/_layout.tsx` sets the native ceiling off web only, and mounts
-   the main-log bridge in `RootLayout`'s own effect, keyed on boot
-   having left `loading`, not in a component of the tree it returns
-   (review check).
+5. `app/_layout.tsx` sets the native ceiling off web only, at module
+   scope or on mount, so before boot's first captured call. It mounts the
+   main-log bridge in `RootLayout`'s own effect, keyed on boot having
+   left `loading`, not in a component of the tree it returns (review
+   check).
 6. `lib/diagnostics/__tests__/public-api-surface.test.ts`: the barrel
    exports `LOG_SUBSYSTEMS`, `LOG_ENTRIES_CAP`, `setHttpBodyByteCeiling`,
    both ceiling constants and `ingestMainLog`, and
@@ -698,17 +766,21 @@ rest:
 
 **A body never captured, and a failed call's name.**
 
-7. `lib/ai/transport/fetch.test.ts`: the uncloneable event-stream case
-   (`:188`) records `bodyCaptured: false` with `streamed: true` and no
-   response body; the cloneable stream, the non-streaming and the
-   rebuilt non-streaming cases record no `bodyCaptured` key, and neither
-   does a failed call.
+7. `lib/ai/transport/fetch.test.ts`: the two uncloneable event streams,
+   the reply (`:250`) and the refusal (`:278`), record
+   `bodyCaptured: false` with `streamed: true` and no response body. The
+   cloneable stream, the cloneable refusal (`:176`), the non-streaming
+   and the rebuilt non-streaming cases record no `bodyCaptured` key, and
+   neither does a failed call, the refusal whose capture read fails
+   (`:204`) included.
 8. `lib/diagnostics/sinks/http-call-sink.test.ts`: a call failed with a
    named `Error` (a `TypeError`, an `Error` whose `name` is
    `TimeoutError`) carries that name in `errorName` and its message in
    `error`; a call failed with a thrown non-`Error` has no `errorName`
-   key. `fetch.test.ts`: a rejected fetch and a failed stream read pass
-   the thrown error itself to `failCall` (`:107`, `:172`).
+   key; a rejection that quotes a URL with its key (`:90`) is still
+   stored redacted. `fetch.test.ts`: a rejected fetch, a failed stream
+   read and a failed refusal read pass the thrown error itself to
+   `failCall` (`:108`, `:173`, `:230`).
 
 **The captures.**
 
@@ -806,87 +878,102 @@ rest:
     stderr; attached through that port over CDP, its renderer's console
     holds the drained `app.unhandled_rejection` with `process: 'main'`.
 
+23. Main's five warnings reach `mainLog.warn` with the kinds and fields
+    Scope: in lists, asserted in `electron/db/service.test.ts` and, under
+    `electron/embedder/`, in `service.test.ts`, `downloads.test.ts` and
+    `imports.test.ts`. The three cases that assert silence watch
+    `mainLog.warn`. Tests aside, the only `console` calls left in
+    `electron/` are `electron/main.ts`'s two and the emitter's mirror (a
+    grep, recorded in the PR).
+
 **The mapper.**
 
-23. The parser's test (beside it in `lib/actions/delta/`): every string
+24. The parser's test (beside it in `lib/actions/delta/`): every string
     the first task captured, from both platforms, parses as Scope: in
     lists; an unknown message gives no fields.
-24. `lib/actions/delta/apply-delta-action.test.ts`, with a context
+25. `lib/actions/delta/apply-delta-action.test.ts`, with a context
     whose `runInTransaction` rejects with a captured message: one delta
     and a group each throw the typed error with the cause's message and
     their prepared targets; a handler's throw and a readback's throw
     pass through untyped; `describeWriteError` answers for the typed
     error and returns `undefined` for a plain `Error` with the same
     message.
-25. Same file, the row: one delta's UNIQUE on its target's table names
+26. Same file, the row: one delta's UNIQUE on its target's table names
     its row; a group with two targets on the parsed table names none; a
     relationship create names the id its handler minted; a failure
     parsed to `deltas` names none.
-26. The orchestrator (in `lib/pipeline/__tests__/fault-scenarios.test.ts`
+27. The orchestrator (in `lib/pipeline/__tests__/fault-scenarios.test.ts`
     or a file beside it): a phase's delta whose write fails with a
     captured UNIQUE message logs `pipeline.phase_exception` with
     `tableName`, `constraintViolated` and `targetId`, and
     `pipeline.run_aborted` with the same; with the reversal made to
-    throw, `run_aborted` carries none; a refused action carries none.
-27. `lib/actions/row-save/commit-row-save.test.ts`: a write that fails
+    throw, `run_aborted` carries none; a refused action carries none, and
+    neither does a phase that returns an `action-layer` failure with a
+    `tableName` and no `constraintViolated`.
+28. `lib/actions/row-save/commit-row-save.test.ts`: a write that fails
     in the transaction logs `action_layer.*_save_failed` with the
     cause's message unchanged.
 
 **Hugging Face requests.**
 
-28. `lib/embedder/download/model-card.test.ts`: a network failure and a
-    500 on each of the three requests log `embedder.hf_request_failed`
-    with the URL, and `fetchModelCard` rejects with today's message; the
-    license text's 404 logs nothing.
-29. `grep -n "fetch(" lib/embedder/download/*.ts | grep -v test` prints
-    the helper's request only.
+29. `lib/embedder/download/model-card.test.ts` and `hf-model.test.ts`: a
+    network failure and a 500 on each of the four requests log
+    `embedder.hf_request_failed` with the URL. `fetchModelCard` still
+    rejects with an `HfStatusError` for the 500, and `resolveHfModel`
+    still answers `unreachable` for both. The license text's 404, the
+    README's 404 and the listing's 401 and 404 log nothing. A card body
+    that never ends rejects once the timer fires, and logs.
+30. In `lib/embedder/download/`, tests aside, `fetch` and `fetchImpl` are
+    called in the helper only (a grep for both names, recorded in the
+    PR).
 
 **Mutation checks**, each recorded in the PR (copy the file aside,
 mutate, run, restore with `cp`; never `git stash`):
 
-30. Each turns its named test red: tiers 1 and 2 swapped (1); the
+31. Each turns its named test red: tiers 1 and 2 swapped (1); the
     newest-row exemption removed (4); the head read's gate removed (10);
     the `produced-entry` check on `recordTargetEntry` removed (9);
-    `describeWriteError` answering for any `Error` (24); the one-target
-    rule loosened to "first target on the table" (25); `ingestMainLog`
+    `describeWriteError` answering for any `Error` (25); the one-target
+    rule loosened to "first target on the table" (26); `run_aborted`
+    taking the fields off any `action-layer` error (27); `ingestMainLog`
     reading `fields` before its gate (18); the drain sent before the
     splice (14); a once-only flag on the drain (14); no estimate carried
-    to a failed row (4); `failCall` setting no `errorName` (8); a
-    `NativeApi` member in one copy alone (16); a `MAIN_LOG_SUBSYSTEMS`
-    member missing from `LOG_SUBSYSTEMS` (20).
+    to a failed row (4); `failCall` setting no `errorName` (8); the
+    refusal branch handing the sink a string (8); the Hugging Face timer
+    cleared at the headers (29); a `NativeApi` member in one copy alone
+    (16); a `MAIN_LOG_SUBSYSTEMS` member missing from `LOG_SUBSYSTEMS`
+    (20).
+
+**Kept from Milestone 7** ([C7](../milestone.md#c7--shared-files)):
+
+32. The pipeline. `runPhases`, `runNode`, `runParallelGroup` and
+    `phaseContextOf` go on threading the run's `runSettings`, with this
+    slice's `durationMs` and catch fields beside it; `phase_failed` still
+    logs a failure's `subsystem`; `PhaseContext.runSettings`
+    (`lib/pipeline/types.ts:147`) stays beside `anchorMode`. Phases read
+    app settings from `ctx.runSettings`, never `appSettingsStore`, which
+    lint bans there. `per-turn.ts` keeps its `cutOffMark` (`:520`).
+33. Electron main and the bridge. The rejection handlers register before
+    `boot()` runs; the boot chain's `.catch` keeps its dialog in the
+    stored language's strings; the menu is still built after `initDb()`;
+    `applyResponseHeaders()` still registers the one `onHeadersReceived`
+    listener; and the embedder IPC handlers stay. Both `NativeApi` copies
+    and the preload keep `osVersion`, which the whole-file check covers.
+34. `lib/diagnostics`. The barrel keeps `registerProviderSecrets`,
+    `__resetHttpCallKnownSecrets`, `holdGatedLogs` and
+    `isDevDiagnosticsForced`; `ALWAYS_RECORDED` keeps its seven kinds;
+    `http-call-sink.test.ts` keeps its two custom-header cases (`:200`,
+    `:219`), and this slice's tests reset the secrets with
+    `__resetHttpCallKnownSecrets`.
+35. The capture fetch. `rewriteBody` still runs before the `Request` is
+    built (`lib/ai/transport/fetch.ts:98`), so the captured body is the
+    body sent, and a cloneable event-stream refusal is still read before
+    it is handed on (`:141-161`).
+36. `app/_layout.tsx` keeps its other hooks and the tree under
+    `UiLanguageRebuildRoot`; the main-log bridge sits above that tree.
 
 **Shared files.** Each holds if the other slice has landed first:
 
-31. 7.15: `runNode` and `runPhases` keep its snapshot threading, with
-    this slice's `durationMs` and catch fields beside it;
-    `lib/pipeline/types.ts` keeps its `PhaseContext` field beside
-    `anchorMode`; `periodic-classifier.ts`, `suggestion-refresh.ts` and
-    `per-turn.ts` keep its snapshot reads beside this slice's summaries
-    and `anchorMode`. 7.1's and 7.3's lines in `periodic-classifier.ts`
-    and `per-turn.ts` stay, and so does 7.7's `cutOffMark` in
-    `per-turn.ts`.
-32. 7.10: in `electron/main.ts` the rejection handlers register before
-    `boot()` runs, and the boot chain's `.catch` is as canon has it with
-    7.10's dialog built from the stored language; its menu stays built
-    after `initDb()`. Both `NativeApi` copies and the preload keep its
-    OS version member, which the
-    whole-file check covers; the barrel keeps `isDevDiagnosticsForced`;
-    `app/_layout.tsx` keeps its rebuild, and the main-log bridge stays
-    in `RootLayout`'s own effect, outside the tree
-    `rebuildInUiLanguage` remounts.
-33. 7.2 and 7.3: the barrel keeps `registerProviderSecrets` and
-    `__resetHttpCallKnownSecrets` and doesn't bring back
-    `setHttpCallKnownSecretValues`; `http-call-sink.test.ts` keeps 7.3's
-    custom-header case beside the rewritten cap test, and this slice's
-    tests reset the secrets with 7.3's reset. `electron/main.ts` keeps
-    7.2's `onHeadersReceived` listener.
-34. 7.6 and 7.3: `createFetchWithCapture` keeps 7.6's custom-JSON merge
-    and 7.3's edits, and the native streaming branch still sets
-    `bodyCaptured: false`.
-35. 7.5 and 7.8: `electron/main.ts` keeps their embedder IPC. If 7.8 has
-    landed, its Hugging Face requests move onto the helper and
-    criterion 29 covers its files.
-36. 7.7, 7.9 and 7.13: `app/_layout.tsx` keeps their lines.
 37. Milestone 7c
     ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
     Whichever of this slice,
@@ -899,11 +986,11 @@ mutate, run, restore with `cp`; never `git stash`):
     first, they stay as it built them, this slice's diff leaves them
     unchanged, and criterion 13's case is the one that slice added. If
     7c.6 has landed, this slice adds no `recordSummary` call at the
-    empty-window return (`periodic-classifier.ts:201-214`): the pass's
+    empty-window return (`periodic-classifier.ts:204-212`): the pass's
     one call is 7c.6's, after its prompt fit, this slice writes three of
     its four sites, and criterion 12's periodic case reads the fitted
     window's first and last turn positions. If 7c.7 has landed,
-    `per-turn.ts`'s `definePipeline` literal (`:606-615`) keeps
+    `per-turn.ts`'s `definePipeline` literal (`:599-608`) keeps
     `chapter-summary-regen` in its `blockedBy` beside `anchorMode`;
     `BlockingKind` and `PipelineInputMap` in `lib/pipeline/types.ts`
     keep the new kind and its input, and `PhaseEmittedEvent` its
@@ -922,16 +1009,16 @@ mutate, run, restore with `cp`; never `git stash`):
     slice's. If
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
     has landed, `per-turn.ts` keeps the `blockCutOff` it passes into the
-    narrative report's build (`:466-475`). If
+    narrative report's build (`:459-468`). If
     [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md)
     has landed, `app/_layout.tsx` keeps `<LeadPickerHost />` after
     `<ChapterOverlaysHost />`, inside the tree the language rebuild
     remounts, and the main-log bridge stays in `RootLayout`'s own
     effect, above that tree.
-38. Slice 7b.2: `observability.md`'s `retrieval.*` inventory line,
-    rewritten from the code's kinds, keeps 7b.2's
-    `retrieval.unexpected_failed`; if this slice lands first, 7b.2 adds
-    it to the rewritten line.
+38. [Slice 7b.2](./02-probe-capture-simulator.md): `eslint.config.js`
+    keeps its edit to the `appSettingsStore` fence, with
+    `per-turn-retrieval.ts` out of the `ignores` (`:371`) and the message
+    reworded, beside this slice's edit to the comment at `:411-413`.
 
 **Docs and gates.**
 
@@ -942,15 +1029,20 @@ mutate, run, restore with `cp`; never `git stash`):
     `pnpm exec tsc -p electron/tsconfig.json --noEmit` (which compiles
     every file under `electron/`, its tests included, so none of them
     imports `lib/`), `pnpm lint:docs`, `pnpm test:run`, `pnpm test:e2e`
-    and `pnpm test:e2e:packaged` pass.
+    and `pnpm test:e2e:packaged` pass. On a many-core
+    machine the whole Storybook project aborts
+    ([parked](../../../../parked.md#the-storybook-project-aborts-on-many-core-machines)):
+    there, run `--project unit` whole and the stories in about six
+    chunks, with CI as the whole-project run.
 
 ## Tests
 
 - **Unit (vitest, `--project unit`).** The slice's weight: the tiers and
   the byte ceiling, the anchors and reasons through the orchestrator,
   the summaries in each definition's tests, main's emitter, handler and
-  counter with fakes (the unit project includes `electron/**`), the
-  ingest and the bridge, the parser and the typed error. Stub phases run
+  counter with fakes and its five warnings where they are raised (the
+  unit project includes `electron/**`), the ingest and the bridge, the
+  parser and the typed error, the Hugging Face helper. Stub phases run
   on `lib/pipeline/__tests__/harness.ts`; the real definitions on their
   existing fixtures. Every new assertion is mutation-checked: a green
   run alone doesn't show a test can fail.
@@ -979,47 +1071,46 @@ mutate, run, restore with `cp`; never `git stash`):
   rejection raised through Playwright's `app.evaluate` reaches the
   app's `unhandledRejection` handler. If Playwright's own main-process
   loader handles it first, the spec raises it through the switch
-  instead, which needs `launchApp` (`e2e/harness/launch.ts:145-149`) to
+  instead, which needs `launchApp` (`e2e/harness/launch.ts:146-150`) to
   take extra arguments, and a way to see the drained record before the
   console listener attaches.
-- **The review cap.** About 55 non-doc files at this scope, under
+- **The review cap.** About 65 non-doc files at this scope, under
   CodeRabbit's 100. If the plan's diff nears it, main's log is the upper
   stacked PR.
+- **A timed-out call carries no `errorName` on desktop.** `boundedSignal`
+  aborts with a string, `'bounded-signal-expired'` (`lib/abort.ts:3,23`),
+  and `fetch` rejects with the reason it was given, so the capture sees a
+  thrown non-`Error`: the row reads that string, with no name, where
+  canon's failed row shows `TimeoutError`. On Android the row carries
+  whatever `expo/fetch` throws, since React Native's `abort()` drops the
+  reason; an `Error` as the reason would fix desktop alone. **Default:**
+  the capture hands the sink an error named `TimeoutError` when
+  `abortCauseOf` (`lib/abort.ts:10-12`) says the call's signal timed out,
+  and still rethrows what `fetch` threw, which the callers classify.
+  - The cause is recorded per signal object. The capture has the right
+    one in the `init.signal` it is given, not in `request.signal`, which
+    `new Request` makes anew. The AI SDK passes the caller's signal
+    through unchanged, streamed or not, in all five provider packages,
+    and the catalog fetch and `Test` hand theirs straight in.
+  - Embedding calls are the exception: `embedViaProvider` aborts through
+    `linkedAbort` (`lib/ai/embedding.ts:131`), whose signal records no
+    cause, so a timeout reads as a stop there. `linkedAbort` has to copy
+    its outer signal's cause, as `boundedSignal`'s relay does
+    (`lib/abort.ts:30`).
+  - On Android a bound that expires while a body is being read resolves
+    the read truncated instead of rejecting it, so that call completes
+    and no name applies.
 - **A call whose `Request` can't be built leaves no row.**
   `createFetchWithCapture` builds its `Request`
-  (`lib/ai/transport/fetch.ts:53`) before `beginCall` (`:56`), so an
+  (`lib/ai/transport/fetch.ts:99`) before `beginCall` (`:102`), so an
   unparseable URL (a bad port, a space in the host) or a header value
   the `Request` refuses (a key holding a zero-width space or a newline)
   throws with no call-log row; Slice 7.2's catalog fetch reports it as
-  `network`. On Android whatwg-fetch builds the `Request` without
-  validating, so the call is logged there. Whether the capture logs such
-  a call as failed is this slice's, beside `failCall`'s error name.
-  Found at Slice 7.2's review (2026-12-04).
-- **Main's stored-language read keeps a `console.warn`.**
-  `readStoredUiLanguageOn` (`electron/db/service.ts:130-143`, Slice
-  7.10) warns through `console` when the read throws and boot falls
-  back to the OS languages. A packaged build shows no stdout, and the
-  renderer never hears of it. Scope: in → What keeps `console` predates
-  it: does main's log take it (its pre-attach buffer would carry it to
-  the renderer), or does it stay on `console`? Found at Slice 7.10's
-  review (2026-12-14).
-
-- **The model card's fetch timeout stops at the headers.**
-  `lib/embedder/download/model-card.ts`'s fetch helper clears its timer
-  once the response headers arrive, so a body that stalls leaves the
-  card fetch waiting until the user cancels. Older than Slice 7.8,
-  whose HF listing fetch now keeps its timer through the body read.
-  Found at Slice 7.8's review (2026-12-07). **Settled by** one fetch
-  helper whose timer covers the body. Routed here from the triage inbox (2026-12-20): this slice's R5 builds that one helper for the model card's requests and the Hugging Face ones, so the settle is its timer also covering the body read.
-
-- **`failCall`'s rewrite keeps the message redaction.** Since the
-  2026-12-20 triage pass, `failCall`
-  (`lib/diagnostics/sinks/http-call-sink.ts`) stores a failed call's
-  message through `redactSecretsInText`, so a transport rejection that
-  quotes the request URL can't put a `?key=` into the row; a response
-  body stays as it comes, as
-  [observability.md](../../../../observability.md) decides. Default:
-  this slice's `errorName` rewrite keeps both.
+  `network`. A custom-JSON rewrite that throws (`rewriteBody`, `:98`)
+  would leave none either. On Android whatwg-fetch builds the `Request`
+  without validating, so the call is logged there. Whether the capture
+  logs such a call as failed is this slice's, beside `failCall`'s error
+  name. Found at Slice 7.2's review (2026-12-04).
 
 ## Implementation notes
 

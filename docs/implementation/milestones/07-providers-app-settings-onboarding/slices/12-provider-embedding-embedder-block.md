@@ -1260,8 +1260,9 @@ Shipped as two stacked PRs by layer: the lib layer and the wizard
   spanning the probe, the reads and the pass; whichever of this slice
   and 7b.2 lands second keeps its capture stages on that one bound. A
   failed run-time probe stays `init`, as the slice's acceptance
-  criterion says, and a probe the 300 s bound cuts off reads `init` too
-  (pending for the developer, under [Pending](#pending)).
+  criterion says, and a probe the 300 s bound cuts off reads `init` too,
+  as the developer accepted (2026-12-22): an embedder that can't answer
+  within the bound is too slow to use.
 - **The batch limit's own section (IC8).** `Embedding batch limit`
   registers as `provider:${id}:batch`, its drafts held in the Providers
   panel by provider id (`useBatchLimitDrafts`), outside
@@ -1379,8 +1380,6 @@ later work:
 
 ### Pending
 
-- A probe the 300 s bound cuts off reads `init`, like any failed
-  run-time probe. Held for the developer.
 - Optional: the desktop and Android manual checks against a real
   OpenAI-compatible embeddings server.
 

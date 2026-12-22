@@ -12,11 +12,6 @@
   [Slice 7b.5](./05-delta-log.md) (`readTurnDeltas`,
   `readDeltaRow`, `useDeltaLogRefresh`, `useDeltaRowViews` and
   `DeltaLogHubRow`).
-  One task, the action id on the classifier's description embeds, also
-  waits for Milestone 7's
-  [Slice 7.12](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md)
-  and ships as a PR of its own if 7.12 hasn't landed when the rest is
-  ready ([Dependency graph](../milestone.md#dependency-graph)).
 - **Blocks:** none.
 - **Contracts:** consumes
   [C1](../milestone.md#c1--what-the-sinks-hold),
@@ -28,37 +23,39 @@
   [C8](../milestone.md#c8--canon).
 - **Gated by C8:** no task of its own. R1, R2 and R4 reach this slice
   through the rows 7b.4 and 7b.5 build, and both land after the canon
-  pass. The user-edit rule is a canon change the developer confirms at
-  this slice's planning ([Open questions](#open-questions)).
+  pass. The user-edit rule is a settled canon change this slice's PR
+  makes ([User edits and their turn](#user-edits-and-their-turn)).
 - **Shares files.** Ordered, so no pair:
   `lib/stores/ui/diagnostics-hub.ts`, `components/diagnostics/tabs.ts`
   and `locales/en/diagnostics.json` with 7b.4 and 7b.5; 7b.5's query
   module in `lib/history/`, which gains `readTurnBoundaries` (C4).
   The classifier task's files are C7's: `per-turn.ts`,
   `per-turn-piggyback.ts`, `periodic-classifier.ts`, the description
-  embedder and `lib/embedder-swap/app-deps.ts`, which 7b.1 and
-  Milestone 7's Slices 7.1, 7.12 and 7.15 edit first. Unordered, C7's
-  pair: `periodic-classifier.ts` with Milestone 7c, whose circuit
-  breaker and moved summary sit beside the `deps` object this slice
-  edits. The second to land rebases and keeps the other's lines
-  (Acceptance criteria, "Shared files").
+  embedder, `lib/embedder-swap/app-deps.ts` and
+  `lib/embedder/service.ts`, their tests, and
+  `lib/boot/bootstrap.test.ts`. 7b.1 edits `per-turn.ts` and
+  `periodic-classifier.ts` first. Unordered, C7's pair:
+  `periodic-classifier.ts` with Milestone 7c, whose circuit breaker and
+  moved summary sit beside the `deps` object this slice edits. The
+  second to land rebases and keeps the other's lines (Acceptance
+  criteria, "Shared files").
 - **Shares files with Milestone 7c, unordered
   ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
-  All three are the classifier task's files (criterion 27):
+  All three are the classifier task's files (criterion 28):
   - `periodic-classifier.ts` with
     [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md),
     which adds `embedBreaker` to the pass's `deps` beside the embedder
-    this slice binds (`:285`), moves the run summary to after its
+    this slice binds (`:283`), moves the run summary to after its
     prompt fit, and gives `scoreDescriptions` in `lib/classifier` a
     trailing `opts.breaker`; and with
     [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md),
-    which adds `chapter-summary-regen` to its `blockedBy` (`:431`).
-  - `per-turn.ts` with 7c.7 (the `blockedBy` at `:612`) and with
+    which adds `chapter-summary-regen` to its `blockedBy` (`:427`).
+  - `per-turn.ts` with 7c.7 (the `blockedBy` at `:605`) and with
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md),
     which passes `blockCutOff` into the narrative report's build
-    (`:466-475`); `per-turn-piggyback.ts` with 7c.3, at its fallback
-    rebuilds (`:445-463`, `:673-685`). This slice binds the action id
-    at `per-turn.ts:436` and `per-turn-piggyback.ts:639`.
+    (`:459-468`); `per-turn-piggyback.ts` with 7c.3, at its fallback
+    rebuilds (`:433-451`, `:661-673`). This slice binds the action id
+    at `per-turn.ts:429` and `per-turn-piggyback.ts:627`.
 - **Size:** about 21 tasks. The slot updaters and registry entry 1;
   grouping, keys and selection resolution 1; labels and summaries 1;
   the turn tree 2; the badge 1; the detail pane on `HubRowList` 2; the
@@ -66,10 +63,11 @@
   the turn boundaries read and spans 1; the Deltas section and its
   caveat 1; the run arrival 1; the user-edit arrival 1; the phone tier
   1; stories 2; the E2E spec 1; canon, wireframe, inventory and locale
-  1; the classifier embeds 1. If planning lands past 26, split into two stacked PRs after 7b.5: the tree, badge, gantt,
-  Calls, Logs, run arrival and phone tier as the lower; the Deltas
+  1; the classifier embeds 1. If planning lands past 26, split into two
+  stacked PRs after 7b.5: the tree, badge, gantt, Calls, Logs, run
+  arrival, phone tier and classifier task as the lower; the Deltas
   section, user-edit attribution, the user-edit arrival and the E2E
-  spec as the upper. The classifier task is its own PR either way.
+  spec as the upper.
 
 ## Goal
 
@@ -96,7 +94,7 @@ group into turns. Deltas are persisted and read through 7b.5's query
 layer. A user edit belongs to no run, so canon attributes it to a turn
 by its log position, and the opening entry, which every story starts
 from, is written with no delta at all
-(`lib/actions/stories/create-story.ts:157-171`).
+(`lib/actions/stories/create-story.ts:174-188`).
 
 ## Required reading
 
@@ -128,8 +126,7 @@ from, is written with no delta at all
   "Every run groups under a turn" and "The inspector follows a run
   live"
 - [milestone.md → Open questions](../milestone.md#open-questions):
-  "A user edit's turn", "Unaudited" and "What Milestone 7c takes from
-  this one"
+  "Unaudited" and "What Milestone 7c takes from this one"
 - [diagnostics.md → Tab 2, Per-turn inspector](../../../../ui/screens/diagnostics/diagnostics.md#tab-2--per-turn-inspector),
   whole, through its
   [Implementation notes](../../../../ui/screens/diagnostics/diagnostics.md#implementation-notes-per-turn-inspector)
@@ -198,8 +195,8 @@ store-connected wrappers, so stories render every state from fixtures.
     the slot's, so a Sheet never reopens with the hub (7b.4's rule for
     its own tabs).
 
-  `reset()` replaces the whole state with the initial state, so the
-  master switch's wipe covers the slot by construction (C2).
+  `reset()` replaces the whole state with the initial state, so every
+  wipe the master switch makes covers the slot by construction (C2).
 
 - **Updaters.** Pure functions of the slot in `turns-slot.ts`, applied
   through 7b.4's generic `setSlot('turns', update)`, so the store gains
@@ -269,8 +266,8 @@ store-connected wrappers, so stories render every state from fixtures.
   kind. One read per branch that holds a turn.
   - **`entry (removed)` only on a read issued after the anchor was
     set.** A reply's capture gets its anchor in `handleEvent`
-    (`lib/pipeline/runtime/orchestrator.ts:245-246`), before the bus
-    emit that triggers the refetch (`:269`), and the refetch runs on a
+    (`lib/pipeline/runtime/orchestrator.ts:241-242`), before the bus
+    emit that triggers the refetch (`:264`), and the refetch runs on a
     trailing 150 ms burst while the run keeps writing. So a read can
     predate a just-landed reply. Each read keeps the time it was
     issued, the body notes when it first sees each anchor on a capture,
@@ -281,7 +278,8 @@ store-connected wrappers, so stories render every state from fixtures.
   - A singleton labels `no entry`.
 - **Kinds:** `per-turn`, `classifier`, `chapter close`, `summary regen`,
   `suggestions`, `translation retry`, from the capture's `kind`; an
-  unknown kind shows as stored.
+  unknown kind shows as stored. The labels resolve inside a function:
+  `lib/i18n/module-scope-t.test.ts` fails a `t()` at module scope.
 - **Summaries**, one pure function over `TurnCaptureSummary` (C1) and
   `targetEntryId` (`run-labels.ts`):
   - `failed` and `aborted` runs: the `outcomeReason`, muted italic,
@@ -300,10 +298,21 @@ store-connected wrappers, so stories render every state from fixtures.
   - no summary: an empty cell.
 - **Times, durations and short ids** come from 7b.4's
   `components/diagnostics/format.ts`: `formatClock` for `HH:MM:SS`,
-  `formatDuration` for every run, header and bar duration (`——` in
-  flight), and `shortActionId`, so a run's id reads the same in the
-  tree, the headers and the Call log's chip. Canon's Tab 2 samples
-  (`8.4s`, `88ms`) are illustrations; the hub keeps one duration form.
+  `formatDuration` for every run, header, bar and axis duration, and
+  `shortActionId`, so a run's id reads the same in the tree, the headers
+  and the Call log's chip. Canon's Tab 2 samples (`8.4s`, `88ms`) are
+  illustrations; the hub keeps one duration form.
+- **What `formatDuration` has to cover here:**
+  - runs and headers: a refresh of a second or two (`1.84s`) up to a
+    close of many minutes (`412s`);
+  - bars: a phase of a few milliseconds. Canon makes a clamped bar's
+    label its source of truth, so a duration above zero and under 10 ms
+    reads `<0.01s`, never `0.00s`;
+  - the axis: zero at its start (`0.00s`).
+
+  An in-flight run has no duration, so its row and header render `——`
+  themselves and don't call the helper. This slice builds no formatter
+  of its own.
 
 ### The outcome filter and the badge
 
@@ -377,11 +386,11 @@ store-connected wrappers, so stories render every state from fixtures.
   - rows: phase names in first-enter order;
   - bars: each `exit` closes the latest open `enter` of its phase, so a
     retried phase gives two bars on one row. A parallel group is one
-    node with one pair (`lib/pipeline/runtime/orchestrator.ts:326-342`);
+    node with one pair (`lib/pipeline/runtime/orchestrator.ts:323-344`);
   - an unmatched `enter` is open, ending at `now`, while its run is in
     flight, and truncated at the run's `endedAt` once it ended. A phase
     that throws leaves its `enter` unmatched, since `consumePhase`
-    rethrows before the exit is appended (`orchestrator.ts:284-288`);
+    rethrows before the exit is appended (`orchestrator.ts:279-283`);
   - in a `failed` run, the last bar of the last phase entered is
     `failed`. A run that fails after its last phase (a marker write)
     still colours that bar; its reason names the cause;
@@ -454,15 +463,17 @@ its heading with canon's copy:
 
 ### User edits and their turn
 
-The milestone's open question "A user edit's turn" carries this rule as
-a canon change the developer confirms at this slice's planning; it is
-this doc's first open question, and the scope is written to it. Canon
-attributes a user edit to "the latest anchor entry ≤ the edit's
+The rule below is settled
+([milestone.md → Open questions](../milestone.md#open-questions),
+2026-12-22). It changes canon, and this PR edits both passages that state
+the attribution
+([Canon, wireframe and docs](#canon-wireframe-and-docs-this-pr-edits)).
+Canon attributes a user edit to "the latest anchor entry ≤ the edit's
 `log_position`" without saying where an entry sits in the log, and
 read literally that puts each turn's own user action in the turn
 before it. What the code does:
 
-- The opening has no delta (`create-story.ts:157-171`). Every other
+- The opening has no delta (`create-story.ts:174-188`). Every other
   entry is created by a `createStoryEntry` delta
   (`lib/actions/story-entries/register.ts:71-98`), whose log position
   places it. Positions start at 1 (`lib/actions/delta/delta-row.ts:11`).
@@ -470,7 +481,7 @@ before it. What the code does:
   `source: 'user_edit'` under the run's action id
   (`lib/actions/turns/submit-turn.ts:146`, `:175-196`), and the reply's
   create follows under the same id
-  (`lib/pipeline/definitions/per-turn.ts:544-560`). So a `user_edit`
+  (`lib/pipeline/definitions/per-turn.ts:536-555`). So a `user_edit`
   delta sits just before each turn's reply, inside a run.
 - Seeded stories give each entry's create its own action id
   (`lib/db/devtools/seed-dataset.ts:1400-1416`), so no rule may lean on
@@ -480,7 +491,7 @@ before it. What the code does:
   (`lib/actions/delta/reverse-replay.ts:205`), which then attributes
   like any other.
 
-**The rule (recommended).**
+**The rule.**
 
 1. On a branch, take the entries other than `system` in the log order
    of their creates. A turn's entries are those created after the
@@ -552,8 +563,10 @@ labels, the removed test and the opening test.
 ### Cross-tab arrivals
 
 An arrival into the inspector comes through 7b.4's
-`diagnosticsHubStore.arrive(arrival, db)` and is held as the store's
-`arrival`, carrying `targetBranchId` and `resolution` (C2). 7b.4's
+`diagnosticsHubStore.arrive(arrival, db)` and is held in the store,
+carrying `targetBranchId` and `resolution` (C2). The body reads it
+through 7b.4's `useHeldArrival('turns')`, never from the store, so a hub
+covered by another plans and consumes nothing. 7b.4's
 store call moves the selection. The route shows its loading line
 whenever the selection is `resolving`, and mounts this body for a held
 arrival only while the selection is `none` or `ready`, so the body
@@ -591,8 +604,8 @@ arrival, the captures, the delta row and the boundaries:
 - **A state that can't land stays held.** The aged-out and dead-end
   states show while the arrival is held, and the next press in the tab
   calls `consumeArrival()`, so the state goes with the next
-  interaction. 7b.4's `openTab`, a manual pick, `reset()` and a newer
-  arrival drop it too.
+  interaction. 7b.4's `openTab`, a manual pick, `reset()`, an applied
+  route param and a newer arrival drop it too.
 - **Outbound** (`↗`) leaves the slot as it is, so returning to the tab
   finds the selection, expansion and open rows intact.
 
@@ -610,8 +623,9 @@ arrival, the captures, the delta row and the boundaries:
 - **Back** steps the detail back to the tree, then leaves the hub (C2).
 - **The filter row** holds the outcome chips and 7b.4's
   `HubBranchPicker` with `size="xs"` (C2).
-- **Sections** use the rows' phone shapes, with `↗` in the Sheet
-  header through `sheetAction`; the gantt
+- **Sections** use the rows' phone shapes. Calls and Logs rows carry
+  `↗` in the Sheet header alone, through `sheetAction`; a Deltas row
+  keeps it at the end of its footer too, as canon has it. The gantt
   scrolls horizontally in its own container.
 
 ### Locale strings
@@ -625,28 +639,50 @@ name from the same namespace.
 
 ### The action id on the classifier's description embeds
 
-May ship as its own PR, after Milestone 7's Slice 7.12, which threads
-an action id through `embedTexts` into `embedViaProvider`. Its files
-and its unordered pair with Milestone 7c on `periodic-classifier.ts`
-are C7's.
+The provider embed path stamps a run's action id on every request it
+captures: `EmbedCallOptions.actionId` (`lib/embedder/service.ts:21-27`),
+in the options `embedTexts` and `embedRowsToVecOps` take last, reaches
+`embedViaProvider` (`:55-59`). Per-turn retrieval, the close's range
+embed and the run-time dimension probe pass it. The classifier's
+description embeds are the one provider call a run makes without it. The
+task's files and its unordered pair with Milestone 7c on
+`periodic-classifier.ts` are C7's.
 
 - **Bind at the three sites.** `classifierEmbedder()`
   (`lib/pipeline/definitions/description-embedder.ts:20-22`) becomes
   `classifierEmbedder(actionId)`, returning an `EmbedDescriptions` that
   closes over it. The three callers pass `ctx.actionId`:
-  `per-turn.ts:436`, `per-turn-piggyback.ts:639` and
-  `periodic-classifier.ts:285`.
+  `per-turn.ts:429`, `per-turn-piggyback.ts:627` and
+  `periodic-classifier.ts:283`.
 - **The slot carries the id; the embed function doesn't.**
   `configureClassifierEmbedder` (`:11-13`) takes a function of
-  `(texts, signal, actionId)`. A test's two-argument stub still
-  assigns to it, so the definitions' existing tests don't change.
-  `EmbedDescriptions` (`lib/classifier/reconcile.ts:36-39`) and every
-  call of it in `lib/classifier` and `per-turn-creates.ts` stay as they
-  are: `lib/classifier` is where Milestone 7c's reconcile timeout
-  works.
-- **`embedClassifierDescriptions`** (`lib/embedder-swap/app-deps.ts:416-425`)
-  takes the id and passes it to `embedTexts` in the shape 7.12 gives
-  it. `lib/boot/bootstrap.ts:150` wires it unchanged.
+  `(texts, signal, actionId)`. `EmbedDescriptions`
+  (`lib/classifier/reconcile.ts:36-39`) and every call of it in
+  `lib/classifier` and `per-turn-creates.ts` stay as they are:
+  `lib/classifier` is where Milestone 7c's reconcile timeout works.
+- **`embedClassifierDescriptions`** (`lib/embedder-swap/app-deps.ts:512-530`)
+  takes the id as an optional third parameter and adds `actionId` to the
+  options it hands `embedTexts` (`:526-529`).
+  `lib/boot/bootstrap.ts:248` wires it unchanged.
+- **Two existing assertions change.** A test's two-argument stub still
+  assigns to the slot, but:
+  - `periodic-classifier.test.ts:1836` checks the embedder's exact
+    arguments, so it gains `h.ctx.actionId`;
+  - `lib/boot/bootstrap.test.ts:512` compares `classifierEmbedder()` to
+    `embedClassifierDescriptions` by identity, which a closure can't
+    meet. It calls the wired function and checks that
+    `embedClassifierDescriptions` received the id, as the run-time
+    probe's test below it does with its own mock. The returned value
+    proves nothing: with no story open, the wired function and the
+    unwired default both give empty vectors.
+- **A cut row's warning joins its run.** `embedRowsToVecOps` logs
+  `embedder.input_truncated` through the module logger with the id
+  already in its options (`service.ts:163`). It passes
+  `{ actionId: opts.actionId }`, so a row the local model cut short
+  during a run shows in that run's Logs. Outside a run the line stays
+  unattributed. Both assertions on the kind in `service.test.ts`
+  (`:708`, `:724`) gain the third argument: at two, the one for a run
+  that cut nothing could no longer fail.
 
 ### Canon, wireframe and docs this PR edits
 
@@ -666,14 +702,15 @@ are C7's.
   - Deltas: the positional set is the `user_edit` deltas inside the
     turn's span.
   - Buffer-truth indication: the Deltas line's test.
-  - Cross-tab nav: an entry's place in the log and the span rule; the
+  - Cross-tab nav: an entry's place in the log and the span rule, in
+    place of "latest anchor entry ≤ the edit's `log_position`"; the
     dead-end state for a user edit with no turn; the arrival's additive
     outcome nudge.
   - Implementation notes: the gantt is percentage-positioned `View`s
     re-rendered by one 200 ms interval, with Reanimated for the pulse
     only; the Deltas query's span is the rule's.
 - `diagnostics.md` → Cross-tab nav (Delta log): its "latest anchor
-  entry on `delta.branchId`" points at the rule.
+  entry on `delta.branchId`" gives way to a pointer at the rule.
 - `diagnostics.html`: the Tab 2 states this slice adds (the `no entry`
   singleton, the dead-end state, the phone open action), in the same
   commit as the prose. The catch-up the canon pass owns (C8) is not
@@ -705,11 +742,15 @@ are C7's.
 - Force-cancel from the inspector, and free-text or time filters on
   the tree: parked until signal, as canon has them.
 - Cross-window aggregation on Electron: parked.
-- The action id on the retrieval and close embeds:
-  [Slice 7.12](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md).
-  Reconcile's embed timeout: Milestone 7c.
-- The wizard's calls: they make no capture and show in the Call log
-  only (canon's Wizard carve-out); nothing to build.
+- Reconcile's embed timeout: Milestone 7c.
+- Calls made outside a run: the wizard's (canon's Wizard carve-out),
+  catalog fetches, `Test`, the settings screens' and the wizard's
+  dimension probes, and the drain's, the swap's and story creation's
+  embeds. They carry no action id, make no capture and show in the Call
+  log only; nothing to build.
+- The action id on the log lines a run still writes through the module
+  logger, `embedder.input_truncated` aside
+  ([Open questions](#open-questions)).
 - The R1 to R5 canon text and the wireframe's catch-up to the
   2026-11-30 and 2026-12-01 designs: the canon pass (C8).
 
@@ -783,8 +824,8 @@ with `pnpm vitest run --project storybook <file>`. Story files are under
 9. `phase-gantt.stories.tsx` with a pinned clock: an in-flight run's
    open bar with its pulsing edge, turn-scope groups with run labels, a
    failed bar, a truncated bar, `No phase events recorded.`; a 1 ms
-   phase on a 10 s axis renders 4 px wide (its measured box) with its
-   own duration label; and a phone-width canvas where the gantt scrolls
+   phase on a 10 s axis renders 4 px wide (its measured box) and its
+   label reads `<0.01s`; and a phone-width canvas where the gantt scrolls
    horizontally and the pane doesn't.
 10. `components/diagnostics/inspector/buffer-truth.test.ts`: the Calls
     line on with the mark at or after the earliest start and off before
@@ -865,10 +906,10 @@ with `pnpm vitest run --project storybook <file>`. Story files are under
     `pnpm build:web`:
     - a turn run under the mock's `cutNextNarrative()`, so the per-turn
       run logs `provider.reply_cut_off` through its run logger
-      (`lib/pipeline/definitions/per-turn.ts:119`, `:375`, `:393`); a
+      (`lib/pipeline/definitions/per-turn.ts:123`, `:368`, `:386`); a
       clean mocked turn may log nothing, since the logger records only
       error, warn and debug and the seed turns on `enabled` alone
-      (`e2e/harness/seed.ts:124-138`). The inspector's turn holds the
+      (`e2e/harness/seed.ts:250-264`). The inspector's turn holds the
       per-turn run; its Calls row's `↗` opens the Call log with the
       Turn tag and the call expanded; back on the inspector the run is
       still selected; the same for the `provider.reply_cut_off` row into
@@ -898,19 +939,26 @@ with `pnpm vitest run --project storybook <file>`. Story files are under
     `classifierEmbedder('act_1')` hands the configured function the
     texts, the signal and `act_1`; with nothing configured it returns
     empty vectors.
-23. `lib/embedder-swap/app-deps.test.ts`: `embedClassifierDescriptions`
-    with an action id reaches `embedViaProvider` with it (`@/lib/ai`
-    mocked), and with none, none.
+23. `lib/embedder-swap/app-deps.test.ts`, on a provider-backed story:
+    `embedClassifierDescriptions` with an action id reaches
+    `embedViaProvider` with it, and with none, none. The file's spy on
+    `@/lib/ai/embedding` shows it, as in the case for
+    `composeRetrievalEmbedDeps`; a mock of the `@/lib/ai` barrel doesn't
+    reach the embedder's lazy import.
 24. `per-turn.test.ts`, `per-turn-piggyback.test.ts` and
     `periodic-classifier.test.ts`: a configured embedder receives the
-    run's action id.
+    run's action id. `lib/boot/bootstrap.test.ts`: the embedder boot
+    wires is `embedClassifierDescriptions`, called with the id.
 25. `git diff --stat main -- lib/classifier` prints nothing for this
-    task's PR.
+    slice's PR.
+26. `lib/embedder/service.test.ts`: `embedRowsToVecOps` with an action id
+    logs `embedder.input_truncated` with that id, and with none, with
+    none; a run that cut nothing logs no such line.
 
 **Mutation checks**, each recorded in the PR (copy the file aside,
 mutate, run, restore with `cp`; never `git stash`):
 
-26. Each turns its named test red: the in-flight bypass of the outcome
+27. Each turns its named test red: the in-flight bypass of the outcome
     filter removed (5); the `run:` key resolution dropped (2); prune
     keeping a gone key (1); `anchorLabel` trusting a read issued before
     the anchor was seen (3); the pairing closing the earliest open
@@ -919,11 +967,14 @@ mutate, run, restore with `cp`; never `git stash`):
     the opening (10); a span ending at the next reply instead of the
     next entry (13); the opening's span starting at 1 (13);
     `planArrival` landing without checking the capture is still
-    resident (16).
+    resident (16); `formatDuration` giving a 1 ms bar `0.00s` (9); the
+    id dropped in `classifierEmbedder` (22), in
+    `embedClassifierDescriptions` (23), at each of the three sites (24)
+    and on the truncation warning (26).
 
 **Shared files** ([C7](../milestone.md#c7--shared-files)).
 
-27. Milestone 7c
+28. Milestone 7c
     ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)):
     if its reconcile timeout or prompt-budget work landed first,
     `periodic-classifier.ts` keeps its circuit breaker and its moved
@@ -936,16 +987,14 @@ mutate, run, restore with `cp`; never `git stash`):
     `scoreDescriptions` keeps its trailing `opts.breaker`, since
     criterion 25 still holds. If
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
-    has landed, `per-turn.ts:436` and `per-turn-piggyback.ts:639` sit
+    has landed, `per-turn.ts:429` and `per-turn-piggyback.ts:627` sit
     beside its `blockCutOff` lines, which stay: the narrative report's
-    build (`per-turn.ts:466-475`) and the fallback rebuilds
-    (`per-turn-piggyback.ts:445-463,673-685`). If
+    build (`per-turn.ts:459-468`) and the fallback rebuilds
+    (`per-turn-piggyback.ts:433-451,661-673`). If
     [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
-    has landed, `periodic-classifier.ts:431` and `per-turn.ts:612` keep
+    has landed, `periodic-classifier.ts:427` and `per-turn.ts:605` keep
     `chapter-summary-regen` in their `blockedBy`. 7c.3's, 7c.6's and
     7c.7's docs carry the mirrors.
-28. Slice 7.12: `embedClassifierDescriptions` passes the id in the shape
-    7.12 gave `embedTexts`.
 
 **Docs and gates.**
 
@@ -954,7 +1003,11 @@ mutate, run, restore with `cp`; never `git stash`):
     (review check).
 30. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
     `pnpm typecheck` (with the git-ignored `expo-env.d.ts` moved aside),
-    `pnpm lint:docs`, `pnpm test:run` and `pnpm test:e2e` pass.
+    `pnpm lint:docs`, `pnpm test:run` and `pnpm test:e2e` pass. On a
+    many-core machine, where a whole-project Storybook run aborts, the
+    unit project and the Storybook project in chunks stand in for
+    `pnpm test:run` locally, and CI runs it whole
+    ([lesson](../../../lessons-learned/storybook-load-flake-zero-failed-tests.md#how-to-apply)).
 
 ## Tests
 
@@ -977,33 +1030,40 @@ mutate, run, restore with `cp`; never `git stash`):
 - **Device.** Criterion 21 on the slot emulator: Android's hardware
   back on a pushed detail, and `maintainVisibleContentPosition` under a
   burst of rows. It never blocks the PR.
-- **The classifier task** is unit-tested alone; its PR runs the same
-  gates.
+- **The classifier task** is unit-tested alone, by criteria 22 to 26.
 
 ## Open questions
 
-- **A user edit's turn: the developer confirms the rule.** The
-  milestone's open question "A user edit's turn" carries it as a canon
-  change confirmed at this slice's planning. Recommended: the rule in
-  [User edits and their turn](#user-edits-and-their-turn). A turn's
-  span runs from its first entry's create to the next entry's create,
-  the opening's turn starts at position 0, and a turn's positional set
-  is the `user_edit` deltas in its span. Canon's literal "latest anchor
-  entry ≤ the edit's position" puts each turn's own user action in the
-  turn before it, since that action's create is a `user_edit` delta
-  written just before the reply (`submit-turn.ts:175-196`). The scope,
-  the spans, `readTurnBoundaries`, the Deltas caveat, the user-edit
-  arrival and criteria 13 to 15 are written to this rule; a different
-  ruling changes `turn-spans.ts` and those criteria only, and the canon
-  text this PR writes follows the ruling.
+- **Log lines a run writes with no action id.** Canon wants the run's
+  id on every line logged during a run
+  ([`actionId` threading](../../../../observability.md#actionid-threading)),
+  and a line without it is missing from the inspector's Logs. Three go
+  through the module logger today:
+  - `embedder.local_runtime_failed`
+    (`lib/embedder/local/runtime.ts:41`, `local/cancel.ts:15`):
+    `embedLocal` takes no id. The run reports the failure with its id
+    all the same, in `pipeline.phase_failed`, or in
+    `classifier.description_embed_failed` for a description embed;
+  - `retrieval.duplicate_entry_positions`
+    (`lib/retrieval/buffer.ts:41`): the id would pass through
+    `readPromptBuffer` and `readScanEntries`;
+  - `retrieval.status_sink_failed` (`lib/retrieval/run.ts:298`): the id
+    would join `RetrievalDeps`. Per-turn retrieval's callback catches
+    its own failure and logs it with the id
+    (`per-turn-retrieval.ts:117-128`), so the app doesn't reach this
+    line.
+
+  Default: the classifier task fixes any that is a one-line change, and
+  the rest are accepted. As read above, none is one line.
+
 - **Scroll anchoring on native.** `maintainVisibleContentPosition` on
   React Native 0.83 is the assumption `HubRowList` rests on; a later
   release fixed holding position through rapid updates, so a close's
   burst of rows may jitter on Android. The device check (criterion 21)
   decides; the fallback is to hold inserts while scrolled away from the
   top and show them on return to it.
-- **The review cap.** About 40 non-doc files at this scope, well under
-  CodeRabbit's 100.
+- **The review cap.** About 53 non-doc files at this scope, 13 of them
+  the classifier task's, well under CodeRabbit's 100.
 
 ## Implementation notes
 

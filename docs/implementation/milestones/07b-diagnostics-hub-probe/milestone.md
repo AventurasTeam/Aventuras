@@ -23,11 +23,10 @@ resident runs fill it, a chapter close's capture has no anchor, and
 Electron main's unhandled rejections reach no log.
 
 It follows [Milestone 7](../07-providers-app-settings-onboarding/milestone.md)
-for one thing. Opening the hub over a running story without ending the
-run needs that milestone's leave rule and run snapshot (its
-[C4](../07-providers-app-settings-onboarding/milestone.md#c4--a-runs-settings-and-what-counts-as-leaving-a-story)).
-The three engine slices need nothing from it and can start before it
-lands.
+for one thing: that milestone's leave rule and run snapshot (its
+[C4](../07-providers-app-settings-onboarding/milestone.md#c4--a-runs-settings-and-what-counts-as-leaving-a-story))
+let the hub open over a running story without ending the run. Milestone
+7 has shipped whole, so nothing here waits on it.
 
 ## Narrative / overview
 
@@ -132,10 +131,11 @@ its own audit. What is settled now, so that pass starts from it:
   7b.7.
 - **What that pass must not miss.** The activation link pushes Story
   Settings above App Settings, the stacked-route case Milestone 7's C4
-  names: its pop check steps past App Settings to the route below it. The Probe section lives in
-  `components/story-settings/memory-panel.tsx`, which Milestone 7's
-  Slices 7.5, 7.12 and 7.16 also edit. The link lands in Slice 7.10's
-  Diagnostics panel, whose story shows no link today. That panel's
+  names: its pop check steps past App Settings to the route below it.
+  The Probe section lives in `components/story-settings/memory-panel.tsx`.
+  The link lands in Slice 7.10's Diagnostics panel
+  (`components/compounds/diagnostics-settings-panel.tsx`), whose story
+  shows no link today. That panel's
   probe copy (`settings:diagnostics.probeBody`) names the story's
   "Probe switch" and "Story Settings · Memory" as literal text, not
   through those labels' own keys: does 7b.7 reword it to the labels it
@@ -149,57 +149,33 @@ its own audit. What is settled now, so that pass starts from it:
 day one:  7b.1   7b.2   7b.3
 
 7b.1 ────────────→ 7b.4
-M7's 7.10, 7.15 ─→ 7b.4      (landing)
 7b.3, 7b.4 ──────→ 7b.5
 7b.1, 7b.4, 7b.5 → 7b.6
-M7's 7.12 ───────→ 7b.6      (one task, which may land as a later PR)
 7b.2, 7b.4, the design session → 7b.7
 7b.7 ────────────→ 7b.8
-
-7b.1 ┄ M7's 7.15  (no edge: both edit `runNode` and `runPhases` in the
-                   orchestrator, and three pipeline definitions; the
-                   second to land rebases, C7)
-7b.1 ┄ M7's 7.10  (no edge: Electron main's boot handler, the native
-                   bridge, the diagnostics barrel, `app/_layout.tsx`;
-                   the second to land rebases, C7)
-7b.1 ┄ M7's 7.6   (no edge: the capture fetch; the second to land
-                   rebases, C7)
-7b.2 ┄ M7's 7.5   (no edge: both rewrite the retrieval phase's embedder
-                   resolve; the second to land keeps C5's resolve rule)
-7b.2 ┄ M7's 7.12  (no edge: 7.12 puts a probe and the run's bound
-                   inside that resolve; the second to land keeps C5's
-                   resolve rule)
 ```
 
-The graph names the five pairs that share logic; C7 lists every
-shared file. Each "second to land" job is an acceptance criterion in
-both slices of its pair, and Milestone 7's slice docs gain theirs in
-this milestone's commit.
+Every Milestone 7 slice this milestone leaned on has landed (7.5, 7.6,
+7.10, 7.12 and 7.15 among them), so no edge or shared-file pair with
+that milestone is left. C7 says what their code holds at the seams these
+slices edit.
 
-- **Day-one startable:** 7b.1, 7b.2 and 7b.3. None reads anything
-  Milestone 7 builds, and none needs the design session. They share no
-  source file, locale file or migration with each other.
+- **Day-one startable:** 7b.1, 7b.2 and 7b.3. None needs the design
+  session. They share no source, locale file or migration with each
+  other; 7b.1 and 7b.2 both edit `eslint.config.js`, on different lines
+  (C7).
 - **7b.4 follows 7b.1** for the fields its rows show: evicted bodies, a
   body that was never captured, main-process log rows and the subsystem
-  list. It **starts** once 7b.1 lands and **lands after** Milestone 7's
-  Slices 7.10 and 7.15: the hub reads 7.10's gate hook, and its
-  in-flight views can only be reached once 7.15 lets the hub open over a
-  running story.
+  list.
 - **7b.5 follows 7b.3 and 7b.4.** It words rows through 7b.3's prose
   and mounts in 7b.4's shell.
 - **7b.6 follows 7b.1, 7b.4 and 7b.5.** Its tree reads 7b.1's anchors
   and summaries, and its sections reuse 7b.4's and 7b.5's rows and the
-  delta log's query. One of its tasks, the action id on the classifier's
-  description embeds, waits for Milestone 7's Slice 7.12, which threads
-  the id through the embed layers. If 7.12 hasn't landed when the rest
-  is ready, that task ships as a PR of its own.
-- **Critical path:** 7b.1 → 7b.4 → 7b.5 → 7b.6 inside this milestone.
-  Counting Milestone 7's gate it is 7.3 → 7.4 → 7.10 → 7b.4 → 7b.5 →
-  7b.6, since 7.10 lands after 7.4. The hub needs only 7.10's gate
-  hook, which touches no settings screen; an early PR of the hook
-  shortens the path, and Milestone 7's planning of 7.10 decides whether
-  to cut one. The probe's screens hang off 7b.4 and the session and are
-  on no one's path.
+  delta log's query. The action id on the classifier's description
+  embeds ships in its main PR: Slice 7.12 already carries an id through
+  the embed layers.
+- **Critical path:** 7b.1 → 7b.4 → 7b.5 → 7b.6. The probe's screens hang
+  off 7b.4 and the session and are on no one's path.
 
 ## Slice contracts
 
@@ -218,7 +194,7 @@ open.
 - **`HttpCall`** (`lib/diagnostics/types.ts:14-31`) gains
   `bodiesEvicted?: boolean` and `bodyCaptured?: false`. The second is
   ruling R4: the native streaming branch
-  (`lib/ai/transport/fetch.ts:79-91`) completes a call at its headers
+  (`lib/ai/transport/fetch.ts:125-137`) completes a call at its headers
   with no body, and sets `bodyCaptured: false` so a row can tell "never
   captured" from "evicted" and from "empty". Its `durationMs` is then
   time to headers. No other path sets the field: every other branch
@@ -230,9 +206,11 @@ open.
   existed).
 - **A failed call names its error.** Canon's Call log shows an error
   kind such as `NetworkError` on a failed row, and `failCall` keeps
-  only the message (`http-call-sink.ts:125`). `HttpCall` gains
-  `errorName?: string`, the thrown error's `name` when it has one.
-- **Eviction.** `appendHttpCall` (`http-call-sink.ts:42-68`) drops the
+  only the message, its secrets redacted (`http-call-sink.ts:131-141`).
+  `HttpCall` gains `errorName?: string`, the thrown error's `name` when
+  it has one; the redaction stays. How a timed-out call gets its name is
+  7b.1's open question.
+- **Eviction.** `appendHttpCall` (`http-call-sink.ts:48-74`) drops the
   hard lock on resident actions for canon's three tiers, at a cap of 500. The byte ceiling strips bodies only. Both are canon's and are
   not restated here.
 - **`lastEvictedTurnCallAt: number | null`** joins the store and
@@ -254,29 +232,31 @@ open.
   keep them. If 7c.6 has landed, 7b.1 records nothing at the periodic
   classifier's empty-window return: the pass's summary is 7c.6's, after
   its prompt fit.
-- **Anchors.** `Pipeline` (`lib/pipeline/types.ts:215-233`) gains an
-  optional `anchorMode`. `beginRun` (`orchestrator.ts:169-190`) reads
+- **Anchors.** `Pipeline` (`lib/pipeline/types.ts:226-244`) gains an
+  optional `anchorMode`. `beginRun` (`orchestrator.ts:165-186`) reads
   the branch's head narrative entry for every `head-entry` run, only
   while `isDiagnosticsEnabled()` is true, and fails open.
-  `recordTargetEntry` (`orchestrator.ts:245-247`) fires only for a
+  `recordTargetEntry` (`orchestrator.ts:241-243`) fires only for a
   `produced-entry` run; only `per-turn` emits `createStoryEntry`, so
   nothing else loses a call. Pipeline tests run with the gate on
   (`lib/pipeline/__tests__/harness.ts`), so the read runs there too,
   against a migrated database.
 - **`PhaseEvent.durationMs`** is set on exit in `runNode`
-  (`orchestrator.ts:326-342`). `abortRun` passes canon's concise reason
-  where it passes `cause.reason` today (`:525`). `unwindRun` keeps
-  `'unwound'` (`:158`), which canon's list lacks and two tests pin;
+  (`orchestrator.ts:323-344`). `abortRun` passes canon's concise reason
+  where it passes `cause.reason` today (`:527`). `unwindRun` keeps
+  `'unwound'` (`:154`), which canon's list lacks and two tests pin;
   7b.1 adds it to canon.
 - **`LOG_SUBSYSTEMS`** becomes a runtime tuple beside the
   `LogSubsystem` type (`lib/diagnostics/kinds.ts`), for the Logs tab's
   filter and for `ingestMainLog`'s validation.
 - **A main-process row** is an ordinary `LogEntry` with
-  `fields.process === 'main'` and no `actionId`.
+  `fields.process === 'main'` and no `actionId`. Main's five
+  `console.warn` calls become such rows, under `bootstrap` and
+  `embedder`.
 - **The main-log bridge mounts above the tree a language change
-  rebuilds.** Milestone 7's Slice 7.10 remounts everything under the
-  root layout on a language pick, and canon drains main's buffer once,
-  to the first subscriber. A bridge inside the rebuilt tree would
+  rebuilds.** `UiLanguageRebuildRoot` (`app/_layout.tsx`) remounts
+  everything under it on a language pick, and main drains its buffer to
+  whichever window subscribes. A bridge inside the rebuilt tree would
   subscribe twice.
 - **Everything new reaches the barrel** (`lib/diagnostics/index.ts`):
   the read state's new field, `TurnCaptureSummary`, `LOG_SUBSYSTEMS`,
@@ -311,10 +291,10 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   shell mounts all five badge components wherever it lists the tabs,
   and only the active tab's body. In the strip a badge renders in the
   tab trigger's children, not its `count` prop, which has no tone
-  (`components/ui/tabs.tsx:34`, `:64-69`). In the Select form the
+  (`components/ui/tabs.tsx:33`, `:64-69`). In the Select form the
   options carry plain labels and the shell renders each row with the
   same badge component through the Select's row renderer
-  (`components/ui/select.tsx:508`, `:735-747`); it doesn't reuse
+  (`components/ui/select.tsx:540`, `:773-787`); it doesn't reuse
   `DetailTabs`, which takes counts as numbers. A badge reads stores or runs a query of its
   own (the delta log's counts a table) and uses no React context but
   the query client's, whose provider sits above both portal hosts. The
@@ -330,7 +310,7 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
 - **A tab's pushed detail lives in the hub store.** Whether a tab
   shows a pushed detail is derived from its slot of the hub store, as
   App Settings derives its own from its selection
-  (`app/settings/index.tsx:84`), never held in the tab body's state. A
+  (`app/settings/index.tsx:79`), never held in the tab body's state. A
   registry entry may carry `back`: a selector from its slot to whether
   a detail is pushed, a store action that steps it back, and a subtitle
   component. The route reads the active tab's `back` with one store
@@ -348,21 +328,24 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   creates: the active tab, the selected story and branch, and a slot
   per tab for its filters, expand state and selection. Each later slice
   adds its tab's slot. `setDiagnosticsEnabled(false)`
-  (`lib/actions/settings/diagnostics.ts:21-24`) resets the store where
-  it already calls `clearBuffers()`. Canon's implementation note puts
+  (`lib/actions/settings/diagnostics.ts:16-25`) resets the store in both
+  places it calls `clearBuffers()`: after a clean write, and when the
+  write landed but the settings store couldn't be re-read. Canon's implementation note puts
   the selection "in the diagnostics store"; `lib/diagnostics` owns only
   the buffers and may not import `lib/stores`, so the note is corrected
   by 7b.4. In a development build the switch is locked on, so the state
   lasts until the app quits.
 - **The selector.** The Actions menu passes what the surface knows
   when it pushes the hub from a story
-  (`components/compounds/app-actions-menu.tsx:84`): a `branch` route
+  (`components/compounds/app-actions-menu.tsx:106`): a `branch` route
   param from the reader, World, Plot and the chapter timeline, each of
   which has its branch in its own route; a `story` param from Story
   Settings, whose route holds only the story id
-  (`app/story-settings/[storyId].tsx:67`). Neither comes from the
+  (`app/story-settings/[storyId].tsx:71-72`). Neither comes from the
   menu's `story` prop, which is undefined until the story resolves. The
-  hub reads the param once, on arrival, and resolves the other half: the
+  hub applies each param that arrives, at mount or when the entry pops
+  back to a mounted hub, then clears it from its route; a repeated param
+  reads as none. It resolves the other half: the
   story from a branch, or the story's current branch from a story.
   Without a param the selector keeps its stored pick, or prompts when
   there is none; canon says it always prompts, and 7b.4 corrects that.
@@ -376,15 +359,14 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   (`hooks/use-master-detail-back.ts:17-19`).
 - **The hub's branch reads never touch the reader's.** The branches
   store holds one story at a time and a refresh replaces it
-  (`lib/stores/branches/branches.ts:20-22`, `:77-82`); the reader's
+  (`lib/stores/branches/branches.ts:20-22`, `:86-97`); the reader's
   branch chip reads it and disappears when its branch is missing. So
   the hub reads a story's branches with the plain `readStoryBranches`
   (`:28`) into the hub store, and never calls the refresh. A story's
   current branch comes from its stories row or
   `readStoryCurrentBranchId` (`:50`). A branch's story comes from the
-  open-story store when it is the open branch, else from a one-row read
-  of the branch that 7b.4 adds beside `readStoryBranches`; none exists
-  today. The inspector's tree filter and badge reuse the branch ids the
+  open-story store when it is the open branch, else from
+  `readBranchStoryId` (`:62`). The inspector's tree filter and badge reuse the branch ids the
   store holds.
 - **The shell owns "Pick a story".** The selection is `none`,
   `resolving` or `ready`, and a story-anchored tab's body mounts only
@@ -422,6 +404,11 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   tab switch does, drops only the arrival: the selection move it
   started still completes, so the selection never stays `resolving`.
 
+  Two hubs can be mounted over the one store. Only the focused one
+  applies an arrival: a body reads it through 7b.4's
+  `useHeldArrival(tab)`, null in a covered hub, and never from the store.
+  The selection move is the store's own, made once.
+
 - **Rows other tabs embed.** 7b.4 exports the Call log's and the Logs
   tab's row components, `CallLogRow` and `LogRow`. The host controls a
   row's open state through `expanded` and `onExpandedChange`, and three
@@ -437,10 +424,16 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   none.
 - **The hub's own Actions menu.** The hub mounts the Actions menu as
   App Settings does. The menu omits `Open Diagnostics Hub` on the hub
-  itself, as canon has each surface omit its own entry
-  (`components/compounds/app-actions-menu-pure.tsx:36-48` has no such
-  rule today). Pushed from App Settings, the hub entry opens one hub,
-  never a second above the first.
+  itself by passing no handler, as it omits `Open App Settings` on App
+  Settings.
+- **One hub per story stack.** The hub entry pops back to a hub in the
+  stack only when that hub sits on the story's stack, and pushes one over
+  the current screen otherwise: Slice 7.15's rule for
+  `Open App Settings`. The story is the menu's `story` prop, else the
+  open story in the stores; with none open it pops back. The same rule
+  covers App Settings' hub entry, the hub's own `Open App Settings` and
+  the master-off state's link. `appSettingsOnStoryStack`
+  (`hooks/story-stack.ts:67-75`) is generalised to take the route names.
 - **Gate.** The hub reads Milestone 7's `useDiagnosticsGate()` for its
   master-off state and nothing reads the stored switch directly. The
   master-off state's link to App Settings · Diagnostics is built with
@@ -462,7 +455,7 @@ This contract pins the seams 7b.5 builds against.
   throws for the other five (`diff-walk.ts:156`).
 - **`ProseTarget`** (`lib/history/diff-prose.ts:19-21`) takes a
   relationship with `side: null`, and `fieldPathLabel`
-  (`field-labels.ts:110-116`) stops throwing for it.
+  (`field-labels.ts:111-117`) stops throwing for it.
 - **`ProseContext`** (`diff-prose.ts:23-30`) gains two lookups the host
   supplies: `chapterLabel(chapterId)` and `formatWorldTime(seconds)`.
   Both return null when the host can't resolve one, and the prose falls
@@ -478,7 +471,8 @@ This contract pins the seams 7b.5 builds against.
 - **`cleanTerm`** doesn't exist yet; canon defines it. 7b.3 creates it
   in `lib/keyword-terms.ts`, beside `dedupeTerms`, and moves the term
   writers onto it. Nearly all already pass through `newTerms` or
-  `cleanList`, so three source files change. Two writers canon doesn't
+  `cleanList`, so three more files change: `lib/world/draft-text.ts`,
+  `merge-terms.ts` and `entity-merge.ts`. Two writers canon doesn't
   list join them by the developer's ruling. The wizard's finish
   (`components/wizard/finish.ts`) stores term lists verbatim at five
   sites and passes each through `cleanList`. The `.avts` import needs
@@ -564,7 +558,7 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumer: 7b.6.
   (`lib/actions/delta/post-commit-hook.ts:9`) and on the hub regaining
   focus, which it reads from the hub store's counter (C2), not from a
   focus hook. A bus delta event names no branch
-  (`lib/pipeline/types.ts:84-86`), so any delta event refetches the open
+  (`lib/pipeline/types.ts:89-91`), so any delta event refetches the open
   scope. Those three cover every writer that can run while the hub is
   open: a run's writes reach the bus, a redo from a toast and a
   reversal fire `onLogRewritten`, a second window can't exist under the
@@ -576,9 +570,10 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumer: 7b.6.
   and the prose after. `useDiffOutcomes`
   (`components/history/use-diff-outcomes.ts:43-96`) keys its map by
   delta id; 7b.5 moves it to `branchId:id`. It has one other caller,
-  the History tab. The row host reads the navigation stack through the
-  navigation context and treats none as no reader beneath, so a story
-  or a test supplies a fake one.
+  the History tab. The row host reads the navigation stack and the hub's
+  own route key through the navigation and route contexts, and treats
+  either missing as no reader beneath, so a story or a test supplies
+  fake ones.
 - **`DeltaLogRow`** (`components/compounds/delta-log-row.tsx`) gains
   the optional `branchLabel` on its `delta` prop, as the pattern doc
   has it, with its accessible-label keys, and nothing else. World's, Plot's and the review window's rows pass
@@ -600,20 +595,25 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumer: 7b.6.
   shows `entry #n` as plain text: a row on a branch with no reader in
   the stack, which covers another branch of the story beneath, a
   different story, and the hub opened from the library or from Story
-  Settings opened from the library. The stack can't change while the
-  hub is on top, so the hub reads it once. A reader in the stack is on
-  its story's current branch, since a branch switch replaces the
-  stack, so no separate current-branch test is made.
+  Settings opened from the library. Only the routes below this hub's own
+  route key count, since the stack can hold two hubs. They are read when
+  the rows mount and again each time the hub regains focus, from the hub
+  store's counter (C2), and the match is resolved again at the press: a
+  story opened above a covered hub drops the other story's screens from
+  beneath it. A reader in the stack is on its story's current branch,
+  since a branch switch replaces the stack, so no separate
+  current-branch test is made; 7b.5's planning settles
+  [one path that breaks this](./slices/05-delta-log.md#open-questions).
 
-  The link opens no story and resets no stack. Both were ruled in and
-  then out at the audit: opening a story from the hub needs the
-  library's own failure handling and a rule for unsaved settings
-  beneath, and a replace leaves a second reader over the first or one
-  story's reader under another's with an unguarded Back, which
-  Milestone 7's pop check, testing route names alone, doesn't catch
-  ([triage inbox](../../triage.md)). The hub mounts no leave guard of
-  its own. The inspector's Deltas rows get the same link from
-  the same host.
+  The link opens no story and resets no stack. Opening a story from the
+  hub needs the library's own recovery for a story that won't open and a
+  rule for unsaved edits beneath, and replacing the hub with a reader
+  leaves a second reader over the first. The stack holds one story's
+  screens at a time
+  ([Stack-aware Return](../../../ui/principles.md#stack-aware-return)),
+  so a dismiss to its reader stays in the story and the hub mounts no
+  leave guard of its own. The inspector's Deltas rows get the same link
+  from the same host.
 
 - **The exported row host** takes the same three props as 7b.4's rows
   (C2). For a delta row the Sheet is the Raw JSON viewer at every
@@ -655,43 +655,42 @@ Consumers: 7b.7, 7b.8.
   `prompt_buffer_tokens` default to 0 for a failure that precedes the
   buffer read.
 - **Three failure paths, each captured.**
-  1. **The resolve.** `resolveStoryEmbedder` returns its failure, it
-     doesn't throw (`lib/pipeline/definitions/blocking-embed.ts:11-31`),
-     and the phase returns it before the capture closure exists
-     (`per-turn-retrieval.ts:40-41`, `:158`). 7b.2 captures on that
-     return path: stage `resolve`, reason `init`.
-  2. **A pre-read throw** (`:47-77`) is captured and rethrown: stage
+  1. **The resolve.** `resolveStoryEmbedder` returns a failure or throws
+     (`lib/pipeline/definitions/blocking-embed.ts:25-51`), and either
+     ends the phase before the capture closure exists
+     (`per-turn-retrieval.ts:56-67`, `:179`). 7b.2 captures both, by the
+     resolve rule below.
+  2. **A pre-read throw** (`:73-103`) is captured and rethrown: stage
      `pre_read`, reason `unexpected`.
   3. **A fault inside the pass.** `runRetrieval` throws
      `RetrievalFaultError` for anything that isn't a vector invariant,
      carrying the stage the pass reached; the phase captures and
-     rethrows. The bounded-timeout path (`:209-225`) records its stage
+     rethrows. A timeout inside the pass (`:230-247`) records its stage
      the same way.
-- **The resolve rule, for the slices that rebuild it.** Milestone 7's
-  Slice 7.5 makes the resolve async and adds three failure reasons; its
-  Slice 7.12 puts a dimension probe inside the resolve and starts the
-  run's bound before it. Whatever the resolve becomes:
-  - a failure it **returns** is captured at stage `resolve` with reason
-    `init`;
-  - a **throw** from it (after 7.5 it awaits a read of the installed
-    models, which can reject) is captured at stage `resolve` with reason
-    `unexpected`, then rethrown;
-  - a bound that **expires** before the pass starts is captured at the
-    stage the phase had reached, `resolve` or `pre_read`, with reason
-    `call` and the timeout as its detail. It is never a pass timeout;
-  - a **cancel** during the resolve writes no capture and the phase
-    returns `aborted`, as canon has it for every cancel. The outer
-    signal aborted with the bound not expired is a cancel.
-
-  Whichever of the three slices lands later keeps all four.
-
+- **The resolve rule.** One 300 s bound covers the resolve, the
+  pre-reads and the pass (`per-turn-retrieval.ts:40`). Before the pass:
+  - a failure the resolve **returns**, the bound not expired, is captured
+    at stage `resolve` with reason `init`, and returned unchanged;
+  - a **throw** from it (the installed-models listing or the stored-dims
+    read rejecting) is captured at stage `resolve` with reason
+    `unexpected`, whatever the error's class, then rethrown;
+  - a bound that **expires** is captured at the stage the phase had
+    reached, `resolve` or `pre_read`, with reason `call` and the timeout
+    as its detail, never at a pass stage. If the resolve then returned a
+    failure, as a cut-off dimension probe does, the phase returns that
+    `init` failure; if the step succeeded, it returns the embedder `call`
+    failure a timeout returns, and the pass doesn't start. A step that
+    throws follows the throw's rule;
+  - a **cancel** writes no capture and the phase returns `aborted`. An
+    aborted outer signal always wins, the bound expired or not.
 - **Floor rows.** `StructuralFloorRow` gains `display_name` and a
   seven-value `source`, is validated by `assertCaptureShape`, and is
   exported from `lib/db`.
 - **The gate.** `captureProbe` reads `isDiagnosticsEnabled()` where it
-  reads the stored switch (`per-turn-retrieval.ts:162`). The unit
-  tests that set the gate by writing settings configure the gate
-  thunk instead.
+  reads the stored switch (`per-turn-retrieval.ts:183`), and the file
+  loses its exemption from the lint rule that keeps phases off
+  `appSettingsStore` (`eslint.config.js:371`). The unit tests that set
+  the gate by writing settings configure the gate thunk instead.
 - **`classifyQueryRedundancy`** lives in `lib/probe/redundancy.ts` and
   returns one of `absent`, `ok`, `small_corpus`, `warn`, `invalid`.
 - **The simulator** is a pure function of a decoded capture and an
@@ -753,18 +752,18 @@ Provider: [Slice 7b.1](./slices/01-capture-engine.md). Consumers: none
 in code; the Logs tab shows the fields as it shows any.
 
 - **Where (R3).** The fields are attached at the orchestrator's two
-  catches (`lib/pipeline/runtime/orchestrator.ts:203-205` for a group,
-  `:226-230` for one delta). `ActionLayerError` (`:42-49`) carries them
-  to `runPhases` (`:582-591`), which already builds the `action-layer`
-  error whose type has them (`lib/pipeline/types.ts:44`).
+  catches (`lib/pipeline/runtime/orchestrator.ts:199-201` for a group,
+  `:222-226` for one delta). `ActionLayerError` (`:38-45`) carries them
+  to `runPhases` (`:592-603`), which already builds the `action-layer`
+  error whose type has them (`lib/pipeline/types.ts:48-54`).
 - **The action layer describes its own failure.** The orchestrator
   can't read a table or a row off the action it holds: an action's
   shape differs per kind (`lib/actions/types.ts:70-72`), only the
   registry maps a kind to its table, and `lib/pipeline` may not import
   it. And once the transaction throws, the action layer holds nothing
   either: the prepared outcome is a local
-  (`lib/actions/delta/apply-delta-action.ts:188-208` for one delta,
-  `:321-388` for a group), and the raw SQLite error names no write. So
+  (`lib/actions/delta/apply-delta-action.ts:189-209` for one delta,
+  `:322-389` for a group), and the raw SQLite error names no write. So
   the error has to carry them. Both `runInTransaction` calls gain a
   catch that rethrows a typed error holding the cause and the list of
   prepared targets, each a table and a row id, and keeping the cause's
@@ -787,7 +786,7 @@ in code; the Logs tab shows the fields as it shows any.
 - **Where they show.** On `pipeline.phase_exception` always. On
   `pipeline.run_aborted` they are read off the failure that entry
   reports: when the reversal throws, `abortRun` replaces that failure
-  with the reversal's own error (`:492-500`), committed or not, and the
+  with the reversal's own error (`:494-502`), committed or not, and the
   entry then carries no write fields. No screen gains a place for them.
 - **Parsing.** UNIQUE and NOT NULL name `table.column`, CHECK names
   the constraint and no table, a foreign-key failure names nothing.
@@ -804,102 +803,115 @@ in code; the Logs tab shows the fields as it shows any.
 - **Refusals aren't mapped.** Three producers return an `action-layer`
   error as a refusal, not from a database throw
   (`chapter-close-metadata.ts:184`, `close-stackables.ts:115`,
-  `close-awareness.ts:346`); they stay as they are.
+  `close-awareness.ts:346`); they stay as they are. The last two set
+  `tableName` already, so the log entries take the write fields only
+  from an error that holds `constraintViolated`: every mapped failure
+  sets it and no refusal does.
 
 ### C7 — Shared files
 
-This milestone's slices run beside Milestone 7's. Where two slices
-edit one file with no edge between them, the second to land rebases
-and keeps the first's lines, and each slice's doc says so as an
-acceptance criterion. Milestone 7c's
+Milestone 7 has landed, so no slice here shares a file with an open slice
+of that milestone. This contract lists the files whose seams its slices
+left changed, and what each slice here must keep there. Milestone 7c's
 [C8](../07c-story-settings-memory-engine/milestone.md#c8--shared-files)
-lists the files the two milestones share; each slice doc here carries
-its side of those pairs too.
+lists the files that milestone and this one share; each slice doc here
+carries its side of those pairs.
 
 - **`lib/pipeline/runtime/orchestrator.ts`:** 7b.1 edits `beginRun`,
   `handleEvent`, `runNode`, `abortRun`, the two catches and
-  `runPhases`' catch. Milestone 7's Slice 7.15 threads its settings
-  snapshot through `runPhases`, `runNode`, `runParallelGroup` and
-  `phaseContextOf`. `runNode` and `runPhases` are edited by both.
-  Slice 7.1 edits neither this file nor `lib/pipeline/types.ts`.
-- **`lib/pipeline/types.ts`:** 7b.1 adds `Pipeline.anchorMode`; 7.15
-  adds a required `PhaseContext` field.
+  `runPhases`' catch. It keeps the run's settings snapshot
+  (`runSettings: PreflightSnapshot`), threaded through `runPhases`,
+  `runNode`, `runParallelGroup` and `phaseContextOf`, and
+  `run_aborted`'s level: debug for a cancel, error for a failure.
+- **`lib/pipeline/types.ts`:** 7b.1 adds `Pipeline.anchorMode` beside
+  the shipped `PhaseContext.runSettings`.
 - **Pipeline definitions:** 7b.1 writes summaries in
   `periodic-classifier.ts`, `suggestion-refresh.ts`,
   `chapter-close-boundary.ts` and `chapter-close-metadata.ts`, and
-  declares `anchorMode` in `per-turn.ts`. 7.15 edits
-  `periodic-classifier.ts`, `suggestion-refresh.ts` and `per-turn.ts`
-  for its snapshot reads; 7.1 edits `periodic-classifier.ts` and
-  `per-turn.ts`; 7.3 and 7.7 edit `per-turn.ts`.
+  declares `anchorMode` in `per-turn.ts`. A phase reads settings from
+  `ctx.runSettings`: `eslint.config.js` bans `appSettingsStore` in
+  `lib/pipeline/definitions/`.
 - **`lib/pipeline/definitions/per-turn-retrieval.ts`:** 7b.2 owns the
-  capture closure and the phase's failure paths. 7.5 makes the resolve
-  at `:40` async; 7.12 puts its probe and the run's bound inside the
-  resolve and edits the embed deps call at `:108`. C5's resolve rule
-  governs all three. 7b.7 later edits the chapter pointer in the same
-  closure. 7b.1 doesn't edit this file.
+  capture closure and the phase's failure paths. The resolve is async,
+  and one bound spans the resolve, the pre-reads and the pass; C5's
+  resolve rule says what is captured. This file is the ban's one
+  exemption, for the gate read 7b.2 removes, so 7b.2 ends the exemption.
+  7b.7 later edits the chapter pointer in the same closure. 7b.1 doesn't
+  edit this file.
+- **`eslint.config.js`:** 7b.2 drops that exemption (`:371`) and rewords
+  its message; 7b.1 corrects one comment (`:411-413`). Unordered; the
+  second to land rebases.
 - **`lib/ai/transport/fetch.ts`:** 7b.1 edits the native streaming
-  branch. 7.6 puts its custom-JSON merge in the same function, and 7.3
-  edits the file.
-- **`lib/diagnostics/index.ts` and `http-call-sink.test.ts`:** 7b.1
-  adds its exports and rewrites the cap test. 7.2 and 7.3 change the
-  secret-registration exports and 7.3 adds a custom-header test; 7.10
-  adds an export beside the gate's.
+  branch and the three `failCall` sites. It keeps the custom-JSON merge
+  (`rewriteBody`) that runs before the request is built, and the branch
+  that reads a refused event stream before handing it on.
+- **`lib/diagnostics/`:** 7b.1 adds its exports and rewrites the cap
+  test. It keeps the provider-secret registration and its header tests,
+  `isDevDiagnosticsForced`, `holdGatedLogs` and the seven always-recorded
+  kinds.
 - **`lib/boot/bootstrap.ts`:** 7b.1 reads the gate wiring there and
-  doesn't edit it; the byte ceiling is set from the root layout.
-- **`app/_layout.tsx`:** 7b.1 mounts the main-log bridge and sets the
-  native byte ceiling. 7.7, 7.9, 7.10 and 7.13 edit the same file.
+  doesn't edit it. Boot itself makes captured calls (the launch catalog
+  refresh), so the byte ceiling is set before boot starts, from the root
+  layout.
+- **`app/_layout.tsx`:** 7b.1 mounts the main-log bridge above
+  `UiLanguageRebuildRoot` and sets the native byte ceiling.
 - **`electron/main.ts`:** 7b.1 registers the rejection handlers at the
   top of the file, before `boot()` runs, and leaves the boot chain's
-  `.catch` as canon has it. 7.10 rebuilds that `.catch`'s dialog from
-  the stored language; 7.2, 7.5 and 7.8 edit the file too.
+  `.catch`, whose dialog reads the stored language's strings, as it is.
+- **`electron/db/service.ts` and `electron/embedder/`:** 7b.1 moves
+  their five `console.warn` calls to `mainLog.warn`, with nine test
+  spies.
 - **`electron/native/`, the preload and `types/native.d.ts`:** 7b.1
-  adds a channel and `onMainLog`, and widens `bridge-sync.test.ts`.
-  7.10 adds a member to the same `NativeApi` for About's OS version.
-  The two copies must stay identical, and Electron compiles under its
-  own config, so 7b.1 runs both typechecks.
-- **`lib/embedder/download/model-card.ts`:** 7b.1 adds R5's failure
-  log as one helper every Hugging Face request calls. 7.8 edits the
-  file and adds requests of its own, which use the helper.
-- **`components/ui/chip.tsx`:** 7b.4 adds tones; 7.9 rewrites its hit
-  slop. Unordered; the second to land rebases.
-- **`components/compounds/app-actions-menu-pure.tsx`**, with its test
-  and stories: 7b.4 adds the hub's self-omission; 7.15 adds
-  `Open App Settings`. 7b.4 lands after 7.15.
-- **`components/compounds/app-actions-menu.tsx`:** 7b.4 adds the
-  `branch` param to the hub push and the hub's own menu. 7.15 takes
-  that push off the leave guard and 7.10 moves the entry onto the gate
-  hook. 7b.4 lands after both.
-- **`lib/i18n/i18n.ts` and locale keys:** hub strings go in a new
-  `diagnostics` namespace 7b.4 registers, after 7.10 restructures the
-  file; delta-row strings stay in `history`.
+  adds a channel and `onMainLog`, and widens `bridge-sync.test.ts`. The
+  two copies of `NativeApi`, `osVersion` included, must stay identical,
+  and Electron compiles under its own config, so 7b.1 runs both
+  typechecks.
+- **`lib/embedder/download/`:** 7b.1 adds R5's failure log to one helper
+  that all four Hugging Face requests call, three in `model-card.ts` and
+  the listing in `hf-model.ts`.
+- **`components/ui/chip.tsx`:** 7b.4 adds tones and keeps
+  `useChipHitSlop`.
+- **`components/compounds/app-actions-menu.tsx` and its pure half**,
+  with their tests and stories: 7b.4 adds the hub entry's `branch` and
+  `story` params, its pop-back rule and its self-omission (C2).
+  `Open App Settings`, the gate hook and the unguarded hub push stay.
+- **`hooks/story-stack.ts`:** 7b.4 generalises the stack test to take
+  route names. `reusesAppSettings` and the pop check's step-past set keep
+  their behaviour.
+- **Locale keys:** hub strings go in a new `diagnostics` namespace 7b.4
+  registers in `lib/i18n/i18n.ts` and in the E2E harness's own list
+  (`e2e/harness/i18n.ts`); delta-row strings stay in `history`. A unit
+  test fails on any `t()` evaluated at module load, so option lists and
+  label tables are functions or built at render.
 - **`lib/retrieval/ranker.ts` and `run.ts`:** 7b.2 lifts the light
   walk out of `rankPerType` so the pass and the simulator share it, and
-  adds the stage a fault names. No other slice of either milestone
-  edits them. Milestone 7c's
+  adds the stage a fault names. No other slice here edits them.
+  Milestone 7c's
   [Slice 7c.8](../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
   makes a three-line edit in `run.ts`: the three row texts
   `assembleCandidates` builds inline move to named functions in
   `rendered-text.ts`, which it calls. That is an unordered pair with
   7b.2, on lines 7b.2 doesn't touch; 7c.8 edits no line of `ranker.ts`.
 - **`components/wizard/finish.ts`:** 7b.3 cleans the term lists it
-  stores. 7.5 and 7.12 edit other lines of it, and 7.12 its test file.
-- **The classifier embeds' action id:** 7b.6's one late task edits
-  `per-turn.ts`, `per-turn-piggyback.ts`, `periodic-classifier.ts`,
-  the description embedder and `lib/embedder-swap/app-deps.ts`.
-  Milestone 7's Slices 7.1, 7.12 and 7.15 edit some of them, and
+  stores and edits nothing else there.
+- **The classifier embeds' action id:** 7b.6 edits `per-turn.ts`,
+  `per-turn-piggyback.ts`, `periodic-classifier.ts`, the description
+  embedder, `lib/embedder-swap/app-deps.ts` and
+  `lib/embedder/service.ts` (the truncation warning's id), with their
+  tests and `lib/boot/bootstrap.test.ts`. `embedTexts` already takes an
+  `actionId`; of the embeds a run makes, only
+  `embedClassifierDescriptions` and its three callers pass none.
   Milestone 7c's circuit breaker and moved summary sit beside the same
   lines of `periodic-classifier.ts`; the second to land rebases.
 - **`lib/history/`:** 7b.3 edits the walk, the prose and the labels;
   7b.5 adds the hub's humanizer and lookups in files of its own and
-  changes `use-diff-outcomes.ts`. 7b.5 follows 7b.3, so no pair. No
-  Milestone 7 slice touches the module.
+  changes `use-diff-outcomes.ts`. 7b.5 follows 7b.3, so no pair.
 - **`lib/actions/delta/apply-delta-action.ts` and both
-  `action-port.ts` files:** 7b.1, for C6. No Milestone 7 slice edits
-  them.
+  `action-port.ts` files:** 7b.1, for C6.
 - **Migrations.** Only 7b.5 may add one, an index on `deltas`, and
-  only if its measurement asks for it. It is generated last, on
-  current `main`, and waits for no other migration. Of it, Milestone
-  7's Slice 7.9's, any Slice 7.5 adds and Milestone 7c's
+  only if its measurement asks for it. It is generated last, on current
+  `main`, so after Milestone 7's one migration,
+  `0026_m7_reader_font_scale`. Of it and Milestone 7c's
   [Slice 7c.5](../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)'s
   (the lore cap column on `app_settings`), whichever merges second is
   regenerated on top of the first.
@@ -914,13 +926,6 @@ its side of those pairs too.
   notes, main-process rows, and the footer controls R2 adds.
 - **Each slice's PR makes the canon edits its doc lists**, among them
   the stale notes this planning found.
-- **Milestone 7's slice docs change in this milestone's commit.**
-  Twelve gain an acceptance criterion for the files above, in "if
-  Slice 7b.N has landed" form (7.1, 7.2, 7.3, 7.5, 7.6, 7.7, 7.8, 7.9,
-  7.10, 7.12, 7.13, 7.15), most with a Metadata line pointing at C7,
-  and 7.8's Scope: out line, which sends
-  its Hugging Face requests to this milestone's call log, is corrected
-  to R5.
 - **Removals.** 7b.8 removes `app/dev/probe-captures.tsx` and its
   entry in the dev route list. 7b.4 replaces the hub stub.
 
@@ -951,10 +956,11 @@ docs are written.
   prepared write on the table logs its row. The fields are on
   `pipeline.phase_exception`. (7b.1: unit tests from the captured
   messages.)
-- **A retrieval failure is captured.** A story with no embedder set,
-  an embedder with no known dimension, a throw in a pre-read and a
-  fault inside the pass each write a capture naming its stage, and the
-  turn fails as it did before. A cancel writes none. (7b.2: unit tests;
+- **A retrieval failure is captured.** A story with no embedder set, a
+  failed dimension probe, a rejected read inside the resolve, a bound
+  that expires before the pass, a throw in a pre-read and a fault inside
+  the pass each write a capture naming its stage, and the turn fails with
+  the error it fails with today. A cancel writes none. (7b.2: unit tests;
   the dev route lists the fields.)
 - **The simulator reproduces a capture, and says when it can't.** An
   empty edit gives back every captured trace, light and deep. On a
@@ -971,7 +977,10 @@ docs are written.
 - **The hub opens over a running story.** From the reader during a
   turn, the Actions menu opens the hub with no leave prompt, the Call
   log shows the call pulsing and then finished, and Back returns to the
-  story with the run intact. (7b.4: E2E on desktop.)
+  story with the run intact. With a hub in the stack that isn't on that
+  story's, the entry opens another over the story, so it never pops past
+  the leave guard. (7b.4: E2E on desktop for the first, unit tests over
+  stack fixtures for the second.)
 - **The hub holds what it should.** Each tab shows its rows, filters,
   badge and empty states on desktop and phone; turning the master
   switch off clears the buffers and every tab's filters and selection.
@@ -1012,22 +1021,21 @@ docs are written.
   bound that expires before the pass; C6's `constraintViolated` text
   and what counts as a prepared write; C1's `errorName`; and C3's two
   added term writers. The second recheck also listed what it couldn't
-  verify by reading: that a second push of the hub from App Settings
-  stacks one, that setting a param on an unfocused reader re-renders
-  it, that a badge renders in the Select's row on the web popover, and
+  verify by reading: that setting a param on an unfocused reader
+  re-renders it, that a badge renders in the Select's row on the web popover, and
   a chapter close's real delta count. The final audit's own fixes had no
   audit either: the row list left to its host's expansion, the loading
   line kept by the route, the hub's focus as a store value, an arrival
   whose drop leaves the selection to complete, the turn tree's rule for
   a just-landed reply, a failed call's place under the byte ceiling,
   main's drain to whichever window subscribes, the merge's cleaned
-  name keyword, a badge's spoken text reaching the phone Select through
-  the hub store, and the criteria added to twelve of Milestone 7's
-  slice docs. Read them all at slice planning.
-- **A bound that expires in Milestone 7's dimension probe.** That
-  milestone's Slice 7.12 fails the run with its own init failure, while
-  C5 has the capture record a timed-out call. The run's reason and the
-  capture's then disagree. 7.12's planning aligns them or accepts it.
+  name keyword, and a badge's spoken text reaching the phone Select
+  through the hub store. The same goes for what the re-read of 2026-12-22
+  added: C2's one hub per story stack, its arrival that only the focused
+  hub applies and its route params cleared once applied; C4's re-read of
+  the stack; C5's bound over the resolve and the pre-reads; and C6's
+  write fields taken only from an error that holds `constraintViolated`.
+  Read them all at slice planning.
 - **Probe design session: not run.** One `aventuras-design` session
   settles the probe's screens before Slices 7b.7 and 7b.8 are planned.
   Its items: the probe's host (the hub's first tab under app chrome, or
@@ -1044,6 +1052,29 @@ docs are written.
   open, which is stale if re-capture stays; and correcting
   `memory-probe.md` against `probe.md`. Tracked
   in [`followups.md`](../../../followups.md#ux).
+- **Rulings made after Milestone 7 shipped (2026-12-22).** The six slice
+  docs and these contracts were re-read against `main` that day. Where a
+  ruling changes canon, its slice's PR makes the edit:
+  - **The hub entry pops back only on the open story's stack** (C2,
+    7b.4): Slice 7.15's rule for `Open App Settings`, taken for every
+    link between the hub and App Settings. Popping back to a hub below
+    another story's screens would drop a busy story past both leave
+    guards.
+  - **A rejected read of the installed models, or of the story's stored
+    dimensions, keeps the generic error** (C5, 7b.2): captured at stage `resolve`, reason `unexpected`, and
+    rethrown. Switching embedder doesn't repair a failed read.
+  - **A dimension probe the 300 s bound cuts off stays `init` on the
+    run**, while its capture records `call` with the timeout (C5, 7b.2).
+    An embedder that can't answer within the bound is too slow to use,
+    so the run reads as having no usable one.
+  - **Electron main's `console.warn` calls move to its log emitter**
+    (7b.1). A packaged build shows no stdout.
+  - **A user edit's turn** (7b.6): a turn's span runs from its first
+    entry's create to the next turn's first, and the opening's turn
+    starts at log position 0. Canon's "latest anchor entry at or before
+    its log position" puts every turn's own user action in the turn
+    before it, since that action's create is a user-edit delta written
+    just before the reply.
 - **Rulings made at promotion (2026-12-02).** Each changes canon. All
   five landed 2026-12-04, R4 with two additions: a row with both body
   marks shows each slot's own note (C1, amended), and a not-captured
@@ -1099,10 +1130,6 @@ docs are written.
   delta query's cost on a 10,000-delta story and whether it needs an
   index migration, since `deltas` has no index on `created_at` or
   `action_id` and no `story_id` (`lib/db/system/system.table.ts:90-94`).
-- **Milestone 7's contracts exist only on paper.** This milestone
-  reads its leave rule, its run snapshot, `useDiagnosticsGate()` and
-  its settings-links module. 7b.4's planning re-reads them against
-  shipped code.
 - **What Milestone 7c takes from this one.** `TurnCaptureSummary` and
   `recordSummary`, for two sites: its Regenerate summary slice records
   the `chapter-summary-regen` variant, and its prompt-budget work moves
@@ -1116,16 +1143,8 @@ docs are written.
   reconcile timeout also edits.
 - **What Milestone 8 takes.** The `translation-retry` summary site,
   with that pipeline. Its roadmap entry carries it.
-- **A user edit's turn.** Canon attributes a user edit to "the latest
-  anchor entry at or before its log position". Read literally that
-  puts every turn's own user action in the turn before it: the user
-  action's create is a user-edit delta written just before the reply.
-  Slice 7b.6 proposes a rule that fixes this (a turn's span runs from
-  its first entry's create to the next turn's first, and the opening's
-  turn starts at position 0). It changes canon, so the developer
-  confirms it at that slice's planning.
-- **Sizes.** By their writers' counts: 7b.1 about 21 tasks, 7b.2 about
-  20, 7b.3 about 18, 7b.4 about 19, 7b.5 about 22, 7b.6 about 21. All
+- **Sizes.** By their writers' counts: 7b.1 about 22 tasks, 7b.2 about
+  20, 7b.3 about 18, 7b.4 about 20, 7b.5 about 22, 7b.6 about 21. All
   rose from the layout's estimates as the audits added work, the delta
   log's most (from 15). The developer ruled at Milestone 7's promotion
   that a slice a little over twenty stays whole. Each doc names the

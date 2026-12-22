@@ -5,24 +5,12 @@
 - **Milestone:** [Milestone 7b: Diagnostics Hub and memory probe](../milestone.md)
 - **Depends on:** [Slice 7b.1](./01-capture-engine.md), to start: the
   Call log shows its body marks and error name, and the Logs tab its
-  main-process rows and subsystem list. Lands after Milestone 7's
-  [Slice 7.10](../../07-providers-app-settings-onboarding/slices/10-language-data-about-diagnostics.md)
-  (the gate hook, and `lib/i18n/i18n.ts` restructured) and
-  [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md)
-  (the hub push off the leave guard, `diagnostics/index` in the pop
-  check's step-past set, `Open App Settings`). 7.10 itself lands after
-  [Slice 7.4](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md),
-  whose `components/app-settings/settings-links.ts` the master-off link
-  uses ([Dependency graph](../milestone.md#dependency-graph)).
-- **What starts before Milestone 7 lands.** Everything but three pieces
-  starts once 7b.1 is on `main`: the store, the selection, the arrival,
-  the registry, the primitives, the row list, both tabs, the selector
-  strip, the tab strip and their stories. The three that wait: the
-  route's gate read and master-off state (7.10's hook, 7.4's link
-  builder), the Actions menu edits (7.10 and 7.15 edit the same lines
-  first), and the E2E spec (no prompt over a running story needs 7.15).
-  The `diagnostics` namespace may be registered on the branch from the
-  start and rebased onto 7.10's `lib/i18n/i18n.ts`.
+  main-process rows and subsystem list. The Milestone 7 pieces it builds
+  on are on `main`: the gate hook (`hooks/use-diagnostics-gate.ts`), the
+  settings links (`components/app-settings/settings-links.ts`), the
+  leave rule and its stack helpers (`hooks/story-stack.ts`), and the
+  Actions menu with `Open App Settings`
+  ([Dependency graph](../milestone.md#dependency-graph)).
 - **Blocks:** [Slice 7b.5](./05-delta-log.md) and
   [Slice 7b.6](./06-per-turn-inspector.md), which mount in this shell,
   add their slots to its store and embed its rows; Slice 7b.7, which
@@ -39,24 +27,9 @@
   [C8](../../07-providers-app-settings-onboarding/milestone.md#c8--app-level-controls-and-the-diagnostics-gate)
   (`useDiagnosticsGate()`). Follows [C7](../milestone.md#c7--shared-files)
   and [C8](../milestone.md#c8--canon).
-- **Gated by C8:** no longer. The not-captured note's wording, R4's
-  canon text, landed 2026-12-04. The Source filter takes its options
-  from the buffer, so R5 changes no code here.
-- **Shares files, unordered unless noted
-  ([C7](../milestone.md#c7--shared-files)).** Different lines in each;
-  the second to land rebases and keeps the other's (Acceptance criteria,
-  "Shared files").
-  - `components/compounds/app-actions-menu.tsx`,
-    `app-actions-menu-pure.tsx`, their test and stories file: with 7.10
-    (the gate hook's read) and 7.15 (the hub push off `leaveStory`,
-    `Open App Settings`). This slice lands after both.
-  - `lib/i18n/i18n.ts`: after 7.10's restructure.
-  - `components/ui/chip.tsx`: with
-    [Slice 7.9](../../07-providers-app-settings-onboarding/slices/09-appearance.md),
-    which replaced `CHIP_HIT_SLOP` with a density-aware helper in
-    `components/ui/hit-slop.ts` while this slice adds the tone. No edge.
-  - `e2e/locators/chrome.ts` and `docs/ui/component-inventory.md`'s
-    `AppActionsMenu` row: with 7.15.
+- **Canon:** the not-captured note's wording is canon's (R4). The Source
+  filter takes its options from the buffer, so R5 changes no code here.
+- **Shares files** ([C7](../milestone.md#c7--shared-files)), in order:
   - `e2e/tests/main-process-log.spec.ts`: 7b.1 creates it, this slice
     adds a case.
   - `lib/stores/ui/diagnostics-hub.ts` and
@@ -75,21 +48,21 @@
     `closeChapter` to `{ branchId, canClose }`; reads has-a-character
     from `useBranchLead` inside the connected menu; and adds the
     `set-lead` entry. It leaves `app-actions-menu-pure.tsx` itself
-    unchanged. This slice adds the hub link's route param and the hub's
-    self-omission. Neither slice is an ancestor of the other: this one
-    lands after Milestone 7's 7.10 and 7.15, and 7c.2 follows 7c.1,
-    which follows 7.14.
+    unchanged. This slice adds the hub link's route param, the stack
+    rule and the hub's self-omission. Neither slice is an ancestor of
+    the other: this one follows 7b.1, and 7c.2 follows 7c.1.
   - A consumer, not a shared file:
     [Slice 7c.1](../../07c-story-settings-memory-engine/slices/01-story-settings-per-tab-saves.md)'s
     Advanced tab opens `JSONViewer`, which this slice extends, and
     passes none of the new props.
-- **Size:** about 19 tasks. The first task's checks 1; the primitive
+- **Size:** about 20 tasks. The first task's checks 1; the primitive
   extensions (Chip tone, MultiSelect leading mark, JSONViewer slots) 1;
   the hub store with the wipe 1; the selection 1; the arrival 1; the
   registry, placeholders and format helpers 1; the route (gate,
-  master-off, top bar, back) 1; the tab strip and its Select form with
-  badges 1; the selector strip and branch picker 1; the Actions menu 1;
-  the namespace 1; the row list 1; the Call log row and Sheet 1; its
+  master-off, params, top bar, back) 1; the tab strip and its Select form with
+  badges 1; the selector strip and branch picker 1; the stack rule and
+  its three callers 1; the Actions menu's param and self-omission 1; the
+  namespace 1; the row list 1; the Call log row and Sheet 1; its
   expansion 1; its filters, arrival and empty states 1; the Logs row,
   expansion and Sheet 1; its filters, arrival and empty states 1; the
   E2E specs 1; the device check, canon edits and mutation checks 1. The
@@ -118,12 +91,12 @@ are placeholders their slices replace.
 
 The hub is a stub (`app/diagnostics/index.tsx:9-22`), and the Actions
 menu pushes it with nothing about the surface it came from
-(`components/compounds/app-actions-menu.tsx:84`). The two buffers it
+(`components/compounds/app-actions-menu.tsx:106`). The two buffers it
 shows first already exist and, once 7b.1 lands, carry every field canon
 draws: `httpCalls` and `logEntries`, read through `useDiagnosticsStore`.
 No view state exists anywhere: `lib/diagnostics` owns only the buffers
 and may not import `lib/stores`, and the master switch's off-write
-clears the buffers alone (`lib/actions/settings/diagnostics.ts:21-24`).
+clears the buffers alone (`lib/actions/settings/diagnostics.ts:16-25`).
 The primitives exist, but Chip has no tone, a MultiSelect option has no
 leading mark, and JSONViewer's header and body are fixed, all of which
 canon's hub rows need. Where this summary and canon differ, canon wins,
@@ -135,22 +108,25 @@ and C2 pins what canon leaves open.
   slice is its provider
 - [milestone.md → C1](../milestone.md#c1--what-the-sinks-hold): the
   `HttpCall` fields, `LOG_SUBSYSTEMS` and a main-process row
-- [milestone.md → C7](../milestone.md#c7--shared-files) (the Actions
-  menu and i18n bullets) and [C8](../milestone.md#c8--canon)
+- [milestone.md → C7](../milestone.md#c7--shared-files) (the Chip,
+  Actions menu and locale-key bullets) and [C8](../milestone.md#c8--canon)
 - [milestone.md → Definition of done](../milestone.md#definition-of-done):
   "Main-process errors reach the log", "The hub opens over a running
   story", "The hub holds what it should" and "On Android a streamed call
   says its body wasn't captured"
 - [milestone.md → Open questions](../milestone.md#open-questions): R4,
-  R5, "Unaudited" and "Milestone 7's contracts exist only on paper"
+  R5, "Unaudited" and "Rulings made after Milestone 7 shipped"
 - Milestone 7:
   [C4](../../07-providers-app-settings-onboarding/milestone.md#c4--a-runs-settings-and-what-counts-as-leaving-a-story),
   [C6](../../07-providers-app-settings-onboarding/milestone.md#c6--settings-deep-links),
   [C8](../../07-providers-app-settings-onboarding/milestone.md#c8--app-level-controls-and-the-diagnostics-gate);
   [7.10 → Diagnostics (R15)](../../07-providers-app-settings-onboarding/slices/10-language-data-about-diagnostics.md#diagnostics-r15);
-  [7.15 → Leaving a story](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#leaving-a-story-c4)
+  [7.15 → Leaving a story](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#leaving-a-story-c4),
+  [Open App Settings](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#open-app-settings-c4)
   and
-  [Open App Settings](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#open-app-settings-c4);
+  [Developer decisions](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#developer-decisions)
+  (when `Open App Settings` pushes, and one story at a time in the
+  stack);
   [7.4 → The shell](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md#the-shell-c3-c6)
   (the settings-links module)
 - [diagnostics.md → Top-bar](../../../../ui/screens/diagnostics/diagnostics.md#top-bar),
@@ -168,6 +144,8 @@ and C2 pins what canon leaves open.
   [Phone tier](../../../../ui/screens/diagnostics/diagnostics.md#phone-tier-per-turn-inspector)
   and [Implementation notes](../../../../ui/screens/diagnostics/diagnostics.md#implementation-notes-per-turn-inspector);
   [Tab 5 → Cross-tab nav](../../../../ui/screens/diagnostics/diagnostics.md#cross-tab-nav-delta-log)
+- [principles.md → Stack-aware Return](../../../../ui/principles.md#stack-aware-return)
+  and [Affordance loci](../../../../ui/principles.md#affordance-loci)
 - [observability.md → `httpCallSink`](../../../../observability.md#httpcallsink),
   its [Streaming](../../../../observability.md#streaming),
   [Ring buffer behavior](../../../../observability.md#ring-buffer-behavior)
@@ -227,7 +205,7 @@ No product code. Each result goes in Implementation notes.
   `Select` primitive in `dropdown` mode with a `renderRow` whose row
   holds a component reading a Zustand store, and a play changes the
   store while the popover is open. The row must render the component and
-  follow the change (`components/ui/select.tsx:508`, `:735-747`; web
+  follow the change (`components/ui/select.tsx:540`, `:773-787`; web
   rows are Radix items with `customContent`).
   - It does: the Select form renders badges as C2 pins it.
   - It doesn't (the row drops custom content, or doesn't re-render while
@@ -250,14 +228,12 @@ No product code. Each result goes in Implementation notes.
   - Native glitches, or no tablet-width device is at hand: native rows
     expand with their own chevron and content, drawn as the accordion
     pattern draws them, without the Accordion's `LinearTransition`
-    (`components/ui/accordion.tsx:28`, `:45`), which a `FlatList` cell
+    (`components/ui/accordion.tsx:30`, `:49`), which a `FlatList` cell
     may fight.
-- **Not checked: a second hub pushed from App Settings.** The milestone's
-  recheck asked whether the hub entry, pressed on an App Settings pushed
-  above a hub, stacks a second hub. This slice routes the entry through
-  `useSurfaceNavigate`, which pops back to a hub already in the stack
-  whatever `router.push` would do (`hooks/use-surface-navigate.ts:62-74`),
-  and the E2E spec proves one hub (criterion 28).
+- **Not checked: a second hub pushed from App Settings**, which the
+  milestone's recheck asked about. The stack rule decides it (The
+  Actions menu): its unit cases cover each stack (criterion 17), and the
+  E2E spec proves one hub over a story (criterion 28).
 
 ### Exports for 7b.5, 7b.6 and 7b.7
 
@@ -282,6 +258,9 @@ second.
   (`id`, `label`, `storyAnchored`, `Body`, `Badge`, optional `back`
   with `isPushed`, `stepBack` and `Subtitle`), `HUB_TABS` and
   `DEFAULT_HUB_TAB` (The tab registry).
+- **`useHeldArrival(tab)`**, `components/diagnostics/use-held-arrival.ts`:
+  the tab's held arrival, null in a hub that isn't focused (The
+  cross-tab arrival).
 - **The rows**, with their props `expanded`, `onExpandedChange`,
   `showActionChip`, `trailingAction` and `sheetAction`: `CallLogRow`
   (`components/diagnostics/call-log/call-log-row.tsx`) and `LogRow`
@@ -370,16 +349,24 @@ type HubState = {
     badge in the phone Select's portal or in Storybook has none, and the
     navigation hooks need one (`hooks/use-master-detail-back.ts:17-19`).
     7b.5's `useDeltaLogRefresh` refetches on it.
-  - `setBadgeLabel(tab, text | null)`: `HubTabBadge`'s own report of its
-    spoken text (The tab strip and its Select form). Nothing else calls
-    it.
+  - `reportBadgeLabel(tab, text)`: `HubTabBadge`'s own report of its
+    spoken text (The tab strip and its Select form), returning its
+    release. Two hubs can be mounted over this one store, the lower one
+    under a story's screens (The Actions menu), so the store keeps each
+    live report: `badgeLabels` shows the tab's newest, and a release
+    drops that report alone. An upper hub that unmounts leaves the lower
+    one's labels standing. The reports sit beside the store, outside its
+    state, as `surfaceSlot` does (`lib/stores/ui/chapter-overlays.ts:122-123`).
+    Nothing else calls it.
   - `reset()`: replaces the whole state with the initial state. Every
     slot is wiped by construction, a later slice's included;
-    `focusTick` returns to 0.
+    `focusTick` returns to 0, and no badge report is left.
 - **The wipe.** `setDiagnosticsEnabled(false)` calls
-  `diagnosticsHubStore.reset()` beside `clearBuffers()`
-  (`lib/actions/settings/diagnostics.ts:21-24`); a write of `true`
-  touches nothing. `resetAllStores` (`lib/stores/index.ts`) resets it
+  `diagnosticsHubStore.reset()` in both places it calls
+  `clearBuffers()` (`lib/actions/settings/diagnostics.ts:16-25`): after
+  a clean write, and when the write landed but the settings store
+  couldn't be re-read. A write of `true`, and one that saved nothing,
+  touch nothing. `resetAllStores` (`lib/stores/index.ts`) resets it
   too. In a development build the switch is locked on, so the state
   lasts until the app quits (C2).
 - **What isn't in it.** An open Sheet is a component's own state: a
@@ -388,31 +375,30 @@ type HubState = {
 
 ### The selection (C2)
 
-- **One new read.** `readBranchStoryId(db, branchId)` beside
-  `readStoryBranches` (`lib/stores/branches/branches.ts:28`): the
-  branch's `story_id`, null for an unknown branch, throwing on a read
-  failure as its neighbours do. None exists today.
+- **The reads exist.** `readStoryBranches`, `readStoryCurrentBranchId`
+  and `readBranchStoryId` (`lib/stores/branches/branches.ts:28`, `:50`,
+  `:62`), all from the `lib/stores` barrel. The last gives a branch's
+  story, null for a branch that is gone; each throws on a read failure.
 - **The reader's branches stay the reader's.** The hub reads a story's
   branches with `readStoryBranches` into its own selection and never
   calls `refreshBranches` or reads `branchesStore`, which hold one story
   and drive the reader's branch chip
   (`components/reader/reader-branch-navigator.tsx:62`).
-- **From a route param**, `selectFromParam(param, db)`, on the hub's
-  mount when it has one:
+- **From a route param**, `selectFromParam(param, db)`, for each param
+  that arrives, at mount or on a mounted hub (The route):
   - `branch`: the story from the open-story store when that branch is
     the open one (`currentStoryStore`), else from `readBranchStoryId`;
     then the story's branches.
   - `story`: the current branch from the story's row in `storiesStore`,
-    else `readStoryCurrentBranchId` (`branches.ts:50`); then the
-    branches.
+    else `readStoryCurrentBranchId`; then the branches.
   - A param naming the selected story or one of its branches moves the
     selection in place, with a branch re-read; any other goes through
     `resolving`. A param that resolves to nothing (a deleted branch, a
     story with no current branch) keeps the stored pick.
 - **Without a param** the hub keeps its stored pick, or shows "Pick a
   story" when there is none; canon's "always prompts" is corrected
-  (Canon below). Each mount calls `refreshSelection(db)`, which
-  refreshes a ready selection in place: its
+  (Canon below). A mount without one calls `refreshSelection(db)`,
+  which refreshes a ready selection in place: its
   branches are re-read (a fork made in the reader since), a deleted
   story falls to `none`, a deleted branch to the story's current branch.
 - **Picks.** `pickStory(storyId, db)` resolves the story's current
@@ -470,8 +456,9 @@ The delta forms carry both focus fields or neither.
   - A focus row that has left the buffer makes the arrival a broad one:
     the Turn tag alone.
 - **Into the delta log: held.** It is stored as `arrival` with the tab
-  switch and the selection untouched. 7b.5 reads it, applies its nudges
-  and focus read (C4), and calls `consumeArrival()`.
+  switch and the selection untouched. 7b.5 reads it through
+  `useHeldArrival('deltas')`, applies its nudges and focus read (C4), and
+  calls `consumeArrival()`.
 - **Into the inspector: held, and the selection moves.** The store call
   works out the target branch: the run's capture's `branchId` from
   `turnCaptures` (`getDiagnosticsSnapshot()`), or the user edit's
@@ -493,16 +480,33 @@ The delta forms carry both focus fields or neither.
     (the selection then holds that branch) and shows canon's aged-out
     state for `aged-out`, whatever is selected. No tab body draws a
     loading line of its own.
+- **The focused hub consumes it.** Two hubs can be mounted over the one
+  store (The Actions menu), each with the active tab's body mounted.
+  Only the hub whose route is focused applies an arrival. A body reads
+  its held arrival through `useHeldArrival(tab)`
+  (`components/diagnostics/use-held-arrival.ts`), never from the state's
+  `arrival`: it returns null in a covered hub. The route's own check for
+  a held arrival at `none` (The route) reads it the same way. The
+  one-shot focus an
+  arrival leaves in a slot follows the same rule: `HubRowList` scrolls
+  to it and reports it done, and a phone host opens its Sheet, only in
+  the focused hub. Both read `useIsRouteFocused`
+  (`hooks/use-is-route-focused.ts:13-29`), which answers true with no
+  navigator, so a story needs no setup. An arrival held while its hub is
+  covered waits for a hub to be focused again.
+- **The selection moves once.** The store has one selection, and `arrive`
+  moves it itself: no hub performs the move, both show it, and covering
+  or unmounting either doesn't stop it.
 - **What drops a held arrival.** `openTab` to another tab, a manual
-  story or branch pick, `reset()`, and a newer arrival. Dropping
-  discards the arrival alone. The selection move it started keeps its
-  own sequence number and completes: after `openTab`, or a newer
-  arrival into another tab, the selection ends `ready` on the target's
-  story (or back where it was, if that read fails). A manual pick or a
-  newer inspector arrival supersedes the move with a change of its own,
-  and `reset()` leaves `none`. A landing read
-  updates an arrival's `resolution` only while that arrival is still
-  held.
+  story or branch pick, a route param applied (The route), `reset()`,
+  and a newer arrival. Dropping discards the arrival alone. The
+  selection move it started keeps its own sequence number and
+  completes: after `openTab`, or a newer arrival into another tab, the
+  selection ends `ready` on the target's story (or back where it was,
+  if that read fails). A manual pick, a route param or a newer inspector
+  arrival supersedes the move with a change of its own, and `reset()`
+  leaves `none`. A landing read updates an arrival's `resolution` only
+  while that arrival is still held.
 
 ### The tab registry (C2)
 
@@ -554,15 +558,27 @@ Tabs, and any detail a tab pushes on phone, are state.
   gate's value and its navigation callbacks as props, so stories drive
   it with a stub entry. The route passes `HUB_TABS`, reads
   `useDiagnosticsGate()` and wires navigation.
-- **Params, read once on mount.** `branch` or `story` (an array value
-  takes its first item), handed to `selectFromParam`; without either,
-  the mount refresh.
+- **Params: each arrival applied once, then cleared.** `branch` or
+  `story`, each through `singleParam` (`lib/route-param.ts`), so a
+  repeated or empty one reads as none; `branch` wins over `story`. The
+  route hands it to `selectFromParam`, then clears both from its own
+  params, as App Settings does with a link's
+  (`components/app-settings/use-app-settings-tabs.ts:80-95`,
+  `app/settings/index.tsx:70-78`). A mounted hub that the entry pops
+  back to gets the new param set on it
+  (`hooks/use-surface-navigate.ts:63-68`) and applies it the same way;
+  uncleared, the same story's param arriving again would change nothing.
+  A mount with no param runs the mount refresh.
+  `components/diagnostics/use-hub-params.ts` takes the params and the
+  clear as arguments, so a unit test drives it.
 - **The gate.** `useDiagnosticsGate().effectiveEnabled` decides between
   the hub and canon's master-off state; nothing here reads the stored
-  switch (C2). The master-off state's link is built with 7.4's bare-tab
-  builder in `components/app-settings/settings-links.ts` for the
-  `diagnostics` tab and followed with `useSurfaceNavigate`, so an App
-  Settings already beneath the hub is popped back to.
+  switch (C2). A development build is always on, so the master-off
+  state shows only in a production build or a story. Its link is
+  `settingsTabHref('diagnostics')`
+  (`components/app-settings/settings-links.ts:124-126`), followed under
+  the stack rule (The Actions menu): an App Settings on the open story's
+  stack is popped back to, and with one off it a fresh one is pushed.
 - **The top bar.** `ScreenShell` with `variant="app"`, titled
   `Diagnostics` (canon's top bar), and while the active tab's detail is
   pushed, `Diagnostics · <Subtitle>`.
@@ -576,11 +592,17 @@ Tabs, and any detail a tab pushes on phone, are state.
   directly (`hooks/use-mouse-history-buttons.ts:22-28`) and leaves even
   with a detail pushed, as on App Settings today: recorded in
   `docs/implementation/triage.md`, not closed (C2).
+- **The overlay surface.** The route calls `useOverlaySurface()`
+  (`hooks/use-overlay-surface.ts`) with no guard, as App Settings and
+  every in-story route call it with theirs. Without it a toast's
+  `Set window` pressed on the hub always pushes an App Settings, even
+  over one already on the story's stack (`app/_layout.tsx:105-119`).
 - **Focus.** The route's own focus effect calls
   `diagnosticsHubStore.bumpFocusTick()` each time the hub gains focus,
   its first included; nothing else advances `focusTick`.
 - **The hub's own Actions menu**, mounted as App Settings mounts it
-  (`app/settings/index.tsx:111-115`).
+  (`app/settings/index.tsx:121-125`), with `beforeLeaveStory={null}` and
+  no `beforeNavigate`: nothing in the hub is unsaved.
 - **The body.** Only the active entry's `Body` mounts. For a
   story-anchored entry, by the selection:
   - `resolving`: a neutral loading line and no body, an arrival held
@@ -613,18 +635,18 @@ Tabs, and any detail a tab pushes on phone, are state.
   wins: five labels with badges overflow a 640 px tablet, and the hub
   doc is corrected (Canon below). The `Select` takes `mode="dropdown"`,
   plain option labels, and a `renderRow` that renders the label and the
-  same `Badge` component (`select.tsx:508`, `:735-747`). Not
+  same `Badge` component (`select.tsx:540`, `:773-787`). Not
   `DetailTabs`, which takes counts as numbers (`detail-tabs.tsx:46-52`).
 - **On Android the option speaks its badge.** A native option's
   accessible name is its `label`, followed by its `description` when it
-  has one (`select.tsx:742-746`). The shell sits outside the portal and
+  has one (`select.tsx:780-784`). The shell sits outside the portal and
   can't call each tab's badge hooks (C2), so it reads each tab's spoken
   text from the hub store's `badgeLabels`, which `HubTabBadge` fills
   (below), and passes it as that option's `description`. `renderRow`
   draws the label and the badge and leaves the description unrendered;
   on web the row's own content names it. Setting a description can't
   flip the form to radio mode: `resolveMode` returns an explicit mode
-  (`:526`) before it looks at descriptions (`:527`), and the shell
+  (`:561`) before it looks at descriptions (`:562`), and the shell
   passes `mode="dropdown"`; criterion 14 confirms it. Were it to flip,
   the descriptions go, the loss is recorded in Implementation notes,
   and the badge is visual on native.
@@ -636,8 +658,8 @@ Tabs, and any detail a tab pushes on phone, are state.
     the tone's meaning after it, from the `diagnostics` namespace: `42`
     when neutral, else `42` followed by `warnings present` or
     `errors present`. Severity is never colour alone.
-  - **It reports that label** with `setBadgeLabel(tab, text)` when it
-    changes and `setBadgeLabel(tab, null)` on unmount, so the Select's
+  - **It reports that label** with `reportBadgeLabel(tab, text)`, again
+    when it changes, and releases the report on unmount, so the Select's
     descriptions follow whichever badge is mounted. In the Select form a
     row's badge mounts when the Select opens, so its description lands
     one render later. A tab whose badge renders nothing (a placeholder,
@@ -670,24 +692,54 @@ Tabs, and any detail a tab pushes on phone, are state.
 ### The Actions menu (C2)
 
 - **The param comes from the route, not the `story` prop.** The
-  connected `AppActionsMenu` reads the route it renders in through
-  `NavigationRouteContext`, without throwing outside a navigator, as
-  7.15's App Settings check reads its own route; one read serves both,
-  7.15's if it shipped as a hook. On
+  connected `AppActionsMenu` already reads its route's name through
+  `useRouteName` (`hooks/use-route-name.ts:5-8`), which reads
+  `NavigationRouteContext` and doesn't throw outside a navigator. It
+  returns the name alone, so this slice adds a read of the route's
+  params beside it. On
   `reader-composer/[branchId]`, `world/[branchId]`, `plot/[branchId]`
   and `chapter-timeline/[branchId]` the hub link carries
   `branch=<branchId>`; on `story-settings/[storyId]`,
-  `story=<storyId>` (`app/story-settings/[storyId].tsx:67`); anywhere
+  `story=<storyId>` (`app/story-settings/[storyId].tsx:71-72`); anywhere
   else, nothing. The `story` prop, undefined until the story resolves,
-  plays no part. No route file changes.
-- **One hub.** The entry goes through `beforeNavigate`, as 7.15 leaves
-  it, then `useSurfaceNavigate` with `/diagnostics` and the param, never
-  `router.push`. Pressed on an App Settings above a hub, it pops back to
-  that hub (C2).
+  plays no part in the param. No route file changes.
+- **One hub per story stack (settled 2026-12-22).** The hub entry takes
+  the rule `Open App Settings` has
+  (`components/compounds/app-actions-menu.tsx:80-94`). It pops back,
+  through `useSurfaceNavigate`, to a hub that sits on the story's stack:
+  the route below it, past App Settings and the hub, is one of that
+  story's. Otherwise it pushes a hub over the current screen, so it
+  never prompts and Back returns to the story. Popping to a hub off that
+  stack would remove a busy story's screens past both leave guards, as
+  from Library → hub → App Settings → a story row on its Embedding
+  models tab → that story's reader, with a turn running.
+  - **Which story.** The menu's `story` prop where the surface has one,
+    as today; else the open story, from `currentStoryStore` with its
+    branches from `branchesStore`. With no open story there is nothing
+    to leave, and the entry pops back.
+  - **The same rule covers the surfaces with no `story` prop**: the hub
+    entry on App Settings, `Open App Settings` on the hub, and the
+    master-off state's link. The shipped check skips itself with no
+    `story` prop (`:84`), so mounting the menu on the hub as it stands
+    would open the hole for `Open App Settings` too.
+  - **One helper, one hook.** `appSettingsOnStoryStack`
+    (`hooks/story-stack.ts:67-75`) is generalised to take the route
+    names it looks for; `reusesAppSettings` (`:82-92`), its other
+    caller, keeps its behaviour, which pushes with no open story and so
+    can't stand in for the rule. The decision and the navigation live in
+    one hook (the plan names it) that the menu's two entries and the
+    route's master-off link share.
+  - The entry still runs inside `beforeNavigate`, never
+    `beforeLeaveStory`.
 - **Absent on the hub.** On `diagnostics/index` the menu omits
-  `Open Diagnostics Hub`, read from the same route context
-  (`app-actions-menu-pure.tsx:36-48` has no such rule today).
-  `Open App Settings` (7.15) stays.
+  `Open Diagnostics Hub` the way it omits `Open App Settings` on App
+  Settings: the connected menu passes no handler, and the pure menu's
+  `onOpenDiagnosticsHub` becomes optional beside `onOpenAppSettings`
+  (`app-actions-menu-pure.tsx:9-12`, `:43-56`). The hub's route name
+  becomes one exported constant, read here, by the stack rule and by the
+  pop check's step-past set, which holds it as a literal
+  (`hooks/story-stack.ts:18-21`). `Open App Settings` stays on the hub's
+  menu.
 - **The label.** The entry reads canon's `Open Diagnostics Hub`; the
   `settings:diagnosticsHub.actionLabel` value says `Diagnostics Hub`
   today. The key stays, so the locators keep resolving it.
@@ -697,7 +749,7 @@ Tabs, and any detail a tab pushes on phone, are state.
 Each with a story, its existing stories passing, and its pattern doc
 edited (Canon below).
 
-- **Chip tone.** `Chip` (`components/ui/chip.tsx:20-27`) gains
+- **Chip tone.** `Chip` (`components/ui/chip.tsx:17-25`) gains
   `tone?: 'neutral' | 'success' | 'info' | 'warning' | 'danger'`,
   defaulting to `neutral`, today's look. A selected chip, or a static
   one, fills with the tone token and its `-fg` pair (`bg-success` with
@@ -756,17 +808,23 @@ type HubRowListProps<T> = {
 
 - `@tanstack/react-virtual` with measured rows on web, `FlatList` on
   native, keyed by `keyOf`, so a call completing in place keeps its key
-  and its expansion. Precedent with a scroll to a row:
-  `components/chapters/close-chapter-modal-view.tsx:213-226` (web) and
-  `:334-380` (native).
+  and its expansion. Web precedent:
+  `components/app-settings/model-virtual-list.tsx`, generic over its
+  items, which scrolls to a key, tells the user's scrolling from its own
+  and keeps the row holding focus mounted when it scrolls away. Its
+  native half gives every row the first one's height, so rows that
+  expand can't use it; the native precedent, with rows of varying height
+  and a scroll that retries as cells measure, is
+  `components/chapters/close-chapter-modal-view.tsx:334-380`.
 - **Expansion, two ways.** Given `expandedId` and `onExpandedChange`,
   the list holds one open row and hands each row its `RowExpansion`;
   the Call log and Logs use this. Without them it passes `undefined`,
   and the host's `renderRow` gives each row its own expansion: 7b.6's
   pane keeps a Calls row and a Logs row open at once in one list, as
-  canon's independent section scopes ask (`diagnostics.md:309`).
+  canon's independent section scopes ask (`diagnostics.md:321`).
 - **Focus.** Given a one-shot focus id, the list scrolls that row into
-  view and reports it done; the host then clears it.
+  view and reports it done; the host then clears it. A list in a covered
+  hub does neither (The cross-tab arrival).
 - **Rows added above.** At the top, new rows show. Scrolled down, the
   rows in view stay where they are: native through `FlatList`'s
   `maintainVisibleContentPosition`, web by one owner restoring the
@@ -824,7 +882,11 @@ over `httpCalls`, newest `startedAt` first.
   - Completed: `─── Response ───`, then status, redacted headers,
     duration, body.
   - Failed: `─── Error ───`, then the message (`error`), the kind
-    (`errorName`, C1) when present, and any response body captured.
+    (`errorName`, C1) when present, the status and redacted headers when
+    the call holds them, and any response body captured. A refused event
+    stream whose body couldn't be read is a failed call with both
+    (`lib/ai/transport/fetch.ts:141-160`); its slot still reads `ERR`,
+    and its status puts it in that bucket.
   - `bodiesEvicted`: each body that was held gives way to its own
     muted italic note, canon's wording; a `GET` or `HEAD` request slot
     shows no body, as before; everything else renders.
@@ -834,8 +896,8 @@ over `httpCalls`, newest `startedAt` first.
     named `time to headers`, and the expansion reads `0.42s (to headers)`.
   - **Both marks: each slot's own note** (C1): the request's evicted
     note, the response's not-captured note.
-  - **Bodies are text** (`lib/ai/transport/fetch.ts:23`, `:95`, `:114`,
-    `:124`). A body that parses as JSON shows as that JSON; any other
+  - **Bodies are text** (`lib/ai/transport/fetch.ts:26`, `:145`, `:165`,
+    `:183`, `:193`). A body that parses as JSON shows as that JSON; any other
     text (an event stream) shows as its text, monospace with the same
     Copy, never as a quoted JSON string.
   - Expanded while in flight, it stays open when the call resolves and
@@ -846,7 +908,7 @@ over `httpCalls`, newest `startedAt` first.
   - `Toolbar.FilterChips` holds the State chips (`in-flight` neutral,
     `completed` success, `failed` danger), then the Source and Status
     MultiSelects and the Turn tag, so the narrow layout wraps them into
-    one row (`components/compounds/toolbar.tsx:197-207`; any other child
+    one row (`components/compounds/toolbar.tsx:202-212`; any other child
     renders on a line of its own).
   - Source: the `source` values present in the buffer, labelled by the
     provider's name when `provider:<id>` resolves in the settings store,
@@ -925,10 +987,15 @@ over `logEntries`, newest `emittedAt` first.
 `components/diagnostics/format.ts`, exported for 7b.5 and 7b.6:
 
 - `formatClock(ms)`: local `HH:MM:SS`.
-- `formatDuration(ms)`: seconds with two decimals under 10 s (`0.34s`,
-  `1.84s`, `8.42s`), one decimal from 10 s to under 100 s (`12.3s`),
-  whole seconds from 100 s (`412s`). 7b.6's run durations keep their
-  own formatter.
+- `formatDuration(ms)`: seconds, the hub's one duration form, for a
+  call, a run, a header, a gantt bar and an axis label alike. Two
+  decimals under 10 s (`0.09s`, `1.84s`, `8.42s`), one from 10 s to
+  under 100 s (`12.3s`), whole seconds from 100 s (`412s`). The step is
+  picked on the rounded value, so 9,996 ms reads `10.0s`. Zero, an
+  axis's start, reads `0.00s`; above zero and under 10 ms reads
+  `<0.01s`, since canon makes a clamped bar's label the source of truth
+  and a 1 ms phase mustn't read as none. An in-flight `——` is the
+  caller's.
 - `shortActionId(id)`: one short form of an `act_<uuid>` id for every
   hub surface (chips, the Turn tag, 7b.6's headers), the full id in the
   accessible label. The length is the plan's; canon's examples show
@@ -937,21 +1004,33 @@ over `logEntries`, newest `emittedAt` first.
 
 ### The `diagnostics` namespace
 
-`locales/en/diagnostics.json`, registered in `lib/i18n/i18n.ts` after
-7.10's restructure (C7): the title, tab labels, selector, master-off and
-Pick-a-story copy, placeholders, both tabs' columns, filters, notes,
-Sheet titles, empty states and badge labels. The stub's
-`settings:diagnosticsHub.title` and `.comingSoon` go;
+`locales/en/diagnostics.json` holds the title, tab labels, selector,
+master-off and Pick-a-story copy, placeholders, both tabs' columns,
+filters, notes, Sheet titles, empty states and badge labels. It is
+registered in two places:
+
+- `lib/i18n/i18n.ts`: the import, the `resources.en` entry and the `ns`
+  list;
+- `e2e/harness/i18n.ts`'s own `NAMESPACES` (`:18-31`). Without it a
+  locator built on a `diagnostics:` key looks for the key itself.
+
+The stub's `settings:diagnosticsHub.title` and `.comingSoon` go, with
+the `comingSoon` assertion at `lib/i18n/i18n.test.ts:26`;
 `settings:diagnosticsHub.actionLabel` stays in `settings` for the menu.
+Option lists and label tables (State, Status, Level) are built at
+render: `lib/i18n/module-scope-t.test.ts` fails any `t()` evaluated at
+module load. The registry's `label` is a function for the same reason.
 Delta-row strings stay in `history` (C7).
 
 ### Canon, docs and records this PR edits
 
-R4's and R5's text, and the wireframe's catch-up on the 2026-11-30 and
-2026-12-01 designs, are the canon pass's (C8). This PR makes the rest,
-each wireframe change in the same commit as its doc edit:
+R4's and R5's text and the hub wireframe's catch-up are in canon (C8).
+This PR makes the rest, each wireframe change in the same commit as its
+doc edit:
 
 - `diagnostics.md`:
+  - Top-bar: the entry reuses a hub on the open story's stack and opens
+    another over the story otherwise (`principles.md`, below).
   - Story selector: without a param the selector keeps its stored pick,
     or prompts when there is none; a switch applies at once with no
     confirmation; the deferred "Detail" sentence gives way to the phone
@@ -962,16 +1041,18 @@ each wireframe change in the same commit as its doc edit:
     in `lib/stores/ui/`, not "the diagnostics store", which holds
     buffers only (C2).
   - Tab 3:
-    - Row shape (`:556-557`): the action chip, and any trailing action,
+    - Row shape (`:579-580`): the action chip, and any trailing action,
       sit beside the row's trigger, not nested in it; the trigger spans
       chevron to duration;
+    - Row expansion: a failed call shows its status and headers when it
+      holds them;
     - Filters: a row with no status passes the Status filter;
     - Empty states: the focus-hidden state with `Clear URL`;
     - Cross-tab nav: on phone the focus row's Sheet opens once;
     - Implementation notes: rows added above don't move the rows in
       view.
   - Tab 4:
-    - Row shape (`:789-793`): the action chip beside the trigger, not
+    - Row shape (`:827-831`): the action chip beside the trigger, not
       nested in it, as in Tab 3;
     - Empty states: the focus-hidden state with `Clear Kind`;
     - Cross-tab nav: on phone the focus row's Sheet opens once; the
@@ -980,12 +1061,20 @@ each wireframe change in the same commit as its doc edit:
       Cross-tab nav);
     - Implementation notes: rows added above don't move the rows in
       view.
+  - Empty states: the master-off state is also reached by turning the
+    switch off in an App Settings above the hub and going back, not only
+    by direct route navigation.
+- `principles.md` → Stack-aware Return, "A link to a surface already
+  open": App Settings and the Diagnostics Hub are reused only when the
+  one in the stack sits on the open story's stack; otherwise a second
+  opens over the story, since popping back would leave it past both
+  guards. Canon states the rule for neither surface today.
+- `actions-menu.md` → Curated core: `Open App Settings` and
+  `Open Diagnostics Hub` follow that rule, with a link to it.
 - `docs/ui/screens/diagnostics/diagnostics.html`, for what this PR
   changes on screen: the tab Select form at tablet width (a tablet
   viewport mode beside the desktop and phone ones), and the
-  focus-hidden empty state in the Call log and Logs bodies. Whichever of
-  this PR and the canon pass lands second rebases onto the other's
-  wireframe edits.
+  focus-hidden empty state in the Call log and Logs bodies.
 - `observability.md` → Kind namespace: the Logs tab iterates
   `LOG_SUBSYSTEMS`, the tuple the type derives from.
 - `chips.md` → Chip: the `tone` prop (`neutral`, `success`, `info`,
@@ -1000,8 +1089,9 @@ each wireframe change in the same commit as its doc edit:
   body from `JSONBlock`s (`children`), as the Call log's sectioned
   expansion does. "One component reused everywhere" stands.
 - `docs/ui/component-inventory.md`: the `AppActionsMenu` row (the hub
-  param from the route, one hub, absent on the hub), `JSONViewer`,
-  `Chip`, `MultiSelect`, and rows for the hub's new components.
+  param from the route, one hub per story stack, absent on the hub),
+  `JSONViewer`, `Chip`, `MultiSelect`, and rows for the hub's new
+  components.
 - `docs/implementation/triage.md`: the mouse's Back leaving a pushed
   detail, on the hub and App Settings alike (C2).
 
@@ -1017,19 +1107,14 @@ each wireframe change in the same commit as its doc edit:
   `DEFAULT_HUB_TAB` becoming `probe` (Slice 7b.7).
 - The sink fields, `LOG_SUBSYSTEMS`, `ingestMainLog` and the main-log
   bridge ([Slice 7b.1](./01-capture-engine.md)).
-- `useDiagnosticsGate()`, the Diagnostics tab's locked switch, and the
-  menu's read of the effective gate
-  ([Slice 7.10](../../07-providers-app-settings-onboarding/slices/10-language-data-about-diagnostics.md)).
-- The leave rule, the hub push off `leaveStory` and
-  `Open App Settings`
-  ([Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md));
-  `settings-links.ts`
-  ([Slice 7.4](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md)).
-- R4's and R5's canon text, and the hub wireframe's catch-up (the canon
-  pass, [C8](../milestone.md#c8--canon)).
+- What Milestone 7 shipped, which this slice uses and doesn't rebuild:
+  `useDiagnosticsGate()` and the Diagnostics tab's switch, the leave
+  guard and its pop check, `Open App Settings`' rule on in-story
+  surfaces, and `settings-links.ts`.
 - The mouse's Back with a pushed detail: recorded, not closed (C2).
 - Cross-window aggregation on Electron (parked in canon).
-- `Return to Library`: no code builds it (Milestone 7's C4).
+- `Return to Library`: no code builds it, and the roadmap's M8.3 carries
+  it.
 
 ## Acceptance criteria
 
@@ -1044,16 +1129,24 @@ with `pnpm vitest run --project storybook <file>`.
    current slot and changes that slot alone; `bumpFocusTick()` advances
    `focusTick` by one; `reset()` returns the whole state to the
    module's exported initial state, compared by value, not against a
-   literal, so a slot added later is covered.
+   literal, so a slot added later is covered. With two badge labels
+   reported for one tab, releasing either leaves the other's text, and
+   releasing both leaves none.
 2. `lib/actions/settings/diagnostics.test.ts`: after
    `setDiagnosticsEnabled(false)` the hub store equals its initial state
-   and the buffers are empty; `setDiagnosticsEnabled(true)` leaves a
-   populated hub store as it was.
+   and the buffers are empty, also when the write landed and the re-read
+   failed (beside the shipped case for the buffers);
+   `setDiagnosticsEnabled(true)`, and an off-write that saved nothing,
+   leave a populated hub store as it was.
 
 **The selection.**
 
-3. `lib/stores/branches/branches.test.ts`: `readBranchStoryId` returns
-   the branch's story, and null for an unknown id.
+3. New `components/diagnostics/use-hub-params.test.tsx`: a `branch` or a
+   `story` param is handed to `selectFromParam` once and cleared; the
+   same param arriving again on the mounted hub is applied again; a
+   repeated param reads as none; with both, `branch` wins; a mount with
+   none runs the mount refresh once, and clearing an applied param
+   doesn't run it.
 4. `diagnostics-hub.test.ts`, on `createTestDb`: a `branch` param
    resolves its story and branches; the open story's branch resolves
    with no `readBranchStoryId` call (a spy on it); a `story` param
@@ -1078,7 +1171,12 @@ with `pnpm vitest run --project storybook <file>`.
    focus row that left the buffer sets the tag alone; no `arrival` is
    left pending. Logs: Level and Subsystem added the same way.
 8. Same file, delta log: the arrival is held with its fields and the
-   selection is untouched; `consumeArrival()` clears it.
+   selection is untouched; `consumeArrival()` clears it. New
+   `components/diagnostics/use-held-arrival.test.tsx`, with two readers
+   under navigation contexts of their own: the focused one gets the
+   tab's arrival and the covered one null; when the focus moves, so does
+   the arrival; with no navigator the reader gets it; an arrival for
+   another tab is null.
 9. Same file, inspector: a resident capture on another story's branch
    makes the selection `resolving` with that branch at once, then
    `ready` with the story and branches when the read lands, and
@@ -1090,8 +1188,9 @@ with `pnpm vitest run --project storybook <file>`.
 10. Same file, with an inspector arrival's read held open: `openTab` to
     another tab drops the arrival, and once the read lands the
     selection ends `ready` on the target's story with no arrival held;
-    a manual pick drops it, and the selection ends on the pick; `reset()`
-    drops it, and the selection ends `none`. In none of the three does
+    a manual pick drops it, and the selection ends on the pick; a route
+    param drops it, and the selection ends on the param's; `reset()`
+    drops it, and the selection ends `none`. In none of the four does
     the selection stay `resolving`, and a dropped arrival's
     `resolution` is never written.
 
@@ -1128,8 +1227,9 @@ with `pnpm vitest run --project storybook <file>`.
     branch moves the selection; the exported `HubBranchPicker` renders
     at `xs` and moves the same selection.
 16. `app/diagnostics/index.tsx` feeds `useMasterDetailBack` from the one
-    store selector, reads the params once, calls `bumpFocusTick()` from
-    its own focus effect, and takes the gate from `useDiagnosticsGate()`
+    store selector, reads its params through criterion 3's hook, calls
+    `bumpFocusTick()` from its own focus effect and `useOverlaySurface()`
+    with no guard, and takes the gate from `useDiagnosticsGate()`
     (review check). The hub's strings resolve from
     the `diagnostics` namespace, which `pnpm typecheck` checks, and
     `locales/en/settings.json`'s `diagnosticsHub` block holds
@@ -1137,17 +1237,35 @@ with `pnpm vitest run --project storybook <file>`.
 
 **The Actions menu.**
 
-17. `components/compounds/app-actions-menu.test.tsx`: from each of the
-    four `[branchId]` routes the hub entry calls the surface navigate
-    with `/diagnostics?branch=<id>`, from Story Settings with
-    `?story=<id>`, from the library and App Settings with `/diagnostics`;
-    a `story` prop that disagrees with the route changes nothing; it
-    never calls `router.push`; it runs inside `beforeNavigate` and never
-    through `beforeLeaveStory`.
-18. Same file: on `diagnostics/index` the hub entry is absent and
-    `Open App Settings` is offered.
+17. The path and the stack rule:
+    - `components/compounds/app-actions-menu.test.tsx`: the hub entry's
+      path is `/diagnostics?branch=<id>` from each of the four
+      `[branchId]` routes, `/diagnostics?story=<id>` from Story Settings
+      and `/diagnostics` from the library and App Settings; a `story`
+      prop that disagrees with the route doesn't change it; the entry
+      runs inside `beforeNavigate` and never through `beforeLeaveStory`.
+      The four shipped assertions that it calls `router.push` (`:99`,
+      `:121`, `:145`, `:159`) become the surface navigate. The params
+      read is stubbed as `useRouteName` is (`:39-41`).
+    - Same file, over stack fixtures: the hub entry calls the surface
+      navigate with no hub in the stack, with one on the story's stack,
+      and with no story open; it calls `router.push` with one on the
+      Library below a running story, and with one on another story's
+      screen. The same holds with no `story` prop and the open story in
+      `currentStoryStore`, for the hub entry on App Settings and for
+      `Open App Settings` on the hub.
+    - The shared hook's own test: the master-off link's
+      `/settings?tab=diagnostics` pops back to an App Settings on the
+      open story's stack and is pushed over one below it.
+    - `hooks/story-stack.test.ts`: the generalised helper for each route
+      name; `reusesAppSettings`' shipped cases pass unedited.
+18. `app-actions-menu.test.tsx`: on `diagnostics/index` the hub entry is
+    absent and `Open App Settings` is offered.
 19. `components/compounds/app-actions-menu-pure.stories.tsx`: the entry
-    reads `Open Diagnostics Hub`; the existing plays pass.
+    reads `Open Diagnostics Hub`, and is absent without its handler. The
+    five shipped queries for `Diagnostics Hub` (`:24`, `:37`, `:47`,
+    `:62`, `:73`) take the new label; two of them (`:37`, `:73`) assert
+    absence, so left on the old one they'd pass whatever renders.
 
 **Primitives.**
 
@@ -1167,7 +1285,11 @@ with `pnpm vitest run --project storybook <file>`.
     three tones, `statusBucket`, and the expansion's sections per state:
     both body marks give the request's evicted note and the response's
     not-captured note; `errorName` shows on a
-    failed call; a JSON body parses, an event-stream body stays text.
+    failed call, and its status and headers when it holds them; a JSON
+    body parses, an event-stream body stays text. New
+    `components/diagnostics/format.test.ts`: `formatDuration` at each
+    step and across both boundaries (9,996 ms and 99,960 ms), and zero,
+    1 ms, 9 ms and 10 ms; `formatClock`; `shortActionId`.
 22. `components/diagnostics/call-log/call-log-tab.stories.tsx` plays: a
     row in each state and its expansion; an in-flight row's status reads
     `In flight` and, completed in the store, reads its code with the
@@ -1180,7 +1302,9 @@ with `pnpm vitest run --project storybook <file>`.
     place (web).
 23. Same file, at phone width: a press opens the Sheet titled
     `HTTP · <method> · <host> · <time>` with the state's body, and a
-    `sheetAction` shows in its header.
+    `sheetAction` shows in its header; an arrival's focus row opens its
+    Sheet once, and opens none under a navigation context that isn't
+    focused.
 24. Same file: `CallLogRow` with `showActionChip` false and a
     `trailingAction` renders no chip and the action as a sibling of the
     row's trigger, not inside it (queried by role). The shared parts:
@@ -1189,7 +1313,9 @@ with `pnpm vitest run --project storybook <file>`.
     `actionId`; `TurnTag`'s × calls `onClear` once. `HubRowList` given
     no `expandedId` or `onExpandedChange` passes `undefined` to
     `renderRow`, and a host that expands a Calls row and a Logs row in
-    one list shows both open at once.
+    one list shows both open at once. Under a navigation context that
+    isn't focused, the list neither scrolls to its focus nor reports it
+    done.
 
 **Logs.**
 
@@ -1208,9 +1334,9 @@ with `pnpm vitest run --project storybook <file>`.
 **End to end and device.**
 
 27. New `e2e/tests/hub-over-story.spec.ts`, on a seeded launch with the
-    diagnostics gate on, an embedder installed and the narrative held
-    by the mock: from the reader during a turn, the Actions menu opens
-    the hub with no leave dialog; the strip shows the story's title and
+    diagnostics gate on (`enableDiagnostics`), an embedder installed and
+    the narrative held by the mock: from the reader during a turn, the
+    Actions menu opens the hub with no leave dialog; the strip shows the story's title and
     branch; the Call log row for the narrative call reads `In flight`
     while the turn's `pipeline_runs` row is unfinished, and its status
     code once released; Back lands on the reader, the run's row is
@@ -1232,36 +1358,40 @@ with `pnpm vitest run --project storybook <file>`.
     show their badges, and each open option's accessible name
     (uiautomator's `content-desc`) carries its badge's spoken text.
 
-**Shared files.** Each holds if the other slice has landed first:
+**What the shared code keeps.**
 
-32. 7.10 and 7.15, in `components/compounds/app-actions-menu.tsx`: the
-    connected menu reads `useDiagnosticsGate()`'s `effectiveEnabled`;
-    the hub entry never runs through `beforeLeaveStory`.
-33. 7.15, in `components/compounds/app-actions-menu-pure.tsx`, its test
-    `app-actions-menu.test.tsx` and its stories
-    `app-actions-menu-pure.stories.tsx`: `onOpenAppSettings` and the
-    `Open App Settings` entry stay ahead of the hub entry, absent on App
-    Settings, with 7.15's cases and plays passing beside this slice's;
-    `e2e/locators/chrome.ts` and the inventory's `AppActionsMenu` row
-    keep 7.15's edits beside this slice's.
-34. 7.10: `lib/i18n/i18n.ts` keeps its structure with `diagnostics`
-    added to it.
-35. 7.9, in `components/ui/chip.tsx`: `Chip`'s `useChipHitSlop()` call
-    (the density-aware helper in `components/ui/hit-slop.ts`) stays, and
-    the toned chips take it as every chip does; the chip stories keep
-    7.9's cases beside the tone's.
+32. `components/compounds/app-actions-menu.tsx`: the connected menu reads
+    `useDiagnosticsGate()`'s `effectiveEnabled`; the hub entry never
+    runs through `beforeLeaveStory`; the shipped
+    `Open App Settings` cases, its stack fixtures included
+    (`app-actions-menu.test.tsx:163-303`), pass unedited.
+33. `components/compounds/app-actions-menu-pure.tsx`:
+    `Open App Settings` stays ahead of the hub entry, absent without its
+    handler, its plays changed only in the hub's label (19);
+    `e2e/locators/chrome.ts` keeps `openAppSettingsRow` and
+    `diagnosticsHubRow`; the inventory's `AppActionsMenu` row keeps its
+    account of `Open App Settings`.
+34. `lib/i18n/i18n.ts` keeps its structure, with `diagnostics` in
+    `resources.en` and in `ns`.
+35. `components/ui/chip.tsx`: `Chip`'s `useChipHitSlop()` call
+    (`components/ui/hit-slop.ts`) stays, and the toned chips take it as
+    every chip does; the shipped chip stories pass beside the tone's.
 
 **Mutation checks**, each recorded in the PR (copy the file aside,
 mutate, run, restore with `cp`; never `git stash`):
 
 36. Each turns its named test red: `setDiagnosticsEnabled(false)`
-    without the hub reset (2); a read applied under an older sequence
-    number (5); the nudge replacing a selection instead of adding to it
-    (7); the nudge clearing the search (7); the response's not-captured
-    note replaced by the evicted note when both marks are set (21); 4xx
-    toned danger (21); the hub
-    link taking its param from the `story` prop (17); the hub entry
-    pushed with `router.push` (17); dropping an arrival advancing the
+    without the hub reset, on the clean path and on the stale one (2); a
+    release dropping a tab's label while another report is live (1); an
+    applied param left uncleared (3); a covered hub's reader given the
+    held arrival (8); a read applied under an older sequence number (5);
+    the nudge replacing a selection instead of adding to it (7); the
+    nudge clearing the search (7); the response's not-captured note
+    replaced by the evicted note when both marks are set (21); a 1 ms
+    duration reading `0.00s` (21); 4xx toned danger (21); the hub link
+    taking its param from the `story` prop (17); the hub entry always
+    popping back, and always pushing (17); the open story ignored where
+    there is no `story` prop (17); dropping an arrival advancing the
     selection's sequence number (10).
 
 **Docs and gates.**
@@ -1278,7 +1408,11 @@ mutate, run, restore with `cp`; never `git stash`):
     store exposes `focusTick` and `bumpFocusTick`.
 39. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
     `pnpm typecheck` (with the git-ignored `expo-env.d.ts` moved aside),
-    `pnpm lint:docs`, `pnpm test:run` and `pnpm test:e2e` pass.
+    `pnpm lint:docs`, `pnpm test:run` and `pnpm test:e2e` pass. On a
+    many-core machine the whole Storybook project aborts
+    ([parked](../../../../parked.md#the-storybook-project-aborts-on-many-core-machines)):
+    there, run `--project unit` whole and the stories in about six
+    chunks.
 
 40. If [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md)
     has landed
@@ -1304,10 +1438,11 @@ mutate, run, restore with `cp`; never `git stash`):
 
 - **Unit (vitest, `--project unit`).** The store, the selection and the
   arrival on `createTestDb`, with the diagnostics store seeded through
-  its sinks; the branch read; the wipe through the real action; the
+  its sinks; the route's params; the wipe through the real action; the
   registry; the two tabs' pure models (predicates, badges, the
   expansion's sections, body display) and the format helpers; the
-  Actions menu's navigation with the route context supplied. The unit
+  Actions menu's navigation with the route context and the stack
+  supplied, and the stack rule. The unit
   project can't render RN-Web chrome (lesson in Required reading), so
   rendering is the stories'. Every new assertion is mutation-checked.
 - **Storybook (`storybook` project, under `pnpm test:run`).** The hub
@@ -1317,12 +1452,19 @@ mutate, run, restore with `cp`; never `git stash`):
   never by hand-built state, and reset both after each story. Tier
   changes follow the viewport lesson.
 - **E2E (desktop).** `hub-over-story.spec.ts` follows
-  `e2e/tests/reader-cancel.spec.ts`' setup (an installed embedder, since
-  retrieval runs before the narrative; `holdNextNarrative`, then
-  `releaseNarrative`), waits for the mock to record the streamed request
-  before opening the menu, and reads the run from the database. The
-  call's status is read through its accessible label, since the buffer
-  is in the renderer.
+  `e2e/tests/app-settings-over-story.spec.ts`, the same scenario for App
+  Settings: an installed embedder, since retrieval runs before the
+  narrative; `holdNextNarrative`, then `heldRun`
+  (`e2e/flows/classifier-pass.ts:37`), which waits for the mock's
+  streamed request and gives the run's action id; the run's row read
+  from the database; `releaseNarrative`; Back.
+  `enableDiagnostics` (`e2e/harness/seed.ts:250`) turns the gate on,
+  since the suite runs a production web build. The menu's rows and the
+  no-dialog check are `e2e/locators/chrome.ts`'s. The call's status is
+  read through its accessible label, since the buffer is in the
+  renderer. `e2e/tests/periodic-classifier-gated.spec.ts:182-191`
+  already opens the hub over a running pass from World and goes back; it
+  passes unedited.
 - **Device.** The slot emulator check (criterion 31). The first task's
   native accordion half needs tablet width and is optional; without it
   native rows take the own-expand path.
@@ -1345,22 +1487,19 @@ mutate, run, restore with `cp`; never `git stash`):
   by the anchor row's offset is the lesson's answer; if it fights the
   virtualizer's own measurements, planning reports it before narrowing
   the requirement.
-- **The review cap.** About 55 non-doc files at this scope, under
+- **The review cap.** About 60 non-doc files at this scope, under
   CodeRabbit's 100. Past it, the C2 split under Size.
-
-- **Milestone 7b's hub entry plans a pop-back that can leave a busy
-  story.** Slice 7b.4 has the hub entry go through `useSurfaceNavigate`,
-  popping back to a hub already in the stack
-  ([its slice](./04-hub-shell-calls-logs.md)).
-  Since Slice 7.15, App Settings and the hub open over a busy story, and
-  a hub in the stack can sit on the Library or on another story's
-  screen; popping back to it removes the story's screens past both leave
-  guards, the hole Slice 7.15 closed for `Open App Settings` by pushing
-  when the App Settings below isn't on the story's stack
-  ([its notes](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#developer-decisions)).
-  Raised in review of Slice 7.15's follow-up (2026-12-15). **Settled
-  by** Slice 7b.4 taking the same rule, or recording why the hub
-  differs. Routed here from the triage inbox (2026-12-20). A reachable case: Library → hub → a busy story's Story Settings pushed by Resume → the hub entry pops back to the hub on the Library, past both leave guards; generalising `appSettingsOnStoryStack` (`hooks/story-stack.ts`) to the hub is the likely shape.
+- **The pushed title's form.** Canon's top bar reads
+  `Diagnostics · <Subtitle>` with a detail pushed
+  (`diagnostics.md:507`), and this doc follows it. App Settings on phone
+  shows a breadcrumb instead, `App Settings / <tab>`, whose first segment
+  is tappable and goes back to the list
+  (`components/app-settings/title-segments.ts`). The default is canon's,
+  which changes nothing here. Taking the breadcrumb would render
+  `Breadcrumb` with `Diagnostics` stepping the detail back through the
+  entry's `stepBack`, turn the registry's `Subtitle` component into text
+  for its last segment, and edit `diagnostics.md`, criterion 13 and
+  7b.6's top bar. Planning asks the developer.
 
 ## Implementation notes
 

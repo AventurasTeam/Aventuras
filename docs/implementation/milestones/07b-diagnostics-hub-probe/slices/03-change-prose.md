@@ -12,26 +12,20 @@
   [C3](../milestone.md#c3--change-prose-for-twelve-tables) whole.
   Follows [C7](../milestone.md#c7--shared-files) and
   [C8](../milestone.md#c8--canon).
-- **Gated by C8:** no. The R1 canon edits (names in the hub) are the
-  canon batch's, not this PR's; they landed 2026-12-04.
+- **Gated by C8:** no. R1's canon (names in the hub) is already
+  written.
 - **Shares files:** `lib/history/`, `components/history/history-tab.tsx`
   and `locales/en/history.json` with 7b.5, which follows this slice, so
-  no pair. No source file with 7b.1 or 7b.2 (C7). No Milestone 7 slice
-  doc names `lib/history`, `components/history`, `lib/keyword-terms.ts`,
-  `lib/world/draft-text.ts`, `lib/world/merge-terms.ts`,
-  `lib/world/entity-merge.ts`, the `history` locale file or
-  `lib/actions/avts/import-rows.ts`. The other term
+  no pair. No source file with 7b.1 or 7b.2 (C7). The other term
   producers (`lib/actions`, the close agent, the classifier, the `.avts`
-  import) get no source edit here, only tests.
-- **Shares a file with Milestone 7, unordered.**
-  `components/wizard/finish.ts` with
-  [Slice 7.5](../../07-providers-app-settings-onboarding/slices/05-local-embedder-health.md)
-  (`:61,302-331`, which pass the installed-model listing to the gate) and
-  [Slice 7.12](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md)
-  (`:212-235`, the effective-dimension clamp), and
-  `components/wizard/finish.test.ts` with 7.12. This slice edits the
-  cast builders (`:117-118,149,162`) and the lore rows passed at `:349`.
-  Different lines: if the other has landed, rebase and keep its lines.
+  import) get tests here and no code edit; one comment changes, in
+  `lib/actions/world/resolve-collision.ts`.
+- **The wizard's finish.** This slice edits the cast builders of
+  `components/wizard/finish.ts` (`:162-163,194,207`) and the lore rows
+  passed at `:397`. It leaves the embedder code as it is (criterion 27):
+  the installed-model listing the gate and the resolve take
+  (`:106,353,370`), the effective-dimension clamp (`:257-282`) and the
+  catch for a provider removed before the commit (`:416-422`).
 - **Shares files with Milestone 7c, unordered
   ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
   Tests only, no source file (criterion 32):
@@ -81,7 +75,7 @@ tables.
 The diff walk, the cache and the prose cover the seven tables World and
 Plot History list. The walk throws for the other five
 (`lib/history/diff-walk.ts:156`), a relationship's labels throw without a
-tab side (`lib/history/field-labels.ts:110-116`), and the walk never
+tab side (`lib/history/field-labels.ts:111-117`), and the walk never
 records a retrieval bump, even one it was asked for (`diff-walk.ts:181`).
 Separately, a real change can render two sides that read alike: an edit
 of whitespace or of NFD form, two long terms cut to the same head, or two
@@ -191,7 +185,7 @@ and canon differ, canon wins.
   `translations/register.ts:29`, `era-flips/register.ts:28`,
   `entry-assets/register.ts:27`, the three `story_entries` writers) and
   every top-level key of `entryMetadataSchema`
-  (`lib/db/story-entries/entry-metadata.ts:57`) has a kind. Long free
+  (`lib/db/story-entries/entry-metadata.ts:61`) has a kind. Long free
   text, `story_entries.content` among it, takes the existing
   diff-centred window; no new code path.
 - **Labels.** `field-labels.ts` gains the five tables' labels, and
@@ -258,7 +252,7 @@ and canon differ, canon wins.
 - **`ProseTarget`** (`diff-prose.ts:19-21`) admits
   `{ table: 'character_relationships'; side: null }`. World and Plot keep
   passing `'a'` or `'b'`.
-- **`fieldPathLabel`** (`field-labels.ts:110-116,135-151`) gains a
+- **`fieldPathLabel`** (`field-labels.ts:111-117,136-152`) gains a
   sideless overload: `side: null` returns `Character A's view` for
   `kind` and `Character B's view` for `inverseKind`
   (`history:field.viewA`, `.viewB`). `'a'` and `'b'` keep `Your view`
@@ -392,13 +386,16 @@ and canon differ, canon wins.
 - **Two writers canon doesn't list join them (C3, the developer's
   ruling).**
   - **The wizard's finish** (`components/wizard/finish.ts`) copies its
-    drafts verbatim today, and `createStoryWithBranch`, its only caller,
-    inserts them raw. It passes each term list through `cleanList`: a
-    character's `traits` and `drives` (`:117-118`), a faction's `agenda`
-    (`:149`), every cast row's `tags` (`:162`), and each lore row's `tags`
-    in the lore it hands over (`:349`), which `create-story.ts:195`
+    drafts verbatim today, and `createStoryWithBranch`, which nothing
+    else calls, inserts them raw. It passes each term list through
+    `cleanList`, which the `lib/world` barrel already exports: a
+    character's `traits` and `drives` (`:162-163`), a faction's `agenda`
+    (`:194`), every cast row's `tags` (`:207`), and each lore row's `tags`
+    in the lore it hands over (`:397`), which `create-story.ts:212`
     would otherwise insert as typed. These are the five sites C3
-    names.
+    names. The agenda's emptiness test reads the cleaned list, not the
+    draft's, so an all-blank agenda leaves the key absent, as World's
+    save does (`entity-actions.ts:210`).
   - **The `.avts` import** (`lib/actions/avts/import-rows.ts:43-60`)
     needs no source edit. It creates through World's create path,
     `saveEntity` and `saveLore` (`:112`, `:130`), so its `traits`,
@@ -432,14 +429,17 @@ and canon differ, canon wins.
   the write side's producer list: it gains `newTerms` beside
   `dedupeTerms` (the function every keyword add goes through), the
   wizard's finish, and the `.avts` import (through World's create path).
-  The canon pass for ruling R1 edits the same paragraph's sentence on
-  how the renderer names refs, on adjacent lines. They land in either
-  order; the second keeps the first's text.
-- Comments this slice makes wrong: `prose-fields.ts:9` ("The tables
-  World and Plot History list"), `field-labels.ts:110` (a lookup
-  without a side is a bug), `diff-walk.ts:95-96` and `:180` (link rows
-  only; a bump never listed), and `components/wizard/finish.test.ts:540`
-  ("tags ride along verbatim").
+  The sentence before it, on how the renderer names refs, is ruling
+  R1's and stays.
+- Comments this slice makes wrong:
+  - `prose-fields.ts:9` ("The tables World and Plot History list");
+  - `diff-prose.ts:18`, `field-labels.ts:111` and `:132-135` (a
+    relationship's labels always take the tab's side);
+  - `diff-walk.ts:95-96` and `:180` (link rows only; a bump never
+    listed);
+  - `lib/keyword-terms.ts:21,26`, `lib/world/merge-terms.ts:9` and
+    `lib/actions/world/resolve-collision.ts:65` (terms only trimmed);
+  - `components/wizard/finish.test.ts:581` ("tags ride along verbatim").
 
 ## Scope: out
 
@@ -452,9 +452,13 @@ and canon differ, canon wins.
   change in `use-diff-outcomes.ts` ([Slice 7b.5](./05-delta-log.md)).
 - `DeltaLogRow.branchLabel` and its accessible-label keys, and the
   delta log's UI ([Slice 7b.5](./05-delta-log.md)).
-- R1's canon edits (a ref the working set doesn't hold reads
-  `(deleted)` on World only; the hub resolves names from the database)
-  are the canon batch's ([C8](../milestone.md#c8--canon)).
+- R1's canon (a ref the working set doesn't hold reads `(deleted)` on
+  World and Plot only; the hub resolves names from the database), already
+  written ([C8](../milestone.md#c8--canon)).
+- The unchanged columns a chapter update's undo payload keeps
+  ([parked](../../../../parked.md#a-chapter-updates-undo-payload-keeps-unchanged-columns)):
+  the prose renders nothing for them, but a row's target line would list
+  them ([Slice 7b.5](./05-delta-log.md)).
 - `pathsMatchingLabel` for a sideless relationship: it stays sided. The
   hub's field-path search matches a relationship's sideless labels
   through its own path arm, which calls the sideless `fieldPathLabel`
@@ -594,7 +598,8 @@ The prose:
 22. **The wizard's finish.** A story committed from the wizard with a
     character's trait and drive, a faction's agenda item, a cast row's
     tag and a lore row's tag each typed with a run of spaces and in NFD
-    form stores each one NFC and single-spaced, and drops a blank one
+    form stores each one NFC and single-spaced, and drops a blank one; a
+    faction whose agenda items are all blank stores no `agenda` key
     (`components/wizard/finish.test.ts`).
 23. **The `.avts` import.** An imported character's traits, drives,
     tags and keywords, a faction's agenda and a lore row's tags and
@@ -622,13 +627,11 @@ Hosts and regressions:
     `components/reader/undo-confirm.stories.tsx`. A prose test whose old
     expectation canon now words differently is named in the PR with the
     canon line that changed it.
-27. **The pair with Milestone 7 on the wizard's finish.** If Slice 7.5
-    has landed, `components/wizard/finish.ts` still passes 7.5's
-    installed-model listing to the gate (its `:61,302-331` edit). If
-    Slice 7.12 has landed, `finish.ts` keeps 7.12's effective-dimension
-    clamp (its `:212-235` edit) and `components/wizard/finish.test.ts`
-    keeps 7.12's cases. Review check against the landed slice's diff,
-    and `pnpm test:run` passes with their tests unedited.
+27. **The wizard's finish changes only its term lists.** The diff of
+    `components/wizard/finish.ts` touches the five term-list sites and
+    the `cleanList` import, nothing else (review check). The cases
+    already in `components/wizard/finish.test.ts` pass with no edit to
+    their assertions; of their lines only the comment at `:581` changes.
 28. After `pnpm build:web`,
     `pnpm test:e2e -- history-diff-prose world-lore-history chapter-review`
     passes.
@@ -637,19 +640,23 @@ Hosts and regressions:
     criterion 4's unedited test; dropping the display-key cancellation
     fails criteria 14 and 17; `newTerms` pushing `term.trim()` again
     fails criteria 19 and 23; `cleanList` trimming only again fails
-    criteria 19 and 23; dropping `cleanList` from the wizard's traits
-    fails criterion 22; `addedNameKeyword` returning the trimmed name
-    again, or the merge comparing its lists with the canonical's raw
-    ones, fails criterion 20; dropping the namesake suffix fails
-    criterion 16; comparing a structured blob's raw partial fails
-    criterion 10.
+    criteria 19 and 23; dropping `cleanList` from the wizard's traits,
+    or testing the draft agenda's length, fails criterion 22;
+    `addedNameKeyword` returning the trimmed name again, or the merge
+    comparing its lists with the canonical's raw ones, fails criterion
+    20; dropping the namesake suffix fails criterion 16; comparing a
+    structured blob's raw partial fails criterion 10.
 
 Docs and gates:
 
 30. The canon and comment edits under Scope: in are in the PR (review
     check).
 31. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
-    `pnpm typecheck`, `pnpm test:run` and `pnpm lint:docs` pass.
+    `pnpm typecheck` and `pnpm lint:docs` pass, and so do the vitest
+    `unit` and `storybook` projects, each whole in CI. On a many-core
+    machine a whole `storybook` run usually aborts
+    ([parked](../../../../parked.md#the-storybook-project-aborts-on-many-core-machines)),
+    so locally run `unit` whole and the story files in about six chunks.
 
 32. If [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
     has landed
@@ -696,7 +703,7 @@ Docs and gates:
   host's lookups. No new story: the slice adds no component and changes
   no rendering beyond the prose string. The existing History, undo
   confirm and review window stories must keep passing in the
-  `storybook` project under `pnpm test:run`.
+  `storybook` project (criterion 31).
 - **E2E (desktop).** None new: the five tables have no screen until
   7b.5, and World's History behaviour is unit-covered. The three
   existing specs in criterion 28 are the regression run.
