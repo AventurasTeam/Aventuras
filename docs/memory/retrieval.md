@@ -237,14 +237,12 @@ every vec0 reader:
 - **Per-turn pipeline retrieval** — the sync stage is part of the
   pipeline, just before the retrieval phase (which already runs
   after Pre commits the user-action delta).
-- **Memory probe**, _if_ it offers current-state retrieval rather
-  than replaying a captured historical run — spawns the same sync
-  stage on demand before its KNN (probe reader-model is still open;
-  see
-  [`memory-probe.md`](../ui/screens/memory-probe/memory-probe.md)).
 - **Chapter close's clustering** — embeds the happenings in its range
   before comparing them
   ([`chapter-close.md → 3e`](./chapter-close.md#3e--happenings-consolidation)).
+
+The [memory probe](./probe.md) is not a reader: it shows and re-ranks
+what a past pass captured.
 
 Between retrievals vec0 may lag the live rows. That is deliberate
 and harmless: nothing reads it without first running the sync stage.
@@ -998,7 +996,7 @@ the load-bearing axis.
 - **MMR cost** — same linear factor; MMR's diversity computation
   is also dim-bound.
 - **Memory probe captures** — light captures store per-row
-  similarities (3 floats per row) regardless of dim; deep captures
+  similarities (one float per query, per row) regardless of dim; deep captures
   store vectors and follow the dim ratio. See
   [`probe.md → Capture model`](./probe.md#capture-model).
 
@@ -2412,8 +2410,8 @@ so nothing pays twice for the same row within a turn.
 estimate to the `preFilterTopN` slice, so a row that MMR will never see
 costs nothing and carries `tokensEstimated: null` in its trace. That is
 sound because a pre-filtered row can never be seated — not by the pass
-and not by the probe simulator, which cannot un-drop it without the
-per-row vectors that would let it re-run MMR. Per-row cost is ~45-60 µs
+and not by the probe simulator, which refuses an edit that would lift one:
+the capture holds neither its text nor its cost. Per-row cost is ~45-60 µs
 with js-tiktoken `o200k_base`; capping the row count is what took the
 pass from ~140ms to ~108ms at dim 384 — both endpoints from the pre-fix
 bench fixture (see [Per-turn cost budget](#per-turn-cost-budget)).

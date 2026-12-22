@@ -1060,7 +1060,7 @@
         <div class="switch-row" role="switch" aria-checked="false">
           <div class="switch-row-text">
             <div class="switch-row-label">probe mode (this story)</div>
-            <div class="switch-row-hint">no-op while the master flag in App Settings &middot; Diagnostics is off. Captures FIFO-evicted at 100/story.</div>
+            <div class="switch-row-hint">Records what memory retrieval did on each turn, for debugging. Uses storage for the last 100 turns: about 100 KB each in a long story, or a few MB for a deep capture. Saves with the tab. Disabled while the master flag in App Settings &middot; Diagnostics is off.</div>
           </div>
           <span class="toggle"></span>
         </div>
@@ -1068,14 +1068,14 @@
         <div class="field-row">
           <div class="field-label">capture stats</div>
           <div style="font-size: 11px; color: var(--ink-muted); line-height: 1.6;">
-            47 captures &middot; 12.4 MB &middot; oldest ch.2&middot;turn 31 &middot; newest ch.4&middot;turn 87
+            47 captures &middot; 4.6 MB &middot; oldest ch. 2 &middot; entry #12 &middot; newest ch. 4 &middot; entry #46
           </div>
         </div>
 
         <div class="field-row">
-          <div class="field-label">memory probe screen</div>
+          <div class="field-label">captures</div>
           <div>
-            <span class="prov-actions" style="display: inline-flex;"><span class="a">Open probe &rarr;</span></span>
+            <span class="prov-actions" style="display: inline-flex;"><span class="a" title="Opens the Diagnostics Hub's Memory probe tab on this story. Absent while the master flag is off.">Open probe &rarr;</span></span>
             <span class="prov-actions" style="display: inline-flex; margin-left: 8px;"><span class="a" style="color: var(--warn);">Clear all captures&hellip;</span></span>
           </div>
         </div>

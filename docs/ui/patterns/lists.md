@@ -27,7 +27,7 @@ Used by:
   (cursor-walking history pattern + virtualization on the
   `deltas` table query)
 - [Memory probe](../screens/memory-probe/memory-probe.md)
-  (capture-table virtualization, empty / no-results states)
+  (score-table virtualization, empty / no-results states)
 
 ---
 

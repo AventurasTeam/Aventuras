@@ -9,7 +9,8 @@
   ([Dependency graph](../milestone.md#dependency-graph)). The first
   task, the measurement, needs neither and may start before they land.
 - **Blocks:** [Slice 7b.6](./06-per-turn-inspector.md), whose Deltas
-  section calls this slice's second read and embeds its row host.
+  section calls this slice's second read and embeds its row host, and
+  Slice 7b.7, which takes the entry link and the refresh hook.
 - **Contracts:** provides
   [C4](../milestone.md#c4--the-delta-logs-query-lookups-and-row) whole.
   Consumes [C2](../milestone.md#c2--the-hubs-shell) and
@@ -17,7 +18,7 @@
   [C7](../milestone.md#c7--shared-files) and
   [C8](../milestone.md#c8--canon).
 - **Gated by C8:** no. R1's and R2's canon text is written.
-- **Shares files, all ordered by the graph, so no pair (C7):**
+- **Shares files, all ordered by the graph but the migrations (C7):**
   - `lib/history/` (the barrel, and `prose-fields.ts` if the path arm
     below needs its known paths exported),
     `components/history/history-tab.tsx`,
@@ -32,9 +33,11 @@
   - `package.json` gains one `bench:` script line.
   - A migration, only if the measurement asks for one, under C7's rule:
     generated last, on current `main`, so after Milestone 7's one
-    migration, `0026_m7_reader_font_scale`. Of it and Milestone 7c's
-    Slice 7c.5's (the lore cap column on `app_settings`), whichever
-    merges second is regenerated on top of the first.
+    migration, `0026_m7_reader_font_scale`. Of it,
+    [Slice 7b.2](./02-probe-capture-simulator.md)'s (`probe_captures`
+    recreated) and Milestone 7c's Slice 7c.5's (the lore cap column on
+    `app_settings`), each that merges is regenerated on top of the ones
+    before it. No edge orders the three.
 - **Shares files with Milestone 7c, unordered
   ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
   The migrations alone:
@@ -598,6 +601,10 @@ function DeltaLogHubRow(props: {
     with unsaved edits between the hub and the reader still asks first:
     its `useUnsavedChangesGuard` holds the dismiss
     (`hooks/use-unsaved-changes-guard.ts:119-121`).
+- **7b.7 takes the same link.** The pure stack rule and the press hook
+  are exported from their own files, and so is `useDeltaLogRefresh`: the
+  probe's open capture links its entry under this rule, and its list's
+  `Not in the story now` tag refetches on these triggers.
 - **An entry whose label doesn't resolve** shows nothing in the footer,
   as World's rows drop it (`humanize.ts:130-131`).
 
@@ -1020,11 +1027,12 @@ restore with `cp`; never `git stash`):
     about six chunks.
 
 29. If [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
-    has landed
     ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files))
-    and this slice adds a migration: `lib/db/migrations` keeps 7c.5's
-    lore cap migration, this slice's journal entry follows it (generated
-    or regenerated on top of it), and criterion 3's checks pass.
+    or [Slice 7b.2](./02-probe-capture-simulator.md) has landed and this
+    slice adds a migration: `lib/db/migrations` keeps 7c.5's lore cap
+    migration and 7b.2's `probe_captures` one, this slice's journal entry
+    follows them (generated or regenerated on top), and criterion 3's
+    checks pass.
 
 ## Tests
 

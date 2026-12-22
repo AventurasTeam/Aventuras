@@ -9,8 +9,8 @@ views live while the hub sits over a story. The
 [memory probe](../../../memory/probe.md) captures every retrieval fault
 with its stage and groups a capture's floor rows by source, and a pure
 simulator re-ranks a capture under edited parameters. The probe's
-screens follow in two slices this milestone names and gates behind one
-design session.
+screens follow in two slices this milestone names, designed 2026-12-22
+and still to be planned.
 
 ## Why now
 
@@ -75,13 +75,14 @@ each other.
   tabs' rows: a turn tree over the captures, a gantt, and Calls, Logs
   and Deltas sections scoped to a run or a turn.
 
-**The probe's screens wait for a design session.** The probe screen
-doc and the probe contract doc disagree in ten places, the first being
-where the probe lives. The developer ruled at Milestone 7's promotion
-that one design session settles them, and at this promotion that the
-two screen slices are sequenced behind it. They are named below with
-what is already settled; their slice docs are written after the session
-lands. Until then the hub's first tab is an empty slot.
+**The probe's screens are designed and wait for their slice docs.** The
+probe screen doc and the probe contract doc disagreed in ten places, the
+first being where the probe lives. The developer ruled at Milestone 7's
+promotion that one design session settles them, and it ran 2026-12-22:
+the probe is the hub's first tab, and both docs now say the same thing.
+The two screen slices are named below with what is settled; their docs
+are written in a second planning pass. Until 7b.7 the hub's first tab is
+an empty slot.
 
 Sequencing carries most of this milestone. The contracts below pin
 only what two slices build side by side or what a later slice must not
@@ -108,40 +109,61 @@ have to rediscover.
 
 ### The probe's screen slices
 
-Both wait for the probe design session
-([Open questions](#open-questions), "Probe design session"). Their
-slice docs are written once it lands, in a second planning pass with
-its own audit. What is settled now, so that pass starts from it:
+Their design is canon since 2026-12-22:
+[`memory-probe.md`](../../../ui/screens/memory-probe/memory-probe.md) and
+its wireframe for the screens, [`probe.md`](../../../memory/probe.md) for
+the capture and the simulator. Their slice docs are written in a second
+planning pass with its own audit, which starts from this:
 
 - **7b.7, activation, entry points and the capture list.** Story
   Settings · Memory's Probe section, the only writer of
   `probe_mode_active`, with its stats, `Clear all captures` and the
-  write-failure banner; the per-story activation link in App Settings ·
+  failed-write line; the per-story activation link in App Settings ·
   Diagnostics that Milestone 7's Slice 7.10 leaves hidden; the reader's
-  per-entry probe action and the one-shot `deep` checkbox beside Send;
-  the capture list with its states. It follows 7b.2, 7b.4 and the
-  session.
-- **7b.8, inspect and simulate.** The inspect view's tabs, the failed
-  capture's banner, export and delete, and compare-only simulate under
-  [`probe.md`](../../../memory/probe.md#simulator-contract):
-  a light capture simulates per-type budgets and `min_score_threshold`
-  only, a deep capture everything.
-  `Apply to story settings` writes the five budgets only. No
-  `Save snapshot`. It removes `app/dev/probe-captures.tsx`. It follows
-  7b.7.
-- **What that pass must not miss.** The activation link pushes Story
-  Settings above App Settings, the stacked-route case Milestone 7's C4
-  names: its pop check steps past App Settings to the route below it.
-  The Probe section lives in `components/story-settings/memory-panel.tsx`.
-  The link lands in Slice 7.10's Diagnostics panel
-  (`components/compounds/diagnostics-settings-panel.tsx`), whose story
-  shows no link today. That panel's
-  probe copy (`settings:diagnostics.probeBody`) names the story's
-  "Probe switch" and "Story Settings · Memory" as literal text, not
-  through those labels' own keys: does 7b.7 reword it to the labels it
-  ships, or compose it from their keys? And C2's `probe`
-  tab entry and first-tab rule hold only if the session keeps the probe
-  in the hub.
+  per-entry probe action and the `Deep` checkbox beside Send, with its
+  request kept per branch; the capture list with its states and the tab's
+  badge; an opened capture's header, with export and delete. It follows
+  7b.2, 7b.4 and 7b.5.
+- **7b.8, inspect and simulate.** The seven sections, the failed
+  capture's notice, the settings line, the row Sheet, and compare-only
+  simulate under
+  [`probe.md`](../../../memory/probe.md#simulator-contract): a light
+  capture simulates per-type budgets and `min_score_threshold` only, a
+  deep capture everything. It writes nothing to the story: no apply, no
+  snapshot, no re-capture. It removes `app/dev/probe-captures.tsx`. It
+  follows 7b.7.
+- **What that pass must not miss.**
+  - The activation link and the probe tab's own links push Story Settings
+    above App Settings or the hub, the stacked-route case Milestone 7's
+    C4 names: its pop check steps past both to the route below them. When
+    that story's Story Settings is already beneath, the link returns to
+    it.
+  - The Probe section's switch saves with the Memory tab, as a section of
+    its own in that tab's save session
+    (`useStorySettingsSection`), not a key of the draft in
+    `components/story-settings/memory-knobs-panel.tsx`: Milestone 7c's
+    Story Defaults builds on that draft, and the probe has no default.
+    Its stats and buttons act at once, outside the session.
+  - The activation link lands in Slice 7.10's Diagnostics panel
+    (`components/compounds/diagnostics-settings-panel.tsx`), whose story
+    shows no link today. That panel's probe copy
+    (`settings:diagnostics.probeBody`) names the story's "Probe switch"
+    and "Story Settings · Memory" as literal text, not through those
+    labels' own keys: does 7b.7 reword it to the labels it ships, or
+    compose it from their keys?
+  - The reader's probe action needs a fourth form of the cross-tab
+    arrival (C2): a branch and an entry, resolved to a capture on any
+    branch of the story. It moves the selection to that capture's branch,
+    as an inspector arrival does.
+  - `Not in the story now` needs each capture's reply looked up by its
+    create delta. `deltas` has no index on `action_id` unless 7b.5 adds
+    one; the way that needs none goes, on each of the story's branches,
+    from `target_entry_id` to the next reply, then to its create through
+    `deltas_chain_idx`.
+  - The cost of a deep capture on a phone is unmeasured: 0.3 to 0.7 s on
+    desktop, on the JS thread. 7b.7 measures it on an Android release
+    build before the checkbox ships there, and 7b.8 measures opening one,
+    about 18 MB of JSON.
 
 ## Dependency graph
 
@@ -151,7 +173,7 @@ day one:  7b.1   7b.2   7b.3
 7b.1 ────────────→ 7b.4
 7b.3, 7b.4 ──────→ 7b.5
 7b.1, 7b.4, 7b.5 → 7b.6
-7b.2, 7b.4, the design session → 7b.7
+7b.2, 7b.4, 7b.5 → 7b.7
 7b.7 ────────────→ 7b.8
 ```
 
@@ -160,9 +182,8 @@ Every Milestone 7 slice this milestone leaned on has landed (7.5, 7.6,
 that milestone is left. C7 says what their code holds at the seams these
 slices edit.
 
-- **Day-one startable:** 7b.1, 7b.2 and 7b.3. None needs the design
-  session. They share no source, locale file or migration with each
-  other; 7b.1 and 7b.2 both edit `eslint.config.js`, on different lines
+- **Day-one startable:** 7b.1, 7b.2 and 7b.3. They share no source,
+  locale file or migration with each other; 7b.1 and 7b.2 both edit `eslint.config.js`, on different lines
   (C7).
 - **7b.4 follows 7b.1** for the fields its rows show: evicted bodies, a
   body that was never captured, main-process log rows and the subsystem
@@ -174,8 +195,11 @@ slices edit.
   delta log's query. The action id on the classifier's description
   embeds ships in its main PR: Slice 7.12 already carries an id through
   the embed layers.
+- **7b.7 follows 7b.2, 7b.4 and 7b.5.** It reads 7b.2's capture fields
+  and summary column, mounts in 7b.4's shell, and takes 7b.5's entry
+  link and refresh hook.
 - **Critical path:** 7b.1 → 7b.4 → 7b.5 → 7b.6. The probe's screens hang
-  off 7b.4 and the session and are on no one's path.
+  off 7b.5 and are on no one's path.
 
 ## Slice contracts
 
@@ -270,8 +294,7 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
 7b.5, 7b.6, 7b.7, 7b.8.
 
 - **One route.** The hub stays at `app/diagnostics/index.tsx`. Tabs are
-  state inside it, not routes, and so is a detail a tab pushes on
-  phone. Nothing in the hub pushes a route of its own. A route it
+  state inside it, not routes, and so is a detail a tab pushes. Nothing in the hub pushes a route of its own. A route it
   pushed would sit between the hub and a story's route pushed later
   above it (`SwapResumeHost`'s `Resume`), and Milestone 7's pop check,
   which steps past `diagnostics/index` only, would need it in its
@@ -307,6 +330,12 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   7b.4 registers `calls` and `logs`, and three placeholders: `turns`
   and `deltas`, each replaced by its slice, and `probe`, which shows a
   neutral empty state until 7b.7.
+- **On phone a pushed detail hides the hub's rows.** While the active
+  tab's `back` reports a pushed detail, the shell hides the tab Select
+  and the story row at the phone tier, for every tab
+  ([Mobile expression](../../../ui/screens/diagnostics/diagnostics.md#mobile-expression)).
+  The probe pushes its open capture at every tier; the rows hide on phone
+  alone. Added 2026-12-22 by the probe's design.
 - **A tab's pushed detail lives in the hub store.** Whether a tab
   shows a pushed detail is derived from its slot of the hub store, as
   App Settings derives its own from its selection
@@ -376,7 +405,7 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   only once the selection is `none` or `ready`. No tab builds either.
 - **The branch picker on phone.** Canon moves the branch picker into a
   story-anchored tab's filter row on phone. 7b.4 exports the picker;
-  7b.5 and 7b.6 each place it in their filter row at that tier.
+  7b.5, 7b.6 and 7b.7 each place it in their filter row at that tier.
 - **Cross-tab arrival.** One store call, `arrive`, opens a tab with
   an arrival.
   Three forms:
@@ -387,6 +416,8 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
     with `focusDeltaId` and no action id (a user edit, which belongs to
     no run: the inspector reads the delta's position and finds its
     turn).
+
+  7b.7 adds the fourth, into the probe: a branch and an entry.
 
   The destination tab consumes the arrival once, applies canon's nudge
   rule, and keeps the `actionId` as its Turn tag until the user clears
@@ -500,7 +531,8 @@ This contract pins the seams 7b.5 builds against.
 
 ### C4 — The delta log's query, lookups and row
 
-Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumer: 7b.6.
+Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
+7b.7 for the entry link and the refresh hook.
 
 - **One query layer.** 7b.5 builds a paged read of `deltas` for a
   story in both scopes, with canon's ordering and keyset cursors, and a
@@ -642,9 +674,23 @@ Consumers: 7b.7, 7b.8.
   (`lib/db/probe-capture-types.ts:122`). Canon lets them share a bump
   only on that condition. Two tests hard-code the number
   (`e2e/tests/retrieval-q4.spec.ts`, `lib/probe/payload.test.ts`).
-  Every development capture written before the bump then lists as
-  corrupt and deletable, which is the format's own rule. No migration:
-  the failure column is free text.
+  The failure column is free text, so the failure fields need no
+  migration of their own.
+- **The probe's design adds to the same bump (2026-12-22).** The fields
+  are canon's
+  ([`probe.md → What gets captured`](../../../memory/probe.md#what-gets-captured--light-mode-default)):
+  `action_id`, `entry_number`, `action_excerpt` and `chapter_number` in
+  place of `chapter_id`; `keywordRetrieval` in the params snapshot; and on a
+  candidate, an entity's `entity_kind` and `status`, a thread's `status`
+  and a chapter's `chapter_number`. The table gains `action_id` and
+  `summary`, loses `payload_size`, and keeps the payload last. The bump
+  makes every stored capture unreadable, so the migration recreates the
+  table empty instead of altering it, and no development capture is left
+  to list.
+- **A failed pass is captured light and keeps the deep request.** Its
+  capture can't be simulated, so vectors would be waste. The request's
+  move from one module flag to one per branch is 7b.7's, with the
+  checkbox.
 - **Failure fields.** `failure_reason` is one of `init`, `call` and
   `unexpected`, no longer the embedder's error kind, with
   `failure_stage` and `failure_detail` beside it, all null or all set
@@ -706,22 +752,22 @@ Consumers: 7b.7, 7b.8.
 - **Not every edit is faithful, and the engine says so.** For each
   type the result carries whether it is faithful, and when it isn't,
   which reason applies. Two reasons:
-  - `keyword-seats`, on `entities` and `lore` together: any edit to
-    either type's budget, up or down, while the capture's
+  - `keyword-seats`, on `entities` and `lore`: any edit to either
+    type's budget, up or down, while the capture's
     `keyword_injections` holds a row of the edited kind, seated or cut.
     A type's seat cap is a share of its budget
-    (`lib/retrieval/injection.ts:152-158`, `:196-198`), a seated row
+    (`lib/retrieval/injection.ts:153-159`, `:196-198`), a seated row
     leaves the pool and a cut one stays
-    (`lib/retrieval/ranker.ts:222-226`), and the capture stores neither
-    the keyword mode nor the share, so the engine can't recompute who
-    sits. Both types are marked because a seated row's text is searched
-    for the other type's keywords when the cascade is on
-    (`injection.ts:170-209`), and the capture doesn't say whether it
-    was.
+    (`lib/retrieval/ranker.ts:220-224`), and a seated row's scores were
+    never captured, so the engine can't recompute who sits. The type
+    edited is marked, and the other one too when the captured cascade was
+    on, since a seated row's text is then searched for the other type's
+    keywords (`injection.ts:170-209`). Until 2026-12-22 the capture
+    didn't store the cascade, and both were always marked.
   - `chapter-boost`, on `happenings`: whenever the simulated chapter
     selection differs from the captured one, whatever edit caused it, a
     threshold edit on a light capture included. Chapters rank first and
-    decide the happenings' boost (`ranker.ts:290-303`), and the replay
+    decide the happenings' boost (`ranker.ts:300-312`), and the replay
     rebuilds that boost from a stored flag (`lib/probe/replay.ts:91-97`).
 
   A third case gives no result at all. A deep edit can lift a row the
@@ -731,18 +777,14 @@ Consumers: 7b.7, 7b.8.
   naming the reason, `pre-filtered-row`, and the other types' results
   still come back. It needs a pool larger than the pre-filter's cut.
 
-  How the screen says any of this is the session's.
+  The screen's words for all three are canon's
+  ([`memory-probe.md → When a result isn't exact`](../../../ui/screens/memory-probe/memory-probe.md#when-a-result-isnt-exact)).
 
 - **The edit's shape leaves room.** It is an object, not a parameter
-  list, so the session can add per-row `pin_signal` overrides, which
-  canon lists as simulatable on a deep capture and the screen doc
-  omits. 7b.2 builds no override input.
+  list, so per-row `pin_signal` overrides can join it later. They are
+  parked, and 7b.2 builds no override input.
 - **Exports.** The simulator, its edit and result types and
   `classifyQueryRedundancy` are exported from `lib/probe`'s barrel.
-- **What the session may still change.** The chapter pointer, the
-  per-type columns the capture doesn't carry and the list's decode are
-  the session's. An answer that adds captured fields is a second bump,
-  in a probe screen slice. 7b.2 adds no field on a guess.
 - **`RankAllInput` is not widened.** Canon asks for a per-type replay
   only; the carried item closes with no work.
 
@@ -836,8 +878,8 @@ carries its side of those pairs.
   and one bound spans the resolve, the pre-reads and the pass; C5's
   resolve rule says what is captured. This file is the ban's one
   exemption, for the gate read 7b.2 removes, so 7b.2 ends the exemption.
-  7b.7 later edits the chapter pointer in the same closure. 7b.1 doesn't
-  edit this file.
+  7b.7 later reads the deep request per branch in the same closure. 7b.1
+  doesn't edit this file.
 - **`eslint.config.js`:** 7b.2 drops that exemption (`:371`) and rewords
   its message; 7b.1 corrects one comment (`:411-413`). Unordered; the
   second to land rebases.
@@ -884,14 +926,18 @@ carries its side of those pairs.
   test fails on any `t()` evaluated at module load, so option lists and
   label tables are functions or built at render.
 - **`lib/retrieval/ranker.ts` and `run.ts`:** 7b.2 lifts the light
-  walk out of `rankPerType` so the pass and the simulator share it, and
-  adds the stage a fault names. No other slice here edits them.
+  walk out of `rankPerType` so the pass and the simulator share it, adds
+  the stage a fault names, and in `assembleCandidates` gives a thread
+  candidate its status and a chapter candidate its number, which
+  `source-rows.ts` now reads. No other slice here edits them.
   Milestone 7c's
   [Slice 7c.8](../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
   makes a three-line edit in `run.ts`: the three row texts
   `assembleCandidates` builds inline move to named functions in
   `rendered-text.ts`, which it calls. That is an unordered pair with
-  7b.2, on lines 7b.2 doesn't touch; 7c.8 edits no line of `ranker.ts`.
+  7b.2, on lines beside the two fields 7b.2 adds to the same thread and
+  chapter candidates: the second to land keeps both. 7c.8 edits no line
+  of `ranker.ts`.
 - **`components/wizard/finish.ts`:** 7b.3 cleans the term lists it
   stores and edits nothing else there.
 - **The classifier embeds' action id:** 7b.6 edits `per-turn.ts`,
@@ -908,13 +954,14 @@ carries its side of those pairs.
   changes `use-diff-outcomes.ts`. 7b.5 follows 7b.3, so no pair.
 - **`lib/actions/delta/apply-delta-action.ts` and both
   `action-port.ts` files:** 7b.1, for C6.
-- **Migrations.** Only 7b.5 may add one, an index on `deltas`, and
-  only if its measurement asks for it. It is generated last, on current
-  `main`, so after Milestone 7's one migration,
-  `0026_m7_reader_font_scale`. Of it and Milestone 7c's
+- **Migrations.** 7b.2 adds one, which recreates `probe_captures`, and
+  7b.5 may add one, an index on `deltas`, only if its measurement asks
+  for it. Each is generated last, on current `main`, so after Milestone
+  7's one migration, `0026_m7_reader_font_scale`. Of those and Milestone
+  7c's
   [Slice 7c.5](../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)'s
-  (the lore cap column on `app_settings`), whichever merges second is
-  regenerated on top of the first.
+  (the lore cap column on `app_settings`), each that merges is
+  regenerated on top of the ones before it.
 
 ### C8 — Canon
 
@@ -1036,22 +1083,14 @@ docs are written.
   the stack; C5's bound over the resolve and the pre-reads; and C6's
   write fields taken only from an error that holds `constraintViolated`.
   Read them all at slice planning.
-- **Probe design session: not run.** One `aventuras-design` session
-  settles the probe's screens before Slices 7b.7 and 7b.8 are planned.
-  Its items: the probe's host (the hub's first tab under app chrome, or
-  in-story chrome with its own branch dropdown, which the two docs draw
-  differently); the chapter pointer and `turn <m>`; the per-type
-  columns the capture doesn't carry; how the list decodes payloads;
-  what the probe action opens on an AI entry, and the deep arm's scope;
-  re-capture, kept or dropped; the light parameter panel; per-row
-  `pin_signal` overrides, which the probe contract lists and the screen
-  doc omits; what the drift badge means with no per-story ranker
-  parameters; how the screen says an edit isn't faithfully simulated
-  (C5); the eviction count and the write-failure count, which nothing
-  records; `retrieval.md`'s note that the probe's reader model is still
-  open, which is stale if re-capture stays; and correcting
-  `memory-probe.md` against `probe.md`. Tracked
-  in [`followups.md`](../../../followups.md#ux).
+- **Probe design session: run 2026-12-22.** It settled the probe's
+  screens, and canon carries every answer
+  ([The probe's screen slices](#the-probes-screen-slices)). Where it
+  changed a contract here, the contract says so: C2's phone rule and
+  fourth arrival, C5's added fields, its light failure capture and its
+  narrower `keyword-seats`, and C7's migration and `assembleCandidates`
+  pair. None of those has had an audit; read them at slice planning, with
+  the list above.
 - **Rulings made after Milestone 7 shipped (2026-12-22).** The six slice
   docs and these contracts were re-read against `main` that day. Where a
   ruling changes canon, its slice's PR makes the edit:
@@ -1144,7 +1183,7 @@ docs are written.
 - **What Milestone 8 takes.** The `translation-retry` summary site,
   with that pipeline. Its roadmap entry carries it.
 - **Sizes.** By their writers' counts: 7b.1 about 22 tasks, 7b.2 about
-  20, 7b.3 about 18, 7b.4 about 20, 7b.5 about 22, 7b.6 about 21. All
+  23, 7b.3 about 18, 7b.4 about 20, 7b.5 about 22, 7b.6 about 21. All
   rose from the layout's estimates as the audits added work, the delta
   log's most (from 15). The developer ruled at Milestone 7's promotion
   that a slice a little over twenty stays whole. Each doc names the

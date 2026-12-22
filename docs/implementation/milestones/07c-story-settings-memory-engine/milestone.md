@@ -883,7 +883,9 @@ none: the later slice reads the earlier one's result.
   are assembled (`:843-901`) become `happeningRenderedText`,
   `threadRenderedText` and `chapterRenderedText` in
   `lib/retrieval/rendered-text.ts`, which the run calls and 7c.8's
-  row-cost measure calls too, so the two can't drift. 7c.8 touches no
+  row-cost measure calls too, so the two can't drift. 7b.2 adds a status
+  and a chapter number to the thread and chapter candidates beside two of
+  those texts, so the second to land keeps both. 7c.8 touches no other
   line 7b.2 adds. Its copy of the structural-floor read stays a copy,
   held by a parity test: an export there would sit on the lines 7b.2
   instruments. Both slices append to the retrieval barrel.
@@ -948,8 +950,9 @@ none: the later slice reads the earlier one's result.
 
 **The migration rule.** 7c.5 adds this milestone's only migration,
 generated on current `main`. It waits for none of the others: whichever
-of it, Milestone 7's Slice 7.9's, one Slice 7.5 may add and one Slice
-7b.5 may add merges second is regenerated on top of the first.
+of it, Milestone 7's Slice 7.9's, one Slice 7.5 may add, Slice 7b.2's and
+one Slice 7b.5 may add merges later is regenerated on top of the ones
+before it.
 
 ### C9 — Canon
 

@@ -60,22 +60,6 @@ for the placement rule.
   phase (a retry, not a reset) for throws that aren't the settings
   read. Routed from triage 2026-12-20, needed for v1 with no milestone owning boot. The throw is also silent: `useBootstrap` logs nothing, and a log there would be dropped anyway, since diagnostics read as off until the settings load. Sketch: a boot-failed phase with Retry (safe, since crash recovery and the catalog refresh run once per runtime) and an always-recorded `bootstrap.failed`.
 
-- **The memory probe's screen design.** Milestone 7b's two probe
-  screen slices (7b.7, 7b.8) have no slice docs: they wait for one
-  design session, because the probe screen doc and the probe contract
-  doc disagree. The session settles where the probe lives (the hub's
-  first tab, or its own in-story screen), what a capture's chapter
-  pointer and turn number mean, the per-type columns a capture doesn't
-  carry, how the list reads payloads, what the probe action opens on an
-  AI entry, whether re-capture exists, the light parameter panel, what
-  the drift badge means, and where the eviction and write-failure counts
-  come from. The full list is
-  [Milestone 7b → Open questions](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#open-questions)
-  ("Probe design session"). After it lands, the two slice docs are
-  written in a short second planning pass. Nothing else in Milestone 7b
-  waits on it; that milestone's five promotion rulings landed without it
-  (2026-12-04).
-
 - **Measure the encoder build and a CJK count on a phone.** Slice 5.1
   measured the build on an x86_64 emulator's debug build, 942 to 1,325 ms
   during the open
