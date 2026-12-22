@@ -132,6 +132,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
             status: response.status,
             responseHeaders,
             streamed: true,
+            bodyCaptured: false,
           })
           return response
         }
@@ -155,7 +156,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
               responseHeaders,
               streamed: false,
             })
-            httpCallSink.failCall(id, String(err))
+            httpCallSink.failCall(id, err)
           }
           return response
         }
@@ -170,7 +171,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
               streamed: true,
             })
           } catch (err) {
-            httpCallSink.failCall(id, String(err))
+            httpCallSink.failCall(id, err)
           }
         })()
 
@@ -200,7 +201,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
 
       return response
     } catch (err) {
-      httpCallSink.failCall(id, String(err))
+      httpCallSink.failCall(id, err)
       throw err
     }
   }

@@ -11,6 +11,13 @@ const sink = vi.hoisted(() => ({
 
 vi.mock('@/lib/diagnostics', () => ({ httpCallSink: sink }))
 
+/** What the capture handed `failCall` for the call's one failure. */
+function failure(): unknown {
+  expect(sink.failCall).toHaveBeenCalledOnce()
+  expect(sink.failCall.mock.calls[0]?.[0]).toBe('call-1')
+  return sink.failCall.mock.calls[0]?.[1]
+}
+
 describe('createFetchWithCapture', () => {
   beforeEach(() => {
     sink.beginCall.mockClear()
@@ -96,7 +103,7 @@ describe('createFetchWithCapture', () => {
     )
   })
 
-  it('fails call and rethrows when fetch throws', async () => {
+  it('fails the call with the error fetch threw, and rethrows it', async () => {
     const error = new Error('network down')
     const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(error)
     const wrappedFetch = createFetchWithCapture({
@@ -104,8 +111,8 @@ describe('createFetchWithCapture', () => {
       fetchImpl,
     })
 
-    await expect(wrappedFetch('https://example.test/v1/chat')).rejects.toThrow('network down')
-    expect(sink.failCall).toHaveBeenCalledWith('call-1', 'Error: network down')
+    await expect(wrappedFetch('https://example.test/v1/chat')).rejects.toBe(error)
+    expect(failure()).toBe(error)
     expect(sink.completeCall).not.toHaveBeenCalled()
   })
 
@@ -170,8 +177,9 @@ describe('createFetchWithCapture', () => {
     errorStream?.()
 
     await vi.waitFor(() => {
-      expect(sink.failCall).toHaveBeenCalledWith('call-1', 'Error: stream exploded')
+      expect(sink.failCall).toHaveBeenCalled()
     })
+    expect(failure()).toBe(streamError)
   })
   it('captures an event-stream refusal before handing it on, so an abort after it keeps it', async () => {
     const refusal = '{"error":{"code":404,"message":"model gone"}}'
@@ -227,7 +235,7 @@ describe('createFetchWithCapture', () => {
       responseHeaders: { 'content-type': 'text/event-stream', 'x-request-id': 'req-1' },
       streamed: false,
     })
-    expect(sink.failCall).toHaveBeenCalledWith('call-1', 'Error: connection reset')
+    expect(failure()).toBe(readError)
   })
 
   // expo/fetch's FetchResponse.clone() throws 'Not implemented'. These two cover
@@ -269,6 +277,7 @@ describe('createFetchWithCapture', () => {
         status: 200,
         responseHeaders: { 'content-type': 'text/event-stream' },
         streamed: true,
+        bodyCaptured: false,
       })
       expect(sink.failCall).not.toHaveBeenCalled()
       // The point of skipping capture: the SDK still gets a readable stream.
@@ -293,6 +302,7 @@ describe('createFetchWithCapture', () => {
         status: 404,
         responseHeaders: { 'content-type': 'text/event-stream' },
         streamed: true,
+        bodyCaptured: false,
       })
       expect(sink.failCall).not.toHaveBeenCalled()
       expect(await response.text()).toBe('data: {"error":"no such model"}\n\n')

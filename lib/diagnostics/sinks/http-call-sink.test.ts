@@ -725,4 +725,45 @@ describe('httpCallSink', () => {
     expect(row?.requestBody).toEqual({ nested: { value: 1 } })
     expect(row?.responseBody).toEqual({ usage: { tokens: 100 } })
   })
+
+  it('writes bodyCaptured only when completeCall is given it', () => {
+    const uncaptured = httpCallSink.beginCall({
+      method: 'POST',
+      url: 'https://api.example.test/v1/chat',
+      requestHeaders: {},
+      requestBody: '{"stream":true}',
+    })
+    const captured = httpCallSink.beginCall({
+      method: 'POST',
+      url: 'https://api.example.test/v1/chat',
+      requestHeaders: {},
+      requestBody: '{"stream":true}',
+    })
+
+    httpCallSink.completeCall(uncaptured, {
+      status: 200,
+      responseHeaders: {},
+      streamed: true,
+      bodyCaptured: false,
+    })
+    httpCallSink.completeCall(captured, {
+      status: 200,
+      responseHeaders: {},
+      responseBody: 'data: one\n\n',
+      streamed: true,
+    })
+
+    const rows = diagnosticsStore.getState().httpCalls
+    const uncapturedRow = rows.find((row) => row.id === uncaptured)
+    expect(uncapturedRow).toMatchObject({
+      state: 'completed',
+      streamed: true,
+      bodyCaptured: false,
+      requestBody: '{"stream":true}',
+    })
+    expect(uncapturedRow?.responseBody).toBeUndefined()
+    const capturedRow = rows.find((row) => row.id === captured)
+    expect(capturedRow).toMatchObject({ state: 'completed', responseBody: 'data: one\n\n' })
+    expect(capturedRow).not.toHaveProperty('bodyCaptured')
+  })
 })

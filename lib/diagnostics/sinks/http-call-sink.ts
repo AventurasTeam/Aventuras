@@ -31,6 +31,7 @@ type CompleteCallArgs = {
   responseBody?: unknown
   streamed?: boolean
   source?: string
+  bodyCaptured?: false
 }
 
 function snapshotBody(value: unknown): unknown {
@@ -134,6 +135,7 @@ export const httpCallSink = {
         responseBody: snapshotBody(args.responseBody),
         streamed: args.streamed,
         source: args.source ?? row.source,
+        ...(args.bodyCaptured === false ? { bodyCaptured: false as const } : {}),
       }
     })
   },
