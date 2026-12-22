@@ -99,21 +99,52 @@ function failureFor(err: unknown, signal: AbortSignal | null | undefined): unkno
   return Object.assign(new Error(messageOf(err)), { name: 'TimeoutError' })
 }
 
+type BuiltRequest = {
+  init: RequestInit | undefined
+  request: Request
+  requestBody: string | undefined
+}
+
+async function buildRequest(
+  input: RequestInfo | URL,
+  givenInit: RequestInit | undefined,
+  rewriteBody: FetchWithCaptureOptions['rewriteBody'],
+): Promise<BuiltRequest> {
+  const init = rewrittenInit(input, givenInit, rewriteBody)
+  const request = new Request(input, init)
+  return { init, request, requestBody: await captureRequestBody(request) }
+}
+
 export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof fetch {
   const { fetchImpl } = options
 
   return async (input, givenInit) => {
-    const init = rewrittenInit(input, givenInit, options.rewriteBody)
-    const request = new Request(input, init)
-    const requestBody = await captureRequestBody(request)
     const { actionId } = options
+    const attribution = {
+      source: options.source,
+      ...(actionId !== undefined ? { actionId } : {}),
+    }
+    const { init, request, requestBody } = await buildRequest(
+      input,
+      givenInit,
+      options.rewriteBody,
+    ).catch((err: unknown) => {
+      // No headers: the refused value is usually the key, and exact-match redaction would miss it.
+      const unbuiltId = httpCallSink.beginCall({
+        method: methodOf(input, givenInit ?? {}),
+        url: input instanceof Request ? input.url : String(input),
+        requestHeaders: {},
+        ...attribution,
+      })
+      httpCallSink.failCall(unbuiltId, err)
+      throw err
+    })
     const id = httpCallSink.beginCall({
       method: request.method,
       url: request.url,
       requestHeaders: headersToRecord(request.headers),
       requestBody,
-      source: options.source,
-      ...(actionId !== undefined ? { actionId } : {}),
+      ...attribution,
     })
 
     try {

@@ -766,4 +766,24 @@ describe('httpCallSink', () => {
     expect(capturedRow).toMatchObject({ state: 'completed', responseBody: 'data: one\n\n' })
     expect(capturedRow).not.toHaveProperty('bodyCaptured')
   })
+
+  it('stores an unparseable URL with its registered key redacted, rather than throwing', () => {
+    registerProviderSecrets({ apiKey: 'AIzaFakeKey0123456789' })
+    const url =
+      'http://generativelanguage.example.test:99999/v1beta/models?key=AIzaFakeKey0123456789'
+    expect(() => new URL(url)).toThrow(TypeError)
+
+    let id = ''
+    expect(() => {
+      id = httpCallSink.beginCall({ method: 'GET', url, requestHeaders: {} })
+    }).not.toThrow()
+
+    expect(diagnosticsStore.getState().httpCalls.find((row) => row.id === id)?.url).toBe(
+      'http://generativelanguage.example.test:99999/v1beta/models?key=***',
+    )
+    // The substring pass misses a key under its floor, so falling back to it is logged.
+    expect(diagnosticsStore.getState().logEntries.map((entry) => entry.kind)).toContain(
+      'provider.url_redaction_failed',
+    )
+  })
 })

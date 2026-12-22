@@ -62,6 +62,7 @@ describe('createFetchWithCapture', () => {
       source: 'unit-test',
       actionId: 'action-1',
     })
+    expect(sink.beginCall).toHaveBeenCalledOnce()
     expect(fetchImpl).toHaveBeenCalledTimes(1)
     expect(sink.completeCall).toHaveBeenCalledWith('call-1', {
       status: 200,
@@ -576,6 +577,109 @@ describe('createFetchWithCapture', () => {
       }
 
       expect(failure()).toBe(stop)
+    })
+  })
+
+  // A bad port or a pasted key's stray character shows in the call log and nowhere else.
+  describe('when the Request cannot be built', () => {
+    function settle(call: Promise<Response>): Promise<unknown> {
+      return call.then(
+        () => undefined,
+        (error: unknown) => error,
+      )
+    }
+
+    it('records an unparseable URL as a failed call, and rethrows its error', async () => {
+      const fetchImpl = vi.fn<typeof fetch>()
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl,
+        actionId: 'action-1',
+      })
+
+      const thrown = await settle(
+        wrappedFetch('http://example.test:99999/v1', { method: 'post', body: '{}' }),
+      )
+
+      expect(thrown).toBeInstanceOf(TypeError)
+      expect(sink.beginCall).toHaveBeenCalledExactlyOnceWith({
+        method: 'POST',
+        url: 'http://example.test:99999/v1',
+        requestHeaders: {},
+        source: 'unit-test',
+        actionId: 'action-1',
+      })
+      expect(failure()).toBe(thrown)
+      expect(sink.completeCall).not.toHaveBeenCalled()
+      expect(fetchImpl).not.toHaveBeenCalled()
+    })
+
+    it('records a header value with a newline with no headers, and rethrows its error', async () => {
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl: vi.fn<typeof fetch>(),
+      })
+
+      const thrown = await settle(
+        wrappedFetch('https://example.test/v1/chat', {
+          method: 'POST',
+          headers: { authorization: 'Bearer sk-abc\ndef' },
+          body: '{}',
+        }),
+      )
+
+      expect(thrown).toBeInstanceOf(TypeError)
+      expect(sink.beginCall).toHaveBeenCalledExactlyOnceWith({
+        method: 'POST',
+        url: 'https://example.test/v1/chat',
+        requestHeaders: {},
+        source: 'unit-test',
+      })
+      expect(JSON.stringify(sink.beginCall.mock.calls)).not.toContain('sk-abc')
+      expect(failure()).toBe(thrown)
+    })
+
+    it("takes a Request input's method and URL when its init can't be applied", async () => {
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl: vi.fn<typeof fetch>(),
+      })
+      const input = new Request('https://example.test/v1/models/m1', { method: 'DELETE' })
+
+      const thrown = await settle(wrappedFetch(input, { headers: { 'x-trace': 'a\nb' } }))
+
+      expect(thrown).toBeInstanceOf(TypeError)
+      expect(sink.beginCall).toHaveBeenCalledExactlyOnceWith({
+        method: 'DELETE',
+        url: 'https://example.test/v1/models/m1',
+        requestHeaders: {},
+        source: 'unit-test',
+      })
+      expect(failure()).toBe(thrown)
+    })
+
+    it('records a body rewrite that throws as a failed call, and rethrows its error', async () => {
+      const rewriteError = new Error('rewrite exploded')
+      const fetchImpl = vi.fn<typeof fetch>()
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl,
+        rewriteBody: () => {
+          throw rewriteError
+        },
+      })
+
+      await expect(
+        wrappedFetch('https://example.test/v1/chat', { method: 'POST', body: '{"model":"m"}' }),
+      ).rejects.toBe(rewriteError)
+      expect(sink.beginCall).toHaveBeenCalledExactlyOnceWith({
+        method: 'POST',
+        url: 'https://example.test/v1/chat',
+        requestHeaders: {},
+        source: 'unit-test',
+      })
+      expect(failure()).toBe(rewriteError)
+      expect(fetchImpl).not.toHaveBeenCalled()
     })
   })
 })

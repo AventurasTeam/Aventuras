@@ -48,6 +48,15 @@ function snapshotBody(value: unknown): unknown {
   }
 }
 
+// Unparseable, the URL still gets the substring pass, which logs that it fell back.
+function safeRedactUrl(url: string): string {
+  try {
+    return redactUrl(url)
+  } catch {
+    return redactSecretsInText(url)
+  }
+}
+
 function errorNameOf(error: unknown): string | undefined {
   return error instanceof Error && typeof error.name === 'string' ? error.name : undefined
 }
@@ -110,7 +119,7 @@ export const httpCallSink = {
       id,
       startedAt: Date.now(),
       method: args.method,
-      url: redactUrl(args.url),
+      url: safeRedactUrl(args.url),
       requestHeaders: redactHeaders(args.requestHeaders),
       ...(args.requestBody !== undefined ? { requestBody: snapshotBody(args.requestBody) } : {}),
       ...(args.source !== undefined ? { source: args.source } : {}),
