@@ -402,15 +402,19 @@ describe('phase durations and outcome reasons', () => {
     const { ctx } = await makeHarness()
     let clock = 1_000
     vi.spyOn(Date, 'now').mockImplementation(() => (clock += 5))
+    async function* takes100(): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
+      clock += 100
+      return { status: 'completed' }
+    }
     definePipeline({
       kind: 'timed',
       phases: [
-        { name: 'first', run: finishes },
+        { name: 'first', run: takes100 },
         {
           name: 'group',
           parallel: [
             { name: 'left', run: finishes },
-            { name: 'right', run: finishes },
+            { name: 'right', run: takes100 },
           ],
         },
         { name: 'last', run: finishes },
@@ -433,6 +437,11 @@ describe('phase durations and outcome reasons', () => {
       const enter = events.find((e) => e.kind === 'enter' && e.phase === exit.phase)
       expect(exit.durationMs).toBe(exit.at - enter!.at)
     }
+    const durationOf = (phase: string) =>
+      events.find((e) => e.kind === 'exit' && e.phase === phase)?.durationMs
+    // The 100 the node's own run advances the clock, plus the exit read's tick.
+    expect(durationOf('first')).toBe(105)
+    expect(durationOf('group')).toBe(105)
     expect(events.filter((e) => e.kind === 'enter').some((e) => 'durationMs' in e)).toBe(false)
   })
 
