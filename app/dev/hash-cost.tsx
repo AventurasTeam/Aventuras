@@ -53,6 +53,8 @@ async function measureModel(model: ReadyInstalledModel, taps: number[]): Promise
     }
   } finally {
     watching = false
+    // The frame callback still pending would sample the last stretch only after the report.
+    longestGap = Math.max(longestGap, performance.now() - lastFrame)
   }
   return {
     modelId: model.id,
@@ -72,7 +74,22 @@ function linesOf(report: Report): string[] {
   ]
 }
 
+// Desktop's verify returns the digest main recorded while downloading; its driver refuses any other file.
 export default function HashCostDevRoute() {
+  if (Platform.OS === 'web') {
+    return (
+      <View className="flex-1 gap-4 bg-bg-base p-4">
+        <Text size="lg">Hash cost — {Platform.OS}</Text>
+        <Text variant="muted" size="sm">
+          Native only: desktop hashes a model as it downloads, so its verify reads nothing back.
+        </Text>
+      </View>
+    )
+  }
+  return <NativeHashCost />
+}
+
+function NativeHashCost() {
   const [models, setModels] = useState<ReadyInstalledModel[]>([])
   const [listError, setListError] = useState<string | null>(null)
   const [runningId, setRunningId] = useState<string | null>(null)
