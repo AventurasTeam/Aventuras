@@ -23,6 +23,9 @@ import { requireModelDir } from '../local/paths.native'
 import { evictBundle, setLocalModelEp, smokeTestLocal } from '../local/runtime.native'
 
 const HASH_CHUNK_BYTES = 1024 * 1024
+// Android's setTimeout(0) waits for the next frame, so the hash yields per time budget, not per
+// chunk; 50 ms of hashing between yields keeps a press's wait under ~100 ms.
+const HASH_YIELD_BUDGET_MS = 50
 
 // Waits between in-session resume attempts after a connection drop; a hard
 // offline surfaces the failure after the last retry (~7s).
@@ -49,8 +52,8 @@ const loadQuickCrypto = lazyModule(
   () => import('react-native-quick-crypto') as unknown as Promise<QuickCrypto>,
 )
 
-// The read and the hash run on the JS thread: a macrotask between chunks lets a frame, a press
-// and a Cancel through while a large graph hashes.
+// The read and the hash run on the JS thread: a macrotask lets a frame, a press and a Cancel
+// through while a large graph hashes.
 const yieldToEventLoop = (): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, 0)
@@ -63,16 +66,23 @@ async function hashFile(file: File): Promise<string> {
   const handle = file.open()
   try {
     let remaining = file.size
+    let sliceStart = performance.now()
     while (remaining > 0) {
       const bytes = handle.readBytes(Math.min(HASH_CHUNK_BYTES, remaining))
       if (bytes.length === 0) break
       hash.update(bytes)
       remaining -= bytes.length
-      if (remaining > 0) await yieldToEventLoop()
+      if (remaining > 0 && performance.now() - sliceStart >= HASH_YIELD_BUDGET_MS) {
+        await yieldToEventLoop()
+        sliceStart = performance.now()
+      }
     }
   } finally {
     handle.close()
   }
+  // Callers hash files back to back with no macrotask between them: without this, one file's last
+  // stretch runs on into the next file's first.
+  await yieldToEventLoop()
   return hash.digest('hex') as string
 }
 
