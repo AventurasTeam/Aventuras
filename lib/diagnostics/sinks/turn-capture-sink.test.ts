@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { turnCaptureSink } from './turn-capture-sink'
 import { __resetDiagnosticsGate, configureDiagnosticsGate } from '../core/gate'
 import { diagnosticsStore } from '../core/store'
+import type { TurnCaptureSummary } from '../types'
 
 beforeEach(() => __resetDiagnosticsGate())
 afterEach(() => diagnosticsStore.getState().__reset())
@@ -71,5 +72,79 @@ describe('turnCaptureSink', () => {
     expect(ids).not.toContain('done_0') // oldest finalized evicted
     expect(ids).toContain('done_new')
     expect(ids.length).toBe(100)
+  })
+})
+
+describe('turnCaptureSink.recordSummary', () => {
+  it("replaces a resident capture's summary whole and touches no other capture", () => {
+    enable()
+    turnCaptureSink.beginTurn({ actionId: 'act_close', kind: 'chapter-close', branchId: 'b1' })
+    turnCaptureSink.beginTurn({ actionId: 'act_other', kind: 'per-turn', branchId: 'b1' })
+
+    turnCaptureSink.recordSummary('act_close', {
+      kind: 'chapter-close',
+      chapterId: 'chap_1',
+      sequenceNumber: 3,
+      rerun: true,
+    })
+    turnCaptureSink.recordSummary('act_close', { kind: 'chapter-close', chapterId: 'chap_2' })
+
+    const [close, other] = diagnosticsStore.getState().turnCaptures
+    expect(close.summary).toStrictEqual({ kind: 'chapter-close', chapterId: 'chap_2' })
+    expect(other).not.toHaveProperty('summary')
+  })
+
+  it('does nothing for an action id no capture holds', () => {
+    enable()
+    turnCaptureSink.beginTurn({ actionId: 'act_pass', kind: 'periodic-classifier', branchId: 'b1' })
+    const before = diagnosticsStore.getState().turnCaptures
+
+    turnCaptureSink.recordSummary('act_unknown', {
+      kind: 'periodic-classifier',
+      fromPosition: 4,
+      toPosition: 9,
+    })
+
+    expect(diagnosticsStore.getState().turnCaptures).toBe(before)
+    expect(before[0]).not.toHaveProperty('summary')
+  })
+
+  it('does nothing with the gate off from the start, where beginTurn recorded no capture', () => {
+    turnCaptureSink.beginTurn({
+      actionId: 'act_refresh',
+      kind: 'suggestion-refresh',
+      branchId: 'b1',
+    })
+
+    turnCaptureSink.recordSummary('act_refresh', {
+      kind: 'suggestion-refresh',
+      targetEntryId: 'e1',
+    })
+
+    expect(diagnosticsStore.getState().turnCaptures).toEqual([])
+  })
+
+  it.each<TurnCaptureSummary>([
+    { kind: 'chapter-close', chapterId: 'chap_1' },
+    { kind: 'chapter-summary-regen', chapterId: 'chap_1', sequenceNumber: 2 },
+    { kind: 'periodic-classifier', fromPosition: 4, toPosition: 9 },
+    { kind: 'suggestion-refresh', targetEntryId: 'e9' },
+    { kind: 'translation-retry', targetTable: 'story_entries', targetId: 'e9' },
+  ])('stores a $kind summary as given', (summary) => {
+    enable()
+    turnCaptureSink.beginTurn({ actionId: 'act_1', kind: summary.kind, branchId: 'b1' })
+
+    turnCaptureSink.recordSummary('act_1', summary)
+
+    expect(diagnosticsStore.getState().turnCaptures[0].summary).toStrictEqual(summary)
+  })
+
+  // Gated by pnpm typecheck, not by the run: each line must stay a type error.
+  it("requires the fields canon's variants require", () => {
+    // @ts-expect-error a regen always knows its chapter's number
+    const regen: TurnCaptureSummary = { kind: 'chapter-summary-regen', chapterId: 'chap_1' }
+    // @ts-expect-error a pass's summary names both ends of its window
+    const pass: TurnCaptureSummary = { kind: 'periodic-classifier', fromPosition: 4 }
+    expect([regen, pass]).toHaveLength(2)
   })
 })

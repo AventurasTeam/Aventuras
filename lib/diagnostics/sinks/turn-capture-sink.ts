@@ -1,7 +1,7 @@
 import { isDiagnosticsEnabled } from '../core/gate'
 import { logger } from '../core/logger'
 import { diagnosticsStore } from '../core/store'
-import type { PhaseEvent, TurnCapture } from '../types'
+import type { PhaseEvent, TurnCapture, TurnCaptureSummary } from '../types'
 
 const TURN_CAPTURES_CAP = 100
 
@@ -60,6 +60,10 @@ export const turnCaptureSink = {
   // anchors to, so targetEntryId and anchorEntryId are set together.
   recordTargetEntry(actionId: string, entryId: string): void {
     update(actionId, (t) => ({ ...t, targetEntryId: entryId, anchorEntryId: entryId }))
+  },
+
+  recordSummary(actionId: string, summary: TurnCaptureSummary): void {
+    update(actionId, (t) => ({ ...t, summary }))
   },
 
   endTurn(actionId: string, outcome: TurnCapture['outcome'], reason?: string): void {
