@@ -1256,6 +1256,18 @@
             <div class="field-label">chapter summaries</div>
             <div><input class="input-text" value="600" style="width: 90px;" /> <span style="font-size: 10px; color: var(--ink-faint);">tokens</span></div>
           </div>
+          <!-- The total against the default narrative window. No estimate of scene or history here: App Settings has no story to read. -->
+          <div class="field-row">
+            <div class="field-label"></div>
+            <div>
+              <div id="budget-total-line" style="font-size: 12px; color: var(--ink); font-weight: 500;">Total: 4,600 tokens of 200,000 default narrative window (before scene, history &amp; prompt overhead)</div>
+              <div id="budget-total-warn" style="display: none; margin-top: 6px; padding: 6px 10px; background: #fdf6e7; border: 1px solid #d8c79b; border-left: 3px solid #b89540; border-radius: 3px; font-size: 11px; color: #6b5520;">
+                <strong style="display: inline-block; padding: 1px 6px; border: 1px solid #d8c79b; border-radius: 999px; background: #fff; font-size: 10px; margin-bottom: 4px;">Over model window</strong>
+                <div style="color: var(--ink-muted); line-height: 1.45;">The budgets alone exceed the default narrative model's window by 504 tokens. Save still works.</div>
+              </div>
+              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">preview: <a href="#" id="budget-total-cycle" style="color: var(--ink-faint);">fits</a></div>
+            </div>
+          </div>
 
           <div class="tab-section"><div class="tab-section-title">Story Defaults &middot; Keyword retrieval <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; what a keyword match does &middot; lore + entities only</span></div></div>
           <div class="field-row">
@@ -1967,6 +1979,29 @@
             if (pop) pop.hidden = !pop.hidden;
           });
         });
+
+        // Budgets total preview (Memory tab): fits, over the window, window unknown
+        const budgetCycle = document.getElementById('budget-total-cycle');
+        const budgetLine = document.getElementById('budget-total-line');
+        const budgetWarn = document.getElementById('budget-total-warn');
+        if (budgetCycle && budgetLine && budgetWarn) {
+          const budgetStates = [
+            { label: 'fits', window: '200,000', warn: false },
+            { label: 'over window', window: '4,096', warn: true },
+            { label: 'unknown window', window: null, warn: false },
+          ];
+          let budgetIdx = 0;
+          budgetCycle.addEventListener('click', function (e) {
+            e.preventDefault();
+            budgetIdx = (budgetIdx + 1) % budgetStates.length;
+            const st = budgetStates[budgetIdx];
+            budgetCycle.textContent = st.label;
+            budgetLine.textContent =
+              'Total: 4,600 tokens' +
+              (st.window ? ' of ' + st.window + ' default narrative window (before scene, history & prompt overhead)' : '');
+            budgetWarn.style.display = st.warn ? 'block' : 'none';
+          });
+        }
 
         // Cross-story staleness preview toggle (Embedding models tab)
         const crossStalenessToggle = document.getElementById('cross-staleness-toggle');
