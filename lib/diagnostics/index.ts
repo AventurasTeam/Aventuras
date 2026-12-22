@@ -8,6 +8,11 @@ export {
   registerProviderSecrets,
 } from './sinks/http-redaction'
 export { httpCallSink } from './sinks/http-call-sink'
+export {
+  HTTP_BODIES_BYTE_CEILING_DESKTOP,
+  HTTP_BODIES_BYTE_CEILING_NATIVE,
+  setHttpBodyByteCeiling,
+} from './sinks/http-body-bytes'
 export { holdGatedLogs, logger, makeLogger } from './core/logger'
 export type { Logger } from './core/logger'
 export {

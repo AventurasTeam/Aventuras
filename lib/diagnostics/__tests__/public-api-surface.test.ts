@@ -21,4 +21,11 @@ describe('lib/diagnostics public-API surface', () => {
     expect(diagnostics.LOG_ENTRIES_CAP).toBe(500)
     expect(diagnostics.getDiagnosticsSnapshot().lastEvictedTurnCallAt).toBeNull()
   })
+
+  it('exposes the retained-body byte ceilings and their setter', async () => {
+    const diagnostics = await import('@/lib/diagnostics')
+    expect(diagnostics.HTTP_BODIES_BYTE_CEILING_DESKTOP).toBe(50 * 1024 * 1024)
+    expect(diagnostics.HTTP_BODIES_BYTE_CEILING_NATIVE).toBe(20 * 1024 * 1024)
+    expect(typeof diagnostics.setHttpBodyByteCeiling).toBe('function')
+  })
 })

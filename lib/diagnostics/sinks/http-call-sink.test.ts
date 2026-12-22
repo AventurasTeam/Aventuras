@@ -1,10 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import {
+  bodyByteCeiling,
+  estimateBodyBytes,
+  HTTP_BODIES_BYTE_CEILING_DESKTOP,
+  setHttpBodyByteCeiling,
+} from './http-body-bytes'
 import { httpCallSink } from './http-call-sink'
 import { __resetHttpCallKnownSecrets, registerProviderSecrets } from './http-redaction'
 import { turnCaptureSink } from './turn-capture-sink'
 import { __resetDiagnosticsGate, configureDiagnosticsGate } from '../core/gate'
-import { diagnosticsStore, getDiagnosticsSnapshot } from '../core/store'
+import { clearBuffers, diagnosticsStore, getDiagnosticsSnapshot } from '../core/store'
+import type { HttpCall } from '../types'
 
 type CallExtra = { actionId?: string; requestBody?: unknown }
 
@@ -34,6 +41,21 @@ function endedCapture(actionId: string): void {
 
 function ids(): string[] {
   return diagnosticsStore.getState().httpCalls.map((row) => row.id)
+}
+
+function rowOf(id: string): HttpCall {
+  const row = diagnosticsStore.getState().httpCalls.find((candidate) => candidate.id === id)
+  if (row === undefined) throw new Error(`no stored call ${id}`)
+  return row
+}
+
+function stripped(id: string): boolean {
+  return rowOf(id).bodiesEvicted === true
+}
+
+// A string body of `bytes` UTF-16 bytes, as the estimate counts it.
+function body(bytes: number): string {
+  return 'x'.repeat(bytes / 2)
 }
 
 describe('httpCallSink', () => {
@@ -437,6 +459,246 @@ describe('httpCallSink', () => {
 
       begin('overflow-4')
       expect(mark()).toBe(3_500)
+    })
+  })
+
+  describe('the retained-body byte ceiling', () => {
+    const throwing = (): never => {
+      throw new Error('no JSON')
+    }
+
+    afterEach(() => {
+      setHttpBodyByteCeiling(HTTP_BODIES_BYTE_CEILING_DESKTOP)
+    })
+
+    it('defaults to the desktop ceiling', () => {
+      expect(bodyByteCeiling()).toBe(HTTP_BODIES_BYTE_CEILING_DESKTOP)
+    })
+
+    it('strips the oldest eligible bodies first, until the total fits', () => {
+      setHttpBodyByteCeiling(1_000)
+      const first = completed('first', { requestBody: body(400) })
+      const second = completed('second', { requestBody: body(400) })
+      const third = completed('third', { requestBody: body(400) })
+      expect([first, second, third].map(stripped)).toEqual([true, false, false])
+      expect(rowOf(first).requestBody).toBeUndefined()
+
+      const fourth = begin('fourth', { requestBody: body(800) })
+
+      expect([first, second, third, fourth].map(stripped)).toEqual([true, true, true, false])
+      expect(rowOf(fourth).requestBody).toBe(body(800))
+    })
+
+    it('strips in tier order: a row with no resident capture before an older live run row', () => {
+      setHttpBodyByteCeiling(1_000)
+      liveCapture('act-live')
+      const live = completed('live', { actionId: 'act-live', requestBody: body(400) })
+      const unattributed = completed('unattributed', { requestBody: body(400) })
+
+      begin('next', { requestBody: body(400) })
+
+      expect(stripped(unattributed)).toBe(true)
+      expect(stripped(live)).toBe(false)
+      expect(rowOf(live).requestBody).toBe(body(400))
+    })
+
+    it('keeps every field of a stripped row but its two bodies', () => {
+      setHttpBodyByteCeiling(1_000)
+      endedCapture('act-ended')
+      vi.setSystemTime(1_000)
+      const id = httpCallSink.beginCall({
+        method: 'POST',
+        url: 'https://api.example.test/v1/chat',
+        requestHeaders: { 'x-trace': 'trace-1' },
+        requestBody: body(300),
+        source: 'provider:p1',
+        actionId: 'act-ended',
+      })
+      vi.setSystemTime(1_250)
+      httpCallSink.completeCall(id, {
+        status: 429,
+        responseHeaders: { 'retry-after': '3' },
+        responseBody: body(300),
+        streamed: false,
+      })
+      const before = rowOf(id)
+
+      begin('next', { requestBody: body(500) })
+
+      expect(rowOf(id)).toStrictEqual({
+        ...before,
+        requestBody: undefined,
+        responseBody: undefined,
+        bodiesEvicted: true,
+      })
+    })
+
+    it('strips an older row at once when a completion crosses the ceiling', () => {
+      setHttpBodyByteCeiling(1_000)
+      const older = completed('older', { requestBody: body(600) })
+      const answered = begin('answered', { requestBody: body(200) })
+      expect(stripped(older)).toBe(false)
+
+      httpCallSink.completeCall(answered, {
+        status: 200,
+        responseHeaders: {},
+        responseBody: body(400),
+      })
+
+      expect([older, answered].map(stripped)).toEqual([true, false])
+    })
+
+    it('strips an older row when the new call also evicts one at the row cap', () => {
+      setHttpBodyByteCeiling(1_000)
+      const evicted = completed('evicted')
+      const older = completed('older', { requestBody: body(600) })
+      for (let i = 0; i < 498; i += 1) begin(`in-flight-${i}`)
+
+      const next = begin('next', { requestBody: body(600) })
+
+      expect(ids()).toHaveLength(500)
+      expect(ids()).not.toContain(evicted)
+      expect([older, next].map(stripped)).toEqual([true, false])
+    })
+
+    it('never strips an in-flight row or the row just completed', () => {
+      setHttpBodyByteCeiling(1_000)
+      const inFlight = begin('in-flight', { requestBody: body(600) })
+      const answered = begin('answered', { requestBody: body(200) })
+      httpCallSink.completeCall(answered, {
+        status: 200,
+        responseHeaders: {},
+        responseBody: body(400),
+      })
+
+      expect(stripped(inFlight)).toBe(false)
+      expect(stripped(answered)).toBe(false)
+      expect(rowOf(answered)).toMatchObject({ requestBody: body(200), responseBody: body(400) })
+
+      begin('next', { requestBody: body(2) })
+
+      expect(stripped(answered)).toBe(true)
+      expect(rowOf(inFlight).requestBody).toBe(body(600))
+    })
+
+    it('leaves a lone row larger than the ceiling whole until a later call arrives', () => {
+      setHttpBodyByteCeiling(1_000)
+      const oversized = begin('oversized', { requestBody: body(2_000) })
+      httpCallSink.completeCall(oversized, {
+        status: 200,
+        responseHeaders: {},
+        responseBody: body(2_000),
+      })
+      expect(stripped(oversized)).toBe(false)
+      expect(rowOf(oversized)).toMatchObject({
+        requestBody: body(2_000),
+        responseBody: body(2_000),
+      })
+
+      const next = begin('next', { requestBody: body(2_000) })
+
+      expect(stripped(oversized)).toBe(true)
+      expect(stripped(next)).toBe(false)
+      expect(rowOf(next).requestBody).toBe(body(2_000))
+    })
+
+    it('strips at once when the ceiling is lowered, exempting no row', () => {
+      const older = completed('older', { requestBody: body(400) })
+      const newer = completed('newer', { requestBody: body(400) })
+      expect([older, newer].map(stripped)).toEqual([false, false])
+
+      setHttpBodyByteCeiling(500)
+      expect([older, newer].map(stripped)).toEqual([true, false])
+
+      setHttpBodyByteCeiling(100)
+      expect([older, newer].map(stripped)).toEqual([true, true])
+    })
+
+    it('counts only the rows held after clearBuffers()', () => {
+      setHttpBodyByteCeiling(1_000)
+      completed('before-clear', { requestBody: body(600) })
+      clearBuffers()
+      const kept = completed('after-clear', { requestBody: body(600) })
+
+      begin('next', { requestBody: body(20) })
+
+      expect(stripped(kept)).toBe(false)
+      expect(rowOf(kept).requestBody).toBe(body(600))
+    })
+
+    it('strips an older failed row like a completed one, keeping its error', () => {
+      setHttpBodyByteCeiling(1_000)
+      const failed = begin('failed', { requestBody: body(600) })
+      httpCallSink.failCall(failed, new Error('connection reset'))
+
+      begin('next', { requestBody: body(600) })
+
+      expect(rowOf(failed)).toMatchObject({
+        state: 'failed',
+        error: 'connection reset',
+        bodiesEvicted: true,
+        requestBody: undefined,
+      })
+    })
+
+    it('carries a refusal estimate through its completion and its failure', () => {
+      setHttpBodyByteCeiling(1_000)
+      const refusal = begin('refusal', { requestBody: body(600) })
+      httpCallSink.completeCall(refusal, { status: 500, responseHeaders: {}, streamed: false })
+      httpCallSink.failCall(refusal, new Error('body read failed'))
+
+      begin('next', { requestBody: body(600) })
+
+      expect(rowOf(refusal)).toMatchObject({ state: 'failed', status: 500, bodiesEvicted: true })
+    })
+
+    it('leaves lastEvictedTurnCallAt alone when it strips an attributed row', () => {
+      setHttpBodyByteCeiling(1_000)
+      endedCapture('act-ended')
+      const attributed = completed('attributed', { actionId: 'act-ended', requestBody: body(600) })
+
+      begin('next', { requestBody: body(600) })
+
+      expect(stripped(attributed)).toBe(true)
+      expect(getDiagnosticsSnapshot().lastEvictedTurnCallAt).toBeNull()
+    })
+
+    it('estimates any body without throwing', () => {
+      const cyclic: Record<string, unknown> = { role: 'user' }
+      cyclic.self = cyclic
+      const bare: Record<string, unknown> = Object.create(null)
+      bare.toJSON = throwing
+
+      expect(estimateBodyBytes(undefined)).toBe(0)
+      expect(estimateBodyBytes('hello')).toBe(10)
+      expect(estimateBodyBytes({ a: 1 })).toBe('{"a":1}'.length * 2)
+      expect(estimateBodyBytes(cyclic)).toBe('[object Object]'.length * 2)
+      expect(estimateBodyBytes(10n)).toBe('10'.length * 2)
+      expect(estimateBodyBytes({ toJSON: throwing })).toBe('[object Object]'.length * 2)
+      expect(estimateBodyBytes(bare)).toBe(0)
+    })
+
+    it('records cyclic, BigInt and throwing-toJSON bodies without throwing', () => {
+      const cyclic: Record<string, unknown> = { role: 'user' }
+      cyclic.self = cyclic
+      const bare: Record<string, unknown> = Object.create(null)
+      bare.toJSON = throwing
+
+      const calls = [cyclic, { toJSON: throwing }, bare].map((requestBody, i) => {
+        const id = begin(`unserializable-${i}`, { requestBody })
+        httpCallSink.completeCall(id, {
+          status: 200,
+          responseHeaders: {},
+          responseBody: BigInt(i),
+        })
+        return id
+      })
+
+      expect(calls.map((id) => rowOf(id).state)).toEqual(['completed', 'completed', 'completed'])
+      expect((rowOf(calls[0]).requestBody as Record<string, unknown>).role).toBe('user')
+      expect(rowOf(calls[1]).requestBody).toBe('[uncoercible value]')
+      expect(rowOf(calls[2]).requestBody).toBe('[uncoercible value]')
+      expect(calls.map((id) => rowOf(id).responseBody)).toEqual([0n, 1n, 2n])
     })
   })
 
