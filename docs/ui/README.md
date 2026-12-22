@@ -65,7 +65,7 @@ rationale, and decisions live alongside.
 | 9   | Plot (threads + happenings) | [screens/plot/](./screens/plot/plot.md)                                                                     |
 | 10  | Chapter Timeline            | [screens/chapter-timeline/](./screens/chapter-timeline/chapter-timeline.md)                                 |
 | 11  | Diagnostics Hub             | [screens/diagnostics/](./screens/diagnostics/diagnostics.md)                                                |
-| 12  | Memory probe                | [screens/memory-probe/](./screens/memory-probe/memory-probe.md)                                             |
+| 12  | Memory probe (hub tab)      | [screens/memory-probe/](./screens/memory-probe/memory-probe.md)                                             |
 
 ### Power-user / deferred
 

@@ -40,28 +40,35 @@
     `assembleCandidates` (`:843-847`, `:878`, `:901`) into named
     functions in `lib/retrieval/rendered-text.ts` and calls them there,
     a three-line edit, so its row-cost measure and the ranker price one
-    text. This slice adds its stages in `runRetrievalPass`; neither
-    touches the other's lines, and 7c.8 edits no line of `ranker.ts`.
+    text. This slice adds its stages in `runRetrievalPass`, and a status
+    and a chapter number to the thread and chapter candidates beside two
+    of those row texts: the second to land keeps both. 7c.8 edits no line
+    of `ranker.ts`.
   - The retrieval barrel, `lib/retrieval/index.ts`: both append exports.
   - `lib/pipeline/definitions/per-turn-retrieval.ts`: 7c.8 removes the
     stale comment (`:276-279`) that says the Story Settings warning
     doesn't exist yet; this slice owns the capture closure and the
     phase's failure paths.
+- **Adds a migration ([C7](../milestone.md#c7--shared-files)).** It
+  recreates `probe_captures`. Slice 7b.5 may add one and Milestone 7c's
+  Slice 7c.5 adds one; each is generated last, on current `main`, and
+  regenerated on top of the ones that merged before it.
 - **Contracts:** provides
   [C5](../milestone.md#c5--the-probe-capture-and-the-simulator) whole.
   Follows C7 and [C8](../milestone.md#c8--canon).
 - **Gated by C8:** nothing.
-- **Size:** about 20 tasks: the identity run 3 (captured fixtures, the
+- **Size:** about 23 tasks: the identity run 3 (captured fixtures, the
   light walk, the deep path), the edit, its refusals and the result 2,
   the two faithfulness reasons 2, the format 4 (failure types and the
   payload, floor rows, the validator and decode, the bump with its
-  fixture sweep), the pass's stages 2, the phase's failure paths 3, the
+  fixture sweep), the probe design's fields 1, the table and the summary
+  2, the pass's stages 2, the phase's failure paths 3, the
   gate 1, the redundancy classifier 1, the dev route and canon 2. If
   planning lands well past twenty-four, the split is in two:
   the capture format, failure capture, gate, classifier and dev route as
   one slice (one PR, the one bump, blocking 7b.7), and the simulator as
-  the other (blocking 7b.8). Neither reads the other's work: the
-  simulator reads only fields a version-7 capture already has.
+  the other (blocking 7b.8). The simulator reads one field the format
+  half adds, the captured `cascade`, so it lands second.
 
 ## Goal
 
@@ -69,8 +76,9 @@ Every retrieval fault writes a capture naming its stage and detail,
 every structural-floor row records its name and source, and a pure
 simulator re-ranks a decoded capture under edited parameters and says,
 per type, when its answer can't be trusted. This slice delivers the one
-`CAPTURE_VERSION` bump that carries the failure taxonomy and the floor
-fields, the failure stage tracked through the retrieval pass, the
+`CAPTURE_VERSION` bump that carries the failure taxonomy, the floor
+fields and what the probe's screens need, the summary column their list
+reads, the failure stage tracked through the retrieval pass, the
 capture-then-rethrow paths in the retrieval phase, the capture gate on
 the effective diagnostics gate, `classifyQueryRedundancy`, and the
 simulator with its light and deep paths. The simulator is proven first:
@@ -90,8 +98,8 @@ Floor rows carry an id and a token count, no name and no source. Deep
 captures replay per type (`replayType`), but nothing simulates a light
 capture, nothing compares a replay with the captured result, and nothing
 marks the edits a capture can't answer faithfully. The probe's screens
-are designed in a later session, so this slice builds engine only and
-adds no captured field beyond the two designs already in canon.
+were designed 2026-12-22 and are Slices 7b.7 and 7b.8: this slice builds
+engine only, and captures what those screens show.
 
 ## Required reading
 
@@ -102,8 +110,8 @@ adds no captured field beyond the two designs already in canon.
 - [milestone.md → Definition of done](../milestone.md#definition-of-done):
   "A retrieval failure is captured" and "The simulator reproduces a
   capture, and says when it can't"
-- [milestone.md → Open questions](../milestone.md#open-questions):
-  "Probe design session", for what this slice must not decide
+- [milestone.md → The probe's screen slices](../milestone.md#the-probes-screen-slices),
+  for what 7b.7 and 7b.8 take from this one
 - [probe.md → Scope](../../../../memory/probe.md#scope) (the effective
   gate)
 - [probe.md → When a capture is written](../../../../memory/probe.md#when-a-capture-is-written)
@@ -113,6 +121,9 @@ adds no captured field beyond the two designs already in canon.
   whole: what the simulator does, the simulatable parameters, the
   [two traps](../../../../memory/probe.md#two-traps-in-re-walking-the-threshold)
   and the [non-simulatable parameters](../../../../memory/probe.md#non-simulatable-parameters)
+- [probe.md → Capture format](../../../../memory/probe.md#capture-format):
+  the table and the summary
+- [probe.md → Edits a capture can't answer exactly](../../../../memory/probe.md#edits-a-capture-cant-answer-exactly)
 - [probe.md → Common-knowledge happenings](../../../../memory/probe.md#common-knowledge-happenings)
 - [probe.md → Failed captures](../../../../memory/probe.md#failed-captures)
   and [Capture write failure](../../../../memory/probe.md#capture-write-failure)
@@ -182,9 +193,10 @@ adds no captured field beyond the two designs already in canon.
   `lambdaDiv`, `kwBoost`, `tauRevive`, `minScoreThreshold` and
   `chapterBoost`. `preFilterTopN` and `typeOverhead` have no field:
   canon makes the first non-simulatable and calls the second measured,
-  not tuned. A value equal to the captured one is no edit. A later
-  field for per-row `pin_signal` overrides joins the object without
-  changing a caller; this slice builds none.
+  not tuned. A value equal to the captured one is no edit. Per-row
+  `pin_signal` overrides are
+  [parked](../../../../parked.md#per-row-pin-overrides-in-the-probe-simulator);
+  the object has room for them.
 - **Refusals.** The function throws one typed error, carrying which
   refusal applies, for:
   - a failed capture (`failure_reason` not null);
@@ -248,19 +260,16 @@ adds no captured field beyond the two designs already in canon.
 
 ### Which results are faithful (C5)
 
-- **`keyword-seats`, on `entities` and `lore` together.** The edit
-  changes either type's budget, in either direction, while the
-  capture's `keyword_injections` holds a row of the edited kind, seated
-  or cut. Both types are then marked, the untouched one included. A
-  type's seat cap is a share of its budget
-  (`lib/retrieval/injection.ts:153-159`, the cut at `:196-198`), a
-  seated row leaves the ranked pool and a cut one stays
-  (`ranker.ts:220-224`), and the capture stores neither the keyword
-  mode nor the share (`lib/db/probe-capture-types.ts:102-108`). The
-  other type is marked because, with the cascade on, a seated row's
-  text is searched for both types' keywords at the next depth
-  (`injection.ts:170-209`), and the capture doesn't record whether the
-  cascade was on.
+- **`keyword-seats`, on `entities` and `lore`.** The edit changes
+  either type's budget, in either direction, while the capture's
+  `keyword_injections` holds a row of the edited kind, seated or cut. The
+  edited type is marked. The other one is marked too when the captured
+  `params.keywordRetrieval.cascade` is true, since a seated row's text is
+  then searched for both types' keywords at the next depth
+  (`lib/retrieval/injection.ts:170-209`). A type's seat cap is a share of
+  its budget (`injection.ts:153-159`, the cut at `:196-198`), a seated
+  row leaves the ranked pool and a cut one stays (`ranker.ts:220-224`),
+  and a seated row was never scored, so the capture can't put one back.
 - **`chapter-boost`, on `happenings`.** The simulated chapter
   selection, compared as a set of ids, differs from the captured one,
   whatever edit caused it: a light threshold edit or a chapters budget
@@ -270,7 +279,9 @@ adds no captured field beyond the two designs already in canon.
   replay rebuilds the boost from the stored flag (`replay.ts:91-97`).
 - **Every other type is faithful.** A type marked not faithful still
   returns the result the engine computed; only `pre-filtered-row`
-  withholds one. How a screen says any of this is the design session's.
+  withholds one. The screen's wording is
+  [canon's](../../../../ui/screens/memory-probe/memory-probe.md#when-a-result-isnt-exact)
+  and 7b.8's to render.
 
 ### The capture format: one bump (C5)
 
@@ -292,9 +303,9 @@ adds no captured field beyond the two designs already in canon.
   (`probe-capture-types.ts:122`), and its comment's history gains
   version 8. Both hard-coded 7s become 8
   (`e2e/tests/retrieval-q4.spec.ts:132`, `lib/probe/payload.test.ts:402`).
-  Every capture written before it lists as corrupt and deletable. No
-  migration: `probe_captures.embedding_model_id` and `failure_reason`
-  are nullable `TEXT` already (`lib/db/system/system.table.ts:24-25`).
+  No capture survives it: the table below is recreated empty. A payload
+  of an older version still decodes into the corrupt lane, for the next
+  bump.
 - **`CaptureOutcome`.** `CapturePayloadInput.outcome`
   (`lib/probe/payload.ts:52`) becomes a probe-owned union with no
   cancelled arm: a success arm carrying the pass's success, and a
@@ -307,6 +318,41 @@ adds no captured field beyond the two designs already in canon.
   three absent fixed query slots (`:125-134`), an empty floor, empty
   pools and injections, and zero stale counts. The cancelled branch at
   `:298-300` goes with the arm.
+- **What the probe's screens need**
+  ([probe.md → What gets captured](../../../../memory/probe.md#what-gets-captured--light-mode-default)).
+  - `chapter_id` goes (`probe-capture-types.ts:128`), and with it the
+    input's `chapterId` and the phase's read of `tail.chapterId`. In its
+    place, `entry_number` is the tail's `position`, `action_excerpt` the
+    first 120 characters of its content, and `chapter_number` is
+    `openChapterNumber` over the chapters store's rows
+    (`lib/chapters/open-chapter-number.ts`). All three are at hand before
+    the resolve, so a failure at any stage has them. The excerpt can't
+    come from the first query, whose slot is absent when a pass fails
+    before the queries are built.
+  - `action_id` is `ctx.actionId`, the id the orchestrator writes the
+    reply's create delta under.
+  - `params.keywordRetrieval` is the story's whole setting.
+  - A candidate gains `entity_kind` and `status` for an entity, read off
+    `EntityCandidate.entity`; `status` for a thread and `chapter_number`
+    for a chapter, which `assembleCandidates` (`lib/retrieval/run.ts`)
+    adds to the two candidates. The thread's source row holds its status.
+    The chapter's holds no number, so `lib/retrieval/source-rows.ts`
+    gains `sequence_number` there: the row type (`:24-30`), the selected
+    columns (`:83`), the mapper (`:160-170`) and the shape
+    `source-rows.test.ts` pins (`:256`). The ranker reads neither field,
+    and they are absent on the other types, as `common_knowledge` is. If
+    the candidate types require them, `replayType` fills them from the
+    capture row.
+- **The table and the summary**
+  ([probe.md → Capture format](../../../../memory/probe.md#capture-format)).
+  `probe_captures` gains `action_id` and `summary`, both required, and
+  loses `payload_size`; `payload` moves last. The migration drops and
+  recreates the table: the bump makes every stored capture unreadable, so
+  copying the rows would keep nothing. `writeProbeCapture` builds
+  `summary` from the payload it is about to store, by one exported pure
+  function with a Zod schema for its shape. Readers of `payload_size`
+  move to `length(payload)`: `lib/probe/read.ts` and the dev route. 7b.7
+  writes the list's own read, which selects no payload.
 - **Floor rows, tagged where they're priced.** `floorRowsOf`
   (`payload.ts:196-247`) sets `display_name` to the entity's name, the
   lore's title or the thread's title, and tags `source` as canon's
@@ -359,7 +405,8 @@ In `lib/pipeline/definitions/per-turn-retrieval.ts`:
   the resolve (today `:179-228`, after the pass), and takes a
   `CaptureOutcome`. It reads only what the phase has reached: the tail
   and the story's settings from the working set (`:33-34`, `:54`,
-  `:69`), the prompt buffer's tokens as 0 and the scan text as empty
+  `:69`), `ctx.actionId`, the chapters store for the open chapter's
+  number, the prompt buffer's tokens as 0 and the scan text as empty
   until their reads finish, and the model id of the resolved config,
   else the story setting's, null when that is empty.
 - **The resolve**, and a bound that expires before the pass, follow
@@ -398,8 +445,12 @@ In `lib/pipeline/definitions/per-turn-retrieval.ts`:
   still arrives as the same thrown error, so the run fails with kind
   `orchestrator` (`lib/pipeline/runtime/orchestrator.ts:596`), never on
   the embedder surface. An empty pool still writes all three failure
-  fields null. The deep arm is still committed only on a written capture
-  (`per-turn-retrieval.ts:227`).
+  fields null.
+- **A failed pass is captured light and spends no deep arm.** The closure
+  passes `light` for every failure outcome, whatever is armed, and
+  commits the arm only when a successful pass's capture was written
+  (today any written capture spends it, `per-turn-retrieval.ts:227`). The
+  arm stays one module flag here; 7b.7 makes it one per branch.
 
 ### The resolve rule (C5)
 
@@ -520,7 +571,7 @@ resolve settles, before any other await, and again before it calls
 - probe.md → Followups → v1-internal: "Simulator math validation" is
   resolved by the identity tests. The resolution goes into the
   Simulator contract's text and the entry goes.
-- `data-model.md:339` and `:1844`: "no-op while enabled is off" becomes
+- `data-model.md:340` and `:1845`: "no-op while enabled is off" becomes
   the effective gate (`isDiagnosticsEnabled()`).
 - [observability.md → Subsystem emission inventory](../../../../observability.md#subsystem-emission-inventory):
   the `retrieval.*` line (`:296`) gains `unexpected_failed`.
@@ -532,38 +583,24 @@ resolve settles, before any other await, and again before it calls
 
 ## Scope: out
 
-The probe's screens wait for one design session
-([milestone.md → Open questions](../milestone.md#open-questions)). Its
-items stay out of this slice, and no captured field is added for any of
-them (C5):
+The probe's screens are Slices 7b.7 and 7b.8
+([milestone.md → The probe's screen slices](../milestone.md#the-probes-screen-slices)).
+Theirs, not this slice's:
 
-- the probe's host and branch picker, the capture list, inspect,
-  simulate's table and parameter panel, the failure banner and its
-  stage labels, how a screen says an edit isn't faithful, and the
-  Queries tab's rendering of the classifier (7b.7, 7b.8);
-- the chapter pointer and `turn <m>`, which 7b.7 edits in the same
-  closure later (C7);
-- the per-type columns the capture doesn't carry, and how the list
-  decodes payloads or gains summary columns;
-- what the probe action opens on an AI entry, and the deep arm's scope;
-- Re-capture, kept or dropped, with its `RetrievalFaultError` catch;
-- per-row `pin_signal` overrides, beyond the edit's room for them;
-- what the drift badge means, and the eviction and write-failure counts,
-  which nothing records;
-- correcting `memory-probe.md` against `probe.md`, and `retrieval.md`'s
-  "probe reader-model is still open" note (`retrieval.md:240-244`),
-  which turns on the Re-capture ruling and is one of the session's
-  items ([milestone.md → Open questions](../milestone.md#open-questions),
-  "Probe design session").
+- the capture list and its payload-free read, the header, export and
+  delete, the `Not in the story now` tag, and the tab's badge (7b.7);
+- the deep arm per branch, and the count of failed writes (7b.7);
+- the seven sections, the failed capture's notice and its stage labels,
+  the Queries tab's rendering of the classifier, the values panel, and
+  how the screen says a result isn't exact (7b.8).
 
 Owned elsewhere:
 
 - Story Settings · Memory's Probe section, the only writer of
   `probe_mode_active`, its stats, `Clear all captures` and the
-  write-failure banner; the reader's probe action and the `deep`
+  failed-write line; the reader's probe action and the `deep`
   checkbox (7b.7).
-- `Apply to story settings`, which writes the five budgets only, and
-  removing `app/dev/probe-captures.tsx` (7b.8).
+- Removing `app/dev/probe-captures.tsx` (7b.8).
 - The hub's `probe` tab, a placeholder until 7b.7
   ([Slice 7b.4](./04-hub-shell-calls-logs.md)).
 - The resolve itself, its reasons, its probe and the bound, which Slices
@@ -600,11 +637,13 @@ The simulator, in `lib/probe/simulate.test.ts` unless named:
    `lambdaDiv` edit return what `rankPerType` returns over the pool with
    those parameters.
 5. **`keyword-seats`.** On light and deep captures under `inject` that
-   hold rows of both kinds, a budget edit up and one down on `entities`
-   mark both `entities` and the untouched `lore` not faithful with reason
-   `keyword-seats`, and the same with the edit on `lore`. On a capture
-   whose injections hold entity rows only, an `entities` budget edit
-   still marks `lore`, and a `lore` budget edit marks neither. A
+   hold rows of both kinds, with the cascade on, a budget edit up and one
+   down on `entities` mark both `entities` and the untouched `lore` not
+   faithful with reason `keyword-seats`, and the same with the edit on
+   `lore`. With the cascade off, each marks the edited type alone. On a
+   cascade capture whose injections hold entity rows only, an `entities`
+   budget edit still marks `lore`, and a `lore` budget edit marks
+   neither. A
    `minScoreThreshold` edit alone leaves both faithful; on a capture
    with no injections a budget edit leaves both faithful; an edit equal
    to the captured budget leaves both faithful.
@@ -754,7 +793,8 @@ The classifier, the route, canon and gates:
     never `git stash`): criterion 1 fails with the light walk skipping
     the latch on a bypassed row, and with it ordering rows by
     `mmr_score`; criterion 5 fails with the `keyword-seats` check
-    removed, and with it marking the edited type alone; criterion 6
+    removed, with it marking the edited type alone, and with it ignoring
+    the captured cascade; criterion 6
     fails with the chapter comparison removed; criterion 8 fails with
     `replayType`'s refusal let through as a throw, and with every
     replay throw mapped to the refusal; criterion 18 fails with the
@@ -782,6 +822,43 @@ The classifier, the route, canon and gates:
     comment at `per-turn-retrieval.ts:276-279` stays removed; and 7c.8's
     tests under `lib/retrieval/` pass unedited.
 
+What the probe's screens need:
+
+36. A capture of a normal turn carries the run's action id, the tail's
+    position, the first 120 characters of the user action, the open
+    chapter's number (one past the highest closed, 1
+    with none closed), and the story's whole `keywordRetrieval`; so does a
+    capture of a failure at `resolve`, whose query slots are absent. No payload has a `chapter_id`
+    (`lib/pipeline/definitions/per-turn-retrieval.test.ts`,
+    `lib/probe/payload.test.ts`).
+37. After a whole turn, the capture's `action_id` equals the `action_id`
+    on the reply's `story_entries` create delta, and after a regenerate
+    the new capture's equals the new reply's while the first capture's
+    matches no reply (an integration test over `submitTurn` and
+    `regenerateTurn`).
+38. Entity candidates carry kind and status, thread candidates status,
+    chapter candidates their number, and the other types none of them;
+    the ranker's results over the existing fixtures don't change
+    (`lib/probe/payload.test.ts`, `lib/retrieval/source-rows.test.ts`,
+    `lib/retrieval/ranker.test.ts`).
+39. The written `summary` parses under its schema and agrees with the
+    payload stored beside it, for a light, a deep and a failed capture;
+    a capture failed at `resolve` still names its action's words
+    (`writer.test.ts`). The migration leaves `probe_captures` empty with
+    `payload` its last column, and
+    `grep -rn --exclude-dir=migrations "payload_size\|payloadSize" lib app e2e`
+    prints nothing: the old migrations keep the name.
+40. With the arm set, a failed pass writes a light capture with no
+    vectors and leaves the arm set, and the next successful pass writes a
+    deep one and clears it (`per-turn-retrieval.test.ts`). It fails with
+    the failure path passing the armed mode through (mutation check,
+    recorded in the PR).
+41. If [Slice 7b.5](./05-delta-log.md) has landed with its index, or
+    Milestone 7c's
+    [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
+    with its column: `lib/db/migrations` keeps theirs, this slice's
+    journal entry follows them, and `pnpm db:check` passes.
+
 ## Tests
 
 - **Unit (vitest, `--project unit`).**
@@ -808,10 +885,6 @@ The classifier, the route, canon and gates:
 - **Device.** None: nothing here is native-specific.
 
 ## Open questions
-
-- **A failure before the pools spends an armed deep capture** on a
-  capture with no vectors, as a failed sync does today. This slice
-  keeps that; the deep arm's scope is the session's.
 
 - **Does `failure_detail` redact secrets?** It stores an error's
   message, which can be a provider's, in a capture the database keeps

@@ -46,8 +46,11 @@ Off by default, opt-in via a two-level gate:
   when the effective app-level master gate is off.
 
 Both must be on for new captures to write. Existing captures stay
-inspectable when either toggle flips off; only new-capture writes
-stop. Flipping a toggle never removes a capture: user-initiated
+inspectable when the story's toggle flips off; only new-capture writes
+stop. The app-level gate also closes the
+[Diagnostics Hub](../ui/screens/diagnostics/diagnostics.md) the probe is
+a tab of, so no capture can be opened while it is off. Flipping a toggle
+never removes a capture: user-initiated
 removal is always explicit (per-capture delete or "clear all"), and
 the only implicit removal is
 [FIFO eviction](#eviction--fifo-at-100-captures-per-story) once a
@@ -105,6 +108,10 @@ Pre-pass DB reads (`readSceneSource`, `readPromptBuffer`,
 `'pre_read'`. If the turn's abort signal fired concurrently (user
 cancel), no capture is written and the phase returns `aborted`.
 
+A failed pass is always captured light, whatever was asked for: it can't
+be simulated, so its vectors would be waste, and the
+[deep request](#deep-mode-per-capture-opt-in) stays for the next try.
+
 An empty pool is **not** a failure: a pass over an empty pool succeeds,
 writing `failure_reason`, `failure_stage`, and `failure_detail` as `null`
 with zero-size funnels. Turn 1 of a fresh story reads this way.
@@ -114,12 +121,28 @@ with zero-size funnels. Turn 1 of a fresh story reads this way.
 Per capture:
 
 - **Identity.** `capture_version`, `branch_id`, `target_entry_id`
-  (the entry whose retrieval this drove), `chapter_id`,
-  `captured_at`, `capture_mode = 'light' | 'deep'`,
-  `embedding_model_id` active at capture. The version is bumped
-  whenever a captured field's shape or meaning changes, and a decode
-  refuses any payload that is not current rather than silently
-  misreading it (see [one capture format](#simulatable-parameters)).
+  (the user action this pass answered), `action_id`, `entry_number`,
+  `action_excerpt`, `chapter_number`, `captured_at`, `capture_mode = 'light' | 'deep'`,
+  `embedding_model_id` active at capture.
+  - `action_id` is the run's, the one its reply's create delta carries, so
+    a capture and the reply it fed can always be matched: only a reversal
+    removes that delta, and a fork copies it with its action id. The match
+    is against the reply's create, never any delta of the action: a first
+    submission's action id also covers the user action, which outlives a
+    regenerate.
+  - `entry_number` is the user action's position, `action_excerpt` its
+    first 120 characters and `chapter_number` the chapter open at the
+    time. All three are stored, not joined: a failed turn takes its user
+    action with it, and a later turn reuses the number. The excerpt is its
+    own field because the first query, which holds the whole action, is
+    absent from a capture that failed before the queries were built.
+    There is no chapter id, since the driving entry is always in the open
+    region.
+
+  The version is bumped whenever a captured field's shape or meaning
+  changes, and a decode refuses any payload that is not current rather
+  than silently misreading it (see [one capture format](#simulatable-parameters)).
+
 - **Tokenizer identity.** `tokenizer: { encoding, version }` — which
   vocabulary priced `tokens_estimated`. A replay under a different
   tokenizer can then warn instead of diverging quietly.
@@ -129,11 +152,13 @@ Per capture:
   `tauRevive`, `minScoreThreshold`, `chapterBoost`, `preFilterTopN`,
   `typeOverhead`. Beside it sit the story-settings knobs the ranker
   does not own — `retrievalBudgets`, `fullChapterInBuffer`,
-  `partialChapterBuffer`, `protectedBuffer`. Embedding the type
+  `partialChapterBuffer`, `protectedBuffer`, and `keywordRetrieval`
+  whole (mode, budget share, scan entries, cascade and its depth).
+  Embedding the type
   rather than restating its fields is what makes a newly added
   tunable a type error here instead of a silently absent capture
-  field. Frozen to capture-time values; the simulator diffs against
-  current story params at inspect time.
+  field. Frozen to capture-time values; inspect compares them with the
+  story's current ones ([Param drift](#param-drift)).
 - **The queries.** Three to six of them — the fixed Q1-Q3 slots,
   absent ones included, plus one per emitted Q4. The
   [query stack](./retrieval.md#query-construction--the-query-stack) is
@@ -180,6 +205,12 @@ Per capture:
   - `display_name` — denormalized name / title at capture time.
     Survives row deletion / edit so the probe stays readable
     indefinitely.
+  - What the row was at capture time, where the scores don't say it: an
+    entity's `entity_kind` and `status`, a thread's `status`, a chapter's
+    `chapter_number`. Snapshots for the same reason as the name; joined
+    live, they would print today's status beside an old turn's scores.
+    Lore's priority needs no field (it is `pin_signal` times 100), and a
+    happening's age is `chapters_old`.
   - `display_text` — the exact string the ranker priced. **Null on a
     pre-filtered row**, which the simulator can never seat.
   - `sims` — per-query cosine similarities, positionally aligned with
@@ -207,10 +238,14 @@ Per capture:
     [`retrieval.md → Token estimation`](./retrieval.md#token-estimation)).
   - `embedding_stale` flag at capture time
     (per [`retrieval.md → Compute lifecycle`](./retrieval.md#compute-lifecycle)).
+    Always false: a stale row is left out of the pool and only
+    [counted](#stale-rows).
 - **Pool funnel summary per type.** `pool_size`,
   `pre_filtered_size` (capped at 200 per
   [pre-filter rule](./retrieval.md#diversity--mmr)),
-  `selected_count`, `tokens_used`, `type_budget`.
+  `selected_count`, `tokens_used`, `type_budget`. `selected_count` and `tokens_used`
+  include the type's keyword seats, which spend its budget without being
+  ranked; `pool_size` doesn't.
 - **Structural floor.** List of must-inject rows (`StructuralFloorRow`,
   owned in `lib/db/probe-capture-types.ts` and exported from `lib/db`)
   carrying `{ target_kind, target_id, display_name, source, tokens }`:
@@ -288,9 +323,14 @@ Storage cost is 40-80x light mode gzipped — measured at dim 384 and
 dim 768 respectively on the fixture under
 [Capture cost](#capture-cost), whose write cost is the sharper
 constraint. Lets the simulator re-tune `λ_div` (MMR diversity) — see
-[Simulatable parameters](#simulatable-parameters). Toggled on a
-per-capture basis from the reader's per-turn probe affordance
-**before turn-fire**; can't be retrofitted onto a light capture.
+[Simulatable parameters](#simulatable-parameters). Asked for with the
+reader's Deep checkbox **before the turn is sent**; can't be retrofitted
+onto a light capture.
+
+The request belongs to the branch it was made on and is spent by one
+saved deep capture. A turn on another branch, a failed retrieval, a
+failed write and a turn the gates keep from capturing all leave it
+standing.
 
 ### Capture format
 
@@ -299,19 +339,30 @@ Stored in a new `probe_captures` table:
 ```sql
 probe_captures {
   branch_id TEXT, id TEXT,                    -- composite PK; branch-scoped, NOT copied on fork
-  target_entry_id TEXT,                       -- FK-less story_entries.id (branch-scoped, resolved via (branch_id, id)); the entry whose retrieval this drove
+  target_entry_id TEXT,                       -- FK-less story_entries.id (branch-scoped, resolved via (branch_id, id)); the user action whose retrieval this drove
+  action_id TEXT,                             -- the run's; matches the reply's create delta
   captured_at INTEGER,
   capture_mode TEXT,                          -- 'light' | 'deep'
   embedding_model_id TEXT,                    -- nullable; model active at capture (null on resolve failure when unset)
   failure_reason TEXT,                        -- nullable CaptureFailureReason ('init' | 'call' | 'unexpected')
-  payload BLOB,                               -- gzipped JSON of the per-capture record
-  payload_size INTEGER,                       -- pre-compression size for storage UI
+  summary TEXT,                               -- JSON: what a list row shows, so the list never unpacks a payload
+  payload BLOB,                               -- gzipped JSON of the per-capture record; last, so reading any other column never walks it
   PRIMARY KEY (branch_id, id)
   -- No FK on (branch_id, target_entry_id): story_entries has a composite
   -- PK so a single-column FK is impossible, and entry refs are FK-less
   -- by design (entries are hard-deleted on rollback). Resolved in app code.
 }
 ```
+
+**`summary`** holds the capture version, `entry_number`,
+`chapter_number`, `action_excerpt`, the seated count per type, tokens used and budgeted over the five types, the rows
+skipped for budget, and `failure_stage` with `failure_detail`. The writer
+builds it from the payload it is about to store, so the two can't
+disagree. A list that unpacked its payloads instead would read about
+18 MB of JSON per deep capture to draw one card.
+
+**A capture's size** is its stored size, `length(payload)`, which SQLite
+answers from the row's header without reading the blob.
 
 Branch-scoped, but a fork skips it, as it does `pipeline_runs` — see
 the branch-copy manifest under
@@ -458,14 +509,41 @@ Adds in a deep capture, where the per-row vectors let MMR re-run:
 - `k_pin` per-type — re-scale the pin multiplier against stored
   `sim_blend`, `recency_factor` and `pin_signal`. Needs no field the
   capture does not already carry.
-- `pin_signal` overrides — let the user simulate "what if I pin /
-  unpin this row?" by overriding `pin_signal` per-row. Rests on the
+- `pin_signal` overrides — simulate "what if I pin / unpin this row?" by
+  overriding `pin_signal` per-row. The capture supports it and v1 builds
+  no control for it
+  ([parked](../parked.md#per-row-pin-overrides-in-the-probe-simulator)).
+  Rests on the
   same field `λ` does: an override has to recompute `recency_factor`,
   and the captured `(recency_factor, pin_signal)` pair pins down the
   underlying age only while `pin_signal < 1` — at exactly 1 the factor
   is 1 regardless of age. `chapters_old` is what closes that.
 - `λ_div` (MMR diversity) — the candidate-vs-candidate cosines
   themselves.
+
+**Only the per-type budgets are story settings.** The rest are the app's
+constants
+([Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)), so
+simulating them serves the
+[retrieval tuning pass](../followups.md#tuning-and-play-testing), which
+changes them in code. The probe writes neither.
+
+#### Edits a capture can't answer exactly
+
+The simulator says so per type rather than returning a plausible number:
+
+- **`keyword-seats`** — a budget edit on entities or lore while
+  `keyword_injections` holds a row of the edited kind, seated or cut. A
+  type's seat cap is a share of its budget, and a seated row left the pool
+  with no scores to put back. The other of the two types is marked as well
+  when the captured `keywordRetrieval.cascade` is on, since a seated row's
+  text is then searched for the other type's keywords.
+- **`chapter-boost`** — on happenings, whenever the simulated chapter
+  selection differs from the captured one: the selected chapters decide
+  which happenings are boosted.
+- **`pre-filtered-row`** — a deep edit that lifts a row out of the
+  pre-filtered tail. It has no text and no token cost, so that type gets
+  no result at all; the others keep theirs.
 
 #### Two traps in re-walking the threshold
 
@@ -495,10 +573,11 @@ read such a row as scored, compare `undefined < threshold` as
 selection with no error.
 
 Rather than gate each field, `decodeCapture` refuses any payload
-whose `capture_version` is not current. `decodeCaptures` routes the
-throw into its `corrupt` lane, so the row stays listed and deletable
-instead of blanking the browse screen — which is what makes refusing
-safe. Downstream code may therefore assume every decoded payload is
+whose `capture_version` is not current. That is safe because the row
+stays listed and deletable: the capture list reads the summary, which
+names the version, and a payload that turns out damaged says so when it
+is opened. `decodeCaptures` routes the same throws into its `corrupt`
+lane. Downstream code may therefore assume every decoded payload is
 current, and no consumer carries a version branch.
 
 ### Non-simulatable parameters
@@ -527,8 +606,7 @@ These are captured-state, not parameter-state. The simulator
 operates on the pool that **was** there. Tuning that affects pool
 composition (e.g., switching `fullChapterInBuffer`, adjusting
 `partialChapterBuffer` or `protectedBuffer`) requires fresh
-turns — the simulator surfaces those params as read-only with a
-"regenerate to test" hint.
+turns.
 
 ### Cross-capture aggregation — out of scope for v1
 
@@ -538,7 +616,8 @@ selection size?" — that aggregate view is the natural next ask but
 introduces a query / filter / chart UX that's much heavier than
 single-capture inspection. v1 ships single-capture only; the
 empirical-tuning workflow is "browse captures, simulate the
-suspicious ones, eyeball the diff, apply if confident."
+suspicious ones, compare the diffs across several, then change the
+setting or the constant."
 
 If aggregate analysis becomes load-bearing for tuning beyond v1,
 follows as a separate surface. Documented as a v1 limitation rather
@@ -550,25 +629,22 @@ than a planned feature.
 
 ### Stale rows
 
-Rows captured with `embedding_stale=1` show up in two places:
-
-- The per-type **stale-row count** in the funnel summary (rows
-  excluded from the pool because vec0 didn't have them).
-- Per-row `embedding_stale` flag where applicable (a row that
-  entered the pool before being marked stale during the same
-  retrieval pass, edge case but possible).
-
-The stale count is the answer to "why isn't X being retrieved?" when
-X exists in the metadata table but its vector is degraded.
+A row whose embedding is stale never enters the pool, so it has no
+candidate record. The per-type **stale-row count** is all a capture says
+about it, and it is the answer to "why isn't X being retrieved?" when X
+exists in the metadata table but its vector is degraded. It normally
+reads zero: the pre-retrieval sync embeds every dirty row first.
 
 ### Branch fork and capture portability
 
-A capture is meaningful only against the branch where it was
-written. Captures don't copy on fork. The probe surface enforces
-this: opening a capture from branch A while currently on branch B
-prompts a switch (or shows the capture in read-only inspect with a
-"switch to branch A to simulate" CTA). Simulation against a capture
-from a different branch is disabled.
+A capture belongs to the branch it was written on, and captures don't
+copy on fork: the candidate pool it records diverges with the fork.
+Reading one needs nothing from that branch. Inspect and simulate use only
+the capture, so both work whichever branch the story is on.
+
+A turn from before a fork stands on both branches, and its capture stays
+with the parent. The reader's probe action on the fork finds it there by
+`action_id`.
 
 ### Embedding model swap
 
@@ -581,24 +657,24 @@ What's not portable: the candidate vectors themselves (deep mode
 only). They live in the vector space of the model active at
 capture. If the story's `embedding_model_id` swaps after a deep
 capture, the captured vectors no longer share a space with the
-current store. The simulator surfaces this — `λ_div` simulation
-remains valid (it operates within the captured space), but a
-warning notes that captured vectors are decoupled from the live
-store.
+current store. `λ_div` simulation stays valid, since it compares captured
+vectors only with each other. Inspect names both models on its settings
+line ([Param drift](#param-drift)).
 
 Light captures are entirely model-agnostic post-capture; the swap
 doesn't affect them at all.
 
 ### Param drift
 
-If the params snapshot at capture differs from the story's current
-params (the user has edited `λ_type` since the capture), the inspect
-view treats the **captured params** as the live state being
-inspected — that's the configuration that produced these scores.
-A header badge marks the drift; hovering shows the diff. Switching
-to simulate mode pre-fills the simulator panel with the **current**
-story params, so the user is naturally comparing "as captured" vs
-"as currently configured."
+What a capture ran under can differ from now: the story's budgets, buffer
+or keyword settings, its embedding model, the tokenizer, or the ranker's
+own constants after an app update. Inspect shows the **captured** values,
+the configuration that produced these scores, and lists what changed
+since on one line that opens to both values.
+
+The simulator starts from the captured values too, so an empty edit shows
+no differences. One control fills in the story's current budgets, which
+is how "as captured" is compared with "as configured now".
 
 ### Common-knowledge happenings
 
@@ -640,6 +716,10 @@ decoupled failure taxonomy (`CaptureFailureReason` in
   falling back to `'unknown error'` if empty and capped at 1,000
   characters (truncated with `'…'`).
 
+A failed turn is reversed with its user action, so a failed capture's
+`target_entry_id` normally names an entry that is gone. The capture list
+is the way to it.
+
 The payload body contains whatever partial state was reached:
 
 - Failure at `resolve`, `pre_read`, `sync`, or `source_load` — absent
@@ -647,6 +727,8 @@ The payload body contains whatever partial state was reached:
   (`embedding_model_id` may be `null` on a `resolve` failure if unset;
   `prompt_buffer_tokens` defaults to `0` if `readPromptBuffer` has not
   completed).
+- Failure at `floor_queries` — the floor if it was built, and absent
+  query slots.
 - Failure at `query_embed` (including a bounded timeout, which
   synthesizes `'call'` rather than passing `cancelled: true` to the
   capture writer) — captures the floor and query text with no sims;
@@ -672,8 +754,8 @@ M7.5). `assertCaptureShape` checks membership in the known reason and
 stage sets plus the co-occurrence invariant, refusing any payload that
 omits or mixes them rather than backfilling off the row column — the
 payload is the single source `replayType` consults, and a stale column
-deciding a replay's outcome is worse than the capture surfacing as
-corrupt in the browse list.
+deciding a replay's outcome is worse than the capture reading as damaged
+when it is opened.
 
 Stale counts read zero on a failure arm. The failure carries at most one
 un-split scalar with no per-type breakdown, so spreading it across five
@@ -685,18 +767,25 @@ showing the reason, stage, verbatim detail, and reached partial state
 ([`memory-probe.md → Failed retrieval capture`](../ui/screens/memory-probe/memory-probe.md#failed-retrieval-capture)).
 Simulation is disabled for every `failure_reason !== null` capture (no
 complete ranking to re-run), and no embedder-remediation CTA is shown
-for `'unexpected'` faults. M7.5 **Re-capture** catches
-`RetrievalFaultError` and writes the same `'unexpected'` capture before
-surfacing the fault. See
+for `'unexpected'` faults. See
 [`2026-11-28-retrieval-failure-capture-taxonomy.md`](../explorations/2026-11-28-retrieval-failure-capture-taxonomy.md).
 
 ### Capture write failure
 
 A capture write that fails (disk full, schema constraint, gzip
 error) does NOT block the turn. The failure logs and the turn
-proceeds without a capture. Repeated failures surface as a banner
-in Story Settings · Memory · Probe ("Last N captures failed to
-write").
+proceeds without a capture. The writer counts consecutive failures per
+story in memory, cleared by the next capture that saves and by a restart,
+and the count shows in the probe tab and in Story Settings · Memory ·
+Probe.
+
+### No re-capture
+
+An earlier turn's retrieval can't be run again. The pass reads the branch
+as it is now, and its scene, last summary and emitted queries all come
+from the latest narrative entry. Once a turn's reply lands, that entry is
+the reply, so even the newest turn's re-run would answer for the next
+turn. A turn that ran with the probe off has no capture, for good.
 
 ---
 
@@ -705,7 +794,10 @@ write").
 Landed in [`data-model.md`](../data-model.md):
 
 - New table `probe_captures` per the
-  [Capture format](#capture-format) shape above.
+  [Capture format](#capture-format) shape above. `action_id` and `summary`
+  are required, joined it with capture version 8, and `payload_size` left.
+  That migration recreates the table empty: the version makes every older
+  capture unreadable, so there is nothing to carry over.
 - Memory probe's app-level gate is `app_settings.diagnostics.enabled`
   (boolean inside the existing diagnostics JSON, not promoted to a
   column — matches the placement pattern of every other debug

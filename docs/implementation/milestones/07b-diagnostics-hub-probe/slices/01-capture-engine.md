@@ -683,7 +683,7 @@ rest:
   becomes true of the entries, not of the error, since two refusals name
   a table.
 - `diagnostics.md` → Buffer-truth indication: "stays exact under tiered
-  eviction" (`:377`) becomes conservative, with the same reason.
+  eviction" (`:380`) becomes conservative, with the same reason.
 - `docs/implementation/milestones/01-spine/slices/05b-stub-and-recovery.md`:
   the recovery modal that "lands with the Diagnostics Hub later"
   (`:67-68`) ships as `CrashRecoveryModalHost` (`app/_layout.tsx:158`);

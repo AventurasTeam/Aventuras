@@ -2,241 +2,263 @@
 
 **Wireframe:** [`memory-probe.html`](./memory-probe.html) — interactive
 
-Power-user diagnostic surface for inspecting per-turn retrieval state
-and re-tuning ranker parameters against captured state. Embedding-mode
-only; gated behind a two-level toggle (App Settings · Diagnostics
-master gate + Story Settings · Memory · Probe). Off by default.
+Power-user diagnostic surface for inspecting what memory retrieval did
+on a turn and re-ranking it under edited values. It is the first tab of
+the [Diagnostics Hub](../diagnostics/diagnostics.md) and has no route or
+chrome of its own. Captures write only while two switches are on: App
+Settings · Diagnostics' master gate and the story's own Probe switch in
+Story Settings · Memory. Both are off by default.
 
 The capture model and simulator math contract live in
 [`docs/memory/probe.md`](../../../memory/probe.md). This doc owns the
-screen UX.
+tab's UX.
 
 Cross-cutting patterns this screen consumes:
 
-- [`patterns/chips.md`](../../patterns/chips.md) — filter chips
-  in the capture-list filter row.
+- [`patterns/tabs.md`](../../patterns/tabs.md) — an open capture's seven
+  sections, a Select on tablet and phone.
+- [`patterns/toolbar.md`](../../patterns/toolbar.md) — the capture list's
+  filter row.
+- [`patterns/chips.md`](../../patterns/chips.md) — the list's and the
+  score tables' filters.
 - [`patterns/forms.md → Select primitive`](../../patterns/forms.md#select-primitive)
-  — sort dropdown + branch dropdown.
-- [`patterns/lists.md`](../../patterns/lists.md) — large capture
-  table virtualization + empty / no-results states.
-- [`patterns/alert-dialog.md`](../../patterns/alert-dialog.md) —
-  `Clear all captures` destructive confirm.
+  — the sort dropdown.
+- [`patterns/lists.md`](../../patterns/lists.md) — the score tables'
+  virtualization, empty and no-results states.
+- [`patterns/overlays.md`](../../patterns/overlays.md) — the row detail
+  Sheet, and the values Sheet on phone.
+- [`patterns/alert-dialog.md`](../../patterns/alert-dialog.md) — the
+  delete, clear-all and export confirms.
 
 Cross-refs:
 
-- [`memory/probe.md`](../../../memory/probe.md) — capture model,
-  simulator contract, schema delta.
 - [`memory/retrieval.md → The ranker`](../../../memory/retrieval.md#the-ranker)
-  — terminology (`sim_blend`, `recency_factor`, `kw_boost`,
-  `pin_signal`, `chapter_boost`, MMR, budget-fill) the probe
-  surfaces.
-- [`memory/edge-cases.md → v1 limitations`](../../../memory/edge-cases.md#v1-limitations)
-  — probe was previously parked; this design lands it.
-- [Edit restrictions during in-flight generation](../../principles.md#edit-restrictions-during-in-flight-generation)
-  — applies to "Apply to story settings" from the simulator.
-- [`reader-composer.md`](../reader-composer/reader-composer.md) —
-  per-turn probe entry point lives there.
-- [`app-settings.md`](../app-settings/app-settings.md) — diagnostics
-  master gate under the Diagnostics tab governs probe writes.
-- [`story-settings.md`](../story-settings/story-settings.md) — per-story
-  Probe activation + capture-list entry point in Memory tab.
+  — the terms the probe surfaces (`sim_blend`, `recency_factor`,
+  `kw_boost`, `pin_signal`, `chapter_boost`, MMR, budget-fill).
+- [`reader-composer.md → Per-entry actions`](../reader-composer/reader-composer.md#per-entry-actions)
+  — the reader's probe action and the Deep checkbox.
+- [`story-settings.md → Probe`](../story-settings/story-settings.md#probe)
+  — the story's switch, its stats and `Clear all captures`.
+- [`app-settings.md → APP · Diagnostics`](../app-settings/app-settings.md#app--diagnostics)
+  — the master gate.
 
 ## Surfaces
 
-The screen has three modes, navigated within one route:
+The tab has three modes:
 
-- **Capture list** — default landing view. Browse and filter
-  captures for the current story / branch.
-- **Inspect** — a single capture opened for read-only viewing.
-- **Simulate** — same capture, side-by-side with a re-run under
-  edited parameters.
+- **Capture list** — the landing view: the selected branch's captures.
+- **Inspect** — one capture, opened read-only.
+- **Simulate** — the same capture re-ranked under edited values.
 
-Inspect and simulate share the capture-detail layout; simulate
-augments it with a param panel and diff highlighting.
+The hub's [story selector](../diagnostics/diagnostics.md#story-selector)
+picks the story and branch; the tab adds no picker of its own, except
+that on phone the branch picker sits in its filter row, as on the hub's
+other story-anchored tabs. An open capture is the tab's pushed detail at
+every tier: it replaces the list, the top bar reads
+`Diagnostics · entry #46`, and Back steps simulate → inspect → list
+before it leaves the hub. On phone the hub's tab picker and story row hide while it is
+open ([Mobile expression](../diagnostics/diagnostics.md#mobile-expression)).
+
+**The tab writes nothing to the story.** Its only writes are deleting
+captures, so nothing here waits for a running turn.
 
 ## Capture list
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ <story> / Memory probe          [status][actions][⛭][←]      │ ← top bar
+│ [←] Diagnostics                                          [⚲] │ ← the hub
+│ Memory probe (12) │ Per-turn inspector │ Call log │ …        │
+│ Story [Aria's Descent ▾]   Branch [main ▾]                   │
 ├──────────────────────────────────────────────────────────────┤
-│ Probe mode: ON · 47 / 100 captures · 12.4 MB                 │ ← status strip
-│ Branch: [main ▾]   Sort: [recency ▾]   [⟳]   [clear all]     │ ← filter row
+│ Probe on · 47 of 100 captures · 12 on this branch · 4.6 MB   │ ← status line
+│ [All] [Failed] [Deep]   Sort [Newest ▾]   [Clear all captures]│ ← filter row
 ├──────────────────────────────────────────────────────────────┤
-│ Captures                                                      │
 │  ┌──────────────────────────────────────────────────────┐    │
-│  │ ch.4 · turn 87 · 2026-05-09 14:22 · light · 42 KB    │    │
-│  │ 12 entities · 5 lore · 8 happenings · 2 threads · 1 cs│    │
-│  │ 1840 / 1800 budget · 3 over-budget skipped            │    │
+│  │ ch. 4 · entry #46 · 14:22 · light · 97 KB             │    │
+│  │ "Aria reaches for the locked drawer, hesitates…"      │    │
+│  │ 4 entities · 3 lore · 4 happenings · 1 thread · …     │    │
+│  │ 3,965 / 5,500 tokens · 2 skipped for budget           │    │
 │  └──────────────────────────────────────────────────────┘    │
 │  ┌──────────────────────────────────────────────────────┐    │
-│  │ ch.4 · turn 86 · ...                                  │    │
-│  │ ...                                                   │    │
+│  │ ch. 4 · entry #42 · 13:58 · light · 4 KB              │    │
+│  │   Not in the story now                                │    │
+│  │ "We go down to the crypt before the lamps are lit."   │    │
+│  │ Failed (unexpected · KNN & pools): SQLITE_BUSY: …     │    │
 │  └──────────────────────────────────────────────────────┘    │
-│  ...                                                          │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-### Status strip
+The list reads each capture's
+[summary](../../../memory/probe.md#capture-format) and never unpacks a
+capture. It follows new captures, deletions and reversals by itself, so
+it has no Refresh.
 
-Shows current state of the probe-mode toggles plus storage usage.
-Click → opens Story Settings · Memory · Probe.
+### Status line
 
-States:
+- **On:** `Probe on · 47 of 100 captures · 12 on this branch · 4.6 MB`.
+  The cap and the size are the story's, across its branches; the size is
+  what the captures take on disk.
+- **At the cap** it adds `each new capture replaces the oldest`.
+- **Story switch off:** `Probe off for this story · 47 captures kept`,
+  then the branch's count and the size, with a link to Story Settings ·
+  Memory. The captures stay inspectable.
 
-- `Probe mode: ON · N / 100 captures · X MB` — both toggles on,
-  captures accumulating.
-- `Probe mode: OFF (story) · N existing captures · X MB` — app-level
-  on, story-level off. Captures stop; existing inspectable.
-- `Probe mode: OFF (app) · N existing captures · X MB` — app-level
-  off. Same behavior; click → opens App Settings · Diagnostics.
-- `Probe mode never on · no captures` — never enabled. Empty state
-  with link to enable.
+There is no state for the app's switch being off: the hub shows its own
+master-off state then
+([Diagnostics off](#diagnostics-off)).
 
 ### Filter row
 
-- **Branch dropdown** — defaults to current branch. Select a
-  different branch to see captures from that branch (read-only;
-  simulate stays disabled until the user switches branches).
-- **Sort** — recency (default), tokens used, drop count, capture
-  size, capture age.
-- **Refresh** — re-reads the captures list. Useful if a turn just
-  landed and the list hasn't auto-updated.
-- **Clear all** — destructive. Confirm dialog: "Delete all N
-  captures for this story? Cannot be undone." On confirm, deletes
-  all captures across all branches of this story.
+- **Filters:** `All` (default), `Failed`, `Deep`. The list is the only
+  way to a failed capture: its turn was undone with it, so no entry in
+  the reader leads there.
+- **Sort:** newest (default), tokens used, rows skipped for budget, size.
+- **Clear all captures** — destructive. Its confirm names the count and
+  the size, and covers every branch of the story.
 
 ### Capture cards
 
-One card per capture. Compact summary so users can scan for
-"the turn where retrieval went weird":
+One card per capture, so users can scan for "the turn where retrieval
+went weird":
 
-- Pointer line: `ch.<n> · turn <m> · <timestamp> · <mode> · <size>`
-- Selection summary: per-type counts in fixed order (entities,
-  lore, happenings, threads, chapter summaries).
-- Budget line: total tokens used / total budget across all per-type
-  pools, plus a tail noting drop counts ("3 over-budget skipped").
+- **Pointer line:** `ch. <n> · entry #<n> · <time> · <mode> · <size>`.
+  Chapter and entry are the ones at capture: the chapter that was open,
+  and the user action the turn answered.
+- **The action's first words.** Entry numbers are reused after a rollback,
+  so the number alone can't say which turn this was. Two takes of one
+  action share its words; the time and the tag below tell those apart.
+- **Counts:** rows seated per type, in fixed order (entities, lore,
+  happenings, threads, chapter summaries).
+- **Budget line:** tokens used of the five budgets' total, and the rows
+  skipped for budget when there are any. A type never spends over its
+  budget.
 
 Card states:
 
-- **Default** — clickable, hover lifts.
-- **Failed capture** — red left-edge accent, replaces the budget
-  line with a single truncated line showing reason, stage, and
-  detail:
+- **Default** — press opens the capture.
+- **Not in the story now** — a tag on a capture whose reply no branch of
+  the story holds: regenerated away, rolled back, or never landed. A
+  running turn's capture carries no tag.
+- **Deep** — the mode reads `deep`, toned.
+- **Failed** — a red left edge, and one line showing reason, stage and
+  detail in place of the counts and the budget:
   - `init` → `Failed (embedder init · <stage>): <detail>`
   - `call` → `Failed (embedder call · <stage>): <detail>`
   - `unexpected` → `Failed (unexpected · <stage>): <detail>`
-    Stage display labels map 1:1 from `CaptureFailureStage`
-    ([`memory/probe.md → Failed captures`](../../../memory/probe.md#failed-captures)):
-    `embedder config` (`resolve`), `pre-pass read` (`pre_read`),
-    `embedding sync` (`sync`), `source load` (`source_load`),
-    `floor & queries` (`floor_queries`), `query embed`
-    (`query_embed`), `KNN & pools` (`knn`), `chapter rank`
-    (`rank_chapters`), `happenings pool` (`happenings_pool`),
-    `ranking` (`rank_all`).
-- **Deep capture** — small `deep` badge after the mode marker.
-- **From other branch** — gray dim, branch pill `(branch: <name>)`
-  in pointer line; clicking opens read-only inspect with a "switch
-  to branch X to simulate" CTA.
 
-Click → opens inspect for that capture.
+  Stage display labels map 1:1 from `CaptureFailureStage`
+  ([`memory/probe.md → Failed captures`](../../../memory/probe.md#failed-captures)):
+  `embedder config` (`resolve`), `pre-pass read` (`pre_read`),
+  `embedding sync` (`sync`), `source load` (`source_load`),
+  `floor & queries` (`floor_queries`), `query embed` (`query_embed`),
+  `KNN & pools` (`knn`), `chapter rank` (`rank_chapters`),
+  `happenings pool` (`happenings_pool`), `ranking` (`rank_all`).
+
+- **Unreadable** — "Unreadable: written by an older version of the app",
+  or "Unreadable: this capture is damaged" for one that fails to unpack.
+  `Delete` is its only action. The first shows from the summary; damage
+  shows once the capture is opened.
 
 ### Empty states
 
-- **Probe mode just enabled, no captures yet:**
-  "Probe mode is on but no captures yet. Generate the next turn to
-  capture." Link to reader.
-- **Probe mode off, no historical captures:**
-  "Probe mode is off. Captured turns will appear here when enabled."
-  - Activate button (toggles story-level on; app-level on if needed,
-    with a confirm explaining both gates).
-- **Filtered out by branch:** "No captures for branch X", with a
-  link to the current-branch view.
+- **Probe on, no captures:** "No captures yet. The next turn in this
+  story writes one."
+- **Probe off, no captures:** "The probe is off for this story, so its
+  turns write no captures. Turn it on in Story Settings · Memory", with
+  the place's name a link. The tab has no switch of its own.
+- **None on this branch:** "No captures on this branch. A fork starts
+  with none; the branch it came from keeps its own."
+- The filter row stays in every one of these but the two with no captures
+  at all: on phone it holds the branch picker, the way off an empty
+  branch.
+- **No match for a filter:** the
+  [no-results state](../../patterns/lists.md#empty-list--table-state).
 
 ## Capture detail (inspect mode)
 
 ```
 ┌───────────────────────────────────────────────────────────────┐
-│ <story> / Memory probe / ch.4 · turn 87  [status][⛭][←]      │ ← top bar
+│ [←] Diagnostics · entry #46                               [⚲] │
 ├───────────────────────────────────────────────────────────────┤
-│ ch.4 · turn 87 · 2026-05-09 14:22 · light                     │ ← header strip
-│ branch: main · entry: e_2876 [→ open in reader]               │
-│ ⚠ params differ from current story · 3 changes [▾]            │ ← drift badge
-│ [Simulate] [Re-capture] [Export] [Delete capture]             │ ← actions
+│ ch. 4 · entry #46 → · main · 22 Dec 14:22 · light · tr_92mp   │
+│ "Aria reaches for the locked drawer, hesitates, and looks…"   │
+│ ▸ 3 settings have changed since this capture                  │ ← settings line
+│ [Simulate] [Export] [Delete]                                  │
 ├───────────────────────────────────────────────────────────────┤
-│ Tabs: Queries | Entities | Lore | Happenings | Threads | CS | Selected │
+│ Selected │ Queries │ Entities │ Lore │ Happenings │ Threads │ … │
 ├───────────────────────────────────────────────────────────────┤
-│                                                                │
-│  (selected tab content, scrolls)                              │
-│                                                                │
+│  (the section's content, scrolls)                             │
 └───────────────────────────────────────────────────────────────┘
 ```
 
 ### Header strip
 
-- Pointer line: chapter / turn / timestamp / capture mode.
-- Branch and entry id; entry id is a deep link that opens the
-  reader scrolled to that entry.
-- **Drift badge** — only shown when captured params differ from
-  current story params. Expandable: shows the diff (param name,
-  captured value, current value). Inspect mode treats captured
-  params as the live state being inspected.
-- Action buttons:
-  - **Simulate** — switch to simulate mode (see below).
-  - **Re-capture** — re-runs the retrieval pass against the current
-    story state under current params, writes a new capture
-    pointing at the same `target_entry_id`. Useful for "is this
-    still missing X under current params?" Costs a fresh embed of
-    each present query — one to six of the three to six the capture
-    stored (~20-100 ms local each; ~50-300 ms provider). Does
-    NOT regenerate the prose turn.
-  - **Export** — downloads the capture as a JSON blob (gzipped
-    payload + metadata). Includes prose snippets — user is
-    responsible for redaction before sharing.
-  - **Delete capture** — removes this capture only; confirm dialog.
+- **Pointer line** — the card's, with the branch and the date.
+- **`Not in the story now`** — the card's tag, shown here too.
+- **The entry link** follows the
+  [delta log's rule](../diagnostics/diagnostics.md#row-tap-behavior):
+  it is a link only while a reader of the capture's branch is beneath the
+  hub, and plain text otherwise or once the entry is gone.
+- **The run's action chip** opens the turn's run in the per-turn
+  inspector, with its calls and log lines, or the inspector's aged-out
+  state once the run has left the buffer.
+- **The settings line** — shown when what the capture ran under differs
+  from now. Quiet, and it opens to a table of name, captured value and
+  current value. It compares the five budgets, the buffer settings, the
+  keyword settings, the embedding model, the tokenizer, and the app's own
+  ranker values, which only an app update changes.
+- **Actions:**
+  - **Simulate** — see [Simulate mode](#simulate-mode).
+  - **Export** — saves the capture as JSON
+    ([Export format](#export-format)).
+  - **Delete** — this capture only, behind a confirm. The turn isn't
+    touched.
+
+There is no re-capture. Retrieval reads the branch as it is now, and once
+a turn's reply lands the latest entry is that reply, so a re-run would
+answer for the next turn under this one's label.
 
 ### Tabs
 
-Seven tabs. Default to **Selected** when arriving fresh — that's
-the "what actually got injected" view, the most common entry
-question. Switching to a per-type tab drills into the ranker
-mechanics.
+Seven, `Selected` first and the default: "what actually got sent" is the
+most common question. The rest follow the diagnostic flow, query →
+candidates → why they ranked.
 
 #### Queries tab
 
 ```
-Q1 — User action                       embedded · 18 tokens
+Q1 — User action                                   18 tokens
 ┌─────────────────────────────────────────────────────┐
 │ "Aria reaches for the locked drawer, hesitates,..." │
 └─────────────────────────────────────────────────────┘
-[copy]  cosine histogram (deep mode only) ▁▂▅▇▆▃▁
+Best match 0.92 · Linde's vow                      [copy]
 
-Q2 — Structural digest                 embedded · 28 tokens
+Q2 — Scene digest                                  28 tokens
 ┌─────────────────────────────────────────────────────┐
 │ "Aria, Kael, the study. Active threads: the locked  │
-│  letter, betrayal arc. Era: Reform."                │
+│  letter, who sent it."                              │
 └─────────────────────────────────────────────────────┘
-sources: scene=2 entities · location=the_study ·
-         threads=2 active
-[copy]  histogram ▁▂▄▆▇▆▄▂
+Best match 0.86 · Linde's vow                      [copy]
+built from 2 scene entities, the location and 2 active threads
 
-Q3 — Piggyback summary                 embedded · 21 tokens
+Q3 — Last summary                                  21 tokens
 ┌─────────────────────────────────────────────────────┐
 │ "Aria found the diary open to page seven and hid    │
 │  it from Kael."                                     │
 └─────────────────────────────────────────────────────┘
-written by: piggyback tagged block
-[copy]  histogram ▁▃▆▇▅▂▁
+Best match 0.81 · Linde's vow                      [copy]
+from the previous reply
 
-Q4 — Classifier-emitted                2 of 3 · 19 tokens
+Q4 — Asked for by the last reply          2 of 3 · 19 tokens
 ┌─────────────────────────────────────────────────────────────────────────┐
 │ 1  "House Eldrin's history and its sigil"                               │
+│    Best match 0.88 · House Eldrin succession                            │
 │    redundancy 0.10 · 1 of 10 top-K already seated                       │
 │ 2  "who else has read the diary"                                        │
+│    Best match 0.85 · Linde's vow                                        │
 │    ⚠ redundancy 0.80 · 8 of 10 top-K already seated — spent weight on   │
 │      rows the turn already had                                          │
 └─────────────────────────────────────────────────────────────────────────┘
-[copy]  histograms ▁▂▅▇▆▂▁ · ▇▆▂▁▁▁▁
 ```
 
 One block per live query — between one and six, since
@@ -244,12 +266,13 @@ One block per live query — between one and six, since
 An absent slot renders as a muted "not present this turn" row rather
 than being omitted, so a reader can tell "the model emitted no
 summary" from "the panel forgot to draw it." Each present block shows
-full text, token count, copy button, and (in deep mode) a tiny
-cosine-similarity histogram across the candidate pool — useful for
-spotting "this query had no high-sim hits anywhere."
+full text, token count, a copy button and its **best match**: the highest
+similarity it reached in any pool, with the row's name. It answers "did
+this query find anything at all", and reads from the captured
+similarities, so light and deep captures both have it.
 
-The Q2 source breakdown lists which structural fields fed the
-template (sceneEntities count, location, active thread count).
+The Q2 line lists which structural fields fed the template (scene
+entities, location, active threads).
 
 **Q4 carries a redundancy ratio per query**, the share of that query's
 own top-K the structural floor had already seated — see
@@ -315,120 +338,103 @@ with NaN-safe positive range checks (see
 
 Each tab follows the same shape, with type-specific score columns.
 
-**Layout note — wide-table containment.** Score tables have 12-14
-columns and easily exceed available width at narrower viewports
-(phone tier, desktop simulate mode with the param panel taking
-280 px). The table MUST live inside a per-table wrapper element
-with `overflow-x: auto`; horizontal scroll stays scoped to the
-table while the chrome (diff banner, funnel summary, filter chips,
-tabs strip, top-bar) stays anchored. A bare `<table>` without the
-wrapper lets the surrounding surface widen — the user scrolls
-horizontally and the entire view slides off, banner included.
-
 ```
-Funnel: pool 1248 → pre-filter 200 → MMR 18 → selected 12
-Tokens: 1840 / 1800 budget · 3 over-budget skipped
-Stale excluded from pool: 7
+pool 1,248 → kept 200 → above threshold 4 → seated 4   705 of 1,500 tokens
 
-Filter: [all] [selected] [dropped] [bypassed] [stale]
+[All] [Seated] [Dropped] [Revived]
 
-┌──────────────────────────────────────────────────────────────────┐
-│ Name      Sts Q1 Q2 Q3 Q4… blend rec pin kw byp score MMR result │
-├──────────────────────────────────────────────────────────────────┤
-│ Aria      ▣  .82 .91 .77 .81  .83  1.0 .90 .10  -    .85    1  ✓ │
-│ Kael      ▣  .79 .85 .73 .78  .79  1.0 .80 .10  -    .81    2  ✓ │
-│ the_study ⌂  .58 .76 .42 .57  .59  1.0  -  .00  -    .59    3  ✓ │
-│ Vael      ◌  .61 .54 .38 .45  .51  .67  -  .10  -    .44    7  - │ ← pre-filtered
-│ Maelis    ◌  .42 .38 .31 .35  .37  .55  -  .00  -    .20    -  ↓ │ ← below threshold
-│ ...                                                              │
-└──────────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────────────┐
+│ Name               result      score rank  Q1  Q2  Q3 Q4·1 Q4·2 blend │
+├───────────────────────────────────────────────────────────────────────┤
+│ Kael's confession  ✓ seated      .93    1 .76 .71 .62  .52  .69   .68 │
+│ Linde's vow (rev.) ✓ seated      .40    3 .92 .86 .81  .84  .85   .86 │
+│ Old Hael's warning ↓ below thr.  .25    5 .36 .33 .31  .29  .30   .33 │
+│ 195 more below threshold                                              │
+│ 1,048 more, cut before ranking                                        │
+└───────────────────────────────────────────────────────────────────────┘
+  scrolls right → age (ch.) · decay · pin · keyword · chapter
 ```
 
-Funnel summary — same numbers as the capture card, broken out per
-type. Stale-row count below: rows that exist in metadata but didn't
-make it into the vec0 pool.
+**Funnel line** — the pool, what the
+[pre-filter](../../../memory/retrieval.md#diversity--mmr) kept, what
+cleared the threshold, what was seated, and the tokens used of the type's
+budget. It adds the rows skipped for budget and the rows left out for
+having no fresh embedding, each only when it isn't zero. A type's seated
+count and tokens include its keyword matches, which skip the ranking but
+spend its budget; the line then says how many: `seated 5 (1 by keyword)`.
 
-Filter chips — narrow the table to a subset:
+**Filters:** `All` (default), `Seated`, `Dropped`, `Revived` (rows the
+[high-similarity bypass](../../../memory/retrieval.md#high-similarity-bypass--revival-of-decayed-memories)
+exempted).
 
-- **all** (default) — everything.
-- **selected** — only rows that made it into injection.
-- **dropped** — only rows that didn't make it, with the drop reason.
-- **bypassed** — rows whose `bypass_triggered=1` (high-similarity
-  revival).
-- **stale** — rows with `embedding_stale=1` at capture (uncommon —
-  most stale rows aren't even pool candidates, but the edge case
-  where a row goes stale during a retrieval pass shows here).
+**Columns put the outcome first:** name, result, score, rank, then the
+inputs that explain them, one similarity column per live query. By type:
 
-Table columns vary by type:
+- **Entities:** kind and status, similarities, blend, age, decay, keyword.
+- **Lore:** priority, similarities, blend, pin, keyword.
+- **Happenings:** similarities, blend, age, decay, pin
+  (`decay_resistance`), keyword, chapter boost.
+- **Threads:** status, similarities, blend, age, decay.
+- **Chapter summaries:** chapter number, similarities, blend, keyword.
 
-- **Entities**: name, status, per-query sims, sim blend, recency,
-  pin (status-derived), kw boost, bypass, score, MMR rank, result.
-- **Lore**: title, priority, per-query sims, blend, kw boost, score,
-  MMR rank, result.
-- **Happenings**: title, chapter, per-query sims, blend, recency,
-  pin (`decay_resistance`), kw boost, chapter boost, bypass, score,
-  MMR rank, result.
-- **Threads**: title, status, per-query sims, blend, recency, kw
-  boost, score, MMR rank, result.
-- **Chapter summaries**: chapter, title, per-query sims, blend, kw
-  boost, score, MMR rank, result.
+Kind, status and chapter number are the ones at capture. Age is counted
+in chapters and is what the decay read. Lore's priority is its captured
+pin times 100.
 
-Result cell glyphs:
+**Results:**
 
-- `✓` selected (green)
-- `-` pre-filtered (gray; tooltip: rank/pool size, "below pre-filter
-  cut at 200")
-- `⊘` MMR-deduped (gray; tooltip: "redundant with `<other row>`")
-- `↓` below score threshold (gray; tooltip: "score 0.11 < 0.15")
-- `⤴` over-budget (yellow; tooltip: "needs 380 tokens; 200
-  remaining when scanned")
-- `⤴⤴` candidate too large for type (red; tooltip: "needs 800
-  tokens; type budget 500")
-- `⚠` failed-capture marker (when failure occurred mid-type)
+- `✓ seated`
+- `below threshold` — its score after the diversity step fell under the
+  minimum, or it ranked behind a row that did. A row too close to one
+  already picked lands here: the diversity step lowers a score, it never
+  drops a row.
+- `over budget` — it needed more tokens than were left.
+- `too large for the budget` — it alone needs more than the type's whole
+  budget.
+- `cut before ranking` — outside the pre-filter's cut. These rows are the
+  most of a large pool, so `All` and `Dropped` list them last.
 
-Click a row → opens a detail drawer with:
+**Wide-table containment.** Score tables run 10 to 16 columns. The table
+lives inside its own wrapper with `overflow-x: auto`, so only the table
+scrolls sideways while the notices, funnel, filters and tabs stay put.
+Its name column stays put too, so a scrolled row still says which row it
+is.
 
-- Full row text (the candidate's display content, untruncated).
-- Full score formula applied step-by-step (raw sims → blend →
-  recency × pin → kw → chapter boost → bypass check → MMR drop /
-  budget result).
-- Deep-link button: "Open in World" / "Open in Plot" — jumps to
-  the row's location in the relevant panel.
+**A row press opens its detail** in a Sheet:
+
+- its score worked step by step (blend → decay → pin → keyword → revival
+  → chapter boost → diversity → result);
+- the full text the ranker priced. A row cut before ranking has none, and
+  the Sheet says so: only the rows the pre-filter keeps are priced.
+
+Rows carry no link into World or Plot.
 
 #### Selected tab
 
 ```
-Total injected: 1840 + structural 2690 = 4530 tokens
+6,655 tokens of memory      2,690 always sent · 3,965 retrieved
 
-Structural floor (fixed):
-  ▸ Recent buffer ····················· 1820 tokens
-  ▸ Active+in-scene entities (Aria, Kael) · 320 tokens
-  ▸ Their factions (the Silver Hand) ···· 90 tokens
-  ▸ Current location (the_study) ······· 110 tokens
-  ▸ Held and loose items (2 held · 1 loose) · 60 tokens
-  ▸ Active threads (2) ················ 150 tokens
-  ▸ Always-injected (2) ··············· 140 tokens
+Always sent
+    Recent buffer ································ 1,820
+  ▸ Active and in-scene entities (2) ·············· 320
+  ▸ Their factions (1) ····························· 90
+  ▸ Current location ······························ 110
+  ▸ Held and loose items (2 held · 1 loose) ········ 60
+  ▸ Active threads (2) ···························· 150
+  ▸ Always injected (2) ··························· 140
 
-Retrieved (per type, in injection order):
-  Entities (1200 / 1200 budget):
-    ▸ Vael — staged, retrieved off scene match ····· 280 tokens
-    ▸ Maelis — staged, retrieved off scene match ··· 240 tokens
-    ▸ ...
-  Lore (1800 / 1800 budget):
-    ▸ The locked-letter custom ····················· 320 tokens
-    ▸ ...
-  Happenings (1500 / 1500 budget):
-    ▸ Kael's confession at chapter 2 ·············· 180 tokens
-    ▸ ...
-  Threads (400 / 400 budget):
-    ▸ The betrayal arc ····························· 220 tokens
-    ▸ ...
-  Chapter summaries (300 / 300 budget):
-    ▸ Chapter 2 — "The first letter" ·············· 210 tokens
+Retrieved, in prompt order
+  Entities · 990 of 1,200
+    Vael — character · staged ····················· 310
+    House Eldrin — faction · staged ··············· 260
+    ...
+  Lore · 1,610 of 1,800
+    The locked-letter custom — priority 60 ········ 520
+    ...
 ```
 
-The unified output view. Shows what actually went into the prompt
-context, in injection order, with per-row token cost.
+The unified output view: what went into the prompt, in injection order,
+with per-row token cost.
 
 **Structural floor grouping.** The structural section sums
 `prompt_buffer_tokens` plus every row in `structural_floor` and renders
@@ -436,34 +442,32 @@ up to seven groups in fixed order, omitting any `structural_floor` group
 with zero rows:
 
 1. **Recent buffer** — from the top-level `prompt_buffer_tokens` scalar
-   (non-expandable, no entry count and no deep link; see
+   (non-expandable, no entry count; see
    [`probe.md → Prompt buffer cost`](../../../memory/probe.md#what-gets-captured--light-mode-default)).
 2. **Active+in-scene entities** (`source === 'scene_entity'`) —
-   expandable list of `display_name`, `tokens`, and deep link to World.
-3. **Their factions** (`source === 'scene_faction'`) — expandable list
-   with deep links to World.
+   expandable list of `display_name` and `tokens`.
+3. **Their factions** (`source === 'scene_faction'`) — expandable list.
 4. **Current location** (`source === 'current_location'`) — singleton
-   row with deep link to World.
+   row.
 5. **Held and loose items** (`source === 'held_item'` followed by
    `source === 'loose_item'`, preserving capture order within each) —
    one combined group showing a `held` / `loose` count breakdown when
-   collapsed and a per-item `held` or `loose` tag when expanded, with
-   deep links to World.
-6. **Active threads** (`source === 'active_thread'`) — expandable list
-   with deep links to Plot.
+   collapsed and a per-item `held` or `loose` tag when expanded.
+6. **Active threads** (`source === 'active_thread'`) — expandable list.
 7. **Always-injected** (`source === 'always'`) — `injection_mode='always'`
    entities, lore, and threads; expanding shows each row's `display_name`,
-   a kind tag (`entity` / `lore` / `thread` from `target_kind`), `tokens`,
-   and deep link to World (`entity` / `lore`) or Plot (`thread`).
+   a kind tag (`entity` / `lore` / `thread` from `target_kind`) and
+   `tokens`.
 
 Every floor row renders its capture-time `display_name` directly from
 the payload rather than joining live tables, so renamed, deleted, or
-cross-branch rows stay readable; deep links resolve
-`(branch_id, target_kind, target_id)` on click and flag/disable rows
-deleted since capture. When `keyword_injections` holds seated rows
-(`keywordRetrieval.mode === 'inject'`), a `Keyword-injected`
-subsection renders between Structural floor and Retrieved (omitted when
-empty) and adds its tokens to the top total line.
+cross-branch rows stay readable. When `keyword_injections` holds seated
+rows (`keywordRetrieval.mode === 'inject'`), a `Keyword matches`
+subsection renders between Always sent and Retrieved (omitted when
+empty), each row with the terms that matched. Their tokens are already in
+their type's figure, whose header names the share
+(`Entities · 990 of 1,200, 130 of it keyword matches`), so the top total
+line counts them once.
 
 The entry's own
 [token panel](../../patterns/entry-card.md#token-panel) is the
@@ -471,323 +475,237 @@ coarser view of the same prompt, on every turn: the whole of it by
 section, instructions and Places included, priced as rendered, where
 this tab prices each floor and retrieved row as captured.
 
-This tab is the most common entry-point question's answer ("what
-did the model see for this turn?"); putting it first in the tab
-order would compete with the per-type tabs for "first read"
-attention. Default-tab to **Selected**, but type tabs sit
-immediately to the right of Queries so the diagnostic flow
-(query → which candidates → why they ranked → what got injected)
-reads left-to-right.
-
 ## Simulate mode
 
-Toggling the **Simulate** action in the header switches the layout
-to a single full-width score table with inline diff annotations,
-plus a sticky parameter panel:
+`Simulate` keeps the capture's header and tabs, shows the re-ranked
+result in the same tables, and adds a panel of values:
 
 ```
 ┌───────────────────────────────────────────────────────────────┐
-│ <story> / Memory probe / ch.4 · turn 87 · SIMULATING          │
-│ branch: main · entry: e_2876                                  │
-│ +1 selected · -1 selected · 4 score deltas · 1 bypass change  │ ← diff banner
-│ [Apply to story settings] [Save snapshot] [Cancel]            │
-├──────────────────────────────────────────────────────────────┤
-│ Tabs: Selected | Queries | Entities | Lore | ...              │
+│ ch. 4 · entry #46 → · main · 22 Dec 14:22 · light · tr_92mp   │
+│ [Done]   Story Settings · Memory                              │
+├───────────────────────────────────────────────────────────────┤
+│ +0 seated · −2 dropped · 0 score changes                      │ ← diff line
+├───────────────────────────────────────────────────────────────┤
+│ Selected │ Queries │ Entities │ Lore │ Happenings │ …         │
 ├──────────────────────────────────────────────┬────────────────┤
-│ Filter: [changes only] [all] [selected] ...  │ Param panel    │
-│                                              │ Query weights  │
-│ Name      Sts Q1 Q2 Q3 Q4… BL rec pin kw ... │ w_action  ▢   │
-│ ─────────────────────────────────────────    │ w_digest  ▢   │
-│ Vael       ◌ .61 ... ...    ▲.45 was .44  ✓  │ w_summary ▢   │
-│ Linde      ◌ .91 ... ...↗  ▲.07 was .05  ✓  │ w_direct  ▢   │
-│ Cap. Roen  ◌ .40 ...        ▲.39 was .38  ✓ NEW │ λ_happen ▢ │
-│ Sera       ◌ .29 ...        ▼.14 was .15  ↓ DROP│ ...        │
-│ ...                                          │ Bypass         │
-│                                              │ τ_revive  ▢   │
-│                                              │ ...            │
+│ [Changes only] [All] [Seated] …              │ Budgets        │
+│                                              │ Entities [700]↶│
+│ Name     result                 score  rank  │ Lore    [1800] │
+│ ──────────────────────────────────────────   │ …              │
+│ Maelis   over budget DROPPED      .47    3   │ Threshold      │
+│ The crypt over budget DROPPED     .40    4   │ Lowest  [0.15] │
 └──────────────────────────────────────────────┴────────────────┘
 ```
 
+It opens on the captured values, so it starts with no differences. `Done`
+returns to inspect and discards the edits, as Back does; nothing is
+saved.
+
 ### Why single-table-with-diffs and not side-by-side
 
-Two parallel tables (captured | simulated) was the obvious framing
-but doesn't fit. The score table runs 12-17 columns — it varies,
-because the query stack does (name + status + one column per live
-query + blend + recency + pin + kw + chapter
-boost + bypass + final score + MMR rank + result). Two of those
-side-by-side plus the 280-pixel parameter panel exceeds desktop
-container width before any column gets readable padding. Phone tier
-collapses to one or the other anyway.
+Two parallel tables (captured | simulated) don't fit: a score table runs
+10 to 16 columns, and two of them beside the panel exceed a desktop
+container before any column gets readable padding. One table with inline
+marks carries the same comparison:
 
-A single table with inline annotations carries the same comparison
-signal more compactly:
+- **Score cell:** the simulated value with `▲` or `▼`, and a faint
+  `was X.XX` when it changed.
+- **Result cell:** the new result, plus `NEW` or `DROPPED` when the row's
+  seat flipped.
+- **Row tint:** green for newly seated (`diff-add`), red for newly
+  dropped (`diff-rem`), yellow for a score or result change that didn't
+  flip the seat (`diff-mod`).
 
-- **Score cell**: simulated value with `▲` or `▼` delta arrow plus
-  a faint `was X.XX` tail for changed scores.
-- **Result cell**: glyph for the new result, plus a `NEW` or `DROP`
-  badge when the selection state itself flipped.
-- **Row tinting**: green for newly-selected (`diff-add`), red for
-  newly-dropped (`diff-rem`), yellow for score-only changes
-  (`diff-mod`), blue for bypass-state changes (`diff-bypass`).
+What's lost is scanning two unchanged values side by side, which isn't
+what tuners do.
 
-The "see them next to each other" intuition is preserved through
-the per-row "was X.XX" annotation; the loss is the ability to scan
-two unchanged values side-by-side, which isn't actually what tuners
-do.
+### Diff line
 
-### Diff banner
+Always visible above the tabs: rows newly seated, rows newly dropped and
+score changes across the whole capture, then any type the capture can't
+fully answer. With no edit it reads "No differences. These are the
+captured values."
 
-Always visible above the type tabs. Counts changed cells across the
-whole capture (added selections, removed selections, score moves,
-bypass state changes). Each type tab repeats this banner scoped to
-its own pool.
+`Changes only` is the default filter while simulating: a single edit
+moves a handful of rows out of hundreds.
 
-### Default filter — "changes only"
+### Values panel
 
-Filter chips in simulate mode default to `changes only`, hiding
-unchanged rows. The remaining chips (`all`, `selected`, `dropped`,
-`bypassed`, `stale`) work the same as inspect mode. The default
-keeps the diff scannable — for a typical pool of hundreds of
-candidates, only ~5-15 rows actually move under a single param
-edit.
+A column beside the table on desktop and tablet, a Sheet on phone.
 
-### Action buttons
+- **Any capture:** the five budgets and the minimum score.
+- **A deep capture adds:** the four query weights (user action, scene
+  digest, last summary, asked-for queries), decay per chapter (entities,
+  happenings, threads), the keyword, matched-chapter and lore-priority
+  boosts, the similarity that revives a row, and diversity.
+- **On a light capture** one line stands in for those: "Weights, decay,
+  boosts, revival and diversity need a deep capture. Tick Deep beside Send
+  before the next turn." The panel draws no disabled inputs.
 
-- **Apply to story settings** — opens a confirm dialog showing the
-  param diff vs current story settings ("These 4 params will change
-  on this story"). On confirm, writes the simulated params to
-  `stories.settings` and exits simulate mode (returning to inspect
-  on the same capture, with the drift badge updated). **Disabled
-  during in-flight generation** per
-  [Edit restrictions during in-flight generation](../../principles.md#edit-restrictions-during-in-flight-generation)
-  — the write would compete with the active pipeline for the
-  single-writer gate; tooltip explains and routes to "wait for
-  generation to finish."
-- **Save snapshot** — persists the current simulator state
-  alongside the parent capture (counts toward the FIFO cap as a
-  separate row pointing at the parent). Useful for "I want to
-  compare three different param sets against this capture later."
-  Snapshots are inspect-only; they can't be re-simulated (would be
-  simulating against a simulated state, a meaning-loss).
-- **Cancel** — discards the simulator state, returns to inspect
-  mode with no changes.
+The weights are relative: the ranker divides by the total of the queries
+present, so editing one never moves another. Each edited value is tinted
+and has a `↶` back to the captured one. `Use current budgets` fills in
+the story's five and shows only when they differ from the captured ones.
 
-### Param panel
+A value out of range marks its input and leaves the last result standing.
 
-Sticky right-side column on desktop and tablet, slide-up sheet on
-phone. Param groups in fixed order:
+### When a result isn't exact
 
-- **Query weights** — `w_action`, `w_digest`, `w_summary`,
-  `w_direct`. Sum-to-one re-normalization across _present_ slots on
-  edit (edit one, others rebalance). `w_direct` is pooled, not
-  per-query.
-- **Decay** — per-type `λ` (happenings, entities off-scene,
-  threads). Lore and chapter-summary `λ` are 0 by design and not
-  shown.
-- **Boosts** — `kw_boost` magnitude, `chapter_boost` magnitude.
-- **Bypass** — `τ_revive`.
-- **Threshold** — `min_score_threshold`.
-- **Budgets** — per-type token budgets (5 inputs).
-- **MMR** — `λ_div`. **Disabled in light captures** with the
-  explanation: "Light captures don't store candidate vectors.
-  Recapture this turn with deep mode to tune MMR diversity."
+A capture can't answer every edit
+([`memory/probe.md → Simulatable parameters`](../../../memory/probe.md#simulatable-parameters)).
+The affected type says so on its tab, in the diff line and in a notice
+above its table:
 
-Each param input shows:
+- **Approximate** (`≈`) — the result is shown, with the reason:
+  - "This turn had keyword matches. How many of them get a seat depends on
+    the budget, and the capture can't recompute that." A budget edit on a
+    type with keyword matches; the other of entities and lore too, when
+    keyword cascading was on.
+  - "The edit changes which chapters are selected, and those decide which
+    happenings are boosted. This result still uses the captured chapters."
+    On Happenings.
+- **Can't simulate** (`✕`) — no result for this type: "The edit brings in
+  a row that was cut before ranking, and the capture holds no text or
+  token cost for it. The other types are unaffected."
 
-- Current simulated value.
-- A reset arrow ↶ that snaps the input back to the captured
-  value. A header-level "Reset all to current story" button covers
-  the bulk-revert case.
-- Diff highlight: yellow background when the input differs from
-  the captured value.
+### Nothing here changes the story
 
-### Single-capture-only — explicit limitation
+Only the five budgets are story settings, and `Story Settings · Memory`
+links to them. Every other value is the app's own and has no setting in
+v1 ([parked](../../../parked.md#tier-2-retrieval-ranker-knob-tuning-surface));
+those are what the
+[retrieval tuning pass](../../../followups.md#tuning-and-play-testing)
+settles, in code.
 
-A simulator pass operates on one capture at a time. The intuition
-"if this param helps on this turn, ship it" is the failure mode —
-a single turn isn't representative. The recommended tuning workflow
-(documented in the surface as a one-line hint above the param
-panel):
+There is no "apply". One turn isn't representative, and the panel says so
+above its values: "Try an edit on several captures. One turn isn't enough
+to judge it." The Memory tab is also where a budget shows the room it has
+left.
 
-> Simulate against multiple captures before applying. One turn's
-> diff isn't enough signal.
-
-If real signal shows users tune off a single capture and regret,
-add a "saved snapshot per applied param-set" cross-capture
-aggregate view. Parked until then — see
-[`memory/probe.md → Cross-capture aggregation`](../../../memory/probe.md#cross-capture-aggregation--out-of-scope-for-v1).
+A cross-capture view is out of scope for v1
+([`memory/probe.md → Cross-capture aggregation`](../../../memory/probe.md#cross-capture-aggregation--out-of-scope-for-v1)).
 
 ## Mobile expression
 
-Probe is desktop-primary. Phone-tier reflows:
+The probe is desktop-primary; phone is there so the user isn't locked
+out.
 
-- **Capture list** — card list (already cards on desktop; mobile
-  uses the same shape with tighter padding). Filter row collapses
-  to a two-row stack: branch / sort first, refresh / clear actions
-  second.
-- **Capture detail** — tabs become a horizontally-scrollable strip;
-  per-type score tables overflow horizontally inside their column
-  rather than reflowing into stacked cards (the dense numerical
-  grid doesn't reduce well to phone width — accept the horizontal
-  scroll).
-- **Selected tab** — natural fit on phone; structural floor and
-  per-type sections stack vertically.
-- **Simulate mode** — same single-table layout as desktop. Diff
-  banner stays above the table; the param panel collapses to a
-  slide-up sheet (Sheet pattern, ~65 % height). An `Edit params ↑`
-  button above the table opens the sheet; a close button inside
-  the sheet header dismisses it.
-- **Drift badge / failure banner** — wrap onto two lines on phone.
-
-The mobile shape lets a user **inspect** comfortably (review
-captures, see what fell off, read scores) and run a basic
-simulation cycle (edit params in the sheet, see deltas in the
-table). Power-users doing serious empirical tuning are expected on
-desktop; the phone shape exists so the user isn't locked out, not
-because it's the intended primary surface.
+- **Capture list** — the same cards. The filter row stacks: the branch
+  picker and the sort first, the filters and `Clear all captures` second.
+- **Capture detail** — the seven tabs become a Select on tablet and phone
+  per the [Tabs pattern](../../patterns/tabs.md#tab-strip-overflow-rule),
+  whose options name a type marked `approximate` or `can't simulate` in
+  words.
+- **Score tables** scroll sideways inside their own container and never
+  reflow into cards. Name, result and score fit without scrolling.
+- **Simulate** — the values panel moves into a Sheet, about 65 % tall,
+  opened by `Values ↑` in the header.
 
 ## Entry points
 
 ### From reader-composer
 
-Per-entry "Probe this turn" affordance, only visible when Probe
-mode is on at app + story level. Sits with the per-entry options
-(rollback, regenerate). Click → opens this surface scoped to that
-entry's capture (or the failure capture, or "no capture" state).
+A per-entry probe action, in the entry's action cluster, visible only
+while the app's gate and the story's switch are both on; hidden, not
+greyed, otherwise. The reader is the daily-use surface, so the probe stays
+out of the way of users who don't tune.
 
-When Probe mode is off, the affordance is hidden — not greyed-out.
-The reader is the daily-use surface; gating the probe behind dev
-mode keeps it out of the way for users who don't tune.
+On either half of a turn it opens the hub on the capture behind the
+standing reply: the one that reply's own run wrote. That holds across
+branches, so a turn from before a fork opens the parent branch's capture,
+and the hub's selection moves to that branch. While the reply is still
+being written it opens the newest capture taken for that user action.
 
-If the entry has no capture (probe mode was off when it
-generated), clicking "Probe this turn" lands on a stub state:
-"No probe data — this turn was generated with probe mode off."
-A `Re-run retrieval to capture now` button beneath it captures the
-turn fresh under current params and lands the user on inspect.
+With no such capture the tab says **No capture for this turn**, "The
+probe was off when it ran, its capture was replaced at the cap or
+deleted, or it failed to save", with `Show all captures`.
 
-Per-turn deep capture toggle: a small "deep" checkbox next to the
-generation button when probe mode is on, off by default. Captures
-the next turn in deep mode. Resets to off after one use — deep is
-opt-in per-turn, not a sticky preference.
+**Deep.** A small `Deep` checkbox beside Send, shown under the same two
+switches, captures the next turn in
+[deep mode](../../../memory/probe.md#deep-mode-per-capture-opt-in). It
+belongs to the branch it was ticked on. It clears once a deep capture of
+a successful retrieval is saved: a turn whose retrieval fails leaves it
+ticked for the next try. A regenerate counts as the next turn.
+
+A deep capture holds up the turn while it is written, 0.3 to 0.7 s on
+desktop ([`probe.md → Capture cost`](../../../memory/probe.md#capture-cost)).
+On a phone that cost isn't measured yet, and the checkbox stays off
+phones until it is
+([Milestone 7b → The probe's screen slices](../../../implementation/milestones/07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices)).
 
 ### From Story Settings · Memory · Probe
 
-Sub-section under the existing Memory tab (alongside per-type
-budgets, classifier cadence, etc.):
+The section holds the story's switch, the capture stats, `Open probe`,
+which opens the hub on this tab with this story selected, and
+`Clear all captures`. See
+[`story-settings.md → Probe`](../story-settings/story-settings.md#probe).
 
-- Probe mode toggle (per-story).
-- Capture stats: count, size, oldest / newest.
-- "Open probe" button → capture list.
-- "Clear all captures" button (destructive, confirm).
+The tab's own links to Story Settings return to that story's Story
+Settings when it is already beneath the hub, and push it otherwise.
 
-When the effective app-level gate (`app_settings.diagnostics.enabled` or
-`__DEV__`) is off, the per-story toggle is disabled with a hint linking
-to App Settings · Diagnostics.
+### From the Diagnostics Hub
 
-### From App Settings · Diagnostics
-
-The effective master diagnostics gate (`app_settings.diagnostics.enabled`
-or `__DEV__`) governs probe writes alongside the rest of the diagnostics
-layer (log sinks, http capture sinks, Actions-menu Hub entry). When the
-gate is on, memory-probe captures accumulate; when it flips off,
-in-memory ring buffers clear immediately, but persisted
-`probe_captures` rows stay until explicitly cleared.
-
-The Diagnostics panel surfaces:
-
-- What the gate covers (probe captures plus the diagnostics layer).
-- That capture adds per-turn cost (small).
-- That existing probe captures persist when the gate is toggled off.
-- Link to memory-probe screen (top-level, opens story-list and a
-  probe-scope picker if no current story).
+The first tab, and the one the hub opens on when it has no stored tab.
+Its badge counts the selected branch's captures, in the neutral tone.
 
 ## Edge cases
 
-### Branch fork while probe mode is on
+### Branch fork while the probe is on
 
-The fork starts with no captures. Existing captures stay on their
-branch. Switching back to the parent branch surfaces them as
-before; switching to the fork shows an empty list (with the same
-"no captures yet" empty state).
-
-A capture from branch A can be **inspected** while on branch B
-(read-only mode). Simulating is disabled. The drift badge upgrades
-to a branch-mismatch warning: "This capture is from branch A.
-Switch to branch A to simulate, or use this view for read-only
-inspection." The "Open in reader" deep-link in the header switches
-branches with a confirm.
+The fork starts with no captures; the parent keeps its own. Any branch's
+capture can be inspected and simulated whatever branch the story is on:
+both read only the capture.
 
 ### Embedding model swap mid-tuning
 
-If the story's `embedding_model_id` changes after captures exist,
-existing captures are still valid for inspection — captured `sim_*`
-values are post-cosine numbers, not vector-space-dependent.
-Simulation continues to work for everything except deep-mode
-λ_div (the captured vectors are now in a stale space).
+A capture stays valid for inspection and simulation after a swap: its
+similarities are numbers, and a deep capture's vectors are compared only
+with each other. The settings line names the model it ran under and the
+current one.
 
-The drift badge surfaces the model mismatch alongside param drift:
-"Captured under model X · current model is Y." Clicking opens
-[Story Settings · Memory · Embedding model](../story-settings/story-settings.md).
+### Diagnostics off
 
-### Probe mode disabled mid-session
-
-App-level flag flips off:
-
-- Capture writes stop immediately on the next turn.
-- Existing captures stay inspectable.
-- The reader's per-turn probe affordance hides on subsequent
-  turns; existing captured turns retain their affordance.
-
-Story-level flag flips off: same behavior, scoped to one story.
+With the app's gate off the hub shows its own
+[master-off state](../diagnostics/diagnostics.md#empty-states), so no
+capture can be opened. None is deleted: they are there when the gate is
+back on, and Story Settings · Memory still counts and clears them.
 
 ### Failed retrieval capture
 
 A capture with a non-null `failure_reason` (`init`, `call`, or
-`unexpected`) renders with a red banner at the top of inspect showing
-the reason label (`Embedder init`, `Embedder call`, or `Unexpected
-fault`), the stage display label (same 1:1 map as
-[Capture cards](#capture-cards)), the verbatim `failure_detail`
-(wrapping onto multiple lines as needed), and a partial-state summary
-derived from populated payload fields:
+`unexpected`) renders a red notice above every tab's content: the reason
+label (`Embedder init`, `Embedder call`, or `Unexpected fault`), the
+stage display label (the map under [Capture cards](#capture-cards)), the
+verbatim `failure_detail`, wrapping as needed, and what was captured
+before it:
 
 ```
-⚠ Retrieval failed at capture time
-Reason: Unexpected fault at KNN & pools — SQLITE_BUSY: database is locked
-Captured state: floor & queries assembled · pools incomplete
+Retrieval failed at capture time.
+Unexpected fault at KNN & pools: SQLITE_BUSY: database is locked
+Captured before it failed: what is always sent, and the queries.
 ```
 
-Tabs render whatever partial data exists (e.g., `no partial state
-reached` for failures at `resolve` / `pre_read` / `sync` /
-`source_load`, queries populated at `query_embed`, or chapters ranked
-when `happenings_pool` / `rank_all` failed). The `Simulate` button is
-disabled for every `failure_reason !== null` capture; `Re-capture`
-stays enabled. No embedder-remediation CTA is shown for `'unexpected'`
-captures, and drift / branch-mismatch banners stay hidden on failed
-captures (which also avoids showing a model-mismatch line when
-`embedding_model_id` is `null` on a `resolve` failure).
+Tabs render whatever partial data exists: nothing for a failure at
+`resolve`, `pre_read`, `sync` or `source_load`; what is always sent, if it
+was built, at `floor_queries`; that and the query texts from
+`query_embed` on; ranked chapters when `happenings_pool` or
+`rank_all` failed. `Simulate` is disabled for every failed capture, with
+the reason. No embedder remediation shows for `unexpected`, and the
+settings line stays hidden.
 
 ### Capture write failure
 
-If the in-transaction capture write fails while the turn proceeds,
-the next inspect of that turn lands on the "no capture" stub. A
-banner in Story Settings surfaces persistent failures: "Last 5
-captures failed to write. Check disk space."
+A capture that fails to save never fails its turn. The probe tab and
+Story Settings · Memory both show how many in a row have failed for the
+story: "The last 3 captures couldn't be saved. The Logs tab has the
+errors." The count is kept in memory: the next capture that saves clears
+it, and so does a restart.
 
-### Storage warnings
+### A capture deleted while it is open
 
-- At 80 / 100 captures: inline banner in capture list — "Approaching
-  capture cap. Oldest captures will be evicted on the next turn."
-- After eviction: brief toast on the capture list view next time
-  it's opened — "Evicted N old capture(s) to make room."
-
-### Re-capture vs original capture
-
-Re-capture creates a new capture pointing at the same
-`target_entry_id`. The capture list shows both; pointer line
-distinguishes via timestamp + a small `recap` badge on the newer
-one. Inspect on the original still shows captured-time params; the
-re-capture shows current-time params. Simulate mode on the
-re-capture works against current state.
+At the cap, a turn running beneath the hub can replace the capture being
+read. It stays open and readable; Back returns to a list without it.
 
 ### Export format
 
@@ -796,21 +714,16 @@ Exported capture is a JSON file:
 ```
 {
   "version": 1,
-  "branch_id": "...",
   "id": "...",
-  "target_entry_id": "...",
+  "branch_id": "...",
   "captured_at": 1746792120000,
-  "capture_mode": "light",
-  "embedding_model_id": "...",
-  "failure_reason": null,
-  "payload": { /* the gzipped payload, decompressed; includes failure_stage and failure_detail */ }
+  "payload": { /* the capture, unpacked: probe.md → What gets captured */ }
 }
 ```
 
-Includes prose snippets (display fields, query texts, summary
-extracts). The user is responsible for redaction before sharing.
-A note in the export confirm dialog: "Exports include prose from
-the turn. Review before sharing externally."
+It includes prose (display fields, query texts, summary extracts), and
+the confirm says so: "It holds prose from the turn: the queries, and the
+text of the rows that were ranked. Read it before you share it."
 
 Import is not in v1 — the export shape is for sharing /
 support / archiving, not for re-running on a different machine.

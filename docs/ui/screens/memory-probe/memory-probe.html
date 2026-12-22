@@ -6,1373 +6,559 @@
 <title>Wireframe — Memory Probe</title>
 <style>
   :root {
-    --ink: #333;
-    --ink-muted: #888;
-    --ink-faint: #aaa;
-    --line: #bbb;
-    --line-soft: #ddd;
-    --line-dashed: #ccc;
-    --bg: #fafafa;
-    --bg-region: #fff;
-    --bg-highlight: #eef;
-    --bg-dim: rgba(0,0,0,0.32);
-    --warn: #c94;
-    --warn-bg: #fdf3e3;
-    --danger: #c66;
-    --danger-bg: #fcebeb;
-    --ok: #4a8;
-    --ok-bg: #ecf6f1;
-    --diff-add: #2a7a4a;
-    --diff-add-bg: #e8f5ed;
-    --diff-rem: #b04040;
-    --diff-rem-bg: #fce8e8;
-    --diff-mod: #b07a20;
-    --diff-mod-bg: #fcf2dc;
-    --diff-bypass: #4060a0;
-    --diff-bypass-bg: #e8eef8;
+    --ink: #333; --ink-muted: #888; --ink-faint: #aaa;
+    --line: #bbb; --line-soft: #ddd; --line-dashed: #ccc;
+    --bg: #fafafa; --bg-region: #fff; --bg-highlight: #eef; --bg-dim: rgba(0,0,0,0.32);
+    --warn: #a76f1c; --warn-bg: #fdf3e3;
+    --danger: #b04040; --danger-bg: #fcebeb;
+    --ok: #2a7a4a;
+    --diff-add: #2a7a4a; --diff-add-bg: #e8f5ed;
+    --diff-rem: #b04040; --diff-rem-bg: #fce8e8;
+    --diff-mod: #8a5c10; --diff-mod-bg: #fcf2dc;
+    --diff-bypass: #4060a0; --diff-bypass-bg: #e8eef8;
+    --mono: ui-monospace, monospace;
   }
-  html, body { margin: 0; padding: 0; font: 13px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; color: var(--ink); background: var(--bg); }
+  html, body { margin: 0; font: 13px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; color: var(--ink); background: var(--bg); }
   body { min-height: 100vh; display: flex; flex-direction: column; }
+  button, select, input { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
 
   .screen-label { padding: 8px 16px; background: #eee; border-bottom: 1px solid var(--line); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-muted); }
   .screen-label strong { color: var(--ink); }
-
-  /* review bar — mirrors other wireframes */
-  .review-bar { padding: 8px 16px; background: #f5f0e6; border-bottom: 1px solid #e3d8c0; display: flex; gap: 16px; flex-wrap: wrap; align-items: center; font-size: 11px; }
-  .review-bar .rb-label { text-transform: uppercase; letter-spacing: 0.08em; color: #7a6a40; font-weight: 600; font-size: 10px; }
-  .review-bar .rb-group { display: flex; gap: 4px; align-items: center; }
-  .review-bar .rb-group > .gl { font-size: 10px; color: #967; margin-right: 4px; }
+  .review-bar { padding: 8px 16px; background: #f5f0e6; border-bottom: 1px solid #e3d8c0; display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center; font-size: 11px; }
+  .rb-group { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .gl { font-size: 10px; color: #7a5560; margin-right: 4px; }
   .rb-btn { padding: 3px 9px; border: 1px solid #d8c99a; border-radius: 3px; background: #fff; color: #5a4820; font-size: 11px; cursor: pointer; }
   .rb-btn.active { background: #7a6a40; color: #fff; border-color: #7a6a40; }
-  .rb-note { margin-left: auto; font-size: 10px; color: #967; font-style: italic; }
-  kbd { font-family: monospace; background: #fff; padding: 1px 5px; border: 1px solid #d8c99a; border-radius: 3px; font-size: 10px; color: #5a4820; }
+  .rb-note { font-size: 10px; color: #7a5560; font-style: italic; flex-basis: 100%; }
 
-  /* viewport stage */
-  .vp-stage { flex: 1; padding: 12px; background: var(--bg); display: flex; justify-content: center; box-sizing: border-box; min-height: 0; }
-  .vp-stage-wrap { display: flex; flex-direction: column; gap: 6px; align-items: center; width: 100%; min-height: 0; flex: 1; }
-  .vp-stage-meta { font-size: 11px; color: var(--ink-muted); font-family: monospace; }
-  .vp-stage-meta strong { color: var(--ink); }
-  .viewport { container-type: inline-size; background: var(--bg-region); border: 1px solid var(--line); border-radius: 4px; width: 100%; max-width: var(--vp-width, 1280px); transition: max-width 0.25s ease; overflow: hidden; display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
+  .vp-stage { flex: 1; padding: 12px; display: flex; justify-content: center; }
+  .vp-stage-wrap { display: flex; flex-direction: column; gap: 6px; align-items: center; width: 100%; }
+  .vp-stage-meta { font-size: 11px; color: var(--ink-muted); font-family: var(--mono); }
+  .viewport { position: relative; width: var(--vp-width, 1280px); max-width: 100%; height: 820px; border: 1px solid var(--line); background: var(--bg-region); display: flex; flex-direction: column; overflow: hidden; }
 
-  /* top-bar */
-  .topbar { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--bg-region); }
-  .logo { width: 28px; height: 28px; border: 1px dashed var(--line); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--ink-faint); flex-shrink: 0; }
-  .crumbs { font-size: 13px; color: var(--ink); display: flex; gap: 8px; align-items: center; min-width: 0; }
-  .crumbs .crumb-primary { font-weight: 500; }
-  .crumbs .crumb-sep { color: var(--ink-faint); }
-  .crumbs .crumb-cap { color: var(--ink-muted); font-family: ui-monospace, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  body[data-mode="list"] .crumbs .crumb-cap { display: none; }
-  .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-  .icon-btn { width: 30px; height: 30px; border: 1px dashed var(--line); border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--ink-muted); font-size: 14px; cursor: pointer; background: transparent; }
-  .icon-btn:hover { background: var(--bg-highlight); color: var(--ink); }
+  /* hub chrome */
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line-soft); }
+  .icon-btn { width: 30px; height: 30px; border: 1px dashed var(--line); border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--ink-muted); background: transparent; cursor: pointer; }
+  .topbar .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar .sub { color: var(--ink-muted); }
+  .hub-tabs { display: flex; gap: 18px; padding: 0 18px; border-bottom: 1px solid var(--line-soft); }
+  .hub-tab { padding: 9px 0; font-size: 12px; color: var(--ink-muted); }
+  .hub-tab.on { color: var(--ink); border-bottom: 2px solid var(--ink); font-weight: 600; }
+  .count { font-size: 10px; padding: 0 6px; border-radius: 999px; background: #eee; color: var(--ink); margin-left: 4px; font-weight: 400; }
+  .count.bad { background: var(--danger-bg); color: var(--danger); }
+  .hub-select { padding: 8px 14px; border-bottom: 1px solid var(--line-soft); }
+  .hub-select select, .story-strip select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 3px; background: #fff; max-width: 100%; }
+  .hub-select select { width: 100%; }
+  .story-strip { display: flex; gap: 8px 12px; align-items: center; padding: 8px 18px; border-bottom: 1px solid var(--line-soft); background: var(--bg); font-size: 12px; }
+  .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); }
 
-  /* status strip — capture-list only */
-  .status-strip { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--line-soft); background: var(--bg); font-size: 12px; color: var(--ink); flex-wrap: wrap; }
-  .status-strip .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-region); font-size: 11px; }
-  .status-strip .status-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-  body[data-probe="off-story"] .status-strip .status-pill .dot { background: var(--ink-faint); }
-  body[data-probe="off-app"] .status-strip .status-pill .dot { background: var(--ink-faint); }
-  body[data-probe="off-app"] .status-strip .status-pill,
-  body[data-probe="off-story"] .status-strip .status-pill { color: var(--ink-muted); }
-  .status-strip .status-pill .pill-label::before { content: "Probe mode: "; color: var(--ink-muted); }
-  .status-strip .status-pill .pill-state-on { display: inline; }
-  .status-strip .status-pill .pill-state-off-story { display: none; }
-  .status-strip .status-pill .pill-state-off-app { display: none; }
-  body[data-probe="off-story"] .status-strip .status-pill .pill-state-on { display: none; }
-  body[data-probe="off-story"] .status-strip .status-pill .pill-state-off-story { display: inline; }
-  body[data-probe="off-app"] .status-strip .status-pill .pill-state-on { display: none; }
-  body[data-probe="off-app"] .status-strip .status-pill .pill-state-off-app { display: inline; }
-  .status-strip .ss-meta { color: var(--ink-muted); font-family: ui-monospace, monospace; font-size: 11px; }
-  .status-strip .ss-link { color: var(--ink); text-decoration: underline; cursor: pointer; }
-  .status-strip .ss-link:hover { color: var(--diff-bypass); }
+  .scroll { flex: 1; overflow: auto; min-height: 0; }
+  .pad { padding: 14px 18px 24px; }
+  .row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+  .strip { padding: 9px 18px; border-bottom: 1px solid var(--line-soft); font-size: 12px; }
+  .strip.quiet { background: var(--bg); color: var(--ink-muted); }
+  .link { color: var(--ink); text-decoration: underline; cursor: pointer; }
+  .btn { padding: 5px 12px; border: 1px solid var(--line); border-radius: 3px; background: #fff; cursor: pointer; font-size: 12px; }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .btn.danger { color: var(--danger); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .push { margin-left: auto; }
+  .chip { padding: 2px 10px; border: 1px solid var(--line); border-radius: 3px; background: #fff; font-size: 11px; cursor: pointer; }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .tag { padding: 0 6px; border: 1px solid var(--line-soft); border-radius: 999px; font-size: 10px; color: var(--ink-muted); white-space: nowrap; }
+  .tag.deep { color: var(--diff-bypass); border-color: var(--diff-bypass); background: var(--diff-bypass-bg); }
+  .notice { padding: 8px 12px; border: 1px solid var(--line-soft); border-left: 3px solid var(--line); background: var(--bg); font-size: 12px; margin-bottom: 12px; }
+  .notice.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+  .notice.bad { border-left-color: var(--danger); background: var(--danger-bg); }
 
-  /* filter row — capture-list only */
-  .filter-row { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--line-soft); background: var(--bg-region); flex-wrap: wrap; font-size: 12px; }
-  .filter-row .fr-group { display: flex; align-items: center; gap: 6px; }
-  .filter-row .fr-label { font-size: 10px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; }
-  .filter-row select { padding: 3px 6px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-region); font: inherit; color: var(--ink); }
-  .fr-btn { padding: 4px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-region); color: var(--ink); cursor: pointer; font-size: 12px; font-family: inherit; }
-  .fr-btn:hover { background: var(--bg); border-color: var(--ink-muted); }
-  .fr-btn.danger { color: var(--danger); border-color: var(--line-soft); margin-left: auto; }
-  .fr-btn.danger:hover { background: var(--danger-bg); border-color: var(--danger); }
+  /* cards */
+  .cards { display: flex; flex-direction: column; gap: 8px; }
+  .card { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line-soft); border-radius: 5px; padding: 10px 14px; cursor: pointer; box-sizing: border-box; }
+  .card:hover { border-color: var(--line); }
+  .card.failed { border-left: 3px solid var(--danger); }
+  .card.unreadable { cursor: default; color: var(--ink-muted); }
+  .ptr { font-size: 12px; display: flex; gap: 4px 8px; flex-wrap: wrap; align-items: center; }
+  .ptr b { font-weight: 600; }
+  .meta { color: var(--ink-muted); font-family: var(--mono); font-size: 11px; }
+  .said { margin: 4px 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fine { font-size: 11px; color: var(--ink-muted); }
+  .bad-text { color: var(--danger); font-size: 12px; }
+  .empty { padding: 48px 20px; text-align: center; color: var(--ink-muted); }
+  .empty p { margin: 0 auto 10px; max-width: 46ch; }
 
-  /* capture list */
-  .body-wrap { flex: 1; overflow-y: auto; padding: 18px 20px 24px; }
-  .capture-cards { display: flex; flex-direction: column; gap: 10px; }
-  .capture-card { background: var(--bg-region); border: 1px solid var(--line-soft); border-radius: 5px; padding: 12px 14px; cursor: pointer; transition: border-color 0.12s, box-shadow 0.12s; }
-  .capture-card:hover { border-color: var(--line); box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-  .capture-card.selected { border-color: var(--ink); }
-  .capture-card.failed { border-left: 3px solid var(--danger); }
-  .capture-card.other-branch { opacity: 0.7; }
-  .cc-pointer { font-size: 12px; color: var(--ink); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .cc-pointer .pp-chap { font-weight: 600; }
-  .cc-pointer .pp-meta { color: var(--ink-muted); font-family: ui-monospace, monospace; font-size: 11px; }
-  .cc-pointer .pp-mode { padding: 1px 6px; border: 1px solid var(--line-soft); border-radius: 3px; font-size: 10px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; }
-  .cc-pointer .pp-mode.deep { color: var(--diff-bypass); border-color: var(--diff-bypass); background: var(--diff-bypass-bg); }
-  .cc-pointer .pp-recap { padding: 1px 6px; border: 1px solid var(--line-soft); border-radius: 3px; font-size: 10px; color: var(--ink-muted); }
-  .cc-pointer .pp-branch { font-size: 10px; color: var(--ink-muted); padding: 1px 6px; border: 1px solid var(--line-soft); border-radius: 999px; }
-  .cc-summary { font-size: 12px; color: var(--ink-muted); margin-top: 6px; }
-  .cc-budget { font-size: 11px; color: var(--ink-muted); margin-top: 4px; font-family: ui-monospace, monospace; }
-  .cc-failure { font-size: 12px; color: var(--danger); margin-top: 4px; font-style: italic; }
+  /* detail */
+  .d-head { padding: 12px 18px; border-bottom: 1px solid var(--line-soft); }
+  .d-head .row { margin-top: 8px; }
+  .drift table { border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+  .drift td, .drift th { padding: 2px 16px 2px 0; text-align: left; font-weight: 400; }
+  .drift summary { cursor: pointer; font-size: 12px; color: var(--ink-muted); }
+  .d-tabs { display: flex; gap: 16px; padding: 0 18px; border-bottom: 1px solid var(--line-soft); }
+  .d-tab { padding: 8px 0; font-size: 12px; color: var(--ink-muted); cursor: pointer; background: none; border: 0; border-bottom: 2px solid transparent; }
+  .d-tab.on { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+  .mark { color: var(--warn); font-weight: 700; }
+  .mark.no { color: var(--danger); }
+  .d-select { padding: 8px 18px; border-bottom: 1px solid var(--line-soft); }
+  .d-select select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 3px; background: #fff; }
 
-  /* empty / off states for list */
-  .list-empty { padding: 32px 20px; text-align: center; color: var(--ink-muted); font-style: italic; }
-  .list-empty p { margin: 0 0 12px; }
-  .list-empty .empty-link { color: var(--ink); text-decoration: underline; cursor: pointer; }
-  .list-empty .empty-cta { padding: 6px 14px; border: 1px solid var(--ink); border-radius: 3px; background: var(--ink); color: #fff; font: inherit; cursor: pointer; }
+  .split { display: flex; flex: 1; min-height: 0; }
+  .split > .scroll { min-width: 0; }
+  .funnel { display: flex; gap: 4px 18px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); margin-bottom: 10px; }
+  .funnel b { color: var(--ink); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 4px; }
+  table.score { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .score th, .score td { padding: 5px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line-soft); }
+  .score th { color: var(--ink-muted); font-weight: 400; background: var(--bg); }
+  .score .t { text-align: left; font-family: system-ui, sans-serif; font-size: 12px; }
+  .score tbody tr { cursor: pointer; background: #fff; }
+  .score tr > :first-child { position: sticky; left: 0; background: inherit; }
+  .score thead tr { background: var(--bg); }
+  .score tr.cut { color: var(--ink-muted); }
+  .score tr.add { background: var(--diff-add-bg); }
+  .score tr.rem { background: var(--diff-rem-bg); }
+  .score tr.mod { background: var(--diff-mod-bg); }
+  .was { color: var(--ink-muted); }
+  .res.ok { color: var(--ok); } .res.warn { color: var(--warn); } .res.bad { color: var(--danger); }
+  .flip { font-size: 9px; font-weight: 700; margin-left: 4px; }
+  .diffbar { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 12px; padding: 7px 18px; border-bottom: 1px solid var(--line-soft); background: var(--bg); }
 
-  body[data-mode="inspect"] .status-strip,
-  body[data-mode="inspect"] .filter-row,
-  body[data-mode="simulate"] .status-strip,
-  body[data-mode="simulate"] .filter-row { display: none; }
-  body[data-mode="list"] .inspect-stage,
-  body[data-mode="list"] .simulate-stage { display: none; }
-  body[data-mode="inspect"] .body-wrap,
-  body[data-mode="simulate"] .body-wrap { display: none; }
-  body[data-mode="simulate"] .inspect-stage { display: none; }
-  body[data-mode="inspect"] .simulate-stage { display: none; }
+  h3 { font-size: 13px; margin: 0; } h4 { font-size: 11px; color: var(--ink-muted); margin: 12px 0 2px; font-weight: 600; }
+  .sec { margin-bottom: 20px; }
+  .li { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line-soft); font-size: 12px; align-items: baseline; }
+  .li .grow { flex: 1; min-width: 0; }
+  .li .tok { font-family: var(--mono); font-size: 11px; color: var(--ink-muted); }
+  details.li-d > summary { list-style: none; cursor: pointer; }
+  details.li-d > summary::before { content: "▸"; width: 0.55em; margin-right: -4px; color: var(--ink-muted); }
+  details.li-d[open] > summary::before { content: "▾"; }
+  details.li-d > div.li { padding-left: 18px; }
+  .li.plain::before { content: ""; width: 0.55em; margin-right: -4px; }
 
-  /* inspect / simulate header strip */
-  .insp-header { padding: 14px 20px 12px; border-bottom: 1px solid var(--line-soft); background: var(--bg-region); }
-  .insp-pointer { font-size: 12px; color: var(--ink); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .insp-pointer .pp-chap { font-weight: 600; }
-  .insp-pointer .pp-meta { color: var(--ink-muted); font-family: ui-monospace, monospace; font-size: 11px; }
-  .insp-pointer .pp-mode { padding: 1px 6px; border: 1px solid var(--line-soft); border-radius: 3px; font-size: 10px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; }
-  .insp-pointer .pp-mode.deep { color: var(--diff-bypass); border-color: var(--diff-bypass); background: var(--diff-bypass-bg); }
-  .insp-branch { font-size: 11px; color: var(--ink-muted); margin-top: 4px; }
-  .insp-branch .br-link { color: var(--ink); text-decoration: underline; cursor: pointer; }
+  .q { border: 1px solid var(--line-soft); border-radius: 4px; padding: 10px 12px; margin-bottom: 10px; }
+  .q.absent { color: var(--ink-muted); background: var(--bg); }
+  .q-head { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; font-weight: 600; }
+  .q-head span:last-child { font-weight: 400; color: var(--ink-muted); }
+  .q-text { margin: 6px 0; }
+  .amber { color: var(--diff-mod); } .invalid { color: var(--danger); background: var(--danger-bg); }
 
-  /* drift / failure / branch banners */
-  .insp-banner { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; margin-top: 10px; border-radius: 4px; font-size: 12px; cursor: pointer; }
-  .insp-banner.drift { background: var(--diff-mod-bg); border: 1px solid var(--diff-mod); color: var(--diff-mod); }
-  .insp-banner.branch-warn { background: var(--diff-bypass-bg); border: 1px solid var(--diff-bypass); color: var(--diff-bypass); }
-  .insp-banner.failure { background: var(--danger-bg); border: 1px solid var(--danger); color: var(--danger); cursor: default; }
-  .insp-banner .ib-icon { font-size: 14px; line-height: 1; }
-  .insp-banner .ib-disclosure { margin-left: auto; font-size: 11px; opacity: 0.7; }
-  .insp-banner-body { display: none; padding: 10px 12px; margin-top: 4px; background: #fff; border: 1px solid var(--line-soft); border-radius: 4px; font-size: 11px; color: var(--ink-muted); }
-  .insp-banner.expanded ~ .insp-banner-body { display: block; }
-  .insp-banner-body table { border-collapse: collapse; width: 100%; font-family: ui-monospace, monospace; font-size: 11px; }
-  .insp-banner-body th, .insp-banner-body td { padding: 3px 8px; text-align: left; border-bottom: 1px solid var(--line-soft); }
-  .insp-banner-body th { color: var(--ink-muted); font-weight: 500; }
+  .panel { width: 260px; border-left: 1px solid var(--line-soft); background: var(--bg); overflow: auto; padding: 12px 14px; flex-shrink: 0; box-sizing: border-box; }
+  .panel h4:first-of-type { margin-top: 10px; }
+  .p-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; }
+  .p-row label { flex: 1; }
+  .p-row input { width: 64px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 3px; text-align: right; background: #fff; font-family: var(--mono); font-size: 11px; }
+  .p-row.edited input { background: var(--diff-mod-bg); border-color: var(--diff-mod); }
+  .p-row .undo { visibility: hidden; border: 0; background: none; cursor: pointer; padding: 0 2px; }
+  .p-row.edited .undo { visibility: visible; }
 
-  body[data-drift="match"] .insp-banner.drift,
-  body[data-drift="match"] .insp-banner-body { display: none; }
-  body[data-branch="current"] .insp-banner.branch-warn { display: none; }
-  body[data-capture-mode="failed"] .insp-banner.drift,
-  body[data-capture-mode="failed"] .insp-banner.branch-warn { display: none; }
-  body:not([data-capture-mode="failed"]) .insp-banner.failure { display: none; }
+  /* modals and sheets */
+  .dim { position: absolute; inset: 0; background: var(--bg-dim); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal { background: #fff; border-radius: 6px; max-width: 420px; width: 100%; padding: 16px 18px; box-sizing: border-box; }
+  .modal p { margin: 8px 0; }
+  .modal .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .dim.sheet { padding: 0; align-items: stretch; justify-content: flex-end; }
+  .sheet .body { background: #fff; width: 420px; max-width: 100%; overflow: auto; padding: 16px 18px; box-sizing: border-box; }
+  .sheet .panel { width: auto; border: 0; background: none; padding: 0; }
+  .calc { font-family: var(--mono); font-size: 11px; border-collapse: collapse; width: 100%; }
+  .calc td { padding: 4px 0; border-bottom: 1px solid var(--line-soft); }
+  .calc td:last-child { text-align: right; }
+  .pricetext { white-space: pre-wrap; border: 1px solid var(--line-soft); background: var(--bg); padding: 8px 10px; border-radius: 4px; font-size: 12px; }
 
-  /* action row */
-  .insp-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-  .insp-action { padding: 5px 14px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-region); color: var(--ink); cursor: pointer; font-size: 12px; font-family: inherit; }
-  .insp-action.primary { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 600; }
-  .insp-action.danger { color: var(--danger); border-color: var(--line-soft); margin-left: auto; }
-  .insp-action.danger:hover { background: var(--danger-bg); border-color: var(--danger); }
-  body[data-capture-mode="failed"] .insp-action.primary { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
-  body[data-mode="simulate"] .insp-action.simulate-toggle { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .pickers { display: inline-flex; gap: 8px; align-items: center; }
+  .pickers select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 3px; background: #fff; }
+  body[data-vp="phone"] .pickers { order: -1; flex-basis: 100%; }
+  body[data-vp="phone"] .pickers select { flex: 1; min-width: 0; min-height: 32px; }
 
-  /* simulate-only action subset */
-  .insp-actions .sim-only { display: none; }
-  body[data-mode="simulate"] .insp-actions .sim-only { display: inline-block; }
-  body[data-mode="simulate"] .insp-actions .insp-only { display: none; }
-
-  /* tabs */
-  .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); background: var(--bg-region); padding: 0 20px; overflow-x: auto; }
-  .tab { padding: 10px 14px; font-size: 12px; color: var(--ink-muted); cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
-  .tab:hover { color: var(--ink); }
-  .tab.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 500; }
-
-  /* inspect / simulate body */
-  .insp-stage { flex: 1; overflow-y: auto; padding: 16px 20px 24px; }
-  body[data-mode="simulate"] .insp-stage { padding: 14px 20px 24px; }
-
-  /* funnel */
-  .funnel { display: flex; gap: 16px; margin-bottom: 12px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 4px; font-size: 11px; color: var(--ink-muted); flex-wrap: wrap; font-family: ui-monospace, monospace; }
-  .funnel b { color: var(--ink); font-weight: 600; }
-
-  /* filter chips above per-type tables */
-  .type-filter-row { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
-  .type-filter-row .tfr-label { font-size: 10px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 4px; }
-  .filter-chip { padding: 3px 9px; border: 1px solid var(--line-soft); border-radius: 999px; background: var(--bg-region); font-size: 11px; color: var(--ink-muted); cursor: pointer; }
-  .filter-chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
-  .filter-chip:hover:not(.active) { color: var(--ink); border-color: var(--line); }
-
-  /* per-type score table */
-  .score-table { width: 100%; border-collapse: collapse; font-size: 11px; font-family: ui-monospace, monospace; }
-  .score-table th, .score-table td { padding: 5px 6px; text-align: right; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
-  .score-table th { font-weight: 500; color: var(--ink-muted); background: var(--bg); position: sticky; top: 0; z-index: 1; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
-  .score-table th.text, .score-table td.text { text-align: left; }
-  .score-table tr.selected td { background: var(--ok-bg); }
-  .score-table tr.dropped td { color: var(--ink-muted); }
-  .score-table tr.bypass td { background: var(--diff-bypass-bg); }
-  .score-table tr.over-budget td { background: var(--diff-mod-bg); }
-  .score-table tr.too-large td { background: var(--danger-bg); color: var(--danger); }
-  .score-table tr.stale td .stale-flag { color: var(--warn); font-weight: 600; }
-  .res-cell { width: 24px; text-align: center; }
-  .res-glyph { display: inline-block; width: 16px; text-align: center; font-weight: 600; }
-  .res-glyph.ok { color: var(--diff-add); }
-  .res-glyph.dim { color: var(--ink-faint); }
-  .res-glyph.warn { color: var(--diff-mod); }
-  .res-glyph.danger { color: var(--danger); }
-
-  /* simulate-mode layout: single table + param panel
-     (Side-by-side captured/simulated rejected — 13-column tables × 2 +
-     panel exceeds desktop width. Single table with inline diff
-     annotations carries the comparison signal more compactly.) */
-  .sim-split { display: grid; grid-template-columns: 1fr; gap: 14px; }
-  body[data-mode="simulate"] .sim-split { grid-template-columns: minmax(0, 1fr) 280px; }
-  .sim-col { min-width: 0; }
-  .sim-col.param-panel { display: none; }
-  body[data-mode="simulate"] .sim-col.param-panel { display: block; }
-  .sim-col .table-wrap { width: 100%; overflow-x: auto; }
-
-  /* diff banner above per-type content in simulate */
-  .diff-banner { display: none; padding: 8px 12px; margin-bottom: 12px; background: var(--bg); border-left: 3px solid var(--diff-bypass); border-radius: 3px; font-size: 11px; font-family: ui-monospace, monospace; color: var(--ink); }
-  body[data-mode="simulate"] .diff-banner { display: block; }
-  .diff-banner b.add { color: var(--diff-add); }
-  .diff-banner b.rem { color: var(--diff-rem); }
-  .diff-banner b.mod { color: var(--diff-mod); }
-  .diff-banner b.bypass { color: var(--diff-bypass); }
-
-  /* diff row tinting — only render in simulate mode */
-  .score-table tr.diff-add td { background: var(--diff-add-bg); }
-  .score-table tr.diff-rem td { background: var(--diff-rem-bg); color: var(--diff-rem); }
-  .score-table tr.diff-mod td { background: var(--diff-mod-bg); }
-  .score-table tr.diff-bypass td { background: var(--diff-bypass-bg); }
-
-  /* score-cell delta annotation: "▲ .45 was .44" inline */
-  .delta { font-size: 10px; }
-  .delta.up { color: var(--diff-add); font-weight: 600; }
-  .delta.down { color: var(--diff-rem); font-weight: 600; }
-  .delta.up::before { content: "▲ "; }
-  .delta.down::before { content: "▼ "; }
-  .cell-was { font-size: 10px; color: var(--ink-faint); margin-left: 4px; font-style: italic; }
-  .res-badge-add { display: inline-block; margin-left: 4px; padding: 0 5px; font-size: 9px; font-weight: 700; letter-spacing: 0.06em; background: var(--diff-add); color: #fff; border-radius: 2px; vertical-align: middle; }
-  .res-badge-rem { display: inline-block; margin-left: 4px; padding: 0 5px; font-size: 9px; font-weight: 700; letter-spacing: 0.06em; background: var(--diff-rem); color: #fff; border-radius: 2px; vertical-align: middle; }
-
-  /* inspect-only / simulate-only row variants — toggle via body[data-mode] */
-  tr.row-inspect-only { display: table-row; }
-  tr.row-sim-only { display: none; }
-  tbody.row-inspect-only { display: table-row-group; }
-  tbody.row-sim-only { display: none; }
-  body[data-mode="simulate"] tr.row-inspect-only,
-  body[data-mode="simulate"] tbody.row-inspect-only { display: none; }
-  body[data-mode="simulate"] tr.row-sim-only { display: table-row; }
-  body[data-mode="simulate"] tbody.row-sim-only { display: table-row-group; }
-  .chip-inspect-only { display: inline-flex; }
-  .chip-sim-only { display: none; }
-  body[data-mode="simulate"] .chip-inspect-only { display: none; }
-  body[data-mode="simulate"] .chip-sim-only { display: inline-flex; }
-
-  /* param panel */
-  .param-panel { padding: 0 12px; font-size: 12px; }
-  .pp-section { margin-bottom: 14px; }
-  .pp-section h5 { margin: 0 0 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-muted); }
-  .pp-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-family: ui-monospace, monospace; }
-  .pp-row label { flex: 1; min-width: 0; color: var(--ink); font-size: 11px; }
-  .pp-row input { width: 64px; padding: 2px 5px; border: 1px solid var(--line); border-radius: 3px; font: inherit; font-size: 11px; text-align: right; background: var(--bg-region); }
-  .pp-row.diff input { background: var(--diff-mod-bg); border-color: var(--diff-mod); }
-  .pp-row .pp-reset { color: var(--ink-faint); font-size: 11px; cursor: pointer; padding: 0 4px; }
-  .pp-row .pp-reset:hover { color: var(--ink); }
-  .pp-row.disabled { opacity: 0.5; }
-  .pp-row.disabled input { cursor: not-allowed; }
-  .pp-note { font-size: 10px; color: var(--ink-muted); font-style: italic; margin-top: 4px; line-height: 1.4; }
-  .pp-hint { padding: 8px 10px; background: var(--bg); border: 1px dashed var(--line-soft); border-radius: 3px; font-size: 10px; color: var(--ink-muted); margin-bottom: 12px; line-height: 1.4; }
-  .pp-hint b { color: var(--ink); font-weight: 600; }
-
-  /* tab content panes */
-  .tab-pane { display: none; }
-  body[data-tab="selected"] .tab-pane.selected,
-  body[data-tab="queries"] .tab-pane.queries,
-  body[data-tab="entities"] .tab-pane.entities,
-  body[data-tab="lore"] .tab-pane.lore,
-  body[data-tab="happenings"] .tab-pane.happenings,
-  body[data-tab="threads"] .tab-pane.threads,
-  body[data-tab="chapters"] .tab-pane.chapters { display: block; }
-
-  /* selected tab — unified output */
-  .selected-section { margin-bottom: 18px; }
-  .selected-section h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink); }
-  .selected-section .ss-budget { font-size: 11px; color: var(--ink-muted); font-family: ui-monospace, monospace; }
-  .selected-row { display: flex; gap: 10px; padding: 6px 10px; border-left: 2px solid var(--line-soft); margin: 4px 0; align-items: center; font-size: 12px; }
-  .selected-row:hover { background: var(--bg-highlight); }
-  .selected-row.struct { border-left-color: var(--ok); }
-  .selected-row.entity { border-left-color: #6080c0; }
-  .selected-row.lore { border-left-color: #a06860; }
-  .selected-row.happening { border-left-color: #6090a0; }
-  .selected-row.thread { border-left-color: #b08040; }
-  .selected-row.chapter { border-left-color: #707070; }
-  .selected-row .sr-kind { font-size: 10px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; min-width: 60px; }
-  .selected-row .sr-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-  .selected-row .sr-tokens { font-family: ui-monospace, monospace; color: var(--ink-muted); font-size: 11px; min-width: 70px; text-align: right; }
-  .selected-row .sr-link { color: var(--ink-faint); cursor: pointer; padding: 0 4px; }
-  .selected-row .sr-link:hover { color: var(--ink); }
-
-  /* queries tab */
-  .query-block { margin-bottom: 16px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 4px; }
-  .query-block .qb-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 11px; color: var(--ink-muted); }
-  .query-block .qb-head .qb-name { font-weight: 600; color: var(--ink); }
-  .query-block .qb-text { font-size: 12px; color: var(--ink); font-style: italic; line-height: 1.5; padding: 6px 8px; background: var(--bg-region); border: 1px dashed var(--line-soft); border-radius: 3px; }
-  .query-block .qb-meta { font-size: 10px; color: var(--ink-muted); margin-top: 6px; font-family: ui-monospace, monospace; }
-  .query-block .qb-histogram { display: flex; align-items: flex-end; gap: 2px; height: 20px; margin-top: 6px; }
-  .query-block .qb-meta.warn { color: var(--diff-mod); }
-  .query-block .qb-meta.invalid { color: var(--danger); background: var(--danger-bg); padding: 3px 6px; border-radius: 3px; border: 1px solid var(--danger); }
-  .query-block .q4-edge-variant { display: none; }
-  body[data-q4-edge="normal"] .q4-edge-variant.edge-normal,
-  body[data-q4-edge="small-corpus"] .q4-edge-variant.edge-small-corpus,
-  body[data-q4-edge="out-of-range"] .q4-edge-variant.edge-out-of-range { display: block; }
-  .query-block .qb-text + .qb-text { margin-top: 10px; }
-  .query-block.muted { opacity: 0.55; border-style: dashed; }
-  body:not([data-capture-mode="deep"]) .qb-histogram { display: none; }
-  .qb-histogram .bar { width: 8px; background: var(--diff-bypass); opacity: 0.6; }
-  .qb-histogram .bar.h1 { height: 8% } .qb-histogram .bar.h2 { height: 22% } .qb-histogram .bar.h3 { height: 48% } .qb-histogram .bar.h4 { height: 80% } .qb-histogram .bar.h5 { height: 92% } .qb-histogram .bar.h6 { height: 64% } .qb-histogram .bar.h7 { height: 38% } .qb-histogram .bar.h8 { height: 16% }
-
-  /* failure capture body styling — mostly re-uses banner */
-  body[data-capture-mode="failed"] .funnel,
-  body[data-capture-mode="failed"] .type-filter-row,
-  body[data-capture-mode="failed"] .score-table { opacity: 0.45; }
-
-  /* modals */
-  .modal-backdrop { position: absolute; inset: 0; background: var(--bg-dim); z-index: 6; display: none; align-items: center; justify-content: center; }
-  body[data-modal="apply"] .modal-backdrop.apply,
-  body[data-modal="delete"] .modal-backdrop.delete,
-  body[data-modal="export"] .modal-backdrop.export,
-  body[data-modal="clear"] .modal-backdrop.clear { display: flex; }
-  .modal { width: 460px; background: var(--bg-region); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 32px rgba(0,0,0,0.18); overflow: hidden; }
-  .modal-head { padding: 14px 18px; border-bottom: 1px solid var(--line-soft); display: flex; align-items: center; }
-  .modal-title { font-size: 14px; font-weight: 600; color: var(--ink); }
-  .modal-close { margin-left: auto; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--ink-faint); font-size: 14px; cursor: pointer; border-radius: 3px; }
-  .modal-close:hover { background: var(--bg-highlight); color: var(--ink); }
-  .modal-body { padding: 16px 20px; font-size: 13px; color: var(--ink); line-height: 1.55; }
-  .modal-body .modal-diff { margin: 10px 0; padding: 8px 10px; background: var(--bg); border-left: 3px solid var(--diff-bypass); font-family: ui-monospace, monospace; font-size: 11px; }
-  .modal-foot { padding: 14px 20px; border-top: 1px solid var(--line-soft); display: flex; justify-content: flex-end; gap: 10px; background: #fcfcfc; }
-  .modal-foot .btn { padding: 6px 16px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-region); color: var(--ink); font-size: 12px; cursor: pointer; font-family: inherit; }
-  .modal-foot .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 600; }
-  .modal-foot .btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); font-weight: 600; }
-
-  /* =========================================================
-     Tier overrides — phone reflow
-     ========================================================= */
-  @container (max-width: 639px) {
-    .topbar { padding: 8px 12px; gap: 8px; }
-    .topbar .logo { display: none; }
-    .crumbs .crumb-cap { font-size: 11px; }
-
-    .status-strip { padding: 8px 12px; gap: 8px; }
-    .filter-row { padding: 8px 12px; gap: 8px; }
-    .body-wrap { padding: 12px; }
-    .insp-header { padding: 10px 12px 8px; }
-    .insp-actions { gap: 6px; }
-    .insp-actions .insp-action { padding: 5px 10px; font-size: 11px; }
-    .tabs { padding: 0 12px; }
-    .tab { padding: 8px 10px; }
-    .insp-stage { padding: 12px 12px 24px; }
-
-    /* simulate panel becomes a slide-up sheet on phone — table stays
-       full-width-with-horizontal-scroll above the sheet. */
-    body[data-mode="simulate"] .sim-split { grid-template-columns: 1fr; }
-    body[data-mode="simulate"] .sim-col.param-panel {
-      position: absolute;
-      left: 0; right: 0; bottom: 0;
-      background: var(--bg-region);
-      border-top: 1px solid var(--line);
-      border-radius: 12px 12px 0 0;
-      padding: 12px;
-      max-height: 65%;
-      overflow-y: auto;
-      box-shadow: 0 -4px 16px rgba(0,0,0,0.12);
-      transform: translateY(100%);
-      transition: transform 0.18s ease;
-      z-index: 5;
-    }
-    body[data-mode="simulate"][data-phone-params="open"] .sim-col.param-panel { transform: translateY(0); }
-
-    /* phone-only "Edit params ↑" affordance */
-    .phone-params-toggle { display: none; }
-    body[data-mode="simulate"] .phone-params-toggle {
-      display: inline-block;
-      padding: 5px 10px;
-      border: 1px solid var(--ink);
-      border-radius: 3px;
-      background: var(--ink);
-      color: #fff;
-      font-size: 11px;
-      cursor: pointer;
-      font-family: inherit;
-      margin-bottom: 10px;
-    }
-
-    /* close button inside the sheet header */
-    .pp-close { display: inline-block; }
-
-    /* modal sizing */
-    .modal { width: 100%; max-width: calc(100% - 24px); margin: 0 12px; max-height: 85vh; overflow-y: auto; }
-  }
-
-  /* desktop / tablet: hide phone-only affordances entirely.
-     Wrapped in min-width container query so phone-tier @container
-     rules above always win on phone regardless of source order. */
-  @container (min-width: 640px) {
-    .phone-params-toggle { display: none; }
-    .pp-close { display: none; }
-  }
+  /* tiers */
+  body:not([data-vp="desktop"]) .hub-tabs, body:not([data-vp="desktop"]) .d-tabs { display: none; }
+  body[data-vp="desktop"] .hub-select, body[data-vp="desktop"] .d-select { display: none; }
+  body[data-vp="phone"] .phone-hide { display: none; }
+  body:not([data-vp="phone"]) .phone-only { display: none !important; }
+  /* the shell's rule: on phone a pushed detail hides the hub's two rows */
+  body[data-vp="phone"]:not([data-mode="list"]) .hub-select,
+  body[data-vp="phone"]:not([data-mode="list"]) .story-strip { display: none; }
+  body[data-vp="phone"] .panel.side { display: none; }
+  body[data-vp="phone"] .dim.sheet { align-items: flex-end; }
+  body[data-vp="phone"] .sheet .body { width: 100%; max-height: 65%; border-radius: 10px 10px 0 0; }
+  body[data-vp="phone"] .btn, body[data-vp="phone"] .chip { min-height: 32px; }
 </style>
 </head>
-<body data-mode="list" data-tab="selected" data-capture-mode="light" data-drift="match" data-branch="current" data-probe="on" data-modal="hidden" data-q4-edge="normal">
+<body data-vp="desktop" data-mode="list" data-capture="light">
 
-<div class="screen-label"><strong>Wireframe:</strong> Memory Probe &mdash; capture list / inspect / simulate &mdash; responsive across phone / tablet / desktop &mdash; low-fi, interactive</div>
+<div class="screen-label"><strong>Wireframe:</strong> Memory probe &mdash; the Diagnostics Hub's first tab &mdash; capture list / inspect / simulate &mdash; low-fi, interactive</div>
 
-<div class="review-bar">
-  <div class="rb-group" role="group" aria-label="Viewport tier">
-    <span class="rb-label">Viewport</span>
-    <button class="rb-btn" data-vp="phone" data-width="390">Phone <kbd>1</kbd></button>
-    <button class="rb-btn" data-vp="tablet" data-width="768">Tablet <kbd>2</kbd></button>
-    <button class="rb-btn active" data-vp="desktop" data-width="1280">Desktop <kbd>3</kbd></button>
-  </div>
-  <div class="rb-group">
-    <span class="gl">mode:</span>
-    <button class="rb-btn active" data-mode="list">capture list</button>
-    <button class="rb-btn" data-mode="inspect">inspect</button>
-    <button class="rb-btn" data-mode="simulate">simulate</button>
-  </div>
-  <div class="rb-group">
-    <span class="gl">capture:</span>
-    <button class="rb-btn active" data-capture="light">light</button>
-    <button class="rb-btn" data-capture="deep">deep</button>
-    <button class="rb-btn" data-capture="failed">failed</button>
-  </div>
-  <div class="rb-group">
-    <span class="gl">drift:</span>
-    <button class="rb-btn active" data-drift="match">match</button>
-    <button class="rb-btn" data-drift="drift">drifted</button>
-  </div>
-  <div class="rb-group">
-    <span class="gl">branch:</span>
-    <button class="rb-btn active" data-branch="current">current</button>
-    <button class="rb-btn" data-branch="other">other branch</button>
-  </div>
-  <div class="rb-group">
-    <span class="gl">probe state (list):</span>
-    <button class="rb-btn active" data-probe="on">on</button>
-    <button class="rb-btn" data-probe="off-story">off (story)</button>
-    <button class="rb-btn" data-probe="off-app">off (app)</button>
-    <button class="rb-btn" data-probe="never">never on</button>
-  </div>
-  <div class="rb-group">
-    <span class="gl">tab:</span>
-    <button class="rb-btn active" data-tab="selected">Selected</button>
-    <button class="rb-btn" data-tab="queries">Queries</button>
-    <button class="rb-btn" data-tab="entities">Entities</button>
-    <button class="rb-btn" data-tab="happenings">Happenings</button>
-  </div>
-  <div class="rb-group">
-    <span class="gl">q4 edge:</span>
-    <button class="rb-btn active" data-q4-edge="normal">normal</button>
-    <button class="rb-btn" data-q4-edge="small-corpus">small corpus</button>
-    <button class="rb-btn" data-q4-edge="out-of-range">out of range</button>
-  </div>
-  <div class="rb-group">
-    <span class="gl">modal:</span>
-    <button class="rb-btn active" data-modal="hidden">hidden</button>
-    <button class="rb-btn" data-modal="apply">apply</button>
-    <button class="rb-btn" data-modal="delete">delete</button>
-    <button class="rb-btn" data-modal="clear">clear all</button>
-    <button class="rb-btn" data-modal="export">export</button>
-  </div>
-  <span class="rb-note">flip controls to inspect each state &middot; viewport via 1/2/3</span>
-</div>
+<div class="review-bar" id="review"></div>
 
-<div class="vp-stage">
-  <div class="vp-stage-wrap">
-    <div class="vp-stage-meta">
-      Container width: <strong id="vp-width-readout">1280 px</strong> &middot; tier: <strong id="vp-tier-readout">desktop</strong>
-    </div>
-    <div class="viewport" id="viewport">
-
-<header class="topbar">
-  <div class="logo">A</div>
-  <div class="crumbs">
-    <span class="crumb-primary">Aria's Descent</span>
-    <span class="crumb-sep">/</span>
-    <span>Memory probe</span>
-    <span class="crumb-sep crumb-cap">/</span>
-    <span class="crumb-cap">ch.4 &middot; turn 87</span>
-  </div>
-  <div class="topbar-right">
-    <div class="icon-btn" title="Actions">&#9906;</div>
-    <div class="icon-btn" title="Story settings">&#9965;</div>
-    <div class="icon-btn" title="Back to reader">&larr;</div>
-  </div>
-</header>
-
-<!-- ============== CAPTURE LIST ============== -->
-
-<div class="status-strip">
-  <span class="status-pill">
-    <span class="dot"></span>
-    <span class="pill-label">
-      <span class="pill-state-on">ON</span>
-      <span class="pill-state-off-story">OFF (story)</span>
-      <span class="pill-state-off-app">OFF (app)</span>
-    </span>
-  </span>
-  <span class="ss-meta" id="ss-meta">47 / 100 captures &middot; 12.4 MB</span>
-  <span class="ss-meta" id="ss-app-link" style="display:none">— <span class="ss-link">enable in App Settings</span></span>
-</div>
-
-<div class="filter-row">
-  <div class="fr-group">
-    <span class="fr-label">Branch</span>
-    <select><option>main</option><option>fork-of-ch4-twist</option></select>
-  </div>
-  <div class="fr-group">
-    <span class="fr-label">Sort</span>
-    <select><option>recency</option><option>tokens used</option><option>drop count</option><option>capture size</option><option>capture age</option></select>
-  </div>
-  <button class="fr-btn" title="Refresh">&#10227;</button>
-  <button class="fr-btn danger" data-open-modal="clear">Clear all captures</button>
-</div>
-
-<div class="body-wrap">
-
-  <!-- normal list -->
-  <div class="capture-cards" id="captures-on">
-    <div class="capture-card selected" data-open-inspect>
-      <div class="cc-pointer">
-        <span class="pp-chap">ch.4 &middot; turn 87</span>
-        <span class="pp-meta">2026-05-09 14:22</span>
-        <span class="pp-mode">light</span>
-        <span class="pp-meta">42 KB</span>
-      </div>
-      <div class="cc-summary">12 entities &middot; 5 lore &middot; 8 happenings &middot; 2 threads &middot; 1 chapter summary</div>
-      <div class="cc-budget">1840 / 1800 budget &middot; 3 over-budget skipped</div>
-    </div>
-
-    <div class="capture-card">
-      <div class="cc-pointer">
-        <span class="pp-chap">ch.4 &middot; turn 86</span>
-        <span class="pp-meta">2026-05-09 14:11</span>
-        <span class="pp-mode deep">deep</span>
-        <span class="pp-meta">3.8 MB</span>
-      </div>
-      <div class="cc-summary">10 entities &middot; 5 lore &middot; 9 happenings &middot; 2 threads &middot; 1 chapter summary</div>
-      <div class="cc-budget">1812 / 1800 budget &middot; 1 over-budget skipped</div>
-    </div>
-
-    <div class="capture-card failed">
-      <div class="cc-pointer">
-        <span class="pp-chap">ch.4 &middot; turn 85</span>
-        <span class="pp-meta">2026-05-09 13:58</span>
-        <span class="pp-mode">light</span>
-        <span class="pp-meta">4 KB</span>
-      </div>
-      <div class="cc-failure">Failed (unexpected &middot; KNN &amp; pools): SQLITE_BUSY: database is locked</div>
-    </div>
-
-    <div class="capture-card">
-      <div class="cc-pointer">
-        <span class="pp-chap">ch.4 &middot; turn 84</span>
-        <span class="pp-meta">2026-05-09 13:50</span>
-        <span class="pp-mode">light</span>
-        <span class="pp-meta">38 KB</span>
-        <span class="pp-recap">recap</span>
-      </div>
-      <div class="cc-summary">11 entities &middot; 4 lore &middot; 7 happenings &middot; 2 threads &middot; 1 chapter summary</div>
-      <div class="cc-budget">1768 / 1800 budget</div>
-    </div>
-
-    <div class="capture-card other-branch">
-      <div class="cc-pointer">
-        <span class="pp-chap">ch.4 &middot; turn 80</span>
-        <span class="pp-meta">2026-05-09 11:02</span>
-        <span class="pp-mode">light</span>
-        <span class="pp-meta">39 KB</span>
-        <span class="pp-branch">branch: fork-of-ch4-twist</span>
-      </div>
-      <div class="cc-summary">12 entities &middot; 5 lore &middot; 8 happenings &middot; 2 threads &middot; 1 chapter summary</div>
-      <div class="cc-budget">1822 / 1800 budget &middot; 2 over-budget skipped</div>
-    </div>
-
-    <div class="capture-card">
-      <div class="cc-pointer">
-        <span class="pp-chap">ch.3 &middot; turn 64</span>
-        <span class="pp-meta">2026-05-08 22:18</span>
-        <span class="pp-mode">light</span>
-        <span class="pp-meta">36 KB</span>
-      </div>
-      <div class="cc-summary">9 entities &middot; 6 lore &middot; 7 happenings &middot; 2 threads &middot; 0 chapter summaries</div>
-      <div class="cc-budget">1684 / 1800 budget</div>
-    </div>
-  </div>
-
-  <!-- empty state — probe just enabled, no captures yet -->
-  <div class="list-empty" id="empty-on" style="display:none">
-    <p>Probe mode is on but no captures yet.</p>
-    <p>Generate the next turn to capture &mdash; <span class="empty-link">open reader</span></p>
-  </div>
-
-  <!-- empty state — probe off, captures still around -->
-  <div class="list-empty" id="empty-off" style="display:none">
-    <p>Probe mode is off. Captured turns will appear here when enabled.</p>
-    <button class="empty-cta">Activate probe mode</button>
-  </div>
-
-  <!-- empty state — probe never on -->
-  <div class="list-empty" id="empty-never" style="display:none">
-    <p>Probe mode has never been enabled for this story.</p>
-    <p>It captures retrieval state per turn for diagnostic inspection. <span class="empty-link">Learn more</span></p>
-    <button class="empty-cta">Enable probe mode</button>
-  </div>
-
-</div>
-
-<!-- ============== INSPECT / SIMULATE STAGE ============== -->
-
-<div class="insp-stage">
-
-  <div class="insp-header">
-    <div class="insp-pointer">
-      <span class="pp-chap">ch.4 &middot; turn 87</span>
-      <span class="pp-meta">2026-05-09 14:22</span>
-      <span class="pp-mode" id="insp-mode-badge">light</span>
-    </div>
-    <div class="insp-branch">
-      branch: <span id="insp-branch-name">main</span> &middot; entry: e_2876 <span class="br-link">&rarr; open in reader</span>
-    </div>
-
-    <div class="insp-banner drift" id="banner-drift" data-toggle-banner>
-      <span class="ib-icon">&#9888;</span>
-      <span>Params differ from current story &middot; 3 changes</span>
-      <span class="ib-disclosure">&#9662;</span>
-    </div>
-    <div class="insp-banner-body" id="banner-drift-body">
-      <table>
-        <thead><tr><th>param</th><th>captured</th><th>current</th></tr></thead>
-        <tbody>
-          <tr><td>w_action</td><td>0.35</td><td>0.30</td></tr>
-          <tr><td>τ_revive</td><td>0.85</td><td>0.88</td></tr>
-          <tr><td>budget.lore</td><td>1800</td><td>1600</td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div class="insp-banner branch-warn">
-      <span class="ib-icon">&#9755;</span>
-      <span>This capture is from branch <b>fork-of-ch4-twist</b>. Switch to that branch to simulate, or use this view for read-only inspection.</span>
-    </div>
-
-    <div class="insp-banner failure">
-      <span class="ib-icon">&#9888;</span>
-      <span>Retrieval failed at capture time &middot; Reason: Unexpected fault at KNN &amp; pools &mdash; SQLITE_BUSY: database is locked &middot; Captured state: floor &amp; queries assembled &middot; pools incomplete.</span>
-    </div>
-
-    <div class="insp-actions">
-      <!-- inspect-only actions -->
-      <button class="insp-action primary insp-only simulate-toggle" data-set-mode="simulate">Simulate</button>
-      <button class="insp-action insp-only">Re-capture</button>
-      <button class="insp-action insp-only" data-open-modal="export">Export</button>
-
-      <!-- simulate-only actions -->
-      <button class="insp-action primary sim-only" data-open-modal="apply">Apply to story settings</button>
-      <button class="insp-action sim-only">Save snapshot</button>
-      <button class="insp-action sim-only" data-set-mode="inspect">Cancel simulation</button>
-
-      <!-- always present (right-aligned destructive) -->
-      <button class="insp-action danger" data-open-modal="delete">Delete capture</button>
-    </div>
-  </div>
-
-  <div class="tabs">
-    <div class="tab" data-tab="selected">Selected</div>
-    <div class="tab" data-tab="queries">Queries</div>
-    <div class="tab" data-tab="entities">Entities</div>
-    <div class="tab" data-tab="lore">Lore</div>
-    <div class="tab" data-tab="happenings">Happenings</div>
-    <div class="tab" data-tab="threads">Threads</div>
-    <div class="tab" data-tab="chapters">Chapter summaries</div>
-  </div>
-
-  <div class="insp-stage-body" style="flex:1; overflow-y: auto; padding: 14px 20px 24px;">
-
-    <!-- phone-only "Edit params" trigger — opens the param-panel sheet
-         on phone tier when in simulate mode. Hidden on tablet+ where
-         the panel sits beside the table as a third column. -->
-    <button class="phone-params-toggle" data-phone-params="open">Edit params &uarr;</button>
-
-    <!-- ============== SELECTED tab ============== -->
-    <div class="tab-pane selected">
-      <div class="selected-section">
-        <h3>Structural floor (fixed)</h3>
-        <div class="ss-budget">2690 tokens &middot; 7 sources</div>
-        <div class="selected-row struct">
-          <span class="sr-kind">Buffer</span>
-          <span class="sr-text">Recent buffer</span>
-          <span class="sr-tokens">1820 tok</span>
-        </div>
-        <div class="selected-row struct">
-          <span class="sr-kind">Entities</span>
-          <span class="sr-text">Active+in-scene: Aria, Kael</span>
-          <span class="sr-tokens">320 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-        <div class="selected-row struct">
-          <span class="sr-kind">Factions</span>
-          <span class="sr-text">In-scene members&rsquo;: the Silver Hand</span>
-          <span class="sr-tokens">90 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-        <div class="selected-row struct">
-          <span class="sr-kind">Location</span>
-          <span class="sr-text">the_study</span>
-          <span class="sr-tokens">110 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-        <div class="selected-row struct">
-          <span class="sr-kind">Items</span>
-          <span class="sr-text">Held and loose: 2 held &middot; 1 loose</span>
-          <span class="sr-tokens">60 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-        <div class="selected-row struct">
-          <span class="sr-kind">Threads</span>
-          <span class="sr-text">2 active &middot; the locked letter, betrayal arc</span>
-          <span class="sr-tokens">150 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-        <div class="selected-row struct">
-          <span class="sr-kind">Always</span>
-          <span class="sr-text">2 always &middot; The Raven Crest (entity), Blood-oath law (lore)</span>
-          <span class="sr-tokens">140 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-      </div>
-
-      <div class="selected-section">
-        <h3>Retrieved &middot; injection order</h3>
-        <div class="ss-budget">1840 tokens / 1800 budget total &middot; 5 types</div>
-
-        <div class="selected-row entity">
-          <span class="sr-kind">Entity</span>
-          <span class="sr-text">Vael &mdash; staged, retrieved off scene match</span>
-          <span class="sr-tokens">280 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-        <div class="selected-row entity">
-          <span class="sr-kind">Entity</span>
-          <span class="sr-text">Maelis &mdash; staged, retrieved off scene match</span>
-          <span class="sr-tokens">240 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-
-        <div class="selected-row lore">
-          <span class="sr-kind">Lore</span>
-          <span class="sr-text">The locked-letter custom</span>
-          <span class="sr-tokens">320 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-        <div class="selected-row lore">
-          <span class="sr-kind">Lore</span>
-          <span class="sr-text">House Vaer succession law</span>
-          <span class="sr-tokens">280 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-
-        <div class="selected-row happening">
-          <span class="sr-kind">Happening</span>
-          <span class="sr-text">Kael's confession at chapter 2</span>
-          <span class="sr-tokens">180 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-        <div class="selected-row happening">
-          <span class="sr-kind">Happening</span>
-          <span class="sr-text">The diary's first opening</span>
-          <span class="sr-tokens">160 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-
-        <div class="selected-row thread">
-          <span class="sr-kind">Thread</span>
-          <span class="sr-text">The betrayal arc</span>
-          <span class="sr-tokens">220 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-
-        <div class="selected-row chapter">
-          <span class="sr-kind">Chapter</span>
-          <span class="sr-text">Chapter 2 &mdash; "The first letter"</span>
-          <span class="sr-tokens">160 tok</span>
-          <span class="sr-link">&rarr;</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- ============== QUERIES tab ============== -->
-    <div class="tab-pane queries">
-
-      <div class="query-block">
-        <div class="qb-head">
-          <span class="qb-name">Q1 &mdash; User action</span>
-          <span>embedded &middot; 18 tokens</span>
-        </div>
-        <div class="qb-text">"Aria reaches for the locked drawer, hesitates, and looks up at Kael."</div>
-        <div class="qb-meta">source: entry e_2875 (the action delta committed in Pre)</div>
-        <div class="qb-histogram"><div class="bar h2"></div><div class="bar h3"></div><div class="bar h5"></div><div class="bar h7"></div><div class="bar h6"></div><div class="bar h4"></div><div class="bar h2"></div><div class="bar h1"></div></div>
-      </div>
-
-      <div class="query-block">
-        <div class="qb-head">
-          <span class="qb-name">Q2 &mdash; Structural digest</span>
-          <span>embedded &middot; 28 tokens</span>
-        </div>
-        <div class="qb-text">"Aria, Kael, the study. Active threads: the locked letter, betrayal arc. Era: Reform."</div>
-        <div class="qb-meta">scene=2 entities &middot; location=the_study &middot; threads=2 active</div>
-        <div class="qb-histogram"><div class="bar h1"></div><div class="bar h2"></div><div class="bar h4"></div><div class="bar h6"></div><div class="bar h7"></div><div class="bar h6"></div><div class="bar h4"></div><div class="bar h2"></div></div>
-      </div>
-
-      <div class="query-block">
-        <div class="qb-head">
-          <span class="qb-name">Q3 &mdash; Piggyback summary</span>
-          <span>embedded &middot; 21 tokens</span>
-        </div>
-        <div class="qb-text">"Aria found the diary open to page seven and hid it from Kael."</div>
-        <div class="qb-meta">written by: piggyback tagged block</div>
-        <div class="qb-histogram"><div class="bar h1"></div><div class="bar h3"></div><div class="bar h6"></div><div class="bar h7"></div><div class="bar h5"></div><div class="bar h2"></div><div class="bar h1"></div><div class="bar h1"></div></div>
-      </div>
-
-      <div class="query-block">
-        <div class="qb-head">
-          <span class="qb-name">Q4 &mdash; Classifier-emitted</span>
-          <span>2 of 3 emitted &middot; 19 tokens</span>
-        </div>
-        <div class="q4-edge-variant edge-normal">
-          <div class="qb-text">1 &nbsp; "House Eldrin's history and its sigil"</div>
-          <div class="qb-meta">redundancy 0.10 &middot; 1 of 10 top-K already seated</div>
-          <div class="qb-histogram"><div class="bar h1"></div><div class="bar h2"></div><div class="bar h5"></div><div class="bar h7"></div><div class="bar h6"></div><div class="bar h2"></div><div class="bar h1"></div><div class="bar h1"></div></div>
-          <div class="qb-text">2 &nbsp; "who else has read the diary"</div>
-          <div class="qb-meta warn">&#9888; redundancy 0.80 &middot; 8 of 10 top-K already seated &mdash; spent weight on rows the turn already had</div>
-          <div class="qb-histogram"><div class="bar h7"></div><div class="bar h6"></div><div class="bar h2"></div><div class="bar h1"></div><div class="bar h1"></div><div class="bar h1"></div><div class="bar h1"></div><div class="bar h1"></div></div>
-        </div>
-        <div class="q4-edge-variant edge-small-corpus">
-          <div class="qb-text">1 &nbsp; "House Eldrin's history and its sigil"</div>
-          <div class="qb-meta">redundancy 1.00 &middot; 3 of 3 top-K already seated &middot; small corpus (k &lt; 5)</div>
-          <div class="qb-text">2 &nbsp; "who else has read the diary"</div>
-          <div class="qb-meta">redundancy not measured &middot; no floor-seatable hits</div>
-        </div>
-        <div class="q4-edge-variant edge-out-of-range">
-          <div class="qb-text">1 &nbsp; "House Eldrin's history and its sigil"</div>
-          <div class="qb-meta invalid">Out of range &middot; redundancy 1.2 &middot; k 0 (expected 0&ndash;1 over integer k in 1&ndash;10)</div>
-          <div class="qb-text">2 &nbsp; "who else has read the diary"</div>
-          <div class="qb-meta invalid">Out of range &middot; redundancy null &middot; k 10 (incomplete pair)</div>
-        </div>
-      </div>
-
-      <div class="query-block muted">
-        <div class="qb-head">
-          <span class="qb-name">Q4 &mdash; slot 3</span>
-          <span>not emitted this turn</span>
-        </div>
-        <div class="qb-meta">Absent slots are drawn, not omitted &mdash; "the model emitted nothing" and "the panel forgot to render it" must not look alike.</div>
-      </div>
-
-    </div>
-
-    <!-- ============== ENTITIES tab — central per-type pattern ============== -->
-    <div class="tab-pane entities">
-
-      <div class="diff-banner">
-        <b class="add">+3 selected</b> &middot;
-        <b class="rem">-2 selected</b> &middot;
-        <b class="mod">4 score deltas</b> &middot;
-        <b class="bypass">1 newly bypassed</b>
-      </div>
-
-      <div class="funnel">
-        <span>pool: <b>248</b></span>
-        <span>pre-filter: <b>200</b></span>
-        <span>MMR: <b>14</b></span>
-        <span>selected: <b>8</b></span>
-        <span>tokens: <b>1180</b> / <b>1200</b> budget</span>
-        <span>over-budget skipped: <b>2</b></span>
-        <span>stale excluded: <b>3</b></span>
-      </div>
-
-      <div class="type-filter-row">
-        <span class="tfr-label">filter</span>
-        <button class="filter-chip active chip-inspect-only">all</button>
-        <button class="filter-chip active chip-sim-only">changes only</button>
-        <button class="filter-chip chip-sim-only">all</button>
-        <button class="filter-chip">selected</button>
-        <button class="filter-chip">dropped</button>
-        <button class="filter-chip">bypassed</button>
-        <button class="filter-chip">stale</button>
-      </div>
-
-      <div class="sim-split">
-        <div class="sim-col">
-          <div class="table-wrap">
-            <table class="score-table">
-              <thead><tr>
-                <th class="text">Name</th><th>Sts</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4&hellip;</th><th>blend</th><th>rec</th><th>pin</th><th>kw</th><th>byp</th><th>score</th><th>MMR</th><th>res</th>
-              </tr></thead>
-
-              <!-- Inspect-mode rows: captured state, no diff annotations. -->
-              <tbody class="row-inspect-only">
-                <tr class="selected"><td class="text">Vael</td><td>◌</td><td>.61</td><td>.54</td><td>.38</td><td>.45</td><td>.51</td><td>.67</td><td>—</td><td>.10</td><td>—</td><td>.44</td><td>1</td><td class="res-cell"><span class="res-glyph ok">✓</span></td></tr>
-                <tr class="selected"><td class="text">Maelis</td><td>◌</td><td>.42</td><td>.58</td><td>.31</td><td>.26</td><td>.44</td><td>.55</td><td>—</td><td>.00</td><td>—</td><td>.24</td><td>2</td><td class="res-cell"><span class="res-glyph ok">✓</span></td></tr>
-                <tr class="selected"><td class="text">Old Hael</td><td>◌</td><td>.38</td><td>.42</td><td>.40</td><td>.49</td><td>.40</td><td>.45</td><td>—</td><td>.10</td><td>—</td><td>.28</td><td>3</td><td class="res-cell"><span class="res-glyph ok">✓</span></td></tr>
-                <tr class="bypass selected"><td class="text">Linde (chapter 1)</td><td>◌</td><td>.91</td><td>.87</td><td>.83</td><td>.75</td><td>.87</td><td>.06</td><td>—</td><td>.00</td><td>↗</td><td>.05</td><td>4</td><td class="res-cell"><span class="res-glyph ok">✓</span></td></tr>
-                <tr class="dropped"><td class="text">Toren</td><td>◌</td><td>.34</td><td>.31</td><td>.28</td><td>.32</td><td>.31</td><td>.40</td><td>—</td><td>.00</td><td>—</td><td>.12</td><td>—</td><td class="res-cell"><span class="res-glyph dim">↓</span></td></tr>
-                <tr class="dropped"><td class="text">Sera</td><td>◌</td><td>.29</td><td>.28</td><td>.22</td><td>.16</td><td>.27</td><td>.55</td><td>—</td><td>.00</td><td>—</td><td>.15</td><td>—</td><td class="res-cell"><span class="res-glyph dim">⊘</span></td></tr>
-                <tr class="dropped over-budget"><td class="text">Captain Roen</td><td>◌</td><td>.40</td><td>.46</td><td>.39</td><td>.50</td><td>.42</td><td>.67</td><td>—</td><td>.10</td><td>—</td><td>.38</td><td>5</td><td class="res-cell"><span class="res-glyph warn">⤴</span></td></tr>
-                <tr class="dropped"><td class="text">(202 more pre-filtered)</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="res-cell"><span class="res-glyph dim">−</span></td></tr>
-                <tr class="dropped stale"><td class="text">Brann <span class="stale-flag">⚠ stale</span></td><td>◌</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="res-cell"><span class="res-glyph warn">⚠</span></td></tr>
-              </tbody>
-
-              <!-- Simulate-mode rows: simulated state with inline diff
-                   annotations (delta arrows, "was X.XX" tail, +NEW / -DROP
-                   badges in result column, row tinting per state change).
-                   In real use, "changes only" filter hides untouched rows;
-                   here we show a representative mix. -->
-              <tbody class="row-sim-only">
-                <tr class="selected diff-mod"><td class="text">Vael</td><td>◌</td><td>.61</td><td>.54</td><td>.38</td><td>.29</td><td>.52</td><td>.67</td><td>—</td><td>.10</td><td>—</td><td><span class="delta up">.45</span> <span class="cell-was">was .44</span></td><td>1</td><td class="res-cell"><span class="res-glyph ok">✓</span></td></tr>
-                <tr class="bypass selected diff-bypass"><td class="text">Linde (chapter 1)</td><td>◌</td><td>.91</td><td>.87</td><td>.83</td><td>.86</td><td>.87</td><td>.06</td><td>—</td><td>.00</td><td>↗</td><td><span class="delta up">.07</span> <span class="cell-was">was .05</span></td><td>4</td><td class="res-cell"><span class="res-glyph ok">✓</span></td></tr>
-                <tr class="selected diff-add"><td class="text">Captain Roen</td><td>◌</td><td>.40</td><td>.46</td><td>.39</td><td>.32</td><td>.43</td><td>.67</td><td>—</td><td>.10</td><td>—</td><td><span class="delta up">.39</span> <span class="cell-was">was .38</span></td><td>5</td><td class="res-cell"><span class="res-glyph ok">✓</span><span class="res-badge-add">NEW</span></td></tr>
-                <tr class="dropped diff-rem"><td class="text">Sera</td><td>◌</td><td>.29</td><td>.28</td><td>.22</td><td>.30</td><td>.27</td><td>.55</td><td>—</td><td>.00</td><td>—</td><td><span class="delta down">.14</span> <span class="cell-was">was .15</span></td><td>—</td><td class="res-cell"><span class="res-glyph dim">↓</span><span class="res-badge-rem">DROP</span></td></tr>
-
-                <!-- Unchanged rows below — visible only when filter chip is "all". -->
-                <tr class="selected"><td class="text">Maelis</td><td>◌</td><td>.42</td><td>.58</td><td>.31</td><td>.28</td><td>.44</td><td>.55</td><td>—</td><td>.00</td><td>—</td><td>.24</td><td>2</td><td class="res-cell"><span class="res-glyph ok">✓</span></td></tr>
-                <tr class="selected"><td class="text">Old Hael</td><td>◌</td><td>.38</td><td>.42</td><td>.40</td><td>.45</td><td>.40</td><td>.45</td><td>—</td><td>.10</td><td>—</td><td>.28</td><td>3</td><td class="res-cell"><span class="res-glyph ok">✓</span></td></tr>
-                <tr class="dropped"><td class="text">Toren</td><td>◌</td><td>.34</td><td>.31</td><td>.28</td><td>.18</td><td>.31</td><td>.40</td><td>—</td><td>.00</td><td>—</td><td>.12</td><td>—</td><td class="res-cell"><span class="res-glyph dim">↓</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="sim-col param-panel">
-          <button class="pp-close" data-phone-params="close" style="float: right; padding: 3px 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-region); cursor: pointer; font-size: 11px;">close</button>
-
-          <div class="pp-hint">
-            <b>Tip:</b> simulate against multiple captures before applying. One turn's diff isn't enough signal.
-          </div>
-
-          <div class="pp-section">
-            <h5>Query weights</h5>
-            <div class="pp-row diff"><label>w_action</label><input value="0.30"><span class="pp-reset" title="reset to captured">↶</span></div>
-            <div class="pp-row"><label>w_digest</label><input value="0.25"><span class="pp-reset">↶</span></div>
-            <div class="pp-row"><label>w_summary</label><input value="0.20"><span class="pp-reset">↶</span></div>
-            <div class="pp-row"><label>w_direct</label><input value="0.25"><span class="pp-reset">↶</span></div>
-            <div class="pp-note">Sums to 1 across <em>present</em> slots; editing one re-normalizes the others. w_direct is pooled across every emitted Q4, not per query.</div>
-          </div>
-
-          <div class="pp-section">
-            <h5>Decay (per type)</h5>
-            <div class="pp-row"><label>λ happenings</label><input value="0.07"><span class="pp-reset">↶</span></div>
-            <div class="pp-row"><label>λ entity off-scene</label><input value="0.025"><span class="pp-reset">↶</span></div>
-            <div class="pp-row"><label>λ threads</label><input value="0.025"><span class="pp-reset">↶</span></div>
-          </div>
-
-          <div class="pp-section">
-            <h5>Boosts</h5>
-            <div class="pp-row"><label>kw_boost</label><input value="0.10"><span class="pp-reset">↶</span></div>
-            <div class="pp-row"><label>chapter_boost</label><input value="1.30"><span class="pp-reset">↶</span></div>
-          </div>
-
-          <div class="pp-section">
-            <h5>Bypass</h5>
-            <div class="pp-row diff"><label>τ_revive</label><input value="0.88"><span class="pp-reset">↶</span></div>
-          </div>
-
-          <div class="pp-section">
-            <h5>Threshold</h5>
-            <div class="pp-row"><label>min_score</label><input value="0.15"><span class="pp-reset">↶</span></div>
-          </div>
-
-          <div class="pp-section">
-            <h5>Budgets (tokens)</h5>
-            <div class="pp-row"><label>entities</label><input value="1200"><span class="pp-reset">↶</span></div>
-            <div class="pp-row diff"><label>lore</label><input value="1600"><span class="pp-reset">↶</span></div>
-            <div class="pp-row"><label>happenings</label><input value="1500"><span class="pp-reset">↶</span></div>
-            <div class="pp-row"><label>threads</label><input value="400"><span class="pp-reset">↶</span></div>
-            <div class="pp-row"><label>chapters</label><input value="300"><span class="pp-reset">↶</span></div>
-          </div>
-
-          <div class="pp-section">
-            <h5>MMR</h5>
-            <div class="pp-row disabled"><label>λ_div</label><input value="0.75" disabled><span class="pp-reset">↶</span></div>
-            <div class="pp-note">Disabled: light captures don't store candidate vectors. Recapture this turn with deep mode to tune MMR diversity.</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ============== HAPPENINGS tab ============== -->
-    <div class="tab-pane happenings">
-
-      <div class="diff-banner">
-        <b class="add">+1 selected</b> &middot;
-        <b class="rem">-1 selected</b> &middot;
-        <b class="mod">3 score deltas</b>
-      </div>
-
-      <div class="funnel">
-        <span>pool: <b>1248</b></span>
-        <span>pre-filter: <b>200</b></span>
-        <span>MMR: <b>18</b></span>
-        <span>selected: <b>8</b></span>
-        <span>tokens: <b>1480</b> / <b>1500</b> budget</span>
-        <span>over-budget skipped: <b>2</b></span>
-        <span>stale excluded: <b>4</b></span>
-      </div>
-
-      <div class="type-filter-row">
-        <span class="tfr-label">filter</span>
-        <button class="filter-chip active">all</button>
-        <button class="filter-chip">selected</button>
-        <button class="filter-chip">dropped</button>
-        <button class="filter-chip">bypassed</button>
-      </div>
-
-      <!-- Score table wrapped in .sim-split + .sim-col + .table-wrap so
-           horizontal overflow stays scoped to the table; chrome above
-           (banner, funnel, filter chips, tabs) does NOT slide off-screen
-           when narrow viewports force the table to scroll horizontally. -->
-      <div class="sim-split">
-        <div class="sim-col">
-          <div class="table-wrap">
-            <table class="score-table">
-              <thead><tr>
-                <th class="text">Title</th><th>Ch</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4&hellip;</th><th>blend</th><th>rec</th><th>pin</th><th>kw</th><th>chB</th><th>byp</th><th>score</th><th>MMR</th><th>res</th>
-              </tr></thead>
-              <tbody>
-                <tr class="selected"><td class="text">Kael's confession</td><td>2</td><td>.66</td><td>.71</td><td>.62</td><td>.69</td><td>.66</td><td>.84</td><td>.30</td><td>.10</td><td>×1.3</td><td>—</td><td>.85</td><td>1</td><td class="res-cell"><span class="res-glyph ok">✓</span></td></tr>
-                <tr class="selected"><td class="text">The diary opening</td><td>3</td><td>.71</td><td>.68</td><td>.59</td><td>.53</td><td>.66</td><td>.91</td><td>.00</td><td>.00</td><td>×1.3</td><td>—</td><td>.78</td><td>2</td><td class="res-cell"><span class="res-glyph ok">✓</span></td></tr>
-                <tr class="bypass selected"><td class="text">Linde's vow (ch.1)</td><td>1</td><td>.92</td><td>.86</td><td>.81</td><td>.85</td><td>.86</td><td>.04</td><td>.00</td><td>.00</td><td>—</td><td>↗</td><td>.07</td><td>3</td><td class="res-cell"><span class="res-glyph ok">✓</span></td></tr>
-                <tr class="dropped"><td class="text">The river ambush</td><td>2</td><td>.41</td><td>.38</td><td>.35</td><td>.27</td><td>.38</td><td>.84</td><td>.00</td><td>.00</td><td>×1.3</td><td>—</td><td>.42</td><td>5</td><td class="res-cell"><span class="res-glyph dim">⊘</span></td></tr>
-                <tr class="dropped over-budget"><td class="text">Old Hael's warning</td><td>2</td><td>.46</td><td>.40</td><td>.38</td><td>.47</td><td>.41</td><td>.84</td><td>.10</td><td>.10</td><td>×1.3</td><td>—</td><td>.55</td><td>6</td><td class="res-cell"><span class="res-glyph warn">⤴</span></td></tr>
-                <tr class="dropped"><td class="text">(194 more pre-filtered)</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="res-cell"><span class="res-glyph dim">−</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- placeholder panes for tabs not richly demoed in the wireframe -->
-    <div class="tab-pane lore">
-      <p style="color: var(--ink-muted); font-style: italic; text-align: center; padding: 24px 0;">
-        Lore tab uses the same shape as Entities &mdash; columns: Title, priority, one sim column per live query, blend, kw, score, MMR, result.
-      </p>
-    </div>
-    <div class="tab-pane threads">
-      <p style="color: var(--ink-muted); font-style: italic; text-align: center; padding: 24px 0;">
-        Threads tab &mdash; columns: Title, status, one sim column per live query, blend, recency, kw, score, MMR, result.
-      </p>
-    </div>
-    <div class="tab-pane chapters">
-      <p style="color: var(--ink-muted); font-style: italic; text-align: center; padding: 24px 0;">
-        Chapter summaries tab &mdash; columns: Chapter, Title, one sim column per live query, blend, kw, score, MMR, result.
-      </p>
-    </div>
-
-  </div><!-- /insp-stage-body -->
-</div><!-- /insp-stage -->
-
-<!-- ============== MODALS ============== -->
-
-<div class="modal-backdrop apply">
-  <div class="modal">
-    <div class="modal-head">
-      <span class="modal-title">Apply simulated parameters to this story</span>
-      <span class="modal-close" data-close-modal>&times;</span>
-    </div>
-    <div class="modal-body">
-      <p>These 4 params will change on this story:</p>
-      <div class="modal-diff">
-        w_action&nbsp;&nbsp;&nbsp;&nbsp;0.35 &rarr; 0.30<br>
-        τ_revive&nbsp;&nbsp;&nbsp;0.85 &rarr; 0.88<br>
-        budget.lore&nbsp;1800 &rarr; 1600<br>
-        kw_boost&nbsp;&nbsp;&nbsp;0.10 &rarr; 0.12
-      </div>
-      <p>This affects retrieval on every future turn. You can revert by re-editing in Story Settings.</p>
-    </div>
-    <div class="modal-foot">
-      <button class="btn" data-close-modal>Cancel</button>
-      <button class="btn primary" data-close-modal>Apply</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal-backdrop delete">
-  <div class="modal">
-    <div class="modal-head">
-      <span class="modal-title">Delete this capture?</span>
-      <span class="modal-close" data-close-modal>&times;</span>
-    </div>
-    <div class="modal-body">
-      <p>Removes the probe capture for ch.4 &middot; turn 87. Cannot be undone.</p>
-      <p>The turn itself is unaffected.</p>
-    </div>
-    <div class="modal-foot">
-      <button class="btn" data-close-modal>Cancel</button>
-      <button class="btn danger" data-close-modal>Delete</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal-backdrop clear">
-  <div class="modal">
-    <div class="modal-head">
-      <span class="modal-title">Delete all captures for this story?</span>
-      <span class="modal-close" data-close-modal>&times;</span>
-    </div>
-    <div class="modal-body">
-      <p>Removes all 47 probe captures across all branches of this story. Frees 12.4 MB.</p>
-      <p>Cannot be undone. Probe-mode toggles are unaffected; future turns capture as normal.</p>
-    </div>
-    <div class="modal-foot">
-      <button class="btn" data-close-modal>Cancel</button>
-      <button class="btn danger" data-close-modal>Delete all</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal-backdrop export">
-  <div class="modal">
-    <div class="modal-head">
-      <span class="modal-title">Export capture</span>
-      <span class="modal-close" data-close-modal>&times;</span>
-    </div>
-    <div class="modal-body">
-      <p>Export ch.4 &middot; turn 87 as a JSON file.</p>
-      <p style="color: var(--ink-muted); font-size: 12px; font-style: italic;">Exports include prose from the turn (queries, candidate display fields). Review before sharing externally.</p>
-    </div>
-    <div class="modal-foot">
-      <button class="btn" data-close-modal>Cancel</button>
-      <button class="btn primary" data-close-modal>Save JSON</button>
-    </div>
-  </div>
-</div>
-
-  </div><!-- /viewport -->
-  </div><!-- /vp-stage-wrap -->
-</div><!-- /vp-stage -->
+<div class="vp-stage"><div class="vp-stage-wrap">
+  <div class="vp-stage-meta" id="vp-meta"></div>
+  <div class="viewport" id="viewport"></div>
+</div></div>
 
 <script>
 (function () {
-  const body = document.body;
-  const widthReadout = document.getElementById('vp-width-readout');
-  const tierReadout = document.getElementById('vp-tier-readout');
-  const viewport = document.getElementById('viewport');
-
-  // viewport tier
-  document.querySelectorAll('.review-bar [data-vp]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.review-bar [data-vp]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const w = btn.dataset.width;
-      viewport.style.setProperty('--vp-width', w + 'px');
-      widthReadout.textContent = w + ' px';
-      const tier = btn.dataset.vp;
-      tierReadout.textContent = tier;
-    });
-  });
-
-  // mode (list / inspect / simulate)
-  document.querySelectorAll('.review-bar [data-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.review-bar [data-mode]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      body.dataset.mode = btn.dataset.mode;
-    });
-  });
-
-  // capture mode
-  document.querySelectorAll('.review-bar [data-capture]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.review-bar [data-capture]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      body.dataset.captureMode = btn.dataset.capture;
-      // Update visible inspect mode badge
-      const badge = document.getElementById('insp-mode-badge');
-      if (badge) {
-        badge.textContent = btn.dataset.capture;
-        badge.classList.toggle('deep', btn.dataset.capture === 'deep');
-      }
-    });
-  });
-
-  // drift toggle
-  document.querySelectorAll('.review-bar [data-drift]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.review-bar [data-drift]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      body.dataset.drift = btn.dataset.drift;
-    });
-  });
-
-  // branch toggle
-  document.querySelectorAll('.review-bar [data-branch]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.review-bar [data-branch]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      body.dataset.branch = btn.dataset.branch;
-      // also update header branch label
-      document.getElementById('insp-branch-name').textContent =
-        btn.dataset.branch === 'other' ? 'fork-of-ch4-twist' : 'main';
-    });
-  });
-
-  // probe state — list view variants
-  document.querySelectorAll('.review-bar [data-probe]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.review-bar [data-probe]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const state = btn.dataset.probe;
-      body.dataset.probe = state;
-
-      // list visibility
-      const hide = (id) => { const el = document.getElementById(id); if (el) el.style.display = 'none'; };
-      const show = (id, disp) => { const el = document.getElementById(id); if (el) el.style.display = disp || 'block'; };
-      hide('captures-on'); hide('empty-on'); hide('empty-off'); hide('empty-never');
-      const appLink = document.getElementById('ss-app-link');
-      const ssMeta = document.getElementById('ss-meta');
-
-      if (state === 'on') {
-        show('captures-on', 'flex');
-        if (appLink) appLink.style.display = 'none';
-        if (ssMeta) ssMeta.textContent = '47 / 100 captures · 12.4 MB';
-      } else if (state === 'off-story') {
-        show('empty-off');
-        if (appLink) appLink.style.display = 'none';
-        if (ssMeta) ssMeta.textContent = '47 existing captures · 12.4 MB';
-      } else if (state === 'off-app') {
-        show('empty-off');
-        if (appLink) appLink.style.display = 'inline';
-        if (ssMeta) ssMeta.textContent = '47 existing captures · 12.4 MB';
-      } else if (state === 'never') {
-        show('empty-never');
-        if (appLink) appLink.style.display = 'none';
-        if (ssMeta) ssMeta.textContent = 'no captures yet';
-      }
-    });
-  });
-
-  // q4 edge state toggle (Queries tab)
-  document.querySelectorAll('.review-bar [data-q4-edge]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.review-bar [data-q4-edge]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      body.dataset.q4Edge = btn.dataset.q4Edge;
-    });
-  });
-
-  // tab switching
-  document.querySelectorAll('.review-bar [data-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.review-bar [data-tab]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      body.dataset.tab = btn.dataset.tab;
-    });
-  });
-  document.querySelectorAll('.tabs .tab').forEach((t) => {
-    t.addEventListener('click', () => {
-      const target = t.dataset.tab;
-      body.dataset.tab = target;
-      // sync review-bar tab buttons
-      document.querySelectorAll('.review-bar [data-tab]').forEach(b => {
-        b.classList.toggle('active', b.dataset.tab === target);
-      });
-    });
-  });
-  // visual sync of in-page tabs
-  function syncTabsActive() {
-    document.querySelectorAll('.tabs .tab').forEach(t => {
-      t.classList.toggle('active', t.dataset.tab === body.dataset.tab);
-    });
+  /* ---------- review controls ---------- */
+  const S = {
+    vp: 'desktop', mode: 'list', capture: 'light', list: 'on', drift: 'match', entry: 'reader',
+    tab: 'selected', q4: 'normal', sim: 'budget', modal: 'none', filter: 'all', type: 'all',
   }
-  const tabObserver = new MutationObserver(syncTabsActive);
-  tabObserver.observe(body, { attributes: true, attributeFilter: ['data-tab'] });
-  syncTabsActive();
+  const CONTROLS = [
+    ['vp', 'viewport', [['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Desktop']]],
+    ['mode', 'mode', [['list', 'capture list'], ['inspect', 'inspect'], ['simulate', 'simulate']]],
+    ['list', 'list state', [['on', 'on'], ['cap', 'at the cap'], ['off', 'off for this story'], ['empty', 'on, none yet'], ['never', 'off, none'], ['branch', 'none on this branch'], ['missing', 'arrived: no capture'], ['writes', 'writes failing']]],
+    ['capture', 'open capture', [['light', 'light'], ['deep', 'deep'], ['failed', 'failed']]],
+    ['drift', 'settings', [['match', 'as captured'], ['changed', 'changed since']]],
+    ['entry', 'entry link', [['reader', 'reader beneath'], ['none', 'no reader beneath'], ['gone', 'turn gone']]],
+    ['tab', 'tab', [['selected', 'Selected'], ['queries', 'Queries'], ['entities', 'Entities'], ['lore', 'Lore'], ['happenings', 'Happenings'], ['threads', 'Threads'], ['chapters', 'Chapter summaries']]],
+    ['q4', 'Q4 line', [['normal', 'normal'], ['small', 'small corpus'], ['range', 'out of range']]],
+    ['sim', 'simulated edit', [['none', 'none yet'], ['budget', 'entities budget 700'], ['threshold', 'threshold 0.28'], ['seats', 'budget + keyword seats'], ['boost', 'chapter selection changes'], ['refused', "can't simulate (deep)"]]],
+    ['modal', 'overlay', [['none', 'none'], ['row', 'row detail'], ['cutrow', 'row cut before ranking'], ['delete', 'delete'], ['clear', 'clear all'], ['export', 'export'], ['params', 'values sheet (phone)']]],
+  ]
+  const WIDTH = { phone: 390, tablet: 768, desktop: 1280 }
 
-  // modal toggle
-  document.querySelectorAll('.review-bar [data-modal]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.review-bar [data-modal]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      body.dataset.modal = btn.dataset.modal;
-    });
-  });
-  document.querySelectorAll('[data-open-modal]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const which = btn.dataset.openModal;
-      body.dataset.modal = which;
-      // sync review-bar modal buttons
-      document.querySelectorAll('.review-bar [data-modal]').forEach(b => {
-        b.classList.toggle('active', b.dataset.modal === which);
-      });
-    });
-  });
-  document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      body.dataset.modal = 'hidden';
-      document.querySelectorAll('.review-bar [data-modal]').forEach(b => {
-        b.classList.toggle('active', b.dataset.modal === 'hidden');
-      });
-    });
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && body.dataset.modal !== 'hidden') {
-      body.dataset.modal = 'hidden';
-      document.querySelectorAll('.review-bar [data-modal]').forEach(b => {
-        b.classList.toggle('active', b.dataset.modal === 'hidden');
-      });
+  /* ---------- a small ranker, so every number on screen agrees ---------- */
+  const TYPES = ['entities', 'lore', 'happenings', 'threads', 'chapters']
+  const LABEL = { selected: 'Selected', queries: 'Queries', entities: 'Entities', lore: 'Lore', happenings: 'Happenings', threads: 'Threads', chapters: 'Chapter summaries' }
+  const BASE = {
+    budgets: { entities: 1200, lore: 1800, happenings: 1500, threads: 400, chapters: 600 },
+    weights: { action: 0.3, digest: 0.25, summary: 0.2, direct: 0.25 },
+    lambda: { entities: 0.025, lore: 0, happenings: 0.07, threads: 0.025, chapters: 0 },
+    pinBoost: 0.25, kw: 0.1, tau: 0.85, min: 0.15, chapterBoost: 1.3, div: 0.75,
+  }
+  // name, extra, sims Q1 Q2 Q3 Q4-1 Q4-2, age, pin, kw hit, closeness to a picked row, tokens, matched chapter
+  const POOL = {
+    entities: [
+      ['Vael', 'character · staged', [0.71, 0.64, 0.48, 0.55, 0.42], 2, 0, 1, 0, 310],
+      ['House Eldrin', 'faction · staged', [0.44, 0.41, 0.39, 0.86, 0.52], 0, 0, 1, 0.31, 260],
+      ['Maelis', 'character · staged', [0.52, 0.58, 0.41, 0.36, 0.44], 1, 0, 0, 0.35, 240],
+      ['The crypt', 'location · staged', [0.48, 0.44, 0.3, 0.41, 0.29], 0, 0, 0, 0.28, 180],
+      ['Old Hael', 'character · staged', [0.38, 0.42, 0.4, 0.33, 0.35], 4, 0, 0, 0.4, 420],
+      ['Linde', 'character · staged', [0.31, 0.33, 0.29, 0.22, 0.27], 6, 0, 0, 0.44, 190],
+      ['Captain Roen', 'character · staged', [0.24, 0.27, 0.21, 0.19, 0.22], 9, 0, 0, 0.42, 205],
+    ],
+    lore: [
+      ['The locked-letter custom', 'priority 60', [0.74, 0.69, 0.51, 0.58, 0.47], 0, 0.6, 1, 0, 520],
+      ['House Eldrin succession', 'priority 40', [0.46, 0.44, 0.38, 0.88, 0.5], 0, 0.4, 0, 0.33, 610],
+      ['The Reform', 'priority 20', [0.39, 0.52, 0.31, 0.37, 0.28], 0, 0.2, 0, 0.3, 480],
+      ['Seal-breaking law', 'priority 10', [0.43, 0.36, 0.33, 0.34, 0.31], 0, 0.1, 0, 0.45, 390],
+    ],
+    happenings: [
+      ["Kael's confession", '', [0.76, 0.71, 0.62, 0.52, 0.69], 2, 0.3, 1, 0, 180, 1],
+      ['The first letter opened', '', [0.71, 0.68, 0.59, 0.5, 0.61], 1, 0, 0, 0.52, 165, 0],
+      ["Linde's vow", '', [0.92, 0.86, 0.81, 0.84, 0.85], 11, 0, 0, 0.36, 150, 0],
+      ['The river ambush', '', [0.41, 0.38, 0.35, 0.27, 0.3], 2, 0, 0, 0.38, 210, 1],
+      ["Old Hael's warning", '', [0.36, 0.33, 0.31, 0.29, 0.3], 4, 0.1, 0, 0.41, 175, 0],
+    ],
+    threads: [
+      ['The betrayal arc', 'pending', [0.62, 0.66, 0.44, 0.39, 0.41], 0, 0, 0, 0, 220],
+      ["The smith's debt", 'resolved', [0.33, 0.35, 0.28, 0.24, 0.26], 3, 0, 0, 0.3, 140],
+    ],
+    chapters: [
+      ['The first letter', 'ch. 2', [0.68, 0.61, 0.49, 0.44, 0.47], 0, 0, 0, 0, 210],
+      ['Arrival at the estate', 'ch. 1', [0.37, 0.41, 0.3, 0.33, 0.29], 0, 0, 0, 0.42, 230],
+    ],
+  }
+  const POOL_SIZE = { entities: 48, lore: 4, happenings: 1248, threads: 2, chapters: 2 } // the tables draw the first rows of each
+
+  function blend(s, w) {
+    const direct = (s[3] + s[4]) / 2
+    return (w.action * s[0] + w.digest * s[1] + w.summary * s[2] + w.direct * direct) / (w.action + w.digest + w.summary + w.direct)
+  }
+  // one keyword match, seated ahead of the ranking and paid from its type's budget
+  const keywordSeat = (type) => (S.mode === 'simulate' && S.sim === 'seats' && type === 'entities' ? 130 : 0)
+  function rank(type, P) {
+    const rows = POOL[type].map((r) => {
+      const [name, extra, sims, age, pin, hit, close, tokens, matched] = r
+      const b = blend(sims, P.weights)
+      const l = P.lambda[type]
+      const rec = l <= 0 ? 1 : Math.exp(-l * age * (1 - pin))
+      const revived = b >= P.tau
+      let score = b * rec * (type === 'lore' ? 1 + P.pinBoost * pin : 1) + (hit ? P.kw : 0)
+      if (revived) score = Math.max(score, b - P.tau)
+      if (matched) score *= P.chapterBoost
+      return { name, extra, sims, age, pin, kw: hit ? P.kw : 0, matched, blend: b, rec, revived, score, mmr: P.div * score - (1 - P.div) * close, tokens }
+    }).sort((a, b) => b.mmr - a.mmr)
+    const kwSeat = keywordSeat(type)
+    let left = P.budgets[type] - kwSeat, below = false
+    rows.forEach((r, i) => {
+      r.rank = i + 1
+      if (r.mmr < P.min) below = true
+      r.res = below && !r.revived ? 'below' : r.tokens > P.budgets[type] ? 'large' : r.tokens > left ? 'over' : 'in'
+      if (r.res === 'in') left -= r.tokens
+    })
+    return { rows, kwSeat, used: P.budgets[type] - left, budget: P.budgets[type] }
+  }
+  function edited() {
+    const P = structuredClone(BASE)
+    if (S.sim === 'budget' || S.sim === 'seats') P.budgets.entities = 700
+    if (S.sim === 'threshold') P.min = 0.28
+    if (S.sim === 'boost') P.budgets.chapters = 200
+    if (S.sim === 'refused') P.kw = 0.4
+    return P
+  }
+
+  /* ---------- pieces ---------- */
+  const esc = (s) => String(s)
+  const n2 = (x) => x.toFixed(2).replace(/^0/, '')
+  const failed = () => S.capture === 'failed'
+  const RES = {
+    in: ['✓ seated', 'ok'], below: ['↓ below threshold', ''], over: ['over budget', 'warn'], large: ['too large for the budget', 'bad'],
+  }
+  const button = (label, attrs = '', cls = '') => `<button class="btn ${cls}" ${attrs}>${label}</button>`
+
+  function chrome() {
+    const pushed = S.mode !== 'list'
+    return `
+      <div class="topbar">
+        <button class="icon-btn" title="Back" data-set="mode:${S.mode === 'simulate' ? 'inspect' : 'list'}">←</button>
+        <div class="title">Diagnostics${pushed ? ` <span class="sub">· entry #${failed() ? 42 : 46}</span>` : ''}</div>
+        <button class="icon-btn" title="Actions">⚲</button>
+      </div>
+      <div class="hub-tabs">
+        <span class="hub-tab on">Memory probe <span class="count">12</span></span>
+        <span class="hub-tab">Per-turn inspector <span class="count bad">12</span></span>
+        <span class="hub-tab">Call log <span class="count">87</span></span>
+        <span class="hub-tab">Logs <span class="count">42</span></span>
+        <span class="hub-tab">Delta log <span class="count">318</span></span>
+      </div>
+      <div class="hub-select"><select aria-label="Diagnostics tab"><option>Memory probe (12)</option><option>Per-turn inspector (12)</option><option>Call log (87)</option><option>Logs (42)</option><option>Delta log (318)</option></select></div>
+      <div class="story-strip"><span class="lbl">Story</span><select aria-label="Story"><option>Aria's Descent</option></select>
+        <span class="lbl phone-hide">Branch</span><select class="phone-hide" aria-label="Branch"><option>main</option><option>crypt-first</option></select></div>`
+  }
+
+  /* ---------- list ---------- */
+  const CARDS = [
+    { e: 46, t: '14:22', m: 'light', kb: '97 KB', said: 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.' }, // its counts are the ranked ones
+    { e: 44, t: '14:11', m: 'deep', kb: '3.9 MB', said: 'I ask Kael who else has read the diary.', k: ['3 entities · 2 lore · 6 happenings · 1 thread · 1 chapter summary', 3410, 1] },
+    { e: 44, t: '14:08', m: 'light', kb: '95 KB', said: 'I ask Kael who else has read the diary.', gone: 1, k: ['3 entities · 2 lore · 5 happenings · 1 thread · 1 chapter summary', 3265, 1] },
+    { e: 42, t: '14:01', m: 'light', kb: '91 KB', said: 'We go down to the crypt before the lamps are lit.', k: ['5 entities · 1 lore · 4 happenings · 2 threads · 0 chapter summaries', 2980, 0] },
+    { e: 42, t: '13:58', m: 'light', kb: '4 KB', said: 'We go down to the crypt before the lamps are lit.', gone: 1, fail: 'Failed (unexpected · KNN & pools): SQLITE_BUSY: database is locked' },
+    { bad: 1, t: '12:31' },
+  ]
+  function counts() {
+    const c = TYPES.map((t) => rank(t, BASE)), seat = c.map((x) => x.rows.filter((r) => r.res === 'in').length)
+    return {
+      line: `${seat[0]} entities · ${seat[1]} lore · ${seat[2]} happenings · ${seat[3]} ${seat[3] === 1 ? 'thread' : 'threads'} · ${seat[4]} chapter summaries`,
+      used: c.reduce((a, x) => a + x.used, 0), budget: c.reduce((a, x) => a + x.budget, 0),
+      skipped: c.reduce((a, x) => a + x.rows.filter((r) => r.res === 'over' || r.res === 'large').length, 0),
     }
-  });
+  }
+  function card(c) {
+    if (c.bad) return `<div class="card unreadable"><div class="ptr"><span class="meta">${c.t}</span><span>Unreadable: written by an older version of the app</span><button class="btn danger push" data-set="modal:delete">Delete</button></div></div>`
+    const now = counts(), k = c.k ? { line: c.k[0], used: c.k[1], budget: now.budget, skipped: c.k[2] } : now
+    return `<button class="card ${c.fail ? 'failed' : ''}" data-open="${c.fail ? 'failed' : c.m}">
+      <div class="ptr"><b>ch. 4 · entry #${c.e}</b><span class="meta">${c.t}</span><span class="tag ${c.m}">${c.m}</span><span class="meta">${c.kb}</span>${c.gone ? '<span class="tag">Not in the story now</span>' : ''}</div>
+      <div class="said">“${c.said}”</div>
+      ${c.fail ? `<div class="bad-text">${c.fail}</div>` : `<div class="fine">${k.line}</div><div class="fine">${k.used.toLocaleString('en')} / ${k.budget.toLocaleString('en')} tokens${k.skipped ? ` · ${k.skipped} skipped for budget` : ''}</div>`}
+    </button>`
+  }
+  function list() {
+    const settings = '<span class="link">Story Settings · Memory</span>'
+    const status = {
+      cap: 'Probe on · 100 of 100 captures · 12 on this branch · 9.6 MB · each new capture replaces the oldest',
+      off: `Probe off for this story · 47 captures kept · 12 on this branch · 4.6 MB · ${settings}`,
+      empty: 'Probe on · 0 of 100 captures', never: `Probe off for this story · ${settings}`,
+      branch: 'Probe on · 47 of 100 captures · 0 on this branch · 4.6 MB',
+    }[S.list] || 'Probe on · 47 of 100 captures · 12 on this branch · 4.6 MB'
+    const none = {
+      empty: '<p>No captures yet. The next turn in this story writes one.</p>',
+      never: `<p>The probe is off for this story, so its turns write no captures.</p><p>Turn it on in ${settings}.</p>`,
+      branch: '<p>No captures on this branch. A fork starts with none; the branch it came from keeps its own.</p>',
+      missing: '<p><b>No capture for this turn</b></p><p>The probe was off when it ran, its capture was replaced at the cap or deleted, or it failed to save.</p><button class="btn" data-set="list:on">Show all captures</button>',
+    }[S.list]
+    const shown = CARDS.filter((c) => S.filter === 'all' || (S.filter === 'failed' ? c.fail || c.bad : c.m === 'deep'))
+    return `
+      <div class="strip quiet">${status}</div>
+      ${none && S.list !== 'branch' ? `<div class="scroll"><div class="empty">${none}</div></div>` : `
+      <div class="strip"><div class="row">
+        ${['all', 'failed', 'deep'].map((f) => `<button class="chip ${S.filter === f ? 'on' : ''}" data-set="filter:${f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}
+        <span class="pickers"><select class="phone-only" aria-label="Branch"><option>main</option><option>crypt-first</option></select><span class="lbl phone-hide">Sort</span><select aria-label="Sort"><option>Newest</option><option>Tokens used</option><option>Skipped for budget</option><option>Size</option></select></span>
+        <button class="btn danger push" data-set="modal:clear">Clear all captures</button>
+      </div></div>
+      <div class="scroll pad">
+        ${S.list === 'writes' ? `<div class="notice warn">The last 3 captures couldn't be saved. The <span class="link">Logs</span> tab has the errors.</div>` : ''}
+        ${none ? `<div class="empty">${none}</div>` : `<div class="cards">${shown.map(card).join('')}</div>`}
+      </div>`}`
+  }
 
-  // capture-card click → inspect mode
-  document.querySelectorAll('[data-open-inspect]').forEach((card) => {
-    card.addEventListener('click', () => {
-      body.dataset.mode = 'inspect';
-      document.querySelectorAll('.review-bar [data-mode]').forEach(b => {
-        b.classList.toggle('active', b.dataset.mode === 'inspect');
-      });
-    });
-  });
+  /* ---------- detail ---------- */
+  function header() {
+    const link = S.entry === 'reader' ? '<span class="link">entry #46 →</span>' : '<span>entry #46</span>'
+    const gone = S.entry === 'gone' || failed() ? '<span class="tag">Not in the story now</span>' : ''
+    const sim = S.mode === 'simulate'
+    return `<div class="d-head">
+      <div class="ptr"><b>ch. 4 ·</b> ${failed() ? '<span>entry #42</span>' : link}<span class="meta">main · 22 Dec 14:22</span><span class="tag ${S.capture}">${S.capture === 'deep' ? 'deep' : 'light'}</span>${gone}<span class="tag" title="Open this turn's run in the per-turn inspector">tr_92mp</span></div>
+      <div class="said">“${failed() ? 'We go down to the crypt before the lamps are lit.' : 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.'}”</div>
+      ${S.drift === 'changed' && !failed() ? `<details class="drift"><summary>3 settings have changed since this capture</summary><table>
+        <tr><th></th><th>captured</th><th>now</th></tr>
+        <tr><td>Lore budget</td><td>1,800</td><td>1,600</td></tr><tr><td>Keyword matches</td><td>boost</td><td>inject</td></tr><tr><td>App's ranker: revival threshold</td><td>0.85</td><td>0.88</td></tr></table></details>` : ''}
+      <div class="row">${sim
+        ? `${button('Done', 'data-set="mode:inspect"', 'primary')}<span class="link">Story Settings · Memory</span>${button('Values ↑', 'data-set="modal:params"', 'phone-only push')}`
+        : `${button('Simulate', `data-set="mode:simulate" ${failed() ? 'disabled title="A failed capture has no complete ranking to re-run"' : ''}`, 'primary')}${button('Export', 'data-set="modal:export"')}${button('Delete', 'data-set="modal:delete"', 'danger')}`}</div>
+    </div>`
+  }
+  function markOf(type) {
+    if (S.mode !== 'simulate') return null
+    if (S.sim === 'seats' && type === 'entities') return { k: 'approx', why: "This turn had keyword matches. How many of them get a seat depends on the budget, and the capture can't recompute that." }
+    if (S.sim === 'boost' && type === 'happenings') return { k: 'approx', why: 'The edit changes which chapters are selected, and those decide which happenings are boosted. This result still uses the captured chapters.' }
+    if (S.sim === 'refused' && type === 'happenings' && S.capture === 'deep') return { k: 'no', why: 'The edit brings in a row that was cut before ranking, and the capture holds no text or token cost for it. The other types are unaffected.' }
+    return null
+  }
+  function tabs() {
+    const m = (t) => { const x = markOf(t); return x ? ` <span class="mark ${x.k === 'no' ? 'no' : ''}" title="${x.k === 'no' ? "Can't simulate" : 'Approximate'}">${x.k === 'no' ? '✕' : '≈'}</span>` : '' }
+    const word = (t) => { const x = markOf(t); return x ? (x.k === 'no' ? " · can't simulate" : ' · approximate') : '' }
+    return `<div class="d-tabs">${Object.keys(LABEL).map((t) => `<button class="d-tab ${S.tab === t ? 'on' : ''}" data-set="tab:${t}">${LABEL[t]}${m(t)}</button>`).join('')}</div>
+      <div class="d-select"><select aria-label="Capture section" id="d-select">${Object.keys(LABEL).map((t) => `<option value="${t}" ${S.tab === t ? 'selected' : ''}>${LABEL[t]}${word(t)}</option>`).join('')}</select></div>`
+  }
 
-  // simulate / cancel from inspect-action buttons
-  document.querySelectorAll('[data-set-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const m = btn.dataset.setMode;
-      body.dataset.mode = m;
-      document.querySelectorAll('.review-bar [data-mode]').forEach(b => {
-        b.classList.toggle('active', b.dataset.mode === m);
-      });
-    });
-  });
+  function selectedTab(P) {
+    const floor = 1820 + 320 + 90 + 110 + 60 + 150 + 140
+    const kinds = TYPES.map((t) => [t, rank(t, P)])
+    const seats = keywordSeat('entities')
+    const used = kinds.reduce((a, [, r]) => a + r.used, 0)
+    const g = (label, tok, rows) => `<details class="li-d"><summary class="li"><span class="grow">${label}</span><span class="tok">${tok}</span></summary>${rows.map(([a, b, c]) => `<div class="li"><span class="grow">${a} ${b ? `<span class="tag">${b}</span>` : ''}</span><span class="tok">${c}</span></div>`).join('')}</details>`
+    return `<p style="margin-top:0"><b>${(floor + used).toLocaleString('en')} tokens of memory</b> <span class="fine">${floor.toLocaleString('en')} always sent · ${used.toLocaleString('en')} retrieved</span></p>
+      <div class="sec"><h3>Always sent</h3>
+        <div class="li plain"><span class="grow">Recent buffer</span><span class="tok">1,820</span></div>
+        ${g('Active and in-scene entities (2)', 320, [['Aria', '', 170], ['Kael', '', 150]])}
+        ${g('Their factions (1)', 90, [['The Silver Hand', '', 90]])}
+        ${g('Current location', 110, [['The study', '', 110]])}
+        ${g('Held and loose items (2 held · 1 loose)', 60, [['The brass key', 'held', 20], ['The diary', 'held', 22], ['A dropped glove', 'loose', 18]])}
+        ${g('Active threads (2)', 150, [['The locked letter', '', 80], ['Who sent it', '', 70]])}
+        ${g('Always injected (2)', 140, [['The Raven Crest', 'entity', 60], ['Blood-oath law', 'lore', 80]])}
+      </div>
+      ${seats ? `<div class="sec"><h3>Keyword matches</h3><div class="li"><span class="grow">The Raven Gate <span class="tag">raven</span></span><span class="tok">130</span></div></div>` : ''}
+      <div class="sec"><h3>Retrieved, in prompt order</h3>${kinds.map(([t, r]) => `<h4>${LABEL[t]} · ${r.used.toLocaleString('en')} of ${r.budget.toLocaleString('en')}${r.kwSeat ? `, ${r.kwSeat} of it keyword matches` : ''}</h4>${r.rows.filter((x) => x.res === 'in').map((x) => `<div class="li"><span class="grow">${x.name} <span class="fine">${x.extra}</span></span><span class="tok">${x.tokens}</span></div>`).join('') || '<div class="li fine">Nothing seated</div>'}`).join('')}</div>`
+  }
 
-  // drift banner toggle
-  document.querySelectorAll('[data-toggle-banner]').forEach((banner) => {
-    banner.addEventListener('click', () => {
-      banner.classList.toggle('expanded');
-    });
-  });
+  function queriesTab() {
+    const q = (h, tok, text, meta) => `<div class="q"><div class="q-head"><span>${h}</span><span>${tok}</span></div><div class="q-text">“${text}”</div><div class="fine">${meta}</div></div>`
+    const lines = {
+      normal: ['<div class="fine">redundancy 0.10 · 1 of 10 top-K already seated</div>', '<div class="fine amber">⚠ redundancy 0.80 · 8 of 10 top-K already seated — spent weight on rows the turn already had</div>'],
+      small: ['<div class="fine">redundancy 1.00 · 3 of 3 top-K already seated · small corpus (k &lt; 5)</div>', '<div class="fine">redundancy not measured · no floor-seatable hits</div>'],
+      range: ['<div class="fine invalid">Out of range · redundancy 1.2 · k 0 (expected 0–1 over integer k in 1–10)</div>', '<div class="fine invalid">Out of range · redundancy null · k 10 (incomplete pair)</div>'],
+    }[S.q4]
+    if (failed()) return `${q('Q1 — User action', '14 tokens', 'We go down to the crypt before the lamps are lit.', 'Embedded. The failure came before its matches were ranked.')}<p class="fine">Q2 to Q4 were built and embedded too; no similarities were captured.</p>`
+    return q('Q1 — User action', '18 tokens', 'Aria reaches for the locked drawer, hesitates, and looks up at Kael.', "Best match 0.92 · Linde's vow")
+      + q('Q2 — Scene digest', '28 tokens', 'Aria, Kael, the study. Active threads: the locked letter, who sent it.', "Best match 0.86 · Linde's vow · built from 2 scene entities, the location and 2 active threads")
+      + q('Q3 — Last summary', '21 tokens', 'Aria found the diary open to page seven and hid it from Kael.', "Best match 0.81 · Linde's vow · from the previous reply")
+      + `<div class="q"><div class="q-head"><span>Q4 — Asked for by the last reply</span><span>2 of 3 · 19 tokens</span></div>
+          <div class="q-text">1 “House Eldrin's history and its sigil”</div><div class="fine">Best match 0.88 · House Eldrin succession</div>${lines[0]}
+          <div class="q-text">2 “who else has read the diary”</div><div class="fine">Best match 0.85 · Linde's vow</div>${lines[1]}</div>
+        <div class="q absent"><div class="q-head"><span>Q4 — third query</span><span>not present this turn</span></div></div>`
+  }
 
-  // phone params sheet toggle
-  document.querySelectorAll('[data-phone-params]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      body.dataset.phoneParams = btn.dataset.phoneParams;
-    });
-  });
+  function typeTab(type, P) {
+    if (failed()) return '<div class="empty"><p>Nothing was ranked. The failure came before this pool was complete.</p></div>'
+    const mark = markOf(type), sim = S.mode === 'simulate'
+    const now = rank(type, P), was = Object.fromEntries(rank(type, BASE).rows.map((r) => [r.name, r]))
+    const note = mark ? `<div class="notice ${mark.k === 'no' ? 'bad' : 'warn'}"><b>${mark.k === 'no' ? "Can't simulate." : 'Approximate.'}</b> ${mark.why}</div>` : ''
+    if (mark && mark.k === 'no') return note
+    const diffs = now.rows.map((r) => {
+      const w = was[r.name], seat = (r.res === 'in') !== (w.res === 'in')
+      return { ...r, w, cls: !sim ? '' : seat ? (r.res === 'in' ? 'add' : 'rem') : Math.abs(r.score - w.score) > 0.004 || r.res !== w.res ? 'mod' : '' }
+    })
+    const F = S.type
+    let rows = diffs.filter((r) => F === 'all' || (F === 'seated' ? r.res === 'in' : F === 'dropped' ? r.res !== 'in' : F === 'revived' ? r.revived : r.cls))
+    const hasAge = ['entities', 'happenings', 'threads'].includes(type), col = { entities: 'kind · status', lore: 'priority', threads: 'status', chapters: 'chapter' }[type]
+    const above = now.rows.filter((r) => r.res !== 'below').length, pool = POOL_SIZE[type]
+    const over = now.rows.filter((r) => r.res === 'over' || r.res === 'large').length
+    const chips = [...(sim ? [['changed', 'Changes only']] : []), ['all', 'All'], ['seated', 'Seated'], ['dropped', 'Dropped'], ['revived', 'Revived']]
+    const tail = (F === 'all' || F === 'dropped') && !sim, low = Math.min(pool, 200) - now.rows.length, cut = pool - 200
+    return `${note}
+      <div class="funnel"><span>pool <b>${pool.toLocaleString('en')}</b> → kept <b>${Math.min(pool, 200)}</b> → above threshold <b>${above}</b> → seated <b>${now.rows.filter((r) => r.res === 'in').length + (now.kwSeat ? 1 : 0)}</b>${now.kwSeat ? ' (1 by keyword)' : ''}</span><span><b>${now.used.toLocaleString('en')}</b> of ${now.budget.toLocaleString('en')} tokens</span>${over ? `<span><b>${over}</b> skipped for budget</span>` : ''}</div>
+      <div class="row" style="margin-bottom:10px">${chips.map(([k, l]) => `<button class="chip ${F === k ? 'on' : ''}" data-set="type:${k}">${l}</button>`).join('')}</div>
+      ${rows.length ? `<div class="table-wrap"><table class="score"><thead><tr>
+        <th class="t">Name</th><th class="t">result</th><th>score</th><th>rank</th>${col ? `<th class="t">${col}</th>` : ''}<th>Q1</th><th>Q2</th><th>Q3</th><th>Q4·1</th><th>Q4·2</th><th>blend</th>${hasAge ? '<th>age (ch.)</th><th>decay</th>' : ''}${type === 'happenings' || type === 'lore' ? '<th>pin</th>' : ''}${type === 'threads' ? '' : '<th>keyword</th>'}${type === 'happenings' ? '<th>chapter</th>' : ''}</tr></thead><tbody>
+        ${rows.map((r) => `<tr class="${r.cls} ${r.res === 'in' ? '' : 'cut'}" data-set="modal:row"><td class="t">${r.name}${r.revived ? ' <span class="tag deep">revived</span>' : ''}</td><td class="t res ${RES[r.res][1]}">${RES[r.res][0]}${r.cls === 'add' ? '<span class="flip">NEW</span>' : r.cls === 'rem' ? '<span class="flip">DROPPED</span>' : ''}</td><td>${sim && Math.abs(r.score - r.w.score) > 0.004 ? `${r.score > r.w.score ? '▲' : '▼'}${n2(r.score)} <span class="was">was ${n2(r.w.score)}</span>` : n2(r.score)}</td><td>${r.rank}</td>${col ? `<td class="t">${r.extra.replace('priority ', '').replace('ch. ', '')}</td>` : ''}${r.sims.map((s) => `<td>${n2(s)}</td>`).join('')}<td>${n2(r.blend)}</td>${hasAge ? `<td>${r.age}</td><td>${n2(r.rec)}</td>` : ''}${type === 'happenings' || type === 'lore' ? `<td>${n2(r.pin)}</td>` : ''}${type === 'threads' ? '' : `<td>${r.kw ? '+' + n2(r.kw) : '–'}</td>`}${type === 'happenings' ? `<td>${r.matched ? '×1.3' : '–'}</td>` : ''}</tr>`).join('')}
+        ${tail && low > 0 ? `<tr class="cut"><td class="t" colspan="16">${low} more below threshold</td></tr>` : ''}
+        ${tail && cut > 0 ? `<tr class="cut" data-set="modal:cutrow"><td class="t" colspan="16">${cut.toLocaleString('en')} more, cut before ranking →</td></tr>` : ''}
+      </tbody></table></div>` : `<div class="empty"><p>${F === 'changed' ? mark ? 'No row changes under the captured chapters.' : 'This edit changes nothing here.' : 'No rows match this filter.'}</p></div>`}`
+  }
 
-  // viewport hotkeys
-  document.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-    if (e.key === '1') document.querySelector('.review-bar [data-vp="phone"]').click();
-    if (e.key === '2') document.querySelector('.review-bar [data-vp="tablet"]').click();
-    if (e.key === '3') document.querySelector('.review-bar [data-vp="desktop"]').click();
-  });
-})();
+  function diffBar(P) {
+    let add = 0, rem = 0, mod = 0
+    TYPES.forEach((t) => {
+      if (markOf(t)?.k === 'no') return
+      const w = Object.fromEntries(rank(t, BASE).rows.map((r) => [r.name, r]))
+      rank(t, P).rows.forEach((r) => { const a = r.res === 'in', b = w[r.name].res === 'in'; if (a && !b) add++; else if (!a && b) rem++; else if (Math.abs(r.score - w[r.name].score) > 0.004) mod++ })
+    })
+    const marks = TYPES.map((t) => [t, markOf(t)]).filter(([, m]) => m)
+    return `<div class="diffbar">${add + rem + mod === 0 ? '<span>No differences. These are the captured values.</span>' : `<span style="color:var(--diff-add)">+${add} seated</span><span style="color:var(--diff-rem)">−${rem} dropped</span><span style="color:var(--diff-mod)">${mod} score changes</span>`}${marks.map(([t, m]) => `<span class="mark ${m.k === 'no' ? 'no' : ''}" style="font-weight:400">${LABEL[t]}: ${m.k === 'no' ? "can't simulate" : 'approximate'}</span>`).join('')}</div>`
+  }
+  function panel(P) {
+    const row = (l, v, base) => `<div class="p-row ${v !== base ? 'edited' : ''}"><label>${l}</label><input value="${v}" aria-label="${l}"><button class="undo" title="Back to the captured value">↶</button></div>`
+    const B = BASE
+    return `<p class="fine" style="margin:0 0 6px">Try an edit on several captures. One turn isn't enough to judge it.</p>
+      ${S.drift === 'changed' ? button('Use current budgets') : ''}
+      <h4>Budgets (tokens)</h4>${TYPES.map((t) => row(LABEL[t], P.budgets[t], B.budgets[t])).join('')}
+      <h4>Threshold</h4>${row('Lowest score', P.min, B.min)}
+      ${S.capture === 'deep' ? `
+        <h4>Query weights (relative)</h4>${row('User action', P.weights.action, 0.3)}${row('Scene digest', P.weights.digest, 0.25)}${row('Last summary', P.weights.summary, 0.2)}${row('Asked-for queries', P.weights.direct, 0.25)}
+        <h4>Decay per chapter</h4>${row('Entities', 0.025, 0.025)}${row('Happenings', 0.07, 0.07)}${row('Threads', 0.025, 0.025)}
+        <h4>Boosts</h4>${row('Keyword match', P.kw, B.kw)}${row('Matched chapter', 1.3, 1.3)}${row('Lore priority', 0.25, 0.25)}
+        <h4>Revival and diversity</h4>${row('Revive from', 0.85, 0.85)}${row('Diversity', 0.75, 0.75)}`
+        : '<p class="fine" style="margin-top:12px">Weights, decay, boosts, revival and diversity need a deep capture. Tick Deep beside Send before the next turn.</p>'}`
+  }
+  function detail() {
+    const P = S.mode === 'simulate' ? edited() : BASE
+    const fail = `<div class="notice bad"><b>Retrieval failed at capture time.</b><br>Unexpected fault at KNN & pools: SQLITE_BUSY: database is locked<br><span class="fine">Captured before it failed: what is always sent, and the queries.</span></div>`
+    const inner = S.tab === 'selected' ? (failed() ? '<p style="margin-top:0"><b>1,340 tokens always sent</b> <span class="fine">nothing retrieved</span></p><div class="li"><span class="grow">Recent buffer</span><span class="tok">1,010</span></div><div class="li"><span class="grow">Active and in-scene entities (2)</span><span class="tok">330</span></div>' : selectedTab(P)) : S.tab === 'queries' ? queriesTab() : typeTab(S.tab, P)
+    return `${header()}${S.mode === 'simulate' ? diffBar(P) : ''}${tabs()}
+      <div class="split"><div class="scroll pad">${failed() ? fail : ''}${inner}</div>${S.mode === 'simulate' ? `<aside class="panel side">${panel(P)}</aside>` : ''}</div>`
+  }
+
+  /* ---------- overlays ---------- */
+  function overlay() {
+    const box = (title, body, ok, cls) => `<div class="dim"><div class="modal" role="alertdialog"><h3>${title}</h3>${body}<div class="foot">${button('Cancel', 'data-set="modal:none"')}${button(ok, 'data-set="modal:none"', cls)}</div></div></div>`
+    const r = rank('entities', BASE).rows[0]
+    switch (S.modal) {
+      case 'delete': return box('Delete this capture?', "<p>Removes the capture for entry #46. The turn itself isn't touched. This can't be undone.</p>".replace('#46', failed() ? '#42' : '#46'), 'Delete', 'danger')
+      case 'clear': return box('Delete all captures for this story?', "<p>Removes all 47 captures, on every branch, and frees 4.6 MB. The probe stays on. This can't be undone.</p>", 'Delete all', 'danger')
+      case 'export': return box('Export this capture?', '<p>Saves it as a JSON file. It holds prose from the turn: the queries, and the text of the rows that were ranked. Read it before you share it.</p>', 'Export', 'primary')
+      case 'params': return `<div class="dim sheet"><div class="body"><div class="row"><h3>Values</h3><button class="btn push" data-set="modal:none">Close</button></div><div class="panel">${panel(edited())}</div></div></div>`
+      case 'row': return `<div class="dim sheet"><div class="body"><div class="row"><h3>${r.name}</h3><span class="fine">${r.extra}</span><button class="btn push" data-set="modal:none">Close</button></div>
+        <h4>How it scored</h4><table class="calc">
+          <tr><td>similarity, weighted over the queries</td><td>${n2(r.blend)}</td></tr><tr><td>× decay (${r.age} chapters old)</td><td>${n2(r.rec)}</td></tr><tr><td>+ keyword match</td><td>${n2(r.kw)}</td></tr>
+          <tr><td><b>score</b></td><td><b>${n2(r.score)}</b></td></tr><tr><td>after diversity (threshold ${n2(BASE.min)})</td><td>${n2(r.mmr)}</td></tr><tr><td>rank ${r.rank}, ${r.tokens} tokens</td><td class="res ok">seated</td></tr></table>
+        <h4>Text the ranker priced</h4><div class="pricetext">Vael (staged)
+Keeper of the estate's lower gate. Owes Kael a debt neither of them names.</div></div></div>`
+      case 'cutrow': return `<div class="dim sheet"><div class="body"><div class="row"><h3>The market fire</h3><button class="btn push" data-set="modal:none">Close</button></div>
+        <h4>How it scored</h4><table class="calc"><tr><td>similarity, weighted over the queries</td><td>.11</td></tr><tr><td>× decay (14 chapters old)</td><td>.38</td></tr><tr><td><b>score</b></td><td><b>.04</b></td></tr><tr><td>place in the pool</td><td>cut before ranking</td></tr></table>
+        <p class="fine">Only the 200 best rows are ranked and priced, so the capture holds no text or token cost for this one.</p></div></div>`
+      default: return ''
+    }
+  }
+
+  /* ---------- wiring ---------- */
+  function set(key, value) {
+    S[key] = value
+    if (key === 'mode') { S.type = value === 'simulate' ? 'changed' : 'all'; S.modal = 'none'; if (value === 'simulate' && failed()) S.capture = 'light' }
+    if (key === 'sim') { S.mode = 'simulate'; S.type = 'changed'; if (value === 'refused') S.capture = 'deep'; else if (failed()) S.capture = 'light'; S.tab = { budget: 'entities', threshold: 'entities', seats: 'entities', boost: 'happenings', refused: 'happenings' }[value] || S.tab }
+    if (key === 'capture') { if (S.mode === 'list' || value === 'failed') S.mode = 'inspect'; if (value !== 'deep' && S.sim === 'refused') S.sim = 'budget' }
+    if (key === 'list') S.mode = 'list'
+    if (key === 'tab' && S.mode === 'list') S.mode = 'inspect'
+    if (key === 'q4') { S.mode = 'inspect'; S.tab = 'queries' }
+    if ((key === 'drift' || key === 'entry') && S.mode === 'list') S.mode = 'inspect'
+    if (key === 'modal' && value === 'params') { S.mode = 'simulate'; S.vp = 'phone' }
+    render()
+  }
+  function render() {
+    for (const k of ['vp', 'mode', 'capture']) document.body.dataset[k] = S[k]
+    document.getElementById('viewport').style.setProperty('--vp-width', WIDTH[S.vp] + 'px')
+    document.getElementById('vp-meta').innerHTML = `container ${WIDTH[S.vp]} px · tier ${S.vp} · opened from main's reader`
+    document.getElementById('review').innerHTML = CONTROLS.map(([k, label, opts]) => `<div class="rb-group"><span class="gl">${label}:</span>${opts.map(([v, l]) => `<button class="rb-btn ${S[k] === v ? 'active' : ''}" data-set="${k}:${v}">${l}</button>`).join('')}</div>`).join('') + '<span class="rb-note">Controls that need an open capture open one. Scores are computed from the shown values, so the tables, cards and totals agree.</span>'
+    document.getElementById('viewport').innerHTML = chrome() + (S.mode === 'list' ? list() : detail()) + overlay()
+    const sel = document.getElementById('d-select')
+    if (sel) sel.onchange = () => set('tab', sel.value)
+  }
+  document.addEventListener('click', (e) => {
+    const open = e.target.closest('[data-open]')
+    if (open) { S.capture = open.dataset.open; return set('mode', 'inspect') }
+    const el = e.target.closest('[data-set]')
+    if (!el) return
+    const i = el.dataset.set.indexOf(':')
+    set(el.dataset.set.slice(0, i), el.dataset.set.slice(i + 1))
+  })
+  render()
+})()
 </script>
 </body>
 </html>

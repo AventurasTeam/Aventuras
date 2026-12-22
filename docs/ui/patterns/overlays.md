@@ -64,6 +64,9 @@ Used by:
   Sheet on phone. It holds the branch rows and their inline rename
   input
   ([Mobile expression](../screens/reader-composer/branch-navigator/branch-navigator.md#mobile-expression)).
+- [Memory probe](../screens/memory-probe/memory-probe.md): a Sheet at
+  every tier for a score row's detail, and on phone for the simulator's
+  values panel.
 
 The Used-by list grows as primitives and patterns adopt the
 overlays. Future consumers will include the Time chip popover, the

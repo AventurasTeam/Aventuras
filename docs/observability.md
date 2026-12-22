@@ -1505,8 +1505,9 @@ stays on their device. This matches the local data strategy
 - `httpCallSink.beginCall` / `completeCall` — ~50–200 µs each,
   dominated by structured clone of request/response bodies.
 - `turnCaptureSink.appendPhaseEvent` — ~10–50 µs.
-- Memory probe — unchanged from existing budget (<5 ms light,
-  <20 ms deep).
+- Memory probe — ~11 ms for a light capture and 0.3 to 0.7 s for a deep
+  one, which is asked for turn by turn
+  ([`probe.md → Capture cost`](./memory/probe.md#capture-cost)).
 
 Ring buffers are bounded arrays with O(1) amortized eviction
 (head-pointer rotation, no shifting). Zustand selector-based

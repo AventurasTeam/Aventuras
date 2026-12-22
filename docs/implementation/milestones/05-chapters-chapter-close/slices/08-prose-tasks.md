@@ -357,7 +357,7 @@ bounds it there, `condition` by `boundStateText` and `description` by
   - `chapter-close.md → Tools and writes`' "Rows a task starts with count
     as read" narrows to rows shown with the fields the task writes.
   - `data-model.md → LocationState shape`'s `placeLocation` paragraph
-    (`docs/data-model.md:822-826`) says a close places a row through its
+    (`docs/data-model.md:1014-1023`) says a close places a row through its
     plan and `updateEntity`, and refuses a disabled place around the story
     as a pass does.
 

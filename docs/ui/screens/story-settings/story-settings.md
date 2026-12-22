@@ -964,18 +964,26 @@ with a hint linking to App Settings · Diagnostics.
 
 **Section content:**
 
-- **Probe mode toggle** for this story. Help text under the toggle:
-  _"Probe captures retrieval state per turn (gzipped JSON). Useful
-  for debugging memory behavior; costs storage proportional to
-  turns captured. Clear from Diagnostics Hub."_
-- **Capture stats** — count, total compressed size, oldest /
-  newest pointer (chapter + turn). Updates live as turns capture
+- **Probe mode toggle** for this story, the only control that sets it. It
+  saves with the tab; everything below acts at once. Help text under the
+  toggle:
+  _"Records what memory retrieval did on each turn, for debugging. Uses
+  storage for the last 100 turns: about 100 KB each in a long story, or a
+  few MB for a deep capture."_
+- **Capture stats** — count, size on disk, and the oldest and newest
+  capture's pointer (`ch. 4 · entry #46`). Updates live as turns capture
   or evict.
-- **`Open probe →` button** — routes to the
-  [memory-probe screen](../memory-probe/memory-probe.md) scoped
-  to this story.
-- **`Clear all captures`** destructive button with confirm dialog
-  ("Delete all N captures for this story? Cannot be undone.").
+- **`Open probe →`** — opens the
+  [memory probe](../memory-probe/memory-probe.md), the Diagnostics Hub's
+  first tab, on this story. Absent while the master gate is off, since
+  the hub is closed then.
+- **`Clear all captures`** destructive button with confirm dialog, the
+  one the probe's
+  [capture list](../memory-probe/memory-probe.md#filter-row) opens. Stays
+  live while the master gate is off.
+- **Failed writes** — a warning line while the story's latest captures
+  couldn't be saved
+  ([`memory-probe.md → Capture write failure`](../memory-probe/memory-probe.md#capture-write-failure)).
 
 Disabled-state hint when the effective master gate is off:
 

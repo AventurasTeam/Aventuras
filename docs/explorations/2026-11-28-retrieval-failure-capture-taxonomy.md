@@ -327,8 +327,9 @@ failed`, `chapters ranked · remaining pools incomplete`, etc.).
   `lib/retrieval/run.ts`, `app/dev/probe-captures.tsx` (already renders
   `c.failureReason` generically). `close-happenings.ts` does not use
   `runRetrieval` or probe captures.
-- **Future payload-free list optimization
-  ([`parked.md → Probe browse route decodes every payload`](../parked.md#probe-browse-route-decodes-every-payload)):**
+- **Future payload-free list optimization** (parked then, and resolved
+  2026-12-22 by the summary column in
+  [Capture format](../memory/probe.md#capture-format)).
   Because `failure_reason` remains a top-level SQL column, a future
   payload-free list query can still badge and label failed cards by
   reason (`embedder init` / `embedder call` / `unexpected`) without
