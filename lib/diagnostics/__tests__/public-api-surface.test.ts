@@ -15,4 +15,10 @@ describe('lib/diagnostics public-API surface', () => {
     expect(typeof diagnostics.clearBuffers).toBe('function')
     expect(typeof diagnostics.logger).toBe('object')
   })
+
+  it('exposes the log cap and the call-eviction mark', async () => {
+    const diagnostics = await import('@/lib/diagnostics')
+    expect(diagnostics.LOG_ENTRIES_CAP).toBe(500)
+    expect(diagnostics.getDiagnosticsSnapshot().lastEvictedTurnCallAt).toBeNull()
+  })
 })

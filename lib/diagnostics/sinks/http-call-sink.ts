@@ -45,6 +45,10 @@ function snapshotBody(value: unknown): unknown {
   }
 }
 
+function errorNameOf(error: unknown): string | undefined {
+  return error instanceof Error && typeof error.name === 'string' ? error.name : undefined
+}
+
 function appendHttpCall(row: HttpCall): void {
   diagnosticsStore.setState((state) => {
     if (state.httpCalls.length < HTTP_CALLS_CAP) {
@@ -130,12 +134,14 @@ export const httpCallSink = {
 
   failCall(id: string, error: unknown): void {
     finalizeCall(id, (row, startedAt, now) => {
+      const errorName = errorNameOf(error)
       return {
         ...row,
         state: 'failed',
         endedAt: now,
         durationMs: now - startedAt,
         error: redactSecretsInText(messageOf(error)),
+        ...(errorName !== undefined ? { errorName } : {}),
       }
     })
   },

@@ -26,8 +26,14 @@ export type HttpCall = {
   status?: number | null
   responseHeaders?: Record<string, string>
   responseBody?: unknown
+  /** True once byte pressure stripped both bodies; every other field stays. */
+  bodiesEvicted?: boolean
   streamed?: boolean
+  /** A native stream completed at its headers: no response body; durationMs is time to headers. */
+  bodyCaptured?: false
   error?: string
+  /** The thrown `Error`'s `name`; absent when a non-`Error` was thrown. */
+  errorName?: string
 }
 
 export type PhaseEvent = {

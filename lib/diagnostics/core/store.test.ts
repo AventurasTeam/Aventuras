@@ -49,3 +49,27 @@ describe('diagnostics store buffers', () => {
     expect(after.turnCaptures).toEqual([])
   })
 })
+
+describe('lastEvictedTurnCallAt', () => {
+  it('starts null', () => {
+    expect(diagnosticsStore.getInitialState().lastEvictedTurnCallAt).toBeNull()
+    expect(getDiagnosticsSnapshot().lastEvictedTurnCallAt).toBeNull()
+  })
+
+  it('reads through getDiagnosticsSnapshot', () => {
+    diagnosticsStore.setState({ lastEvictedTurnCallAt: 1_234 })
+    expect(getDiagnosticsSnapshot().lastEvictedTurnCallAt).toBe(1_234)
+  })
+
+  it('is reset to null by clearBuffers', () => {
+    diagnosticsStore.setState({ lastEvictedTurnCallAt: 1_234 })
+    clearBuffers()
+    expect(getDiagnosticsSnapshot().lastEvictedTurnCallAt).toBeNull()
+  })
+
+  it('is reset to null by __reset', () => {
+    diagnosticsStore.setState({ lastEvictedTurnCallAt: 1_234 })
+    diagnosticsStore.getState().__reset()
+    expect(getDiagnosticsSnapshot().lastEvictedTurnCallAt).toBeNull()
+  })
+})

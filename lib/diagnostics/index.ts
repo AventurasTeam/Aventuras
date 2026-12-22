@@ -10,7 +10,12 @@ export {
 export { httpCallSink } from './sinks/http-call-sink'
 export { holdGatedLogs, logger, makeLogger } from './core/logger'
 export type { Logger } from './core/logger'
-export { clearBuffers, getDiagnosticsSnapshot, useDiagnosticsStore } from './core/store'
+export {
+  clearBuffers,
+  getDiagnosticsSnapshot,
+  LOG_ENTRIES_CAP,
+  useDiagnosticsStore,
+} from './core/store'
 export {
   __resetDiagnosticsGate,
   configureDiagnosticsGate,

@@ -3,12 +3,13 @@ import { createStore } from 'zustand/vanilla'
 
 import type { HttpCall, LogEntry, TurnCapture } from '../types'
 
-const LOG_ENTRIES_CAP = 500
+export const LOG_ENTRIES_CAP = 500
 
 type DiagnosticsState = {
   logEntries: LogEntry[]
   httpCalls: HttpCall[]
   turnCaptures: TurnCapture[]
+  lastEvictedTurnCallAt: number | null
   pushLog: (entry: LogEntry) => void
   __reset: () => void
 }
@@ -17,6 +18,7 @@ const emptySlices = {
   logEntries: [] as LogEntry[],
   httpCalls: [] as HttpCall[],
   turnCaptures: [] as TurnCapture[],
+  lastEvictedTurnCallAt: null as number | null,
 }
 
 export const diagnosticsStore = createStore<DiagnosticsState>()((set) => ({
@@ -32,10 +34,18 @@ export const diagnosticsStore = createStore<DiagnosticsState>()((set) => ({
 }))
 
 export function clearBuffers(): void {
-  diagnosticsStore.setState({ logEntries: [], httpCalls: [], turnCaptures: [] })
+  diagnosticsStore.setState({
+    logEntries: [],
+    httpCalls: [],
+    turnCaptures: [],
+    lastEvictedTurnCallAt: null,
+  })
 }
 
-type DiagnosticsReadState = Pick<DiagnosticsState, 'logEntries' | 'httpCalls' | 'turnCaptures'>
+type DiagnosticsReadState = Pick<
+  DiagnosticsState,
+  'logEntries' | 'httpCalls' | 'turnCaptures' | 'lastEvictedTurnCallAt'
+>
 
 export function useDiagnosticsStore<T>(selector: (state: DiagnosticsReadState) => T): T {
   return useStore(diagnosticsStore, selector as (state: DiagnosticsState) => T)
@@ -43,7 +53,12 @@ export function useDiagnosticsStore<T>(selector: (state: DiagnosticsReadState) =
 
 export function getDiagnosticsSnapshot(): DiagnosticsReadState {
   const s = diagnosticsStore.getState()
-  return { logEntries: s.logEntries, httpCalls: s.httpCalls, turnCaptures: s.turnCaptures }
+  return {
+    logEntries: s.logEntries,
+    httpCalls: s.httpCalls,
+    turnCaptures: s.turnCaptures,
+    lastEvictedTurnCallAt: s.lastEvictedTurnCallAt,
+  }
 }
 
 export type { DiagnosticsReadState, DiagnosticsState }

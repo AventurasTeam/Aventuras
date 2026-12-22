@@ -122,6 +122,64 @@ describe('httpCallSink', () => {
     })
   })
 
+  it('stores a TypeError with its name in errorName and its message in error', () => {
+    const id = httpCallSink.beginCall({
+      method: 'GET',
+      url: 'https://api.example.test/v1/models',
+      requestHeaders: {},
+    })
+
+    httpCallSink.failCall(id, new TypeError('network down'))
+
+    expect(diagnosticsStore.getState().httpCalls[0]).toMatchObject({
+      state: 'failed',
+      error: 'network down',
+      errorName: 'TypeError',
+    })
+  })
+
+  it('stores an Error named TimeoutError under that name', () => {
+    const id = httpCallSink.beginCall({
+      method: 'GET',
+      url: 'https://api.example.test/v1/models',
+      requestHeaders: {},
+    })
+
+    httpCallSink.failCall(
+      id,
+      Object.assign(new Error('bounded-signal-expired'), { name: 'TimeoutError' }),
+    )
+
+    expect(diagnosticsStore.getState().httpCalls[0]).toMatchObject({
+      state: 'failed',
+      error: 'bounded-signal-expired',
+      errorName: 'TimeoutError',
+    })
+  })
+
+  it('leaves errorName out for a thrown string, a plain object with a name, and an Error whose name is not a string', () => {
+    const numericName = new Error('renamed')
+    Object.defineProperty(numericName, 'name', { value: 7 })
+    const thrown: unknown[] = [
+      'network down',
+      { name: 'TypeError', message: 'network down' },
+      numericName,
+    ]
+
+    for (const error of thrown) {
+      const id = httpCallSink.beginCall({
+        method: 'GET',
+        url: 'https://api.example.test/v1/models',
+        requestHeaders: {},
+      })
+      httpCallSink.failCall(id, error)
+    }
+
+    const rows = diagnosticsStore.getState().httpCalls
+    expect(rows.map((row) => row.state)).toEqual(['failed', 'failed', 'failed'])
+    expect(rows.map((row) => 'errorName' in row)).toEqual([false, false, false])
+  })
+
   it('is a no-op while diagnostics are disabled', () => {
     configureDiagnosticsGate({ isEnabled: () => false, isDebugEnabled: () => false })
     const id = httpCallSink.beginCall({
