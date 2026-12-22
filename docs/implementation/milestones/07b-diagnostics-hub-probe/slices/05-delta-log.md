@@ -16,9 +16,7 @@
   [C3](../milestone.md#c3--change-prose-for-twelve-tables). Follows
   [C7](../milestone.md#c7--shared-files) and
   [C8](../milestone.md#c8--canon).
-- **Gated by C8:** no longer. The lookups loader (R1) and the row's
-  footer with its entry link (R2) waited on those rulings' canon text,
-  which landed 2026-12-04.
+- **Gated by C8:** no. R1's and R2's canon text is written.
 - **Shares files, all ordered by the graph, so no pair (C7):**
   - `lib/history/` (the barrel, and `prose-fields.ts` if the path arm
     below needs its known paths exported),
@@ -33,15 +31,10 @@
     `readTurnBoundaries` after this slice lands (C4).
   - `package.json` gains one `bench:` script line.
   - A migration, only if the measurement asks for one, under C7's rule:
-    generated last, on current `main`, waiting for no other migration.
-    Of it, Milestone 7's Slice 7.9's, any Slice 7.5 adds and Milestone
-    7c's Slice 7c.5's
-    (the lore cap column on `app_settings`), whichever merges second is
-    regenerated on top of the first.
-  - No Milestone 7 slice doc names `lib/history`,
-    `components/compounds/delta-log-row.tsx` or
-    `hooks/use-surface-navigate.ts` as a file it edits. Slice 7.4 reads
-    the last one; this slice doesn't edit it either (below).
+    generated last, on current `main`, so after Milestone 7's one
+    migration, `0026_m7_reader_font_scale`. Of it and Milestone 7c's
+    Slice 7c.5's (the lore cap column on `app_settings`), whichever
+    merges second is regenerated on top of the first.
 - **Shares files with Milestone 7c, unordered
   ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
   The migrations alone:
@@ -140,6 +133,9 @@ are 7b.4's. Where this summary and canon differ, canon wins.
   and its two indexes), [Branch model](../../../../data-model.md#branch-model)
   (the branch-copy manifest: copies keep id, position, action id and
   time) and [Era flips](../../../../data-model.md#era-flips)
+- [principles.md → Stack-aware Return](../../../../ui/principles.md#stack-aware-return)
+  (one story's screens on the stack at a time, with App Settings and the
+  hub kept in place), which the entry link rests on
 - [lists.md → Load-older](../../../../ui/patterns/lists.md#load-older--log-shaped-unbounded-lists),
   [Composing virtualization with load-older](../../../../ui/patterns/lists.md#composing-virtualization-with-load-older)
   and [Library choice](../../../../ui/patterns/lists.md#library-choice)
@@ -319,8 +315,8 @@ function matchDeltaLogText(text: string, maps: ReadonlyMap<string, DeltaNameMap>
   per branch of the story. The bench prices the load.
 - **The match** runs in memory, on substrings, as canon's Tab 5 filter
   says, where World matches word starts
-  (`lib/history/field-labels.ts:274-276`). Text is compared through
-  `searchText` (`:268`). The matched text is the whole display name,
+  (`lib/history/field-labels.ts:273-275`). Text is compared through
+  `searchText` (`:267`). The matched text is the whole display name,
   table prefix included, so `Entity` matches every entity row.
 - **The ids reach SQL keyed on branch, table and row id together.**
   `inJsonList` keys one column (`lib/history/link-ends.ts:113-115`), so
@@ -352,15 +348,15 @@ function useDeltaLogRefresh(onRefresh: () => void): void
   burst on: the pipeline bus's `delta_emitted` and
   `delta_group_emitted` (`pipelineEventBus.subscribe`,
   `lib/pipeline/runtime/event-bus.ts:20-29`), which the orchestrator
-  emits after the write commits (`orchestrator.ts:268-269`);
+  emits after the write commits (`orchestrator.ts:263-264`);
   `onLogRewritten` (`lib/actions/delta/post-commit-hook.ts:9`), for any
   branch; and the hub route regaining focus. A delta event names no
-  branch (`lib/pipeline/types.ts:84-86`), so any fires it.
+  branch (`lib/pipeline/types.ts:89-91`), so any fires it.
 - **Focus comes from the hub store, not a navigation hook.** 7b.4's
   route bumps `focusTick` in the hub store each time it regains focus,
   and the hook subscribes to that value. The hook runs where no
   navigation context exists: in the badge inside the phone Select's
-  portal, which mounts outside the navigator (`app/_layout.tsx:113-122`),
+  portal, which mounts outside the navigator (`app/_layout.tsx:155-164`),
   and in Storybook, where a focus hook throws
   (`hooks/use-master-detail-back.ts:17-19`). So it calls no
   `useIsFocused` or `useFocusEffect`.
@@ -400,8 +396,12 @@ function loadDeltaLookups(
   - `formatWorldTime(seconds)`: `formatWorldTime` from `lib/calendar`
     (`render.ts:57-62`) with the story's calendar and origin
     (`stories.definition`, as `useCalendarFrame` resolves them) and the
-    branch's `branch_era_flips`. A format miss or an empty label is
-    null.
+    branch's `branch_era_flips`. The hub can select a story that won't
+    open, and the column's JSON mapper throws on a malformed blob, so the
+    definition is read behind a `json_valid` guard, as a story's open
+    reads it (`lib/actions/stories/operational.ts:139-145`), and one that
+    doesn't parse gives no calendar. No calendar, a format miss or an
+    empty label is null.
 - **It answers for every row, the loaded branch included.** The hub
   never reads the working-set stores
   (`components/history/history-tab.tsx:54-71`), which hold one branch
@@ -503,13 +503,16 @@ function DeltaLogHubRow(props: {
 
 - **`useDeltaRowViews`** groups the deltas by branch, loads each
   branch's lookups, reads the diff outcomes, and humanizes. It reads
-  the navigation stack once for the entry links (below), through
-  `useContext(NavigationContext)`, never `useNavigation`, and treats a
-  null context as "no reader beneath", as `useSurfaceNavigate` does
+  the navigation stack for the entry links (below) through
+  `useContext(NavigationContext)`, and the hub's own route key through
+  `useContext(NavigationRouteContext)`, as `useRouteName` reads its
+  route (`hooks/use-route-name.ts`), never `useNavigation` or
+  `useRoute`. Either context null means "no reader beneath", as
+  `useSurfaceNavigate` treats a null navigation
   (`hooks/use-surface-navigate.ts:52-53`). So it runs in stories and
-  tests, which supply a fake navigation through that context when a
-  case needs a reader beneath. Views come back at once, with fallbacks,
-  and upgrade as lookups and prose land.
+  tests, which supply a fake navigation and route through those contexts
+  when a case needs a reader beneath. Views come back at once, with
+  fallbacks, and upgrade as lookups and prose land.
 - **The props** are 7b.4's rows': `expanded` and `onExpandedChange`
   hand the open state to the host, and the three C2 props say whether
   the action chip shows and carry the trailing action and the same
@@ -555,31 +558,45 @@ function DeltaLogHubRow(props: {
   same file go unused here.
 - **The entry link (R2).** `entry.open` is set only when a reader of
   the row's branch is in the stack beneath the hub:
-  - the stack is read once, when the views mount: the root stack's
-    routes below the hub, matched with `stackIndexOfPath` and
-    `routePathname` (`hooks/use-surface-navigate.ts:10-20,39-45`)
-    against `readerHref(branchId)`. A pure function over the routes
-    carries the rule, so it tests without a navigator;
-  - a press sets `entry` on that reader's route and dismisses to it,
-    as `useSurfaceNavigate` does for a matched route (`:62-72`): the
+  - the stack is read when the views mount and again on every
+    `focusTick` change. It can change while the hub is covered: a story
+    opened from an App Settings above the hub drops every other story's
+    screens and leaves the hub where it was
+    (`hooks/use-open-route-story.ts:57-67`), so a reader that was beneath
+    can be gone when the hub shows again;
+  - only the root stack's routes below this hub's own route count. The
+    hub is found by its route key, never by its route name: the stack can
+    hold two hubs, since the hub entry pushes a second one when the lower
+    one isn't on the open story's stack (7b.4). A reader between the two
+    is beneath the upper hub and not the lower. They are matched with
+    `stackIndexOfPath` and `routePathname`
+    (`hooks/use-surface-navigate.ts:10-20,39-45`) against
+    `readerHref(branchId)`. A pure function over the routes and the
+    hub's key carries the rule, so it tests without a navigator;
+  - a press resolves the match again, on the stack as it is then, sets
+    `entry` on that reader's route and dismisses to it, as
+    `useSurfaceNavigate` does for a matched route (`:62-72`): the
     params through `linkParams` and `CommonActions.setParams` with the
-    route's key as source, then `router.dismiss` by the distance. A
-    small hook of this slice's composes those exports, reads the
-    navigation through `useContext(NavigationContext)` as the views do,
-    and does nothing when nothing matches or the context is null, so
-    the push at `:74` is unreachable from the hub.
+    route's key as source, then `router.dismiss` by the distance from
+    this hub to the reader. A small hook of this slice's composes those
+    exports, reads the same two contexts as the views do, and does
+    nothing when nothing matches or a context is null, so the push at
+    `:74` is unreachable from the hub.
     `use-surface-navigate.ts` itself doesn't change;
   - the reader already lands on a changed `entry` and clears it, so
     the same entry set twice jumps twice
-    (`app/reader-composer/[branchId].tsx:1864-1877`); no reader edit;
+    (`app/reader-composer/[branchId].tsx:1892-1905`); no reader edit;
   - every other row shows its `entry #n` as plain text: a branch with
     no reader beneath, another branch of the story beneath, another
     story, the hub opened from the library or from Story Settings
-    opened from the library. No current-branch test (C4);
+    opened from the library. No current-branch test (C4, and
+    [Open questions](#open-questions));
   - no story is opened, no stack is reset, nothing is replaced, and the
-    hub mounts no leave guard (C4). A dirty World, Plot or Story
-    Settings between the hub and the reader still asks first: its
-    `useUnsavedChangesGuard` holds the dismiss
+    hub mounts no leave guard (C4). The stack holds one story's screens
+    at a time, so a dismiss to its reader stays in the story and owes no
+    leave prompt. A World, Plot, Story Settings or App Settings screen
+    with unsaved edits between the hub and the reader still asks first:
+    its `useUnsavedChangesGuard` holds the dismiss
     (`hooks/use-unsaved-changes-guard.ts:119-121`).
 - **An entry whose label doesn't resolve** shows nothing in the footer,
   as World's rows drop it (`humanize.ts:130-131`).
@@ -618,7 +635,7 @@ function DeltaLogHubRow(props: {
   runs its count as a query of its own, which C2's badge rule allows: a
   badge reads stores or runs a query of its own, never a hub context.
   The query provider sits above both portal hosts
-  (`app/_layout.tsx:94,122,126`), so the count works in the phone
+  (`app/_layout.tsx:145,164,168`), so the count works in the phone
   Select's portaled rows. It refetches through `useDeltaLogRefresh`,
   whether or not the tab is active.
 - **The toolbar**, canon's six dimensions on the Toolbar compound
@@ -633,7 +650,7 @@ function DeltaLogHubRow(props: {
 
   In the narrow layout the compound wraps only the FilterChips children
   and the Sort slot together, and puts any other child on a line of its
-  own (`components/compounds/toolbar.tsx:183-207`); canon's Tab 5 Mobile
+  own (`components/compounds/toolbar.tsx:188-212`); canon's Tab 5 Mobile
   expression needs that one wrapping cluster, so nothing in it sits
   outside FilterChips. On phone, `HubBranchPicker` with `size="xs"`
   joins the FilterChips too (C2).
@@ -660,7 +677,9 @@ function DeltaLogHubRow(props: {
 
 - **Consumed once.** `arrive(arrival, db)` holds a `deltas` arrival as
   the store's `arrival`, with the tab switched and the selection
-  untouched (7b.4). Mounted at `ready`, the body applies it as below and
+  untouched (7b.4). The body reads it through 7b.4's
+  `useHeldArrival('deltas')`, never from the store, so a hub covered by
+  another applies nothing. Mounted at `ready`, it applies it as below and
   calls `consumeArrival()`; at `none`, it keeps only the Turn tag (The
   tab, above). A broad arrival (`actionId` only) sets the Turn tag and
   keeps the other filters.
@@ -697,14 +716,28 @@ function DeltaLogHubRow(props: {
   presets, the empty and failed states, the viewer's header shapes, the
   turn chip's label and aged-out note, the `Load older` and Retry
   labels.
+- The option lists (Source, Target, the scope, the time presets) and the
+  table prefixes are functions or built at render, never `t()` at module
+  scope
+  ([i18n discipline](../../../../code-conventions.md#i18n-discipline));
+  `lib/i18n/module-scope-t.test.ts` fails on one.
 
 ### Canon and comments this PR edits
 
-R1's and R2's own text is the canon pass's (C8): among it Row tap
-behavior's nested chip, Tab 5's Mobile expression, and
-`delta-log-row.md`'s Click behavior, Used by and meta-line entry ref.
-This PR makes the rest:
+R1's and R2's own text is written (C8). This PR corrects two sentences
+of R2's and makes the rest:
 
+- [diagnostics.md → Implementation notes (Delta log)](../../../../ui/screens/diagnostics/diagnostics.md#implementation-notes-delta-log):
+  "The entry link reads the stack once" becomes: read when the rows
+  mount and each time the hub regains focus, over the routes below this
+  hub alone, with the match resolved again at the press. Its reason, that
+  the stack can't change while the hub is on top, goes: the stack can
+  change while the hub is covered.
+- [diagnostics.md → Row tap behavior](../../../../ui/screens/diagnostics/diagnostics.md#row-tap-behavior):
+  App Settings joins World, Plot and Story Settings among the screens
+  that ask first when they hold unsaved edits between the hub and the
+  reader. If planning adds the current-branch test (Open questions), its
+  "no separate current-branch test is made" goes too.
 - [diagnostics.md → Implementation notes (Delta log)](../../../../ui/screens/diagnostics/diagnostics.md#implementation-notes-delta-log):
   "Filter predicates apply on the rendered rows" becomes: every filter
   narrows the paged query (C4).
@@ -727,18 +760,19 @@ This PR makes the rest:
   narrows to the History tabs.
 - [data-model.md → Diagram](../../../../data-model.md#diagram): the new
   index's comment line, only if the measurement adds one.
-- The wireframe, `docs/ui/screens/diagnostics/diagnostics.html`, for
-  what this PR changes on screen: Tab 5's failed-load state, the row
-  footer's controls (the turn chip, the entry link or label), and the
-  badge hidden with no story. If the canon pass has already drawn the
-  footer controls (C8), this PR keeps them and adds the rest, in the
-  same commit as the canon edits above.
+- The wireframe, `docs/ui/screens/diagnostics/diagnostics.html`, in the
+  same commit as the canon edits above: Tab 5's failed-load state, and
+  the Delta log tab's count badge, which it doesn't draw, hidden with no
+  story. The row footer's controls are drawn already and stay.
 - [component-inventory.md → Compounds, shipped](../../../../ui/component-inventory.md#compounds--shipped):
   the `DeltaLogRow` row gains `branchLabel`, and the hub components
   this slice adds get rows of their own, in `components/diagnostics/`,
   per that doc's convention: `DeltaLogHubRow`, the tab's body and its
   badge.
-- Comments: `use-diff-outcomes.ts:42` ("by delta id").
+- Comments: `use-diff-outcomes.ts:42` ("by delta id"), and two in
+  `lib/history/diff-prose.ts` that name the working set as every host's
+  source of live names, which the hub's isn't: `:24` (`liveName`'s doc)
+  and `:298` (a ref the working set lacks is gone).
 
 ## Scope: out
 
@@ -770,8 +804,9 @@ This PR makes the rest:
   replace, and a leave guard of the hub's own (ruled out, R2).
 - Cross-hub-out navigation to a World or Plot detail pane
   ([parked](../../../../parked.md#diagnostics-delta-log--cross-hub-out-detail-pane-navigation)).
-- R1's and R2's canon text and the hub's wireframe (the canon pass,
-  [C8](../milestone.md#c8--canon)).
+- R1's and R2's canon text and the hub's wireframe, already written
+  ([C8](../milestone.md#c8--canon)), apart from the corrections under
+  Canon and comments this PR edits.
 - An absolute date-range picker (parked in canon's Time range), action
   grouping and inline diff expansion (the pattern's
   [deferrals](../../../../ui/patterns/delta-log-row.md#what-this-design-defers)).
@@ -853,7 +888,8 @@ This PR makes the rest:
     resolves per branch; a ref deleted on the branch returns null; world
     time formats through the story's calendar, and an era flip on one
     branch changes that branch's label only; a calendar format miss is
-    null.
+    null; a story whose `definition` is malformed JSON formats no world
+    time and still resolves every name and label.
 12. `lib/history/hub-humanize.test.ts`: each of the twelve tables'
     target names and fallbacks as canon's Row shape lists them, written
     out in the test; the keys-only summary per table, a relationship's
@@ -865,7 +901,8 @@ This PR makes the rest:
     prose names a chapter or an entity its lookups don't hold yet keeps
     the keys-only summary until they load; a retrieval bump reads
     `Retrieval count: 3 → 4`; with no navigation context every view's
-    `entry.open` is null.
+    `entry.open` is null; with a reader beneath it is set, and once that
+    reader has left the stack a `focusTick` bump makes it null.
 14. `components/history/use-diff-outcomes.test.tsx`: two copies of one
     delta id on two branches hold two outcomes under `branchId:id`;
     the existing cases pass under the new key. The History tab's tests
@@ -882,9 +919,9 @@ This PR makes the rest:
 **The row host.**
 
 16. `components/diagnostics/delta-log/delta-log-hub-row.stories.tsx`,
-    the reader case through a fake navigation supplied in
-    `NavigationContext`: the footer holds the turn chip, the entry link
-    and a trailing action in one line, and
+    the reader case through a fake navigation and hub route supplied in
+    `NavigationContext` and `NavigationRouteContext`: the footer holds
+    the turn chip, the entry link and a trailing action in one line, and
     pressing any of them never fires the row's press; the row's press
     calls `onExpandedChange(true)`, and with `expanded` the viewer is
     titled `Delta · update · Entity · Kael · 2h ago`, with no
@@ -899,20 +936,24 @@ This PR makes the rest:
     `arrive` with `focusBranchId` and `focusDeltaId` and no action id,
     and never shows the note.
 18. `components/diagnostics/delta-log/readers-beneath.test.ts`, the
-    stack rule over route arrays: a reader of the row's branch beneath
-    the hub, directly or under World, yields its index; the library
-    alone, Story Settings over the library, and a reader of another
-    branch or story yield none.
+    stack rule over route arrays and the hub's route key: a reader of the
+    row's branch beneath the hub yields its index, directly, under World,
+    under App Settings, and under App Settings with another story's Story
+    Settings above it; the library alone, Story Settings over the
+    library, and a reader of another branch or story yield none. With two
+    hubs, a reader between them yields its index for the upper hub's key
+    and none for the lower's.
 19. `components/diagnostics/delta-log/use-entry-link.test.tsx`, with a
-    fake navigation in `NavigationContext`: a press sets `entry` on the
-    matched route's key and dismisses by the distance; with no match
-    nothing is dispatched and nothing is pushed; with no context the
-    hook returns no link.
+    fake navigation and hub route in the two contexts: a press sets
+    `entry` on the matched route's key and dismisses by the distance; a
+    press after the reader has left the stack, with no `focusTick` bump
+    since, dispatches nothing and pushes nothing, as with no match at
+    all; with either context missing the hook returns no link.
 20. `delta-log-hub-row.stories.tsx`, each case's stack given as a fake
-    navigation in `NavigationContext`: rows with no reader beneath (the
-    hub over the library) and with another story's reader beneath show
-    `entry #n` as plain text, and so does a row rendered with no
-    navigation context at all.
+    navigation and hub route in the two contexts: rows with no reader
+    beneath (the hub over the library) and with another story's reader
+    beneath show `entry #n` as plain text, and so does a row rendered
+    with no navigation context at all.
 
 **The tab.**
 
@@ -935,7 +976,8 @@ This PR makes the rest:
     branch with `This branch` set the scope widens; Source, Target and
     Time nudge as canon says; a missing focus row arrives broad. Mounted
     for a held arrival at `none`, the body sets the Turn tag, consumes
-    the arrival and renders nothing of its own.
+    the arrival and renders nothing of its own. With `useHeldArrival`
+    null, as in a covered hub, the body applies and consumes nothing.
 
 **End to end.**
 
@@ -961,7 +1003,9 @@ restore with `cp`; never `git stash`):
     action id (17); the name map loaded per keystroke, or with an empty
     free text (9); the refresh hook calling back once per event instead
     of once per burst (10); `useDeltaRowViews` treating a null
-    navigation context as a reader beneath (13).
+    navigation context as a reader beneath (13), or reading the stack
+    only at mount (13); the hub found by its route name instead of its
+    key (18); the press using the match its view was built with (19).
 
 **Docs and gates.**
 
@@ -969,16 +1013,18 @@ restore with `cp`; never `git stash`):
     check).
 28. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
     `pnpm typecheck` (with the git-ignored `expo-env.d.ts` moved aside),
-    `pnpm lint:docs`, `pnpm test:run` and `pnpm test:e2e` pass.
+    `pnpm lint:docs` and `pnpm test:e2e` pass, and `pnpm test:run` passes
+    in CI. On a many-core machine its Storybook half aborts
+    ([parked](../../../../parked.md#the-storybook-project-aborts-on-many-core-machines)),
+    so the local run is the `unit` project whole and the story files in
+    about six chunks.
 
 29. If [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
     has landed
     ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files))
     and this slice adds a migration: `lib/db/migrations` keeps 7c.5's
     lore cap migration, this slice's journal entry follows it (generated
-    or regenerated on top of it), and criterion 3's checks pass. Of this
-    slice's migration, Slice 7.9's, any Slice 7.5 adds and 7c.5's,
-    whichever merges second is regenerated on top of the first.
+    or regenerated on top of it), and criterion 3's checks pass.
 
 ## Tests
 
@@ -986,19 +1032,20 @@ restore with `cp`; never `git stash`):
   the lookups and the humanizer on the migrated test database
   (`createTestDb`), with expected strings written out, never built from
   the constants under test. The plan test asserts `EXPLAIN QUERY PLAN`
-  text. The stack rule and the dismiss hook with plain route arrays and
-  a fake navigation. Every new assertion is mutation-checked: a green
-  run alone doesn't show a test can fail.
+  text. The stack rule with plain route arrays, and the dismiss hook with
+  a fake navigation and route. Every new assertion is mutation-checked: a
+  green run alone doesn't show a test can fail.
 - **Hook and component tests.** The refresh coalescing, the name-map
   loads, the turn chip, the arrival over a fake loader, and
   `use-diff-outcomes.test.tsx`. A loader context like
   `HistoryLoaderProvider` (`components/history/history-loader.tsx`)
   lets them, and the stories, run without the app database. A stack
-  with a reader beneath is a fake navigation given through
-  `NavigationContext`; focus is a `focusTick` bump in the hub store.
+  with a reader beneath is a fake navigation and hub route given through
+  `NavigationContext` and `NavigationRouteContext`; focus is a
+  `focusTick` bump in the hub store.
 - **Stories (`storybook` project).** `DeltaLogRow`'s branch label; the
   row host's footer, viewer and no-link rows; the tab's states on both
-  tiers. They run in the `storybook` project under `pnpm test:run`.
+  tiers. They run in the `storybook` project (criterion 28).
 - **Bench.** `pnpm bench:delta-log`, which asserts nothing, run for the
   first task and whenever a change moves a read.
 - **E2E (desktop).** `e2e/tests/diagnostics-delta-log.spec.ts`, the two
@@ -1028,10 +1075,53 @@ restore with `cp`; never `git stash`):
   row of unmeasured height can miss. Planning checks the list's focus
   handles that before the arrival relies on it, and raises it with
   7b.4's list if not.
-- **A cancelled dismiss.** If a dirty surface beneath asks and the user
-  cancels, the reader keeps the `entry` param and jumps when next
-  focused, as it does for World's History link today. Accepted unless
-  planning finds it confusing.
+- **A cancelled dismiss, on one path.** The hub has one way in, the
+  Actions menu's entry (`components/compounds/app-actions-menu.tsx:106`),
+  which runs the surface's own unsaved guard first, so the screen the hub
+  opens over is clean. A screen further down can still be dirty: the
+  embedder switch's `Resume` prompt pushes Story Settings over whatever
+  is on top without that guard
+  (`components/embedder/swap-resume-host.tsx:57`), and the hub can open
+  from there. If the user then presses an entry link and cancels the
+  dirty screen's dialog, the reader keeps the `entry` param and jumps
+  when next focused. Accepted unless planning finds it confusing.
+- **Does the entry link also require the open story's branch?** C4 makes
+  no current-branch test, since the stack holds one story's screens. One
+  path, read from code and not reproduced, breaks that: opening another
+  story drops the first one's screens in one reset, and the reset is
+  skipped while a screen it would drop holds unsaved edits
+  (`hooks/use-replace-story-stack.ts:63-77`). So:
+  1. World over story A's reader has unsaved edits when the `Resume`
+     prompt pushes A's Story Settings over it.
+  2. From there: App Settings, story B's row on its Embedding models tab,
+     B's Story Settings, `GO TO` B's reader. B opens, and A's reader and
+     World stay beneath.
+  3. The hub opens from B's reader, and the user picks story A in the
+     selector. A's rows find A's reader beneath and show a link.
+  4. A press, once World's own dialog is answered, pops B's screens.
+     Their story-leave guard holds a pop only from the focused screen, so
+     a run on B gets no prompt, and A's reader comes back while A isn't
+     the open story.
+
+  Default: the link also requires the open story's branch to be the
+  row's branch (`currentStoryStore`), read where the stack is read and
+  again at the press, with a case in criteria 13 and 19. It changes C4's
+  sentence and canon's.
+
+- **A chapter update's unchanged columns.** `updateChapter` records every
+  column it is handed, changed or not
+  ([parked](../../../../parked.md#a-chapter-updates-undo-payload-keeps-unchanged-columns)),
+  and this tab is the first to list chapter rows, whose target line and
+  keys-only summary read the payload's keys as the fields that changed.
+  No row misreads today: a Timeline save hands over only the columns that
+  differ (`lib/chapters/chapter-draft.ts:59-91`), and a close's report
+  phase hands over `closeReport` alone
+  (`lib/pipeline/definitions/chapter-close-report.ts:41-49`). Default:
+  no code change here, and this PR re-parks the entry with its signal
+  narrowed to an `updateChapter` caller that doesn't pre-diff. The
+  alternative drops unchanged columns in the handler, as threads,
+  happenings and lore do through `changedColumns`
+  (`lib/actions/delta/user-precedence.ts:273`), and retires the entry.
 - **The milestone's unaudited C4 items** (the name map per branch, the
   focus row's first read, the link without a current-branch test, the
   inspector's read on the turn's branch) are read against shipped code

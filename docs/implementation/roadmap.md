@@ -259,7 +259,7 @@ engine half of the first two is Slice 7b.2's:
   routed by its slice review; contract settled 2026-11-30.
 - **M7.5 — The probe's chapter pointer stays null after a close.**
   `chapter_id` is captured from the open-region tail
-  (`per-turn-retrieval.ts:205-208`), where
+  (`per-turn-retrieval.ts:206`), where
   [`probe.md`](../memory/probe.md#what-gets-captured--light-mode-default)
   and Story Settings' "newest pointer (chapter + turn)" want a real
   chapter. Read the entry's current chapter instead. The null is read

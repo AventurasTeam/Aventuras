@@ -8,30 +8,29 @@
 - **Blocks:** Slices 7b.7 and 7b.8, the probe's screens, which have no
   slice docs yet ([The probe's screen slices](../milestone.md#the-probes-screen-slices)).
   7b.7 reads the capture format; 7b.8 reads the simulator.
-- **Pairs with Milestone 7, no edge
+- **Builds on Milestone 7's retrieval phase
   ([C7](../milestone.md#c7--shared-files)).**
-  `lib/pipeline/definitions/per-turn-retrieval.ts` with
-  [Slice 7.5](../../07-providers-app-settings-onboarding/slices/05-local-embedder-health.md),
-  which makes the embedder resolve async, and
-  [Slice 7.12](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md),
-  which puts a dimension probe and the run's bound inside it. This slice
-  owns the capture closure and the phase's failure paths. Whichever of
-  the three lands later keeps all four parts of C5's resolve rule
-  (criteria 17 to 19, 25 and 26).
-- **Pairs with Milestone 7's
-  [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md),
-  no edge.** Its criterion 6 checks that the retrieval phase's
-  diagnostics read stays live, by grepping the store read at
-  `per-turn-retrieval.ts:159-162`, which this slice moves onto
-  `isDiagnosticsEnabled()`. 7.15's doc looks for the gate call instead
-  if this slice landed first; criterion 27 keeps the read live if 7.15
-  landed first.
-- **Shares one doc line with
-  [Slice 7b.1](./01-capture-engine.md), unordered.**
-  `observability.md`'s `retrieval.*` inventory line (`:284`): 7b.1
-  rewrites it from the code's kinds and this slice adds
-  `retrieval.unexpected_failed`. The second to land keeps both
-  (criterion 28, the mirror of 7b.1's criterion 38).
+  `lib/pipeline/definitions/per-turn-retrieval.ts` as
+  [Slice 7.5](../../07-providers-app-settings-onboarding/slices/05-local-embedder-health.md)
+  and
+  [Slice 7.12](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md)
+  left it: the embedder resolve is async and can reject, a provider
+  model with no known dimension is probed inside it, and one 300 s bound
+  covers the resolve, the pre-reads and the pass. This slice owns the
+  capture closure and the phase's failure paths, and keeps all four
+  parts of C5's resolve rule (criteria 17 to 19, 25 and 26).
+- **Keeps
+  [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md)'s
+  live gate.** The phase's diagnostics read stays live, outside the
+  run's settings snapshot. This slice moves it from the settings store
+  (`per-turn-retrieval.ts:180-183`) onto `isDiagnosticsEnabled()` and
+  ends the file's exemption from 7.15's lint fence (criterion 27).
+- **Shares `eslint.config.js` with
+  [Slice 7b.1](./01-capture-engine.md), unordered.** 7b.1 edits the
+  console rule's comment (`:411-413`) and this slice the settings-store
+  rule (`:371`, `:382`). The second to land keeps both (criterion 28,
+  the mirror of 7b.1's criterion 38). Milestone 7c's Slice 7c.7 adds a
+  name to a list in the same file (`:55-58`).
 - **Shares files with Milestone 7c, unordered
   ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
   Three files with
@@ -45,7 +44,7 @@
     touches the other's lines, and 7c.8 edits no line of `ranker.ts`.
   - The retrieval barrel, `lib/retrieval/index.ts`: both append exports.
   - `lib/pipeline/definitions/per-turn-retrieval.ts`: 7c.8 removes the
-    stale comment (`:255-258`) that says the Story Settings warning
+    stale comment (`:276-279`) that says the Story Settings warning
     doesn't exist yet; this slice owns the capture closure and the
     phase's failure paths.
 - **Contracts:** provides
@@ -84,14 +83,15 @@ The probe writes one capture per retrieval pass (`lib/probe/writer.ts`),
 and `decodeCapture` refuses any payload whose version isn't current, so
 older captures list as corrupt and stay deletable. Today a capture
 records a failure only when an embedder call fails inside the pass: the
-embedder resolve returns before the capture closure exists, and any
-other throw escapes the pass with no capture at all. Floor rows carry
-an id and a token count, no name and no source. Deep captures replay
-per type (`replayType`), but nothing simulates a light capture, nothing
-compares a replay with the captured result, and nothing marks the edits
-a capture can't answer faithfully. The probe's screens are designed in
-a later session, so this slice builds engine only and adds no captured
-field beyond the two designs already in canon.
+embedder resolve returns or throws before the capture closure exists,
+any other throw escapes with no capture at all, and a bound that expires
+in the listing or a pre-read is recorded as the pass's own timeout.
+Floor rows carry an id and a token count, no name and no source. Deep
+captures replay per type (`replayType`), but nothing simulates a light
+capture, nothing compares a replay with the captured result, and nothing
+marks the edits a capture can't answer faithfully. The probe's screens
+are designed in a later session, so this slice builds engine only and
+adds no captured field beyond the two designs already in canon.
 
 ## Required reading
 
@@ -129,10 +129,11 @@ field beyond the two designs already in canon.
   and [Memory probe gate consolidation](../../../../observability.md#memory-probe-gate-consolidation)
 - [generation-pipeline.md → Fatal error categories](../../../../generation-pipeline.md#fatal-error-categories)
   (why a non-embedder fault must not reach Switch embedder)
-- Slice 7.5 → [The resolver and its callers](../../07-providers-app-settings-onboarding/slices/05-local-embedder-health.md#the-resolver-and-its-callers)
-  and Slice 7.12 → [The probe](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md#the-probe)
-  (R17's run-time probe and the bound), for the resolve this slice
-  wraps
+- `lib/pipeline/definitions/blocking-embed.ts` and
+  `run-time-embedding-probe.ts`, the resolve this slice wraps, with
+  Slice 7.12 →
+  [Implementer choices](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md#implementer-choices)
+  ("The run-time probe's seam") for the one bound
 - [code-conventions.md → Module structure](../../../../code-conventions.md#module-structure)
   and [Testing discipline](../../../../code-conventions.md#testing-discipline)
 - [`.toThrow(ErrorClass)` needs a typecheck → How to apply](../../../lessons-learned/tothrow-errorclass-needs-typecheck.md#how-to-apply):
@@ -286,7 +287,7 @@ field beyond the two designs already in canon.
   nullable, all three null or all three set. `embedding_model_id`
   becomes nullable (`:131`). A floor row gains `display_name` and
   `source` (`:76-80`). `StructuralFloorRow` and the new types are
-  exported from `lib/db` (`lib/db/index.ts:67-73`).
+  exported from `lib/db` (`lib/db/index.ts:70-76`).
 - **The bump.** `CAPTURE_VERSION` goes from 7 to 8, once
   (`probe-capture-types.ts:122`), and its comment's history gains
   version 8. Both hard-coded 7s become 8
@@ -301,7 +302,8 @@ field beyond the two designs already in canon.
   pass reached, or null when it never started. `embeddingModelId`
   becomes `string | null` (`:38`). `failure_detail` is the error's
   message, trimmed, `'unknown error'` when empty, and capped at 1,000
-  characters ending in `'…'`. A failure with no partial writes the
+  characters ending in `'…'`; whether secrets are redacted first is an
+  [open question](#open-questions). A failure with no partial writes the
   three absent fixed query slots (`:125-134`), an empty floor, empty
   pools and injections, and zero stale counts. The cancelled branch at
   `:298-300` goes with the arm.
@@ -353,76 +355,118 @@ field beyond the two designs already in canon.
 
 In `lib/pipeline/definitions/per-turn-retrieval.ts`:
 
-- **The capture closure moves above the resolve** (today `:158-207`,
-  after the pass) and takes a `CaptureOutcome`. It reads only what the
-  phase has reached: the tail and the story's settings from the working
-  set (`:34-36`, `:43`), the prompt buffer's tokens as 0 and the scan
-  text as empty until their reads finish, and the model id of the
-  resolved config, else the story setting's, null when that is empty.
-- **The resolve.** A failure `resolveStoryEmbedder` returns (`:40-41`)
-  is captured at stage `resolve`, reason `init`, with its detail, and
-  the phase returns it unchanged. That covers an unconfigured embedder
-  and an unknown dimension (`blocking-embed.ts:25`, `:29-30`).
+- **The capture closure moves to the top of `boundedRetrieval`**, above
+  the resolve (today `:179-228`, after the pass), and takes a
+  `CaptureOutcome`. It reads only what the phase has reached: the tail
+  and the story's settings from the working set (`:33-34`, `:54`,
+  `:69`), the prompt buffer's tokens as 0 and the scan text as empty
+  until their reads finish, and the model id of the resolved config,
+  else the story setting's, null when that is empty.
+- **The resolve**, and a bound that expires before the pass, follow
+  [the resolve rule](#the-resolve-rule-c5) below.
 - **The pre-reads.** A throw from `readSceneSource`, `readPromptBuffer`,
-  `readScanEntries` or the scan text's build (`:47-77`) is captured at
+  `readScanEntries` or the scan text's build (`:73-103`) is captured at
   stage `pre_read`, reason `unexpected`, keeping the buffer tokens or
   scan text already read, logged as `retrieval.unexpected_failed`
   (warn, with the stage and detail), and rethrown as it was.
 - **The pass.** Around `runRetrieval` (the `finally` that disposes the
-  bound stays): a `RetrievalFaultError` is logged the same way, captured
-  at its stage with reason `unexpected` and its partial, and the phase
-  rethrows `error.cause`, never the wrapper. Any other throw from that
-  block, such as composing the embed deps (`:108`), is captured at stage
-  `sync` with no partial and rethrown as it was.
+  bound stays, `:170-172`): a `RetrievalFaultError` is logged the same
+  way, captured at its stage with reason `unexpected` and its partial,
+  and the phase rethrows `error.cause`, never the wrapper. Any other
+  throw from that block, such as composing the embed deps (`:129`), is
+  captured at stage `sync` with no partial and rethrown as it was.
 - **An embedder failure the pass returns** is captured with its reason,
-  `outcome.partial.stage` and its detail. A bounded timeout
-  (`:212-219`) is captured as reason `call` with the timeout's detail at
-  the stage the pass reached; today the raw cancelled outcome goes to
-  the capture (`:224`), which writes `failure_reason: null`. The phase's
-  return value doesn't change.
-- **A cancel writes nothing.** On every path above, an aborted outer
-  signal returns `aborted` with no capture and no rethrow, as canon has
-  it for every cancel.
+  `outcome.partial.stage` and its detail. A timeout inside the pass
+  (`:233-240`) is captured as reason `call` with the timeout's detail at
+  the stage the pass reached. It has two arms, and both are captured
+  alike:
+  - The failure arm, the one real embedders take: both backends raise an
+    expiry as an `EmbedderCallError` (`lib/ai/embedding.ts:137-185`,
+    `lib/embedder/local/cancel.ts:13-17`). Today's capture of it already
+    reads `call`, with no stage and no detail.
+  - The cancelled arm with the bound expired, a guard no shipped
+    embedder reaches. Today the raw outcome goes to the capture
+    (`per-turn-retrieval.ts:245`), which writes `failure_reason: null`.
+
+  The phase's return value doesn't change.
+
+- **A cancel writes nothing.** On every path here and in the resolve
+  rule, an aborted outer signal returns `aborted` with no capture and no
+  rethrow, whether the bound has expired or not, as canon has it for
+  every cancel.
 - **What the orchestrator sees** doesn't change: a non-embedder fault
   still arrives as the same thrown error, so the run fails with kind
-  `orchestrator` (`lib/pipeline/runtime/orchestrator.ts:586`), never on
+  `orchestrator` (`lib/pipeline/runtime/orchestrator.ts:596`), never on
   the embedder surface. An empty pool still writes all three failure
   fields null. The deep arm is still committed only on a written capture
-  (`:206`).
+  (`per-turn-retrieval.ts:227`).
 
-### The resolve rule, for the slices that rebuild it (C5)
+### The resolve rule (C5)
 
-Built now, against today's synchronous resolve, so that whichever of
-7b.2, 7.5 and 7.12 lands later keeps it:
+`retrievalPhase` arms the bound (`per-turn-retrieval.ts:40`), and
+`boundedRetrieval` runs the resolve, the pre-reads and the pass under
+it. Only the provider probe and the pass take the bounded signal: the
+installed-models listing, the stored-dims read and the pre-reads run on
+past an expiry. So the phase reads `bounded.expired()` as soon as the
+resolve settles, before any other await, and again before it calls
+`runRetrieval`. Four outcomes before the pass:
 
-- a failure the resolve **returns** is captured at stage `resolve`,
-  reason `init` (above);
-- a **throw** from the resolve is captured at stage `resolve`, reason
-  `unexpected`, then rethrown. Today only a programming fault throws
-  there; after 7.5 the awaited listing read can reject
-  (`lib/embedder/local/runtime.ts:100-103`, `runtime.native.ts:244-250`);
-- a **cancel** during the resolve writes no capture and the phase
-  returns `aborted`. The phase checks its outer signal after the resolve,
-  which it doesn't today (`:41`). The outer signal aborted with the bound
-  not expired is a cancel;
-- a **bound that expires** before the pass starts is captured at the
-  stage the phase had reached, `resolve` or `pre_read`, with reason
-  `call` and the timeout as its detail. It is never captured as a pass
-  timeout. The phase checks the bound after the resolve and again
-  before calling `runRetrieval`. Its return value stays what it is for
-  each case today: the resolve's own failure, or, once past the
-  resolve, the embedder `call` failure a timeout returns (`:212-219`).
-  This exists only once 7.12 starts the bound before the resolve.
+- **The resolve returns a failure**, the bound not expired
+  (`per-turn-retrieval.ts:67`): captured at stage `resolve`, reason
+  `init`, with its detail, and returned unchanged. `resolveStoryEmbedder`
+  (`lib/pipeline/definitions/blocking-embed.ts:25-51`) returns four
+  kinds, all reason `init`:
+  - a config that doesn't resolve (`:37`), its detail naming one of the
+    five reasons in `lib/embedder/resolve-config.ts:22-30`;
+  - a provider the settings no longer hold (`blocking-embed.ts:63-66`);
+  - a failed dimension probe (`:67-72`), "no probe wired" included;
+  - a served dimension none of the story's vectors are stored at
+    (`:44-49`).
+- **The resolve throws** (`per-turn-retrieval.ts:59-63`): captured at
+  stage `resolve`, reason `unexpected`, then rethrown as it was. Two
+  reads inside it can reject: the installed-models listing for a local
+  story, and the stored-dims read for a provider one (`storyVectorDims`,
+  `lib/embedder-swap/app-deps.ts:658-673`). The reason never comes from
+  the error's class: a missing desktop bridge throws an
+  `EmbedderInitError` (`lib/embedder/local/runtime.ts:24-30`) and is
+  still `unexpected`. Settled 2026-12-22: both reads keep the generic
+  `orchestrator` error, with no fix action. Switching embedder doesn't
+  repair a failed read, and canon keeps such a fault off the embedder
+  surface
+  ([generation-pipeline.md → Fatal error categories](../../../../generation-pipeline.md#fatal-error-categories)).
+- **The bound expires before the pass**: captured at the stage the phase
+  had reached, `resolve` or `pre_read`, with reason `call` and the
+  timeout (`per-turn-retrieval.ts:235`) as its detail. It is never
+  captured at a pass stage, and the pass doesn't start. What the phase
+  returns depends on the step the expiry landed in:
+  - _The resolve returns a failure after it_, as it does when the bound
+    cuts off the provider probe: the phase returns that `init` failure
+    unchanged. The run reads `init` and the capture `call`, on purpose
+    (settled 2026-12-22): an embedder that can't answer within the bound
+    is too slow to use, so the run reads it as unusable, and the capture
+    keeps the timeout.
+  - _The step itself succeeds_, as the listing, the stored-dims read or
+    a pre-read can: the phase returns the embedder `call` failure a
+    timeout returns (`:233-240`). Today it goes on and starts the pass
+    under an aborted signal.
+  - _The step throws_: the throw's own rule holds, `unexpected` and
+    rethrown.
+- **A cancel lands**: no capture, and the phase returns `aborted`. It
+  checks its outer signal in the resolve's catch and again after the
+  resolve (`:61`, `:66`); both checks stay ahead of every capture.
 
 ### The gate (C5)
 
 - `captureProbe` reads `isDiagnosticsEnabled()` from `lib/diagnostics`
-  where it reads the stored switch (`:162`), at capture time, so a
-  development build captures with the stored switch off. The story gate
-  stays the pass-start snapshot (`:163`). The file's `appSettingsStore`
-  import goes.
+  where it reads the stored switch (`per-turn-retrieval.ts:183`), at
+  capture time, so a development build captures with the stored switch
+  off. The story gate stays the pass-start snapshot (`:184`). The
+  file's `appSettingsStore` import goes, and so does its exemption from
+  the lint rule that keeps phases off the live settings store: the file
+  leaves the rule's `ignores` (`eslint.config.js:371`), and the rule's
+  message (`:382`) stops naming it.
 - The tests' seam: `setAppGate` in
-  `lib/pipeline/definitions/per-turn-retrieval.test.ts:342-348` writes
+  `lib/pipeline/definitions/per-turn-retrieval.test.ts:404-410` writes
   settings and rehydrates, which the default-off thunk
   (`lib/diagnostics/core/gate.ts:3-5`) ignores. It configures the gate
   thunk instead, reading a test-owned value on each call, so the two
@@ -467,19 +511,24 @@ Built now, against today's synchronous resolve, so that whichever of
   captured, and the co-occurrence paragraph under Failed captures) name
   the one bump to version 8 that carried both, in place of the
   either-or wording.
+- [probe.md → Failed captures](../../../../memory/probe.md#failed-captures):
+  it places a bounded timeout at `query_embed` only. It gains the expiry
+  before the pass: a bound that expires at `resolve` or `pre_read`
+  writes reason `call` with the timeout as its detail, and the run still
+  returns the resolve's own `init` failure when the resolve returned
+  one.
 - probe.md → Followups → v1-internal: "Simulator math validation" is
   resolved by the identity tests. The resolution goes into the
   Simulator contract's text and the entry goes.
-- `data-model.md:339` and `:1839`: "no-op while enabled is off" becomes
+- `data-model.md:339` and `:1844`: "no-op while enabled is off" becomes
   the effective gate (`isDiagnosticsEnabled()`).
 - [observability.md → Subsystem emission inventory](../../../../observability.md#subsystem-emission-inventory):
-  the `retrieval.*` line (`:284`) gains `unexpected_failed`. Slice 7b.1
-  rewrites the same line from the code's kinds; the second to land
-  keeps both (criterion 28).
+  the `retrieval.*` line (`:296`) gains `unexpected_failed`.
 - Comments this slice makes wrong: the version history in
   `probe-capture-types.ts:117-121`; the gate comment at
-  `per-turn-retrieval.ts:159-161`; the `finally` comment at `:83-85`;
-  the cancelled-arm comment at `payload.ts:298-299`.
+  `per-turn-retrieval.ts:180-182`; the cancelled-arm comment at
+  `payload.ts:298-299`; and `lib/embedder/types.ts:81-86`, which says
+  `EmbedderErrorKind` is what the capture's `failure_reason` stores.
 
 ## Scope: out
 
@@ -502,7 +551,7 @@ them (C5):
 - what the drift badge means, and the eviction and write-failure counts,
   which nothing records;
 - correcting `memory-probe.md` against `probe.md`, and `retrieval.md`'s
-  "probe reader-model is still open" note (`retrieval.md:238-242`),
+  "probe reader-model is still open" note (`retrieval.md:240-244`),
   which turns on the Re-capture ruling and is one of the session's
   items ([milestone.md → Open questions](../milestone.md#open-questions),
   "Probe design session").
@@ -517,13 +566,12 @@ Owned elsewhere:
   removing `app/dev/probe-captures.tsx` (7b.8).
 - The hub's `probe` tab, a placeholder until 7b.7
   ([Slice 7b.4](./04-hub-shell-calls-logs.md)).
-- `useDiagnosticsGate()` and the locked master switch (Milestone 7's
-  [Slice 7.10](../../07-providers-app-settings-onboarding/slices/10-language-data-about-diagnostics.md)).
-- The async resolve and its three reasons
-  ([Slice 7.5](../../07-providers-app-settings-onboarding/slices/05-local-embedder-health.md));
-  the run-time dimension probe, the bound before the resolve and the
-  action id on the embed deps
-  ([Slice 7.12](../../07-providers-app-settings-onboarding/slices/12-provider-embedding-embedder-block.md)).
+- The resolve itself, its reasons, its probe and the bound, which Slices
+  7.5 and 7.12 shipped. This slice captures around them.
+- The close's own embed
+  (`lib/pipeline/definitions/close-agent/close-happenings.ts`), which
+  writes no capture. A probe the bound cuts off stays `init` there too,
+  and `close-happenings.test.ts:901-921`, which pins it, doesn't change.
 - Widening `RankAllInput`: decided against, and the carried item closes
   with no work (C5).
 - Cross-capture aggregation and multi-turn playback (parked by
@@ -614,17 +662,25 @@ The pass and the phase:
     stage returns the failure arm with `partial.stage` `knn`; a failed
     sync embed and a failed query embed read `sync` and `query_embed`
     (`lib/retrieval/run.test.ts`).
-17. An unconfigured embedder and an unknown dimension each write a
-    capture with reason `init`, stage `resolve` and the returned detail,
+17. Each failure the resolve returns writes a capture with reason
+    `init`, stage `resolve` and the returned detail,
     `embedding_model_id` null for an empty model id and the setting's
-    otherwise, `prompt_buffer_tokens` 0, the three absent query slots and
-    an empty floor and pools; the phase's result is what it is today
+    otherwise, `prompt_buffer_tokens` 0, the three absent query slots
+    and an empty floor and pools: an unconfigured embedder, a provider
+    the settings no longer hold, a dimension probe that fails inside the
+    bound, and a served dimension none of the story's vectors are stored
+    at. The phase's result is what it is today
     (`lib/pipeline/definitions/per-turn-retrieval.test.ts`).
 18. A resolve that throws writes a capture with reason `unexpected` and
-    stage `resolve`, and the phase rejects with that same error (same
-    file).
+    stage `resolve`, and the phase rejects with that same error: the
+    installed-models listing rejecting with a plain `Error`, the same
+    with an `EmbedderInitError`, and the stored-dims read rejecting on a
+    provider story (same file).
 19. A cancel landing during the resolve returns `aborted` and writes no
-    capture (same file, the signal aborted from a stubbed resolve).
+    capture, with both gates on: during the listing, during a listing
+    that then rejects, and during the probe (same file, whose cases at
+    `:597`, `:618` and `:693` assert the return alone). A cancel landing
+    after the bound has expired reads the same.
 20. A pre-read that throws writes a capture with reason `unexpected`
     and stage `pre_read`, logs `retrieval.unexpected_failed`, and the
     phase rejects with that same error; with the signal aborted it
@@ -634,57 +690,47 @@ The pass and the phase:
     queries and floor, and the phase rejects with the cause itself, not
     the wrapper; with the signal aborted it returns `aborted`, writes
     nothing and doesn't reject (same file).
-22. A bounded timeout writes reason `call`, the stage the pass reached
-    and the timeout's detail, where today's capture reads null; a failed
-    sync embed writes stage `sync` (same file).
+22. A timeout inside the pass writes reason `call`, the stage the pass
+    reached and the timeout's detail, from the failure arm and from the
+    cancelled arm with the bound expired; a failed sync embed writes
+    stage `sync` (same file).
 23. With the gate thunk on and the stored switch off, a pass with
     `probe_mode_active` writes a capture; with the thunk off and the
     stored switch on, it writes none; the mid-pass toggle tests pass
     (same file).
 24. An empty pool writes all three failure fields null (same file).
 
-The resolve rule's pairs (C5, C7). The four parts: a returned failure
-is captured at `resolve` with reason `init`; a throw at `resolve` with
-reason `unexpected`, then rethrown; an expired bound at the stage
-reached, `resolve` or `pre_read`, with reason `call` and the timeout as
-its detail, never as a pass timeout; a cancel writes no capture and the
-phase returns `aborted`. Whichever of 7b.2, 7.5 and 7.12 lands later
-keeps all four.
+The rest of [the resolve rule](#the-resolve-rule-c5) (same file):
 
-25. **If Slice 7.5 has landed:** each of 7.5's three new reasons is
-    captured at `resolve` with reason `init`; a resolve whose listing
-    read rejects is captured at `resolve` with reason `unexpected` and
-    the phase rejects with that error; a cancel landing during the
-    awaited resolve returns `aborted` with no capture. If 7.5 hasn't
-    landed, criteria 17 to 19 hold the returned, thrown and cancel
-    parts against today's resolve, and 7.5 keeps them when it lands.
-26. **If Slice 7.12 has landed:** a bound that expires during the
-    resolve's probe is captured at `resolve` with reason `call` and the
-    timeout as its detail; a bound that expires after the resolve and
-    before the pass is captured at `pre_read` the same way; neither
-    capture reads a pass stage or a pass timeout, and the phase returns
-    what Scope: in (The resolve rule) names for each case. A
-    probe failure the resolve returns, with the bound not expired, is
-    captured at `resolve` with reason `init`; the outer signal aborted
-    during the probe, with the bound not expired, returns `aborted`
-    with no capture. If 7.12 hasn't landed, 7.12 keeps all four parts
-    when it lands.
+25. Each of the five config reasons, `no-model`, `no-provider`,
+    `missing-local-integration`, `model-not-installed` and
+    `model-files-missing`, is captured at `resolve` with reason `init`
+    and named in the detail.
+26. A bound that expires before the pass is captured with reason `call`
+    and the timeout as its detail, and `runRetrieval` isn't called:
+    - during the provider probe: stage `resolve`, and the phase returns
+      the resolve's own `init` failure;
+    - during the listing, and during the stored-dims read, each then
+      succeeding: stage `resolve`, and the phase returns the embedder
+      `call` failure a timeout returns;
+    - during a pre-read that then succeeds: stage `pre_read`, and the
+      phase returns the same `call` failure.
 
-The other pairs (C7):
+What the other slices need kept (C7):
 
-27. **Slice 7.15:** the capture's gate stays a live read at capture
-    time, never a value from the run's settings snapshot.
+27. **The gate stays live (Slice 7.15).** It is read at capture time,
+    never from the run's settings snapshot, whose type leaves
+    `diagnostics` out (`lib/pipeline/types.ts:160`).
     `grep -n "isDiagnosticsEnabled()" lib/pipeline/definitions/per-turn-retrieval.ts`
-    prints the gate read and
+    prints the gate read,
     `grep -n appSettingsStore lib/pipeline/definitions/per-turn-retrieval.ts`
-    prints nothing, whichever slice landed first; criterion 23's
-    mid-pass toggle tests pass. If 7.15 has landed, its criterion 6's
-    grep then prints no line of this file, which its doc expects.
+    prints nothing, `grep -n per-turn-retrieval eslint.config.js` prints
+    nothing, and `pnpm lint` passes. Criterion 23's mid-pass toggle
+    tests pass.
 28. **Slice 7b.1:** the `retrieval.*` line of
     `observability.md`'s Subsystem emission inventory names
-    `retrieval.unexpected_failed`. If 7b.1 has landed, the kind is
-    added to its rewritten line and the rewrite stays; if not, 7b.1
-    keeps the kind when it rewrites the line (its criterion 38).
+    `retrieval.unexpected_failed`. `eslint.config.js` keeps 7b.1's comment edit, and Slice 7c.7's
+    added name, if either has landed.
 
 The classifier, the route, canon and gates:
 
@@ -711,12 +757,18 @@ The classifier, the route, canon and gates:
     removed, and with it marking the edited type alone; criterion 6
     fails with the chapter comparison removed; criterion 8 fails with
     `replayType`'s refusal let through as a throw, and with every
-    replay throw mapped to the refusal; criterion 21 fails
+    replay throw mapped to the refusal; criterion 18 fails with the
+    reason read off the error's class; criterion 21 fails
     with the wrapper rethrown; criterion 23 fails with the gate put back
-    on the stored switch.
+    on the stored switch; criterion 26 fails with either expiry check
+    removed.
 34. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
     `pnpm typecheck`, `pnpm test:run`, `pnpm bench:probe` and
-    `pnpm lint:docs` pass.
+    `pnpm lint:docs` pass. On a many-core
+    machine the whole Storybook project aborts
+    ([parked](../../../../parked.md#the-storybook-project-aborts-on-many-core-machines)):
+    there, run `--project unit` whole and the stories in about six
+    chunks, with CI as the whole-project run.
 
 35. If [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
     has landed
@@ -727,7 +779,7 @@ The classifier, the route, canon and gates:
     them; `lib/retrieval/index.ts` keeps the names 7c.8 appends
     (`readStructuralFloor`, `readRowCosts` and the three row texts)
     beside this slice's `REDUNDANCY_K` and `RetrievalFaultError`; the
-    comment at `per-turn-retrieval.ts:255-258` stays removed; and 7c.8's
+    comment at `per-turn-retrieval.ts:276-279` stays removed; and 7c.8's
     tests under `lib/retrieval/` pass unedited.
 
 ## Tests
@@ -746,7 +798,8 @@ The classifier, the route, canon and gates:
     `lib/retrieval/ranker.test.ts` keeps passing over the lifted walk.
   - `lib/pipeline/definitions/per-turn-retrieval.test.ts` for the
     phase's paths and the gate, on its `probeDb` with real captures read
-    back.
+    back. Its `storyVectorDims` mock (`:94`), which always answers an
+    empty list, becomes one each test can set.
   - Every new assertion is mutation-checked; a green run alone doesn't
     show it can fail.
 - **E2E (desktop).** No new spec. `e2e/tests/retrieval-q4.spec.ts`
@@ -760,28 +813,29 @@ The classifier, the route, canon and gates:
   capture with no vectors, as a failed sync does today. This slice
   keeps that; the deep arm's scope is the session's.
 
-- **A rejected installed-models listing on the live resolve reaches the
-  reader as an `orchestrator` error, so no embedder fix action is
-  offered.** A desktop IPC failure reading the installed models rejects
-  `resolveStoryEmbedder`; the phase rethrows and the orchestrator maps
-  it to `orchestrator` (once 7b.2 lands it is also captured at stage
-  `resolve` with reason `unexpected`, which is the slice doc's contract
-  with 7b.2), so the reader shows a generic error rather than an
-  `embedder` failure with its fix action. Found at Slice 7.5's PR
-  review (2026-12-05). **Settled by** a fix action for that case, or a
-  decision that a failed read keeps the generic error. Routed here from the triage inbox (2026-12-20), since this slice rebuilds that catch: its own criterion that the phase rejects with that error changes with the settle. The pass's recommended default is mapping the rejection to an `embedder` init failure (its fix action opens the Memory tab, which already has failed-listing copy), captured at stage `resolve` with reason `unexpected`.
+- **Does `failure_detail` redact secrets?** It stores an error's
+  message, which can be a provider's, in a capture the database keeps
+  and canon lets the user export. The call log passes a failed call's
+  message through `redactSecretsInText`
+  (`lib/diagnostics/sinks/http-call-sink.ts:138`); an embedder failure's
+  detail passes through nothing. Whether an embed error can quote a key
+  hasn't been checked. Default: `redactSecretsInText(messageOf(error))`,
+  then the trim and the cap. **Settled at** slice planning.
 
 - **The abort-aware embedder resolve is written twice.** Per-turn
-  retrieval (`lib/pipeline/definitions/per-turn-retrieval.ts`) and the
-  close's happenings (`lib/pipeline/definitions/close-agent/close-happenings.ts`)
-  each wrap the awaited resolve in the same catch: a cancel ends the
-  phase aborted whatever the listing raised, anything else is rethrown,
-  and a cancel after the resolve outranks its failure. Slice 7.5's
-  review left them apart because Slice 7b.2 adds its probe capture
-  inside the retrieval copy's catch. Found at Slice 7.5's review
-  (2026-12-05). **Settled by** one helper taking the signal and the
-  resolve, once 7b.2's capture has landed, or a decision that the two
-  stay apart. Routed here from the triage inbox (2026-12-20); settle it after the question above, which changes the catch's shape.
+  retrieval (`lib/pipeline/definitions/per-turn-retrieval.ts:56-67`) and
+  the close's happenings
+  (`lib/pipeline/definitions/close-agent/close-happenings.ts:195-206`)
+  each await the resolve under a bound of their own, in the same catch:
+  a cancel ends the phase aborted whatever the resolve raised, anything
+  else is rethrown, and a cancel after the resolve outranks its failure.
+  Both keep the rethrow and the `init` of a probe the bound cut off
+  ([The resolve rule](#the-resolve-rule-c5)), so only this slice's
+  captures and expiry check set the retrieval copy apart. Default: one
+  helper that returns the resolved embedder, an aborted result or the
+  failure, and reports whether the bound had expired; a throw passes
+  through it, and the retrieval phase captures around the call.
+  **Settled at** slice planning.
 
 ## Implementation notes
 
