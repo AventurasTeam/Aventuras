@@ -14,6 +14,7 @@ import {
   type ResolvedHfModel,
 } from './hf-model'
 import { HF_REQUEST_TIMEOUT_MS } from './hf-request'
+import { hfFailures, stalledBody } from '../__tests__/hf-request-fakes'
 
 const MINILM_SHA = minilmListing.sha
 const MINILM_ORIGIN = 'https://huggingface.co/Xenova/all-MiniLM-L6-v2'
@@ -573,16 +574,6 @@ describe('resolveHfModel — what it takes from the listing', () => {
   })
 })
 
-// Like a real fetch, an abort on the request's signal errors its body stream.
-function stalledBody(signal: AbortSignal | null | undefined): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(stream) {
-      stream.enqueue(new TextEncoder().encode('{"id":'))
-      signal?.addEventListener('abort', () => stream.error(new Error('aborted')))
-    },
-  })
-}
-
 describe('resolveHfModel — what it logs', () => {
   const LISTING_URL = 'https://huggingface.co/api/models/acme/x?blobs=true'
   const UNREADABLE_MESSAGE = 'Hugging Face returned a model listing this app cannot read'
@@ -597,12 +588,6 @@ describe('resolveHfModel — what it logs', () => {
     vi.useRealTimers()
   })
 
-  function hfFailures(): unknown[] {
-    return warn.mock.calls
-      .filter(([kind]) => kind === 'embedder.hf_request_failed')
-      .map(([, fields]) => fields)
-  }
-
   it('logs nothing for a listing it resolves', async () => {
     const result = await resolveHfModel(
       'acme/x',
@@ -610,7 +595,7 @@ describe('resolveHfModel — what it logs', () => {
     )
 
     expect(result.ok).toBe(true)
-    expect(hfFailures()).toEqual([])
+    expect(hfFailures(warn)).toEqual([])
   })
 
   it.each([
@@ -630,7 +615,7 @@ describe('resolveHfModel — what it logs', () => {
         ok: false,
         failure: { kind, message: `HTTP ${status} ${statusText}` },
       })
-      expect(hfFailures()).toEqual([{ url: LISTING_URL, status }])
+      expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, status }])
     },
   )
 
@@ -643,7 +628,7 @@ describe('resolveHfModel — what it logs', () => {
       )
 
       expect(result).toEqual({ ok: false, failure: { kind: 'not-found' } })
-      expect(hfFailures()).toEqual([])
+      expect(hfFailures(warn)).toEqual([])
     },
   )
 
@@ -656,21 +641,7 @@ describe('resolveHfModel — what it logs', () => {
       ok: false,
       failure: { kind: 'unreachable', message: 'Failed to fetch' },
     })
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'Failed to fetch' }])
-  })
-
-  it('logs a fetch that throws synchronously once, leaves no timer and answers unreachable', async () => {
-    vi.useFakeTimers()
-    const fetchImpl = vi.fn<typeof fetch>(() => {
-      throw new TypeError('sync boom')
-    })
-
-    expect(await resolveHfModel('acme/x', fetchImpl)).toEqual({
-      ok: false,
-      failure: { kind: 'unreachable', message: 'sync boom' },
-    })
-    expect(vi.getTimerCount()).toBe(0)
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'sync boom' }])
+    expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, error: 'Failed to fetch' }])
   })
 
   it('logs a listing body it cannot parse with the message it answers', async () => {
@@ -682,7 +653,7 @@ describe('resolveHfModel — what it logs', () => {
     if (result.ok || result.failure.kind !== 'unreachable') {
       throw new Error(`expected unreachable, got ${JSON.stringify(result)}`)
     }
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: result.failure.message }])
+    expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, error: result.failure.message }])
   })
 
   it.each([
@@ -698,13 +669,13 @@ describe('resolveHfModel — what it logs', () => {
       ok: false,
       failure: { kind: 'unreachable', message: UNREADABLE_MESSAGE },
     })
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: UNREADABLE_MESSAGE }])
+    expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, error: UNREADABLE_MESSAGE }])
   })
 
   it('logs a listing body that never ends once the timer fires', async () => {
     vi.useFakeTimers()
     const fetchImpl = vi.fn<typeof fetch>(
-      async (_url, init) => new Response(stalledBody(init?.signal), { status: 200 }),
+      async (_url, init) => new Response(stalledBody('{"id":', init?.signal), { status: 200 }),
     )
     let outcome: unknown = 'pending'
     void resolveHfModel('acme/x', fetchImpl).then((result) => {
@@ -714,6 +685,6 @@ describe('resolveHfModel — what it logs', () => {
     await vi.advanceTimersByTimeAsync(HF_REQUEST_TIMEOUT_MS)
 
     expect(outcome).toEqual({ ok: false, failure: { kind: 'unreachable', message: 'aborted' } })
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'timed out after 15000 ms' }])
+    expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, error: 'timed out after 15000 ms' }])
   })
 })

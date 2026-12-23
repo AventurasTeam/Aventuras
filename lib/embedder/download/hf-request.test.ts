@@ -4,6 +4,7 @@ import { logger, type Logger } from '@/lib/diagnostics'
 
 import { HfStatusError } from './failure'
 import { hfRequest } from './hf-request'
+import { hfFailures, stalledBody } from '../__tests__/hf-request-fakes'
 
 const LISTING_URL = 'https://huggingface.co/api/models/acme/x?blobs=true'
 
@@ -18,24 +19,8 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function hfFailures(): unknown[] {
-  return warn.mock.calls
-    .filter(([kind]) => kind === 'embedder.hf_request_failed')
-    .map(([, fields]) => fields)
-}
-
 function fetchAnswering(response: () => Response) {
   return vi.fn<typeof fetch>(async () => response())
-}
-
-// Like a real fetch, an abort on the request's signal errors its body stream.
-function stalledBody(signal: AbortSignal | null | undefined): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(stream) {
-      stream.enqueue(new TextEncoder().encode('{"id":'))
-      signal?.addEventListener('abort', () => stream.error(new Error('aborted')))
-    },
-  })
 }
 
 const refusalMessage = ({ status, statusText }: Pick<Response, 'status' | 'statusText'>) =>
@@ -50,7 +35,7 @@ describe('hfRequest', () => {
     ).resolves.toBe('hello')
 
     expect(fetchImpl).toHaveBeenCalledWith(LISTING_URL, { signal: expect.any(AbortSignal) })
-    expect(hfFailures()).toEqual([])
+    expect(hfFailures(warn)).toEqual([])
   })
 
   it.each([
@@ -72,7 +57,7 @@ describe('hfRequest', () => {
       expect(thrown).toMatchObject({ status: 500, message: 'Listing refused: 500 Server Error' })
       expect(read).not.toHaveBeenCalled()
       expect(vi.getTimerCount()).toBe(0)
-      expect(hfFailures()).toEqual([{ url: LISTING_URL, status: 500 }])
+      expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, status: 500 }])
     },
   )
 
@@ -93,7 +78,7 @@ describe('hfRequest', () => {
     expect(result).toBe(value)
     expect(read).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)
-    expect(hfFailures()).toEqual([])
+    expect(hfFailures(warn)).toEqual([])
   })
 
   it('logs a rejected fetch with its message and rethrows the same error', async () => {
@@ -108,7 +93,7 @@ describe('hfRequest', () => {
     }).catch((e: unknown) => e)
 
     expect(thrown).toBe(error)
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'Failed to fetch' }])
+    expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, error: 'Failed to fetch' }])
   })
 
   it('logs a body read cannot parse and rethrows it', async () => {
@@ -119,7 +104,7 @@ describe('hfRequest', () => {
     ).catch((e: unknown) => e)
 
     expect(thrown).toBeInstanceOf(SyntaxError)
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: (thrown as Error).message }])
+    expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, error: (thrown as Error).message }])
   })
 
   it('clears its timer, logs once and rethrows when fetch throws synchronously', async () => {
@@ -136,7 +121,7 @@ describe('hfRequest', () => {
 
     expect(thrown).toBe(error)
     expect(vi.getTimerCount()).toBe(0)
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'sync boom' }])
+    expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, error: 'sync boom' }])
   })
 
   it('clears its timer, logs once and rethrows when read throws synchronously', async () => {
@@ -154,7 +139,7 @@ describe('hfRequest', () => {
 
     expect(thrown).toBe(error)
     expect(vi.getTimerCount()).toBe(0)
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'read boom' }])
+    expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, error: 'read boom' }])
   })
 
   it('clears its timer once read has returned', async () => {
@@ -172,7 +157,7 @@ describe('hfRequest', () => {
   it('aborts a body that never ends once the timer fires, and logs a timeout', async () => {
     vi.useFakeTimers()
     const fetchImpl = vi.fn<typeof fetch>(
-      async (_url, init) => new Response(stalledBody(init?.signal)),
+      async (_url, init) => new Response(stalledBody('{"id":', init?.signal)),
     )
     let outcome: unknown = 'pending'
     void hfRequest(fetchImpl, LISTING_URL, { read: (res) => res.text(), refusalMessage }).then(
@@ -190,7 +175,7 @@ describe('hfRequest', () => {
 
     expect(outcome).toBeInstanceOf(Error)
     expect((outcome as Error).message).toBe('aborted')
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'timed out after 15000 ms' }])
+    expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, error: 'timed out after 15000 ms' }])
   })
 
   it('logs a timeout when no headers come, and rethrows what fetch threw', async () => {
@@ -210,6 +195,6 @@ describe('hfRequest', () => {
     await vi.advanceTimersByTimeAsync(15_000)
 
     expect(await thrown).toBe(abortError)
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'timed out after 15000 ms' }])
+    expect(hfFailures(warn)).toEqual([{ url: LISTING_URL, error: 'timed out after 15000 ms' }])
   })
 })
