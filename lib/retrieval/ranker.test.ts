@@ -865,6 +865,13 @@ describe('walkBudget', () => {
     expect(walk.dropReasons).toEqual(['not_dropped', 'not_dropped'])
   })
 
+  it('seats a row costing exactly what the budget has left', () => {
+    expect(walkBudget([row(0.9, 60), row(0.8, 40)], 100, 0, FLOOR)).toEqual({
+      dropReasons: ['not_dropped', 'not_dropped'],
+      remaining: 0,
+    })
+  })
+
   it('tests the floor before the size', () => {
     expect(walkBudget([row(0.1, 500)], 100, 0, FLOOR).dropReasons).toEqual(['below_threshold'])
   })
