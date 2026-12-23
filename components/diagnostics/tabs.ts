@@ -2,6 +2,8 @@ import type { ComponentType } from 'react'
 
 import type { HubState, HubTabId } from '@/lib/stores'
 
+import { CallLogBadge } from './call-log/call-log-badge'
+import { CallLogTab } from './call-log/call-log-tab'
 import { placeholderEntry } from './placeholder-tab'
 
 export type HubTabEntry = {
@@ -37,7 +39,7 @@ export const DEFAULT_HUB_TAB: HubTabId = 'turns'
 export const HUB_TABS: readonly HubTabEntry[] = [
   placeholderEntry('probe', true),
   placeholderEntry('turns', true),
-  placeholderEntry('calls', false),
+  { ...placeholderEntry('calls', false), Body: CallLogTab, Badge: CallLogBadge },
   placeholderEntry('logs', false),
   placeholderEntry('deltas', true),
 ]

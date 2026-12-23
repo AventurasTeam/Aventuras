@@ -66,6 +66,31 @@
       "evictedRequest": "(request body evicted to stay under the memory ceiling)",
       "evictedResponse": "(response body evicted to stay under the memory ceiling)",
       "notCaptured": "(response body not captured: streamed responses aren't recorded on mobile)"
+    },
+    "search": {
+      "placeholder": "Filter URL or body…",
+      "scopeUrl": "URL",
+      "scopeBody": "Request body"
+    },
+    "filter": {
+      "state": "State",
+      "states": {
+        "in_flight": "in-flight",
+        "completed": "completed",
+        "failed": "failed"
+      },
+      "source": "Source",
+      "status": "Status"
+    },
+    "empty": {
+      "buffer": "No HTTP calls captured yet — trigger a turn or wait for a background call.",
+      "filters": "No calls match your filters",
+      "filtersWithTag": "No calls match your filters for Turn {{id}}",
+      "focusHidden": "The URL filter “{{search}}” hides the call you came to see.",
+      "clearFilters": "Clear filters",
+      "clearOtherFilters": "Clear other filters",
+      "clearActionId": "Clear actionId",
+      "clearUrl": "Clear URL"
     }
   }
 }
