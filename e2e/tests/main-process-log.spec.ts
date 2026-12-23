@@ -1,11 +1,14 @@
-import { expect, test, type ConsoleMessage } from '@playwright/test'
+import { expect, test, type ConsoleMessage, type Page } from '@playwright/test'
 
 import { queryApp } from '../harness/db'
 import { launchApp, type LaunchedApp } from '../harness/launch'
+import { reloadFromMain } from '../harness/reload'
 import { createSeededUserDataDir, removeUserDataDir } from '../harness/seed'
 import { home } from '../locators/home'
 
-const MARKER = 'raised in main by main-process-log.spec'
+const FIRST_LOAD = 'raised in main on the first load'
+const AFTER_RELOAD = 'raised in main after the reload'
+const LAST = 'raised in main last'
 
 type Mirror = { type: string; kind: unknown; fields: Record<string, unknown> }
 
@@ -34,8 +37,24 @@ function collectInto(mirrors: Mirror[]): (msg: ConsoleMessage) => void {
   }
 }
 
-const raisedHere = (mirror: Mirror): boolean =>
-  mirror.kind === 'app.unhandled_rejection' && String(mirror.fields.error).includes(MARKER)
+const raisedWith =
+  (marker: string) =>
+  (mirror: Mirror): boolean =>
+    mirror.kind === 'app.unhandled_rejection' && String(mirror.fields.error).includes(marker)
+
+// Returned, the rejected promise would be awaited by Playwright and fail this call instead.
+const rejectInMain = (app: LaunchedApp, marker: string): Promise<void> =>
+  app.app.evaluate((_electron, message) => {
+    void Promise.reject(new Error(message))
+  }, marker)
+
+async function expectLibraryOpen(page: Page): Promise<void> {
+  const [hero] = (await queryApp(page, `SELECT title FROM stories WHERE id = 'story_hero'`)) as [
+    string,
+  ][]
+  expect(hero, 'hero story seeded').toBeDefined()
+  await expect(home.openStory(page, hero[0])).toBeVisible({ timeout: 15_000 })
+}
 
 test.describe("Electron main's log in the renderer", () => {
   let app: LaunchedApp
@@ -58,11 +77,7 @@ test.describe("Electron main's log in the renderer", () => {
 
   test("a rejection raised in main reaches the renderer's log as main's, with diagnostics off", async () => {
     const page = app.window
-    const [hero] = (await queryApp(page, `SELECT title FROM stories WHERE id = 'story_hero'`)) as [
-      string,
-    ][]
-    expect(hero, 'hero story seeded').toBeDefined()
-    await expect(home.openStory(page, hero[0])).toBeVisible({ timeout: 15_000 })
+    await expectLibraryOpen(page)
     expect(
       await queryApp(
         page,
@@ -71,21 +86,42 @@ test.describe("Electron main's log in the renderer", () => {
       'diagnostics off',
     ).toEqual([[0]])
 
-    // Returned, the rejected promise would be awaited by Playwright and fail this call instead.
-    await app.app.evaluate((_electron, marker) => {
-      void Promise.reject(new Error(marker))
-    }, MARKER)
+    await rejectInMain(app, FIRST_LOAD)
 
     await expect
-      .poll(() => rendererMirrors.find(raisedHere), { timeout: 15_000 })
+      .poll(() => rendererMirrors.find(raisedWith(FIRST_LOAD)), { timeout: 15_000 })
       .toMatchObject({
         type: 'error',
         fields: { process: 'main', id: expect.stringMatching(/^main:\d+$/) },
       })
-    const { id } = rendererMirrors.find(raisedHere)!.fields
+    const { id } = rendererMirrors.find(raisedWith(FIRST_LOAD))!.fields
 
     await expect
-      .poll(() => mainMirrors.find(raisedHere), { timeout: 15_000 })
+      .poll(() => mainMirrors.find(raisedWith(FIRST_LOAD)), { timeout: 15_000 })
       .toMatchObject({ type: 'error', fields: { id } })
+  })
+
+  // The unit fakes assume Electron's order: did-navigate ends the old page's subscription before
+  // the reloaded page makes its own. The other way round, the new page would hear nothing.
+  test('a reloaded page hears a rejection raised in main, once', async () => {
+    const page = app.window
+    // A retry starts here, and the reload must replace a page that already subscribed.
+    await expectLibraryOpen(page)
+    const reloaded = page.waitForEvent('load')
+    await reloadFromMain(app)
+    await reloaded
+    await expectLibraryOpen(page)
+
+    await rejectInMain(app, AFTER_RELOAD)
+    await expect
+      .poll(() => rendererMirrors.find(raisedWith(AFTER_RELOAD)), { timeout: 15_000 })
+      .toMatchObject({ type: 'error', fields: { process: 'main' } })
+
+    // Mirrors arrive in order: a second copy of the one above would be here before this one.
+    await rejectInMain(app, LAST)
+    await expect
+      .poll(() => rendererMirrors.find(raisedWith(LAST)), { timeout: 15_000 })
+      .toBeDefined()
+    expect(rendererMirrors.filter(raisedWith(AFTER_RELOAD))).toHaveLength(1)
   })
 })
