@@ -79,7 +79,8 @@ in [docs/README.md](../README.md); local ones are reached from the code they gov
 - Never hand-edit the generated `RustWebView.kt`; inject Kotlin through `.cargo/config.toml`.
   [release.md](release.md#building-android)
 - Change `master` only through a squash-merged PR, and create releases only with the Create Release
-  workflow. [release.md](release.md#creating-a-new-release)
+  workflow. [releases-run-in-actions](../decisions/2026-12-22-releases-run-in-actions.md),
+  [release.md](release.md#creating-a-new-release)
 - Write the release notes before publishing the draft; publishing is what ships the release.
   [release.md](release.md#the-updater)
 - Keep `RELEASE_REPO` in `updater.ts` and `updater.endpoints` in `tauri.conf.json` in step.
