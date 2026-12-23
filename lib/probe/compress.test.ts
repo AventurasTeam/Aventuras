@@ -212,7 +212,7 @@ describe('compressPayload', () => {
     const preFiltered = decoded.pools.happenings[39]
 
     expect(topSelected.sims[2]).toBeNull()
-    expect(topSelected.common_knowledge).toBe(true)
+    expect(topSelected).toHaveProperty('common_knowledge', true)
     // A genuinely pre-filtered row (never reached MMR) carries null across
     // all three fields at once — the combination costTokens never produces.
     expect(preFiltered.drop_reason).toBe('pre_filtered')

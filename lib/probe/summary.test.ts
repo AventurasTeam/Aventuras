@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CaptureCandidate, DropReason, ProbeCapturePayload } from '@/lib/db'
+import type {
+  CaptureCandidate,
+  CaptureCandidateIdentity,
+  DropReason,
+  ProbeCapturePayload,
+} from '@/lib/db'
 import { buildCaptureSummary, captureSummarySchema } from '@/lib/probe'
 import type { RetrievalType } from '@/lib/retrieval'
 
@@ -16,18 +21,18 @@ const firstLoreRow = (payload: ProbeCapturePayload): CaptureCandidate => {
 }
 const TEMPLATE = firstLoreRow(BASE)
 
-const KIND = {
-  entities: 'entity',
-  lore: 'lore',
-  happenings: 'happening',
-  threads: 'thread',
-  chapters: 'chapter',
-} as const satisfies Record<RetrievalType, CaptureCandidate['target_kind']>
+const IDENTITY: Record<RetrievalType, CaptureCandidateIdentity> = {
+  entities: { target_kind: 'entity', entity_kind: 'character', status: 'active' },
+  lore: { target_kind: 'lore' },
+  happenings: { target_kind: 'happening', common_knowledge: false },
+  threads: { target_kind: 'thread', status: 'pending' },
+  chapters: { target_kind: 'chapter', chapter_number: 1 },
+}
 
 const rows = (type: RetrievalType, reasons: readonly DropReason[]): CaptureCandidate[] =>
   reasons.map((drop_reason, i) => ({
     ...TEMPLATE,
-    target_kind: KIND[type],
+    ...IDENTITY[type],
     target_id: `${type}_${i}`,
     selected: drop_reason === 'not_dropped',
     drop_reason,

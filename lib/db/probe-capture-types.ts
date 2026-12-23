@@ -1,6 +1,5 @@
 import type { QuerySource, RankerParams, RetrievalType } from '@/lib/retrieval'
 
-import type { VecTargetKind } from './embeddings/vec-tables'
 import type { ThreadStatus } from './enums'
 import type { StorySettings } from './stories/story-config-schema'
 import type { Entity } from './types'
@@ -41,17 +40,21 @@ export type CaptureFailureReason = (typeof CAPTURE_FAILURE_REASONS)[number]
 export const CAPTURE_FAILURE_STAGES = ['resolve', 'pre_read', ...RETRIEVAL_STAGES] as const
 export type CaptureFailureStage = (typeof CAPTURE_FAILURE_STAGES)[number]
 
-type CaptureCandidate = {
-  target_kind: VecTargetKind
+/**
+ * What a pool row was at capture time, which no score records (probe.md → What gets captured).
+ * Joined live, it would print today's status beside an old turn.
+ */
+export type CaptureCandidateIdentity =
+  | { target_kind: 'entity'; entity_kind: Entity['kind']; status: Entity['status'] }
+  | { target_kind: 'lore' }
+  /** Common knowledge forces pin_signal 0 and recency_factor 1 in the ranker. */
+  | { target_kind: 'happening'; common_knowledge: boolean }
+  | { target_kind: 'thread'; status: ThreadStatus }
+  | { target_kind: 'chapter'; chapter_number: number }
+
+type CaptureCandidate = CaptureCandidateIdentity & {
   target_id: string
   display_name: string
-  /**
-   * What the row was at capture time, which no score records; each present exactly on its kinds
-   * (probe.md → What gets captured). Joined live, they would print today's status beside an old turn.
-   */
-  entity_kind?: Entity['kind']
-  status?: Entity['status'] | ThreadStatus
-  chapter_number?: number
   /**
    * The exact string the ranker measured. Null for a pre-filtered row: it can
    * never be seated by the simulator, so its text and token cost are never read.
@@ -67,8 +70,6 @@ type CaptureCandidate = {
   pin_signal: number
   /** Clamped as the decay exponent read it, so a replay cannot diverge. */
   chapters_old: number
-  /** Happenings only; forces pin_signal 0 and recency_factor 1 in the ranker. */
-  common_knowledge?: boolean
   kw_boost_value: number
   chapter_boost_applied: boolean
   bypass_triggered: boolean
@@ -89,7 +90,7 @@ type CaptureCandidate = {
  * numbers. `seated` false = cut by the budget cap; `priority` = overflow order.
  */
 type CaptureKeywordInjection = {
-  target_kind: VecTargetKind
+  target_kind: 'entity' | 'lore'
   target_id: string
   display_name: string
   terms: string[]
@@ -118,13 +119,16 @@ export const STRUCTURAL_FLOOR_SOURCES = [
 ] as const
 export type StructuralFloorSource = (typeof STRUCTURAL_FLOOR_SOURCES)[number]
 
-export type StructuralFloorRow = {
-  target_kind: VecTargetKind
+/** Pinned entities, lore and threads all read `always`; `target_kind` tells them apart. */
+export type StructuralFloorSeat =
+  | { target_kind: 'entity'; source: Exclude<StructuralFloorSource, 'active_thread'> }
+  | { target_kind: 'thread'; source: 'active_thread' | 'always' }
+  | { target_kind: 'lore'; source: 'always' }
+
+export type StructuralFloorRow = StructuralFloorSeat & {
   target_id: string
   /** The name or title at capture time, so a renamed or deleted row stays legible. */
   display_name: string
-  /** Pinned entities, lore and threads all read `always`; `target_kind` tells them apart. */
-  source: StructuralFloorSource
   tokens: number
 }
 

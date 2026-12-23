@@ -58,10 +58,8 @@ export type SimulatedRow = {
   bypassChanged: boolean
 }
 
-type KeywordKind = Extract<CaptureKeywordInjection['target_kind'], 'entity' | 'lore'>
-
 export type SimulatedSeat = { target_id: string; display_name: string } & (
-  | { via: 'keyword'; target_kind: KeywordKind }
+  | { via: 'keyword'; target_kind: CaptureKeywordInjection['target_kind'] }
   | { via: 'ranked'; target_kind: CaptureCandidate['target_kind'] }
 )
 
@@ -240,13 +238,8 @@ function mergeParams(captured: RankerParams, edit: RankerEdit = {}): RankerParam
   }
 }
 
-type KeywordSeat = CaptureKeywordInjection & { target_kind: KeywordKind }
-
-// The predicate holds because decodeCapture refuses an injection of any other kind.
-const seatsOf = (payload: ProbeCapturePayload, type: RetrievalType): KeywordSeat[] =>
-  payload.keyword_injections.filter(
-    (i): i is KeywordSeat => i.seated && TYPE_OF_KIND[i.target_kind] === type,
-  )
+const seatsOf = (payload: ProbeCapturePayload, type: RetrievalType): CaptureKeywordInjection[] =>
+  payload.keyword_injections.filter((i) => i.seated && TYPE_OF_KIND[i.target_kind] === type)
 
 function rowOf(captured: CaptureCandidate, simulated: SimulatedValues): SimulatedRow {
   return {

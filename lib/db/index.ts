@@ -76,6 +76,7 @@ export {
 } from './probe-capture-types'
 export type {
   CaptureCandidate,
+  CaptureCandidateIdentity,
   CaptureFailureReason,
   CaptureFailureStage,
   CaptureKeywordInjection,
@@ -83,6 +84,7 @@ export type {
   ProbeCapturePayload,
   RetrievalStage,
   StructuralFloorRow,
+  StructuralFloorSeat,
   StructuralFloorSource,
 } from './probe-capture-types'
 export type { ClassifierLifecycleState, ClassifierStatus } from './world-json-types'

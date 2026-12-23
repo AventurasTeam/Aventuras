@@ -34,6 +34,10 @@ import { writeProbeCapture } from './writer'
 
 type PoolRow = ProbeCapturePayload['pools']['happenings'][number]
 
+// A decoded payload is a cast over JSON.parse, so a stored row can lack a field its type requires.
+const without = (row: PoolRow, field: string): PoolRow =>
+  Object.fromEntries(Object.entries(row).filter(([key]) => key !== field)) as PoolRow
+
 const unit = (...xs: number[]): Float32Array => {
   const n = Math.hypot(...xs)
   return Float32Array.from(xs, (x) => x / n)
@@ -637,7 +641,9 @@ describe('replay recomputes rather than echoing', () => {
   it('rereads common_knowledge rather than trusting the captured recency factor', async () => {
     const state = STATES.normal
     const payload = await storedPayload(state, rankProd(state))
-    const target = payload.pools.happenings.find((r) => r.common_knowledge)
+    const target = payload.pools.happenings.find(
+      (r) => r.target_kind === 'happening' && r.common_knowledge,
+    )
     const tampered = {
       ...payload,
       pools: {
@@ -721,7 +727,7 @@ describe('replayType', () => {
       ...payload,
       pools: {
         ...payload.pools,
-        happenings: payload.pools.happenings.map(({ common_knowledge: _, ...rest }) => rest),
+        happenings: payload.pools.happenings.map((row) => without(row, 'common_knowledge')),
       },
     }
 
@@ -946,7 +952,6 @@ describe('replayType — what a row was', () => {
   }
 
   type Kinded = keyof typeof ROWS
-  type RowField = 'entity_kind' | 'status' | 'chapter_number'
 
   const stored = async (type: Kinded) => {
     const prod = rankPerType(ROWS[type], type, 10_000, {
@@ -968,12 +973,6 @@ describe('replayType — what a row was', () => {
     ...payload,
     pools: { ...payload.pools, [type]: payload.pools[type].map(edit) },
   })
-
-  const without = (field: RowField) => (row: PoolRow) => {
-    const copy = { ...row }
-    delete copy[field]
-    return copy
-  }
 
   const byId = (pool: readonly Candidate[], id: string) => pool.find((c) => c.id === id)
 
@@ -1022,7 +1021,7 @@ describe('replayType — what a row was', () => {
     expect(replayed.traces).toEqual(prod.traces)
   })
 
-  it.each<[Kinded, RowField, RegExp]>([
+  it.each<[Kinded, 'entity_kind' | 'status' | 'chapter_number', RegExp]>([
     ['entities', 'entity_kind', /^capture row en_key carries no entity_kind$/],
     ['entities', 'status', /^capture row en_key carries no entity status$/],
     ['threads', 'status', /^capture row th_debt carries no thread status$/],
@@ -1030,7 +1029,12 @@ describe('replayType — what a row was', () => {
   ])('refuses a %s row with no %s', async (type, field, message) => {
     const { payload } = await stored(type)
 
-    expect(() => replayType(editRows(payload, type, without(field)), type)).toThrow(message)
+    expect(() =>
+      replayType(
+        editRows(payload, type, (row) => without(row, field)),
+        type,
+      ),
+    ).toThrow(message)
   })
 
   it.each<[Kinded, string, Record<string, unknown>, RegExp]>([
@@ -1066,12 +1070,12 @@ describe('replayType — what a row was', () => {
   })
 
   // The two status sets share only `active`, so the other kind's status is a damaged row.
-  it.each<['entities' | 'threads', PoolRow['status'], RegExp]>([
+  it.each<['entities' | 'threads', Entity['status'] | ThreadStatus, RegExp]>([
     ['entities', 'pending', /capture row en_key carries no entity status/],
     ['threads', 'staged', /capture row th_debt carries no thread status/],
   ])("refuses a %s row carrying '%s', the other kind's status", async (type, status, message) => {
     const { payload } = await stored(type)
-    const tampered = editRows(payload, type, (row) => ({ ...row, status }))
+    const tampered = editRows(payload, type, (row) => ({ ...row, status }) as PoolRow)
 
     expect(() => replayType(tampered, type)).toThrow(message)
   })

@@ -46,7 +46,7 @@ const isOneOf = <T extends string>(values: readonly T[], value: unknown): value 
   (values as readonly unknown[]).includes(value)
 
 // A decoded payload is a cast over JSON.parse: a missing or foreign field arrives as a real value.
-const entityOf = (r: CaptureRow): MeasuredEntity => {
+const entityOf = (r: Extract<CaptureRow, { target_kind: 'entity' }>): MeasuredEntity => {
   if (!isOneOf(entities.kind.enumValues, r.entity_kind)) {
     throw new Error(`capture row ${r.target_id} carries no entity_kind`)
   }

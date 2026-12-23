@@ -1,14 +1,14 @@
 import {
   CAPTURE_VERSION,
   type CaptureCandidate,
+  type CaptureCandidateIdentity,
   type CaptureFailureReason,
   type CaptureFailureStage,
   type CaptureKeywordInjection,
   type ProbeCapturePayload,
   type StorySettings,
   type StructuralFloorRow,
-  type StructuralFloorSource,
-  type VecTargetKind,
+  type StructuralFloorSeat,
 } from '@/lib/db'
 import { redactSecretsInText } from '@/lib/diagnostics'
 import type { EmbedderErrorKind } from '@/lib/embedder'
@@ -110,19 +110,18 @@ export function actionExcerpt(content: string): string {
   return Array.from(content).slice(0, ACTION_EXCERPT_LENGTH).join('')
 }
 
-const describedBy = (
-  c: Candidate,
-): Pick<CaptureCandidate, 'entity_kind' | 'status' | 'chapter_number'> => {
+const identityOf = (c: Candidate): CaptureCandidateIdentity => {
   switch (c.kind) {
     case 'entity':
-      return { entity_kind: c.entity.kind, status: c.entity.status }
-    case 'thread':
-      return { status: c.status }
-    case 'chapter':
-      return { chapter_number: c.chapterNumber }
+      return { target_kind: 'entity', entity_kind: c.entity.kind, status: c.entity.status }
     case 'lore':
+      return { target_kind: 'lore' }
     case 'happening':
-      return {}
+      return { target_kind: 'happening', common_knowledge: c.commonKnowledge }
+    case 'thread':
+      return { target_kind: 'thread', status: c.status }
+    case 'chapter':
+      return { target_kind: 'chapter', chapter_number: c.chapterNumber }
   }
 }
 
@@ -131,17 +130,15 @@ const candidateOf = (
   mode: 'light' | 'deep',
   candidate: Candidate,
 ): CaptureCandidate => ({
-  target_kind: t.kind,
+  ...identityOf(candidate),
   target_id: t.id,
   display_name: t.displayName,
-  ...describedBy(candidate),
   display_text: t.renderedText,
   sims: [...t.sims],
   sim_blend: t.simBlend,
   recency_factor: t.recencyFactor,
   pin_signal: t.pinSignal,
   chapters_old: t.chaptersOld,
-  ...(t.commonKnowledge === undefined ? {} : { common_knowledge: t.commonKnowledge }),
   kw_boost_value: t.kwBoostValue,
   chapter_boost_applied: t.chapterBoostApplied,
   bypass_triggered: t.bypassTriggered,
@@ -272,18 +269,11 @@ const floorRowsOf = (floor: StructuralFloor | null): StructuralFloorRow[] => {
   if (floor === null) return []
   const { views } = floor
   const rows: StructuralFloorRow[] = []
-  const push = (
-    kind: VecTargetKind,
-    id: string,
-    name: string,
-    source: StructuralFloorSource,
-    texts: readonly string[],
-  ) =>
+  const push = (seat: StructuralFloorSeat, id: string, name: string, texts: readonly string[]) =>
     rows.push({
-      target_kind: kind,
+      ...seat,
       target_id: id,
       display_name: name,
-      source,
       tokens: texts.reduce((sum, text) => sum + countTokens(text), 0),
     })
 
@@ -310,29 +300,38 @@ const floorRowsOf = (floor: StructuralFloor | null): StructuralFloorRow[] => {
     const lying = e.kind === 'item' ? hereLines(e) : []
     const source = held.length > 0 ? 'held_item' : lying.length > 0 ? 'loose_item' : 'scene_entity'
     const listed = [...held, ...lying]
-    push('entity', e.id, e.name, source, listed.length > 0 ? listed : [sceneEntityText(e, views)])
+    push(
+      { target_kind: 'entity', source },
+      e.id,
+      e.name,
+      listed.length > 0 ? listed : [sceneEntityText(e, views)],
+    )
   }
   if (floor.currentLocation) {
     const location = floor.currentLocation
-    push('entity', location.id, location.name, 'current_location', [
+    push({ target_kind: 'entity', source: 'current_location' }, location.id, location.name, [
       currentLocationText(location, views, floor.currentLocationChain),
     ])
   }
   for (const e of floor.sceneFactions)
-    push('entity', e.id, e.name, 'scene_faction', [memoryRowText(e, views)])
+    push({ target_kind: 'entity', source: 'scene_faction' }, e.id, e.name, [
+      memoryRowText(e, views),
+    ])
   for (const e of floor.heldItems) {
     const held = heldLines(e.id)
     if (held.length === 0) throw new Error(`held item ${e.id} has no in-scene holder listing it`)
-    push('entity', e.id, e.name, 'held_item', [...held, ...hereLines(e)])
+    push({ target_kind: 'entity', source: 'held_item' }, e.id, e.name, [...held, ...hereLines(e)])
   }
-  for (const e of floor.looseItems) push('entity', e.id, e.name, 'loose_item', [looseLine(e)])
+  for (const e of floor.looseItems)
+    push({ target_kind: 'entity', source: 'loose_item' }, e.id, e.name, [looseLine(e)])
   for (const t of floor.activeThreads)
-    push('thread', t.id, t.title, 'active_thread', [activeThreadText(t)])
+    push({ target_kind: 'thread', source: 'active_thread' }, t.id, t.title, [activeThreadText(t)])
   for (const e of floor.alwaysEntities)
-    push('entity', e.id, e.name, 'always', [memoryRowText(e, views)])
-  for (const l of floor.alwaysLore) push('lore', l.id, l.title, 'always', [alwaysLoreText(l)])
+    push({ target_kind: 'entity', source: 'always' }, e.id, e.name, [memoryRowText(e, views)])
+  for (const l of floor.alwaysLore)
+    push({ target_kind: 'lore', source: 'always' }, l.id, l.title, [alwaysLoreText(l)])
   for (const t of floor.alwaysThreads)
-    push('thread', t.id, t.title, 'always', [alwaysThreadText(t)])
+    push({ target_kind: 'thread', source: 'always' }, t.id, t.title, [alwaysThreadText(t)])
   return rows
 }
 
