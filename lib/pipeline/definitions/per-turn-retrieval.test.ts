@@ -1992,6 +1992,8 @@ describe('retrieval phase — probe capture', () => {
       {
         target_kind: 'entity',
         target_id: 'loc_anchor',
+        display_name: 'The Rusty Anchor',
+        source: 'current_location',
         tokens: countTokens('The Rusty Anchor — in Port Vellis › Eldra'),
       },
     ])

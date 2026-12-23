@@ -72,6 +72,7 @@ export {
   CAPTURE_FAILURE_STAGES,
   CAPTURE_VERSION,
   RETRIEVAL_STAGES,
+  STRUCTURAL_FLOOR_SOURCES,
 } from './probe-capture-types'
 export type {
   CaptureCandidate,
@@ -81,6 +82,8 @@ export type {
   DropReason,
   ProbeCapturePayload,
   RetrievalStage,
+  StructuralFloorRow,
+  StructuralFloorSource,
 } from './probe-capture-types'
 export type { ClassifierLifecycleState, ClassifierStatus } from './world-json-types'
 export type {

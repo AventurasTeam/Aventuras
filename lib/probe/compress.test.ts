@@ -119,7 +119,15 @@ const capturePayload = (): ProbeCapturePayload => ({
     threads: emptyFunnel(300),
     chapters: emptyFunnel(200),
   },
-  structural_floor: [{ target_kind: 'chapter', target_id: 'chap_1', tokens: 120 }],
+  structural_floor: [
+    {
+      target_kind: 'lore',
+      target_id: 'lore_2',
+      display_name: 'The Flood Accord',
+      source: 'always',
+      tokens: 120,
+    },
+  ],
   // Populated, not empty: an empty array round-trips identically whether or not it's written.
   keyword_injections: [
     {

@@ -5,6 +5,8 @@ import {
   type CaptureFailureStage,
   type CaptureKeywordInjection,
   type ProbeCapturePayload,
+  type StructuralFloorRow,
+  type StructuralFloorSource,
   type VecTargetKind,
 } from '@/lib/db'
 import { redactSecretsInText } from '@/lib/diagnostics'
@@ -234,14 +236,22 @@ const alwaysThreadText = (t: Pick<ThreadRow, 'title' | 'description' | 'status'>
 
 const alwaysLoreText = (l: Pick<LoreRow, 'title' | 'body'>): string => lines(l.title, l.body)
 
-const floorRowsOf = (floor: StructuralFloor | null): ProbeCapturePayload['structural_floor'] => {
+const floorRowsOf = (floor: StructuralFloor | null): StructuralFloorRow[] => {
   if (floor === null) return []
   const { views } = floor
-  const rows: ProbeCapturePayload['structural_floor'] = []
-  const push = (kind: VecTargetKind, id: string, ...texts: string[]) =>
+  const rows: StructuralFloorRow[] = []
+  const push = (
+    kind: VecTargetKind,
+    id: string,
+    name: string,
+    source: StructuralFloorSource,
+    texts: readonly string[],
+  ) =>
     rows.push({
       target_kind: kind,
       target_id: id,
+      display_name: name,
+      source,
       tokens: texts.reduce((sum, text) => sum + countTokens(text), 0),
     })
 
@@ -261,29 +271,36 @@ const floorRowsOf = (floor: StructuralFloor | null): ProbeCapturePayload['struct
   const hereLines = (e: Pick<EntityRow, 'id' | 'name' | 'description'>): string[] =>
     here !== undefined && views.of(e.id, 'item').location?.id === here ? [looseLine(e)] : []
 
-  // An in-scene item a holder in the scene holds, or one lying here, renders as those lines alone.
+  // An in-scene item a holder in the scene holds, or one lying here, renders as those lines alone,
+  // and its source names the first that lists it, as the template reads them.
   for (const e of floor.sceneEntities) {
-    const listed = e.kind === 'item' ? [...heldLines(e.id), ...hereLines(e)] : []
-    push('entity', e.id, ...(listed.length > 0 ? listed : [sceneEntityText(e, views)]))
+    const held = e.kind === 'item' ? heldLines(e.id) : []
+    const lying = e.kind === 'item' ? hereLines(e) : []
+    const source = held.length > 0 ? 'held_item' : lying.length > 0 ? 'loose_item' : 'scene_entity'
+    const listed = [...held, ...lying]
+    push('entity', e.id, e.name, source, listed.length > 0 ? listed : [sceneEntityText(e, views)])
   }
   if (floor.currentLocation) {
-    push(
-      'entity',
-      floor.currentLocation.id,
-      currentLocationText(floor.currentLocation, views, floor.currentLocationChain),
-    )
+    const location = floor.currentLocation
+    push('entity', location.id, location.name, 'current_location', [
+      currentLocationText(location, views, floor.currentLocationChain),
+    ])
   }
-  for (const e of floor.sceneFactions) push('entity', e.id, memoryRowText(e, views))
+  for (const e of floor.sceneFactions)
+    push('entity', e.id, e.name, 'scene_faction', [memoryRowText(e, views)])
   for (const e of floor.heldItems) {
     const held = heldLines(e.id)
     if (held.length === 0) throw new Error(`held item ${e.id} has no in-scene holder listing it`)
-    push('entity', e.id, ...held, ...hereLines(e))
+    push('entity', e.id, e.name, 'held_item', [...held, ...hereLines(e)])
   }
-  for (const e of floor.looseItems) push('entity', e.id, looseLine(e))
-  for (const t of floor.activeThreads) push('thread', t.id, activeThreadText(t))
-  for (const e of floor.alwaysEntities) push('entity', e.id, memoryRowText(e, views))
-  for (const l of floor.alwaysLore) push('lore', l.id, alwaysLoreText(l))
-  for (const t of floor.alwaysThreads) push('thread', t.id, alwaysThreadText(t))
+  for (const e of floor.looseItems) push('entity', e.id, e.name, 'loose_item', [looseLine(e)])
+  for (const t of floor.activeThreads)
+    push('thread', t.id, t.title, 'active_thread', [activeThreadText(t)])
+  for (const e of floor.alwaysEntities)
+    push('entity', e.id, e.name, 'always', [memoryRowText(e, views)])
+  for (const l of floor.alwaysLore) push('lore', l.id, l.title, 'always', [alwaysLoreText(l)])
+  for (const t of floor.alwaysThreads)
+    push('thread', t.id, t.title, 'always', [alwaysThreadText(t)])
   return rows
 }
 

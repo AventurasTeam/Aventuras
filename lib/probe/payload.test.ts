@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   CAPTURE_FAILURE_REASONS,
   CAPTURE_FAILURE_STAGES,
+  STRUCTURAL_FLOOR_SOURCES,
   type Entity,
   type ProbeCapturePayload,
+  type StructuralFloorRow,
+  type StructuralFloorSource,
 } from '@/lib/db'
 import { __resetHttpCallKnownSecrets, registerProviderSecrets } from '@/lib/diagnostics'
 import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
@@ -299,16 +302,18 @@ const floorOver = (world: readonly Entity[], scene = FLOOR_SCENE) =>
     storeEntities: world,
   })
 
-const floorTokens = (floor: StructuralFloor) => {
-  const payload = buildCapturePayload({
+const floorRowsFor = (floor: StructuralFloor): StructuralFloorRow[] =>
+  buildCapturePayload({
     ...identity,
     mode: 'light',
     settings,
     params: RANKER_DEFAULTS,
     outcome: successCapture(retrievalSuccess({ floor })),
-  })
-  return (id: string) =>
-    payload.structural_floor.filter((r) => r.target_id === id).map((r) => r.tokens)
+  }).structural_floor
+
+const floorTokens = (floor: StructuralFloor) => {
+  const rows = floorRowsFor(floor)
+  return (id: string) => rows.filter((r) => r.target_id === id).map((r) => r.tokens)
 }
 
 describe('buildCapturePayload', () => {
@@ -973,45 +978,76 @@ describe('buildCapturePayload', () => {
 
     // Priced through the real tokenizer as an independent oracle; the strings
     // themselves are pinned against the bundled templates below.
-    expect(payload.structural_floor).toEqual([
+    const expected: StructuralFloorRow[] = [
       {
         target_kind: 'entity',
         target_id: 'e_scene',
+        display_name: 'Mira',
+        source: 'scene_entity',
         tokens: countTokens(FLOOR_TEXTS.sceneEntity),
       },
       {
         target_kind: 'entity',
         target_id: 'e_loc',
+        display_name: 'The drowned archive',
+        source: 'current_location',
         tokens: countTokens(FLOOR_TEXTS.currentLocation),
       },
       {
         target_kind: 'entity',
         target_id: 'e_hand',
+        display_name: 'The Tidewardens',
+        source: 'scene_faction',
         tokens: countTokens(FLOOR_TEXTS.sceneFaction),
       },
-      { target_kind: 'entity', target_id: 'e_key', tokens: countTokens(FLOOR_TEXTS.heldItem) },
-      { target_kind: 'entity', target_id: 'e_lamp', tokens: countTokens(FLOOR_TEXTS.looseItem) },
+      {
+        target_kind: 'entity',
+        target_id: 'e_key',
+        display_name: 'Brass key',
+        source: 'held_item',
+        tokens: countTokens(FLOOR_TEXTS.heldItem),
+      },
+      {
+        target_kind: 'entity',
+        target_id: 'e_lamp',
+        display_name: 'Lamp',
+        source: 'loose_item',
+        tokens: countTokens(FLOOR_TEXTS.looseItem),
+      },
       {
         target_kind: 'thread',
         target_id: 't_active',
+        display_name: 'Find the missing ledger',
+        source: 'active_thread',
         tokens: countTokens(FLOOR_TEXTS.activeThread),
       },
       {
         target_kind: 'entity',
         target_id: 'e_always',
+        display_name: 'The Warden',
+        source: 'always',
         tokens: countTokens(FLOOR_TEXTS.alwaysEntity),
       },
       {
         target_kind: 'lore',
         target_id: 'l_always',
+        display_name: 'The Flood Accord',
+        source: 'always',
         tokens: countTokens(FLOOR_TEXTS.alwaysLore),
       },
       {
         target_kind: 'thread',
         target_id: 't_always',
+        display_name: "The Warden's Contract",
+        source: 'always',
         tokens: countTokens(FLOOR_TEXTS.alwaysThread),
       },
-    ])
+    ]
+    expect(payload.structural_floor).toEqual(expected)
+    // Every seat the floor has: the three pins share `always`, told apart by target_kind.
+    expect(new Set(payload.structural_floor.map((r) => r.source))).toEqual(
+      new Set(STRUCTURAL_FLOOR_SOURCES),
+    )
 
     const tokenCounts = payload.structural_floor.map((r) => r.tokens)
     expect(new Set(tokenCounts).size).toBe(tokenCounts.length)
@@ -1088,6 +1124,65 @@ it('prices an in-scene item its holder lists, or one lying here, as its one line
     countTokens('## Lamp\na hooded lantern\nits glass cracked\nCondition: guttering'),
   )
   expect(tokensOf('e_lamp')).toEqual([countTokens(loose)])
+})
+
+const KAEL_HOLDING_A_COIN: Entity[] = [
+  makeEntity({
+    id: 'e_kael',
+    kind: 'character',
+    name: 'Kael',
+    state: { inventory: [], equipped_items: ['e_coin'] } as never,
+  }),
+  makeEntity({
+    id: 'e_coin',
+    kind: 'item',
+    name: 'Silver coin',
+    description: 'stamped with a drowned crown',
+    state: { at_location_id: null },
+  }),
+]
+
+const KEY_LYING_HERE: Entity[] = [
+  { ...worldRow('e_key'), state: { at_location_id: 'e_loc', condition: 'tarnished' } },
+]
+
+// The source is the line the template prints an item as: a Holds line first, then Here:, and a
+// scene block of its own only when neither lists it.
+it.each<[string, Entity[], string[], string, StructuralFloorSource]>([
+  ['an in-scene holder lists', [], ['e_scene', 'e_key'], 'e_key', 'held_item'],
+  [
+    'two in-scene holders list',
+    [
+      makeEntity({
+        id: 'e_kael',
+        kind: 'character',
+        name: 'Kael',
+        state: { inventory: ['e_key'], equipped_items: [] } as never,
+      }),
+    ],
+    ['e_scene', 'e_kael', 'e_key'],
+    'e_key',
+    'held_item',
+  ],
+  ['lying here', [], ['e_scene', 'e_lamp'], 'e_lamp', 'loose_item'],
+  ['both held and lying here', KEY_LYING_HERE, ['e_scene', 'e_key'], 'e_key', 'held_item'],
+  ['held and lying here, off the scene list', KEY_LYING_HERE, ['e_scene'], 'e_key', 'held_item'],
+  [
+    'no in-scene holder lists and none lies here',
+    KAEL_HOLDING_A_COIN,
+    ['e_scene', 'e_coin'],
+    'e_coin',
+    'scene_entity',
+  ],
+])('tags an item %s by the line it renders as', (_case, rows, sceneEntities, id, source) => {
+  const world = worldWith(rows)
+  const seats = floorRowsFor(floorOver(world, { ...FLOOR_SCENE, sceneEntities })).filter(
+    (r) => r.target_id === id,
+  )
+
+  expect(seats).toEqual([
+    expect.objectContaining({ display_name: worldRowIn(world, id).name, source }),
+  ])
 })
 
 // An older write can leave one item with two holders, and each in-scene holder's Holds lists it.

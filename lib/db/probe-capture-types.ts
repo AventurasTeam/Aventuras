@@ -100,9 +100,25 @@ type PoolFunnelSummary = {
   type_budget: number
 }
 
-type StructuralFloorRow = {
+/** The floor seat a row took, tagged as the template renders it (probe.md → Structural floor). */
+export const STRUCTURAL_FLOOR_SOURCES = [
+  'scene_entity',
+  'current_location',
+  'scene_faction',
+  'held_item',
+  'loose_item',
+  'active_thread',
+  'always',
+] as const
+export type StructuralFloorSource = (typeof STRUCTURAL_FLOOR_SOURCES)[number]
+
+export type StructuralFloorRow = {
   target_kind: VecTargetKind
   target_id: string
+  /** The name or title at capture time, so a renamed or deleted row stays legible. */
+  display_name: string
+  /** Pinned entities, lore and threads all read `always`; `target_kind` tells them apart. */
+  source: StructuralFloorSource
   tokens: number
 }
 
