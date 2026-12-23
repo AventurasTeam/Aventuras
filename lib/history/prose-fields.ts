@@ -191,23 +191,18 @@ export function expandsMetadata(table: DiffTable, entry: DiffValues): boolean {
 export function diffPaths(table: DiffTable, entry: DiffValues): string[] {
   const paths = changedPaths({ op: 'update', undoPayload: entry.old })
   if (table !== 'story_entries') return paths
-  const before = entry.old[METADATA]
   const after = entry.new[METADATA]
   if (expandsMetadata(table, entry) && isJsonObject(after)) {
     const expanded = Object.keys(after).map((key) => `${METADATA_PREFIX}${key}`)
     return paths.flatMap((path) => (path === METADATA ? expanded : [path]))
   }
-  if (after === null && isJsonObject(before)) return collapsedMetadata(paths)
+  if (after === null) return collapsedMetadata(paths)
   return paths
 }
 
 // Against a column gone after, the old partial's keys name nothing: they read as one field.
 function collapsedMetadata(paths: readonly string[]): string[] {
-  const first = paths.findIndex((path) => path.startsWith(METADATA_PREFIX))
-  return paths.flatMap((path, at) => {
-    if (!path.startsWith(METADATA_PREFIX)) return [path]
-    return at === first ? [METADATA] : []
-  })
+  return [...new Set(paths.map((path) => (path.startsWith(METADATA_PREFIX) ? METADATA : path)))]
 }
 
 // undefined where the path is absent: a stored JSON value is never undefined.
