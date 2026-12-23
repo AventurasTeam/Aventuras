@@ -37,6 +37,7 @@ describe('fetchModelsFromProvider base URL', () => {
     ['openrouter', `${NORMALIZED}/models`],
     ['nanogpt', `${NORMALIZED}/models?detailed=true`],
     ['nvidia-nim', `${NORMALIZED}/models`],
+    ['edenai', `${NORMALIZED}/models`],
     ['anthropic', `${NORMALIZED}/models`],
     ['google', `${NORMALIZED}/models?key=k&pageSize=200`],
     ['zhipu', `${NORMALIZED}/models`],

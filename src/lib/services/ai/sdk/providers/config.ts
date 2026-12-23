@@ -203,6 +203,20 @@ export const PROVIDERS: Record<ProviderType, ProviderConfig> = {
     // No service defaults - user must configure models in Generation Settings
   },
 
+  edenai: {
+    name: 'Eden AI',
+    description: 'Models from many providers with one key',
+    baseUrl: 'https://api.edenai.run/v3',
+    requiresApiKey: true,
+    capabilities: {
+      textGeneration: true,
+      imageGeneration: false,
+      structuredOutput: false,
+      reasoning: true,
+    },
+    // No service defaults - user must configure models in Generation Settings
+  },
+
   pollinations: {
     name: 'Pollinations',
     description: 'Free text and image generation',

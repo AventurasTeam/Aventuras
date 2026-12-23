@@ -12,7 +12,7 @@ state — who is present, where you are, what you carry — is tracked turn by t
 - **Two modes** — Adventure, with multiple-choice actions and world tracking; Creative Writing,
   freeform with AI suggestions. First/second/third person, past or present tense.
 - **Any provider** — OpenRouter, OpenAI, Anthropic, Google, xAI, Groq, DeepSeek, Mistral, Z.AI,
-  NanoGPT, Chutes, Pollinations, NVIDIA NIM, plus local llama.cpp, LM Studio and Ollama.
+  NanoGPT, Chutes, Eden AI, Pollinations, NVIDIA NIM, plus local llama.cpp, LM Studio and Ollama.
   Streaming, extended thinking, and per-subsystem **Agent Profiles** so retrieval, classification
   and narration can each use a different model.
 - **Memory that scales** — automatic chapter summarization, and a retrieval step that goes and

@@ -35,6 +35,7 @@ const PROVIDER_OPTIONS_KEY: Record<ProviderType, string> = {
   openrouter: 'openrouter',
   nanogpt: 'nanogpt',
   chutes: 'chutes',
+  edenai: 'edenai',
   pollinations: 'pollinations',
   ollama: 'ollama',
   lmstudio: 'lmstudio',

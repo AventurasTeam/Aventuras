@@ -747,6 +747,7 @@ export type ProviderType =
   | 'openrouter' // @openrouter/ai-sdk-provider
   | 'nanogpt' // @ai-sdk/openai-compatible at nano-gpt.com
   | 'chutes' // @chutes-ai/ai-sdk-provider
+  | 'edenai' // @ai-sdk/openai-compatible at api.edenai.run
   | 'pollinations' // ai-sdk-pollinations
   | 'ollama' // @ai-sdk/openai-compatible (local)
   | 'lmstudio' // @ai-sdk/openai (local, default localhost:1234)

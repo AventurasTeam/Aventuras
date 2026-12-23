@@ -100,6 +100,15 @@ function createProviderFromProfile(options: {
         fetch,
       })
 
+    case 'edenai':
+      return createOpenAICompatible({
+        name: 'edenai',
+        apiKey: profile.apiKey,
+        baseURL: baseURL ?? PROVIDERS.edenai.baseUrl,
+        supportsStructuredOutputs,
+        fetch,
+      })
+
     case 'pollinations':
       return createPollinations({ apiKey: profile.apiKey || undefined, fetch })
 
