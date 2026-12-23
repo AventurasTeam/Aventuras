@@ -202,6 +202,7 @@ describe('the native hub row list', () => {
   })
 
   it('waits for the layout, then scrolls the focus row to the top and reports it done', () => {
+    vi.useFakeTimers()
     const onFocusDone = vi.fn()
     renderList({ focusId: 'c', onFocusDone })
 
@@ -215,6 +216,31 @@ describe('the native hub row list', () => {
       viewPosition: 0,
       animated: false,
     })
+    act(() => vi.advanceTimersByTime(50))
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+  })
+
+  // Below the highest measured cell a target not measured itself lands at an average, unreported.
+  it('aims again once the rows around the target have measured, and only then reports it done', () => {
+    vi.useFakeTimers()
+    const onFocusDone = vi.fn()
+    renderList({ focusId: 'c', onFocusDone })
+    layOut()
+
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(1)
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(50))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
+    expect(flatList.scrollToIndex).toHaveBeenLastCalledWith({
+      index: 2,
+      viewPosition: 0,
+      animated: false,
+    })
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+
+    act(() => vi.advanceTimersByTime(1000))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 
@@ -234,6 +260,10 @@ describe('the native hub row list', () => {
 
     act(() => vi.advanceTimersByTime(50))
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(3)
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(50))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(4)
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 
@@ -250,9 +280,12 @@ describe('the native hub row list', () => {
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 
-  it('reports a focus row that leaves the list between retries done, without scrolling again', () => {
+  it.each([
+    ['between retries', 99],
+    ['before the second aim', 0],
+  ])('reports a focus row that leaves the list %s done, without scrolling again', (_, failures) => {
     vi.useFakeTimers()
-    flatList.failures = 99
+    flatList.failures = failures
     const onFocusDone = vi.fn()
     const list = (items: readonly string[]) => (
       <HubRowList
@@ -275,6 +308,7 @@ describe('the native hub row list', () => {
   })
 
   it('neither scrolls nor reports under a navigator that is not focused, then does once it is', () => {
+    vi.useFakeTimers()
     const navigation = stubNavigation(false)
     const onFocusDone = vi.fn()
     renderList({ focusId: 'c', onFocusDone }, navigation)
@@ -286,6 +320,7 @@ describe('the native hub row list', () => {
     navigation.emit('focus')
 
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(1)
+    act(() => vi.advanceTimersByTime(50))
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 
