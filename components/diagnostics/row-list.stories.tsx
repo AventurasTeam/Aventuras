@@ -617,6 +617,52 @@ export const ScrollingUpOverUnmeasuredRowsRestsInPlace: Story = {
 }
 
 /**
+ * An insert above during a scroll up over unmeasured rows is corrected in full: the row being read
+ * goes back to where it was just before the insert. Scrolling on over more unmeasured rows first
+ * changes nothing about that amount. No measured span holds a scroll of its own.
+ */
+export const InsertDuringALongScrollUpIsCorrectedInFull: Story = {
+  args: { count: 300, singleOpen: true, initialFocusId: 'row-250', onFocusDone: fn() },
+  play: async ({ args }) => {
+    const scrollUp = async () => {
+      for (let step = 0; step < 20; step += 1) {
+        scroller().scrollTop -= 60
+        await frames(1)
+      }
+      // The rows the last step mounted are measured before anything is read.
+      await frames(2)
+    }
+    await waitFor(() => expect(args.onFocusDone).toHaveBeenCalledTimes(1), WAIT)
+    await settle()
+
+    // A finger down throughout, so no correction lands before the reading is taken.
+    let lift = touchOn(scroller())
+    await scrollUp()
+    const read = topRow()
+    addNow(ADD_TOP)
+    await frames(3)
+    await expect(drift(read)).toBeGreaterThan(30)
+    lift()
+    await settle()
+    await expectInPlace(read)
+
+    lift = touchOn(scroller())
+    await scrollUp()
+    const readNext = topRow()
+    addNow(ADD_TOP)
+    await frames(3)
+    const pushed = drift(readNext)
+    await expect(pushed).toBeGreaterThan(30)
+    await scrollUp()
+    await settle()
+    const beforeRest = topRow()
+    lift()
+    await settle()
+    await expect(Math.abs(pushed + drift(beforeRest))).toBeLessThanOrEqual(1)
+  },
+}
+
+/**
  * At the bottom of a full buffer each insert drops the last row, so nothing can hold the view. What
  * couldn't be corrected is given up: scrolling up afterwards must not pull the reader back down.
  */

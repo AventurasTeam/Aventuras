@@ -115,6 +115,7 @@ type ScrollOwnerDeps = {
  */
 function createScrollOwner({ scroller, indexOf, startOf, rowAt }: ScrollOwnerDeps) {
   let anchor: AnchorRow | null = null
+  let owed = 0
   let lastOffset = 0
   let suspended = false
   const touched = new Set<EventTarget>()
@@ -123,7 +124,9 @@ function createScrollOwner({ scroller, indexOf, startOf, rowAt }: ScrollOwnerDep
   let lastScrollAt = Number.NEGATIVE_INFINITY
   let ownWrite: number | null = null
   let restTimer: ReturnType<typeof setTimeout> | null = null
-  const measured = new Set<string>()
+  const seen = new Set<string>()
+  // Mounted by the user's scroll and not measured yet.
+  const scrolledIn = new Set<string>()
 
   const within = (since: number) => performance.now() - since < REST_MS
 
@@ -135,12 +138,21 @@ function createScrollOwner({ scroller, indexOf, startOf, rowAt }: ScrollOwnerDep
     const el = scroller()
     lastOffset = el?.scrollTop ?? 0
     anchor = el === null || el.scrollTop <= AT_TOP_PX ? null : (rowAt(el.scrollTop) ?? null)
+    if (anchor === null) owed = 0
   }
 
-  function owes(): boolean {
+  /** Moves the anchor's shift since it was last read into what is owed; true if it shifted. */
+  function collect(): boolean {
     if (anchor === null) return false
     const start = startOf(indexOf(anchor.key))
-    return start !== undefined && Math.abs(start - anchor.start) >= 1
+    if (start === undefined) {
+      pick()
+      return false
+    }
+    const shift = start - anchor.start
+    owed += shift
+    anchor = { key: anchor.key, start }
+    return Math.abs(shift) >= 1
   }
 
   function atRest(): void {
@@ -155,36 +167,35 @@ function createScrollOwner({ scroller, indexOf, startOf, rowAt }: ScrollOwnerDep
   function hold(): void {
     const el = scroller()
     if (el === null || anchor === null || suspended) return
-    const start = startOf(indexOf(anchor.key))
     // An anchor exists only once scrolled down: back at the top, the user went there.
-    if (start === undefined || el.scrollTop <= AT_TOP_PX) {
+    if (el.scrollTop <= AT_TOP_PX) {
       pick()
       return
     }
     const before = el.scrollTop
     const clamped = before < lastOffset && before >= el.scrollHeight - el.clientHeight - 1
     // Rows shrinking above can leave the browser to clamp the offset: that part is already corrected.
-    if (clamped && start < anchor.start) {
-      anchor = { key: anchor.key, start: Math.max(start, anchor.start + before - lastOffset) }
+    if (clamped && owed < 0) {
+      owed = Math.min(0, owed + lastOffset - before)
       ownWrite = before
       lastOffset = before
     }
-    if (Math.abs(start - anchor.start) < 1) return
+    if (Math.abs(owed) < 1) return
     if (midGesture()) {
       atRest()
       return
     }
     el.scrollTop = anchoredScrollTop({
       scrollTop: before,
-      anchorStartBefore: anchor.start,
-      anchorStartAfter: start,
+      anchorStartBefore: anchor.start - owed,
+      anchorStartAfter: anchor.start,
     })
     lastOffset = el.scrollTop
     if (lastOffset !== before) ownWrite = lastOffset
     // A pixel's rounding stays owed; what the list's end refused is given up, or it would land as a
     // jump once the user scrolls away from the end.
-    const reached = anchor.start + lastOffset - before
-    anchor = { key: anchor.key, start: Math.abs(start - reached) < 1 ? reached : start }
+    const left = owed - (lastOffset - before)
+    owed = Math.abs(left) < 1 ? left : 0
   }
 
   function endTouch(event: Event): void {
@@ -198,7 +209,18 @@ function createScrollOwner({ scroller, indexOf, startOf, rowAt }: ScrollOwnerDep
   }
 
   return {
-    hold,
+    /** After each render, with its rows' keys; `settled` once the track has their measured heights. */
+    onRender(keys: readonly string[], settled: boolean): void {
+      const pushed = collect()
+      const scrolling = within(lastScrollAt)
+      if (!scrolling) scrolledIn.clear()
+      for (const key of keys) {
+        // A shift above mounts the rows it reveals in its own render: those count toward it.
+        if (scrolling && !pushed && !seen.has(key)) scrolledIn.add(key)
+        seen.add(key)
+      }
+      if (settled) hold()
+    },
     onScroll(): void {
       const el = scroller()
       if (el === null) return
@@ -206,9 +228,10 @@ function createScrollOwner({ scroller, indexOf, startOf, rowAt }: ScrollOwnerDep
       ownWrite = null
       if (own) return
       lastScrollAt = performance.now()
-      lastOffset = el.scrollTop
-      if (owes()) atRest()
-      else if (!suspended) pick()
+      if (suspended) return
+      collect()
+      pick()
+      if (Math.abs(owed) >= 1) atRest()
     },
     markInput(): void {
       lastInputAt = performance.now()
@@ -229,19 +252,17 @@ function createScrollOwner({ scroller, indexOf, startOf, rowAt }: ScrollOwnerDep
       atRest()
     },
     /**
-     * A row mounting mid-scroll swaps its estimate for its height. That shift goes by with the
-     * scroll; owed, it would add up over many rows into one jump at rest. Not while a correction is
-     * owed: that one returns the anchor to where it was, so it counts every shift since.
+     * A row the scroll mounted swaps its estimate for its height. That shift goes by with the scroll;
+     * owed, it would add up over many rows into one jump at rest.
      */
     onSizeChange({ index, key }: VirtualItem, delta: number): void {
-      const first = !measured.has(String(key))
-      measured.add(String(key))
-      if (!first || anchor === null || !within(lastScrollAt) || owes()) return
+      if (!scrolledIn.delete(String(key)) || anchor === null) return
       if (index < indexOf(anchor.key)) anchor = { key: anchor.key, start: anchor.start + delta }
     },
     /** While suspended a programmatic scroll owns the offset; resuming re-reads the anchor. */
     suspend(value: boolean): void {
       suspended = value
+      owed = 0
       if (!value) pick()
     },
     dispose(): void {
@@ -318,11 +339,16 @@ export function HubRowList<T>({
     }
   }, [virtualizer, owner])
 
+  const rows = virtualizer.getVirtualItems()
   const totalSize = virtualizer.getTotalSize()
   useLayoutEffect(() => {
     latest.current = { items, keyOf, onFocusDone }
     // A row measured in this commit re-renders the list at once: until then the track is stale.
-    if (virtualizer.getTotalSize() === totalSize) owner.hold()
+    const settled = virtualizer.getTotalSize() === totalSize
+    owner.onRender(
+      rows.map((row) => String(row.key)),
+      settled,
+    )
   })
 
   // A scrollbar drag can end outside the scroller.
@@ -422,7 +448,7 @@ export function HubRowList<T>({
       onBlur={onBlur}
     >
       <div role="list" style={trackStyle(totalSize)}>
-        {virtualizer.getVirtualItems().map((row) => {
+        {rows.map((row) => {
           const item = items[row.index]!
           return (
             <div
