@@ -181,14 +181,21 @@ describe('mergedTerms — legacy spellings', () => {
     expect(mergedTerms(rows, NONE).keywords).toStrictEqual(['the courier', 'Am\u00e9lie Vane'])
   })
 
-  it('leaves the unkept name out when a keyword answers to it by normalizeTerm', () => {
-    const rows = {
-      canonical: { name: 'Kael', tags: [], keywords: ['am\u00e9lie vane'] },
-      other: { name: 'Ame\u0301lie  Vane', tags: [], keywords: [] },
-    }
-    expect(addedNameKeyword(rows, false)).toBeNull()
-    expect(mergedTerms(rows, NONE).keywords).toStrictEqual(['am\u00e9lie vane'])
-  })
+  it.each([
+    ['case', ['am\u00e9lie vane'], [], ['am\u00e9lie vane']],
+    ['a run of spaces', [], ['Am\u00e9lie  Vane'], ['Am\u00e9lie Vane']],
+    ['decomposed accents', [], ['Ame\u0301lie Vane'], ['Am\u00e9lie Vane']],
+  ])(
+    'leaves the unkept name out when a keyword differs from it only by %s',
+    (_difference, own, theirs, keywords) => {
+      const rows = {
+        canonical: { name: 'Kael', tags: [], keywords: own },
+        other: { name: 'Ame\u0301lie  Vane', tags: [], keywords: theirs },
+      }
+      expect(addedNameKeyword(rows, false)).toBeNull()
+      expect(mergedTerms(rows, NONE).keywords).toStrictEqual(keywords)
+    },
+  )
 })
 
 describe('mergeBaselineTerms', () => {
