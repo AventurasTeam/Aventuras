@@ -4,7 +4,7 @@
   import { Label } from '#lib/components/ui/label/index.ts'
   import { Input } from '#lib/components/ui/input/index.ts'
   import { Switch } from '#lib/components/ui/switch/index.ts'
-  import { Eye, AlignLeft, Repeat } from '@lucide/svelte'
+  import { Eye, AlignLeft, Repeat, Feather } from '@lucide/svelte'
   import NarrativeVoiceFields from './NarrativeVoiceFields.svelte'
   import { IMAGE_GENERATION_MODES } from '#lib/utils/storySettings.ts'
   import type {
@@ -36,6 +36,8 @@
     narratorReinforcement?: NarratorReinforcement
     /** Set to disable the reinforcement control, e.g. prompts that never reference it. */
     narratorReinforcementDisabledReason?: string
+    /** The Style Reviewer's status for this story; the section is left out without one. */
+    styleReview?: { line: string; warning: boolean }
     onPOVChange: (v: POV) => void
     onTenseChange: (v: Tense) => void
     onToneChange: (v: string) => void
@@ -79,6 +81,7 @@
     onReferenceModeChange,
     onTargetLengthChange,
     onNarratorReinforcementChange,
+    styleReview,
     disabledFields,
     disabledReason,
     voiceDisabledReason,
@@ -259,6 +262,19 @@
           : 'text-muted-foreground'}"
       >
         {narratorReinforcementDisabledReason ?? selectedReinforcement.long}
+      </p>
+    </section>
+  {/if}
+
+  <!-- Style Review -->
+  {#if styleReview}
+    <section class="space-y-2 pt-1">
+      <Label class="flex items-center gap-2 text-base font-semibold">
+        <Feather class="h-4 w-4" />
+        Style Review
+      </Label>
+      <p class="text-xs {styleReview.warning ? 'text-amber-500' : 'text-muted-foreground'}">
+        {styleReview.line}
       </p>
     </section>
   {/if}

@@ -1,6 +1,6 @@
 /**
  * Running lore management on demand, shared by the Memory view (after a manual chapter)
- * and the Active Context panel's button.
+ * and the Last Turn's Context panel's button.
  *
  * A thin wrapper over `LoreManagementCoordinator`, which both automatic paths already use.
  * All it adds is the store reads and the guard against a second concurrent run.

@@ -237,10 +237,25 @@ export const RUNTIME_VARIABLES: VariableDefinition[] = [
     required: false,
   },
   {
-    name: 'styleGuidance',
+    name: 'styleReviewEntries',
+    type: 'number',
+    category: 'runtime',
+    description: 'How many entries the style review read; 0 without a review',
+    required: false,
+  },
+  {
+    name: 'stylePatterns',
+    type: 'list',
+    category: 'runtime',
+    description:
+      'Overused patterns from the style review, each with phrase, frequency, severity, issue, fix and alternatives',
+    required: false,
+  },
+  {
+    name: 'styleAssessment',
     type: 'text',
     category: 'runtime',
-    description: 'Style guidance from repetition analysis',
+    description: "The style review's overall assessment; empty without one",
     required: false,
   },
   {
@@ -372,6 +387,13 @@ export const RUNTIME_VARIABLES: VariableDefinition[] = [
     required: false,
   },
 
+  {
+    name: 'hasStoryBeats',
+    type: 'boolean',
+    category: 'runtime',
+    description: 'Whether the story has any story beats yet',
+    required: false,
+  },
   // === Memory Service ===
   {
     name: 'chapterContent',
@@ -483,6 +505,13 @@ export const RUNTIME_VARIABLES: VariableDefinition[] = [
     required: false,
   },
 
+  {
+    name: 'styleGuidance',
+    type: 'text',
+    category: 'runtime',
+    description: "A hint to match the player's terse or detailed action style",
+    required: false,
+  },
   // === Shared / Common ===
   {
     name: 'userInput',
@@ -531,6 +560,62 @@ export const RUNTIME_VARIABLES: VariableDefinition[] = [
     required: false,
   },
 
+  {
+    name: 'duplicateSummary',
+    type: 'text',
+    category: 'runtime',
+    description: 'Groups of entries that may be duplicates',
+    required: false,
+  },
+  {
+    name: 'newChapterSection',
+    type: 'text',
+    category: 'runtime',
+    description: 'The chapter just closed, when lore management runs for one',
+    required: false,
+  },
+  {
+    name: 'hasChapters',
+    type: 'boolean',
+    category: 'runtime',
+    description: 'Whether the story has earlier chapters',
+    required: false,
+  },
+  {
+    name: 'hasNewChapter',
+    type: 'boolean',
+    category: 'runtime',
+    description: 'Whether a chapter was just closed',
+    required: false,
+  },
+  {
+    name: 'hasRecentStory',
+    type: 'boolean',
+    category: 'runtime',
+    description: 'Whether there is story since the last chapter',
+    required: false,
+  },
+  {
+    name: 'recentStoryContinues',
+    type: 'boolean',
+    category: 'runtime',
+    description: 'Whether the story since the last chapter was cut short',
+    required: false,
+  },
+  {
+    name: 'hasStoryMaterial',
+    type: 'boolean',
+    category: 'runtime',
+    description: 'Whether there are chapters or recent story to read',
+    required: false,
+  },
+  {
+    name: 'requireDuplicateResolution',
+    type: 'boolean',
+    category: 'runtime',
+    description: 'Whether possible duplicates must be resolved',
+    required: false,
+  },
   // === Agentic Retrieval Service ===
   {
     name: 'chaptersCount',
@@ -561,6 +646,27 @@ export const RUNTIME_VARIABLES: VariableDefinition[] = [
     required: false,
   },
 
+  {
+    name: 'currentStoryTime',
+    type: 'text',
+    category: 'runtime',
+    description: 'The current story time; empty when the story has no clock',
+    required: false,
+  },
+  {
+    name: 'grepEnabled',
+    type: 'boolean',
+    category: 'runtime',
+    description: 'Whether the chapter text search tool is available',
+    required: false,
+  },
+  {
+    name: 'worldStateEnabled',
+    type: 'boolean',
+    category: 'runtime',
+    description: 'Whether there is world state to inspect',
+    required: false,
+  },
   // === Entry Retrieval Service (Tier 3) ===
   {
     name: 'entrySummaries',
@@ -593,6 +699,20 @@ export const RUNTIME_VARIABLES: VariableDefinition[] = [
     required: false,
   },
 
+  {
+    name: 'alreadyInContext',
+    type: 'text',
+    category: 'runtime',
+    description: 'What the narrator already has in context, so retrieval can skip it',
+    required: false,
+  },
+  {
+    name: 'questionsList',
+    type: 'text',
+    category: 'runtime',
+    description: 'The numbered questions to answer from the chapters',
+    required: false,
+  },
   // === Translation Service ===
   {
     name: 'targetLanguage',

@@ -93,7 +93,7 @@ export function buildLoreManagementCallbacks(
 /**
  * Where a session reports its progress.
  *
- * `panel` is the lorebook's own progress state, read by the Active Context panel and by
+ * `panel` is the lorebook's own progress state, read by the Last Turn's Context panel and by
  * the lorebook views, which go read-only while a run is in flight. `chapterization` is a
  * batch import, where the visible progress belongs to the capitolization it is part of —
  * the lore pass is one line in a longer job.

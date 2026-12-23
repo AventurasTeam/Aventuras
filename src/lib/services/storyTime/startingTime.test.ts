@@ -33,6 +33,24 @@ describe('templateReceivesStartingTime', () => {
     expect(templateReceivesStartingTime('TITLE: {{ title }}')).toBe(false)
     expect(templateReceivesStartingTime(null)).toBe(false)
   })
+
+  it('reads the template as Liquid does', () => {
+    expect(templateReceivesStartingTime('TIME: opening ends at {{- storyStartingTime }}')).toBe(
+      true,
+    )
+    expect(
+      templateReceivesStartingTime(
+        '{% if storyStartingTime != blank %}TIME: {{ storyStartingTime }}{% endif %}',
+      ),
+    ).toBe(true)
+    expect(
+      templateReceivesStartingTime('{% comment %}{{ storyStartingTime }}{% endcomment %}'),
+    ).toBe(false)
+  })
+
+  it('counts a template that does not parse as receiving the start', () => {
+    expect(templateReceivesStartingTime('{% if %}')).toBe(true)
+  })
 })
 
 describe('returnedStart', () => {

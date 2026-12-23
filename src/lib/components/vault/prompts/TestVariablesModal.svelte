@@ -39,7 +39,9 @@
         'recentContent',
         'tieredContextBlock',
         'chapterSummaries',
-        'styleGuidance',
+        'styleReviewEntries',
+        'stylePatterns',
+        'styleAssessment',
         'retrievedChapterContext',
         'inlineImageInstructions',
         'visualProseInstructions',
@@ -87,6 +89,7 @@
         'lorebookContext',
         'protagonistDescription',
         'povInstruction',
+        'styleGuidance',
         'userInput',
       ],
     },
@@ -273,6 +276,8 @@
             onCheckedChange={(v) => updateDraft(name, v ? 'true' : 'false')}
           />
         </div>
+      {:else if type === 'list'}
+        <span class="text-muted-foreground flex h-7 items-center text-xs">Sample list</span>
       {:else if type === 'number'}
         <Input
           type="number"

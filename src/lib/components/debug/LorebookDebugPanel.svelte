@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ui } from '#lib/stores/ui.svelte.ts'
   import { story } from '#lib/stores/story.svelte.ts'
+  import { lastResponseReview, type Severity } from '#lib/services/ai/index.ts'
   import {
     toRetrievalSnapshot,
     positionsToTurns,
@@ -28,6 +29,7 @@
     Loader2,
     Merge,
     Brain,
+    Feather,
   } from '@lucide/svelte'
   import { runManualLoreManagement } from '#lib/services/generation/index.ts'
   import DuplicatesModal from '#lib/components/duplicates/DuplicatesModal.svelte'
@@ -76,6 +78,9 @@
         ].filter((s) => s.entries.length > 0)
       : [],
   )
+
+  // What the reviewer provided, not what the narrator made of it: that depends on the pack.
+  const styleReview = $derived(lastResponseReview(story.entries, ui.styleReviews))
 
   const total = $derived(sections.reduce((sum, s) => sum + s.entries.length, 0))
   const totalTokens = $derived(sections.reduce((sum, s) => sum + s.tokens, 0))
@@ -211,6 +216,15 @@
     3: 'bg-purple-500',
   }
 
+  const chipClass = 'h-5 px-1.5 font-mono text-[10px]'
+
+  /** Low stays quiet so the patterns worth fixing stand out. */
+  const severityChips: Record<Severity, string> = {
+    low: 'text-muted-foreground',
+    medium: 'border-amber-500/40 text-amber-700 dark:text-amber-400',
+    high: 'border-red-500/40 bg-red-500/5 text-red-600 dark:text-red-400',
+  }
+
   const typeIcons: Record<string, typeof Users> = {
     character: Users,
     location: MapPin,
@@ -253,6 +267,131 @@
   </div>
 {/snippet}
 
+{#snippet styleReviewSection()}
+  <div class="space-y-4">
+    <div class="flex flex-wrap items-center gap-2">
+      <h3 class="flex items-center gap-2 text-base font-semibold">
+        <Feather class="h-4 w-4" />
+        Style Review
+      </h3>
+      {#if styleReview.status === 'applied'}
+        <Badge variant="outline" class="text-muted-foreground font-normal">
+          {styleReview.guidance.reviewedEntryCount}
+          {styleReview.guidance.reviewedEntryCount === 1 ? 'entry' : 'entries'} reviewed
+        </Badge>
+      {/if}
+    </div>
+    {#if styleReview.status === 'applied'}
+      {@const guidance = styleReview.guidance}
+      {#if guidance.overallAssessment}
+        <div class="space-y-1.5">
+          {@render groupHeader(
+            'bg-sky-500',
+            'Overall assessment',
+            "The reviewer's summary of the prose",
+          )}
+          <p
+            class="text-foreground/90 rounded-md border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-sm leading-relaxed"
+          >
+            {guidance.overallAssessment}
+          </p>
+        </div>
+      {/if}
+      {#if styleReview.patterns.length > 0}
+        <div class="space-y-1.5">
+          {@render groupHeader(
+            'bg-amber-500',
+            'Overused patterns',
+            'Phrases the reviewer found repeated too often',
+            styleReview.patterns.length,
+          )}
+          <div class="grid gap-1">
+            {#each styleReview.patterns as pattern, i (i)}
+              <div
+                class="space-y-1 rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1.5 text-sm"
+              >
+                <div class="flex items-center gap-2">
+                  <span class="min-w-0 font-medium text-amber-700 dark:text-amber-400">
+                    {pattern.phrase}
+                  </span>
+                  <span class="ml-auto flex shrink-0 items-center gap-1">
+                    <Badge
+                      variant="outline"
+                      class={cn(chipClass, 'text-muted-foreground')}
+                      title="Times it was used"
+                    >
+                      {pattern.frequency}×
+                    </Badge>
+                    <Badge variant="outline" class={cn(chipClass, severityChips[pattern.severity])}>
+                      {pattern.severity}
+                    </Badge>
+                  </span>
+                </div>
+                {@render patternText("What's wrong", pattern.issue)}
+                {@render patternText('What to change', pattern.fix)}
+                {#if pattern.alternatives.length > 0}
+                  {@render patternPart('Suggested alternatives')}
+                  <ul class="text-muted-foreground list-disc space-y-0.5 pl-5 text-xs">
+                    {#each pattern.alternatives as alternative, j (j)}
+                      <li>{alternative}</li>
+                    {/each}
+                  </ul>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
+    {:else}
+      <p class="text-muted-foreground text-xs">
+        {#if styleReview.status === 'none'}
+          No style review was in effect for the last response. The narrator got no review-derived
+          style guidance.
+        {:else if styleReview.status === 'off'}
+          The Style Reviewer was off for the last response.
+        {:else if styleReview.status === 'unused'}
+          The story's prompts do not use the style review. The narrator got no review-derived style
+          guidance.
+        {:else if styleReview.status === 'missing'}
+          The style review used for the last response is no longer available.
+        {:else}
+          The style review status was not recorded for this response.
+        {/if}
+      </p>
+    {/if}
+    {#if 'newerFailure' in styleReview && styleReview.newerFailure}
+      <p class="text-xs text-amber-600 dark:text-amber-400">
+        The newest review failed: {styleReview.newerFailure}
+      </p>
+    {/if}
+  </div>
+{/snippet}
+{#snippet patternText(label: string, text: string)}
+  {#if text}
+    {@render patternPart(label)}
+    <p class="text-foreground/90 text-xs leading-relaxed">{text}</p>
+  {/if}
+{/snippet}
+
+{#snippet patternPart(label: string)}
+  <p class="text-muted-foreground pt-0.5 text-[10px] tracking-wide uppercase opacity-70">
+    {label}
+  </p>
+{/snippet}
+
+{#snippet groupHeader(dotClass: string, label: string, description: string, count?: number)}
+  <div class="flex items-baseline gap-2">
+    <div class={cn('h-2 w-2 shrink-0 translate-y-[-1px] rounded-full', dotClass)}></div>
+    <h4 class="text-sm font-semibold">
+      {label}
+      {#if count !== undefined}
+        <span class="text-muted-foreground ml-1 font-normal">({count})</span>
+      {/if}
+    </h4>
+    <span class="text-muted-foreground/60 truncate text-[11px]">{description}</span>
+  </div>
+{/snippet}
+
 {#snippet tierGroup(
   key: string,
   tier: number,
@@ -260,18 +399,12 @@
   canDemote: boolean,
 )}
   <div class="space-y-1.5">
-    <div class="flex items-baseline gap-2">
-      <div
-        class={cn('h-2 w-2 shrink-0 translate-y-[-1px] rounded-full', tierIndicatorColors[tier])}
-      ></div>
-      <h4 class="text-sm font-semibold">
-        {groupLabels[key].label}
-        <span class="text-muted-foreground ml-1 font-normal">({entries.length})</span>
-      </h4>
-      <span class="text-muted-foreground/60 truncate text-[11px]">
-        {groupLabels[key].description}
-      </span>
-    </div>
+    {@render groupHeader(
+      tierIndicatorColors[tier],
+      groupLabels[key].label,
+      groupLabels[key].description,
+      entries.length,
+    )}
 
     <div class="grid gap-1">
       {#each entries as entry, index (`${entry.type}-${entry.name}-${index}`)}
@@ -368,7 +501,7 @@
 
 <ResponsiveModal.Root bind:open={ui.lorebookDebugOpen}>
   <ResponsiveModal.Content class="flex h-[80vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
-    <ResponsiveModal.Header class="shrink-0 border-b px-6 py-4" title="Active Context" />
+    <ResponsiveModal.Header class="shrink-0 border-b px-6 py-4" title="Last Turn's Context" />
 
     <ScrollArea class="min-h-0 flex-1">
       <div class="space-y-6 p-6">
@@ -381,7 +514,7 @@
           <Card class="bg-muted/40 shadow-sm">
             <CardContent class="space-y-4 p-4">
               <div class="flex items-center justify-between text-sm">
-                <span class="text-muted-foreground font-medium">Total Active Entries</span>
+                <span class="text-muted-foreground font-medium">Total Entries</span>
                 <div class="flex items-center gap-2">
                   {#if totalTokens > 0}
                     <span
@@ -436,6 +569,9 @@
               {/each}
             </div>
           {/each}
+
+          <Separator class="my-6" />
+          {@render styleReviewSection()}
 
           <!--
             This panel is where lore management's cost is visible — the entry pinned into
@@ -593,6 +729,10 @@
               Generate a response to see what the narrator was given.
             </p>
           </div>
+          <!-- A review can reach the narrator in a turn that retrieved nothing. -->
+          {#if styleReview.status !== 'unrecorded'}
+            {@render styleReviewSection()}
+          {/if}
         {/if}
       </div>
     </ScrollArea>

@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import type { StoryEntry, StyleReview } from '#lib/types/index.ts'
-import { guidanceFor, narrationsSinceReview, newestNarration } from './styleReviewSelection'
+import type { StoryEntry, StyleReview, StyleReviewUsed } from '#lib/types/index.ts'
+import {
+  guidanceFor,
+  lastResponseReview,
+  narrationsSinceReview,
+  newestNarration,
+} from './styleReviewSelection'
 
 type PathEntry = Pick<StoryEntry, 'id' | 'type'>
 
@@ -99,5 +104,68 @@ describe('the guidance the narrator receives', () => {
 
   it('treats a review with no phrases as clean, not as missing', () => {
     expect(guidanceFor(turns(12), [review('n6'), review('n10')], schedule)?.phrases).toEqual([])
+  })
+})
+
+describe('the review the last response had', () => {
+  type Recorded = Pick<StoryEntry, 'id' | 'type' | 'metadata'>
+
+  /** `turns(count)` with `used` recorded on the last narration. */
+  function recorded(count: number, used?: StyleReviewUsed): Recorded[] {
+    const path: Recorded[] = turns(count).map((entry) => ({ ...entry, metadata: null }))
+    const last = path.length - 1
+    path[last] = { ...path[last], metadata: used ? { styleReviewUsed: used } : null }
+    return path
+  }
+  const applied = (entryId: string): StyleReviewUsed => ({
+    status: 'applied',
+    reviewId: `r-${entryId}`,
+  })
+
+  it('shows the recorded review, not one stored on the newest narration', () => {
+    const result = lastResponseReview(recorded(8, applied('n2')), [review('n2'), review('n8')])
+    expect(result).toMatchObject({ status: 'applied', guidance: { entryId: 'n2' } })
+    expect(result).toMatchObject({ newerFailure: null })
+  })
+
+  it('shows the recorded review even after it would have expired', () => {
+    const result = lastResponseReview(recorded(30, applied('n2')), [review('n2')])
+    expect(result).toMatchObject({ status: 'applied', guidance: { entryId: 'n2' } })
+  })
+
+  it('gives a newer failure beside the review in effect', () => {
+    const result = lastResponseReview(recorded(8, applied('n2')), [
+      review('n2'),
+      review('n5', true),
+    ])
+    expect(result).toMatchObject({ status: 'applied', newerFailure: 'provider down' })
+  })
+
+  it('gives no failure older than the review in effect', () => {
+    const result = lastResponseReview(recorded(8, applied('n5')), [
+      review('n2', true),
+      review('n5'),
+    ])
+    expect(result).toMatchObject({ status: 'applied', newerFailure: null })
+  })
+
+  it('gives a failure when no review was in effect', () => {
+    const result = lastResponseReview(recorded(8, { status: 'none' }), [review('n5', true)])
+    expect(result).toEqual({ status: 'none', newerFailure: 'provider down' })
+  })
+
+  it('says the reviewer was off, or the prompts did not use it, and shows no review', () => {
+    for (const status of ['off', 'unused'] as const) {
+      expect(lastResponseReview(recorded(8, { status }), [review('n2')])).toEqual({ status })
+    }
+  })
+
+  it('says the recorded review is missing when it is not loaded', () => {
+    expect(lastResponseReview(recorded(8, applied('n2')), [])).toEqual({ status: 'missing' })
+  })
+
+  it('says nothing was recorded for an older narration or none at all', () => {
+    expect(lastResponseReview(recorded(8), [review('n2')])).toEqual({ status: 'unrecorded' })
+    expect(lastResponseReview([], [])).toEqual({ status: 'unrecorded' })
   })
 })

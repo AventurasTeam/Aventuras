@@ -38,6 +38,9 @@ Response Length works the same way: `targetResponseLength` reaches the template 
 `case` on it. The application writes no length text of its own, and the length buttons show no
 paragraph counts, since what a length means is the pack's to say.
 
+The style review reaches the narrator as data too; see
+[packs-word-the-style-review](../decisions/2026-12-22-packs-word-the-style-review.md).
+
 A custom system prompt replaces the system half only. The turn message still comes from the pack, so
 Story Settings decides whether either control is available by looking at the `-user` template
 regardless of an override — and at the effective system prompt too, since a pack may carry the

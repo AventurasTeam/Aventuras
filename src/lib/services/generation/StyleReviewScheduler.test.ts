@@ -138,3 +138,46 @@ describe('the recorded style review', () => {
     expect(later.triggered).toBe(true)
   })
 })
+
+describe('a story whose prompts do not word the review', () => {
+  const reason =
+    "The Adventure Mode template in this story's prompt pack has no style guidance block."
+
+  it('skips the step with the reason on every new turn, without a request or a stored review', async () => {
+    const { reporting, steps } = recorded()
+    const analyzeStyle = vi.fn(async () => review())
+    const setResult = vi.fn(async () => {})
+    const scheduler = new StyleReviewScheduler({ analyzeStyle })
+    const callbacks = { setLoading: vi.fn(), setResult }
+
+    // Due on the first turn, not on the second: both are skipped.
+    const first = await scheduler.checkAndTrigger(
+      input({ unusedReason: reason }),
+      callbacks,
+      reporting,
+    )
+    await scheduler.checkAndTrigger(
+      input({ unusedReason: reason, triggerInterval: 4 }),
+      callbacks,
+      reporting,
+    )
+
+    expect(first).toEqual({ triggered: false, skipped: true })
+    expect(steps()).toMatchObject([
+      { label: 'Style review', status: 'skipped', detail: reason },
+      { label: 'Style review', status: 'skipped', detail: reason },
+    ])
+    expect(analyzeStyle).not.toHaveBeenCalled()
+    expect(setResult).not.toHaveBeenCalled()
+  })
+
+  it('adds no step on a regenerate', async () => {
+    const { reporting, steps } = recorded()
+
+    await new StyleReviewScheduler({
+      analyzeStyle: vi.fn(async () => review()),
+    }).checkAndTrigger(input({ unusedReason: reason, newTurn: false }), undefined, reporting)
+
+    expect(steps()).toEqual([])
+  })
+})

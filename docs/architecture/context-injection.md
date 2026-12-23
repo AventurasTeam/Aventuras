@@ -81,8 +81,8 @@ same question as far as a cache can see, which is reachable across consecutive t
 branch switch. It is also cleared on story load and branch switch.
 
 What each tier actually contributed is recorded on the narration entry as
-`metadata.retrievalSnapshot` (`retrieval/retrievalSnapshot.ts`) and shown in the **Active Context**
-panel. Diagnostic only: nothing reads it back into a prompt.
+`metadata.retrievalSnapshot` (`retrieval/retrievalSnapshot.ts`) and shown in the **Last Turn's
+Context** panel. Diagnostic only: nothing reads it back into a prompt.
 
 The panel also shows the three blocks themselves, verbatim, under **Injected Prompt Blocks**: the
 world state, the lorebook, and **Injected Memory** — whichever memory mode ran, since agentic

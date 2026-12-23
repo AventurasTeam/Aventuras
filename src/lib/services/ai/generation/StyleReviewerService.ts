@@ -5,7 +5,7 @@
  * Uses the Vercel AI SDK for structured output with Zod schema validation.
  */
 
-import type { StoryEntry, StoryMode, POV, Tense, StyleGuidance } from '#lib/types/index.ts'
+import type { StoryEntry, StoryMode, POV, Tense } from '#lib/types/index.ts'
 import type { ServiceId } from '#lib/stores/settings.svelte.ts'
 import { BaseAIService } from '../BaseAIService'
 import { ContextBuilder } from '#lib/services/context/index.ts'
@@ -14,7 +14,6 @@ import {
   failedStyleReviewResult,
   replyFailure,
   salvageStyleReview,
-  severityOf,
   styleReviewResultSchema,
   type PhraseAnalysis,
 } from '../sdk/schemas/style'
@@ -51,31 +50,6 @@ export class StyleReviewerService extends BaseAIService {
   }
 
   /**
-   * Format style review results for injection into the system prompt.
-   */
-  static formatForPromptInjection(review: StyleGuidance): string {
-    if (!review.phrases || review.phrases.length === 0) {
-      return ''
-    }
-
-    let block = '\n\n<style_guidance>\n'
-    block += '## Writing Style Feedback\n'
-    block += `Based on analysis of ${review.reviewedEntryCount} recent entries:\n\n`
-
-    for (const phrase of review.phrases) {
-      block += `- **"${phrase.phrase}"** (used ${phrase.frequency} times, ${severityOf(phrase.frequency)} severity)\n`
-      if (phrase.alternatives.length > 0) {
-        block += `  Alternatives: ${phrase.alternatives.join(', ')}\n`
-      }
-    }
-
-    if (review.overallAssessment) block += `\nOverall: ${review.overallAssessment}\n`
-    block += '</style_guidance>'
-
-    return block
-  }
-
-  /**
    * Analyze narration entries for repetitive phrases and style issues.
    *
    * @param entries - Story entries to analyze (filters to narration only)
@@ -100,14 +74,8 @@ export class StyleReviewerService extends BaseAIService {
       recentEntriesCount,
       this.cleanInput ? CLEAN_FOR_REVIEW : CLEAN_NONE,
     )
-    if (count === 0) {
-      return {
-        phrases: [],
-        overallAssessment: 'No narration entries to analyze.',
-        reviewedEntryCount: 0,
-        timestamp: Date.now(),
-      }
-    }
+    // Failed, not clean: a review that read nothing must not replace the guidance in use.
+    if (count === 0) return failedStyleReviewResult('No narration to review', 0)
 
     const ctx = await ContextBuilder.forPack(storyId)
     ctx.add({

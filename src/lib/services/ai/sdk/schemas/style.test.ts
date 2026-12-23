@@ -5,12 +5,16 @@ import {
   salvageStyleReview,
   severityOf,
   styleReviewResultSchema,
+  styleReviewVariables,
   validPhrases,
 } from './style'
+import type { StyleGuidance } from '#lib/types/index.ts'
 
 const phrase = (overrides: Record<string, unknown> = {}) => ({
   phrase: 'eyes widening',
   frequency: 5,
+  issue: 'Every surprise is shown the same way.',
+  fix: 'Show surprise through what the character does next.',
   alternatives: ['a glance'],
   ...overrides,
 })
@@ -66,6 +70,88 @@ describe('severityOf', () => {
   })
 })
 
+describe('styleReviewVariables', () => {
+  const review = (overrides: Partial<StyleGuidance> = {}): StyleGuidance => ({
+    id: 'r1',
+    storyId: 's1',
+    entryId: 'e1',
+    reviewedEntryCount: 24,
+    createdAt: 0,
+    overallAssessment: 'Leans on silence.',
+    phrases: [
+      { phrase: 'a beat passed', frequency: 6, issue: 'i', fix: 'f', alternatives: ['she waited'] },
+      { phrase: 'the room holds', frequency: 4, issue: '', fix: '', alternatives: [] },
+      { phrase: 'eyes widening', frequency: 3, issue: '', fix: '', alternatives: [] },
+    ],
+    failure: null,
+    ...overrides,
+  })
+
+  it('passes the count, each phrase with its severity, and the assessment', () => {
+    expect(styleReviewVariables(review())).toEqual({
+      styleReviewEntries: 24,
+      stylePatterns: [
+        {
+          phrase: 'a beat passed',
+          frequency: 6,
+          issue: 'i',
+          fix: 'f',
+          alternatives: ['she waited'],
+          severity: 'high',
+        },
+        {
+          phrase: 'the room holds',
+          frequency: 4,
+          issue: '',
+          fix: '',
+          alternatives: [],
+          severity: 'medium',
+        },
+        {
+          phrase: 'eyes widening',
+          frequency: 3,
+          issue: '',
+          fix: '',
+          alternatives: [],
+          severity: 'low',
+        },
+      ],
+      styleAssessment: 'Leans on silence.',
+    })
+  })
+
+  it('puts the most repeated phrases first, keeping the order of ties', () => {
+    const phrases = [
+      { phrase: 'eyes widening', frequency: 3 },
+      { phrase: 'a beat passed', frequency: 6 },
+      { phrase: 'the room holds', frequency: 3 },
+      { phrase: 'a long breath', frequency: 5 },
+    ].map((p) => ({ ...p, issue: '', fix: '', alternatives: [] }))
+    expect(styleReviewVariables(review({ phrases })).stylePatterns.map((p) => p.phrase)).toEqual([
+      'a beat passed',
+      'a long breath',
+      'eyes widening',
+      'the room holds',
+    ])
+  })
+
+  it('keeps the count and assessment of a review with no phrases', () => {
+    expect(styleReviewVariables(review({ phrases: [] }))).toEqual({
+      styleReviewEntries: 24,
+      stylePatterns: [],
+      styleAssessment: 'Leans on silence.',
+    })
+  })
+
+  it('passes nothing without a review', () => {
+    expect(styleReviewVariables(null)).toEqual({
+      styleReviewEntries: 0,
+      stylePatterns: [],
+      styleAssessment: '',
+    })
+  })
+})
+
 describe('validPhrases', () => {
   it('drops the severity an older review or file carries', () => {
     expect(validPhrases([{ ...phrase(), severity: 'high' }])).toEqual([phrase()])
@@ -81,15 +167,39 @@ describe('validPhrases', () => {
     const { alternatives: _omitted, ...bare } = phrase()
     expect(validPhrases([bare])).toEqual([{ ...bare, alternatives: [] }])
   })
+
+  it('drops blank alternatives and trims the rest', () => {
+    expect(validPhrases([phrase({ alternatives: ['', '  her gaze steady ', ' '] })])).toEqual([
+      phrase({ alternatives: ['her gaze steady'] }),
+    ])
+  })
+
+  it('reads a phrase stored before issue and fix as having neither', () => {
+    const stored = { phrase: 'eyes widening', frequency: 5, alternatives: ['a glance'] }
+    expect(validPhrases([stored])).toEqual([{ ...stored, issue: '', fix: '' }])
+  })
 })
 
 describe('the reply the SDK accepts', () => {
   const accepts = (value: unknown) => styleReviewResultSchema.safeParse(value)
 
+  it('keeps the issue and fix a reply gives', () => {
+    const result = accepts({ phrases: [phrase()], overallAssessment: '' })
+    expect(result.success && result.data.phrases[0]).toMatchObject({
+      issue: 'Every surprise is shown the same way.',
+      fix: 'Show surprise through what the character does next.',
+    })
+  })
+
+  it('drops blank alternatives from a reply', () => {
+    const result = accepts({ phrases: [phrase({ alternatives: ['', 'a glance', ' '] })] })
+    expect(result.success && result.data.phrases[0].alternatives).toEqual(['a glance'])
+  })
+
   it('reads null or missing alternatives and assessment as empty', () => {
     const result = accepts({ phrases: [{ phrase: 'a', frequency: 5, alternatives: null }] })
     expect(result.success && result.data).toEqual({
-      phrases: [{ phrase: 'a', frequency: 5, alternatives: [] }],
+      phrases: [{ phrase: 'a', frequency: 5, issue: '', fix: '', alternatives: [] }],
       overallAssessment: '',
     })
   })
@@ -130,7 +240,13 @@ describe('the reply the SDK accepts', () => {
       properties: { phrases: { items: { required: string[] } } }
     }
     expect(sent.required).toEqual(['phrases', 'overallAssessment'])
-    expect(sent.properties.phrases.items.required).toEqual(['phrase', 'frequency', 'alternatives'])
+    expect(sent.properties.phrases.items.required).toEqual([
+      'phrase',
+      'frequency',
+      'issue',
+      'fix',
+      'alternatives',
+    ])
   })
 })
 

@@ -9,7 +9,7 @@
  * Variable data type
  * Defines what kind of value a variable holds.
  */
-export type VariableType = 'text' | 'number' | 'boolean' | 'enum'
+export type VariableType = 'text' | 'number' | 'boolean' | 'enum' | 'list'
 
 /**
  * Variable category
@@ -42,10 +42,12 @@ export interface VariableDefinition {
 
 /**
  * Template context
- * The flat context object passed to render().
- * Simple values only - no nested objects, no variable references to other variables.
+ * The context object passed to render().
+ * Plain data only: lists and records are there for templates to loop over.
  */
-export type TemplateContext = Record<string, string | number | boolean | string[] | undefined>
+export type TemplateValue = string | number | boolean | object | undefined
+
+export type TemplateContext = Record<string, TemplateValue>
 
 /**
  * Validation error type

@@ -80,7 +80,7 @@ export {
   type LoreCallbackScope,
 } from './loreCallbacks'
 
-// Duplicate consolidation (the worklist behind the Active Context window)
+// Duplicate consolidation (the worklist behind the Last Turn's Context panel)
 export {
   findAllDuplicates,
   buildMergePlan,

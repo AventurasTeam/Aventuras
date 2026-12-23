@@ -5,13 +5,17 @@
  */
 
 import * as z from 'zod'
-import type { StyleReview } from '#lib/types/index.ts'
+import type { PersistentPhraseAnalysis, StyleGuidance, StyleReview } from '#lib/types/index.ts'
 
 // Lenient on the way back only: a preprocess leaves the JSON Schema sent to the provider unchanged,
 // so every key stays required there. Only fields where an empty or numeric-string value is still a
 // correct answer get one.
-const emptyList = (value: unknown) => value ?? []
 const emptyText = (value: unknown) => value ?? ''
+// Models pad the list with blank strings when they have no replacement; a non-string still fails.
+const alternativesList = (value: unknown) =>
+  Array.isArray(value)
+    ? value.map((item) => (typeof item === 'string' ? item.trim() : item)).filter((i) => i !== '')
+    : (value ?? [])
 // The count is printed to the narrator, so a fractional or non-positive one is made a whole count
 // rather than dropping the phrase.
 const count = (value: unknown) => {
@@ -25,11 +29,22 @@ export const phraseAnalysisSchema = z.object({
     count,
     z.number().describe('How many times it appears, as a number (5, not "5 of 7")'),
   ),
+  issue: z.preprocess(
+    emptyText,
+    z
+      .string()
+      .describe(
+        'One sentence on what is wrong with it and where; describe the problem, do not quote the passages',
+      ),
+  ),
+  fix: z.preprocess(emptyText, z.string().describe('One instruction for what to write instead')),
   alternatives: z.preprocess(
-    emptyList,
+    alternativesList,
     z
       .array(z.string())
-      .describe('A few short suggested alternatives; an empty list when none fits'),
+      .describe(
+        'Short drop-in replacements for the phrase, a few words each; an empty list when none fits, as for a structural pattern',
+      ),
   ),
 })
 
@@ -39,6 +54,28 @@ export type Severity = 'low' | 'medium' | 'high'
 export function severityOf(frequency: number): Severity {
   if (frequency >= 6) return 'high'
   return frequency >= 4 ? 'medium' : 'low'
+}
+
+/** One overused pattern as a narrator template receives it. */
+export type StylePatternVar = PersistentPhraseAnalysis & { severity: Severity }
+
+/** The review as template data; the pack's narrator template does all the wording. */
+export interface StyleReviewVariables {
+  styleReviewEntries: number
+  stylePatterns: StylePatternVar[]
+  styleAssessment: string
+}
+
+export function styleReviewVariables(review: StyleGuidance | null): StyleReviewVariables {
+  if (!review) return { styleReviewEntries: 0, stylePatterns: [], styleAssessment: '' }
+  return {
+    styleReviewEntries: review.reviewedEntryCount,
+    // Most repeated first, where the narrator is likeliest to act on them; ties keep the reviewer's order.
+    stylePatterns: review.phrases
+      .map((p) => ({ ...p, severity: severityOf(p.frequency) }))
+      .toSorted((a, b) => b.frequency - a.frequency),
+    styleAssessment: review.overallAssessment,
+  }
 }
 
 export const styleReviewResultSchema = z.object({

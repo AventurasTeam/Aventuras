@@ -189,5 +189,5 @@ cleaner can be routed around without a release. Off means `CLEAN_NONE`, which ru
   3, agentic retrieval) still send raw content. Only the Style Reviewer has evidence.
   `pic: 'remove'` is the likely safe default for all of them; whether they should drop headers needs
   deciding per service, since Memory and timeline filling read the time and place.
-- **A cap on injected phrases.** `formatForPromptInjection` injects every phrase a review returns.
-  Capping or de-duplicating them would bound a degenerate review.
+- **A cap on injected phrases.** `styleReviewVariables` passes every phrase a review returns to the
+  narrator templates. Capping or de-duplicating them would bound a degenerate review.
