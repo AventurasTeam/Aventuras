@@ -427,12 +427,14 @@ same statement in both modes.
 retrieval pass is the price of the default path, and assembly stays
 there because the tokenization a capture pays for is the three query
 texts and the structural-floor rows — pool rows reuse `tokens_estimated`
-off the trace. The prompt buffer is counted too, but only for a capture that is
-being written: a getter on the writer's input, read inside its `try`.
-That costs about 1 ms for 2,200 tokens and 12 ms for 26,600 on the
-desktop, outside the table's numbers because the bench fixture passes
-that count as a number. The fixture's floor is 4 rows, so
-that stage is not stressed by these numbers; at
+off the trace. The prompt buffer is counted too, but only for a capture
+that is being written: a getter on the writer's input, read inside its
+`try`. On the desktop, with the repo's tokenizer, that costs about 1 ms at
+2,100 tokens and 12 to 15 ms at 25,600 for plain prose; dense Markdown
+costs about four times as much, about 50 ms at 26,500. These sit outside
+the table's numbers, because the bench fixture passes that count as a
+number. The fixture's floor is 4 rows, so assembly is not stressed by
+these numbers; at
 [`retrieval.md`'s measured ~45-60 µs per row](./retrieval.md#token-estimation)
 a floor in the dozens still leaves assembly under 5 ms.
 
@@ -731,13 +733,15 @@ decoupled failure taxonomy (`CaptureFailureReason` in
   last eight (`RetrievalStage`) are tracked monotonically on
   `RetrievalPartial.stage` inside `runRetrievalPass`.
 - **`failure_detail`** (`string | null`, payload-only) — the error's
-  message (`messageOf`, `lib/thrown.ts`) with its URLs and every
-  registered secret of six or more characters redacted
-  (`redactSecretsInText`; [shorter keys stay](../observability.md#privacy)
-  unredacted), then trimmed, falling back to `'unknown error'` if empty,
-  and capped at 1,000 code points (truncated with `'…'`). `captureFailureDetail` (`lib/probe/payload.ts`) builds
-  every one, from a thrown value or from the detail a returned failure
-  carries, and `retrieval.unexpected_failed` logs the same text.
+  message (`messageOf`, `lib/thrown.ts`) with every registered secret of
+  six or more characters redacted, and a shorter one only as a URL's
+  whole query value or userinfo part (`redactSecretsInText`; see
+  [`observability.md → Privacy`](../observability.md#privacy)), then
+  trimmed, falling back to `'unknown error'` if empty, and capped at
+  1,000 code points (truncated with `'…'`). `captureFailureDetail`
+  (`lib/probe/payload.ts`) builds every one, from a thrown value or from
+  the detail a returned failure carries, and `retrieval.unexpected_failed`
+  logs the same text.
   Redaction runs first so a key the cap would cut still matches whole:
   an embed failure's detail is the provider's error text, and a capture
   is stored and can be exported.
@@ -779,8 +783,8 @@ otherwise the embedder `call` failure a timeout returns: an embedder
 too slow to answer within the bound reads as unusable to the run, while
 the capture keeps the timeout. A step that throws after the expiry
 keeps its own rule, `unexpected` and rethrown, and a cancel still
-writes nothing. A timeout inside the pass is captured at the stage the
-pass had reached.
+writes nothing. A timeout inside the pass is captured as `call` too, at
+the stage the pass had reached, whatever reason the run keeps.
 
 An empty pool is not a failure (`failure_reason`, `failure_stage`, and
 `failure_detail` are all `null`). A user cancel never writes a capture;
@@ -839,11 +843,12 @@ Landed in [`data-model.md`](../data-model.md):
   are required, joined it with capture version 8, and `payload_size` left.
   That migration recreates the table empty: the version makes every older
   capture unreadable, so there is nothing to carry over.
-- Memory probe's app-level gate is `app_settings.diagnostics.enabled`
-  (boolean inside the existing diagnostics JSON, not promoted to a
-  column — matches the placement pattern of every other debug
-  toggle). Default `false`. This is the same master gate that
-  controls the broader diagnostics layer per
+- Memory probe's app-level gate is the effective diagnostics master gate,
+  `isDiagnosticsEnabled()`: `app_settings.diagnostics.enabled`, or forced
+  on in `__DEV__` builds. The setting itself is a boolean inside the
+  existing diagnostics JSON, not promoted to a column — matches the
+  placement pattern of every other debug toggle. Default `false`. This is
+  the same master gate that controls the broader diagnostics layer per
   [`observability.md → Gating model`](../observability.md#gating-model).
 - New field `stories.settings.probe_mode_active` (boolean inside
   the existing settings JSON). Default `false`.
