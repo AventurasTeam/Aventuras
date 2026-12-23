@@ -129,7 +129,7 @@ test.describe('retrieval Q4 — classifier-emitted queries across a turn boundar
       const capture = await captureForTurn(app.window, branchId, turn1TargetEntryId)
       // Hardcoded, not imported from CAPTURE_VERSION: a version bump must touch this line, so
       // a failure here points at the migration, not a mystery E2E regression.
-      expect(capture.capture_version).toBe(7)
+      expect(capture.capture_version).toBe(8)
       expect(capture.queries.map((q) => q.source)).toEqual([
         'user_action',
         'structural_digest',

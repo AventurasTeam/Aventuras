@@ -3,10 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CAPTURE_VERSION, type ProbeCapturePayload } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { RANKER_DEFAULTS, type RankerParams } from '@/lib/retrieval'
-import { retrievalFailure } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 
-import { captureInput, seededDb } from './__tests__/fixtures'
+import { captureInput, failureCapture, seededDb } from './__tests__/fixtures'
 import { compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import {
@@ -72,10 +71,10 @@ describe('decodeCapture', () => {
       branchId: 'br_a',
       capturedAt: 4242,
       mode: 'deep',
-      outcome: retrievalFailure({
+      outcome: failureCapture({
         reason: 'call',
+        stage: 'query_embed',
         detail: 'provider unreachable',
-        staleCount: null,
       }),
     })
     await writeProbeCapture({ runInTransaction }, testInput)

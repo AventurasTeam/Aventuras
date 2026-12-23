@@ -143,7 +143,7 @@ describe('a pin moves a score', () => {
       },
       promptBufferTokens: 0,
       scanText: '',
-      outcome,
+      outcome: { ok: true, success: outcome },
     })
     const oath = capture.pools.happenings.find((row) => row.target_id === OATH)
     if (oath === undefined) throw new Error('the oath never reached the happenings pool')

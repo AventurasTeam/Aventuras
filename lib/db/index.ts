@@ -67,9 +67,16 @@ export { translationWriteSchema } from './translations/translations-schema'
 export type { TranslationWrite } from './translations/translations-schema'
 export { branchEraFlipWriteSchema } from './stories/era-flip-schema'
 export type { BranchEraFlipWrite } from './stories/era-flip-schema'
-export { CAPTURE_VERSION, RETRIEVAL_STAGES } from './probe-capture-types'
+export {
+  CAPTURE_FAILURE_REASONS,
+  CAPTURE_FAILURE_STAGES,
+  CAPTURE_VERSION,
+  RETRIEVAL_STAGES,
+} from './probe-capture-types'
 export type {
   CaptureCandidate,
+  CaptureFailureReason,
+  CaptureFailureStage,
   CaptureKeywordInjection,
   DropReason,
   ProbeCapturePayload,

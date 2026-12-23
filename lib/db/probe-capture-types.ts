@@ -1,4 +1,3 @@
-import type { EmbedderErrorKind } from '@/lib/embedder'
 import type { QuerySource, RankerParams, RetrievalType } from '@/lib/retrieval'
 
 import type { VecTargetKind } from './embeddings/vec-tables'
@@ -30,6 +29,18 @@ export const RETRIEVAL_STAGES = [
   'rank_all',
 ] as const
 export type RetrievalStage = (typeof RETRIEVAL_STAGES)[number]
+
+/**
+ * Why a captured pass failed (probe.md → Failed captures): its own set, apart from
+ * EmbedderErrorKind, which stays locked to the IPC envelope. lib/probe checks at compile
+ * time that every embedder kind is one of these.
+ */
+export const CAPTURE_FAILURE_REASONS = ['init', 'call', 'unexpected'] as const
+export type CaptureFailureReason = (typeof CAPTURE_FAILURE_REASONS)[number]
+
+/** Where a captured pass failed, in execution order: the phase's two steps, then the pass's. */
+export const CAPTURE_FAILURE_STAGES = ['resolve', 'pre_read', ...RETRIEVAL_STAGES] as const
+export type CaptureFailureStage = (typeof CAPTURE_FAILURE_STAGES)[number]
 
 type CaptureCandidate = {
   target_kind: VecTargetKind
@@ -133,9 +144,11 @@ type CaptureTokenizer = { encoding: string; version: string }
 /**
  * Bumped when a captured field's shape or meaning changes, so a decode refuses
  * rather than misreading an older payload. 5 added keyword_injections; 6 made
- * the query stack variable-length; 7 added per-Q4 redundancy.
+ * the query stack variable-length; 7 added per-Q4 redundancy; 8 split the failure
+ * taxonomy from the embedder's, added stage and detail, floor names and sources,
+ * and the probe screens' fields.
  */
-export const CAPTURE_VERSION = 7 as const
+export const CAPTURE_VERSION = 8 as const
 
 export type ProbeCapturePayload = {
   capture_version: number
@@ -144,7 +157,8 @@ export type ProbeCapturePayload = {
   chapter_id: string | null
   captured_at: number
   capture_mode: 'light' | 'deep'
-  embedding_model_id: string
+  /** Null on a `resolve` failure whose story names no model. */
+  embedding_model_id: string | null
   tokenizer: CaptureTokenizer
   params: CaptureParamsSnapshot
   /** Three to six: the fixed Q1-Q3 slots, absent ones included, plus one per emitted Q4. */
@@ -174,8 +188,12 @@ export type ProbeCapturePayload = {
   /**
    * Mirrors the row's `failure_reason` so a payload alone can refuse
    * simulation — replayType never sees the row (probe.md → Failed captures).
+   * The three failure fields are all null or all set.
    */
-  failure_reason: EmbedderErrorKind | null
+  failure_reason: CaptureFailureReason | null
+  failure_stage: CaptureFailureStage | null
+  /** Redacted, trimmed and capped (lib/probe → captureFailureDetail). */
+  failure_detail: string | null
 }
 
 export type { CaptureCandidate, CaptureKeywordInjection }

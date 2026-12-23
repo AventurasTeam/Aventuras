@@ -35,6 +35,7 @@ import {
   type KeywordInjection,
   type QueryStack,
   type RankedType,
+  type RetrievalOutcome,
   type RetrievalParams,
   type RetrievalSuccess,
   type RetrievalTimings,
@@ -1784,6 +1785,11 @@ describe('retrieval phase — probe capture', () => {
       threads: 44,
       chapters: 55,
     })
+    expect(payload).toMatchObject({
+      failure_reason: null,
+      failure_stage: null,
+      failure_detail: null,
+    })
   })
 
   // The scan surface is defined independently of the queries, so a kw_boost_value
@@ -1803,14 +1809,14 @@ describe('retrieval phase — probe capture', () => {
     expect(payload.queries.map((q) => q.text)).not.toContain(payload.scan_text)
   })
 
-  it('captures a failed pass with its reason and the queries it reached', async () => {
+  it('captures a failed pass with its reason, stage and detail, and the queries it reached', async () => {
     const { db, sqlite, runInTransaction } = await probeDb()
     await setAppGate(db, true)
     seedProbeStory({ probe_mode_active: true })
     runRetrievalMock.mockResolvedValue(
       retrievalFailure(
         { reason: 'call', detail: 'provider unreachable', staleCount: null },
-        { queries: queryStack() },
+        { stage: 'query_embed', queries: queryStack() },
       ),
     )
 
@@ -1820,9 +1826,108 @@ describe('retrieval phase — probe capture', () => {
     const rows = captureRows(sqlite)
     expect(rows).toHaveLength(1)
     expect(rows[0].failure_reason).toBe('call')
+    const payload = payloadOf(rows[0])
+    // The stage is the partial's: a fixed one would read the same for every failure.
+    expect(payload).toMatchObject({
+      failure_reason: 'call',
+      failure_stage: 'query_embed',
+      failure_detail: 'provider unreachable',
+    })
     // probe.md → Failed captures: the reached query text is the evidence a
     // failed capture exists to carry.
-    expect(payloadOf(rows[0]).queries.map((q) => q.text)).toEqual([...QUERY_TEXTS])
+    expect(payload.queries.map((q) => q.text)).toEqual([...QUERY_TEXTS])
+  })
+
+  // The run keeps the arm's own reason with the timeout's detail; the capture reads `call`.
+  it('captures an init failure the expired bound came back on as call, the run keeping init', async () => {
+    const { db, sqlite, runInTransaction } = await probeDb()
+    await setAppGate(db, true)
+    seedProbeStory({ probe_mode_active: true })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    runRetrievalMock.mockImplementation(async () => {
+      vi.advanceTimersByTime(300_000)
+      return retrievalFailure(
+        { reason: 'init', detail: 'session lost', staleCount: null },
+        { stage: 'query_embed', queries: queryStack() },
+      )
+    })
+
+    const { result } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      error: { kind: 'embedder', reason: 'init', detail: 'embed timed out after 300000ms' },
+    })
+    const payload = payloadOf(captureRows(sqlite)[0])
+    expect(payload).toMatchObject({
+      failure_reason: 'call',
+      failure_stage: 'query_embed',
+      failure_detail: 'embed timed out after 300000ms',
+    })
+    expect(payload.queries.map((q) => q.text)).toEqual([...QUERY_TEXTS])
+  })
+
+  // Both arms an expired bound can come back on are its timeout, in the capture as in the result.
+  it.each<[string, () => RetrievalOutcome]>([
+    [
+      'the failure arm',
+      () =>
+        retrievalFailure(
+          { reason: 'call', detail: 'aborted', staleCount: null },
+          { stage: 'query_embed', queries: queryStack() },
+        ),
+    ],
+    [
+      'the cancelled arm',
+      () => ({
+        ok: false,
+        cancelled: true,
+        partial: retrievalPartial({ stage: 'query_embed', queries: queryStack() }),
+      }),
+    ],
+  ])('captures a timeout from %s as a call failure at the stage reached', async (_arm, outcome) => {
+    const { db, sqlite, runInTransaction } = await probeDb()
+    await setAppGate(db, true)
+    seedProbeStory({ probe_mode_active: true })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    runRetrievalMock.mockImplementation(async () => {
+      vi.advanceTimersByTime(300_000)
+      return outcome()
+    })
+
+    const { result } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      error: { kind: 'embedder', reason: 'call', detail: 'embed timed out after 300000ms' },
+    })
+    const rows = captureRows(sqlite)
+    expect(rows).toHaveLength(1)
+    expect(rows[0].failure_reason).toBe('call')
+    const payload = payloadOf(rows[0])
+    expect(payload).toMatchObject({
+      failure_reason: 'call',
+      failure_stage: 'query_embed',
+      failure_detail: 'embed timed out after 300000ms',
+    })
+    expect(payload.queries.map((q) => q.text)).toEqual([...QUERY_TEXTS])
+  })
+
+  // A stop is no fault (probe.md → Failed captures), whichever signal reported it.
+  it('captures nothing for a pass that came back cancelled inside the bound', async () => {
+    const { db, sqlite, runInTransaction } = await probeDb()
+    await setAppGate(db, true)
+    seedProbeStory({ probe_mode_active: true })
+    runRetrievalMock.mockResolvedValue({
+      ok: false,
+      cancelled: true,
+      partial: retrievalPartial({ stage: 'query_embed', queries: queryStack() }),
+    })
+
+    const { result } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(captureRows(sqlite)).toEqual([])
   })
 
   // The chain printed beside `# Current location` comes from the same store rows as the views.

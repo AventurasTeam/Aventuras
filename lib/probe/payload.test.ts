@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { type Entity, type ProbeCapturePayload } from '@/lib/db'
+import { __resetHttpCallKnownSecrets, registerProviderSecrets } from '@/lib/diagnostics'
 import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
 import { bundledPack } from '@/lib/prompts/bundled'
 import { PER_TURN_NARRATIVE } from '@/lib/prompts/bundled/per-turn'
@@ -19,18 +20,20 @@ import {
   type StructuralFloor,
   type ThreadRow,
 } from '@/lib/retrieval'
-import { retrievalFailure, retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
+import { retrievalPartial, retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { listedAncestorNames } from '@/lib/world'
 
 import {
+  failureCapture,
   loreBundle,
   loreCandidate,
   queryStack,
   querySlots,
   settings,
+  successCapture,
   successOutcome,
 } from './__tests__/fixtures'
-import { buildCapturePayload } from './payload'
+import { buildCapturePayload, captureFailureDetail } from './payload'
 
 const identity = {
   branchId: 'br_1',
@@ -92,22 +95,29 @@ const chapterBundle = () =>
 // A query-embed failure reaches the query stack but no pool (probe.md ->
 // Failed captures): the sync-stage failure below reaches neither.
 const queryEmbedFailureOutcome = () =>
-  retrievalFailure(
-    { reason: 'call', detail: 'provider unreachable', staleCount: null },
-    { queries: queryStack() },
+  failureCapture(
+    { reason: 'call', stage: 'query_embed', detail: 'provider unreachable' },
+    retrievalPartial({ stage: 'query_embed', queries: queryStack() }),
   )
 
 const syncStageFailureOutcome = () =>
-  retrievalFailure({ reason: 'init', detail: 'embedder session never came up', staleCount: 40 })
+  failureCapture(
+    { reason: 'init', stage: 'sync', detail: 'embedder session never came up' },
+    retrievalPartial(),
+  )
 
 // runRetrievalPass seats chapters.bundles before the rest of the pass, because
 // chapters rank first to feed the happenings boost — so a KNN failure after
 // that point genuinely reaches a populated chapters bundle and four empty
 // ones (probe.md -> Failed captures, "KNN error").
 const knnFailureOutcome = () =>
-  retrievalFailure(
-    { reason: 'call', detail: 'KNN blew up', staleCount: null },
-    { queries: queryStack(), bundles: { chapters: chapterBundle() } },
+  failureCapture(
+    { reason: 'call', stage: 'knn', detail: 'KNN blew up' },
+    retrievalPartial({
+      stage: 'knn',
+      queries: queryStack(),
+      bundles: { chapters: chapterBundle() },
+    }),
   )
 
 // The store's rows the views read; FLOOR_ENTITIES is retrieval's source-row side. Each row holds
@@ -290,7 +300,7 @@ const floorTokens = (floor: StructuralFloor) => {
     mode: 'light',
     settings,
     params: RANKER_DEFAULTS,
-    outcome: retrievalSuccess({ floor }),
+    outcome: successCapture(retrievalSuccess({ floor })),
   })
   return (id: string) =>
     payload.structural_floor.filter((r) => r.target_id === id).map((r) => r.tokens)
@@ -303,7 +313,7 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: successOutcome(),
+      outcome: successCapture(),
     })
 
     expect(Object.keys(payload).sort()).toEqual([
@@ -313,7 +323,9 @@ describe('buildCapturePayload', () => {
       'captured_at',
       'chapter_id',
       'embedding_model_id',
+      'failure_detail',
       'failure_reason',
+      'failure_stage',
       'funnels',
       'keyword_injections',
       'params',
@@ -337,18 +349,20 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: retrievalSuccess({
-        queries: queryStack(),
-        keywordInjections: [
-          {
-            row: { kind: 'lore', id: 'l1', displayName: 'The Aetherium', renderedText: 'body' },
-            terms: ['aetherium'],
-            priority: 7,
-            tokensEstimated: 42,
-            seated: false,
-          },
-        ],
-      }),
+      outcome: successCapture(
+        retrievalSuccess({
+          queries: queryStack(),
+          keywordInjections: [
+            {
+              row: { kind: 'lore', id: 'l1', displayName: 'The Aetherium', renderedText: 'body' },
+              terms: ['aetherium'],
+              priority: 7,
+              tokensEstimated: 42,
+              seated: false,
+            },
+          ],
+        }),
+      ),
     })
 
     expect(payload.keyword_injections).toEqual([
@@ -389,7 +403,7 @@ describe('buildCapturePayload', () => {
       params: RANKER_DEFAULTS,
       promptBufferTokens: 0,
       scanText: '',
-      outcome: successOutcome(),
+      outcome: successCapture(),
     })
 
     expect(payload).toMatchObject({
@@ -399,7 +413,7 @@ describe('buildCapturePayload', () => {
       captured_at: 1_700_000_000_123,
       embedding_model_id: 'Xenova/all-MiniLM-L6-v2',
       capture_mode: 'light',
-      capture_version: 7,
+      capture_version: 8,
     })
   })
 
@@ -410,7 +424,7 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome,
+      outcome: successCapture(outcome),
     })
 
     expect(payload.tokenizer).toEqual(TOKENIZER_IDENTITY)
@@ -429,7 +443,9 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: retrievalSuccess({ selected: { lore: [loreCandidate] }, queries: queryStack() }),
+      outcome: successCapture(
+        retrievalSuccess({ selected: { lore: [loreCandidate] }, queries: queryStack() }),
+      ),
     })
 
     expect(payload.pools.lore.map((row) => row.target_id)).toEqual(['lo_1'])
@@ -441,7 +457,7 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: successOutcome(),
+      outcome: successCapture(),
     })
 
     // Written out literally rather than re-derived from loreCandidate: that
@@ -478,7 +494,9 @@ describe('buildCapturePayload', () => {
     mode: 'light',
     settings,
     params: RANKER_DEFAULTS,
-    outcome: retrievalSuccess({ bundles: { lore: emittedBundle() }, queries: emittedStack() }),
+    outcome: successCapture(
+      retrievalSuccess({ bundles: { lore: emittedBundle() }, queries: emittedStack() }),
+    ),
   })
 
   it('captures one query entry per slot, absent ones included', () => {
@@ -514,10 +532,12 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: retrievalSuccess({
-        queries: stack,
-        queryRedundancy: [null, null, null, { ratio: 0.25, k: 400 }],
-      }),
+      outcome: successCapture(
+        retrievalSuccess({
+          queries: stack,
+          queryRedundancy: [null, null, null, { ratio: 0.25, k: 400 }],
+        }),
+      ),
     })
 
     expect(payload.queries[3]).toMatchObject({
@@ -533,7 +553,9 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: retrievalSuccess({ queries: queryStack(), queryRedundancy: [null, null, null] }),
+      outcome: successCapture(
+        retrievalSuccess({ queries: queryStack(), queryRedundancy: [null, null, null] }),
+      ),
     })
 
     expect(payload.queries.slice(0, 3).map((q) => [q.redundancy, q.redundancy_k])).toEqual([
@@ -551,7 +573,10 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: retrievalFailure({ reason: 'call', detail: 'sync blew up', staleCount: null }),
+      outcome: failureCapture(
+        { reason: 'call', stage: 'sync', detail: 'sync blew up' },
+        retrievalPartial(),
+      ),
     })
 
     expect(payload.queries).toHaveLength(3)
@@ -566,7 +591,7 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: successOutcome(),
+      outcome: successCapture(),
     })
 
     expect(payload.queries[0]).toEqual({
@@ -590,7 +615,7 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome,
+      outcome: successCapture(outcome),
     })
 
     expect(payload.stale_counts).toEqual({
@@ -608,7 +633,7 @@ describe('buildCapturePayload', () => {
       mode: 'deep',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: successOutcome(),
+      outcome: successCapture(),
     })
 
     expect(payload.pools.lore[0].vector).toEqual([1, 0])
@@ -634,7 +659,9 @@ describe('buildCapturePayload', () => {
       mode: 'deep',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: retrievalSuccess({ bundles: { lore: bundle }, queries: queryStack() }),
+      outcome: successCapture(
+        retrievalSuccess({ bundles: { lore: bundle }, queries: queryStack() }),
+      ),
     })
 
     expect(payload.pools.lore[0].selected).toBe(false)
@@ -710,7 +737,7 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: successOutcome(),
+      outcome: successCapture(),
     })
 
     expect(payload.scan_text).toBe('I draw the blade.\nThe Veilstone hummed.')
@@ -724,7 +751,7 @@ describe('buildCapturePayload', () => {
       mode: 'deep',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: successOutcome(),
+      outcome: successCapture(),
     })
 
     expect(payload.scan_text).toBe('The Veilstone hummed.')
@@ -739,7 +766,7 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: retrievalSuccess({ floor: floorFixture() }),
+      outcome: successCapture(retrievalSuccess({ floor: floorFixture() })),
     })
 
     expect(payload.prompt_buffer_tokens).toBe(1840)
@@ -761,6 +788,88 @@ describe('buildCapturePayload', () => {
     expect(payload.failure_reason).toBe('call')
   })
 
+  it('writes all three failure fields null on a good pass', () => {
+    const payload = buildCapturePayload({
+      ...identity,
+      mode: 'light',
+      settings,
+      params: RANKER_DEFAULTS,
+      outcome: successCapture(),
+    })
+
+    expect(payload).toMatchObject({
+      failure_reason: null,
+      failure_stage: null,
+      failure_detail: null,
+    })
+  })
+
+  it("writes a failure's reason, its stage and its detail", () => {
+    const payload = buildCapturePayload({
+      ...identity,
+      mode: 'light',
+      settings,
+      params: RANKER_DEFAULTS,
+      outcome: knnFailureOutcome(),
+    })
+
+    expect(payload).toMatchObject({
+      failure_reason: 'call',
+      failure_stage: 'knn',
+      failure_detail: 'KNN blew up',
+    })
+  })
+
+  it('stores the detail through captureFailureDetail, never raw', () => {
+    const payload = buildCapturePayload({
+      ...identity,
+      mode: 'light',
+      settings,
+      params: RANKER_DEFAULTS,
+      outcome: failureCapture({ reason: 'unexpected', stage: 'pre_read', detail: ' \n ' }),
+    })
+
+    expect(payload.failure_detail).toBe('unknown error')
+  })
+
+  // probe.md → Failed captures: a resolve failure reached nothing, and its story may name no model.
+  it('writes the absent slots and nothing else for a pass that never started', () => {
+    const payload = buildCapturePayload({
+      ...identity,
+      embeddingModelId: null,
+      mode: 'light',
+      settings,
+      params: RANKER_DEFAULTS,
+      outcome: failureCapture({
+        reason: 'init',
+        stage: 'resolve',
+        detail: 'embedder not configured: no-model',
+      }),
+    })
+
+    expect(payload.queries.map((q) => [q.source, q.text, q.redundancy, q.redundancy_k])).toEqual([
+      ['user_action', '', null, null],
+      ['structural_digest', '', null, null],
+      ['piggyback_summary', '', null, null],
+    ])
+    expect(payload.structural_floor).toEqual([])
+    expect(payload.keyword_injections).toEqual([])
+    expectEmptyPools(payload)
+    expect(payload.stale_counts).toEqual({
+      entities: 0,
+      lore: 0,
+      happenings: 0,
+      threads: 0,
+      chapters: 0,
+    })
+    expect(payload).toMatchObject({
+      embedding_model_id: null,
+      failure_reason: 'init',
+      failure_stage: 'resolve',
+      failure_detail: 'embedder not configured: no-model',
+    })
+  })
+
   it('maps each funnel field to its own slot', () => {
     // Five values that share no pair: the funnel is the probe's headline
     // diagnostic, and any fixture whose counts coincide lets a transposed
@@ -779,9 +888,11 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: retrievalSuccess({
-        bundles: { chapters: { selected: [], traces: [], funnel, pool: [] } },
-      }),
+      outcome: successCapture(
+        retrievalSuccess({
+          bundles: { chapters: { selected: [], traces: [], funnel, pool: [] } },
+        }),
+      ),
     })
 
     expect(payload.funnels.chapters).toEqual({
@@ -799,7 +910,7 @@ describe('buildCapturePayload', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: retrievalSuccess({ floor: floorFixture() }),
+      outcome: successCapture(retrievalSuccess({ floor: floorFixture() })),
     })
 
     // Priced through the real tokenizer as an independent oracle; the strings
@@ -976,7 +1087,7 @@ it('refuses to price a held item no in-scene holder lists', () => {
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: retrievalSuccess({ floor }),
+      outcome: successCapture(retrievalSuccess({ floor })),
     }),
   ).toThrow('held item e_lamp has no in-scene holder listing it')
 })
@@ -1045,7 +1156,7 @@ describe('structural-floor formulas match the templates that render them', () =>
       mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: retrievalSuccess({ floor: floorFixture() }),
+      outcome: successCapture(retrievalSuccess({ floor: floorFixture() })),
     })
     const tokensOf = (id: string) =>
       payload.structural_floor.find((r) => r.target_id === id)?.tokens
@@ -1078,5 +1189,79 @@ describe('structural-floor formulas match the templates that render them', () =>
     expect(rendered).toContain(FLOOR_TEXTS.activeThread)
     expect(rendered).toContain(FLOOR_TEXTS.alwaysLore)
     expect(rendered).toContain(FLOOR_TEXTS.alwaysThread)
+  })
+})
+
+describe('captureFailureDetail', () => {
+  const SECRET = 'sk-probe-0123456789abcdef'
+
+  afterEach(() => {
+    __resetHttpCallKnownSecrets()
+  })
+
+  it.each<[string, unknown]>([
+    ['an empty message', new Error('')],
+    ['a whitespace-only message', new Error(' \n\t ')],
+    ['an empty thrown string', ''],
+  ])('reads %s as unknown error', (_label, source) => {
+    expect(captureFailureDetail(source)).toBe('unknown error')
+  })
+
+  it("trims an Error's message", () => {
+    expect(captureFailureDetail(new Error('  socket hang up \n'))).toBe('socket hang up')
+  })
+
+  it('takes a thrown non-Error as its text', () => {
+    expect(captureFailureDetail('nope')).toBe('nope')
+  })
+
+  it('spells out a thrown plain object rather than [object Object]', () => {
+    expect(captureFailureDetail({ code: 'E_GONE' })).toBe('{"code":"E_GONE"}')
+  })
+
+  it('keeps a message of exactly 1,000 characters whole', () => {
+    const message = 'x'.repeat(1_000)
+
+    expect(captureFailureDetail(new Error(message))).toBe(message)
+  })
+
+  it('counts the cap after the trim', () => {
+    expect(captureFailureDetail(new Error(`${'x'.repeat(1_000)}\n`))).toBe('x'.repeat(1_000))
+  })
+
+  it('caps a 1,001-character message at 1,000 characters ending in an ellipsis', () => {
+    const detail = captureFailureDetail(new Error('x'.repeat(1_001)))
+
+    expect(detail).toHaveLength(1_000)
+    expect(detail).toBe(`${'x'.repeat(999)}…`)
+  })
+
+  it('cuts at a code point, never inside a surrogate pair', () => {
+    expect(captureFailureDetail(`${'x'.repeat(998)}😀yy`)).toBe(`${'x'.repeat(998)}😀…`)
+  })
+
+  it('redacts a registered provider secret', () => {
+    registerProviderSecrets({ apiKey: SECRET })
+
+    expect(captureFailureDetail(new Error(`401 for key ${SECRET}`))).toBe('401 for key ***')
+  })
+
+  // Under the substring pass's length floor, only the URL pass can hide it.
+  it('redacts a short key inside a URL', () => {
+    registerProviderSecrets({ apiKey: 'abc' })
+
+    expect(captureFailureDetail(new Error('failed: https://a.test/v1?api_key=abc'))).toBe(
+      'failed: https://a.test/v1?api_key=***',
+    )
+  })
+
+  // Capped first, the key would be cut at the limit into a fragment no substring pass matches.
+  it('redacts before the cap, so a secret across the cut leaves no fragment', () => {
+    registerProviderSecrets({ apiKey: SECRET })
+
+    const detail = captureFailureDetail(new Error(`${'x'.repeat(990)}${SECRET} tail`))
+
+    expect(detail).toBe(`${'x'.repeat(990)}*** tail`)
+    expect(detail).not.toContain(SECRET.slice(0, 6))
   })
 })

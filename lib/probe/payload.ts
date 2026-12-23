@@ -1,10 +1,14 @@
 import {
   CAPTURE_VERSION,
   type CaptureCandidate,
+  type CaptureFailureReason,
+  type CaptureFailureStage,
   type CaptureKeywordInjection,
   type ProbeCapturePayload,
   type VecTargetKind,
 } from '@/lib/db'
+import { redactSecretsInText } from '@/lib/diagnostics'
+import type { EmbedderErrorKind } from '@/lib/embedder'
 import {
   buildQueryStack,
   countTokens,
@@ -22,20 +26,57 @@ import {
   type QueryStack,
   type RankedType,
   type RankerParams,
-  type RetrievalOutcome,
+  type RetrievalPartial,
+  type RetrievalSuccess,
   type RetrievalType,
   type StructuralFloor,
   type StateLineOptions,
   type ThreadRow,
 } from '@/lib/retrieval'
+import { messageOf } from '@/lib/thrown'
 import type { EntityViews } from '@/lib/world'
+
+export type CaptureFailure = {
+  reason: CaptureFailureReason
+  stage: CaptureFailureStage
+  /** Raw: buildCapturePayload stores it through captureFailureDetail. */
+  detail: string
+}
+
+/**
+ * What the phase hands the capture. No cancelled arm: a user stop is no fault and writes no
+ * capture (probe.md → Failed captures). `partial` is null for a pass that never started.
+ */
+export type CaptureOutcome =
+  | { ok: true; success: RetrievalSuccess }
+  | { ok: false; failure: CaptureFailure; partial: RetrievalPartial | null }
+
+// A failure the pass returns is captured under its own kind, so each kind must be a reason.
+type EmbedderKindsAreReasons = [EmbedderErrorKind] extends [CaptureFailureReason] ? true : never
+const _embedderKindsAreReasons: EmbedderKindsAreReasons = true
+void _embedderKindsAreReasons
+
+export const FAILURE_DETAIL_MAX_LENGTH = 1_000
+
+/** redactSecretsInText(messageOf(source)), trimmed, 'unknown error' when empty, capped with '…'. */
+export function captureFailureDetail(source: unknown): string {
+  // Redacted before the cap: a key cut at the limit leaves a fragment no substring pass matches.
+  const text = redactSecretsInText(messageOf(source)).trim()
+  if (text === '') return 'unknown error'
+  // Code points, so the cut never leaves half a surrogate pair.
+  const points = Array.from(text)
+  return points.length <= FAILURE_DETAIL_MAX_LENGTH
+    ? text
+    : `${points.slice(0, FAILURE_DETAIL_MAX_LENGTH - 1).join('')}…`
+}
 
 export type CapturePayloadInput = {
   branchId: string
   targetEntryId: string
   chapterId: string | null
   capturedAt: number
-  embeddingModelId: string
+  /** Null when a resolve failure found no model named on the story. */
+  embeddingModelId: string | null
   mode: 'light' | 'deep'
   params: RankerParams
   settings: {
@@ -49,7 +90,7 @@ export type CapturePayloadInput = {
   promptBufferTokens: number
   /** The scan surface the pass ran with (retrieval.md → Keyword scan surface). */
   scanText: string
-  outcome: RetrievalOutcome
+  outcome: CaptureOutcome
 }
 
 const candidateOf = (
@@ -246,6 +287,15 @@ const floorRowsOf = (floor: StructuralFloor | null): ProbeCapturePayload['struct
   return rows
 }
 
+// What a pass that never started reached; queriesOf still writes its three absent slots.
+const NOTHING_REACHED: Omit<RetrievalPartial, 'stage'> = {
+  queries: null,
+  floor: null,
+  bundles: {},
+  keywordInjections: [],
+  queryRedundancy: [],
+}
+
 export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePayload {
   const { outcome, mode } = input
   const {
@@ -254,7 +304,7 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
     bundles,
     keywordInjections,
     queryRedundancy,
-  } = outcome.ok ? outcome : outcome.partial
+  } = outcome.ok ? outcome.success : (outcome.partial ?? NOTHING_REACHED)
 
   return {
     branch_id: input.branchId,
@@ -289,14 +339,13 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
     structural_floor: floorRowsOf(floor),
     keyword_injections: keywordInjections.map(injectionOf),
     prompt_buffer_tokens: input.promptBufferTokens,
-    // outcome.failure.staleCount (a failure's dirty-row count) is one scalar;
-    // there is no per-type split to spread it across, so this stays zero
-    // rather than guessing which type(s) it belonged to.
+    // Zero on a failure: the pass's one dirty-row scalar has no per-type split to spread
+    // across, so this stays zero rather than guessing which type(s) it belonged to.
     stale_counts: outcome.ok
-      ? { ...outcome.staleCounts }
+      ? { ...outcome.success.staleCounts }
       : { entities: 0, lore: 0, happenings: 0, threads: 0, chapters: 0 },
-    // Null for a cancel as for a success: failure_reason records a FAULT and a user
-    // stop is not one. Unreachable today; it is why cancelled is not an EmbedderErrorKind.
-    failure_reason: outcome.ok || outcome.cancelled ? null : outcome.failure.reason,
+    failure_reason: outcome.ok ? null : outcome.failure.reason,
+    failure_stage: outcome.ok ? null : outcome.failure.stage,
+    failure_detail: outcome.ok ? null : captureFailureDetail(outcome.failure.detail),
   }
 }

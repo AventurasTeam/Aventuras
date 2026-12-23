@@ -135,6 +135,8 @@ const capturePayload = (): ProbeCapturePayload => ({
   prompt_buffer_tokens: 1840,
   stale_counts: { entities: 0, lore: 0, happenings: 0, threads: 0, chapters: 0 },
   failure_reason: null,
+  failure_stage: null,
+  failure_detail: null,
 })
 
 describe('compressPayload', () => {

@@ -13,8 +13,8 @@ export {
   reserveCaptureMode,
 } from './mode'
 export type { CaptureReservation } from './mode'
-export { buildCapturePayload } from './payload'
-export type { CapturePayloadInput } from './payload'
+export { buildCapturePayload, captureFailureDetail, FAILURE_DETAIL_MAX_LENGTH } from './payload'
+export type { CaptureFailure, CaptureOutcome, CapturePayloadInput } from './payload'
 export {
   capturesForStoryQuery,
   clearCapturesForStoryOp,

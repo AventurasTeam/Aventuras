@@ -3,7 +3,12 @@ import { inheritedEntryMetadata, queryRows } from '@/lib/db'
 import { composeRetrievalEmbedDeps, refreshEmbeddingStatus } from '@/lib/embedder-swap'
 import { generateId } from '@/lib/ids'
 import { promptProse } from '@/lib/piggyback'
-import { commitCaptureMode, reserveCaptureMode, writeProbeCapture } from '@/lib/probe'
+import {
+  commitCaptureMode,
+  reserveCaptureMode,
+  writeProbeCapture,
+  type CaptureOutcome,
+} from '@/lib/probe'
 import {
   awarenessScope,
   buildScanText,
@@ -14,7 +19,6 @@ import {
   RETRIEVAL_TYPES,
   RetrievalFaultError,
   runRetrieval,
-  type RetrievalOutcome,
   type RetrievalType,
 } from '@/lib/retrieval'
 import { appSettingsStore } from '@/lib/stores'
@@ -181,7 +185,7 @@ async function* boundedRetrieval(
   // arm below — an abort raised outside the embed has no outcome to carry it.
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
 
-  const captureProbe = async (probed: RetrievalOutcome): Promise<void> => {
+  const captureProbe = async (probed: CaptureOutcome): Promise<void> => {
     // The app gate is live: getAppSettings() rebuilds from store state per call,
     // so a mid-pass toggle is honored (observability.md → Store ownership and
     // gate wiring). The story gate is the pass-start snapshot.
@@ -247,7 +251,16 @@ async function* boundedRetrieval(
       reason: failure.reason,
       staleCount: failure.staleCount,
     })
-    await captureProbe(outcome)
+    // probe.md → Failed captures: a timeout is captured as `call`, whatever reason the run keeps.
+    await captureProbe({
+      ok: false,
+      failure: {
+        reason: expired ? 'call' : failure.reason,
+        stage: outcome.partial.stage,
+        detail: failure.detail,
+      },
+      partial: outcome.partial,
+    })
     return { status: 'failed', error: { kind: 'embedder', ...failure } }
   }
 
@@ -314,7 +327,7 @@ async function* boundedRetrieval(
     ctx.log.warn('retrieval.candidate_too_large', { ...row, typeBudget: budgets[row.type] })
 
   ctx.intermediates[RETRIEVAL_INTERMEDIATE_KEY] = outcome
-  await captureProbe(outcome)
+  await captureProbe({ ok: true, success: outcome })
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
 
   // Downstream of the abort poll on purpose: bumping a cancelled turn's counters

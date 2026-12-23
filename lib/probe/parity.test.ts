@@ -17,7 +17,14 @@ import {
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 
-import { captureInput, queryStack, querySlots, seededDb, settings } from './__tests__/fixtures'
+import {
+  captureInput,
+  queryStack,
+  querySlots,
+  seededDb,
+  settings,
+  successCapture,
+} from './__tests__/fixtures'
 import { seedDecayingStory, stubbedVec } from './__tests__/sim-fixtures'
 import { buildCapturePayload } from './payload'
 import { capturesForStoryQuery, decodeCapture } from './read'
@@ -405,7 +412,9 @@ async function storedPayload(
         ...settings,
         retrievalBudgets: { ...settings.retrievalBudgets, [state.type]: state.budget },
       },
-      outcome: retrievalSuccess({ bundles: { [state.type]: prod }, queries: stack }),
+      outcome: successCapture(
+        retrievalSuccess({ bundles: { [state.type]: prod }, queries: stack }),
+      ),
     }),
   )
   // The writer swallows its own failures, so an unasserted 'failed' would leave
@@ -539,7 +548,9 @@ describe('replay recomputes rather than echoing', () => {
           ...settings,
           retrievalBudgets: { ...settings.retrievalBudgets, lore: 1 },
         },
-        outcome: retrievalSuccess({ bundles: { lore: captured }, queries: queryStack() }),
+        outcome: successCapture(
+          retrievalSuccess({ bundles: { lore: captured }, queries: queryStack() }),
+        ),
       }),
     )
     const retunedParams: RankerParams = {
@@ -791,7 +802,9 @@ describe('replayType', () => {
       captureInput({
         id: 'pc_light',
         mode: 'light',
-        outcome: retrievalSuccess({ bundles: { happenings: prod }, queries: queryStack() }),
+        outcome: successCapture(
+          retrievalSuccess({ bundles: { happenings: prod }, queries: queryStack() }),
+        ),
       }),
     )
     const q = capturesForStoryQuery('st_1')
@@ -860,7 +873,7 @@ describe('parity — a pass whose rows decay', () => {
 
     const written = await writeProbeCapture(
       { runInTransaction },
-      captureInput({ id: 'pc_decay', mode: 'deep', outcome }),
+      captureInput({ id: 'pc_decay', mode: 'deep', outcome: successCapture(outcome) }),
     )
     expect(written).toBe('written')
     const q = capturesForStoryQuery('st_1')

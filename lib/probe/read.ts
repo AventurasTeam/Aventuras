@@ -1,7 +1,6 @@
-import type { ProbeCapturePayload, RowQuery, SqlOp } from '@/lib/db'
+import type { CaptureFailureReason, ProbeCapturePayload, RowQuery, SqlOp } from '@/lib/db'
 import { CAPTURE_VERSION, rowQuery } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import type { EmbedderErrorKind } from '@/lib/embedder'
 import { TOKENIZER_IDENTITY } from '@/lib/retrieval'
 
 import { decompressPayload } from './compress'
@@ -14,7 +13,7 @@ export type StoredCapture = {
   branchId: string
   capturedAt: number
   captureMode: ProbeCapturePayload['capture_mode']
-  failureReason: EmbedderErrorKind | null
+  failureReason: CaptureFailureReason | null
   payloadSize: number | null
   payload: ProbeCapturePayload
 }
@@ -74,7 +73,7 @@ export function decodeCapture(row: readonly unknown[]): StoredCapture {
     string,
     number,
     ProbeCapturePayload['capture_mode'],
-    EmbedderErrorKind | null,
+    CaptureFailureReason | null,
     number | null,
     Uint8Array,
   ]

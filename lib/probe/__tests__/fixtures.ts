@@ -7,9 +7,12 @@ import {
   rankPerType,
   RANKER_DEFAULTS,
   type QueryStackInput,
+  type RetrievalPartial,
+  type RetrievalSuccess,
 } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 
+import type { CaptureFailure, CaptureOutcome } from '../payload'
 import type { CaptureWriteInput } from '../writer'
 
 // Every scored field distinct: a same-valued pair (0, false, 0.605 == 0.605)
@@ -54,6 +57,18 @@ export const queryStack = (overrides: Partial<QueryStackInput> = {}) =>
 export const successOutcome = () =>
   retrievalSuccess({ bundles: { lore: loreBundle() }, queries: queryStack() })
 
+/** A capture of a pass that succeeded; `successOutcome()` unless one is given. */
+export const successCapture = (success: RetrievalSuccess = successOutcome()): CaptureOutcome => ({
+  ok: true,
+  success,
+})
+
+/** A capture of a failed pass. Omitting `partial` means the pass never started. */
+export const failureCapture = (
+  failure: CaptureFailure,
+  partial: RetrievalPartial | null = null,
+): CaptureOutcome => ({ ok: false, failure, partial })
+
 export const settings = {
   retrievalBudgets: { entities: 1200, lore: 1800, happenings: 1500, threads: 400, chapters: 600 },
   fullChapterInBuffer: false,
@@ -97,6 +112,6 @@ export const captureInput = (overrides: Partial<CaptureWriteInput> = {}): Captur
   settings,
   promptBufferTokens: 0,
   scanText: '',
-  outcome: successOutcome(),
+  outcome: successCapture(),
   ...overrides,
 })

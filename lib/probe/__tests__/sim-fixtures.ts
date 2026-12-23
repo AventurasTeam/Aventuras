@@ -32,7 +32,7 @@ import { loadChapterRanges } from '@/lib/retrieval/source-rows'
 
 import { capturesForStoryQuery, decodeCapture } from '../read'
 import { writeProbeCapture } from '../writer'
-import { captureInput, queryStack, seededDb, settings } from './fixtures'
+import { captureInput, queryStack, seededDb, settings, successCapture } from './fixtures'
 
 export type RankInputs = {
   params: RankerParams
@@ -220,7 +220,7 @@ async function captureBoth(
         params: inputs.params,
         settings: { ...settings, retrievalBudgets: { ...inputs.budgets } },
         scanText,
-        outcome,
+        outcome: successCapture(outcome),
       }),
     )
     // The writer swallows its own failures, and an unwritten capture leaves nothing to decode.

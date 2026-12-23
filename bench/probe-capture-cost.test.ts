@@ -6,7 +6,7 @@ import { describe, it } from 'vitest'
 
 import { STORY_SETTINGS_DEFAULTS } from '@/lib/db'
 import { buildCapturePayload, type CapturePayloadInput } from '@/lib/probe'
-import { RANKER_DEFAULTS, runRetrieval, type RetrievalOutcome } from '@/lib/retrieval'
+import { RANKER_DEFAULTS, runRetrieval, type RetrievalSuccess } from '@/lib/retrieval'
 
 import { build, median, passInputs, TOP_SCALE } from './fixture'
 
@@ -46,7 +46,7 @@ const medianOf = (fn: () => unknown): number => {
 const kb = (bytes: number): string =>
   bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)}MB` : `${Math.round(bytes / 1000)}KB`
 
-function captureInputFor(outcome: RetrievalOutcome, mode: 'light' | 'deep'): CapturePayloadInput {
+function captureInputFor(outcome: RetrievalSuccess, mode: 'light' | 'deep'): CapturePayloadInput {
   return {
     branchId: 'br_bench',
     targetEntryId: 'ent_0000000',
@@ -66,7 +66,7 @@ function captureInputFor(outcome: RetrievalOutcome, mode: 'light' | 'deep'): Cap
     promptBufferTokens: 2_400,
     // The default one-entry surface, so the payload is sized like a real one.
     scanText: 'What does the party do next?\nThe bridge fell during the third night of the siege.',
-    outcome,
+    outcome: { ok: true, success: outcome },
   }
 }
 

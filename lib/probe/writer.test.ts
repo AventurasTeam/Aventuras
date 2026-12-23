@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { logger } from '@/lib/diagnostics'
-import { retrievalFailure } from '@/lib/retrieval/__tests__/outcome'
 
-import { captureInput, seededDb } from './__tests__/fixtures'
+import { captureInput, failureCapture, seededDb } from './__tests__/fixtures'
 import { compressPayload, decompressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import { writeProbeCapture, type CaptureWriteInput } from './writer'
@@ -70,16 +69,41 @@ describe('writeProbeCapture', () => {
 
   it('derives failure_reason from a failed outcome instead of a caller-supplied field', async () => {
     const { sqlite, runInTransaction } = await seededDb()
-    const failedOutcome = retrievalFailure({
-      reason: 'call',
-      detail: 'provider unreachable',
-      staleCount: null,
-    })
 
-    await writeProbeCapture({ runInTransaction }, captureInput({ outcome: failedOutcome }))
+    await writeProbeCapture(
+      { runInTransaction },
+      captureInput({
+        outcome: failureCapture({
+          reason: 'call',
+          stage: 'query_embed',
+          detail: 'provider unreachable',
+        }),
+      }),
+    )
 
     const row = sqlite.prepare('SELECT failure_reason FROM probe_captures WHERE id = ?').get('pc_1')
     expect(row).toMatchObject({ failure_reason: 'call' })
+  })
+
+  it('writes a null model id for a resolve failure whose story names no model', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+
+    await writeProbeCapture(
+      { runInTransaction },
+      captureInput({
+        embeddingModelId: null,
+        outcome: failureCapture({
+          reason: 'init',
+          stage: 'resolve',
+          detail: 'embedder not configured: no-model',
+        }),
+      }),
+    )
+
+    const row = sqlite
+      .prepare('SELECT embedding_model_id, failure_reason FROM probe_captures WHERE id = ?')
+      .get('pc_1')
+    expect(row).toMatchObject({ embedding_model_id: null, failure_reason: 'init' })
   })
 
   it('evicts the oldest across branches at the 101st capture for the story, without touching another story', async () => {
