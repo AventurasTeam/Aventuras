@@ -20,11 +20,24 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function mountHub(params: HubRouteParams, reactStrictMode = false) {
+type HubProps = { current: HubRouteParams; enabled?: boolean }
+
+function mountHub(params: HubRouteParams, reactStrictMode = false, enabled = true) {
+  const initialProps: HubProps = { current: params, enabled }
   return renderHook(
-    ({ current }: { current: HubRouteParams }) => useHubParams(current, clearParams, HUB_STORY_DB),
-    { initialProps: { current: params }, reactStrictMode },
+    ({ current, enabled: on = true }: HubProps) =>
+      useHubParams(current, clearParams, HUB_STORY_DB, on),
+    { initialProps, reactStrictMode },
   )
+}
+
+const mountHubOff = (params: HubRouteParams, reactStrictMode = false) =>
+  mountHub(params, reactStrictMode, false)
+
+function expectUntouched() {
+  expect(diagnosticsHubStore.selectFromParam).not.toHaveBeenCalled()
+  expect(diagnosticsHubStore.refreshSelection).not.toHaveBeenCalled()
+  expect(clearParams).not.toHaveBeenCalled()
 }
 
 describe('useHubParams', () => {
@@ -111,5 +124,71 @@ describe('useHubParams', () => {
     cleanup()
     mountHub({}, true)
     expect(diagnosticsHubStore.refreshSelection).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([false, true])(
+    'holds a param while diagnostics is off and applies it once on turning on (StrictMode %s)',
+    (reactStrictMode) => {
+      const { rerender } = mountHubOff({ branch: 'br_1' }, reactStrictMode)
+      rerender({ current: { branch: 'br_1' }, enabled: false })
+      expectUntouched()
+
+      rerender({ current: { branch: 'br_1' }, enabled: true })
+      rerender({ current: { branch: 'br_1' }, enabled: true })
+      rerender({ current: {}, enabled: true })
+      expect(diagnosticsHubStore.selectFromParam).toHaveBeenCalledTimes(1)
+      expect(diagnosticsHubStore.selectFromParam).toHaveBeenCalledWith(
+        { kind: 'branch', branchId: 'br_1' },
+        HUB_STORY_DB,
+      )
+      expect(clearParams).toHaveBeenCalledTimes(1)
+      expect(diagnosticsHubStore.refreshSelection).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([false, true])(
+    'runs the mount refresh once on turning on with no param (StrictMode %s)',
+    (reactStrictMode) => {
+      const { rerender } = mountHubOff({}, reactStrictMode)
+      expectUntouched()
+
+      rerender({ current: {}, enabled: true })
+      rerender({ current: {}, enabled: false })
+      rerender({ current: {}, enabled: true })
+      expect(diagnosticsHubStore.refreshSelection).toHaveBeenCalledTimes(1)
+      expect(diagnosticsHubStore.refreshSelection).toHaveBeenCalledWith(HUB_STORY_DB)
+      expect(diagnosticsHubStore.selectFromParam).not.toHaveBeenCalled()
+      expect(clearParams).not.toHaveBeenCalled()
+    },
+  )
+
+  it('applies the param that is there on turning on, not the one it opened with', () => {
+    const { rerender } = mountHubOff({ branch: 'br_1' })
+    rerender({ current: { story: 'story_2' }, enabled: false })
+    rerender({ current: { story: 'story_2' }, enabled: true })
+    expect(diagnosticsHubStore.selectFromParam).toHaveBeenCalledTimes(1)
+    expect(diagnosticsHubStore.selectFromParam).toHaveBeenCalledWith(
+      { kind: 'story', storyId: 'story_2' },
+      HUB_STORY_DB,
+    )
+  })
+
+  it('runs the mount refresh when the param it opened with is gone on turning on', () => {
+    const { rerender } = mountHubOff({ branch: 'br_1' })
+    rerender({ current: {}, enabled: false })
+    rerender({ current: {}, enabled: true })
+    expect(diagnosticsHubStore.selectFromParam).not.toHaveBeenCalled()
+    expect(diagnosticsHubStore.refreshSelection).toHaveBeenCalledTimes(1)
+  })
+
+  it('applies a param again that arrives while diagnostics is off, once it is on', () => {
+    const { rerender } = mountHub({ branch: 'br_1' })
+    rerender({ current: {}, enabled: false })
+    rerender({ current: { branch: 'br_1' }, enabled: false })
+    expect(diagnosticsHubStore.selectFromParam).toHaveBeenCalledTimes(1)
+
+    rerender({ current: { branch: 'br_1' }, enabled: true })
+    expect(diagnosticsHubStore.selectFromParam).toHaveBeenCalledTimes(2)
+    expect(clearParams).toHaveBeenCalledTimes(2)
   })
 })
