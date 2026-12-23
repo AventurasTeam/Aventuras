@@ -10,6 +10,7 @@ import type { readSceneSource as ReadSceneSource } from '@/lib/pipeline'
 import {
   characterRelationshipsStore,
   entitiesStore,
+  entriesStore,
   generationStore,
   resetAllStores,
 } from '@/lib/stores'
@@ -21,6 +22,7 @@ import { reverseReplayDeltas } from '../delta/reverse-replay'
 import { registerEntities } from '../entities/register'
 import { registerCharacterRelationships } from '../relationships/register'
 import type { loadHeadTurn as LoadHeadTurn } from '../story-entries/head-turn'
+import { undoLastAction } from '../story-entries/undo'
 
 // Runs `onCall` before each `loadHeadTurn` read; the second is the tail lock's in-lock re-read.
 const headTurnHook = vi.hoisted(() => ({
@@ -183,6 +185,62 @@ describe('saveEntity', () => {
     expect(restored.description).toBe('A courier.')
     expect(restored.tags).toEqual(['courier'])
     expect(restored.state).toEqual(row.state)
+  })
+
+  it('CTRL-Z of a save that cleaned legacy lists puts their stored spellings and order back', async () => {
+    const { db, ctx } = await setup()
+    const kael = character('char_kael', 'Kael')
+    await db.insert(entities).values({
+      ...kael,
+      tags: ['iron  pact', 'Ame\u0301lie'],
+      keywords: ['the  grey wolf', 'Ame\u0301lie  Vane'],
+      state: {
+        ...(kael.state as CharacterState),
+        traits: ['nai\u0308ve', 'former  soldier'],
+        drives: ['find  the crown', 'avenge Zoe\u0308'],
+      },
+    })
+    entriesStore.hydrate('br_1', [])
+    const row = await rowOf(db, 'char_kael')
+    const draft = characterDraftFrom(row, [])
+
+    const result = await saveEntity(
+      {
+        kind: 'character',
+        branchId: 'br_1',
+        row,
+        draft: {
+          ...draft,
+          tags: [...draft.tags, 'fugitive'],
+          keywords: [...draft.keywords, 'the courier'],
+          traits: [...draft.traits, 'wary'],
+          drives: [...draft.drives, 'reach the sea'],
+        },
+        relationships: [],
+      },
+      ctx,
+    )
+    expect(result).toEqual({ status: 'ok', id: 'char_kael' })
+    expect(await rowOf(db, 'char_kael')).toMatchObject({
+      tags: ['iron pact', 'Am\u00e9lie', 'fugitive'],
+      keywords: ['the grey wolf', 'Am\u00e9lie Vane', 'the courier'],
+      state: {
+        traits: ['na\u00efve', 'former soldier', 'wary'],
+        drives: ['find the crown', 'avenge Zo\u00eb', 'reach the sea'],
+      },
+    })
+
+    expect(await undoLastAction('br_1', ctx)).toEqual({ status: 'ok' })
+    expect(await rowOf(db, 'char_kael')).toEqual({
+      ...row,
+      tags: ['iron  pact', 'Ame\u0301lie'],
+      keywords: ['the  grey wolf', 'Ame\u0301lie  Vane'],
+      state: {
+        ...row.state,
+        traits: ['nai\u0308ve', 'former  soldier'],
+        drives: ['find  the crown', 'avenge Zoe\u0308'],
+      },
+    })
   })
 
   it('creates a location with a generated id, unplaced', async () => {
