@@ -1,0 +1,748 @@
+import { NavigationContext } from '@react-navigation/native'
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useState } from 'react'
+import { Pressable, View } from 'react-native'
+import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+
+import { HubRowList, type RowExpansion } from './row-list'
+
+// CI runs plays several times slower than local; every wait uses this.
+const WAIT = { timeout: 5000 }
+// Past the list's 150 ms rest window, with room for CI's slower clock.
+const REST_MS = 400
+const ADD_TOP = 'Add a row at the top'
+const ADD_AT_3 = 'Add a row at index 3'
+const EXPAND_FIRST = 'Expand row 0'
+const REMOVE_FOCUS_ROW = 'Remove the focus row'
+const REMOVE_LAST_10 = 'Remove the last 10 rows'
+const NO_EXPANSION = 'No expansion from the list'
+const FOOTER = 'Load older'
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, REST_MS))
+
+async function frames(count: number) {
+  for (let frame = 0; frame < count; frame += 1) {
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+}
+
+type DemoRow = { id: string; label: string }
+
+function makeRows(count: number): DemoRow[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `row-${index}`,
+    label: `Row ${index}`,
+  }))
+}
+
+// Row 0's details are twice as tall, so closing it for another row shrinks the list. An added row is
+// taller than the list's estimate, the others shorter.
+function DemoRowView({ row, expansion }: { row: DemoRow; expansion: RowExpansion | undefined }) {
+  return (
+    <View testID={`demo-row-${row.id}`} className="border-b border-border px-3">
+      <Pressable
+        role="button"
+        aria-expanded={expansion?.expanded}
+        onPress={() => {
+          if (expansion !== undefined) expansion.onExpandedChange(!expansion.expanded)
+        }}
+        className="justify-center"
+        style={{ height: row.id.startsWith('new-') ? 60 : 40 }}
+      >
+        <Text size="sm">{row.label}</Text>
+      </Pressable>
+      {expansion === undefined ? (
+        <Text size="xs" variant="muted">
+          {NO_EXPANSION}
+        </Text>
+      ) : null}
+      {expansion?.expanded ? (
+        <View style={{ height: row.id === 'row-0' ? 320 : 160 }}>
+          <Text size="xs">{`${row.label} details`}</Text>
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+type HarnessProps = {
+  count: number
+  singleOpen?: boolean
+  initialFocusId?: string | null
+  onFocusDone?: () => void
+  withFooter?: boolean
+  /** The most rows kept: an insert past it drops the last, as the capture buffers do. */
+  cap?: number
+  /** No height, so no row can ever be in view. */
+  collapsed?: boolean
+}
+
+function Harness({
+  count,
+  singleOpen = false,
+  initialFocusId = null,
+  onFocusDone,
+  withFooter = false,
+  cap = Number.POSITIVE_INFINITY,
+  collapsed = false,
+}: HarnessProps) {
+  const [rows, setRows] = useState(() => makeRows(count))
+  const [added, setAdded] = useState(0)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [focusId, setFocusId] = useState<string | null>(initialFocusId)
+  const insertAt = (index: number) => {
+    const row = { id: `new-${added}`, label: `New ${added}` }
+    setAdded(added + 1)
+    setRows((current) => [...current.slice(0, index), row, ...current.slice(index)].slice(0, cap))
+  }
+  return (
+    <View className="gap-2 p-4">
+      <View className="flex-row flex-wrap gap-2">
+        <Button variant="secondary" size="sm" onPress={() => insertAt(0)}>
+          <Text>{ADD_TOP}</Text>
+        </Button>
+        <Button variant="secondary" size="sm" onPress={() => insertAt(3)}>
+          <Text>{ADD_AT_3}</Text>
+        </Button>
+        <Button variant="secondary" size="sm" onPress={() => setExpandedId('row-0')}>
+          <Text>{EXPAND_FIRST}</Text>
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={() => setRows((current) => current.filter((row) => row.id !== focusId))}
+        >
+          <Text>{REMOVE_FOCUS_ROW}</Text>
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={() => setRows((current) => current.slice(0, -10))}
+        >
+          <Text>{REMOVE_LAST_10}</Text>
+        </Button>
+      </View>
+      <Text testID="expanded-id">{expandedId ?? 'none'}</Text>
+      <View className={collapsed ? 'h-0' : 'h-96 border border-border'}>
+        <HubRowList
+          items={rows}
+          keyOf={(row) => row.id}
+          renderRow={(row, expansion) => <DemoRowView row={row} expansion={expansion} />}
+          {...(singleOpen ? { expandedId, onExpandedChange: setExpandedId } : {})}
+          focusId={focusId}
+          onFocusDone={() => {
+            onFocusDone?.()
+            setFocusId(null)
+          }}
+          footer={withFooter ? <Text testID="list-footer">{FOOTER}</Text> : undefined}
+        />
+      </View>
+    </View>
+  )
+}
+
+type SectionItem =
+  | { kind: 'heading'; id: string; title: string }
+  | { kind: 'call' | 'log'; id: string; label: string }
+
+const SECTION_ITEMS: readonly SectionItem[] = [
+  { kind: 'heading', id: 'calls', title: 'Calls (2)' },
+  { kind: 'call', id: 'call-0', label: 'Call 0' },
+  { kind: 'call', id: 'call-1', label: 'Call 1' },
+  { kind: 'heading', id: 'logs', title: 'Logs (2)' },
+  { kind: 'log', id: 'log-0', label: 'Log 0' },
+  { kind: 'log', id: 'log-1', label: 'Log 1' },
+]
+
+/** 7b.6's shape: one list of headings and two row kinds, each kind with its own open row. */
+function SectionsHarness() {
+  const [openCall, setOpenCall] = useState<string | null>(null)
+  const [openLog, setOpenLog] = useState<string | null>(null)
+  return (
+    <View className="h-96 p-4">
+      <HubRowList
+        items={SECTION_ITEMS}
+        keyOf={(item) => item.id}
+        renderRow={(item) => {
+          if (item.kind === 'heading') return <Text size="sm">{item.title}</Text>
+          const open = item.kind === 'call' ? openCall : openLog
+          const setOpen = item.kind === 'call' ? setOpenCall : setOpenLog
+          return (
+            <DemoRowView
+              row={{ id: item.id, label: item.label }}
+              expansion={{
+                expanded: open === item.id,
+                onExpandedChange: (expanded) => setOpen(expanded ? item.id : null),
+              }}
+            />
+          )
+        }}
+      />
+    </View>
+  )
+}
+
+/** Just the slice useIsRouteFocused reads, with focus driven from a play. */
+function stubNavigation() {
+  const listeners = new Map<string, Set<() => void>>()
+  let focused = false
+  return {
+    value: {
+      isFocused: () => focused,
+      addListener: (event: string, listener: () => void) => {
+        const set = listeners.get(event) ?? new Set<() => void>()
+        set.add(listener)
+        listeners.set(event, set)
+        return () => set.delete(listener)
+      },
+    },
+    reset(next: boolean) {
+      focused = next
+    },
+    emit(event: 'focus' | 'blur') {
+      focused = event === 'focus'
+      listeners.get(event)?.forEach((listener) => listener())
+    },
+  }
+}
+
+const coveredHub = stubNavigation()
+
+const meta: Meta<typeof Harness> = {
+  title: 'Compounds/Diagnostics/HubRowList',
+  component: Harness,
+  parameters: { layout: 'fullscreen' },
+}
+
+export default meta
+type Story = StoryObj<typeof Harness>
+
+function scroller(): HTMLElement {
+  const track = screen.getByRole('list')
+  if (track.parentElement === null) throw new Error('The list has no scroller')
+  return track.parentElement
+}
+
+const rowEl = (id: string) => screen.queryByTestId(`demo-row-${id}`)
+const listSize = () => screen.getAllByRole('listitem')[0]?.getAttribute('aria-setsize')
+// The drawn header, not the virtualizer's slot: a slot can sit right while its content doesn't.
+const headerTop = (testId: string) =>
+  within(screen.getByTestId(testId)).getByRole('button').getBoundingClientRect().top
+
+/** The row at the top of the view: its test id and its header's top on screen. */
+function topRow(): { testId: string; top: number } {
+  const box = scroller().getBoundingClientRect()
+  const first = screen
+    .queryAllByTestId(/^demo-row-/)
+    .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+    .filter(({ rect }) => rect.bottom > box.top + 1)
+    .sort((a, b) => a.rect.top - b.rect.top)[0]
+  if (first === undefined) throw new Error('No row is in view')
+  const testId = first.el.getAttribute('data-testid') ?? ''
+  return { testId, top: headerTop(testId) }
+}
+
+const drift = (row: { testId: string; top: number }) => headerTop(row.testId) - row.top
+
+const expectInPlace = (row: { testId: string; top: number }) =>
+  expect(Math.abs(drift(row))).toBeLessThanOrEqual(1)
+
+/** Adds the row and renders it before returning, so a check right after sees that same commit. */
+const addNow = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+function touchOn(target: Element) {
+  // RN Web's responder reads the first changed touch, so the event must carry one.
+  const touch = new Touch({ identifier: 0, target, clientX: 10, clientY: 10 })
+  fireEvent.touchStart(target, {
+    touches: [touch],
+    targetTouches: [touch],
+    changedTouches: [touch],
+  })
+  return () => fireEvent.touchEnd(target, { changedTouches: [touch] })
+}
+
+async function expectAtTheTop(id: string) {
+  await waitFor(() => {
+    const offset = headerTop(`demo-row-${id}`) - scroller().getBoundingClientRect().top
+    expect(Math.abs(offset)).toBeLessThanOrEqual(1)
+  }, WAIT)
+}
+
+async function scrollListTo(offset: number) {
+  scroller().scrollTop = offset
+  await waitFor(() => expect(Math.abs(scroller().scrollTop - offset)).toBeLessThan(2), WAIT)
+  await settle()
+}
+
+/** No `expandedId` or `onExpandedChange`: every row gets `undefined`. */
+export const NoExpansionWithoutTheProps: Story = {
+  args: { count: 30 },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    const rows = screen.getAllByTestId(/^demo-row-/)
+    await expect(screen.getAllByText(NO_EXPANSION)).toHaveLength(rows.length)
+    await expect(screen.getByRole('button', { name: 'Row 0' })).not.toHaveAttribute('aria-expanded')
+  },
+}
+
+/** With both props the list holds one open row: opening another closes the first. */
+export const SingleOpenHandsEachRowItsState: Story = {
+  args: { count: 30, singleOpen: true },
+  play: async () => {
+    const trigger = (label: string) => screen.getByRole('button', { name: label })
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await expect(trigger('Row 1')).toHaveAttribute('aria-expanded', 'false')
+
+    await userEvent.click(trigger('Row 1'))
+    await waitFor(() => expect(trigger('Row 1')).toHaveAttribute('aria-expanded', 'true'), WAIT)
+    await expect(screen.getByTestId('expanded-id')).toHaveTextContent('row-1')
+
+    await userEvent.click(trigger('Row 2'))
+    await waitFor(() => expect(trigger('Row 2')).toHaveAttribute('aria-expanded', 'true'), WAIT)
+    await expect(trigger('Row 1')).toHaveAttribute('aria-expanded', 'false')
+
+    await userEvent.click(trigger('Row 2'))
+    await waitFor(() => expect(screen.getByTestId('expanded-id')).toHaveTextContent('none'), WAIT)
+  },
+}
+
+/**
+ * A host that gives each row its own expansion keeps a Calls row and a Logs row open at once, each
+ * pushing the rows below it down.
+ */
+export const HostKeepsTwoRowsOpen: Story = {
+  args: { count: 0 },
+  render: () => <SectionsHarness />,
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Call 1' }, WAIT))
+    await userEvent.click(screen.getByRole('button', { name: 'Log 0' }))
+    await waitFor(() => expect(screen.getByText('Call 1 details')).toBeVisible(), WAIT)
+    await expect(screen.getByText('Log 0 details')).toBeVisible()
+    await waitFor(() => {
+      const bottom = (id: string) => rowEl(id)!.getBoundingClientRect().bottom
+      expect(headerTop('demo-row-log-0')).toBeGreaterThanOrEqual(bottom('call-1') - 1)
+      expect(headerTop('demo-row-log-1')).toBeGreaterThanOrEqual(bottom('log-0') - 1)
+    }, WAIT)
+    await expect(screen.getByRole('button', { name: 'Call 1' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    await expect(screen.getByRole('button', { name: 'Log 0' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+  },
+}
+
+/** A focus 250 rows down is scrolled to the top of the view, then reported done once. */
+export const FarFocusScrolledIntoViewThenDone: Story = {
+  args: { count: 300, initialFocusId: 'row-250', onFocusDone: fn() },
+  play: async ({ args }) => {
+    await waitFor(() => expect(args.onFocusDone).toHaveBeenCalledTimes(1), WAIT)
+    await expectAtTheTop('row-250')
+    await settle()
+    await expect(args.onFocusDone).toHaveBeenCalledTimes(1)
+    await expectAtTheTop('row-250')
+  },
+}
+
+/** A focus no row has (it left the buffer) is done at once, and nothing scrolls. */
+export const AbsentFocusDoneAtOnce: Story = {
+  args: { count: 300, initialFocusId: 'row-missing', onFocusDone: fn() },
+  play: async ({ args }) => {
+    await waitFor(() => expect(args.onFocusDone).toHaveBeenCalledTimes(1), WAIT)
+    await expect(scroller().scrollTop).toBe(0)
+    await expect(rowEl('row-0')).not.toBeNull()
+  },
+}
+
+/** A covered hub's list neither scrolls to its focus nor reports it, until its route is focused. */
+export const UnfocusedRouteNeitherScrollsNorReports: Story = {
+  args: { count: 300, initialFocusId: 'row-250', onFocusDone: fn() },
+  beforeEach: () => {
+    coveredHub.reset(false)
+  },
+  render: (args) => (
+    <NavigationContext.Provider value={coveredHub.value as never}>
+      <Harness {...args} />
+    </NavigationContext.Provider>
+  ),
+  play: async ({ args }) => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await settle()
+    await expect(args.onFocusDone).not.toHaveBeenCalled()
+    await expect(scroller().scrollTop).toBe(0)
+    // Mounted far below, ready to scroll to.
+    await expect(headerTop('demo-row-row-250')).toBeGreaterThan(
+      scroller().getBoundingClientRect().bottom,
+    )
+
+    coveredHub.emit('focus')
+
+    await waitFor(() => expect(args.onFocusDone).toHaveBeenCalledTimes(1), WAIT)
+    await expectAtTheTop('row-250')
+  },
+}
+
+/** An absent focus isn't reported either, until the list's route is focused. */
+export const UnfocusedRouteHoldsAnAbsentFocus: Story = {
+  ...UnfocusedRouteNeitherScrollsNorReports,
+  args: { count: 300, initialFocusId: 'row-missing', onFocusDone: fn() },
+  play: async ({ args }) => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await settle()
+    await expect(args.onFocusDone).not.toHaveBeenCalled()
+
+    coveredHub.emit('focus')
+
+    await waitFor(() => expect(args.onFocusDone).toHaveBeenCalledTimes(1), WAIT)
+  },
+}
+
+/** A focus that can't be brought into view (the list has no height) gives up and reports done. */
+export const UnreachableFocusGivesUp: Story = {
+  args: { count: 50, initialFocusId: 'row-20', onFocusDone: fn(), collapsed: true },
+  play: async ({ args }) => {
+    await frames(30)
+    await expect(args.onFocusDone).not.toHaveBeenCalled()
+    await frames(120)
+    await expect(args.onFocusDone).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** A focus row that leaves the list before the scroll reaches it is done at once. */
+export const FocusRowLeavingTheListIsDone: Story = {
+  args: { count: 50, initialFocusId: 'row-20', onFocusDone: fn(), collapsed: true },
+  play: async ({ args }) => {
+    await frames(10)
+    await expect(args.onFocusDone).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: REMOVE_FOCUS_ROW }))
+    await frames(5)
+    await expect(args.onFocusDone).toHaveBeenCalledTimes(1)
+  },
+}
+
+/**
+ * Scrolled down, an insert at the top, an insert mid-list and a row growing, all above the view,
+ * leave the row at the top of the view where it was. The two inserts hold in the same commit.
+ */
+export const ChangesAboveKeepTheVisibleRowInPlace: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    // The engine's own anchoring would be a second corrector.
+    await expect(getComputedStyle(scroller()).overflowAnchor).toBe('none')
+    await scrollListTo(1600)
+    const before = topRow()
+    const scrolled = scroller().scrollTop
+
+    addNow(ADD_TOP)
+    await expect(listSize()).toBe('201')
+    await expectInPlace(before)
+    await expect(scroller().scrollTop).toBeGreaterThan(scrolled)
+
+    await settle()
+    await expectInPlace(before)
+    addNow(ADD_AT_3)
+    await expect(listSize()).toBe('202')
+    await expectInPlace(before)
+
+    await settle()
+    const beforeGrowth = scroller().scrollTop
+    await userEvent.click(screen.getByRole('button', { name: EXPAND_FIRST }))
+    await waitFor(() => expect(scroller().scrollTop).toBeGreaterThan(beforeGrowth + 300), WAIT)
+    await expectInPlace(before)
+    await settle()
+    await expectInPlace(before)
+  },
+}
+
+/**
+ * At the very end of the list, a row landing just above the view measures taller than its estimate.
+ * The correction waits for the list to grow by it, or the end would refuse the difference.
+ */
+export const InsertAboveTheLastRowsKeepsThemInPlace: Story = {
+  args: { count: 14, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(scroller().scrollHeight - scroller().clientHeight)
+    const before = topRow()
+    addNow(ADD_AT_3)
+    await expect(rowEl('new-0')).not.toBeNull()
+    await expectInPlace(before)
+    await settle()
+    await expectInPlace(before)
+  },
+}
+
+/**
+ * A burst: the second insert lands inside the rest window of the first one's own correction, which
+ * isn't the user's scroll, so it is corrected in its own commit too.
+ */
+export const BurstOfInsertsHoldsEachOne: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    const before = topRow()
+    for (let added = 1; added <= 5; added += 1) {
+      addNow(ADD_TOP)
+      await expectInPlace(before)
+      await frames(2)
+    }
+    await expect(listSize()).toBe('205')
+  },
+}
+
+/** While a finger is down nothing is corrected; the owed correction lands once it lifts. */
+export const NoCorrectionMidGesture: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    const before = topRow()
+    const lift = touchOn(scroller())
+
+    await userEvent.click(screen.getByRole('button', { name: ADD_TOP }))
+    await waitFor(() => expect(listSize()).toBe('201'), WAIT)
+    await settle()
+    await expect(drift(before)).toBeGreaterThan(30)
+
+    lift()
+    await waitFor(() => expectInPlace(before), WAIT)
+  },
+}
+
+/** The wheel, a scroll key, a scroll event and a held scrollbar each hold the correction to rest. */
+export const ScrollInputHoldsTheCorrection: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    const before = topRow()
+    const list = scroller()
+    const header = within(screen.getByTestId(before.testId)).getByRole('button')
+    const inputs = [
+      () => fireEvent.wheel(list, { deltaY: 1 }),
+      () => fireEvent.keyDown(header, { key: 'ArrowDown' }),
+      () => fireEvent.scroll(list),
+    ]
+    for (const input of inputs) {
+      input()
+      addNow(ADD_TOP)
+      expect(drift(before)).toBeGreaterThan(30)
+      await waitFor(() => expectInPlace(before), WAIT)
+      await settle()
+    }
+
+    fireEvent.pointerDown(list)
+    addNow(ADD_TOP)
+    await settle()
+    await expect(drift(before)).toBeGreaterThan(30)
+    fireEvent.pointerUp(document.body)
+    await waitFor(() => expectInPlace(before), WAIT)
+    await settle()
+
+    // Row 0 growing mid-scroll is owed as an insert is.
+    fireEvent.scroll(list)
+    fireEvent.click(screen.getByRole('button', { name: EXPAND_FIRST }))
+    await waitFor(() => expect(rowEl('row-0')).not.toBeNull(), WAIT)
+    await settle()
+    await waitFor(() => expectInPlace(before), WAIT)
+
+    // A press on a row scrolls nothing, so nothing waits for it.
+    fireEvent.pointerDown(header)
+    // Off the button: it keeps its own Space from the list.
+    fireEvent.keyDown(screen.getByTestId(before.testId), { key: ' ' })
+    addNow(ADD_TOP)
+    await expectInPlace(before)
+  },
+}
+
+/** A user who scrolls to the top while a correction is owed stays there and sees the new row. */
+export const ScrollingToTheTopDropsTheOwedCorrection: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    const lift = touchOn(scroller())
+    addNow(ADD_TOP)
+    await scrollListTo(0)
+    lift()
+    await settle()
+
+    await expect(scroller().scrollTop).toBe(0)
+    await expectAtTheTop('new-0')
+  },
+}
+
+/** A finger whose row unmounts as the list scrolls still ends its gesture when it lifts. */
+export const TouchOutlivingItsRowStillEnds: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    const row = await screen.findByTestId('demo-row-row-1', {}, WAIT)
+    const lift = touchOn(row)
+    await scrollListTo(3000)
+    await expect(row.isConnected).toBe(false)
+    lift()
+    await settle()
+
+    const before = topRow()
+    addNow(ADD_TOP)
+    await expectInPlace(before)
+  },
+}
+
+/**
+ * Scrolling up over rows no one has measured: their real heights replace estimates as they mount,
+ * and the difference must not land as one jump when the scroll rests.
+ */
+export const ScrollingUpOverUnmeasuredRowsRestsInPlace: Story = {
+  args: { count: 300, singleOpen: true, initialFocusId: 'row-250', onFocusDone: fn() },
+  play: async ({ args }) => {
+    await waitFor(() => expect(args.onFocusDone).toHaveBeenCalledTimes(1), WAIT)
+    await settle()
+    for (let step = 0; step < 40; step += 1) {
+      scroller().scrollTop -= 60
+      await frames(1)
+    }
+    await frames(3)
+    const before = topRow()
+    await settle()
+    await expectInPlace(before)
+  },
+}
+
+/**
+ * At the bottom of a full buffer each insert drops the last row, so nothing can hold the view. What
+ * couldn't be corrected is given up: scrolling up afterwards must not pull the reader back down.
+ */
+export const InsertsAtTheCapLeaveNothingOwed: Story = {
+  args: { count: 100, singleOpen: true, cap: 100 },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(scroller().scrollHeight - scroller().clientHeight)
+    // Rows measured on arrival shorten the list, so reach its real end.
+    scroller().scrollTop = scroller().scrollHeight
+    await settle()
+    for (let added = 0; added < 4; added += 1) {
+      addNow(ADD_TOP)
+      await frames(2)
+    }
+    await settle()
+    scroller().scrollTop -= 300
+    await frames(3)
+    const before = topRow()
+    await settle()
+    await expectInPlace(before)
+  },
+}
+
+/** Rows leaving below a reader at the bottom owe nothing, so scrolling up afterwards rests in place. */
+export const RowsLeavingBelowOweNothing: Story = {
+  args: { count: 100, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(scroller().scrollHeight - scroller().clientHeight)
+    scroller().scrollTop = scroller().scrollHeight
+    // Wait out the rest, so the row at the top of the view is one that stays.
+    await settle()
+    scroller().scrollTop -= 300
+    await settle()
+    const lift = touchOn(scroller())
+    fireEvent.click(screen.getByRole('button', { name: REMOVE_LAST_10 }))
+    await frames(2)
+    scroller().scrollTop -= 200
+    await frames(3)
+    const before = topRow()
+    lift()
+    await settle()
+    await expectInPlace(before)
+  },
+}
+
+/**
+ * Opening a row at the end of the list closes the tall one far above. The closed row is measured
+ * again (160 px shorter overall), and the browser's own clamp counts toward the correction, so the
+ * opened row stays under the pointer.
+ */
+export const ClosingAFarRowKeepsTheOpenedOneInPlace: Story = {
+  args: { count: 60, singleOpen: true },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Row 0' }, WAIT))
+    await waitFor(() => expect(screen.getByText('Row 0 details')).toBeVisible(), WAIT)
+    await scrollListTo(scroller().scrollHeight - scroller().clientHeight)
+    scroller().scrollTop = scroller().scrollHeight
+    await settle()
+    const opened = { testId: 'demo-row-row-59', top: headerTop('demo-row-row-59') }
+    const height = scroller().scrollHeight
+
+    await userEvent.click(screen.getByRole('button', { name: 'Row 59' }))
+    await waitFor(() => expect(screen.getByText('Row 59 details')).toBeInTheDocument(), WAIT)
+    await settle()
+
+    await expect(scroller().scrollHeight).toBe(height - 160)
+    await expectInPlace(opened)
+  },
+}
+
+/** At the top, a new row shows at the top and the offset stays 0. */
+export const InsertAtTheTopShows: Story = {
+  args: { count: 50, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    // Away and back, so a row held in place on the way is let go.
+    await scrollListTo(800)
+    await scrollListTo(0)
+    await userEvent.click(screen.getByRole('button', { name: ADD_TOP }))
+    const added = await screen.findByTestId('demo-row-new-0', {}, WAIT)
+    await expect(scroller().scrollTop).toBe(0)
+    await expect(
+      Math.abs(added.getBoundingClientRect().top - scroller().getBoundingClientRect().top),
+    ).toBeLessThanOrEqual(1)
+  },
+}
+
+/** The open row stays mounted when the list scrolls far away from it. */
+export const ExpandedRowStaysMounted: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    // Opened from outside: a click on the row would focus it, which keeps it mounted too.
+    await userEvent.click(await screen.findByRole('button', { name: EXPAND_FIRST }, WAIT))
+    await waitFor(() => expect(screen.getByText('Row 0 details')).toBeVisible(), WAIT)
+    await scrollListTo(5000)
+    await waitFor(() => expect(rowEl('row-1')).toBeNull(), WAIT)
+    await expect(rowEl('row-0')).not.toBeNull()
+  },
+}
+
+/** The row holding focus stays mounted when the list scrolls away, so focus never drops to body. */
+export const FocusedRowStaysMounted: Story = {
+  args: { count: 200 },
+  play: async () => {
+    const button = await screen.findByRole('button', { name: 'Row 3' }, WAIT)
+    button.focus()
+    scroller().scrollTop = 5000
+    await waitFor(() => expect(rowEl('row-4')).toBeNull(), WAIT)
+    await expect(rowEl('row-3')).not.toBeNull()
+    await expect(document.activeElement).toBe(button)
+  },
+}
+
+/** The footer follows the last row. */
+export const FooterFollowsTheLastRow: Story = {
+  args: { count: 40, withFooter: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    const list = scroller()
+    list.scrollTop = list.scrollHeight
+    const footer = await screen.findByTestId('list-footer', {}, WAIT)
+    await waitFor(() => expect(rowEl('row-39')).not.toBeNull(), WAIT)
+    await expect(footer.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      rowEl('row-39')!.getBoundingClientRect().bottom - 1,
+    )
+  },
+}
