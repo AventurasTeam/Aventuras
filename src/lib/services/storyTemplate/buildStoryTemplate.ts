@@ -89,18 +89,47 @@ function findBeginning({ entries, checkpoints }: StoryTemplateSource): Beginning
 }
 
 /**
+ * Whether a record was written after the beginning. An opening deleted on its own leaves its records
+ * on the entry that is then first: there, the reader's changes before any of the classifier's are
+ * the beginning's.
+ */
+function writtenInPlay(
+  { entries, records }: StoryTemplateSource,
+  { anchor }: Beginning,
+): (record: WorldStateRecord) => boolean {
+  const positions = new Map(entries.map((e) => [e.id, e.position]))
+  if (anchor) return (r) => (positions.get(r.entryId) ?? -Infinity) > anchor.position
+
+  const changes = records.filter((r): r is WorldStateChangeRecord => r.kind === 'change')
+  const firstClassified = Math.min(
+    ...changes.filter((r) => r.origin === 'classifier').map((r) => r.seq),
+  )
+  const beginning = new Set(
+    changes
+      .filter(
+        (r) =>
+          r.entryId === entries.at(0)?.id &&
+          (r.origin === 'manual' || r.origin === 'tidy') &&
+          r.seq < firstClassified,
+      )
+      .map((r) => r.id),
+  )
+  return (r) => positions.has(r.entryId) && !beginning.has(r.id)
+}
+
+/**
  * The beginning, from a `world` holding every record before `beforeSeq`: those on later entries are
  * undone, and the beginning's own changes written since are applied.
  */
 function undoPlay(
   world: WorldAtStart,
-  { entries, records }: StoryTemplateSource,
-  { anchor }: Beginning,
+  source: StoryTemplateSource,
+  beginning: Beginning,
   beforeSeq = Infinity,
 ): WorldAtStart {
+  const { entries, records } = source
   const entryPositions = new Map(entries.map((e) => [e.id, e.position]))
-  const start = anchor?.position ?? -Infinity
-  const played = (r: WorldStateRecord) => (entryPositions.get(r.entryId) ?? -Infinity) > start
+  const played = writtenInPlay(source, beginning)
   const { state } = planReversal({
     state: { ...world, items: [], storyBeats: [], timeTracker: null },
     records: records.filter((r) => r.seq < beforeSeq && played(r)),
@@ -112,6 +141,26 @@ function undoPlay(
     keep: KEEP_NONE,
   })
   return state
+}
+
+/**
+ * `characters` with exactly one protagonist. An unrecorded swap leaves none or two once the recorded
+ * changes are undone; the current protagonist then stands, and any other takes its current
+ * relationship.
+ */
+function withOneProtagonist(characters: Character[], current: Character[]): Character[] {
+  if (characters.filter((c) => c.relationship === 'self' && !c.deleted).length === 1) {
+    return characters
+  }
+  const protagonist = current.find((c) => c.relationship === 'self')
+  if (!protagonist) return characters
+  const relationships = new Map(current.map((c) => [c.id, c.relationship]))
+  const cast = characters.map((c) =>
+    c.id === protagonist.id || c.relationship === 'self'
+      ? { ...c, relationship: relationships.get(c.id) ?? null }
+      : c,
+  )
+  return cast.some((c) => c.id === protagonist.id) ? cast : [protagonist, ...cast]
 }
 
 /** The earliest checkpoint of the main branch's own state, with its place in the write order. */
@@ -142,7 +191,7 @@ function worldAtStart(source: StoryTemplateSource, beginning: Beginning): WorldA
   const withoutAdded = (world: WorldAtStart): WorldAtStart => {
     const fromStart = (row: Character | Location) => row.metadata?.source !== 'classifier'
     return {
-      characters: world.characters.filter(fromStart),
+      characters: withOneProtagonist(world.characters.filter(fromStart), characters),
       locations: world.locations.filter(fromStart),
       lorebookEntries: world.lorebookEntries.filter((e) => e.createdBy !== 'ai'),
     }

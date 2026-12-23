@@ -445,11 +445,12 @@ before playing. A story with no such checkpoint is worked back from its earliest
 or its current rows without one: the changes State Tracking recorded since the beginning are undone,
 whether or not the records are complete, and the characters and locations the classifier created and
 the lorebook entries the AI created are left out. What play changed on the other rows without a
-record comes with them. The opening is the first narration creation or a chat import wrote, as it
-reads now, filled in as a written opening, with its starting location. A story whose opening was
-deleted clones without one. A clock edit made before playing comes from that checkpoint, or from the
-story while it has none. Loading a quick start or vault scenario drops the starting location, and
-the opening unless it was edited.
+record comes with them. When that leaves no protagonist, or two, the current one is kept. The
+opening is the first narration creation or a chat import wrote, as it reads now, filled in as a
+written opening, with its starting location. A story whose opening was deleted clones without one. A
+clock edit made before playing comes from that checkpoint, or from the story while it has none.
+Loading a quick start or vault scenario drops the starting location, and the opening unless it was
+edited.
 
 Also carried: the writing and image settings, pack and its variable values, portraits and visual
 descriptors, genre colour and the per-story prompt override. The override replaces the pack's
