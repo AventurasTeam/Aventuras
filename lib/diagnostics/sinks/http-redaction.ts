@@ -133,15 +133,11 @@ export function redactUrl(url: string): string {
     changed = true
   }
 
-  const redactedEntries = Array.from(parsed.searchParams.entries()).map(([key, value]) =>
-    knownSecrets.has(value) ? [key, REDACTED] : [key, value],
-  )
-  if (redactedEntries.some(([, value]) => value === REDACTED)) {
+  // Not from `url`: the parser drops a tab or newline that would split a key there.
+  const search = redactRawQuery(parsed.search)
+  if (search !== parsed.search) {
+    parsed.search = search
     changed = true
-    parsed.search = ''
-    for (const [key, value] of redactedEntries) {
-      parsed.searchParams.append(key, value)
-    }
   }
 
   const hash = redactKnownSecretSubstrings(parsed.hash)
@@ -172,11 +168,12 @@ function redactRawUserinfo(url: string): string {
 function redactRawQuerySegment(segment: string): string {
   const valueStart = segment.indexOf('=') + 1
   if (valueStart === 0) return segment
-  // Decoded as redactUrl's searchParams decode it; a malformed % sequence stays as written.
+  // Decoded as the form value a server reads; a malformed % sequence stays as written.
   const value = new URLSearchParams(`v=${segment.slice(valueStart)}`).get('v') ?? ''
   return knownSecrets.has(value) ? `${segment.slice(0, valueStart)}${REDACTED}` : segment
 }
 
+// Only a matched value changes: re-encoded, a raw key in another would escape the substring pass.
 function redactRawQuery(url: string): string {
   const [beforeFragment] = url.split('#', 1)
   const queryStart = beforeFragment.indexOf('?') + 1
@@ -186,8 +183,7 @@ function redactRawQuery(url: string): string {
   return `${url.slice(0, queryStart)}${query}${url.slice(beforeFragment.length)}`
 }
 
-// For a URL `new URL` refuses. Only a matched part changes: re-encoding the rest would hide a raw
-// key in it from the substring pass.
+// For a URL `new URL` refuses.
 export function redactUnparsedUrl(url: string): string {
   return redactRawQuery(redactRawUserinfo(url))
 }
@@ -211,8 +207,7 @@ export function redactUrlsInText(text: string): string {
     try {
       return redactUrl(url) + noise
     } catch {
-      // The path goes unchecked here, so it must not fail silently: a key shorter than
-      // MIN_SUBSTRING_SECRET_LENGTH there reaches the log.
+      // Logged: a key the split by hand misses goes unredacted under MIN_SUBSTRING_SECRET_LENGTH.
       logger.warn('provider.url_redaction_failed', { length: match.length })
       return redactUnparsedUrl(url) + noise
     }
