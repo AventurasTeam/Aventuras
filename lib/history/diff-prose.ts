@@ -9,7 +9,7 @@ import { INJECTION_MODES, THREAD_STATUSES } from '@/lib/db'
 import { deepEqual } from '@/lib/deep-equal'
 import { t } from '@/lib/i18n'
 import { isJsonObject } from '@/lib/json-object'
-import { oneLine } from '@/lib/text'
+import { cleanTerm } from '@/lib/keyword-terms'
 import { ENTITY_STATUSES } from '@/lib/world'
 
 import type { DiffCacheEntry } from './diff-walk'
@@ -149,7 +149,8 @@ function cutSide(chars: readonly string[], start: number, diff: number): string 
   return `${head}${chars.slice(start, end).join('')}${tail}`
 }
 
-// world.md → Long text, in code points so no cut splits a surrogate pair.
+// world.md → Long text, in code points of text `cleanTerm` composed, so no cut splits a surrogate
+// pair or a mark NFC composes.
 function cutLongText(before: string, after: string): [string, string] {
   const a = Array.from(before)
   const b = Array.from(after)
@@ -163,8 +164,8 @@ function cutLongText(before: string, after: string): [string, string] {
 
 function textChange({ path, old, new: next }: At): Change {
   if (!isNullableString(old) || !isNullableString(next)) return mistypedAt(path)
-  const before = oneLine(old ?? '')
-  const after = oneLine(next ?? '')
+  const before = cleanTerm(old ?? '')
+  const after = cleanTerm(next ?? '')
   if (before === after) return SAME
   const [shownBefore, shownAfter] = cutLongText(before, after)
   return changed(
@@ -242,48 +243,63 @@ function listOf(value: unknown): readonly string[] | undefined {
   return isTermList(value) ? value : undefined
 }
 
-function cutTerm(term: string): string {
-  const chars = Array.from(oneLine(term))
-  if (chars.length <= LONG_TEXT_MAX) return chars.join('')
+function cutTerm(key: string): string {
+  const chars = Array.from(key)
+  if (chars.length <= LONG_TEXT_MAX) return key
   const head = chars.slice(0, LONG_TEXT_MAX).join('')
   const wordEnd = chars[LONG_TEXT_MAX] === ' ' ? head.length : head.lastIndexOf(' ')
   return `${wordEnd > 0 ? head.slice(0, wordEnd) : head}${ellipsis()}`
 }
 
+type ListDiff = {
+  readonly added: readonly string[]
+  readonly removed: readonly string[]
+  readonly respelled: readonly (readonly [before: string, after: string])[]
+}
+
 // Added and respelled follow the new list's order, removed the old list's; a reorder is no change.
-function listParts(
+function listDiff(
   before: readonly string[],
   after: readonly string[],
   match: TermMatch,
-  show: (term: string) => string,
-): Change {
+): ListDiff | null {
   const changes = termChanges(before, after, match)
-  if (changes.size === 0) return SAME
+  if (changes.size === 0) return null
   const was = termSpellings(before, match)
   const now = termSpellings(after, match)
   const added: string[] = []
-  const respelled: string[] = []
+  const respelled: (readonly [string, string])[] = []
   for (const [key, term] of now) {
     const change = changes.get(key)
-    if (change === 'added') added.push(show(term))
-    else if (change === 'respelled')
-      respelled.push(
-        fill('history:prose.respelledPair', { old: show(was.get(key) ?? term), new: show(term) }),
-      )
+    if (change === 'added') added.push(term)
+    else if (change === 'respelled') respelled.push([was.get(key) ?? term, term])
   }
-  const removed = [...was]
-    .filter(([key]) => changes.get(key) === 'removed')
-    .map(([, term]) => show(term))
+  const removed = [...was].filter(([key]) => changes.get(key) === 'removed').map(([, term]) => term)
+  return { added, removed, respelled }
+}
+
+function mapListDiff(diff: ListDiff, show: (item: string) => string): ListDiff {
+  return {
+    added: diff.added.map(show),
+    removed: diff.removed.map(show),
+    respelled: diff.respelled.map(([before, after]) => [show(before), show(after)] as const),
+  }
+}
+
+// Each item arrives as it shows: quoted and cut, or named.
+function listText({ added, removed, respelled }: ListDiff): string {
   const separator = t('history:prose.listSeparator')
   const parts: string[] = []
   if (added.length > 0)
     parts.push(fill('history:prose.added', { terms: added.join(separator) }, added.length))
   if (removed.length > 0)
     parts.push(fill('history:prose.removed', { terms: removed.join(separator) }, removed.length))
-  if (respelled.length > 0)
-    parts.push(
-      fill('history:prose.respelled', { pairs: respelled.join(separator) }, respelled.length),
+  if (respelled.length > 0) {
+    const pairs = respelled.map(([before, after]) =>
+      fill('history:prose.respelledPair', { old: before, new: after }),
     )
+    parts.push(fill('history:prose.respelled', { pairs: pairs.join(separator) }, respelled.length))
+  }
   return parts.join(separator)
 }
 
@@ -294,7 +310,9 @@ function termListChange({ path, old, new: next }: At, context: ProseContext): Ch
   const [column, ...inner] = path.split('.')
   // An unregistered list, as metadata.retrievalQueries, matches exactly (world.md → Change prose).
   const match = termMatchOf(context.table, column, inner.length > 0 ? inner : undefined) ?? 'exact'
-  return listParts(before, after, match, (term) => quoted(cutTerm(term)))
+  // By display key, the writers' own `cleanTerm`: a spacing or NFD twin is one term here.
+  const diff = listDiff(before.map(cleanTerm), after.map(cleanTerm), match)
+  return diff === null ? SAME : listText(mapListDiff(diff, (term) => quoted(cutTerm(term))))
 }
 
 const countText = (count: number | null | undefined) => (count == null ? none() : String(count))
@@ -350,7 +368,8 @@ function refListChange({ path, old, new: next, entry }: At, context: ProseContex
   const before = listOf(old)
   const after = listOf(next)
   if (before === undefined || after === undefined) return mistypedAt(path)
-  return listParts(before, after, 'exact', (id) => refName(id, entry, context))
+  const diff = listDiff(before, after, 'exact')
+  return diff === null ? SAME : listText(mapListDiff(diff, (id) => refName(id, entry, context)))
 }
 
 function entryRefChange({ path, old, new: next }: At, context: ProseContext): Change {

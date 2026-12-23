@@ -1922,3 +1922,159 @@ describe('diffProse — a sideless relationship', () => {
     expect(diffProse(entry, relationshipContext('b'))).toBe('Their view: "rival" → "ally"')
   })
 })
+
+describe('diffProse — identical sides', () => {
+  it('renders nothing for a free-text edit of whitespace or NFD form alone', () => {
+    expect(
+      diffProse(
+        entryOf({ description: 'A cafe\u0301 regular.' }, { description: 'A caf\u00e9 regular.' }),
+        ENTITIES,
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf(
+          { description: 'A  cafe\u0301\n regular. ' },
+          { description: 'A caf\u00e9 regular.' },
+        ),
+        ENTITIES,
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf({ description: 'A caf\u00e9 regular.' }, { description: 'A cafe\u0301 regular.' }),
+        ENTITIES,
+      ),
+    ).toBeNull()
+  })
+
+  it('composes long free text before it cuts, so no window splits a combining mark', () => {
+    const prose = diffProse(
+      entryOf({ description: `${'a'.repeat(39)}e\u0301${'b'.repeat(20)}` }, { description: 'x' }),
+      ENTITIES,
+    )
+    expect(prose).toBe(`Description: "${'a'.repeat(39)}\u00e9…" → "x"`)
+    expect(prose).not.toContain('\u0301')
+    expect(
+      diffProse(
+        entryOf({ description: 'x' }, { description: `${'a'.repeat(39)}e\u0301${'b'.repeat(20)}` }),
+        ENTITIES,
+      ),
+    ).toBe(`Description: "x" → "${'a'.repeat(39)}\u00e9…"`)
+  })
+
+  it('drops a respelled pair whose spellings differ only in spacing or NFD form', () => {
+    const lore = contextOf('lore')
+    expect(diffProse(entryOf({ tags: ['Iron  Pact'] }, { tags: ['Iron Pact'] }), lore)).toBeNull()
+    expect(
+      diffProse(entryOf({ tags: ['Cafe\u0301 Regulars'] }, { tags: ['Caf\u00e9 Regulars'] }), lore),
+    ).toBeNull()
+  })
+
+  it('keeps the rest of the clause beside a dropped respelled pair', () => {
+    expect(
+      diffProse(
+        entryOf({ tags: ['Iron  Pact', 'eldra'] }, { tags: ['Iron Pact', 'Eldra'] }),
+        contextOf('lore'),
+      ),
+    ).toBe('Tags: respelled "eldra" as "Eldra"')
+  })
+
+  it('cancels an exact-list add and remove of one display key', () => {
+    expect(
+      diffProse(
+        entryOf({ state: { traits: ['brave', 'former  soldier'] } }, { state: KAEL_STATE }),
+        ENTITIES,
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf(
+          { state: { drives: ['guard the cafe\u0301'] } },
+          { state: { ...KAEL_STATE, drives: ['guard the caf\u00e9'] } },
+        ),
+        ENTITIES,
+      ),
+    ).toBeNull()
+  })
+
+  it('drops a removed term whose twin the new list still shows', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { traits: ['former  soldier', 'former soldier'] } },
+          { state: { ...KAEL_STATE, traits: ['former soldier', 'scarred'] } },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Traits: added "scarred"')
+  })
+
+  it('drops an added term whose twin the old list already shows', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { traits: ['former soldier'] } },
+          { state: { ...KAEL_STATE, traits: ['former soldier', 'former  soldier', 'scarred'] } },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Traits: added "scarred"')
+  })
+
+  it('names once the terms one side holds under one display key', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { traits: ['brave'] } },
+          {
+            state: {
+              ...KAEL_STATE,
+              traits: ['brave', 'caf\u00e9 regular', 'cafe\u0301 regular', 'caf\u00e9  regular'],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Traits: added "caf\u00e9 regular"')
+    expect(
+      diffProse(
+        entryOf(
+          { state: { traits: ['brave', 'loyal  friend', 'loyal friend'] } },
+          { state: { ...KAEL_STATE, traits: ['brave'] } },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Traits: removed "loyal friend"')
+  })
+
+  it('composes a term before it cuts it, so the cut keeps a combining mark', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { traits: ['brave'] } },
+          {
+            state: {
+              ...KAEL_STATE,
+              traits: ['brave', `${'a'.repeat(39)}e\u0301${'b'.repeat(10)}`],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe(`Traits: added "${'a'.repeat(39)}\u00e9…"`)
+  })
+
+  it('matches ref ids exactly, with no display-key rule', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { inventory: ['item_rope'] } },
+          { state: { ...KAEL_STATE, inventory: ['item_rope '] } },
+          { item_rope: 'Rope' },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Carried: added Unknown row, removed Rope (deleted)')
+  })
+})

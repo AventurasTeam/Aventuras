@@ -814,10 +814,11 @@ the field-name summary.
   respelled terms follow the new list's order, removed ones the old
   list's. A reorder alone renders nothing. Before rendering, display
   keys normalize with `oneLine(t).normalize('NFC')`: any respelled pair
-  whose old and new display keys match is dropped, cross-side added and
-  removed items with matching display keys cancel 1-to-1, and duplicate
-  display keys within one side collapse (if nothing survives, the
-  clause renders nothing). Non-colliding terms over 40 code points are
+  whose old and new display keys match is dropped, an added item whose
+  display key the old list shows, or a removed item whose display key
+  the new list shows, is dropped, and duplicate display keys within one
+  side collapse (if nothing survives, the clause renders nothing).
+  Non-colliding terms over 40 code points are
   cut at a word end with `…`; whenever a respelled pair's head-cut
   strings match, both sides upgrade to
   [Long text](#long-text--change-prose)'s diff-centered window, and
