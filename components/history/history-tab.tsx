@@ -147,6 +147,9 @@ function changeProse(
     ...target,
     liveName,
     entryLabel,
+    // No field of World's and Plot's seven tables is worded as a chapter or a world time.
+    chapterLabel: () => null,
+    formatWorldTime: () => null,
     onMistyped: (path) => onMistyped({ entry, delta: row.delta, path }),
   })
 }

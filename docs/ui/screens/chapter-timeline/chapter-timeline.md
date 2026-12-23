@@ -127,9 +127,10 @@ Editable fields (zod-validated; types per
   blank.
 - **Keywords** (`keywords`) — chip editor. Add new chip via inline
   input; remove via per-chip `×`. Keywords drive retrieval / LLM
-  injection per the data-model. Each saves trimmed, a blank one
-  drops, and one that repeats another in any casing saves once, its
-  first spelling kept.
+  injection per the data-model. Each saves cleaned (whitespace
+  runs collapsed to one space, trimmed, NFC), a blank one drops, and one
+  that differs from another only in case, spacing or Unicode form saves
+  once, its first spelling kept.
 
 Read-only context shown alongside (not part of the form):
 

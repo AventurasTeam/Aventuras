@@ -284,7 +284,123 @@ slice-planning gate forces its resolution before that slice is planned.
   (`lib/db/index.ts:180`), 7c.4 and 7c.8
   (`generation-context.test.ts:239`), and 7c.8 and Milestone 7c
   (`lib/retrieval/run.ts`, `source-rows.ts` and
-  `per-turn-retrieval.ts`, about 20 lines on in the first two and about
-  120 in the third). Found at Slice 7b.2's review (2026-12-23).
+  `per-turn-retrieval.ts`, about 30 lines on in the first, one in the
+  second and about 120 in the third). Found at Slice 7b.2's review
+  (2026-12-23).
   **Settled by** each slice's planning, which reads the cited code anyway:
   replace the number with the symbol's name.
+
+- **Change prose: two unresolved refs read alike.** Two different chapter
+  ids the host can't resolve read
+  `Chapter: Unknown chapter → Unknown chapter`, and two entry ids the
+  index doesn't hold read `Unknown entry → Unknown entry`, on World's and
+  Plot's History too. The first screen that can show the chapter form is
+  the delta log of
+  [Slice 7b.5](./milestones/07b-diagnostics-hub-probe/slices/05-delta-log.md).
+  The namesake short id covers row refs only
+  ([Change prose](../ui/screens/world/world.md#change-prose)). Found
+  planning Slice 7b.3 (2026-12-23). **Settled by** ruling whether chapter
+  and entry refs take the short id.
+
+- **Change prose: a sideless relationship between namesakes repeats its
+  clause.** When both ends share a name, `diffProse` with `side: null`
+  reads `Kael's view: …; Kael's view: …` for an update of both views, and
+  one `Kael's view: …` for an update of either, with no sign of whose it
+  is. The short id works within one clause. No host passes `side: null`
+  before
+  [Slice 7b.5](./milestones/07b-diagnostics-hub-probe/slices/05-delta-log.md).
+  Found planning Slice 7b.3 (2026-12-23). **Settled by** ruling whether
+  the viewer labels take the short id.
+
+- **`TagInput` can give two chips one React key.** It keys each chip by
+  its text (`key={tag}` in `components/compounds/tag-input.tsx`), so a
+  list stored before Slice 7b.3 that holds one term twice renders two
+  chips under one key until a save changes the list: with no other change
+  the save compares two cleaned lists and writes nothing. New input and
+  saves can't store a repeat. Found planning Slice 7b.3 (2026-12-23).
+  **Settled by** a key that adds the chip's position.
+
+- **Change prose: names that only look alike take no short id.** The
+  namesake rule matches the base label exactly, and names are stored
+  trimmed, not cleaned. So a row named "Iron Pact" and one with two spaces
+  between the same words, or one name in NFC and one in NFD form, look the
+  same with no `(#…)`. A stackable's name has the same gap, and is older:
+  a row that held "gold coin" in two spellings reads one as gone and the
+  other as added, once a chapter close folds them. Found in Slice 7b.3 and
+  its review (2026-12-23). **Settled by** grouping on the cleaned
+  label, or storing names clean.
+
+- **Change prose: a row named like a placeholder word reads alike on
+  both sides.** A place named "Unknown" gives
+  `Parent location: Unknown → Unknown` when it becomes, or stops being,
+  the parent of an unplaced place; "Top level" and a faction named "none"
+  do the same. So does a name that ends in another row's short id: an item
+  named "Silver coin (#a1b2)" added while `item_a1b2`, one of two items
+  named "Silver coin", is removed. Found at Slice 7b.3's review and by
+  CodeRabbit on it (2026-12-23). **Settled by** a canon ruling on how a
+  placeholder or a short id is told from a name.
+
+- **Change prose: a respaced field is dropped beside another clause.** Free
+  text compares with its whitespace collapsed, and the field-name summary
+  stands in only when no clause renders
+  ([Change prose](../ui/screens/world/world.md#change-prose)). Splitting an
+  entry's prose into paragraphs also changes its token count, so the row
+  reads `Tokens: 11 → 12` and never names Content; in World, respacing a
+  description and setting the priority reads `Priority: 0 → 5`. The target
+  line still lists the raw path. The first screen to show the entry case is
+  the delta log of
+  [Slice 7b.5](./milestones/07b-diagnostics-hub-probe/slices/05-delta-log.md).
+  Found at Slice 7b.3's review (2026-12-23); the World case is older.
+  **Settled by** ruling whether a respaced field gets words of its own, or
+  sends the row back to the field-name summary.
+
+- **A tag that differs from another only in case can't be undone.** A save
+  and a merge compare tags exactly, so `Brave` beside `brave` is two tags,
+  while a reversal matches tags by normalized term (`termLists` in
+  `lib/actions/entities/register.ts` and `lib/actions/lore/register.ts`)
+  and sees one. Merge a row tagged `brave` into one tagged `Brave` and undo
+  it, and the surviving row keeps both; delete one of the two in World and
+  undo, and it stays gone. `TagInput` refuses a case twin, so a merge or an
+  import is the way in. Found at Slice 7b.3's review (2026-12-23), and
+  older. **Settled by** giving tags one rule: the merge and the saves
+  de-duplicate them by normalized term, or a reversal matches them exactly.
+
+- **"Combining marks never split" is too strong.**
+  [Long text](../ui/screens/world/world.md#long-text--change-prose) says
+  the window cut never splits a combining mark, because both sides are
+  NFC. NFC composes only marks that have a precomposed form, so a base
+  letter with any other mark is still two code points and a cut can fall
+  between them. Found in Slice 7b.3 (2026-12-23). **Settled by** wording
+  the claim to what NFC gives, or cutting by grapheme.
+
+- **`TagInput`'s `maxTagLength` cuts on raw text and in UTF-16 units.**
+  The typed draft is cut before it is cleaned, so doubled spaces use up
+  the cap, and a cut can split a surrogate pair. Only the dev route sets
+  the prop (`app/dev/tag-input.tsx`), and both are older than Slice 7b.3,
+  which found them (2026-12-23). **Settled by** cutting the cleaned text
+  by code point when a screen first needs the prop, or dropping the prop.
+
+- **The diff walk's order of held copies is untested.** `heldCopy`
+  (`lib/history/diff-walk.ts`) takes the latest delete that holds a
+  cascade-removed row; reversing that order fails no test. No way is
+  known for two surviving deletes to hold one row. Found at Slice 7b.3's
+  review (2026-12-23), and older. **Settled by** a test over two
+  hand-written deletes, or dropping the sort.
+
+- **Repeats around change prose and term lists are left in place.** Found
+  by the simplify pass at Slice 7b.3's review (2026-12-23); none is a
+  defect. **Settled by** folding each in when its file is next edited, or
+  dropping it:
+  - Five files check for an array of strings by hand:
+    `lib/history/diff-prose.ts`, `lib/ai/catalog-rows.ts`,
+    `lib/actions/delta/own-write.ts`,
+    `lib/row-signals/recently-classified.ts` and the close agent's
+    `fields.ts`. One helper needs a home.
+  - `commitTyped` in `components/compounds/tag-input.tsx` trims and tests
+    for a blank, which `commitOne` already does.
+  - `HELD_BY` in `lib/history/diff-walk.ts` restates `HELD_KEY` from
+    `link-ends.ts` to add translations.
+  - Test helpers: `lookup` is in both `diff-prose.test.ts` and
+    `diff-prose-walk.test.ts`, `reporting` twice in `diff-prose.test.ts`,
+    and an awareness write is built in both `diff-cache.test.ts` and
+    `diff-walk.test.ts` (`lib/history/`).

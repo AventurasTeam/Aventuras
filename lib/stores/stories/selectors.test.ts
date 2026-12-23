@@ -91,6 +91,24 @@ describe('selectStoryCards', () => {
     )
   })
 
+  it.each([
+    ['a composed tag by decomposed typing', 'cafe\u0301 reg', 'nfcTag'],
+    ['a decomposed title by composed typing', 'caf\u00e9 noir', 'nfdTitle'],
+    ['a tag by typing with a doubled space', 'caf\u00e9  regular', 'nfcTag'],
+  ])('finds %s', (_match, search, id) => {
+    const rows = [
+      row({ id: 'nfcTag', tags: ['caf\u00e9 regular'] }),
+      row({ id: 'nfdTitle', title: 'Cafe\u0301 Noir' }),
+      row({ id: 'miss', title: 'Cozy' }),
+    ]
+    expect(ids(rows, Q({ search }))).toEqual([id])
+  })
+
+  it.each(['', '   '])('returns every row for the blank search %j', (search) => {
+    const rows = [row({ id: 'ironclad' }), row({ id: 'cozy' })]
+    expect(ids(rows, Q({ search }))).toEqual(['ironclad', 'cozy'])
+  })
+
   it('favorite floats first within the Archived filter', () => {
     const rows = [
       row({ id: 'arch-plain', status: 'archived', lastOpenedAt: 200 }),

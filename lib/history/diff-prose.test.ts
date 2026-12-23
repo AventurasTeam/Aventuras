@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { diffProse, type ProseContext, type ProseTarget } from './diff-prose'
 import type { DiffCacheEntry } from './diff-walk'
-import type { DiffTable } from './prose-fields'
+import type { DiffTable } from './field-labels'
 
 const entryOf = (
   old: Record<string, unknown>,
@@ -10,19 +10,32 @@ const entryOf = (
   names: Record<string, string> = {},
 ): DiffCacheEntry => ({ old, new: next, names })
 
-type Lookups = Pick<ProseContext, 'liveName' | 'entryLabel' | 'onMistyped'>
+type Lookups = Pick<
+  ProseContext,
+  'liveName' | 'entryLabel' | 'chapterLabel' | 'formatWorldTime' | 'onMistyped'
+>
 
-const NO_LOOKUPS: Lookups = { liveName: () => null, entryLabel: () => null, onMistyped: () => {} }
+const NO_LOOKUPS: Lookups = {
+  liveName: () => null,
+  entryLabel: () => null,
+  chapterLabel: () => null,
+  formatWorldTime: () => null,
+  onMistyped: () => {},
+}
 
 const contextOf = (
   table: Exclude<DiffTable, 'character_relationships'>,
   over: Partial<Lookups> = {},
 ): ProseContext => ({ table, side: null, ...NO_LOOKUPS, ...over })
 
-const relationshipContext = (side: 'a' | 'b'): ProseContext => ({
+const relationshipContext = (
+  side: 'a' | 'b' | null,
+  over: Partial<Lookups> = {},
+): ProseContext => ({
   table: 'character_relationships',
   side,
   ...NO_LOOKUPS,
+  ...over,
 })
 
 const ENTITIES = contextOf('entities')
@@ -39,6 +52,19 @@ const KAEL_STATE = {
   faction_id: null,
   lastSeenAt: null,
 }
+
+const agenda = (old: string[], next: string[]) =>
+  entryOf({ state: { agenda: old } }, { state: { agenda: next } })
+
+// Each nearest partner is its banner's other hour, so a window reads the hour and not the banner.
+const RED_DAWN =
+  'the road beyond the ancient northern watchtower under the red banner beside the frozen river at dawn'
+const RED_DUSK =
+  'the road beyond the ancient northern watchtower under the red banner beside the frozen river at dusk'
+const BLUE_DAWN =
+  'the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dawn'
+const BLUE_DUSK =
+  'the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dusk'
 
 // A high surrogate with no low one after it, or a low one with no high one before it.
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
@@ -85,8 +111,7 @@ describe('diffProse — shape', () => {
     expect(diffProse(entry, relationshipContext('b'))).toBe('Your view: "wary" → "fond"')
   })
 
-  it('types a relationship target as naming its side, and no other target as having one', () => {
-    // @ts-expect-error a relationship's labels depend on the tab's side
+  it('types a relationship target as sided or sideless, and no other target as having a side', () => {
     const sideless: ProseTarget = { table: 'character_relationships', side: null }
     // @ts-expect-error only a relationship row has sides
     const sided: ProseTarget = { table: 'entities', side: 'a' }
@@ -138,6 +163,16 @@ describe('diffProse — free text', () => {
     expect(
       diffProse(entryOf({ category: 'omen' }, { category: null }), contextOf('happenings')),
     ).toBe('Category: "omen" → none')
+  })
+
+  it("reads '' and blank text as none, on either side", () => {
+    const chapters = contextOf('chapters')
+    expect(diffProse(entryOf({ theme: 'endurance' }, { theme: '' }), chapters)).toBe(
+      'Theme: "endurance" → none',
+    )
+    expect(diffProse(entryOf({ theme: ' \n' }, { theme: 'endurance' }), chapters)).toBe(
+      'Theme: none → "endurance"',
+    )
   })
 
   it('keeps free text reading "none" quoted, apart from an empty side', () => {
@@ -197,6 +232,13 @@ describe('diffProse — long text', () => {
     expect(Array.from(old)).toHaveLength(60)
     const prose = diffProse(entryOf({ description: old }, { description: 'x' }), ENTITIES)
     expect(prose).toBe(`Description: "${'a'.repeat(39)}😀…" → "x"`)
+    expect(prose).not.toMatch(LONE_SURROGATE)
+  })
+
+  it('cuts the new side by code point too', () => {
+    const next = `${'a'.repeat(39)}😀${'b'.repeat(20)}`
+    const prose = diffProse(entryOf({ description: 'x' }, { description: next }), ENTITIES)
+    expect(prose).toBe('Description: "x" → "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀…"')
     expect(prose).not.toMatch(LONE_SURROGATE)
   })
 
@@ -455,6 +497,9 @@ describe('diffProse — a value of the wrong type', () => {
     ['entities', { state: { lastSeenAt: 'yesterday' } }, 'state.lastSeenAt'],
     ['entities', { state: { parent_location_id: 7 } }, 'state.parent_location_id'],
     ['entities', { nameCollisionFlag: 'yes' }, 'nameCollisionFlag'],
+    ['story_entries', { chapterId: 3 }, 'chapterId'],
+    ['branch_era_flips', { atWorldtime: 'soon' }, 'atWorldtime'],
+    ['chapters', { closeReport: 'done' }, 'closeReport'],
   ])('reports %s %j at %s', (table, next, path) => {
     const { reported, context } = reporting(table)
     const old = path.startsWith('state.')
@@ -732,6 +777,56 @@ describe('diffProse — term lists', () => {
       ),
     ).toBe('Agenda: added "take the pass"')
   })
+
+  it("reads a story entry's unregistered retrieval queries matched exactly, added and removed", () => {
+    const scene = { sceneEntities: [], currentLocationId: null, worldTime: 3600 }
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { retrievalQueries: ['the ford'] } },
+          { metadata: { ...scene, retrievalQueries: ['the ford', 'the gate'] } },
+        ),
+        contextOf('story_entries'),
+      ),
+    ).toBe('Retrieval queries: added "the gate"')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { retrievalQueries: ['the ford', 'the gate'] } },
+          { metadata: { ...scene, retrievalQueries: ['the gate'] } },
+        ),
+        contextOf('story_entries'),
+      ),
+    ).toBe('Retrieval queries: removed "the ford"')
+  })
+
+  it('reads a case-only respelling of a retrieval query as an add and a remove', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { retrievalQueries: ['The gate'] } },
+          {
+            metadata: {
+              sceneEntities: [],
+              currentLocationId: null,
+              worldTime: 3600,
+              retrievalQueries: ['the gate'],
+            },
+          },
+        ),
+        contextOf('story_entries'),
+      ),
+    ).toBe('Retrieval queries: added "the gate", removed "The gate"')
+  })
+
+  it("respells a chapter's keywords by their registered normalized match", () => {
+    expect(
+      diffProse(
+        entryOf({ keywords: ['the ford'] }, { keywords: ['The Ford'] }),
+        contextOf('chapters'),
+      ),
+    ).toBe('Keywords: respelled "the ford" as "The Ford"')
+  })
 })
 
 describe('diffProse — quantities', () => {
@@ -877,7 +972,28 @@ describe('diffProse — refs', () => {
         ),
         WORLD,
       ),
-    ).toBe('Carried: added Rope (deleted), removed Rope (deleted)')
+    ).toBe('Carried: added Rope (deleted, #rope), removed Rope (deleted, #Rope)')
+  })
+
+  it("words a story entry's metadata absent before key by key, naming its refs", () => {
+    const names: Record<string, string> = { char_kael: 'Kael', loc_ford: 'The ford' }
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: null },
+          {
+            metadata: {
+              sceneEntities: ['char_kael'],
+              currentLocationId: 'loc_ford',
+              summary: 'Kael reaches the ford.',
+            },
+          },
+        ),
+        contextOf('story_entries', { liveName: (id) => names[id] ?? null }),
+      ),
+    ).toBe(
+      'Scene entities: added Kael; Current location: none → The ford; Summary: none → "Kael reaches the ford."',
+    )
   })
 })
 
@@ -1163,5 +1279,1694 @@ describe('diffProse — a value holding placeholder text', () => {
     expect(
       diffProse(entryOf({ tags: ['{{new}} pact'] }, { tags: ['{{New}} Pact'] }), contextOf('lore')),
     ).toBe('Tags: respelled "{{new}} pact" as "{{New}} Pact"')
+  })
+})
+
+// A story entry's whole metadata after the change: the walk picks the column whole.
+const SCENE = { sceneEntities: [], currentLocationId: null, worldTime: 0 }
+
+const calendar =
+  (labels: Readonly<Record<string, string>>) =>
+  (seconds: number): string | null =>
+    lookup(labels)(String(seconds))
+
+describe('diffProse — chapter refs', () => {
+  const STAMPED = contextOf('story_entries', {
+    chapterLabel: lookup({ chap_3: 'Chapter 3', chap_4: 'Chapter 4 · The Gate' }),
+  })
+
+  it("reads a chapter by the host's label, none for a null side", () => {
+    expect(diffProse(entryOf({ chapterId: null }, { chapterId: 'chap_3' }), STAMPED)).toBe(
+      'Chapter: none → Chapter 3',
+    )
+    expect(diffProse(entryOf({ chapterId: 'chap_3' }, { chapterId: 'chap_4' }), STAMPED)).toBe(
+      'Chapter: Chapter 3 → Chapter 4 · The Gate',
+    )
+  })
+
+  it('reads an empty chapter id as none, not as an unknown chapter', () => {
+    expect(diffProse(entryOf({ chapterId: '' }, { chapterId: 'chap_3' }), STAMPED)).toBe(
+      'Chapter: none → Chapter 3',
+    )
+  })
+
+  it('reads Unknown chapter when the lookup returns null or an empty label', () => {
+    const entry = entryOf({ chapterId: null }, { chapterId: 'chap_3' })
+    expect(diffProse(entry, contextOf('story_entries', { chapterLabel: () => null }))).toBe(
+      'Chapter: none → Unknown chapter',
+    )
+    expect(diffProse(entry, contextOf('story_entries', { chapterLabel: () => '' }))).toBe(
+      'Chapter: none → Unknown chapter',
+    )
+  })
+
+  it('renders nothing for an unchanged chapter', () => {
+    expect(diffProse(entryOf({ chapterId: 'chap_3' }, { chapterId: 'chap_3' }), STAMPED)).toBeNull()
+    expect(diffProse(entryOf({ chapterId: '' }, { chapterId: null }), STAMPED)).toBeNull()
+  })
+
+  it('reports a chapter id that is not a string, on either side', () => {
+    const reported: string[] = []
+    const context = contextOf('story_entries', { onMistyped: (path) => reported.push(path) })
+    expect(diffProse(entryOf({ chapterId: null }, { chapterId: 3 }), context)).toBeNull()
+    expect(diffProse(entryOf({ chapterId: 3 }, { chapterId: 'chap_3' }), context)).toBeNull()
+    expect(reported).toEqual(['chapterId', 'chapterId'])
+  })
+})
+
+describe('diffProse — world time', () => {
+  const CLOCK = calendar({
+    '3600': 'Day 1, 01:00',
+    '7200': 'Day 1, 02:00',
+    '28800': 'Day 1, 08:00',
+    '34200': 'Day 1, 09:30',
+  })
+  const ENTRY = contextOf('story_entries', { formatWorldTime: CLOCK })
+  const FLIP = contextOf('branch_era_flips', { formatWorldTime: CLOCK })
+
+  it("reads each side by the story calendar's label", () => {
+    expect(
+      diffProse(
+        entryOf({ metadata: { worldTime: 28800 } }, { metadata: { ...SCENE, worldTime: 34200 } }),
+        ENTRY,
+      ),
+    ).toBe('World time: Day 1, 08:00 → Day 1, 09:30')
+    expect(
+      diffProse(entryOf({ atWorldtime: 3600 }, { atWorldtime: 7200, eraName: 'The Dawn' }), FLIP),
+    ).toBe('World time: Day 1, 01:00 → Day 1, 02:00')
+  })
+
+  it('reads raw seconds when the lookup returns null or an empty label', () => {
+    const entry = entryOf({ atWorldtime: 3600 }, { atWorldtime: 7200 })
+    expect(diffProse(entry, contextOf('branch_era_flips'))).toBe('World time: 3600s → 7200s')
+    expect(diffProse(entry, contextOf('branch_era_flips', { formatWorldTime: () => '' }))).toBe(
+      'World time: 3600s → 7200s',
+    )
+    const halfLabelled = calendar({ '3600': '', '7200': 'Day 1, 02:00' })
+    expect(diffProse(entry, contextOf('branch_era_flips', { formatWorldTime: halfLabelled }))).toBe(
+      'World time: 3600s → Day 1, 02:00',
+    )
+  })
+
+  it('reads in seconds only the side the calendar has no label for', () => {
+    expect(diffProse(entryOf({ atWorldtime: 3600 }, { atWorldtime: 5400 }), FLIP)).toBe(
+      'World time: Day 1, 01:00 → 5400s',
+    )
+  })
+
+  it('reads both sides in seconds when a coarse calendar labels two moments alike', () => {
+    const coarse = contextOf('branch_era_flips', { formatWorldTime: () => 'Day 1' })
+    expect(diffProse(entryOf({ atWorldtime: 3600 }, { atWorldtime: 7200 }), coarse)).toBe(
+      'World time: 3600s → 7200s',
+    )
+  })
+
+  it('renders nothing for equal seconds, reads none for a null side, and 0 as a moment', () => {
+    expect(
+      diffProse(
+        entryOf({ metadata: { worldTime: 3600 } }, { metadata: { ...SCENE, worldTime: 3600 } }),
+        ENTRY,
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf({ metadata: { worldTime: null } }, { metadata: { ...SCENE, worldTime: 3600 } }),
+        ENTRY,
+      ),
+    ).toBe('World time: none → Day 1, 01:00')
+    expect(
+      diffProse(
+        entryOf({ metadata: { worldTime: 0 } }, { metadata: { ...SCENE, worldTime: 3600 } }),
+        contextOf('story_entries'),
+      ),
+    ).toBe('World time: 0s → 3600s')
+  })
+
+  it('renders nothing for a world time null before and absent after', () => {
+    expect(diffProse(entryOf({ atWorldtime: null }, {}), FLIP)).toBeNull()
+  })
+
+  it('reports a negative world time and one that is not a number', () => {
+    const reported: string[] = []
+    const onMistyped = (path: string) => {
+      reported.push(path)
+    }
+    expect(
+      diffProse(
+        entryOf({ metadata: { worldTime: 3600 } }, { metadata: { ...SCENE, worldTime: -1 } }),
+        contextOf('story_entries', { onMistyped }),
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf({ atWorldtime: '3600' }, { atWorldtime: 7200 }),
+        contextOf('branch_era_flips', { onMistyped }),
+      ),
+    ).toBeNull()
+    expect(reported).toEqual(['metadata.worldTime', 'atWorldtime'])
+  })
+})
+
+describe('diffProse — structured blobs', () => {
+  const ENTRY = contextOf('story_entries')
+  const REPORT = {
+    layer: 'per_turn_classifier',
+    sceneEntities: ['char_kael'],
+    currentLocation: 'loc_tavern',
+  }
+  const suggestions = (count: number) => ({
+    items: Array.from({ length: count }, (_, i) => ({ categoryId: 'next', text: `idea ${i + 1}` })),
+    source: 'piggyback',
+  })
+  const MAX_OUTPUT = { cause: 'max-output', outputTokens: 512, limit: 512 }
+
+  function reporting(table: 'story_entries' | 'chapters') {
+    const reported: string[] = []
+    return { reported, context: contextOf(table, { onMistyped: (path) => reported.push(path) }) }
+  }
+
+  it('reads a blob absent before as recorded, and one absent after as none', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: null } },
+          { metadata: { ...SCENE, stateReport: REPORT } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('State report: none → recorded')
+    expect(
+      diffProse(entryOf({ metadata: { stateReport: REPORT } }, { metadata: SCENE }), ENTRY),
+    ).toBe('State report: recorded → none')
+  })
+
+  it('reads a changed blob as updated', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: { currentLocation: 'loc_market' } } },
+          { metadata: { ...SCENE, stateReport: REPORT } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('State report: updated')
+  })
+
+  it('renders nothing for a partial old that restates the live blob', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: { currentLocation: 'loc_tavern' } } },
+          { metadata: { ...SCENE, stateReport: REPORT } },
+        ),
+        ENTRY,
+      ),
+    ).toBeNull()
+  })
+
+  it('lays a partial over the live blob through nested objects', () => {
+    const call = { tokens: { prompt: 900, completion: 40 }, promptSections: { other: 12 } }
+    const entry = (prompt: number) =>
+      entryOf(
+        { metadata: { classifierCall: { tokens: { prompt } } } },
+        { metadata: { ...SCENE, classifierCall: call } },
+      )
+    expect(diffProse(entry(900), ENTRY)).toBeNull()
+    expect(diffProse(entry(850), ENTRY)).toBe('Classifier call: updated')
+  })
+
+  it("renders nothing when the partial's null marks a key the live blob lacks too", () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: { raw: null } } },
+          { metadata: { ...SCENE, stateReport: REPORT } },
+        ),
+        ENTRY,
+      ),
+    ).toBeNull()
+  })
+
+  it('compares a cut-off mark and a close report as stored, laying neither over new', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { cutOff: MAX_OUTPUT } },
+          { metadata: { ...SCENE, cutOff: { ...MAX_OUTPUT, fromOverride: true } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Cut off: updated')
+    expect(
+      diffProse(
+        entryOf(
+          { closeReport: { outcome: 'complete' } },
+          { closeReport: { outcome: 'complete', stopped: 0 } },
+        ),
+        contextOf('chapters'),
+      ),
+    ).toBe('Close report: updated')
+  })
+
+  it("reads a key the partial's null marks absent before as updated", () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: { raw: null } } },
+          { metadata: { ...SCENE, stateReport: { ...REPORT, raw: '<state/>' } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('State report: updated')
+  })
+
+  it('reads suggestions by their item count', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: null } },
+          { metadata: { ...SCENE, nextTurnSuggestions: suggestions(1) } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: none → 1 item')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: null } },
+          { metadata: { ...SCENE, nextTurnSuggestions: suggestions(3) } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: none → 3 items')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: { items: suggestions(3).items } } },
+          { metadata: { ...SCENE, nextTurnSuggestions: suggestions(4) } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: 3 items → 4 items')
+  })
+
+  it('reads suggestions whose count held as updated, a partial lacking items included', () => {
+    const rewritten = suggestions(3).items.map((item) => ({ ...item, text: 'go north' }))
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: { items: rewritten } } },
+          { metadata: { ...SCENE, nextTurnSuggestions: suggestions(3) } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: updated')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: { source: 'classifier' } } },
+          { metadata: { ...SCENE, nextTurnSuggestions: suggestions(3) } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: updated')
+  })
+
+  it('reads a cut-off mark by its cause', () => {
+    expect(
+      diffProse(
+        entryOf({ metadata: { cutOff: null } }, { metadata: { ...SCENE, cutOff: MAX_OUTPUT } }),
+        ENTRY,
+      ),
+    ).toBe('Cut off: none → max-output')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { cutOff: MAX_OUTPUT } },
+          { metadata: { ...SCENE, cutOff: { cause: 'window', limit: 8192 } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Cut off: max-output → window')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { cutOff: MAX_OUTPUT } },
+          { metadata: { ...SCENE, cutOff: { ...MAX_OUTPUT, limit: 1024 } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Cut off: updated')
+    expect(
+      diffProse(entryOf({ metadata: { cutOff: MAX_OUTPUT } }, { metadata: SCENE }), ENTRY),
+    ).toBe('Cut off: max-output → none')
+  })
+
+  it('reads a failure by its kind', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { systemFailure: null } },
+          { metadata: { ...SCENE, systemFailure: { kind: 'provider', detail: 'HTTP 500' } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Failure: none → provider')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { systemFailure: { kind: 'provider' } } },
+          { metadata: { ...SCENE, systemFailure: { kind: 'window', detail: 'HTTP 500' } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Failure: provider → window')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { systemFailure: { detail: 'HTTP 500' } } },
+          { metadata: { ...SCENE, systemFailure: { kind: 'provider', detail: 'HTTP 503' } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Failure: updated')
+  })
+
+  it('reads recorded where the summary field is missing, empty or not its type', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: null } },
+          { metadata: { ...SCENE, nextTurnSuggestions: { source: 'refresh' } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: none → recorded')
+    expect(
+      diffProse(
+        entryOf({ metadata: { cutOff: null } }, { metadata: { ...SCENE, cutOff: { cause: '' } } }),
+        ENTRY,
+      ),
+    ).toBe('Cut off: none → recorded')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { systemFailure: null } },
+          { metadata: { ...SCENE, systemFailure: { kind: 7 } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Failure: none → recorded')
+  })
+
+  it('reads updated where one of two recorded sides has no usable summary', () => {
+    const failure = (old: unknown, next: unknown) =>
+      diffProse(
+        entryOf(
+          { metadata: { systemFailure: { kind: old } } },
+          { metadata: { ...SCENE, systemFailure: { kind: next } } },
+        ),
+        ENTRY,
+      )
+    expect(failure('', 'provider')).toBe('Failure: updated')
+    expect(failure('provider', 7)).toBe('Failure: updated')
+  })
+
+  it('renders nothing for a blob absent on both sides, and reports nothing', () => {
+    const { reported, context } = reporting('story_entries')
+    expect(
+      diffProse(entryOf({ metadata: { cutOff: null } }, { metadata: SCENE }), context),
+    ).toBeNull()
+    expect(reported).toEqual([])
+  })
+
+  it("reads a chapter's close report, which undoes whole, by value and not key order", () => {
+    const CHAPTER = contextOf('chapters')
+    expect(
+      diffProse(
+        entryOf({ closeReport: null }, { closeReport: { outcome: 'complete', stopped: 0 } }),
+        CHAPTER,
+      ),
+    ).toBe('Close report: none → recorded')
+    expect(
+      diffProse(
+        entryOf(
+          { closeReport: { outcome: 'stopped', stopped: 2 } },
+          { closeReport: { outcome: 'complete', stopped: 0 } },
+        ),
+        CHAPTER,
+      ),
+    ).toBe('Close report: updated')
+    expect(
+      diffProse(
+        entryOf(
+          { closeReport: { outcome: 'complete', stopped: 0 } },
+          { closeReport: { stopped: 0, outcome: 'complete' } },
+        ),
+        CHAPTER,
+      ),
+    ).toBeNull()
+  })
+
+  it('keeps a readable sibling clause beside a structured one', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { sceneEntities: ['char_kael'], stateReport: null } },
+          {
+            metadata: { ...SCENE, sceneEntities: ['char_kael', 'char_mira'], stateReport: REPORT },
+          },
+        ),
+        contextOf('story_entries', { liveName: lookup({ char_kael: 'Kael', char_mira: 'Mira' }) }),
+      ),
+    ).toBe('Scene entities: added Mira; State report: none → recorded')
+  })
+
+  it("decodes a blob's own key alone: a sibling key with no wording leaves the row null, not thrown", () => {
+    const { reported, context } = reporting('story_entries')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { bogus: 'x', cutOff: MAX_OUTPUT } },
+          { metadata: { ...SCENE, bogus: 'y', cutOff: { ...MAX_OUTPUT, limit: 1024 } } },
+        ),
+        context,
+      ),
+    ).toBeNull()
+    expect(reported).toEqual([])
+  })
+
+  it('reports a blob that is not an object, before any decode', () => {
+    const { reported, context } = reporting('story_entries')
+    expect(
+      diffProse(
+        entryOf({ metadata: { stateReport: null } }, { metadata: { ...SCENE, stateReport: 42 } }),
+        context,
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf({ metadata: { stateReport: 42 } }, { metadata: { ...SCENE, stateReport: 42 } }),
+        context,
+      ),
+    ).toBeNull()
+    expect(diffProse(entryOf({ metadata: 42 }, { metadata: SCENE }), context)).toBeNull()
+    const chapter = reporting('chapters')
+    expect(
+      diffProse(
+        entryOf({ closeReport: ['done'] }, { closeReport: { outcome: 'complete' } }),
+        chapter.context,
+      ),
+    ).toBeNull()
+    expect(reported).toEqual(['metadata.stateReport', 'metadata.stateReport', 'metadata'])
+    expect(chapter.reported).toEqual(['closeReport'])
+  })
+
+  it("reports a partial the walk's own decode throws on, so no render throws", () => {
+    const { reported, context } = reporting('story_entries')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: { legacyLayer: 'piggyback' } } },
+          { metadata: { ...SCENE, stateReport: REPORT } },
+        ),
+        context,
+      ),
+    ).toBeNull()
+    expect(reported).toEqual(['metadata.stateReport'])
+  })
+})
+
+describe('diffProse — a metadata column absent before', () => {
+  const ENTRY = contextOf('story_entries', {
+    liveName: lookup({ char_kael: 'Kael', loc_tavern: 'The Tavern' }),
+  })
+
+  it("reads a clause for each key that holds a value, in the new value's order", () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: null },
+          {
+            metadata: {
+              sceneEntities: ['char_kael'],
+              currentLocationId: 'loc_tavern',
+              worldTime: 0,
+              model: 'model-1',
+              stateReport: { layer: 'per_turn_classifier' },
+            },
+          },
+        ),
+        ENTRY,
+      ),
+    ).toBe(
+      'Scene entities: added Kael; Current location: none → The Tavern; World time: none → 0s; Model: none → "model-1"; State report: none → recorded',
+    )
+  })
+
+  it('reads Metadata: none → recorded when no key renders', () => {
+    expect(
+      diffProse(
+        entryOf({ metadata: null }, { metadata: { sceneEntities: [], currentLocationId: null } }),
+        ENTRY,
+      ),
+    ).toBe('Metadata: none → recorded')
+    expect(diffProse(entryOf({ metadata: null }, { metadata: {} }), ENTRY)).toBe(
+      'Metadata: none → recorded',
+    )
+  })
+
+  it("reads the fallback in metadata's place among the row's other clauses", () => {
+    expect(
+      diffProse(
+        entryOf(
+          { content: 'The gate opens.', metadata: null, contentTokens: 142 },
+          {
+            content: 'The gate shuts.',
+            metadata: { sceneEntities: [], currentLocationId: null },
+            contentTokens: 148,
+          },
+        ),
+        ENTRY,
+      ),
+    ).toBe(
+      'Content: "The gate opens." → "The gate shuts."; Metadata: none → recorded; Tokens: 142 → 148',
+    )
+  })
+
+  it('reads no fallback beside an expanded key that renders, whatever else the row reads', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { content: 'The gate opens.', metadata: null, contentTokens: 142 },
+          {
+            content: 'The gate shuts.',
+            metadata: { sceneEntities: [], currentLocationId: 'loc_tavern', leadId: '' },
+            contentTokens: 148,
+          },
+        ),
+        ENTRY,
+      ),
+    ).toBe(
+      'Content: "The gate opens." → "The gate shuts."; Current location: none → The Tavern; Tokens: 142 → 148',
+    )
+  })
+
+  it('reads Metadata: recorded → none when the new column is null', () => {
+    expect(
+      diffProse(entryOf({ metadata: { ...SCENE, model: 'model-1' } }, { metadata: null }), ENTRY),
+    ).toBe('Metadata: recorded → none')
+  })
+
+  it('keeps the field-name summary for an expanded key with no wording', () => {
+    expect(
+      diffProse(entryOf({ metadata: null }, { metadata: { sceneEntities: [], bogus: 1 } }), ENTRY),
+    ).toBeNull()
+  })
+
+  it('reports an expanded key of the wrong type, not the fallback', () => {
+    const reported: string[] = []
+    expect(
+      diffProse(
+        entryOf({ metadata: null }, { metadata: { sceneEntities: 'char_kael' } }),
+        contextOf('story_entries', { onMistyped: (path) => reported.push(path) }),
+      ),
+    ).toBeNull()
+    expect(reported).toEqual(['metadata.sceneEntities'])
+  })
+})
+
+describe('diffProse — a sideless relationship', () => {
+  const PAIR = ['char_aria', 'char_kael'] as const
+  const pairEntry = (
+    old: Record<string, unknown>,
+    next: Record<string, unknown>,
+    names: Record<string, string> = {},
+  ): DiffCacheEntry => ({ ...entryOf(old, next, names), pairIds: PAIR })
+  const KIND = { old: { kind: 'rival' }, new: { kind: 'ally' } }
+
+  it("names a's view by a's live name", () => {
+    expect(
+      diffProse(
+        pairEntry(KIND.old, KIND.new),
+        relationshipContext(null, { liveName: lookup({ char_aria: 'Aria' }) }),
+      ),
+    ).toBe('Aria\'s view: "rival" → "ally"')
+  })
+
+  it('takes the walk-time name when the host holds no live one', () => {
+    expect(
+      diffProse(pairEntry(KIND.old, KIND.new, { char_aria: 'Aria' }), relationshipContext(null)),
+    ).toBe('Aria\'s view: "rival" → "ally"')
+  })
+
+  it("takes the walk-time name when the host's live name is empty", () => {
+    expect(
+      diffProse(
+        pairEntry(KIND.old, KIND.new, { char_aria: 'Aria' }),
+        relationshipContext(null, { liveName: lookup({ char_aria: '' }) }),
+      ),
+    ).toBe('Aria\'s view: "rival" → "ally"')
+  })
+
+  it('prefers the live name over the walk-time one', () => {
+    expect(
+      diffProse(
+        pairEntry(KIND.old, KIND.new, { char_aria: 'Aria' }),
+        relationshipContext(null, { liveName: lookup({ char_aria: 'Aria the Bold' }) }),
+      ),
+    ).toBe('Aria the Bold\'s view: "rival" → "ally"')
+  })
+
+  it('reads Character A where neither names a', () => {
+    expect(diffProse(pairEntry(KIND.old, KIND.new), relationshipContext(null))).toBe(
+      'Character A\'s view: "rival" → "ally"',
+    )
+  })
+
+  it("names b's view, inverseKind, by b's name", () => {
+    expect(
+      diffProse(
+        pairEntry({ inverseKind: 'wary' }, { inverseKind: 'fond' }, { char_kael: 'Kael' }),
+        relationshipContext(null),
+      ),
+    ).toBe('Kael\'s view: "wary" → "fond"')
+  })
+
+  it('names both views in one row, each by its live name over the walk-time one', () => {
+    expect(
+      diffProse(
+        pairEntry(
+          { kind: 'rival', inverseKind: 'wary' },
+          { kind: 'ally', inverseKind: 'fond' },
+          { char_aria: 'Aria', char_kael: 'Kael' },
+        ),
+        relationshipContext(null, {
+          liveName: lookup({ char_aria: 'Aria the Bold', char_kael: 'Kael the Grey' }),
+        }),
+      ),
+    ).toBe('Aria the Bold\'s view: "rival" → "ally"; Kael the Grey\'s view: "wary" → "fond"')
+  })
+
+  it('reads the fallbacks for an entry that carries no pair', () => {
+    expect(
+      diffProse(entryOf(KIND.old, KIND.new, { char_aria: 'Aria' }), relationshipContext(null)),
+    ).toBe('Character A\'s view: "rival" → "ally"')
+  })
+
+  it("keeps the tab's sides as they read", () => {
+    const entry = pairEntry(KIND.old, KIND.new, { char_aria: 'Aria' })
+    expect(diffProse(entry, relationshipContext('a'))).toBe('Your view: "rival" → "ally"')
+    expect(diffProse(entry, relationshipContext('b'))).toBe('Their view: "rival" → "ally"')
+  })
+})
+
+describe('diffProse — identical sides', () => {
+  it('renders nothing for a free-text edit of whitespace or NFD form alone', () => {
+    expect(
+      diffProse(
+        entryOf({ description: 'A cafe\u0301 regular.' }, { description: 'A caf\u00e9 regular.' }),
+        ENTITIES,
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf(
+          { description: 'A  cafe\u0301\n regular. ' },
+          { description: 'A caf\u00e9 regular.' },
+        ),
+        ENTITIES,
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf({ description: 'A caf\u00e9 regular.' }, { description: 'A cafe\u0301 regular.' }),
+        ENTITIES,
+      ),
+    ).toBeNull()
+  })
+
+  it('composes long free text before it cuts, so no window splits a combining mark', () => {
+    const prose = diffProse(
+      entryOf({ description: `${'a'.repeat(39)}e\u0301${'b'.repeat(20)}` }, { description: 'x' }),
+      ENTITIES,
+    )
+    expect(prose).toBe(`Description: "${'a'.repeat(39)}\u00e9…" → "x"`)
+    expect(
+      diffProse(
+        entryOf({ description: 'x' }, { description: `${'a'.repeat(39)}e\u0301${'b'.repeat(20)}` }),
+        ENTITIES,
+      ),
+    ).toBe(`Description: "x" → "${'a'.repeat(39)}\u00e9…"`)
+  })
+
+  it('drops a respelled pair whose spellings differ only in spacing or NFD form', () => {
+    const lore = contextOf('lore')
+    expect(diffProse(entryOf({ tags: ['Iron  Pact'] }, { tags: ['Iron Pact'] }), lore)).toBeNull()
+    expect(
+      diffProse(entryOf({ tags: ['Cafe\u0301 Regulars'] }, { tags: ['Caf\u00e9 Regulars'] }), lore),
+    ).toBeNull()
+  })
+
+  it('keeps the rest of the clause beside a dropped respelled pair', () => {
+    expect(
+      diffProse(
+        entryOf({ tags: ['Iron  Pact', 'eldra'] }, { tags: ['Iron Pact', 'Eldra'] }),
+        contextOf('lore'),
+      ),
+    ).toBe('Tags: respelled "eldra" as "Eldra"')
+  })
+
+  it('cancels an exact-list add and remove of one display key', () => {
+    expect(
+      diffProse(
+        entryOf({ state: { traits: ['brave', 'former  soldier'] } }, { state: KAEL_STATE }),
+        ENTITIES,
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf(
+          { state: { drives: ['guard the cafe\u0301'] } },
+          { state: { ...KAEL_STATE, drives: ['guard the caf\u00e9'] } },
+        ),
+        ENTITIES,
+      ),
+    ).toBeNull()
+  })
+
+  it('drops a removed term whose twin the new list still shows', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { traits: ['former  soldier', 'former soldier'] } },
+          { state: { ...KAEL_STATE, traits: ['former soldier', 'scarred'] } },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Traits: added "scarred"')
+  })
+
+  it('drops an added term whose twin the old list already shows', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { traits: ['former soldier'] } },
+          { state: { ...KAEL_STATE, traits: ['former soldier', 'former  soldier', 'scarred'] } },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Traits: added "scarred"')
+  })
+
+  it('names once the terms one side holds under one display key', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { traits: ['brave'] } },
+          {
+            state: {
+              ...KAEL_STATE,
+              traits: ['brave', 'caf\u00e9 regular', 'cafe\u0301 regular', 'caf\u00e9  regular'],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Traits: added "caf\u00e9 regular"')
+    expect(
+      diffProse(
+        entryOf(
+          { state: { traits: ['brave', 'loyal  friend', 'loyal friend'] } },
+          { state: { ...KAEL_STATE, traits: ['brave'] } },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Traits: removed "loyal friend"')
+  })
+
+  it('composes a term before it cuts it, so the cut keeps a combining mark', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { traits: ['brave'] } },
+          {
+            state: {
+              ...KAEL_STATE,
+              traits: ['brave', `${'a'.repeat(39)}e\u0301${'b'.repeat(10)}`],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe(`Traits: added "${'a'.repeat(39)}\u00e9…"`)
+  })
+
+  it('matches ref ids exactly, with no display-key rule', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { inventory: ['item_rope'] } },
+          { state: { ...KAEL_STATE, inventory: ['item_rope '] } },
+          { item_rope: 'Rope' },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Carried: added Unknown row, removed Rope (deleted)')
+  })
+})
+
+describe('diffProse — the cut on collision', () => {
+  it('reads a respelled pair whose head cuts match by its diff-centred window, both sides', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { tags: ['the oath sworn beneath the broken keep at Midnight'] },
+          { tags: ['the oath sworn beneath the broken keep at midnight'] },
+        ),
+        contextOf('lore'),
+      ),
+    ).toBe('Tags: respelled "…broken keep at Midnight" as "…broken keep at midnight"')
+  })
+
+  // The difference at 27 is inside the head cut, where a window would start at "beneath".
+  it('still head-cuts a long respelled pair whose head cuts differ', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { tags: ['the oath sworn beneath the Broken keep at midnight'] },
+          { tags: ['the oath sworn beneath the broken keep at midnight'] },
+        ),
+        contextOf('lore'),
+      ),
+    ).toBe(
+      'Tags: respelled "the oath sworn beneath the Broken keep…" as "the oath sworn beneath the broken keep…"',
+    )
+  })
+
+  it('reads an added and a removed term sharing their head by the window at their difference', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { agenda: ['the oath sworn beneath the broken keep at midnight'] } },
+          {
+            state: {
+              standing: 'feared',
+              agenda: ['the oath sworn beneath the broken keep at dawn'],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Agenda: added "…broken keep at dawn", removed "…broken keep at midnight"')
+  })
+
+  it('reads two added terms sharing their head by the window at their difference', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { agenda: [] } },
+          {
+            state: {
+              standing: 'feared',
+              agenda: [
+                'the oath sworn beneath the broken keep at dawn',
+                'the oath sworn beneath the broken keep at dusk',
+              ],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Agenda: added "…broken keep at dawn", "…broken keep at dusk"')
+  })
+
+  it('reads two removed terms sharing their head by the window at their difference', () => {
+    expect(
+      diffProse(
+        entryOf(
+          {
+            state: {
+              agenda: [
+                'the oath sworn beneath the broken keep at dawn',
+                'the oath sworn beneath the broken keep at dusk',
+              ],
+            },
+          },
+          { state: { standing: 'feared', agenda: [] } },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Agenda: removed "…broken keep at dawn", "…broken keep at dusk"')
+  })
+
+  // Common prefixes: old/red banner 57, either with dusk 43. Items run old banner, dusk, red
+  // banner, so dusk's tie takes old banner, the earlier; red banner would cut it alike.
+  it('pairs each item of a bucket of three with its nearest partner', () => {
+    expect(
+      diffProse(
+        entryOf(
+          {
+            state: {
+              agenda: ['the oath sworn beneath the broken keep at dawn under the red banner'],
+            },
+          },
+          {
+            state: {
+              standing: 'feared',
+              agenda: [
+                'the oath sworn beneath the broken keep at dawn under the old banner',
+                'the oath sworn beneath the broken keep at dusk under the old banner',
+              ],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe(
+      'Agenda: added "…dawn under the old banner", "…broken keep at dusk under the old banner", removed "…dawn under the red banner"',
+    )
+  })
+
+  it('still head-cuts a long term no other item shares a cut with', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { agenda: ['take the pass'] } },
+          {
+            state: {
+              standing: 'feared',
+              agenda: ['the oath sworn beneath the broken keep at midnight'],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Agenda: added "the oath sworn beneath the broken keep…", removed "take the pass"')
+    // A long shared prefix is no collision: the two head cuts differ.
+    expect(
+      diffProse(
+        entryOf(
+          { state: { agenda: ['the oath sworn beneath the broken gate'] } },
+          {
+            state: {
+              standing: 'feared',
+              agenda: ['the oath sworn beneath the broken keep at midnight'],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe(
+      'Agenda: added "the oath sworn beneath the broken keep…", removed "the oath sworn beneath the broken gate"',
+    )
+  })
+})
+
+describe('diffProse — cuts that still match show whole', () => {
+  // Two head-cut buckets whose windows read alike: "…broken keep at dawn", "…broken keep at dusk".
+  const TWO_BUCKETS = [
+    'the oath sworn beneath the broken keep at dawn',
+    'the oath sworn beneath the broken keep at dusk',
+    'an oath once sworn under the broken keep at dawn',
+    'an oath once sworn under the broken keep at dusk',
+  ]
+
+  it('shows whole an added and a removed item whose windows match', () => {
+    expect(diffProse(agenda([RED_DAWN, RED_DUSK], [BLUE_DAWN, BLUE_DUSK]), ENTITIES)).toBe(
+      'Agenda: added "the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dawn", "the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dusk", removed "the road beyond the ancient northern watchtower under the red banner beside the frozen river at dawn", "the road beyond the ancient northern watchtower under the red banner beside the frozen river at dusk"',
+    )
+  })
+
+  it('shows whole the retrieval queries whose windows match', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { retrievalQueries: [RED_DAWN, RED_DUSK] } },
+          { metadata: { retrievalQueries: [BLUE_DAWN, BLUE_DUSK] } },
+        ),
+        contextOf('story_entries'),
+      ),
+    ).toBe(
+      'Retrieval queries: added "the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dawn", "the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dusk", removed "the road beyond the ancient northern watchtower under the red banner beside the frozen river at dawn", "the road beyond the ancient northern watchtower under the red banner beside the frozen river at dusk"',
+    )
+  })
+
+  it('shows whole the added items of two buckets whose windows match', () => {
+    expect(diffProse(agenda([], TWO_BUCKETS), ENTITIES)).toBe(
+      'Agenda: added "the oath sworn beneath the broken keep at dawn", "the oath sworn beneath the broken keep at dusk", "an oath once sworn under the broken keep at dawn", "an oath once sworn under the broken keep at dusk"',
+    )
+  })
+
+  it('shows whole the removed items of two buckets whose windows match', () => {
+    expect(diffProse(agenda(TWO_BUCKETS, []), ENTITIES)).toBe(
+      'Agenda: removed "the oath sworn beneath the broken keep at dawn", "the oath sworn beneath the broken keep at dusk", "an oath once sworn under the broken keep at dawn", "an oath once sworn under the broken keep at dusk"',
+    )
+  })
+
+  it("keeps the cut of a bucket's item whose window differs from the rest", () => {
+    expect(
+      diffProse(
+        agenda(
+          [],
+          [
+            'the oath sworn beneath the broken keep at dawn',
+            'the oath sworn beneath the broken keep held by the broken keep at dawn',
+            'the oath sworn beneath the broken keep held by the broken keep in dawn',
+          ],
+        ),
+        ENTITIES,
+      ),
+    ).toBe(
+      'Agenda: added "the oath sworn beneath the broken keep at dawn", "the oath sworn beneath the broken keep held by the broken keep at dawn", "…the broken keep in dawn"',
+    )
+  })
+
+  it('shows whole a respelled side and an added term whose windows match', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { tags: ['the oath sworn beneath the broken keep at Midnight'] },
+          {
+            tags: [
+              'the oath sworn beneath the broken keep at midnight',
+              'an oath once sworn under the broken keep at midnight',
+              'an oath once sworn under the broken keep at dusk',
+            ],
+          },
+        ),
+        contextOf('lore'),
+      ),
+    ).toBe(
+      'Tags: added "an oath once sworn under the broken keep at midnight", "…broken keep at dusk", respelled "…broken keep at Midnight" as "the oath sworn beneath the broken keep at midnight"',
+    )
+  })
+
+  it('shows whole a respelled side and a removed term whose windows match', () => {
+    expect(
+      diffProse(
+        entryOf(
+          {
+            tags: [
+              'the oath sworn beneath the broken keep at Midnight',
+              'an oath once sworn under the broken keep at Midnight',
+              'an oath once sworn under the broken keep at dusk',
+            ],
+          },
+          { tags: ['the oath sworn beneath the broken keep at midnight'] },
+        ),
+        contextOf('lore'),
+      ),
+    ).toBe(
+      'Tags: removed "an oath once sworn under the broken keep at Midnight", "…broken keep at dusk", respelled "the oath sworn beneath the broken keep at Midnight" as "…broken keep at midnight"',
+    )
+  })
+
+  it('shows whole the sides of two respelled pairs whose windows match', () => {
+    expect(
+      diffProse(
+        entryOf(
+          {
+            tags: [
+              'the oath sworn beneath the broken keep at Midnight',
+              'an oath once sworn under the broken keep at Midnight',
+            ],
+          },
+          {
+            tags: [
+              'the oath sworn beneath the broken keep at midnight',
+              'an oath once sworn under the broken keep at midnight',
+            ],
+          },
+        ),
+        contextOf('lore'),
+      ),
+    ).toBe(
+      'Tags: respelled "the oath sworn beneath the broken keep at Midnight" as "the oath sworn beneath the broken keep at midnight", "an oath once sworn under the broken keep at Midnight" as "an oath once sworn under the broken keep at midnight"',
+    )
+  })
+
+  it("shows whole an item whose window matches a short term's own ellipsis", () => {
+    expect(
+      diffProse(
+        agenda(
+          [],
+          [
+            'the oath sworn beneath the broken keep at dawn',
+            'the oath sworn beneath the broken keep at dusk',
+            '…broken keep at dawn',
+          ],
+        ),
+        ENTITIES,
+      ),
+    ).toBe(
+      'Agenda: added "the oath sworn beneath the broken keep at dawn", "…broken keep at dusk", "…broken keep at dawn"',
+    )
+  })
+
+  // The third term forces the first whole, and only then does the first read as the fourth's window.
+  it('shows whole an item whose window matches a term this rule showed whole', () => {
+    expect(
+      diffProse(
+        agenda(
+          [],
+          [
+            '…sworn beneath the old keep in the forest',
+            '…sworn beneath the old keep in the valley',
+            '…old keep in the forest',
+            'the oath of the three northern lords was sworn beneath the old keep in the forest',
+            'the oath of the three northern lords was sworn beneath a tower',
+          ],
+        ),
+        ENTITIES,
+      ),
+    ).toBe(
+      'Agenda: added "…sworn beneath the old keep in the forest", "…old keep in the valley", "…old keep in the forest", "the oath of the three northern lords was sworn beneath the old keep in the forest", "…sworn beneath a tower"',
+    )
+  })
+})
+
+describe('diffProse — namesake refs', () => {
+  const PACT_A = 'fac_a1b2c3d4'
+  const PACT_B = 'fac_c3d4e5f6'
+  const live = (names: Readonly<Record<string, string>>) =>
+    contextOf('entities', { liveName: lookup(names) })
+  const named = (name: string, ...ids: string[]) => Object.fromEntries(ids.map((id) => [id, name]))
+  const faction = (from: string, to: string, names: Record<string, string> = {}) =>
+    entryOf({ state: { faction_id: from } }, { state: { ...KAEL_STATE, faction_id: to } }, names)
+
+  it('tells two live namesakes apart by short id', () => {
+    expect(diffProse(faction(PACT_A, PACT_B), live(named('Iron Pact', PACT_A, PACT_B)))).toBe(
+      'Faction: Iron Pact (#a1b2) → Iron Pact (#c3d4)',
+    )
+  })
+
+  it('tells two deleted namesakes apart in the deleted form', () => {
+    expect(diffProse(faction(PACT_A, PACT_B, named('Iron Pact', PACT_A, PACT_B)), ENTITIES)).toBe(
+      'Faction: Iron Pact (deleted, #a1b2) → Iron Pact (deleted, #c3d4)',
+    )
+  })
+
+  it('tells two unknown refs apart', () => {
+    expect(diffProse(faction(PACT_A, PACT_B), ENTITIES)).toBe(
+      'Faction: Unknown row (#a1b2) → Unknown row (#c3d4)',
+    )
+  })
+
+  it('counts no empty side among the unknown refs', () => {
+    expect(diffProse(faction('', PACT_A), ENTITIES)).toBe('Faction: none → Unknown row')
+  })
+
+  it('reads an empty id in a ref list as Unknown row', () => {
+    expect(
+      diffProse(
+        entryOf({ state: { inventory: [] } }, { state: { ...KAEL_STATE, inventory: [''] } }),
+        ENTITIES,
+      ),
+    ).toBe('Carried: added Unknown row')
+  })
+
+  it('adds no short id where a live name and a deleted one already differ', () => {
+    expect(
+      diffProse(
+        faction(PACT_A, PACT_B, named('Iron Pact', PACT_A)),
+        live(named('Iron Pact', PACT_B)),
+      ),
+    ).toBe('Faction: Iron Pact (deleted) → Iron Pact')
+  })
+
+  it('tells a deleted name apart from a live name spelled like its deleted form', () => {
+    const gone = 'fac_aaaa'
+    const kept = 'fac_bbbb'
+    expect(
+      diffProse(faction(gone, kept, named('Rope', gone)), live(named('Rope (deleted)', kept))),
+    ).toBe('Faction: Rope (deleted, #aaaa) → Rope (deleted) (#bbbb)')
+  })
+
+  it('lengthens the short id by two until the group tells apart, hyphens stripped', () => {
+    const sixA = 'fac_a1-b2-c3d4'
+    const sixB = 'fac_a1-b2-e5f6'
+    expect(diffProse(faction(sixA, sixB), live(named('Iron Pact', sixA, sixB)))).toBe(
+      'Faction: Iron Pact (#a1b2c3) → Iron Pact (#a1b2e5)',
+    )
+    const eightA = 'fac_a1b2c3d4'
+    const eightB = 'fac_a1b2c3e5'
+    expect(diffProse(faction(eightA, eightB), live(named('Iron Pact', eightA, eightB)))).toBe(
+      'Faction: Iron Pact (#a1b2c3d4) → Iron Pact (#a1b2c3e5)',
+    )
+  })
+
+  it('tells apart a tail that is the start of a longer one', () => {
+    expect(
+      diffProse(
+        faction('fac_a1b2', 'fac_a1b2c3'),
+        live(named('Iron Pact', 'fac_a1b2', 'fac_a1b2c3')),
+      ),
+    ).toBe('Faction: Iron Pact (#a1b2) → Iron Pact (#a1b2c3)')
+  })
+
+  it('counts the short id in code points', () => {
+    const astralA = 'fac_a\u{1F409}bcd'
+    const astralB = 'fac_e\u{1F409}bcd'
+    expect(diffProse(faction(astralA, astralB), live(named('Iron Pact', astralA, astralB)))).toBe(
+      'Faction: Iron Pact (#a\u{1F409}bc) → Iron Pact (#e\u{1F409}bc)',
+    )
+  })
+
+  it('takes the short id from past the first underscore', () => {
+    expect(
+      diffProse(
+        faction('fac_a1_b2c3', 'fac_d4_b2c3'),
+        live(named('Iron Pact', 'fac_a1_b2c3', 'fac_d4_b2c3')),
+      ),
+    ).toBe('Faction: Iron Pact (#a1_b) → Iron Pact (#d4_b)')
+  })
+
+  it('takes the short id from the start of an id with no underscore', () => {
+    expect(
+      diffProse(faction('a1b2c3d4', 'c3d4e5f6'), live(named('Iron Pact', 'a1b2c3d4', 'c3d4e5f6'))),
+    ).toBe('Faction: Iron Pact (#a1b2) → Iron Pact (#c3d4)')
+  })
+
+  it('shows the full ids when one tail sits under two prefixes', () => {
+    expect(
+      diffProse(faction('fac_a1b2', 'grp_a1b2'), live(named('Iron Pact', 'fac_a1b2', 'grp_a1b2'))),
+    ).toBe('Faction: Iron Pact (#fac_a1b2) → Iron Pact (#grp_a1b2)')
+    expect(
+      diffProse(
+        faction('fac_a1-b2', 'fac_a1b-2'),
+        live(named('Iron Pact', 'fac_a1-b2', 'fac_a1b-2')),
+      ),
+    ).toBe('Faction: Iron Pact (#fac_a1-b2) → Iron Pact (#fac_a1b-2)')
+  })
+
+  it('suffixes only the namesakes of a ref list, all at one length', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { inventory: ['item_a1b2c3'] } },
+          { state: { ...KAEL_STATE, inventory: ['item_a1b2d4', 'item_e5f6', 'item_rope'] } },
+        ),
+        live({
+          ...named('Silver coin', 'item_a1b2c3', 'item_a1b2d4', 'item_e5f6'),
+          item_rope: 'Rope',
+        }),
+      ),
+    ).toBe(
+      'Carried: added Silver coin (#a1b2d4), Silver coin (#e5f6), Rope, removed Silver coin (#a1b2c3)',
+    )
+  })
+
+  it('counts only the refs a list clause renders, not the ones it keeps', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { inventory: ['item_a1b2'] } },
+          { state: { ...KAEL_STATE, inventory: ['item_a1b2', 'item_c3d4'] } },
+        ),
+        live(named('Rope', 'item_a1b2', 'item_c3d4')),
+      ),
+    ).toBe('Carried: added Rope')
+  })
+
+  it("tells a place's namesake parents apart", () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { parent_location_id: 'loc_a1b2c3d4' } },
+          { state: { parent_location_id: 'loc_c3d4e5f6' } },
+        ),
+        live(named('The Old Quarter', 'loc_a1b2c3d4', 'loc_c3d4e5f6')),
+      ),
+    ).toBe('Parent location: The Old Quarter (#a1b2) → The Old Quarter (#c3d4)')
+  })
+
+  it('tells namesake collision partners apart', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { nameCollisionFlag: 1, nameCollisionPartnerId: 'char_a1b2c3d4' },
+          {
+            nameCollisionFlag: 1,
+            nameCollisionPartnerId: 'char_c3d4e5f6',
+            nameCollisionReason: 'alike',
+          },
+        ),
+        live(named('Kael', 'char_a1b2c3d4', 'char_c3d4e5f6')),
+      ),
+    ).toBe('Collision flag: Kael (#a1b2) → Kael (#c3d4)')
+  })
+
+  it('tells namesake last-seen places apart', () => {
+    expect(
+      diffProse(
+        entryOf(
+          {
+            state: {
+              lastSeenAt: { entryId: 'ent_40', locationId: 'loc_a1b2c3d4', worldTime: 10 },
+            },
+          },
+          {
+            state: {
+              ...KAEL_STATE,
+              lastSeenAt: { entryId: 'ent_47', locationId: 'loc_c3d4e5f6', worldTime: 20 },
+            },
+          },
+        ),
+        contextOf('entities', {
+          liveName: lookup(named('The Tavern', 'loc_a1b2c3d4', 'loc_c3d4e5f6')),
+          entryLabel: lookup({ ent_40: 'entry #40', ent_47: 'entry #47' }),
+        }),
+      ),
+    ).toBe('Last seen: entry #40 at The Tavern (#a1b2) → entry #47 at The Tavern (#c3d4)')
+  })
+
+  it('compares names within one clause, not across the row', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { faction_id: null, current_location_id: null } },
+          { state: { ...KAEL_STATE, faction_id: PACT_A, current_location_id: 'loc_c3d4e5f6' } },
+        ),
+        live(named('Iron Pact', PACT_A, 'loc_c3d4e5f6')),
+      ),
+    ).toBe('Faction: none → Iron Pact; Current location: none → Iron Pact')
+  })
+})
+
+describe('diffProse — no two sides read alike', () => {
+  // Rendered text as a reader sees it: whitespace runs as one space, composed.
+  const readsAs = (text: string) => text.replace(/\s+/g, ' ').trim().normalize('NFC')
+  const unquoted = (item: string) => item.replace(/^"([\s\S]*)"$/, '$1')
+
+  // `text` cut at each `separator` outside a term's quotes and a ref's `(deleted, #id)`.
+  function splitTop(text: string, separator: string): string[] {
+    const pieces: string[] = []
+    let depth = 0
+    let inQuotes = false
+    let start = 0
+    for (let at = 0; at < text.length; at++) {
+      const char = text[at]
+      if (char === '"') inQuotes = !inQuotes
+      else if (!inQuotes && char === '(') depth++
+      else if (!inQuotes && char === ')') depth--
+      else if (!inQuotes && depth === 0 && text.startsWith(separator, at)) {
+        pieces.push(text.slice(start, at))
+        start = at + separator.length
+        at = start - 1
+      }
+    }
+    pieces.push(text.slice(start))
+    return pieces
+  }
+
+  type ListVerb = 'added' | 'removed' | 'respelled'
+  const LIST_VERBS: readonly ListVerb[] = ['added', 'removed', 'respelled']
+
+  type ClauseRead =
+    | { readonly kind: 'sides'; readonly before: string; readonly after: string }
+    | { readonly kind: 'list'; readonly parts: Readonly<Record<ListVerb, readonly string[]>> }
+
+  // `Label: old → new`, or a list's added, removed and respelled parts; null when it is neither.
+  function readClause(clause: string): ClauseRead | null {
+    const colon = clause.indexOf(': ')
+    if (colon === -1) return null
+    const change = clause.slice(colon + 2)
+    const sides = splitTop(change, ' → ')
+    if (sides.length === 2) return { kind: 'sides', before: sides[0], after: sides[1] }
+    if (sides.length > 2) return null
+    const parts: Record<ListVerb, string[]> = { added: [], removed: [], respelled: [] }
+    let verb: ListVerb | null = null
+    for (const piece of splitTop(change, ', ')) {
+      const opens = LIST_VERBS.find((word) => piece.startsWith(`${word} `))
+      if (opens !== undefined) verb = opens
+      if (verb === null) return null
+      parts[verb].push(opens === undefined ? piece : piece.slice(opens.length + 1))
+    }
+    return { kind: 'list', parts }
+  }
+
+  function expectNoSidesAlike(prose: string, shows: readonly string[]): void {
+    const shown = shows.map(readsAs)
+    for (const clause of splitTop(prose, '; ')) {
+      const read = readClause(clause)
+      expect(read, clause).not.toBeNull()
+      if (read === null) continue
+      if (read.kind === 'sides') {
+        expect(readsAs(read.after), clause).not.toBe(readsAs(read.before))
+        continue
+      }
+      const { added, removed, respelled } = read.parts
+      for (const pair of respelled) {
+        const sides = splitTop(pair, ' as ')
+        expect(sides, clause).toHaveLength(2)
+        expect(readsAs(sides[1]), clause).not.toBe(readsAs(sides[0]))
+      }
+      const removedReads = removed.map(readsAs)
+      for (const item of added) expect(removedReads, clause).not.toContain(readsAs(item))
+      for (const item of removed) expect(shown, clause).not.toContain(readsAs(unquoted(item)))
+    }
+  }
+
+  type CorpusCase = {
+    readonly name: string
+    readonly context: ProseContext
+    readonly entry: DiffCacheEntry
+    /** False when each changed path's two sides read alike, so no clause renders. */
+    readonly renders: boolean
+    /** A term-list case's new list, as display keys; left out where its long terms render cut. */
+    readonly shows?: readonly string[]
+  }
+
+  const corpusContext = (
+    table: Exclude<DiffTable, 'character_relationships'>,
+    formatWorldTime: (seconds: number) => string | null = () => null,
+  ): ProseContext => ({
+    table,
+    side: null,
+    liveName: lookup({
+      fac_a1b2c3: 'Iron Pact',
+      fac_c3d4e5: 'Iron Pact',
+      loc_q1w2: 'The Old Quarter',
+      loc_e3r4: 'The Old Quarter',
+      loc_t1a2: 'The Tavern',
+      loc_t3b4: 'The Tavern',
+    }),
+    entryLabel: lookup({ ent_40: 'entry #40' }),
+    chapterLabel: () => null,
+    formatWorldTime,
+    onMistyped: () => {},
+  })
+
+  const onEntities = corpusContext('entities')
+  const onLore = corpusContext('lore')
+  // All four share 41 code points; THAW, COAST and VALLEY 52; COAST and VALLEY 74.
+  const SNOWS = 'take the northern pass before the winter snows close it'
+  const THAW = 'take the northern pass before the winter thaw opens it'
+  const COAST = 'take the northern pass before the winter thaw opens the lower road to the coast'
+  const VALLEY = 'take the northern pass before the winter thaw opens the lower road to the valley'
+  const traits = (old: string[], next: string[]) =>
+    entryOf({ state: { traits: old } }, { state: { traits: next } })
+
+  const CORPUS: CorpusCase[] = [
+    {
+      name: 'free text respaced',
+      context: onEntities,
+      entry: entryOf(
+        { description: 'A wary  ranger,\tonce a\nsoldier.' },
+        { description: 'A wary ranger, once a soldier.' },
+      ),
+      renders: false,
+    },
+    {
+      name: 'free text in NFD form',
+      context: onEntities,
+      entry: entryOf(
+        { description: 'She kept a cafe\u0301 by the ford.' },
+        { description: 'She kept a caf\u00e9 by the ford.' },
+      ),
+      renders: false,
+    },
+    {
+      name: 'long free text in NFD form past the 40th code point',
+      context: onEntities,
+      entry: entryOf(
+        {
+          description:
+            'A wary ranger from the northern marches who once kept a cafe\u0301 by the ford.',
+        },
+        {
+          description:
+            'A wary ranger from the northern marches who once kept a caf\u00e9 by the ford.',
+        },
+      ),
+      renders: false,
+    },
+    {
+      name: 'a translation in NFD form',
+      context: corpusContext('translations'),
+      entry: entryOf(
+        { translatedText: 'Le cafe\u0301 du gue\u0301.' },
+        { translatedText: 'Le caf\u00e9 du gu\u00e9.' },
+      ),
+      renders: false,
+    },
+    {
+      name: 'an exact list respaced',
+      context: onEntities,
+      entry: traits(['former  soldier'], ['former soldier']),
+      renders: false,
+      shows: ['former soldier'],
+    },
+    {
+      name: 'an exact list in NFD form',
+      context: onEntities,
+      entry: traits(['nai\u0308ve'], ['na\u00efve']),
+      renders: false,
+      shows: ['na\u00efve'],
+    },
+    {
+      name: 'a normalized list respaced',
+      context: onLore,
+      entry: entryOf({ tags: ['Iron  Pact'] }, { tags: ['Iron Pact'] }),
+      renders: false,
+      shows: ['Iron Pact'],
+    },
+    {
+      name: 'a normalized list in NFD form',
+      context: onLore,
+      entry: entryOf({ keywords: ['Ame\u0301lie'] }, { keywords: ['Am\u00e9lie'] }),
+      renders: false,
+      shows: ['Am\u00e9lie'],
+    },
+    {
+      name: 'a respacing beside a real add and a real respelling',
+      context: onLore,
+      entry: entryOf({ tags: ['Iron  Pact', 'eldra'] }, { tags: ['Iron Pact', 'Eldra', 'oath'] }),
+      renders: true,
+      shows: ['Iron Pact', 'Eldra', 'oath'],
+    },
+    {
+      name: 'a legacy twin beside its clean spelling',
+      context: onEntities,
+      entry: traits(['former  soldier', 'former soldier'], ['former soldier', 'scarred']),
+      renders: true,
+      shows: ['former soldier', 'scarred'],
+    },
+    {
+      name: 'an NFD twin beside a real remove',
+      context: onEntities,
+      entry: traits(['nai\u0308ve', 'loyal'], ['na\u00efve']),
+      renders: true,
+      shows: ['na\u00efve'],
+    },
+    {
+      name: 'an added and a removed item sharing their first 40 code points',
+      context: onEntities,
+      entry: agenda([SNOWS], [THAW]),
+      renders: true,
+    },
+    {
+      name: 'a bucket of three items sharing their first 40 code points',
+      context: onEntities,
+      entry: agenda([COAST], [SNOWS, VALLEY]),
+      renders: true,
+    },
+    {
+      name: 'an added and a removed item whose windows match',
+      context: onEntities,
+      entry: agenda([RED_DAWN, RED_DUSK], [BLUE_DAWN, BLUE_DUSK]),
+      renders: true,
+      shows: [BLUE_DAWN, BLUE_DUSK],
+    },
+    {
+      name: 'a respelling past the 40th code point',
+      context: onLore,
+      entry: entryOf(
+        { keywords: ['the oath sworn beneath the broken keep at midnight'] },
+        { keywords: ['the oath sworn beneath the broken keep at Midnight'] },
+      ),
+      renders: true,
+    },
+    {
+      name: 'two live namesakes in a row ref',
+      context: onEntities,
+      entry: entryOf(
+        { state: { faction_id: 'fac_a1b2c3' } },
+        { state: { faction_id: 'fac_c3d4e5' } },
+      ),
+      renders: true,
+    },
+    {
+      name: 'a deleted and a live namesake in a row ref',
+      context: onEntities,
+      entry: entryOf(
+        { state: { faction_id: 'fac_old9' } },
+        { state: { faction_id: 'fac_a1b2c3' } },
+        { fac_old9: 'Iron Pact' },
+      ),
+      renders: true,
+    },
+    {
+      name: 'two deleted namesakes in a ref list',
+      context: onEntities,
+      entry: entryOf(
+        { state: { inventory: ['item_rope1a'] } },
+        { state: { inventory: ['item_rope2b'] } },
+        { item_rope1a: 'Rope', item_rope2b: 'Rope' },
+      ),
+      renders: true,
+    },
+    {
+      name: 'two live namesakes as a parent location',
+      context: onEntities,
+      entry: entryOf(
+        { state: { parent_location_id: 'loc_q1w2' } },
+        { state: { parent_location_id: 'loc_e3r4' } },
+      ),
+      renders: true,
+    },
+    {
+      name: 'two unknown collision partners',
+      context: onEntities,
+      entry: entryOf(
+        { nameCollisionPartnerId: 'char_z9y8' },
+        {
+          nameCollisionFlag: 1,
+          nameCollisionPartnerId: 'char_x7w6',
+          nameCollisionReason: 'duplicate',
+        },
+      ),
+      renders: true,
+    },
+    {
+      name: 'two live namesakes as the place last seen',
+      context: onEntities,
+      entry: entryOf(
+        { state: { lastSeenAt: { entryId: 'ent_40', locationId: 'loc_t1a2', worldTime: 5 } } },
+        { state: { lastSeenAt: { entryId: 'ent_40', locationId: 'loc_t3b4', worldTime: 5 } } },
+      ),
+      renders: true,
+    },
+    {
+      name: 'an era flip moved within one coarse calendar label',
+      context: corpusContext('branch_era_flips', () => 'Day 1'),
+      entry: entryOf({ atWorldtime: 3600 }, { atWorldtime: 3601 }),
+      renders: true,
+    },
+    {
+      name: "an entry's world time moved within one coarse calendar label",
+      context: corpusContext('story_entries', () => 'Day 1, morning'),
+      entry: entryOf({ metadata: { worldTime: 3600 } }, { metadata: { worldTime: 3660 } }),
+      renders: true,
+    },
+  ]
+
+  it.each(CORPUS)('$name', ({ context, entry, renders, shows = [] }) => {
+    const mistyped: string[] = []
+    const prose = diffProse(entry, { ...context, onMistyped: (path) => mistyped.push(path) })
+    expect(mistyped).toEqual([])
+    if (prose !== null) expectNoSidesAlike(prose, shows)
+    expect(prose !== null).toBe(renders)
   })
 })

@@ -260,14 +260,14 @@ and canon differ, canon wins.
   throws.
 - **The fourth argument (C3's additions, which 7b.5 calls).** The
   sideless overload is
-  `fieldPathLabel(table, path, side: null, viewers?: RelationshipViewers)`,
+  `fieldPathLabel(table, path, side: null, viewers: RelationshipViewers | null)`,
   with `RelationshipViewers` exported from the barrel as
   `{ readonly a: string | null; readonly b: string | null }`. `a` is the
   name of the row's `aId` end, whose view `kind` holds, and `b` of the
   `bId` end, whose view `inverseKind` holds. A non-null name reads
-  `{{name}}'s view` (`history:field.namedView`); a null one, or no
-  `viewers`, reads the fallback label for that end. The table argument
-  is the literal `'character_relationships'`.
+  `{{name}}'s view` (`history:field.namedView`); a null one, or
+  null `viewers`, reads the fallback label for that end. The table
+  argument is the literal `'character_relationships'`.
 - **`diffProse`** names a sideless clause's viewers from `pairIds`:
   `context.liveName(id)`, else `entry.names[id]`, else the fallback
   label.
@@ -531,10 +531,11 @@ The prose:
     name, then from `entry.names`, then `Character A's view`;
     `fieldPathLabel(..., 'a')` and `'b'` are unchanged; with `side: null`
     and viewers `{ a: 'Aria', b: null }`, `kind` reads `Aria's view`
-    and `inverseKind` reads `Character B's view`, and with no viewers
-    both read the fallback; a call with no side is a type error and
-    throws, replacing the null case at `field-labels.test.ts:114-121`
-    (`field-labels.test.ts`, `diff-prose.test.ts`).
+    and `inverseKind` reads `Character B's view`, and with null
+    viewers both read the fallback; a call with no side is a type error
+    and throws, replacing the null case at
+    `field-labels.test.ts:114-121` (`field-labels.test.ts`,
+    `diff-prose.test.ts`).
 14. Identical sides: a whitespace-only and an NFD-only free-text edit
     render nothing; a respelled pair differing only in spacing or NFD
     form is dropped; an exact-list add and remove of one display key
@@ -559,7 +560,9 @@ The prose:
 17. **No two sides read alike.** One test runs a fixed corpus of
     colliding inputs (spacing, NFD, long tails, namesakes, coarse world
     time) through `diffProse` and asserts no clause reads `X → X` and no
-    part reads `added X` beside `removed X` (`diff-prose.test.ts`).
+    part reads `added X` beside `removed X` (`diff-prose.test.ts`). The
+    corpus holds long terms whose windows would still match, across
+    `added` and `removed`: those show whole.
 18. **C3's additions.** `chapterIdsOf` returns the chapter ids on both
     sides of a `story_entries.chapterId` change, each once, and nothing
     for an entry of any of the other eleven tables
@@ -720,4 +723,96 @@ Docs and gates:
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+### Developer decisions
+
+- **The close agent's restatement check compares clean against clean.**
+  The bullet "The close agent's restatement check holds" is true of its
+  raw arm only: the other two compare a list `dedupeTerms` now cleans
+  with a stored one that may hold a legacy spelling. `restatedList` reads
+  the stored list through `cleanTerm` for those two, blanks dropped and
+  repeats kept, so dropping a stored duplicate is still a change. A legacy list
+  that holds two spellings of one term, resent cleaned with both, still
+  reads as a change.
+- **A changed term whose twin is unchanged is dropped too.** Canon
+  cancelled changed items against each other one for one, so a legacy
+  pair saved clean read `removed "former soldier"` while the trait was
+  still there. An added item whose display key the old list shows, or a
+  removed one whose display key the new list shows, is dropped.
+- **No twin reaches storage.** `cleanList` drops repeats of one cleaned
+  string, and `TagInput` commits `cleanTerm(text)` and refuses a match by
+  `normalizeTerm`, for every host. `cleanList` stays exact: `Brave` and
+  `brave` are two traits.
+- **A model's keyword is measured as stored.** `modelTermFits` reads
+  `cleanTerm(term).length`, so the classifier and the close agree.
+- **Terms whose finished cuts still match show whole.** The cut on
+  collision pairs each long term with its nearest partner, so two windows
+  could match when their partners differed: replacing two long agenda
+  items with two like them read `added "…river at dawn"` beside
+  `removed "…river at dawn"`. After the cuts, every item of the clause
+  (added, removed, either side of a respelled pair) that still matches
+  another shows its whole term, until none match.
+- **Three look-alikes found at planning went to triage, unfixed**
+  ([triage.md](../../../triage.md)): two unresolved chapter or entry
+  refs, a sideless relationship between namesakes, and `TagInput`'s
+  duplicate chip keys.
+
+### What differs from the brief
+
+- **A structured blob's old side is the reversal's own decode**, not a
+  second overlay: `undoneColumnOf`, one key at a time once both sides are
+  objects, so the null sentinel and nested partials read as a reversal
+  reads them. A key the schema lacks makes the decode throw. The walk
+  decodes the same partial first and fails there, so its rows keep the
+  field-name summary; `diffProse` reads such an entry as mistyped if a
+  host hands it one.
+- **`Metadata: none → recorded` shows when no expanded metadata path
+  renders**, beside whatever the row's other columns read, at metadata's
+  place in payload order.
+- **The compiler holds criterion 7's updatable columns, not a test.** The
+  new tables' kinds and labels are keyed off their writers' patch types
+  (`ByPath` in `lib/history/field-labels.ts`), so a column a writer gains
+  doesn't compile until it has both. `story_entries` lists its four
+  columns by hand, since its three writers share no patch type. The
+  metadata keys keep their test too.
+- **`chapters` is walked from the live row only.** No chapter delete
+  exists: removing a chapter reverses its close, which prunes the chain.
+- **A relationship's held copy comes from an entity's delete only.** The
+  brief gives all three link tables both holders, but no happening's
+  delete takes a relationship with it.
+- **`pairIds` is absent when the seed lacks either end as a non-empty
+  string**, and the labels then read their fallback.
+- **Removing one of two legacy twins in World writes nothing** until
+  another term changes, since the save compares two lists the cleaning
+  has made equal. It follows from `cleanList` dropping repeats, and
+  wasn't a decision of its own.
+- **`fieldPathLabel`'s fourth argument is required with `side: null`**,
+  and takes null for the fallback labels: with it optional, a host that
+  forgot the names would compile and read `Character A's view`.
+- **One existing expectation in the walk's tests changed beyond the
+  planned ones.** The test that the walk and History's query leave out
+  the same awareness updates asked for a bump and expected it left out;
+  it now asks for one older row and steps through the bump.
+- **The tie rule of the cut on collision shows in no output.** Two tied
+  partners give an item the same window, so no test can hold "ties by
+  list position".
+- **The merge's tag key fixes no live bug:** the dialog deselects chips
+  that are already clean. It stays for a caller that passes a stored
+  spelling. Timeline's chapter edit, which the brief doesn't list, already
+  compared clean against clean.
+- **Places the brief's lists miss.** `import-rows.ts` builds a
+  faction's `agenda` at `:100`, outside the cited range, and
+  `collision-resolve-diff.ts` held one more comment on trimmed terms.
+  Two more source files change: the close agent's `fields.ts` and
+  `TagInput`, whose commit logic moved to `tag-input-logic.ts`; and the
+  story list's search compares normalized text, so it still finds a tag
+  typed in decomposed form. More canon does too:
+  [`collision-resolve.md`](../../../../ui/patterns/collision-resolve.md),
+  [`forms.md`](../../../../ui/patterns/forms.md#taginput-pattern),
+  [`retrieval.md`](../../../../memory/retrieval.md#keywords-schema) and
+  [`chapter-timeline.md`](../../../../ui/screens/chapter-timeline/chapter-timeline.md).
+- **More look-alikes went to triage** ([triage.md](../../../triage.md)):
+  names that only look alike, a row named like a placeholder word, and a
+  respaced field dropped beside another clause.
+- **For Slice 7b.5:** the memory a cached `story_entries` entry takes is
+  a question in
+  [its Open questions](./05-delta-log.md#open-questions).

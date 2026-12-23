@@ -1575,7 +1575,8 @@ wrote that name, so a name the user typed stays the user's.
 
 **A model's keyword is at most 120 characters.** A keyword is a name or
 a short phrase the prose uses, so a model-written term longer than
-that, trimmed, is dropped or refused, never cut: the classifier reads it
+that as stored (whitespace collapsed, NFC) is dropped or refused, never
+cut: the classifier reads it
 as a malformed entry
 ([`classifier.md → Failure policy`](./classifier.md#failure-policy)),
 and a close refuses the keyword write that holds it, as

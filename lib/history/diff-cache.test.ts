@@ -1,6 +1,12 @@
+import { and, eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { DeltaSource, PipelineAction } from '@/lib/actions'
+import { applyDeltaAction } from '@/lib/actions/delta/apply-delta-action'
+import { branches, deltas, entities, happenings, stories, type Delta } from '@/lib/db'
+import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { logger } from '@/lib/diagnostics'
+import { resetAllStores } from '@/lib/stores'
 
 import {
   createDiffCache,
@@ -10,6 +16,7 @@ import {
 } from './diff-cache'
 import {
   DiffWalkError,
+  walkTarget,
   type DiffCacheEntry,
   type DiffWalk,
   type UpdateDelta,
@@ -482,6 +489,90 @@ describe('createDiffCache', () => {
           { branchId: 'br_b', deltaId: 'dl_2', reason: 'database is locked' },
         ],
       ])
+    })
+  })
+})
+
+describe('createDiffCache over the walk', () => {
+  afterEach(() => {
+    resetAllStores()
+  })
+
+  it('resolves a requested retrieval bump to its entry, and caches none it was not asked for', async () => {
+    const t = await createTestDb()
+    const ctx = { db: t.db, runInTransaction: t.runInTransaction }
+    const logged = async (actionId: string, action: PipelineAction): Promise<Delta> => {
+      const result = await applyDeltaAction({ action, actionId, branchId: 'b1' }, ctx)
+      if (result.status !== 'ok')
+        throw new Error(`${actionId} did not land: ${JSON.stringify(result)}`)
+      const [row] = (await t.db
+        .select()
+        .from(deltas)
+        .where(and(eq(deltas.branchId, 'b1'), eq(deltas.actionId, actionId)))) as Delta[]
+      return row
+    }
+    const asUpdate = (row: Delta): UpdateDelta => {
+      if (row.op !== 'update') throw new Error(`${row.actionId} logged a ${row.op}, not an update`)
+      return { ...row, op: row.op }
+    }
+    const aware = (
+      writer: DeltaSource,
+      fields: { source?: string; retrievalCount?: number },
+    ): PipelineAction => ({
+      kind: 'upsertHappeningAwareness',
+      source: writer,
+      payload: {
+        branchId: 'b1',
+        characterId: 'char_aria',
+        happeningId: 'hap_fire',
+        proseEntryId: null,
+        ...fields,
+      },
+    })
+    await t.db.insert(stories).values({ id: 's1', title: 'T', createdAt: 1, updatedAt: 1 })
+    await t.db.insert(branches).values({ id: 'b1', storyId: 's1', name: 'main', createdAt: 1 })
+    await t.db.insert(entities).values({
+      id: 'char_aria',
+      branchId: 'b1',
+      kind: 'character',
+      name: 'Aria',
+      status: 'active',
+      injectionMode: 'auto',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await t.db.insert(happenings).values({
+      id: 'hap_fire',
+      branchId: 'b1',
+      title: 'The keep burns',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    const created = await logged('act_aware', aware('periodic_classifier', {}))
+    const merge = asUpdate(
+      await logged('act_merge', aware('chapter_close', { source: 'overheard', retrievalCount: 3 })),
+    )
+    const bump = asUpdate(
+      await logged('act_bump', {
+        kind: 'bumpAwarenessRetrieval',
+        source: 'ai_classifier',
+        payload: { branchId: 'b1', id: created.targetId, priorCount: 3 },
+      }),
+    )
+    const cache = createDiffCache({ walk: (requested) => walkTarget(t.db, requested) })
+
+    await expect(cache.populate(merge)).resolves.toEqual({
+      kind: 'entry',
+      entry: {
+        old: { source: null, retrievalCount: 0 },
+        new: { source: 'overheard', retrievalCount: 3 },
+        names: {},
+      },
+    })
+    expect(cache.peek('b1', bump.id)).toBeUndefined()
+    await expect(cache.populate(bump)).resolves.toEqual({
+      kind: 'entry',
+      entry: { old: { retrievalCount: 3 }, new: { retrievalCount: 4 }, names: {} },
     })
   })
 })

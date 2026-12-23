@@ -526,21 +526,22 @@ This contract pins the seams 7b.5 builds against.
   hub (C4), not the renderer.
 - **`DiffCacheEntry`** (`diff-walk.ts:27-30`) gains `pairIds` for a
   relationship row. The identical-sides rules add no field.
-- **`cleanTerm`** doesn't exist yet; canon defines it. 7b.3 creates it
-  in `lib/keyword-terms.ts`, beside `dedupeTerms`, and moves the term
+- **`cleanTerm`** is canon's. 7b.3 creates it in
+  `lib/keyword-terms.ts`, beside `dedupeTerms`, and moves the term
   writers onto it. Nearly all already pass through `newTerms` or
-  `cleanList`, so three more files change: `lib/world/draft-text.ts`,
-  `merge-terms.ts` and `entity-merge.ts`. Two writers canon doesn't
-  list join them by the developer's ruling. The wizard's finish
-  (`components/wizard/finish.ts`) stores term lists verbatim at five
-  sites and passes each through `cleanList`. The `.avts` import needs
-  no edit: it creates rows through World's save functions, which
-  already clean their lists, so a test covers it. Stored spellings are normalized going forward only;
-  nothing is backfilled.
+  `cleanList`, so few other files change: `lib/world/draft-text.ts`,
+  `merge-terms.ts` and `entity-merge.ts`, the close agent's `fields.ts`,
+  and `TagInput`, which commits clean terms. Two more writers join
+  them by the developer's ruling, and canon now lists them. The wizard's
+  finish (`components/wizard/finish.ts`) stored term lists verbatim at
+  five sites and passes each through `cleanList`. The `.avts` import
+  needs no edit: it creates rows through World's save functions, which
+  already clean their lists, so a test covers it. Stored spellings are
+  normalized going forward only; nothing is backfilled.
 - **Three additions 7b.5 may use.** `refIdsOf` also returns an entry's
   `pairIds`; `fieldPathLabel` takes `side: null` with the two viewers'
-  names; and the barrel exports `DIFF_TABLES` and `chapterIdsOf`, the
-  counterpart of `entryIdsOf`.
+  names, or null for the fallback labels; and the barrel exports
+  `DIFF_TABLES` and `chapterIdsOf`, the counterpart of `entryIdsOf`.
 - **A structured blob is compared after the stored partial is laid
   over the new value.** Object-typed metadata keys are stored for undo
   as nested partials (`lib/actions/delta/delta-encoding.ts:113-120`)
@@ -610,7 +611,7 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
   hub never reads names from the working-set stores, which hold one
   branch (`components/history/history-tab.tsx:54-71`) and would mark
   every other branch's refs deleted
-  (`lib/history/diff-prose.ts:298-304`). Entry labels may reuse
+  (`baseRef` in `lib/history/diff-prose.ts`). Entry labels may reuse
   `readEntryIndex` (`lib/entry-refs/read.ts:109`).
 - **Refresh.** The query layer refetches, once per burst, on the
   pipeline bus's delta events, on `onLogRewritten`

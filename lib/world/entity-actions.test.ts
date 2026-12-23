@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { emptyEntityState, type CharacterState, type Entity } from '@/lib/db'
+import { diffProse, type ProseContext } from '@/lib/history'
 
 import { FLAG_CLEAR } from './collision-flags'
 import { entityActions } from './entity-actions'
@@ -10,6 +11,7 @@ import {
   itemDraftFrom,
   locationDraftFrom,
   type CharacterDraft,
+  type FactionDraft,
   type LocationDraft,
   type RelationshipDraft,
   type RelationshipLink,
@@ -981,5 +983,216 @@ describe('retiring a place', () => {
         payload: { branchId: 'br_1', id: 'loc_room', patch: retire },
       },
     ])
+  })
+})
+
+// No chapter or world time, as World's History hands diffProse. The case diffing through it changes
+// traits alone, so neither name lookup is asked.
+const WORLD_PROSE: ProseContext = {
+  table: 'entities',
+  side: null,
+  liveName: () => null,
+  entryLabel: () => null,
+  chapterLabel: () => null,
+  formatWorldTime: () => null,
+  onMistyped: () => {},
+}
+
+function updatePatch(actions: ReturnType<typeof entityActions>) {
+  const [action] = actions
+  return action?.kind === 'updateEntity' ? action.payload.patch : undefined
+}
+
+describe('entityActions — clean term lists', () => {
+  const saveCharacter = (row: Entity | null, draft: CharacterDraft) =>
+    entityActions({
+      branchEntities: [],
+      kind: 'character',
+      row,
+      draft,
+      relationships: row == null ? [] : [MIRA_LINK],
+      ...AT,
+    })
+  const saveFaction = (row: Entity | null, draft: FactionDraft) =>
+    entityActions({ branchEntities: [], kind: 'faction', row, draft, ...AT, id: 'fac_guild' })
+  const kaelWith = (state: Partial<CharacterState>, columns: Partial<Entity> = {}): Entity => ({
+    ...KAEL,
+    ...columns,
+    state: { ...KAEL_STATE, ...state },
+  })
+  const guildWith = (agenda: string[]): Entity => ({
+    ...KAEL,
+    id: 'fac_guild',
+    kind: 'faction',
+    name: 'Salt Guild',
+    state: { standing: 'feared', agenda },
+  })
+
+  it('creates a character and a faction with their lists single-spaced and composed', () => {
+    const [character] = saveCharacter(null, {
+      ...characterDraftFrom(null, []),
+      name: 'Sable',
+      tags: ['iron  pact', ' Ame\u0301lie ', 'iron pact'],
+      keywords: ['the  grey\twolf', 'Ame\u0301lie  Vane', 'THE GREY WOLF'],
+      traits: ['former  soldier', 'nai\u0308ve', ' '],
+      drives: ['find  the\ncrown', 'avenge Zoe\u0308'],
+    })
+    expect(character).toMatchObject({
+      kind: 'createEntity',
+      payload: {
+        entry: {
+          tags: ['iron pact', 'Am\u00e9lie'],
+          keywords: ['the grey wolf', 'Am\u00e9lie Vane'],
+          state: {
+            traits: ['former soldier', 'na\u00efve'],
+            drives: ['find the crown', 'avenge Zo\u00eb'],
+          },
+        },
+      },
+    })
+    const [faction] = saveFaction(null, {
+      ...factionDraftFrom(null),
+      name: 'Salt Guild',
+      agenda: ['take  the\tpass', 'tax the cafe\u0301s', ''],
+    })
+    expect(faction).toMatchObject({
+      kind: 'createEntity',
+      payload: { entry: { state: { agenda: ['take the pass', 'tax the caf\u00e9s'] } } },
+    })
+  })
+
+  it("writes an edited character's and faction's lists single-spaced and composed", () => {
+    const draft = {
+      ...characterDraftFrom(KAEL, [MIRA_LINK]),
+      tags: [' courier', 'iron  pact', 'Ame\u0301lie'],
+      keywords: ['the courier', 'Grey  Wolf', 'Ame\u0301lie Vane'],
+      traits: ['wary', 'former  soldier', 'nai\u0308ve'],
+      drives: ['find  the\tcrown', 'avenge Zoe\u0308'],
+    }
+    expect(update(draft)).toEqual([
+      {
+        kind: 'updateEntity',
+        source: 'user_edit',
+        payload: {
+          branchId: 'br_1',
+          id: 'char_kael',
+          patch: {
+            tags: ['courier', 'iron pact', 'Am\u00e9lie'],
+            keywords: ['the courier', 'Grey Wolf', 'Am\u00e9lie Vane'],
+            state: {
+              ...KAEL_STATE,
+              traits: ['wary', 'former soldier', 'na\u00efve'],
+              drives: ['find the crown', 'avenge Zo\u00eb'],
+            },
+          },
+        },
+      },
+    ])
+    const guild = guildWith(['tax the ferry'])
+    expect(
+      updatePatch(
+        saveFaction(guild, {
+          ...factionDraftFrom(guild),
+          agenda: ['tax the ferry', 'take  the\tpass', 'hold the cafe\u0301s'],
+        }),
+      ),
+    ).toEqual({
+      state: {
+        standing: 'feared',
+        agenda: ['tax the ferry', 'take the pass', 'hold the caf\u00e9s'],
+      },
+    })
+  })
+
+  it('writes nothing for a draft that differs from a legacy row only in spacing or NFD form', () => {
+    const legacy = kaelWith(
+      {
+        traits: ['former  soldier', 'nai\u0308ve'],
+        drives: ['find  the\tcrown', 'avenge Zoe\u0308'],
+      },
+      { tags: ['iron  pact', 'Ame\u0301lie'], keywords: ['the  grey\twolf', 'Ame\u0301lie  Vane'] },
+    )
+    const asStored = characterDraftFrom(legacy, [MIRA_LINK])
+    expect(saveCharacter(legacy, asStored)).toEqual([])
+    expect(
+      saveCharacter(legacy, {
+        ...asStored,
+        tags: ['iron pact', 'Am\u00e9lie'],
+        keywords: ['the grey wolf', 'Am\u00e9lie Vane'],
+        traits: ['former soldier', 'na\u00efve'],
+        drives: ['find the crown', 'avenge Zo\u00eb'],
+      }),
+    ).toEqual([])
+    const guild = guildWith(['take  the\tpass', 'tax the cafe\u0301s'])
+    expect(saveFaction(guild, factionDraftFrom(guild))).toEqual([])
+    expect(
+      saveFaction(guild, {
+        ...factionDraftFrom(guild),
+        agenda: ['take the pass', 'tax the caf\u00e9s'],
+      }),
+    ).toEqual([])
+  })
+
+  it("writes nothing for a twin chip beside its row's trait, and the trait once beside a new one", () => {
+    const row = kaelWith({ traits: ['former soldier'] })
+    const draft = characterDraftFrom(row, [MIRA_LINK])
+    expect(saveCharacter(row, { ...draft, traits: ['former soldier', 'former  soldier'] })).toEqual(
+      [],
+    )
+    expect(
+      updatePatch(
+        saveCharacter(row, { ...draft, traits: ['former soldier', 'former  soldier', 'scarred'] }),
+      ),
+    ).toEqual({ state: { ...KAEL_STATE, traits: ['former soldier', 'scarred'] } })
+  })
+
+  it('writes nothing for a stored tag, drive or agenda item beside its twin, and each once when one is added', () => {
+    const row = kaelWith(
+      { drives: ['find the crown', 'find  the crown'] },
+      { tags: ['iron pact', 'iron  pact'] },
+    )
+    const draft = characterDraftFrom(row, [MIRA_LINK])
+    expect(saveCharacter(row, draft)).toEqual([])
+    expect(
+      updatePatch(
+        saveCharacter(row, {
+          ...draft,
+          tags: ['iron pact', 'iron  pact', 'fugitive'],
+          drives: ['find the crown', 'find  the crown', 'reach the sea'],
+        }),
+      ),
+    ).toEqual({
+      tags: ['iron pact', 'fugitive'],
+      state: { ...KAEL_STATE, drives: ['find the crown', 'reach the sea'] },
+    })
+    const guild = guildWith(['take the pass', 'take  the pass'])
+    const guildDraft = factionDraftFrom(guild)
+    expect(saveFaction(guild, guildDraft)).toEqual([])
+    expect(
+      updatePatch(
+        saveFaction(guild, {
+          ...guildDraft,
+          agenda: ['take the pass', 'take  the pass', 'tax the ferry'],
+        }),
+      ),
+    ).toEqual({ state: { standing: 'feared', agenda: ['take the pass', 'tax the ferry'] } })
+  })
+
+  // A list stored before saves dropped repeats.
+  it('writes nothing for a stored list holding one trait twice, and the trait once when one is added', () => {
+    const row = kaelWith({ traits: ['brave', 'brave'] })
+    const draft = characterDraftFrom(row, [MIRA_LINK])
+    expect(saveCharacter(row, draft)).toEqual([])
+    const patch = updatePatch(
+      saveCharacter(row, { ...draft, traits: ['brave', 'brave', 'scarred'] }),
+    )
+    expect(patch).toEqual({ state: { ...KAEL_STATE, traits: ['brave', 'scarred'] } })
+    // The walk's entry for this save: the undo payload's partial old, the whole state new.
+    expect(
+      diffProse(
+        { old: { state: { traits: ['brave', 'brave'] } }, new: { state: patch?.state }, names: {} },
+        WORLD_PROSE,
+      ),
+    ).toBe('Traits: added "scarred"')
   })
 })

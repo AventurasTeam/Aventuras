@@ -814,10 +814,11 @@ the field-name summary.
   respelled terms follow the new list's order, removed ones the old
   list's. A reorder alone renders nothing. Before rendering, display
   keys normalize with `oneLine(t).normalize('NFC')`: any respelled pair
-  whose old and new display keys match is dropped, cross-side added and
-  removed items with matching display keys cancel 1-to-1, and duplicate
-  display keys within one side collapse (if nothing survives, the
-  clause renders nothing). Non-colliding terms over 40 code points are
+  whose old and new display keys match is dropped, an added item whose
+  display key the old list shows, or a removed item whose display key
+  the new list shows, is dropped, and duplicate display keys within one
+  side collapse (if nothing survives, the clause renders nothing).
+  Non-colliding terms over 40 code points are
   cut at a word end with `…`; whenever a respelled pair's head-cut
   strings match, both sides upgrade to
   [Long text](#long-text--change-prose)'s diff-centered window, and
@@ -825,7 +826,9 @@ the field-name summary.
   head-cut string, each item in that colliding bucket renders via
   [Long text](#long-text--change-prose) paired against the other item in
   the bucket with the longest common code-point prefix (earliest list
-  position breaks ties).
+  position breaks ties). Items of one clause (added, removed, or either
+  side of a respelled pair) whose finished text still matches another's
+  show whole, until no two match; the rest keep their cut.
 - **A ref list** reads as a term list, matched exactly, with names in
   place of quoted terms.
 - **`stackables`** takes its keys from the old partial, except when
@@ -887,13 +890,19 @@ Iron Pact (#c3d4)`, `Iron Pact (deleted, #a1b2) → Iron Pact (deleted,
   renders `none → recorded`, `recorded → none`, or `updated` when both
   sides are unequal non-null objects, keeping sibling readable clauses
   in multi-field `story_entries.metadata` updates intact rather than
-  falling back to keys-only. Three blobs surface a concise summary
+  falling back to keys-only. A partial old side takes its missing keys
+  from the new value before it compares, as `lastSeenAt` and the column
+  groups do: the partial is laid over the new value key by key and
+  through nested objects, its `null`s read as a reversal reads them
+  ([Entry mutability & rollback](../../../data-model.md#entry-mutability--rollback)).
+  `metadata.cutOff` and `chapters.closeReport` undo whole, so they
+  compare as stored. Three blobs surface a concise summary
   instead of `recorded`: `metadata.nextTurnSuggestions` shows its item
   count (`none → 3 items`, `3 items → 4 items`, or `updated` when
   counts match and contents changed); `metadata.cutOff` shows `cause`
   (`none → max-output`, `max-output → window`, or `updated`); and
-  `metadata.systemFailure` shows `kind` (`none → provider`, or
-  `updated`).
+  `metadata.systemFailure` shows `kind` (`none → provider`,
+  `provider → window`, or `updated`).
 - **Sideless relationship views** (Diagnostics surfaces with `side: null`)
   resolve `a`'s and `b`'s names from live entities on the row's branch,
   then `entry.names` via `entry.pairIds`, reading `{{name}}'s view`

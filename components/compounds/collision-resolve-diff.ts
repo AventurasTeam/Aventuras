@@ -99,7 +99,7 @@ function partition(a: readonly string[], b: readonly string[]): TermPartition {
   return { onlyInA, onlyInB, both: a.filter((t) => bSet.has(t)).sort() }
 }
 
-/** `normalizeTerm` key → the spelling the merge writes: `dedupeTerms`' trimmed first spelling. */
+/** `normalizeTerm` key → the spelling the merge writes: `dedupeTerms`' clean first spelling. */
 function firstSpellings(terms: readonly string[]): Map<string, string> {
   return new Map(dedupeTerms(terms).map((term) => [normalizeTerm(term), term]))
 }

@@ -16,6 +16,7 @@ import {
   type HistoryQuery,
   type HistoryRow,
   type HistoryTable,
+  type ProseContext,
 } from '@/lib/history'
 import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
 import {
@@ -58,6 +59,22 @@ const entryIndex = vi.hoisted(() => ({
   retry: () => {},
 }))
 vi.mock('@/hooks/use-entry-index', () => ({ useEntryIndex: () => entryIndex }))
+
+// Every context the host hands the prose. Its chapter and world-time lookups show in no output:
+// no field of World's and Plot's seven tables is worded as a chapter or a world time.
+const prose = vi.hoisted(() => ({ contexts: [] as ProseContext[] }))
+vi.mock('@/lib/history', async (importOriginal) => {
+  const actual = await importOriginal<{
+    diffProse: (entry: DiffCacheEntry, context: ProseContext) => string | null
+  }>()
+  return {
+    ...actual,
+    diffProse: (entry: DiffCacheEntry, context: ProseContext) => {
+      prose.contexts.push(context)
+      return actual.diffProse(entry, context)
+    },
+  }
+})
 
 const BRANCH = 'br_1'
 
@@ -686,6 +703,23 @@ describe('HistoryTab change prose', () => {
     await waitFor(() => expect(view.props?.rows[0]?.summary).toBe(VOICE_PROSE))
   })
 
+  it('hands the prose lookups that resolve no chapter and no world time', async () => {
+    prose.contexts.length = 0
+    const diffs = createDiffCache({ walk: async () => walked({ [VOICE.id]: VOICE_ENTRY }) })
+    renderTab(
+      loader(() => [own(VOICE)]),
+      'char_aria',
+      'entities',
+      { diffs },
+    )
+    await waitFor(() => expect(view.props?.rows[0]?.summary).toBe(VOICE_PROSE))
+    expect(prose.contexts.length).toBeGreaterThan(0)
+    for (const context of prose.contexts) {
+      expect(context.chapterLabel('chap_3')).toBeNull()
+      expect(context.formatWorldTime(3600)).toBeNull()
+    }
+  })
+
   it("shows the prose under a client whose queries go stale at once, as TanStack's default does", async () => {
     const diffs = createDiffCache({ walk: async () => walked({ [VOICE.id]: VOICE_ENTRY }) })
     renderTab(
@@ -1107,5 +1141,60 @@ describe('HistoryTab change prose', () => {
     // The second tab reads the cached entry through `peek`: prose from its first render, no walk.
     expect(walk).toHaveBeenCalledTimes(1)
     expect([...view.summaries]).toEqual(['Their view: "rival" → "ally"'])
+  })
+
+  it('keeps the field-name summary for a traits edit of spacing or NFD form alone', async () => {
+    const spaced = update('delta_spaced', 'entities', 'char_aria', {
+      state: { traits: ['former  soldier'] },
+    })
+    const decomposed = update(
+      'delta_nfd',
+      'entities',
+      'char_aria',
+      { state: { traits: ['nai\u0308ve'] } },
+      4,
+    )
+    const scarred = update(
+      'delta_scarred',
+      'entities',
+      'char_aria',
+      { state: { traits: ['brave'] } },
+      5,
+    )
+    const entries: Record<string, DiffCacheEntry> = {
+      [spaced.id]: entry(
+        { state: { traits: ['former  soldier'] } },
+        { state: { traits: ['former soldier'] } },
+      ),
+      [decomposed.id]: entry(
+        { state: { traits: ['nai\u0308ve'] } },
+        { state: { traits: ['na\u00efve'] } },
+      ),
+      [scarred.id]: entry(
+        { state: { traits: ['brave'] } },
+        { state: { traits: ['brave', 'scarred'] } },
+      ),
+    }
+    const client = createQueryClient()
+    const walk = vi.fn<DiffWalk>().mockResolvedValue(walked(entries))
+    renderTab(
+      loader(() => [own(spaced), own(decomposed), own(scarred)]),
+      'char_aria',
+      'entities',
+      { diffs: createDiffCache({ walk }), client },
+    )
+    // The third row shares the walk: once it reads its prose, the other two have walked too.
+    await waitFor(() => expect(view.props?.rows[2]?.summary).toBe('Traits: added "scarred"'))
+    for (const delta of [spaced, decomposed])
+      expect(client.getQueryData(['diff', BRANCH, delta.id])).toEqual({
+        kind: 'entry',
+        entry: entries[delta.id],
+      })
+    expect(view.props?.rows.map((row) => row.summary)).toEqual([
+      'Modified Traits',
+      'Modified Traits',
+      'Traits: added "scarred"',
+    ])
+    expect(walk).toHaveBeenCalledTimes(1)
   })
 })

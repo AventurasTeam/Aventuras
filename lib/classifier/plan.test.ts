@@ -5450,3 +5450,92 @@ describe('boundVoice', () => {
     expect(boundVoice(`${'v'.repeat(1999)}😀tail`)).toBe('v'.repeat(1999))
   })
 })
+
+// architecture.md → Walk algorithm, the write side: the classifier stores each term clean.
+describe('clean term spellings', () => {
+  const created = (planned: readonly PlannedWrite[]) =>
+    payloadOf<{ entry: { keywords: string[]; state: Record<string, unknown> } }>(
+      planned.find((p) => p.action.kind === 'createEntity'),
+    ).entry
+
+  it("stores a new character's keywords, traits and drives single-spaced and composed", () => {
+    const { planned } = buildClassifierActions(
+      reply({
+        newCharacters: [
+          {
+            handle: 'h1',
+            name: 'Eldrin',
+            description: 'A dragon.',
+            keywords: ['the  grey\twolf', 'Ame\u0301lie', 'THE GREY WOLF'],
+            traits: ['former  soldier', 'nai\u0308ve'],
+            drives: ['find  the\ncrown', 'reopen the cafe\u0301'],
+            sourceTurn: 't1',
+          },
+        ],
+      }),
+      { ...base, decisions: forCharacters(new Map([['h1', { kind: 'create', flag: null }]])) },
+    )
+    expect(created(planned)).toMatchObject({
+      keywords: ['the grey wolf', 'Am\u00e9lie'],
+      state: {
+        traits: ['former soldier', 'na\u00efve'],
+        drives: ['find the crown', 'reopen the caf\u00e9'],
+      },
+    })
+  })
+
+  it("stores a new faction's keywords and agenda single-spaced and composed", () => {
+    const { planned } = buildClassifierActions(
+      reply({
+        newFactions: [
+          {
+            handle: 'new:guild',
+            name: 'The Salt Guild',
+            description: 'Ferrymen.',
+            keywords: ['the  salt\tguild', 'the Be\u0301ziers ferrymen'],
+            agenda: ['tax  the ferry', 'hold the cafe\u0301s'],
+            sourceTurn: 't1',
+          },
+        ],
+      }),
+      {
+        ...base,
+        decisions: forFactions(new Map([['new:guild', { kind: 'create', flag: null }]])),
+      },
+    )
+    expect(created(planned)).toMatchObject({
+      keywords: ['the salt guild', 'the B\u00e9ziers ferrymen'],
+      state: { agenda: ['tax the ferry', 'hold the caf\u00e9s'] },
+    })
+  })
+
+  it('appends an alias single-spaced and composed, deduped against the stored keywords', () => {
+    const kael = {
+      id: 'char_kael',
+      branchId: 'branch_1',
+      kind: 'character',
+      name: 'Kael',
+      description: 'x',
+      status: 'active',
+      keywords: ['the courier'],
+      nameCollisionFlag: 0,
+      createdAt: 1,
+      state: {},
+    } as unknown as Entity
+    const { planned } = buildClassifierActions(
+      reply({
+        aliases: [
+          {
+            ref: 'char_kael',
+            terms: ['the  grey\twolf', 'Ame\u0301lie', 'THE  COURIER'],
+            sourceTurn: 't1',
+          },
+        ],
+      }),
+      { ...base, entities: [kael] } as never,
+    )
+    expect(
+      planned.map((p) => [p.action.kind, payloadOf<{ keywords: string[] }>(p).keywords]),
+    ).toEqual([['appendEntityKeywords', ['the grey wolf', 'Am\u00e9lie']]])
+  })
+})

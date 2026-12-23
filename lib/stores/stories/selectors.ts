@@ -1,4 +1,5 @@
 import type { Story as StoryRow } from '@/lib/db'
+import { normalizeTerm } from '@/lib/keyword-terms'
 
 import { toStoryCardData, type StoryCardData } from './view-model'
 
@@ -13,11 +14,11 @@ function matchesFilter(r: StoryRow, filter: StoryFilter): boolean {
 }
 
 function matchesSearch(r: StoryRow, q: string): boolean {
-  if (q === '') return true
-  const needle = q.toLowerCase()
+  const needle = normalizeTerm(q)
+  if (needle === '') return true
   const def = (r.definition ?? null) as { genre?: { label?: string | null } | null } | null
   const haystacks = [r.title, r.description ?? '', def?.genre?.label ?? '', ...(r.tags ?? [])]
-  return haystacks.some((h) => h.toLowerCase().includes(needle))
+  return haystacks.some((h) => normalizeTerm(h).includes(needle))
 }
 
 function compare(a: StoryRow, b: StoryRow, sort: StorySort): number {

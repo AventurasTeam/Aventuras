@@ -578,7 +578,7 @@ describe('finishWizard', () => {
     expect(entityRows).toHaveLength(4)
 
     const lead = entityRows.find((r) => r.id === LEAD_ID)
-    // A blank description commits as NULL, not ''; tags ride along verbatim.
+    // A blank description commits as NULL, not ''.
     expect(lead).toMatchObject({ kind: 'character', name: 'Aria', description: null })
     expect(lead?.tags).toEqual(['protagonist'])
     // Authorship contract: wizard-authored identity seeds the state, blank
@@ -1878,6 +1878,101 @@ describe('finishWizard → the lead', () => {
     expect((await db.select().from(entities)).map((row) => row.isLead)).toEqual([0])
     const [opening] = await db.select().from(storyEntries)
     expect(opening.metadata).not.toHaveProperty('leadId')
+  })
+})
+
+describe('finishWizard — clean term lists', () => {
+  // createStoryWithBranch stores term lists as given, so what Finish hands it is what lands.
+  async function commitTerms(cast: WizardCastDraft[], loreDrafts: WizardLoreDraft[] = []) {
+    const { db, ctx } = await setup()
+    const result = await finishWizard(
+      makeState({ title: 'Clean Terms', opening: { content: 'Once.' }, cast, lore: loreDrafts }),
+      ctx,
+      vi.fn(),
+      APP_DEFAULTS,
+      EMBED_CTX,
+      6000,
+    )
+    expect(result).toEqual({ status: 'ok', storyId: expect.any(String) })
+    return db
+  }
+
+  it('stores each typed trait, drive, agenda item and tag NFC and single-spaced, blanks dropped', async () => {
+    const db = await commitTerms(
+      [
+        {
+          ...leadCast(),
+          tags: ['  sea   born ', 'cafe\u0301 regular', '   '],
+          traits: ['quick  to\tanger', 'cafe\u0301 regular', ''],
+          drives: [' find\nthe   wells ', 'outlast the  re\u0301gent', '\t'],
+        },
+        {
+          ...emptyCastDraft('faction', FACTION_ID),
+          name: 'The Charterhouse',
+          agenda: ['keep  the   wells', 'tax the  cafe\u0301s', ' '],
+        },
+      ],
+      [loreRow({ tags: ['  salt   trade', 'cafe\u0301 culture', ''] })],
+    )
+
+    const rows = await db.select().from(entities)
+    const lead = rows.find((r) => r.id === LEAD_ID)
+    expect(lead?.tags).toEqual(['sea born', 'caf\u00e9 regular'])
+    expect(lead?.state).toMatchObject({
+      traits: ['quick to anger', 'caf\u00e9 regular'],
+      drives: ['find the wells', 'outlast the r\u00e9gent'],
+    })
+    expect(rows.find((r) => r.id === FACTION_ID)?.state).toEqual({
+      agenda: ['keep the wells', 'tax the caf\u00e9s'],
+    })
+    const [loreEntry] = await db.select().from(lore)
+    expect(loreEntry.tags).toEqual(['salt trade', 'caf\u00e9 culture'])
+  })
+
+  it('stores a twin pair once, and keeps a case-only pair apart', async () => {
+    const db = await commitTerms(
+      [
+        {
+          ...leadCast(),
+          tags: ['sea born', 'sea   born', 'Captain', 'captain'],
+          traits: ['former  soldier', 'former soldier', 'scarred', 'Brave', 'brave'],
+          drives: ['caf\u00e9 regular', 'cafe\u0301 regular', 'Revenge', 'revenge'],
+        },
+        {
+          ...emptyCastDraft('faction', FACTION_ID),
+          name: 'The Charterhouse',
+          agenda: ['keep the wells', 'keep  the   wells', 'Tax the ferry', 'tax the ferry'],
+        },
+      ],
+      [loreRow({ tags: ['salt trade', '  salt  trade ', 'Myth', 'myth'] })],
+    )
+
+    const rows = await db.select().from(entities)
+    const lead = rows.find((r) => r.id === LEAD_ID)
+    expect(lead?.tags).toEqual(['sea born', 'Captain', 'captain'])
+    expect(lead?.state).toMatchObject({
+      traits: ['former soldier', 'scarred', 'Brave', 'brave'],
+      drives: ['caf\u00e9 regular', 'Revenge', 'revenge'],
+    })
+    expect(rows.find((r) => r.id === FACTION_ID)?.state).toEqual({
+      agenda: ['keep the wells', 'Tax the ferry', 'tax the ferry'],
+    })
+    const [loreEntry] = await db.select().from(lore)
+    expect(loreEntry.tags).toEqual(['salt trade', 'Myth', 'myth'])
+  })
+
+  it('leaves the agenda key absent when every agenda item is blank', async () => {
+    const db = await commitTerms([
+      {
+        ...emptyCastDraft('faction', FACTION_ID),
+        name: 'The Drowned Guild',
+        standing: 'feared',
+        agenda: ['   ', '\t', ''],
+      },
+    ])
+
+    const [faction] = await db.select().from(entities)
+    expect(faction.state).toEqual({ standing: 'feared' })
   })
 })
 

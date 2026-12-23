@@ -191,7 +191,7 @@ type Resolution =
       mode: 'merge'
       canonicalId: string
       fromOther: readonly ScalarField[]
-      deselectedTags: readonly string[] // as the chips show them, trimmed
+      deselectedTags: readonly string[] // as the chips show them, cleaned
       deselectedKeywords: readonly string[] // normalizeTerm keys
     }
   | {
@@ -214,20 +214,21 @@ dialog was open isn't sent.
 The merge sends the terms the user dropped, never the final lists.
 The action builds those in the tick of its gate check, from the rows
 as they are then (`mergedTerms`, lib/world): the union of both rows' terms
-minus the dropped, keywords de-duplicated under the normalization
+minus the dropped, each term cleaned (whitespace runs collapsed to one
+space, trimmed, NFC), keywords de-duplicated under the normalization
 `matchTerms` uses so a case variant does not survive as a second
-entry (a shared one in the canonical's spelling), tags trimmed and
-de-duplicated exactly. When the two names differ, the name the merge
-doesn't keep (the canonical's when `fromOther` holds `name`, else the
+entry (a shared one in the canonical's spelling), tags de-duplicated
+exactly. When the two names differ, the name the merge doesn't keep
+(the canonical's when `fromOther` holds `name`, else the
 non-canonical's) joins the keyword union, unless the merged row already
 answers to it through its kept name or a keyword in the union; a drop
 of it is sent like any other. Each list keeps the canonical's own entries
 in their stored order, then the other row's remaining additions
-sorted, and a list that comes out equal to the canonical's isn't
-written. Dropping every term is allowed
-(the entity becomes untagged). Only drops among the chips still
-shown are sent: when the two sides come to agree on a list while
-the dialog is open, its chips go and so do its drops.
+sorted, and a list that comes out equal to the canonical's, cleaned and
+de-duplicated as the union does, isn't written. Dropping every term is
+allowed (the entity becomes untagged). Only drops among the chips still
+shown are sent: when the two sides come to agree on a list while the
+dialog is open, its chips go and so do its drops.
 
 The rename array is sparse: only entities whose name actually
 changed are included, trimmed. Validation: a name must change, both
@@ -258,7 +259,7 @@ type DiffPayload = {
   case variant on the other side is the same keyword, and the
   partition is `null` when both sides hold the same keywords under
   normalization. Blanks drop. A keyword only one side holds shows in
-  that side's first trimmed spelling; a shared one shows, and is
+  that side's first spelling, cleaned; a shared one shows, and is
   written, in the canonical's spelling. The deselect follows the
   keyword, not its spelling. Unioned by the same rule. Tags still
   compare exactly.
@@ -268,8 +269,8 @@ type DiffPayload = {
   exactly the references prose already used for this character. See
   [`retrieval.md → Keywords schema`](../../memory/retrieval.md#keywords-schema).
 - **Tags** — partitioned into `onlyInA` / `onlyInB` / `both`, after
-  the trim and blank-drop the merge writes them with. `null` when both
-  sides have identical tag sets (order-independent).
+  the cleaning and blank-drop the merge writes them with. `null` when
+  both sides have identical tag sets (order-independent).
 - **State** — structural deep-equal: sort keys, compare leaves.
 
 `divergentScalars` preserves a fixed field order

@@ -8,6 +8,7 @@ import { UPDATABLE as THREAD_UPDATABLE } from '@/lib/actions/threads/register'
 import {
   characterRelationships,
   entityStateColumnSchema,
+  entryMetadataSchema,
   happeningAwareness,
   happeningInvolvements,
 } from '@/lib/db'
@@ -22,6 +23,7 @@ import {
   removalSummaryTerm,
   removalTargetLabel,
   summaryFieldTerms,
+  type DiagnosticsTable,
 } from './field-labels'
 import { HISTORY_LINK_TABLES } from './link-rows'
 
@@ -57,6 +59,14 @@ describe('field-labels vocabulary coverage', () => {
       for (const column of UPDATABLE_BY_TABLE[table]) {
         expect(fieldPathLabel(table, column)).not.toBe(column)
       }
+    }
+  })
+
+  // fieldPathLabel falls back to the nearest labelled ancestor, so an unlabelled key reads "Metadata".
+  it("labels every top-level key of the entry metadata schema, distinctly from the column's label", () => {
+    const metadataLabel = fieldPathLabel('story_entries', 'metadata')
+    for (const key of Object.keys(entryMetadataSchema.shape)) {
+      expect(fieldPathLabel('story_entries', `metadata.${key}`), key).not.toBe(metadataLabel)
     }
   })
 
@@ -112,12 +122,12 @@ describe('link-row labels', () => {
   })
 
   it('refuses a relationship lookup that names no side, rather than guessing side a', () => {
-    // @ts-expect-error a relationship's labels depend on the tab's side
+    // @ts-expect-error a relationship's labels need a side: 'a', 'b', or null for a sideless row
     expect(() => fieldPathLabel('character_relationships', 'kind')).toThrow()
     // @ts-expect-error a relationship's labels depend on the tab's side
-    expect(() => fieldPathLabel('character_relationships', 'kind', null)).toThrow()
-    // @ts-expect-error a relationship's labels depend on the tab's side
     expect(() => pathsMatchingLabel('character_relationships', 'view')).toThrow()
+    // @ts-expect-error the field-path search stays sided
+    expect(() => pathsMatchingLabel('character_relationships', 'view', null)).toThrow()
   })
 
   it('labels involvement and awareness columns', () => {
@@ -127,6 +137,86 @@ describe('link-row labels', () => {
         fieldPathLabel('happening_awareness', column),
       ),
     ).toEqual(['Source', 'Decay resistance', 'Learned at', 'Retrieval count'])
+  })
+})
+
+describe('sideless relationship labels', () => {
+  it("names each view by the end that holds it: kind is a's, inverseKind b's", () => {
+    const viewers = { a: 'Aria', b: 'Kael' }
+    expect(fieldPathLabel('character_relationships', 'kind', null, viewers)).toBe("Aria's view")
+    expect(fieldPathLabel('character_relationships', 'inverseKind', null, viewers)).toBe(
+      "Kael's view",
+    )
+  })
+
+  it('falls back to Character A or B for an end with no name, and with no viewers', () => {
+    const viewers = { a: 'Aria', b: null }
+    expect(fieldPathLabel('character_relationships', 'kind', null, viewers)).toBe("Aria's view")
+    expect(fieldPathLabel('character_relationships', 'inverseKind', null, viewers)).toBe(
+      "Character B's view",
+    )
+    expect(fieldPathLabel('character_relationships', 'kind', null, null)).toBe("Character A's view")
+    expect(fieldPathLabel('character_relationships', 'inverseKind', null, null)).toBe(
+      "Character B's view",
+    )
+  })
+
+  it('reads an empty name as no name', () => {
+    expect(fieldPathLabel('character_relationships', 'kind', null, { a: '', b: 'Kael' })).toBe(
+      "Character A's view",
+    )
+  })
+})
+
+describe('Diagnostics table labels', () => {
+  it.each<[DiagnosticsTable, string, string]>([
+    ['story_entries', 'content', 'Content'],
+    ['story_entries', 'contentTokens', 'Tokens'],
+    ['story_entries', 'chapterId', 'Chapter'],
+    ['story_entries', 'metadata', 'Metadata'],
+    ['story_entries', 'metadata.tokens', 'Token counts'],
+    ['story_entries', 'metadata.promptSections', 'Prompt sections'],
+    ['story_entries', 'metadata.classifierCall', 'Classifier call'],
+    ['story_entries', 'metadata.model', 'Model'],
+    ['story_entries', 'metadata.generationTimingMs', 'Generation time (ms)'],
+    ['story_entries', 'metadata.reasoning', 'Reasoning'],
+    ['story_entries', 'metadata.reasoningEstimate', 'Reasoning tokens'],
+    ['story_entries', 'metadata.cutOff', 'Cut off'],
+    ['story_entries', 'metadata.injectedHappenings', 'Injected happenings'],
+    ['story_entries', 'metadata.leadId', 'Lead'],
+    ['story_entries', 'metadata.summary', 'Summary'],
+    ['story_entries', 'metadata.retrievalQueries', 'Retrieval queries'],
+    ['story_entries', 'metadata.sceneEntities', 'Scene entities'],
+    ['story_entries', 'metadata.currentLocationId', 'Current location'],
+    ['story_entries', 'metadata.worldTime', 'World time'],
+    ['story_entries', 'metadata.stateReport', 'State report'],
+    ['story_entries', 'metadata.nextTurnSuggestions', 'Suggestions'],
+    ['story_entries', 'metadata.systemFailure', 'Failure'],
+    ['chapters', 'title', 'Title'],
+    ['chapters', 'summary', 'Summary'],
+    ['chapters', 'theme', 'Theme'],
+    ['chapters', 'keywords', 'Keywords'],
+    ['chapters', 'closeReport', 'Close report'],
+    ['translations', 'translatedText', 'Translation'],
+    ['branch_era_flips', 'atWorldtime', 'World time'],
+    ['branch_era_flips', 'eraName', 'Era name'],
+    ['entry_assets', 'role', 'Role'],
+    ['entry_assets', 'position', 'Position'],
+  ])('labels %s %s "%s"', (table, path, label) => {
+    expect(fieldPathLabel(table, path)).toBe(label)
+  })
+
+  it('labels a path inside a metadata key by that key, and an unknown key as Metadata', () => {
+    expect(fieldPathLabel('story_entries', 'metadata.stateReport.layer')).toBe('State report')
+    expect(fieldPathLabel('story_entries', 'metadata.bogus')).toBe('Metadata')
+  })
+
+  it("finds the five tables' paths by their labels", () => {
+    expect(pathsMatchingLabel('story_entries', 'time')).toEqual([
+      'metadata.generationTimingMs',
+      'metadata.worldTime',
+    ])
+    expect(pathsMatchingLabel('branch_era_flips', 'era')).toEqual(['eraName'])
   })
 })
 
