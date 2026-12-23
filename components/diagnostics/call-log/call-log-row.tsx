@@ -56,6 +56,9 @@ const TIME_CLASS = 'w-16 shrink-0 font-mono text-xs font-normal text-fg-muted'
 const METHOD_CLASS = 'w-12 shrink-0 font-mono text-xs font-normal text-fg-secondary'
 const URL_CLASS = 'min-w-0 flex-1 font-mono text-xs font-normal text-fg-primary'
 const DURATION_CLASS = 'shrink-0 text-right font-mono text-xs font-normal'
+// Fixed, and wider than any chip at any density: the URL column would take up each chip's difference
+// and the columns before it would shift from row to row.
+const CHIP_COLUMN_CLASS = 'w-20 shrink-0 items-end'
 const EXPANSION_CLASS = 'pb-row-y-md pl-12 pr-row-x-sm'
 
 /** Null with no host to read: a URL typed without its scheme can parse with an empty one. */
@@ -177,7 +180,11 @@ function RowControls({
   if (!showActionChip && trailingAction === undefined) return null
   return (
     <View className="shrink-0 flex-row items-center gap-1">
-      {showActionChip ? <CallActionChip call={call} /> : null}
+      {showActionChip ? (
+        <View className={CHIP_COLUMN_CLASS}>
+          <CallActionChip call={call} />
+        </View>
+      ) : null}
       {trailingAction}
     </View>
   )

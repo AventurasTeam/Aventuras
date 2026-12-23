@@ -41,15 +41,21 @@ vi.mock('react-native', async (importOriginal) => {
     ),
   }
 })
-vi.mock('react-native-reanimated', () => ({
-  default: {
-    View: (props: { children?: ReactNode; entering?: unknown }) => {
-      captured.entering = props.entering
-      return <div>{props.children}</div>
+vi.mock('react-native-reanimated', async () => {
+  const { useState } = await import('react')
+  return {
+    default: {
+      // Reanimated reads `entering` as the view mounts and never again.
+      View: (props: { children?: ReactNode; entering?: unknown }) => {
+        useState(() => {
+          captured.entering = props.entering
+        })
+        return <div>{props.children}</div>
+      },
     },
-  },
-  FadeIn: { duration: (ms: number) => ({ fadeIn: ms }) },
-}))
+    FadeIn: { duration: (ms: number) => ({ fadeIn: ms }) },
+  }
+})
 vi.mock('@/hooks/use-is-route-focused', () => ({ useIsRouteFocused: () => true }))
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => layout.tier }))
 // Stubbed: these ship JSX or Flow the unit bundler can't load, and only the viewer's mount matters.

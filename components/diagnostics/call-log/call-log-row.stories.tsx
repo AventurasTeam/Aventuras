@@ -608,9 +608,68 @@ export const TrailingActionBesideTheTrigger: Story = {
     await expect(action.contains(trigger)).toBe(false)
     await expect(within(row).queryByLabelText(CHIP_LABEL)).toBeNull()
     await expect(within(row).queryByLabelText('No turn')).toBeNull()
+    // No chip, no column held for one.
+    const gap = action.getBoundingClientRect().left - trigger.getBoundingClientRect().right
+    await expect(gap).toBeLessThan(8)
     await userEvent.click(action)
     await expect(trailingPress).toHaveBeenCalledTimes(1)
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  },
+}
+
+// The chip's font is proportional: these two short ids are far apart in width.
+const NARROW_ID = 'act_111111aa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
+const WIDE_ID = 'act_ddddddaa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
+
+/** A row with no run, one with a narrow chip and one with a wide chip. */
+const seedChipWidths = () => {
+  for (const actionId of [null, NARROW_ID, WIDE_ID]) completeCall(beginCall({ actionId }))
+}
+
+async function expectAlignedColumns(density: string): Promise<HTMLElement[]> {
+  await waitFor(() => expect(document.body).toHaveAttribute('data-density', density), WAIT)
+  const rows = await screen.findAllByTestId(CALL_ROW, {}, WAIT)
+  const chips = ['No turn', `Turn ${NARROW_ID}`, `Turn ${WIDE_ID}`].map((label, index) =>
+    within(rows[index]!).getByLabelText(label),
+  )
+  const box = (element: HTMLElement) => element.getBoundingClientRect()
+  await expect(box(chips[2]!).width - box(chips[1]!).width).toBeGreaterThan(4)
+  const statuses = rows.map((row) => box(stateMark(row, '200')).left)
+  const durations = rows.map((row) => box(within(row).getByText('1.84s')).right)
+  const chipEnds = chips.map((chip) => box(chip).right)
+  for (const edges of [statuses, durations, chipEnds]) {
+    await expect(Math.max(...edges) - Math.min(...edges)).toBeLessThan(0.5)
+  }
+  // The widest chip fits its column: it doesn't run back over the trigger.
+  await expect(box(rowTrigger(rows[2]!)).right).toBeLessThanOrEqual(box(chips[2]!).left)
+  return chips
+}
+
+/** Status and duration line up down the list, whatever each row's chip measures. */
+export const ColumnsAlignAcrossChips: Story = {
+  globals: { density: 'compact' },
+  beforeEach: seedChipWidths,
+  play: async () => {
+    await expectAlignedColumns('compact')
+  },
+}
+
+/** The same at the widest density, with a trailing action after the chip's column. */
+export const ColumnsAlignWithATrailingAction: Story = {
+  globals: { density: 'comfortable' },
+  args: {
+    trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
+  },
+  beforeEach: seedChipWidths,
+  play: async () => {
+    const chips = await expectAlignedColumns('comfortable')
+    const actions = screen.getAllByRole('button', { name: ACTION_LABEL })
+    await expect(actions).toHaveLength(3)
+    for (const [index, action] of actions.entries()) {
+      await expect(action.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        chips[index]!.getBoundingClientRect().right,
+      )
+    }
   },
 }
 
