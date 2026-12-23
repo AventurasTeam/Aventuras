@@ -742,24 +742,28 @@ empty state fires naturally.
 
 #### Cross-tab nav (Call log)
 
-Outbound: actionId chip on a row → per-turn inspector for that
-turn (when actionId present and turn capture is still in ring
-buffer).
+Outbound: the actionId chip on any row that has an actionId → the
+per-turn inspector for that turn. A run whose capture has left the
+ring buffer lands on the inspector's aged-out arrival
+([Cross-tab nav](#cross-tab-nav-per-turn-inspector)). A row with no
+actionId shows the dashed empty chip, which isn't a tap target.
 
-Inbound from per-turn inspector clicking a specific HTTP call:
-`actionId=X, focusEntryId=Y_callId` arrival. Nudges per the
-[Tab 4 nudge substrate](#nudge-rule):
+Inbound from the per-turn inspector's `↗` on a specific HTTP call:
+an arrival with actionId X and `focusEntryId` Y, the call's id
+([Cross-tab nav substrate](#cross-tab-nav-substrate)). Nudges per
+the [Tab 4 nudge substrate](#nudge-rule):
 
 - Multi-select chips and dropdowns (State, Source, Status) ADD
   the focus call's values to the selection if missing.
 - URL/body free-text does NOT auto-clear. If it would hide the
   focus call, fall through to the empty-state with `[Clear URL]`
-  button.
+  button ([Empty states](#empty-states-call-log)).
 
-Auto-scroll + auto-expand the focused call. Turn Tag chip
-appended to the filter row's secondary cluster.
+Auto-scroll + auto-expand the focused call; on phone, its Sheet
+opens once. Turn Tag chip appended to the filter row's secondary
+cluster.
 
-Inbound broad (`actionId=X` only): apply filter, preserve other
+Inbound broad (actionId X alone): apply filter, preserve other
 filters, empty-state with clear-buttons if intersection is empty.
 
 #### Count badge (Call log)
@@ -790,7 +794,8 @@ Three flavors, mirroring Tab 4:
 #### State persistence (Call log)
 
 Same as Tab 4: filter + expand state persist as long as master
-is on; clear on master toggle-off.
+is on; clear on master toggle-off. On phone the open Sheet is the
+list's own state and isn't kept: it never reopens with the hub.
 
 #### Mobile expression (Call log)
 
@@ -811,8 +816,11 @@ cascade.
 - **Crossfade transition**: simple opacity ease ~200ms on the
   status slot when state field updates.
 - **Virtualization** per [`patterns/lists.md`](../../patterns/lists.md)
-  for the call list; controlled `openItemId` ref for the
-  single-open accordion state.
+  for the call list, through the hub's shared row list
+  (`HubRowList`, `components/diagnostics/row-list.tsx`). The
+  single-open expansion lives in the tab's slot in the hub store
+  (`expandedId`), so a row scrolled out and back, or the hub closed
+  and reopened, keeps it.
 - **Header redaction** is sink-side per
   [`observability.md`](../../../observability.md#header-redaction);
   this surface just renders what it receives.
@@ -946,13 +954,13 @@ trigger wrap below at `xs`.
 
 #### Cross-tab nav (Logs)
 
-Two arrival shapes coexist via the shared `actionId` deep-link
-param:
+Two arrival shapes, each a hub store call, not a route parameter
+([Cross-tab nav substrate](#cross-tab-nav-substrate)):
 
-| Route                                                                                         | Behavior                                                                                                                                                   |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `actionId=X, focusEntryId=Y` (specific log entry clicked from per-turn inspector)             | Apply actionId filter. Nudge other filters to make Y visible (see [Nudge rule](#nudge-rule)). Auto-scroll to Y; auto-expand the row.                       |
-| `actionId=X` only (broad nav: per-turn inspector overall actionId, or Call log actionId chip) | Apply actionId filter. User's other filters preserved as-is. If intersection is empty: arrived-empty empty-state (see [Empty states](#empty-states-logs)). |
+| Arrival                                                                                   | Behavior                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| actionId X with `focusEntryId` Y (a log entry's `↗` in the per-turn inspector)            | Apply actionId filter. Nudge other filters to make Y visible (see [Nudge rule](#nudge-rule)). Auto-scroll to Y; auto-expand the row, or on phone open its Sheet once. |
+| actionId X alone (broad nav: the per-turn inspector, or its aged-out state's `Open Logs`) | Apply actionId filter. User's other filters preserved as-is. If intersection is empty: arrived-empty empty-state (see [Empty states](#empty-states-logs)).            |
 
 ##### Nudge rule
 
@@ -969,7 +977,7 @@ Splits by filter type:
   decides whether to drop their typed value.
 
 Nudge is silent. The Turn Tag chip's presence (see below) is the
-explicit signal that filter state was modified by the route. Toast
+explicit signal that filter state was modified by the arrival. Toast
 on every nudge would create noise on repeated nav; the chip is
 enough.
 
@@ -1038,7 +1046,9 @@ filters` preserves the Turn chip while resetting the others.
 
 Filter state + single-open expand state **persist as long as
 master is on**. Closing the hub via back-arrow preserves state;
-reopening finds it intact. State clears on master toggle-off
+reopening finds it intact. On phone the open Sheet is the list's own
+state and isn't kept: it never reopens with the hub. State clears on
+master toggle-off
 (consistent with the in-memory ring-buffer wipe semantics from
 [`observability.md → Wipe semantics`](../../../observability.md#wipe-semantics)).
 
@@ -1061,14 +1071,15 @@ scaffolder:
 
 - **Log list needs virtualization** per [`patterns/lists.md`](../../patterns/lists.md)
   — buffer can grow to hundreds of entries during heavy inspection.
-- **Single-open accordion state lives in a controlled `openItemId`
-  ref on the tab body**, not per-AccordionItem state. Virtualized
-  scroll unmounts off-screen rows; per-item state would lose
-  expansion when the user scrolls out and back. Controlled state
-  from above survives the unmount.
-- **Cross-tab nav routing** uses the shared `actionId` deep-link
-  param; `focusEntryId` is an additional optional parameter that
-  drives the auto-focus + auto-expand arrival shape.
+- **Single-open expansion lives in the tab's slot in the hub store**
+  (`expandedId`), not per-AccordionItem state. Virtualized scroll
+  unmounts off-screen rows; per-item state would lose expansion when
+  the user scrolls out and back. On phone the open Sheet is the
+  list's own state and isn't kept.
+- **Cross-tab arrivals** are a hub store call
+  ([Cross-tab nav substrate](#cross-tab-nav-substrate)), not a route
+  parameter; `focusEntryId` is optional and drives the auto-focus +
+  auto-expand arrival shape.
 
 ### Tab 5 — Delta log
 
