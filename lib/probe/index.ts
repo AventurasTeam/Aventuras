@@ -29,6 +29,12 @@ export {
   deleteCaptureOp,
 } from './read'
 export type { CorruptCapture, StoredCapture } from './read'
+export {
+  classifyQueryRedundancy,
+  REDUNDANCY_WARN_MIN_K,
+  REDUNDANCY_WARN_THRESHOLD,
+} from './redundancy'
+export type { QueryRedundancyClass, RedundancyInvalidReason } from './redundancy'
 export { replayType } from './replay'
 export type { ReplayOptions } from './replay'
 export { buildCaptureSummary, captureSummarySchema } from './summary'

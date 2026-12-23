@@ -2,7 +2,7 @@ export { awarenessScope, loadAwarenessForScene } from './awareness'
 export type { AwarenessRow } from './awareness'
 export { promptBufferTake, readPromptBuffer } from './buffer'
 export type { BufferSettings } from './buffer'
-export { KNN_K, RANKER_DEFAULTS } from './constants'
+export { KNN_K, RANKER_DEFAULTS, REDUNDANCY_K } from './constants'
 export { buildKeywordInjections } from './injection'
 export type {
   KeywordInjectionInput,
