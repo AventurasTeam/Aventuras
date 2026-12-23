@@ -749,7 +749,8 @@ export async function craftedFixtures(): Promise<SimFixture[]> {
   return Promise.all([
     craftedFixture(
       'pre-filtered',
-      { happenings: SPREAD_HAPPENINGS },
+      // Chapters and threads stay under the cut, so an edit can promote a happenings row alone.
+      { happenings: SPREAD_HAPPENINGS, chapters: BOOST_CHAPTERS, threads: BOOST_THREADS },
       { params: { ...RANKER_DEFAULTS, preFilterTopN: 4 } },
     ),
     craftedFixture('saturated', { happenings: SPREAD_HAPPENINGS }, { budgets: { happenings: 60 } }),

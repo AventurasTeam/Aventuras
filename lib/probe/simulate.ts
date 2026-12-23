@@ -8,6 +8,7 @@ import {
   RETRIEVAL_TYPES,
   walkBudget,
   type QueryWeights,
+  type RankedType,
   type RankerParams,
   type RetrievalType,
   type WalkRow,
@@ -345,12 +346,34 @@ function simulateLight(
   return simulation(payload, type, rows, budget, budget - walk.remaining)
 }
 
+// The one replay throw that means the edit needs text the capture never stored; any other
+// throw from the replay means a corrupt capture and propagates.
+class PromotedRowError extends Error {}
+
+// replayType prices a kept row only when the capture stored no cost for it. simulateDeep proves
+// that every ranked row stores one, which leaves a row the edit lifted out of the pre-filtered tail.
+const refusePromotedRow = (): number => {
+  throw new PromotedRowError('the edit promoted a row the capture pre-filtered')
+}
+
+function replayOrRefuse(copy: ProbeCapturePayload, type: RetrievalType): RankedType | TypeRefusal {
+  try {
+    return replayType(copy, type, { countTokens: refusePromotedRow })
+  } catch (error) {
+    if (error instanceof PromotedRowError) return { status: 'refused', reason: 'pre-filtered-row' }
+    throw error
+  }
+}
+
 function simulateDeep(
   payload: ProbeCapturePayload,
   edited: ProbeCapturePayload,
   type: RetrievalType,
-): TypeSimulation {
-  const replayed = replayType(edited, type)
+): TypeSimulation | TypeRefusal {
+  // Proved first, or a ranked row that lost its cost would come back as a promoted one.
+  rankOrder(type, payload.pools[type])
+  const replayed = replayOrRefuse(edited, type)
+  if ('status' in replayed) return replayed
   const traceById = new Map(replayed.traces.map((t) => [t.id, t]))
   const rows = payload.pools[type].map((captured) => {
     const t = traceById.get(captured.target_id)
@@ -394,7 +417,7 @@ export function simulateCapture(
     ...payload,
     params: { ...payload.params, ranker, retrievalBudgets: budgets },
   }
-  const simulateType = (type: RetrievalType): TypeSimulation =>
+  const simulateType = (type: RetrievalType): TypeSimulation | TypeRefusal =>
     payload.capture_mode === 'light'
       ? simulateLight(payload, type, budgets[type], ranker.minScoreThreshold)
       : simulateDeep(payload, edited, type)

@@ -128,6 +128,37 @@ const thrownBy = (run: () => unknown): Error | undefined => {
   return undefined
 }
 
+const withParams = (fixture: SimFixture, over: Partial<RankerParams>): RankerParams => ({
+  ...fixture.inputs.params,
+  ...over,
+})
+
+// The oracle kept a row the capture pre-filtered, which stores no cost to seat it at.
+const promotesTail = (
+  payload: ProbeCapturePayload,
+  type: RetrievalType,
+  ranked: RankedType,
+): boolean => {
+  const tail = new Set(
+    payload.pools[type].filter((r) => r.mmr_rank === null).map((r) => r.target_id),
+  )
+  return ranked.traces.some((t) => t.mmrRank !== null && tail.has(t.id))
+}
+
+// Every threshold inside one gap between stored MMR scores walks alike, so one per gap covers all.
+const thresholdsOf = (payload: ProbeCapturePayload): number[] => {
+  const scores = RETRIEVAL_TYPES.flatMap((type) =>
+    payload.pools[type].flatMap((r) =>
+      r.mmr_score === null ? [] : [Math.min(1, Math.max(0, r.mmr_score))],
+    ),
+  )
+  const cuts = [...new Set([0, ...scores, 1])].sort((a, b) => a - b)
+  const inside = cuts.slice(1).map((cut, i) => (cuts[i] + cut) / 2)
+  return [...new Set([0, ...inside, 1])].filter(
+    (threshold) => threshold !== payload.params.ranker.minScoreThreshold,
+  )
+}
+
 describe.each(FIXTURES)('identity — $name', (fixture) => {
   describe.each(MODES)('%s capture', (mode) => {
     it.each(TYPES)('reproduces %s under an empty edit', (type) => {
@@ -430,9 +461,9 @@ describe('simulateCapture is pure', () => {
   })
 })
 
-describe('the light path refuses ranked rows it cannot walk', () => {
-  const light = fixtureNamed('pass-boost').light
-  const ranked = light.pools.happenings.filter((r) => r.mmr_rank !== null)
+describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
+  const payload = fixtureNamed('pass-boost')[mode]
+  const ranked = payload.pools.happenings.filter((r) => r.mmr_rank !== null)
   const last = ranked.length - 1
   const atRank = (rank: number): string => {
     const row = ranked.find((r) => r.mmr_rank === rank)
@@ -442,38 +473,38 @@ describe('the light path refuses ranked rows it cannot walk', () => {
 
   it('walks the unedited capture', () => {
     expect(ranked.length).toBeGreaterThan(1)
-    expect(() => simulateCapture(light, {})).not.toThrow()
+    expect(() => simulateCapture(payload, {})).not.toThrow()
   })
 
   it.each<[string, () => ProbeCapturePayload, RegExp]>([
     [
       'a repeated mmr_rank',
-      () => withRow(light, 'happenings', atRank(1), { mmr_rank: 0 }),
+      () => withRow(payload, 'happenings', atRank(1), { mmr_rank: 0 }),
       /repeats mmr_rank 0/,
     ],
     [
       'a negative mmr_rank',
-      () => withRow(light, 'happenings', atRank(0), { mmr_rank: -1 }),
+      () => withRow(payload, 'happenings', atRank(0), { mmr_rank: -1 }),
       new RegExp(`mmr_rank -1, outside 0\\.\\.${last}`),
     ],
     [
       'a fractional mmr_rank',
-      () => withRow(light, 'happenings', atRank(0), { mmr_rank: 0.5 }),
+      () => withRow(payload, 'happenings', atRank(0), { mmr_rank: 0.5 }),
       new RegExp(`mmr_rank 0.5, outside 0\\.\\.${last}`),
     ],
     [
       'a gap in the ranks',
-      () => withRow(light, 'happenings', atRank(last), { mmr_rank: last + 1 }),
+      () => withRow(payload, 'happenings', atRank(last), { mmr_rank: last + 1 }),
       new RegExp(`outside 0\\.\\.${last}`),
     ],
     [
       'a ranked row with no mmr_score',
-      () => withRow(light, 'happenings', atRank(0), { mmr_score: null }),
+      () => withRow(payload, 'happenings', atRank(0), { mmr_score: null }),
       /carries no mmr_score/,
     ],
     [
       'a ranked row with no tokens_estimated',
-      () => withRow(light, 'happenings', atRank(0), { tokens_estimated: null }),
+      () => withRow(payload, 'happenings', atRank(0), { tokens_estimated: null }),
       /carries no tokens_estimated/,
     ],
   ])('throws a plain Error on %s', (_label, corrupt, message) => {
@@ -484,11 +515,10 @@ describe('the light path refuses ranked rows it cannot walk', () => {
   })
 
   it('reports a corrupt chapters pool before any other', () => {
-    const { light: whole } = fixtureNamed('pass-boost')
-    const corrupt = RETRIEVAL_TYPES.reduce((payload, type) => {
-      const first = payload.pools[type].find((r) => r.mmr_rank === 0)
-      return withRow(payload, type, first?.target_id ?? '', { mmr_score: null })
-    }, whole)
+    const corrupt = RETRIEVAL_TYPES.reduce((damaged, type) => {
+      const first = damaged.pools[type].find((r) => r.mmr_rank === 0)
+      return withRow(damaged, type, first?.target_id ?? '', { mmr_score: null })
+    }, payload)
 
     expect(() => simulateCapture(corrupt, {})).toThrow(/^capture chapters row/)
   })
@@ -880,5 +910,174 @@ describe('simulateCapture — refusals', () => {
     expect(simulateCapture(fixture.light, { ranker: { weights } })).toEqual(
       simulateCapture(fixture.light, {}),
     )
+  })
+})
+
+describe('an edited budget answers as the ranker does', () => {
+  const pass = fixtureNamed('pass-boost')
+  const uninjected = FIXTURES.filter((f) => f.light.keyword_injections.length === 0)
+
+  type BudgetOf = (payload: ProbeCapturePayload, type: RetrievalType) => number
+  const BUDGETS: [label: string, budgetOf: BudgetOf][] = [
+    // One token short of what the type spent, so its last seat no longer fits.
+    ['a lower budget', (payload, type) => Math.max(0, payload.funnels[type].tokens_used - 1)],
+    // Room for the largest row the budget cut, so a row it cut now fits.
+    [
+      'a higher budget',
+      (payload, type) =>
+        payload.params.retrievalBudgets[type] +
+        Math.max(
+          1,
+          ...payload.pools[type]
+            .filter((r) => r.drop_reason === 'over_budget')
+            .map((r) => r.tokens_estimated ?? 0),
+        ),
+    ],
+  ]
+
+  describe.each(BUDGETS)('%s', (_label, budgetOf) => {
+    it.each(TYPES)('moves the whole pass selection of %s', (type) => {
+      expect(uninjected).toContain(pass)
+      const edited = oracleRank(pass, type, { budget: budgetOf(pass.light, type) })
+      expect(seatsOf(edited)).not.toEqual(seatsOf(oracleRank(pass, type)))
+    })
+
+    describe.each(uninjected)('over $name', (fixture) => {
+      describe.each(MODES)('on a %s capture', (mode) => {
+        it.each(TYPES)('of %s, leaving the other types as captured', (type) => {
+          const payload = fixture[mode]
+          const budget = budgetOf(payload, type)
+          const result = simulateCapture(payload, { budgets: { [type]: budget } })
+          for (const other of TYPES) {
+            const ranked = oracleRank(fixture, other, other === type ? { budget } : {})
+            expectAsRanked(simulationOf(result, other), payload, other, ranked)
+          }
+        })
+      })
+    })
+  })
+})
+
+describe('an edited threshold answers as the ranker does', () => {
+  describe.each(FIXTURES)('over $name', (fixture) => {
+    it.each(MODES)('at every threshold, on a %s capture', (mode) => {
+      for (const minScoreThreshold of thresholdsOf(fixture.light)) {
+        const result = simulateCapture(fixture[mode], { ranker: { minScoreThreshold } })
+        const params = withParams(fixture, { minScoreThreshold })
+        for (const type of TYPES) {
+          const ranked = oracleRank(fixture, type, { params })
+          expectAsRanked(simulationOf(result, type), fixture[mode], type, ranked)
+        }
+      }
+    })
+  })
+
+  // Every row two-trap's bypassed row arms the latch for is already dropped, so raising the
+  // threshold moves nothing there.
+  it.each([
+    ['a lowered one', 'two-trap', (t: number, captured: number) => t < captured],
+    ['a raised one', 'chapter-boost', (t: number, captured: number) => t > captured],
+  ])('%s moves the happenings selection of %s', (_label, name, onSide) => {
+    const fixture = fixtureNamed(name)
+    const { minScoreThreshold: captured } = fixture.light.params.ranker
+    const before = seatsOf(oracleRank(fixture, 'happenings'))
+    const moved = thresholdsOf(fixture.light)
+      .filter((t) => onSide(t, captured))
+      .map((t) =>
+        seatsOf(
+          oracleRank(fixture, 'happenings', {
+            params: withParams(fixture, { minScoreThreshold: t }),
+          }),
+        ),
+      )
+      .filter((seats) => seats.length !== before.length)
+    expect(moved).not.toHaveLength(0)
+  })
+})
+
+describe('an edited deep param answers as the ranker does', () => {
+  describe.each<[label: string, over: Partial<RankerParams>]>([
+    ['weights', { weights: { action: 0.6, digest: 0.1, summary: 0.1, direct: 0.2 } }],
+    ['lambdaDiv', { lambdaDiv: 0.4 }],
+  ])('%s', (_label, over) => {
+    it.each(TYPES)('moves the whole pass scores of %s', (type) => {
+      const pass = fixtureNamed('pass-boost')
+      const { traces } = oracleRank(pass, type, { params: withParams(pass, over) })
+      expect(traces).not.toEqual(oracleRank(pass, type).traces)
+    })
+
+    it.each(FIXTURES)('over $name', (fixture) => {
+      const result = simulateCapture(fixture.deep, { ranker: over })
+      const params = withParams(fixture, over)
+      for (const type of TYPES) {
+        const ranked = oracleRank(fixture, type, { params })
+        expectAsRanked(simulationOf(result, type), fixture.deep, type, ranked)
+      }
+    })
+  })
+})
+
+describe('a row promoted out of the pre-filtered tail', () => {
+  const fixture = fixtureNamed('pre-filtered')
+  const { deep } = fixture
+  const PROMOTING: Partial<RankerParams> = { kwBoost: 0.6 }
+  const PROMOTING_AND_THREADS: Partial<RankerParams> = {
+    ...PROMOTING,
+    lambda: { ...fixture.inputs.params.lambda, threads: 0.5 },
+  }
+
+  it('comes with threads the wider edit moves', () => {
+    const { traces } = oracleRank(fixture, 'threads', {
+      params: withParams(fixture, PROMOTING_AND_THREADS),
+    })
+    expect(traces).not.toEqual(oracleRank(fixture, 'threads').traces)
+  })
+
+  it.each<[label: string, over: Partial<RankerParams>]>([
+    ['the promoting edit alone', PROMOTING],
+    ['an edit that moves threads as well', PROMOTING_AND_THREADS],
+  ])('refuses happenings alone and ranks the other four, under %s', (_label, over) => {
+    const params = withParams(fixture, over)
+    const ranked = (type: RetrievalType) => oracleRank(fixture, type, { params })
+    expect(promotesTail(deep, 'happenings', ranked('happenings'))).toBe(true)
+
+    const result = simulateCapture(deep, { ranker: over })
+
+    expect(result.types.happenings).toEqual({ status: 'refused', reason: 'pre-filtered-row' })
+    for (const type of TYPES.filter((t) => t !== 'happenings'))
+      expectAsRanked(simulationOf(result, type), deep, type, ranked(type))
+  })
+
+  describe.each<[label: string, edit: SimulationEdit]>([
+    ['an empty edit', {}],
+    ['the promoting edit', { ranker: PROMOTING }],
+  ])('is not what a corrupt row is taken for, under %s', (_label, edit) => {
+    const rankedIds = deep.pools.happenings
+      .filter((r) => r.mmr_rank !== null)
+      .map((r) => r.target_id)
+
+    it.each([
+      ['a null', null],
+      ['a missing', undefined],
+    ])('%s tokens_estimated on a ranked row', (_label, tokens) => {
+      expect(rankedIds).toHaveLength(4)
+      for (const id of rankedIds) {
+        const corrupt = withRow(deep, 'happenings', id, {
+          tokens_estimated: tokens as number | null,
+        })
+        const thrown = thrownBy(() => simulateCapture(corrupt, edit))
+        expect(String(thrown)).toBe(
+          `Error: capture happenings row ${id} is ranked but carries no tokens_estimated`,
+        )
+        expect(thrown?.constructor).toBe(Error)
+      }
+    })
+
+    it.each(['vector', 'common_knowledge'] as const)('a row with no %s', (field) => {
+      const corrupt = withRow(deep, 'happenings', 'hp_0', { [field]: undefined })
+      const thrown = thrownBy(() => simulateCapture(corrupt, edit))
+      expect(String(thrown)).toBe(`Error: capture row hp_0 carries no ${field}`)
+      expect(thrown?.constructor).toBe(Error)
+    })
   })
 })
