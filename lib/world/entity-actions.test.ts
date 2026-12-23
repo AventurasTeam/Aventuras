@@ -1145,7 +1145,7 @@ describe('entityActions — clean term lists', () => {
     ).toEqual({ state: { ...KAEL_STATE, traits: ['former soldier', 'scarred'] } })
   })
 
-  // Review Focus 5: a list stored before saves dropped repeats.
+  // A list stored before saves dropped repeats.
   it('writes nothing for a stored list holding one trait twice, and the trait once when one is added', () => {
     const row = kaelWith({ traits: ['brave', 'brave'] })
     const draft = characterDraftFrom(row, [MIRA_LINK])
