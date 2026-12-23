@@ -208,16 +208,10 @@ describe('decodeCapture', () => {
 
   it('accepts a candidate whose absent-query slots are null', () => {
     const payload = buildCapturePayload(captureInput())
-    const [first, ...rest] = payload.pools.entities
+    const [first, ...rest] = payload.pools.lore
     const bytes = compressPayload({
       ...payload,
-      pools: {
-        ...payload.pools,
-        entities: [
-          { ...first, sims: [0.5, null, null] },
-          ...rest,
-        ] as ProbeCapturePayload['pools']['entities'],
-      },
+      pools: { ...payload.pools, lore: [{ ...first, sims: [0.5, null, null] }, ...rest] },
     })
 
     expect(decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes]).id).toBe('pc_1')

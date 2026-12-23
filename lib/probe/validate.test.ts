@@ -5,7 +5,13 @@ import {
   type ProbeCapturePayload,
   type StructuralFloorRow,
 } from '@/lib/db'
-import { RANKER_DEFAULTS, RETRIEVAL_TYPES, type RankerParams } from '@/lib/retrieval'
+import {
+  RANKER_DEFAULTS,
+  RETRIEVAL_TYPES,
+  TYPE_OF_KIND,
+  type CandidateKind,
+  type RankerParams,
+} from '@/lib/retrieval'
 
 import { captureInput, failureCapture } from './__tests__/fixtures'
 import { compressPayload } from './compress'
@@ -187,6 +193,19 @@ describe('assertCaptureShape', () => {
     keyword_injections: rows,
   })
 
+  const KINDS = Object.keys(TYPE_OF_KIND) as CandidateKind[]
+
+  const poolRow = (kind: CandidateKind, edit: object = {}): object => ({
+    ...buildCapturePayload(captureInput()).pools.lore[0],
+    target_kind: kind,
+    ...edit,
+  })
+
+  const pooling = (kind: CandidateKind, rows: readonly object[]): Record<string, unknown> => {
+    const payload = succeeded()
+    return { ...payload, pools: { ...(payload.pools as object), [TYPE_OF_KIND[kind]]: rows } }
+  }
+
   const withFunnels = (
     edit: (funnels: Record<string, unknown>) => Record<string, unknown>,
   ): Record<string, unknown> => {
@@ -242,6 +261,10 @@ describe('assertCaptureShape', () => {
           { ...INJECTION, target_kind: 'entity', seated: false, tokens_estimated: 0 },
         ]),
     ],
+    ...KINDS.map((kind): [string, () => Record<string, unknown>] => [
+      `the ${TYPE_OF_KIND[kind]} pool holding its own kind`,
+      () => pooling(kind, [poolRow(kind)]),
+    ]),
   ])('accepts %s', (_label, build) => {
     const payload = build()
 
@@ -371,6 +394,42 @@ describe('assertCaptureShape', () => {
         structural_floor: [FLOOR_ROW, { ...FLOOR_ROW, source: 'pinned' }],
       }),
       /structural_floor\[1\]\.source must be one of/,
+    ],
+    ...KINDS.flatMap((kind): [string, () => Record<string, unknown>, RegExp][] => {
+      const at = `pools\\.${TYPE_OF_KIND[kind]}\\[0\\]`
+      const other = kind === 'lore' ? 'thread' : 'lore'
+      return [
+        [
+          `the ${TYPE_OF_KIND[kind]} pool holding a ${other} row`,
+          () => pooling(kind, [poolRow(other)]),
+          new RegExp(`${at}\\.target_kind must be ${kind}, got "${other}"`),
+        ],
+        [
+          `the ${TYPE_OF_KIND[kind]} pool holding a row with no target_id`,
+          () => pooling(kind, [poolRow(kind, { target_id: undefined })]),
+          new RegExp(`${at}\\.target_id must be a string, got undefined`),
+        ],
+        [
+          `the ${TYPE_OF_KIND[kind]} pool holding a row with no display_name`,
+          () => pooling(kind, [poolRow(kind, { display_name: undefined })]),
+          new RegExp(`${at}\\.display_name must be a string, got undefined`),
+        ],
+      ]
+    }),
+    [
+      'a pool row of an unknown kind',
+      () => pooling('entity', [poolRow('entity', { target_kind: 'npc' })]),
+      /pools\.entities\[0\]\.target_kind must be entity, got "npc"/,
+    ],
+    [
+      'a pool row with no target_kind',
+      () => pooling('entity', [poolRow('entity', { target_kind: undefined })]),
+      /pools\.entities\[0\]\.target_kind must be entity, got undefined/,
+    ],
+    [
+      'a second pool row whose target_id is null',
+      () => pooling('chapter', [poolRow('chapter'), poolRow('chapter', { target_id: null })]),
+      /pools\.chapters\[1\]\.target_id must be a string, got null/,
     ],
     [
       'params with no retrievalBudgets key',
@@ -549,29 +608,62 @@ describe('assertCaptureShape', () => {
 
 describe('assertCaptureShape — the keyword settings', () => {
   const built = buildCapturePayload(captureInput())
-  const { keywordRetrieval: _, ...paramsWithout } = built.params
+  const { keywordRetrieval, ...paramsWithout } = built.params
+  const withKeyword = (edit: object): object => ({
+    ...paramsWithout,
+    keywordRetrieval: { ...keywordRetrieval, ...edit },
+  })
+  const DEPTH = 'params.keywordRetrieval.cascadeMaxDepth must be an integer of at least 1'
 
   it.each<[string, object, string]>([
-    ['no keywordRetrieval', paramsWithout, 'got undefined'],
-    ['a null keywordRetrieval', { ...paramsWithout, keywordRetrieval: null }, 'got null'],
-    ['an array keywordRetrieval', { ...paramsWithout, keywordRetrieval: [] }, 'got array'],
+    [
+      'no keywordRetrieval',
+      paramsWithout,
+      'params.keywordRetrieval must be an object, got undefined',
+    ],
+    [
+      'a null keywordRetrieval',
+      { ...paramsWithout, keywordRetrieval: null },
+      'params.keywordRetrieval must be an object, got null',
+    ],
+    [
+      'an array keywordRetrieval',
+      { ...paramsWithout, keywordRetrieval: [] },
+      'params.keywordRetrieval must be an object, got array',
+    ],
     [
       'a bare mode as keywordRetrieval',
       { ...paramsWithout, keywordRetrieval: 'boost' },
-      'got string',
+      'params.keywordRetrieval must be an object, got string',
     ],
-  ])('refuses a payload whose params carry %s, into the corrupt lane', (_label, params, got) => {
-    const payload = { ...built, params }
-    const message = `params.keywordRetrieval must be an object, ${got}`
+    [
+      'no cascade',
+      withKeyword({ cascade: undefined }),
+      'params.keywordRetrieval.cascade must be a boolean, got undefined',
+    ],
+    [
+      'a string cascade',
+      withKeyword({ cascade: 'true' }),
+      'params.keywordRetrieval.cascade must be a boolean, got string',
+    ],
+    ['no cascadeMaxDepth', withKeyword({ cascadeMaxDepth: undefined }), `${DEPTH}, got undefined`],
+    ['a string cascadeMaxDepth', withKeyword({ cascadeMaxDepth: '2' }), `${DEPTH}, got "2"`],
+    ['a fractional cascadeMaxDepth', withKeyword({ cascadeMaxDepth: 1.5 }), `${DEPTH}, got 1.5`],
+    ['a zero cascadeMaxDepth', withKeyword({ cascadeMaxDepth: 0 }), `${DEPTH}, got 0`],
+  ])(
+    'refuses a payload whose params carry %s, into the corrupt lane',
+    (_label, params, message) => {
+      const payload = { ...built, params }
 
-    expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
-    expect(() => assertCaptureShape(payload)).toThrow(message)
-    const bytes = compressPayload(payload as unknown as ProbeCapturePayload)
-    const { ok, corrupt } = decodeCaptures([['pc_1', 'br_a', 1000, 'light', null, 100, bytes]])
-    expect(ok).toHaveLength(0)
-    expect(corrupt.map((c) => c.id)).toEqual(['pc_1'])
-    expect(corrupt[0].error.message).toContain(message)
-  })
+      expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
+      expect(() => assertCaptureShape(payload)).toThrow(message)
+      const bytes = compressPayload(payload as unknown as ProbeCapturePayload)
+      const { ok, corrupt } = decodeCaptures([['pc_1', 'br_a', 1000, 'light', null, 100, bytes]])
+      expect(ok).toHaveLength(0)
+      expect(corrupt.map((c) => c.id)).toEqual(['pc_1'])
+      expect(corrupt[0].error.message).toContain(message)
+    },
+  )
 
   // The params record is proven first, or a null one would reach the read as a TypeError.
   it('reports a null params record as such', () => {
@@ -583,5 +675,11 @@ describe('assertCaptureShape — the keyword settings', () => {
 
   it('accepts the payload buildCapturePayload writes', () => {
     expect(() => assertCaptureShape(buildCapturePayload(captureInput()))).not.toThrow()
+  })
+
+  it('accepts a cascade at the shallowest depth the settings allow', () => {
+    const payload = { ...built, params: withKeyword({ cascade: true, cascadeMaxDepth: 1 }) }
+
+    expect(() => assertCaptureShape(payload)).not.toThrow()
   })
 })
