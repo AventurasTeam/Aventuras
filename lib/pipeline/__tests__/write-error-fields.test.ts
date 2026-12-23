@@ -82,7 +82,7 @@ const failsWith = (error: PipelineError): Phase =>
     return { status: 'failed', error }
   }
 
-// Refuses the delta write alone: the reversal's marker-only commit goes through runInTransaction too.
+// Refuses only the delta write: the reversal's marker-only commit also uses runInTransaction.
 function refusingDeltaWrites(ctx: RunCtx, cause: Error): { ctx: RunCtx; refusals: () => number } {
   let refusals = 0
   return {

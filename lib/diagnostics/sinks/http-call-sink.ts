@@ -48,7 +48,7 @@ function snapshotBody(value: unknown): unknown {
   }
 }
 
-// Unparseable, the URL still gets the substring pass, which logs an http(s):// span it can't parse.
+// Unparseable, the URL still gets the text pass, which logs an http(s):// span it can't parse.
 function safeRedactUrl(url: string): string {
   try {
     return redactUrl(url)

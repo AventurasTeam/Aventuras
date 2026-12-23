@@ -580,7 +580,7 @@ describe('createFetchWithCapture', () => {
     })
   })
 
-  // A bad port or a pasted key's stray character shows in the call log and nowhere else.
+  // Unlogged, a bad port or a pasted key's stray character reads only as a network failure.
   describe('when the Request cannot be built', () => {
     function settle(call: Promise<Response>): Promise<unknown> {
       return call.then(

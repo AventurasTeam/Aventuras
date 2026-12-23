@@ -1,7 +1,5 @@
-// types/native.d.ts — renderer + global Window augmentation.
-// (Electron preload gets its own copy in electron/native/types.ts — the two
-// compile units are separate tsconfigs, so the small duplication is intentional.
-// electron/native/bridge-sync.test.ts fails unless this file holds that whole copy verbatim.)
+// Separate tsconfigs, so the preload has its own copy in electron/native/types.ts.
+// electron/native/bridge-sync.test.ts fails unless this file holds that whole copy verbatim.
 export type MainLogLevel = 'debug' | 'warn' | 'error'
 
 export type MainLogRecord = {

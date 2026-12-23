@@ -27,8 +27,7 @@ function fakeProcess() {
   }
 }
 
-// A real rejected promise would trip the test runner's own rejection tracking; the handler only
-// needs an identity to key its ids on.
+// Never rejected, which would trip the test runner: the handler only keys ids on its identity.
 const stillPending = (): Promise<never> => new Promise<never>(() => {})
 
 const noStack = Object.assign(new Error('no stack'), { stack: undefined })
