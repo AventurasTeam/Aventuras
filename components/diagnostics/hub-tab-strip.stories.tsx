@@ -188,13 +188,17 @@ export const PhoneSelect: Story = {
   },
 }
 
-/** Severity is never colour alone: the spoken text names the tone; the pill takes Tag's colours. */
+/**
+ * Severity is never colour alone: the spoken text names the tone; the pill takes Tag's colours. A
+ * zero count is drawn like any other.
+ */
 export const BadgeLabelsPerTone: Story = {
   render: () => (
     <View className="flex-row gap-3">
       <HubTabBadge tab="turns" count={1234} tone="neutral" />
       <HubTabBadge tab="logs" count={7} tone="warning" />
       <HubTabBadge tab="calls" count={42} tone="danger" />
+      <HubTabBadge tab="deltas" count={0} tone="neutral" />
     </View>
   ),
   play: async () => {
@@ -204,6 +208,9 @@ export const BadgeLabelsPerTone: Story = {
     expect(screen.getByText('1234').parentElement).toHaveClass('bg-bg-base', 'border-border-strong')
     expect(screen.getByText('7').parentElement).toHaveClass('bg-warning')
     expect(screen.getByText('42').parentElement).toHaveClass('bg-danger')
+    expect(screen.getByRole('img', { name: '0' })).toHaveTextContent(/^0$/)
+    expect(screen.getByText('0')).toBeVisible()
+    expect(screen.getByText('0').parentElement).toHaveClass('bg-bg-base', 'border-border-strong')
   },
 }
 

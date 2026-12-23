@@ -166,7 +166,9 @@ export const DesktopStripOpensOnTurns: Story = {
     expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
     expect(within(body()).getByText(PICK_A_STORY)).toBeInTheDocument()
     expect(stubBodyOf('turns')).toBeNull()
-    expect(storyRow()).toBeInTheDocument()
+    // The row comes and goes with the tab, so above the strip it would move the tabs.
+    const strip = screen.getByRole('tablist').getBoundingClientRect()
+    expect(storyRow()!.getBoundingClientRect().top).toBeGreaterThanOrEqual(strip.bottom)
     expect(branchPicker()).toHaveAttribute('aria-disabled', 'true')
   },
 }

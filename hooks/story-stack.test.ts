@@ -89,6 +89,10 @@ describe.each(SURFACES)('surfaceOnStoryStack over $label', ({ names, surface, ot
     expect(onStory([LIBRARY, surface, STORY_SETTINGS, READER])).toBe(false)
   })
 
+  it('is false when it is the root of the stack', () => {
+    expect(onStory([surface, READER])).toBe(false)
+  })
+
   it("is false when the last one sits on another story's screen", () => {
     expect(onStory([LIBRARY, OTHER_READER, surface, READER])).toBe(false)
   })

@@ -209,6 +209,18 @@ describe('badge labels', () => {
     expect(hub()).toBe(before)
   })
 
+  // Two hubs over one store normally report the same text.
+  it('keeps the label while the later of two equal reports is live', () => {
+    const releaseEarlier = report('calls', '3')
+    const releaseLater = report('calls', '3')
+
+    releaseEarlier()
+    expect(hub().badgeLabels).toStrictEqual({ calls: '3' })
+
+    releaseLater()
+    expect(hub().badgeLabels).toStrictEqual({})
+  })
+
   it('forgets every report on reset(), and a release from before it leaves a later report', () => {
     const releaseOld = report('calls', '3')
 
