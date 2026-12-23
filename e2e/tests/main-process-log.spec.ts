@@ -66,7 +66,7 @@ test.describe("Electron main's log in the renderer", () => {
     expect(
       await queryApp(
         page,
-        `SELECT coalesce(json_extract(diagnostics, '$.enabled'), 0) FROM app_settings WHERE id = 'singleton'`,
+        `SELECT json_extract(diagnostics, '$.enabled') FROM app_settings WHERE id = 'singleton'`,
       ),
       'diagnostics off',
     ).toEqual([[0]])

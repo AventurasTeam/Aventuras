@@ -15,9 +15,7 @@ const KINDS: readonly SqliteFailureKind[] = [
   'unique-expression-index',
 ]
 
-const labelled = SQLITE_FAILURE_MESSAGES.map(
-  (m) => [`${m.platform} ${m.kind}${m.synthetic ? ' (synthetic)' : ''}`, m] as const,
-)
+const labelled = SQLITE_FAILURE_MESSAGES.map((m) => [`${m.platform} ${m.kind}`, m] as const)
 
 const primaryKeyCaptures = SQLITE_FAILURE_MESSAGES.filter((m) => m.kind === 'unique-primary-key')
 

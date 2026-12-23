@@ -643,7 +643,7 @@ describe("a close's run summary", () => {
     const run = await runClose(f.replyIds[2]!)
 
     expect(run.outcome).toBe('failed')
-    expect(run.error).toMatchObject({ kind: 'action-layer' })
+    expect(run.error).toMatchObject({ kind: 'action-layer', detail: 'report write failed' })
     const [group] = writes
     expect(group?.actions[0]).toEqual(['createChapter', expect.any(String), 'chapter_close'])
     // Reversed with the run: the summary is all that still names the chapter.

@@ -77,6 +77,7 @@ describe('registerMainRejectionHandler', () => {
     ['a string, as itself', 'plain reason', 'plain reason'],
     ['a plain object, as JSON', { code: 'EBUSY' }, '{"code":"EBUSY"}'],
     ['undefined, as text', undefined, 'undefined'],
+    ['a BigInt JSON refuses, as text', 10n, '10'],
   ] as const)('logs %s', (_label, reason, expected) => {
     const error = vi.spyOn(mainLog, 'error').mockImplementation(() => {})
     const fake = fakeProcess()

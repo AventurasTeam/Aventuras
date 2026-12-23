@@ -418,16 +418,19 @@ describe('httpCallSink', () => {
       expect(ids().slice(-30)).toEqual(closeCalls)
     })
 
-    it('evicts a live capture oldest call first, a failed one too, once its calls hold every row', () => {
+    it('evicts a live capture oldest call first, a failed one too, once its calls hold every row, and marks it', () => {
       liveCapture('act-close')
+      vi.setSystemTime(1_000)
       const failed = begin('close-failed', { actionId: 'act-close' })
       httpCallSink.failCall(failed, new Error('request failed'))
+      vi.setSystemTime(2_000)
       const closeCalls = [failed]
       for (let call = 1; call < 501; call += 1) {
         closeCalls.push(completed(`close-${call}`, { actionId: 'act-close' }))
       }
 
       expect(ids()).toEqual(closeCalls.slice(1))
+      expect(getDiagnosticsSnapshot().lastEvictedTurnCallAt).toBe(1_000)
     })
 
     it('raises lastEvictedTurnCallAt to an attributed victim start, never lowers it, and leaves it for an unattributed victim', () => {
@@ -639,6 +642,18 @@ describe('httpCallSink', () => {
         bodiesEvicted: true,
         requestBody: undefined,
       })
+    })
+
+    it('never marks an older failed call that sent no body', () => {
+      setHttpBodyByteCeiling(1_000)
+      const bodiless = begin('bodiless')
+      httpCallSink.failCall(bodiless, new Error('connection reset'))
+      const older = completed('older', { requestBody: body(600) })
+
+      begin('next', { requestBody: body(600) })
+
+      expect(stripped(older)).toBe(true)
+      expect(rowOf(bodiless)).not.toHaveProperty('bodiesEvicted')
     })
 
     it('carries a refusal estimate through its completion and its failure', () => {

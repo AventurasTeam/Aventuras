@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   branches,
@@ -12,7 +12,7 @@ import {
   type NewEntity,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { generationStore, resetAllStores, undoRedoStore } from '@/lib/stores'
+import { entitiesStore, generationStore, resetAllStores, undoRedoStore } from '@/lib/stores'
 
 import type { DbCtx, DeltaSource, PipelineAction } from '../types'
 import {
@@ -823,6 +823,47 @@ describe('a write its transaction refuses (DeltaWriteError)', () => {
 
     expect(error).toBe(thrown)
     expect(await db.select().from(entities).where(eq(entities.id, 'char_1'))).toHaveLength(1)
+  })
+
+  describe.each([
+    [
+      'one delta',
+      (ctx: DbCtx) =>
+        applyDeltaAction(
+          { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
+          ctx,
+        ),
+    ],
+    [
+      'a group',
+      (ctx: DbCtx) =>
+        applyDeltaActionGroup(
+          [createCharacter('char_1')],
+          { actionId: 'act_1', branchId: 'b1' },
+          ctx,
+        ),
+    ],
+  ])('passes a throw after the commit through untyped for %s', (_label, write) => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it.each([
+      ['the redo clear', () => vi.spyOn(undoRedoStore, 'clear')],
+      ['the store patch', () => vi.spyOn(entitiesStore, 'patch')],
+    ])('%s', async (_step, spyOnStep) => {
+      const { db, runInTransaction } = await createTestDb()
+      await seed(db)
+      const thrown = new Error('subscriber failed')
+      spyOnStep().mockImplementation(() => {
+        throw thrown
+      })
+
+      const error = await rejectionOf(write({ db, runInTransaction }))
+
+      expect(error).toBe(thrown)
+      expect(await db.select().from(entities).where(eq(entities.id, 'char_1'))).toHaveLength(1)
+    })
   })
 })
 

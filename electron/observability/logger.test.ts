@@ -373,6 +373,19 @@ describe('mainLog', () => {
       expect(sanitizeFields(input)).toEqual({})
     })
 
+    it('mark a record that holds itself, an array that holds itself, and arrays nested too deep', () => {
+      const fields: Record<string, unknown> = { name: 'loop' }
+      fields.self = fields
+      const list: unknown[] = ['first']
+      list.push(list)
+
+      expect(sanitizeFields(fields)).toEqual({ name: 'loop', self: '[Circular]' })
+      expect(sanitizeFields({ list })).toEqual({ list: ['first', '[Circular]'] })
+      expect(sanitizeFields({ deep: [[[[[[[['bottom']]]]]]]] })).toEqual({
+        deep: [[[[[['[MaxDepth]']]]]]],
+      })
+    })
+
     it('copy a shared reference that is not a cycle', () => {
       const shared = { dir: 'model' }
 

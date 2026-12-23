@@ -4691,6 +4691,20 @@ describe("periodicClassifierPhase's run summary", () => {
     expect(summary()).toEqual({ kind: 'periodic-classifier', fromPosition: 3, toPosition: 6 })
   })
 
+  it('keeps them when the pass fails', async () => {
+    const h = await ctxWith({ processedThrough: 2, headPosition: 6 })
+    vi.mocked(generateStructured).mockResolvedValue({
+      status: 'failed',
+      recoverable: [],
+      error: { tier: 'provider', reason: 'unknown', detail: 'rate limited' },
+    })
+
+    const { result } = await drain(h.ctx)
+
+    expect(result).toMatchObject({ status: 'failed' })
+    expect(summary()).toEqual({ kind: 'periodic-classifier', fromPosition: 3, toPosition: 6 })
+  })
+
   // classifierWindowMaxEntries defaults to 20: the cut ends on e20, which the prompt never carries.
   it("takes a truncated window's last turn, not the system row its cut claims", async () => {
     const h = await ctxWith({ processedThrough: 0, headPosition: 25 })

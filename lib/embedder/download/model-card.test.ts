@@ -378,19 +378,24 @@ describe('fetchModelCard — failed requests', () => {
   }
 
   it.each([
-    ['card metadata', 'api', METADATA_URL],
-    ['README', 'readme', README_URL],
-    ['license text', 'license', LICENSE_URL],
+    ['card metadata', 401, 'api', METADATA_URL],
+    ['card metadata', 403, 'api', METADATA_URL],
+    ['card metadata', 429, 'api', METADATA_URL],
+    ['card metadata', 500, 'api', METADATA_URL],
+    ['README', 451, 'readme', README_URL],
+    ['README', 500, 'readme', README_URL],
+    ['license text', 429, 'license', LICENSE_URL],
+    ['license text', 500, 'license', LICENSE_URL],
   ] as const)(
-    'logs a %s fetch answered 500 with its URL, and still rejects with an HfStatusError',
-    async (_what, target, url) => {
-      stubFetch({ [target]: () => new Response('oops', { status: 500 }) })
+    'logs a %s fetch answered %i with its URL, and still rejects with an HfStatusError',
+    async (_what, status, target, url) => {
+      stubFetch({ [target]: () => new Response('oops', { status }) })
 
       const thrown = await fetchModelCard(hfSource).catch((error: unknown) => error)
 
       expect(thrown).toBeInstanceOf(HfStatusError)
-      expect(thrown).toMatchObject({ status: 500 })
-      expect(hfFailures()).toEqual([{ url, status: 500 }])
+      expect(thrown).toMatchObject({ status })
+      expect(hfFailures()).toEqual([{ url, status }])
     },
   )
 

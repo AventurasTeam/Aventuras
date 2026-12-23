@@ -74,6 +74,8 @@ describe('ingestMainLog', () => {
     ])
     expect(entries()[0]).not.toHaveProperty('actionId')
     expect('rawKind' in entries()[0].fields).toBe(false)
+    // Its mirror alone: a valid kind draws no invalid-kind warning.
+    expect(console.warn).toHaveBeenCalledTimes(1)
     expect(console.warn).toHaveBeenCalledWith('embedder.session_release_failed', {
       dir: 'xenova--all-minilm-l6-v2',
       error: 'busy',
@@ -142,6 +144,24 @@ describe('ingestMainLog', () => {
     expect(entries()[0].fields).toEqual({ n: 1, rawKind: 'telemetry.sent', process: 'main' })
     expect(console.warn).toHaveBeenCalledTimes(1)
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('"telemetry.sent"'))
+  })
+
+  it("reads a kind's subsystem up to its first dot", () => {
+    configureDiagnosticsGate(GATE_ON)
+
+    ingestMainLog(mainRecord({ kind: 'embedder.cache.evicted', fields: { n: 1 } }))
+
+    expect(entries()).toHaveLength(1)
+    expect(entries()[0].kind).toBe('embedder.cache.evicted')
+    expect(entries()[0].fields).toEqual({ n: 1, process: 'main' })
+  })
+
+  it("stamps an invalid record's raw kind over a field of main's own by that name", () => {
+    configureDiagnosticsGate(GATE_ON)
+
+    ingestMainLog(mainRecord({ kind: 'telemetry.sent', fields: { rawKind: 'app.started' } }))
+
+    expect(entries()[0].fields).toEqual({ rawKind: 'telemetry.sent', process: 'main' })
   })
 
   it('says nothing about an invalid kind on the console of a release build', async () => {
