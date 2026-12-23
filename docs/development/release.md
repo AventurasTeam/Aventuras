@@ -240,7 +240,7 @@ deletes the tag.
 The tag starts one of two workflows:
 
 - **`release.yml`** - triggered by pushing a stable version tag (`vX.Y.Z`). Leaves a draft GitHub
-  release with auto-updater metadata; publishing it by hand is the step that ships it.
+  release with auto-updater metadata.
 - **`pre-release.yml`** ("Pre-release") - triggered by pushing a pre-release tag (`vX.Y.Z-pre.N`).
   Builds as a draft, without updater metadata, and its own `publish` job turns it into a
   **pre-release** once every build has succeeded.
@@ -275,7 +275,7 @@ desktop leg installs one from GitHub's own apt repository.
 `build-ios.yml`'s `draft`) sets `draft: true`, regardless of `prerelease`. In `pre-release.yml`, a
 `publish` job gated on the desktop and Android builds turns the draft into a pre-release with
 `gh release edit --draft=false`; iOS is best-effort, so its failure leaves the `.ipa` missing
-without blocking the other platforms. A stable release is published by hand.
+without blocking the other platforms.
 
 The release body is set once, in `create-release`, only when the draft is first created — softprops
 keeps the existing body on an empty `body` input, so a re-run never overwrites notes already typed
@@ -286,9 +286,6 @@ The repository has
 turned on. They don't lock the `prerelease` flag, so the guard above is still what stops a stable
 release from being flipped to a pre-release. Until a release is published, the `v*` tag ruleset
 keeps anyone but the release app from moving or deleting its tag.
-
-`scripts/version.js` holds the version arithmetic and `scripts/version.test.js` covers it
-(`vitest.config.ts` includes `scripts/**/*.test.js` for this).
 
 ### Building Desktop
 
