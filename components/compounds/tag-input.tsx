@@ -5,6 +5,8 @@ import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Tag } from '@/components/ui/tag'
 import { cn } from '@/lib/utils'
 
+import { commitMany, commitOne, splitIncoming } from './tag-input-logic'
+
 type TagInputProps = {
   /** Controlled value — committed tags. */
   value: readonly string[]
@@ -31,45 +33,6 @@ type TagInputProps = {
   maxCount?: number
   /** Per-tag character cap. Applied to typing (`maxLength`) and to paste-split pieces (truncate). */
   maxTagLength?: number
-}
-
-function dedupesAgainst(existing: readonly string[], candidate: string): boolean {
-  const lc = candidate.toLowerCase()
-  return existing.some((t) => t.toLowerCase() === lc)
-}
-
-function commitOne(
-  existing: readonly string[],
-  candidate: string,
-  maxCount: number | undefined,
-  maxTagLength: number | undefined,
-): readonly string[] {
-  const trimmed = candidate.trim()
-  if (!trimmed) return existing
-  const capped = maxTagLength != null ? trimmed.slice(0, maxTagLength) : trimmed
-  if (dedupesAgainst(existing, capped)) return existing
-  if (maxCount != null && existing.length >= maxCount) return existing
-  return [...existing, capped]
-}
-
-function commitMany(
-  existing: readonly string[],
-  candidates: readonly string[],
-  maxCount: number | undefined,
-  maxTagLength: number | undefined,
-): readonly string[] {
-  let next = existing
-  for (const c of candidates) {
-    next = commitOne(next, c, maxCount, maxTagLength)
-  }
-  return next
-}
-
-function splitIncoming(raw: string): string[] {
-  return raw
-    .split(/[,\n]+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0)
 }
 
 export function TagInput({
