@@ -22,6 +22,7 @@ export function anchoredScrollTop({
 type AnchorRow = { key: string; start: number }
 
 type ScrollOwnerDeps = {
+  /** The scrolling element, or null while it isn't drawn: undrawn, it reads and takes no offset. */
   scroller: () => HTMLElement | null
   /** The key's index in the list now, or -1. */
   indexOf: (key: string) => number
@@ -57,8 +58,9 @@ export function createScrollOwner({ scroller, indexOf, startOf, rowAt }: ScrollO
 
   function pick(): void {
     const el = scroller()
-    lastOffset = el?.scrollTop ?? 0
-    anchor = el === null || el.scrollTop <= AT_TOP_PX ? null : (rowAt(el.scrollTop) ?? null)
+    if (el === null) return
+    lastOffset = el.scrollTop
+    anchor = lastOffset <= AT_TOP_PX ? null : (rowAt(lastOffset) ?? null)
     if (anchor === null) owed = 0
   }
 

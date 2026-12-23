@@ -18,6 +18,7 @@ const ADD_AT_3 = 'Add a row at index 3'
 const EXPAND_FIRST = 'Expand row 0'
 const REMOVE_FOCUS_ROW = 'Remove the focus row'
 const REMOVE_LAST_10 = 'Remove the last 10 rows'
+const COVER = 'Cover or uncover the list'
 const NO_EXPANSION = 'No expansion from the list'
 const FOOTER = 'Load older'
 
@@ -93,6 +94,7 @@ function Harness({
   const [added, setAdded] = useState(0)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [focusId, setFocusId] = useState<string | null>(initialFocusId)
+  const [covered, setCovered] = useState(false)
   const insertAt = (index: number) => {
     const row = { id: `new-${added}`, label: `New ${added}` }
     setAdded(added + 1)
@@ -124,9 +126,16 @@ function Harness({
         >
           <Text>{REMOVE_LAST_10}</Text>
         </Button>
+        <Button variant="secondary" size="sm" onPress={() => setCovered((current) => !current)}>
+          <Text>{COVER}</Text>
+        </Button>
       </View>
       <Text testID="expanded-id">{expandedId ?? 'none'}</Text>
-      <View className={collapsed ? 'h-0' : 'h-96 border border-border'}>
+      <View
+        className={collapsed ? 'h-0' : 'h-96 border border-border'}
+        // As the web stack hides a covered screen.
+        style={covered ? { display: 'none' } : undefined}
+      >
         <HubRowList
           items={rows}
           keyOf={(row) => row.id}
@@ -250,8 +259,8 @@ const drift = (row: { testId: string; top: number }) => headerTop(row.testId) - 
 const expectInPlace = (row: { testId: string; top: number }) =>
   expect(Math.abs(drift(row))).toBeLessThanOrEqual(1)
 
-/** Adds the row and renders it before returning, so a check right after sees that same commit. */
-const addNow = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+/** Presses the button and renders before returning, so a check right after sees that same commit. */
+const pressNow = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
 function touchOn(target: Element) {
   // RN Web's responder reads the first changed touch, so the event must carry one.
@@ -439,14 +448,14 @@ export const ChangesAboveKeepTheVisibleRowInPlace: Story = {
     const before = topRow()
     const scrolled = scroller().scrollTop
 
-    addNow(ADD_TOP)
+    pressNow(ADD_TOP)
     await expect(listSize()).toBe('201')
     await expectInPlace(before)
     await expect(scroller().scrollTop).toBeGreaterThan(scrolled)
 
     await settle()
     await expectInPlace(before)
-    addNow(ADD_AT_3)
+    pressNow(ADD_AT_3)
     await expect(listSize()).toBe('202')
     await expectInPlace(before)
 
@@ -470,7 +479,7 @@ export const InsertAboveTheLastRowsKeepsThemInPlace: Story = {
     await screen.findByTestId('demo-row-row-0', {}, WAIT)
     await scrollListTo(scroller().scrollHeight - scroller().clientHeight)
     const before = topRow()
-    addNow(ADD_AT_3)
+    pressNow(ADD_AT_3)
     await expect(rowEl('new-0')).not.toBeNull()
     await expectInPlace(before)
     await settle()
@@ -489,7 +498,7 @@ export const BurstOfInsertsHoldsEachOne: Story = {
     await scrollListTo(1600)
     const before = topRow()
     for (let added = 1; added <= 5; added += 1) {
-      addNow(ADD_TOP)
+      pressNow(ADD_TOP)
       await expectInPlace(before)
       await frames(2)
     }
@@ -532,14 +541,14 @@ export const ScrollInputHoldsTheCorrection: Story = {
     ]
     for (const input of inputs) {
       input()
-      addNow(ADD_TOP)
+      pressNow(ADD_TOP)
       expect(drift(before)).toBeGreaterThan(30)
       await waitFor(() => expectInPlace(before), WAIT)
       await settle()
     }
 
     fireEvent.pointerDown(list)
-    addNow(ADD_TOP)
+    pressNow(ADD_TOP)
     await settle()
     await expect(drift(before)).toBeGreaterThan(30)
     fireEvent.pointerUp(document.body)
@@ -557,7 +566,7 @@ export const ScrollInputHoldsTheCorrection: Story = {
     fireEvent.pointerDown(header)
     // Off the button: it keeps its own Space from the list.
     fireEvent.keyDown(screen.getByTestId(before.testId), { key: ' ' })
-    addNow(ADD_TOP)
+    pressNow(ADD_TOP)
     await expectInPlace(before)
   },
 }
@@ -572,7 +581,7 @@ export const ScrollingToTheTopDropsTheOwedCorrection: Story = {
     await screen.findByTestId('demo-row-row-0', {}, WAIT)
     await scrollListTo(1600)
     const lift = touchOn(scroller())
-    addNow(ADD_TOP)
+    pressNow(ADD_TOP)
     await scrollListTo(0)
     lift()
     await settle()
@@ -582,7 +591,7 @@ export const ScrollingToTheTopDropsTheOwedCorrection: Story = {
 
     await scrollListTo(1600)
     const liftAgain = touchOn(scroller())
-    addNow(ADD_TOP)
+    pressNow(ADD_TOP)
     await scrollListTo(0)
     await scrollListTo(800)
     const before = topRow()
@@ -604,7 +613,7 @@ export const TouchOutlivingItsRowStillEnds: Story = {
     await settle()
 
     const before = topRow()
-    addNow(ADD_TOP)
+    pressNow(ADD_TOP)
     await expectInPlace(before)
   },
 }
@@ -652,7 +661,7 @@ export const InsertDuringALongScrollUpIsCorrectedInFull: Story = {
     let lift = touchOn(scroller())
     await scrollUp()
     const read = topRow()
-    addNow(ADD_TOP)
+    pressNow(ADD_TOP)
     await frames(3)
     await expect(drift(read)).toBeGreaterThan(30)
     lift()
@@ -662,7 +671,7 @@ export const InsertDuringALongScrollUpIsCorrectedInFull: Story = {
     lift = touchOn(scroller())
     await scrollUp()
     const readNext = topRow()
-    addNow(ADD_TOP)
+    pressNow(ADD_TOP)
     await frames(3)
     const pushed = drift(readNext)
     await expect(pushed).toBeGreaterThan(30)
@@ -688,7 +697,7 @@ export const InsertsAtTheCapLeaveNothingOwed: Story = {
     scroller().scrollTop = scroller().scrollHeight
     await settle()
     for (let added = 0; added < 4; added += 1) {
-      addNow(ADD_TOP)
+      pressNow(ADD_TOP)
       await frames(2)
     }
     await settle()
@@ -745,6 +754,65 @@ export const ClosingAFarRowKeepsTheOpenedOneInPlace: Story = {
 
     await expect(scroller().scrollHeight).toBe(height - 160)
     await expectInPlace(opened)
+  },
+}
+
+async function expectReading(row: { testId: string; top: number }) {
+  await expect(topRow().testId).toBe(row.testId)
+  await expectInPlace(row)
+}
+
+/**
+ * Covered by another screen, the list has no size at all. Shown again, it is where the reader left
+ * it, and scrolling up from there rests in place.
+ */
+export const UncoveredListKeepsThePlace: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    const read = topRow()
+    const list = scroller()
+    pressNow(COVER)
+    await settle()
+    await expect(list.getClientRects()).toHaveLength(0)
+    pressNow(COVER)
+    // One frame to be measured, one to draw its rows.
+    await frames(3)
+    await expectReading(read)
+
+    for (let step = 0; step < 15; step += 1) {
+      scroller().scrollTop -= 60
+      await frames(1)
+    }
+    await frames(3)
+    const before = topRow()
+    await settle()
+    await expectInPlace(before)
+  },
+}
+
+/** Rows added above while the list is covered are corrected as it is drawn again, not later. */
+export const InsertsWhileCoveredKeepThePlace: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    const read = topRow()
+    const list = scroller()
+    pressNow(COVER)
+    await settle()
+    pressNow(ADD_TOP)
+    await frames(2)
+    pressNow(ADD_AT_3)
+    await settle()
+    await expect(list.getClientRects()).toHaveLength(0)
+    pressNow(COVER)
+    await frames(3)
+    await expect(listSize()).toBe('202')
+    await expectReading(read)
+    await settle()
+    await expectReading(read)
   },
 }
 

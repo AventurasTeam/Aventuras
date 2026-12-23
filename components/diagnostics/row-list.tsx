@@ -1,5 +1,6 @@
 import {
   defaultRangeExtractor,
+  measureElement,
   useVirtualizer,
   type Range,
   type Virtualizer,
@@ -85,6 +86,22 @@ function measuredStart(virtualizer: RowVirtualizer, index: number): number | und
   return virtualizer.measurementsCache[index]?.start
 }
 
+// The web stack hides a covered screen with `display: none`, which leaves it no box.
+function isDrawn(element: Element): boolean {
+  return element.getClientRects().length > 0
+}
+
+// An undrawn row reports height 0: it keeps the height it had.
+function measureDrawn(
+  element: Element,
+  entry: ResizeObserverEntry | undefined,
+  virtualizer: RowVirtualizer,
+): number {
+  if (isDrawn(element)) return measureElement(element, entry, virtualizer)
+  virtualizer.getTotalSize()
+  return virtualizer.measurementsCache[virtualizer.indexFromElement(element)]?.size ?? ROW_ESTIMATE
+}
+
 function rowTopInView(scroller: HTMLElement, virtualizer: RowVirtualizer, index: number): boolean {
   const start = measuredStart(virtualizer, index)
   if (start === undefined || scroller.querySelector(`[data-index="${index}"]`) === null) {
@@ -128,6 +145,7 @@ export function HubRowList<T>({
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_ESTIMATE,
+    measureElement: measureDrawn,
     getItemKey,
     overscan: OVERSCAN,
     rangeExtractor: (range: Range) => {
@@ -139,7 +157,10 @@ export function HubRowList<T>({
 
   const [owner] = useState(() =>
     createScrollOwner({
-      scroller: () => scrollRef.current,
+      scroller: () => {
+        const element = scrollRef.current
+        return element !== null && isDrawn(element) ? element : null
+      },
       indexOf: (key) => {
         const { items: current, keyOf: keyOfItem } = latest.current
         return current.findIndex((item) => keyOfItem(item) === key)
