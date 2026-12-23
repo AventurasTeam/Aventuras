@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { story } from '#lib/stores/story.svelte.ts'
+  import { settings } from '#lib/stores/settings.svelte.ts'
   import { hasRequiredCredentials } from '#lib/services/ai/image/index.ts'
   import { templateEngine } from '#lib/services/templates/engine.ts'
   import { PROMPT_TEMPLATES } from '#lib/services/prompts/templates/index.ts'
-  import { resolveNarratorSettingAvailability } from '#lib/services/context/index.ts'
+  import { resolveStoryNarratorSettingAvailability } from '#lib/services/context/index.ts'
   import { database } from '#lib/services/database.ts'
   import { DEFAULT_PACK_ID } from '#lib/services/packs/binding.ts'
   import type { PresetPack } from '#lib/services/packs/types.ts'
@@ -31,7 +32,9 @@
     'tieredContextBlock',
     'retrievedChapterContext',
     'chapterSummaries',
-    'styleGuidance',
+    'styleReviewEntries',
+    'stylePatterns',
+    'styleAssessment',
     'inlineImageInstructions',
     'visualProseInstructions',
     'runtimeVars_characters',
@@ -80,7 +83,12 @@
         { name: 'tieredContextBlock', desc: 'Recent story memory injected by the memory system' },
         { name: 'chapterSummaries', desc: 'Summaries of past chapters' },
         { name: 'retrievedChapterContext', desc: 'Retrieved chapter context from memory' },
-        { name: 'styleGuidance', desc: 'Style review guidance (when style reviewer is active)' },
+        { name: 'styleReviewEntries', desc: 'Entries the style review read (0 without one)' },
+        {
+          name: 'stylePatterns',
+          desc: 'Overused patterns: loop over them for phrase, frequency, severity, issue, fix, alternatives',
+        },
+        { name: 'styleAssessment', desc: "The style review's overall assessment" },
       ],
     },
     {
@@ -158,9 +166,27 @@
     }
   })
 
-  // Both settings do nothing unless a prompt that will actually run reads their variable.
+  // Each does nothing unless a prompt that will actually run reads its variable.
   let lengthUnavailableReason = $state<string | undefined>(undefined)
   let reinforcementUnavailableReason = $state<string | undefined>(undefined)
+  let styleReviewUnusedReason = $state<string | undefined>(undefined)
+
+  const styleReview = $derived.by(() => {
+    const reviewer = settings.systemServicesSettings.styleReviewer
+    if (!reviewer.enabled) {
+      return {
+        line: 'The Style Reviewer is off. Turn it on in Settings → Advanced.',
+        warning: false,
+      }
+    }
+    if (styleReviewUnusedReason) return { line: styleReviewUnusedReason, warning: true }
+    return {
+      line:
+        `Reviews the last ${reviewer.recentEntriesCount} narration entries every ` +
+        `${reviewer.triggerInterval} turns. Change it in Settings → Advanced.`,
+      warning: false,
+    }
+  })
   $effect(() => {
     const storyId = story.currentStory?.id
     const override = savedCustomPrompt
@@ -170,16 +196,17 @@
     let cancelled = false
     // A failed lookup leaves both controls enabled rather than locking them on a read error.
     void (async () => {
-      const packId = (await database.getStoryPackId(storyId)) || DEFAULT_PACK_ID
-      const reasons = await resolveNarratorSettingAvailability(packId, mode, override)
+      const reasons = await resolveStoryNarratorSettingAvailability(storyId, mode, override)
       if (cancelled) return
       lengthUnavailableReason = reasons.targetResponseLength
       reinforcementUnavailableReason = reasons.narratorReinforcement
+      styleReviewUnusedReason = reasons.styleReview
     })().catch((error) => {
       console.warn('[StorySettings] Narrator setting check failed:', error)
       if (cancelled) return
       lengthUnavailableReason = undefined
       reinforcementUnavailableReason = undefined
+      styleReviewUnusedReason = undefined
     })
 
     return () => {
@@ -202,7 +229,7 @@
     const result = templateEngine.parseTemplate(value)
     validationResult = result
     unknownVars = result.success
-      ? templateEngine.extractVariableNames(value).filter((v) => !KNOWN_VARIABLES.has(v))
+      ? (templateEngine.outsideVariables(value) ?? []).filter((v) => !KNOWN_VARIABLES.has(v))
       : []
   }
 
@@ -267,6 +294,7 @@
     narratorReinforcement={storySettings.narratorReinforcement ?? 'full'}
     onNarratorReinforcementChange={(v) => story.updateStorySettings({ narratorReinforcement: v })}
     narratorReinforcementDisabledReason={reinforcementUnavailableReason}
+    {styleReview}
     disabledFields={{ pov: true, tense: true, visualProseMode: true }}
     disabledReason="Cannot be changed mid-story. Set during story creation."
     voiceDisabledReason="Change it with Edit story, on the story's card in the library."

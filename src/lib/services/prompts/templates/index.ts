@@ -20,3 +20,4 @@ export const PROMPT_TEMPLATES: PromptTemplate[] = [
 ]
 
 export { narratorSettingReasons, type NarratorSettingReasons } from './narratorSettingReasons'
+export { templateReferencesVariable } from './templateReferences'

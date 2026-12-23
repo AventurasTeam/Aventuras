@@ -20,10 +20,10 @@ case and not in the second.
 **The world state is the pool that actually grows.** The classifier mints a new `Character` whenever
 the story calls someone by a different title, so one measured save held `Baron Kaelen` and
 `Forge-Master Kaelen`, `Captain Vor'koth`, `General Vor'koth` and `The Captain` — thirty-eight rows
-for about thirty-one people. The **Duplicates** window in the Active Context panel is where those
-are resolved: each group lists its members side by side with a radio for which name survives, and a
-merge's preview shows one group at a time. A group, not a pair — grouping is transitive, and those
-four Vor'koth rows are one decision.
+for about thirty-one people. The **Duplicates** window in the Last Turn's Context panel is where
+those are resolved: each group lists its members side by side with a radio for which name survives,
+and a merge's preview shows one group at a time. A group, not a pair — grouping is transitive, and
+those four Vor'koth rows are one decision.
 
 **A merge is shown before it is written**, because it deletes rows and `deleteCharacter` is not
 undoable. `generation/mergeEntities.ts` builds a _plan_ rather than a result: every field carries
@@ -57,11 +57,11 @@ by either side.
 `src/lib/services/ai/lorebook/LoreManagementService.ts` is the one agent that _writes_ to the
 Lorebook on its own. It runs after a chapter is created — automatically at the token threshold,
 manually from the Memory view, and once per batch during `chapterizeFromBeginning` (the SillyTavern
-import path) — and on demand from **Run lore management** in the Active Context panel, called Tidy
-below (`runManualLoreManagement`, the entry point for every manual run). With State Tracking on,
-every change a session makes is recorded: a session after a chapter as `chapter` on the chapter's
-last entry, a Tidy run as `tidy` on the last completed entry, so a revert can undo them — see
-[state-tracking.md](state-tracking.md).
+import path) — and on demand from **Run lore management** in the Last Turn's Context panel, called
+Tidy below (`runManualLoreManagement`, the entry point for every manual run). With State Tracking
+on, every change a session makes is recorded: a session after a chapter as `chapter` on the
+chapter's last entry, a Tidy run as `tidy` on the last completed entry, so a revert can undo them —
+see [state-tracking.md](state-tracking.md).
 
 **By default, the chapter that triggered a run arrives in full, not as a summary.** Every other
 chapter is still a `{number, title, summary}` line, but the one just written is handed over as its

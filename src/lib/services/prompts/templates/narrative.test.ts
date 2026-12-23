@@ -3,15 +3,38 @@ import { Liquid } from 'liquidjs'
 import { storyTemplates } from './narrative'
 import { variableIsHonoured } from './templateReferences'
 import { TARGET_RESPONSE_LENGTH_VAR } from './narratorSettingReasons'
+import { styleReviewVariables } from '#lib/services/ai/sdk/schemas/style.ts'
+import type { StyleGuidance } from '#lib/types/index.ts'
 
 const engine = new Liquid()
+
+const review = (overrides: Partial<StyleGuidance> = {}): StyleGuidance => ({
+  id: 'r1',
+  storyId: 's1',
+  entryId: 'e1',
+  reviewedEntryCount: 24,
+  createdAt: 0,
+  overallAssessment: 'Leans on silence.',
+  phrases: [
+    {
+      phrase: 'a beat passed',
+      frequency: 7,
+      issue: 'Every pause is marked the same way.',
+      fix: 'Show the pause through what the characters do.',
+      alternatives: ['she waited', 'time stretched'],
+    },
+    { phrase: 'the room holds', frequency: 4, issue: '', fix: '', alternatives: [] },
+  ],
+  failure: null,
+  ...overrides,
+})
 
 const render = (content: string) =>
   engine.parseAndRender(content, {
     chapterSummaries: '<<CHAPTERS>>',
     storyTime: 'Year 1, Day 13',
     tieredContextBlock: '<<WORLDSTATE>>',
-    styleGuidance: '<<STYLE>>',
+    ...styleReviewVariables(review({ overallAssessment: '<<STYLE>>' })),
     inlineImageMode: false,
     visualProseMode: false,
     protagonistName: 'Aria',
@@ -52,7 +75,7 @@ describe.each(storyTemplates.map((t) => [t.id, t.content] as const))(
         chapterSummaries: '',
         storyTime: '',
         tieredContextBlock: '',
-        styleGuidance: '',
+        ...styleReviewVariables(null),
         inlineImageMode: false,
         visualProseMode: false,
         protagonistName: 'Aria',
@@ -81,7 +104,78 @@ describe.each(storyTemplates.map((t) => [t.id, t.content] as const))(
       })
 
       expect(out).not.toContain('[CURRENT STORY TIME]')
+      expect(out).not.toContain('<style_guidance>')
       expect(out).not.toMatch(/\{%|\{\{/)
+    })
+  },
+)
+
+describe.each(storyTemplates.map((t) => [t.id, t.content] as const))(
+  '%s — style guidance',
+  (_id, content) => {
+    const guidance = async (r: StyleGuidance | null) => {
+      const out: string = await engine.parseAndRender(content, {
+        ...styleReviewVariables(r),
+        inlineImageMode: false,
+        visualProseMode: false,
+        protagonistName: 'Aria',
+      })
+      const start = out.indexOf('<style_guidance>')
+      return start === -1 ? null : out.slice(start, out.indexOf('</style_guidance>') + 17)
+    }
+
+    it('words a full review', async () => {
+      expect(await guidance(review())).toBe(
+        [
+          '<style_guidance>',
+          'Based on analysis of 24 recent entries.',
+          '',
+          '<overused_patterns>',
+          'Avoid these patterns in what you write next; the alternatives are options, not replacements.',
+          '',
+          'Pattern: a beat passed',
+          'Repetitions: 7 (high)',
+          'Issue: Every pause is marked the same way.',
+          'Change: Show the pause through what the characters do.',
+          'Alternatives:',
+          '- she waited',
+          '- time stretched',
+          '',
+          'Pattern: the room holds',
+          'Repetitions: 4 (medium)',
+          '</overused_patterns>',
+          '',
+          '<overall_assessment>',
+          'Leans on silence.',
+          '</overall_assessment>',
+          '</style_guidance>',
+        ].join('\n'),
+      )
+    })
+
+    it('leaves out an empty assessment', async () => {
+      const out = await guidance(review({ overallAssessment: '' }))
+      expect(out).toContain('<overused_patterns>')
+      expect(out).not.toContain('<overall_assessment>')
+    })
+
+    it('words an assessment without patterns', async () => {
+      expect(await guidance(review({ phrases: [] }))).toBe(
+        [
+          '<style_guidance>',
+          'Based on analysis of 24 recent entries.',
+          '',
+          '<overall_assessment>',
+          'Leans on silence.',
+          '</overall_assessment>',
+          '</style_guidance>',
+        ].join('\n'),
+      )
+    })
+
+    it('renders nothing without patterns or an assessment', async () => {
+      expect(await guidance(review({ phrases: [], overallAssessment: '' }))).toBeNull()
+      expect(await guidance(null)).toBeNull()
     })
   },
 )

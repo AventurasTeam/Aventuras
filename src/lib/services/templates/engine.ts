@@ -74,8 +74,9 @@ class TemplateEngine {
   }
 
   /**
-   * Top-level names the template reads from its context, as the parser sees them: comments, raw
-   * blocks, string literals and `assign`/`capture` targets are excluded. `null` if it does not parse.
+   * Every top-level name the template reads, as the parser sees them, its own locals included: a
+   * read after a conditional `assign` may still reach the context. Comments, raw blocks, string
+   * literals and bare `assign`/`capture` targets are excluded. `null` if it does not parse.
    */
   readVariables(template: string): string[] | null {
     try {
@@ -86,49 +87,15 @@ class TemplateEngine {
   }
 
   /**
-   * Extract variable names referenced in a template
-   *
-   * Parses the template and extracts all variable names from:
-   * - Output tags: {{ variable }}
-   * - Control flow tags: {% if variable %}, {% for item in list %}
-   * - Assignment tags: {% assign variable = value %}
-   *
-   * Returns deduplicated array of variable names.
-   * This enables validation of variable references without depending on the variable registry.
-   *
-   * @param template - Template string to analyze
-   * @returns Array of unique variable names
+   * Top-level names the template reads and does not define itself: loop variables and names it
+   * assigns are left out, so this is what the context must supply. `null` if it does not parse.
    */
-  extractVariableNames(template: string): string[] {
-    const variableNames = new Set<string>()
-
-    // Extract from output tags: {{ variable }}, {{ variable | filter }}
-    // Pattern: {{ optional-spaces variableName optional-spaces-or-filter }}
-    const outputPattern = /\{\{\s*([a-zA-Z_][\w.]*?)\s*(?:\||}})/g
-    let match = outputPattern.exec(template)
-    while (match !== null) {
-      variableNames.add(match[1])
-      match = outputPattern.exec(template)
+  outsideVariables(template: string): string[] | null {
+    try {
+      return this.liquid.globalVariablesSync(template)
+    } catch {
+      return null
     }
-
-    // Extract from control flow and assignment tags
-    // Pattern: {% if/elsif/unless/for/assign/case/when variable ... %}
-    const tagPattern = /\{%\s*(?:if|elsif|unless|for|assign|case|when)\s+([a-zA-Z_][\w.]*)/g
-    match = tagPattern.exec(template)
-    while (match !== null) {
-      variableNames.add(match[1])
-      match = tagPattern.exec(template)
-    }
-
-    // Extract from 'for' loops: {% for item in collection %}
-    const forInPattern = /\{%\s*for\s+[a-zA-Z_][\w.]*\s+in\s+([a-zA-Z_][\w.]*)/g
-    match = forInPattern.exec(template)
-    while (match !== null) {
-      variableNames.add(match[1])
-      match = forInPattern.exec(template)
-    }
-
-    return Array.from(variableNames)
   }
 }
 

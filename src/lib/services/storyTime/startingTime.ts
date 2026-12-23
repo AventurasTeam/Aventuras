@@ -9,15 +9,16 @@
 import type { TimeTracker } from '#lib/types/index.ts'
 import { formatStoryTime, parseStoryTime } from './duration'
 import { normalizeTime } from './minutes'
+import { templateReferencesVariable } from '#lib/services/prompts/templates/index.ts'
 
 export const STARTING_TIME_VAR = 'storyStartingTime'
 
 /** What an empty start is sent as, the same request an empty title makes. */
 export const SUGGEST_ONE = '(suggest one)'
 
-/** Whether a template body would render the start at all. */
+/** Whether a template body would read the start at all. */
 export function templateReceivesStartingTime(content: string | null | undefined): boolean {
-  return !!content && new RegExp(`{{\\s*${STARTING_TIME_VAR}\\b`).test(content)
+  return templateReferencesVariable(content, STARTING_TIME_VAR)
 }
 
 export type ResultStartSource = 'returned' | 'guidance' | 'edited' | 'imported'

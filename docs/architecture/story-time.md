@@ -177,9 +177,10 @@ the story, in the order `createStory` picks an opening: generated, written, impo
 
 A pack whose opening template predates the variable cannot pass the guidance on.
 `templateReceivesStartingTime` resolves the template that will actually run, before generation and
-before refinement, and the guidance is then disabled and not used as a fallback. It matches a
-`{{ storyStartingTime` output tag; the narrator settings' checks use the parser instead
-(`templateReferences.ts`), which also sees the variable inside `{% if %}` and ignores comments.
+before refinement, and the guidance is then disabled and not used as a fallback. It asks the parser,
+as the narrator settings' checks do (`templateReferencesVariable` in `templateReferences.ts`): a
+read anywhere counts, inside `{% if %}` or a `{{-` tag included, and a comment or raw block does
+not. A template that does not parse counts as receiving the start.
 
 ## Persistence and transport
 

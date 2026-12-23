@@ -237,7 +237,7 @@ export function validateTemplate(
   }
 
   // Step 2: Variable reference validation
-  const variableNames = templateEngine.extractVariableNames(template)
+  const variableNames = templateEngine.outsideVariables(template) ?? []
   const validVariables = new Set([
     ...variableRegistry.getAllNames(),
     ...(additionalVariables || []),

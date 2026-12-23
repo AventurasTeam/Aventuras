@@ -4,6 +4,7 @@
   import type { CustomVariable } from '#lib/services/packs/types.ts'
   import type { TemplateContext } from '#lib/services/templates/types.ts'
   import { AlertTriangle } from '@lucide/svelte'
+  import { listSamples } from './sampleContext'
 
   interface Props {
     content: string
@@ -25,7 +26,7 @@
       context[v.name] = `[${v.name}]`
     }
     for (const v of variableRegistry.getByCategory('runtime')) {
-      context[v.name] = `[${v.name}]`
+      context[v.name] = v.type === 'list' ? (listSamples[v.name] ?? []) : `[${v.name}]`
     }
     for (const v of vars) {
       context[v.variableName] = `[${v.displayName}]`

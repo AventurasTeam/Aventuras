@@ -19,6 +19,7 @@ import type {
   WorldStateMark,
   WorldStateRecord,
   StyleReview,
+  EntryMetadata,
 } from '#lib/types/index.ts'
 import type { AventuraExport, ExportedStoryEntry, IdMaps, PackRuntimeVariableExport } from './types'
 import { remapRuntimeVars } from '#lib/services/packs/index.ts'
@@ -207,6 +208,9 @@ export async function importStructure(
     }
   }
 
+  // Assigned before the entries, which record the id of the review their narrator was given.
+  const newReviewIds = new Map((data.styleReviews ?? []).map((r) => [r.id, crypto.randomUUID()]))
+
   const legacyRecords: WorldStateRecord[] = []
   for (const entry of data.entries) {
     const newEntryId = oldToNewId.get(entry.id) ?? crypto.randomUUID()
@@ -228,7 +232,7 @@ export async function importStructure(
       content: entry.content,
       parentId: entry.parentId ? (oldToNewId.get(entry.parentId) ?? null) : null,
       position: entry.position,
-      metadata: entry.metadata,
+      metadata: withImportedReviewId(entry.metadata, newReviewIds),
       branchId: mapBranchId(entry.branchId ?? null),
       translatedContent: entry.translatedContent ?? null,
       translationLanguage: entry.translationLanguage ?? null,
@@ -264,7 +268,10 @@ export async function importStructure(
 
   for (const review of data.styleReviews ?? []) {
     const entryId = oldToNewId.get(review.entryId)
-    if (entryId) await database.insertStyleReview(importedStyleReview(review, newStoryId, entryId))
+    const id = newReviewIds.get(review.id)
+    if (entryId && id) {
+      await database.insertStyleReview(importedStyleReview(review, id, newStoryId, entryId))
+    }
   }
 
   for (const char of data.characters ?? []) {
@@ -599,10 +606,25 @@ export async function importStructure(
   }
 }
 
+/** An entry's record of the review it was given, pointed at that review's imported copy. */
+function withImportedReviewId(
+  metadata: EntryMetadata | null,
+  newReviewIds: Map<string, string>,
+): EntryMetadata | null {
+  const used = metadata?.styleReviewUsed
+  const reviewId = used?.status === 'applied' ? newReviewIds.get(used.reviewId) : undefined
+  return reviewId ? { ...metadata, styleReviewUsed: { status: 'applied', reviewId } } : metadata
+}
+
 /** A review as a file carries it, rebound to the imported story and entry. */
-function importedStyleReview(review: StyleReview, storyId: string, entryId: string): StyleReview {
+function importedStyleReview(
+  review: StyleReview,
+  id: string,
+  storyId: string,
+  entryId: string,
+): StyleReview {
   const fields = {
-    id: crypto.randomUUID(),
+    id,
     storyId,
     entryId,
     overallAssessment: typeof review.overallAssessment === 'string' ? review.overallAssessment : '',

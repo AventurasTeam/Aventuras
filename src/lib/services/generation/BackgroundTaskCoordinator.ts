@@ -207,7 +207,8 @@ export class BackgroundTaskCoordinator {
       log('Chapter check failed (non-fatal)', chapterSettled.reason)
     }
 
-    const recordedAnything = checkDue || styleReview.triggered || !!styleReview.failed
+    const recordedAnything =
+      checkDue || styleReview.triggered || !!styleReview.failed || !!styleReview.skipped
     return { styleReview, recordedAnything }
   }
 

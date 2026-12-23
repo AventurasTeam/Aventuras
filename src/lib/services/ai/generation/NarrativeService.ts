@@ -15,7 +15,7 @@ import { describeActivityError } from '#lib/services/activity/index.ts'
 import { APICallError, RetryError } from 'ai'
 import { streamNarrative, generateNarrative } from '../sdk/generate'
 import { ContextBuilder } from '#lib/services/context/index.ts'
-import { StyleReviewerService } from './StyleReviewerService'
+import { styleReviewVariables } from '../sdk/schemas/style'
 import { templateEngine } from '#lib/services/templates/engine.ts'
 import { createLogger } from '#lib/log.ts'
 import { stripPicTags } from '#lib/utils/inlineImageParser.ts'
@@ -230,7 +230,7 @@ export function buildChapterSummariesBlock(
 /**
  * The Q&A half of the chapter block: what memory retrieval found for this scene.
  *
- * Shared with the Active Context panel, which shows the same text as the injected memory.
+ * Shared with the Last Turn's Context panel, which shows the same text as the injected memory.
  */
 export function buildTimelineFillBlock(timelineFillResult?: TimelineFillResult | null): string {
   if (!timelineFillResult || timelineFillResult.responses.length === 0) return ''
@@ -470,7 +470,8 @@ export class NarrativeService {
       })
     }
 
-    // Every conditional block defaults to '' before anything is added.
+    // Every conditional block defaults to '', and the style review to an empty one, before
+    // anything is added.
     //
     // The templates guard these with `{% if x != '' %}`, and in Liquid an *absent* variable
     // is nil -- and `nil != ''` is true, so the guard passes and the block renders empty.
@@ -478,7 +479,7 @@ export class NarrativeService {
     // `[CURRENT STORY TIME]` header with nothing under it. Seeding the keys makes the guards
     // mean what they read as.
     ctx.add({
-      styleGuidance: '',
+      ...styleReviewVariables(styleReview ?? null),
       tieredContextBlock: '',
       retrievedChapterContext: '',
       chapterSummaries: '',
@@ -517,14 +518,6 @@ export class NarrativeService {
       const chapterSummaries = buildChapterSummariesBlock(worldState.chapters, timelineFillResult)
       if (chapterSummaries) {
         ctx.add({ chapterSummaries })
-      }
-    }
-
-    // Build style guidance block
-    if (styleReview && styleReview.phrases.length > 0) {
-      const styleGuidance = StyleReviewerService.formatForPromptInjection(styleReview)
-      if (styleGuidance) {
-        ctx.add({ styleGuidance })
       }
     }
 

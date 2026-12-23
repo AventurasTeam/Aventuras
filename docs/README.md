@@ -30,3 +30,9 @@ the `AGENTS.md` their `scope` generates or an `ADR(slug)` comment. New decisions
 
 - Change master only through a squash-merged PR. Create releases only with the Create Release
   workflow. [releases-run-in-actions](decisions/2026-12-22-releases-run-in-actions.md)
+
+## ai-providers: AI services, providers, models, and prompt assembly
+
+- Pass the style review to narrator templates as data for the pack to word, and skip the review,
+  without a request, for a story whose narrator prompts reference neither review variable.
+  [packs-word-the-style-review](decisions/2026-12-22-packs-word-the-style-review.md)

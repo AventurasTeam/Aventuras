@@ -34,10 +34,19 @@ export interface NarratorPrompts {
  * system half, so it counts either way. A pack may carry the setting in either prompt, so a
  * reference in either is enough.
  */
-export function variableIsHonoured(
-  name: string,
-  { userTemplate, systemTemplate, customSystemPrompt }: NarratorPrompts,
-): boolean {
-  if (templateReferencesVariable(userTemplate, name)) return true
-  return templateReferencesVariable(customSystemPrompt || systemTemplate, name)
+export function variableIsHonoured(name: string, prompts: NarratorPrompts): boolean {
+  return honouredBy(prompts)(name)
+}
+
+/** `variableIsHonoured` for several names, parsing each prompt once. */
+export function honouredBy({
+  userTemplate,
+  systemTemplate,
+  customSystemPrompt,
+}: NarratorPrompts): (name: string) => boolean {
+  const read = [userTemplate, customSystemPrompt || systemTemplate].map((content) =>
+    content ? templateEngine.readVariables(content) : [],
+  )
+  // A prompt that does not parse counts as reading every name, as in templateReferencesVariable.
+  return (name) => read.some((names) => names?.includes(name) ?? true)
 }
