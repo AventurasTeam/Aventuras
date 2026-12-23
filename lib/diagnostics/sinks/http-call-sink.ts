@@ -8,6 +8,7 @@ import {
   redactResponseHeaders,
   redactSecretsInText,
   redactUrl,
+  redactUrlQuery,
 } from './http-redaction'
 import { isDiagnosticsEnabled } from '../core/gate'
 import { logger } from '../core/logger'
@@ -48,12 +49,12 @@ function snapshotBody(value: unknown): unknown {
   }
 }
 
-// Unparseable, the URL still gets the text pass, which logs an http(s):// span it can't parse.
+// The text pass checks only http(s):// spans, so an unparseable URL's query is redacted first.
 function safeRedactUrl(url: string): string {
   try {
     return redactUrl(url)
   } catch {
-    return redactSecretsInText(url)
+    return redactSecretsInText(redactUrlQuery(url))
   }
 }
 

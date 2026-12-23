@@ -170,6 +170,51 @@ describe('http redaction', () => {
     expect(() => redactUrlsInText(text)).not.toThrow()
   })
 
+  it('redacts an encoded key in the query of a URL that fails to parse, keeping trailing noise', () => {
+    registerKeys('private+token/abc=')
+    const url = 'https://example.test:99999/v1/models?key=private%2Btoken%2Fabc%3D'
+    expect(() => new URL(url)).toThrow(TypeError)
+
+    expect(redactUrlsInText(`Failed to parse URL from ${url}`)).toBe(
+      'Failed to parse URL from https://example.test:99999/v1/models?key=***',
+    )
+    expect(redactUrlsInText(`fetching ${url}: refused`)).toBe(
+      'fetching https://example.test:99999/v1/models?key=***: refused',
+    )
+  })
+
+  it('redacts a key under the substring floor as a query value of a URL that fails to parse', () => {
+    registerKeys('k+1')
+    expect(redactUrlsInText('https://example.test:99999/v1?key=k%2B1')).toBe(
+      'https://example.test:99999/v1?key=***',
+    )
+  })
+
+  it('changes only the key among the query values of a URL that fails to parse', () => {
+    registerKeys('private+token/abc=')
+    expect(
+      redactUrlsInText(
+        'https://example.test:99999/v1?pageSize=1000&key=private%2Btoken%2Fabc%3D&n=2',
+      ),
+    ).toBe('https://example.test:99999/v1?pageSize=1000&key=***&n=2')
+  })
+
+  it('returns a URL that fails to parse and holds no secret byte for byte', () => {
+    registerKeys('private+token/abc=')
+    // Re-serialized, `%20` would come back as `+` and `flag` would gain a `=`.
+    const text = 'https://example.test:99999/v1?note=a%20b&flag'
+    expect(redactUrlsInText(text)).toBe(text)
+  })
+
+  it('leaves the fragment of a URL that fails to parse as it is', () => {
+    registerKeys('private+token/abc=')
+    expect(
+      redactUrlsInText(
+        'https://example.test:99999/v1?key=private%2Btoken%2Fabc%3D#part=a%20b&flag',
+      ),
+    ).toBe('https://example.test:99999/v1?key=***#part=a%20b&flag')
+  })
+
   it('redacts a keyed URL followed by ordinary trailing punctuation', () => {
     registerKeys('sk-test-abc')
     expect(redactUrlsInText('for https://a.test/v1?api_key=sk-test-abc: Unauthorized')).toBe(

@@ -801,4 +801,28 @@ describe('httpCallSink', () => {
       'provider.url_redaction_failed',
     )
   })
+
+  it('redacts a percent-encoded key from the url and error of a call whose URL fails to parse', () => {
+    registerProviderSecrets({ apiKey: 'private+token/abc=' })
+    const url = 'https://example.test:99999/v1/models?key=private%2Btoken%2Fabc%3D'
+
+    const id = httpCallSink.beginCall({ method: 'GET', url, requestHeaders: {} })
+    httpCallSink.failCall(id, new TypeError(`Failed to parse URL from ${url}`))
+
+    expect(rowOf(id).url).toBe('https://example.test:99999/v1/models?key=***')
+    expect(rowOf(id).error).toBe(
+      'Failed to parse URL from https://example.test:99999/v1/models?key=***',
+    )
+    expect(JSON.stringify(rowOf(id))).not.toContain('private%2Btoken')
+  })
+
+  it('redacts a percent-encoded key from an unparseable URL of a scheme other than http', () => {
+    registerProviderSecrets({ apiKey: 'private+token/abc=' })
+    const url = 'ws://example.test:99999/v1/models?key=private%2Btoken%2Fabc%3D'
+    expect(() => new URL(url)).toThrow(TypeError)
+
+    const id = httpCallSink.beginCall({ method: 'GET', url, requestHeaders: {} })
+
+    expect(rowOf(id).url).toBe('ws://example.test:99999/v1/models?key=***')
+  })
 })

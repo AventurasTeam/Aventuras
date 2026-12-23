@@ -147,6 +147,22 @@ export function redactUrl(url: string): string {
     : `${parsed.pathname}${parsed.search}${parsed.hash}`
 }
 
+// Splits the query off by hand, for a URL `new URL` refuses.
+export function redactUrlQuery(url: string): string {
+  const [beforeFragment] = url.split('#', 1)
+  const queryStart = beforeFragment.indexOf('?') + 1
+  if (queryStart === 0) return url
+
+  const entries = Array.from(new URLSearchParams(beforeFragment.slice(queryStart)).entries())
+  if (!entries.some(([, value]) => knownSecrets.has(value))) return url
+
+  const redacted = new URLSearchParams()
+  for (const [key, value] of entries) {
+    redacted.append(key, knownSecrets.has(value) ? REDACTED : value)
+  }
+  return `${url.slice(0, queryStart)}${redacted.toString()}${url.slice(beforeFragment.length)}`
+}
+
 const EMBEDDED_URL_PATTERN = /https?:\/\/[^\s)"'>]+/gi
 // Trailing punctuation or a V8 ":line:col" frame suffix that the URL match would
 // otherwise absorb into the query value, breaking redactUrl's exact-match check.
@@ -166,10 +182,10 @@ export function redactUrlsInText(text: string): string {
     try {
       return redactUrl(url) + noise
     } catch {
-      // Fails OPEN on a security control, so it must not fail silently: a key
-      // shorter than MIN_SUBSTRING_SECRET_LENGTH in an unparseable span reaches the log.
+      // Userinfo and path go unchecked here, so it must not fail silently: a key shorter than
+      // MIN_SUBSTRING_SECRET_LENGTH in either reaches the log.
       logger.warn('provider.url_redaction_failed', { length: match.length })
-      return match
+      return redactUrlQuery(url) + noise
     }
   })
 }
