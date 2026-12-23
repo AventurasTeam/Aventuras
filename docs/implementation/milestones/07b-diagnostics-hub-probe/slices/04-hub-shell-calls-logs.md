@@ -1516,3 +1516,40 @@ mutate, run, restore with `cp`; never `git stash`):
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._
+
+### First task
+
+The two web checks ran at `949c52b8a` as throwaway stories under
+`components/diagnostics/__check__/`, deleted afterwards. Story files
+sit outside React Compiler, so the virtual list in the second ran
+uncompiled; the `Select` and `Accordion` it used ran compiled.
+
+- **A badge in a Select row, web.**
+  - Held. A `mode="dropdown"` Select whose `renderRow` drew a
+    component reading a Zustand store showed it in every open
+    option, and the option followed a store change while the
+    listbox stayed open. Options with a `description` stayed a
+    dropdown. Route: the tab Select renders each tab's `Badge` in
+    its rows, as C2 pins it.
+- **The open option's accessible name, web.**
+  - A badge's `aria-label` reached the option's name as
+    testing-library computes it (`Call log 12, errors present`), so
+    the tab strip's plays can query a row by its badge's spoken
+    text.
+- **A row Accordion inside the virtual list, web.**
+  - Held. One-item controlled `Accordion` rows in a
+    `@tanstack/react-virtual` list with measured rows re-measured
+    as they opened and closed, stayed contiguous with no overlap or
+    gap, and kept their open state when scrolled out of the window
+    and back. Route: web rows are one-item controlled Accordions,
+    and `AccordionTrigger` gains `chevronPlacement` for the leading
+    chevron (I26).
+- **The native half.**
+  - Not run: the AVDs at hand are phone-width (`medium_phone`,
+    1080 px at 420 dpi), and the check needs a tablet-width
+    `FlatList`.
+
+  Native rows expand with their own chevron and content, drawn as
+  the accordion pattern draws them, without the Accordion's
+  `LinearTransition` (I26). The phone Sheet's badge half runs at
+  the device check.
