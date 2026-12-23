@@ -88,7 +88,12 @@ describe('decodeCapture', () => {
     expect(decoded.capturedAt).toBe(4242)
     expect(decoded.captureMode).toBe('deep')
     expect(decoded.failureReason).toBe('call')
-    expect(decoded.payloadSize).toBe(
+    // The blob as it sits on disk, which is what a capture costs the database.
+    const { payload: storedBlob } = sqlite
+      .prepare('SELECT payload FROM probe_captures WHERE id = ?')
+      .get('pc_distinct') as { payload: Uint8Array }
+    expect(decoded.storedSize).toBe(storedBlob.byteLength)
+    expect(decoded.storedSize).not.toBe(
       compressPayload(buildCapturePayload(testInput)).uncompressedSize,
     )
     expect(decoded.payload).toEqual(buildCapturePayload(testInput))

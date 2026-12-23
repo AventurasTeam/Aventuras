@@ -3,6 +3,7 @@ import { logger } from '@/lib/diagnostics'
 
 import { compressPayload } from './compress'
 import { buildCapturePayload, type CapturePayloadInput } from './payload'
+import { buildCaptureSummary } from './summary'
 
 /** probe.md → Eviction. Fixed in v1, not user-tunable. */
 export const CAPTURE_CAP = 100
@@ -16,8 +17,8 @@ export type CaptureWriteInput = CapturePayloadInput & {
 }
 
 const INSERT_SQL = `INSERT INTO probe_captures
-  (branch_id, id, target_entry_id, captured_at, capture_mode, embedding_model_id, failure_reason, payload, payload_size)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  (branch_id, id, target_entry_id, action_id, captured_at, capture_mode, embedding_model_id, failure_reason, summary, payload)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
 // Trims to the newest CAPTURE_CAP for the whole story rather than the branch:
 // branching must not multiply the capture budget (probe.md → Eviction). Issued
@@ -39,7 +40,9 @@ export async function writeProbeCapture(
 
   try {
     const payload = buildCapturePayload(input)
-    const { bytes, uncompressedSize } = compressPayload(payload)
+    // From the payload this row stores, so the list row and the capture can't disagree.
+    const summary = JSON.stringify(buildCaptureSummary(payload))
+    const { bytes } = compressPayload(payload)
     await deps.runInTransaction([
       {
         sql: INSERT_SQL,
@@ -47,14 +50,15 @@ export async function writeProbeCapture(
           input.branchId,
           input.id,
           input.targetEntryId,
+          input.actionId,
           input.capturedAt,
           input.mode,
           input.embeddingModelId,
           // Read off the payload, not re-derived: column and payload field are one
           // value, and a new CaptureOutcome arm must not teach only one of them.
           payload.failure_reason,
+          summary,
           bytes,
-          uncompressedSize,
         ],
       },
       { sql: EVICT_SQL, params: [input.branchId, CAPTURE_CAP] },

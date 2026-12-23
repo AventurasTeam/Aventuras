@@ -14,7 +14,8 @@ export type StoredCapture = {
   capturedAt: number
   captureMode: ProbeCapturePayload['capture_mode']
   failureReason: CaptureFailureReason | null
-  payloadSize: number | null
+  /** The stored blob's bytes, `length(payload)`, which SQLite answers without reading the blob. */
+  storedSize: number | null
   payload: ProbeCapturePayload
 }
 
@@ -22,7 +23,7 @@ export type StoredCapture = {
 export function capturesForStoryQuery(storyId: string): RowQuery {
   return rowQuery(
     `SELECT pc.id, pc.branch_id, pc.captured_at, pc.capture_mode, pc.failure_reason,
-            pc.payload_size, pc.payload
+            length(pc.payload) AS stored_size, pc.payload
        FROM probe_captures pc
        JOIN branches b ON b.id = pc.branch_id
       WHERE b.story_id = ?
@@ -63,12 +64,12 @@ function warnOnTokenizerDrift(id: string, payload: ProbeCapturePayload): void {
 /**
  * `row` must be a positional value-array matching capturesForStoryQuery's
  * column order: id, branch_id, captured_at, capture_mode, failure_reason,
- * payload_size, payload. An object-row caller must normalize to that shape
+ * stored_size, payload. An object-row caller must normalize to that shape
  * first (see lib/db/runtime/exec.ts). The one place a stored capture
  * re-enters the ranker's world, so the shape and params guards run here.
  */
 export function decodeCapture(row: readonly unknown[]): StoredCapture {
-  const [id, branchId, capturedAt, captureMode, failureReason, payloadSize, payloadBytes] = row as [
+  const [id, branchId, capturedAt, captureMode, failureReason, storedSize, payloadBytes] = row as [
     string,
     string,
     number,
@@ -84,7 +85,7 @@ export function decodeCapture(row: readonly unknown[]): StoredCapture {
   assertCaptureShape(decoded)
   warnOnTokenizerDrift(id, decoded)
   assertRankerParams(decoded.params.ranker)
-  return { id, branchId, capturedAt, captureMode, failureReason, payloadSize, payload: decoded }
+  return { id, branchId, capturedAt, captureMode, failureReason, storedSize, payload: decoded }
 }
 
 /**
