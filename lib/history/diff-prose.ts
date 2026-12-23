@@ -105,9 +105,12 @@ function isOneOf<T extends string>(values: readonly T[], value: unknown): value 
   return (values as readonly unknown[]).includes(value)
 }
 
+// A host lookup's '' is no label, so a side never reads blank.
+const labelOrNull = (label: string | null): string | null => (label === '' ? null : label)
+
 function viewerName(id: string, entry: DiffCacheEntry, context: ProseContext): string | null {
-  const live = context.liveName(id)
-  if (live !== null && live !== '') return live
+  const live = labelOrNull(context.liveName(id))
+  if (live !== null) return live
   return Object.hasOwn(entry.names, id) ? entry.names[id] : null
 }
 
@@ -284,7 +287,7 @@ type ShowItem = (item: string) => string
 
 function listText({ added, removed, respelled }: ListDiff, show: ShowItem): string {
   const separator = t('history:prose.listSeparator')
-  const shown = (items: readonly string[]) => items.map((item) => show(item)).join(separator)
+  const shown = (items: readonly string[]) => items.map(show).join(separator)
   const parts: string[] = []
   if (added.length > 0)
     parts.push(fill('history:prose.added', { terms: shown(added) }, added.length))
@@ -313,7 +316,7 @@ function wholeWhereAlike(shown: ReadonlyMap<string, string>): ReadonlyMap<string
 // Long text's window instead, each against its nearest bucket partner.
 function cutTerms(diff: ListDiff): ShowItem {
   const items = [...diff.added, ...diff.removed]
-  const cuts = items.map((item) => cutTerm(item))
+  const cuts = items.map(cutTerm)
   const chars = items.map((item) => Array.from(item))
   const shown = new Map<string, string>()
   items.forEach((item, at) => {
@@ -470,9 +473,6 @@ function entryRefChange({ path, old, new: next }: At, context: ProseContext): Ch
   if (sameScalar(old, next)) return SAME
   return changed(entryText(old, context), entryText(next, context))
 }
-
-// A host lookup's '' is no label, so a side never reads blank.
-const labelOrNull = (label: string | null): string | null => (label === '' ? null : label)
 
 function chapterText(id: string | null | undefined, context: ProseContext): string {
   if (id == null || id === '') return none()
@@ -643,11 +643,9 @@ function blobSummary(path: string, blob: Readonly<Record<string, unknown>>): str
 // The reversal's own decode, one key at a time: the column's other keys never reach it.
 function decodedOld(table: DiffTable, path: string, old: unknown, next: unknown): unknown {
   const [column, ...inner] = path.split('.')
-  if (inner.length === 0) return undoneColumnOf(table, column, old, next)
   const nest = (value: unknown) =>
     inner.reduceRight<unknown>((held, key) => ({ [key]: held }), value)
-  const undone = undoneColumnOf(table, column, nest(old), nest(next))
-  return isJsonObject(undone) ? valueAt(undone, inner.join('.')) : undefined
+  return valueAt({ [column]: undoneColumnOf(table, column, nest(old), nest(next)) }, path)
 }
 
 // A partial old side is laid over new before the compare, as lastSeenAt and the groups read theirs.
