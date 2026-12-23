@@ -266,7 +266,14 @@ function simulation(
 
 // Proved, not trusted: a corrupt capture fails here instead of walking to a plausible selection.
 function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow[] {
-  const ranked = payload.pools[type].filter((r) => r.mmr_rank !== null)
+  const ranked: CaptureCandidate[] = []
+  for (const row of payload.pools[type]) {
+    // Every row's flag, not just a ranked one's: the flips and the chapter set both read it.
+    if (typeof row.selected !== 'boolean') {
+      throw new Error(`capture ${type} row ${row.target_id} carries no selected flag`)
+    }
+    if (row.mmr_rank !== null) ranked.push(row)
+  }
   // A last-ranked row that lost its rank leaves the others contiguous; only the funnel tells.
   const { pre_filtered_size: kept } = payload.funnels[type]
   if (ranked.length !== kept) {

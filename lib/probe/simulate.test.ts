@@ -496,9 +496,12 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
     if (row === undefined) throw new Error(`no happenings row at rank ${rank}`)
     return row.target_id
   }
+  const trimmed = fixtureNamed('pre-filtered')[mode]
+  const unranked = trimmed.pools.happenings.find((r) => r.mmr_rank === null)?.target_id ?? ''
 
   it('walks the unedited capture', () => {
     expect(ranked.length).toBeGreaterThan(1)
+    expect(unranked).not.toBe('')
     expect(() => simulateCapture(payload, {})).not.toThrow()
   })
 
@@ -561,6 +564,21 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
       'a ranked row whose bypass_triggered is absent',
       () => withRow(payload, 'happenings', atRank(0), { bypass_triggered: undefined }),
       /carries no bypass_triggered/,
+    ],
+    [
+      'a ranked row with no selected flag',
+      () => withRow(payload, 'happenings', atRank(0), { selected: undefined }),
+      new RegExp(`capture happenings row ${atRank(0)} carries no selected flag`),
+    ],
+    [
+      'a ranked row whose selected flag is null',
+      () => withRow(payload, 'happenings', atRank(0), { selected: null as unknown as boolean }),
+      new RegExp(`capture happenings row ${atRank(0)} carries no selected flag`),
+    ],
+    [
+      'a pre-filtered row with no selected flag',
+      () => withRow(trimmed, 'happenings', unranked, { selected: undefined }),
+      new RegExp(`capture happenings row ${unranked} carries no selected flag`),
     ],
     [
       'a last ranked row that lost both its mmr_rank and its tokens_estimated',
