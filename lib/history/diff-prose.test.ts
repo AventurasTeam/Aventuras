@@ -2524,10 +2524,11 @@ describe('diffProse — no two sides read alike', () => {
 
   const onEntities = corpusContext('entities')
   const onLore = corpusContext('lore')
-  // Three agenda items whose first 41 code points match, the last two for 52.
+  // All four share 41 code points; THAW, COAST and VALLEY 52; COAST and VALLEY 74.
   const SNOWS = 'take the northern pass before the winter snows close it'
   const THAW = 'take the northern pass before the winter thaw opens it'
-  const ROAD = 'take the northern pass before the winter thaw opens the road'
+  const COAST = 'take the northern pass before the winter thaw opens the lower road to the coast'
+  const VALLEY = 'take the northern pass before the winter thaw opens the lower road to the valley'
   const traits = (old: string[], next: string[]) =>
     entryOf({ state: { traits: old } }, { state: { traits: next } })
   const agenda = (old: string[], next: string[]) =>
@@ -2635,9 +2636,9 @@ describe('diffProse — no two sides read alike', () => {
     {
       name: 'a bucket of three items sharing their first 40 code points',
       context: onEntities,
-      entry: agenda([SNOWS], [THAW, ROAD]),
+      entry: agenda([COAST], [SNOWS, VALLEY]),
       renders: true,
-      shows: [THAW, ROAD],
+      shows: [SNOWS, VALLEY],
     },
     {
       name: 'a respelling past the 40th code point',
