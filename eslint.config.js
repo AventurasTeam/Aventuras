@@ -417,8 +417,8 @@ module.exports = defineConfig([
     },
   },
 
-  // Electron main logs through mainLog, which mirrors to Node's console itself. main.ts keeps
-  // console for the boot failure and the bundle protocol: neither has a renderer to take a record.
+  // The emitter mirrors its always-recorded kinds; main.ts logs the boot failure, before any
+  // window, and the bundle protocol, whose failed asset may be the page itself.
   {
     files: ['electron/main.ts', 'electron/observability/logger.ts', 'electron/**/*.test.ts'],
     rules: {

@@ -842,12 +842,14 @@ in-memory `logEntries` slice. An ESLint rule banning direct
 `console.*` calls outside the logger module — with a narrow
 allowance for on-purpose dev-only paths — keeps the discipline
 enforced: `no-console` in `eslint.config.js`. In `electron/` it is off
-only for `electron/main.ts`, whose boot-failure dialog and
-bundle-protocol error fire when no renderer could receive a record,
-for the main emitter (`electron/observability/logger.ts`), which
-mirrors its two always-recorded kinds, and for tests. Every other
-main-process diagnostic goes through `mainLog`
-([Main-process emit](#main-process-emit-electron)).
+only for `electron/main.ts`, for the main emitter
+(`electron/observability/logger.ts`), which mirrors its two
+always-recorded kinds, and for tests. `main.ts` keeps `console` in two
+places. The boot failure happens before any window exists. The
+bundle-protocol error stays on Node's console because the failed asset
+may be the page itself; a later asset's failure therefore reaches
+Node's console only. Every other main-process diagnostic goes through
+`mainLog` ([Main-process emit](#main-process-emit-electron)).
 
 ## Structural sinks
 
