@@ -854,10 +854,11 @@ commit policy.
 
 **Commit triggers** (any of):
 
-- **Enter / Return** — typed text (trimmed) commits if non-empty
-  and non-duplicate. Input clears. Keyboard stays up
-  (`blurOnSubmit={false}`) so iterative entry works without a
-  re-tap.
+- **Enter / Return** — typed text commits cleaned (`cleanTerm` from
+  `lib/keyword-terms.ts`: whitespace runs collapsed to one space,
+  trimmed, NFC) if non-empty and non-duplicate. Input clears.
+  Keyboard stays up (`blurOnSubmit={false}`) so iterative entry works
+  without a re-tap.
 - **Comma** — same as Enter, but the comma keystroke is consumed
   (doesn't render in the input).
 - **Blur** — typed text commits if non-empty and non-duplicate.
@@ -867,7 +868,9 @@ commit policy.
   junk chip the user can × off with it) makes blur-commits the
   right default, not a user toggle.
 - **Paste** containing commas or newlines — split on `[,\n]+`,
-  trim each piece, push the non-empty non-dupes in order.
+  clean each piece as Enter does, push the non-empty non-dupes in
+  order; a piece that duplicates an earlier piece of the same paste
+  is a dupe too.
 
 **Removal triggers:**
 
@@ -880,11 +883,14 @@ commit policy.
   `{start: 0, end: 0}` after an unchanged content event. Web
   baseline; native parity is best-effort.
 
-**Dedupe.** Case-insensitive
-(`array.some(t => t.toLowerCase() === typed.toLowerCase())`). On
-dedupe-rejection, **input clears anyway** — the user already has
-that tag, no error surface needed. `toLowerCase()` is sufficient for
-v1: it lowercases all of Unicode but doesn't fold, so `Strauß` and
+**Dedupe.** By normalized term, whitespace collapsed, lowercased, NFC
+(`array.some(t => normalizeTerm(t) === normalizeTerm(typed))`, from
+`lib/keyword-terms.ts`), so text that differs from a chip only in
+case, spacing or Unicode form is a duplicate, a legacy-spelled chip
+from a stored list included. On dedupe-rejection, **input clears
+anyway** — the user already has that tag, no error surface needed.
+`normalizeTerm` lowercases with `toLowerCase()`, which is sufficient
+for v1: it lowercases all of Unicode but doesn't fold, so `Strauß` and
 `STRAUSS` stay distinct, as they do for names and keyword terms
 everywhere
 ([`parked.md → Unicode case folding for names and terms`](../../parked.md#unicode-case-folding-for-names-and-terms)).
@@ -892,7 +898,8 @@ everywhere
 **Caps.** `maxCount` reached → input visually disabled, commits
 become noops (chip × still works). `maxTagLength` → underlying
 TextInput's `maxLength` prop; paste-split pieces over the cap are
-truncated.
+truncated after cleaning, and a cut that ends on a space drops that
+space.
 
 ### Cross-tier shape
 
