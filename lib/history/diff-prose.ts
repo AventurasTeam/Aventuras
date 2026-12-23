@@ -346,7 +346,7 @@ function termListChange({ path, old, new: next }: At, context: ProseContext): Ch
   const [column, ...inner] = path.split('.')
   // An unregistered list, as metadata.retrievalQueries, matches exactly (world.md → Change prose).
   const match = termMatchOf(context.table, column, inner.length > 0 ? inner : undefined) ?? 'exact'
-  // By display key, the writers' own `cleanTerm`: a spacing or NFD twin is one term here.
+  // By display key: a spacing or NFD twin is one term here.
   const diff = listDiff(before.map(cleanTerm), after.map(cleanTerm), match)
   return diff === null ? SAME : listText(diff, cutTerms(diff))
 }
@@ -379,7 +379,7 @@ function recordChange({ path, old, new: next }: At): Change {
 
 type BaseRef = { readonly label: string; readonly name: string; readonly deleted: boolean }
 
-// The working set holds the branch's every entity: a ref it lacks is gone, so it reads (deleted).
+// The working set holds every entity and happening of the branch, so a ref it lacks is gone.
 function baseRef(id: string, entry: DiffCacheEntry, context: ProseContext): BaseRef {
   const live = context.liveName(id)
   if (live !== null) return { label: live, name: live, deleted: false }
@@ -663,7 +663,8 @@ function structuredChange({ path, old, new: next }: At, context: ProseContext): 
   try {
     before = decodedOld(context.table, path, old, next)
   } catch {
-    // A partial stored under an older schema holds a key the decode can't read.
+    // The walk decodes the same partial first and refuses it; an entry from elsewhere must not
+    // throw in a render.
     return mistypedAt(path)
   }
   if (deepEqual(before, next)) return SAME
