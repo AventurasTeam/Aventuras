@@ -16,6 +16,7 @@ import {
   entities,
   entryAssets,
   happeningAwareness,
+  happeningInvolvements,
   happenings,
   isRetrievalBump,
   lore,
@@ -1048,9 +1049,9 @@ const RETRANSLATED = {
   names: {},
 }
 
-async function heldTranslationIds(actionId: string): Promise<string[] | undefined> {
+async function heldIds(actionId: string, key: string): Promise<string[] | undefined> {
   const [holder] = await deltasOf(actionId)
-  return (holder.undoPayload?.translations as { id: string }[] | undefined)?.map((row) => row.id)
+  return (holder.undoPayload?.[key] as { id: string }[] | undefined)?.map((row) => row.id)
 }
 
 const ghostTranslationUpdate: NewDelta = {
@@ -1072,7 +1073,7 @@ describe("walkTarget — a translation its parent's delete removed", () => {
     await t.db.insert(entities).values(entity('char_kael', 'Kael'))
     const update = await retranslated('entity', 'char_kael', 'description')
     await act('act_del', deleteEntity('char_kael'))
-    expect(await heldTranslationIds('act_del')).toEqual(['tr_1'])
+    expect(await heldIds('act_del', 'translations')).toEqual(['tr_1'])
     expect(await t.db.select().from(translations)).toEqual([])
 
     const result = await walkTarget(t.db, [update])
@@ -1089,7 +1090,7 @@ describe("walkTarget — a translation its parent's delete removed", () => {
       source: 'user_edit',
       payload: { branchId: 'b1', id: 'lore_ford' },
     })
-    expect(await heldTranslationIds('act_del')).toEqual(['tr_1'])
+    expect(await heldIds('act_del', 'translations')).toEqual(['tr_1'])
     const spied = spiedDb()
 
     const result = await walkTarget(spied.db, [update])
@@ -1114,7 +1115,7 @@ describe("walkTarget — a translation its parent's delete removed", () => {
       source: 'user_edit',
       payload: { branchId: 'b1', id: 'thr_herd' },
     })
-    expect(await heldTranslationIds('act_del')).toEqual(['tr_1'])
+    expect(await heldIds('act_del', 'translations')).toEqual(['tr_1'])
 
     const result = await walkTarget(t.db, [update])
 
@@ -1135,7 +1136,7 @@ describe("walkTarget — a translation its parent's delete removed", () => {
       source: 'user_edit',
       payload: { branchId: 'b1', id: 'hap_fire' },
     })
-    expect(await heldTranslationIds('act_del')).toEqual(['tr_1'])
+    expect(await heldIds('act_del', 'translations')).toEqual(['tr_1'])
 
     const result = await walkTarget(t.db, [update])
 
@@ -1146,7 +1147,7 @@ describe("walkTarget — a translation its parent's delete removed", () => {
     const { relationshipId } = await seedRelationship()
     const update = await retranslated('character_relationship', relationshipId, 'kind')
     await act('act_del_mira', deleteEntity('char_mira'))
-    expect(await heldTranslationIds('act_del_mira')).toEqual(['tr_1'])
+    expect(await heldIds('act_del_mira', 'translations')).toEqual(['tr_1'])
 
     const result = await walkTarget(t.db, [update])
 
@@ -1186,6 +1187,90 @@ describe("walkTarget — a translation its parent's delete removed", () => {
       'no row, head delete or held copy for translations tr_ghost',
     )
   })
+})
+
+// Either end's delete cascades an involvement or an awareness, so each holds a copy.
+const LINK_ENDS: readonly (readonly [string, PipelineAction])[] = [
+  ['character', deleteEntity('char_aria')],
+  [
+    'happening',
+    { kind: 'deleteHappening', source: 'user_edit', payload: { branchId: 'b1', id: 'hap_fire' } },
+  ],
+]
+
+describe("walkTarget — an involvement or awareness one of its ends' deletes removed", () => {
+  beforeEach(async () => {
+    await t.db.insert(entities).values(entity('char_aria', 'Aria'))
+    await t.db.insert(happenings).values({
+      id: 'hap_fire',
+      branchId: 'b1',
+      title: 'The keep burns',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+  })
+
+  it.each(LINK_ENDS)(
+    "seeds an involvement from the copy the %s's delete holds",
+    async (_end, removal) => {
+      await t.db.insert(happeningInvolvements).values({
+        id: 'hinv_aria',
+        branchId: 'b1',
+        happeningId: 'hap_fire',
+        entityId: 'char_aria',
+        role: 'witness',
+      })
+      await act('act_role', {
+        kind: 'updateHappeningInvolvement',
+        source: 'user_edit',
+        payload: { branchId: 'b1', id: 'hinv_aria', patch: { role: 'arsonist' } },
+      })
+      const update = await onlyUpdate('act_role')
+      await act('act_del', removal)
+      expect(await heldIds('act_del', 'involvements')).toEqual(['hinv_aria'])
+      expect(await t.db.select().from(happeningInvolvements)).toEqual([])
+
+      const result = await walkTarget(t.db, [update])
+
+      expect(result.entries.get(update.id)).toEqual({
+        old: { role: 'witness' },
+        new: { role: 'arsonist' },
+        names: {},
+      })
+    },
+  )
+
+  it.each(LINK_ENDS)(
+    "seeds an awareness from the copy the %s's delete holds",
+    async (_end, removal) => {
+      const aware = (source?: string): PipelineAction => ({
+        kind: 'upsertHappeningAwareness',
+        source: 'user_edit',
+        payload: {
+          branchId: 'b1',
+          characterId: 'char_aria',
+          happeningId: 'hap_fire',
+          proseEntryId: null,
+          source,
+        },
+      })
+      await act('act_aware', aware())
+      await act('act_heard', aware('overheard'))
+      const awarenessId = (await only('act_aware')).targetId
+      const update = await onlyUpdate('act_heard')
+      await act('act_del', removal)
+      expect(await heldIds('act_del', 'awareness')).toEqual([awarenessId])
+      expect(await t.db.select().from(happeningAwareness)).toEqual([])
+
+      const result = await walkTarget(t.db, [update])
+
+      expect(result.entries.get(update.id)).toEqual({
+        old: { source: null },
+        new: { source: 'overheard' },
+        names: {},
+      })
+    },
+  )
 })
 
 describe('DIFF_TABLE_ROWS', () => {
