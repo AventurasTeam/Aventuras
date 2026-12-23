@@ -31,6 +31,7 @@ import {
   type NewChapter,
   type NewDelta,
   type NewEntity,
+  type NewHappening,
   type NewLore,
   type NewStoryEntry,
   type NewTranslation,
@@ -259,6 +260,54 @@ const CHAPTER: NewChapter = {
   updatedAt: 1,
 }
 
+const FIRE: NewHappening = {
+  id: 'hap_fire',
+  branchId: 'b1',
+  title: 'The keep burns',
+  createdAt: 1,
+  updatedAt: 1,
+}
+
+const deleteFire: PipelineAction = {
+  kind: 'deleteHappening',
+  source: 'user_edit',
+  payload: { branchId: 'b1', id: 'hap_fire' },
+}
+
+const awareOfFire = (
+  writer: DeltaSource,
+  fields: { source?: string; retrievalCount?: number } = {},
+): PipelineAction => ({
+  kind: 'upsertHappeningAwareness',
+  source: writer,
+  payload: {
+    branchId: 'b1',
+    characterId: 'char_aria',
+    happeningId: 'hap_fire',
+    proseEntryId: null,
+    ...fields,
+  },
+})
+
+/** An update of a target that has no row and no delete of its own. */
+const ghostUpdate = (
+  targetTable: string,
+  targetId: string,
+  undoPayload: NewDelta['undoPayload'],
+): NewDelta => ({
+  id: 'dl_ghost',
+  branchId: 'b1',
+  entryId: null,
+  actionId: 'act_ghost',
+  logPosition: 1000,
+  source: 'user_edit',
+  targetTable,
+  targetId,
+  op: 'update',
+  undoPayload,
+  createdAt: 1000,
+})
+
 describe('walkTarget', () => {
   it('gives each of three state updates its payload as old and the state just after it as new', async () => {
     await t.db.insert(entities).values(entity('char_kael', 'Kael', { state: CHARACTER_STATE }))
@@ -430,19 +479,7 @@ describe('walkTarget', () => {
   })
 
   it('rejects a lost target of a table no delete holds copies of', async () => {
-    await t.db.insert(deltas).values({
-      id: 'dl_ghost',
-      branchId: 'b1',
-      entryId: null,
-      actionId: 'act_ghost',
-      logPosition: 1000,
-      source: 'user_edit',
-      targetTable: 'lore',
-      targetId: 'lore_ghost',
-      op: 'update',
-      undoPayload: { title: 'The ford' },
-      createdAt: 1000,
-    })
+    await t.db.insert(deltas).values(ghostUpdate('lore', 'lore_ghost', { title: 'The ford' }))
     const update = await onlyUpdate('act_ghost')
 
     await expect(walkTarget(t.db, [update])).rejects.toThrow(DiffWalkError)
@@ -476,29 +513,16 @@ describe('walkTarget', () => {
   ])(
     'takes no $targetTable copy from a delete on a table that never cascades it',
     async ({ targetTable, key, before, strangers, reason }) => {
-      const shared = {
-        branchId: 'b1',
-        entryId: null,
-        source: 'user_edit',
-      } as const
       await t.db.insert(deltas).values([
-        {
-          ...shared,
-          id: 'dl_ghost',
-          actionId: 'act_ghost',
-          logPosition: 1000,
-          targetTable,
-          targetId: 'link_ghost',
-          op: 'update',
-          undoPayload: before,
-          createdAt: 1000,
-        },
+        ghostUpdate(targetTable, 'link_ghost', before),
         ...strangers.map(
           (stranger, i): NewDelta => ({
-            ...shared,
             id: `dl_${stranger}`,
+            branchId: 'b1',
+            entryId: null,
             actionId: `act_${stranger}`,
             logPosition: 1001 + i,
+            source: 'user_edit',
             targetTable: stranger,
             targetId: 'row_gone',
             op: 'delete',
@@ -1167,19 +1191,7 @@ async function heldIds(actionId: string, key: string): Promise<string[] | undefi
   return (holder.undoPayload?.[key] as { id: string }[] | undefined)?.map((row) => row.id)
 }
 
-const ghostTranslationUpdate: NewDelta = {
-  id: 'dl_ghost',
-  branchId: 'b1',
-  entryId: null,
-  actionId: 'act_ghost',
-  logPosition: 1000,
-  source: 'user_edit',
-  targetTable: 'translations',
-  targetId: 'tr_ghost',
-  op: 'update',
-  undoPayload: { translatedText: 'Alt.' },
-  createdAt: 1000,
-}
+const ghostTranslationUpdate = ghostUpdate('translations', 'tr_ghost', { translatedText: 'Alt.' })
 
 describe("walkTarget — a translation its parent's delete removed", () => {
   it("seeds an entity's translation from the copy the entity's delete holds", async () => {
@@ -1236,19 +1248,9 @@ describe("walkTarget — a translation its parent's delete removed", () => {
   })
 
   it("seeds a happening's translation from the happening delete's copy", async () => {
-    await t.db.insert(happenings).values({
-      id: 'hap_fire',
-      branchId: 'b1',
-      title: 'The keep burns',
-      createdAt: 1,
-      updatedAt: 1,
-    })
+    await t.db.insert(happenings).values(FIRE)
     const update = await retranslated('happening', 'hap_fire', 'title')
-    await act('act_del', {
-      kind: 'deleteHappening',
-      source: 'user_edit',
-      payload: { branchId: 'b1', id: 'hap_fire' },
-    })
+    await act('act_del', deleteFire)
     expect(await heldIds('act_del', 'translations')).toEqual(['tr_1'])
 
     const result = await walkTarget(t.db, [update])
@@ -1305,22 +1307,13 @@ describe("walkTarget — a translation its parent's delete removed", () => {
 // Either end's delete cascades an involvement or an awareness, so each holds a copy.
 const LINK_ENDS: readonly (readonly [string, PipelineAction])[] = [
   ['character', deleteEntity('char_aria')],
-  [
-    'happening',
-    { kind: 'deleteHappening', source: 'user_edit', payload: { branchId: 'b1', id: 'hap_fire' } },
-  ],
+  ['happening', deleteFire],
 ]
 
 describe("walkTarget — an involvement or awareness one of its ends' deletes removed", () => {
   beforeEach(async () => {
     await t.db.insert(entities).values(entity('char_aria', 'Aria'))
-    await t.db.insert(happenings).values({
-      id: 'hap_fire',
-      branchId: 'b1',
-      title: 'The keep burns',
-      createdAt: 1,
-      updatedAt: 1,
-    })
+    await t.db.insert(happenings).values(FIRE)
   })
 
   it.each(LINK_ENDS)(
@@ -1356,19 +1349,8 @@ describe("walkTarget — an involvement or awareness one of its ends' deletes re
   it.each(LINK_ENDS)(
     "seeds an awareness from the copy the %s's delete holds",
     async (_end, removal) => {
-      const aware = (source?: string): PipelineAction => ({
-        kind: 'upsertHappeningAwareness',
-        source: 'user_edit',
-        payload: {
-          branchId: 'b1',
-          characterId: 'char_aria',
-          happeningId: 'hap_fire',
-          proseEntryId: null,
-          source,
-        },
-      })
-      await act('act_aware', aware())
-      await act('act_heard', aware('overheard'))
+      await act('act_aware', awareOfFire('user_edit'))
+      await act('act_heard', awareOfFire('user_edit', { source: 'overheard' }))
       const awarenessId = (await only('act_aware')).targetId
       const update = await onlyUpdate('act_heard')
       await act('act_del', removal)
@@ -1399,30 +1381,10 @@ const AWARENESS_PROSE: ProseContext = {
 /** Aria aware of the keep burning, then a close's merge setting the count to 3. */
 async function awarenessAtThree(): Promise<string> {
   await t.db.insert(entities).values(entity('char_aria', 'Aria'))
-  await t.db.insert(happenings).values({
-    id: 'hap_fire',
-    branchId: 'b1',
-    title: 'The keep burns',
-    createdAt: 1,
-    updatedAt: 1,
-  })
-  const aware = (
-    writer: DeltaSource,
-    fields: { source?: string; retrievalCount?: number },
-  ): PipelineAction => ({
-    kind: 'upsertHappeningAwareness',
-    source: writer,
-    payload: {
-      branchId: 'b1',
-      characterId: 'char_aria',
-      happeningId: 'hap_fire',
-      proseEntryId: null,
-      ...fields,
-    },
-  })
-  await act('act_aware', aware('periodic_classifier', {}))
+  await t.db.insert(happenings).values(FIRE)
+  await act('act_aware', awareOfFire('periodic_classifier'))
   // The source beside the count keeps the merge from reading as a bump.
-  await act('act_merge', aware('chapter_close', { source: 'overheard', retrievalCount: 3 }))
+  await act('act_merge', awareOfFire('chapter_close', { source: 'overheard', retrievalCount: 3 }))
   return (await only('act_aware')).targetId
 }
 
@@ -1531,19 +1493,7 @@ describe('walkTarget — the pair and metadata refs', () => {
     { aId: 'char_kael', bId: '' },
   ])('records no pair from a seed whose ends are %j', async (ends) => {
     await t.db.insert(deltas).values([
-      {
-        id: 'dl_ghost',
-        branchId: 'b1',
-        entryId: null,
-        actionId: 'act_ghost',
-        logPosition: 1000,
-        source: 'user_edit',
-        targetTable: 'character_relationships',
-        targetId: 'rel_ghost',
-        op: 'update',
-        undoPayload: { kind: 'friend' },
-        createdAt: 1000,
-      },
+      ghostUpdate('character_relationships', 'rel_ghost', { kind: 'friend' }),
       {
         id: 'dl_holder',
         branchId: 'b1',
@@ -1583,13 +1533,7 @@ describe('walkTarget — the pair and metadata refs', () => {
         entity('char_sable', 'Sable'),
         entity('loc_ford', 'The ford', { kind: 'location', state: {} }),
       ])
-    await t.db.insert(happenings).values({
-      id: 'hap_fire',
-      branchId: 'b1',
-      title: 'The keep burns',
-      createdAt: 1,
-      updatedAt: 1,
-    })
+    await t.db.insert(happenings).values(FIRE)
     await t.db
       .insert(storyEntries)
       .values(
@@ -1605,11 +1549,7 @@ describe('walkTarget — the pair and metadata refs', () => {
       }),
     )
     await act('act_2', deleteEntity('char_mira'))
-    await act('act_3', {
-      kind: 'deleteHappening',
-      source: 'user_edit',
-      payload: { branchId: 'b1', id: 'hap_fire' },
-    })
+    await act('act_3', deleteFire)
     const update = await onlyUpdate('act_1')
 
     const result = await walkTarget(t.db, [update])
@@ -1649,13 +1589,7 @@ describe('walkTarget — the pair and metadata refs', () => {
         entity('char_kael', 'Kael'),
         entity('loc_ford', 'The ford', { kind: 'location', state: {} }),
       ])
-    await t.db.insert(happenings).values({
-      id: 'hap_fire',
-      branchId: 'b1',
-      title: 'The keep burns',
-      createdAt: 1,
-      updatedAt: 1,
-    })
+    await t.db.insert(happenings).values(FIRE)
     await t.db.insert(storyEntries).values(storyEntry(null))
     await act(
       'act_1',
