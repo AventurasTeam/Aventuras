@@ -147,15 +147,19 @@ function cutSide(chars: readonly string[], start: number, diff: number): string 
   return `${head}${chars.slice(start, end).join('')}${tail}`
 }
 
+function commonPrefixLength(a: readonly string[], b: readonly string[]): number {
+  let length = 0
+  while (length < a.length && length < b.length && a[length] === b[length]) length++
+  return length
+}
+
 // world.md → Long text, in code points of text `cleanTerm` composed, so no cut splits a surrogate
 // pair or a mark NFC composes.
 function cutLongText(before: string, after: string): [string, string] {
   const a = Array.from(before)
   const b = Array.from(after)
   if (a.length <= LONG_TEXT_MAX && b.length <= LONG_TEXT_MAX) return [before, after]
-  const shorter = Math.min(a.length, b.length)
-  let diff = 0
-  while (diff < shorter && a[diff] === b[diff]) diff++
+  const diff = commonPrefixLength(a, b)
   const start = windowStart(a, diff)
   return [cutSide(a, start, diff), cutSide(b, start, diff)]
 }
@@ -276,35 +280,23 @@ function listDiff(
   return { added, removed, respelled }
 }
 
-function mapListDiff(diff: ListDiff, show: (item: string) => string): ListDiff {
-  return {
-    added: diff.added.map(show),
-    removed: diff.removed.map(show),
-    respelled: diff.respelled.map(([before, after]) => [show(before), show(after)] as const),
-  }
-}
+type ShowItem = (item: string) => string
 
-// Each item arrives as it shows: quoted and cut, or named.
-function listText({ added, removed, respelled }: ListDiff): string {
+function listText({ added, removed, respelled }: ListDiff, show: ShowItem): string {
   const separator = t('history:prose.listSeparator')
+  const shown = (items: readonly string[]) => items.map((item) => show(item)).join(separator)
   const parts: string[] = []
   if (added.length > 0)
-    parts.push(fill('history:prose.added', { terms: added.join(separator) }, added.length))
+    parts.push(fill('history:prose.added', { terms: shown(added) }, added.length))
   if (removed.length > 0)
-    parts.push(fill('history:prose.removed', { terms: removed.join(separator) }, removed.length))
+    parts.push(fill('history:prose.removed', { terms: shown(removed) }, removed.length))
   if (respelled.length > 0) {
     const pairs = respelled.map(([before, after]) =>
-      fill('history:prose.respelledPair', { old: before, new: after }),
+      fill('history:prose.respelledPair', { old: show(before), new: show(after) }),
     )
     parts.push(fill('history:prose.respelled', { pairs: pairs.join(separator) }, respelled.length))
   }
   return parts.join(separator)
-}
-
-function commonPrefixLength(a: readonly string[], b: readonly string[]): number {
-  let length = 0
-  while (length < a.length && length < b.length && a[length] === b[length]) length++
-  return length
 }
 
 // Terms are distinct, so whole ones never match each other. One shown whole can still match
@@ -319,7 +311,7 @@ function wholeWhereAlike(shown: ReadonlyMap<string, string>): ReadonlyMap<string
 
 // world.md → Change prose, the term-list bullet: two items whose head cuts would read alike read
 // Long text's window instead, each against its nearest bucket partner.
-function cutTerms(diff: ListDiff): ListDiff {
+function cutTerms(diff: ListDiff): ShowItem {
   const items = [...diff.added, ...diff.removed]
   const cuts = items.map((item) => cutTerm(item))
   const chars = items.map((item) => Array.from(item))
@@ -344,7 +336,7 @@ function cutTerms(diff: ListDiff): ListDiff {
     shown.set(after, shownAfter)
   }
   const distinct = wholeWhereAlike(shown)
-  return mapListDiff(diff, (term) => quoted(distinct.get(term) ?? term))
+  return (term) => quoted(distinct.get(term) ?? term)
 }
 
 function termListChange({ path, old, new: next }: At, context: ProseContext): Change {
@@ -356,7 +348,7 @@ function termListChange({ path, old, new: next }: At, context: ProseContext): Ch
   const match = termMatchOf(context.table, column, inner.length > 0 ? inner : undefined) ?? 'exact'
   // By display key, the writers' own `cleanTerm`: a spacing or NFD twin is one term here.
   const diff = listDiff(before.map(cleanTerm), after.map(cleanTerm), match)
-  return diff === null ? SAME : listText(cutTerms(diff))
+  return diff === null ? SAME : listText(diff, cutTerms(diff))
 }
 
 const countText = (count: number | null | undefined) => (count == null ? none() : String(count))
@@ -470,7 +462,7 @@ function refListChange({ path, old, new: next, entry }: At, context: ProseContex
   if (before === undefined || after === undefined) return mistypedAt(path)
   const diff = listDiff(before, after, 'exact')
   if (diff === null) return SAME
-  return listText(mapListDiff(diff, refNamer([...diff.added, ...diff.removed], entry, context)))
+  return listText(diff, refNamer([...diff.added, ...diff.removed], entry, context))
 }
 
 function entryRefChange({ path, old, new: next }: At, context: ProseContext): Change {
