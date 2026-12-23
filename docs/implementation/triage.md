@@ -172,3 +172,25 @@ slice-planning gate forces its resolution before that slice is planned.
     up by hand where `captureOf` in `turn-capture.ts` would do.
   - `fetch.test.ts` and `timeout-name.test.ts` (`lib/ai/transport/`)
     each fake a fetch that never answers.
+
+- **Two turn tests mock a module that doesn't exist.**
+  `lib/actions/turns/submit-turn.test.ts` and `regenerate-turn.test.ts`
+  mock `'../embedder-swap/engine'`, which from `lib/actions/turns/`
+  resolves to `lib/actions/embedder-swap/engine`; there is no such
+  file, so the mock (`startSwap` resolving `'completed'`) does
+  nothing and both suites pass without it. Found at Slice 7b.2's
+  planning (2026-12-23). **Settled by** pointing the mock at the real
+  module (`@/lib/embedder-swap`'s engine) or deleting it, whichever
+  the suites' swap cases need.
+
+- **A deep probe replay loses keyword hits on a capture taken with
+  `kwBoost` 0.** `replayType` rebuilds a row's keyword hits from
+  `kw_boost_value > 0` (`lib/probe/replay.ts`), so under a captured
+  `kwBoost` of 0 every hit reads as none, and a simulated `kwBoost`
+  edit comes back marked faithful but wrong. Unreachable while every
+  capture records the frozen `RANKER_DEFAULTS` (`kwBoost` 0.1), and
+  `assertRankerParams` accepts 0. Found at Slice 7b.2's planning
+  (2026-12-23). **Settled by** storing a hit flag per row, or marking
+  a `kwBoost` edit not exact when the captured value is 0, once the
+  ranker's constants become tunable
+  ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).

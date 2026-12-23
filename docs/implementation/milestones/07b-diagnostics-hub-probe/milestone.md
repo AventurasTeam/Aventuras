@@ -760,10 +760,13 @@ Consumers: 7b.7, 7b.8.
     leaves the pool and a cut one stays
     (`lib/retrieval/ranker.ts:220-224`), and a seated row's scores were
     never captured, so the engine can't recompute who sits. The type
-    edited is marked, and the other one too when the captured cascade was
-    on, since a seated row's text is then searched for the other type's
-    keywords (`injection.ts:170-209`). Until 2026-12-22 the capture
-    didn't store the cascade, and both were always marked.
+    edited is marked, and the other one too when the captured cascade
+    could reach a second depth (`cascade` on and `cascadeMaxDepth` at
+    least 2), since a seated row's text is then searched for the other
+    type's keywords (`injection.ts:170-209`); at depth 1 the loop runs
+    once and nothing crosses types (`injection.ts:79-80`). Until
+    2026-12-22 the capture didn't store the cascade, and both were
+    always marked.
   - `chapter-boost`, on `happenings`: whenever the simulated chapter
     selection differs from the captured one, whatever edit caused it, a
     threshold edit on a light capture included. Chapters rank first and

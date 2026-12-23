@@ -561,7 +561,7 @@ above its table:
   - "This turn had keyword matches. How many of them get a seat depends on
     the budget, and the capture can't recompute that." A budget edit on a
     type with keyword matches; the other of entities and lore too, when
-    keyword cascading was on.
+    keyword cascading was on with a depth of 2 or more.
   - "The edit changes which chapters are selected, and those decide which
     happenings are boosted. This result still uses the captured chapters."
     On Happenings.

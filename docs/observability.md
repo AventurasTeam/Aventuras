@@ -305,7 +305,11 @@ convention, and the expectation that subsystems route through
   pass threw, and the hook tried once more), `description_embed_failed`
   (warn: the description embed call threw or hit its 30 s
   `RECONCILE_EMBED_TIMEOUT_MS` bound, so every namesake went unscored)
-- `retrieval.*` — `embed_failed`, `stale_after_sync`, `timing`, `scores`
+- `retrieval.*` — `embed_failed`, `stale_after_sync`, `timing`, `scores`,
+  `unexpected_failed` (warn: a fault outside the embedder family in the
+  retrieval phase, from the resolve, a pre-read or the pass, with its
+  `stage` and the redacted `detail` the probe capture stores; logged
+  whether or not a capture is written, never on a cancel)
 - `provider.*` — `url_redaction_failed`
   (the URL pass failed to parse a span and split its userinfo and
   query off by hand — a short key that split misses reaches the log, so
