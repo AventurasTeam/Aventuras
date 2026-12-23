@@ -1062,6 +1062,23 @@ mutate, run, restore with `cp`; never `git stash`):
   burst of rows may jitter on Android. The device check (criterion 21)
   decides; the fallback is to hold inserts while scrolled away from the
   top and show them on return to it.
+- **The Logs caveat reads index 0 as the oldest entry.** Scope: in and
+  canon
+  ([Buffer-truth indication](../../../../ui/screens/diagnostics/diagnostics.md#buffer-truth-indication-on-cross-cut-sections-per-turn-inspector))
+  compare the scope's earliest run start with
+  `logEntries[0].emittedAt`. `logEntries` is ordered by arrival: a main
+  record drained late, or an entry `holdGatedLogs` released, sits at its
+  arrival index with an earlier `emittedAt`. At index 0 it hides the
+  caveat from a run that did lose lines. Default: the store keeps the
+  largest `emittedAt` it has dropped, as `lastEvictedTurnCallAt` does
+  for calls, and the caveat reads that. Found at Slice 7b.1's canon pass
+  (2026-12-23).
+- **The Calls caveat's copy no longer fits its rule.** The muted line
+  says "predates the call buffer's oldest entry". Under tiered eviction
+  a run can lose a call and still have older ones in the buffer, so the
+  sentence can be false when the caveat is right. Default: keep "some may
+  have aged out" and drop the rest, in canon and in the i18n key. Found
+  with the entry above.
 - **The review cap.** About 53 non-doc files at this scope, 13 of them
   the classifier task's, well under CodeRabbit's 100.
 
