@@ -51,7 +51,7 @@ export function bodyByteCeiling(): number {
 
 /**
  * The rows with the oldest eligible bodies stripped, in `evictionOrder`, until the total fits or
- * none is left; `exemptId`'s row is never stripped. Pure apart from the estimate map.
+ * none is left; `exemptId`'s row is never stripped.
  */
 export function stripToCeiling(
   rows: readonly HttpCall[],
@@ -73,7 +73,7 @@ export function stripToCeiling(
   return next
 }
 
-/** Sets the ceiling and, when lowered, strips the store's rows at once via `stripToCeiling(…, null)`. */
+/** Sets the ceiling and, when lowered, strips the store's rows at once. */
 export function setHttpBodyByteCeiling(bytes: number): void {
   const lowered = bytes < ceiling
   ceiling = bytes

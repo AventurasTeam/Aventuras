@@ -129,7 +129,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
       givenInit,
       options.rewriteBody,
     ).catch((err: unknown) => {
-      // No headers: the refused value is usually the key, and exact-match redaction would miss it.
+      // No headers: the refused value is usually the key itself.
       const unbuiltId = httpCallSink.beginCall({
         method: methodOf(input, givenInit ?? {}),
         url: input instanceof Request ? input.url : String(input),

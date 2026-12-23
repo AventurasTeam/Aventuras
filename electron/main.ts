@@ -65,7 +65,7 @@ if (isDev) app.setName('aventuras-dev')
 const isPrimaryInstance = app.requestSingleInstanceLock()
 if (!isPrimaryInstance) app.quit()
 
-// Before whenReady: a rejection in initDb or the first window's setup still reaches the log.
+// Before whenReady: a promise detached during boot or the first window's setup reaches the log.
 if (isPrimaryInstance) {
   registerMainRejectionHandler()
   // Raises one before any window exists, so a packaged build can show the buffer's drain.
