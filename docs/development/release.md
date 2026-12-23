@@ -46,14 +46,9 @@ GitHub Actions workflows in `.github/workflows/`:
   rustfmt use latest stable.
 - **`docs-check.yml`** - runs `docs:check` and the migration guard on every pull request targeting
   `master`, with no path filter.
-- **`release.yml`** - triggered by pushing a stable version tag (`vX.Y.Z`). Leaves a draft GitHub
-  release with auto-updater metadata; publishing it by hand is the step that ships it.
-- **`pre-release.yml`** ("Pre-release") - triggered by pushing a pre-release tag (`vX.Y.Z-pre.N`).
-  Builds as a draft, without updater metadata, and its own `publish` job turns it into a
-  **pre-release** once every build has succeeded.
 - **`build-desktop.yml`**, **`build-android.yml`** and **`build-ios.yml`** - reusable workflows that
-  hold the build jobs for all of the above, switched by a single `prerelease` input. Desktop builds
-  signed binaries for Linux, Windows and macOS (Intel + Apple Silicon) via
+  hold the build jobs for the release workflows and `ci.yml`, switched by a single `prerelease`
+  input. Desktop builds signed binaries for Linux, Windows and macOS (Intel + Apple Silicon) via
   `tauri-apps/tauri-action`; Android builds, lints and signs the APK; iOS builds an unsigned device
   `.ipa` (`build-ios.yml` also takes a `prerelease` input, but no signing inputs at all). All take a
   `publish` input (default `true`); `false` skips the GitHub Release upload, which is what `ci.yml`
@@ -67,41 +62,7 @@ GitHub Actions workflows in `.github/workflows/`:
   from are warm, and so every push/schedule leaves downloadable per-platform builds. See
   [Build caching and speed](#build-caching-and-speed) and [Build version](#build-version).
 
-Both release workflows expect `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` and the `ANDROID_KEYSTORE_*` /
-`ANDROID_KEY_*` secrets to be configured on the repository. The iOS build needs none — it is
-unsigned by design.
-
-**One release per tag.** Both `release.yml` and `pre-release.yml` run a `create-release` job before
-the build matrix. It creates or reuses the GitHub release for the tag and passes its numeric ID to
-`build-desktop.yml` as `releaseId`, so the parallel desktop legs never look the release up
-themselves. `build-android.yml` depends on `create-release` and looks the release up by tag
-([why](release-evidence.md#one-release-per-tag)).
-
-**Nothing ever uploads to an already-published release.** `create-release` starts with
-`.github/actions/release-guard`, which refuses the run when the tag's release is already published,
-or when a pushed tag doesn't match the version in `tauri.conf.json`. `build-desktop.yml`,
-`build-android.yml` and `build-ios.yml` each run the same guard again before their own upload step,
-because "Re-run failed jobs" skips `create-release`. The guard needs a current `gh`; the Linux
-desktop leg installs one from GitHub's own apt repository.
-
-**Only a publish step or a human makes a release public.** Both workflows create their release as a
-**draft**, and every upload step (`build-desktop.yml`'s `releaseDraft`, `build-android.yml`'s and
-`build-ios.yml`'s `draft`) sets `draft: true`, regardless of `prerelease`. In `pre-release.yml`, a
-`publish` job gated on the desktop and Android builds turns the draft into a pre-release with
-`gh release edit --draft=false`; iOS is best-effort, so its failure leaves the `.ipa` missing
-without blocking the other platforms. A stable release is published by hand (see
-[Cutting a New Release](#cutting-a-new-release)).
-
-The release body is set once, in `create-release`, only when the draft is first created — softprops
-keeps the existing body on an empty `body` input, so a re-run never overwrites notes already typed
-into the draft.
-
-The repository should also have **release immutability** turned on (Settings → General → Releases):
-it locks a release's assets and Git tag once published, so GitHub itself refuses an asset upload or
-tag move the guard above might have missed. It does not lock the title, release notes, or the
-`prerelease` flag, all still editable after publishing; the guard above is still what stops a stable
-release from being flipped to a pre-release. A deleted immutable release's tag name cannot be
-reused.
+The workflows that create a release are under [Creating a New Release](#creating-a-new-release).
 
 ### Runner pinning
 
@@ -257,7 +218,7 @@ behind all three are in [release-evidence.md](release-evidence.md#installs-not-u
 
 ## Building Release Binaries
 
-### Cutting a New Release
+### Creating a New Release
 
 `npm run release -- <patch|minor|major|prerelease|x.y.z> [--dry-run]` (wraps `scripts/release.js`)
 automates version bumps:
@@ -275,17 +236,56 @@ locally **or on the remote**, and a remote branch that is an ancestor of the loc
 before anything is written. A failure after that point resets the branch to where it started and
 deletes the tag. Use `--dry-run` to run the checks and stop.
 
+The tag starts one of two workflows:
+
+- **`release.yml`** - triggered by pushing a stable version tag (`vX.Y.Z`). Leaves a draft GitHub
+  release with auto-updater metadata; publishing it by hand is the step that ships it.
+- **`pre-release.yml`** ("Pre-release") - triggered by pushing a pre-release tag (`vX.Y.Z-pre.N`).
+  Builds as a draft, without updater metadata, and its own `publish` job turns it into a
+  **pre-release** once every build has succeeded.
+
 Only `X.Y.Z` and `X.Y.Z-pre.N` are accepted. Other pre-release spellings are valid semver but match
 neither workflow trigger, so they would tag and build nothing.
 
-Pushing a stable tag (`vX.Y.Z`) triggers `release.yml`; pushing a pre-release tag (`vX.Y.Z-pre.N`,
-via the `prerelease` bump type) triggers `pre-release.yml`. See
-[Continuous Integration](#continuous-integration).
+**A stable release is not finished until you publish it.** `release.yml` leaves a **draft**, and a
+draft is invisible to `/releases/latest` — which is where the desktop updater and the mobile check
+look. Publishing the draft on GitHub is the step that actually ships it; until then no existing
+install will see the new version. See [The Updater](#the-updater).
 
-**The script does not finish the release.** `release.yml` publishes a **draft**, and a draft is
-invisible to `/releases/latest` — which is where the desktop updater and the mobile check look.
-Publishing the draft on GitHub is the step that actually ships it; until then no existing install
-will see the new version. See [The Updater](#the-updater).
+Both release workflows expect `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` and the `ANDROID_KEYSTORE_*` /
+`ANDROID_KEY_*` secrets to be configured on the repository. The iOS build needs none — it is
+unsigned by design.
+
+**One release per tag.** Both `release.yml` and `pre-release.yml` run a `create-release` job before
+the build matrix. It creates or reuses the GitHub release for the tag and passes its numeric ID to
+`build-desktop.yml` as `releaseId`, so the parallel desktop legs never look the release up
+themselves. `build-android.yml` depends on `create-release` and looks the release up by tag
+([why](release-evidence.md#one-release-per-tag)).
+
+**Nothing ever uploads to an already-published release.** `create-release` starts with
+`.github/actions/release-guard`, which refuses the run when the tag's release is already published,
+or when a pushed tag doesn't match the version in `tauri.conf.json`. `build-desktop.yml`,
+`build-android.yml` and `build-ios.yml` each run the same guard again before their own upload step,
+because "Re-run failed jobs" skips `create-release`. The guard needs a current `gh`; the Linux
+desktop leg installs one from GitHub's own apt repository.
+
+**Only a publish step or a human makes a release public.** Both workflows create their release as a
+**draft**, and every upload step (`build-desktop.yml`'s `releaseDraft`, `build-android.yml`'s and
+`build-ios.yml`'s `draft`) sets `draft: true`, regardless of `prerelease`. In `pre-release.yml`, a
+`publish` job gated on the desktop and Android builds turns the draft into a pre-release with
+`gh release edit --draft=false`; iOS is best-effort, so its failure leaves the `.ipa` missing
+without blocking the other platforms. A stable release is published by hand.
+
+The release body is set once, in `create-release`, only when the draft is first created — softprops
+keeps the existing body on an empty `body` input, so a re-run never overwrites notes already typed
+into the draft.
+
+The repository should also have **release immutability** turned on (Settings → General → Releases):
+it locks a release's assets and Git tag once published, so GitHub itself refuses an asset upload or
+tag move the guard above might have missed. It does not lock the title, release notes, or the
+`prerelease` flag, all still editable after publishing; the guard above is still what stops a stable
+release from being flipped to a pre-release. A deleted immutable release's tag name cannot be
+reused.
 
 `scripts/version.js` holds the version arithmetic and `scripts/version.test.js` covers it
 (`vitest.config.ts` includes `scripts/**/*.test.js` for this).

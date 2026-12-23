@@ -3,7 +3,7 @@ description: >
   Stops a release workflow from uploading to a release that is already published. Every
   softprops/action-gh-release step in this repo only ever updates a release by tag, so a
   re-run that finds the tag's release already published would overwrite live assets or flip
-  its prerelease flag. See docs/development/release.md#continuous-integration.
+  its prerelease flag. See docs/development/release.md#creating-a-new-release.
 
 inputs:
   token:
