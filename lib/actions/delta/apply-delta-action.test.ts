@@ -661,6 +661,12 @@ const deleteLore = (id: string): PipelineAction => ({
   payload: { branchId: 'b1', id },
 })
 
+const writeOne = (action: PipelineAction, ctx: DbCtx) =>
+  applyDeltaAction({ action, actionId: 'act_1', branchId: 'b1' }, ctx)
+
+const writeGroup = (actions: PipelineAction[], ctx: DbCtx) =>
+  applyDeltaActionGroup(actions, { actionId: 'act_1', branchId: 'b1' }, ctx)
+
 async function seedLoreWithTranslation(db: TestDb): Promise<void> {
   await db.insert(lore).values({
     id: 'lore_1',
@@ -698,12 +704,7 @@ describe('a write its transaction refuses (DeltaWriteError)', () => {
     const failure = capturedFailure('desktop', 'unique-primary-key')
     const cause = new Error(failure.message)
 
-    const error = await rejectionOf(
-      applyDeltaAction(
-        { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
-        refusing(db, cause),
-      ),
-    )
+    const error = await rejectionOf(writeOne(createCharacter('char_1'), refusing(db, cause)))
 
     expect(error).toBeInstanceOf(DeltaWriteError)
     const typed = error as DeltaWriteError
@@ -720,10 +721,7 @@ describe('a write its transaction refuses (DeltaWriteError)', () => {
     const failure = capturedFailure('android', 'foreign-key')
 
     const error = await rejectionOf(
-      applyDeltaAction(
-        { action: deleteLore('lore_1'), actionId: 'act_1', branchId: 'b1' },
-        refusing(db, new Error(failure.message)),
-      ),
+      writeOne(deleteLore('lore_1'), refusing(db, new Error(failure.message))),
     )
 
     expect(error).toBeInstanceOf(DeltaWriteError)
@@ -740,9 +738,8 @@ describe('a write its transaction refuses (DeltaWriteError)', () => {
     const failure = capturedFailure('android', 'not-null')
 
     const error = await rejectionOf(
-      applyDeltaActionGroup(
+      writeGroup(
         [createCharacter('char_1'), deleteLore('lore_1')],
-        { actionId: 'act_1', branchId: 'b1' },
         refusing(db, new Error(failure.message)),
       ),
     )
@@ -758,23 +755,8 @@ describe('a write its transaction refuses (DeltaWriteError)', () => {
   })
 
   it.each([
-    [
-      'one delta',
-      (ctx: DbCtx) =>
-        applyDeltaAction(
-          { action: describeCharacter('char_a'), actionId: 'act_1', branchId: 'b1' },
-          ctx,
-        ),
-    ],
-    [
-      'a group',
-      (ctx: DbCtx) =>
-        applyDeltaActionGroup(
-          [describeCharacter('char_a')],
-          { actionId: 'act_1', branchId: 'b1' },
-          ctx,
-        ),
-    ],
+    ['one delta', (ctx: DbCtx) => writeOne(describeCharacter('char_a'), ctx)],
+    ['a group', (ctx: DbCtx) => writeGroup([describeCharacter('char_a')], ctx)],
   ])("passes a handler's throw through untyped for %s", async (_label, write) => {
     const { db, runInTransaction } = await createTestDb()
     await seed(db)
@@ -801,35 +783,15 @@ describe('a write its transaction refuses (DeltaWriteError)', () => {
       },
     }
 
-    const error = await rejectionOf(
-      applyDeltaAction(
-        { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
-        ctx,
-      ),
-    )
+    const error = await rejectionOf(writeOne(createCharacter('char_1'), ctx))
 
     expect(error).toBe(thrown)
     expect(await db.select().from(entities).where(eq(entities.id, 'char_1'))).toHaveLength(1)
   })
 
   describe.each([
-    [
-      'one delta',
-      (ctx: DbCtx) =>
-        applyDeltaAction(
-          { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
-          ctx,
-        ),
-    ],
-    [
-      'a group',
-      (ctx: DbCtx) =>
-        applyDeltaActionGroup(
-          [createCharacter('char_1')],
-          { actionId: 'act_1', branchId: 'b1' },
-          ctx,
-        ),
-    ],
+    ['one delta', (ctx: DbCtx) => writeOne(createCharacter('char_1'), ctx)],
+    ['a group', (ctx: DbCtx) => writeGroup([createCharacter('char_1')], ctx)],
   ])('passes a throw after the commit through untyped for %s', (_label, write) => {
     afterEach(() => {
       vi.restoreAllMocks()
@@ -903,10 +865,7 @@ describe('describeWriteError on the delta action port', () => {
       expect(failure.expected.tableName).toBe('entities')
 
       const error = await rejectionOf(
-        applyDeltaAction(
-          { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
-          refusing(db, new Error(failure.message)),
-        ),
+        writeOne(createCharacter('char_1'), refusing(db, new Error(failure.message))),
       )
 
       expect(port.describeWriteError(error)).toEqual({ ...failure.expected, targetId: 'char_1' })
@@ -924,10 +883,7 @@ describe('describeWriteError on the delta action port', () => {
     const db = await seededDb()
 
     const error = await rejectionOf(
-      applyDeltaAction(
-        { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
-        refusing(db, new Error('database is locked')),
-      ),
+      writeOne(createCharacter('char_1'), refusing(db, new Error('database is locked'))),
     )
 
     expect(error).toBeInstanceOf(DeltaWriteError)
@@ -939,9 +895,8 @@ describe('describeWriteError on the delta action port', () => {
     const failure = capturedFailure('desktop', 'unique-primary-key')
 
     const error = await rejectionOf(
-      applyDeltaActionGroup(
+      writeGroup(
         [createCharacter('char_1'), createCharacter('char_2')],
-        { actionId: 'act_1', branchId: 'b1' },
         refusing(db, new Error(failure.message)),
       ),
     )
@@ -954,9 +909,8 @@ describe('describeWriteError on the delta action port', () => {
     const failure = capturedFailure('android', 'unique-primary-key')
 
     const error = await rejectionOf(
-      applyDeltaActionGroup(
+      writeGroup(
         [describeCharacter('char_a'), countGold('char_a')],
-        { actionId: 'act_1', branchId: 'b1' },
         refusing(db, new Error(failure.message)),
       ),
     )
@@ -975,10 +929,7 @@ describe('describeWriteError on the delta action port', () => {
     const renamed = onTable(failure, 'character_relationships')
 
     const error = await rejectionOf(
-      applyDeltaAction(
-        { action: relate('char_a', 'char_b'), actionId: 'act_1', branchId: 'b1' },
-        refusing(db, new Error(renamed.message)),
-      ),
+      writeOne(relate('char_a', 'char_b'), refusing(db, new Error(renamed.message))),
     )
 
     expect(error).toBeInstanceOf(DeltaWriteError)
@@ -999,10 +950,7 @@ describe('describeWriteError on the delta action port', () => {
       expect(failure.expected.tableName).toBe('deltas')
 
       const error = await rejectionOf(
-        applyDeltaAction(
-          { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
-          refusing(db, new Error(failure.message)),
-        ),
+        writeOne(createCharacter('char_1'), refusing(db, new Error(failure.message))),
       )
 
       expect(port.describeWriteError(error)).toStrictEqual(failure.expected)
@@ -1016,10 +964,7 @@ describe('describeWriteError on the delta action port', () => {
       const failure = capturedFailure('desktop', kind)
 
       const error = await rejectionOf(
-        applyDeltaAction(
-          { action: createCharacter('char_1'), actionId: 'act_1', branchId: 'b1' },
-          refusing(db, new Error(failure.message)),
-        ),
+        writeOne(createCharacter('char_1'), refusing(db, new Error(failure.message))),
       )
 
       expect(port.describeWriteError(error)).toStrictEqual(failure.expected)
