@@ -646,33 +646,6 @@ describe('replay-facing trace fields', () => {
     expect(out.traces[0].chaptersOld).toBe(0)
   })
 
-  it('traces commonKnowledge, which pin_signal 0 cannot be distinguished from', () => {
-    const out = rankPerType(
-      [
-        candidate({ id: 'hap_common', chaptersOld: 2, commonKnowledge: true }),
-        candidate({ id: 'hap_plain', chaptersOld: 2, commonKnowledge: false }),
-      ],
-      'happenings',
-      10_000,
-      base,
-    )
-
-    const byId = new Map(out.traces.map((t) => [t.id, t]))
-    expect(byId.get('hap_common')?.commonKnowledge).toBe(true)
-    expect(byId.get('hap_plain')?.commonKnowledge).toBe(false)
-    // Both carry pin_signal 0, which is exactly why the flag has to be captured.
-    expect(byId.get('hap_common')?.pinSignal).toBe(0)
-    expect(byId.get('hap_plain')?.pinSignal).toBe(0)
-    expect(byId.get('hap_common')?.recencyFactor).toBe(1)
-    expect(byId.get('hap_plain')?.recencyFactor).toBeLessThan(1)
-    expect(byId.get('hap_plain')?.chaptersOld).toBe(2)
-  })
-
-  it('omits commonKnowledge entirely on a kind that has no such field', () => {
-    const out = rankPerType([candidate({ id: 'ent_1', kind: 'entity' })], 'entities', 10_000, base)
-    expect('commonKnowledge' in out.traces[0]).toBe(false)
-  })
-
   it('traces renderedText for kept rows only, and exposes the whole pool', () => {
     const pool = [
       candidate({ id: 'hap_b', vector: v(0, 1, 0), sims: [0.4, 0.4, 0.4] }),

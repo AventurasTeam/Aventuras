@@ -152,11 +152,6 @@ export type CandidateTrace = {
   chaptersOld: number
   /** Exactly the text the prompt will carry, and the tokenizer's input when the cost is computed rather than replayed from a capture. */
   renderedText: string | null
-  /**
-   * Happenings only. score() forces pinSignal 0 and recencyFactor 1 on these,
-   * which a captured pin_signal of 0 cannot be distinguished from.
-   */
-  commonKnowledge?: boolean
   kwBoostValue: number
   chapterBoostApplied: boolean
   bypassTriggered: boolean

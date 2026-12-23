@@ -173,7 +173,6 @@ function trace(
     pinSignal: s.pinSignal,
     chaptersOld: s.chaptersOld,
     renderedText: dropReason === 'pre_filtered' ? null : s.candidate.renderedText,
-    ...(s.candidate.kind === 'happening' ? { commonKnowledge: s.candidate.commonKnowledge } : {}),
     kwBoostValue: s.kwBoostValue,
     chapterBoostApplied: s.chapterBoostApplied,
     bypassTriggered: s.bypassTriggered,

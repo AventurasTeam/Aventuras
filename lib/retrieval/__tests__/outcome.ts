@@ -48,7 +48,6 @@ const traceOf = (c: Candidate, mmrRank: number): CandidateTrace => ({
   pinSignal: c.pinSignal,
   chaptersOld: c.chaptersOld,
   renderedText: c.renderedText,
-  ...(c.kind === 'happening' ? { commonKnowledge: c.commonKnowledge } : {}),
   kwBoostValue: 0,
   chapterBoostApplied: false,
   bypassTriggered: false,
