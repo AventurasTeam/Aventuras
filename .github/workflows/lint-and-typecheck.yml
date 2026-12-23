@@ -1,13 +1,10 @@
 name: Lint and Type-check
 
+# No path filter: a PR can't merge without this check, and one that skipped it would wait forever.
 on:
   pull_request:
     branches:
       - master
-    paths-ignore:
-      - 'src-tauri/**'
-      - 'docs/**'
-      - '**/*.md'
   workflow_dispatch:
 
 permissions:

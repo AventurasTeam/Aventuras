@@ -32,7 +32,7 @@ unchanged for npm users and route through aube wherever aube did the install.
 GitHub Actions workflows in `.github/workflows/`:
 
 - **`lint-and-typecheck.yml`** - runs `lint:ts`, `check`, `test`, and `build` on every pull request
-  targeting `master`, except one that touches only `src-tauri/`, `docs/` or Markdown.
+  targeting `master`, with no path filter.
 - **`rust-lint.yml`** ("Rust Lint") - runs `cargo fmt --check` and `cargo clippy -D warnings` on
   pull requests targeting `master`, and pushes to `master`, that touch Rust sources or the Cargo
   manifest or lockfile. Clippy runs on a pinned toolchain, so a new stable's lints cannot fail an
