@@ -1,12 +1,10 @@
+import { isJsonObject } from '@/lib/json-object'
 import type { MainLogRecord } from '@/types/native'
 
 import { LOG_SUBSYSTEMS, type LogKind } from '../kinds'
 import { redactSecretsInText } from '../sinks/http-redaction'
 import type { LogLevel } from '../types'
-import { emit, isGated } from './logger'
-
-// Dev-only checks run unless this is explicitly a production build, as the logger's do.
-const runDriftCheck = typeof __DEV__ === 'undefined' || __DEV__
+import { emit, isGated, runDriftCheck } from './logger'
 
 const INVALID_KIND: LogKind = 'app.main_log_invalid_kind'
 const UNREPORTABLE = '<unreportable rejection reason>'
@@ -37,10 +35,6 @@ function scrubText(text: string): string {
   } catch {
     return UNREPORTABLE
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function scrubRecord(record: object, ancestors: readonly object[]): Record<string, unknown> {
@@ -82,7 +76,7 @@ export function ingestMainLog(record: MainLogRecord): void {
     level,
     kind,
     {
-      ...(isRecord(fields) ? scrubRecord(fields, []) : {}),
+      ...(isJsonObject(fields) ? scrubRecord(fields, []) : {}),
       ...(valid ? {} : { rawKind: scrubText(textOf(rawKind)) }),
       process: 'main',
     },

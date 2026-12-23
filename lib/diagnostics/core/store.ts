@@ -5,19 +5,17 @@ import type { HttpCall, LogEntry, TurnCapture } from '../types'
 
 export const LOG_ENTRIES_CAP = 500
 
-type DiagnosticsState = {
+type DiagnosticsReadState = {
   logEntries: readonly LogEntry[]
   httpCalls: readonly HttpCall[]
   turnCaptures: readonly TurnCapture[]
   lastEvictedTurnCallAt: number | null
+}
+
+type DiagnosticsState = DiagnosticsReadState & {
   pushLog: (entry: LogEntry) => void
   __reset: () => void
 }
-
-type DiagnosticsReadState = Pick<
-  DiagnosticsState,
-  'logEntries' | 'httpCalls' | 'turnCaptures' | 'lastEvictedTurnCallAt'
->
 
 const emptySlices: DiagnosticsReadState = {
   logEntries: [],

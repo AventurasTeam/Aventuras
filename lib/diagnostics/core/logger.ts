@@ -7,7 +7,7 @@ import { diagnosticsStore } from './store'
 
 // Run dev-only drift checks unless this is explicitly a production build. Node
 // (vitest) leaves __DEV__ undefined, so the check runs there too.
-const runDriftCheck = typeof __DEV__ === 'undefined' || __DEV__
+export const runDriftCheck = typeof __DEV__ === 'undefined' || __DEV__
 
 type LogOpts = { actionId?: string }
 type LogFn = (kind: LogKind, fields?: Record<string, unknown>, opts?: LogOpts) => void
