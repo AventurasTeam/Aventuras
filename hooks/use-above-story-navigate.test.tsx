@@ -1,0 +1,199 @@
+// @vitest-environment jsdom
+import { NavigationContext } from '@react-navigation/native'
+import { cleanup, renderHook } from '@testing-library/react'
+import type { ComponentProps, ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
+import { STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
+import { branchesStore, currentStoryStore, type BranchRow } from '@/lib/stores'
+
+import { DIAGNOSTICS_HUB_ROUTE_NAMES } from './story-stack'
+import { useAboveStoryNavigate } from './use-above-story-navigate'
+
+// Stubbed: the real package reaches react-native's Flow source, which the unit bundler can't parse.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
+
+const router = vi.hoisted(() => ({ push: vi.fn<(href: string) => void>() }))
+vi.mock('expo-router', () => ({ useRouter: () => router }))
+
+const surfaceNavigate = vi.hoisted(() => vi.fn<(path: string) => void>())
+vi.mock('./use-surface-navigate', () => ({ useSurfaceNavigate: () => surfaceNavigate }))
+
+type StackRoute = { key: string; name: string; params?: object }
+type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
+
+const LIBRARY: StackRoute = { key: 'home', name: 'index' }
+const APP_SETTINGS: StackRoute = { key: 'settings', name: 'settings/index' }
+const HUB: StackRoute = { key: 'hub', name: 'diagnostics/index' }
+const READER: StackRoute = {
+  key: 'reader',
+  name: 'reader-composer/[branchId]',
+  params: { branchId: 'br_1' },
+}
+const FORK_READER: StackRoute = {
+  key: 'fork',
+  name: 'reader-composer/[branchId]',
+  params: { branchId: 'br_2' },
+}
+const STORY_SETTINGS: StackRoute = {
+  key: 'story-settings',
+  name: 'story-settings/[storyId]',
+  params: { storyId: 'story_1' },
+}
+
+const SETTINGS_LINK = '/settings?tab=diagnostics'
+
+function openStory(storyId: string, branchId: string): void {
+  currentStoryStore.set({
+    storyId,
+    branchId,
+    definition: storyDefinitionSchema.parse({
+      mode: 'adventure',
+      narration: 'second',
+      genre: { label: 'Fantasy', promptBody: '' },
+      tone: { label: 'Wry', promptBody: '' },
+      setting: '',
+      calendarSystemId: 'gregorian',
+      worldTimeOrigin: { year: 0 },
+    }),
+    settings: STORY_SETTINGS_DEFAULTS,
+  })
+}
+
+function branchRow(id: string): BranchRow {
+  return { id, name: id, parentBranchId: null, forkEntryId: null, createdAt: 0 }
+}
+
+// Only the slice the hook reads; cast at the Provider, which wants a full NavigationProp.
+// Each read copies the stack, so one taken early doesn't see a later change.
+function onStack(routes: readonly StackRoute[]) {
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <NavigationContext.Provider
+        value={
+          {
+            getState: () => ({ routes: [...routes], index: routes.length - 1 }),
+          } as unknown as NavigationValue
+        }
+      >
+        {children}
+      </NavigationContext.Provider>
+    )
+  }
+}
+
+function navigateFrom(
+  routes: readonly StackRoute[] | null,
+  story?: { storyId: string; branchId: string },
+) {
+  const { result } = renderHook(
+    () => useAboveStoryNavigate(story),
+    routes == null ? undefined : { wrapper: onStack(routes) },
+  )
+  return result.current
+}
+
+beforeEach(() => {
+  router.push.mockReset()
+  surfaceNavigate.mockReset()
+  currentStoryStore.__reset()
+  branchesStore.__reset()
+})
+afterEach(cleanup)
+
+describe('useAboveStoryNavigate', () => {
+  // The master-off link on a hub over the reader.
+  it("pops back to an App Settings on the open story's stack", () => {
+    openStory('story_1', 'br_1')
+    navigateFrom([LIBRARY, READER, APP_SETTINGS, HUB])(SETTINGS_LINK, APP_SETTINGS_ROUTE_NAMES)
+    expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it("pops back to an App Settings on the open story's Story Settings", () => {
+    openStory('story_1', 'br_1')
+    navigateFrom([LIBRARY, STORY_SETTINGS, APP_SETTINGS, HUB])(
+      SETTINGS_LINK,
+      APP_SETTINGS_ROUTE_NAMES,
+    )
+    expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  // Popping to the Library's App Settings would remove the story's screens past both guards.
+  it('pushes over an App Settings that sits below the open story', () => {
+    openStory('story_1', 'br_1')
+    navigateFrom([LIBRARY, APP_SETTINGS, STORY_SETTINGS, READER, HUB])(
+      SETTINGS_LINK,
+      APP_SETTINGS_ROUTE_NAMES,
+    )
+    expect(router.push).toHaveBeenCalledWith(SETTINGS_LINK)
+    expect(surfaceNavigate).not.toHaveBeenCalled()
+  })
+
+  it('looks for the surface it is given, not another on the story', () => {
+    openStory('story_1', 'br_1')
+    navigateFrom([LIBRARY, HUB, READER, APP_SETTINGS])('/diagnostics', DIAGNOSTICS_HUB_ROUTE_NAMES)
+    expect(router.push).toHaveBeenCalledWith('/diagnostics')
+    expect(surfaceNavigate).not.toHaveBeenCalled()
+  })
+
+  it('pops back with no story open, having nothing to leave', () => {
+    navigateFrom([LIBRARY, HUB, APP_SETTINGS])('/diagnostics', DIAGNOSTICS_HUB_ROUTE_NAMES)
+    expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics')
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('takes the given story over the open one', () => {
+    openStory('story_2', 'br_9')
+    navigateFrom([LIBRARY, READER, APP_SETTINGS, HUB], { storyId: 'story_1', branchId: 'br_1' })(
+      SETTINGS_LINK,
+      APP_SETTINGS_ROUTE_NAMES,
+    )
+    expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it("counts the open story's other branches from the branches store", () => {
+    openStory('story_1', 'br_1')
+    const navigate = navigateFrom([LIBRARY, FORK_READER, HUB, APP_SETTINGS])
+    navigate('/diagnostics', DIAGNOSTICS_HUB_ROUTE_NAMES)
+    expect(router.push).toHaveBeenCalledWith('/diagnostics')
+
+    router.push.mockReset()
+    branchesStore.hydrate('story_1', [branchRow('br_1'), branchRow('br_2')])
+    navigate('/diagnostics', DIAGNOSTICS_HUB_ROUTE_NAMES)
+    expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics')
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('reads the open story at the press, not at the render', () => {
+    const navigate = navigateFrom([LIBRARY, APP_SETTINGS, READER])
+    openStory('story_1', 'br_1')
+    navigate(SETTINGS_LINK, APP_SETTINGS_ROUTE_NAMES)
+    expect(router.push).toHaveBeenCalledWith(SETTINGS_LINK)
+    expect(surfaceNavigate).not.toHaveBeenCalled()
+  })
+
+  it('reads the stack at the press, not at the render', () => {
+    openStory('story_1', 'br_1')
+    const routes = [LIBRARY, READER, APP_SETTINGS]
+    const navigate = navigateFrom(routes)
+    routes.splice(1, 2, APP_SETTINGS, READER)
+    navigate(SETTINGS_LINK, APP_SETTINGS_ROUTE_NAMES)
+    expect(router.push).toHaveBeenCalledWith(SETTINGS_LINK)
+    expect(surfaceNavigate).not.toHaveBeenCalled()
+  })
+
+  // Storybook: no stack to read, and the surface navigate pushes there itself.
+  it('surface-navigates with no navigator', () => {
+    openStory('story_1', 'br_1')
+    navigateFrom(null)(SETTINGS_LINK, APP_SETTINGS_ROUTE_NAMES)
+    expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+})
