@@ -5,23 +5,23 @@ import { commitMany, commitOne, splitIncoming } from './tag-input-logic'
 describe('commitOne', () => {
   it('refuses a spacing twin of a chip, whichever side holds the run of spaces', () => {
     const clean = ['former soldier']
-    expect(commitOne(clean, 'former   soldier', undefined, undefined)).toBe(clean)
+    expect(commitOne(clean, 'former   soldier', undefined, undefined)).toBeNull()
     const legacy = ['former  soldier']
-    expect(commitOne(legacy, 'Former Soldier', undefined, undefined)).toBe(legacy)
+    expect(commitOne(legacy, 'Former Soldier', undefined, undefined)).toBeNull()
   })
 
   it('refuses an NFD twin of a chip, whichever side is decomposed', () => {
     const composed = ['caf\u00e9']
-    expect(commitOne(composed, 'cafe\u0301', undefined, undefined)).toBe(composed)
+    expect(commitOne(composed, 'cafe\u0301', undefined, undefined)).toBeNull()
     const decomposed = ['cafe\u0301']
-    expect(commitOne(decomposed, 'Caf\u00e9', undefined, undefined)).toBe(decomposed)
+    expect(commitOne(decomposed, 'Caf\u00e9', undefined, undefined)).toBeNull()
   })
 
   it('refuses a case twin, whichever side holds the capitals', () => {
     const lower = ['sci-fi']
-    expect(commitOne(lower, 'Sci-Fi', undefined, undefined)).toBe(lower)
+    expect(commitOne(lower, 'Sci-Fi', undefined, undefined)).toBeNull()
     const capitalized = ['Sci-Fi']
-    expect(commitOne(capitalized, 'sci-fi', undefined, undefined)).toBe(capitalized)
+    expect(commitOne(capitalized, 'sci-fi', undefined, undefined)).toBeNull()
   })
 
   it('commits a new term cleaned: whitespace runs collapsed, trimmed, NFC', () => {
@@ -38,7 +38,7 @@ describe('commitOne', () => {
 
   it('commits nothing for a blank candidate', () => {
     const existing = ['brave']
-    expect(commitOne(existing, ' \t\n ', undefined, undefined)).toBe(existing)
+    expect(commitOne(existing, ' \t\n ', undefined, undefined)).toBeNull()
   })
 
   it('cuts the cleaned text at maxTagLength', () => {
@@ -51,14 +51,14 @@ describe('commitOne', () => {
 
   it('refuses a candidate whose cut text matches a chip', () => {
     const whole = ['long tag']
-    expect(commitOne(whole, 'long   tag   name', undefined, 8)).toBe(whole)
+    expect(commitOne(whole, 'long   tag   name', undefined, 8)).toBeNull()
     const short = ['long']
-    expect(commitOne(short, 'long tag', undefined, 5)).toBe(short)
+    expect(commitOne(short, 'long tag', undefined, 5)).toBeNull()
   })
 
   it('commits nothing once the chips reach maxCount', () => {
     const existing = ['brave', 'scarred']
-    expect(commitOne(existing, 'wary', 2, undefined)).toBe(existing)
+    expect(commitOne(existing, 'wary', 2, undefined)).toBeNull()
   })
 })
 
@@ -78,9 +78,19 @@ describe('commitMany', () => {
     expect(commitMany([], pasted, undefined, undefined)).toEqual(['former soldier'])
   })
 
-  it('returns the chips themselves when every piece is refused', () => {
+  it('commits nothing when every piece is refused', () => {
     const existing = ['former soldier']
-    expect(commitMany(existing, ['former   soldier', ' '], undefined, undefined)).toBe(existing)
+    expect(commitMany(existing, ['former   soldier', ' '], undefined, undefined)).toBeNull()
+  })
+
+  it.each([
+    ['first', ['wary', 'former   soldier']],
+    ['last', ['former   soldier', 'wary']],
+  ])('keeps the piece it accepts %s beside a refused one', (_place, pieces) => {
+    expect(commitMany(['former soldier'], pieces, undefined, undefined)).toEqual([
+      'former soldier',
+      'wary',
+    ])
   })
 
   it('cuts each cleaned piece to maxTagLength', () => {

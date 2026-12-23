@@ -68,7 +68,7 @@ export function TagInput({
       return
     }
     const next = commitOne(value, trimmed, maxCount, maxTagLength)
-    if (next !== value) onChange(next as string[])
+    if (next !== null) onChange(next)
     setTyped('')
   }, [disabled, typed, value, onChange, maxCount, maxTagLength])
 
@@ -82,7 +82,7 @@ export function TagInput({
         const pieces = splitIncoming(head)
         if (pieces.length > 0) {
           const next = commitMany(value, pieces, maxCount, maxTagLength)
-          if (next !== value) onChange(next as string[])
+          if (next !== null) onChange(next)
         }
         setTyped(maxTagLength != null ? tail.slice(0, maxTagLength) : tail)
         return
