@@ -217,10 +217,11 @@ export function createScrollOwner({
       atRest()
     },
     /**
-     * A row the scroll mounted swaps its estimate for its height. That shift goes by with the
-     * scroll; owed, it would add up over many rows into one jump at rest.
+     * Each measurement, also one that changes nothing: a row the scroll mounted swaps its estimate
+     * for its height once. That shift goes by with the scroll; owed, it would add up over many rows
+     * into one jump at rest.
      */
-    onSizeChange({ index, key }: VirtualItem, delta: number): void {
+    onMeasure({ index, key }: VirtualItem, delta: number): void {
       if (!scrolledIn.delete(String(key)) || anchor === null) return
       const { key: held, start, end } = anchor
       const at = indexOf(held)

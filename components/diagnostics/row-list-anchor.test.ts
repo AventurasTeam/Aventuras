@@ -144,7 +144,7 @@ describe('createScrollOwner', () => {
     scrollTo(150)
     owner.onRender(KEYS)
 
-    owner.onSizeChange({ index: 1, key: 'b', start: 100, end: 200, size: 100, lane: 0 }, -60)
+    owner.onMeasure({ index: 1, key: 'b', start: 100, end: 200, size: 100, lane: 0 }, -60)
     starts[2] = 140
     owner.onRender(KEYS)
     vi.advanceTimersByTime(400)
@@ -293,7 +293,7 @@ describe('createScrollOwner', () => {
     starts[2] = 230
     owner.onRender(KEYS)
     owner.onRender(KEYS)
-    owner.onSizeChange({ index: 0, key: 'a', start: 0, end: 130, size: 130, lane: 0 }, -20)
+    owner.onMeasure({ index: 0, key: 'a', start: 0, end: 130, size: 130, lane: 0 }, -20)
     starts[1] = 110
     starts[2] = 210
     owner.onRender(KEYS)
@@ -312,7 +312,7 @@ describe('createScrollOwner', () => {
 
     scrollTo(149)
     owner.onRender(KEYS)
-    owner.onSizeChange({ index: 0, key: 'a', start: 0, end: 100, size: 100, lane: 0 }, -20)
+    owner.onMeasure({ index: 0, key: 'a', start: 0, end: 100, size: 100, lane: 0 }, -20)
     starts[1] = 80
     starts[2] = 180
     owner.onRender(KEYS)
@@ -330,10 +330,27 @@ describe('createScrollOwner', () => {
     owner.onRender(KEYS)
     unmeasured.delete('a')
 
-    owner.onSizeChange({ index: 0, key: 'a', start: 0, end: 100, size: 100, lane: 0 }, 50)
+    owner.onMeasure({ index: 0, key: 'a', start: 0, end: 100, size: 100, lane: 0 }, 50)
     starts[1] = 150
     starts[2] = 250
     owner.onRender(KEYS)
+
+    expect(scroller.scrollTop).toBe(200)
+  })
+
+  it('corrects for a row that measured at its estimate mid-scroll and grew before the rest', () => {
+    const { scroller, starts, unmeasured, owner, scrollTo } = listOf([0, 100, 200])
+    unmeasured.add('a')
+    scrollTo(150)
+    owner.onRender(KEYS)
+    unmeasured.delete('a')
+    owner.onMeasure({ index: 0, key: 'a', start: 0, end: 100, size: 100, lane: 0 }, 0)
+
+    owner.onMeasure({ index: 0, key: 'a', start: 0, end: 100, size: 100, lane: 0 }, 50)
+    starts[1] = 150
+    starts[2] = 250
+    owner.onRender(KEYS)
+    vi.advanceTimersByTime(400)
 
     expect(scroller.scrollTop).toBe(200)
   })

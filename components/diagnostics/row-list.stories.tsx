@@ -641,6 +641,37 @@ export const ScrollingUpOverUnmeasuredRowsRestsInPlace: Story = {
   },
 }
 
+/** A row measured at exactly the list's estimate mid-scroll still holds the view when it grows. */
+export const ARowAtTheEstimateGrowingMidScrollIsCorrected: Story = {
+  args: {
+    count: 300,
+    singleOpen: true,
+    initialFocusId: 'row-250',
+    onFocusDone: fn(),
+    // 44 px with the row's border: the estimate.
+    rowHeight: 43,
+  },
+  play: async ({ args }) => {
+    await waitFor(() => expect(args.onFocusDone).toHaveBeenCalledTimes(1), WAIT)
+    await settle()
+    for (let step = 0; step < 10; step += 1) {
+      scroller().scrollTop -= 60
+      await frames(1)
+    }
+    await frames(2)
+    const [above] = screen.getAllByTestId(/^demo-row-/)
+    const height = above!.getBoundingClientRect().height
+    await expect(height).toBe(44)
+    const before = topRow()
+
+    fireEvent.scroll(scroller())
+    fireEvent.click(within(above!).getByRole('button'))
+    await waitFor(() => expect(above!.getBoundingClientRect().height).toBe(204), WAIT)
+    await settle()
+    await expectInPlace(before)
+  },
+}
+
 /**
  * An insert during a scroll up over unmeasured rows is corrected by exactly what it pushed, even
  * after scrolling on. No measured span holds a scroll of its own.
