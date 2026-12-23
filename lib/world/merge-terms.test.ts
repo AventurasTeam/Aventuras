@@ -84,6 +84,18 @@ describe('mergedTerms', () => {
       ),
     ).toStrictEqual({ tags: ['guard', 'captain'], keywords: ['the guard', 'Captain'] })
   })
+
+  it("keeps two of the other row's tags that differ only in case", () => {
+    expect(
+      mergedTerms(
+        {
+          canonical: { name: 'Kael', tags: ['guard'], keywords: [] },
+          other: { name: 'Kael', tags: ['Watch', 'watch'], keywords: [] },
+        },
+        NONE,
+      ).tags,
+    ).toStrictEqual(['guard', 'Watch', 'watch'])
+  })
 })
 
 describe('mergedTerms — the name the merge does not keep', () => {
@@ -181,12 +193,24 @@ describe('mergedTerms — legacy spellings', () => {
     expect(mergedTerms(rows, NONE).keywords).toStrictEqual(['the courier', 'Am\u00e9lie Vane'])
   })
 
+  it("adds the canonical's name single-spaced and composed when the other's is kept", () => {
+    const rows = {
+      canonical: { name: ' Ame\u0301lie \t Vane ', tags: [], keywords: ['the courier'] },
+      other: { name: 'Kael', tags: [], keywords: [] },
+    }
+    expect(addedNameKeyword(rows, true)).toBe('Am\u00e9lie Vane')
+    expect(mergedTerms(rows, { ...NONE, nameFromOther: true }).keywords).toStrictEqual([
+      'the courier',
+      'Am\u00e9lie Vane',
+    ])
+  })
+
   it.each([
     ['case', ['am\u00e9lie vane'], [], ['am\u00e9lie vane']],
     ['a run of spaces', [], ['Am\u00e9lie  Vane'], ['Am\u00e9lie Vane']],
     ['decomposed accents', [], ['Ame\u0301lie Vane'], ['Am\u00e9lie Vane']],
   ])(
-    'leaves the unkept name out when a keyword differs from it only by %s',
+    'leaves the unkept name out when a keyword differs from the cleaned name only by %s',
     (_difference, own, theirs, keywords) => {
       const rows = {
         canonical: { name: 'Kael', tags: [], keywords: own },
@@ -199,7 +223,7 @@ describe('mergedTerms — legacy spellings', () => {
 })
 
 describe('mergeBaselineTerms', () => {
-  it("reads the canonical's lists as the union builds them: cleaned, repeats and case variants once", () => {
+  it("reads the canonical's lists as the union builds them: cleaned, repeated tags once, case variants of a keyword once", () => {
     expect(
       mergeBaselineTerms({
         tags: [' iron  pact', 'iron pact', '', 'Ame\u0301lie'],
@@ -209,6 +233,13 @@ describe('mergeBaselineTerms', () => {
       tags: ['iron pact', 'Am\u00e9lie'],
       keywords: ['the courier', 'Am\u00e9lie Vane'],
     })
+  })
+
+  it('keeps two tags that differ only in case', () => {
+    expect(mergeBaselineTerms({ tags: ['Guard', 'guard'], keywords: [] }).tags).toStrictEqual([
+      'Guard',
+      'guard',
+    ])
   })
 
   it('equals the merged lists of a merge that adds and drops no term', () => {

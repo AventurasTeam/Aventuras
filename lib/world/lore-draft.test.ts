@@ -176,12 +176,12 @@ describe('loreActions — clean term lists', () => {
     },
   ]
 
-  it('creates with tags and keywords single-spaced and composed', () => {
+  it('creates with tags and keywords single-spaced and composed, a spacing twin once', () => {
     const [action] = save(null, {
       ...loreDraftFrom(null),
       title: 'Vael',
       body: 'A city.',
-      tags: ['old  lore', 'Ame\u0301lie'],
+      tags: ['old  lore', 'Ame\u0301lie', 'old lore'],
       keywords: ['the  sea of\tlight', 'Aethe\u0301rium'],
     })
     expect(action).toMatchObject({
@@ -199,11 +199,14 @@ describe('loreActions — clean term lists', () => {
     expect(
       save(ROW, {
         ...loreDraftFrom(ROW),
-        tags: ['core', 'old  lore'],
-        keywords: ['Aetherium', 'the  sea of\tlight'],
+        tags: ['core', 'old  lore', 'Ame\u0301lie'],
+        keywords: ['Aetherium', 'the  sea of\tlight', 'Zoe\u0308'],
       }),
     ).toEqual(
-      updateWith({ tags: ['core', 'old lore'], keywords: ['Aetherium', 'the sea of light'] }),
+      updateWith({
+        tags: ['core', 'old lore', 'Am\u00e9lie'],
+        keywords: ['Aetherium', 'the sea of light', 'Zo\u00eb'],
+      }),
     )
   })
 

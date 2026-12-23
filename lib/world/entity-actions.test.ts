@@ -1032,7 +1032,7 @@ describe('entityActions — clean term lists', () => {
     const [character] = saveCharacter(null, {
       ...characterDraftFrom(null, []),
       name: 'Sable',
-      tags: ['iron  pact', ' Ame\u0301lie '],
+      tags: ['iron  pact', ' Ame\u0301lie ', 'iron pact'],
       keywords: ['the  grey\twolf', 'Ame\u0301lie  Vane', 'THE GREY WOLF'],
       traits: ['former  soldier', 'nai\u0308ve', ' '],
       drives: ['find  the\ncrown', 'avenge Zoe\u0308'],
@@ -1064,10 +1064,10 @@ describe('entityActions — clean term lists', () => {
   it("writes an edited character's and faction's lists single-spaced and composed", () => {
     const draft = {
       ...characterDraftFrom(KAEL, [MIRA_LINK]),
-      tags: [' courier', 'iron  pact'],
-      keywords: ['the courier', 'Grey  Wolf'],
+      tags: [' courier', 'iron  pact', 'Ame\u0301lie'],
+      keywords: ['the courier', 'Grey  Wolf', 'Ame\u0301lie Vane'],
       traits: ['wary', 'former  soldier', 'nai\u0308ve'],
-      drives: ['find  the\tcrown'],
+      drives: ['find  the\tcrown', 'avenge Zoe\u0308'],
     }
     expect(update(draft)).toEqual([
       {
@@ -1077,12 +1077,12 @@ describe('entityActions — clean term lists', () => {
           branchId: 'br_1',
           id: 'char_kael',
           patch: {
-            tags: ['courier', 'iron pact'],
-            keywords: ['the courier', 'Grey Wolf'],
+            tags: ['courier', 'iron pact', 'Am\u00e9lie'],
+            keywords: ['the courier', 'Grey Wolf', 'Am\u00e9lie Vane'],
             state: {
               ...KAEL_STATE,
               traits: ['wary', 'former soldier', 'na\u00efve'],
-              drives: ['find the crown'],
+              drives: ['find the crown', 'avenge Zo\u00eb'],
             },
           },
         },
@@ -1144,6 +1144,38 @@ describe('entityActions — clean term lists', () => {
         saveCharacter(row, { ...draft, traits: ['former soldier', 'former  soldier', 'scarred'] }),
       ),
     ).toEqual({ state: { ...KAEL_STATE, traits: ['former soldier', 'scarred'] } })
+  })
+
+  it('writes nothing for a stored tag, drive or agenda item beside its twin, and each once when one is added', () => {
+    const row = kaelWith(
+      { drives: ['find the crown', 'find  the crown'] },
+      { tags: ['iron pact', 'iron  pact'] },
+    )
+    const draft = characterDraftFrom(row, [MIRA_LINK])
+    expect(saveCharacter(row, draft)).toEqual([])
+    expect(
+      updatePatch(
+        saveCharacter(row, {
+          ...draft,
+          tags: ['iron pact', 'iron  pact', 'fugitive'],
+          drives: ['find the crown', 'find  the crown', 'reach the sea'],
+        }),
+      ),
+    ).toEqual({
+      tags: ['iron pact', 'fugitive'],
+      state: { ...KAEL_STATE, drives: ['find the crown', 'reach the sea'] },
+    })
+    const guild = guildWith(['take the pass', 'take  the pass'])
+    const guildDraft = factionDraftFrom(guild)
+    expect(saveFaction(guild, guildDraft)).toEqual([])
+    expect(
+      updatePatch(
+        saveFaction(guild, {
+          ...guildDraft,
+          agenda: ['take the pass', 'take  the pass', 'tax the ferry'],
+        }),
+      ),
+    ).toEqual({ state: { standing: 'feared', agenda: ['take the pass', 'tax the ferry'] } })
   })
 
   // A list stored before saves dropped repeats.
