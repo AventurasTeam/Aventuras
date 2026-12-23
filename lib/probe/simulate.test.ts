@@ -10,6 +10,7 @@ import {
   type SimulationRefusal,
   type SimulationResult,
   type TypeSimulation,
+  type UnfaithfulReason,
 } from '@/lib/probe'
 import {
   RETRIEVAL_TYPES,
@@ -18,7 +19,7 @@ import {
   type RetrievalType,
 } from '@/lib/retrieval'
 
-import { allFixtures, oracleRank, type SimFixture } from './__tests__/sim-fixtures'
+import { allFixtures, oracleRank, passFixture, type SimFixture } from './__tests__/sim-fixtures'
 
 const FIXTURES = await allFixtures()
 const MODES: ('light' | 'deep')[] = ['light', 'deep']
@@ -34,6 +35,14 @@ function simulationOf(result: SimulationResult, type: RetrievalType): TypeSimula
   const sim = result.types[type]
   if (sim.status !== 'simulated') throw new Error(`${type} came back refused: ${sim.reason}`)
   return sim
+}
+
+type Faithfulness = true | UnfaithfulReason | 'refused'
+
+const faithfulnessOf = (result: SimulationResult, type: RetrievalType): Faithfulness => {
+  const typed = result.types[type]
+  if (typed.status === 'refused') return 'refused'
+  return typed.faithful ? true : typed.reason
 }
 
 const capturedValues = (row: CaptureCandidate): SimulatedValues => ({
@@ -1079,5 +1088,207 @@ describe('a row promoted out of the pre-filtered tail', () => {
       expect(String(thrown)).toBe(`Error: capture row hp_0 carries no ${field}`)
       expect(thrown?.constructor).toBe(Error)
     })
+  })
+})
+
+const [CASCADE, DEEPER, SHALLOW, ENTITY_ONLY] = await Promise.all([
+  passFixture('inject', { cascade: true, cascadeMaxDepth: 2 }),
+  passFixture('inject', { cascade: true, cascadeMaxDepth: 3 }),
+  passFixture('inject', { cascade: true, cascadeMaxDepth: 1 }),
+  passFixture('inject', { cascade: true, cascadeMaxDepth: 2, entityOnly: true }),
+])
+
+describe('simulateCapture — keyword-seats', () => {
+  type SeatType = 'entities' | 'lore'
+  const SEAT_TYPES: SeatType[] = ['entities', 'lore']
+  const FLAT = fixtureNamed('pass-inject')
+
+  const keywordView = (result: SimulationResult) => ({
+    entities: faithfulnessOf(result, 'entities'),
+    lore: faithfulnessOf(result, 'lore'),
+    happenings: faithfulnessOf(result, 'happenings'),
+    threads: faithfulnessOf(result, 'threads'),
+    chapters: faithfulnessOf(result, 'chapters'),
+  })
+
+  const expectedView = (marked: readonly SeatType[]) => ({
+    entities: marked.includes('entities') ? 'keyword-seats' : true,
+    lore: marked.includes('lore') ? 'keyword-seats' : true,
+    happenings: true,
+    threads: true,
+    chapters: true,
+  })
+
+  const budgetEdit = (
+    payload: ProbeCapturePayload,
+    type: RetrievalType,
+    direction: 'up' | 'down',
+  ): SimulationEdit => {
+    const captured = payload.params.retrievalBudgets[type]
+    return { budgets: { [type]: direction === 'up' ? captured + 100 : captured - 1 } }
+  }
+
+  const BOTH_KINDS = ['entity', 'lore']
+
+  it.each([
+    { label: 'the cascade on', fixture: CASCADE, cascade: true, depth: 2, kinds: BOTH_KINDS },
+    {
+      label: 'the cascade on at depth 3',
+      fixture: DEEPER,
+      cascade: true,
+      depth: 3,
+      kinds: BOTH_KINDS,
+    },
+    { label: 'the cascade off', fixture: FLAT, cascade: false, depth: 2, kinds: BOTH_KINDS },
+    {
+      label: 'the cascade on at depth 1',
+      fixture: SHALLOW,
+      cascade: true,
+      depth: 1,
+      kinds: BOTH_KINDS,
+    },
+    { label: 'entity rows only', fixture: ENTITY_ONLY, cascade: true, depth: 2, kinds: ['entity'] },
+  ])(
+    '$label holds the injections and cascade it is named for',
+    ({ fixture, cascade, depth, kinds }) => {
+      for (const mode of MODES) {
+        const payload = fixture[mode]
+        expect(payload.params.keywordRetrieval).toMatchObject({
+          mode: 'inject',
+          cascade,
+          cascadeMaxDepth: depth,
+        })
+        expect(
+          [...new Set(payload.keyword_injections.map((row) => row.target_kind))].sort(),
+        ).toEqual(kinds)
+      }
+    },
+  )
+
+  type Marks = { label: string; fixture: SimFixture; edited: SeatType; marked: SeatType[] }
+  const MARKS: Marks[] = [
+    { label: 'the cascade on', fixture: CASCADE, edited: 'entities', marked: SEAT_TYPES },
+    { label: 'the cascade on', fixture: CASCADE, edited: 'lore', marked: SEAT_TYPES },
+    { label: 'the cascade on at depth 3', fixture: DEEPER, edited: 'entities', marked: SEAT_TYPES },
+    { label: 'the cascade on at depth 3', fixture: DEEPER, edited: 'lore', marked: SEAT_TYPES },
+    { label: 'the cascade off', fixture: FLAT, edited: 'entities', marked: ['entities'] },
+    { label: 'the cascade off', fixture: FLAT, edited: 'lore', marked: ['lore'] },
+    {
+      label: 'the cascade on at depth 1',
+      fixture: SHALLOW,
+      edited: 'entities',
+      marked: ['entities'],
+    },
+    { label: 'the cascade on at depth 1', fixture: SHALLOW, edited: 'lore', marked: ['lore'] },
+    { label: 'entity rows only', fixture: ENTITY_ONLY, edited: 'entities', marked: SEAT_TYPES },
+    { label: 'entity rows only', fixture: ENTITY_ONLY, edited: 'lore', marked: [] },
+  ]
+
+  describe.each(MODES)('on a %s capture', (mode) => {
+    it.each(MARKS)(
+      'with $label, an $edited budget edit up and down marks $marked',
+      ({ fixture, edited, marked }) => {
+        const payload = fixture[mode]
+        expect(payload.params.retrievalBudgets[edited]).toBeGreaterThanOrEqual(1)
+        for (const direction of ['up', 'down'] as const)
+          expect(
+            keywordView(simulateCapture(payload, budgetEdit(payload, edited, direction))),
+            direction,
+          ).toEqual(expectedView(marked))
+      },
+    )
+
+    it.each(SEAT_TYPES)('still returns the computed %s result when marked', (type) => {
+      const payload = deepFreeze(structuredClone(CASCADE[mode]))
+      const budget = payload.params.retrievalBudgets[type] + 100
+      const result = simulateCapture(payload, { budgets: { [type]: budget } })
+
+      expect(simulationOf(result, type).faithful).toBe(false)
+      // The other seat type is marked too and the rest aren't: none of them may move.
+      for (const other of TYPES) {
+        const ranked = oracleRank(CASCADE, other, other === type ? { budget } : {})
+        expectAsRanked(simulationOf(result, other), payload, other, ranked)
+      }
+      expect(payload).toEqual(CASCADE[mode])
+    })
+
+    it.each([
+      ['cut', false],
+      ['seated', true],
+    ])('marks the edited type for a %s row alone', (_label, seated) => {
+      for (const type of SEAT_TYPES) {
+        const kind = type === 'entities' ? 'entity' : 'lore'
+        const rows = FLAT[mode].keyword_injections.filter(
+          (row) => row.target_kind === kind && row.seated === seated,
+        )
+        expect(rows.length, type).toBeGreaterThan(0)
+        const payload = { ...FLAT[mode], keyword_injections: rows }
+        expect(
+          keywordView(simulateCapture(payload, budgetEdit(payload, type, 'up'))),
+          type,
+        ).toEqual(expectedView([type]))
+      }
+    })
+
+    it.each(['happenings', 'threads', 'chapters'] as const)(
+      'leaves both faithful under a %s budget edit',
+      (type) => {
+        const payload = CASCADE[mode]
+        const view = keywordView(simulateCapture(payload, budgetEdit(payload, type, 'up')))
+        expect(view).toEqual(expectedView([]))
+      },
+    )
+
+    it('leaves both faithful under a minScoreThreshold edit alone', () => {
+      const payload = CASCADE[mode]
+      const minScoreThreshold = payload.params.ranker.minScoreThreshold + 0.05
+      const result = simulateCapture(payload, { ranker: { minScoreThreshold } })
+      expect(keywordView(result)).toEqual(expectedView([]))
+    })
+
+    it('leaves both faithful when the capture holds no injections', () => {
+      const payload = fixtureNamed('pass-boost')[mode]
+      expect(payload.keyword_injections).toEqual([])
+      for (const type of SEAT_TYPES) {
+        const result = simulateCapture(payload, budgetEdit(payload, type, 'up'))
+        expect(keywordView(result), type).toEqual(expectedView([]))
+      }
+    })
+
+    it('leaves both faithful when the edited budget equals the captured one', () => {
+      const payload = CASCADE[mode]
+      const { entities, lore } = payload.params.retrievalBudgets
+      const result = simulateCapture(payload, { budgets: { entities, lore } })
+      expect(keywordView(result)).toEqual(expectedView([]))
+    })
+  })
+
+  it('leaves both faithful under a lambda or pinBoost edit of their own', () => {
+    const { deep } = CASCADE
+    const { lambda, pinBoost } = deep.params.ranker
+    const nudged = (values: Record<RetrievalType, number>) => ({
+      entities: values.entities + 0.1,
+      lore: values.lore + 0.1,
+    })
+    const result = simulateCapture(deep, {
+      ranker: { lambda: nudged(lambda), pinBoost: nudged(pinBoost) },
+    })
+    expect(keywordView(result)).toEqual(expectedView([]))
+  })
+
+  it('leaves a refused type as its refusal when the edit would mark it', () => {
+    const { deep } = CASCADE
+    const ranked = deep.pools.lore.filter((r) => r.mmr_rank !== null)
+    const last = ranked.find((r) => r.mmr_rank === ranked.length - 1)
+    // As the capture stores a pre-filtered row; the replay keeps it and can't price it.
+    const unpriced = withRow(deep, 'lore', last?.target_id ?? '', {
+      mmr_rank: null,
+      tokens_estimated: null,
+    })
+
+    const result = simulateCapture(unpriced, budgetEdit(unpriced, 'lore', 'up'))
+
+    expect(result.types.lore).toEqual({ status: 'refused', reason: 'pre-filtered-row' })
+    expect(faithfulnessOf(result, 'entities')).toBe('keyword-seats')
   })
 })

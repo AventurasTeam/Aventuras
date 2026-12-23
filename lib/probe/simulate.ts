@@ -401,6 +401,53 @@ function simulateDeep(
   )
 }
 
+const SEAT_KINDS = [
+  { type: 'entities', kind: 'entity', other: 'lore' },
+  { type: 'lore', kind: 'lore', other: 'entities' },
+] as const
+
+/**
+ * A type's seat cap is a share of its budget and a seated row left the pool unscored, so a budget
+ * edit can't say who would sit (probe.md → Edits a capture can't answer exactly). The other type
+ * moves too only when the cascade rescans seated text, which takes a second depth.
+ */
+function keywordSeatTypes(
+  payload: ProbeCapturePayload,
+  leaves: ReadonlySet<string>,
+): RetrievalType[] {
+  const { cascade, cascadeMaxDepth } = payload.params.keywordRetrieval
+  const crossesTypes = cascade && cascadeMaxDepth >= 2
+  return SEAT_KINDS.flatMap(({ type, kind, other }) => {
+    if (!leaves.has(`retrievalBudgets.${type}`)) return []
+    if (!payload.keyword_injections.some((row) => row.target_kind === kind)) return []
+    return crossesTypes ? [type, other] : [type]
+  })
+}
+
+function unfaithfulReasons(
+  payload: ProbeCapturePayload,
+  leaves: ReadonlySet<string>,
+): Partial<Record<RetrievalType, UnfaithfulReason>> {
+  const reasons: Partial<Record<RetrievalType, UnfaithfulReason>> = {}
+  for (const type of keywordSeatTypes(payload, leaves)) reasons[type] = 'keyword-seats'
+  return reasons
+}
+
+// A marked type keeps the result the engine computed; only its faithful flag changes.
+function markUnfaithful(
+  types: SimulationResult['types'],
+  reasons: Partial<Record<RetrievalType, UnfaithfulReason>>,
+): SimulationResult['types'] {
+  const marked = { ...types }
+  for (const type of RETRIEVAL_TYPES) {
+    const result = types[type]
+    const reason = reasons[type]
+    if (result.status === 'simulated' && reason !== undefined)
+      marked[type] = { ...result, faithful: false, reason }
+  }
+  return marked
+}
+
 /**
  * Re-ranks a decoded capture under `edit` (probe.md → Simulator contract). Pure: the payload is
  * read, never written, and the edit merges into a fresh copy of its params.
@@ -424,14 +471,15 @@ export function simulateCapture(
 
   // Chapters first, as rankAll ranks them.
   const chapters = simulateType('chapters')
+  const types: Record<RetrievalType, TypeSimulation | TypeRefusal> = {
+    chapters,
+    entities: simulateType('entities'),
+    lore: simulateType('lore'),
+    happenings: simulateType('happenings'),
+    threads: simulateType('threads'),
+  }
   return {
     mode: payload.capture_mode,
-    types: {
-      chapters,
-      entities: simulateType('entities'),
-      lore: simulateType('lore'),
-      happenings: simulateType('happenings'),
-      threads: simulateType('threads'),
-    },
+    types: markUnfaithful(types, unfaithfulReasons(payload, leaves)),
   }
 }
