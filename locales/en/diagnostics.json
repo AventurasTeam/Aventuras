@@ -22,5 +22,10 @@
   },
   "tabSelect": {
     "label": "Diagnostics tab"
+  },
+  "selector": {
+    "story": "Story",
+    "branch": "Branch",
+    "pickStory": "Pick a story"
   }
 }
