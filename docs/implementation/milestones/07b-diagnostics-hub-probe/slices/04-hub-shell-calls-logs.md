@@ -1521,8 +1521,8 @@ _Populated at finish: notable deviations from the plan and resolved developer de
 
 The two web checks ran at `949c52b8a` as throwaway stories under
 `components/diagnostics/__check__/`, deleted afterwards. Story files
-sit outside React Compiler, so the virtual list in the second ran
-uncompiled; the `Select` and `Accordion` it used ran compiled.
+sit outside React Compiler, so the second story's row and list both
+ran uncompiled, while `Select` and `Accordion` ran compiled.
 
 - **A badge in a Select row, web.**
   - Held. A `mode="dropdown"` Select whose `renderRow` drew a
@@ -1537,13 +1537,16 @@ uncompiled; the `Select` and `Accordion` it used ran compiled.
     the tab strip's plays can query a row by its badge's spoken
     text.
 - **A row Accordion inside the virtual list, web.**
-  - Held. One-item controlled `Accordion` rows in a
-    `@tanstack/react-virtual` list with measured rows re-measured
-    as they opened and closed, stayed contiguous with no overlap or
-    gap, and kept their open state when scrolled out of the window
-    and back. Route: web rows are one-item controlled Accordions,
-    and `AccordionTrigger` gains `chevronPlacement` for the leading
-    chevron (I26).
+  - Failed:
+    `collapse: 92 frames, header off its slot by up to 68.8px (at 7ms header 5.2-11.7px, slot 74-111px, scaleY 0.18), distance to the row below 0px to 107.2px`.
+    Settled heights did re-measure and the open state survived
+    unmounting, but the drawn row left its slot on 9 of 15 watched
+    collapses.
+    `Accordion`'s root runs its `LinearTransition` on web too. With
+    that prop removed as a control, no header left its slot, though
+    the row below still ran out of step on some frames. Route: web
+    rows draw their own chevron and content too (I26's
+    own-expansion path), and `AccordionTrigger` doesn't change.
 - **The native half.**
   - Not run: the AVDs at hand are phone-width (`medium_phone`,
     1080 px at 420 dpi), and the check needs a tablet-width
