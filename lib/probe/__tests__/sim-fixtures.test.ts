@@ -52,13 +52,15 @@ const withoutVectors = (payload: ProbeCapturePayload): ProbeCapturePayload => ({
 })
 
 describe('allFixtures', () => {
-  it('builds the six fixtures the simulator tests name', () => {
+  it('builds the fixtures the simulator tests name', () => {
     expect(FIXTURES.map((f) => f.name)).toEqual([
       'pass-boost',
       'pass-inject',
       'pre-filtered',
       'saturated',
       'two-trap',
+      'unbypassed',
+      'two-seats',
       'chapter-boost',
     ])
   })
@@ -77,6 +79,17 @@ describe.each(FIXTURES)('fixture $name', (fixture) => {
         type,
       ).toBe(false)
     }
+  })
+
+  // As production writes them: a slot with no text embeds nothing, so it scores no row.
+  it('holds a null sim exactly where the query has no text', () => {
+    const { queries, pools } = fixture.light
+    const absent = queries.map((q) => q.text === '')
+    for (const row of TYPES.flatMap((type) => pools[type]))
+      expect(
+        row.sims.map((sim) => sim === null),
+        row.target_id,
+      ).toEqual(absent)
   })
 
   it.each(TYPES)('captures %s on the budget it ranked it with', (type) => {
@@ -161,9 +174,14 @@ describe.each(INJECT_VARIANTS)('$name', (fixture) => {
       'lore seated',
     ])
   })
+})
 
-  it('injects what the cascade-off pass does, so a cascade reaches no second depth', () => {
-    expect(fixture.light.keyword_injections).toEqual(INJECT_VARIANTS[0].light.keyword_injections)
+describe('pass-inject under a cascade', () => {
+  const [cascadeOff, ...cascades] = INJECT_VARIANTS
+
+  it.each(cascades)('$name injects what the cascade-off pass does', ({ light }) => {
+    expect(light.params.keywordRetrieval.cascade).toBe(true)
+    expect(light.keyword_injections).toEqual(cascadeOff.light.keyword_injections)
   })
 })
 
@@ -262,6 +280,61 @@ describe('two-trap', () => {
   })
 })
 
+describe('unbypassed', () => {
+  const { light } = fixtureNamed('unbypassed')
+
+  it('ranks over the three fixed queries and an emitted one', () => {
+    expect(light.queries.map((q) => q.source)).toEqual([
+      'user_action',
+      'structural_digest',
+      'piggyback_summary',
+      'classifier_emitted',
+    ])
+  })
+
+  it.each(['entities', 'lore'] as const)(
+    'leaves four %s to the threshold, which drops the last',
+    (type) => {
+      const rows = light.pools[type]
+      expect(rows.map((r) => r.bypass_triggered)).toEqual([false, false, false, false])
+      expect(rows.map((r) => r.drop_reason)).toEqual([
+        'not_dropped',
+        'not_dropped',
+        'not_dropped',
+        'below_threshold',
+      ])
+    },
+  )
+
+  it('holds an aged entity, a pinned lore row and a keyword hit of each kind', () => {
+    expect(idsWhere(light, 'entities', (r) => r.chapters_old > 0)).not.toEqual([])
+    expect(idsWhere(light, 'lore', (r) => r.pin_signal > 0)).toEqual(['lo_gallery'])
+    expect(idsWhere(light, 'entities', (r) => r.kw_boost_value > 0)).toEqual(['en_guild'])
+    expect(idsWhere(light, 'lore', (r) => r.kw_boost_value > 0)).toEqual(['lo_seal'])
+  })
+})
+
+describe('two-seats', () => {
+  const { light } = fixtureNamed('two-seats')
+  const seats = light.keyword_injections
+
+  it('seats two lore rows of different cost, within the share a pass may seat', () => {
+    expect(seats.map((i) => [i.target_kind, i.target_id, i.seated])).toEqual([
+      ['lore', 'lo_seat_toll', true],
+      ['lore', 'lo_seat_ledger', true],
+    ])
+    const [toll, ledger] = seats.map((i) => i.tokens_estimated)
+    expect(toll).toBeLessThan(ledger)
+    const { retrievalBudgets, keywordRetrieval } = light.params
+    expect(toll + ledger).toBeLessThanOrEqual(retrievalBudgets.lore * keywordRetrieval.budgetShare)
+  })
+
+  it('leaves room for the first ranked row and no token over', () => {
+    expect(idsWhere(light, 'lore', (r) => r.selected)).toEqual(['lo_inventory'])
+    expect(light.funnels.lore.tokens_used).toBe(light.funnels.lore.type_budget)
+  })
+})
+
 describe('chapter-boost', () => {
   const fixture = fixtureNamed('chapter-boost')
   const payload = fixture.light
@@ -313,6 +386,8 @@ describe('the keyword setting each fixture captured', () => {
     { fixture: fixtureNamed('pre-filtered'), expected: boost },
     { fixture: fixtureNamed('saturated'), expected: boost },
     { fixture: fixtureNamed('two-trap'), expected: boost },
+    { fixture: fixtureNamed('unbypassed'), expected: boost },
+    { fixture: fixtureNamed('two-seats'), expected: inject },
     { fixture: fixtureNamed('chapter-boost'), expected: boost },
   ])('$fixture.name captured the setting it ran under, in both modes', ({ fixture, expected }) => {
     expect(fixture.light.params.keywordRetrieval).toEqual(expected)

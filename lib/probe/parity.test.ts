@@ -26,7 +26,7 @@ import {
   settings,
   successCapture,
 } from './__tests__/fixtures'
-import { seedDecayingStory, stubbedVec } from './__tests__/sim-fixtures'
+import { seedDecayingStory, stubbedVec, twoSeatFixture } from './__tests__/sim-fixtures'
 import { buildCapturePayload } from './payload'
 import { capturesForStoryQuery, decodeCapture } from './read'
 import { replayType } from './replay'
@@ -690,6 +690,18 @@ describe('replayType', () => {
     )
   })
 
+  it('seats two keyword rows of one kind in their captured order, by name', async () => {
+    const { deep } = await twoSeatFixture()
+
+    const replayed = replayType(deep, 'lore')
+
+    expect(replayed.selected.map((c) => [c.id, c.displayName])).toEqual([
+      ['lo_seat_toll', 'The river toll'],
+      ['lo_seat_ledger', 'The second ledger'],
+      ['lo_inventory', 'The inventory'],
+    ])
+  })
+
   it('refuses a failed capture even though its pools would rank', async () => {
     const state = STATES.normal
     const payload = await storedPayload(state, rankProd(state))
@@ -947,7 +959,7 @@ describe('replayType — what a row was', () => {
     return { prod, payload }
   }
 
-  // Every row of the type, so a refusal cannot hang on which row the replay meets first.
+  // Every row of the type: the replay refuses at the first it meets, the one each message names.
   const editRows = (
     payload: ProbeCapturePayload,
     type: Kinded,

@@ -6,6 +6,7 @@ import {
   lore,
   storyEntries,
   threads,
+  type EntityKind,
   type ProbeCapturePayload,
   type StorySettings,
   type ThreadStatus,
@@ -13,15 +14,19 @@ import {
 import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
 import {
   countTokens,
+  entityRenderedText,
+  measuredEntity,
   rankAll,
   rankPerType,
   RANKER_DEFAULTS,
   RETRIEVAL_TYPES,
   runRetrieval,
+  tokenCost,
   type Candidate,
   type KeywordInjection,
   type QueryAll,
   type QuerySlot,
+  type QueryStack,
   type RankedType,
   type RankerParams,
   type RetrievalSuccess,
@@ -30,6 +35,7 @@ import {
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 import { loadChapterRanges } from '@/lib/retrieval/source-rows'
+import { buildEntityViews } from '@/lib/world'
 
 import { capturesForStoryQuery, decodeCapture } from '../read'
 import { writeProbeCapture } from '../writer'
@@ -192,8 +198,8 @@ export async function seedDecayingStory(extension: StoryExtension = {}): Promise
   return seeded
 }
 
-// Source rows from SQLite; the vec0 families and their KNN answered here, every row in its own
-// direction for every kind's query.
+// Source rows from SQLite; the vec0 families and their KNN answered here, the same for every kind's
+// query, each row in a direction no other row of its kind holds.
 export function stubbedVec(real: QueryAll, extension: StoryExtension = {}): QueryAll {
   const hits = [...HITS, ...(extension.hits ?? [])]
   return async (sql, params) => {
@@ -462,6 +468,21 @@ const happening = (
   awarenessIds: [`aw_${spec.id}`],
 })
 
+const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
+
+const entity = (
+  spec: Omit<RowSpec, 'text'> & { kind: EntityKind; description: string },
+): Candidate => {
+  const measured = measuredEntity({ ...spec, status: 'active' }, NO_VIEWS)
+  return {
+    ...rowBase({ ...spec, text: entityRenderedText(measured) }),
+    kind: 'entity',
+    entity: measured,
+  }
+}
+
+const loreEntry = (spec: RowSpec): Candidate => ({ ...rowBase(spec), kind: 'lore' })
+
 const thread = (spec: RowSpec & { status: ThreadStatus }): Candidate => ({
   ...rowBase(spec),
   kind: 'thread',
@@ -615,6 +636,133 @@ const TWO_TRAP: readonly Candidate[] = [
   }),
 ]
 
+// No row blends up to tauRevive, so the threshold decides every one, and the last of each kind falls
+// under it. The emitted slot, fourth, ranks the rows against the fixed three.
+const UNBYPASSED_ENTITIES: readonly Candidate[] = [
+  entity({
+    id: 'en_warden',
+    kind: 'character',
+    name: 'Warden Ilse',
+    description: 'She keeps the only key to the lower gate.',
+    sims: [0.78, 0.74, 0.7, 0.35],
+    vector: SPREAD[0],
+  }),
+  entity({
+    id: 'en_skiff',
+    kind: 'item',
+    name: 'The tarred skiff',
+    description: 'Small enough to pass under the bridge at high water.',
+    sims: [0.55, 0.5, 0.48, 0.8],
+    vector: SPREAD[1],
+    chaptersOld: 6,
+  }),
+  entity({
+    id: 'en_guild',
+    kind: 'faction',
+    name: 'The lantern guild',
+    description: 'Its members read the tide before they read anything else.',
+    sims: [0.5, 0.46, 0.42, 0.4],
+    vector: SPREAD[2],
+    chaptersOld: 2,
+    keywordHits: ['guild'],
+  }),
+  entity({
+    id: 'en_mole',
+    kind: 'location',
+    name: 'The broken mole',
+    description: 'Nobody has moored there since the siege.',
+    sims: [0.3, 0.26, 0.22, 0.1],
+    vector: SPREAD[3],
+    chaptersOld: 12,
+  }),
+]
+
+const UNBYPASSED_LORE: readonly Candidate[] = [
+  loreEntry({
+    id: 'lo_tide',
+    name: 'The tide book',
+    text: PROSE[1],
+    sims: [0.76, 0.72, 0.68, 0.3],
+    vector: SPREAD[4],
+  }),
+  loreEntry({
+    id: 'lo_seal',
+    name: 'The empty seals',
+    text: PROSE[2],
+    sims: [0.52, 0.5, 0.46, 0.82],
+    vector: SPREAD[5],
+    keywordHits: ['seal'],
+  }),
+  loreEntry({
+    id: 'lo_gallery',
+    name: 'The upper gallery',
+    text: PROSE[5],
+    sims: [0.48, 0.44, 0.4, 0.42],
+    vector: SPREAD[6],
+    pinSignal: 0.6,
+  }),
+  loreEntry({
+    id: 'lo_bolt',
+    name: 'The bolted door',
+    text: PROSE[6],
+    sims: [0.28, 0.25, 0.2, 0.12],
+    vector: SPREAD[7],
+  }),
+]
+
+const loreSeat = (
+  spec: Pick<RowSpec, 'id' | 'name' | 'text'> & { term: string; priority: number },
+): KeywordInjection => ({
+  row: { kind: 'lore', id: spec.id, displayName: spec.name, renderedText: spec.text },
+  terms: [spec.term],
+  priority: spec.priority,
+  tokensEstimated: tokenCost(spec.text, 'lore', { params: RANKER_DEFAULTS, countTokens }),
+  seated: true,
+})
+
+// Highest priority first, as the pre-pass seats them.
+const LORE_SEATS: readonly KeywordInjection[] = [
+  loreSeat({
+    id: 'lo_seat_toll',
+    name: 'The river toll',
+    text: PROSE[7],
+    term: 'toll',
+    priority: 80,
+  }),
+  loreSeat({
+    id: 'lo_seat_ledger',
+    name: 'The second ledger',
+    text: `${PROSE[4]} ${PROSE[3]}`,
+    term: 'ledger',
+    priority: 20,
+  }),
+]
+
+// The first ranked row outprices both seats together, so they fit under the pre-pass's cap.
+const LORE_UNDER_SEATS: readonly Candidate[] = [
+  loreEntry({
+    id: 'lo_inventory',
+    name: 'The inventory',
+    text: LONG_PROSE,
+    sims: [0.8, 0.76, 0.7],
+    vector: SPREAD[0],
+  }),
+  loreEntry({
+    id: 'lo_marks',
+    name: 'The tide marks',
+    text: PROSE[1],
+    sims: [0.62, 0.6, 0.55],
+    vector: SPREAD[1],
+  }),
+  loreEntry({
+    id: 'lo_courier',
+    name: "The courier's case",
+    text: PROSE[2],
+    sims: [0.5, 0.48, 0.44],
+    vector: SPREAD[2],
+  }),
+]
+
 const BOOST_RANGES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['ch_1', new Set(['e_1'])],
   ['ch_2', new Set(['e_2'])],
@@ -706,6 +854,14 @@ const BOOST_THREADS: readonly Candidate[] = [
   }),
 ]
 
+// An absent query scores no row, so a pool whose third sims are numbers needs a summary.
+const PIGGYBACK_SUMMARY = 'The tide came early and the archive took water.'
+const CRAFTED_STACK = queryStack({ piggybackSummary: PIGGYBACK_SUMMARY })
+const FOUR_SLOT_STACK = queryStack({
+  piggybackSummary: PIGGYBACK_SUMMARY,
+  emittedQueries: ['Who carries the second ledger now?'],
+})
+
 async function craftedFixture(
   name: string,
   pools: Partial<Record<RetrievalType, readonly Candidate[]>>,
@@ -713,12 +869,16 @@ async function craftedFixture(
     params?: RankerParams
     budgets?: Partial<Record<RetrievalType, number>>
     chapterRanges?: ReadonlyMap<string, ReadonlySet<string>>
+    stack?: QueryStack
+    loreInjections?: readonly KeywordInjection[]
   } = {},
 ): Promise<SimFixture> {
-  const stack = queryStack()
+  const stack = options.stack ?? CRAFTED_STACK
   const params = options.params ?? RANKER_DEFAULTS
   const chapterRanges = options.chapterRanges ?? new Map<string, ReadonlySet<string>>()
   const budgets = perType((type) => options.budgets?.[type] ?? CRAFTED_BUDGET)
+  const { loreInjections = [] } = options
+  const keywordInjected = { lore: loreInjections }
   // rankAll, so every type is ranked and budgeted as a pass ranks it, empty pools included.
   const bundles = rankAll({
     pools: perType((type) => pools[type] ?? []),
@@ -726,6 +886,7 @@ async function craftedFixture(
     params,
     querySlots: stack.slots,
     chapterRanges,
+    keywordInjected,
     countTokens,
   })
   const inputs: RankInputs = {
@@ -734,15 +895,40 @@ async function craftedFixture(
     querySlots: stack.slots,
     chapterRanges,
     matchedChapterIds: new Set(bundles.chapters.selected.map((c) => c.id)),
-    keywordInjected: {},
+    keywordInjected,
   }
-  const outcome = retrievalSuccess({ bundles, queries: stack })
+  const outcome = retrievalSuccess({ bundles, queries: stack, keywordInjections: loreInjections })
+  const keywordRetrieval =
+    loreInjections.length > 0
+      ? keywordSettings('inject', DEFAULT_INJECT)
+      : settings.keywordRetrieval
   return {
     name,
-    ...(await captureBoth(await seededDb(), name, outcome, inputs, '', settings.keywordRetrieval)),
+    ...(await captureBoth(await seededDb(), name, outcome, inputs, '', keywordRetrieval)),
     pools: perType((type) => bundles[type].pool),
     inputs,
   }
+}
+
+const costsByRank = (type: RetrievalType, pool: readonly Candidate[]): number[] =>
+  rankPerType(pool, type, CRAFTED_BUDGET, {
+    params: RANKER_DEFAULTS,
+    querySlots: CRAFTED_STACK.slots,
+    chapterRanges: BOOST_RANGES,
+    countTokens,
+  }).traces.map((t) => t.tokensEstimated ?? 0)
+
+const total = (costs: readonly number[]): number => costs.reduce((sum, cost) => sum + cost, 0)
+
+/** Two lore rows seated by keyword, on a budget of both and the first ranked row, to the token. */
+export async function twoSeatFixture(): Promise<SimFixture> {
+  const seats = LORE_SEATS.map((i) => i.tokensEstimated)
+  const [first] = costsByRank('lore', LORE_UNDER_SEATS)
+  return craftedFixture(
+    'two-seats',
+    { lore: LORE_UNDER_SEATS },
+    { budgets: { lore: total(seats) + first }, loreInjections: LORE_SEATS },
+  )
 }
 
 export async function craftedFixtures(): Promise<SimFixture[]> {
@@ -755,19 +941,18 @@ export async function craftedFixtures(): Promise<SimFixture[]> {
     ),
     craftedFixture('saturated', { happenings: SPREAD_HAPPENINGS }, { budgets: { happenings: 60 } }),
     craftedFixture('two-trap', { happenings: TWO_TRAP }),
+    craftedFixture(
+      'unbypassed',
+      { entities: UNBYPASSED_ENTITIES, lore: UNBYPASSED_LORE },
+      { stack: FOUR_SLOT_STACK },
+    ),
+    twoSeatFixture(),
   ])
 }
 
 // A token short of every chapter: the last one ranked overflows, and one more token seats it.
-function shortOfAll(chapters: readonly Candidate[]): number {
-  const sized = rankPerType(chapters, 'chapters', CRAFTED_BUDGET, {
-    params: RANKER_DEFAULTS,
-    querySlots: queryStack().slots,
-    chapterRanges: BOOST_RANGES,
-    countTokens,
-  })
-  return sized.traces.reduce((sum, t) => sum + (t.tokensEstimated ?? 0), 0) - 1
-}
+const shortOfAll = (chapters: readonly Candidate[]): number =>
+  total(costsByRank('chapters', chapters)) - 1
 
 export async function chapterBoostFixture(): Promise<SimFixture> {
   return craftedFixture(
@@ -898,7 +1083,7 @@ export async function allFixtures(): Promise<SimFixture[]> {
 export function oracleRank(
   fixture: SimFixture,
   type: RetrievalType,
-  edit: { budget?: number; params?: RankerParams; matchedChapterIds?: ReadonlySet<string> } = {},
+  edit: { budget?: number; params?: RankerParams } = {},
 ): RankedType {
   const { inputs } = fixture
   return rankPerType(fixture.pools[type], type, edit.budget ?? inputs.budgets[type], {
@@ -908,8 +1093,6 @@ export function oracleRank(
     countTokens,
     keywordInjected: inputs.keywordInjected[type] ?? [],
     // As rankAll ranks them: only happenings read the chapters that won budget.
-    ...(type === 'happenings'
-      ? { matchedChapterIds: edit.matchedChapterIds ?? inputs.matchedChapterIds }
-      : {}),
+    ...(type === 'happenings' ? { matchedChapterIds: inputs.matchedChapterIds } : {}),
   })
 }

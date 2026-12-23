@@ -360,6 +360,86 @@ describe('an edit answers as the ranker does over the same pool', () => {
       { ranker: { minScoreThreshold: 0 } },
       (params) => ({ params: { ...params, minScoreThreshold: 0 } }),
     ],
+    [
+      'the emitted queries weight',
+      'unbypassed',
+      'entities',
+      ['deep'],
+      { ranker: { weights: { direct: 0.9 } } },
+      (params) => ({ params: { ...params, weights: { ...params.weights, direct: 0.9 } } }),
+    ],
+    [
+      'the emitted queries weight',
+      'unbypassed',
+      'lore',
+      ['deep'],
+      { ranker: { weights: { direct: 0.9 } } },
+      (params) => ({ params: { ...params, weights: { ...params.weights, direct: 0.9 } } }),
+    ],
+    [
+      "one type's pinBoost",
+      'unbypassed',
+      'lore',
+      ['deep'],
+      { ranker: { pinBoost: { lore: 1 } } },
+      (params) => ({ params: { ...params, pinBoost: { ...params.pinBoost, lore: 1 } } }),
+    ],
+    [
+      "one type's lambda",
+      'unbypassed',
+      'entities',
+      ['deep'],
+      { ranker: { lambda: { entities: 0.3 } } },
+      (params) => ({ params: { ...params, lambda: { ...params.lambda, entities: 0.3 } } }),
+    ],
+    [
+      'kwBoost',
+      'unbypassed',
+      'entities',
+      ['deep'],
+      { ranker: { kwBoost: 0.4 } },
+      (params) => ({ params: { ...params, kwBoost: 0.4 } }),
+    ],
+    [
+      'kwBoost',
+      'unbypassed',
+      'lore',
+      ['deep'],
+      { ranker: { kwBoost: 0.4 } },
+      (params) => ({ params: { ...params, kwBoost: 0.4 } }),
+    ],
+    [
+      'a raised minScoreThreshold',
+      'unbypassed',
+      'entities',
+      MODES,
+      { ranker: { minScoreThreshold: 0.3 } },
+      (params) => ({ params: { ...params, minScoreThreshold: 0.3 } }),
+    ],
+    [
+      'a raised minScoreThreshold',
+      'unbypassed',
+      'lore',
+      MODES,
+      { ranker: { minScoreThreshold: 0.3 } },
+      (params) => ({ params: { ...params, minScoreThreshold: 0.3 } }),
+    ],
+    [
+      'a lowered minScoreThreshold',
+      'unbypassed',
+      'entities',
+      MODES,
+      { ranker: { minScoreThreshold: 0.02 } },
+      (params) => ({ params: { ...params, minScoreThreshold: 0.02 } }),
+    ],
+    [
+      'a lowered minScoreThreshold',
+      'unbypassed',
+      'lore',
+      MODES,
+      { ranker: { minScoreThreshold: 0.02 } },
+      (params) => ({ params: { ...params, minScoreThreshold: 0.02 } }),
+    ],
   ])('%s, on %s %s', (_label, name, type, modes, edit, oracle) => {
     const fixture = fixtureNamed(name)
     const ranked = oracleRank(fixture, type, oracle(fixture.inputs.params))
@@ -411,6 +491,34 @@ describe('an edit answers as the ranker does over the same pool', () => {
     const run = () => simulateCapture(damaged, { ranker: { weights: { direct: 0.25 } } })
     expect(run).toThrow(/weights\.direct/)
     expect(run).toThrow(SimulationRefusedError)
+  })
+})
+
+describe('two keyword rows seated in one type', () => {
+  const fixture = fixtureNamed('two-seats')
+  const { lore } = fixture.inputs.budgets
+  const SEATS = ['lo_seat_toll', 'lo_seat_ledger']
+
+  describe.each(MODES)('on a %s capture', (mode) => {
+    it.each([
+      { label: 'the captured budget', budget: lore, seated: [...SEATS, 'lo_inventory'] },
+      { label: 'a token less', budget: lore - 1, seated: [...SEATS, 'lo_marks', 'lo_courier'] },
+    ])('charges both and lists them first, on $label', ({ budget, seated }) => {
+      const ranked = oracleRank(fixture, 'lore', { budget })
+      const reasonOf = new Map(ranked.traces.map((t) => [t.id, t.dropReason]))
+
+      const sim = simulationOf(
+        simulateCapture(fixture[mode], { budgets: { lore: budget } }),
+        'lore',
+      )
+
+      expect(ranked.selected.map((r) => r.id)).toEqual(seated)
+      expect(sim.selection.map((seat) => seat.target_id)).toEqual(seated)
+      expect(sim.funnel.tokens_used).toBe(ranked.funnel.tokensUsed)
+      expect(sim.rows.map((r) => r.simulated.drop_reason)).toEqual(
+        sim.rows.map((r) => reasonOf.get(r.captured.target_id)),
+      )
+    })
   })
 })
 
@@ -884,8 +992,10 @@ describe('simulateCapture — refusals', () => {
       expect(refusalOf(run)).toEqual({ reason: 'out-of-range', field: 'retrievalBudgets.lore' })
     })
 
+    // Over injections: a restated budget read as an edit would mark their types.
     it('reads a value equal to the captured one as no edit', () => {
-      const { ranker, retrievalBudgets } = fixture[mode].params
+      const payload = fixtureNamed('pass-inject')[mode]
+      const { ranker, retrievalBudgets } = payload.params
       const restated: SimulationEdit = {
         budgets: { ...retrievalBudgets },
         ranker: {
@@ -899,7 +1009,8 @@ describe('simulateCapture — refusals', () => {
           chapterBoost: ranker.chapterBoost,
         },
       }
-      expect(simulateCapture(fixture[mode], restated)).toEqual(simulateCapture(fixture[mode], {}))
+      expect(payload.keyword_injections).not.toEqual([])
+      expect(simulateCapture(payload, restated)).toEqual(simulateCapture(payload, {}))
     })
 
     it('reads an explicitly undefined leaf as no edit', () => {
@@ -1016,13 +1127,6 @@ describe('simulateCapture — refusals', () => {
         },
       })
     expect(refusalOf(run)).toEqual({ reason: 'light-capture-edit', field: 'ranker.kwBoost' })
-  })
-
-  it('simulates a light capture whose weights equal the captured ones', () => {
-    const weights = { ...fixture.light.params.ranker.weights }
-    expect(simulateCapture(fixture.light, { ranker: { weights } })).toEqual(
-      simulateCapture(fixture.light, {}),
-    )
   })
 })
 
@@ -1501,7 +1605,6 @@ const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
 describe('simulateCapture — chapter-boost', () => {
   const fixture = fixtureNamed('chapter-boost')
 
-  // A threshold whose oracle chapter set differs from (moves) or matches (keeps) the captured one.
   const thresholdThat = (moves: boolean): number => {
     const before = chapterIds(oracleRank(fixture, 'chapters'))
     const found = thresholdsOf(fixture.light).find((threshold) => {
@@ -1576,7 +1679,7 @@ describe('simulateCapture — chapter-boost', () => {
       )
     })
 
-    // The edit moves which happenings would be boosted, whether or not the capture boosted any.
+    // Marked on the moved set alone: no happening here lies in any chapter's range.
     it('marks happenings when the capture boosted none of them', () => {
       const unboosted = fixtureNamed('pre-filtered')
       expect(unboosted[mode].pools.happenings.some((row) => row.chapter_boost_applied)).toBe(false)
