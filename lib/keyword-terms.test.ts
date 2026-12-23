@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  cleanTerm,
   dedupeTerms,
   foldStackables,
   modelTermFits,
@@ -27,12 +28,40 @@ describe('dedupeTerms', () => {
       'your brother',
     ])
   })
+
+  it('returns each term clean: whitespace runs collapsed and NFC', () => {
+    expect(dedupeTerms(['the  grey\twolf', 'Cafe\u0301 owner'])).toEqual([
+      'the grey wolf',
+      'Caf\u00e9 owner',
+    ])
+  })
+
+  it('keeps the first spelling, cleaned, of terms one normalized key holds', () => {
+    expect(dedupeTerms(['The  Grey Wolf', 'the grey wolf', 'THE GREY\nWOLF'])).toEqual([
+      'The Grey Wolf',
+    ])
+  })
 })
 
 describe('normalizeTerm', () => {
   it('single-spaces, lowercases and composes', () => {
     expect(normalizeTerm('  Grey \t\n Wolf ')).toBe('grey wolf')
     expect(normalizeTerm('Zoe\u0308')).toBe('zoë')
+  })
+})
+
+describe('cleanTerm', () => {
+  it('collapses each run of spaces, tabs and line breaks to one space, and trims', () => {
+    expect(cleanTerm('  former \t soldier\nof  the\r\n guard ')).toBe('former soldier of the guard')
+  })
+
+  it('composes a decomposed term to NFC and keeps its case', () => {
+    expect(cleanTerm('Cafe\u0301 Regular')).toBe('Caf\u00e9 Regular')
+    expect(cleanTerm('Zoe\u0308  the Bold')).toBe('Zo\u00eb the Bold')
+  })
+
+  it('reads a blank term as empty', () => {
+    expect(cleanTerm(' \t\n ')).toBe('')
   })
 })
 
@@ -50,6 +79,12 @@ describe('newTerms', () => {
   it('matches the current list under the same normalization as incoming', () => {
     expect(newTerms([' The Grey Wolf ', 'Café'], ['the grey wolf', 'Café'])).toEqual([])
   })
+
+  it('returns the terms it adds clean, still matching by normalizeTerm', () => {
+    expect(
+      newTerms(['the grey wolf'], ['The  Grey  Wolf', 'the  innkeeper', 'Cafe\u0301', 'caf\u00e9']),
+    ).toEqual(['the innkeeper', 'Caf\u00e9'])
+  })
 })
 
 describe('modelTermFits', () => {
@@ -57,6 +92,14 @@ describe('modelTermFits', () => {
     expect(modelTermFits('a'.repeat(120))).toBe(true)
     expect(modelTermFits(`  ${'a'.repeat(120)}\n`)).toBe(true)
     expect(modelTermFits('a'.repeat(121))).toBe(false)
+  })
+
+  it('measures the term as stored, so a whitespace run or a decomposed mark counts once', () => {
+    // 124 characters trimmed, 120 as stored.
+    expect(modelTermFits(`${'a'.repeat(60)}     ${'a'.repeat(59)}`)).toBe(true)
+    // 122 UTF-16 units decomposed, 61 composed.
+    expect(modelTermFits('e\u0301'.repeat(61))).toBe(true)
+    expect(modelTermFits(`${'a'.repeat(60)} ${'a'.repeat(60)}`)).toBe(false)
   })
 })
 

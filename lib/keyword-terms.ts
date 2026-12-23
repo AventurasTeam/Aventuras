@@ -8,22 +8,28 @@ export function normalizeTerm(s: string): string {
   return oneLine(s).toLowerCase().normalize('NFC')
 }
 
+/** A term as stored: whitespace runs collapsed to one space, trimmed, NFC. */
+export function cleanTerm(s: string): string {
+  return oneLine(s).normalize('NFC')
+}
+
 /**
- * retrieval.md → Keywords schema: the longest term a model may store, trimmed. A keyword is a name
- * or a short phrase, so a longer one is dropped or refused, never cut; the user's own are unbounded.
+ * retrieval.md → Keywords schema: the longest term a model may store, measured as stored
+ * (`cleanTerm`). A keyword is a name or a short phrase, so a longer one is dropped or refused,
+ * never cut; the user's own are unbounded.
  */
 export const MODEL_TERM_MAX = 120
 
 export function modelTermFits(term: string): boolean {
-  return term.trim().length <= MODEL_TERM_MAX
+  return cleanTerm(term).length <= MODEL_TERM_MAX
 }
 
-/** Trimmed terms, one per `normalizeTerm` key with the first spelling kept; blanks dropped. */
+/** Terms through `cleanTerm`, one per `normalizeTerm` key, first spelling kept; blanks dropped. */
 export function dedupeTerms(terms: readonly string[]): string[] {
   return newTerms([], terms)
 }
 
-/** `incoming` terms `current` lacks by `normalizeTerm`: trimmed, first spelling kept, no blanks. */
+/** `incoming` terms `current` lacks by `normalizeTerm`: cleaned, first spelling kept, no blanks. */
 export function newTerms(current: readonly string[], incoming: readonly string[]): string[] {
   const seen = new Set(current.map(normalizeTerm))
   const added: string[] = []
@@ -31,7 +37,7 @@ export function newTerms(current: readonly string[], incoming: readonly string[]
     const key = normalizeTerm(term)
     if (key === '' || seen.has(key)) continue
     seen.add(key)
-    added.push(term.trim())
+    added.push(cleanTerm(term))
   }
   return added
 }

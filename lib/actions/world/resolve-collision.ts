@@ -62,8 +62,8 @@ export type CollisionResolution =
       loserId: string
       fromLoser: readonly MergeScalar[]
       /**
-       * Terms the user dropped (tags trimmed, keywords by `normalizeTerm`), never final lists: the
-       * build unions the rows as they stand when it commits.
+       * Terms the user dropped (tags by `cleanTerm`, keywords by `normalizeTerm`), never final
+       * lists: the build unions the rows as they stand when it commits.
        */
       deselectedTags: readonly string[]
       deselectedKeywords: readonly string[]
