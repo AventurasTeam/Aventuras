@@ -9,14 +9,26 @@ import { cn } from '@/lib/utils'
 
 import { formatJSON } from './json-block-format'
 
-type JSONBlockProps = {
-  /** Object to pretty-print. Stringified with `JSON.stringify(_, null, 2)`; falls back to `String(data)` for circular refs. */
-  data: unknown
+type JSONBlockProps = (
+  | {
+      /**
+       * Pretty-printed with `JSON.stringify(_, null, 2)`, `String(data)` for circular refs. A
+       * string is JSON too: quoted, its newlines escaped.
+       */
+      data: unknown
+      text?: never
+    }
+  | {
+      /** Shown and copied verbatim: a body that isn't JSON, such as an event stream. */
+      text: string
+      data?: never
+    }
+) & {
   className?: string
 }
 
-export function JSONBlock({ data, className }: JSONBlockProps) {
-  const formatted = useMemo(() => formatJSON(data), [data])
+export function JSONBlock({ data, text, className }: JSONBlockProps) {
+  const formatted = useMemo(() => text ?? formatJSON(data), [data, text])
 
   return (
     <View className={cn('relative', className)}>
