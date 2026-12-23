@@ -950,6 +950,22 @@ describe('runRetrieval — failure stages', () => {
     },
     {
       stage: 'query_embed',
+      via: 'reading the query embed result throwing',
+      // embedTexts' own throws are classified; reading what it resolved is not guarded.
+      arm: (fault) => ({
+        embedTexts: async () => ({
+          get vectors(): Float32Array[] {
+            throw fault
+          },
+          dim: DIM,
+        }),
+      }),
+      floor: true,
+      queries: true,
+      bundles: [],
+    },
+    {
+      stage: 'query_embed',
       via: 'the query vectors failing to distribute',
       arm: (fault) => {
         vi.mocked(distributeQueryVectors).mockImplementationOnce(() => {
