@@ -53,8 +53,8 @@ Three storage modes coexist:
   oldest request/response bodies evicted past the retained-body byte
   ceiling — 50 MiB desktop/web, 20 MiB native) and structured log
   entries (~500 cap). No story dimension; ring buffers ordered by
-  arrival, so a main-process entry's `emittedAt` can be older than the
-  one before it.
+  arrival, so the `emittedAt` of a main-process entry, or of one
+  `holdGatedLogs()` releases, can be older than the one before it.
 
 All three in-memory slices live in **one renderer-side Zustand
 `diagnosticsStore`** with three slices: `turnCaptures`,
@@ -1597,7 +1597,7 @@ UI cost scales with what's visible, not buffer churn.
 **Master gate OFF → all sinks no-op at function entry**, except the
 `ALWAYS_RECORDED` kinds' store write (Console mirroring, above). A
 rejection loop (e.g. inside a poll) could in principle push a steady
-stream through this path — still O(1) per push and bounded by the
+stream through this path — each push the same copy, bounded by the
 same 500-entry cap as everything else, just not gate-suppressed.
 
 ## Memory ceiling
@@ -1729,7 +1729,7 @@ stack }`, functions/symbols/bigints stringified). Sanitization and
   the buffer in order. If no subscriber in a live send pass takes a
   record (`delivered === 0`), it falls back to the pre-attach buffer,
   still within the cap.
-- **Subscriber lifecycle:** Stored in `Map<WebContents, () => void>`
+- **Subscriber lifecycle:** Stored in `Map<MainLogSender, () => void>`
   with teardown callbacks detaching on explicit unsubscribe,
   `destroyed`, `render-process-gone`, and committed main-frame
   `did-navigate` (matching `windowGuards` in `electron/main.ts` — Expo
@@ -1814,8 +1814,10 @@ ALWAYS_RECORDED.has(kind)`, plus `isDiagnosticsDebugEnabled()` for
   `knownSecrets`). In `ready`, drained boot records thus evaluate
   against the hydrated gate and populated secret list. In
   `config-corrupt` the settings never loaded and the gate reads its
-  defaults: a gated main record drained then is dropped, and an
-  always-recorded one lands.
+  defaults: in a release build a gated main record drained then is
+  dropped, and an always-recorded one lands. In dev,
+  `isDevDiagnosticsForced()` keeps the master gate on, so only a `debug`
+  record drops.
 - **Diagnostics Hub (Tab 4 — Logs):** No new columns, filter chips, or
   subsystem entries. Main-process records order reverse-chronologically by
   `emittedAt`, show `—` in the `actionId` column, and identify their

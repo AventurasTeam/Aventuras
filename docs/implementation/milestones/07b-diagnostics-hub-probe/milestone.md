@@ -810,7 +810,7 @@ in code; the Logs tab shows the fields as it shows any.
   catch that rethrows a typed error holding the cause and the list of
   prepared targets, each a table and a row id, and keeping the cause's
   message, which callers log. The port gains `describeWriteError(e)`
-  (`lib/pipeline/runtime/action-port.ts:12-63`), on the precedent of
+  (`lib/pipeline/runtime/action-port.ts:13-63`), on the precedent of
   `describeReplayError` (`:46`), bound in
   `lib/actions/delta/action-port.ts`. It answers for that typed error
   and for nothing else, so a handler's throw, or a throw after the
