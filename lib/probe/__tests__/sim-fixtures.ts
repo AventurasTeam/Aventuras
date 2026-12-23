@@ -19,7 +19,6 @@ import {
   rankAll,
   rankPerType,
   RANKER_DEFAULTS,
-  RETRIEVAL_TYPES,
   runRetrieval,
   tokenCost,
   type Candidate,
@@ -32,7 +31,7 @@ import {
   type RetrievalSuccess,
   type RetrievalType,
 } from '@/lib/retrieval'
-import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
+import { perType, retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 import { loadChapterRanges } from '@/lib/retrieval/source-rows'
 import { buildEntityViews } from '@/lib/world'
@@ -70,8 +69,10 @@ export type StoryExtension = {
   hits?: readonly (readonly [id: string, x: number, y: number])[]
 }
 
-const perType = <T>(value: (type: RetrievalType) => T): Record<RetrievalType, T> =>
-  Object.fromEntries(RETRIEVAL_TYPES.map((type) => [type, value(type)])) as Record<RetrievalType, T>
+const unit = (...xs: number[]): Float32Array => {
+  const n = Math.hypot(...xs)
+  return Float32Array.from(xs, (x) => x / n)
+}
 
 const BRANCH = 'br_a'
 const ROW = { branchId: BRANCH, createdAt: 1, updatedAt: 1, embeddingStale: 0 as const }
@@ -85,10 +86,7 @@ const HITS: readonly (readonly [id: string, x: number, y: number])[] = [
   ['th_done', 1, 0.3],
   ['th_open', 0.7, 0.6],
 ]
-const blob = (x: number, y: number): Uint8Array => {
-  const n = Math.hypot(x, y)
-  return new Uint8Array(Float32Array.from([x / n, y / n]).buffer)
-}
+const blob = (x: number, y: number): Uint8Array => new Uint8Array(unit(x, y).buffer)
 
 // Chapters 1-3 are closed, so 4 is open; ages come from the stamp join, awareness rows and store
 // states (parity.test.ts → "a pass whose rows decay").
@@ -289,7 +287,7 @@ const QUERY_VECTORS = [Float32Array.from([1, 0]), Float32Array.from([0.8, 0.6])]
 const lastSeenIn = (entryId: string) =>
   ({ lastSeenAt: { entryId, locationId: null, worldTime: 0 } }) as never
 
-const STORE_ENTITIES = [
+export const STORE_ENTITIES = [
   makeEntity({ id: 'char_gone', kind: 'character', name: 'Tam', state: lastSeenIn('e_ch3') }),
   makeEntity({ id: 'char_near', kind: 'character', name: 'Odo', state: lastSeenIn('e_open') }),
 ]
@@ -429,11 +427,6 @@ export async function passFixture(
 
 const CRAFTED_BUDGET = 10_000
 
-const unit = (...xs: number[]): Float32Array => {
-  const n = Math.hypot(...xs)
-  return Float32Array.from(xs, (x) => x / n)
-}
-
 type RowSpec = {
   id: string
   name: string
@@ -494,7 +487,7 @@ const chapter = (spec: RowSpec & { chapterNumber: number }): Candidate => ({
   chapterNumber: spec.chapterNumber,
 })
 
-const PROSE = [
+export const PROSE = [
   'The lantern guild sealed the drowned archive the night the tide came in early.',
   'Mira counted the tide marks twice before she trusted the number she had written.',
   'A courier reached the west gate at dusk carrying nothing but an empty seal case.',
@@ -506,7 +499,7 @@ const PROSE = [
 ]
 
 // Costs more than the saturated budget on its own: candidate_too_large beside over_budget.
-const LONG_PROSE = [
+export const LONG_PROSE = [
   'The inventory of the drowned archive runs to four hundred rolls, of which the',
   'guild admits to sixty, and the rest are entered under a name nobody at the',
   'waterline will say aloud. Mira read the whole of it once, in a single night,',
@@ -517,7 +510,7 @@ const LONG_PROSE = [
 // One dominant axis per row over small non-negative off-axis components: MMR's diversity term
 // varies per round, and no pairwise cosine is negative.
 const OFF_AXIS = [0.05, 0.12, 0.2, 0.08, 0.15, 0.1, 0.18, 0.06]
-const SPREAD = OFF_AXIS.map((_, i) =>
+export const SPREAD = OFF_AXIS.map((_, i) =>
   unit(...OFF_AXIS.map((__, j) => (i === j ? 1 : OFF_AXIS[(i * 3 + j) % OFF_AXIS.length]))),
 )
 
@@ -1009,43 +1002,31 @@ const TAIL_HAPPENING_PROSE = [
 // Three equal sims per row, so each chapter blends to its own value under any weights.
 const TAIL_CHAPTER_SIMS = [0.8, 0.75, 0.7, 0.62, 0.55]
 
-const tailVector = (axis: number): Float32Array => {
-  const raw = Array.from({ length: 5 }, (_, j) => (j === axis ? 1 : 0.1 + 0.04 * ((axis + j) % 5)))
-  const norm = Math.hypot(...raw)
-  return Float32Array.from(raw, (x) => x / norm)
-}
+const tailVector = (axis: number): Float32Array =>
+  unit(...Array.from({ length: 5 }, (_, j) => (j === axis ? 1 : 0.1 + 0.04 * ((axis + j) % 5))))
 
-const tailChapter = (i: number): Candidate => ({
-  kind: 'chapter',
-  id: `chap_tail_${i}`,
-  displayName: `Chapter ${i + 1}`,
-  chapterNumber: i + 1,
-  renderedText: TAIL_CHAPTER_PROSE[i],
-  sims: [TAIL_CHAPTER_SIMS[i], TAIL_CHAPTER_SIMS[i], TAIL_CHAPTER_SIMS[i]],
-  vector: tailVector(i),
-  chaptersOld: 0,
-  pinSignal: 0,
-  // The weakest chapter alone has a hit: fourth of five at the default kwBoost, so cut by a top-3
-  // pre-filter, and first of five once kwBoost passes 0.25.
-  keywordHits: i === 4 ? ['tide'] : [],
-  embeddingStale: false,
-})
+const tailChapter = (i: number): Candidate =>
+  chapter({
+    id: `chap_tail_${i}`,
+    chapterNumber: i + 1,
+    name: `Chapter ${i + 1}`,
+    text: TAIL_CHAPTER_PROSE[i],
+    sims: [TAIL_CHAPTER_SIMS[i], TAIL_CHAPTER_SIMS[i], TAIL_CHAPTER_SIMS[i]],
+    vector: tailVector(i),
+    // The weakest chapter alone has a hit: fourth of five at the default kwBoost, so cut by a top-3
+    // pre-filter, and first of five once kwBoost passes 0.25.
+    keywordHits: i === 4 ? ['tide'] : [],
+  })
 
-const tailHappening = (i: number, occurredAtEntryId: string | null): Candidate => ({
-  kind: 'happening',
-  id: `hap_tail_${i}`,
-  displayName: `Happening ${i + 1}`,
-  renderedText: TAIL_HAPPENING_PROSE[i],
-  sims: [0.7 - 0.1 * i, 0.68 - 0.1 * i, 0.66 - 0.1 * i],
-  vector: tailVector(i),
-  chaptersOld: 0,
-  pinSignal: 0,
-  keywordHits: [],
-  embeddingStale: false,
-  commonKnowledge: false,
-  occurredAtEntryId,
-  awarenessIds: [`aw_tail_${i}`],
-})
+const tailHappening = (i: number, occurredAtEntryId: string | null): Candidate =>
+  happening({
+    id: `hap_tail_${i}`,
+    name: `Happening ${i + 1}`,
+    text: TAIL_HAPPENING_PROSE[i],
+    sims: [0.7 - 0.1 * i, 0.68 - 0.1 * i, 0.66 - 0.1 * i],
+    vector: tailVector(i),
+    occurredAtEntryId,
+  })
 
 /**
  * Five chapters cut at the top three, the tail holding a row a kwBoost edit lifts; happenings

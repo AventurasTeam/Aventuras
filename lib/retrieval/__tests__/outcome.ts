@@ -20,7 +20,7 @@ import {
   type RetrievalType,
 } from '../types'
 
-const perType = <T>(value: (type: RetrievalType) => T): Record<RetrievalType, T> =>
+export const perType = <T>(value: (type: RetrievalType) => T): Record<RetrievalType, T> =>
   Object.fromEntries(RETRIEVAL_TYPES.map((t) => [t, value(t)])) as Record<RetrievalType, T>
 
 // A hand-shaped stack can describe slots no pass emits.

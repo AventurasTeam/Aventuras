@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { CaptureCandidate, ProbeCapturePayload, StorySettings } from '@/lib/db'
 import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
+import { perType } from '@/lib/retrieval/__tests__/outcome'
 
 import { allFixtures, oracleRank, passFixture, type SimFixture } from './sim-fixtures'
 
@@ -46,9 +47,7 @@ const injectionMarks = (payload: ProbeCapturePayload): string[] =>
 const withoutVectors = (payload: ProbeCapturePayload): ProbeCapturePayload => ({
   ...payload,
   capture_mode: 'light',
-  pools: Object.fromEntries(
-    TYPES.map((type) => [type, payload.pools[type].map(({ vector: _, ...row }) => row)]),
-  ) as ProbeCapturePayload['pools'],
+  pools: perType((type) => payload.pools[type].map(({ vector: _, ...row }) => row)),
 })
 
 describe('allFixtures', () => {

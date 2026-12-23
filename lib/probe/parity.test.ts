@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Entity, ProbeCapturePayload, ThreadStatus } from '@/lib/db'
-import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
 import {
   countTokens,
   rankPerType,
@@ -26,7 +25,15 @@ import {
   settings,
   successCapture,
 } from './__tests__/fixtures'
-import { seedDecayingStory, stubbedVec, twoSeatFixture } from './__tests__/sim-fixtures'
+import {
+  LONG_PROSE,
+  PROSE,
+  seedDecayingStory,
+  SPREAD,
+  STORE_ENTITIES,
+  stubbedVec,
+  twoSeatFixture,
+} from './__tests__/sim-fixtures'
 import { buildCapturePayload } from './payload'
 import { capturesForStoryQuery, decodeCapture } from './read'
 import { replayType } from './replay'
@@ -37,43 +44,6 @@ type PoolRow = ProbeCapturePayload['pools']['happenings'][number]
 // A decoded payload is a cast over JSON.parse, so a stored row can lack a field its type requires.
 const without = (row: PoolRow, field: string): PoolRow =>
   Object.fromEntries(Object.entries(row).filter(([key]) => key !== field)) as PoolRow
-
-const unit = (...xs: number[]): Float32Array => {
-  const n = Math.hypot(...xs)
-  return Float32Array.from(xs, (x) => x / n)
-}
-
-// One dominant axis per row over a rotated tail of small components: distinct,
-// so MMR's diversity term varies per round rather than staying constant and
-// letting the replay agree for the wrong reason; non-negative, so no pairwise
-// cosine can come out negative and *raise* an MMR score above the floor.
-const OFF_AXIS = [0.05, 0.12, 0.2, 0.08, 0.15, 0.1, 0.18, 0.06]
-const AXES = OFF_AXIS.length
-const VECTORS = Array.from({ length: AXES }, (_, i) =>
-  unit(...Array.from({ length: AXES }, (_, j) => (i === j ? 1 : OFF_AXIS[(i * 3 + j) % AXES]))),
-)
-
-const PROSE = [
-  'The lantern guild sealed the drowned archive the night the tide came in early.',
-  'Mira counted the tide marks twice before she trusted the number she had written.',
-  'A courier reached the west gate at dusk carrying nothing but an empty seal case.',
-  'The bridge fell on the third night of the siege and took the gatehouse with it.',
-  'Halvard traded the ledger for passage and never said what the ledger had held.',
-  'Salt water reached the second shelf, so the older rolls were moved to the gallery.',
-  'Two apprentices swore the archive door had been bolted from the inside all morning.',
-  'The guild reads the tide before it reads anything else, and it always has.',
-]
-
-// Costs more than the saturated budget on its own, so that state exercises
-// candidate_too_large alongside over_budget. Prose, not a repeated character:
-// the real tokenizer is what prices these rows.
-const LONG_PROSE = [
-  'The inventory of the drowned archive runs to four hundred rolls, of which the',
-  'guild admits to sixty, and the rest are entered under a name nobody at the',
-  'waterline will say aloud. Mira read the whole of it once, in a single night,',
-  'and afterwards she stopped signing the tide book with her own hand. The gallery',
-  'was flooded again by spring, which the guild recorded as weather.',
-].join(' ')
 
 const CHAPTER_ID = 'ch_closed'
 const BOOSTED_ENTRY_IDS = new Set(['ent_h0', 'ent_h4'])
@@ -95,7 +65,7 @@ const happening = (n: number, spec: HappeningSpec): Candidate => ({
   kind: 'happening',
   id: `hp_${n}`,
   displayName: `Happening ${n}`,
-  vector: VECTORS[n],
+  vector: SPREAD[n],
   awarenessIds: [`aw_${n}`],
   ...spec,
 })
@@ -106,7 +76,7 @@ const lore = (n: number, spec: LoreSpec): Candidate => ({
   kind: 'lore',
   id: `lo_${n}`,
   displayName: `Lore ${n}`,
-  vector: VECTORS[n],
+  vector: SPREAD[n],
   ...spec,
 })
 
@@ -842,10 +812,6 @@ describe('replayType', () => {
 // End to end over SQLite source rows, so ages come from the stamp join, awareness rows and store
 // states. Chapters 1-3 are closed, so 4 is open. Only the KNN is stubbed (all rows, own direction).
 describe('parity — a pass whose rows decay', () => {
-  const BRANCH = 'br_a'
-  const lastSeenIn = (entryId: string) =>
-    ({ lastSeenAt: { entryId, locationId: null, worldTime: 0 } }) as never
-
   it('replays each decaying type to the traces the pass produced', async () => {
     const { sqlite, runInTransaction } = await seedDecayingStory()
     const outcome = await runRetrieval(
@@ -861,7 +827,7 @@ describe('parity — a pass whose rows decay', () => {
         runInTransaction,
       },
       {
-        branchId: BRANCH,
+        branchId: 'br_a',
         modelId: 'Xenova/all-MiniLM-L6-v2',
         dim: 2,
         budgets: settings.retrievalBudgets,
@@ -869,20 +835,7 @@ describe('parity — a pass whose rows decay', () => {
         sceneCharacterIds: ['char_pov', 'char_pov2'],
         sceneEntityIds: [],
         currentLocationId: null,
-        storeEntities: [
-          makeEntity({
-            id: 'char_gone',
-            kind: 'character',
-            name: 'Tam',
-            state: lastSeenIn('e_ch3'),
-          }),
-          makeEntity({
-            id: 'char_near',
-            kind: 'character',
-            name: 'Odo',
-            state: lastSeenIn('e_open'),
-          }),
-        ],
+        storeEntities: STORE_ENTITIES,
         recentProse: '',
         scanText: '',
         keywordRetrieval: { mode: 'boost', budgetShare: 0.5, cascade: false, cascadeMaxDepth: 2 },
@@ -917,7 +870,7 @@ describe('replayType — what a row was', () => {
   const spec = (n: number) => ({
     renderedText: PROSE[n],
     sims: [0.82, 0.74, 0.69],
-    vector: VECTORS[n],
+    vector: SPREAD[n],
     chaptersOld: 0,
     pinSignal: 0,
     keywordHits: [],
