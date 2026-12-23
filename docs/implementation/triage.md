@@ -216,11 +216,9 @@ slice-planning gate forces its resolution before that slice is planned.
     replay without `pin_signal`, `chapters_old`, `chapter_boost_applied`
     or `kw_boost_value`, or with one row's `sims` value nulled, selects
     differently and says so nowhere, and a null `common_knowledge` passes
-    where a missing one is refused. A repeated `target_id`, or a keyword
-    seat that is also a pool row, comes back as a faithful wrong
-    selection. A lost `drop_reason` or score reads as a change. Only a
-    writer bug can store such a row, since a read checks the blob's
-    checksum. Closing it takes a schema for the pool rows.
+    where a missing one is refused. A lost `drop_reason` or score reads as
+    a change. Only a writer bug can store such a row, since a read checks
+    the blob's checksum. Closing it takes a schema for the pool rows.
   - The type of a pool row lets its outcome fields disagree: `selected`,
     `drop_reason`, `mmr_rank`, `mmr_score`, `tokens_estimated` and
     `display_text` move together in the ranker and not in

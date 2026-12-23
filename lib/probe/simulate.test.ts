@@ -607,6 +607,8 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
   }
   const trimmed = fixtureNamed('pre-filtered')[mode]
   const unranked = trimmed.pools.happenings.find((r) => r.mmr_rank === null)?.target_id ?? ''
+  const seatedTwice = fixtureNamed('two-seats')[mode]
+  const firstSeat = seatedTwice.keyword_injections[0].target_id
 
   it('walks the unedited capture', () => {
     expect(ranked.length).toBeGreaterThan(1)
@@ -725,6 +727,28 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
         `^Error: capture happenings row ${unranked} is pre-filtered but carries tokens_estimated 0$`,
       ),
     ],
+    [
+      'two rows under one target_id',
+      () => withRow(payload, 'happenings', atRank(1), { target_id: atRank(0) }),
+      new RegExp(`^Error: capture happenings holds ${atRank(0)} twice$`),
+    ],
+    [
+      'two keyword seats of one row',
+      () => ({
+        ...seatedTwice,
+        keyword_injections: seatedTwice.keyword_injections.map((i) => ({
+          ...i,
+          target_id: seatedTwice.keyword_injections[0].target_id,
+        })),
+      }),
+      new RegExp(`^Error: capture lore holds ${firstSeat} twice$`),
+    ],
+    [
+      'a keyword seat still in its pool',
+      () =>
+        withRow(seatedTwice, 'lore', seatedTwice.pools.lore[0].target_id, { target_id: firstSeat }),
+      new RegExp(`^Error: capture lore holds ${firstSeat} twice$`),
+    ],
   ])('throws a plain Error on %s', (_label, corrupt, message) => {
     const thrown = thrownBy(() => simulateCapture(corrupt(), {}))
 
@@ -739,23 +763,6 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
     }, payload)
 
     expect(() => simulateCapture(corrupt, {})).toThrow(/^capture chapters row/)
-  })
-})
-
-describe('the deep path', () => {
-  it('throws on a captured row the replay ranks no trace for', () => {
-    const { deep } = fixtureNamed('pass-inject')
-    const [row] = deep.pools.lore
-    const corrupt: ProbeCapturePayload = {
-      ...deep,
-      keyword_injections: deep.keyword_injections.map((i) =>
-        i.target_kind === 'lore' && i.seated ? { ...i, target_id: row.target_id } : i,
-      ),
-    }
-
-    expect(() => simulateCapture(corrupt, {})).toThrow(
-      `replay traced no row for capture lore row ${row.target_id}`,
-    )
   })
 })
 

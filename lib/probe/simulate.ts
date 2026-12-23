@@ -324,6 +324,12 @@ function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow
   if (pool.length !== counted) {
     throw new Error(`capture ${type} holds ${pool.length} rows, but its funnel counted ${counted}`)
   }
+  // Results are keyed by id. A cut keyword row may sit in the pool too; a seated one left it.
+  const ids = new Set<string>()
+  for (const { target_id } of [...seatsOf(payload, type), ...pool]) {
+    if (ids.has(target_id)) throw new Error(`capture ${type} holds ${target_id} twice`)
+    ids.add(target_id)
+  }
   const byRank: (ProvenRow | undefined)[] = ranked.map(() => undefined)
   for (const row of ranked) {
     const at = `capture ${type} row ${row.target_id}`

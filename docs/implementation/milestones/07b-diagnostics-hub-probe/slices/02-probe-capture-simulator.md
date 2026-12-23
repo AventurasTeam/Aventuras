@@ -939,8 +939,8 @@ answers are in [Implementation notes](#implementation-notes).
   the blob's checksum. The shape guard also proves `funnels`,
   `params.retrievalBudgets`, the captured cascade, each keyword
   injection's kind, identity, seat and cost, and each pool row's kind and
-  identity. Both paths throw on a pool that doesn't match its funnel, on a
-  row with no `selected` flag, on a ranked row that lost its rank, score,
+  identity. Both paths throw on a pool that doesn't match its funnel, on an
+  id a type holds twice, on a row with no `selected` flag, on a ranked row that lost its rank, score,
   bypass flag or cost, and on a pre-filtered row that carries one. Without
   that, such a row came back as a faithful result or as
   `pre-filtered-row`. An edit can't supply a budget the
