@@ -107,6 +107,16 @@ export function redactResponseHeaders(headers: Record<string, string>): Record<s
   )
 }
 
+// `+` is literal in userinfo, so this isn't the query's decoding.
+function isSecretUserinfo(part: string): boolean {
+  if (knownSecrets.has(part)) return true
+  try {
+    return knownSecrets.has(decodeURIComponent(part))
+  } catch {
+    return false
+  }
+}
+
 // A fragment isn't parsed as params (an endpoint ending in '#' puts the whole query there), so
 // only the substring pass scrubs it: a key under that pass's floor stays.
 export function redactUrl(url: string): string {
@@ -114,11 +124,11 @@ export function redactUrl(url: string): string {
   const parsed = new URL(url, base)
   let changed = false
 
-  if (knownSecrets.has(parsed.username)) {
+  if (isSecretUserinfo(parsed.username)) {
     parsed.username = REDACTED
     changed = true
   }
-  if (knownSecrets.has(parsed.password)) {
+  if (isSecretUserinfo(parsed.password)) {
     parsed.password = REDACTED
     changed = true
   }
@@ -147,20 +157,39 @@ export function redactUrl(url: string): string {
     : `${parsed.pathname}${parsed.search}${parsed.hash}`
 }
 
-// Splits the query off by hand, for a URL `new URL` refuses.
-export function redactUrlQuery(url: string): string {
+// Greedy to the last `@` of the authority: a raw one in a password belongs to it.
+const USERINFO_PATTERN = /^([a-z][a-z\d+.-]*:\/\/)([^/?#]*)@/i
+
+function redactRawUserinfo(url: string): string {
+  return url.replace(USERINFO_PATTERN, (_match, scheme: string, userinfo: string) => {
+    const colon = userinfo.indexOf(':')
+    const parts = colon === -1 ? [userinfo] : [userinfo.slice(0, colon), userinfo.slice(colon + 1)]
+    const redacted = parts.map((part) => (isSecretUserinfo(part) ? REDACTED : part))
+    return `${scheme}${redacted.join(':')}@`
+  })
+}
+
+function redactRawQuerySegment(segment: string): string {
+  const valueStart = segment.indexOf('=') + 1
+  if (valueStart === 0) return segment
+  // Decoded as redactUrl's searchParams decode it; a malformed % sequence stays as written.
+  const value = new URLSearchParams(`v=${segment.slice(valueStart)}`).get('v') ?? ''
+  return knownSecrets.has(value) ? `${segment.slice(0, valueStart)}${REDACTED}` : segment
+}
+
+function redactRawQuery(url: string): string {
   const [beforeFragment] = url.split('#', 1)
   const queryStart = beforeFragment.indexOf('?') + 1
   if (queryStart === 0) return url
 
-  const entries = Array.from(new URLSearchParams(beforeFragment.slice(queryStart)).entries())
-  if (!entries.some(([, value]) => knownSecrets.has(value))) return url
+  const query = beforeFragment.slice(queryStart).split('&').map(redactRawQuerySegment).join('&')
+  return `${url.slice(0, queryStart)}${query}${url.slice(beforeFragment.length)}`
+}
 
-  const redacted = new URLSearchParams()
-  for (const [key, value] of entries) {
-    redacted.append(key, knownSecrets.has(value) ? REDACTED : value)
-  }
-  return `${url.slice(0, queryStart)}${redacted.toString()}${url.slice(beforeFragment.length)}`
+// For a URL `new URL` refuses. Only a matched part changes: re-encoding the rest would hide a raw
+// key in it from the substring pass.
+export function redactUnparsedUrl(url: string): string {
+  return redactRawQuery(redactRawUserinfo(url))
 }
 
 const EMBEDDED_URL_PATTERN = /https?:\/\/[^\s)"'>]+/gi
@@ -182,10 +211,10 @@ export function redactUrlsInText(text: string): string {
     try {
       return redactUrl(url) + noise
     } catch {
-      // Userinfo and path go unchecked here, so it must not fail silently: a key shorter than
-      // MIN_SUBSTRING_SECRET_LENGTH in either reaches the log.
+      // The path goes unchecked here, so it must not fail silently: a key shorter than
+      // MIN_SUBSTRING_SECRET_LENGTH there reaches the log.
       logger.warn('provider.url_redaction_failed', { length: match.length })
-      return redactUrlQuery(url) + noise
+      return redactUnparsedUrl(url) + noise
     }
   })
 }

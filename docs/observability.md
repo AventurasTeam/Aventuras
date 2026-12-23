@@ -306,8 +306,8 @@ convention, and the expectation that subsystems route through
   `RECONCILE_EMBED_TIMEOUT_MS` bound, so every namesake went unscored)
 - `retrieval.*` — `embed_failed`, `stale_after_sync`, `timing`, `scores`
 - `provider.*` — `url_redaction_failed`
-  (the URL pass failed to parse a span and redacted only its query —
-  userinfo and path go unchecked, so it must not fail silently),
+  (the URL pass failed to parse a span and checked only its userinfo
+  and query — the path goes unchecked, so it must not fail silently),
   `narrative_stream_failed` (error: a stream error that fails the turn,
   with its detail and, for a rejection, the status and redacted URL),
   `http_call_buffer_full`, `wizard_assist_failed` and
@@ -934,11 +934,12 @@ begins a row, with the call's method and redacted URL and no headers or
 body, fails it with the thrown error and rethrows that error. A header
 the request refuses is usually the pasted key with a stray character,
 so no header is stored. `beginCall` never throws on a URL it can't
-parse: it redacts its query, then the text. On a call through the AI SDK, the
-SDK builds its own `Headers` first, so a header value the platform
-refuses throws there and leaves no row; only the catalog fetch and
-`Test` record that case. Android's whatwg-fetch `Request` refuses
-neither a URL nor a header value, so there neither fails at the build.
+parse: it redacts its userinfo and query by hand, then the text. On a
+call through the AI SDK, the SDK builds its own `Headers` first, so a
+header value the platform refuses throws there and leaves no row; only
+the catalog fetch and `Test` record that case. Android's whatwg-fetch
+`Request` refuses neither a URL nor a header value, so there neither
+fails at the build.
 
 #### Pairing
 
@@ -1520,8 +1521,8 @@ The in-memory-only stance changes the privacy profile materially.
 
   The URL-aware pass isolates a secret only when it sits in a query
   param or userinfo **and** the parser can cleanly isolate it — both
-  conditions matter (in a span `new URL` refuses, only the query is
-  split off, by hand). It never touches a URL's **path segment**
+  conditions matter (in a span `new URL` refuses, userinfo and query
+  are split off by hand). It never touches a URL's **path segment**
   (`/keys/lm-studio/models` passes through untouched regardless of key
   length), and it recognizes only a specific, enumerated set of
   trailing terminators — `.` `,` `;` `:` `]` `}` and a V8 `:line:col`
@@ -1533,8 +1534,8 @@ The in-memory-only stance changes the privacy profile materially.
   pass; a 6+ character key still falls through to the substring pass
   in that case, but a shorter one reaches the store as-is. Also
   unprotected either way: a secret present only percent-encoded
-  outside an `http(s)://` URL's query, or JSON-escaped, since nothing
-  else is decoded before matching —
+  outside an `http(s)://` URL's query and userinfo, or JSON-escaped,
+  since nothing else is decoded before matching —
   `decodeURIComponent` or `JSON.parse` recovers the raw value from
   what's stored. A URL **fragment** (`#access_token=…`, the OAuth
   implicit-grant shape) isn't structurally parsed at all, though a 6+

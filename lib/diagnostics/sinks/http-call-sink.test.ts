@@ -825,4 +825,21 @@ describe('httpCallSink', () => {
 
     expect(rowOf(id).url).toBe('ws://example.test:99999/v1/models?key=***')
   })
+
+  it('redacts an encoded key in userinfo from the url and error of a refused call', () => {
+    registerProviderSecrets({ apiKey: 'private+token/abc=' })
+    const url = 'https://user:private%2Btoken%2Fabc%3D@example.test/v1'
+
+    const id = httpCallSink.beginCall({ method: 'GET', url, requestHeaders: {} })
+    httpCallSink.failCall(
+      id,
+      new TypeError(`Request cannot be constructed from a URL that includes credentials: ${url}`),
+    )
+
+    expect(rowOf(id).url).toBe('https://user:***@example.test/v1')
+    expect(rowOf(id).error).toBe(
+      'Request cannot be constructed from a URL that includes credentials: https://user:***@example.test/v1',
+    )
+    expect(JSON.stringify(rowOf(id))).not.toContain('private%2Btoken')
+  })
 })

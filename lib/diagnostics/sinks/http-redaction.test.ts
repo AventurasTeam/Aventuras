@@ -215,6 +215,127 @@ describe('http redaction', () => {
     ).toBe('https://example.test:99999/v1?key=***#part=a%20b&flag')
   })
 
+  it('leaves a companion value for the substring pass in a URL that fails to parse', () => {
+    registerKeys('private/token')
+    expect(
+      redactSecretsInText(
+        'https://example.test:99999/v1?key=private/token&note=prefix-private/token',
+      ),
+    ).toBe('https://example.test:99999/v1?key=***&note=prefix-***')
+  })
+
+  it('keeps every other query segment byte for byte beside a redacted one', () => {
+    registerKeys('private+token')
+    expect(
+      redactUrlsInText(
+        'https://example.test:99999/v1?flag&note=a%20b+c&key=private%2Btoken&&=x&p=a/b#f%20g',
+      ),
+    ).toBe('https://example.test:99999/v1?flag&note=a%20b+c&key=***&&=x&p=a/b#f%20g')
+  })
+
+  it('reads a query value of a URL that fails to parse as a form value', () => {
+    registerKeys('k 1', 'a=1')
+    expect(redactUrlsInText('https://example.test:99999/v1?key=k+1&t=a=1')).toBe(
+      'https://example.test:99999/v1?key=***&t=***',
+    )
+  })
+
+  const USERINFO_KEYS = [
+    ['an encoded key', 'private+token/abc=', 'private%2Btoken%2Fabc%3D'],
+    ['a key under the substring floor', '123', '123'],
+    ['an encoded key under the floor', 'k/1', 'k%2F1'],
+  ]
+
+  it.each(USERINFO_KEYS)(
+    'redacts %s as the user or the password of a URL that parses',
+    (_name, secret, written) => {
+      registerKeys(secret)
+      expect(redactUrl(`https://${written}@example.test/v1`)).toBe('https://***@example.test/v1')
+      expect(redactUrl(`https://user:${written}@example.test/v1`)).toBe(
+        'https://user:***@example.test/v1',
+      )
+    },
+  )
+
+  it.each(USERINFO_KEYS)(
+    'redacts %s as the user or the password of a URL that fails to parse',
+    (_name, secret, written) => {
+      registerKeys(secret)
+      expect(redactSecretsInText(`at https://${written}@example.test:99999/v1`)).toBe(
+        'at https://***@example.test:99999/v1',
+      )
+      expect(redactSecretsInText(`at HTTPS://user:${written}@example.test:99999/v1`)).toBe(
+        'at HTTPS://user:***@example.test:99999/v1',
+      )
+    },
+  )
+
+  it('matches a userinfo part as written, not only decoded', () => {
+    registerKeys('k%41')
+    expect(redactUrl('https://user:k%41@example.test/v1')).toBe('https://user:***@example.test/v1')
+    expect(redactUrlsInText('https://k%41@example.test:99999/v1')).toBe(
+      'https://***@example.test:99999/v1',
+    )
+  })
+
+  it('ends userinfo at the last @ of the authority and splits it at the first colon', () => {
+    registerKeys('k@1', 'k:2')
+    expect(redactUrlsInText('https://user:k@1@example.test:99999/v1')).toBe(
+      'https://user:***@example.test:99999/v1',
+    )
+    expect(redactUrlsInText('https://user:k:2@example.test:99999/v1')).toBe(
+      'https://user:***@example.test:99999/v1',
+    )
+  })
+
+  it.each([
+    'https://[example/v1?next=:123@host',
+    'https://[example?next=:123@host',
+    'https://[example/:123@host',
+    'https://[example#:123@host',
+  ])('does not read an @ past the authority as userinfo in %s', (url) => {
+    registerKeys('123')
+    expect(() => new URL(url)).toThrow(TypeError)
+    expect(redactUrlsInText(url)).toBe(url)
+  })
+
+  it('takes a malformed % sequence in a query value as written', () => {
+    registerKeys('private+token', 'k%z')
+    expect(redactUrlsInText('https://example.test:99999/v1?a=%zz&b=k%z&key=private%2Btoken')).toBe(
+      'https://example.test:99999/v1?a=%zz&b=***&key=***',
+    )
+  })
+
+  it('takes a malformed % sequence in userinfo as written', () => {
+    registerKeys('private+token', 'k%z')
+    expect(redactUrl('https://%zz:private%2Btoken@example.test/v1')).toBe(
+      'https://%zz:***@example.test/v1',
+    )
+    expect(redactUrlsInText('https://%zz:private%2Btoken@example.test/v1')).toBe(
+      'https://%zz:***@example.test/v1',
+    )
+    expect(redactUrlsInText('https://%zz:private%2Btoken@example.test:99999/v1')).toBe(
+      'https://%zz:***@example.test:99999/v1',
+    )
+    expect(redactUrlsInText('https://k%z:%zz@example.test:99999/v1')).toBe(
+      'https://***:%zz@example.test:99999/v1',
+    )
+  })
+
+  it.each([
+    ['parses', 'ollama:11434/ollama/v1'],
+    ['fails to parse', 'ollama:99999/ollama/v1'],
+  ])(
+    'matches a short key exactly, never inside the host or path of a URL that %s',
+    (_how, rest) => {
+      registerKeys('ollama')
+      expect(redactUrlsInText(`https://${rest}`)).toBe(`https://${rest}`)
+      expect(redactUrlsInText(`https://ollama-user:ollama@${rest}?key=ollama&m=ollama-2`)).toBe(
+        `https://ollama-user:***@${rest}?key=***&m=ollama-2`,
+      )
+    },
+  )
+
   it('redacts a keyed URL followed by ordinary trailing punctuation', () => {
     registerKeys('sk-test-abc')
     expect(redactUrlsInText('for https://a.test/v1?api_key=sk-test-abc: Unauthorized')).toBe(
