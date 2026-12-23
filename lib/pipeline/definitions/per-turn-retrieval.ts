@@ -1,6 +1,6 @@
 import { boundedSignal } from '@/lib/abort'
 import { openChapterNumber } from '@/lib/chapters'
-import { inheritedEntryMetadata, queryRows, type CaptureFailureStage } from '@/lib/db'
+import { inheritedEntryMetadata, queryRows } from '@/lib/db'
 import { isDiagnosticsEnabled } from '@/lib/diagnostics'
 import { composeRetrievalEmbedDeps, refreshEmbeddingStatus } from '@/lib/embedder-swap'
 import { generateId } from '@/lib/ids'
@@ -23,7 +23,6 @@ import {
   RETRIEVAL_TYPES,
   RetrievalFaultError,
   runRetrieval,
-  type RetrievalPartial,
   type RetrievalType,
 } from '@/lib/retrieval'
 import { chaptersStore } from '@/lib/stores'
@@ -45,11 +44,14 @@ import type { PhaseContext, PhaseEmittedEvent, PhaseResult } from '../types'
 
 export const RETRIEVAL_PHASE_NAME = 'retrieval'
 
-type FailUnexpected = (
-  stage: CaptureFailureStage,
-  error: unknown,
-  partial: RetrievalPartial | null,
-) => Promise<void>
+type FailedOutcome = Extract<CaptureOutcome, { ok: false }>
+
+/** A CaptureOutcome less what captureProbe adds: a good pass's mode, a failed one's model. */
+type Probed =
+  | Omit<Extract<CaptureOutcome, { ok: true }>, 'mode'>
+  | Omit<FailedOutcome, 'embeddingModelId'>
+
+type FailUnexpected = (error: unknown, reached: FailedOutcome['reached']) => Promise<void>
 
 export async function* retrievalPhase(
   ctx: PhaseContext,
@@ -91,7 +93,7 @@ async function* boundedRetrieval(
 
   // Never throws: whatever can is inside writeProbeCapture's try, so no capture replaces the error
   // a failure path rethrows.
-  const captureProbe = async (probed: CaptureOutcome): Promise<void> => {
+  const captureProbe = async (probed: Probed): Promise<void> => {
     // Read now, not from ctx.runSettings, so a mid-pass toggle is honored; the story gate is the
     // pass-start snapshot (observability.md → Store ownership and gate wiring).
     const appGateOn = isDiagnosticsEnabled()
@@ -120,8 +122,6 @@ async function* boundedRetrieval(
         actionExcerpt: tail.kind === 'user_action' ? actionExcerpt(tail.content) : '',
         chapterNumber: openChapterNumber([...chaptersStore.getChapters(branchId).values()]),
         capturedAt: Date.now(),
-        embeddingModelId: modelId,
-        mode: reservation?.mode ?? 'light',
         appGateOn,
         storyGateOn,
         params: RANKER_DEFAULTS,
@@ -137,7 +137,9 @@ async function* boundedRetrieval(
           return countTokens(promptBuffer)
         },
         scanText,
-        outcome: probed,
+        outcome: probed.ok
+          ? { ...probed, mode: reservation?.mode ?? 'light' }
+          : { ...probed, embeddingModelId: modelId },
       },
     )
     // A failed write leaves the arm loaded: silently downgrading the next turn to light looks the
@@ -146,12 +148,15 @@ async function* boundedRetrieval(
   }
 
   // Logged whatever the gates say: with the probe off it is the only record of the stage.
-  const failUnexpected: FailUnexpected = async (stage, error, partial) => {
-    ctx.log.warn('retrieval.unexpected_failed', { stage, detail: captureFailureDetail(error) })
+  const failUnexpected: FailUnexpected = async (error, reached) => {
+    ctx.log.warn('retrieval.unexpected_failed', {
+      stage: reached.stage,
+      detail: captureFailureDetail(error),
+    })
     await captureProbe({
       ok: false,
-      failure: { reason: 'unexpected', stage, detail: messageOf(error) },
-      partial,
+      failure: { reason: 'unexpected', detail: messageOf(error) },
+      reached,
     })
   }
 
@@ -165,7 +170,7 @@ async function* boundedRetrieval(
   } catch (error) {
     // Unexpected whatever its class: a failed listing or stored-dims read is no embedder fault
     // (generation-pipeline.md → Fatal error categories).
-    await failUnexpected('resolve', error, null)
+    await failUnexpected(error, { stage: 'resolve' })
     throw error
   }
   // A cancel during the listing or the probe outranks whatever the resolve raised or returned.
@@ -175,8 +180,8 @@ async function* boundedRetrieval(
   if (settled.expired) {
     await captureProbe({
       ok: false,
-      failure: { reason: 'call', stage: 'resolve', detail: EMBED_TIMED_OUT_DETAIL },
-      partial: null,
+      failure: { reason: 'call', detail: EMBED_TIMED_OUT_DETAIL },
+      reached: { stage: 'resolve' },
     })
     // A probe the bound cut off still fails the run as init; the capture keeps the timeout.
     if ('status' in embedder) return embedder
@@ -188,8 +193,8 @@ async function* boundedRetrieval(
     const { reason, detail } = embedder.error
     await captureProbe({
       ok: false,
-      failure: { reason, stage: 'resolve', detail },
-      partial: null,
+      failure: { reason, detail },
+      reached: { stage: 'resolve' },
     })
     return embedder
   }
@@ -234,7 +239,7 @@ async function* boundedRetrieval(
     })
   } catch (error) {
     if (ctx.abortSignal.aborted) return { status: 'aborted' }
-    await failUnexpected('pre_read', error, null)
+    await failUnexpected(error, { stage: 'pre_read' })
     throw error
   }
 
@@ -243,8 +248,8 @@ async function* boundedRetrieval(
   if (bounded.expired()) {
     await captureProbe({
       ok: false,
-      failure: { reason: 'call', stage: 'pre_read', detail: EMBED_TIMED_OUT_DETAIL },
-      partial: null,
+      failure: { reason: 'call', detail: EMBED_TIMED_OUT_DETAIL },
+      reached: { stage: 'pre_read' },
     })
     ctx.log.warn('retrieval.embed_failed', { reason: 'call', staleCount: null })
     return embedTimeoutFailure()
@@ -320,11 +325,11 @@ async function* boundedRetrieval(
     // Captured at the stage the pass reached. The run files a fault by what was thrown, so the
     // wrapper never leaves the phase (generation-pipeline.md → Fatal error categories).
     if (error instanceof RetrievalFaultError) {
-      await failUnexpected(error.stage, error.cause, error.partial)
+      await failUnexpected(error.cause, error.partial)
       throw error.cause
     }
     // Thrown before the pass began, composing its embed deps.
-    await failUnexpected('sync', error, null)
+    await failUnexpected(error, { stage: 'sync' })
     throw error
   } finally {
     bounded.dispose()
@@ -352,12 +357,8 @@ async function* boundedRetrieval(
     // probe.md → Failed captures: a timeout is captured as `call`, whatever reason the run keeps.
     await captureProbe({
       ok: false,
-      failure: {
-        reason: expired ? 'call' : failure.reason,
-        stage: outcome.partial.stage,
-        detail: failure.detail,
-      },
-      partial: outcome.partial,
+      failure: { reason: expired ? 'call' : failure.reason, detail: failure.detail },
+      reached: outcome.partial,
     })
     return { status: 'failed', error: { kind: 'embedder', ...failure } }
   }
@@ -425,7 +426,7 @@ async function* boundedRetrieval(
     ctx.log.warn('retrieval.candidate_too_large', { ...row, typeBudget: budgets[row.type] })
 
   ctx.intermediates[RETRIEVAL_INTERMEDIATE_KEY] = outcome
-  await captureProbe({ ok: true, success: outcome })
+  await captureProbe({ ok: true, embeddingModelId: embedder.config.modelId, success: outcome })
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
 
   // Downstream of the abort poll on purpose: bumping a cancelled turn's counters

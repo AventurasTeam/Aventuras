@@ -1134,7 +1134,6 @@ describe('runRetrieval — failure stages', () => {
     expect(error.stage).toBe(stage)
     // The same reference: the phase rethrows it, and the orchestrator classifies what it gets.
     expect(error.cause).toBe(fault)
-    expect(error.partial.stage).toBe(stage)
     expect(error.partial.floor !== null).toBe(floor)
     expect(error.partial.queries !== null).toBe(queries)
     expect(Object.keys(error.partial.bundles)).toEqual(bundles)

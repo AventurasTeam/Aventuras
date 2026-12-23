@@ -3,7 +3,6 @@ import {
   type CaptureCandidate,
   type CaptureCandidateIdentity,
   type CaptureFailureReason,
-  type CaptureFailureStage,
   type CaptureKeywordInjection,
   type ProbeCapturePayload,
   type StorySettings,
@@ -42,18 +41,26 @@ import type { EntityViews } from '@/lib/world'
 
 export type CaptureFailure = {
   reason: CaptureFailureReason
-  stage: CaptureFailureStage
   /** Raw: buildCapturePayload stores it through captureFailureDetail. */
   detail: string
 }
 
+/** The pass never started: one of the phase's own steps failed, or composing the embed deps did. */
+export type PassNotStarted = { stage: 'resolve' | 'pre_read' | 'sync' }
+
 /**
  * What the phase hands the capture. No cancelled arm: a user stop is no fault and writes no
- * capture (probe.md → Failed captures). `partial` is null for a pass that never started.
+ * capture (probe.md → Failed captures). A failed pass is always captured light.
  */
 export type CaptureOutcome =
-  | { ok: true; success: RetrievalSuccess }
-  | { ok: false; failure: CaptureFailure; partial: RetrievalPartial | null }
+  | { ok: true; mode: 'light' | 'deep'; embeddingModelId: string; success: RetrievalSuccess }
+  | {
+      ok: false
+      /** Null when a resolve failure found no model named on the story. */
+      embeddingModelId: string | null
+      failure: CaptureFailure
+      reached: RetrievalPartial | PassNotStarted
+    }
 
 // A failure the pass returns is captured under its own kind, so each kind must be a reason.
 type EmbedderKindsAreReasons = [EmbedderErrorKind] extends [CaptureFailureReason] ? true : never
@@ -83,9 +90,6 @@ export type CapturePayloadInput = {
   actionExcerpt: string
   chapterNumber: number
   capturedAt: number
-  /** Null when a resolve failure found no model named on the story. */
-  embeddingModelId: string | null
-  mode: 'light' | 'deep'
   params: RankerParams
   settings: {
     retrievalBudgets: Record<RetrievalType, number>
@@ -345,14 +349,19 @@ const NOTHING_REACHED: Omit<RetrievalPartial, 'stage'> = {
 }
 
 export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePayload {
-  const { outcome, mode } = input
+  const { outcome } = input
+  const mode = outcome.ok ? outcome.mode : 'light'
   const {
     queries: stack,
     floor,
     bundles,
     keywordInjections,
     queryRedundancy,
-  } = outcome.ok ? outcome.success : (outcome.partial ?? NOTHING_REACHED)
+  } = outcome.ok
+    ? outcome.success
+    : 'queries' in outcome.reached
+      ? outcome.reached
+      : NOTHING_REACHED
 
   return {
     branch_id: input.branchId,
@@ -363,7 +372,7 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
     chapter_number: input.chapterNumber,
     captured_at: input.capturedAt,
     capture_mode: mode,
-    embedding_model_id: input.embeddingModelId,
+    embedding_model_id: outcome.embeddingModelId,
     capture_version: CAPTURE_VERSION,
     tokenizer: { ...TOKENIZER_IDENTITY },
     params: {
@@ -399,7 +408,7 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
       ? { failure_reason: null, failure_stage: null, failure_detail: null }
       : {
           failure_reason: outcome.failure.reason,
-          failure_stage: outcome.failure.stage,
+          failure_stage: outcome.reached.stage,
           failure_detail: captureFailureDetail(outcome.failure.detail),
         }),
   }

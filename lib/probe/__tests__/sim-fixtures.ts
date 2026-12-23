@@ -224,11 +224,10 @@ async function captureBoth(
       { runInTransaction: seeded.runInTransaction },
       captureInput({
         id: ids[mode],
-        mode,
         params: inputs.params,
         settings: { ...settings, retrievalBudgets: { ...inputs.budgets }, keywordRetrieval },
         scanText,
-        outcome: successCapture(outcome),
+        outcome: successCapture(outcome, mode),
       }),
     )
     // The writer swallows its own failures, and an unwritten capture leaves nothing to decode.

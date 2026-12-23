@@ -53,10 +53,10 @@ export async function writeProbeCapture(
           input.targetEntryId,
           input.actionId,
           input.capturedAt,
-          input.mode,
-          input.embeddingModelId,
           // Read off the payload, not re-derived: column and payload field are one
           // value, and a new CaptureOutcome arm must not teach only one of them.
+          payload.capture_mode,
+          payload.embedding_model_id,
           payload.failure_reason,
           summary,
           bytes,

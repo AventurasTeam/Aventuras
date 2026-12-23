@@ -12,6 +12,7 @@ import {
   type CandidateKind,
   type RankerParams,
 } from '@/lib/retrieval'
+import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
 
 import { captureInput, failureCapture } from './__tests__/fixtures'
 import { compressPayload } from './compress'
@@ -221,11 +222,10 @@ describe('assertCaptureShape', () => {
   const failed = (): Record<string, unknown> => ({
     ...buildCapturePayload(
       captureInput({
-        outcome: failureCapture({
-          reason: 'unexpected',
-          stage: 'knn',
-          detail: 'SQLITE_BUSY: database is locked',
-        }),
+        outcome: failureCapture(
+          { reason: 'unexpected', detail: 'SQLITE_BUSY: database is locked' },
+          retrievalPartial({ stage: 'knn' }),
+        ),
       }),
     ),
     structural_floor: [FLOOR_ROW],

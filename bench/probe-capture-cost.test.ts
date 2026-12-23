@@ -55,8 +55,6 @@ function captureInputFor(outcome: RetrievalSuccess, mode: 'light' | 'deep'): Cap
     actionExcerpt: 'What does the party do next?',
     chapterNumber: 61,
     capturedAt: Date.now(),
-    embeddingModelId: 'bench-model',
-    mode,
     params: RANKER_DEFAULTS,
     settings: {
       retrievalBudgets: STORY_SETTINGS_DEFAULTS.retrievalBudgets,
@@ -70,7 +68,7 @@ function captureInputFor(outcome: RetrievalSuccess, mode: 'light' | 'deep'): Cap
     promptBufferTokens: 2_400,
     // The default one-entry surface, so the payload is sized like a real one.
     scanText: 'What does the party do next?\nThe bridge fell during the third night of the siege.',
-    outcome: { ok: true, success: outcome },
+    outcome: { ok: true, mode, embeddingModelId: 'bench-model', success: outcome },
   }
 }
 

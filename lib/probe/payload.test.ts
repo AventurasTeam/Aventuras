@@ -57,7 +57,6 @@ const identity = {
   actionExcerpt: '',
   chapterNumber: 1,
   capturedAt: 1_700_000_000_000,
-  embeddingModelId: 'Xenova/all-MiniLM-L6-v2',
   promptBufferTokens: 0,
   scanText: '',
 }
@@ -114,15 +113,12 @@ const chapterBundle = () =>
 // Failed captures): the sync-stage failure below reaches neither.
 const queryEmbedFailureOutcome = () =>
   failureCapture(
-    { reason: 'call', stage: 'query_embed', detail: 'provider unreachable' },
+    { reason: 'call', detail: 'provider unreachable' },
     retrievalPartial({ stage: 'query_embed', queries: queryStack() }),
   )
 
 const syncStageFailureOutcome = () =>
-  failureCapture(
-    { reason: 'init', stage: 'sync', detail: 'embedder session never came up' },
-    retrievalPartial(),
-  )
+  failureCapture({ reason: 'init', detail: 'embedder session never came up' }, retrievalPartial())
 
 // runRetrievalPass seats chapters.bundles before the rest of the pass, because
 // chapters rank first to feed the happenings boost — so a KNN failure after
@@ -130,7 +126,7 @@ const syncStageFailureOutcome = () =>
 // ones (probe.md -> Failed captures, "KNN error").
 const knnFailureOutcome = () =>
   failureCapture(
-    { reason: 'call', stage: 'knn', detail: 'KNN blew up' },
+    { reason: 'call', detail: 'KNN blew up' },
     retrievalPartial({
       stage: 'knn',
       queries: queryStack(),
@@ -318,7 +314,6 @@ const floorOver = (
 const floorRowsFor = (floor: StructuralFloor): StructuralFloorRow[] =>
   buildCapturePayload({
     ...identity,
-    mode: 'light',
     settings,
     params: RANKER_DEFAULTS,
     outcome: successCapture(retrievalSuccess({ floor })),
@@ -333,7 +328,6 @@ describe('buildCapturePayload', () => {
   it('carries the documented light-mode field inventory', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(),
@@ -372,7 +366,6 @@ describe('buildCapturePayload', () => {
   it('files a keyword seat as an injection, never as a candidate', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(
@@ -408,7 +401,6 @@ describe('buildCapturePayload', () => {
   it('carries an empty injection list on a failed pass', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: syncStageFailureOutcome(),
@@ -426,8 +418,6 @@ describe('buildCapturePayload', () => {
       actionExcerpt: 'I draw the blade.',
       chapterNumber: 3,
       capturedAt: 1_700_000_000_123,
-      embeddingModelId: 'Xenova/all-MiniLM-L6-v2',
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       promptBufferTokens: 0,
@@ -455,7 +445,6 @@ describe('buildCapturePayload', () => {
     const outcome = successOutcome()
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(outcome),
@@ -476,7 +465,6 @@ describe('buildCapturePayload', () => {
   it('captures a bundle built from the shared fixture shorthand', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(
@@ -490,7 +478,6 @@ describe('buildCapturePayload', () => {
   it('maps a candidate trace field-for-field into the pool, light mode', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(),
@@ -527,7 +514,6 @@ describe('buildCapturePayload', () => {
 
   const emittedPayload = buildCapturePayload({
     ...identity,
-    mode: 'light',
     settings,
     params: RANKER_DEFAULTS,
     outcome: successCapture(
@@ -565,7 +551,6 @@ describe('buildCapturePayload', () => {
     const stack = queryStack({ emittedQueries: ['marsh nobility'] })
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(
@@ -586,7 +571,6 @@ describe('buildCapturePayload', () => {
   it('leaves the fixed slots null on both redundancy fields', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(
@@ -606,13 +590,9 @@ describe('buildCapturePayload', () => {
   it('nulls redundancy on a failed pass that never built a query stack', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: failureCapture(
-        { reason: 'call', stage: 'sync', detail: 'sync blew up' },
-        retrievalPartial(),
-      ),
+      outcome: failureCapture({ reason: 'call', detail: 'sync blew up' }, retrievalPartial()),
     })
 
     expect(payload.queries).toHaveLength(3)
@@ -624,7 +604,6 @@ describe('buildCapturePayload', () => {
   it('prices each query with the real tokenizer', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(),
@@ -648,7 +627,6 @@ describe('buildCapturePayload', () => {
 
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(outcome),
@@ -666,10 +644,9 @@ describe('buildCapturePayload', () => {
   it('stores candidate vectors in deep mode, and no query vector in either', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'deep',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: successCapture(),
+      outcome: successCapture(undefined, 'deep'),
     })
 
     expect(payload.pools.lore[0].vector).toEqual([1, 0])
@@ -692,11 +669,11 @@ describe('buildCapturePayload', () => {
 
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'deep',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(
         retrievalSuccess({ bundles: { lore: bundle }, queries: queryStack() }),
+        'deep',
       ),
     })
 
@@ -708,7 +685,6 @@ describe('buildCapturePayload', () => {
   it('carries the reached partial state on a query-embed failure', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: queryEmbedFailureOutcome(),
@@ -722,7 +698,6 @@ describe('buildCapturePayload', () => {
   it('captures nothing but empty queries and zeroed funnels on a sync-stage failure', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: syncStageFailureOutcome(),
@@ -752,7 +727,6 @@ describe('buildCapturePayload', () => {
   it('captures a populated chapters bundle and four empty ones on a KNN failure', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: knnFailureOutcome(),
@@ -770,7 +744,6 @@ describe('buildCapturePayload', () => {
     const payload = buildCapturePayload({
       ...identity,
       scanText: 'I draw the blade.\nThe Veilstone hummed.',
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(),
@@ -784,10 +757,9 @@ describe('buildCapturePayload', () => {
     const payload = buildCapturePayload({
       ...identity,
       scanText: 'The Veilstone hummed.',
-      mode: 'deep',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: successCapture(),
+      outcome: successCapture(undefined, 'deep'),
     })
 
     expect(payload.scan_text).toBe('The Veilstone hummed.')
@@ -799,7 +771,6 @@ describe('buildCapturePayload', () => {
     const payload = buildCapturePayload({
       ...identity,
       promptBufferTokens: 1840,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(retrievalSuccess({ floor: floorFixture() })),
@@ -815,7 +786,6 @@ describe('buildCapturePayload', () => {
   it('carries the failure reason so a payload alone can refuse simulation', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'deep',
       settings,
       params: RANKER_DEFAULTS,
       outcome: queryEmbedFailureOutcome(),
@@ -827,7 +797,6 @@ describe('buildCapturePayload', () => {
   it('writes all three failure fields null on a good pass', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(),
@@ -843,7 +812,6 @@ describe('buildCapturePayload', () => {
   it("writes a failure's reason, its stage and its detail", () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: knnFailureOutcome(),
@@ -861,11 +829,10 @@ describe('buildCapturePayload', () => {
   it('carries all a late failure reached: queries, redundancy, floor, pools and injections', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: failureCapture(
-        { reason: 'unexpected', stage: 'rank_all', detail: 'ranker gave up' },
+        { reason: 'unexpected', detail: 'ranker gave up' },
         retrievalPartial({
           stage: 'rank_all',
           queries: queryStack({ emittedQueries: ['marsh nobility'] }),
@@ -897,28 +864,12 @@ describe('buildCapturePayload', () => {
     expect(payload.keyword_injections.map((i) => i.target_id)).toEqual(['l1'])
   })
 
-  it('reads the stage off the failure, not off the partial it carries', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      mode: 'light',
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: failureCapture(
-        { reason: 'unexpected', stage: 'knn', detail: 'vec0 is gone' },
-        retrievalPartial({ stage: 'sync' }),
-      ),
-    })
-
-    expect(payload.failure_stage).toBe('knn')
-  })
-
   it('stores the detail through captureFailureDetail, never raw', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: failureCapture({ reason: 'unexpected', stage: 'pre_read', detail: ' \n ' }),
+      outcome: failureCapture({ reason: 'unexpected', detail: ' \n ' }, { stage: 'pre_read' }),
     })
 
     expect(payload.failure_detail).toBe('unknown error')
@@ -928,15 +879,13 @@ describe('buildCapturePayload', () => {
   it('writes the absent slots and nothing else for a pass that never started', () => {
     const payload = buildCapturePayload({
       ...identity,
-      embeddingModelId: null,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
-      outcome: failureCapture({
-        reason: 'init',
-        stage: 'resolve',
-        detail: 'embedder not configured: no-model',
-      }),
+      outcome: failureCapture(
+        { reason: 'init', detail: 'embedder not configured: no-model' },
+        { stage: 'resolve' },
+        null,
+      ),
     })
 
     expect(payload.queries.map((q) => [q.source, q.text, q.redundancy, q.redundancy_k])).toEqual([
@@ -977,7 +926,6 @@ describe('buildCapturePayload', () => {
 
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(
@@ -999,7 +947,6 @@ describe('buildCapturePayload', () => {
   it('emits one structural-floor row per seat: scene, location, faction, held and loose items, threads, pins', () => {
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(retrievalSuccess({ floor: floorFixture() })),
@@ -1284,7 +1231,6 @@ it('refuses to price a held item no in-scene holder lists', () => {
   expect(() =>
     buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(retrievalSuccess({ floor })),
@@ -1353,7 +1299,6 @@ describe('structural-floor formulas match the templates that render them', () =>
     const rendered = renderFloor(true)
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(retrievalSuccess({ floor: floorFixture() })),
@@ -1507,7 +1452,6 @@ describe("the story's keyword setting", () => {
     }
     const payload = buildCapturePayload({
       ...identity,
-      mode: 'light',
       settings: { ...settings, keywordRetrieval },
       params: RANKER_DEFAULTS,
       outcome: successCapture(successOutcome()),
@@ -1646,7 +1590,6 @@ describe('what a captured candidate was', () => {
   const capture = () =>
     buildCapturePayload({
       ...identity,
-      mode: 'light',
       params: RANKER_DEFAULTS,
       settings,
       outcome: successCapture(

@@ -411,7 +411,6 @@ async function storedPayload(
     { runInTransaction },
     captureInput({
       id: 'pc_parity',
-      mode: 'deep',
       params: state.params,
       settings: {
         ...settings,
@@ -419,6 +418,7 @@ async function storedPayload(
       },
       outcome: successCapture(
         retrievalSuccess({ bundles: { [state.type]: prod }, queries: stack }),
+        'deep',
       ),
     }),
   )
@@ -547,7 +547,6 @@ describe('replay recomputes rather than echoing', () => {
     })
     const payload = buildCapturePayload(
       captureInput({
-        mode: 'deep',
         params: capturedParams,
         settings: {
           ...settings,
@@ -555,6 +554,7 @@ describe('replay recomputes rather than echoing', () => {
         },
         outcome: successCapture(
           retrievalSuccess({ bundles: { lore: captured }, queries: queryStack() }),
+          'deep',
         ),
       }),
     )
@@ -826,9 +826,9 @@ describe('replayType', () => {
       { runInTransaction },
       captureInput({
         id: 'pc_light',
-        mode: 'light',
         outcome: successCapture(
           retrievalSuccess({ bundles: { happenings: prod }, queries: queryStack() }),
+          'light',
         ),
       }),
     )
@@ -898,7 +898,7 @@ describe('parity — a pass whose rows decay', () => {
 
     const written = await writeProbeCapture(
       { runInTransaction },
-      captureInput({ id: 'pc_decay', mode: 'deep', outcome: successCapture(outcome) }),
+      captureInput({ id: 'pc_decay', outcome: successCapture(outcome, 'deep') }),
     )
     expect(written).toBe('written')
     const q = capturesForStoryQuery('st_1')

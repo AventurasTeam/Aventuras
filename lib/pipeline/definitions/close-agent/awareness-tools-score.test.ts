@@ -135,8 +135,6 @@ describe('a pin moves a score', () => {
       actionExcerpt: '',
       chapterNumber: 60,
       capturedAt: 1,
-      embeddingModelId: MODEL,
-      mode: 'light',
       params: RANKER_DEFAULTS,
       settings: {
         retrievalBudgets: STORY_SETTINGS_DEFAULTS.retrievalBudgets,
@@ -147,7 +145,7 @@ describe('a pin moves a score', () => {
       },
       promptBufferTokens: 0,
       scanText: '',
-      outcome: { ok: true, success: outcome },
+      outcome: { ok: true, mode: 'light', embeddingModelId: MODEL, success: outcome },
     })
     const oath = capture.pools.happenings.find((row) => row.target_id === OATH)
     if (oath === undefined) throw new Error('the oath never reached the happenings pool')

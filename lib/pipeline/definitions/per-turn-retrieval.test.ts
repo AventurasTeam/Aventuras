@@ -983,7 +983,7 @@ describe('retrieval phase — pass faults', () => {
     seedOpenStory()
     const locked = new Error('SQLITE_BUSY: database is locked')
     runRetrievalMock.mockRejectedValue(
-      new RetrievalFaultError(locked, 'knn', retrievalPartial({ stage: 'knn' })),
+      new RetrievalFaultError(locked, retrievalPartial({ stage: 'knn' })),
     )
 
     await expect(runRetrievalPhase()).rejects.toBe(locked)
@@ -3280,7 +3280,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
     setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     const cause = new Error('vec0: no such column: distance')
-    runRetrievalMock.mockRejectedValue(new RetrievalFaultError(cause, 'knn', knnPartial()))
+    runRetrievalMock.mockRejectedValue(new RetrievalFaultError(cause, knnPartial()))
     const log = spyLogger()
 
     await expect(runRetrievalPhase(undefined, runInTransaction, undefined, log)).rejects.toBe(cause)
@@ -3307,7 +3307,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
       (controller) => {
         runRetrievalMock.mockImplementation(async () => {
           controller.abort()
-          throw new RetrievalFaultError(new Error('vec0: interrupted'), 'knn', knnPartial())
+          throw new RetrievalFaultError(new Error('vec0: interrupted'), knnPartial())
         })
       },
     ],
@@ -3377,7 +3377,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
       (error) => {
         runRetrievalMock.mockImplementation(async () => {
           vi.advanceTimersByTime(300_000)
-          throw new RetrievalFaultError(error, 'knn', knnPartial())
+          throw new RetrievalFaultError(error, knnPartial())
         })
       },
     ],
@@ -3453,7 +3453,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
       'a pass fault',
       () => {
         runRetrievalMock.mockRejectedValue(
-          new RetrievalFaultError(new Error(DB_LOCKED), 'knn', knnPartial()),
+          new RetrievalFaultError(new Error(DB_LOCKED), knnPartial()),
         )
       },
     ],
@@ -3608,11 +3608,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
     setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     runRetrievalMock.mockRejectedValue(
-      new RetrievalFaultError(
-        'vec0 bridge gone',
-        'source_load',
-        retrievalPartial({ stage: 'source_load' }),
-      ),
+      new RetrievalFaultError('vec0 bridge gone', retrievalPartial({ stage: 'source_load' })),
     )
 
     await expect(runRetrievalPhase(undefined, runInTransaction)).rejects.toBe('vec0 bridge gone')

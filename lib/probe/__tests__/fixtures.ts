@@ -12,7 +12,7 @@ import {
 } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 
-import type { CaptureFailure, CaptureOutcome } from '../payload'
+import type { CaptureFailure, CaptureOutcome, PassNotStarted } from '../payload'
 import type { CaptureWriteInput } from '../writer'
 
 // Every scored field distinct: a same-valued pair (0, false, 0.605 == 0.605)
@@ -57,17 +57,18 @@ export const queryStack = (overrides: Partial<QueryStackInput> = {}) =>
 export const successOutcome = () =>
   retrievalSuccess({ bundles: { lore: loreBundle() }, queries: queryStack() })
 
-/** A capture of a pass that succeeded; `successOutcome()` unless one is given. */
-export const successCapture = (success: RetrievalSuccess = successOutcome()): CaptureOutcome => ({
-  ok: true,
-  success,
-})
+const MODEL_ID = 'Xenova/all-MiniLM-L6-v2'
 
-/** A capture of a failed pass. Omitting `partial` means the pass never started. */
+export const successCapture = (
+  success: RetrievalSuccess = successOutcome(),
+  mode: 'light' | 'deep' = 'light',
+): CaptureOutcome => ({ ok: true, mode, embeddingModelId: MODEL_ID, success })
+
 export const failureCapture = (
   failure: CaptureFailure,
-  partial: RetrievalPartial | null = null,
-): CaptureOutcome => ({ ok: false, failure, partial })
+  reached: RetrievalPartial | PassNotStarted,
+  embeddingModelId: string | null = MODEL_ID,
+): CaptureOutcome => ({ ok: false, embeddingModelId, failure, reached })
 
 export const settings: CaptureWriteInput['settings'] = {
   retrievalBudgets: { entities: 1200, lore: 1800, happenings: 1500, threads: 400, chapters: 600 },
@@ -114,8 +115,6 @@ export const captureInput = (overrides: Partial<CaptureWriteInput> = {}): Captur
   actionExcerpt: '',
   chapterNumber: 1,
   capturedAt: 1000,
-  embeddingModelId: 'Xenova/all-MiniLM-L6-v2',
-  mode: 'light',
   appGateOn: true,
   storyGateOn: true,
   params: RANKER_DEFAULTS,

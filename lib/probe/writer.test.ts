@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProbeCapturePayload } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
+import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
 
 import {
   captureInput,
@@ -84,16 +85,15 @@ describe('writeProbeCapture', () => {
   })
 
   it.each<[string, Partial<CaptureWriteInput>]>([
-    ['a light capture', { mode: 'light' }],
-    ['a deep capture', { mode: 'deep' }],
+    ['a light capture', { outcome: successCapture(undefined, 'light') }],
+    ['a deep capture', { outcome: successCapture(undefined, 'deep') }],
     [
       'a failed capture',
       {
-        outcome: failureCapture({
-          reason: 'call',
-          stage: 'query_embed',
-          detail: 'provider unreachable',
-        }),
+        outcome: failureCapture(
+          { reason: 'call', detail: 'provider unreachable' },
+          retrievalPartial({ stage: 'query_embed' }),
+        ),
       },
     ],
   ])(
@@ -130,8 +130,8 @@ describe('writeProbeCapture', () => {
         chapterNumber: 2,
         actionExcerpt: 'I draw the blade and step into the flooded hall.',
         outcome: failureCapture(
-          { reason: 'init', stage: 'resolve', detail: 'no embedding model is set for this story' },
-          null,
+          { reason: 'init', detail: 'no embedding model is set for this story' },
+          { stage: 'resolve' },
         ),
       }),
     )
@@ -155,11 +155,10 @@ describe('writeProbeCapture', () => {
     await writeProbeCapture(
       { runInTransaction },
       captureInput({
-        outcome: failureCapture({
-          reason: 'call',
-          stage: 'query_embed',
-          detail: 'provider unreachable',
-        }),
+        outcome: failureCapture(
+          { reason: 'call', detail: 'provider unreachable' },
+          retrievalPartial({ stage: 'query_embed' }),
+        ),
       }),
     )
 
@@ -173,12 +172,11 @@ describe('writeProbeCapture', () => {
     await writeProbeCapture(
       { runInTransaction },
       captureInput({
-        embeddingModelId: null,
-        outcome: failureCapture({
-          reason: 'init',
-          stage: 'resolve',
-          detail: 'embedder not configured: no-model',
-        }),
+        outcome: failureCapture(
+          { reason: 'init', detail: 'embedder not configured: no-model' },
+          { stage: 'resolve' },
+          null,
+        ),
       }),
     )
 

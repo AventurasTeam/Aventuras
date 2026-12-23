@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CAPTURE_VERSION, type ProbeCapturePayload } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { RANKER_DEFAULTS, type RankerParams } from '@/lib/retrieval'
+import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 
-import { captureInput, failureCapture, seededDb } from './__tests__/fixtures'
+import { captureInput, failureCapture, seededDb, successCapture } from './__tests__/fixtures'
 import { CaptureDecodeError, compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import {
@@ -66,18 +67,24 @@ describe('decodeCapture', () => {
     vi.restoreAllMocks()
   })
 
-  it('maps every field distinctly, with no positional transposition', async () => {
+  it.each([
+    ['a deep capture', successCapture(undefined, 'deep'), 'deep', null],
+    [
+      'a failed capture',
+      failureCapture(
+        { reason: 'call', detail: 'provider unreachable' },
+        retrievalPartial({ stage: 'query_embed' }),
+      ),
+      'light',
+      'call',
+    ],
+  ])('maps every field of %s to its own', async (_label, outcome, mode, reason) => {
     const { sqlite, runInTransaction } = await seededDb()
     const testInput = captureInput({
       id: 'pc_distinct',
       branchId: 'br_a',
       capturedAt: 4242,
-      mode: 'deep',
-      outcome: failureCapture({
-        reason: 'call',
-        stage: 'query_embed',
-        detail: 'provider unreachable',
-      }),
+      outcome,
     })
     await writeProbeCapture({ runInTransaction }, testInput)
 
@@ -88,8 +95,8 @@ describe('decodeCapture', () => {
     expect(decoded.id).toBe('pc_distinct')
     expect(decoded.branchId).toBe('br_a')
     expect(decoded.capturedAt).toBe(4242)
-    expect(decoded.captureMode).toBe('deep')
-    expect(decoded.failureReason).toBe('call')
+    expect(decoded.captureMode).toBe(mode)
+    expect(decoded.failureReason).toBe(reason)
     // The blob as it sits on disk, which is what a capture costs the database.
     const { payload: storedBlob } = sqlite
       .prepare('SELECT payload FROM probe_captures WHERE id = ?')

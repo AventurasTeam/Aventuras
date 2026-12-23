@@ -192,14 +192,16 @@ export type RetrievalPartial = {
  * must still fail as the orchestrator fault it is (generation-pipeline.md → Fatal error categories).
  */
 export class RetrievalFaultError extends Error {
-  readonly stage: RetrievalStage
   readonly partial: RetrievalPartial
 
-  constructor(cause: unknown, stage: RetrievalStage, partial: RetrievalPartial) {
-    super(`retrieval failed at ${stage}: ${messageOf(cause)}`, { cause })
+  constructor(cause: unknown, partial: RetrievalPartial) {
+    super(`retrieval failed at ${partial.stage}: ${messageOf(cause)}`, { cause })
     this.name = 'RetrievalFaultError'
-    this.stage = stage
     this.partial = partial
+  }
+
+  get stage(): RetrievalStage {
+    return this.partial.stage
   }
 }
 
@@ -294,7 +296,7 @@ export async function runRetrieval(
         partial,
       }
     }
-    throw new RetrievalFaultError(error, partial.stage, partial)
+    throw new RetrievalFaultError(error, partial)
   }
 }
 
