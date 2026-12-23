@@ -37,7 +37,8 @@ export function HubTabBadge({
   const label = hubBadgeLabel(count, tone)
   useEffect(() => diagnosticsHubStore.reportBadgeLabel(tab, label), [tab, label])
   return (
-    <View role="img" aria-label={label}>
+    // Not flattened by Fabric, and no focus stop of its own: the tab's name reads the label.
+    <View collapsable={false} role="img" aria-label={label}>
       {/* A tab trigger's text class (its weight, its hover recolour) must not reach the pill. */}
       <TextClassContext.Provider value={undefined}>
         <Tag tone={TAG_TONE[tone]}>{String(count)}</Tag>
