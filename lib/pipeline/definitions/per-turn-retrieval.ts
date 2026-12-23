@@ -87,7 +87,8 @@ async function* boundedRetrieval(
   const { open, entries, entities } = set
   const tail = entries.at(-1)
 
-  // What a capture reads of a pass that can fail before reaching them (probe.md → Failed captures).
+  // Declared early: a pass that fails before reaching these is still captured (probe.md → Failed
+  // captures).
   let modelId: string | null = open.settings.embedding_model_id || null
   let promptBuffer = ''
   let scanText = ''
@@ -95,13 +96,11 @@ async function* boundedRetrieval(
   // Never throws: whatever can is inside writeProbeCapture's try, so no capture replaces the error
   // a failure path rethrows.
   const captureProbe = async (probed: CaptureOutcome): Promise<void> => {
-    // The effective gate, read at capture time rather than from ctx.runSettings, so a mid-pass
-    // toggle is honored (observability.md → Store ownership and gate wiring). The story gate is
-    // the pass-start snapshot.
+    // Read now, not from ctx.runSettings, so a mid-pass toggle is honored; the story gate is the
+    // pass-start snapshot (observability.md → Store ownership and gate wiring).
     const appGateOn = isDiagnosticsEnabled()
     const storyGateOn = open.settings.probe_mode_active
-    // Returning before the arm is spent is what keeps a gated turn from
-    // spending a deep capture on a write that never happens.
+    // A gated turn writes nothing and must leave the deep arm loaded.
     if (!appGateOn || !storyGateOn) return
     // target_entry_id is NOT NULL and carries no sentinel, so a capture with
     // nothing to attribute itself to would be unreadable in the probe surface.
@@ -145,9 +144,8 @@ async function* boundedRetrieval(
         outcome: probed,
       },
     )
-    // A failed write leaves the arm loaded: the deep capture the user asked for
-    // has not happened yet, and silently downgrading the next turn to light is
-    // indistinguishable from the arm never firing.
+    // A failed write leaves the arm loaded: silently downgrading the next turn to light looks the
+    // same as the arm never firing.
     if (status === 'written' && reservation !== null) commitCaptureMode(reservation)
   }
 

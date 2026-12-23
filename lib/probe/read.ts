@@ -14,7 +14,7 @@ export type StoredCapture = {
   capturedAt: number
   captureMode: ProbeCapturePayload['capture_mode']
   failureReason: CaptureFailureReason | null
-  /** The stored blob's bytes, `length(payload)`, which SQLite answers without reading the blob. */
+  /** The stored blob's size in bytes, `length(payload)`. */
   storedSize: number | null
   payload: ProbeCapturePayload
 }

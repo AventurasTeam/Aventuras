@@ -123,7 +123,7 @@ const {
 
 vi.mock('@/lib/retrieval', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
-  // The real reads, watched: a case makes one reject or stall.
+  // The real functions, watched: a case makes one reject, stall or throw.
   real.readPromptBuffer = actual.readPromptBuffer as typeof readPromptBuffer
   real.readScanEntries = actual.readScanEntries as typeof readScanEntries
   real.buildScanText = actual.buildScanText as typeof buildScanText
@@ -493,7 +493,7 @@ const CACHED_PROVIDER: ProviderInstance = {
   ],
 }
 
-/** A provider-backed probe story on seedProbeStory's two entries; the gate is the case's. */
+/** A provider-backed probe story on seedProbeStory's two entries; the app gate is the case's. */
 async function seedProbeProviderStory(
   providers: ProviderInstance[],
   settings: Partial<StorySettings> = {},
@@ -2243,7 +2243,7 @@ describe('retrieval phase — probe capture', () => {
     expect(captureRows(sqlite)).toEqual([])
   })
 
-  // probe.md → Scope: the effective gate, which a development build forces on with the stored switch off.
+  // probe.md → Scope: the effective gate, which a dev build forces on with the stored switch off.
   it('captures under the effective gate while the stored switch is off', async () => {
     const { sqlite, runInTransaction } = await probeDb()
     await hydrateAppSettings(async () => ({
@@ -2998,7 +2998,7 @@ describe('retrieval phase — failure captures before the pass', () => {
     },
   )
 
-  // Every way a pass can end before it starts, whatever becomes of its capture.
+  // Ends before the pass; each keeps the deep request armed, even if its capture write fails.
   const EARLY_ENDS: { end: string; stage: string; arrange: () => void }[] = [
     {
       end: 'a returned resolve failure',

@@ -17,10 +17,7 @@ export type DropReason =
   | 'candidate_too_large'
   | 'not_dropped'
 
-/**
- * The pass's own boundaries in execution order (probe.md → Failed captures). Owned here because
- * the capture persists them; lib/retrieval tracks them on RetrievalPartial.stage.
- */
+/** The pass's stages in execution order, persisted by captures (probe.md → Failed captures). */
 export const RETRIEVAL_STAGES = [
   'sync',
   'source_load',
@@ -34,9 +31,8 @@ export const RETRIEVAL_STAGES = [
 export type RetrievalStage = (typeof RETRIEVAL_STAGES)[number]
 
 /**
- * Why a captured pass failed (probe.md → Failed captures): its own set, apart from
- * EmbedderErrorKind, which stays locked to the IPC envelope. lib/probe checks at compile
- * time that every embedder kind is one of these.
+ * Why a captured pass failed (probe.md → Failed captures). Apart from EmbedderErrorKind, which
+ * is locked to the IPC envelope; lib/probe compile-checks that each of its kinds is one of these.
  */
 export const CAPTURE_FAILURE_REASONS = ['init', 'call', 'unexpected'] as const
 export type CaptureFailureReason = (typeof CAPTURE_FAILURE_REASONS)[number]
@@ -221,9 +217,8 @@ export type ProbeCapturePayload = {
   prompt_buffer_tokens: number
   stale_counts: Record<RetrievalType, number>
   /**
-   * Mirrors the row's `failure_reason` so a payload alone can refuse
-   * simulation — replayType never sees the row (probe.md → Failed captures).
-   * The three failure fields are all null or all set.
+   * Mirrors the row's `failure_reason` so a payload alone can refuse simulation
+   * (probe.md → Failed captures). The three failure fields are all null or all set.
    */
   failure_reason: CaptureFailureReason | null
   failure_stage: CaptureFailureStage | null

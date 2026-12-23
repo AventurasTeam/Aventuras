@@ -73,7 +73,6 @@ const requirePlainObject = (field: string, value: unknown): void => {
     throw new CaptureShapeError(field, `must be an object, got ${typeOf(value)}`)
 }
 
-// The value itself where a refusal can show it, its type otherwise.
 const shown = (value: unknown): string =>
   typeof value === 'string'
     ? JSON.stringify(value)
@@ -164,9 +163,8 @@ export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCa
       sims.forEach((sim, j) => requireFiniteOrNull(`${field}.sims[${j}]`, sim))
     })
   }
-  // Required-and-nullable, all three together: `undefined` is refused rather than
-  // defaulted, since replayType reads the payload alone and a failed pass must read
-  // as failed there.
+  // All three required-and-nullable, `undefined` refused, not defaulted: replayType reads the
+  // payload alone, and a failed pass must read as failed there.
   const reason = payload.failure_reason
   const stage = payload.failure_stage
   const detail = payload.failure_detail

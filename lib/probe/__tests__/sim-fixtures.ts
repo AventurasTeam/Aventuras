@@ -842,7 +842,7 @@ const tailChapter = (i: number): Candidate => ({
   chaptersOld: 0,
   pinSignal: 0,
   // The weakest chapter alone has a hit: fourth of five at the default kwBoost, so cut by a top-3
-  // pre-filter, and first of five once kwBoost reaches 0.6.
+  // pre-filter, and first of five once kwBoost passes 0.25.
   keywordHits: i === 4 ? ['tide'] : [],
   embeddingStale: false,
 })

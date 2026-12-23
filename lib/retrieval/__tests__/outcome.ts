@@ -138,9 +138,8 @@ export function retrievalSuccess(over: RetrievalSuccessOverrides = {}): Retrieva
 }
 
 /**
- * A pass's partial. Defaults to the all-null shape a sync-stage failure carries,
- * at stage `sync` — the most restrictive real case — so a fixture only fills in
- * what its stage reached.
+ * A pass's partial, defaulting to the empty shape of a failure at stage `sync`, the most
+ * restrictive real case: a fixture fills in only what its stage reached.
  */
 export function retrievalPartial(over: Partial<RetrievalPartial> = {}): RetrievalPartial {
   return {

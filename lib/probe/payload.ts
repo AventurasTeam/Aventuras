@@ -392,8 +392,7 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
     structural_floor: floorRowsOf(floor),
     keyword_injections: keywordInjections.map(injectionOf),
     prompt_buffer_tokens: input.promptBufferTokens,
-    // Zero on a failure: the pass's one dirty-row scalar has no per-type split to spread
-    // across, so this stays zero rather than guessing which type(s) it belonged to.
+    // Zero on a failure: the pass's one dirty-row scalar has no per-type split.
     stale_counts: outcome.ok
       ? { ...outcome.success.staleCounts }
       : { entities: 0, lore: 0, happenings: 0, threads: 0, chapters: 0 },

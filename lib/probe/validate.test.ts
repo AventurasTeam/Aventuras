@@ -491,7 +491,7 @@ describe('assertCaptureShape', () => {
     ).toThrow(message)
   })
 
-  // Ordered, so a payload broken in several places reports its queries, pools or candidates first.
+  // Guard order: queries, pools and candidates report first, then failure fields, then the floor.
   it.each<[string, (payload: Record<string, unknown>) => Record<string, unknown>, RegExp]>([
     [
       'a short query stack',

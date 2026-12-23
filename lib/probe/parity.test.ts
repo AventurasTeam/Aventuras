@@ -1063,7 +1063,7 @@ describe('replayType — what a row was', () => {
     expect(() => replayType(tampered, type)).toThrow(message)
   })
 
-  // A keyword match stores neither kind nor status, so its placeholder carries fixed ones.
+  // A keyword match stores no entity kind or status, so its placeholder carries fixed ones.
   it('seats a keyword-matched entity as an active character', async () => {
     const { payload } = await stored('entities')
     const seated: ProbeCapturePayload = {

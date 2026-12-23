@@ -28,9 +28,8 @@ export const probeCaptures = sqliteTable(
     failureReason: text('failure_reason').$type<CaptureFailureReason>(),
     // captureSummarySchema's JSON, so a capture list reads no payload.
     summary: text('summary').notNull(),
-    // Last, so reading any other column never walks it. Raw gzipped-JSON bytes; the app
-    // (de)compresses around this BLOB. Typed as bytes (not the decoded ProbeCapturePayload)
-    // so writers/readers can't skip the (de)compression boundary.
+    // Last, so reading other columns never walks it. Gzipped JSON, typed as bytes (not
+    // ProbeCapturePayload) so no reader or writer can skip (de)compression.
     payload: blob('payload').$type<Uint8Array>(),
   },
   (t) => [primaryKey({ columns: [t.branchId, t.id] })],

@@ -247,10 +247,9 @@ export function walkBudget(
     // (probe.md → Two traps in re-walking the threshold).
     if (r.mmrScore < minScoreThreshold) belowFloor = true
 
-    // retrieval.md → High-similarity bypass: the exemption IS the mechanism.
-    // bypassScore is capped at 1 - tauRevive = 0.15, under the 0.2 first-pick
-    // floor (minScoreThreshold / lambdaDiv), so raising the score alone revives
-    // nothing at any similarity. Budget limits below still bind.
+    // retrieval.md → High-similarity bypass: the exemption IS the mechanism. bypassScore caps at
+    // 1 - tauRevive = 0.15, under the 0.2 first-pick floor (minScoreThreshold / lambdaDiv), so
+    // score alone revives nothing. Budget limits below still bind.
     if (belowFloor && !r.bypassTriggered) {
       dropReasons.push('below_threshold')
     } else if (r.tokensEstimated > budget) {

@@ -33,9 +33,8 @@ const rows = (type: RetrievalType, reasons: readonly DropReason[]): CaptureCandi
     drop_reason,
   }))
 
-// No two numbers a summary could confuse are equal: seats differ between types and from each type's
-// pool sizes, and every type spends tokens and drops a row for budget. Entities seat one keyword
-// row beyond their two ranked seats, as a funnel counts them.
+// Seats differ by type and from each type's pool sizes, and every type spends tokens and drops a
+// row for budget. The entity funnel counts one keyword seat beyond its two ranked ones.
 const PAYLOAD: ProbeCapturePayload = {
   ...BASE,
   entry_number: 14,
@@ -139,7 +138,7 @@ describe('buildCaptureSummary', () => {
       seated: { entities: 3, lore: 1, happenings: 4, threads: 5, chapters: 2 },
       tokens_used: 630,
       tokens_budgeted: 5500,
-      // candidate_too_large once, over_budget four times; below_threshold and pre_filtered don't count.
+      // candidate_too_large once, over_budget four times; below_threshold, pre_filtered don't.
       skipped_for_budget: 5,
       failure_stage: null,
       failure_detail: null,

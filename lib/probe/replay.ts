@@ -149,8 +149,7 @@ export function replayType(
         }
         return { ...base, kind: 'chapter', chapterNumber: r.chapter_number }
       case 'happening':
-        // Defaulting instead would re-score the row as decaying and pinnable — a
-        // divergence no error marks, unlike the missing vector rejected above.
+        // Not defaulted: `false` would silently re-score the row as decaying and pinnable.
         if (r.common_knowledge === undefined) {
           throw new Error(`capture row ${r.target_id} carries no common_knowledge`)
         }

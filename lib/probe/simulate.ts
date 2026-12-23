@@ -398,9 +398,8 @@ const SEAT_TYPES = [
 ] as const
 
 /**
- * A type's seat cap is a share of its budget and a seated row left the pool unscored, so a budget
- * edit can't say who would sit (probe.md → Edits a capture can't answer exactly). The other type
- * moves too only when the cascade rescans seated text, which takes a second depth.
+ * Seat caps are budget shares and seated rows are unscored, so a budget edit can't say who'd sit
+ * (probe.md → Edits a capture can't answer exactly). Crossing types needs cascade at depth 2+.
  */
 function keywordSeatTypes(
   payload: ProbeCapturePayload,
