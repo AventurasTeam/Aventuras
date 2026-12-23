@@ -355,6 +355,20 @@ describe('diffProse — a table test per table', () => {
     )
   })
 
+  it('words nothing for a metadata write that changes no key', async () => {
+    await t.db.insert(storyEntries).values({
+      ...REPLY,
+      metadata: { sceneEntities: ['char_kael'], currentLocationId: null, worldTime: 3600 },
+    })
+    const delta = await act('act_metadata', {
+      kind: 'updateStoryEntryMetadata',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'e_reply', metadata: { worldTime: 3600 } },
+    })
+    expect(delta.undoPayload).toStrictEqual({ metadata: {} })
+    expect(proseOf(await walked(delta), { table: 'story_entries', side: null })).toBeNull()
+  })
+
   it("words a story entry's chapter stamp", async () => {
     await t.db.insert(storyEntries).values(REPLY)
     const delta = await act('act_stamp', {

@@ -165,6 +165,16 @@ describe('diffProse — free text', () => {
     ).toBe('Category: "omen" → none')
   })
 
+  it("reads '' and blank text as none, on either side", () => {
+    const chapters = contextOf('chapters')
+    expect(diffProse(entryOf({ theme: 'endurance' }, { theme: '' }), chapters)).toBe(
+      'Theme: "endurance" → none',
+    )
+    expect(diffProse(entryOf({ theme: ' \n' }, { theme: 'endurance' }), chapters)).toBe(
+      'Theme: none → "endurance"',
+    )
+  })
+
   it('keeps free text reading "none" quoted, apart from an empty side', () => {
     expect(
       diffProse(entryOf({ category: 'none' }, { category: null }), contextOf('happenings')),
@@ -222,6 +232,13 @@ describe('diffProse — long text', () => {
     expect(Array.from(old)).toHaveLength(60)
     const prose = diffProse(entryOf({ description: old }, { description: 'x' }), ENTITIES)
     expect(prose).toBe(`Description: "${'a'.repeat(39)}😀…" → "x"`)
+    expect(prose).not.toMatch(LONE_SURROGATE)
+  })
+
+  it('cuts the new side by code point too', () => {
+    const next = `${'a'.repeat(39)}😀${'b'.repeat(20)}`
+    const prose = diffProse(entryOf({ description: 'x' }, { description: next }), ENTITIES)
+    expect(prose).toBe('Description: "x" → "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀…"')
     expect(prose).not.toMatch(LONE_SURROGATE)
   })
 
@@ -480,6 +497,9 @@ describe('diffProse — a value of the wrong type', () => {
     ['entities', { state: { lastSeenAt: 'yesterday' } }, 'state.lastSeenAt'],
     ['entities', { state: { parent_location_id: 7 } }, 'state.parent_location_id'],
     ['entities', { nameCollisionFlag: 'yes' }, 'nameCollisionFlag'],
+    ['story_entries', { chapterId: 3 }, 'chapterId'],
+    ['branch_era_flips', { atWorldtime: 'soon' }, 'atWorldtime'],
+    ['chapters', { closeReport: 'done' }, 'closeReport'],
   ])('reports %s %j at %s', (table, next, path) => {
     const { reported, context } = reporting(table)
     const old = path.startsWith('state.')
@@ -1284,6 +1304,12 @@ describe('diffProse — chapter refs', () => {
     )
   })
 
+  it('reads an empty chapter id as none, not as an unknown chapter', () => {
+    expect(diffProse(entryOf({ chapterId: '' }, { chapterId: 'chap_3' }), STAMPED)).toBe(
+      'Chapter: none → Chapter 3',
+    )
+  })
+
   it('reads Unknown chapter when the lookup returns null or an empty label', () => {
     const entry = entryOf({ chapterId: null }, { chapterId: 'chap_3' })
     expect(diffProse(entry, contextOf('story_entries', { chapterLabel: () => null }))).toBe(
@@ -1374,6 +1400,10 @@ describe('diffProse — world time', () => {
         contextOf('story_entries'),
       ),
     ).toBe('World time: 0s → 3600s')
+  })
+
+  it('renders nothing for a world time null before and absent after', () => {
+    expect(diffProse(entryOf({ atWorldtime: null }, {}), FLIP)).toBeNull()
   })
 
   it('reports a negative world time and one that is not a number', () => {
@@ -1921,6 +1951,21 @@ describe('diffProse — a sideless relationship', () => {
         relationshipContext(null),
       ),
     ).toBe('Kael\'s view: "wary" → "fond"')
+  })
+
+  it('names both views in one row, each by its live name over the walk-time one', () => {
+    expect(
+      diffProse(
+        pairEntry(
+          { kind: 'rival', inverseKind: 'wary' },
+          { kind: 'ally', inverseKind: 'fond' },
+          { char_aria: 'Aria', char_kael: 'Kael' },
+        ),
+        relationshipContext(null, {
+          liveName: lookup({ char_aria: 'Aria the Bold', char_kael: 'Kael the Grey' }),
+        }),
+      ),
+    ).toBe('Aria the Bold\'s view: "rival" → "ally"; Kael the Grey\'s view: "wary" → "fond"')
   })
 
   it('reads the fallbacks for an entry that carries no pair', () => {
@@ -2471,6 +2516,15 @@ describe('diffProse — namesake refs', () => {
     )
   })
 
+  it('tells apart a tail that is the start of a longer one', () => {
+    expect(
+      diffProse(
+        faction('fac_a1b2', 'fac_a1b2c3'),
+        live(named('Iron Pact', 'fac_a1b2', 'fac_a1b2c3')),
+      ),
+    ).toBe('Faction: Iron Pact (#a1b2) → Iron Pact (#a1b2c3)')
+  })
+
   it('counts the short id in code points', () => {
     const astralA = 'fac_a\u{1F409}bcd'
     const astralB = 'fac_e\u{1F409}bcd'
@@ -2680,7 +2734,7 @@ describe('diffProse — no two sides read alike', () => {
     readonly entry: DiffCacheEntry
     /** False when each changed path's two sides read alike, so no clause renders. */
     readonly renders: boolean
-    /** A term-list case's new list, as display keys. */
+    /** A term-list case's new list, as display keys; left out where its long terms render cut. */
     readonly shows?: readonly string[]
   }
 
@@ -2811,14 +2865,12 @@ describe('diffProse — no two sides read alike', () => {
       context: onEntities,
       entry: agenda([SNOWS], [THAW]),
       renders: true,
-      shows: [THAW],
     },
     {
       name: 'a bucket of three items sharing their first 40 code points',
       context: onEntities,
       entry: agenda([COAST], [SNOWS, VALLEY]),
       renders: true,
-      shows: [SNOWS, VALLEY],
     },
     {
       name: 'an added and a removed item whose windows match',
@@ -2835,7 +2887,6 @@ describe('diffProse — no two sides read alike', () => {
         { keywords: ['the oath sworn beneath the broken keep at Midnight'] },
       ),
       renders: true,
-      shows: ['the oath sworn beneath the broken keep at Midnight'],
     },
     {
       name: 'two live namesakes in a row ref',
