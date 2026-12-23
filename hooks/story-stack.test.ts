@@ -123,6 +123,17 @@ describe('appSettingsOnStoryStack', () => {
     expect(onStory([LIBRARY, APP_SETTINGS, READER])).toBe(false)
     expect(onStory([LIBRARY, HUB, READER])).toBe(true)
   })
+
+  // Story and branch ids are both strings, so typecheck wouldn't catch them swapped.
+  it('forwards the story, the branch and its branches', () => {
+    const onStory = (
+      routes: readonly { name: string; params?: object }[],
+      storyBranches: readonly { id: string }[] = [],
+    ) => appSettingsOnStoryStack(routes, OPEN.storyId, OPEN.branchId, storyBranches)
+    expect(onStory([LIBRARY, STORY_SETTINGS, APP_SETTINGS])).toBe(true)
+    expect(onStory([LIBRARY, READER, APP_SETTINGS])).toBe(true)
+    expect(onStory([LIBRARY, FORK_READER, APP_SETTINGS], [{ id: 'br_2' }])).toBe(true)
+  })
 })
 
 describe('DIAGNOSTICS_HUB_ROUTE', () => {

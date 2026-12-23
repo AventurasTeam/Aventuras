@@ -158,6 +158,17 @@ describe('useAboveStoryNavigate', () => {
     expect(router.push).not.toHaveBeenCalled()
   })
 
+  it("counts the given story's branches, not the open one's", () => {
+    openStory('story_2', 'br_9')
+    branchesStore.hydrate('story_1', [branchRow('br_1'), branchRow('br_2')])
+    navigateFrom([LIBRARY, FORK_READER, APP_SETTINGS, HUB], {
+      storyId: 'story_1',
+      branchId: 'br_1',
+    })(SETTINGS_LINK, APP_SETTINGS_ROUTE_NAMES)
+    expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
   it("counts the open story's other branches from the branches store", () => {
     openStory('story_1', 'br_1')
     const navigate = navigateFrom([LIBRARY, FORK_READER, HUB, APP_SETTINGS])
