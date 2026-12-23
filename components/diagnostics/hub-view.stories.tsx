@@ -300,6 +300,35 @@ export const PhonePushedHidesTheRows: Story = {
   },
 }
 
+function LongSubtitle() {
+  return (
+    <Text testID="long-subtitle" numberOfLines={1} className="shrink">
+      Chapter close · tr_92mp · failed · chapter 3 · re-run after an edit
+    </Text>
+  )
+}
+
+const LONG_SUBTITLE_ENTRIES: readonly HubTabEntry[] = STUB_ENTRIES.map((entry) =>
+  entry.id === 'turns' ? { ...entry, back: { ...STUB_BACK, Subtitle: LongSubtitle } } : entry,
+)
+
+/** A one-line subtitle too long for the phone bar truncates before the actions. */
+export const PhoneLongSubtitleTruncates: Story = {
+  globals: PHONE,
+  args: { entries: LONG_SUBTITLE_ENTRIES },
+  beforeEach: pushStubDetail,
+  play: async () => {
+    await waitForTier('phone')
+    const subtitle = await screen.findByTestId('long-subtitle')
+    const actionsLeft = screen.getByText('Stub actions').getBoundingClientRect().left
+    expect(title().getBoundingClientRect().right).toBeLessThanOrEqual(actionsLeft)
+    expect(subtitle.getBoundingClientRect().right).toBeLessThanOrEqual(actionsLeft)
+    expect(subtitle.clientWidth).toBeGreaterThan(0)
+    expect(subtitle.scrollWidth).toBeGreaterThan(subtitle.clientWidth)
+    expect(screen.getByText('Diagnostics ·')).toBeVisible()
+  },
+}
+
 /** Criterion 13, tablet: both rows stay with a detail pushed. */
 export const TabletPushedKeepsTheRows: Story = {
   globals: TABLET,

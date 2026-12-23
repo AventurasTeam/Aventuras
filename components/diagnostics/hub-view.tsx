@@ -32,7 +32,7 @@ export type HubViewProps = {
 function HubTitle({ back }: { back: PushedBack | null }) {
   const Subtitle = back?.Subtitle
   return (
-    <View testID="diagnostics-hub-title" className="min-w-0 flex-row items-center">
+    <View testID="diagnostics-hub-title" className="min-w-0 shrink flex-row items-center">
       <Text className="shrink-0 font-semibold">
         {Subtitle == null ? t('diagnostics:hub.title') : t('diagnostics:hub.pushedTitlePrefix')}
       </Text>
