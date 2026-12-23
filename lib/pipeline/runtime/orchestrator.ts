@@ -66,18 +66,10 @@ class ActionRejectedError extends ActionLayerError {
 }
 
 // A refusal can name a table of its own; only a write the database refused sets constraintViolated.
-function writeFieldsOf(error: PipelineError): {
-  tableName?: string
-  targetId?: string
-  constraintViolated?: string
-} {
+function writeFieldsOf(error: PipelineError): DescribedWriteError {
   if (error.kind !== 'action-layer' || error.constraintViolated === undefined) return {}
-  const { tableName, targetId, constraintViolated } = error
-  return {
-    ...(tableName === undefined ? {} : { tableName }),
-    ...(targetId === undefined ? {} : { targetId }),
-    constraintViolated,
-  }
+  const { kind: _kind, detail: _detail, ...write } = error
+  return write
 }
 
 export type RunCtx = {

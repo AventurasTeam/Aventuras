@@ -1,3 +1,5 @@
+import type { ParsedSqliteFailure } from '../sqlite-failure'
+
 // Captured through the app's runInTransaction on each shipped runtime: unit tests run Node's
 // SQLite, which adds nothing to SQLite's text.
 
@@ -17,7 +19,7 @@ export type SqliteFailureMessage = {
   /** The rejection's `message`, verbatim. */
   readonly message: string
   /** What `parseSqliteFailure` must return for it. */
-  readonly expected: { readonly tableName?: string; readonly constraintViolated: string }
+  readonly expected: Readonly<ParsedSqliteFailure>
 }
 
 type Capture = Pick<SqliteFailureMessage, 'message' | 'expected'>

@@ -112,6 +112,36 @@ function expectNoWriteFields(fields: Record<string, unknown> | undefined): void 
   for (const key of WRITE_FIELDS) expect(fields).not.toHaveProperty(key)
 }
 
+describe("an action-layer error's write fields: the types", () => {
+  it('takes a table with its constraint, a row only beside both, and a table alone on a refusal', () => {
+    const failed = { kind: 'action-layer', detail: 'd' } as const
+    const errors: PipelineError[] = [
+      failed,
+      { ...failed, tableName: 'entities' },
+      {
+        ...failed,
+        tableName: 'entities',
+        targetId: 'char_1',
+        constraintViolated: 'NOT NULL entities.name',
+      },
+      { ...failed, constraintViolated: 'CHECK entities_lead_character' },
+      // @ts-expect-error a row with neither its table nor a constraint
+      { ...failed, targetId: 'char_1' },
+      // @ts-expect-error a refusal naming a row
+      { ...failed, tableName: 'entities', targetId: 'char_1' },
+      // @ts-expect-error a row beside a constraint that names no table
+      { ...failed, targetId: 'char_1', constraintViolated: 'FOREIGN KEY' },
+      // @ts-expect-error a column's constraint without the column's table
+      { ...failed, constraintViolated: 'UNIQUE entities.branch_id, entities.id' },
+      // @ts-expect-error a table beside a constraint that names none
+      { ...failed, tableName: 'entities', constraintViolated: "UNIQUE index 'entities_name_uniq'" },
+      // @ts-expect-error a kind the parser never gives
+      { ...failed, constraintViolated: 'PRIMARY KEY entities.id' },
+    ]
+    expect(errors).toHaveLength(10)
+  })
+})
+
 describe("a refused write's fields on the run's log entries", () => {
   beforeEach(() => {
     resetSingletons()
