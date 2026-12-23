@@ -41,7 +41,7 @@ import {
 import { readSceneSource } from './entry-reads'
 import { RETRIEVAL_INTERMEDIATE_KEY } from './intermediates'
 import { loadPerTurnWorkingSet, type PerTurnWorkingSet } from './working-set'
-import type { PhaseContext, PhaseEmittedEvent, PhaseFailure, PhaseResult } from '../types'
+import type { PhaseContext, PhaseEmittedEvent, PhaseResult } from '../types'
 
 export const RETRIEVAL_PHASE_NAME = 'retrieval'
 
@@ -50,10 +50,6 @@ type FailUnexpected = (
   error: unknown,
   partial: RetrievalPartial | null,
 ) => Promise<void>
-
-// resolveStoryEmbedder fails only through embedderInitFailure; any other kind names itself.
-const resolveFailureDetail = (failure: PhaseFailure): string =>
-  failure.error.kind === 'embedder' ? failure.error.detail : failure.error.kind
 
 export async function* retrievalPhase(
   ctx: PhaseContext,
@@ -189,9 +185,10 @@ async function* boundedRetrieval(
     return embedTimeoutFailure()
   }
   if ('status' in embedder) {
+    const { reason, detail } = embedder.error
     await captureProbe({
       ok: false,
-      failure: { reason: 'init', stage: 'resolve', detail: resolveFailureDetail(embedder) },
+      failure: { reason, stage: 'resolve', detail },
       partial: null,
     })
     return embedder

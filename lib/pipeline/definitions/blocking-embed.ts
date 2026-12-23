@@ -9,18 +9,23 @@ import {
 import { runTimeEmbeddingProbe } from './run-time-embedding-probe'
 import type { PhaseFailure } from '../types'
 
+type EmbedderFailure = {
+  status: 'failed'
+  error: Extract<PhaseFailure['error'], { kind: 'embedder' }>
+}
+
 // One bound for a blocking embed: per-turn retrieval's and the close's range embed.
 export const EMBED_TIMEOUT_MS = 300_000
 
 // No usable embedder (unconfigured, or its dim probe failed): one tier, one envelope.
-export function embedderInitFailure(detail: string): PhaseFailure {
+export function embedderInitFailure(detail: string): EmbedderFailure {
   return { status: 'failed', error: { kind: 'embedder', reason: 'init', detail, staleCount: null } }
 }
 
 export const EMBED_TIMED_OUT_DETAIL = `embed timed out after ${EMBED_TIMEOUT_MS}ms`
 
 /** The bound expired: an embedder that can't answer within it fails the run as a call. */
-export function embedTimeoutFailure(): PhaseFailure {
+export function embedTimeoutFailure(): EmbedderFailure {
   return {
     status: 'failed',
     error: { kind: 'embedder', reason: 'call', detail: EMBED_TIMED_OUT_DETAIL, staleCount: null },
@@ -64,7 +69,7 @@ export async function resolveStoryEmbedder(
   signal: AbortSignal,
   actionId: string,
   vectorDims: (storyId: string, modelId: string) => Promise<number[]> = storyVectorDims,
-): Promise<{ config: EmbedderConfig; dim: number } | PhaseFailure> {
+): Promise<{ config: EmbedderConfig; dim: number } | EmbedderFailure> {
   const target = storyEmbeddingTarget(settings)
   const resolution: EmbedderConfigResolution =
     target != null
@@ -90,7 +95,7 @@ async function resolveProviderDim(
   config: Extract<EmbedderConfig, { backend: 'provider' }>,
   signal: AbortSignal,
   actionId: string,
-): Promise<{ config: EmbedderConfig; dim: number } | PhaseFailure> {
+): Promise<{ config: EmbedderConfig; dim: number } | EmbedderFailure> {
   const readDim = embedderReadDim(config)
   if (readDim !== null) return { config, dim: readDim }
 
