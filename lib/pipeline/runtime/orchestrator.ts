@@ -48,14 +48,16 @@ import { runPreflight, runPreflightSnapshot } from './preflight'
 class ActionLayerError extends Error {
   readonly detail: string
   readonly write: DescribedWriteError | undefined
-  constructor(detail: string, write?: DescribedWriteError) {
+  constructor(thrown: unknown) {
+    const detail = messageOf(thrown)
     super(detail)
     this.name = 'ActionLayerError'
     this.detail = detail
-    this.write = write
+    this.write = describeWriteError(thrown)
   }
 }
 
+// Built from the reason alone: no typed write error, so it describes no write.
 class ActionRejectedError extends ActionLayerError {
   constructor(reason: string) {
     super(reason)
@@ -251,7 +253,7 @@ async function dispatchGroup(
       ctx,
     )
   } catch (e) {
-    throw new ActionLayerError(messageOf(e), describeWriteError(e))
+    throw new ActionLayerError(e)
   }
 }
 
@@ -276,7 +278,7 @@ async function handleEvent(
     } catch (e) {
       // A throw from the action layer (e.g. a DB constraint) is an action-layer
       // failure, not an orchestrator bug — preserve the kind for diagnostics.
-      throw new ActionLayerError(messageOf(e), describeWriteError(e))
+      throw new ActionLayerError(e)
     }
     if (result.status === 'rejected') {
       // A handler marks a rejection 'noop' when the action was well-formed and
