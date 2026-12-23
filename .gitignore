@@ -27,6 +27,7 @@ yarn-debug.*
 yarn-error.*
 debug-storybook.log
 logs
+!components/diagnostics/logs/
 _tmp
 
 # macOS
