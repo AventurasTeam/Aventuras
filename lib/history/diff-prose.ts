@@ -663,8 +663,8 @@ function structuredChange({ path, old, new: next }: At, context: ProseContext): 
   try {
     before = decodedOld(context.table, path, old, next)
   } catch {
-    // The walk decodes the same partial first and refuses it; an entry from elsewhere must not
-    // throw in a render.
+    // An entry the walk didn't produce must not throw in a render; the walk decodes the same
+    // partial first and throws there.
     return mistypedAt(path)
   }
   if (deepEqual(before, next)) return SAME

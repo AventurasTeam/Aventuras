@@ -1782,7 +1782,7 @@ describe('diffProse — structured blobs', () => {
     expect(chapter.reported).toEqual(['closeReport'])
   })
 
-  it("never throws in a render: reports a partial the walk's own decode would have refused", () => {
+  it("reports a partial the walk's own decode throws on, so no render throws", () => {
     const { reported, context } = reporting('story_entries')
     expect(
       diffProse(
