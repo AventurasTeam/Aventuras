@@ -6,6 +6,7 @@ import type {
 } from '@/lib/db'
 import {
   RETRIEVAL_TYPES,
+  TYPE_OF_KIND,
   walkBudget,
   type QueryWeights,
   type RankedType,
@@ -172,11 +173,6 @@ function refuseUnsimulatable(
 
 type ProvenRow = { row: CaptureCandidate; walkRow: WalkRow }
 
-const INJECTED_KIND: Partial<Record<RetrievalType, CaptureKeywordInjection['target_kind']>> = {
-  entities: 'entity',
-  lore: 'lore',
-}
-
 const SCORE_FIELDS = [
   'sim_blend',
   'recency_factor',
@@ -209,12 +205,8 @@ function mergeParams(captured: RankerParams, edit: SimulationEdit['ranker'] = {}
   }
 }
 
-const seatsOf = (payload: ProbeCapturePayload, type: RetrievalType): CaptureKeywordInjection[] => {
-  const kind = INJECTED_KIND[type]
-  return kind === undefined
-    ? []
-    : payload.keyword_injections.filter((i) => i.seated && i.target_kind === kind)
-}
+const seatsOf = (payload: ProbeCapturePayload, type: RetrievalType): CaptureKeywordInjection[] =>
+  payload.keyword_injections.filter((i) => i.seated && TYPE_OF_KIND[i.target_kind] === type)
 
 const seatOf = (
   via: SimulatedSeat['via'],
@@ -398,9 +390,9 @@ function simulateDeep(
   )
 }
 
-const SEAT_KINDS = [
-  { type: 'entities', kind: 'entity', other: 'lore' },
-  { type: 'lore', kind: 'lore', other: 'entities' },
+const SEAT_TYPES = [
+  { type: 'entities', other: 'lore' },
+  { type: 'lore', other: 'entities' },
 ] as const
 
 /**
@@ -414,9 +406,9 @@ function keywordSeatTypes(
 ): RetrievalType[] {
   const { cascade, cascadeMaxDepth } = payload.params.keywordRetrieval
   const crossesTypes = cascade && cascadeMaxDepth >= 2
-  return SEAT_KINDS.flatMap(({ type, kind, other }) => {
+  return SEAT_TYPES.flatMap(({ type, other }) => {
     if (!leaves.has(`retrievalBudgets.${type}`)) return []
-    if (!payload.keyword_injections.some((row) => row.target_kind === kind)) return []
+    if (!payload.keyword_injections.some((row) => TYPE_OF_KIND[row.target_kind] === type)) return []
     return crossesTypes ? [type, other] : [type]
   })
 }

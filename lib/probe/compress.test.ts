@@ -158,23 +158,21 @@ const capturePayload = (): ProbeCapturePayload => ({
 })
 
 describe('compressPayload', () => {
-  it('round-trips a payload and reports the pre-compression size', () => {
+  it('round-trips a payload', () => {
     const payload = capturePayload()
 
-    const packed = compressPayload(payload)
-
-    expect(packed.uncompressedSize).toBe(new TextEncoder().encode(JSON.stringify(payload)).length)
-    expect(decompressPayload(packed.bytes)).toEqual(payload)
+    expect(decompressPayload(compressPayload(payload))).toEqual(payload)
   })
 
   it('compresses a capture-shaped payload by an order of magnitude', () => {
-    const packed = compressPayload(capturePayload())
+    const payload = capturePayload()
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(payload)).length
 
     // Measured at ~0.07 on this fixture; 0.2 leaves room for fflate to differ
     // from zlib without letting a no-op "compressor" through. capture_mode
     // stays 'light' here on purpose: a deep capture's per-row vectors push
     // the ratio to ~0.38, which this bound does not describe.
-    expect(packed.bytes.byteLength / packed.uncompressedSize).toBeLessThan(0.2)
+    expect(compressPayload(payload).byteLength / jsonBytes).toBeLessThan(0.2)
   })
 
   it('round-trips a vector array element-wise', () => {
@@ -188,7 +186,7 @@ describe('compressPayload', () => {
       },
     }
 
-    const decoded = decompressPayload(compressPayload(payload).bytes) as ProbeCapturePayload
+    const decoded = decompressPayload(compressPayload(payload)) as ProbeCapturePayload
 
     expect(decoded.pools.happenings[0].vector).toEqual(vector)
   })
@@ -200,7 +198,7 @@ describe('compressPayload', () => {
     // real null in the Q3 slot.
     const payload = capturePayload()
 
-    const decoded = decompressPayload(compressPayload(payload).bytes) as ProbeCapturePayload
+    const decoded = decompressPayload(compressPayload(payload)) as ProbeCapturePayload
     const topSelected = decoded.pools.happenings[0]
     const preFiltered = decoded.pools.happenings[39]
 

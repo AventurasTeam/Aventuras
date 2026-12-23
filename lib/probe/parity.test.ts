@@ -9,7 +9,6 @@ import {
   runRetrieval,
   type Candidate,
   type DropReason,
-  type MeasuredEntity,
   type QuerySource,
   type RankedType,
   type RankerParams,
@@ -17,7 +16,7 @@ import {
 } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
-import { emptyEntityView } from '@/lib/world'
+import { buildEntityViews, emptyEntityView } from '@/lib/world'
 
 import {
   captureInput,
@@ -890,6 +889,7 @@ describe('parity — a pass whose rows decay', () => {
 // The ranker reads none of these, but the candidate types require them, so a replay rebuilds each
 // candidate from its row and a row without its kind's field is a corrupt capture.
 describe('replayType — what a row was', () => {
+  const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
   const spec = (n: number) => ({
     renderedText: PROSE[n],
     sims: [0.82, 0.74, 0.69],
@@ -909,13 +909,7 @@ describe('replayType — what a row was', () => {
     kind: 'entity',
     id,
     displayName: `Name of ${id}`,
-    entity: {
-      kind,
-      state: emptyEntityView(kind),
-      name: `Name of ${id}`,
-      description: null,
-      status,
-    } as MeasuredEntity,
+    entity: { ...NO_VIEWS.kinded(id, kind), name: `Name of ${id}`, description: null, status },
   })
   const thread = (n: number, id: string, status: ThreadStatus): Candidate => ({
     ...spec(n),
@@ -1024,6 +1018,38 @@ describe('replayType — what a row was', () => {
     const { payload } = await stored(type)
 
     expect(() => replayType(editRows(payload, type, without(field)), type)).toThrow(message)
+  })
+
+  it.each<[Kinded, string, Record<string, unknown>, RegExp]>([
+    [
+      'entities',
+      'a null entity_kind',
+      { entity_kind: null },
+      /^capture row en_key carries no entity_kind$/,
+    ],
+    [
+      'entities',
+      "an entity_kind of 'lore'",
+      { entity_kind: 'lore' },
+      /^capture row en_key carries no entity_kind$/,
+    ],
+    [
+      'chapters',
+      'a null chapter_number',
+      { chapter_number: null },
+      /^capture row ch_three carries no chapter_number$/,
+    ],
+    [
+      'chapters',
+      'a string chapter_number',
+      { chapter_number: '3' },
+      /^capture row ch_three carries no chapter_number$/,
+    ],
+  ])('refuses a %s row with %s', async (type, _label, damage, message) => {
+    const { payload } = await stored(type)
+    const tampered = editRows(payload, type, (row) => ({ ...row, ...damage }) as PoolRow)
+
+    expect(() => replayType(tampered, type)).toThrow(message)
   })
 
   // The two status sets share only `active`, so the other kind's status is a damaged row.

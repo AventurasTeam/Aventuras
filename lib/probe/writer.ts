@@ -42,7 +42,7 @@ export async function writeProbeCapture(
     const payload = buildCapturePayload(input)
     // From the payload this row stores, so the list row and the capture can't disagree.
     const summary = JSON.stringify(buildCaptureSummary(payload))
-    const { bytes } = compressPayload(payload)
+    const bytes = compressPayload(payload)
     await deps.runInTransaction([
       {
         sql: INSERT_SQL,

@@ -18,6 +18,8 @@ import {
 import { assertRankerParams } from './validate'
 import { writeProbeCapture } from './writer'
 
+const jsonSize = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length
+
 describe('capturesForStoryQuery', () => {
   it('reads captures for a story newest-first, across its branches', async () => {
     const { sqlite, runInTransaction } = await seededDb()
@@ -93,9 +95,7 @@ describe('decodeCapture', () => {
       .prepare('SELECT payload FROM probe_captures WHERE id = ?')
       .get('pc_distinct') as { payload: Uint8Array }
     expect(decoded.storedSize).toBe(storedBlob.byteLength)
-    expect(decoded.storedSize).not.toBe(
-      compressPayload(buildCapturePayload(testInput)).uncompressedSize,
-    )
+    expect(decoded.storedSize).not.toBe(jsonSize(buildCapturePayload(testInput)))
     expect(decoded.payload).toEqual(buildCapturePayload(testInput))
   })
 
@@ -159,7 +159,7 @@ describe('decodeCapture', () => {
       unknown
     >
     corrupt(corrupted)
-    const { bytes } = compressPayload(corrupted as unknown as ProbeCapturePayload)
+    const bytes = compressPayload(corrupted as unknown as ProbeCapturePayload)
 
     expect(() => decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])).toThrow(message)
   })
@@ -173,7 +173,7 @@ describe('decodeCapture', () => {
     ['an object with no source', { text: '', token_count: 0 }, /queries\[0\]\.source/i],
   ])('rejects a capture whose first query entry is %s', (_label, entry, message) => {
     const payload = buildCapturePayload(captureInput())
-    const { bytes } = compressPayload({
+    const bytes = compressPayload({
       ...payload,
       queries: [entry, ...payload.queries.slice(1)] as ProbeCapturePayload['queries'],
     })
@@ -195,7 +195,7 @@ describe('decodeCapture', () => {
   ])('rejects a capture whose first entity candidate has sims %s', (_label, sims, message) => {
     const payload = buildCapturePayload(captureInput())
     const [first, ...rest] = payload.pools.entities
-    const { bytes } = compressPayload({
+    const bytes = compressPayload({
       ...payload,
       pools: {
         ...payload.pools,
@@ -209,7 +209,7 @@ describe('decodeCapture', () => {
   it('accepts a candidate whose absent-query slots are null', () => {
     const payload = buildCapturePayload(captureInput())
     const [first, ...rest] = payload.pools.entities
-    const { bytes } = compressPayload({
+    const bytes = compressPayload({
       ...payload,
       pools: {
         ...payload.pools,
@@ -229,7 +229,7 @@ describe('decodeCapture', () => {
   ])('rejects a capture whose first query has redundancy %s', (_label, redundancy, message) => {
     const payload = buildCapturePayload(captureInput())
     const [first, ...rest] = payload.queries
-    const { bytes } = compressPayload({
+    const bytes = compressPayload({
       ...payload,
       queries: [{ ...first, redundancy }, ...rest] as ProbeCapturePayload['queries'],
     })
@@ -240,7 +240,7 @@ describe('decodeCapture', () => {
   it('rejects a capture whose first query has a non-numeric redundancy_k', () => {
     const payload = buildCapturePayload(captureInput())
     const [first, ...rest] = payload.queries
-    const { bytes } = compressPayload({
+    const bytes = compressPayload({
       ...payload,
       queries: [{ ...first, redundancy_k: '400' }, ...rest] as ProbeCapturePayload['queries'],
     })
@@ -251,7 +251,7 @@ describe('decodeCapture', () => {
   })
 
   it('rejects a payload that decodes to something other than an object', () => {
-    const { bytes } = compressPayload('not a capture' as unknown as ProbeCapturePayload)
+    const bytes = compressPayload('not a capture' as unknown as ProbeCapturePayload)
 
     expect(() => decodeCapture(['pc_1', 'br_a', 1000, 'light', null, 100, bytes])).toThrow(
       /must be an object/i,
@@ -263,7 +263,7 @@ describe('decodeCapture', () => {
   // lies. decodeCaptures routes the throw to `corrupt`, keeping the row listed
   // and deletable — which is the only reason refusing here is safe.
   it('refuses a capture written by an older format version', () => {
-    const { bytes } = compressPayload({
+    const bytes = compressPayload({
       ...buildCapturePayload(captureInput()),
       capture_version: CAPTURE_VERSION - 1,
     })
@@ -289,7 +289,7 @@ describe('decodeCapture', () => {
         } as unknown as RankerParams,
       },
     }
-    const { bytes } = compressPayload(v5)
+    const bytes = compressPayload(v5)
 
     // Arms the trap: the stale weight keys really would throw on their own.
     expect(() => assertRankerParams(v5.params.ranker)).toThrow(/weights\.summary/)
@@ -302,7 +302,7 @@ describe('decodeCapture', () => {
   // tokens_estimated counted, which only a re-price would notice.
   it('warns on tokenizer drift and still returns the capture', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
-    const { bytes } = compressPayload({
+    const bytes = compressPayload({
       ...buildCapturePayload(captureInput()),
       tokenizer: { encoding: 'cl100k_base', version: '1' },
     })
@@ -327,7 +327,7 @@ describe('decodeCaptures', () => {
     const [goodRow] = await queryAllOf(sqlite)(q.sql, q.params)
     const corrupted = { ...buildCapturePayload(captureInput()) } as Record<string, unknown>
     delete corrupted.params
-    const { bytes } = compressPayload(corrupted as unknown as ProbeCapturePayload)
+    const bytes = compressPayload(corrupted as unknown as ProbeCapturePayload)
     const badRow = ['pc_bad', 'br_b', 999, 'light', null, 10, bytes]
 
     const result = decodeCaptures([goodRow, badRow])
@@ -346,7 +346,7 @@ describe('decodeCaptures', () => {
       failure_detail: _detail,
       ...current
     } = buildCapturePayload(captureInput({ id: 'pc_v7' }))
-    const { bytes } = compressPayload({
+    const bytes = compressPayload({
       ...current,
       capture_version: 7,
     } as unknown as ProbeCapturePayload)

@@ -2,8 +2,6 @@ import { gunzipSync, gzipSync } from 'fflate'
 
 import type { ProbeCapturePayload } from '@/lib/db'
 
-export type CompressedPayload = { bytes: Uint8Array; uncompressedSize: number }
-
 export class CaptureEncodeError extends Error {
   constructor(cause: unknown) {
     super('probe capture payload could not be encoded', { cause })
@@ -18,9 +16,8 @@ export class CaptureDecodeError extends Error {
   }
 }
 
-// Sync rather than CompressionStream: Hermes has neither that nor node:zlib, and
-// the write sits on a transaction path that has no await to spend.
-export function compressPayload(payload: ProbeCapturePayload): CompressedPayload {
+// fflate rather than CompressionStream or node:zlib: Hermes has neither.
+export function compressPayload(payload: ProbeCapturePayload): Uint8Array {
   let json: Uint8Array
   try {
     json = new TextEncoder().encode(JSON.stringify(payload))
@@ -31,7 +28,7 @@ export function compressPayload(payload: ProbeCapturePayload): CompressedPayload
   // deep payload large enough to fail fflate's allocation is a different fault
   // from an unserializable one, and only the cause distinguishes them.
   try {
-    return { bytes: gzipSync(json), uncompressedSize: json.length }
+    return gzipSync(json)
   } catch (error) {
     throw new CaptureEncodeError(error)
   }

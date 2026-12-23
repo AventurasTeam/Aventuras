@@ -214,7 +214,7 @@ describe('assertCaptureShape', () => {
 
   // The list path: a refused payload stays listed, and deletable, as corrupt.
   const listed = (payload: Record<string, unknown>) => {
-    const { bytes } = compressPayload(payload as unknown as ProbeCapturePayload)
+    const bytes = compressPayload(payload as unknown as ProbeCapturePayload)
     return decodeCaptures([['pc_1', 'br_a', 1000, 'light', null, 100, bytes]])
   }
 
@@ -549,7 +549,7 @@ describe('assertCaptureShape — the keyword settings', () => {
 
     expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
     expect(() => assertCaptureShape(payload)).toThrow(message)
-    const { bytes } = compressPayload(payload as unknown as ProbeCapturePayload)
+    const bytes = compressPayload(payload as unknown as ProbeCapturePayload)
     const { ok, corrupt } = decodeCaptures([['pc_1', 'br_a', 1000, 'light', null, 100, bytes]])
     expect(ok).toHaveLength(0)
     expect(corrupt.map((c) => c.id)).toEqual(['pc_1'])

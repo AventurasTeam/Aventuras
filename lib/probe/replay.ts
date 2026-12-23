@@ -1,7 +1,8 @@
-import { THREAD_STATUSES, type Entity, type ProbeCapturePayload } from '@/lib/db'
+import { entities, THREAD_STATUSES, type Entity, type ProbeCapturePayload } from '@/lib/db'
 import {
   QUERY_SLOT_OF_SOURCE,
   rankPerType,
+  TYPE_OF_KIND,
   type Candidate,
   type KeywordInjection,
   type MeasuredEntity,
@@ -46,7 +47,7 @@ const isOneOf = <T extends string>(values: readonly T[], value: unknown): value 
 
 // A decoded payload is a cast over JSON.parse: a missing or foreign field arrives as a real value.
 const entityOf = (r: CaptureRow): MeasuredEntity => {
-  if (r.entity_kind === undefined) {
+  if (!isOneOf(entities.kind.enumValues, r.entity_kind)) {
     throw new Error(`capture row ${r.target_id} carries no entity_kind`)
   }
   if (!isOneOf(ENTITY_STATUSES, r.status)) {
@@ -143,7 +144,7 @@ export function replayType(
         }
         return { ...base, kind: 'thread', status: r.status }
       case 'chapter':
-        if (r.chapter_number === undefined) {
+        if (typeof r.chapter_number !== 'number') {
           throw new Error(`capture row ${r.target_id} carries no chapter_number`)
         }
         return { ...base, kind: 'chapter', chapterNumber: r.chapter_number }
@@ -166,9 +167,8 @@ export function replayType(
   // Seats aren't simulated (probe.md), but their spent budget is not optional: without
   // it, ranked rows silently fill budget the real pass already spent. `renderedText` is
   // empty; nothing re-costs or renders a seat. Only entities and lore carry injections.
-  const injectedKind = type === 'entities' ? 'entity' : type === 'lore' ? 'lore' : null
   const keywordInjected: KeywordInjection[] = payload.keyword_injections
-    .filter((i) => i.target_kind === injectedKind)
+    .filter((i) => TYPE_OF_KIND[i.target_kind] === type)
     .map((i) => {
       const shared = { id: i.target_id, displayName: i.display_name, renderedText: '' }
       return {

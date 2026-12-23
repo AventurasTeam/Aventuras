@@ -4,7 +4,6 @@ export {
   compressPayload,
   decompressPayload,
 } from './compress'
-export type { CompressedPayload } from './compress'
 export {
   __resetCaptureMode,
   armDeepCapture,

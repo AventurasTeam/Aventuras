@@ -51,7 +51,7 @@ export type { ScanSurfaceInput } from './scan-surface'
 export { runSyncStage } from './sync'
 export type { SyncStageDeps, SyncStageResult } from './sync'
 export { countTokens, TOKENIZER_IDENTITY } from '@/lib/tokens'
-export { RETRIEVAL_TYPES } from './types'
+export { RETRIEVAL_TYPES, TYPE_OF_KIND } from './types'
 export type {
   Candidate,
   CandidateKind,
