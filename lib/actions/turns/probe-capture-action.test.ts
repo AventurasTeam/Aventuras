@@ -108,7 +108,9 @@ describe("a probe capture's action id", () => {
     expect(expectRan(regen.result).outcome).toBe('completed')
     const replyId = await entryOfKind(db, 'ai_reply')
     expect(replyId).not.toBe(firstReplyId)
-    const later = (await captureRows(db)).filter((c) => c.id !== first.id)
+    const captures = await captureRows(db)
+    expect(captures).toContainEqual(first)
+    const later = captures.filter((c) => c.id !== first.id)
     expect(later).toHaveLength(1)
     expect(later[0].actionId).toBe(await createActionIdOf(db, replyId))
     // A first submission's action also created the user action, which outlives the regenerate.
