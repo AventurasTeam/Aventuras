@@ -1,0 +1,264 @@
+import { describe, expect, it } from 'vitest'
+
+import type { CaptureCandidate, ProbeCapturePayload } from '@/lib/db'
+import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
+
+import { allFixtures, oracleRank, passFixture, type SimFixture } from './sim-fixtures'
+
+const FIXTURES = await allFixtures()
+const INJECT_VARIANTS = await Promise.all([
+  passFixture('inject'),
+  passFixture('inject', { cascade: true, cascadeMaxDepth: 2 }),
+  passFixture('inject', { cascade: true, cascadeMaxDepth: 1 }),
+])
+const ENTITY_ONLY = await passFixture('inject', {
+  cascade: true,
+  cascadeMaxDepth: 2,
+  entityOnly: true,
+})
+const TYPES = [...RETRIEVAL_TYPES]
+
+function fixtureNamed(name: string): SimFixture {
+  const fixture = FIXTURES.find((f) => f.name === name)
+  if (fixture === undefined) throw new Error(`no fixture named ${name}`)
+  return fixture
+}
+
+function poolRow(payload: ProbeCapturePayload, type: RetrievalType, id: string): CaptureCandidate {
+  const row = payload.pools[type].find((r) => r.target_id === id)
+  if (row === undefined) throw new Error(`no ${type} row ${id}`)
+  return row
+}
+
+const idsWhere = (
+  payload: ProbeCapturePayload,
+  type: RetrievalType,
+  keep: (row: CaptureCandidate) => boolean,
+): string[] => payload.pools[type].filter(keep).map((r) => r.target_id)
+
+const injectionMarks = (payload: ProbeCapturePayload): string[] =>
+  [
+    ...new Set(
+      payload.keyword_injections.map((i) => `${i.target_kind} ${i.seated ? 'seated' : 'cut'}`),
+    ),
+  ].sort()
+
+const withoutVectors = (payload: ProbeCapturePayload): ProbeCapturePayload => ({
+  ...payload,
+  capture_mode: 'light',
+  pools: Object.fromEntries(
+    TYPES.map((type) => [type, payload.pools[type].map(({ vector: _, ...row }) => row)]),
+  ) as ProbeCapturePayload['pools'],
+})
+
+describe('allFixtures', () => {
+  it('builds the six fixtures the simulator tests name', () => {
+    expect(FIXTURES.map((f) => f.name)).toEqual([
+      'pass-boost',
+      'pass-inject',
+      'pre-filtered',
+      'saturated',
+      'two-trap',
+      'chapter-boost',
+    ])
+  })
+})
+
+describe.each(FIXTURES)('fixture $name', (fixture) => {
+  it('captures one ranked bundle twice, the deep copy adding only the vectors', () => {
+    expect(withoutVectors(fixture.deep)).toEqual(fixture.light)
+    for (const type of TYPES) {
+      expect(
+        fixture.deep.pools[type].every((r) => (r.vector?.length ?? 0) > 0),
+        type,
+      ).toBe(true)
+      expect(
+        fixture.light.pools[type].some((r) => r.vector !== undefined),
+        type,
+      ).toBe(false)
+    }
+  })
+
+  it.each(TYPES)('captures %s on the budget it ranked it with', (type) => {
+    expect(fixture.light.funnels[type].type_budget).toBe(fixture.inputs.budgets[type])
+    expect(fixture.light.params.retrievalBudgets[type]).toBe(fixture.inputs.budgets[type])
+  })
+
+  it.each(TYPES)('the oracle with no edit reproduces the captured %s', (type) => {
+    const ranked = oracleRank(fixture, type)
+    const payload = fixture.light
+    const traceOf = new Map(ranked.traces.map((t) => [t.id, t]))
+
+    expect({
+      pool_size: ranked.funnel.poolSize,
+      pre_filtered_size: ranked.funnel.preFilteredSize,
+      selected_count: ranked.funnel.selectedCount,
+      tokens_used: ranked.funnel.tokensUsed,
+      type_budget: ranked.funnel.typeBudget,
+    }).toEqual(payload.funnels[type])
+    expect(
+      payload.pools[type].map((r) => {
+        const t = traceOf.get(r.target_id)
+        return [r.target_id, t?.finalScore, t?.mmrScore, t?.mmrRank, t?.dropReason]
+      }),
+    ).toEqual(
+      payload.pools[type].map((r) => [
+        r.target_id,
+        r.final_score,
+        r.mmr_score,
+        r.mmr_rank,
+        r.drop_reason,
+      ]),
+    )
+  })
+})
+
+describe('pass-boost', () => {
+  const fixture = fixtureNamed('pass-boost')
+  const payload = fixture.light
+
+  it.each(TYPES)('seats a %s row and overflows another', (type) => {
+    const reasons = payload.pools[type].map((r) => r.drop_reason)
+    expect(reasons).toContain('not_dropped')
+    expect(reasons).toContain('over_budget')
+  })
+
+  it('injects nothing, boosts a lore keyword and boosts the seated chapter happenings', () => {
+    expect(payload.keyword_injections).toEqual([])
+    expect(payload.pools.lore.some((r) => r.kw_boost_value > 0)).toBe(true)
+    expect(payload.pools.happenings.some((r) => r.chapter_boost_applied)).toBe(true)
+  })
+
+  it.each(TYPES)('moves the %s selection with a budget of 0 and of 100,000', (type) => {
+    expect(oracleRank(fixture, type, { budget: 0 }).selected).toHaveLength(0)
+    expect(oracleRank(fixture, type, { budget: 100_000 }).selected.length).toBeGreaterThan(
+      payload.funnels[type].selected_count,
+    )
+  })
+})
+
+describe.each(INJECT_VARIANTS)('$name', (fixture) => {
+  it('injects entity and lore rows, each kind seated and cut', () => {
+    expect(injectionMarks(fixture.light)).toEqual([
+      'entity cut',
+      'entity seated',
+      'lore cut',
+      'lore seated',
+    ])
+  })
+
+  it('injects what the cascade-off pass does, so a cascade reaches no second depth', () => {
+    expect(fixture.light.keyword_injections).toEqual(INJECT_VARIANTS[0].light.keyword_injections)
+  })
+})
+
+describe('pass-inject-cascade-2-entity-only', () => {
+  it('injects entity rows alone, seated and cut', () => {
+    expect(ENTITY_ONLY.name).toBe('pass-inject-cascade-2-entity-only')
+    expect(injectionMarks(ENTITY_ONLY.light)).toEqual(['entity cut', 'entity seated'])
+  })
+})
+
+describe('pre-filtered', () => {
+  const fixture = fixtureNamed('pre-filtered')
+  const tail = fixture.light.pools.happenings.filter((r) => r.drop_reason === 'pre_filtered')
+
+  it('cuts a tail that stores no text or cost, one of whose rows carries a keyword hit', () => {
+    expect(fixture.light.params.ranker.preFilterTopN).toBe(4)
+    expect(fixture.light.funnels.happenings).toMatchObject({ pool_size: 8, pre_filtered_size: 4 })
+    expect(tail).toHaveLength(4)
+    expect(
+      tail.every(
+        (r) => r.mmr_rank === null && r.tokens_estimated === null && r.display_text === null,
+      ),
+    ).toBe(true)
+    expect(tail.some((r) => r.kw_boost_value > 0)).toBe(true)
+  })
+
+  it('lifts a tail row into the kept set under a kwBoost of 0.6', () => {
+    const kept = oracleRank(fixture, 'happenings', {
+      params: { ...fixture.inputs.params, kwBoost: 0.6 },
+    })
+      .traces.filter((t) => t.mmrRank !== null)
+      .map((t) => t.id)
+
+    expect(kept.some((id) => tail.some((r) => r.target_id === id))).toBe(true)
+  })
+})
+
+describe('saturated', () => {
+  it('drops one row for its size and another for what was left', () => {
+    const payload = fixtureNamed('saturated').light
+    expect([...new Set(payload.pools.happenings.map((r) => r.drop_reason))].sort()).toEqual([
+      'candidate_too_large',
+      'not_dropped',
+      'over_budget',
+    ])
+  })
+})
+
+describe('two-trap', () => {
+  const fixture = fixtureNamed('two-trap')
+  const payload = fixture.light
+  const floor = payload.params.ranker.minScoreThreshold
+  const bypassed = poolRow(payload, 'happenings', 'tw_bypassed')
+  const rebound = poolRow(payload, 'happenings', 'tw_rebound')
+  const byRank = [...payload.pools.happenings]
+    .sort((a, b) => (a.mmr_rank ?? Infinity) - (b.mmr_rank ?? Infinity))
+    .map((r) => r.target_id)
+
+  it('ranks the rows in an order the pool does not hold them in', () => {
+    expect(byRank).toEqual(['tw_bypassed', 'tw_rebound', 'tw_tail_a', 'tw_tail_b'])
+    expect(payload.pools.happenings.map((r) => r.target_id)).not.toEqual(byRank)
+  })
+
+  it('seats the bypassed row it ranks first, below the floor', () => {
+    expect(bypassed.bypass_triggered).toBe(true)
+    expect(bypassed.mmr_score ?? Number.NaN).toBeLessThan(floor)
+    expect(bypassed.drop_reason).toBe('not_dropped')
+  })
+
+  it('drops the next row although it scores above the floor and above the bypassed row', () => {
+    expect(rebound.bypass_triggered).toBe(false)
+    expect(rebound.mmr_score ?? Number.NaN).toBeGreaterThanOrEqual(floor)
+    expect(rebound.mmr_score ?? Number.NaN).toBeGreaterThan(bypassed.mmr_score ?? Number.NaN)
+    expect(rebound.drop_reason).toBe('below_threshold')
+  })
+
+  it('seats the rebound row under a threshold the bypassed row clears', () => {
+    const lowered = oracleRank(fixture, 'happenings', {
+      params: { ...fixture.inputs.params, minScoreThreshold: 0.04 },
+    })
+    expect(lowered.selected.map((r) => r.id)).toContain('tw_rebound')
+  })
+})
+
+describe('chapter-boost', () => {
+  const fixture = fixtureNamed('chapter-boost')
+  const payload = fixture.light
+  const chaptersUnder = (edit: Parameters<typeof oracleRank>[2]): string[] =>
+    oracleRank(fixture, 'chapters', edit).selected.map((c) => c.id)
+
+  it('seats two chapters and overflows the third', () => {
+    expect(idsWhere(payload, 'chapters', (r) => r.selected)).toEqual(['ch_1', 'ch_2'])
+    expect(poolRow(payload, 'chapters', 'ch_3').drop_reason).toBe('over_budget')
+  })
+
+  it('boosts the happenings inside the seated chapters and no other', () => {
+    expect(idsWhere(payload, 'happenings', (r) => r.chapter_boost_applied)).toEqual([
+      'hb_1',
+      'hb_2',
+    ])
+  })
+
+  it('moves the chapter set under a threshold of 0.5 or one more token, and keeps it at 0.35', () => {
+    const { params, budgets } = fixture.inputs
+
+    expect(chaptersUnder({ params: { ...params, minScoreThreshold: 0.5 } })).toEqual(['ch_1'])
+    expect(chaptersUnder({ budget: budgets.chapters + 1 })).toEqual(['ch_1', 'ch_2', 'ch_3'])
+    expect(chaptersUnder({ params: { ...params, minScoreThreshold: 0.35 } })).toEqual([
+      'ch_1',
+      'ch_2',
+    ])
+  })
+})
