@@ -26,8 +26,8 @@ describe('anchoredScrollTop', () => {
   })
 })
 
-// What the plays can't time: a scroll event between a measurement and its render, and a row whose
-// first height is exactly its estimate.
+// What the plays can't time: the rest window, a scroll event between a measurement and its render,
+// and a row whose first height is exactly its estimate.
 describe('createScrollOwner', () => {
   beforeEach(() => void vi.useFakeTimers())
   afterEach(() => void vi.useRealTimers())
@@ -51,6 +51,67 @@ describe('createScrollOwner', () => {
     }
     return { scroller, starts, owner, scrollTo }
   }
+
+  /** Scrolled down long ago, with a row of 30 added above during what `gesture` starts. */
+  function owedDuring(gesture: (list: ReturnType<typeof listOf>) => void) {
+    const list = listOf([0, 100, 200])
+    list.scrollTo(150)
+    list.owner.onRender(KEYS, true)
+    vi.advanceTimersByTime(1000)
+    gesture(list)
+    list.starts[1] = 130
+    list.starts[2] = 230
+    list.owner.onRender(KEYS, true)
+    return list
+  }
+
+  function liftableTouch() {
+    const target = new EventTarget()
+    const lift = () =>
+      target.dispatchEvent(Object.assign(new Event('touchend'), { targetTouches: [] }))
+    return { target, lift }
+  }
+
+  it('writes nothing until 150 ms after a scroll event', () => {
+    const { scroller } = owedDuring(({ scrollTo }) => scrollTo(150))
+
+    vi.advanceTimersByTime(140)
+    expect(scroller.scrollTop).toBe(150)
+    vi.advanceTimersByTime(200)
+    expect(scroller.scrollTop).toBe(180)
+  })
+
+  it('writes nothing until 150 ms after scroll input', () => {
+    const { scroller } = owedDuring(({ owner }) => owner.markInput())
+
+    vi.advanceTimersByTime(140)
+    expect(scroller.scrollTop).toBe(150)
+    vi.advanceTimersByTime(200)
+    expect(scroller.scrollTop).toBe(180)
+  })
+
+  it('writes nothing until 150 ms after the finger lifts', () => {
+    const { target, lift } = liftableTouch()
+    const { scroller } = owedDuring(({ owner }) => owner.holdTouch(target))
+
+    vi.advanceTimersByTime(1000)
+    lift()
+    vi.advanceTimersByTime(140)
+    expect(scroller.scrollTop).toBe(150)
+    vi.advanceTimersByTime(200)
+    expect(scroller.scrollTop).toBe(180)
+  })
+
+  it('writes nothing until 150 ms after the scrollbar is let go', () => {
+    const { scroller, owner } = owedDuring((list) => list.owner.holdScrollbar())
+
+    vi.advanceTimersByTime(1000)
+    owner.releaseScrollbar()
+    vi.advanceTimersByTime(140)
+    expect(scroller.scrollTop).toBe(150)
+    vi.advanceTimersByTime(200)
+    expect(scroller.scrollTop).toBe(180)
+  })
 
   it('still owes a shift that a scroll event meets before its render', () => {
     const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
