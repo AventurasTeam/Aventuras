@@ -1155,6 +1155,34 @@ describe('arrive', () => {
       expect(hub().arrival).toBe(held)
     })
 
+    it('is kept by refreshSelection when the selected branch is gone', async () => {
+      diagnosticsHubStore.pickBranch('br_fork')
+      await diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_2' }, db)
+      const arrival = hub().arrival
+      expect(arrival).toStrictEqual({ tab: 'deltas', actionId: 'act_2' })
+      await db.delete(branches).where(eq(branches.id, 'br_fork'))
+
+      await diagnosticsHubStore.refreshSelection(db)
+
+      expect(shape(selection())).toStrictEqual(ready('s1', 'br_main', ['br_main']))
+      expect(hub().arrival).toBe(arrival)
+    })
+
+    it('is kept by refreshSelection when its read fails', async () => {
+      const before = selection()
+      const warn = vi.spyOn(logger, 'warn')
+      failStoryBranches()
+
+      await diagnosticsHubStore.refreshSelection(db)
+
+      expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
+        step: 'refresh',
+        error: 'disk gone',
+      })
+      expect(selection()).toBe(before)
+      expect(hub().arrival).toBe(held)
+    })
+
     it.each<[string, (db: TestDb) => Promise<void> | void]>([
       [
         'a branch param in place',
@@ -1290,6 +1318,24 @@ describe('arrive', () => {
         resolution: 'aged-out',
       })
       expect(updates).toHaveLength(2)
+    })
+
+    it("restores the earlier selection and gives aged-out for a branch its story's rows lack", async () => {
+      openStory('s2', 'br_ghost')
+      captureRun('act_run', 'br_ghost')
+      const before = selection()
+
+      const pending = diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db)
+      expect(selection().status).toBe('resolving')
+      await pending
+
+      expect(selection()).toBe(before)
+      expect(hub().arrival).toStrictEqual({
+        tab: 'turns',
+        actionId: 'act_run',
+        targetBranchId: 'br_ghost',
+        resolution: 'aged-out',
+      })
     })
 
     it('restores, gives aged-out and warns when the story read throws', async () => {
