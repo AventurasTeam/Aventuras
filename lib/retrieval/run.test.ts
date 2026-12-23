@@ -1,19 +1,65 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { EmbeddedFieldRow } from '@/lib/db'
+import { RETRIEVAL_STAGES, type EmbeddedFieldRow, type RetrievalStage } from '@/lib/db'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '@/lib/embedder'
 import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
 import { countTokens } from '@/lib/tokens'
 
 import { KNN_K, RANKER_DEFAULTS } from './constants'
+import { buildKeywordInjections } from './injection'
+import { entityNameIndexFrom } from './name-index'
+import { buildStructuralFloor } from './pools'
+import { buildQueryStack, distributeQueryVectors } from './queries'
+import { rankAll, rankPerType } from './ranker'
 import {
+  RetrievalFaultError,
   runRetrieval,
   type RetrievalDeps,
   type RetrievalOutcome,
   type RetrievalParams,
   type RetrievalSuccess,
 } from './run'
-import { isHappeningCandidate, RETRIEVAL_TYPES, type QueryAll } from './types'
+import { isHappeningCandidate, RETRIEVAL_TYPES, type QueryAll, type RetrievalType } from './types'
+
+// Pass-through: a pure stage has no dependency to fail, so its case makes the stage's own
+// function throw once; the failure-stages block resets each to the real one after every test.
+vi.mock('./name-index', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    entityNameIndexFrom: vi.fn(actual.entityNameIndexFrom as typeof entityNameIndexFrom),
+  }
+})
+vi.mock('./pools', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    buildStructuralFloor: vi.fn(actual.buildStructuralFloor as typeof buildStructuralFloor),
+  }
+})
+vi.mock('./queries', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    buildQueryStack: vi.fn(actual.buildQueryStack as typeof buildQueryStack),
+    distributeQueryVectors: vi.fn(actual.distributeQueryVectors as typeof distributeQueryVectors),
+  }
+})
+vi.mock('./injection', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    buildKeywordInjections: vi.fn(actual.buildKeywordInjections as typeof buildKeywordInjections),
+  }
+})
+vi.mock('./ranker', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    rankAll: vi.fn(actual.rankAll as typeof rankAll),
+    rankPerType: vi.fn(actual.rankPerType as typeof rankPerType),
+  }
+})
 
 const DIM = 2
 
@@ -114,7 +160,13 @@ const threadRow = (
 const chapterRow = (
   id: string,
   title: string,
-  o: { summary?: string; theme?: string; keywords?: string[]; stale?: 0 | 1 } = {},
+  o: {
+    summary?: string
+    theme?: string
+    keywords?: string[]
+    stale?: 0 | 1
+    sequence?: number
+  } = {},
 ): Row => [
   id,
   title,
@@ -122,6 +174,7 @@ const chapterRow = (
   o.theme ?? 'betrayal',
   JSON.stringify(o.keywords ?? []),
   o.stale ?? 0,
+  o.sequence ?? 1,
 ]
 
 const awarenessRow = (
@@ -255,6 +308,16 @@ function expectBlocking(out: RetrievalOutcome): Extract<RetrievalOutcome, { fail
   return out
 }
 
+async function faultOf(pass: Promise<RetrievalOutcome>): Promise<RetrievalFaultError> {
+  try {
+    await pass
+  } catch (error) {
+    if (error instanceof RetrievalFaultError) return error
+    throw error
+  }
+  throw new Error('expected the pass to reject with a RetrievalFaultError')
+}
+
 const tracedIds = (bundle: { traces: readonly { id: string }[] }): string[] =>
   bundle.traces.map((t) => t.id)
 
@@ -367,12 +430,30 @@ describe('runRetrieval — sync ordering', () => {
     const { partial } = await withSyncFailure()
 
     expect(partial).toEqual({
+      stage: 'sync',
       queries: null,
       floor: null,
       bundles: {},
       keywordInjections: [],
       queryRedundancy: [],
     })
+  })
+
+  it('reports a cancel during the sync embed at the sync stage', async () => {
+    const out = await runRetrieval(
+      deps({
+        loadStaleRows: async () => [
+          { kind: 'lore', id: 'l1', branchId: 'br_1', fields: ['t', 'b'] },
+        ],
+        embedRows: async () => {
+          throw new EmbedderCancelledError('embed cancelled')
+        },
+      }),
+      params(),
+    )
+
+    if (out.ok || !out.cancelled) throw new Error('expected a cancellation')
+    expect(out.partial.stage).toBe('sync')
   })
 
   it('reads the source rows AFTER the sync commits, not before', async () => {
@@ -577,6 +658,7 @@ describe('runRetrieval — query embed failure', () => {
     expect(partial.floor?.sceneEntities.map((e) => e.id)).toEqual(['char_a'])
     expect(partial.queries?.specs[0].text).toBe('I ask about the amulet.')
     expect(partial.bundles).toEqual({})
+    expect(partial.stage).toBe('query_embed')
   })
 
   // queryRedundancy must be written alongside partial.queries, not initialised to `[]` up
@@ -619,6 +701,7 @@ describe('runRetrieval — query embed failure', () => {
     expect(out.cancelled).toBe(true)
     // The partial still reports how far the pass got, exactly as the failure arm does.
     expect(out.partial.queries?.specs[0].text).toBe('I ask about the amulet.')
+    expect(out.partial.stage).toBe('query_embed')
   })
 
   it('reports a typed call failure when the embed request itself fails', async () => {
@@ -712,6 +795,7 @@ describe('runRetrieval — query embed failure', () => {
     expect(partial.floor).not.toBeNull()
     expect(partial.queries).not.toBeNull()
     expect(partial.bundles).toEqual({})
+    expect(partial.stage).toBe('knn')
   })
 
   // Chapters ranks before the happenings pool builds, so a corrupt vector that
@@ -737,6 +821,7 @@ describe('runRetrieval — query embed failure', () => {
     const { partial } = expectBlocking(out)
     expect(Object.keys(partial.bundles)).toEqual(['chapters'])
     expect(partial.bundles.chapters?.selected.map((c) => c.id)).toEqual(['ch_1'])
+    expect(partial.stage).toBe('happenings_pool')
   })
 
   // Companion to the sync stage's hand-off test. The query embed is the second
@@ -755,7 +840,8 @@ describe('runRetrieval — query embed failure', () => {
   // embedder surface — whose fix action re-indexes the whole story.
   it('lets a SQL fault escape instead of reporting it on the embedder surface', async () => {
     const locked = new Error('SQLITE_BUSY: database is locked')
-    await expect(
+
+    const error = await faultOf(
       runRetrieval(
         deps({
           queryAll: vi.fn(async () => {
@@ -764,7 +850,330 @@ describe('runRetrieval — query embed failure', () => {
         }),
         params(),
       ),
-    ).rejects.toThrow(locked)
+    )
+
+    expect(error.cause).toBe(locked)
+    // The first statement the pass issues is a source read; the sync's reads are deps.
+    expect(error.stage).toBe('source_load')
+  })
+})
+
+describe('runRetrieval — failure stages', () => {
+  afterEach(() => {
+    vi.mocked(entityNameIndexFrom).mockReset()
+    vi.mocked(buildStructuralFloor).mockReset()
+    vi.mocked(buildQueryStack).mockReset()
+    vi.mocked(distributeQueryVectors).mockReset()
+    vi.mocked(buildKeywordInjections).mockReset()
+    vi.mocked(rankPerType).mockReset()
+    vi.mocked(rankAll).mockReset()
+  })
+
+  // Reaches every stage: char_a stands in the scene, char_b pools, and ch_1 seats in chapters
+  // before the happenings pool builds.
+  const everyStage = () =>
+    makeQueryAll({
+      entities: [entityRow('char_a', 'Kara Vex'), entityRow('char_b', 'Mira')],
+      chapters: [chapterRow('ch_1', 'The Tin Gate')],
+      knn: [hit('char_b'), hit('ch_1')],
+    })
+
+  const failingOn = (matches: (sql: string) => boolean, fault: unknown): QueryAll => {
+    const inner = everyStage()
+    return vi.fn(async (sql: string, bound: unknown[]) => {
+      if (matches(sql)) throw fault
+      return inner(sql, bound)
+    })
+  }
+
+  const throwing =
+    (fn: (...args: never[]) => unknown) =>
+    (fault: unknown): Partial<RetrievalDeps> => {
+      vi.mocked(fn).mockImplementationOnce(() => {
+        throw fault
+      })
+      return {}
+    }
+
+  type StageCase = {
+    stage: RetrievalStage
+    via: string
+    arm: (fault: unknown, input: RetrievalParams) => Partial<RetrievalDeps>
+    floor: boolean
+    queries: boolean
+    bundles: RetrievalType[]
+  }
+
+  const CASES: StageCase[] = [
+    {
+      stage: 'sync',
+      via: 'the dirty-set read rejecting',
+      arm: (fault) => ({
+        loadStaleRows: async () => {
+          throw fault
+        },
+      }),
+      floor: false,
+      queries: false,
+      bundles: [],
+    },
+    {
+      stage: 'source_load',
+      via: 'the vec-table probe rejecting',
+      arm: (fault) => ({ queryAll: failingOn((sql) => sql.includes('sqlite_master'), fault) }),
+      floor: false,
+      queries: false,
+      bundles: [],
+    },
+    {
+      stage: 'floor_queries',
+      via: 'the name index throwing',
+      arm: throwing(entityNameIndexFrom),
+      floor: false,
+      queries: false,
+      bundles: [],
+    },
+    {
+      stage: 'floor_queries',
+      via: 'the floor build throwing',
+      arm: throwing(buildStructuralFloor),
+      floor: false,
+      queries: false,
+      bundles: [],
+    },
+    {
+      stage: 'floor_queries',
+      via: 'the query stack throwing once the floor is built',
+      arm: throwing(buildQueryStack),
+      floor: true,
+      queries: false,
+      bundles: [],
+    },
+    {
+      stage: 'query_embed',
+      via: 'reading the query embed result throwing',
+      // embedTexts' own throws are classified; reading what it resolved is not guarded.
+      arm: (fault) => ({
+        embedTexts: async () => ({
+          get vectors(): Float32Array[] {
+            throw fault
+          },
+          dim: DIM,
+        }),
+      }),
+      floor: true,
+      queries: true,
+      bundles: [],
+    },
+    {
+      stage: 'query_embed',
+      via: 'the query vectors failing to distribute',
+      arm: throwing(distributeQueryVectors),
+      floor: true,
+      queries: true,
+      bundles: [],
+    },
+    {
+      stage: 'query_embed',
+      via: 'the pool inputs failing to assemble',
+      // Nothing reads scanText before the pool inputs do.
+      arm: (fault, input) => {
+        Object.defineProperty(input, 'scanText', {
+          get: () => {
+            throw fault
+          },
+        })
+        return {}
+      },
+      floor: true,
+      queries: true,
+      bundles: [],
+    },
+    {
+      stage: 'knn',
+      via: 'an entity KNN rejecting',
+      arm: (fault) => ({
+        queryAll: failingOn((sql) => sql.includes('MATCH') && sql.includes('entities_vec'), fault),
+      }),
+      floor: true,
+      queries: true,
+      bundles: [],
+    },
+    {
+      stage: 'knn',
+      via: 'the redundancy measure throwing',
+      arm: (fault) => {
+        vi.mocked(buildQueryStack).mockImplementationOnce((input) => {
+          // The once-implementation is spent by now, so this runs the real one.
+          const stack = buildQueryStack(input)
+          const map = (): never => {
+            throw fault
+          }
+          return { ...stack, slots: Object.assign([...stack.slots], { map }) }
+        })
+        return {}
+      },
+      floor: true,
+      queries: true,
+      bundles: [],
+    },
+    {
+      stage: 'rank_chapters',
+      via: 'the keyword pre-pass throwing',
+      arm: throwing(buildKeywordInjections),
+      floor: true,
+      queries: true,
+      bundles: [],
+    },
+    {
+      stage: 'rank_chapters',
+      via: 'the chapter ranking throwing',
+      arm: throwing(rankPerType),
+      floor: true,
+      queries: true,
+      bundles: [],
+    },
+    {
+      stage: 'happenings_pool',
+      via: 'the boosted-entry set failing on the seated chapters',
+      arm: (fault) => {
+        vi.mocked(rankPerType).mockImplementationOnce((...args) => {
+          const ranked = rankPerType(...args)
+          const iterate = (): never => {
+            throw fault
+          }
+          return {
+            ...ranked,
+            selected: Object.assign([...ranked.selected], { [Symbol.iterator]: iterate }),
+          }
+        })
+        return {}
+      },
+      floor: true,
+      queries: true,
+      bundles: ['chapters'],
+    },
+    {
+      stage: 'happenings_pool',
+      via: 'the happenings KNN rejecting',
+      arm: (fault) => ({
+        queryAll: failingOn(
+          (sql) => sql.includes('MATCH') && sql.includes('happenings_vec'),
+          fault,
+        ),
+      }),
+      floor: true,
+      queries: true,
+      bundles: ['chapters'],
+    },
+    {
+      stage: 'rank_all',
+      via: 'the final ranking throwing',
+      arm: throwing(rankAll),
+      floor: true,
+      queries: true,
+      bundles: ['chapters'],
+    },
+    {
+      stage: 'rank_all',
+      via: 'the awareness targets failing to read',
+      arm: (fault) => {
+        vi.mocked(rankAll).mockImplementationOnce((...args) => {
+          const ranked = rankAll(...args)
+          const filter = (): never => {
+            throw fault
+          }
+          const selected = Object.assign([...ranked.happenings.selected], { filter })
+          return { ...ranked, happenings: { ...ranked.happenings, selected } }
+        })
+        return {}
+      },
+      floor: true,
+      queries: true,
+      bundles: [...RETRIEVAL_TYPES],
+    },
+  ]
+
+  // Captures persist these names, and probe.md → Failed captures fixes their order.
+  it('names the stages in execution order', () => {
+    expect(RETRIEVAL_STAGES).toEqual([
+      'sync',
+      'source_load',
+      'floor_queries',
+      'query_embed',
+      'knn',
+      'rank_chapters',
+      'happenings_pool',
+      'rank_all',
+    ])
+  })
+
+  it('reaches the end of the pass on the same fixture when nothing throws', async () => {
+    const out = expectOk(await runRetrieval(deps({ queryAll: everyStage() }), params()))
+
+    expect(out.bundles.chapters.selected.map((c) => c.id)).toEqual(['ch_1'])
+  })
+
+  it.each(CASES)('wraps $via at stage $stage', async ({ stage, arm, floor, queries, bundles }) => {
+    const fault = new Error(`${stage} fault`)
+
+    const input = params()
+
+    const error = await faultOf(
+      runRetrieval(deps({ queryAll: everyStage(), ...arm(fault, input) }), input),
+    )
+
+    expect(error.stage).toBe(stage)
+    // The same reference: the phase rethrows it, and the orchestrator classifies what it gets.
+    expect(error.cause).toBe(fault)
+    expect(error.partial.floor !== null).toBe(floor)
+    expect(error.partial.queries !== null).toBe(queries)
+    expect(new Set(Object.keys(error.partial.bundles))).toEqual(new Set(bundles))
+  })
+
+  it.each([
+    ['the chapter ranking', throwing(rankPerType)],
+    ['the final ranking', throwing(rankAll)],
+  ])('keeps the keyword matches and the Q4 redundancy when %s throws', async (_what, arm) => {
+    arm(new Error('ranker gave up'))
+    const queryAll = makeQueryAll({
+      entities: [entityRow('char_a', 'Kara Vex'), entityRow('char_b', 'Mira')],
+      lore: [loreRow('lore_far', 'The Aetherium', { keywords: ['aetherium'] })],
+      knn: [hit('char_a'), hit('char_b')],
+    })
+
+    const { partial } = await faultOf(
+      runRetrieval(
+        deps({ queryAll }),
+        params({
+          keywordRetrieval: {
+            mode: 'inject',
+            budgetShare: 0.5,
+            cascade: false,
+            cascadeMaxDepth: 2,
+          },
+          scanText: 'The aetherium hums below.',
+          query: { emittedQueries: ['House Eldrin'] },
+        }),
+      ),
+    )
+
+    expect(partial.keywordInjections.map((i) => i.row.id)).toEqual(['lore_far'])
+    // The stub answers all three floor-seatable kinds alike, and only char_a is seated.
+    expect(partial.queryRedundancy).toEqual([null, null, null, { ratio: 0.5, k: 6 }])
+  })
+
+  it('wraps a thrown non-Error as it was thrown', async () => {
+    vi.mocked(rankAll).mockImplementationOnce(() => {
+      throw 'ranker gave up'
+    })
+
+    const error = await faultOf(runRetrieval(deps({ queryAll: everyStage() }), params()))
+
+    expect(error.cause).toBe('ranker gave up')
+    expect(error.stage).toBe('rank_all')
+    expect(error.name).toBe('RetrievalFaultError')
+    expect(error.message).toBe('retrieval failed at rank_all: ranker gave up')
   })
 })
 
@@ -1577,6 +1986,37 @@ describe('runRetrieval — pools', () => {
       name: 'The Hollow',
       status: 'active',
     })
+  })
+
+  // The probe captures both beside the scores (probe.md → What gets captured); nothing else on
+  // the candidate carries them, and the ranker reads neither.
+  it("carries a thread's status and a chapter's sequence number on its candidate", async () => {
+    const out = await runRetrieval(
+      deps({
+        queryAll: makeQueryAll({
+          threads: [
+            threadRow('th_1', 'The debt', { status: 'failed' }),
+            threadRow('th_2', 'The toll', { status: 'resolved' }),
+          ],
+          chapters: [
+            chapterRow('ch_1', 'The Long Road', { sequence: 7 }),
+            chapterRow('ch_2', 'The Short Road', { sequence: 4 }),
+          ],
+          knn: [hit('th_1'), hit('th_2'), hit('ch_1'), hit('ch_2')],
+        }),
+      }),
+      params({ sceneEntityIds: [], sceneCharacterIds: [] }),
+    )
+
+    const { bundles } = expectOk(out)
+    expect(bundles.threads.pool).toEqual([
+      expect.objectContaining({ kind: 'thread', id: 'th_1', status: 'failed' }),
+      expect.objectContaining({ kind: 'thread', id: 'th_2', status: 'resolved' }),
+    ])
+    expect(bundles.chapters.pool).toEqual([
+      expect.objectContaining({ kind: 'chapter', id: 'ch_1', chapterNumber: 7 }),
+      expect.objectContaining({ kind: 'chapter', id: 'ch_2', chapterNumber: 4 }),
+    ])
   })
 
   // renderedText is the only string the ranker measures, so anything a block

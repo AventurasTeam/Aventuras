@@ -2,7 +2,7 @@ export { awarenessScope, loadAwarenessForScene } from './awareness'
 export type { AwarenessRow } from './awareness'
 export { promptBufferTake, readPromptBuffer } from './buffer'
 export type { BufferSettings } from './buffer'
-export { KNN_K, RANKER_DEFAULTS } from './constants'
+export { KNN_K, RANKER_DEFAULTS, REDUNDANCY_K } from './constants'
 export { buildKeywordInjections } from './injection'
 export type {
   KeywordInjectionInput,
@@ -20,8 +20,8 @@ export {
   QUERY_SLOT_OF_SOURCE,
 } from './queries'
 export type { QuerySource, QuerySpec, QueryStack, QueryStackInput } from './queries'
-export { rankAll, rankPerType, tokenCost } from './ranker'
-export type { RankTypeInput } from './ranker'
+export { rankAll, rankPerType, tokenCost, walkBudget } from './ranker'
+export type { BudgetWalk, RankTypeInput, WalkRow } from './ranker'
 export {
   entityFraming,
   entityHead,
@@ -34,7 +34,7 @@ export {
   measuredEntity,
 } from './rendered-text'
 export type { StateLineOptions } from './rendered-text'
-export { runRetrieval } from './run'
+export { RetrievalFaultError, runRetrieval } from './run'
 export type {
   InjectedAwareness,
   QueryRedundancy,
@@ -51,15 +51,17 @@ export type { ScanSurfaceInput } from './scan-surface'
 export { runSyncStage } from './sync'
 export type { SyncStageDeps, SyncStageResult } from './sync'
 export { countTokens, TOKENIZER_IDENTITY } from '@/lib/tokens'
-export { RETRIEVAL_TYPES } from './types'
+export { RETRIEVAL_TYPES, TYPE_OF_KIND } from './types'
 export type {
   Candidate,
   CandidateKind,
   CandidateTrace,
+  ChapterCandidate,
   DropReason,
   EntityCandidate,
   InjectedRow,
   KeywordInjection,
+  LoreCandidate,
   MeasuredEntity,
   PoolFunnel,
   QueryAll,
@@ -71,6 +73,7 @@ export type {
   RankerParams,
   RetrievalType,
   SeatedRow,
+  ThreadCandidate,
 } from './types'
 export { decodeVector } from './decode-vector'
 export { cosine, VectorInvariantError } from './vector'

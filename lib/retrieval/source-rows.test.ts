@@ -261,6 +261,7 @@ describe('loadSourceRows against a real DB', () => {
         theme: 'betrayal',
         keywords: ['siege'],
         embeddingStale: false,
+        sequenceNumber: 1,
       },
       {
         id: 'chap_empty',
@@ -269,8 +270,19 @@ describe('loadSourceRows against a real DB', () => {
         theme: 'hope',
         keywords: [],
         embeddingStale: false,
+        sequenceNumber: 2,
       },
     ])
+  })
+
+  it("reads a chapter's sequence number as a number whatever the driver hands back", async () => {
+    const rows = await loadSourceRows(
+      async (sql) =>
+        sql.includes('FROM chapters') ? [['chap_9', 'Nine', 'S', 'loss', '[]', 0, '9']] : [],
+      'br_1',
+    )
+
+    expect(rows.chapters[0]?.sequenceNumber).toBe(9)
   })
 
   it('scopes every type to the branch', async () => {

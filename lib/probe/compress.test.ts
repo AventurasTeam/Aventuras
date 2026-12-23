@@ -1,4 +1,4 @@
-import { gzipSync } from 'fflate'
+import { gunzipSync, gzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 
 import { CAPTURE_VERSION, type ProbeCapturePayload } from '@/lib/db'
@@ -27,7 +27,10 @@ const capturePayload = (): ProbeCapturePayload => ({
   capture_version: CAPTURE_VERSION,
   branch_id: 'br_1',
   target_entry_id: 'entry_1',
-  chapter_id: 'chap_1',
+  action_id: 'act_1',
+  entry_number: 12,
+  action_excerpt: 'What does the party do next?',
+  chapter_number: 3,
   captured_at: 1_700_000_000_000,
   capture_mode: 'light',
   embedding_model_id: 'text-embedding-3-small',
@@ -38,6 +41,13 @@ const capturePayload = (): ProbeCapturePayload => ({
     fullChapterInBuffer: true,
     partialChapterBuffer: 500,
     protectedBuffer: 200,
+    keywordRetrieval: {
+      mode: 'boost',
+      budgetShare: 0.5,
+      scanEntries: 1,
+      cascade: false,
+      cascadeMaxDepth: 2,
+    },
   },
   queries: [
     {
@@ -63,8 +73,8 @@ const capturePayload = (): ProbeCapturePayload => ({
     },
   ],
   scan_text: 'What does the party do next?\nThe bridge fell during the third night of the siege.',
-  // Three bands mirror rankPerType (lib/retrieval/ranker.ts:196-211): a
-  // pre-filtered row never reaches MMR, so only it gets null text/tokens.
+  // Three bands, as rankPerType's pre-filter and `walkBudget` cut them: a pre-filtered
+  // row never reaches MMR, so only it gets null text/tokens.
   pools: {
     entities: [],
     lore: [],
@@ -75,9 +85,6 @@ const capturePayload = (): ProbeCapturePayload => ({
       return {
         target_kind: 'happening',
         target_id: `hap_${i}`,
-        // Non-ASCII on every row: `size` must be UTF-8 BYTES, and the gap
-        // against a UTF-16-length substitute must be wide enough to fail
-        // under mutation.
         display_name: `Most přes Vltavu ${i}`,
         display_text: isPreFiltered ? null : 'The bridge fell during the third night of the siege.',
         // Row 0 is the top selected row (not_dropped, mmr_rank 0) and carries
@@ -119,7 +126,15 @@ const capturePayload = (): ProbeCapturePayload => ({
     threads: emptyFunnel(300),
     chapters: emptyFunnel(200),
   },
-  structural_floor: [{ target_kind: 'chapter', target_id: 'chap_1', tokens: 120 }],
+  structural_floor: [
+    {
+      target_kind: 'lore',
+      target_id: 'lore_2',
+      display_name: 'The Flood Accord',
+      source: 'always',
+      tokens: 120,
+    },
+  ],
   // Populated, not empty: an empty array round-trips identically whether or not it's written.
   keyword_injections: [
     {
@@ -135,26 +150,38 @@ const capturePayload = (): ProbeCapturePayload => ({
   prompt_buffer_tokens: 1840,
   stale_counts: { entities: 0, lore: 0, happenings: 0, threads: 0, chapters: 0 },
   failure_reason: null,
+  failure_stage: null,
+  failure_detail: null,
 })
 
+const decodeError = (bytes: Uint8Array): CaptureDecodeError => {
+  try {
+    decompressPayload(bytes)
+  } catch (error) {
+    if (error instanceof CaptureDecodeError) return error
+    throw error
+  }
+  throw new Error('expected a CaptureDecodeError')
+}
+
+const CHECKSUM_FAULT = expect.objectContaining({ message: 'gzip checksum mismatch' })
+
 describe('compressPayload', () => {
-  it('round-trips a payload and reports the pre-compression size', () => {
+  it('round-trips a payload', () => {
     const payload = capturePayload()
 
-    const packed = compressPayload(payload)
-
-    expect(packed.uncompressedSize).toBe(new TextEncoder().encode(JSON.stringify(payload)).length)
-    expect(decompressPayload(packed.bytes)).toEqual(payload)
+    expect(decompressPayload(compressPayload(payload))).toEqual(payload)
   })
 
   it('compresses a capture-shaped payload by an order of magnitude', () => {
-    const packed = compressPayload(capturePayload())
+    const payload = capturePayload()
+    const jsonBytes = new TextEncoder().encode(JSON.stringify(payload)).length
 
-    // Measured at ~0.07 on this fixture; 0.2 leaves room for fflate to differ
+    // Measured at ~0.08 on this fixture; 0.2 leaves room for fflate to differ
     // from zlib without letting a no-op "compressor" through. capture_mode
     // stays 'light' here on purpose: a deep capture's per-row vectors push
     // the ratio to ~0.38, which this bound does not describe.
-    expect(packed.bytes.byteLength / packed.uncompressedSize).toBeLessThan(0.2)
+    expect(compressPayload(payload).byteLength / jsonBytes).toBeLessThan(0.2)
   })
 
   it('round-trips a vector array element-wise', () => {
@@ -168,7 +195,7 @@ describe('compressPayload', () => {
       },
     }
 
-    const decoded = decompressPayload(compressPayload(payload).bytes) as ProbeCapturePayload
+    const decoded = decompressPayload(compressPayload(payload)) as ProbeCapturePayload
 
     expect(decoded.pools.happenings[0].vector).toEqual(vector)
   })
@@ -180,12 +207,12 @@ describe('compressPayload', () => {
     // real null in the Q3 slot.
     const payload = capturePayload()
 
-    const decoded = decompressPayload(compressPayload(payload).bytes) as ProbeCapturePayload
+    const decoded = decompressPayload(compressPayload(payload)) as ProbeCapturePayload
     const topSelected = decoded.pools.happenings[0]
     const preFiltered = decoded.pools.happenings[39]
 
     expect(topSelected.sims[2]).toBeNull()
-    expect(topSelected.common_knowledge).toBe(true)
+    expect(topSelected).toHaveProperty('common_knowledge', true)
     // A genuinely pre-filtered row (never reached MMR) carries null across
     // all three fields at once — the combination costTokens never produces.
     expect(preFiltered.drop_reason).toBe('pre_filtered')
@@ -201,7 +228,7 @@ describe('compressPayload', () => {
     // BigInt is not hypothetical: retrieval source rows can arrive as bigints.
     // ProbeCapturePayload forbids one at the type level, so the runtime guard
     // this proves needs an out-of-band cast to construct one at all.
-    const payload = { ...capturePayload(), chapter_id: 10n } as unknown as ProbeCapturePayload
+    const payload = { ...capturePayload(), action_id: 10n } as unknown as ProbeCapturePayload
 
     expect(() => compressPayload(payload)).toThrow(CaptureEncodeError)
   })
@@ -215,6 +242,35 @@ describe('compressPayload', () => {
     // catch is unreachable.
     const truncated = gzipSync(new TextEncoder().encode('{"a": '))
 
-    expect(() => decompressPayload(truncated)).toThrow(CaptureDecodeError)
+    expect(decodeError(truncated).cause).toBeInstanceOf(SyntaxError)
+  })
+
+  it('refuses a payload whose stored checksum is damaged', () => {
+    const bytes = compressPayload(capturePayload())
+    bytes[bytes.length - 8] ^= 1
+
+    expect(decodeError(bytes).cause).toEqual(CHECKSUM_FAULT)
+  })
+
+  it('refuses a flipped payload bit that still unpacks to valid JSON', () => {
+    // Level 0 stores the JSON uncompressed, so the flip lands on one character of it.
+    const bytes = gzipSync(new TextEncoder().encode(JSON.stringify(capturePayload())), { level: 0 })
+    const key = '"entry_number":12'
+    const at = new TextDecoder('latin1').decode(bytes).indexOf(key)
+    bytes[at + key.length - 1] ^= 1
+
+    expect(JSON.parse(new TextDecoder().decode(gunzipSync(bytes)))).toEqual({
+      ...capturePayload(),
+      entry_number: 13,
+    })
+    expect(decodeError(bytes).cause).toEqual(CHECKSUM_FAULT)
+  })
+
+  it('decodes a payload that is a view into a larger buffer', () => {
+    const bytes = compressPayload(capturePayload())
+    const buffer = new Uint8Array(bytes.length + 16)
+    buffer.set(bytes, 5)
+
+    expect(decompressPayload(buffer.subarray(5, 5 + bytes.length))).toEqual(capturePayload())
   })
 })

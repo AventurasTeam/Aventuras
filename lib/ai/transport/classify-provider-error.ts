@@ -7,6 +7,7 @@ import {
   UnsupportedFunctionalityError,
 } from 'ai'
 
+import { redactSecretsInText } from '@/lib/diagnostics'
 import { escapeRegExp } from '@/lib/regexp'
 import { stringifyThrown } from '@/lib/thrown'
 
@@ -84,7 +85,8 @@ function labelOf(error: unknown): string {
 }
 
 /**
- * Flattens an error's `cause` chain into one line, root-most link last.
+ * Flattens an error's `cause` chain into one line, root-most link last, known secrets redacted: the
+ * text is logged and saved in the story, and a provider can quote the key it refused.
  *
  * The AI SDK wraps anything its response handler throws in an `APICallError`
  * whose own message names only the envelope ("Failed to process successful
@@ -99,7 +101,7 @@ export function describeProviderError(error: unknown): string {
     if (links.at(-1) !== label) links.push(label)
     current = current instanceof Error ? current.cause : undefined
   }
-  return links.join(' ← ')
+  return redactSecretsInText(links.join(' ← '))
 }
 
 function parseRetryAfter(headers: Record<string, string> | undefined): number | undefined {
@@ -264,7 +266,10 @@ function providerMessage(error: APICallError, body: unknown): string {
   return upstreamMessage(body) ?? messageOf(body) ?? bodyText(error)
 }
 
-/** architecture.md → Recognizing an overflow rejection: by code, then keyword, on any 4xx/5xx. */
+/**
+ * architecture.md → Recognizing an overflow rejection: by code, then keyword, on any 4xx/5xx.
+ * `detail` is redacted as describeProviderError's text is.
+ */
 export function recognizeOverflow(error: unknown): { detail: string } | null {
   if (!isRejection(error)) return null
   const body = parsedBody(error)
@@ -277,7 +282,7 @@ export function recognizeOverflow(error: unknown): { detail: string } | null {
     const text = searchable(bodyText(error))
     if (!OVERFLOW_KEYWORDS.some((keyword) => text.includes(keyword))) return null
   }
-  return { detail: providerMessage(error, body) }
+  return { detail: redactSecretsInText(providerMessage(error, body)) }
 }
 
 // A keyword inside the call's own model id is no capability complaint, so the id is cut where it

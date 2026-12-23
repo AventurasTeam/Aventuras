@@ -28,7 +28,7 @@ export type ContextWindowFailure = {
   estimate: number
   providerId: string
   modelId: string
-  /** The provider's message verbatim; provider-detected only. */
+  /** The provider's message, known secrets redacted; provider-detected only. */
   detail?: string
 } & FailureWindow
 
@@ -304,7 +304,6 @@ export function windowCheckMiddleware(opts: {
     } catch (error) {
       const overflow = recognizeOverflow(error)
       if (overflow === null) throw error
-      // architecture.md → Recognizing an overflow rejection: the provider's message verbatim.
       throw new ContextWindowError({
         detectedBy: 'provider',
         estimate,

@@ -25,7 +25,14 @@ import { storiesStore } from '@/lib/stores'
 import { findClusters, type ClusterInput } from './close-clusters'
 import type { CodeStep, CodeStepContext } from './slots'
 import type { PhaseContext, PhaseEmittedEvent, PhaseFailure, PhaseResult } from '../../types'
-import { EMBED_TIMEOUT_MS, embedderInitFailure, resolveStoryEmbedder } from '../blocking-embed'
+import {
+  EMBED_TIMED_OUT_DETAIL,
+  EMBED_TIMEOUT_MS,
+  embedderInitFailure,
+  embedTimeoutFailure,
+  resolveStoryEmbedder,
+  settleResolve,
+} from '../blocking-embed'
 import { setCloseClusters } from '../close-intermediates'
 
 /** What the range embed needs of an embedder: per-turn retrieval's deps, and where vectors live. */
@@ -43,8 +50,6 @@ let testDeps: CloseEmbedDeps | undefined
 export function __setCloseEmbedDepsForTest(deps: CloseEmbedDeps | undefined): void {
   testDeps = deps
 }
-
-const TIMED_OUT = `embed timed out after ${EMBED_TIMEOUT_MS}ms`
 
 /** Per-turn retrieval's resolution, keyed by the run's story; `signal` bounds the dim probe. */
 async function resolveCloseEmbedDeps(
@@ -159,19 +164,13 @@ async function readCasts(
 // The outer signal was read first, so a cancel here is the bound's, or an embedder that cancelled
 // unasked, which reads as a stop as per-turn retrieval reads it.
 function syncFailure(sync: Extract<SyncStageResult, { ok: false }>, expired: boolean): PhaseResult {
-  if (sync.cancelled === true) {
-    if (!expired) return { status: 'aborted' }
-    return {
-      status: 'failed',
-      error: { kind: 'embedder', reason: 'call', detail: TIMED_OUT, staleCount: null },
-    }
-  }
+  if (sync.cancelled === true) return expired ? embedTimeoutFailure() : { status: 'aborted' }
   return {
     status: 'failed',
     error: {
       kind: 'embedder',
       reason: sync.reason,
-      detail: expired ? TIMED_OUT : sync.detail,
+      detail: expired ? EMBED_TIMED_OUT_DETAIL : sync.detail,
       staleCount: sync.staleCount,
     },
   }
@@ -193,16 +192,13 @@ async function* embedRange(
   let deps: CloseEmbedDeps
   let sync: SyncStageResult
   try {
-    let resolved: CloseEmbedDeps | PhaseFailure
-    try {
-      resolved = testDeps ?? (await resolveCloseEmbedDeps(phase, bounded.signal))
-    } catch (error) {
-      // A stopped close must end aborted, not failed, whatever the listing raised.
-      if (phase.abortSignal.aborted) return { status: 'aborted' }
-      throw error
-    }
-    // A stop during the listing or the probe outranks a resolution failure it would raise.
-    if (phase.abortSignal.aborted) return { status: 'aborted' }
+    const settled = await settleResolve(
+      async () => testDeps ?? (await resolveCloseEmbedDeps(phase, bounded.signal)),
+      phase.abortSignal,
+      bounded,
+    )
+    if (settled.status === 'aborted') return { status: 'aborted' }
+    const resolved = settled.value
     if ('status' in resolved) return resolved
     deps = resolved
     // generation-pipeline.md → Writes: vec0 rows and flags sit outside the delta log.

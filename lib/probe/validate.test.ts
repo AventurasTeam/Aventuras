@@ -1,8 +1,29 @@
 import { describe, expect, it } from 'vitest'
 
-import { RANKER_DEFAULTS, type RankerParams } from '@/lib/retrieval'
+import {
+  type CaptureKeywordInjection,
+  type ProbeCapturePayload,
+  type StructuralFloorRow,
+} from '@/lib/db'
+import {
+  RANKER_DEFAULTS,
+  RETRIEVAL_TYPES,
+  TYPE_OF_KIND,
+  type CandidateKind,
+  type RankerParams,
+} from '@/lib/retrieval'
+import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
 
-import { assertRankerParams, RankerParamsError } from './validate'
+import { captureInput, failureCapture, without } from './__tests__/fixtures'
+import { compressPayload } from './compress'
+import { buildCapturePayload } from './payload'
+import { decodeCaptures } from './read'
+import {
+  assertCaptureShape,
+  assertRankerParams,
+  CaptureShapeError,
+  RankerParamsError,
+} from './validate'
 
 function captureError(fn: () => void): RankerParamsError {
   try {
@@ -141,5 +162,477 @@ describe('assertRankerParams', () => {
       }),
     )
     expect(error.field).toBe('typeOverhead.threads')
+  })
+})
+
+describe('assertCaptureShape', () => {
+  const FLOOR_ROW: StructuralFloorRow = {
+    target_kind: 'entity',
+    target_id: 'e_mira',
+    display_name: 'Mira',
+    source: 'scene_entity',
+    tokens: 14,
+  }
+
+  const INJECTION: CaptureKeywordInjection = {
+    target_kind: 'lore',
+    target_id: 'lo_ledger',
+    display_name: 'The tide ledger',
+    terms: ['ledger'],
+    tokens_estimated: 21,
+    seated: true,
+    priority: 0,
+  }
+
+  const succeeded = (): Record<string, unknown> => ({
+    ...buildCapturePayload(captureInput()),
+    structural_floor: [FLOOR_ROW],
+  })
+
+  const injecting = (rows: readonly unknown[]): Record<string, unknown> => ({
+    ...succeeded(),
+    keyword_injections: rows,
+  })
+
+  const KINDS = Object.keys(TYPE_OF_KIND) as CandidateKind[]
+
+  const poolRow = (kind: CandidateKind, edit: object = {}): object => ({
+    ...buildCapturePayload(captureInput()).pools.lore[0],
+    target_kind: kind,
+    ...edit,
+  })
+
+  const pooling = (kind: CandidateKind, rows: readonly object[]): Record<string, unknown> => {
+    const payload = succeeded()
+    return { ...payload, pools: { ...(payload.pools as object), [TYPE_OF_KIND[kind]]: rows } }
+  }
+
+  const withBudgets = (retrievalBudgets: unknown): Record<string, unknown> => {
+    const payload = succeeded()
+    return { ...payload, params: { ...(payload.params as object), retrievalBudgets } }
+  }
+
+  const failed = (): Record<string, unknown> => ({
+    ...buildCapturePayload(
+      captureInput({
+        outcome: failureCapture(
+          { reason: 'unexpected', detail: 'SQLITE_BUSY: database is locked' },
+          retrievalPartial({ stage: 'knn' }),
+        ),
+      }),
+    ),
+    structural_floor: [FLOOR_ROW],
+  })
+
+  // The list path: a refused payload stays listed, and deletable, as corrupt.
+  const listed = (payload: Record<string, unknown>) => {
+    const bytes = compressPayload(payload as unknown as ProbeCapturePayload)
+    return decodeCaptures([['pc_1', 'br_a', 1000, 'light', null, 100, bytes]])
+  }
+
+  it.each([
+    ['a succeeded pass', succeeded],
+    ['a failed pass', failed],
+  ])('accepts %s with a well-formed floor row', (_label, build) => {
+    const payload = build()
+
+    expect(() => assertCaptureShape(payload)).not.toThrow()
+    expect(listed(payload).ok).toHaveLength(1)
+  })
+
+  it.each<[string, () => Record<string, unknown>]>([
+    [
+      'a zero-token floor row',
+      () => ({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, tokens: 0 }] }),
+    ],
+    ['an empty floor', () => ({ ...succeeded(), structural_floor: [] })],
+    [
+      'a seated lore match beside a cut entity one that cost nothing',
+      () =>
+        injecting([
+          INJECTION,
+          { ...INJECTION, target_kind: 'entity', seated: false, tokens_estimated: 0 },
+        ]),
+    ],
+    ...KINDS.map((kind): [string, () => Record<string, unknown>] => [
+      `the ${TYPE_OF_KIND[kind]} pool holding its own kind`,
+      () => pooling(kind, [poolRow(kind)]),
+    ]),
+  ])('accepts %s', (_label, build) => {
+    const payload = build()
+
+    expect(() => assertCaptureShape(payload)).not.toThrow()
+    expect(listed(payload).ok).toHaveLength(1)
+  })
+
+  it.each<[string, () => Record<string, unknown>, RegExp]>([
+    [
+      'an unknown reason',
+      () => ({ ...failed(), failure_reason: 'quota' }),
+      /failure_reason must be one of/,
+    ],
+    [
+      'an unknown stage',
+      () => ({ ...failed(), failure_stage: 'ranking' }),
+      /failure_stage must be one of/,
+    ],
+    [
+      'a non-string detail',
+      () => ({ ...failed(), failure_detail: 42 }),
+      /failure_detail must be a string or null/,
+    ],
+    [
+      'a reason set with a null stage',
+      () => ({ ...failed(), failure_stage: null }),
+      /all null or all set/,
+    ],
+    [
+      'a detail set on a succeeded pass',
+      () => ({ ...succeeded(), failure_detail: 'stray' }),
+      /all null or all set/,
+    ],
+    [
+      'a payload with no failure_stage key',
+      () => without(failed(), 'failure_stage'),
+      /failure_stage must be one of/,
+    ],
+    [
+      'a payload with no failure_reason key',
+      () => without(failed(), 'failure_reason'),
+      /failure_reason must be one of/,
+    ],
+    [
+      'a payload with no failure_detail key',
+      () => without(failed(), 'failure_detail'),
+      /failure_detail must be a string or null, got undefined/,
+    ],
+    [
+      'a payload with no structural_floor key',
+      () => without(succeeded(), 'structural_floor'),
+      /structural_floor must be an array, got undefined/,
+    ],
+    [
+      'a floor that is not an array',
+      () => ({ ...succeeded(), structural_floor: {} }),
+      /structural_floor must be an array/,
+    ],
+    [
+      'a floor row that is not an object',
+      () => ({ ...succeeded(), structural_floor: ['Mira'] }),
+      /structural_floor\[0\] must be an object/,
+    ],
+    [
+      'a floor row with no target_kind',
+      () => ({ ...succeeded(), structural_floor: [without(FLOOR_ROW, 'target_kind')] }),
+      /structural_floor\[0\]\.target_kind must be a string/,
+    ],
+    [
+      'a floor row with no target_id',
+      () => ({ ...succeeded(), structural_floor: [without(FLOOR_ROW, 'target_id')] }),
+      /structural_floor\[0\]\.target_id must be a string/,
+    ],
+    [
+      'a floor row with no display_name',
+      () => ({ ...succeeded(), structural_floor: [without(FLOOR_ROW, 'display_name')] }),
+      /structural_floor\[0\]\.display_name must be a string/,
+    ],
+    [
+      'a floor row with no source',
+      () => ({ ...succeeded(), structural_floor: [without(FLOOR_ROW, 'source')] }),
+      /structural_floor\[0\]\.source must be one of/,
+    ],
+    [
+      'a floor row with an unknown source',
+      () => ({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, source: 'pinned' }] }),
+      /structural_floor\[0\]\.source must be one of/,
+    ],
+    [
+      'a floor row with negative tokens',
+      () => ({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, tokens: -1 }] }),
+      /structural_floor\[0\]\.tokens must be a finite non-negative number/,
+    ],
+    [
+      'a floor row with string tokens',
+      () => ({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, tokens: '14' }] }),
+      /structural_floor\[0\]\.tokens must be a finite non-negative number, got "14"/,
+    ],
+    [
+      'a second floor row with an unknown source',
+      () => ({
+        ...succeeded(),
+        structural_floor: [FLOOR_ROW, { ...FLOOR_ROW, source: 'pinned' }],
+      }),
+      /structural_floor\[1\]\.source must be one of/,
+    ],
+    ...KINDS.flatMap((kind): [string, () => Record<string, unknown>, RegExp][] => {
+      const at = `pools\\.${TYPE_OF_KIND[kind]}\\[0\\]`
+      const other = kind === 'lore' ? 'thread' : 'lore'
+      return [
+        [
+          `the ${TYPE_OF_KIND[kind]} pool holding a ${other} row`,
+          () => pooling(kind, [poolRow(other)]),
+          new RegExp(`${at}\\.target_kind must be ${kind}, got "${other}"`),
+        ],
+        [
+          `the ${TYPE_OF_KIND[kind]} pool holding a row with no target_id`,
+          () => pooling(kind, [poolRow(kind, { target_id: undefined })]),
+          new RegExp(`${at}\\.target_id must be a string, got undefined`),
+        ],
+        [
+          `the ${TYPE_OF_KIND[kind]} pool holding a row with no display_name`,
+          () => pooling(kind, [poolRow(kind, { display_name: undefined })]),
+          new RegExp(`${at}\\.display_name must be a string, got undefined`),
+        ],
+      ]
+    }),
+    [
+      'a pool row of an unknown kind',
+      () => pooling('entity', [poolRow('entity', { target_kind: 'npc' })]),
+      /pools\.entities\[0\]\.target_kind must be entity, got "npc"/,
+    ],
+    [
+      'a pool row with no target_kind',
+      () => pooling('entity', [poolRow('entity', { target_kind: undefined })]),
+      /pools\.entities\[0\]\.target_kind must be entity, got undefined/,
+    ],
+    [
+      'a second pool row whose target_id is null',
+      () => pooling('chapter', [poolRow('chapter'), poolRow('chapter', { target_id: null })]),
+      /pools\.chapters\[1\]\.target_id must be a string, got null/,
+    ],
+    [
+      'params with no retrievalBudgets key',
+      () => withBudgets(undefined),
+      /params\.retrievalBudgets must be an object, got undefined/,
+    ],
+    [
+      'null retrievalBudgets',
+      () => withBudgets(null),
+      /params\.retrievalBudgets must be an object, got null/,
+    ],
+    [
+      'a payload with no funnels key',
+      () => without(succeeded(), 'funnels'),
+      /funnels must be an object, got undefined/,
+    ],
+    ...RETRIEVAL_TYPES.map((type): [string, () => Record<string, unknown>, RegExp] => [
+      `funnels with no ${type}`,
+      () => {
+        const payload = succeeded()
+        return { ...payload, funnels: without(payload.funnels as object, type) }
+      },
+      new RegExp(`funnels\\.${type} must be an object, got undefined`),
+    ]),
+    [
+      'a null injection',
+      () => injecting([null]),
+      /keyword_injections\[0\] must be an object, got null/,
+    ],
+    [
+      'an injection with no target_kind',
+      () => injecting([without(INJECTION, 'target_kind')]),
+      /keyword_injections\[0\]\.target_kind must be one of entity, lore, got undefined/,
+    ],
+    [
+      'an injection of a kind keyword matching never seats',
+      () => injecting([{ ...INJECTION, target_kind: 'thread' }]),
+      /keyword_injections\[0\]\.target_kind must be one of entity, lore, got "thread"/,
+    ],
+    [
+      'an injection with no seated flag',
+      () => injecting([without(INJECTION, 'seated')]),
+      /keyword_injections\[0\]\.seated must be a boolean, got undefined/,
+    ],
+    [
+      'an injection with no tokens_estimated',
+      () => injecting([without(INJECTION, 'tokens_estimated')]),
+      /keyword_injections\[0\]\.tokens_estimated must be a finite non-negative number, got undefined/,
+    ],
+    [
+      'an injection whose tokens_estimated is null',
+      () => injecting([{ ...INJECTION, tokens_estimated: null }]),
+      /keyword_injections\[0\]\.tokens_estimated must be a finite non-negative number, got null/,
+    ],
+    [
+      'an injection with negative tokens_estimated',
+      () => injecting([{ ...INJECTION, tokens_estimated: -5 }]),
+      /keyword_injections\[0\]\.tokens_estimated must be a finite non-negative number, got -5/,
+    ],
+    ...(['target_id', 'display_name'] as const).flatMap((key) =>
+      [true, false].map((seated): [string, () => Record<string, unknown>, RegExp] => [
+        `a ${seated ? 'seated' : 'cut'} injection with no ${key}`,
+        () => injecting([{ ...INJECTION, seated, [key]: undefined }]),
+        new RegExp(`keyword_injections\\[0\\]\\.${key} must be a string, got undefined`),
+      ]),
+    ),
+    [
+      'an injection whose target_id is null',
+      () => injecting([{ ...INJECTION, target_id: null }]),
+      /keyword_injections\[0\]\.target_id must be a string, got null/,
+    ],
+    [
+      'an injection whose display_name is a number',
+      () => injecting([{ ...INJECTION, display_name: 7 }]),
+      /keyword_injections\[0\]\.display_name must be a string, got number/,
+    ],
+    [
+      'a second injection with no seated flag',
+      () => injecting([INJECTION, { ...INJECTION, seated: undefined }]),
+      /keyword_injections\[1\]\.seated must be a boolean/,
+    ],
+  ])('refuses %s, into the corrupt lane', (_label, build, message) => {
+    const payload = build()
+
+    expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
+    expect(() => assertCaptureShape(payload)).toThrow(message)
+    const { ok, corrupt } = listed(payload)
+    expect(ok).toEqual([])
+    expect(corrupt).toHaveLength(1)
+    expect(corrupt[0].error).toBeInstanceOf(CaptureShapeError)
+    expect(corrupt[0].error.message).toMatch(message)
+  })
+
+  // The refusal table matches by pattern; this pins the value a refusal shows.
+  it.each<[string, () => Record<string, unknown>, string]>([
+    ['a failure_reason', () => ({ ...failed(), failure_reason: 'quota' }), 'got "quota"'],
+    ['a failure_stage', () => ({ ...failed(), failure_stage: 42 }), 'got 42'],
+    ['an object failure_reason', () => ({ ...failed(), failure_reason: {} }), 'got object'],
+  ])('names the value it refused for %s', (_label, build, shownAs) => {
+    expect(() => assertCaptureShape(build())).toThrow(shownAs)
+  })
+
+  // JSON flattens NaN and Infinity to null before a capture is stored, so these
+  // only reach the guard in memory and cannot go through the list path.
+  it.each<[string, number, RegExp]>([
+    [
+      'NaN',
+      Number.NaN,
+      /structural_floor\[0\]\.tokens must be a finite non-negative number, got NaN/,
+    ],
+    [
+      'Infinity',
+      Number.POSITIVE_INFINITY,
+      /structural_floor\[0\]\.tokens must be a finite non-negative number, got Infinity/,
+    ],
+  ])('refuses %s tokens on the payload itself', (_label, tokens, message) => {
+    expect(() =>
+      assertCaptureShape({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, tokens }] }),
+    ).toThrow(CaptureShapeError)
+    expect(() =>
+      assertCaptureShape({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, tokens }] }),
+    ).toThrow(message)
+  })
+
+  // Guard order: queries, pools and candidates report first, then failure fields, then the floor.
+  it.each<[string, (payload: Record<string, unknown>) => Record<string, unknown>, RegExp]>([
+    [
+      'a short query stack',
+      (p) => ({ ...p, queries: [] }),
+      /queries must carry at least the three fixed query slots/,
+    ],
+    [
+      'a missing pool key',
+      (p) => ({ ...p, pools: without(p.pools as object, 'entities') }),
+      /pools\.entities must be an array/,
+    ],
+    [
+      'a malformed pool candidate',
+      (p) => {
+        const pools = p.pools as Record<string, unknown[]>
+        const [first, ...rest] = pools.lore as Record<string, unknown>[]
+        return { ...p, pools: { ...pools, lore: [{ ...first, sims: [] }, ...rest] } }
+      },
+      /pools\.lore\[0\]\.sims must carry one value per query/,
+    ],
+    ['a bad failure_reason', (p) => p, /failure_reason must be one of/],
+    ['a bad floor', (p) => ({ ...p, failure_reason: null }), /structural_floor must be an array/],
+  ])('reports %s before anything checked after it', (_label, breakPayload, message) => {
+    const payload = breakPayload({
+      ...withBudgets(null),
+      failure_reason: 'quota',
+      structural_floor: 'none',
+      funnels: null,
+      keyword_injections: [null],
+    })
+
+    expect(() => assertCaptureShape(payload)).toThrow(message)
+  })
+})
+
+describe('assertCaptureShape — the keyword settings', () => {
+  const built = buildCapturePayload(captureInput())
+  const { keywordRetrieval, ...paramsWithout } = built.params
+  const withKeyword = (edit: object): object => ({
+    ...paramsWithout,
+    keywordRetrieval: { ...keywordRetrieval, ...edit },
+  })
+  const DEPTH = 'params.keywordRetrieval.cascadeMaxDepth must be an integer of at least 1'
+
+  it.each<[string, object, string]>([
+    [
+      'no keywordRetrieval',
+      paramsWithout,
+      'params.keywordRetrieval must be an object, got undefined',
+    ],
+    [
+      'a null keywordRetrieval',
+      { ...paramsWithout, keywordRetrieval: null },
+      'params.keywordRetrieval must be an object, got null',
+    ],
+    [
+      'an array keywordRetrieval',
+      { ...paramsWithout, keywordRetrieval: [] },
+      'params.keywordRetrieval must be an object, got array',
+    ],
+    [
+      'a bare mode as keywordRetrieval',
+      { ...paramsWithout, keywordRetrieval: 'boost' },
+      'params.keywordRetrieval must be an object, got string',
+    ],
+    [
+      'no cascade',
+      withKeyword({ cascade: undefined }),
+      'params.keywordRetrieval.cascade must be a boolean, got undefined',
+    ],
+    [
+      'a string cascade',
+      withKeyword({ cascade: 'true' }),
+      'params.keywordRetrieval.cascade must be a boolean, got string',
+    ],
+    ['no cascadeMaxDepth', withKeyword({ cascadeMaxDepth: undefined }), `${DEPTH}, got undefined`],
+    ['a string cascadeMaxDepth', withKeyword({ cascadeMaxDepth: '2' }), `${DEPTH}, got "2"`],
+    ['a fractional cascadeMaxDepth', withKeyword({ cascadeMaxDepth: 1.5 }), `${DEPTH}, got 1.5`],
+    ['a zero cascadeMaxDepth', withKeyword({ cascadeMaxDepth: 0 }), `${DEPTH}, got 0`],
+  ])(
+    'refuses a payload whose params carry %s, into the corrupt lane',
+    (_label, params, message) => {
+      const payload = { ...built, params }
+
+      expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
+      expect(() => assertCaptureShape(payload)).toThrow(message)
+      const bytes = compressPayload(payload as unknown as ProbeCapturePayload)
+      const { ok, corrupt } = decodeCaptures([['pc_1', 'br_a', 1000, 'light', null, 100, bytes]])
+      expect(ok).toHaveLength(0)
+      expect(corrupt.map((c) => c.id)).toEqual(['pc_1'])
+      expect(corrupt[0].error.message).toContain(message)
+    },
+  )
+
+  // The params record is proven first, or a null one would reach the read as a TypeError.
+  it('reports a null params record as such', () => {
+    const payload = { ...built, params: null }
+
+    expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
+    expect(() => assertCaptureShape(payload)).toThrow('params must be an object, got null')
+  })
+
+  it('accepts the payload buildCapturePayload writes', () => {
+    expect(() => assertCaptureShape(buildCapturePayload(captureInput()))).not.toThrow()
+  })
+
+  it('accepts a cascade at the shallowest depth the settings allow', () => {
+    const payload = { ...built, params: withKeyword({ cascade: true, cascadeMaxDepth: 1 }) }
+
+    expect(() => assertCaptureShape(payload)).not.toThrow()
   })
 })

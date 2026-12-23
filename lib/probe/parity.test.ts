@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  chapters,
-  entities,
-  happeningAwareness,
-  happenings,
-  storyEntries,
-  threads,
-  type ProbeCapturePayload,
-} from '@/lib/db'
-import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
+import type { Entity, ProbeCapturePayload, ThreadStatus } from '@/lib/db'
 import {
   countTokens,
   rankPerType,
@@ -17,7 +8,6 @@ import {
   runRetrieval,
   type Candidate,
   type DropReason,
-  type QueryAll,
   type QuerySource,
   type RankedType,
   type RankerParams,
@@ -25,51 +15,32 @@ import {
 } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
+import { buildEntityViews, emptyEntityView } from '@/lib/world'
 
-import { captureInput, queryStack, querySlots, seededDb, settings } from './__tests__/fixtures'
+import {
+  captureInput,
+  queryStack,
+  querySlots,
+  seededDb,
+  settings,
+  successCapture,
+  without,
+} from './__tests__/fixtures'
+import {
+  LONG_PROSE,
+  PROSE,
+  seedDecayingStory,
+  SPREAD,
+  STORE_ENTITIES,
+  stubbedVec,
+  twoSeatFixture,
+} from './__tests__/sim-fixtures'
 import { buildCapturePayload } from './payload'
 import { capturesForStoryQuery, decodeCapture } from './read'
 import { replayType } from './replay'
 import { writeProbeCapture } from './writer'
 
 type PoolRow = ProbeCapturePayload['pools']['happenings'][number]
-
-const unit = (...xs: number[]): Float32Array => {
-  const n = Math.hypot(...xs)
-  return Float32Array.from(xs, (x) => x / n)
-}
-
-// One dominant axis per row over a rotated tail of small components: distinct,
-// so MMR's diversity term varies per round rather than staying constant and
-// letting the replay agree for the wrong reason; non-negative, so no pairwise
-// cosine can come out negative and *raise* an MMR score above the floor.
-const OFF_AXIS = [0.05, 0.12, 0.2, 0.08, 0.15, 0.1, 0.18, 0.06]
-const AXES = OFF_AXIS.length
-const VECTORS = Array.from({ length: AXES }, (_, i) =>
-  unit(...Array.from({ length: AXES }, (_, j) => (i === j ? 1 : OFF_AXIS[(i * 3 + j) % AXES]))),
-)
-
-const PROSE = [
-  'The lantern guild sealed the drowned archive the night the tide came in early.',
-  'Mira counted the tide marks twice before she trusted the number she had written.',
-  'A courier reached the west gate at dusk carrying nothing but an empty seal case.',
-  'The bridge fell on the third night of the siege and took the gatehouse with it.',
-  'Halvard traded the ledger for passage and never said what the ledger had held.',
-  'Salt water reached the second shelf, so the older rolls were moved to the gallery.',
-  'Two apprentices swore the archive door had been bolted from the inside all morning.',
-  'The guild reads the tide before it reads anything else, and it always has.',
-]
-
-// Costs more than the saturated budget on its own, so that state exercises
-// candidate_too_large alongside over_budget. Prose, not a repeated character:
-// the real tokenizer is what prices these rows.
-const LONG_PROSE = [
-  'The inventory of the drowned archive runs to four hundred rolls, of which the',
-  'guild admits to sixty, and the rest are entered under a name nobody at the',
-  'waterline will say aloud. Mira read the whole of it once, in a single night,',
-  'and afterwards she stopped signing the tide book with her own hand. The gallery',
-  'was flooded again by spring, which the guild recorded as weather.',
-].join(' ')
 
 const CHAPTER_ID = 'ch_closed'
 const BOOSTED_ENTRY_IDS = new Set(['ent_h0', 'ent_h4'])
@@ -91,7 +62,7 @@ const happening = (n: number, spec: HappeningSpec): Candidate => ({
   kind: 'happening',
   id: `hp_${n}`,
   displayName: `Happening ${n}`,
-  vector: VECTORS[n],
+  vector: SPREAD[n],
   awarenessIds: [`aw_${n}`],
   ...spec,
 })
@@ -102,7 +73,7 @@ const lore = (n: number, spec: LoreSpec): Candidate => ({
   kind: 'lore',
   id: `lo_${n}`,
   displayName: `Lore ${n}`,
-  vector: VECTORS[n],
+  vector: SPREAD[n],
   ...spec,
 })
 
@@ -407,13 +378,15 @@ async function storedPayload(
     { runInTransaction },
     captureInput({
       id: 'pc_parity',
-      mode: 'deep',
       params: state.params,
       settings: {
         ...settings,
         retrievalBudgets: { ...settings.retrievalBudgets, [state.type]: state.budget },
       },
-      outcome: retrievalSuccess({ bundles: { [state.type]: prod }, queries: stack }),
+      outcome: successCapture(
+        retrievalSuccess({ bundles: { [state.type]: prod }, queries: stack }),
+        'deep',
+      ),
     }),
   )
   // The writer swallows its own failures, so an unasserted 'failed' would leave
@@ -541,13 +514,15 @@ describe('replay recomputes rather than echoing', () => {
     })
     const payload = buildCapturePayload(
       captureInput({
-        mode: 'deep',
         params: capturedParams,
         settings: {
           ...settings,
           retrievalBudgets: { ...settings.retrievalBudgets, lore: 1 },
         },
-        outcome: retrievalSuccess({ bundles: { lore: captured }, queries: queryStack() }),
+        outcome: successCapture(
+          retrievalSuccess({ bundles: { lore: captured }, queries: queryStack() }),
+          'deep',
+        ),
       }),
     )
     const retunedParams: RankerParams = {
@@ -633,7 +608,9 @@ describe('replay recomputes rather than echoing', () => {
   it('rereads common_knowledge rather than trusting the captured recency factor', async () => {
     const state = STATES.normal
     const payload = await storedPayload(state, rankProd(state))
-    const target = payload.pools.happenings.find((r) => r.common_knowledge)
+    const target = payload.pools.happenings.find(
+      (r) => r.target_kind === 'happening' && r.common_knowledge,
+    )
     const tampered = {
       ...payload,
       pools: {
@@ -686,10 +663,27 @@ describe('replayType', () => {
     )
   })
 
+  it('seats two keyword rows of one kind in their captured order, by name', async () => {
+    const { deep } = await twoSeatFixture()
+
+    const replayed = replayType(deep, 'lore')
+
+    expect(replayed.selected.map((c) => [c.id, c.displayName])).toEqual([
+      ['lo_seat_toll', 'The river toll'],
+      ['lo_seat_ledger', 'The second ledger'],
+      ['lo_inventory', 'The inventory'],
+    ])
+  })
+
   it('refuses a failed capture even though its pools would rank', async () => {
     const state = STATES.normal
     const payload = await storedPayload(state, rankProd(state))
-    const failed = { ...payload, failure_reason: 'call' as const }
+    const failed: ProbeCapturePayload = {
+      ...payload,
+      failure_reason: 'call',
+      failure_stage: 'rank_all',
+      failure_detail: 'the ranker gave up',
+    }
 
     // The same pools rank fine on the ok arm, so the refusal is the marker's
     // doing: a failed pass's pools are truncated at the failure point, and
@@ -705,7 +699,7 @@ describe('replayType', () => {
       ...payload,
       pools: {
         ...payload.pools,
-        happenings: payload.pools.happenings.map(({ common_knowledge: _, ...rest }) => rest),
+        happenings: payload.pools.happenings.map((row) => without(row, 'common_knowledge')),
       },
     }
 
@@ -733,6 +727,7 @@ describe('replayType', () => {
   it.each<[string, (row: PoolRow) => PoolRow]>([
     ['absent', ({ vector: _, ...rest }) => rest],
     ['empty', (row) => ({ ...row, vector: [] })],
+    ['null', (row) => ({ ...row, vector: null as unknown as number[] })],
   ])('refuses a deep-capture row whose vector is %s', async (_label, corrupt) => {
     const state = STATES.normal
     const payload = await storedPayload(state, rankProd(state))
@@ -798,8 +793,10 @@ describe('replayType', () => {
       { runInTransaction },
       captureInput({
         id: 'pc_light',
-        mode: 'light',
-        outcome: retrievalSuccess({ bundles: { happenings: prod }, queries: queryStack() }),
+        outcome: successCapture(
+          retrievalSuccess({ bundles: { happenings: prod }, queries: queryStack() }),
+          'light',
+        ),
       }),
     )
     const q = capturesForStoryQuery('st_1')
@@ -812,129 +809,6 @@ describe('replayType', () => {
 // End to end over SQLite source rows, so ages come from the stamp join, awareness rows and store
 // states. Chapters 1-3 are closed, so 4 is open. Only the KNN is stubbed (all rows, own direction).
 describe('parity — a pass whose rows decay', () => {
-  const BRANCH = 'br_a'
-  const ROW = { branchId: BRANCH, createdAt: 1, updatedAt: 1, embeddingStale: 0 as const }
-  const HITS: readonly [id: string, x: number, y: number][] = [
-    ['hap_old', 1, 0.1],
-    ['hap_open', 1, 0.4],
-    ['hap_shared', 1, 0.7],
-    ['hap_common', 0.9, 0.3],
-    ['char_gone', 0.9, 0.2],
-    ['char_near', 0.8, 0.5],
-    ['th_done', 1, 0.3],
-    ['th_open', 0.7, 0.6],
-  ]
-  const blob = (x: number, y: number): Uint8Array => {
-    const n = Math.hypot(x, y)
-    return new Uint8Array(Float32Array.from([x / n, y / n]).buffer)
-  }
-  const lastSeenIn = (entryId: string) =>
-    ({ lastSeenAt: { entryId, locationId: null, worldTime: 0 } }) as never
-
-  async function seedDecayingStory() {
-    const seeded = await seededDb()
-    const { db } = seeded
-    await db.insert(storyEntries).values(
-      ['e_ch1', 'e_ch2', 'e_ch3', 'e_open'].map((id, i) => ({
-        id,
-        branchId: BRANCH,
-        position: i + 1,
-        kind: i === 0 ? ('opening' as const) : ('ai_reply' as const),
-        content: id,
-        chapterId: i < 3 ? `chap_${i + 1}` : null,
-        createdAt: 1,
-      })),
-    )
-    await db.insert(chapters).values(
-      [1, 2, 3].map((n) => ({
-        ...ROW,
-        id: `chap_${n}`,
-        sequenceNumber: n,
-        title: `Chapter ${n}`,
-        summary: 'What happened.',
-        theme: 'tide',
-        startEntryId: `e_ch${n}`,
-        endEntryId: `e_ch${n}`,
-        tokenCount: 1,
-        closedAt: 1,
-      })),
-    )
-    await db.insert(entities).values(
-      [
-        ['char_pov', 'Mira'],
-        ['char_pov2', 'Halvard'],
-        ['char_gone', 'Tam'],
-        ['char_near', 'Odo'],
-      ].map(([id, name]) => ({
-        ...ROW,
-        id,
-        kind: 'character' as const,
-        name,
-        status: 'active' as const,
-        injectionMode: 'auto' as const,
-      })),
-    )
-    await db.insert(happenings).values([
-      { ...ROW, id: 'hap_old', title: 'The archive sealed', occurredAtEntryId: 'e_ch1' },
-      { ...ROW, id: 'hap_open', title: 'The tide came early', occurredAtEntryId: 'e_open' },
-      { ...ROW, id: 'hap_shared', title: 'The ledger traded', occurredAtEntryId: 'e_ch2' },
-      {
-        ...ROW,
-        id: 'hap_common',
-        title: 'The bridge fell',
-        occurredAtEntryId: 'e_ch1',
-        commonKnowledge: 1,
-      },
-    ])
-    // hap_shared: Mira's row decays 3 × (1 − 0.9) = 0.3 and Halvard's 1 × (1 − 0) = 1, so Mira's
-    // decides. Common knowledge ages by nothing its row says.
-    await db.insert(happeningAwareness).values(
-      [
-        ['haw_1', 'hap_old', 'char_pov', 'e_ch1', 0.3],
-        ['haw_2', 'hap_open', 'char_pov', 'e_open', 0],
-        ['haw_3', 'hap_shared', 'char_pov', 'e_ch1', 0.9],
-        ['haw_4', 'hap_shared', 'char_pov2', 'e_ch3', 0],
-        ['haw_5', 'hap_common', 'char_pov', 'e_ch1', 0.9],
-      ].map(([id, happeningId, characterId, learnedAtEntryId, decayResistance]) => ({
-        id: id as string,
-        branchId: BRANCH,
-        happeningId: happeningId as string,
-        characterId: characterId as string,
-        learnedAtEntryId: learnedAtEntryId as string,
-        decayResistance: decayResistance as number,
-        source: 'saw it',
-      })),
-    )
-    await db.insert(threads).values([
-      {
-        ...ROW,
-        id: 'th_done',
-        title: 'The drowned rolls',
-        status: 'resolved' as const,
-        injectionMode: 'auto' as const,
-        resolvedAtEntryId: 'e_ch2',
-      },
-      {
-        ...ROW,
-        id: 'th_open',
-        title: 'The second seal',
-        status: 'pending' as const,
-        injectionMode: 'auto' as const,
-      },
-    ])
-    return seeded
-  }
-
-  // Source rows from SQLite; the vec0 families and their KNN answered here.
-  const stubbedVec =
-    (real: QueryAll): QueryAll =>
-    async (sql, params) => {
-      if (sql.includes('sqlite_master')) return params.map((name) => [name])
-      if (sql.includes('MATCH')) return HITS.map(([id, x, y], i) => [id, i / 10, blob(x, y)])
-      if (sql.includes('_vec_')) return []
-      return real(sql, params)
-    }
-
   it('replays each decaying type to the traces the pass produced', async () => {
     const { sqlite, runInTransaction } = await seedDecayingStory()
     const outcome = await runRetrieval(
@@ -950,7 +824,7 @@ describe('parity — a pass whose rows decay', () => {
         runInTransaction,
       },
       {
-        branchId: BRANCH,
+        branchId: 'br_a',
         modelId: 'Xenova/all-MiniLM-L6-v2',
         dim: 2,
         budgets: settings.retrievalBudgets,
@@ -958,20 +832,7 @@ describe('parity — a pass whose rows decay', () => {
         sceneCharacterIds: ['char_pov', 'char_pov2'],
         sceneEntityIds: [],
         currentLocationId: null,
-        storeEntities: [
-          makeEntity({
-            id: 'char_gone',
-            kind: 'character',
-            name: 'Tam',
-            state: lastSeenIn('e_ch3'),
-          }),
-          makeEntity({
-            id: 'char_near',
-            kind: 'character',
-            name: 'Odo',
-            state: lastSeenIn('e_open'),
-          }),
-        ],
+        storeEntities: STORE_ENTITIES,
         recentProse: '',
         scanText: '',
         keywordRetrieval: { mode: 'boost', budgetShare: 0.5, cascade: false, cascadeMaxDepth: 2 },
@@ -987,7 +848,7 @@ describe('parity — a pass whose rows decay', () => {
 
     const written = await writeProbeCapture(
       { runInTransaction },
-      captureInput({ id: 'pc_decay', mode: 'deep', outcome }),
+      captureInput({ id: 'pc_decay', outcome: successCapture(outcome, 'deep') }),
     )
     expect(written).toBe('written')
     const q = capturesForStoryQuery('st_1')
@@ -996,5 +857,214 @@ describe('parity — a pass whose rows decay', () => {
 
     for (const type of ['happenings', 'entities', 'threads'] as const)
       expect(replayType(payload, type).traces).toEqual(outcome.bundles[type].traces)
+  })
+})
+
+// The ranker reads none of these, but the candidate types require them, so a replay rebuilds each
+// candidate from its row and a row without its kind's field is a corrupt capture.
+describe('replayType — what a row was', () => {
+  const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
+  const spec = (n: number) => ({
+    renderedText: PROSE[n],
+    sims: [0.82, 0.74, 0.69],
+    vector: SPREAD[n],
+    chaptersOld: 0,
+    pinSignal: 0,
+    keywordHits: [],
+    embeddingStale: false,
+  })
+  const entity = (
+    n: number,
+    id: string,
+    kind: 'item' | 'faction',
+    status: Entity['status'],
+  ): Candidate => ({
+    ...spec(n),
+    kind: 'entity',
+    id,
+    displayName: `Name of ${id}`,
+    entity: { ...NO_VIEWS.kinded(id, kind), name: `Name of ${id}`, description: null, status },
+  })
+  const thread = (n: number, id: string, status: ThreadStatus): Candidate => ({
+    ...spec(n),
+    kind: 'thread',
+    id,
+    displayName: id,
+    status,
+  })
+  const chapter = (n: number, id: string, chapterNumber: number): Candidate => ({
+    ...spec(n),
+    kind: 'chapter',
+    id,
+    displayName: id,
+    chapterNumber,
+  })
+
+  const ROWS = {
+    entities: [entity(0, 'en_key', 'item', 'staged'), entity(1, 'en_guild', 'faction', 'retired')],
+    threads: [thread(2, 'th_debt', 'failed'), thread(3, 'th_toll', 'resolved')],
+    chapters: [chapter(4, 'ch_three', 3), chapter(5, 'ch_five', 5)],
+  }
+
+  type Kinded = keyof typeof ROWS
+
+  const stored = async (type: Kinded) => {
+    const prod = rankPerType(ROWS[type], type, 10_000, {
+      params: RANKER_DEFAULTS,
+      querySlots,
+      chapterRanges: new Map(),
+      countTokens,
+    })
+    const payload = await storedPayload({ type, budget: 10_000, params: RANKER_DEFAULTS }, prod)
+    return { prod, payload }
+  }
+
+  // Every row of the type: the replay refuses at the first it meets, the one each message names.
+  const editRows = (
+    payload: ProbeCapturePayload,
+    type: Kinded,
+    edit: (row: PoolRow) => PoolRow,
+  ): ProbeCapturePayload => ({
+    ...payload,
+    pools: { ...payload.pools, [type]: payload.pools[type].map(edit) },
+  })
+
+  const byId = (pool: readonly Candidate[], id: string) => pool.find((c) => c.id === id)
+
+  it("rebuilds an entity from its row's kind and status, ranking it as the pass did", async () => {
+    const { prod, payload } = await stored('entities')
+
+    const replayed = replayType(payload, 'entities')
+
+    expect(byId(replayed.pool, 'en_key')).toMatchObject({ kind: 'entity' })
+    expect(replayed.pool.map((c) => (c.kind === 'entity' ? c.entity : null))).toStrictEqual([
+      {
+        kind: 'item',
+        state: emptyEntityView('item'),
+        name: 'Name of en_key',
+        description: null,
+        status: 'staged',
+      },
+      {
+        kind: 'faction',
+        state: emptyEntityView('faction'),
+        name: 'Name of en_guild',
+        description: null,
+        status: 'retired',
+      },
+    ])
+    expect(replayed.traces).toEqual(prod.traces)
+  })
+
+  it("rebuilds a thread with its row's status, ranking it as the pass did", async () => {
+    const { prod, payload } = await stored('threads')
+
+    const replayed = replayType(payload, 'threads')
+
+    expect(byId(replayed.pool, 'th_debt')).toMatchObject({ kind: 'thread', status: 'failed' })
+    expect(byId(replayed.pool, 'th_toll')).toMatchObject({ kind: 'thread', status: 'resolved' })
+    expect(replayed.traces).toEqual(prod.traces)
+  })
+
+  it("rebuilds a chapter with its row's number, ranking it as the pass did", async () => {
+    const { prod, payload } = await stored('chapters')
+
+    const replayed = replayType(payload, 'chapters')
+
+    expect(byId(replayed.pool, 'ch_three')).toMatchObject({ kind: 'chapter', chapterNumber: 3 })
+    expect(byId(replayed.pool, 'ch_five')).toMatchObject({ kind: 'chapter', chapterNumber: 5 })
+    expect(replayed.traces).toEqual(prod.traces)
+  })
+
+  it.each<[Kinded, 'entity_kind' | 'status' | 'chapter_number', RegExp]>([
+    ['entities', 'entity_kind', /^capture row en_key carries no entity_kind$/],
+    ['entities', 'status', /^capture row en_key carries no entity status$/],
+    ['threads', 'status', /^capture row th_debt carries no thread status$/],
+    ['chapters', 'chapter_number', /^capture row ch_three carries no chapter_number$/],
+  ])('refuses a %s row with no %s', async (type, field, message) => {
+    const { payload } = await stored(type)
+
+    expect(() =>
+      replayType(
+        editRows(payload, type, (row) => without(row, field)),
+        type,
+      ),
+    ).toThrow(message)
+  })
+
+  it.each<[Kinded, string, Record<string, unknown>, RegExp]>([
+    [
+      'entities',
+      'a null entity_kind',
+      { entity_kind: null },
+      /^capture row en_key carries no entity_kind$/,
+    ],
+    [
+      'entities',
+      "an entity_kind of 'lore'",
+      { entity_kind: 'lore' },
+      /^capture row en_key carries no entity_kind$/,
+    ],
+    [
+      'chapters',
+      'a null chapter_number',
+      { chapter_number: null },
+      /^capture row ch_three carries no chapter_number$/,
+    ],
+    [
+      'chapters',
+      'a string chapter_number',
+      { chapter_number: '3' },
+      /^capture row ch_three carries no chapter_number$/,
+    ],
+  ])('refuses a %s row with %s', async (type, _label, damage, message) => {
+    const { payload } = await stored(type)
+    const tampered = editRows(payload, type, (row) => ({ ...row, ...damage }) as PoolRow)
+
+    expect(() => replayType(tampered, type)).toThrow(message)
+  })
+
+  // The two status sets share only `active`, so the other kind's status is a damaged row.
+  it.each<['entities' | 'threads', Entity['status'] | ThreadStatus, RegExp]>([
+    ['entities', 'pending', /capture row en_key carries no entity status/],
+    ['threads', 'staged', /capture row th_debt carries no thread status/],
+  ])("refuses a %s row carrying '%s', the other kind's status", async (type, status, message) => {
+    const { payload } = await stored(type)
+    const tampered = editRows(payload, type, (row) => ({ ...row, status }) as PoolRow)
+
+    expect(() => replayType(tampered, type)).toThrow(message)
+  })
+
+  // A keyword match stores no entity kind or status, so its placeholder carries fixed ones.
+  it('seats a keyword-matched entity as an active character', async () => {
+    const { payload } = await stored('entities')
+    const seated: ProbeCapturePayload = {
+      ...payload,
+      keyword_injections: [
+        {
+          target_kind: 'entity',
+          target_id: 'en_seat',
+          display_name: 'Seat',
+          terms: ['seat'],
+          tokens_estimated: 1,
+          seated: true,
+          priority: 0,
+        },
+      ],
+    }
+
+    const replayed = replayType(seated, 'entities')
+
+    expect(byId(replayed.pool, 'en_seat')).toBeUndefined()
+    expect(replayed.selected.find((c) => c.id === 'en_seat')).toMatchObject({
+      kind: 'entity',
+      entity: {
+        kind: 'character',
+        state: emptyEntityView('character'),
+        name: 'Seat',
+        description: null,
+        status: 'active',
+      },
+    })
   })
 })

@@ -1,11 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { ProbeCapturePayload } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { retrievalFailure } from '@/lib/retrieval/__tests__/outcome'
+import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
 
-import { captureInput, seededDb } from './__tests__/fixtures'
-import { compressPayload, decompressPayload } from './compress'
+import {
+  captureInput,
+  failureCapture,
+  loreBundle,
+  seededDb,
+  successCapture,
+  successOutcome,
+} from './__tests__/fixtures'
+import { decompressPayload } from './compress'
 import { buildCapturePayload } from './payload'
+import { buildCaptureSummary, captureSummarySchema } from './summary'
 import { writeProbeCapture, type CaptureWriteInput } from './writer'
 
 describe('writeProbeCapture', () => {
@@ -38,15 +47,12 @@ describe('writeProbeCapture', () => {
     })
   })
 
-  it('writes the row read back from the db, matching the input identity and true payload size', async () => {
+  it('writes the row read back from the db, matching the input identity', async () => {
     const { sqlite, runInTransaction } = await seededDb()
     const testInput = captureInput()
 
     await writeProbeCapture({ runInTransaction }, testInput)
 
-    // Pins payload_size to the pre-compression byte count, not the compressed length.
-    const expectedPayload = buildCapturePayload(testInput)
-    const expected = compressPayload(expectedPayload)
     const row = sqlite.prepare('SELECT * FROM probe_captures WHERE id = ?').get('pc_1') as Record<
       string,
       unknown
@@ -55,6 +61,7 @@ describe('writeProbeCapture', () => {
       branch_id: 'br_a',
       id: 'pc_1',
       target_entry_id: 'ent_1',
+      action_id: 'act_1',
       captured_at: 1000,
       capture_mode: 'light',
       embedding_model_id: 'Xenova/all-MiniLM-L6-v2',
@@ -64,22 +71,119 @@ describe('writeProbeCapture', () => {
     // compressed copies of identical JSON differ whenever a second boundary falls
     // between them. Decoding proves the stored blob round-trips without depending
     // on gzip being deterministic in time.
-    expect(decompressPayload(row.payload as Uint8Array)).toEqual(expectedPayload)
-    expect(row.payload_size).toBe(expected.uncompressedSize)
+    expect(decompressPayload(row.payload as Uint8Array)).toEqual(buildCapturePayload(testInput))
+  })
+
+  it("stores the input's action id on the row", async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+
+    await writeProbeCapture({ runInTransaction }, captureInput({ actionId: 'act_row_7' }))
+
+    expect(
+      sqlite.prepare('SELECT action_id FROM probe_captures WHERE id = ?').get('pc_1'),
+    ).toMatchObject({ action_id: 'act_row_7' })
+  })
+
+  it.each<[string, Partial<CaptureWriteInput>]>([
+    ['a light capture', { outcome: successCapture(undefined, 'light') }],
+    ['a deep capture', { outcome: successCapture(undefined, 'deep') }],
+    [
+      'a failed capture',
+      {
+        outcome: failureCapture(
+          { reason: 'call', detail: 'provider unreachable' },
+          retrievalPartial({ stage: 'query_embed' }),
+        ),
+      },
+    ],
+  ])(
+    'stores a summary of %s that parses and agrees with the payload beside it',
+    async (_label, overrides) => {
+      const { sqlite, runInTransaction } = await seededDb()
+      const input = captureInput({
+        entryNumber: 4,
+        chapterNumber: 2,
+        userAction: 'Mira reads the tide marks.',
+        ...overrides,
+      })
+
+      expect(await writeProbeCapture({ runInTransaction }, input)).toBe('written')
+
+      const row = sqlite
+        .prepare('SELECT summary, payload FROM probe_captures WHERE id = ?')
+        .get('pc_1') as { summary: string; payload: Uint8Array }
+      const stored = decompressPayload(row.payload) as ProbeCapturePayload
+      expect(captureSummarySchema.parse(JSON.parse(row.summary))).toEqual(
+        buildCaptureSummary(stored),
+      )
+    },
+  )
+
+  // The first query, which holds the whole action, is absent from a capture failed this early.
+  it("names a capture failed at resolve by its action's words", async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+
+    await writeProbeCapture(
+      { runInTransaction },
+      captureInput({
+        entryNumber: 7,
+        chapterNumber: 2,
+        userAction: 'I draw the blade and step into the flooded hall.',
+        outcome: failureCapture(
+          { reason: 'init', detail: 'no embedding model is set for this story' },
+          { stage: 'resolve' },
+        ),
+      }),
+    )
+
+    const { summary } = sqlite
+      .prepare('SELECT summary FROM probe_captures WHERE id = ?')
+      .get('pc_1') as { summary: string }
+    expect(captureSummarySchema.parse(JSON.parse(summary))).toMatchObject({
+      entry_number: 7,
+      chapter_number: 2,
+      action_excerpt: 'I draw the blade and step into the flooded hall.',
+      seated: { entities: 0, lore: 0, happenings: 0, threads: 0, chapters: 0 },
+      failure_stage: 'resolve',
+      failure_detail: 'no embedding model is set for this story',
+    })
   })
 
   it('derives failure_reason from a failed outcome instead of a caller-supplied field', async () => {
     const { sqlite, runInTransaction } = await seededDb()
-    const failedOutcome = retrievalFailure({
-      reason: 'call',
-      detail: 'provider unreachable',
-      staleCount: null,
-    })
 
-    await writeProbeCapture({ runInTransaction }, captureInput({ outcome: failedOutcome }))
+    await writeProbeCapture(
+      { runInTransaction },
+      captureInput({
+        outcome: failureCapture(
+          { reason: 'call', detail: 'provider unreachable' },
+          retrievalPartial({ stage: 'query_embed' }),
+        ),
+      }),
+    )
 
     const row = sqlite.prepare('SELECT failure_reason FROM probe_captures WHERE id = ?').get('pc_1')
     expect(row).toMatchObject({ failure_reason: 'call' })
+  })
+
+  it('writes a null model id for a resolve failure whose story names no model', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+
+    await writeProbeCapture(
+      { runInTransaction },
+      captureInput({
+        outcome: failureCapture(
+          { reason: 'init', detail: 'embedder not configured: no-model' },
+          { stage: 'resolve' },
+          null,
+        ),
+      }),
+    )
+
+    const row = sqlite
+      .prepare('SELECT embedding_model_id, failure_reason FROM probe_captures WHERE id = ?')
+      .get('pc_1')
+    expect(row).toMatchObject({ embedding_model_id: null, failure_reason: 'init' })
   })
 
   it('evicts the oldest across branches at the 101st capture for the story, without touching another story', async () => {
@@ -143,6 +247,17 @@ describe('writeProbeCapture', () => {
     )
   })
 
+  it('does not fail the turn when the write rejects with a value String cannot read', async () => {
+    const runInTransaction = vi.fn().mockRejectedValue(Object.create(null))
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
+    await expect(writeProbeCapture({ runInTransaction }, captureInput())).resolves.toBe('failed')
+    expect(warn).toHaveBeenCalledWith(
+      'memory.probe_capture_write_failed',
+      expect.objectContaining({ error: '[uncoercible value]' }),
+    )
+  })
+
   it('does not fail the turn when the payload cannot be encoded', async () => {
     // Seeded on purpose: against an unseeded db the branch_id FK rejects the
     // INSERT too, so 'failed' would hold even if the encode never threw.
@@ -167,6 +282,34 @@ describe('writeProbeCapture', () => {
     expect(warn).toHaveBeenCalledWith(
       'memory.probe_capture_write_failed',
       expect.objectContaining({ error: 'probe capture payload could not be encoded' }),
+    )
+  })
+
+  // A capture fault must not replace the error a failure path is about to rethrow.
+  it('does not fail the turn when the summary cannot be built', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const bundle = loreBundle()
+    const success = successOutcome()
+    // The payload copies a BigInt token count, and the summary's total then throws on it.
+    const funnel = { ...bundle.funnel, tokensUsed: 1n as unknown as number }
+    const unsummable = successCapture({
+      ...success,
+      bundles: { ...success.bundles, lore: { ...bundle, funnel } },
+    })
+
+    const result = await writeProbeCapture(
+      { runInTransaction },
+      captureInput({ outcome: unsummable }),
+    )
+
+    expect(result).toBe('failed')
+    expect(sqlite.prepare('SELECT count(*) AS n FROM probe_captures').get()).toMatchObject({
+      n: 0,
+    })
+    expect(warn).toHaveBeenCalledWith(
+      'memory.probe_capture_write_failed',
+      expect.objectContaining({ error: expect.stringMatching(/BigInt/) }),
     )
   })
 })

@@ -7,9 +7,12 @@ import {
   rankPerType,
   RANKER_DEFAULTS,
   type QueryStackInput,
+  type RetrievalPartial,
+  type RetrievalSuccess,
 } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 
+import type { CaptureFailure, CaptureOutcome, PassNotStarted } from '../payload'
 import type { CaptureWriteInput } from '../writer'
 
 // Every scored field distinct: a same-valued pair (0, false, 0.605 == 0.605)
@@ -54,11 +57,31 @@ export const queryStack = (overrides: Partial<QueryStackInput> = {}) =>
 export const successOutcome = () =>
   retrievalSuccess({ bundles: { lore: loreBundle() }, queries: queryStack() })
 
-export const settings = {
+const MODEL_ID = 'Xenova/all-MiniLM-L6-v2'
+
+export const successCapture = (
+  success: RetrievalSuccess = successOutcome(),
+  mode: 'light' | 'deep' = 'light',
+): CaptureOutcome => ({ ok: true, mode, embeddingModelId: MODEL_ID, success })
+
+export const failureCapture = (
+  failure: CaptureFailure,
+  reached: RetrievalPartial | PassNotStarted,
+  embeddingModelId: string | null = MODEL_ID,
+): CaptureOutcome => ({ ok: false, embeddingModelId, failure, reached })
+
+export const settings: CaptureWriteInput['settings'] = {
   retrievalBudgets: { entities: 1200, lore: 1800, happenings: 1500, threads: 400, chapters: 600 },
   fullChapterInBuffer: false,
   partialChapterBuffer: 2,
   protectedBuffer: 1,
+  keywordRetrieval: {
+    mode: 'boost',
+    budgetShare: 0.5,
+    scanEntries: 1,
+    cascade: false,
+    cascadeMaxDepth: 2,
+  },
 }
 
 // Two stories. st_1 gets two branches — the FIFO trim is per story, so it
@@ -87,16 +110,21 @@ export const captureInput = (overrides: Partial<CaptureWriteInput> = {}): Captur
   id: 'pc_1',
   branchId: 'br_a',
   targetEntryId: 'ent_1',
-  chapterId: null,
+  actionId: 'act_1',
+  entryNumber: 1,
+  userAction: null,
+  chapterNumber: 1,
   capturedAt: 1000,
-  embeddingModelId: 'Xenova/all-MiniLM-L6-v2',
-  mode: 'light',
   appGateOn: true,
   storyGateOn: true,
   params: RANKER_DEFAULTS,
   settings,
-  promptBufferTokens: 0,
+  promptBuffer: '',
   scanText: '',
-  outcome: successOutcome(),
+  outcome: successCapture(),
   ...overrides,
 })
+
+/** `record` less `field`: a decoded payload is a cast, so a stored one can lack a required field. */
+export const without = <T extends object>(record: T, field: string): T =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => key !== field)) as T

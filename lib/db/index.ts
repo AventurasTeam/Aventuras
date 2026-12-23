@@ -67,12 +67,25 @@ export { translationWriteSchema } from './translations/translations-schema'
 export type { TranslationWrite } from './translations/translations-schema'
 export { branchEraFlipWriteSchema } from './stories/era-flip-schema'
 export type { BranchEraFlipWrite } from './stories/era-flip-schema'
-export { CAPTURE_VERSION } from './probe-capture-types'
+export {
+  CAPTURE_FAILURE_REASONS,
+  CAPTURE_FAILURE_STAGES,
+  CAPTURE_VERSION,
+  RETRIEVAL_STAGES,
+  STRUCTURAL_FLOOR_SOURCES,
+} from './probe-capture-types'
 export type {
   CaptureCandidate,
+  CaptureCandidateIdentity,
+  CaptureFailureReason,
+  CaptureFailureStage,
   CaptureKeywordInjection,
   DropReason,
   ProbeCapturePayload,
+  RetrievalStage,
+  StructuralFloorRow,
+  StructuralFloorSeat,
+  StructuralFloorSource,
 } from './probe-capture-types'
 export type { ClassifierLifecycleState, ClassifierStatus } from './world-json-types'
 export type {

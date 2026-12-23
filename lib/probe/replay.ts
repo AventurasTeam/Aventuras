@@ -1,7 +1,8 @@
-import type { ProbeCapturePayload } from '@/lib/db'
+import { entities, THREAD_STATUSES, type Entity, type ProbeCapturePayload } from '@/lib/db'
 import {
   QUERY_SLOT_OF_SOURCE,
   rankPerType,
+  TYPE_OF_KIND,
   type Candidate,
   type KeywordInjection,
   type MeasuredEntity,
@@ -9,7 +10,7 @@ import {
   type RankedType,
   type RetrievalType,
 } from '@/lib/retrieval'
-import { emptyEntityView } from '@/lib/world'
+import { buildEntityViews, ENTITY_STATUSES } from '@/lib/world'
 
 import { assertRankerParams, RankerParamsError } from './validate'
 
@@ -29,15 +30,31 @@ const capturedSlots = (payload: ProbeCapturePayload): QuerySlot[] =>
 
 const entryIdOf = (row: CaptureRow): string => `entry_${row.target_id}`
 
+// No row has a view behind it, so every kind reads its empty one.
+const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
+
 // A capture stores the measured text, not the entity it was measured from. Replay re-ranks and
 // never renders, so a seated entity row carries this placeholder in place of its view.
-const unrenderedEntity = (name: string): MeasuredEntity => ({
-  kind: 'character',
-  name,
-  description: null,
-  status: 'active',
-  state: emptyEntityView('character'),
-})
+const unrenderedEntity = (
+  id: string,
+  name: string,
+  kind: Entity['kind'],
+  status: Entity['status'],
+): MeasuredEntity => ({ ...NO_VIEWS.kinded(id, kind), name, description: null, status })
+
+const isOneOf = <T extends string>(values: readonly T[], value: unknown): value is T =>
+  (values as readonly unknown[]).includes(value)
+
+// A decoded payload is a cast over JSON.parse: a missing or foreign field arrives as a real value.
+const entityOf = (r: Extract<CaptureRow, { target_kind: 'entity' }>): MeasuredEntity => {
+  if (!isOneOf(entities.kind.enumValues, r.entity_kind)) {
+    throw new Error(`capture row ${r.target_id} carries no entity_kind`)
+  }
+  if (!isOneOf(ENTITY_STATUSES, r.status)) {
+    throw new Error(`capture row ${r.target_id} carries no entity status`)
+  }
+  return unrenderedEntity(r.target_id, r.display_name, r.entity_kind, r.status)
+}
 
 export type ReplayOptions = {
   /**
@@ -78,8 +95,8 @@ export function replayType(
   // guard has to run here too, not only at the read boundary.
   assertRankerParams(payload.params.ranker)
   const budget = payload.params.retrievalBudgets[type]
-  // Unvalidated anywhere else: a NaN or negative budget drops every row to
-  // over_budget with no error, which reads as a ranking result.
+  // Decode leaves the budgets unproven, and a caller may retune one: a NaN or negative value drops
+  // every row to over_budget with no error, which reads as a ranking result.
   if (!Number.isFinite(budget) || budget < 0) {
     throw new RankerParamsError(
       `retrievalBudgets.${type}`,
@@ -96,11 +113,11 @@ export function replayType(
     [REPLAY_CHAPTER, new Set(rows.filter((r) => r.chapter_boost_applied).map(entryIdOf))],
   ])
 
-  const pool: Candidate[] = rows.map((r) => {
+  const pool = rows.map((r): Candidate => {
     // Downstream this surfaces as a cosine dimension mismatch naming neither row
     // — and in a pool of one, where MMR takes no pairwise similarity at all, as
     // nothing.
-    if (r.vector === undefined || r.vector.length === 0) {
+    if (!Array.isArray(r.vector) || r.vector.length === 0) {
       throw new Error(`capture row ${r.target_id} carries no vector`)
     }
     const base = {
@@ -116,35 +133,51 @@ export function replayType(
       keywordHits: r.kw_boost_value > 0 ? ['·'] : [],
       embeddingStale: r.embedding_stale,
     }
-    if (r.target_kind === 'entity')
-      return { ...base, kind: 'entity' as const, entity: unrenderedEntity(r.display_name) }
-    if (r.target_kind !== 'happening') return { ...base, kind: r.target_kind }
-    // Defaulting instead would re-score the row as decaying and pinnable — a
-    // divergence no error marks, unlike the missing vector rejected above.
-    if (r.common_knowledge === undefined) {
-      throw new Error(`capture row ${r.target_id} carries no common_knowledge`)
-    }
-    return {
-      ...base,
-      kind: 'happening' as const,
-      commonKnowledge: r.common_knowledge,
-      occurredAtEntryId: entryIdOf(r),
-      awarenessIds: [],
+    switch (r.target_kind) {
+      case 'entity':
+        return { ...base, kind: 'entity', entity: entityOf(r) }
+      case 'lore':
+        return { ...base, kind: 'lore' }
+      case 'thread':
+        if (!isOneOf(THREAD_STATUSES, r.status)) {
+          throw new Error(`capture row ${r.target_id} carries no thread status`)
+        }
+        return { ...base, kind: 'thread', status: r.status }
+      case 'chapter':
+        if (typeof r.chapter_number !== 'number') {
+          throw new Error(`capture row ${r.target_id} carries no chapter_number`)
+        }
+        return { ...base, kind: 'chapter', chapterNumber: r.chapter_number }
+      case 'happening':
+        // Not defaulted: `false` would silently re-score the row as decaying and pinnable.
+        if (r.common_knowledge === undefined) {
+          throw new Error(`capture row ${r.target_id} carries no common_knowledge`)
+        }
+        return {
+          ...base,
+          kind: 'happening',
+          commonKnowledge: r.common_knowledge,
+          occurredAtEntryId: entryIdOf(r),
+          awarenessIds: [],
+        }
     }
   })
 
   // Seats aren't simulated (probe.md), but their spent budget is not optional: without
   // it, ranked rows silently fill budget the real pass already spent. `renderedText` is
   // empty; nothing re-costs or renders a seat. Only entities and lore carry injections.
-  const injectedKind = type === 'entities' ? 'entity' : type === 'lore' ? 'lore' : null
   const keywordInjected: KeywordInjection[] = payload.keyword_injections
-    .filter((i) => i.target_kind === injectedKind)
+    .filter((i) => TYPE_OF_KIND[i.target_kind] === type)
     .map((i) => {
       const shared = { id: i.target_id, displayName: i.display_name, renderedText: '' }
       return {
         row:
           i.target_kind === 'entity'
-            ? { kind: 'entity' as const, ...shared, entity: unrenderedEntity(i.display_name) }
+            ? {
+                kind: 'entity' as const,
+                ...shared,
+                entity: unrenderedEntity(i.target_id, i.display_name, 'character', 'active'),
+              }
             : { kind: 'lore' as const, ...shared },
         terms: i.terms,
         priority: i.priority,

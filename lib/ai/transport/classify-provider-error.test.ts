@@ -7,7 +7,9 @@ import {
   UnsupportedFunctionalityError,
 } from 'ai'
 import { FetchError } from 'expo/src/winter/fetch/FetchErrors'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { __resetHttpCallKnownSecrets, registerProviderSecrets } from '@/lib/diagnostics'
 
 import {
   capabilitiesNamedIn,
@@ -381,6 +383,64 @@ describe('describeProviderError', () => {
     const circular: Record<string, unknown> = {}
     circular.self = circular
     expect(describeProviderError(circular)).toBe('[uncoercible value]')
+  })
+})
+
+// observability.md → Privacy.
+describe('a provider error that quotes a registered key', () => {
+  const KEY = 'sk-made-up-4f9a2c7e1b'
+
+  beforeEach(() => {
+    __resetHttpCallKnownSecrets()
+    registerProviderSecrets({ apiKey: KEY })
+  })
+  afterEach(() => __resetHttpCallKnownSecrets())
+
+  it('hides the key in every link of the cause chain', () => {
+    const root = new Error(`gateway refused token ${KEY}`)
+    const mid = new Error('upstream failed', { cause: root })
+    expect(describeProviderError(new Error(`Bad key ${KEY}`, { cause: mid }))).toBe(
+      'Bad key *** ← upstream failed ← gateway refused token ***',
+    )
+  })
+
+  it("hides the key in a plain object's text and in a URL's query", () => {
+    expect(describeProviderError({ type: 'auth_error', message: `no such key: ${KEY}` })).toBe(
+      '{"type":"auth_error","message":"no such key: ***"}',
+    )
+    expect(describeProviderError(new Error(`GET https://api.test/v1?key=${KEY} failed`))).toBe(
+      'GET https://api.test/v1?key=*** failed',
+    )
+  })
+
+  it.each([
+    'The model `llama-3` was not found.\n  See https://api.test/v1/models?after=%7Bx%7D&n=2#top, then retry. ',
+    'Clé refusée “sk-made-up-…” 🔑\t(HTTP 401)',
+  ])('leaves a message without the key as it came: %j', (message) => {
+    expect(describeProviderError(new Error(message))).toBe(message)
+    expect(
+      recognizeOverflow(rejection(400, errorBody(`prompt is too long: ${message}`))),
+    ).toStrictEqual({ detail: `prompt is too long: ${message}` })
+  })
+
+  it("hides the key in an overflow's quoted message", () => {
+    const message = `Key ${KEY}: maximum context length is 8192 tokens`
+    expect(recognizeOverflow(rejection(400, errorBody(message)))).toEqual({
+      detail: 'Key ***: maximum context length is 8192 tokens',
+    })
+  })
+
+  it('reads the raw error for what kind of failure it is', () => {
+    // A key that spells a keyword: read after redaction, neither would be recognized.
+    registerProviderSecrets({ apiKey: 'context window' })
+    registerProviderSecrets({ apiKey: 'response_format' })
+    expect(recognizeOverflow(rejection(400, errorBody('over the context window')))).toEqual({
+      detail: 'over the ***',
+    })
+    expect(
+      classifyProviderError(rejection(400, errorBody('response_format is not supported')), SENT_ALL)
+        .error.possibleCapabilityMismatch,
+    ).toEqual({ matched: 'response_format', capability: 'structuredOutput' })
   })
 })
 

@@ -1,31 +1,52 @@
 import { boundedSignal } from '@/lib/abort'
+import { openChapterNumber } from '@/lib/chapters'
 import { inheritedEntryMetadata, queryRows } from '@/lib/db'
+import { isDiagnosticsEnabled } from '@/lib/diagnostics'
 import { composeRetrievalEmbedDeps, refreshEmbeddingStatus } from '@/lib/embedder-swap'
 import { generateId } from '@/lib/ids'
 import { promptProse } from '@/lib/piggyback'
-import { commitCaptureMode, reserveCaptureMode, writeProbeCapture } from '@/lib/probe'
+import {
+  captureFailureDetail,
+  commitCaptureMode,
+  reserveCaptureMode,
+  writeProbeCapture,
+  type CaptureOutcome,
+} from '@/lib/probe'
 import {
   awarenessScope,
   buildScanText,
-  countTokens,
   RANKER_DEFAULTS,
   readPromptBuffer,
   readScanEntries,
   RETRIEVAL_TYPES,
+  RetrievalFaultError,
   runRetrieval,
-  type RetrievalOutcome,
   type RetrievalType,
 } from '@/lib/retrieval'
-import { appSettingsStore } from '@/lib/stores'
+import { chaptersStore } from '@/lib/stores'
 import { resolveLeadLogged } from '@/lib/world'
 
-import { EMBED_TIMEOUT_MS, resolveStoryEmbedder } from './blocking-embed'
+import {
+  EMBED_TIMED_OUT_DETAIL,
+  EMBED_TIMEOUT_MS,
+  embedTimeoutFailure,
+  resolveStoryEmbedder,
+  settleResolve,
+  type SettledResolve,
+} from './blocking-embed'
 import { readSceneSource } from './entry-reads'
 import { RETRIEVAL_INTERMEDIATE_KEY } from './intermediates'
 import { loadPerTurnWorkingSet, type PerTurnWorkingSet } from './working-set'
 import type { PhaseContext, PhaseEmittedEvent, PhaseResult } from '../types'
 
 export const RETRIEVAL_PHASE_NAME = 'retrieval'
+
+type FailedOutcome = Extract<CaptureOutcome, { ok: false }>
+
+/** A CaptureOutcome less what captureProbe adds: a good pass's mode, a failed one's model. */
+type Probed =
+  | Omit<Extract<CaptureOutcome, { ok: true }>, 'mode'>
+  | Omit<FailedOutcome, 'embeddingModelId'>
 
 export async function* retrievalPhase(
   ctx: PhaseContext,
@@ -39,7 +60,12 @@ export async function* retrievalPhase(
   // turn forever holding the hard gate, with a Cancel that reaches nothing.
   const bounded = boundedSignal(ctx.abortSignal, EMBED_TIMEOUT_MS)
   try {
-    return yield* boundedRetrieval(ctx, working.set, bounded)
+    const result = yield* boundedRetrieval(ctx, working.set, bounded)
+    // A cancel landing during a failure's capture write is past that path's check, and still wins.
+    return result.status === 'failed' && ctx.abortSignal.aborted ? { status: 'aborted' } : result
+  } catch (error) {
+    if (ctx.abortSignal.aborted) return { status: 'aborted' }
+    throw error
   } finally {
     bounded.dispose()
   }
@@ -52,55 +78,178 @@ async function* boundedRetrieval(
 ): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
   const { branchId } = ctx
   const { open, entries, entities } = set
+  const tail = entries.at(-1)
+  // Taken with the working set: another branch opened mid-turn refills the store.
+  const chapters = chaptersStore.getChapters(branchId)
 
-  let embedder: Awaited<ReturnType<typeof resolveStoryEmbedder>>
+  // Declared early: a pass that fails before reaching these is still captured (probe.md → Failed
+  // captures).
+  let modelId: string | null = open.settings.embedding_model_id || null
+  let promptBuffer = ''
+  let scanText = ''
+
+  // Never throws: whatever can is inside writeProbeCapture's try, so no capture replaces the error
+  // a failure path rethrows.
+  const captureProbe = async (probed: Probed): Promise<void> => {
+    // Read now, not from ctx.runSettings, so a mid-pass toggle is honored; the story gate is the
+    // pass-start snapshot (observability.md → Store ownership and gate wiring).
+    const appGateOn = isDiagnosticsEnabled()
+    const storyGateOn = open.settings.probe_mode_active
+    // A gated turn writes nothing and must leave the deep arm loaded.
+    if (!appGateOn || !storyGateOn) return
+    // target_entry_id is NOT NULL and carries no sentinel, so a capture with
+    // nothing to attribute itself to would be unreadable in the probe surface.
+    if (tail === undefined) {
+      ctx.log.debug('retrieval.capture_skipped', { reason: 'branch has no entries' })
+      return
+    }
+    // A failed pass can't be simulated, so it writes light and the deep request waits for the
+    // next pass (probe.md → When a capture is written).
+    const reservation = probed.ok ? reserveCaptureMode() : null
+    const status = await writeProbeCapture(
+      { runInTransaction: ctx.runInTransaction },
+      {
+        id: generateId('pc'),
+        branchId,
+        // Keyed to the branch tail: the row this pass ran against, whatever kind it is.
+        targetEntryId: tail.id,
+        actionId: ctx.actionId,
+        entryNumber: tail.position,
+        // Q1's guard: any other kind at the tail means this turn has no action of its own.
+        userAction: tail.kind === 'user_action' ? tail.content : null,
+        chapterNumber: openChapterNumber([...chapters.values()]),
+        capturedAt: Date.now(),
+        appGateOn,
+        storyGateOn,
+        params: RANKER_DEFAULTS,
+        settings: {
+          retrievalBudgets: open.settings.retrievalBudgets,
+          fullChapterInBuffer: open.settings.fullChapterInBuffer,
+          partialChapterBuffer: open.settings.partialChapterBuffer,
+          protectedBuffer: open.settings.protectedBuffer,
+          keywordRetrieval: open.settings.keywordRetrieval,
+        },
+        promptBuffer,
+        scanText,
+        outcome: probed.ok
+          ? { ...probed, mode: reservation?.mode ?? 'light' }
+          : { ...probed, embeddingModelId: modelId },
+      },
+    )
+    // A failed write leaves the arm loaded: silently downgrading the next turn to light looks the
+    // same as the arm never firing.
+    if (status === 'written' && reservation !== null) commitCaptureMode(reservation)
+  }
+
+  // Outside the capture's gates: with only the story's probe off, this is the stage's only record.
+  const failUnexpected = async (
+    error: unknown,
+    reached: FailedOutcome['reached'],
+  ): Promise<void> => {
+    ctx.log.warn('retrieval.unexpected_failed', {
+      stage: reached.stage,
+      detail: captureFailureDetail(error),
+    })
+    await captureProbe({
+      ok: false,
+      failure: { reason: 'unexpected', detail: error },
+      reached,
+    })
+  }
+
+  let settled: SettledResolve<Awaited<ReturnType<typeof resolveStoryEmbedder>>>
   try {
-    embedder = await resolveStoryEmbedder(open.storyId, open.settings, bounded.signal, ctx.actionId)
+    settled = await settleResolve(
+      () => resolveStoryEmbedder(open.storyId, open.settings, bounded.signal, ctx.actionId),
+      ctx.abortSignal,
+      bounded,
+    )
   } catch (error) {
-    // A cancelled turn must end aborted, not failed, whatever the listing raised.
-    if (ctx.abortSignal.aborted) return { status: 'aborted' }
+    // Unexpected whatever its class: a failed listing or stored-dims read is no embedder fault
+    // (generation-pipeline.md → Fatal error categories).
+    await failUnexpected(error, { stage: 'resolve' })
     throw error
   }
-  // A cancel during the listing or the probe outranks a resolution failure the cancelled turn
-  // would raise.
+  if (settled.status === 'aborted') return { status: 'aborted' }
+  const embedder = settled.value
+  if (!('status' in embedder)) modelId = embedder.config.modelId
+  if (settled.expired) {
+    await captureProbe({
+      ok: false,
+      failure: { reason: 'call', detail: EMBED_TIMED_OUT_DETAIL },
+      reached: { stage: 'resolve' },
+    })
+    // A probe the bound cut off still fails the run as init; the capture keeps the timeout.
+    if ('status' in embedder) return embedder
+    // The log the pass's own timeout would have written, had it been started.
+    ctx.log.warn('retrieval.embed_failed', { reason: 'call', staleCount: null })
+    return embedTimeoutFailure()
+  }
+  if ('status' in embedder) {
+    const { reason, detail } = embedder.error
+    await captureProbe({
+      ok: false,
+      failure: { reason, detail },
+      reached: { stage: 'resolve' },
+    })
+    return embedder
+  }
+
+  let lastNarrative: Awaited<ReturnType<typeof readSceneSource>>
+  let scene: ReturnType<typeof inheritedEntryMetadata>
+  let sceneCharacterIds: string[]
+  try {
+    // The row generation-context builds `sceneMetadata` from, so the pools are
+    // scoped to the scene the prompt shows rather than to a second derivation off
+    // whatever kind sits at the reader window's tail.
+    lastNarrative = await readSceneSource(ctx.db, branchId)
+    scene = inheritedEntryMetadata(lastNarrative?.metadata)
+    const characterIds = new Set(entities.filter((e) => e.kind === 'character').map((e) => e.id))
+    // retrieval.md → POV-awareness scope queries `sceneEntities ∩ characters`, and the lead;
+    // sceneEntities itself is kind-mixed (data-model.md → Entry metadata shape).
+    sceneCharacterIds = awarenessScope(
+      scene.sceneEntities.filter((id) => characterIds.has(id)),
+      resolveLeadLogged(new Map(entities.map((e) => [e.id, e])), branchId, 'per-turn-retrieval')
+        ?.id ?? null,
+      open.definition,
+    )
+    // The same window generation-context composes for the prompt, so the capture
+    // prices what the pools actually competed against rather than re-deriving the
+    // mode rule. Priced on the prose alone: the per-turn template wraps entries in
+    // bare newlines, so this reads as a lower bound the way the floor's own rows
+    // do (probe.md → Structural floor).
+    promptBuffer = (await readPromptBuffer(ctx.db, branchId, open.settings))
+      .map((e) => promptProse(e))
+      .join('\n')
+
+    // Its own read, not a slice of the buffer above — protectedBuffer can make the prompt window
+    // narrower than scanEntries (retrieval.md → Keyword scan surface).
+    const scanEntries = await readScanEntries(
+      ctx.db,
+      branchId,
+      open.settings.keywordRetrieval.scanEntries,
+    )
+    scanText = buildScanText({
+      userAction: tail?.kind === 'user_action' ? tail.content : '',
+      trailing: scanEntries,
+    })
+  } catch (error) {
+    if (ctx.abortSignal.aborted) return { status: 'aborted' }
+    await failUnexpected(error, { stage: 'pre_read' })
+    throw error
+  }
+
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
-  if ('status' in embedder) return embedder
-
-  const tail = entries.at(-1)
-  // The row generation-context builds `sceneMetadata` from, so the pools are
-  // scoped to the scene the prompt shows rather than to a second derivation off
-  // whatever kind sits at the reader window's tail.
-  const lastNarrative = await readSceneSource(ctx.db, branchId)
-  const scene = inheritedEntryMetadata(lastNarrative?.metadata)
-  const characterIds = new Set(entities.filter((e) => e.kind === 'character').map((e) => e.id))
-  // retrieval.md → POV-awareness scope queries `sceneEntities ∩ characters`, and the lead;
-  // sceneEntities itself is kind-mixed (data-model.md → Entry metadata shape).
-  const sceneCharacterIds = awarenessScope(
-    scene.sceneEntities.filter((id) => characterIds.has(id)),
-    resolveLeadLogged(new Map(entities.map((e) => [e.id, e])), branchId, 'per-turn-retrieval')
-      ?.id ?? null,
-    open.definition,
-  )
-  // The same window generation-context composes for the prompt, so the capture
-  // prices what the pools actually competed against rather than re-deriving the
-  // mode rule. Priced on the prose alone: the per-turn template wraps entries in
-  // bare newlines, so this reads as a lower bound the way the floor's own rows
-  // do (probe.md → Structural floor).
-  const promptBuffer = (await readPromptBuffer(ctx.db, branchId, open.settings))
-    .map((e) => promptProse(e))
-    .join('\n')
-
-  // Its own read, not a slice of the buffer above — protectedBuffer can make the prompt window
-  // narrower than scanEntries (retrieval.md → Keyword scan surface).
-  const scanEntries = await readScanEntries(
-    ctx.db,
-    branchId,
-    open.settings.keywordRetrieval.scanEntries,
-  )
-  const scanText = buildScanText({
-    userAction: tail?.kind === 'user_action' ? tail.content : '',
-    trailing: scanEntries,
-  })
+  // The pre-reads take no signal and run on past an expiry; the pass must not start after one.
+  if (bounded.expired()) {
+    await captureProbe({
+      ok: false,
+      failure: { reason: 'call', detail: EMBED_TIMED_OUT_DETAIL },
+      reached: { stage: 'pre_read' },
+    })
+    ctx.log.warn('retrieval.embed_failed', { reason: 'call', staleCount: null })
+    return embedTimeoutFailure()
+  }
 
   // Disposed here as well as by the caller: left armed, the timer could fire before the failure
   // mapping below reads expired() and turn a failed pass into a timeout.
@@ -167,6 +316,17 @@ async function* boundedRetrieval(
         },
       },
     )
+  } catch (error) {
+    if (ctx.abortSignal.aborted) return { status: 'aborted' }
+    // Captured at the stage the pass reached. The run files a fault by what was thrown, so the
+    // wrapper never leaves the phase (generation-pipeline.md → Fatal error categories).
+    if (error instanceof RetrievalFaultError) {
+      await failUnexpected(error.cause, error.partial)
+      throw error.cause
+    }
+    // Thrown before the pass began, composing its embed deps.
+    await failUnexpected(error, { stage: 'sync' })
+    throw error
   } finally {
     bounded.dispose()
   }
@@ -176,73 +336,26 @@ async function* boundedRetrieval(
   // arm below — an abort raised outside the embed has no outcome to carry it.
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
 
-  const captureProbe = async (probed: RetrievalOutcome): Promise<void> => {
-    // The app gate is live: getAppSettings() rebuilds from store state per call,
-    // so a mid-pass toggle is honored (observability.md → Store ownership and
-    // gate wiring). The story gate is the pass-start snapshot.
-    const appGateOn = appSettingsStore.getAppSettings().diagnostics.enabled
-    const storyGateOn = open.settings.probe_mode_active
-    // Returning before the arm is spent is what keeps a gated turn from
-    // spending a deep capture on a write that never happens.
-    if (!appGateOn || !storyGateOn) return
-    // target_entry_id is NOT NULL and carries no sentinel, so a capture with
-    // nothing to attribute itself to would be unreadable in the probe surface.
-    if (tail === undefined) {
-      ctx.log.debug('retrieval.capture_skipped', { reason: 'branch has no entries' })
-      return
-    }
-
-    const reservation = reserveCaptureMode()
-    const status = await writeProbeCapture(
-      { runInTransaction: ctx.runInTransaction },
-      {
-        id: generateId('pc'),
-        branchId,
-        // Keyed to the branch tail: the row this pass ran against, whatever kind it is.
-        targetEntryId: tail.id,
-        // Null in practice: the driving entry is an open-region row, and a
-        // chapter id is stamped on at chapter-create time (data-model.md →
-        // story_entries).
-        chapterId: tail.chapterId,
-        capturedAt: Date.now(),
-        embeddingModelId: embedder.config.modelId,
-        mode: reservation.mode,
-        appGateOn,
-        storyGateOn,
-        params: RANKER_DEFAULTS,
-        settings: {
-          retrievalBudgets: open.settings.retrievalBudgets,
-          fullChapterInBuffer: open.settings.fullChapterInBuffer,
-          partialChapterBuffer: open.settings.partialChapterBuffer,
-          protectedBuffer: open.settings.protectedBuffer,
-        },
-        promptBufferTokens: countTokens(promptBuffer),
-        scanText,
-        outcome: probed,
-      },
-    )
-    // A failed write leaves the arm loaded: the deep capture the user asked for
-    // has not happened yet, and silently downgrading the next turn to light is
-    // indistinguishable from the arm never firing.
-    if (status === 'written') commitCaptureMode(reservation)
-  }
-
   if (!outcome.ok) {
     // Keeps a cancel off the failure surface even if a caller never checks the signal; one the
     // expired bound raised is its timeout, as the close's range embed reads it.
     const expired = bounded.expired()
     if (outcome.cancelled && !expired) return { status: 'aborted' }
-    const timedOut = `embed timed out after ${EMBED_TIMEOUT_MS}ms`
     const failure = outcome.cancelled
-      ? { reason: 'call' as const, detail: timedOut, staleCount: null }
+      ? { reason: 'call' as const, detail: EMBED_TIMED_OUT_DETAIL, staleCount: null }
       : expired
-        ? { ...outcome.failure, detail: timedOut }
+        ? { ...outcome.failure, detail: EMBED_TIMED_OUT_DETAIL }
         : outcome.failure
     ctx.log.warn('retrieval.embed_failed', {
       reason: failure.reason,
       staleCount: failure.staleCount,
     })
-    await captureProbe(outcome)
+    // probe.md → Failed captures: a timeout is captured as `call`, whatever reason the run keeps.
+    await captureProbe({
+      ok: false,
+      failure: { reason: expired ? 'call' : failure.reason, detail: failure.detail },
+      reached: outcome.partial,
+    })
     return { status: 'failed', error: { kind: 'embedder', ...failure } }
   }
 
@@ -309,7 +422,7 @@ async function* boundedRetrieval(
     ctx.log.warn('retrieval.candidate_too_large', { ...row, typeBudget: budgets[row.type] })
 
   ctx.intermediates[RETRIEVAL_INTERMEDIATE_KEY] = outcome
-  await captureProbe(outcome)
+  await captureProbe({ ok: true, embeddingModelId: embedder.config.modelId, success: outcome })
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
 
   // Downstream of the abort poll on purpose: bumping a cancelled turn's counters

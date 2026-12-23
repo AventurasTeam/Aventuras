@@ -1,10 +1,17 @@
+import { DrizzleQueryError } from 'drizzle-orm'
+
 import {
   CAPTURE_VERSION,
   type CaptureCandidate,
+  type CaptureCandidateIdentity,
+  type CaptureFailureReason,
   type CaptureKeywordInjection,
   type ProbeCapturePayload,
-  type VecTargetKind,
+  type StructuralFloorRow,
+  type StructuralFloorSeat,
 } from '@/lib/db'
+import { redactSecretsInText } from '@/lib/diagnostics'
+import type { EmbedderErrorKind } from '@/lib/embedder'
 import {
   buildQueryStack,
   countTokens,
@@ -13,6 +20,7 @@ import {
   itemLine,
   lines,
   TOKENIZER_IDENTITY,
+  type Candidate,
   type CandidateTrace,
   type EntityRow,
   type KeywordInjection,
@@ -22,42 +30,108 @@ import {
   type QueryStack,
   type RankedType,
   type RankerParams,
-  type RetrievalOutcome,
+  type RetrievalPartial,
+  type RetrievalSuccess,
   type RetrievalType,
   type StructuralFloor,
   type StateLineOptions,
   type ThreadRow,
 } from '@/lib/retrieval'
+import { messageOf } from '@/lib/thrown'
 import type { EntityViews } from '@/lib/world'
+
+export type CaptureFailure = {
+  reason: CaptureFailureReason
+  /** What was thrown, or a returned failure's own text: raw, for captureFailureDetail to read. */
+  detail: unknown
+}
+
+/** The pass never started: one of the phase's own steps failed, or composing the embed deps did. */
+export type PassNotStarted = { stage: 'resolve' | 'pre_read' | 'sync' }
+
+/**
+ * What the phase hands the capture. No cancelled arm: a user stop is no fault and writes no
+ * capture (probe.md → Failed captures). A failed pass is always captured light.
+ */
+export type CaptureOutcome =
+  | { ok: true; mode: 'light' | 'deep'; embeddingModelId: string; success: RetrievalSuccess }
+  | {
+      ok: false
+      /** Null when a resolve failure found no model named on the story. */
+      embeddingModelId: string | null
+      failure: CaptureFailure
+      reached: RetrievalPartial | PassNotStarted
+    }
+
+// A failure the pass returns is captured under its own kind, so each kind must be a reason.
+type EmbedderKindsAreReasons = [EmbedderErrorKind] extends [CaptureFailureReason] ? true : never
+const _embedderKindsAreReasons: EmbedderKindsAreReasons = true
+void _embedderKindsAreReasons
+
+const FAILURE_DETAIL_MAX_LENGTH = 1_000
+
+// A failed query's own message is drizzle's, the SQL and its params: SQLite's reason is its cause.
+const messageOfFault = (source: unknown): string =>
+  messageOf(source instanceof DrizzleQueryError ? (source.cause ?? source) : source)
+
+/** A failure's text as a capture stores it and the log prints it (probe.md → Failed captures). */
+export function captureFailureDetail(source: unknown): string {
+  // Redacted before the cap: a key cut at the limit leaves a fragment no substring pass matches.
+  const text = redactSecretsInText(messageOfFault(source)).trim()
+  if (text === '') return 'unknown error'
+  // Code points, so the cut never leaves half a surrogate pair.
+  const points = Array.from(text)
+  return points.length <= FAILURE_DETAIL_MAX_LENGTH
+    ? text
+    : `${points.slice(0, FAILURE_DETAIL_MAX_LENGTH - 1).join('')}…`
+}
 
 export type CapturePayloadInput = {
   branchId: string
   targetEntryId: string
-  chapterId: string | null
+  actionId: string
+  entryNumber: number
+  /** The whole action this turn answers; null when the branch's tail isn't one. */
+  userAction: string | null
+  chapterNumber: number
   capturedAt: number
-  embeddingModelId: string
-  mode: 'light' | 'deep'
   params: RankerParams
-  settings: {
-    retrievalBudgets: Record<RetrievalType, number>
-    fullChapterInBuffer: boolean
-    partialChapterBuffer: number
-    protectedBuffer: number
-  }
-  /** Priced on the composed buffer, not re-derived: the mode-dependent rule and
-   * protected-buffer spillover are the phase's to resolve, not the capture's. */
-  promptBufferTokens: number
+  settings: Omit<ProbeCapturePayload['params'], 'ranker'>
+  /** As the phase composed it: the mode-dependent rule and protected-buffer spillover are its to
+   * resolve. Counted in the build, which only a capture being written reaches. */
+  promptBuffer: string
   /** The scan surface the pass ran with (retrieval.md → Keyword scan surface). */
   scanText: string
-  outcome: RetrievalOutcome
+  outcome: CaptureOutcome
+}
+
+const ACTION_EXCERPT_LENGTH = 120
+
+// Code points, not UTF-16 units: a cut through a surrogate pair stores half an emoji.
+const excerptOf = (action: string): string =>
+  Array.from(action).slice(0, ACTION_EXCERPT_LENGTH).join('')
+
+const identityOf = (c: Candidate): CaptureCandidateIdentity => {
+  switch (c.kind) {
+    case 'entity':
+      return { target_kind: 'entity', entity_kind: c.entity.kind, status: c.entity.status }
+    case 'lore':
+      return { target_kind: 'lore' }
+    case 'happening':
+      return { target_kind: 'happening', common_knowledge: c.commonKnowledge }
+    case 'thread':
+      return { target_kind: 'thread', status: c.status }
+    case 'chapter':
+      return { target_kind: 'chapter', chapter_number: c.chapterNumber }
+  }
 }
 
 const candidateOf = (
   t: CandidateTrace,
   mode: 'light' | 'deep',
-  vector: Float32Array | undefined,
+  candidate: Candidate,
 ): CaptureCandidate => ({
-  target_kind: t.kind,
+  ...identityOf(candidate),
   target_id: t.id,
   display_name: t.displayName,
   display_text: t.renderedText,
@@ -66,7 +140,6 @@ const candidateOf = (
   recency_factor: t.recencyFactor,
   pin_signal: t.pinSignal,
   chapters_old: t.chaptersOld,
-  ...(t.commonKnowledge === undefined ? {} : { common_knowledge: t.commonKnowledge }),
   kw_boost_value: t.kwBoostValue,
   chapter_boost_applied: t.chapterBoostApplied,
   bypass_triggered: t.bypassTriggered,
@@ -77,7 +150,7 @@ const candidateOf = (
   drop_reason: t.dropReason,
   tokens_estimated: t.tokensEstimated,
   embedding_stale: t.embeddingStale,
-  ...(mode === 'deep' && vector ? { vector: [...vector] } : {}),
+  ...(mode === 'deep' ? { vector: [...candidate.vector] } : {}),
 })
 
 const injectionOf = (i: KeywordInjection): CaptureKeywordInjection => ({
@@ -99,7 +172,7 @@ const poolOf = (
   return bundle.pool.map((candidate) => {
     const trace = traceById.get(candidate.id)
     if (trace === undefined) throw new Error(`ranked candidate ${candidate.id} has no trace`)
-    return candidateOf(trace, mode, candidate.vector)
+    return candidateOf(trace, mode, candidate)
   })
 }
 
@@ -133,8 +206,7 @@ const ABSENT_QUERY_STACK = buildQueryStack({
   piggybackSummary: null,
 })
 
-// No query vector in either mode: λ_div — the one thing deep mode exists for —
-// needs candidate-vs-candidate cosines, and every other simulation re-blends
+// No query vector in either mode: MMR compares candidates with each other, and a re-blend reads
 // the per-row `sims` (probe.md → Deep mode).
 //
 // `redundancy` is indexed defensively: a partial with no stack of its own carries
@@ -193,14 +265,15 @@ const alwaysThreadText = (t: Pick<ThreadRow, 'title' | 'description' | 'status'>
 
 const alwaysLoreText = (l: Pick<LoreRow, 'title' | 'body'>): string => lines(l.title, l.body)
 
-const floorRowsOf = (floor: StructuralFloor | null): ProbeCapturePayload['structural_floor'] => {
+const floorRowsOf = (floor: StructuralFloor | null): StructuralFloorRow[] => {
   if (floor === null) return []
   const { views } = floor
-  const rows: ProbeCapturePayload['structural_floor'] = []
-  const push = (kind: VecTargetKind, id: string, ...texts: string[]) =>
+  const rows: StructuralFloorRow[] = []
+  const push = (seat: StructuralFloorSeat, id: string, name: string, texts: readonly string[]) =>
     rows.push({
-      target_kind: kind,
+      ...seat,
       target_id: id,
+      display_name: name,
       tokens: texts.reduce((sum, text) => sum + countTokens(text), 0),
     })
 
@@ -220,55 +293,89 @@ const floorRowsOf = (floor: StructuralFloor | null): ProbeCapturePayload['struct
   const hereLines = (e: Pick<EntityRow, 'id' | 'name' | 'description'>): string[] =>
     here !== undefined && views.of(e.id, 'item').location?.id === here ? [looseLine(e)] : []
 
-  // An in-scene item a holder in the scene holds, or one lying here, renders as those lines alone.
+  // An in-scene item a holder in the scene holds, or one lying here, renders as those lines alone,
+  // and its source names the first that lists it, as the template reads them.
   for (const e of floor.sceneEntities) {
-    const listed = e.kind === 'item' ? [...heldLines(e.id), ...hereLines(e)] : []
-    push('entity', e.id, ...(listed.length > 0 ? listed : [sceneEntityText(e, views)]))
-  }
-  if (floor.currentLocation) {
+    const held = e.kind === 'item' ? heldLines(e.id) : []
+    const lying = e.kind === 'item' ? hereLines(e) : []
+    const source = held.length > 0 ? 'held_item' : lying.length > 0 ? 'loose_item' : 'scene_entity'
+    const listed = [...held, ...lying]
     push(
-      'entity',
-      floor.currentLocation.id,
-      currentLocationText(floor.currentLocation, views, floor.currentLocationChain),
+      { target_kind: 'entity', source },
+      e.id,
+      e.name,
+      listed.length > 0 ? listed : [sceneEntityText(e, views)],
     )
   }
-  for (const e of floor.sceneFactions) push('entity', e.id, memoryRowText(e, views))
+  if (floor.currentLocation) {
+    const location = floor.currentLocation
+    push({ target_kind: 'entity', source: 'current_location' }, location.id, location.name, [
+      currentLocationText(location, views, floor.currentLocationChain),
+    ])
+  }
+  for (const e of floor.sceneFactions)
+    push({ target_kind: 'entity', source: 'scene_faction' }, e.id, e.name, [
+      memoryRowText(e, views),
+    ])
   for (const e of floor.heldItems) {
     const held = heldLines(e.id)
     if (held.length === 0) throw new Error(`held item ${e.id} has no in-scene holder listing it`)
-    push('entity', e.id, ...held, ...hereLines(e))
+    push({ target_kind: 'entity', source: 'held_item' }, e.id, e.name, [...held, ...hereLines(e)])
   }
-  for (const e of floor.looseItems) push('entity', e.id, looseLine(e))
-  for (const t of floor.activeThreads) push('thread', t.id, activeThreadText(t))
-  for (const e of floor.alwaysEntities) push('entity', e.id, memoryRowText(e, views))
-  for (const l of floor.alwaysLore) push('lore', l.id, alwaysLoreText(l))
-  for (const t of floor.alwaysThreads) push('thread', t.id, alwaysThreadText(t))
+  for (const e of floor.looseItems)
+    push({ target_kind: 'entity', source: 'loose_item' }, e.id, e.name, [looseLine(e)])
+  for (const t of floor.activeThreads)
+    push({ target_kind: 'thread', source: 'active_thread' }, t.id, t.title, [activeThreadText(t)])
+  for (const e of floor.alwaysEntities)
+    push({ target_kind: 'entity', source: 'always' }, e.id, e.name, [memoryRowText(e, views)])
+  for (const l of floor.alwaysLore)
+    push({ target_kind: 'lore', source: 'always' }, l.id, l.title, [alwaysLoreText(l)])
+  for (const t of floor.alwaysThreads)
+    push({ target_kind: 'thread', source: 'always' }, t.id, t.title, [alwaysThreadText(t)])
   return rows
 }
 
+// What a pass that never started reached; queriesOf still writes its three absent slots.
+const NOTHING_REACHED: Omit<RetrievalPartial, 'stage'> = {
+  queries: null,
+  floor: null,
+  bundles: {},
+  keywordInjections: [],
+  queryRedundancy: [],
+}
+
 export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePayload {
-  const { outcome, mode } = input
+  const { outcome } = input
+  const mode = outcome.ok ? outcome.mode : 'light'
   const {
     queries: stack,
     floor,
     bundles,
     keywordInjections,
     queryRedundancy,
-  } = outcome.ok ? outcome : outcome.partial
+  } = outcome.ok
+    ? outcome.success
+    : 'queries' in outcome.reached
+      ? outcome.reached
+      : NOTHING_REACHED
 
   return {
     branch_id: input.branchId,
     target_entry_id: input.targetEntryId,
-    chapter_id: input.chapterId,
+    action_id: input.actionId,
+    entry_number: input.entryNumber,
+    action_excerpt: input.userAction === null ? '' : excerptOf(input.userAction),
+    chapter_number: input.chapterNumber,
     captured_at: input.capturedAt,
     capture_mode: mode,
-    embedding_model_id: input.embeddingModelId,
+    embedding_model_id: outcome.embeddingModelId,
     capture_version: CAPTURE_VERSION,
     tokenizer: { ...TOKENIZER_IDENTITY },
     params: {
       ranker: input.params,
       ...input.settings,
       retrievalBudgets: { ...input.settings.retrievalBudgets },
+      keywordRetrieval: { ...input.settings.keywordRetrieval },
     },
     queries: queriesOf(stack, queryRedundancy),
     scan_text: input.scanText,
@@ -288,15 +395,17 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
     },
     structural_floor: floorRowsOf(floor),
     keyword_injections: keywordInjections.map(injectionOf),
-    prompt_buffer_tokens: input.promptBufferTokens,
-    // outcome.failure.staleCount (a failure's dirty-row count) is one scalar;
-    // there is no per-type split to spread it across, so this stays zero
-    // rather than guessing which type(s) it belonged to.
+    prompt_buffer_tokens: countTokens(input.promptBuffer),
+    // Zero on a failure: the pass's one dirty-row scalar has no per-type split.
     stale_counts: outcome.ok
-      ? { ...outcome.staleCounts }
+      ? { ...outcome.success.staleCounts }
       : { entities: 0, lore: 0, happenings: 0, threads: 0, chapters: 0 },
-    // Null for a cancel as for a success: failure_reason records a FAULT and a user
-    // stop is not one. Unreachable today; it is why cancelled is not an EmbedderErrorKind.
-    failure_reason: outcome.ok || outcome.cancelled ? null : outcome.failure.reason,
+    ...(outcome.ok
+      ? { failure_reason: null, failure_stage: null, failure_detail: null }
+      : {
+          failure_reason: outcome.failure.reason,
+          failure_stage: outcome.reached.stage,
+          failure_detail: captureFailureDetail(outcome.failure.detail),
+        }),
   }
 }

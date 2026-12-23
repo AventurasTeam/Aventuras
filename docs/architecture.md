@@ -1348,8 +1348,9 @@ long, input token count, and `max_new_tokens` must be. The pre-send
 check, which wraps every call made through `streamText`,
 `generateStructured` and a close's tool steps, turns a match into the
 `context-window` failure with `detectedBy: 'provider'`, the provider's
-message verbatim, the estimate it counted for that request, and the
-window when known.
+message as it wrote it, known secrets redacted
+([observability.md → Privacy](./observability.md#privacy)), the estimate
+it counted for that request, and the window when known.
 Behind a router that wraps the upstream error, as OpenRouter does in
 `error.metadata.raw`, the upstream provider's message is quoted rather
 than the router's own. `classifyProviderError` reads the same match to

@@ -130,20 +130,22 @@ describe('a pin moves a score', () => {
     const capture = buildCapturePayload({
       branchId: fx.branchId,
       targetEntryId: fx.entries[60]!.id,
-      chapterId: null,
+      actionId: 'act_score',
+      entryNumber: 61,
+      userAction: null,
+      chapterNumber: 60,
       capturedAt: 1,
-      embeddingModelId: MODEL,
-      mode: 'light',
       params: RANKER_DEFAULTS,
       settings: {
         retrievalBudgets: STORY_SETTINGS_DEFAULTS.retrievalBudgets,
         fullChapterInBuffer: false,
         partialChapterBuffer: 2,
         protectedBuffer: 1,
+        keywordRetrieval: STORY_SETTINGS_DEFAULTS.keywordRetrieval,
       },
-      promptBufferTokens: 0,
+      promptBuffer: '',
       scanText: '',
-      outcome,
+      outcome: { ok: true, mode: 'light', embeddingModelId: MODEL, success: outcome },
     })
     const oath = capture.pools.happenings.find((row) => row.target_id === OATH)
     if (oath === undefined) throw new Error('the oath never reached the happenings pool')

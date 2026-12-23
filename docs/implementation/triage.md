@@ -117,13 +117,12 @@ slice-planning gate forces its resolution before that slice is planned.
   substring pass and show `***`. `provider.narrative_stream_failed`
   logs a bare `redactUrl` too (`lib/pipeline/definitions/per-turn.ts`).
   It takes a user typing the key into the endpoint's path, which the
-  endpoint fields accept. Canon disagrees with itself: Header
-  redaction's "Net effect" says keys never reach the store, and Privacy
-  says the URL pass never touches a path. Older than Slice 7b.1, whose
-  review found it (2026-12-23). **Settled by** running the substring
-  pass on every stored URL, which also blanks a host that equals a short
-  conventional key (`http://ollama:11434` with the key `ollama`), or by
-  stating the limit in "Net effect".
+  endpoint fields accept. `docs/observability.md`'s "Net effect" states
+  the limit. Older than Slice 7b.1, whose review found it (2026-12-23).
+  **Settled by** running the substring pass on every stored URL, which
+  also blanks a host that equals a short conventional key
+  (`http://ollama:11434` with the key `ollama`), or by ruling the stated
+  limit enough.
 
 - **A model's license tag can point the attested text at another
   repo.** `fetchStandardLicenseText`
@@ -172,6 +171,123 @@ slice-planning gate forces its resolution before that slice is planned.
     up by hand where `captureOf` in `turn-capture.ts` would do.
   - `fetch.test.ts` and `timeout-name.test.ts` (`lib/ai/transport/`)
     each fake a fetch that never answers.
+
+- **Two turn tests mock a module that doesn't exist.**
+  `lib/actions/turns/submit-turn.test.ts` and `regenerate-turn.test.ts`
+  mock `'../embedder-swap/engine'`, which from `lib/actions/turns/`
+  resolves to `lib/actions/embedder-swap/engine`; there is no such
+  file, so the mock (`startSwap` resolving `'completed'`) does
+  nothing and both suites pass without it. Found at Slice 7b.2's
+  planning (2026-12-23). **Settled by** pointing the mock at the real
+  module (`@/lib/embedder-swap`'s engine) or deleting it, whichever
+  the suites' swap cases need.
+
+- **A deep probe replay loses keyword hits on a capture taken with
+  `kwBoost` 0.** `replayType` rebuilds a row's keyword hits from
+  `kw_boost_value > 0` (`lib/probe/replay.ts`), so under a captured
+  `kwBoost` of 0 every hit reads as none, and a simulated `kwBoost`
+  edit comes back marked faithful but wrong. Unreachable while every
+  capture records the frozen `RANKER_DEFAULTS` (`kwBoost` 0.1), and
+  `assertRankerParams` accepts 0. Found at Slice 7b.2's planning
+  (2026-12-23). **Settled by** storing a hit flag per row, or marking
+  a `kwBoost` edit not exact when the captured value is 0, once the
+  ranker's constants become tunable
+  ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).
+
+- **Small gaps beside the probe and the retrieval pass.** Found at Slice
+  7b.2's reviews (2026-12-23); none is a defect a user meets today.
+  **Settled by** folding each in when its file is next edited, or dropping
+  it:
+  - `classifyEmbedderFailure` (`lib/retrieval/sync.ts`) reads a thrown
+    value with `String(error)`, so a thrown plain object is captured and
+    logged as `[object Object]`. `messageOf` (`lib/thrown.ts`) spells it
+    out.
+  - `rankPerType` (`lib/retrieval/ranker.ts`) reports `tokensUsed` above
+    the budget when keyword seats overspend it, and no test holds that:
+    clamping it there passes every suite.
+  - `docs/observability.md`'s emission inventory leaves out seven
+    `retrieval.*` kinds: `capture_skipped`, `status_refresh_failed`,
+    `status_sink_failed`, `type_seated_nothing`, `candidate_too_large`,
+    `bump_dispatch` and `duplicate_entry_positions`. Its Settings fields bullet for `enabled` says
+    every sink is a no-op when it is off, which a development build
+    contradicts; a later paragraph has it right.
+  - The simulator still trusts some of what a pool row holds. A deep
+    replay without `pin_signal`, `chapters_old`, `chapter_boost_applied`
+    or `kw_boost_value`, or with one row's `sims` value nulled, selects
+    differently and says so nowhere, and a null `common_knowledge` passes
+    where a missing one is refused. A lost `drop_reason` or score reads as
+    a change. Only a writer bug can store such a row, since a read checks
+    the blob's checksum. Closing it takes a schema for the pool rows.
+  - The type of a pool row lets its outcome fields disagree: `selected`,
+    `drop_reason`, `mmr_rank`, `mmr_score`, `tokens_estimated` and
+    `display_text` move together in the ranker and not in
+    `CaptureCandidate` (`lib/db/probe-capture-types.ts`), and
+    `pools[type]` isn't tied to its row kind.
+  - `memory.probe_capture_write_failed` (`lib/probe/writer.ts`) logs an
+    encode fault as "could not be encoded" without its cause, which
+    alone tells an unserializable payload from one too large to
+    compress, and carries no `actionId`. The dev route prints a corrupt
+    row's message without its cause too.
+  - `runRetrieval`'s `onRowsSynced` catch (`lib/retrieval/run.ts`) reads
+    a thrown value with `String(error)`, which can itself throw and then
+    replaces the embed failure it guards. The app's own sink catches
+    first. In the same file, `RetrievalFailure.staleCount`'s comment
+    names a dirty-set read that fails as a null case; that read throws
+    instead.
+  - Two comments are wrong: `CaptureKeywordInjection`'s ("these never
+    reached the ranker", which a cut row that also ranked did), and
+    `lib/probe/writer.test.ts`'s "the failure banner in Story Settings
+    counts", which no code does yet.
+
+- **Repeated helpers in the probe's and the ranker's tests.** Left by the
+  simplify pass over Slice 7b.2 (2026-12-23); no test is wrong.
+  **Settled by** folding each when its file is next edited:
+  - `simulate.test.ts` holds `keywordView` and `boostView`, one function
+    twice, and shares `fixtureNamed` with `sim-fixtures.test.ts`.
+  - Five test files build an empty `NO_VIEWS`, whose home is `lib/world`.
+  - The ranker, parity, payload and sim-fixtures tests each keep their own
+    candidate builders.
+  - `CaptureRow` (`lib/probe/replay.ts`) and `PoolRow` (`parity.test.ts`)
+    are both `CaptureCandidate`, `ALL_TYPES` in `payload.test.ts` is
+    `RETRIEVAL_TYPES`, and a ternary in `per-turn-retrieval.ts` spells out
+    `TYPE_OF_KIND`.
+  - `e2e/harness/db.ts` reads the latest capture with two near-identical
+    queries.
+
+- **A refusal's header that quotes the key stays readable in the call
+  log.** `redactHeaderValue` (`lib/diagnostics/sinks/http-redaction.ts`)
+  matches a header's whole value, so a `www-authenticate` whose
+  `error_description` names the refused key is stored as it came, while
+  the same row's body shows `***`. In memory only, while diagnostics are
+  on. Run against the sink at Slice 7b.2's follow-up (2026-12-23); older
+  than the slice. `docs/observability.md`'s "Net effect" states the limit.
+  **Settled by** running `redactSecretsInText` on a refused response's
+  header values, whose six-character floor keeps out the short-key false
+  positives exact matching was chosen for, or by ruling the stated limit
+  enough.
+
+- **A failed database read is reported as its SQL, without the reason.**
+  Drizzle's desktop driver wraps a failed query in `DrizzleQueryError`,
+  whose message is the statement and its parameters; "database is
+  locked" is only in its `cause`. `messageOf` (`lib/thrown.ts`) reads the
+  message alone, so the run's error, `pipeline.phase_exception` and every
+  other log field built with it never say why; neither does
+  `retrieval.status_refresh_failed`, which copies the idiom. The probe's
+  capture unwraps it for itself. Found at Slice 7b.2's review (2026-12-23); older
+  than the slice. **Settled by** unwrapping it in `messageOf`, which
+  changes the text the crash-recovery screen shows (its story expects
+  "Failed query"), or at the database boundary.
+
+- **Line references that Slice 7b.2 moved, in slices not built yet.** Its
+  code shifted lines that these docs cite: 7b.4, 7b.5, 7b.6 and
+  Milestone 7b's C4 (`system.table.ts:90-94` is now 93-97), 7c.1
+  (`lib/db/index.ts:180`), 7c.4 and 7c.8
+  (`generation-context.test.ts:239`), and 7c.8 and Milestone 7c
+  (`lib/retrieval/run.ts`, `source-rows.ts` and
+  `per-turn-retrieval.ts`, about 20 lines on in the first two and about
+  120 in the third). Found at Slice 7b.2's review (2026-12-23).
+  **Settled by** each slice's planning, which reads the cited code anyway:
+  replace the number with the symbol's name.
 
 - **Change prose: two unresolved refs read alike.** Two different chapter
   ids the host can't resolve read

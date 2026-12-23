@@ -1,7 +1,8 @@
-import type { EmbedderErrorKind } from '@/lib/embedder'
 import type { QuerySource, RankerParams, RetrievalType } from '@/lib/retrieval'
 
-import type { VecTargetKind } from './embeddings/vec-tables'
+import type { ThreadStatus } from './enums'
+import type { StorySettings } from './stories/story-config-schema'
+import type { Entity } from './types'
 
 /**
  * Why a candidate did not reach the prompt. Owned here because the probe capture
@@ -15,8 +16,43 @@ export type DropReason =
   | 'candidate_too_large'
   | 'not_dropped'
 
-type CaptureCandidate = {
-  target_kind: VecTargetKind
+/** The pass's stages in execution order, persisted by captures (probe.md → Failed captures). */
+export const RETRIEVAL_STAGES = [
+  'sync',
+  'source_load',
+  'floor_queries',
+  'query_embed',
+  'knn',
+  'rank_chapters',
+  'happenings_pool',
+  'rank_all',
+] as const
+export type RetrievalStage = (typeof RETRIEVAL_STAGES)[number]
+
+/**
+ * Why a captured pass failed (probe.md → Failed captures). Apart from EmbedderErrorKind, which
+ * is locked to the IPC envelope; lib/probe compile-checks that each of its kinds is one of these.
+ */
+export const CAPTURE_FAILURE_REASONS = ['init', 'call', 'unexpected'] as const
+export type CaptureFailureReason = (typeof CAPTURE_FAILURE_REASONS)[number]
+
+/** Where a captured pass failed, in execution order: the phase's two steps, then the pass's. */
+export const CAPTURE_FAILURE_STAGES = ['resolve', 'pre_read', ...RETRIEVAL_STAGES] as const
+export type CaptureFailureStage = (typeof CAPTURE_FAILURE_STAGES)[number]
+
+/**
+ * What a pool row was at capture time, which no score records (probe.md → What gets captured).
+ * Joined live, it would print today's status beside an old turn.
+ */
+export type CaptureCandidateIdentity =
+  | { target_kind: 'entity'; entity_kind: Entity['kind']; status: Entity['status'] }
+  | { target_kind: 'lore' }
+  /** Common knowledge forces pin_signal 0 and recency_factor 1 in the ranker. */
+  | { target_kind: 'happening'; common_knowledge: boolean }
+  | { target_kind: 'thread'; status: ThreadStatus }
+  | { target_kind: 'chapter'; chapter_number: number }
+
+type CaptureCandidate = CaptureCandidateIdentity & {
   target_id: string
   display_name: string
   /**
@@ -34,8 +70,6 @@ type CaptureCandidate = {
   pin_signal: number
   /** Clamped as the decay exponent read it, so a replay cannot diverge. */
   chapters_old: number
-  /** Happenings only; forces pin_signal 0 and recency_factor 1 in the ranker. */
-  common_knowledge?: boolean
   kw_boost_value: number
   chapter_boost_applied: boolean
   bypass_triggered: boolean
@@ -56,7 +90,7 @@ type CaptureCandidate = {
  * numbers. `seated` false = cut by the budget cap; `priority` = overflow order.
  */
 type CaptureKeywordInjection = {
-  target_kind: VecTargetKind
+  target_kind: 'entity' | 'lore'
   target_id: string
   display_name: string
   terms: string[]
@@ -73,9 +107,28 @@ type PoolFunnelSummary = {
   type_budget: number
 }
 
-type StructuralFloorRow = {
-  target_kind: VecTargetKind
+/** The floor seat a row took, tagged as the template renders it (probe.md → Structural floor). */
+export const STRUCTURAL_FLOOR_SOURCES = [
+  'scene_entity',
+  'current_location',
+  'scene_faction',
+  'held_item',
+  'loose_item',
+  'active_thread',
+  'always',
+] as const
+export type StructuralFloorSource = (typeof STRUCTURAL_FLOOR_SOURCES)[number]
+
+/** Pinned entities, lore and threads all read `always`; `target_kind` tells them apart. */
+export type StructuralFloorSeat =
+  | { target_kind: 'entity'; source: Exclude<StructuralFloorSource, 'active_thread'> }
+  | { target_kind: 'thread'; source: 'active_thread' | 'always' }
+  | { target_kind: 'lore'; source: 'always' }
+
+export type StructuralFloorRow = StructuralFloorSeat & {
   target_id: string
+  /** The name or title at capture time, so a renamed or deleted row stays legible. */
+  display_name: string
   tokens: number
 }
 
@@ -105,6 +158,8 @@ type CaptureParamsSnapshot = {
   fullChapterInBuffer: boolean
   partialChapterBuffer: number
   protectedBuffer: number
+  /** No screen shows it yet (M7b); whole, as the simulator reads its cascade. */
+  keywordRetrieval: StorySettings['keywordRetrieval']
 }
 
 /**
@@ -117,18 +172,38 @@ type CaptureTokenizer = { encoding: string; version: string }
 /**
  * Bumped when a captured field's shape or meaning changes, so a decode refuses
  * rather than misreading an older payload. 5 added keyword_injections; 6 made
- * the query stack variable-length; 7 added per-Q4 redundancy.
+ * the query stack variable-length; 7 added per-Q4 redundancy; 8 split the failure
+ * taxonomy from the embedder's, added stage and detail, floor names and sources,
+ * and the probe screens' fields.
  */
-export const CAPTURE_VERSION = 7 as const
+export const CAPTURE_VERSION = 8 as const
+
+/** In the payload too, so one can refuse simulation without its row (probe.md → Failed captures). */
+type CaptureFailureFields =
+  | { failure_reason: null; failure_stage: null; failure_detail: null }
+  | {
+      failure_reason: CaptureFailureReason
+      failure_stage: CaptureFailureStage
+      /** Redacted, trimmed and capped (lib/probe → captureFailureDetail). */
+      failure_detail: string
+    }
 
 export type ProbeCapturePayload = {
   capture_version: number
   branch_id: string
   target_entry_id: string
-  chapter_id: string | null
+  /** The run's: the reply's create delta carries it too, so a capture finds the reply it fed. */
+  action_id: string
+  /** Stored, not joined: a failed turn takes its user action with it, and a later turn reuses the position. */
+  entry_number: number
+  /** The user action's first 120 code points; '' when the tail was not one. */
+  action_excerpt: string
+  /** The chapter open at capture time. */
+  chapter_number: number
   captured_at: number
   capture_mode: 'light' | 'deep'
-  embedding_model_id: string
+  /** Null on a `resolve` failure whose story names no model. */
+  embedding_model_id: string | null
   tokenizer: CaptureTokenizer
   params: CaptureParamsSnapshot
   /** Three to six: the fixed Q1-Q3 slots, absent ones included, plus one per emitted Q4. */
@@ -155,11 +230,6 @@ export type ProbeCapturePayload = {
    */
   prompt_buffer_tokens: number
   stale_counts: Record<RetrievalType, number>
-  /**
-   * Mirrors the row's `failure_reason` so a payload alone can refuse
-   * simulation — replayType never sees the row (probe.md → Failed captures).
-   */
-  failure_reason: EmbedderErrorKind | null
-}
+} & CaptureFailureFields
 
 export type { CaptureCandidate, CaptureKeywordInjection }

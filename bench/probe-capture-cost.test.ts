@@ -6,7 +6,7 @@ import { describe, it } from 'vitest'
 
 import { STORY_SETTINGS_DEFAULTS } from '@/lib/db'
 import { buildCapturePayload, type CapturePayloadInput } from '@/lib/probe'
-import { RANKER_DEFAULTS, runRetrieval, type RetrievalOutcome } from '@/lib/retrieval'
+import { RANKER_DEFAULTS, runRetrieval, type RetrievalSuccess } from '@/lib/retrieval'
 
 import { build, median, passInputs, TOP_SCALE } from './fixture'
 
@@ -15,11 +15,10 @@ import { build, median, passInputs, TOP_SCALE } from './fixture'
  * so probe.md → Capture cost can be re-derived rather than re-estimated. Asserts
  * nothing: it reports.
  *
- * The capture write is in-transaction with the ranker output, so every
- * millisecond here is additive to per-turn latency. The three stages are split
- * because they answer different questions: assembly is what the payload shape
- * costs, encode and gzip are what its SIZE costs, and deep mode moves only the
- * second pair.
+ * The turn awaits the capture's own transaction, so every millisecond here is
+ * additive to per-turn latency. The three stages are split because they answer
+ * different questions: assembly is what the payload shape costs, encode and gzip
+ * are what its SIZE costs, and deep mode moves only the second pair.
  *
  * The row insert is excluded from every figure here, the combined one included —
  * it is one statement against a table with no index beyond its PK, and it is the
@@ -46,27 +45,28 @@ const medianOf = (fn: () => unknown): number => {
 const kb = (bytes: number): string =>
   bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)}MB` : `${Math.round(bytes / 1000)}KB`
 
-function captureInputFor(outcome: RetrievalOutcome, mode: 'light' | 'deep'): CapturePayloadInput {
+function captureInputFor(outcome: RetrievalSuccess, mode: 'light' | 'deep'): CapturePayloadInput {
   return {
     branchId: 'br_bench',
     targetEntryId: 'ent_0000000',
-    chapterId: null,
+    actionId: 'act_bench',
+    entryNumber: 6_000,
+    userAction: 'What does the party do next?',
+    chapterNumber: 61,
     capturedAt: Date.now(),
-    embeddingModelId: 'bench-model',
-    mode,
     params: RANKER_DEFAULTS,
     settings: {
       retrievalBudgets: STORY_SETTINGS_DEFAULTS.retrievalBudgets,
       fullChapterInBuffer: STORY_SETTINGS_DEFAULTS.fullChapterInBuffer,
       partialChapterBuffer: STORY_SETTINGS_DEFAULTS.partialChapterBuffer,
       protectedBuffer: STORY_SETTINGS_DEFAULTS.protectedBuffer,
+      keywordRetrieval: STORY_SETTINGS_DEFAULTS.keywordRetrieval,
     },
-    // One scalar, so it moves neither the payload size nor the assemble cost
-    // this harness reports; a representative value keeps the shape honest.
-    promptBufferTokens: 2_400,
+    // Empty: probe.md → Capture cost prices the buffer's count apart from this harness's figures.
+    promptBuffer: '',
     // The default one-entry surface, so the payload is sized like a real one.
     scanText: 'What does the party do next?\nThe bridge fell during the third night of the siege.',
-    outcome,
+    outcome: { ok: true, mode, embeddingModelId: 'bench-model', success: outcome },
   }
 }
 

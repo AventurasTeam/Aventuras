@@ -1,8 +1,9 @@
 /**
- * Any thrown value as text, a plain object as its JSON. Never throws: `String()` on a
- * null-prototype object or a circular object's JSON yields `[uncoercible value]`.
+ * Any thrown value as text: a string as is, a plain object as its JSON. Never throws: `String()`
+ * on a null-prototype object or a circular object's JSON yields `[uncoercible value]`.
  */
 export function stringifyThrown(value: unknown): string {
+  if (typeof value === 'string') return value
   try {
     const text = String(value)
     // JSON.stringify returns undefined, not a string, for a toJSON that returns nothing.
