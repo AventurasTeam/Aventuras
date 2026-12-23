@@ -5,7 +5,7 @@ import { HfStatusError } from './failure'
 
 export const HF_REQUEST_TIMEOUT_MS = 15_000
 
-type HfRequest<T> = {
+export type HfRequest<T> = {
   /** Reads an OK response; it is handed no other. */
   read: (res: Response) => Promise<T>
   /** Each non-OK status that is an answer, with the value it stands for. */
