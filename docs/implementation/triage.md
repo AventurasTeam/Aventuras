@@ -177,7 +177,10 @@ slice-planning gate forces its resolution before that slice is planned.
   ids the host can't resolve read
   `Chapter: Unknown chapter → Unknown chapter`, and two entry ids the
   index doesn't hold read `Unknown entry → Unknown entry`, on World's and
-  Plot's History too. The namesake short id covers row refs only
+  Plot's History too. The first screen that can show the chapter form is
+  the delta log of
+  [Slice 7b.5](./milestones/07b-diagnostics-hub-probe/slices/05-delta-log.md).
+  The namesake short id covers row refs only
   ([Change prose](../ui/screens/world/world.md#change-prose)). Found
   planning Slice 7b.3 (2026-12-23). **Settled by** ruling whether chapter
   and entry refs take the short id.
@@ -196,17 +199,6 @@ slice-planning gate forces its resolution before that slice is planned.
   chips under one key until it is saved. New input and saves can't store
   a repeat. Found planning Slice 7b.3 (2026-12-23). **Settled by** a key
   that adds the chip's position.
-
-- **Change prose: two long terms can still be cut to the same text.**
-  [Change prose](../ui/screens/world/world.md#change-prose) pairs each
-  colliding term with its nearest partner in one bucket. Two windows
-  still match when their buckets differ but their tails don't: adding
-  "the oath sworn beneath the broken keep at dawn" and "… at dusk" beside
-  "an oath once sworn under the broken keep at dawn" and "… at dusk"
-  reads "…broken keep at dawn" and "…broken keep at dusk" twice each.
-  Nearest partners that differ inside one bucket do the same. Found in
-  Slice 7b.3 (2026-12-23). **Settled by** a rule that compares the
-  finished windows, or accepting it.
 
 - **Change prose: names that only look alike take no short id.** The
   namesake rule matches the base label exactly, and names are stored
