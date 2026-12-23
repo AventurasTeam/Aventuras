@@ -19,52 +19,23 @@ import path from 'path'
 import { bumpVersion, isValidVersion, compareVersions } from './version.js'
 import { pickReleaseRemote } from './remote.js'
 import { commandFor } from './package-manager.js'
-
-const rootDir = process.cwd()
+import { parseCommandLine, REPO_ROOT } from './shared/cli.ts'
+import { git as runGit, tryGit as tryRunGit } from './shared/git.ts'
 
 const RELEASE_BRANCH = 'master'
 
-const KNOWN_FLAGS = ['--dry-run']
+const { values, positionals, usage } = parseCommandLine(
+  'release',
+  'node scripts/release.js <major|minor|patch|prerelease|X.Y.Z> [--dry-run]',
+  { allowPositionals: true, options: { 'dry-run': { type: 'boolean' } } },
+)
+// A second bump type is a typo, not a request. Ignoring it releases the wrong version.
+if (positionals.length !== 1) usage('give one bump type or version')
+const [bump] = positionals
 
-const args = process.argv.slice(2)
-const flags = new Set(args.filter((a) => a.startsWith('-')))
-const positionals = args.filter((a) => !a.startsWith('-'))
-const unknownArgs = [
-  ...[...flags].filter((f) => !KNOWN_FLAGS.includes(f)),
-  // A second bump type is a typo, not a request. Ignoring it releases the wrong version.
-  ...positionals.slice(1),
-]
-const inputArg = positionals[0]
-const dryRun = flags.has('--dry-run')
-
-/** Run a command without a shell, so no argument can be interpolated into one. */
-function run(cmd, cmdArgs, opts = {}) {
-  return execFileSync(cmd, cmdArgs, { encoding: 'utf8', ...opts })
-}
-
-function git(...gitArgs) {
-  return run('git', gitArgs).trim()
-}
-
-/**
- * Run npm. `aube version` only bumps `package.json`, not `package-lock.json`, so the version
- * bump stays on npm regardless of which package manager installed `node_modules`.
- */
-function npm(npmArgs, opts = {}) {
-  return run(...commandFor('npm', npmArgs), opts)
-}
-
-/**
- * A git command whose failure is an answer, not an error. stderr is piped because most of
- * these ask "does this ref exist?", which git answers with `fatal: ...` on the way to no.
- */
-function tryGit(...gitArgs) {
-  try {
-    return { ok: true, out: run('git', gitArgs, { stdio: ['ignore', 'pipe', 'pipe'] }).trim() }
-  } catch (error) {
-    return { ok: false, error }
-  }
-}
+const git = (...args) => runGit(REPO_ROOT, ...args).trim()
+/** Null when git fails, which for most of these is an answer: "does this ref exist?" */
+const tryGit = (...args) => tryRunGit(REPO_ROOT, ...args)?.trim() ?? null
 
 function fail(message, hint) {
   console.error(`\n✗ ${message}`)
@@ -78,30 +49,14 @@ function fail(message, hint) {
  * otherwise the canonical HTTPS URL. See `remote.js` for why this is not simply `origin`,
  * and not a hardcoded URL either.
  */
-const { ref: REMOTE, label: REMOTE_LABEL } = pickReleaseRemote(tryGit('remote', '-v').out)
+const { ref: REMOTE, label: REMOTE_LABEL } = pickReleaseRemote(tryGit('remote', '-v'))
 
 // ---------------------------------------------------------------------------
 // Pre-flight. Nothing below this block writes anything.
 // ---------------------------------------------------------------------------
 
-// Rejected rather than ignored: a typo in `--dry-run` runs a real release against a
-// repository the author believed was untouched.
-if (unknownArgs.length > 0) {
-  fail(
-    `Unrecognised argument${unknownArgs.length > 1 ? 's' : ''}: ${unknownArgs.join(', ')}`,
-    `Usage: node scripts/release.js <major|minor|patch|prerelease|X.Y.Z> [${KNOWN_FLAGS.join('] [')}]`,
-  )
-}
-
-const pkgPath = path.join(rootDir, 'package.json')
+const pkgPath = path.join(REPO_ROOT, 'package.json')
 const currentVersion = JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version
-
-if (!inputArg) {
-  fail(
-    'No version or bump type given.',
-    'Usage: node scripts/release.js <major|minor|patch|prerelease|X.Y.Z> [--dry-run]',
-  )
-}
 
 if (!isValidVersion(currentVersion)) {
   fail(
@@ -110,11 +65,11 @@ if (!isValidVersion(currentVersion)) {
   )
 }
 
-const newVersion = bumpVersion(currentVersion, inputArg)
+const newVersion = bumpVersion(currentVersion, bump)
 
 if (!isValidVersion(newVersion)) {
   fail(
-    `"${inputArg}" is not a bump type or a releasable version.`,
+    `"${bump}" is not a bump type or a releasable version.`,
     'Use major, minor, patch, prerelease, or a literal X.Y.Z / X.Y.Z-pre.N. Other pre-release ' +
       'shapes are rejected because no workflow builds them: release.yml triggers on ' +
       'v[0-9]+.[0-9]+.[0-9]+ and pre-release.yml on v*-pre*.',
@@ -149,7 +104,7 @@ if (startBranch !== RELEASE_BRANCH) {
 }
 const startCommit = git('rev-parse', 'HEAD')
 
-if (tryGit('rev-parse', '--verify', `refs/tags/${tag}`).ok) {
+if (tryGit('rev-parse', '--verify', `refs/tags/${tag}`) !== null) {
   fail(
     `Tag ${tag} already exists locally.`,
     `package.json is at ${currentVersion}, so this branch is behind the tags. Align it, or ` +
@@ -161,7 +116,7 @@ if (tryGit('rev-parse', '--verify', `refs/tags/${tag}`).ok) {
 // nothing is written until every answer is in.
 console.log(`Checking ${REMOTE_LABEL} for ${tag}...`)
 const remoteRefs = tryGit('ls-remote', REMOTE, `refs/tags/${tag}`, `refs/heads/${startBranch}`)
-if (!remoteRefs.ok) {
+if (remoteRefs === null) {
   fail(
     'Could not reach the release remote.',
     `${REMOTE_LABEL} — check the network and your credentials. If no configured remote ` +
@@ -170,7 +125,7 @@ if (!remoteRefs.ok) {
   )
 }
 const remoteShas = new Map()
-for (const line of remoteRefs.out.split('\n')) {
+for (const line of remoteRefs.split('\n')) {
   const [sha, ref] = line.split(/\s+/)
   if (sha && ref) remoteShas.set(ref, sha)
 }
@@ -180,7 +135,7 @@ if (remoteShas.has(`refs/tags/${tag}`)) {
 // A remote branch this checkout is not built on would reject the push after the bump is
 // already committed and tagged.
 const remoteBranchSha = remoteShas.get(`refs/heads/${startBranch}`)
-if (remoteBranchSha && !tryGit('merge-base', '--is-ancestor', remoteBranchSha, 'HEAD').ok) {
+if (remoteBranchSha && tryGit('merge-base', '--is-ancestor', remoteBranchSha, 'HEAD') === null) {
   fail(
     `${startBranch} on the remote has commits this checkout lacks.`,
     `Pull them, then retry: git pull ${REMOTE} ${startBranch}`,
@@ -191,7 +146,7 @@ console.log(`\n${currentVersion} → ${newVersion}`)
 console.log(`  push:        ${startBranch} + ${tag}`)
 console.log(`  remote:      ${REMOTE_LABEL}`)
 
-if (dryRun) {
+if (values['dry-run']) {
   console.log('\n--dry-run: every check passed, nothing was written.')
   process.exit(0)
 }
@@ -210,18 +165,22 @@ let tagCreated = false
 function rollback() {
   console.error('\nRolling back...')
   // The hard reset discards whatever the failed run had written into the tree.
-  const reset = tryGit('reset', '--hard', startCommit).ok
+  const reset = tryGit('reset', '--hard', startCommit) !== null
   if (tagCreated) tryGit('tag', '-d', tag)
   if (!reset) console.error(`  could not reset ${startBranch}; left the tree as it is.`)
 }
 
 try {
   console.log('Updating package.json and package-lock.json...')
-  npm(['version', newVersion, '--no-git-tag-version'], { stdio: 'inherit' })
+  // Always npm: `aube version` doesn't bump package-lock.json.
+  execFileSync(...commandFor('npm', ['version', newVersion, '--no-git-tag-version']), {
+    cwd: REPO_ROOT,
+    stdio: 'inherit',
+  })
 
   for (const { file, pattern } of versionFiles) {
     console.log(`Updating ${file}...`)
-    const filePath = path.join(rootDir, file)
+    const filePath = path.join(REPO_ROOT, file)
     const content = fs.readFileSync(filePath, 'utf8')
     if (!pattern.test(content)) {
       throw new Error(`No version line found in ${file} — the file's format has changed.`)
@@ -230,8 +189,8 @@ try {
   }
 
   console.log('Updating Cargo.lock...')
-  run('cargo', ['update', '-p', 'aventura'], {
-    cwd: path.join(rootDir, 'src-tauri'),
+  execFileSync('cargo', ['update', '-p', 'aventura'], {
+    cwd: path.join(REPO_ROOT, 'src-tauri'),
     stdio: 'inherit',
   })
 
