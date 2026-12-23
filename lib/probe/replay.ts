@@ -112,7 +112,7 @@ export function replayType(
     [REPLAY_CHAPTER, new Set(rows.filter((r) => r.chapter_boost_applied).map(entryIdOf))],
   ])
 
-  const pool: Candidate[] = rows.map((r) => {
+  const pool = rows.map((r): Candidate => {
     // Downstream this surfaces as a cosine dimension mismatch naming neither row
     // — and in a pool of one, where MMR takes no pairwise similarity at all, as
     // nothing.
