@@ -236,7 +236,7 @@
       >
         {#each REINFORCEMENT_OPTIONS as item (item.id)}
           <RadioGroup.Card value={item.id}>
-            <span>{item.label}</span>
+            {item.label}
             <span class="text-muted-foreground text-xs">{item.short}</span>
           </RadioGroup.Card>
         {/each}
@@ -268,7 +268,7 @@
     <RadioGroup.Root
       value={imageGenerationMode ?? ''}
       onValueChange={(v) => onImageGenerationModeChange(v as ImageGenerationMode)}
-      class="grid grid-cols-1 gap-4 md:grid-cols-3"
+      class="grid-cols-1 gap-4 md:grid-cols-3"
     >
       {#each IMAGE_MODES as option (option.value)}
         <RadioGroup.Card

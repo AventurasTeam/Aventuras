@@ -29,7 +29,7 @@
     <RadioGroup.Root
       value={selectedPOV}
       onValueChange={(v) => onPOVChange(v as POV)}
-      class="grid grid-cols-3 gap-2"
+      class="grid-cols-3"
       disabled={disabled?.pov}
     >
       {#each ['first', 'second', 'third'] as pov, i (i)}
@@ -59,11 +59,10 @@
     <RadioGroup.Root
       value={selectedTense}
       onValueChange={(v) => onTenseChange(v as Tense)}
-      class="grid grid-cols-2 gap-2"
+      class="grid-cols-2"
       disabled={disabled?.tense}
     >
       {#each ['present', 'past'] as tense, i (i)}
-        <!-- The whole field is dimmed when disabled. -->
         <RadioGroup.Card value={tense} class="capitalize disabled:opacity-100">
           {tense}
         </RadioGroup.Card>
