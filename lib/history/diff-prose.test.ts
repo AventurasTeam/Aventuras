@@ -53,6 +53,19 @@ const KAEL_STATE = {
   lastSeenAt: null,
 }
 
+const agenda = (old: string[], next: string[]) =>
+  entryOf({ state: { agenda: old } }, { state: { agenda: next } })
+
+// Each nearest partner is its banner's other hour, so a window reads the hour and not the banner.
+const RED_DAWN =
+  'the road beyond the ancient northern watchtower under the red banner beside the frozen river at dawn'
+const RED_DUSK =
+  'the road beyond the ancient northern watchtower under the red banner beside the frozen river at dusk'
+const BLUE_DAWN =
+  'the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dawn'
+const BLUE_DUSK =
+  'the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dusk'
+
 // A high surrogate with no low one after it, or a low one with no high one before it.
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
 
@@ -2225,6 +2238,169 @@ describe('diffProse — the cut on collision', () => {
   })
 })
 
+describe('diffProse — cuts that still match show whole', () => {
+  // Two head-cut buckets whose windows read alike: "…broken keep at dawn", "…broken keep at dusk".
+  const TWO_BUCKETS = [
+    'the oath sworn beneath the broken keep at dawn',
+    'the oath sworn beneath the broken keep at dusk',
+    'an oath once sworn under the broken keep at dawn',
+    'an oath once sworn under the broken keep at dusk',
+  ]
+
+  it('shows whole an added and a removed item whose windows match', () => {
+    expect(diffProse(agenda([RED_DAWN, RED_DUSK], [BLUE_DAWN, BLUE_DUSK]), ENTITIES)).toBe(
+      'Agenda: added "the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dawn", "the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dusk", removed "the road beyond the ancient northern watchtower under the red banner beside the frozen river at dawn", "the road beyond the ancient northern watchtower under the red banner beside the frozen river at dusk"',
+    )
+  })
+
+  it('shows whole the retrieval queries whose windows match', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { retrievalQueries: [RED_DAWN, RED_DUSK] } },
+          { metadata: { retrievalQueries: [BLUE_DAWN, BLUE_DUSK] } },
+        ),
+        contextOf('story_entries'),
+      ),
+    ).toBe(
+      'Retrieval queries: added "the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dawn", "the road beyond the ancient northern watchtower under the blue banner beside the frozen river at dusk", removed "the road beyond the ancient northern watchtower under the red banner beside the frozen river at dawn", "the road beyond the ancient northern watchtower under the red banner beside the frozen river at dusk"',
+    )
+  })
+
+  it('shows whole the added items of two buckets whose windows match', () => {
+    expect(diffProse(agenda([], TWO_BUCKETS), ENTITIES)).toBe(
+      'Agenda: added "the oath sworn beneath the broken keep at dawn", "the oath sworn beneath the broken keep at dusk", "an oath once sworn under the broken keep at dawn", "an oath once sworn under the broken keep at dusk"',
+    )
+  })
+
+  it('shows whole the removed items of two buckets whose windows match', () => {
+    expect(diffProse(agenda(TWO_BUCKETS, []), ENTITIES)).toBe(
+      'Agenda: removed "the oath sworn beneath the broken keep at dawn", "the oath sworn beneath the broken keep at dusk", "an oath once sworn under the broken keep at dawn", "an oath once sworn under the broken keep at dusk"',
+    )
+  })
+
+  it("keeps the cut of a bucket's item whose window differs from the rest", () => {
+    expect(
+      diffProse(
+        agenda(
+          [],
+          [
+            'the oath sworn beneath the broken keep at dawn',
+            'the oath sworn beneath the broken keep held by the broken keep at dawn',
+            'the oath sworn beneath the broken keep held by the broken keep in dawn',
+          ],
+        ),
+        ENTITIES,
+      ),
+    ).toBe(
+      'Agenda: added "the oath sworn beneath the broken keep at dawn", "the oath sworn beneath the broken keep held by the broken keep at dawn", "…the broken keep in dawn"',
+    )
+  })
+
+  it('shows whole a respelled side and an added term whose windows match', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { tags: ['the oath sworn beneath the broken keep at Midnight'] },
+          {
+            tags: [
+              'the oath sworn beneath the broken keep at midnight',
+              'an oath once sworn under the broken keep at midnight',
+              'an oath once sworn under the broken keep at dusk',
+            ],
+          },
+        ),
+        contextOf('lore'),
+      ),
+    ).toBe(
+      'Tags: added "an oath once sworn under the broken keep at midnight", "…broken keep at dusk", respelled "…broken keep at Midnight" as "the oath sworn beneath the broken keep at midnight"',
+    )
+  })
+
+  it('shows whole a respelled side and a removed term whose windows match', () => {
+    expect(
+      diffProse(
+        entryOf(
+          {
+            tags: [
+              'the oath sworn beneath the broken keep at Midnight',
+              'an oath once sworn under the broken keep at Midnight',
+              'an oath once sworn under the broken keep at dusk',
+            ],
+          },
+          { tags: ['the oath sworn beneath the broken keep at midnight'] },
+        ),
+        contextOf('lore'),
+      ),
+    ).toBe(
+      'Tags: removed "an oath once sworn under the broken keep at Midnight", "…broken keep at dusk", respelled "the oath sworn beneath the broken keep at Midnight" as "…broken keep at midnight"',
+    )
+  })
+
+  it('shows whole the sides of two respelled pairs whose windows match', () => {
+    expect(
+      diffProse(
+        entryOf(
+          {
+            tags: [
+              'the oath sworn beneath the broken keep at Midnight',
+              'an oath once sworn under the broken keep at Midnight',
+            ],
+          },
+          {
+            tags: [
+              'the oath sworn beneath the broken keep at midnight',
+              'an oath once sworn under the broken keep at midnight',
+            ],
+          },
+        ),
+        contextOf('lore'),
+      ),
+    ).toBe(
+      'Tags: respelled "the oath sworn beneath the broken keep at Midnight" as "the oath sworn beneath the broken keep at midnight", "an oath once sworn under the broken keep at Midnight" as "an oath once sworn under the broken keep at midnight"',
+    )
+  })
+
+  it("shows whole an item whose window matches a short term's own ellipsis", () => {
+    expect(
+      diffProse(
+        agenda(
+          [],
+          [
+            'the oath sworn beneath the broken keep at dawn',
+            'the oath sworn beneath the broken keep at dusk',
+            '…broken keep at dawn',
+          ],
+        ),
+        ENTITIES,
+      ),
+    ).toBe(
+      'Agenda: added "the oath sworn beneath the broken keep at dawn", "…broken keep at dusk", "…broken keep at dawn"',
+    )
+  })
+
+  // The third term forces the first whole, and only then does the first read as the fourth's window.
+  it('shows whole an item whose window matches a term this rule showed whole', () => {
+    expect(
+      diffProse(
+        agenda(
+          [],
+          [
+            '…sworn beneath the old keep in the forest',
+            '…sworn beneath the old keep in the valley',
+            '…old keep in the forest',
+            'the oath of the three northern lords was sworn beneath the old keep in the forest',
+            'the oath of the three northern lords was sworn beneath a tower',
+          ],
+        ),
+        ENTITIES,
+      ),
+    ).toBe(
+      'Agenda: added "…sworn beneath the old keep in the forest", "…old keep in the valley", "…old keep in the forest", "the oath of the three northern lords was sworn beneath the old keep in the forest", "…sworn beneath a tower"',
+    )
+  })
+})
+
 describe('diffProse — namesake refs', () => {
   const PACT_A = 'fac_a1b2c3d4'
   const PACT_B = 'fac_c3d4e5f6'
@@ -2537,8 +2713,6 @@ describe('diffProse — no two sides read alike', () => {
   const VALLEY = 'take the northern pass before the winter thaw opens the lower road to the valley'
   const traits = (old: string[], next: string[]) =>
     entryOf({ state: { traits: old } }, { state: { traits: next } })
-  const agenda = (old: string[], next: string[]) =>
-    entryOf({ state: { agenda: old } }, { state: { agenda: next } })
 
   const CORPUS: CorpusCase[] = [
     {
@@ -2645,6 +2819,13 @@ describe('diffProse — no two sides read alike', () => {
       entry: agenda([COAST], [SNOWS, VALLEY]),
       renders: true,
       shows: [SNOWS, VALLEY],
+    },
+    {
+      name: 'an added and a removed item whose windows match',
+      context: onEntities,
+      entry: agenda([RED_DAWN, RED_DUSK], [BLUE_DAWN, BLUE_DUSK]),
+      renders: true,
+      shows: [BLUE_DAWN, BLUE_DUSK],
     },
     {
       name: 'a respelling past the 40th code point',

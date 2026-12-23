@@ -826,7 +826,9 @@ the field-name summary.
   head-cut string, each item in that colliding bucket renders via
   [Long text](#long-text--change-prose) paired against the other item in
   the bucket with the longest common code-point prefix (earliest list
-  position breaks ties).
+  position breaks ties). Items of one clause (added, removed, or either
+  side of a respelled pair) whose finished text still matches another's
+  show whole, until no two match; the rest keep their cut.
 - **A ref list** reads as a term list, matched exactly, with names in
   place of quoted terms.
 - **`stackables`** takes its keys from the old partial, except when

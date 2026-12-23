@@ -307,13 +307,24 @@ function commonPrefixLength(a: readonly string[], b: readonly string[]): number 
   return length
 }
 
+// Terms are distinct, so whole ones never match each other. One shown whole can still match
+// another's cut (a term may hold its own `…`), hence the repeat; each pass shows more terms whole.
+function wholeWhereAlike(shown: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
+  const counts = new Map<string, number>()
+  for (const text of shown.values()) counts.set(text, (counts.get(text) ?? 0) + 1)
+  const alike = [...shown].filter(([term, text]) => text !== term && counts.get(text) !== 1)
+  if (alike.length === 0) return shown
+  return wholeWhereAlike(new Map([...shown, ...alike.map(([term]) => [term, term] as const)]))
+}
+
 // world.md → Change prose, the term-list bullet: two items whose head cuts would read alike read
 // Long text's window instead, each against its nearest bucket partner.
-function cutTerms({ added, removed, respelled }: ListDiff): ListDiff {
-  const items = [...added, ...removed]
+function cutTerms(diff: ListDiff): ListDiff {
+  const items = [...diff.added, ...diff.removed]
   const cuts = items.map((item) => cutTerm(item))
   const chars = items.map((item) => Array.from(item))
-  const shown = items.map((item, at) => {
+  const shown = new Map<string, string>()
+  items.forEach((item, at) => {
     let partner = -1
     let shared = -1
     for (let other = 0; other < items.length; other++) {
@@ -324,19 +335,16 @@ function cutTerms({ added, removed, respelled }: ListDiff): ListDiff {
         partner = other
       }
     }
-    return quoted(partner === -1 ? cuts[at] : cutLongText(item, items[partner])[0])
+    shown.set(item, partner === -1 ? cuts[at] : cutLongText(item, items[partner])[0])
   })
-  return {
-    added: shown.slice(0, added.length),
-    removed: shown.slice(added.length),
-    respelled: respelled.map(([before, after]) => {
-      const sides: [string, string] =
-        cutTerm(before) === cutTerm(after)
-          ? cutLongText(before, after)
-          : [cutTerm(before), cutTerm(after)]
-      return [quoted(sides[0]), quoted(sides[1])] as const
-    }),
+  for (const [before, after] of diff.respelled) {
+    const heads = [cutTerm(before), cutTerm(after)] as const
+    const [shownBefore, shownAfter] = heads[0] === heads[1] ? cutLongText(before, after) : heads
+    shown.set(before, shownBefore)
+    shown.set(after, shownAfter)
   }
+  const distinct = wholeWhereAlike(shown)
+  return mapListDiff(diff, (term) => quoted(distinct.get(term) ?? term))
 }
 
 function termListChange({ path, old, new: next }: At, context: ProseContext): Change {
