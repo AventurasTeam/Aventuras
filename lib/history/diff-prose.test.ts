@@ -1769,6 +1769,42 @@ describe('diffProse — a metadata column absent before', () => {
     )
   })
 
+  it("reads the fallback in metadata's place among the row's other clauses", () => {
+    expect(
+      diffProse(
+        entryOf(
+          { content: 'The gate opens.', metadata: null, contentTokens: 142 },
+          {
+            content: 'The gate shuts.',
+            metadata: { sceneEntities: [], currentLocationId: null },
+            contentTokens: 148,
+          },
+        ),
+        ENTRY,
+      ),
+    ).toBe(
+      'Content: "The gate opens." → "The gate shuts."; Metadata: none → recorded; Tokens: 142 → 148',
+    )
+  })
+
+  it('reads no fallback beside an expanded key that renders, whatever else the row reads', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { content: 'The gate opens.', metadata: null, contentTokens: 142 },
+          {
+            content: 'The gate shuts.',
+            metadata: { sceneEntities: [], currentLocationId: 'loc_tavern', leadId: '' },
+            contentTokens: 148,
+          },
+        ),
+        ENTRY,
+      ),
+    ).toBe(
+      'Content: "The gate opens." → "The gate shuts."; Current location: none → The Tavern; Tokens: 142 → 148',
+    )
+  })
+
   it('reads Metadata: recorded → none when the new column is null', () => {
     expect(
       diffProse(entryOf({ metadata: { ...SCENE, model: 'model-1' } }, { metadata: null }), ENTRY),

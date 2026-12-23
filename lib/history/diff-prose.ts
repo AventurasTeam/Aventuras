@@ -582,7 +582,12 @@ export function diffProse(entry: DiffCacheEntry, context: ProseContext): string 
   const clauses: string[] = []
   const groupsDone = new Set<ProseFieldKind>()
   let unworded = false
+  const expands = expandsMetadata(context.table, entry)
+  let metadataAt: number | undefined
+  let metadataRead = false
   for (const path of diffPaths(context.table, entry)) {
+    const expanded = expands && path.startsWith('metadata.')
+    if (expanded) metadataAt ??= clauses.length
     const kind = proseFieldOf(context.table, path)
     if (kind === undefined) {
       unworded = true
@@ -599,12 +604,16 @@ export function diffProse(entry: DiffCacheEntry, context: ProseContext): string 
       return null
     }
     if (change === UNWORDED) unworded = true
-    else if (change !== SAME)
+    else if (change !== SAME) {
       clauses.push(fill('history:prose.clause', { field: labelOf(path, context), change }))
+      if (expanded) metadataRead = true
+    }
   }
   if (unworded) return null
-  if (clauses.length === 0 && expandsMetadata(context.table, entry))
-    clauses.push(
+  if (metadataAt !== undefined && !metadataRead)
+    clauses.splice(
+      metadataAt,
+      0,
       fill('history:prose.clause', {
         field: labelOf('metadata', context),
         change: changed(none(), t('history:prose.recorded')),
