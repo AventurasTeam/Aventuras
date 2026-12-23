@@ -153,6 +153,7 @@ export function Tag({
       <TextClassContext.Provider value={labelClass}>{children}</TextClassContext.Provider>
     )
 
+  // Muted vanishes into a tone's fill: a filled × takes the label colour and dims instead.
   const removeButton = removable ? (
     <Pressable
       role="button"
@@ -163,18 +164,26 @@ export function Tag({
       hitSlop={8}
       className={cn(
         'group/x -mr-1 ml-0.5 size-5 items-center justify-center rounded-full',
+        toneClasses.filled && 'active:opacity-90',
         Platform.select({
-          web: 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
+          web: cn(
+            'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
+            toneClasses.filled && 'hover:opacity-90',
+          ),
         }),
       )}
     >
       <Icon
         as={X}
         size={12}
-        className={cn(
-          'text-fg-muted',
-          Platform.select({ web: 'transition-colors group-hover/x:text-fg-primary' }),
-        )}
+        className={
+          toneClasses.filled
+            ? toneClasses.label
+            : cn(
+                'text-fg-muted',
+                Platform.select({ web: 'transition-colors group-hover/x:text-fg-primary' }),
+              )
+        }
       />
     </Pressable>
   ) : null

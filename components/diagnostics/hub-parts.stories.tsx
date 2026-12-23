@@ -159,9 +159,13 @@ export const TurnTagClears: Story = {
     const label = screen.getByText('Turn: 3f9a2c')
     await expect(label).toBeVisible()
     await expect(label.parentElement).toHaveClass('bg-accent')
+    // The × is the tag's one control: it has to show on the accent fill.
+    const remove = screen.getByRole('button', { name: t('common:tag.remove') })
+    const glyph = remove.querySelector('path') as SVGPathElement
+    await expect(getComputedStyle(glyph).stroke).toBe(getComputedStyle(label).color)
     await userEvent.click(label)
     await expect(clearTag).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: t('common:tag.remove') }))
+    await userEvent.click(remove)
     await expect(clearTag).toHaveBeenCalledTimes(1)
   },
 }

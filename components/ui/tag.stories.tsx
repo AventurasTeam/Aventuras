@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Spinner } from '@/components/ui/spinner'
 import { __withTestUiLanguage } from '@/lib/i18n'
@@ -203,6 +203,70 @@ export const TonesInThemeMatrix: Story = {
       ))}
     </View>
   ),
+}
+
+const UNFILLED_TONES = ['default', 'soft'] as const
+const FILLED_TONES = ['success', 'warning', 'danger', 'accent', 'recently-classified'] as const
+
+/** The × of the removable tag labelled `label`, and the colour it's drawn in. */
+function removeGlyph(label: string) {
+  const tag = screen.getByText(label).parentElement as HTMLElement
+  const button = within(tag).getByRole('button')
+  const svg = button.querySelector('svg') as SVGElement
+  const stroke = () => getComputedStyle(svg.querySelector('path') as SVGPathElement).stroke
+  return { button, svg, stroke }
+}
+
+/**
+ * An unfilled tone's × is muted and brightens on hover. A filled tone's takes the label's colour,
+ * since muted vanishes into the fill, and dims on press and hover instead of changing colour.
+ */
+export const RemoveButtonPerTone: Story = {
+  render: () => (
+    <View className="flex-row flex-wrap gap-2">
+      {[...UNFILLED_TONES, ...FILLED_TONES].map((tone) => (
+        <Tag key={tone} tone={tone} removable onRemove={() => {}}>
+          {tone}
+        </Tag>
+      ))}
+    </View>
+  ),
+  play: async () => {
+    for (const tone of UNFILLED_TONES) {
+      const { button, svg } = removeGlyph(tone)
+      await expect(svg).toHaveClass('text-fg-muted', 'group-hover/x:text-fg-primary')
+      await expect(button).not.toHaveClass('active:opacity-90')
+      await expect(button).not.toHaveClass('hover:opacity-90')
+    }
+    const drawn = Object.fromEntries(FILLED_TONES.map((tone) => [tone, removeGlyph(tone).stroke()]))
+    const labels = Object.fromEntries(
+      FILLED_TONES.map((tone) => [tone, getComputedStyle(screen.getByText(tone)).color]),
+    )
+    await expect(drawn).toEqual(labels)
+    for (const tone of FILLED_TONES) {
+      const { button, svg } = removeGlyph(tone)
+      await expect(button).toHaveClass('active:opacity-90', 'hover:opacity-90')
+      await expect(svg).not.toHaveClass('group-hover/x:text-fg-primary')
+    }
+
+    // A real pointer: synthetic events don't set :hover. Outside Vitest there is none.
+    const browser = await import('vitest/browser').catch(() => null)
+    if (browser == null) return
+    for (const tone of FILLED_TONES) {
+      const { button, stroke } = removeGlyph(tone)
+      const idle = stroke()
+      await browser.userEvent.hover(button)
+      await waitFor(() => expect(getComputedStyle(button).opacity).toBe('0.9'))
+      await expect(stroke()).toBe(idle)
+    }
+    for (const tone of UNFILLED_TONES) {
+      const { button, stroke } = removeGlyph(tone)
+      const idle = stroke()
+      await browser.userEvent.hover(button)
+      await waitFor(() => expect(stroke()).not.toBe(idle))
+      await expect(getComputedStyle(button).opacity).toBe('1')
+    }
+  },
 }
 
 const removeTag = fn()
