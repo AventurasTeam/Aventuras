@@ -1,5 +1,6 @@
 import type { DbCtx } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import { compressPayload } from './compress'
 import { buildCapturePayload, type CapturePayloadInput } from './payload'
@@ -69,7 +70,7 @@ export async function writeProbeCapture(
     logger.warn('memory.probe_capture_write_failed', {
       branchId: input.branchId,
       id: input.id,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
     })
     return 'failed'
   }

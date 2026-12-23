@@ -249,6 +249,17 @@ describe('writeProbeCapture', () => {
     )
   })
 
+  it('does not fail the turn when the write rejects with a value String cannot read', async () => {
+    const runInTransaction = vi.fn().mockRejectedValue(Object.create(null))
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+
+    await expect(writeProbeCapture({ runInTransaction }, captureInput())).resolves.toBe('failed')
+    expect(warn).toHaveBeenCalledWith(
+      'memory.probe_capture_write_failed',
+      expect.objectContaining({ error: '[uncoercible value]' }),
+    )
+  })
+
   it('does not fail the turn when the payload cannot be encoded', async () => {
     // Seeded on purpose: against an unseeded db the branch_id FK rejects the
     // INSERT too, so 'failed' would hold even if the encode never threw.
