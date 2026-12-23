@@ -80,6 +80,8 @@ type FilledKey =
   | 'history:prose.lastSeen'
   | 'history:prose.lastSeenNoPlace'
   | 'history:prose.deletedName'
+  | 'history:prose.disambiguatedName'
+  | 'history:prose.deletedDisambiguatedName'
 
 function fill(key: FilledKey, values: Readonly<Record<string, string>>, count?: number): string {
   const options: Record<string, string | number> = { ...values }
@@ -379,16 +381,75 @@ function recordChange({ path, old, new: next }: At): Change {
   return parts.length === 0 ? SAME : parts.join(t('history:prose.listSeparator'))
 }
 
+type BaseRef = { readonly label: string; readonly name: string; readonly deleted: boolean }
+
 // The working set holds the branch's every entity: a ref it lacks is gone, so it reads (deleted).
-function refName(id: string, entry: DiffCacheEntry, context: ProseContext): string {
+function baseRef(id: string, entry: DiffCacheEntry, context: ProseContext): BaseRef {
   const live = context.liveName(id)
-  if (live !== null) return live
-  if (!Object.hasOwn(entry.names, id)) return t('history:unknownTarget')
-  return fill('history:prose.deletedName', { name: entry.names[id] })
+  if (live !== null) return { label: live, name: live, deleted: false }
+  if (!Object.hasOwn(entry.names, id)) {
+    const unknown = t('history:unknownTarget')
+    return { label: unknown, name: unknown, deleted: false }
+  }
+  const name = entry.names[id]
+  return { label: fill('history:prose.deletedName', { name }), name, deleted: true }
 }
 
-function refText(id: string | null | undefined, entry: DiffCacheEntry, context: ProseContext) {
-  return id == null || id === '' ? none() : refName(id, entry, context)
+const SHORT_ID_MIN = 4
+
+// An id past its first `_`, hyphens stripped, in code points.
+function idTail(id: string): string[] {
+  const underscore = id.indexOf('_')
+  return Array.from((underscore === -1 ? id : id.slice(underscore + 1)).replace(/-/g, ''))
+}
+
+// The shortest 4, 6, 8… code-point prefix that tells every tail apart, else the full ids.
+function shortIds(ids: readonly string[]): string[] {
+  const tails = ids.map(idTail)
+  const longest = Math.max(...tails.map((tail) => tail.length))
+  for (let length = SHORT_ID_MIN; ; length += 2) {
+    const prefixes = tails.map((tail) => tail.slice(0, length).join(''))
+    if (new Set(prefixes).size === ids.length) return prefixes
+    if (length >= longest) return [...ids]
+  }
+}
+
+type RefNamer = (id: string) => string
+
+/**
+ * The names one clause gives its refs (world.md → Change prose, the ref bullet): ids whose base
+ * labels match each append a short id, so two namesakes never read alike.
+ */
+function refNamer(
+  ids: readonly (string | null | undefined)[],
+  entry: DiffCacheEntry,
+  context: ProseContext,
+): RefNamer {
+  const bases = new Map<string, BaseRef>()
+  for (const id of ids) {
+    if (id != null && id !== '' && !bases.has(id)) bases.set(id, baseRef(id, entry, context))
+  }
+  const byLabel = new Map<string, string[]>()
+  for (const [id, { label }] of bases) byLabel.set(label, [...(byLabel.get(label) ?? []), id])
+  const shortIdOf = new Map<string, string>()
+  for (const group of byLabel.values()) {
+    if (group.length < 2) continue
+    const shorts = shortIds(group)
+    for (const [at, id] of group.entries()) shortIdOf.set(id, shorts[at])
+  }
+  return (id) => {
+    const base = bases.get(id) ?? baseRef(id, entry, context)
+    const short = shortIdOf.get(id)
+    if (short === undefined) return base.label
+    return fill(
+      base.deleted ? 'history:prose.deletedDisambiguatedName' : 'history:prose.disambiguatedName',
+      { name: base.name, id: short },
+    )
+  }
+}
+
+function refText(id: string | null | undefined, name: RefNamer): string {
+  return id == null || id === '' ? none() : name(id)
 }
 
 function entryText(id: string | null | undefined, context: ProseContext): string {
@@ -399,7 +460,8 @@ function entryText(id: string | null | undefined, context: ProseContext): string
 function rowRefChange({ path, old, new: next, entry }: At, context: ProseContext): Change {
   if (!isNullableString(old) || !isNullableString(next)) return mistypedAt(path)
   if (sameScalar(old, next)) return SAME
-  return changed(refText(old, entry, context), refText(next, entry, context))
+  const name = refNamer([old, next], entry, context)
+  return changed(refText(old, name), refText(next, name))
 }
 
 function refListChange({ path, old, new: next, entry }: At, context: ProseContext): Change {
@@ -407,7 +469,8 @@ function refListChange({ path, old, new: next, entry }: At, context: ProseContex
   const after = listOf(next)
   if (before === undefined || after === undefined) return mistypedAt(path)
   const diff = listDiff(before, after, 'exact')
-  return diff === null ? SAME : listText(mapListDiff(diff, (id) => refName(id, entry, context)))
+  if (diff === null) return SAME
+  return listText(mapListDiff(diff, refNamer([...diff.added, ...diff.removed], entry, context)))
 }
 
 function entryRefChange({ path, old, new: next }: At, context: ProseContext): Change {
@@ -462,14 +525,11 @@ function seenOf(value: unknown): Seen | null | undefined {
 const sameSeen = (a: Seen | null, b: Seen | null) =>
   a === null || b === null ? a === b : a.entryId === b.entryId && a.locationId === b.locationId
 
-function seenText(seen: Seen | null, entry: DiffCacheEntry, context: ProseContext): string {
+function seenText(seen: Seen | null, name: RefNamer, context: ProseContext): string {
   if (seen === null) return none()
   const at = entryText(seen.entryId, context)
   if (seen.locationId === null) return fill('history:prose.lastSeenNoPlace', { entry: at })
-  return fill('history:prose.lastSeen', {
-    entry: at,
-    place: refName(seen.locationId, entry, context),
-  })
+  return fill('history:prose.lastSeen', { entry: at, place: name(seen.locationId) })
 }
 
 // World time neither shows nor compares; a partial old takes the keys it lacks from new.
@@ -478,7 +538,8 @@ function lastSeenChange({ path, old, new: next, entry }: At, context: ProseConte
   const after = seenOf(next)
   if (before === undefined || after === undefined) return mistypedAt(path)
   if (sameSeen(before, after)) return SAME
-  return changed(seenText(before, entry, context), seenText(after, entry, context))
+  const name = refNamer([before?.locationId, after?.locationId], entry, context)
+  return changed(seenText(before, name, context), seenText(after, name, context))
 }
 
 const PARENT = 'parent_location_id'
@@ -512,12 +573,14 @@ const placementKey = (placement: Placement) =>
   placement.kind === 'under' ? `under:${placement.id}` : placement.kind
 
 // The parent picker's words for a place with no parent.
-function placementText(placement: Placement, entry: DiffCacheEntry, context: ProseContext) {
-  if (placement.kind === 'under') return refName(placement.id, entry, context)
+function placementText(placement: Placement, name: RefNamer) {
+  if (placement.kind === 'under') return name(placement.id)
   return placement.kind === 'top'
     ? t('world:connections.placementTopLevel')
     : t('world:connections.placementUnknown')
 }
+
+const placementRef = (placement: Placement) => (placement.kind === 'under' ? placement.id : null)
 
 function placementChange({ entry }: At, context: ProseContext): Change {
   const oldState = stateOf(entry.old)
@@ -529,7 +592,8 @@ function placementChange({ entry }: At, context: ProseContext): Change {
   const after = placementOf(newState[PARENT], newState[UNPLACED])
   if (before === undefined || after === undefined) return mistypedAt(`state.${PARENT}`)
   if (placementKey(before) === placementKey(after)) return SAME
-  return changed(placementText(before, entry, context), placementText(after, entry, context))
+  const name = refNamer([placementRef(before), placementRef(after)], entry, context)
+  return changed(placementText(before, name), placementText(after, name))
 }
 
 // The flag reads its partner while raised; the reason never shows.
@@ -550,7 +614,8 @@ function collisionChange({ entry }: At, context: ProseContext): Change {
   const after = collisionPartner(next[COLLISION_FLAG], next[COLLISION_PARTNER])
   if (isMistyped(after)) return after
   if (before === after) return SAME
-  return changed(refText(before, entry, context), refText(after, entry, context))
+  const name = refNamer([before, after], entry, context)
+  return changed(refText(before, name), refText(after, name))
 }
 
 const isNullableObject = (

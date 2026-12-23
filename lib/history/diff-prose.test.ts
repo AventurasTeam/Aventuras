@@ -939,7 +939,7 @@ describe('diffProse — refs', () => {
         ),
         WORLD,
       ),
-    ).toBe('Carried: added Rope (deleted), removed Rope (deleted)')
+    ).toBe('Carried: added Rope (deleted, #rope), removed Rope (deleted, #Rope)')
   })
 
   it("words a story entry's metadata absent before key by key, naming its refs", () => {
@@ -2224,5 +2224,184 @@ describe('diffProse — the cut on collision', () => {
     ).toBe(
       'Agenda: added "the oath sworn beneath the broken keep…", removed "the oath sworn beneath the broken gate"',
     )
+  })
+})
+
+describe('diffProse — namesake refs', () => {
+  const PACT_A = 'fac_a1b2c3d4'
+  const PACT_B = 'fac_c3d4e5f6'
+  const live = (names: Readonly<Record<string, string>>) =>
+    contextOf('entities', { liveName: lookup(names) })
+  const named = (name: string, ...ids: string[]) => Object.fromEntries(ids.map((id) => [id, name]))
+  const faction = (from: string, to: string, names: Record<string, string> = {}) =>
+    entryOf({ state: { faction_id: from } }, { state: { ...KAEL_STATE, faction_id: to } }, names)
+
+  it('tells two live namesakes apart by short id', () => {
+    expect(diffProse(faction(PACT_A, PACT_B), live(named('Iron Pact', PACT_A, PACT_B)))).toBe(
+      'Faction: Iron Pact (#a1b2) → Iron Pact (#c3d4)',
+    )
+  })
+
+  it('tells two deleted namesakes apart in the deleted form', () => {
+    expect(diffProse(faction(PACT_A, PACT_B, named('Iron Pact', PACT_A, PACT_B)), ENTITIES)).toBe(
+      'Faction: Iron Pact (deleted, #a1b2) → Iron Pact (deleted, #c3d4)',
+    )
+  })
+
+  it('tells two unknown refs apart', () => {
+    expect(diffProse(faction(PACT_A, PACT_B), ENTITIES)).toBe(
+      'Faction: Unknown row (#a1b2) → Unknown row (#c3d4)',
+    )
+  })
+
+  it('counts no empty side among the unknown refs', () => {
+    expect(diffProse(faction('', PACT_A), ENTITIES)).toBe('Faction: none → Unknown row')
+  })
+
+  it('reads an empty id in a ref list as Unknown row', () => {
+    expect(
+      diffProse(
+        entryOf({ state: { inventory: [] } }, { state: { ...KAEL_STATE, inventory: [''] } }),
+        ENTITIES,
+      ),
+    ).toBe('Carried: added Unknown row')
+  })
+
+  it('adds no short id where a live name and a deleted one already differ', () => {
+    expect(
+      diffProse(
+        faction(PACT_A, PACT_B, named('Iron Pact', PACT_A)),
+        live(named('Iron Pact', PACT_B)),
+      ),
+    ).toBe('Faction: Iron Pact (deleted) → Iron Pact')
+  })
+
+  it('lengthens the short id by two until the group tells apart, hyphens stripped', () => {
+    const sixA = 'fac_a1-b2-c3d4'
+    const sixB = 'fac_a1-b2-e5f6'
+    expect(diffProse(faction(sixA, sixB), live(named('Iron Pact', sixA, sixB)))).toBe(
+      'Faction: Iron Pact (#a1b2c3) → Iron Pact (#a1b2e5)',
+    )
+    const eightA = 'fac_a1b2c3d4'
+    const eightB = 'fac_a1b2c3e5'
+    expect(diffProse(faction(eightA, eightB), live(named('Iron Pact', eightA, eightB)))).toBe(
+      'Faction: Iron Pact (#a1b2c3d4) → Iron Pact (#a1b2c3e5)',
+    )
+  })
+
+  it('counts the short id in code points', () => {
+    const astralA = 'fac_a\u{1F409}bcd'
+    const astralB = 'fac_e\u{1F409}bcd'
+    expect(diffProse(faction(astralA, astralB), live(named('Iron Pact', astralA, astralB)))).toBe(
+      'Faction: Iron Pact (#a\u{1F409}bc) → Iron Pact (#e\u{1F409}bc)',
+    )
+  })
+
+  it('takes the short id from past the first underscore', () => {
+    expect(
+      diffProse(
+        faction('fac_a1_b2c3', 'fac_d4_b2c3'),
+        live(named('Iron Pact', 'fac_a1_b2c3', 'fac_d4_b2c3')),
+      ),
+    ).toBe('Faction: Iron Pact (#a1_b) → Iron Pact (#d4_b)')
+  })
+
+  it('takes the short id from the start of an id with no underscore', () => {
+    expect(
+      diffProse(faction('a1b2c3d4', 'c3d4e5f6'), live(named('Iron Pact', 'a1b2c3d4', 'c3d4e5f6'))),
+    ).toBe('Faction: Iron Pact (#a1b2) → Iron Pact (#c3d4)')
+  })
+
+  it('shows the full ids when one tail sits under two prefixes', () => {
+    expect(
+      diffProse(faction('fac_a1b2', 'grp_a1b2'), live(named('Iron Pact', 'fac_a1b2', 'grp_a1b2'))),
+    ).toBe('Faction: Iron Pact (#fac_a1b2) → Iron Pact (#grp_a1b2)')
+    expect(
+      diffProse(
+        faction('fac_a1-b2', 'fac_a1b-2'),
+        live(named('Iron Pact', 'fac_a1-b2', 'fac_a1b-2')),
+      ),
+    ).toBe('Faction: Iron Pact (#fac_a1-b2) → Iron Pact (#fac_a1b-2)')
+  })
+
+  it('suffixes only the namesakes of a ref list, all at one length', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { inventory: ['item_a1b2c3'] } },
+          { state: { ...KAEL_STATE, inventory: ['item_a1b2d4', 'item_e5f6', 'item_rope'] } },
+        ),
+        live({
+          ...named('Silver coin', 'item_a1b2c3', 'item_a1b2d4', 'item_e5f6'),
+          item_rope: 'Rope',
+        }),
+      ),
+    ).toBe(
+      'Carried: added Silver coin (#a1b2d4), Silver coin (#e5f6), Rope, removed Silver coin (#a1b2c3)',
+    )
+  })
+
+  it("tells a place's namesake parents apart", () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { parent_location_id: 'loc_a1b2c3d4' } },
+          { state: { parent_location_id: 'loc_c3d4e5f6' } },
+        ),
+        live(named('The Old Quarter', 'loc_a1b2c3d4', 'loc_c3d4e5f6')),
+      ),
+    ).toBe('Parent location: The Old Quarter (#a1b2) → The Old Quarter (#c3d4)')
+  })
+
+  it('tells namesake collision partners apart', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { nameCollisionFlag: 1, nameCollisionPartnerId: 'char_a1b2c3d4' },
+          {
+            nameCollisionFlag: 1,
+            nameCollisionPartnerId: 'char_c3d4e5f6',
+            nameCollisionReason: 'alike',
+          },
+        ),
+        live(named('Kael', 'char_a1b2c3d4', 'char_c3d4e5f6')),
+      ),
+    ).toBe('Collision flag: Kael (#a1b2) → Kael (#c3d4)')
+  })
+
+  it('tells namesake last-seen places apart', () => {
+    expect(
+      diffProse(
+        entryOf(
+          {
+            state: {
+              lastSeenAt: { entryId: 'ent_40', locationId: 'loc_a1b2c3d4', worldTime: 10 },
+            },
+          },
+          {
+            state: {
+              ...KAEL_STATE,
+              lastSeenAt: { entryId: 'ent_47', locationId: 'loc_c3d4e5f6', worldTime: 20 },
+            },
+          },
+        ),
+        contextOf('entities', {
+          liveName: lookup(named('The Tavern', 'loc_a1b2c3d4', 'loc_c3d4e5f6')),
+          entryLabel: lookup({ ent_40: 'entry #40', ent_47: 'entry #47' }),
+        }),
+      ),
+    ).toBe('Last seen: entry #40 at The Tavern (#a1b2) → entry #47 at The Tavern (#c3d4)')
+  })
+
+  it('compares names within one clause, not across the row', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { faction_id: null, current_location_id: null } },
+          { state: { ...KAEL_STATE, faction_id: PACT_A, current_location_id: 'loc_c3d4e5f6' } },
+        ),
+        live(named('Iron Pact', PACT_A, 'loc_c3d4e5f6')),
+      ),
+    ).toBe('Faction: none → Iron Pact; Current location: none → Iron Pact')
   })
 })

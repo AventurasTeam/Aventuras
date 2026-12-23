@@ -147,6 +147,8 @@
     "lastSeen": "{{entry}} at {{place}}",
     "lastSeenNoPlace": "{{entry}}",
     "deletedName": "{{name}} (deleted)",
+    "disambiguatedName": "{{name}} (#{{id}})",
+    "deletedDisambiguatedName": "{{name}} (deleted, #{{id}})",
     "seconds": "{{count}}s",
     "recorded": "recorded",
     "updated": "updated",
