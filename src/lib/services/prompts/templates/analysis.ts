@@ -46,6 +46,13 @@ Your version must:
 - Keep traits at 8 or fewer short phrases: to make room, merge or drop the weakest
 - Never append this passage's events
 
+### Character Relationships
+\`relationship\` is where a character stands with {{ protagonistName }}, in a few words ("stranger", "wary ally", "close friend", "wife"). The listed one is where they stood BEFORE this passage, not a fixed fact. Read the passage together with the recent context, and when the listed one no longer fits, send the new one in \`characterUpdates\`. It can warm, sour or change kind, and it can move a step at a time.
+- Example: listed as "stranger", and the two now trust each other and travel together = send "friend"
+- Example: listed as "ally", and she sells {{ protagonistName }} out = send "enemy"
+- Example: one friendly remark, a passing mood or a quarrel they get over = NO
+- Keep a family tie or role that is still true: "estranged sister", not "enemy"
+
 ### Visual Descriptors (CRITICAL for image generation)
 Visual descriptors enable consistent character visualization. The goal is to build a COMPLETE PICTURE of each character - someone reading ONLY the descriptors should be able to clearly visualize and draw that character as if they had never seen them before.
 
@@ -231,7 +238,7 @@ appended to it creates a second copy of the same character.
 """
 
 ## Your Task
-1. Check if any EXISTING entities need updates (a revealed name, a lasting change to who a character is, a condition the story resolved, an appearance that changed, a death). Rewrite a description, traits or appearance only where it is listed above
+1. Check if any EXISTING entities need updates (a revealed name, a relationship that no longer fits, a lasting change to who a character is, a condition the story resolved, an appearance that changed, a death). Rewrite a description, traits or appearance only where it is listed above
 {% if hasStoryBeats %}2. **IMPORTANT**: Check if any active story beats have been COMPLETED or FAILED in this passage - mark them accordingly to keep the list clean
 {% endif %}3. Identify any NEW significant entities introduced (apply the extraction rules strictly)
 4. Set \`presentCharacterNames\`, \`currentLocationName\` and \`timeProgression\`

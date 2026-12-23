@@ -66,7 +66,10 @@ export const characterUpdateSchema = z.object({
       .enum(['active', 'inactive', 'deceased'])
       .describe('active=present, inactive=away, deceased=dead')
       .optional(),
-    relationship: z.string().describe('New relationship to protagonist').optional(),
+    relationship: z
+      .string()
+      .describe('New relationship to the protagonist, when the listed one no longer fits')
+      .optional(),
     description: z
       .string()
       .describe(

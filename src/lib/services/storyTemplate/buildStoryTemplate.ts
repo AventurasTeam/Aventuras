@@ -7,8 +7,11 @@ import type {
   StoryEntry,
   StorySettings,
   TimeTracker,
+  WorldStateMark,
+  WorldStateRecord,
 } from '#lib/types/index.ts'
 import type { LorebookImportExport } from '#lib/services/lorebookImportExport/index.ts'
+import { KEEP_NONE, markId, planReversal } from '#lib/services/stateTracking/index.ts'
 import { isStoryStartEntry, OPENING_SOURCE } from '#lib/utils/storyEntries.ts'
 
 export type TemplateCharacter = Pick<
@@ -45,6 +48,9 @@ export interface StoryTemplateSource {
   characters: Character[]
   locations: Location[]
   lorebookEntries: Entry[]
+  /** What State Tracking recorded. */
+  records: WorldStateRecord[]
+  marks: WorldStateMark[]
   packId: string
   variables: Record<string, string> | null
 }
@@ -81,34 +87,95 @@ function findBeginning({ entries, checkpoints }: StoryTemplateSource): Beginning
   return { anchor, played, checkpoint }
 }
 
-/**
- * The world as the story began. Without a start checkpoint, a played story's current rows stand in,
- * less what play added; changes play made to the remaining rows cannot be told apart.
- */
-function worldAtStart(
-  source: StoryTemplateSource,
-  { played, checkpoint }: Beginning,
+/** `world` with every change recorded after the beginning, and before `beforeSeq`, undone. */
+function undoPlay(
+  world: WorldAtStart,
+  { entries, records }: StoryTemplateSource,
+  { anchor }: Beginning,
+  beforeSeq = Infinity,
 ): WorldAtStart {
-  const fromStart = (row: Character | Location) => !played || row.metadata?.source !== 'classifier'
-  const current: WorldAtStart = {
-    characters: source.characters.filter(fromStart),
-    locations: source.locations.filter(fromStart),
-    lorebookEntries: source.lorebookEntries.filter((e) => !played || e.createdBy !== 'ai'),
+  const entryPositions = new Map(entries.map((e) => [e.id, e.position]))
+  const start = anchor?.position ?? -Infinity
+  const { state } = planReversal({
+    state: { ...world, items: [], storyBeats: [], timeTracker: null },
+    records: records.filter(
+      (r) => r.seq < beforeSeq && (entryPositions.get(r.entryId) ?? -Infinity) > start,
+    ),
+    entryPositions,
+    keep: KEEP_NONE,
+  })
+  return state
+}
+
+/** The earliest checkpoint of the main branch's own state, with its place in the write order. */
+function earliestCheckpoint({ entries, checkpoints, marks }: StoryTemplateSource) {
+  const positions = new Map(entries.map((e) => [e.id, e.position]))
+  const seqs = new Map(marks.map((m) => [m.id, m.seq]))
+  return checkpoints
+    .flatMap((checkpoint) => {
+      const position = positions.get(checkpoint.lastEntryId)
+      const seq = seqs.get(markId('checkpoint', checkpoint.id))
+      return position === undefined || seq === undefined ? [] : [{ checkpoint, position, seq }]
+    })
+    .toSorted((a, b) => a.position - b.position || a.seq - b.seq)
+    .at(0)
+}
+
+/**
+ * The world as the story began. Without a start checkpoint, a played story's is worked back to
+ * from its earliest checkpoint, or its current rows: recorded changes are undone and what play
+ * added is left out. Unrecorded changes to the remaining rows cannot be told apart.
+ */
+function worldAtStart(source: StoryTemplateSource, beginning: Beginning): WorldAtStart {
+  const { played, checkpoint } = beginning
+  const { characters, locations, lorebookEntries } = source
+  const current: WorldAtStart = { characters, locations, lorebookEntries }
+  if (!played && !checkpoint) return current
+
+  const live = undoPlay(current, source, beginning)
+  const withoutAdded = (world: WorldAtStart): WorldAtStart => {
+    const fromStart = (row: Character | Location) => row.metadata?.source !== 'classifier'
+    return {
+      characters: world.characters.filter(fromStart),
+      locations: world.locations.filter(fromStart),
+      lorebookEntries: world.lorebookEntries.filter((e) => e.createdBy !== 'ai'),
+    }
   }
-  if (!checkpoint) return current
-  return {
-    characters: checkpoint.charactersSnapshot,
-    locations: checkpoint.locationsSnapshot,
-    // A checkpoint from before lorebooks were captured has none to give.
-    lorebookEntries: checkpoint.lorebookEntriesSnapshot ?? current.lorebookEntries,
+  // A checkpoint from before lorebooks were captured has none to give.
+  if (checkpoint) {
+    return {
+      characters: checkpoint.charactersSnapshot,
+      locations: checkpoint.locationsSnapshot,
+      lorebookEntries:
+        checkpoint.lorebookEntriesSnapshot ??
+        (played ? withoutAdded(live).lorebookEntries : lorebookEntries),
+    }
   }
+
+  const earliest = earliestCheckpoint(source)
+  if (!earliest) return withoutAdded(live)
+  const { charactersSnapshot, locationsSnapshot, lorebookEntriesSnapshot } = earliest.checkpoint
+  const saved = undoPlay(
+    {
+      characters: charactersSnapshot,
+      locations: locationsSnapshot,
+      lorebookEntries: lorebookEntriesSnapshot ?? [],
+    },
+    source,
+    beginning,
+    earliest.seq,
+  )
+  return withoutAdded({
+    ...saved,
+    lorebookEntries: lorebookEntriesSnapshot ? saved.lorebookEntries : live.lorebookEntries,
+  })
 }
 
 function startingLocation(
   locations: Location[],
   { played, checkpoint }: Beginning,
 ): StoryTemplate['startingLocation'] {
-  // In a played story's current rows, `current` is wherever play has moved the scene.
+  // Without a start checkpoint, `current` can be wherever play has moved the scene.
   const created =
     played && !checkpoint ? locations.find((l) => l.metadata?.source === OPENING_SOURCE) : undefined
   const location = created ?? locations.find((l) => l.current) ?? locations.at(0)
@@ -135,7 +202,8 @@ function toTemplateCharacter(character: Character): TemplateCharacter {
     relationship: character.relationship ?? '',
     traits: [...character.traits],
     visualDescriptors: { ...character.visualDescriptors },
-    portrait: character.portrait,
+    // A row restored from a record has none.
+    portrait: character.portrait ?? null,
   }
 }
 
