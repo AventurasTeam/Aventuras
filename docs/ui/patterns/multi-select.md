@@ -219,7 +219,8 @@ Props (sketch):
   between the Checkbox and the label in the option's row, in the
   Popover and the phone Sheet alike; the Call log's Status range
   passes a dot in each bucket's tone. It is an element, not text,
-  and decorative: the label alone names the row.
+  and decorative: hidden from assistive tech, so the label alone
+  names the row.
 - `selected: ReadonlySet<string> | readonly string[]` — current
   selection. Accepts either shape; primitive normalizes internally.
 - `onChange: (next: string[]) => void` — fires on every toggle and

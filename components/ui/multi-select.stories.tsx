@@ -246,15 +246,24 @@ const STATUS_OPTIONS: MultiSelectOption[] = [
   },
   {
     value: '5xx',
-    leading: <View testID="leading-5xx" className="size-2 rounded-full bg-danger" />,
+    // Named, as a mark drawn elsewhere can be: the row's name must not take it in.
+    leading: (
+      <View
+        testID="leading-5xx"
+        role="img"
+        aria-label="Server error"
+        className="size-2 rounded-full bg-danger"
+      />
+    ),
   },
 ]
 
-// The row's children run Checkbox (hidden from the tree), mark, label.
+// The row's children run Checkbox, mark, label; the first two are hidden from assistive tech.
 function expectMarkBeforeLabel(value: string) {
   const row = screen.getByRole('checkbox', { name: value })
-  const mark = within(row).getByTestId(`leading-${value}`)
+  const mark = within(row).getByTestId(`leading-${value}`).parentElement!
   const label = within(row).getByText(value)
+  expect(mark).toHaveAttribute('aria-hidden', 'true')
   expect(mark.previousElementSibling).toHaveAttribute('aria-hidden', 'true')
   expect(mark.nextElementSibling).toBe(label)
 }

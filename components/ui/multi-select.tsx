@@ -419,7 +419,7 @@ function OptionRow({ option, checked, onPress, disabled, insideSheet }: OptionRo
         tabIndex={-1}
         aria-hidden
       />
-      {option.leading}
+      {option.leading ? <View aria-hidden>{option.leading}</View> : null}
       <Text size="sm" className="flex-1 text-fg-primary">
         {option.label ?? option.value}
       </Text>
