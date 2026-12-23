@@ -106,16 +106,16 @@ async function failedTurn(respond: (request: RecordedRequest) => Response): Prom
 const loggedDetail = (kind: string, field = 'errorDetail'): unknown =>
   getDiagnosticsSnapshot().logEntries.find((entry) => entry.kind === kind)?.fields?.[field]
 
-/** Every log line and every row the story keeps, as text. */
-const loggedAndSaved = (): string =>
+/** Everything diagnostics hold (logs, calls, turn captures) and every row the story keeps, as text. */
+const heldAndSaved = (): string =>
   JSON.stringify([
-    getDiagnosticsSnapshot().logEntries,
+    getDiagnosticsSnapshot(),
     sqlite.prepare('SELECT * FROM story_entries').all(),
     sqlite.prepare('SELECT * FROM branches').all(),
   ])
 
 // observability.md → Net effect.
-describe("a failed turn's saved entry and log lines, when the provider's error quotes the key", () => {
+describe("what a failed turn leaves behind, when the provider's error quotes the key", () => {
   beforeEach(async () => {
     resetSingletons()
     __resetHttpCallKnownSecrets()
@@ -157,7 +157,7 @@ describe("a failed turn's saved entry and log lines, when the provider's error q
     expect(error).toMatchObject({ kind: 'embedder', reason: 'init', detail })
     expect(loggedDetail('pipeline.phase_failed')).toBe(detail)
     expect(savedDetail).toBe(`init: ${detail} (1 rows)`)
-    expect(loggedAndSaved()).not.toContain(KEY)
+    expect(heldAndSaved()).not.toContain(KEY)
   })
 
   it('hides it when the narrative stream is refused', async () => {
@@ -173,7 +173,7 @@ describe("a failed turn's saved entry and log lines, when the provider's error q
     expect(loggedDetail('provider.narrative_stream_failed', 'detail')).toBe(detail)
     expect(loggedDetail('pipeline.phase_failed')).toBe(detail)
     expect(savedDetail).toBe(`auth: ${detail}`)
-    expect(loggedAndSaved()).not.toContain(KEY)
+    expect(heldAndSaved()).not.toContain(KEY)
   })
 
   it('hides it when the narrative is refused as over the context window', async () => {
@@ -191,6 +191,6 @@ describe("a failed turn's saved entry and log lines, when the provider's error q
     expect(loggedDetail('provider.context_window', 'detail')).toBe(detail)
     expect(loggedDetail('pipeline.phase_failed')).toContain(detail)
     expect(savedDetail).toContain(detail)
-    expect(loggedAndSaved()).not.toContain(KEY)
+    expect(heldAndSaved()).not.toContain(KEY)
   })
 })

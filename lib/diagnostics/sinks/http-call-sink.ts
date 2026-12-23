@@ -46,6 +46,13 @@ function snapshotBody(value: unknown): unknown {
   }
 }
 
+// A provider can quote the key it refused; a reply under 400 is the model's text, kept as it came.
+function storedResponseBody(status: number, responseBody: unknown): unknown {
+  return status >= 400 && typeof responseBody === 'string'
+    ? redactSecretsInText(responseBody)
+    : snapshotBody(responseBody)
+}
+
 // By hand first: outside an http(s):// span the text pass misses a short or encoded key.
 function safeRedactUrl(url: string): string {
   try {
@@ -145,7 +152,10 @@ export const httpCallSink = {
         source: args.source ?? row.source,
         ...(args.bodyCaptured === false
           ? { streamed: true, bodyCaptured: false }
-          : { streamed: args.streamed, responseBody: snapshotBody(args.responseBody) }),
+          : {
+              streamed: args.streamed,
+              responseBody: storedResponseBody(args.status, args.responseBody),
+            }),
       }
     })
   },
