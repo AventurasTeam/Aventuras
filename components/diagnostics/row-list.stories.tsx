@@ -41,7 +41,17 @@ function makeRows(count: number): DemoRow[] {
 
 // Row 0's details are twice as tall, so closing it for another row shrinks the list. An added row is
 // taller than the list's estimate, the others shorter.
-function DemoRowView({ row, expansion }: { row: DemoRow; expansion: RowExpansion | undefined }) {
+function DemoRowView({
+  row,
+  expansion,
+  rowHeight = 40,
+  detailsHeight = row.id === 'row-0' ? 320 : 160,
+}: {
+  row: DemoRow
+  expansion: RowExpansion | undefined
+  rowHeight?: number
+  detailsHeight?: number
+}) {
   return (
     <View testID={`demo-row-${row.id}`} className="border-b border-border px-3">
       <Pressable
@@ -51,7 +61,7 @@ function DemoRowView({ row, expansion }: { row: DemoRow; expansion: RowExpansion
           if (expansion !== undefined) expansion.onExpandedChange(!expansion.expanded)
         }}
         className="justify-center"
-        style={{ height: row.id.startsWith('new-') ? 60 : 40 }}
+        style={{ height: row.id.startsWith('new-') ? 60 : rowHeight }}
       >
         <Text size="sm">{row.label}</Text>
       </Pressable>
@@ -61,7 +71,7 @@ function DemoRowView({ row, expansion }: { row: DemoRow; expansion: RowExpansion
         </Text>
       ) : null}
       {expansion?.expanded ? (
-        <View style={{ height: row.id === 'row-0' ? 320 : 160 }}>
+        <View style={{ height: detailsHeight }}>
           <Text size="xs">{`${row.label} details`}</Text>
         </View>
       ) : null}
@@ -79,6 +89,8 @@ type HarnessProps = {
   cap?: number
   /** No height, so no row can ever be in view. */
   collapsed?: boolean
+  rowHeight?: number
+  detailsHeight?: number
 }
 
 function Harness({
@@ -89,6 +101,8 @@ function Harness({
   withFooter = false,
   cap = Number.POSITIVE_INFINITY,
   collapsed = false,
+  rowHeight,
+  detailsHeight,
 }: HarnessProps) {
   const [rows, setRows] = useState(() => makeRows(count))
   const [added, setAdded] = useState(0)
@@ -139,7 +153,14 @@ function Harness({
         <HubRowList
           items={rows}
           keyOf={(row) => row.id}
-          renderRow={(row, expansion) => <DemoRowView row={row} expansion={expansion} />}
+          renderRow={(row, expansion) => (
+            <DemoRowView
+              row={row}
+              expansion={expansion}
+              rowHeight={rowHeight}
+              detailsHeight={detailsHeight}
+            />
+          )}
           {...(singleOpen ? { expandedId, onExpandedChange: setExpandedId } : {})}
           focusId={focusId}
           onFocusDone={() => {
@@ -733,6 +754,36 @@ export const RowsLeavingBelowOweNothing: Story = {
 }
 
 /**
+ * Two presses in one frame leave the tall row far above closed but not measured again. Scrolling up
+ * past it must not land its lost height as a jump at rest.
+ */
+export const ARowClosedUnmeasuredOwesNothingLater: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    pressNow(EXPAND_FIRST)
+    await settle()
+    await scrollListTo(1200)
+    pressNow('Row 25')
+    pressNow('Row 26')
+    await settle()
+    await expect(rowEl('row-0')).toBeNull()
+    const height = scroller().scrollHeight
+
+    for (let step = 0; step < 14; step += 1) {
+      scroller().scrollTop -= 60
+      await frames(1)
+    }
+    await frames(3)
+    // It came into range and measured without its 320 px of details.
+    await expect(scroller().scrollHeight).toBeLessThan(height - 300)
+    const before = topRow()
+    await settle()
+    await expectInPlace(before)
+  },
+}
+
+/**
  * Opening a row at the end of the list closes the tall one far above. The closed row is measured
  * again (160 px shorter overall), and the browser's own clamp counts toward the correction, so the
  * opened row stays under the pointer.
@@ -821,6 +872,52 @@ export const PressingARowAboveTheOpenedOneHoldsItsHeader: Story = {
       await expect(screen.getByText(`Row ${above} details`)).toBeVisible()
       await expect(pressed.furthest).toBeLessThanOrEqual(1)
     }
+  },
+}
+
+/** Focuses row 150, opens it past the view's height and scrolls to where the next header is at 330. */
+async function openTallFarRow(onFocusDone: unknown) {
+  await waitFor(() => expect(onFocusDone).toHaveBeenCalledTimes(1), WAIT)
+  await settle()
+  pressNow('Row 150')
+  await settle()
+  scroller().scrollTop += 900 + 31 - 330
+  await settle()
+  const offset = headerTop('demo-row-row-151') - scroller().getBoundingClientRect().top
+  await expect(Math.abs(offset - 330)).toBeLessThanOrEqual(1)
+}
+
+/**
+ * Closing a row taller than the view brings rows into view that no one has measured. The pressed
+ * header holds while they take their real heights.
+ */
+export const ClosingAFarTallRowHoldsThePressedHeader: Story = {
+  args: {
+    count: 300,
+    singleOpen: true,
+    initialFocusId: 'row-150',
+    onFocusDone: fn(),
+    rowHeight: 30,
+    detailsHeight: 900,
+  },
+  play: async ({ args }) => {
+    await openTallFarRow(args.onFocusDone)
+    const { furthest } = await furthestWhilePressing('Row 151', 'demo-row-row-151')
+    await expect(furthest).toBeLessThanOrEqual(1)
+  },
+}
+
+/** A quick reader presses one of the rows just brought into view: its header holds as well. */
+export const AQuickSecondPressHoldsItsHeader: Story = {
+  ...ClosingAFarTallRowHoldsThePressedHeader,
+  args: { ...ClosingAFarTallRowHoldsThePressedHeader.args, onFocusDone: fn() },
+  play: async ({ args }) => {
+    await openTallFarRow(args.onFocusDone)
+    await userEvent.click(screen.getByRole('button', { name: 'Row 151' }))
+    await screen.findByRole('button', { name: 'Row 143' }, WAIT)
+    await frames(3)
+    const { furthest } = await furthestWhilePressing('Row 143', 'demo-row-row-143')
+    await expect(furthest).toBeLessThanOrEqual(1)
   },
 }
 

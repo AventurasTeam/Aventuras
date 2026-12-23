@@ -34,35 +34,39 @@ describe('createScrollOwner', () => {
 
   const KEYS = ['a', 'b', 'c']
 
-  function listOf(starts: number[]) {
+  function listOf(starts: number[], keys = KEYS) {
     const scroller = { scrollTop: 0, scrollHeight: 10_000, clientHeight: 400 }
     const rowOf = (index: number) =>
-      KEYS[index] === undefined
+      keys[index] === undefined
         ? undefined
-        : { key: KEYS[index], start: starts[index]!, end: starts[index + 1] ?? 10_000 }
+        : { key: keys[index], start: starts[index]!, end: starts[index + 1] ?? 10_000 }
+    const unmeasured = new Set<string>()
+    const track = { settled: true }
     const owner = createScrollOwner({
       scroller: () => scroller as HTMLElement,
-      indexOf: (key) => KEYS.indexOf(key),
+      indexOf: (key) => keys.indexOf(key),
       rowOf,
       rowAt: (offset) => rowOf(starts.findLastIndex((start) => start <= offset)),
+      settled: () => track.settled,
+      isMeasured: (key) => !unmeasured.has(key),
     })
     const scrollTo = (offset: number) => {
       scroller.scrollTop = offset
       owner.onScroll()
     }
-    return { scroller, starts, owner, scrollTo }
+    return { scroller, starts, unmeasured, track, owner, scrollTo }
   }
 
   /** Scrolled down long ago, with a row of 30 added above during what `gesture` starts. */
   function owedDuring(gesture: (list: ReturnType<typeof listOf>) => void) {
     const list = listOf([0, 100, 200])
     list.scrollTo(150)
-    list.owner.onRender(KEYS, true)
+    list.owner.onRender(KEYS)
     vi.advanceTimersByTime(1000)
     gesture(list)
     list.starts[1] = 130
     list.starts[2] = 230
-    list.owner.onRender(KEYS, true)
+    list.owner.onRender(KEYS)
     return list
   }
 
@@ -119,15 +123,15 @@ describe('createScrollOwner', () => {
     const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
     owner.holdTouch(target)
     scrollTo(150)
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
 
     starts[1] = 300
     starts[2] = 400
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
     scrollTo(350)
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
     starts[2] = 450
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
     lift()
     vi.advanceTimersByTime(400)
 
@@ -135,13 +139,14 @@ describe('createScrollOwner', () => {
   })
 
   it('lets the first height of the row a scroll lands on go by, even one ending above the view', () => {
-    const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
+    const { scroller, starts, unmeasured, owner, scrollTo } = listOf([0, 100, 200])
+    unmeasured.add('b')
     scrollTo(150)
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
 
     owner.onSizeChange({ index: 1, key: 'b', start: 100, end: 200, size: 100, lane: 0 }, -60)
     starts[2] = 140
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
     vi.advanceTimersByTime(400)
 
     expect(scroller.scrollTop).toBe(150)
@@ -151,20 +156,20 @@ describe('createScrollOwner', () => {
     const { scroller, starts, owner, scrollTo } = listOf([0, 100, 400])
     scroller.scrollHeight = 750
     scrollTo(350)
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
     vi.advanceTimersByTime(400)
 
     // Row b closes at the very end of the list, which the browser clamps to its new end.
     starts[2] = 140
     scroller.scrollHeight = 490
     scroller.scrollTop = 90
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
     expect(scroller.scrollTop).toBe(90)
 
     // It opens again, below the top of the view.
     starts[2] = 400
     scroller.scrollHeight = 750
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
     expect(scroller.scrollTop).toBe(90)
   })
 
@@ -173,62 +178,162 @@ describe('createScrollOwner', () => {
     const { scroller, starts, owner, scrollTo } = listOf([0, 300, 400])
     owner.holdTouch(target)
     scrollTo(290)
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
 
     // Row a closes from 300 to 40, then row b opens by 50.
     starts[1] = 40
     starts[2] = 140
-    owner.onRender(KEYS, true)
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
+    owner.onRender(KEYS)
     starts[2] = 190
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
     lift()
     vi.advanceTimersByTime(400)
 
     expect(scroller.scrollTop).toBe(30)
   })
 
+  it('stays at the top it landed on while the rows there take their heights', () => {
+    const { scroller, starts, unmeasured, owner, scrollTo } = listOf([0, 100, 400])
+    unmeasured.add('a')
+    scrollTo(250)
+    owner.onRender(KEYS)
+    vi.advanceTimersByTime(400)
+
+    starts[2] = 140
+    owner.onRender(KEYS)
+    expect(scroller.scrollTop).toBe(0)
+
+    starts[1] = 130
+    starts[2] = 170
+    owner.onRender(KEYS)
+    expect(scroller.scrollTop).toBe(0)
+  })
+
+  it('takes no shrink near the end of the list for a clamp after its own correction', () => {
+    const { scroller, starts, unmeasured, owner, scrollTo } = listOf([0, 100, 400])
+    unmeasured.add('a')
+    scrollTo(350)
+    owner.onRender(KEYS)
+    vi.advanceTimersByTime(400)
+
+    starts[2] = 140
+    owner.onRender(KEYS)
+    expect(scroller.scrollTop).toBe(90)
+
+    // Row a measures 20 shorter, and the list now ends exactly at the bottom of the view.
+    starts[1] = 80
+    starts[2] = 120
+    scroller.scrollHeight = 490
+    owner.onRender(KEYS)
+    expect(scroller.scrollTop).toBe(70)
+  })
+
+  it('waits for no row below the view before it holds the one at the top again', () => {
+    const keys = ['0', '1', '2', '3', '4', '5', '6', '7', '8', 'tall', 'next']
+    const starts = [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 2000]
+    const { scroller, unmeasured, owner, scrollTo } = listOf(starts, keys)
+    for (const key of ['6', '7', '8']) unmeasured.add(key)
+    scrollTo(1200)
+    owner.onRender(keys)
+    vi.advanceTimersByTime(400)
+
+    // The tall row closes from 1100 to 40: rows 1 to 5 are in view, 6 to 8 below it.
+    starts[10] = 940
+    owner.onRender(keys)
+    expect(scroller.scrollTop).toBe(140)
+
+    // Row 5 opens by 50.
+    for (let index = 6; index <= 10; index += 1) starts[index]! += 50
+    owner.onRender(keys)
+    expect(scroller.scrollTop).toBe(140)
+  })
+
   it('counts a shift measured but not rendered when the rest window ends', () => {
-    const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
+    const { scroller, starts, track, owner, scrollTo } = listOf([0, 100, 200])
     scrollTo(150)
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
     starts[1] = 130
     starts[2] = 230
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
 
+    // The list is still as long as it was rendered, so its end could refuse a write.
     starts[1] = 150
     starts[2] = 250
+    track.settled = false
     vi.advanceTimersByTime(400)
-    owner.onRender(KEYS, true)
+    expect(scroller.scrollTop).toBe(150)
 
+    track.settled = true
+    owner.onRender(KEYS)
     expect(scroller.scrollTop).toBe(200)
   })
 
   it('still owes a shift that a scroll event meets before its render', () => {
     const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
     scrollTo(150)
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
 
     starts[1] = 130
     starts[2] = 230
     scrollTo(160)
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
     vi.advanceTimersByTime(400)
 
     expect(scroller.scrollTop).toBe(190)
   })
 
-  it('corrects at rest for a row that mounted mid-scroll at its estimate and grew later', () => {
-    const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
+  it('counts the height of a row an insert revealed, however many renders come before it', () => {
+    const { scroller, starts, unmeasured, owner, scrollTo } = listOf([0, 100, 200])
+    unmeasured.add('a')
     scrollTo(150)
-    owner.onRender(KEYS, true)
+    owner.onRender(['b', 'c'])
+
+    starts[1] = 130
+    starts[2] = 230
+    owner.onRender(KEYS)
+    owner.onRender(KEYS)
+    owner.onSizeChange({ index: 0, key: 'a', start: 0, end: 130, size: 130, lane: 0 }, -20)
+    starts[1] = 110
+    starts[2] = 210
+    owner.onRender(KEYS)
     vi.advanceTimersByTime(400)
-    owner.onRender(KEYS, true)
+
+    expect(scroller.scrollTop).toBe(160)
+  })
+
+  it('lets a height go by for a row that once mounted too briefly to be measured', () => {
+    const { scroller, starts, unmeasured, owner, scrollTo } = listOf([0, 100, 200])
+    unmeasured.add('a')
+    scrollTo(150)
+    vi.advanceTimersByTime(1000)
+    owner.onRender(KEYS)
+    owner.onRender(['b', 'c'])
+
+    scrollTo(149)
+    owner.onRender(KEYS)
+    owner.onSizeChange({ index: 0, key: 'a', start: 0, end: 100, size: 100, lane: 0 }, -20)
+    starts[1] = 80
+    starts[2] = 180
+    owner.onRender(KEYS)
+    vi.advanceTimersByTime(400)
+
+    expect(scroller.scrollTop).toBe(149)
+  })
+
+  it('corrects at rest for a row that mounted mid-scroll at its estimate and grew later', () => {
+    const { scroller, starts, unmeasured, owner, scrollTo } = listOf([0, 100, 200])
+    unmeasured.add('a')
+    scrollTo(150)
+    owner.onRender(KEYS)
+    vi.advanceTimersByTime(400)
+    owner.onRender(KEYS)
+    unmeasured.delete('a')
 
     owner.onSizeChange({ index: 0, key: 'a', start: 0, end: 100, size: 100, lane: 0 }, 50)
     starts[1] = 150
     starts[2] = 250
-    owner.onRender(KEYS, true)
+    owner.onRender(KEYS)
 
     expect(scroller.scrollTop).toBe(200)
   })

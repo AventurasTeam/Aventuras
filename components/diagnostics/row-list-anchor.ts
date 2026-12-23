@@ -30,13 +30,24 @@ type ScrollOwnerDeps = {
   rowOf: (index: number) => AnchorRow | undefined
   /** The row at `offset`: the one whose span holds it. */
   rowAt: (offset: number) => AnchorRow | undefined
+  /** False while heights measured since the last render wait for the next, which always follows. */
+  settled: () => boolean
+  /** Whether the row has its real height, not the estimate. */
+  isMeasured: (key: string) => boolean
 }
 
 /**
  * The list's one scroll corrector. Scrolled down, it keeps the row at the top of the view where it
  * was through inserts and size changes above it; a correction owed mid-gesture lands at rest.
  */
-export function createScrollOwner({ scroller, indexOf, rowOf, rowAt }: ScrollOwnerDeps) {
+export function createScrollOwner({
+  scroller,
+  indexOf,
+  rowOf,
+  rowAt,
+  settled,
+  isMeasured,
+}: ScrollOwnerDeps) {
   let anchor: AnchorRow | null = null
   // How far below the anchor row's start the view's top is.
   let depth = 0
@@ -49,7 +60,7 @@ export function createScrollOwner({ scroller, indexOf, rowOf, rowAt }: ScrollOwn
   let lastScrollAt = Number.NEGATIVE_INFINITY
   let ownWrite: number | null = null
   let restTimer: ReturnType<typeof setTimeout> | null = null
-  const seen = new Set<string>()
+  let mounted: ReadonlySet<string> = new Set()
   // Mounted by the user's scroll and not measured yet.
   const scrolledIn = new Set<string>()
 
@@ -100,15 +111,13 @@ export function createScrollOwner({ scroller, indexOf, rowOf, rowAt }: ScrollOwn
         atRest()
         return
       }
-      // No render brought this on: rows may have measured since the last one.
-      collect()
       hold()
     }, REST_MS)
   }
 
   function hold(): void {
     const el = scroller()
-    if (el === null || anchor === null || suspended) return
+    if (el === null || anchor === null || suspended || !settled()) return
     const before = el.scrollTop
     const clamped = before < lastOffset && before >= el.scrollHeight - el.clientHeight - 1
     // Rows shrinking above can leave the browser to clamp the offset: that part is already corrected.
@@ -128,14 +137,29 @@ export function createScrollOwner({ scroller, indexOf, rowOf, rowAt }: ScrollOwn
         anchorStartAfter: anchor.start,
       })
       const after = el.scrollTop
+      lastOffset = after
       if (after !== before) ownWrite = after
       // A pixel's rounding stays owed; what the list's end refused is given up, or it would land as a
       // jump once the user scrolls away from the end.
       const left = owed - (after - before)
       owed = Math.abs(left) < 1 ? left : 0
     }
-    // Nothing is owed: hold the row at the top now, which a correction or a clamp can have changed.
-    pick()
+    // A correction or a clamp can have changed which row is at the top. The rows it brought into view
+    // still push the held row as they measure, so it changes hands once they have.
+    if (el.scrollTop <= AT_TOP_PX || measuredDownTo(anchor.key, el)) pick()
+  }
+
+  /** Whether every row in view above `key` has its real height. */
+  function measuredDownTo(key: string, el: HTMLElement): boolean {
+    const last = indexOf(key)
+    const bottom = el.scrollTop + el.clientHeight
+    let index = indexOf(rowAt(el.scrollTop)?.key ?? key)
+    for (; index < last; index += 1) {
+      const row = rowOf(index)
+      if (row === undefined || row.start >= bottom) return true
+      if (!isMeasured(row.key)) return false
+    }
+    return true
   }
 
   function endTouch(event: Event): void {
@@ -149,17 +173,18 @@ export function createScrollOwner({ scroller, indexOf, rowOf, rowAt }: ScrollOwn
   }
 
   return {
-    /** After each render, with its rows' keys; `settled` once the track has their measured heights. */
-    onRender(keys: readonly string[], settled: boolean): void {
+    /** After each render, with its rows' keys. */
+    onRender(keys: readonly string[]): void {
       const pushed = collect()
       const scrolling = within(lastScrollAt)
       if (!scrolling) scrolledIn.clear()
       for (const key of keys) {
         // A shift above mounts the rows it reveals in its own render: those count toward it.
-        if (scrolling && !pushed && !seen.has(key)) scrolledIn.add(key)
-        seen.add(key)
+        const mounts = !mounted.has(key) && !isMeasured(key)
+        if (scrolling && !pushed && mounts) scrolledIn.add(key)
       }
-      if (settled) hold()
+      mounted = new Set(keys)
+      hold()
     },
     onScroll(): void {
       const el = scroller()

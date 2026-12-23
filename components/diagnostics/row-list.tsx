@@ -96,16 +96,6 @@ function isDrawn(element: Element): boolean {
   return element.getClientRects().length > 0
 }
 
-// An undrawn row reports height 0: it keeps the height it had.
-function measureDrawn(
-  element: Element,
-  entry: ResizeObserverEntry | undefined,
-  virtualizer: RowVirtualizer,
-): number {
-  if (isDrawn(element)) return measureElement(element, entry, virtualizer)
-  return measuredRow(virtualizer, virtualizer.indexFromElement(element))?.size ?? ROW_ESTIMATE
-}
-
 function rowTopInView(scroller: HTMLElement, virtualizer: RowVirtualizer, index: number): boolean {
   const start = measuredRow(virtualizer, index)?.start
   if (start === undefined || scroller.querySelector(`[data-index="${index}"]`) === null) {
@@ -130,6 +120,8 @@ export function HubRowList<T>({
   const scrollRef = useRef<HTMLDivElement>(null)
   const routeFocused = useIsRouteFocused()
   const latest = useRef({ items, keyOf, onFocusDone })
+  const measuredKeys = useRef(new Set<string>())
+  const renderedRows = useRef<readonly VirtualItem[] | null>(null)
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
   // The last row to close stays mounted too: unmounted at once, it would keep its open height and
   // shift the view when it next mounts.
@@ -149,7 +141,13 @@ export function HubRowList<T>({
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_ESTIMATE,
-    measureElement: measureDrawn,
+    measureElement: (element, entry, instance) => {
+      const row = measuredRow(instance, instance.indexFromElement(element))
+      // An undrawn row reports height 0: it keeps the height it had.
+      if (!isDrawn(element)) return row?.size ?? ROW_ESTIMATE
+      if (row !== undefined) measuredKeys.current.add(String(row.key))
+      return measureElement(element, entry, instance)
+    },
     getItemKey,
     overscan: OVERSCAN,
     rangeExtractor: (range: Range) => {
@@ -171,6 +169,11 @@ export function HubRowList<T>({
       },
       rowOf: (index) => anchorRow(measuredRow(virtualizer, index)),
       rowAt: (offset) => anchorRow(virtualizer.getVirtualItemForOffset(offset)),
+      settled: () => {
+        virtualizer.getTotalSize()
+        return virtualizer.measurementsCache === renderedRows.current
+      },
+      isMeasured: (key) => measuredKeys.current.has(key),
     }),
   )
 
@@ -183,15 +186,20 @@ export function HubRowList<T>({
   }, [virtualizer, owner])
 
   const rows = virtualizer.getVirtualItems()
+  // A closing row's height is unknown until it measures again, which it may not before it unmounts.
+  useLayoutEffect(() => {
+    if (expandedId == null) return
+    const keys = measuredKeys.current
+    return () => void keys.delete(expandedId)
+  }, [expandedId])
+
   const totalSize = virtualizer.getTotalSize()
+  const allRows = virtualizer.measurementsCache
   useLayoutEffect(() => {
     latest.current = { items, keyOf, onFocusDone }
-    // A row measured in this commit re-renders the list at once: until then the track is stale.
-    const settled = virtualizer.getTotalSize() === totalSize
-    owner.onRender(
-      rows.map((row) => String(row.key)),
-      settled,
-    )
+    // The virtualizer rebuilds this list on any new height, so a stale one means a render to come.
+    renderedRows.current = allRows
+    owner.onRender(rows.map((row) => String(row.key)))
   })
 
   // A scrollbar drag can end outside the scroller.
