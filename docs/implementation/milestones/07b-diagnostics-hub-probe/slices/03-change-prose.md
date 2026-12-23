@@ -559,7 +559,9 @@ The prose:
 17. **No two sides read alike.** One test runs a fixed corpus of
     colliding inputs (spacing, NFD, long tails, namesakes, coarse world
     time) through `diffProse` and asserts no clause reads `X → X` and no
-    part reads `added X` beside `removed X` (`diff-prose.test.ts`).
+    part reads `added X` beside `removed X` (`diff-prose.test.ts`). The
+    corpus holds long terms whose windows would still match, across
+    `added` and `removed`: those show whole.
 18. **C3's additions.** `chapterIdsOf` returns the chapter ids on both
     sides of a `story_entries.chapterId` change, each once, and nothing
     for an entry of any of the other eleven tables
@@ -743,11 +745,18 @@ Docs and gates:
   the save compares two lists the cleaning has made equal.
 - **A model's keyword is measured as stored.** `modelTermFits` reads
   `cleanTerm(term).length`, so the classifier and the close agree.
-- **Known look-alikes went to triage, not into this slice**
+- **Terms whose finished cuts still match show whole.** The cut on
+  collision pairs each long term with its nearest partner, so two windows
+  could match when their partners differed: replacing two long agenda
+  items with two like them read `added "…river at dawn"` beside
+  `removed "…river at dawn"`. After the cuts, every item of the clause
+  (added, removed, either side of a respelled pair) that still matches
+  another shows its whole term, until none match.
+- **The other known look-alikes went to triage**
   ([triage.md](../../../triage.md)): two unresolved chapter or entry
   refs, a sideless relationship between namesakes, `TagInput`'s
-  duplicate chip keys, two long terms whose windows still match, names
-  that only look alike, and a row named like a placeholder word.
+  duplicate chip keys, names that only look alike, and a row named like a
+  placeholder word.
 
 ### What differs from the brief
 

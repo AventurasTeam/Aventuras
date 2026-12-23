@@ -502,8 +502,9 @@ This contract pins the seams 7b.5 builds against.
 - **`cleanTerm`** doesn't exist yet; canon defines it. 7b.3 creates it
   in `lib/keyword-terms.ts`, beside `dedupeTerms`, and moves the term
   writers onto it. Nearly all already pass through `newTerms` or
-  `cleanList`, so three more files change: `lib/world/draft-text.ts`,
-  `merge-terms.ts` and `entity-merge.ts`. Two writers canon doesn't
+  `cleanList`, so few other files change: `lib/world/draft-text.ts`,
+  `merge-terms.ts` and `entity-merge.ts`, the close agent's `fields.ts`,
+  and `TagInput`, which commits clean terms. Two writers canon doesn't
   list join them by the developer's ruling. The wizard's finish
   (`components/wizard/finish.ts`) stores term lists verbatim at five
   sites and passes each through `cleanList`. The `.avts` import needs
