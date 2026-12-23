@@ -916,7 +916,9 @@ answers are in [Implementation notes](#implementation-notes).
 
 - **A cancel that lands during a capture's write keeps the row**, and the
   phase still returns `aborted`. The check sits once, around the whole
-  phase, so every failure path obeys it.
+  phase, so every failure path obeys it. _Provisional:_ the alternative
+  is to delete the row when the signal is aborted after the write, which
+  can't bring back a capture the write evicted.
 - **The prompt buffer is counted only for a capture being written**, by a
   getter the writer reads inside its `try`. Counting it where the buffer
   is read would cost every turn, probe on or off.

@@ -792,14 +792,17 @@ resolve returned one, as it does when the bound cuts off the probe, and
 otherwise the embedder `call` failure a timeout returns: an embedder
 too slow to answer within the bound reads as unusable to the run, while
 the capture keeps the timeout. A step that throws after the expiry
-keeps its own rule, `unexpected` and rethrown, and a cancel still
-writes nothing. A timeout inside the pass is captured as `call` too, at
-the stage the pass had reached, whatever reason the run keeps.
+keeps its own rule, `unexpected` and rethrown, and a cancel read before
+the capture still writes nothing. A timeout inside the pass is captured
+as `call` too, at the stage the pass had reached, whatever reason the
+run keeps.
 
 An empty pool is not a failure (`failure_reason`, `failure_stage`, and
-`failure_detail` are all `null`). A user cancel never writes a capture;
-`CapturePayloadInput` accepts a probe-owned `CaptureOutcome` union with
-no cancelled arm.
+`failure_detail` are all `null`). A user cancel is never captured as an
+outcome: `CapturePayloadInput` accepts a probe-owned `CaptureOutcome`
+union with no cancelled arm. One that lands while a capture is already
+being written
+[leaves that row](#when-a-capture-is-written).
 
 The three failure fields are required-and-nullable and satisfy an
 **all-null or all-non-null co-occurrence invariant**. `failure_stage`
