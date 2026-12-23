@@ -178,6 +178,16 @@ type CaptureTokenizer = { encoding: string; version: string }
  */
 export const CAPTURE_VERSION = 8 as const
 
+/** In the payload too, so one can refuse simulation without its row (probe.md → Failed captures). */
+type CaptureFailureFields =
+  | { failure_reason: null; failure_stage: null; failure_detail: null }
+  | {
+      failure_reason: CaptureFailureReason
+      failure_stage: CaptureFailureStage
+      /** Redacted, trimmed and capped (lib/probe → captureFailureDetail). */
+      failure_detail: string
+    }
+
 export type ProbeCapturePayload = {
   capture_version: number
   branch_id: string
@@ -220,14 +230,6 @@ export type ProbeCapturePayload = {
    */
   prompt_buffer_tokens: number
   stale_counts: Record<RetrievalType, number>
-  /**
-   * Mirrors the row's `failure_reason` so a payload alone can refuse simulation
-   * (probe.md → Failed captures). The three failure fields are all null or all set.
-   */
-  failure_reason: CaptureFailureReason | null
-  failure_stage: CaptureFailureStage | null
-  /** Redacted, trimmed and capped (lib/probe → captureFailureDetail). */
-  failure_detail: string | null
-}
+} & CaptureFailureFields
 
 export type { CaptureCandidate, CaptureKeywordInjection }

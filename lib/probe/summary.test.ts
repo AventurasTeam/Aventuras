@@ -177,11 +177,22 @@ describe('captureSummarySchema', () => {
     expect(captureSummarySchema.parse(JSON.parse(JSON.stringify(summary)))).toEqual(summary)
   })
 
+  it("parses a failed capture's summary, unchanged", () => {
+    const failed = { ...summary, failure_stage: 'knn', failure_detail: 'vec0 is gone' }
+
+    expect(captureSummarySchema.parse(failed)).toEqual(failed)
+  })
+
   it.each<[string, Record<string, unknown>]>([
-    ['an unknown stage', { ...summary, failure_stage: 'after_the_pass' }],
+    [
+      'an unknown stage',
+      { ...summary, failure_stage: 'after_the_pass', failure_detail: 'vec0 is gone' },
+    ],
     ['no stage field', { ...summary, failure_stage: undefined }],
     ['no detail field', { ...summary, failure_detail: undefined }],
-    ['a numeric detail', { ...summary, failure_detail: 500 }],
+    ['a numeric detail', { ...summary, failure_stage: 'knn', failure_detail: 500 }],
+    ['a stage and no detail', { ...summary, failure_stage: 'knn' }],
+    ['a detail and no stage', { ...summary, failure_detail: 'vec0 is gone' }],
     ['a fractional capture version', { ...summary, capture_version: 8.5 }],
     ['a fractional entry number', { ...summary, entry_number: 14.5 }],
     ['a fractional chapter number', { ...summary, chapter_number: 3.5 }],

@@ -711,7 +711,12 @@ describe('replayType', () => {
   it('refuses a failed capture even though its pools would rank', async () => {
     const state = STATES.normal
     const payload = await storedPayload(state, rankProd(state))
-    const failed = { ...payload, failure_reason: 'call' as const }
+    const failed: ProbeCapturePayload = {
+      ...payload,
+      failure_reason: 'call',
+      failure_stage: 'rank_all',
+      failure_detail: 'the ranker gave up',
+    }
 
     // The same pools rank fine on the ok arm, so the refusal is the marker's
     // doing: a failed pass's pools are truncated at the failure point, and

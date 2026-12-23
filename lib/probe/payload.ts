@@ -395,8 +395,12 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
     stale_counts: outcome.ok
       ? { ...outcome.success.staleCounts }
       : { entities: 0, lore: 0, happenings: 0, threads: 0, chapters: 0 },
-    failure_reason: outcome.ok ? null : outcome.failure.reason,
-    failure_stage: outcome.ok ? null : outcome.failure.stage,
-    failure_detail: outcome.ok ? null : captureFailureDetail(outcome.failure.detail),
+    ...(outcome.ok
+      ? { failure_reason: null, failure_stage: null, failure_detail: null }
+      : {
+          failure_reason: outcome.failure.reason,
+          failure_stage: outcome.failure.stage,
+          failure_detail: captureFailureDetail(outcome.failure.detail),
+        }),
   }
 }
