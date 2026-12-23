@@ -23,13 +23,13 @@ import type { BranchRow } from '../branches/branches'
 
 export type HubTabId = 'probe' | 'turns' | 'calls' | 'logs' | 'deltas'
 
-/** A ready selection carries the branches it was resolved with; `resolving` has one read in flight. */
+/** A ready selection carries the branches it resolved with; `resolving` has one read in flight. */
 export type HubSelection =
   | { status: 'none' }
   | { status: 'resolving'; storyId: string | null; branchId: string | null }
   | { status: 'ready'; storyId: string; branchId: string; branches: readonly BranchRow[] }
 
-/** The delta forms carry both focus fields or neither; the inspector's user-edit form has no run. */
+/** Delta forms carry both focus fields or neither; the inspector's user-edit form has no run. */
 export type HubArrival =
   | { tab: 'calls' | 'logs'; actionId: string; focusEntryId?: string }
   | { tab: 'deltas'; actionId: string }
@@ -71,7 +71,7 @@ export const HUB_INITIAL_STATE: HubState = {
 
 export type HubParam = { kind: 'branch'; branchId: string } | { kind: 'story'; storyId: string }
 
-/** The hub's database reads, with the branches store's signatures; each throws on a read failure. */
+/** The hub's database reads, with the branches store's signatures; each throws on failure. */
 export type HubReads = {
   readStoryBranches: (db: DbCtx['db'], storyId: string) => Promise<readonly BranchRow[]>
   readStoryCurrentBranchId: (db: DbCtx['db'], storyId: string) => Promise<string | null>

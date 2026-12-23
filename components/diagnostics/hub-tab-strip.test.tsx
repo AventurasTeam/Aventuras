@@ -9,8 +9,7 @@ import { diagnosticsHubStore, type HubTabId } from '@/lib/stores'
 import { HubTabStrip } from './hub-tab-strip'
 import type { HubTabEntry } from './tabs'
 
-// A description is spoken on native alone, so no story can see it; this pins the one handed to
-// the Select. Everything else about the strip is in its stories.
+// Only native speaks a description, so no story sees it: this pins what the Select is handed.
 vi.mock('@/components/ui/select', () => ({
   Select: ({ options }: SelectProps) =>
     options.map(({ value, label, description }) =>

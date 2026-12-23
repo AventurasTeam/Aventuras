@@ -9,9 +9,8 @@ import { HUB_INITIAL_STATE, type HubState, type HubTabId } from '@/lib/stores'
 
 import { activeTabOf, DEFAULT_HUB_TAB, HUB_TABS, pushedBackOf, type HubTabEntry } from './tabs'
 
-// The unit project can't load RN-Web chrome (lessons-learned/unit-project-no-rn-web-chrome.md), so
-// each component module an entry renders through is stubbed here: EmptyState behind the
-// placeholders. An entry that replaces a placeholder mocks its own body and badge modules.
+// The unit project can't load RN-Web chrome (lessons-learned/unit-project-no-rn-web-chrome.md):
+// stub each module an entry renders through; one replacing a placeholder mocks its body and badge.
 vi.mock('@/components/ui/empty-state', async () => {
   const { createElement } = await import('react')
   return {

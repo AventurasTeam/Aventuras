@@ -49,7 +49,6 @@ const readDiagnostics = async () => {
   return rows[0]?.diagnostics
 }
 
-// A hub left open holds a tab, a narrowed slot and a focus count.
 function populateHub(): void {
   diagnosticsHubStore.openTab('calls')
   diagnosticsHubStore.setSlot('calls', (slot) => ({

@@ -133,7 +133,7 @@ function expectOutlinedPress(chip: HTMLElement, label: HTMLElement) {
 
 /**
  * A colour tone fills with its token and `-fg` pair when selected or static; an unselected
- * pressable chip keeps the neutral outline in every tone. Neutral is the look above, unchanged.
+ * pressable chip keeps the neutral outline in every tone. Neutral fills only when selected.
  */
 export const Tones: Story = {
   render: () => (
@@ -192,7 +192,7 @@ export const Tones: Story = {
       expect(off).not.toHaveClass(`border-${tone}`)
       expectOutlinedPress(off, within(off).getByText(`${tone} off`))
     }
-    // Neutral, named or by default, keeps the look above: static stays outlined, selected inverts.
+    // Neutral, named or by default: static stays outlined, selected inverts.
     for (const name of ['neutral', 'default']) {
       const staticLabel = screen.getByText(`${name} static`)
       expect(staticLabel.parentElement).toHaveClass('bg-bg-base', 'border-border-strong')

@@ -39,7 +39,7 @@ function makeRows(count: number): DemoRow[] {
   }))
 }
 
-// Row 0's details are twice as tall, so closing it for another row shrinks the list. An added row is
+// Row 0's details are twice as tall, so closing it for another shrinks the list. An added row is
 // taller than the list's estimate, the others shorter.
 function DemoRowView({
   row,
@@ -280,7 +280,7 @@ const drift = (row: { testId: string; top: number }) => headerTop(row.testId) - 
 const expectInPlace = (row: { testId: string; top: number }) =>
   expect(Math.abs(drift(row))).toBeLessThanOrEqual(1)
 
-/** Presses the button and renders before returning, so a check right after sees that same commit. */
+/** Presses the button and renders before returning, so a check right after sees that commit. */
 const pressNow = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
 function touchOn(target: Element) {
@@ -339,10 +339,7 @@ export const SingleOpenHandsEachRowItsState: Story = {
   },
 }
 
-/**
- * A host that gives each row its own expansion keeps a Calls row and a Logs row open at once, each
- * pushing the rows below it down.
- */
+/** A host's per-row expansion keeps a Calls and a Logs row open at once, each pushing rows down. */
 export const HostKeepsTwoRowsOpen: Story = {
   args: { count: 0 },
   render: () => <SectionsHarness />,
@@ -455,10 +452,7 @@ export const FocusRowLeavingTheListIsDone: Story = {
   },
 }
 
-/**
- * Scrolled down, an insert at the top, an insert mid-list and a row growing, all above the view,
- * leave the row at the top of the view where it was. The two inserts hold in the same commit.
- */
+/** Inserts and row growth above the view don't move the top row; inserts hold in their commit. */
 export const ChangesAboveKeepTheVisibleRowInPlace: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -490,10 +484,7 @@ export const ChangesAboveKeepTheVisibleRowInPlace: Story = {
   },
 }
 
-/**
- * At the very end of the list, a row landing just above the view measures taller than its estimate.
- * The correction waits for the list to grow by it, or the end would refuse the difference.
- */
+/** At the list's end, correcting waits for the list to grow, or the end refuses the difference. */
 export const InsertAboveTheLastRowsKeepsThemInPlace: Story = {
   args: { count: 14, singleOpen: true },
   play: async () => {
@@ -508,10 +499,7 @@ export const InsertAboveTheLastRowsKeepsThemInPlace: Story = {
   },
 }
 
-/**
- * A burst: the second insert lands inside the rest window of the first one's own correction, which
- * isn't the user's scroll, so it is corrected in its own commit too.
- */
+/** A correction isn't a user scroll, so a second insert right after it is corrected at once too. */
 export const BurstOfInsertsHoldsEachOne: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -546,7 +534,7 @@ export const NoCorrectionMidGesture: Story = {
   },
 }
 
-/** The wheel, a scroll key, a scroll event and a held scrollbar each hold the correction to rest. */
+/** The wheel, a scroll key, a scroll event and a held scrollbar each hold correction to rest. */
 export const ScrollInputHoldsTheCorrection: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -592,10 +580,7 @@ export const ScrollInputHoldsTheCorrection: Story = {
   },
 }
 
-/**
- * A user who scrolls to the top while a correction is owed stays there and sees the new row, and
- * nothing is owed when they scroll down again.
- */
+/** Scrolling to the top with a correction owed stays there, shows the new row and owes nothing. */
 export const ScrollingToTheTopDropsTheOwedCorrection: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -639,10 +624,7 @@ export const TouchOutlivingItsRowStillEnds: Story = {
   },
 }
 
-/**
- * Scrolling up over rows no one has measured: their real heights replace estimates as they mount,
- * and the difference must not land as one jump when the scroll rests.
- */
+/** Unmeasured rows take real heights while scrolling up; the difference mustn't jump at rest. */
 export const ScrollingUpOverUnmeasuredRowsRestsInPlace: Story = {
   args: { count: 300, singleOpen: true, initialFocusId: 'row-250', onFocusDone: fn() },
   play: async ({ args }) => {
@@ -660,9 +642,8 @@ export const ScrollingUpOverUnmeasuredRowsRestsInPlace: Story = {
 }
 
 /**
- * An insert above during a scroll up over unmeasured rows is corrected in full: the row being read
- * goes back to where it was just before the insert. Scrolling on over more unmeasured rows first
- * changes nothing about that amount. No measured span holds a scroll of its own.
+ * An insert during a scroll up over unmeasured rows is corrected by exactly what it pushed, even
+ * after scrolling on. No measured span holds a scroll of its own.
  */
 export const InsertDuringALongScrollUpIsCorrectedInFull: Story = {
   args: { count: 300, singleOpen: true, initialFocusId: 'row-250', onFocusDone: fn() },
@@ -705,10 +686,7 @@ export const InsertDuringALongScrollUpIsCorrectedInFull: Story = {
   },
 }
 
-/**
- * At the bottom of a full buffer each insert drops the last row, so nothing can hold the view. What
- * couldn't be corrected is given up: scrolling up afterwards must not pull the reader back down.
- */
+/** At a full buffer's bottom nothing can hold the view: the debt is dropped, not paid later. */
 export const InsertsAtTheCapLeaveNothingOwed: Story = {
   args: { count: 100, singleOpen: true, cap: 100 },
   play: async () => {
@@ -730,7 +708,7 @@ export const InsertsAtTheCapLeaveNothingOwed: Story = {
   },
 }
 
-/** Rows leaving below a reader at the bottom owe nothing, so scrolling up afterwards rests in place. */
+/** Rows leaving below a reader at the bottom owe nothing: scrolling up after rests in place. */
 export const RowsLeavingBelowOweNothing: Story = {
   args: { count: 100, singleOpen: true },
   play: async () => {
@@ -753,10 +731,7 @@ export const RowsLeavingBelowOweNothing: Story = {
   },
 }
 
-/**
- * Two presses in one frame leave the tall row far above closed but not measured again. Scrolling up
- * past it must not land its lost height as a jump at rest.
- */
+/** Two presses in one frame close the far tall row unmeasured: no jump at rest on scrolling up. */
 export const ARowClosedUnmeasuredOwesNothingLater: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -784,9 +759,8 @@ export const ARowClosedUnmeasuredOwesNothingLater: Story = {
 }
 
 /**
- * Opening a row at the end of the list closes the tall one far above. The closed row is measured
- * again (160 px shorter overall), and the browser's own clamp counts toward the correction, so the
- * opened row stays under the pointer.
+ * Opening the end row closes a tall one far above (160 px net shrink): the browser's own clamp
+ * counts toward the correction, so the opened row stays under the pointer.
  */
 export const ClosingAFarRowKeepsTheOpenedOneInPlace: Story = {
   args: { count: 60, singleOpen: true },
@@ -839,10 +813,7 @@ async function furthestWhilePressing(label: string, watched: string) {
   return { furthest, drift: drift(row) }
 }
 
-/**
- * The open row fills the top of the view, its header scrolled off. Pressing the next row closes it,
- * and the pressed header stays under the pointer in every frame.
- */
+/** Pressing the row after an open one whose header is off-screen holds that header every frame. */
 export const OpeningTheNextRowKeepsItsHeaderInPlace: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -858,10 +829,7 @@ export const OpeningTheNextRowKeepsItsHeaderInPlace: Story = {
   },
 }
 
-/**
- * After such a press the view has moved up over other rows. Pressing one of those, with the open
- * row's header in view, holds as any press does.
- */
+/** After such a press, pressing a row above the open one (its header in view) holds too. */
 export const PressingARowAboveTheOpenedOneHoldsItsHeader: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -875,7 +843,7 @@ export const PressingARowAboveTheOpenedOneHoldsItsHeader: Story = {
   },
 }
 
-/** Focuses row 150, opens it past the view's height and scrolls to where the next header is at 330. */
+/** Focuses row 150, opens it past the view's height and scrolls until the next header is at 330. */
 async function openTallFarRow(onFocusDone: unknown) {
   await waitFor(() => expect(onFocusDone).toHaveBeenCalledTimes(1), WAIT)
   await settle()
@@ -887,10 +855,7 @@ async function openTallFarRow(onFocusDone: unknown) {
   await expect(Math.abs(offset - 330)).toBeLessThanOrEqual(1)
 }
 
-/**
- * Closing a row taller than the view brings rows into view that no one has measured. The pressed
- * header holds while they take their real heights.
- */
+/** Closing a row taller than the view mounts unmeasured rows; the pressed header still holds. */
 export const ClosingAFarTallRowHoldsThePressedHeader: Story = {
   args: {
     count: 300,
@@ -985,7 +950,7 @@ async function expectReading(row: { testId: string; top: number }) {
   await expectInPlace(row)
 }
 
-/** Uncovers the list and checks every frame that draws rows; the first has none, they mount in it. */
+/** Uncovers the list and checks every frame drawing rows; the first has none, they mount in it. */
 async function expectReadingFromTheFirstRows(row: { testId: string; top: number }) {
   pressNow(COVER)
   let drawn = 0
@@ -998,10 +963,7 @@ async function expectReadingFromTheFirstRows(row: { testId: string; top: number 
   await expect(drawn).toBeGreaterThan(5)
 }
 
-/**
- * Covered by another screen, the list has no size at all. Shown again, it is where the reader left
- * it, and scrolling up from there rests in place.
- */
+/** Covered (no size at all), then shown: the reader's place holds, also after scrolling up. */
 export const UncoveredListKeepsThePlace: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -1025,10 +987,7 @@ export const UncoveredListKeepsThePlace: Story = {
   },
 }
 
-/**
- * The same at the end of the list, where a row that lost its height while covered would let the
- * browser clamp the offset for good.
- */
+/** At the end, a row losing height under cover would let the browser clamp the offset for good. */
 export const UncoveredListKeepsItsEnd: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {

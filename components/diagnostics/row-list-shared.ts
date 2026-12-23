@@ -6,7 +6,7 @@ export type HubRowListProps<T> = {
   items: readonly T[]
   keyOf: (item: T) => string
   renderRow: (item: T, expansion: RowExpansion | undefined) => ReactNode
-  /** With `onExpandedChange`, the list holds one open row (null: none) and hands each row its state. */
+  /** With `onExpandedChange`, the list holds one open row (null: none) and gives rows state. */
   expandedId?: string | null
   onExpandedChange?: (id: string | null) => void
   /** One-shot: scrolled into view, then `onFocusDone`; done at once when no item has this key. */
@@ -16,7 +16,7 @@ export type HubRowListProps<T> = {
   footer?: ReactNode
 }
 
-/** Undefined unless the list holds single-open; closing a row that isn't the open one does nothing. */
+/** Undefined unless the list holds single-open; closing a row that isn't open does nothing. */
 export function rowExpansion(
   key: string,
   expandedId: string | null | undefined,

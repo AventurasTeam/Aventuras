@@ -10,8 +10,7 @@ import { diagnosticsHubStore, type HubTabId } from '@/lib/stores'
 
 import { useHeldArrival } from './use-held-arrival'
 
-// Stubbed at the module boundary, as hooks/use-is-route-focused.test.tsx does: the real package
-// reaches react-native's Flow source. Each hub gets a navigation of its own through this context.
+// The real package reaches react-native's Flow source; each hub's navigation comes via context.
 vi.mock('@react-navigation/native', async () => {
   const { createContext } = await import('react')
   return { NavigationContext: createContext<unknown>(undefined) }

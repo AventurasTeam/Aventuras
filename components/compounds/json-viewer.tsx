@@ -15,19 +15,13 @@ type JSONViewerProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   className?: string
-  /**
-   * One text button in the header, before the close × where there is one; a press closes the
-   * viewer, then calls `onPress`.
-   */
+  /** Header text button, ahead of any close ×. A press closes the viewer, then calls `onPress`. */
   headerAction?: { label: string; onPress: () => void }
   /** The footer's "edit raw" hint; default true. Off for a record that will never be edited. */
   editHint?: boolean
 } & (
   | {
-      /**
-       * Row name shown after `Raw JSON ·` in the header. Truncated with
-       * ellipsis if it overflows the drawer width.
-       */
+      /** Row name shown after `Raw JSON ·` in the header, ellipsized if it overflows. */
       name: string
       title?: never
     }

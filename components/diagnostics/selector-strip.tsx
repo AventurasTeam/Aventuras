@@ -16,10 +16,7 @@ function selectedStoryId(state: HubState): string | null {
   return state.selection.status === 'none' ? null : state.selection.storyId
 }
 
-/**
- * The story row under the tab strip: Story and Branch on tablet and desktop, the story alone on
- * phone, where the story-anchored tabs place `HubBranchPicker` in their own filter row.
- */
+/** Story and Branch; on phone Story alone, so story-anchored tabs place `HubBranchPicker`. */
 export function HubSelectorStripView({
   stories,
   onPickStory,

@@ -18,8 +18,7 @@ export async function setDiagnosticsEnabled(value: boolean, ctx: DbCtx): Promise
   try {
     await persist(ctx, { enabled: value })
   } catch (error) {
-    // A stale off-write landed: the buffers and the hub's view state go, as off means, though the
-    // store still shows on.
+    // A stale off-write landed: clear as off means, though the store still shows on.
     if (!value && error instanceof AppSettingsStaleStoreError) {
       clearBuffers()
       diagnosticsHubStore.reset()

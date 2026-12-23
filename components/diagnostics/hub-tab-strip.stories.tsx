@@ -188,10 +188,7 @@ export const PhoneSelect: Story = {
   },
 }
 
-/**
- * Severity is never colour alone: the spoken text names the tone; the pill takes Tag's colours. A
- * zero count is drawn like any other.
- */
+/** Severity is never colour alone (text names the tone, Tag colours the pill); zero still draws. */
 export const BadgeLabelsPerTone: Story = {
   render: () => (
     <View className="flex-row gap-3">

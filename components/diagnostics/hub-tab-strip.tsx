@@ -32,10 +32,7 @@ function TabRow({ entry, selected }: { entry: HubTabEntry; selected: boolean }) 
   )
 }
 
-/**
- * The hub's tabs: a strip on desktop; a dropdown Select on tablet and phone, where five labels
- * with badges overflow (tabs.md → Tab-strip overflow rule).
- */
+/** Strip on desktop, dropdown Select below it (tabs.md → Tab-strip overflow rule). */
 export function HubTabStrip({ entries }: { entries: readonly HubTabEntry[] }): ReactElement {
   const tier = useTier()
   const active = diagnosticsHubStore.useHub(activeTabOf)

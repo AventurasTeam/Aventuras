@@ -32,8 +32,8 @@ export type HubTabEntry = {
 /** The tab the hub opens on while none has been chosen. */
 export const DEFAULT_HUB_TAB: HubTabId = 'turns'
 
-// Canon's strip order. A later slice replaces its own entry here and edits no shell file; every
-// label is its tab's `diagnostics:tabs.<id>` copy.
+// Canon's strip order. A real tab replaces its placeholder here and edits no shell file; its label
+// is its `diagnostics:tabs.<id>` copy.
 export const HUB_TABS: readonly HubTabEntry[] = [
   placeholderEntry('probe', true),
   placeholderEntry('turns', true),

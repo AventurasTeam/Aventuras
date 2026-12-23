@@ -14,9 +14,8 @@ function hubParamOf(branchId: string | undefined, storyId: string | undefined): 
 }
 
 /**
- * Hands each `branch` or `story` param that arrives to the hub store once, then clears both from
- * the route, so the same param arriving again later is applied again; `branch` wins (C2). A mount
- * with neither refreshes the stored selection instead.
+ * Applies each arriving `branch`/`story` param once and clears it, so a repeat applies again;
+ * `branch` wins (C2). A mount with neither refreshes the stored selection instead.
  */
 export function useHubParams(
   params: HubRouteParams,

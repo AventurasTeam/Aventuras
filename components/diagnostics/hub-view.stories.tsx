@@ -173,7 +173,7 @@ export const DesktopStripOpensOnTurns: Story = {
   },
 }
 
-/** Criterion 12: only the active body mounts, and Call log shows neither the prompt nor the strip. */
+/** Criterion 12: only the active body mounts; Call log shows neither the prompt nor the strip. */
 export const OnlyTheActiveBodyMounts: Story = {
   play: async () => {
     diagnosticsHubStore.openTab('calls')
@@ -201,7 +201,7 @@ export const AppGlobalBodyMountsWhileResolving: Story = {
   },
 }
 
-/** Criterion 12: `resolving` shows the loading line and no body, with an arrival held and without. */
+/** Criterion 12: `resolving` shows the loading line and no body, with or without a held arrival. */
 export const ResolvingShowsTheLoadingLine: Story = {
   play: async () => {
     const release = reads.hold()

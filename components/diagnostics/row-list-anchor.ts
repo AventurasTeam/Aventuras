@@ -120,7 +120,7 @@ export function createScrollOwner({
     if (el === null || anchor === null || suspended || !settled()) return
     const before = el.scrollTop
     const clamped = before < lastOffset && before >= el.scrollHeight - el.clientHeight - 1
-    // Rows shrinking above can leave the browser to clamp the offset: that part is already corrected.
+    // Rows shrinking above can make the browser clamp the offset: that part is already corrected.
     if (clamped && owed < 0) {
       owed = Math.min(0, owed + lastOffset - before)
       ownWrite = before
@@ -139,13 +139,13 @@ export function createScrollOwner({
       const after = el.scrollTop
       lastOffset = after
       if (after !== before) ownWrite = after
-      // A pixel's rounding stays owed; what the list's end refused is given up, or it would land as a
-      // jump once the user scrolls away from the end.
+      // A pixel's rounding stays owed; what the list's end refused is given up, or it would land as
+      // a jump once the user scrolls away from the end.
       const left = owed - (after - before)
       owed = Math.abs(left) < 1 ? left : 0
     }
-    // A correction or a clamp can have changed which row is at the top. The rows it brought into view
-    // still push the held row as they measure, so it changes hands once they have.
+    // A correction or a clamp can have changed which row is at the top. The rows it brought into
+    // view still push the held row as they measure, so it changes hands once they have.
     if (el.scrollTop <= AT_TOP_PX || measuredDownTo(anchor.key, el)) pick()
   }
 
@@ -217,8 +217,8 @@ export function createScrollOwner({
       atRest()
     },
     /**
-     * A row the scroll mounted swaps its estimate for its height. That shift goes by with the scroll;
-     * owed, it would add up over many rows into one jump at rest.
+     * A row the scroll mounted swaps its estimate for its height. That shift goes by with the
+     * scroll; owed, it would add up over many rows into one jump at rest.
      */
     onSizeChange({ index, key }: VirtualItem, delta: number): void {
       if (!scrolledIn.delete(String(key)) || anchor === null) return

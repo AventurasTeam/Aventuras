@@ -2,9 +2,8 @@ import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { diagnosticsHubStore, type HubTabId, type PendingArrival } from '@/lib/stores'
 
 /**
- * The arrival held for `tab`, null in a hub whose route isn't focused, so one hub applies it. Takes
- * any tab id, to keep hook order across tabs: calls and logs type as null, as does probe, which no
- * arrival targets yet (7b.7).
+ * The arrival held for `tab`, null unless this hub's route is focused, so only one hub applies it.
+ * Takes any tab id to keep hook order; calls, logs and probe (no arrivals yet, M7b) type as null.
  */
 export function useHeldArrival<T extends HubTabId>(
   tab: T,

@@ -1,11 +1,5 @@
-// MultiSelect stories — Basic · Partial · None · Disabled · DisabledWhileOpen
-// · PerOptionDisabled · NarrowContainer · ThemeMatrix (partial) · ListDisabled
-// · LeadingMark · LeadingMarkInSheetList.
-// ThemeMatrix is partial per the
-// portal-skip rule in docs/ui/components.md → Storybook story conventions:
-// the open overlay portals to document.body, escaping per-row dataSet
-// scoping. Theme verification for the open branch uses the toolbar global
-// theme switcher (web) or <ThemePicker /> on the dev page (native).
+// ThemeMatrix is partial: the open overlay portals past the per-row dataSet scope; check it with
+// the theme switcher (docs/ui/components.md → Storybook story conventions).
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'

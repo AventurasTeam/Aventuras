@@ -8,9 +8,8 @@ import { surfaceOnStoryStack } from './story-stack'
 import { useSurfaceNavigate } from './use-surface-navigate'
 
 /**
- * Opens App Settings or the hub: pops back to one on the story's stack (`story`, else the open one),
- * else pushes, since popping to one off that stack would leave the story past both leave guards
- * (principles.md → Stack-aware Return). With no story it pops back.
+ * Opens App Settings or the hub: pops back if on `story`'s stack (default: the open one) or with no
+ * story, else pushes: popping off-stack skips leave guards (principles.md → Stack-aware Return).
  */
 export function useAboveStoryNavigate(
   story: { storyId: string; branchId: string } | undefined,

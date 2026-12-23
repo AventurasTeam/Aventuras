@@ -128,7 +128,7 @@ export function HubRowList<T>({
   const [open, setOpen] = useState({ key: expandedId, closed: expandedId })
   if (open.key !== expandedId) setOpen({ key: expandedId, closed: open.key })
 
-  // The focus row, the open row and the row holding DOM focus stay mounted when scrolled away.
+  // Kept rows stay mounted when scrolled away.
   const kept = new Set<number>()
   for (const key of [focusId, expandedId, open.closed, focusedKey]) {
     if (key == null) continue

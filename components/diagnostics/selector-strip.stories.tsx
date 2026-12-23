@@ -178,7 +178,7 @@ export const BranchPickerAtXs: Story = {
   },
 }
 
-/** `hold()` keeps a pick `resolving` until released, as the hub view's loading plays need. */
+/** `hold()` keeps a pick `resolving` until released. */
 export const HeldReadKeepsTheSelectionResolving: Story = {
   play: async () => {
     const release = reads.hold()

@@ -341,9 +341,8 @@ function failStoryBranches(): void {
 }
 
 /**
- * Holds one read of one id until the test settles the gate, then lands the real result (or throws
- * what the gate rejects with). `reached` resolves once that read is called. Holds stack over the
- * port in use.
+ * Holds one read of one id until the gate settles, then lands the real result or throws its
+ * rejection. `reached` resolves on the call. Holds stack over the port in use.
  */
 function holdRead(read: keyof HubReads, heldId: string) {
   const gate = Promise.withResolvers<void>()

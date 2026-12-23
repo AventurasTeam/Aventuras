@@ -58,7 +58,7 @@ export function currentSelectionSeq(): number {
   return selectionSeq
 }
 
-/** The last `none` or `ready` selection written (`none` after reset); what a failed change restores. */
+/** Last `none` or `ready` selection written (`none` after reset); a failed change restores it. */
 export function lastSettledSelection(): SettledSelection {
   return settled
 }

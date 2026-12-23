@@ -11,10 +11,7 @@ import { formatJSON } from './json-block-format'
 
 type JSONBlockProps = (
   | {
-      /**
-       * Pretty-printed with `JSON.stringify(_, null, 2)`, `String(data)` for circular refs. A
-       * string is JSON too: quoted, its newlines escaped.
-       */
+      /** Pretty-printed as JSON, a string quoted and escaped; `String(data)` on circular refs. */
       data: unknown
       text?: never
     }

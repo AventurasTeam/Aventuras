@@ -21,9 +21,8 @@ const PRESS_CLASS = cn(
 )
 
 /**
- * A row's run id: an info chip with the short id, named by the full id. With `onPress` it is a
- * plain button, not a toggle (a pressable Chip announces itself as one). Without an id, a dashed
- * placeholder that is never pressable.
+ * A row's run id: an info chip (short id, named by the full one), or a dashed, never-pressable
+ * placeholder. `onPress` makes a plain button: a pressable Chip announces itself as a toggle.
  */
 export function ActionIdChip({ actionId, onPress }: ActionIdChipProps): ReactElement {
   const hitSlop = useChipHitSlop()

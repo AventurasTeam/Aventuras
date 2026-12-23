@@ -41,8 +41,7 @@ describe('lib/i18n', () => {
     expect(t('onboarding:shell.progress', { step: 3 })).toBe('Step 3 of 4')
   })
 
-  // Before 26.5.4 i18next wrote a value at the first copy of its placeholder's text, which could
-  // sit inside a value it had already written.
+  // Pins i18next 26.5.4+: earlier ones could write a value inside an already-written one.
   it('writes each value at its own placeholder when an earlier value holds that text', () => {
     expect(
       t('history:rowLabelWithEntry', { op: 'update', name: 'Rope {{entry}} x', entry: 'entry_7' }),
