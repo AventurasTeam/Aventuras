@@ -1484,8 +1484,9 @@ describe('isRetrievalBump', () => {
       createdAt: logPosition,
     })
     await t.db.insert(deltas).values([
-      update('dl_bare', 1, { retrievalCount: 0 }),
-      update('dl_meta', 2, { retrievalCount: 1, $machinePin: true }),
+      // Undo counts run in log order, so the bump sits between two counts.
+      update('dl_meta', 1, { retrievalCount: 0, $machinePin: true }),
+      update('dl_bare', 2, { retrievalCount: 1 }),
       update('dl_mixed', 3, { retrievalCount: 2, source: null }),
       // One key that isn't the count, as a single-field awareness edit writes.
       update('dl_source', 4, { source: null }),
@@ -1499,8 +1500,8 @@ describe('isRetrievalBump', () => {
       .orderBy(asc(deltas.logPosition))) as Delta[]
 
     expect(written.map((d) => [d.id, isRetrievalBump(d)])).toEqual([
-      ['dl_bare', true],
       ['dl_meta', false],
+      ['dl_bare', true],
       ['dl_mixed', false],
       ['dl_source', false],
       ['dl_decay', false],
