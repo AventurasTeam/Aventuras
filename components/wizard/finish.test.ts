@@ -1936,31 +1936,31 @@ describe('finishWizard — clean term lists', () => {
       [
         {
           ...leadCast(),
-          tags: ['sea born', 'sea   born'],
+          tags: ['sea born', 'sea   born', 'Captain', 'captain'],
           traits: ['former  soldier', 'former soldier', 'scarred', 'Brave', 'brave'],
-          drives: ['caf\u00e9 regular', 'cafe\u0301 regular'],
+          drives: ['caf\u00e9 regular', 'cafe\u0301 regular', 'Revenge', 'revenge'],
         },
         {
           ...emptyCastDraft('faction', FACTION_ID),
           name: 'The Charterhouse',
-          agenda: ['keep the wells', 'keep  the   wells'],
+          agenda: ['keep the wells', 'keep  the   wells', 'Tax the ferry', 'tax the ferry'],
         },
       ],
-      [loreRow({ tags: ['salt trade', '  salt  trade '] })],
+      [loreRow({ tags: ['salt trade', '  salt  trade ', 'Myth', 'myth'] })],
     )
 
     const rows = await db.select().from(entities)
     const lead = rows.find((r) => r.id === LEAD_ID)
-    expect(lead?.tags).toEqual(['sea born'])
+    expect(lead?.tags).toEqual(['sea born', 'Captain', 'captain'])
     expect(lead?.state).toMatchObject({
       traits: ['former soldier', 'scarred', 'Brave', 'brave'],
-      drives: ['caf\u00e9 regular'],
+      drives: ['caf\u00e9 regular', 'Revenge', 'revenge'],
     })
     expect(rows.find((r) => r.id === FACTION_ID)?.state).toEqual({
-      agenda: ['keep the wells'],
+      agenda: ['keep the wells', 'Tax the ferry', 'tax the ferry'],
     })
     const [loreEntry] = await db.select().from(lore)
-    expect(loreEntry.tags).toEqual(['salt trade'])
+    expect(loreEntry.tags).toEqual(['salt trade', 'Myth', 'myth'])
   })
 
   it('leaves the agenda key absent when every agenda item is blank', async () => {
