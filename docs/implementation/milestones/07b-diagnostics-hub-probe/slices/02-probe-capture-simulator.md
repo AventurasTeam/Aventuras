@@ -923,6 +923,16 @@ answers are in [Implementation notes](#implementation-notes).
   `skipped_for_budget`; one a pool holds still counts by its pool outcome
   alone. `CAPTURE_VERSION` stays 8: no version 8 capture was written on
   `main` before the change.
+- **A provider key is redacted from a failure's text.** The capture hid
+  a key that an embed error quoted, while the same text went raw into the
+  logs and the story's failure entry. That gap was older than the slice.
+  The text is now redacted where it is built, in
+  `describeProviderError` and `recognizeOverflow`
+  (`lib/ai/transport/classify-provider-error.ts`), for every provider
+  call ([observability.md → Privacy](../../../../observability.md#privacy)).
+  The call log's copy of a refused response's body is redacted too
+  ([Header redaction](../../../../observability.md#header-redaction)), so
+  an error body on 7b.4's Call log can show `***`.
 
 ### What differs from the brief
 

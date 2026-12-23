@@ -117,13 +117,12 @@ slice-planning gate forces its resolution before that slice is planned.
   substring pass and show `***`. `provider.narrative_stream_failed`
   logs a bare `redactUrl` too (`lib/pipeline/definitions/per-turn.ts`).
   It takes a user typing the key into the endpoint's path, which the
-  endpoint fields accept. Canon disagrees with itself: Header
-  redaction's "Net effect" says keys never reach the store, and Privacy
-  says the URL pass never touches a path. Older than Slice 7b.1, whose
-  review found it (2026-12-23). **Settled by** running the substring
-  pass on every stored URL, which also blanks a host that equals a short
-  conventional key (`http://ollama:11434` with the key `ollama`), or by
-  stating the limit in "Net effect".
+  endpoint fields accept. `docs/observability.md`'s "Net effect" states
+  the limit. Older than Slice 7b.1, whose review found it (2026-12-23).
+  **Settled by** running the substring pass on every stored URL, which
+  also blanks a host that equals a short conventional key
+  (`http://ollama:11434` with the key `ollama`), or by ruling the stated
+  limit enough.
 
 - **A model's license tag can point the attested text at another
   repo.** `fetchStandardLicenseText`
@@ -255,19 +254,17 @@ slice-planning gate forces its resolution before that slice is planned.
   - `e2e/harness/db.ts` reads the latest capture with two near-identical
     queries.
 
-- **A provider key echoed in an embed error is stored raw in the story.**
-  When a gateway answers an embed call with an error that quotes the key,
-  the probe capture redacts it, and the same text goes unredacted into
-  the phase's failure: `pipeline.phase_failed` logs it
-  (`lib/pipeline/runtime/orchestrator.ts`), and `toSystemFailureMeta`
-  (`lib/actions/story-entries/system-entry.ts`) saves it as the failure
-  entry's `systemFailure.detail`, on disk. Reproduced with a mocked 401
-  through `embedViaProvider` at Slice 7b.2's review (2026-12-23); older
-  than the slice. The narrative path reads the same way and wasn't run.
-  `docs/observability.md`'s "Net effect" says keys never reach the store.
-  **Settled by** redacting in `describeProviderError`
-  (`lib/ai/transport/classify-provider-error.ts`), which every provider
-  failure's text passes through, or where the pipeline builds its error.
+- **A refusal's header that quotes the key stays readable in the call
+  log.** `redactHeaderValue` (`lib/diagnostics/sinks/http-redaction.ts`)
+  matches a header's whole value, so a `www-authenticate` whose
+  `error_description` names the refused key is stored as it came, while
+  the same row's body shows `***`. In memory only, while diagnostics are
+  on. Run against the sink at Slice 7b.2's follow-up (2026-12-23); older
+  than the slice. `docs/observability.md`'s "Net effect" states the limit.
+  **Settled by** running `redactSecretsInText` on a refused response's
+  header values, whose six-character floor keeps out the short-key false
+  positives exact matching was chosen for, or by ruling the stated limit
+  enough.
 
 - **A failed database read is reported as its SQL, without the reason.**
   Drizzle's desktop driver wraps a failed query in `DrizzleQueryError`,
