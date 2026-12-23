@@ -66,12 +66,12 @@ const capturedValues = (row: CaptureCandidate): SimulatedValues => ({
 })
 
 const seatsOf = (ranked: RankedType): SimulatedSeat[] =>
-  ranked.selected.map((r) => ({
-    via: 'vector' in r ? 'ranked' : 'keyword',
-    target_kind: r.kind,
-    target_id: r.id,
-    display_name: r.displayName,
-  }))
+  ranked.selected.map((r): SimulatedSeat => {
+    const named = { target_id: r.id, display_name: r.displayName }
+    return 'vector' in r
+      ? { via: 'ranked', target_kind: r.kind, ...named }
+      : { via: 'keyword', target_kind: r.kind, ...named }
+  })
 
 function expectAsRanked(
   sim: TypeSimulation,
@@ -650,14 +650,11 @@ describe('the deep path', () => {
   })
 })
 
-type Refused = { refusal: SimulationRefusal; field: string | null }
-
-const refusalOf = (run: () => unknown): Refused => {
+const refusalOf = (run: () => unknown): SimulationRefusal => {
   try {
     run()
   } catch (error) {
-    if (error instanceof SimulationRefusedError)
-      return { refusal: error.refusal, field: error.field }
+    if (error instanceof SimulationRefusedError) return error.refusal
     throw error
   }
   throw new Error('expected the simulation to be refused')
@@ -833,7 +830,7 @@ describe('simulateCapture — refusals', () => {
         const run = () => simulateCapture(failed(fixture[mode], reason), {})
         expect(run).toThrow(SimulationRefusedError)
         expect(run).toThrow(`a failed capture (${reason}) cannot be simulated`)
-        expect(refusalOf(run)).toEqual({ refusal: 'failed-capture', field: null })
+        expect(refusalOf(run)).toEqual({ reason: 'failed-capture' })
       },
     )
 
@@ -841,21 +838,20 @@ describe('simulateCapture — refusals', () => {
       const { retrievalBudgets: _, ...params } = fixture[mode].params
       const unreadable = { ...fixture[mode], params } as ProbeCapturePayload
       expect(refusalOf(() => simulateCapture(failed(unreadable), {}))).toEqual({
-        refusal: 'failed-capture',
-        field: null,
+        reason: 'failed-capture',
       })
     })
 
     it('refuses a failed capture before an out-of-range edit', () => {
       const run = () =>
         simulateCapture(failed(fixture[mode]), { ranker: { minScoreThreshold: 1.5 } })
-      expect(refusalOf(run)).toEqual({ refusal: 'failed-capture', field: null })
+      expect(refusalOf(run)).toEqual({ reason: 'failed-capture' })
     })
 
     it.each(OUT_OF_RANGE)('refuses %s as out-of-range', (_label, field, edit) => {
       const run = () => simulateCapture(fixture[mode], edit)
       expect(run).toThrow(SimulationRefusedError)
-      expect(refusalOf(run)).toEqual({ refusal: 'out-of-range', field })
+      expect(refusalOf(run)).toEqual({ reason: 'out-of-range', field })
     })
 
     it.each(BROKEN_CAPTURES)(
@@ -863,7 +859,7 @@ describe('simulateCapture — refusals', () => {
       (_label, field, damage) => {
         const run = () => simulateCapture(damage(fixture[mode]), {})
         expect(run).toThrow(SimulationRefusedError)
-        expect(refusalOf(run)).toEqual({ refusal: 'out-of-range', field })
+        expect(refusalOf(run)).toEqual({ reason: 'out-of-range', field })
       },
     )
 
@@ -877,7 +873,7 @@ describe('simulateCapture — refusals', () => {
     it('refuses a capture holding no lore budget under an empty edit', () => {
       const run = () => simulateCapture(withoutBudget(fixture[mode], 'lore'), {})
       expect(run).toThrow(SimulationRefusedError)
-      expect(refusalOf(run)).toEqual({ refusal: 'out-of-range', field: 'retrievalBudgets.lore' })
+      expect(refusalOf(run)).toEqual({ reason: 'out-of-range', field: 'retrievalBudgets.lore' })
     })
 
     // The merge walks the captured record's keys, so an edit can't add one the capture lacks.
@@ -885,7 +881,7 @@ describe('simulateCapture — refusals', () => {
       const run = () =>
         simulateCapture(withoutBudget(fixture[mode], 'lore'), { budgets: { lore: 500 } })
       expect(run).toThrow(SimulationRefusedError)
-      expect(refusalOf(run)).toEqual({ refusal: 'out-of-range', field: 'retrievalBudgets.lore' })
+      expect(refusalOf(run)).toEqual({ reason: 'out-of-range', field: 'retrievalBudgets.lore' })
     })
 
     it('reads a value equal to the captured one as no edit', () => {
@@ -922,7 +918,7 @@ describe('simulateCapture — refusals', () => {
   it.each(LIGHT_REFUSED_EDITS)('refuses a light capture edit of %s', (field, edit) => {
     const run = () => simulateCapture(fixture.light, edit(fixture.light.params.ranker))
     expect(run).toThrow(SimulationRefusedError)
-    expect(refusalOf(run)).toEqual({ refusal: 'light-capture-edit', field })
+    expect(refusalOf(run)).toEqual({ reason: 'light-capture-edit', field })
   })
 
   it.each(LIGHT_REFUSED_EDITS)('simulates a deep capture edit of %s', (_field, edit) => {
@@ -957,11 +953,11 @@ describe('simulateCapture — refusals', () => {
       })
 
     expect(refusalOf(badRanker)).toEqual({
-      refusal: 'out-of-range',
+      reason: 'out-of-range',
       field: 'ranker.minScoreThreshold',
     })
     expect(refusalOf(badBudget)).toEqual({
-      refusal: 'out-of-range',
+      reason: 'out-of-range',
       field: 'retrievalBudgets.lore',
     })
   })
@@ -972,7 +968,7 @@ describe('simulateCapture — refusals', () => {
         budgets: { chapters: -1 },
         ranker: { minScoreThreshold: 1.5 },
       })
-    expect(refusalOf(run)).toEqual({ refusal: 'out-of-range', field: 'ranker.minScoreThreshold' })
+    expect(refusalOf(run)).toEqual({ reason: 'out-of-range', field: 'ranker.minScoreThreshold' })
   })
 
   it('refuses a failed capture before reading its rows', () => {
@@ -982,8 +978,7 @@ describe('simulateCapture — refusals', () => {
 
     expect(() => simulateCapture(unreadable, {})).toThrow(/carries no mmr_score/)
     expect(refusalOf(() => simulateCapture(failed(unreadable), {}))).toEqual({
-      refusal: 'failed-capture',
-      field: null,
+      reason: 'failed-capture',
     })
   })
 
@@ -1020,7 +1015,7 @@ describe('simulateCapture — refusals', () => {
           kwBoost: ranker.kwBoost + 0.2,
         },
       })
-    expect(refusalOf(run)).toEqual({ refusal: 'light-capture-edit', field: 'ranker.kwBoost' })
+    expect(refusalOf(run)).toEqual({ reason: 'light-capture-edit', field: 'ranker.kwBoost' })
   })
 
   it('simulates a light capture whose weights equal the captured ones', () => {

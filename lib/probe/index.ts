@@ -40,6 +40,7 @@ export { buildCaptureSummary, captureSummarySchema } from './summary'
 export type { CaptureSummary } from './summary'
 export { simulateCapture, SimulationRefusedError } from './simulate'
 export type {
+  EditedLeaf,
   SimulatedRow,
   SimulatedSeat,
   SimulatedValues,
