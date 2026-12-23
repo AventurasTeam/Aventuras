@@ -614,7 +614,7 @@ const withRanker = (
 const withBudget = (
   payload: ProbeCapturePayload,
   type: RetrievalType,
-  budget: number | null | undefined,
+  budget: number | null,
 ): ProbeCapturePayload => ({
   ...payload,
   params: {
@@ -623,7 +623,19 @@ const withBudget = (
   },
 })
 
-// A decoded capture is never schema-checked: a field can be missing, or the null JSON stores for NaN.
+const withoutThreshold = (payload: ProbeCapturePayload): ProbeCapturePayload => {
+  const { minScoreThreshold: _, ...ranker } = payload.params.ranker
+  return { ...payload, params: { ...payload.params, ranker: ranker as RankerParams } }
+}
+
+const withoutBudget = (payload: ProbeCapturePayload, type: RetrievalType): ProbeCapturePayload => {
+  const { [type]: _, ...budgets } = payload.params.retrievalBudgets
+  const retrievalBudgets = budgets as Record<RetrievalType, number>
+  return { ...payload, params: { ...payload.params, retrievalBudgets } }
+}
+
+// decodeCapture checks the ranker params but not the budgets: only a budget can reach the simulator
+// broken from a stored capture, a threshold only from a payload damaged after decode.
 const BROKEN_CAPTURES: [
   label: string,
   field: string,
@@ -633,7 +645,7 @@ const BROKEN_CAPTURES: [
   [
     'no minScoreThreshold',
     'ranker.minScoreThreshold',
-    (p) => withRanker(p, { minScoreThreshold: undefined as unknown as number }),
+    withoutThreshold,
     { ranker: { minScoreThreshold: 0.2 } },
   ],
   [
@@ -652,12 +664,6 @@ const BROKEN_CAPTURES: [
     'a null lore budget',
     'retrievalBudgets.lore',
     (p) => withBudget(p, 'lore', null),
-    { budgets: { lore: 500 } },
-  ],
-  [
-    'no lore budget',
-    'retrievalBudgets.lore',
-    (p) => withBudget(p, 'lore', undefined),
     { budgets: { lore: 500 } },
   ],
   [
@@ -719,6 +725,20 @@ describe('simulateCapture — refusals', () => {
         expect(() => simulateCapture(damage(fixture[mode]), repair)).not.toThrow()
       },
     )
+
+    it('refuses a capture holding no lore budget under an empty edit', () => {
+      const run = () => simulateCapture(withoutBudget(fixture[mode], 'lore'), {})
+      expect(run).toThrow(SimulationRefusedError)
+      expect(refusalOf(run)).toEqual({ refusal: 'out-of-range', field: 'retrievalBudgets.lore' })
+    })
+
+    // The merge walks the captured record's keys, so an edit can't add one the capture lacks.
+    it('still refuses a capture holding no lore budget when the edit supplies one', () => {
+      const run = () =>
+        simulateCapture(withoutBudget(fixture[mode], 'lore'), { budgets: { lore: 500 } })
+      expect(run).toThrow(SimulationRefusedError)
+      expect(refusalOf(run)).toEqual({ refusal: 'out-of-range', field: 'retrievalBudgets.lore' })
+    })
 
     it('reads a value equal to the captured one as no edit', () => {
       const { ranker, retrievalBudgets } = fixture[mode].params
