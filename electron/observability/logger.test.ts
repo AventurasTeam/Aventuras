@@ -317,6 +317,18 @@ describe('mainLog', () => {
       expect(page.listenerCount()).toBe(0)
     })
 
+    it('outlives its predecessor when an earlier listener of the teardown event subscribes again', () => {
+      const page = fakeSender()
+      page.sender.on('did-navigate', () => subscribeMainLogs(page.sender))
+      subscribeMainLogs(page.sender)
+
+      // The event still reaches the replaced registration: an emitter fires a snapshot of its list.
+      page.fire('did-navigate')
+      emitNumbered(0, 1)
+
+      expect(page.ns()).toEqual([0])
+    })
+
     it('drains to a sender that subscribes again', () => {
       const page = fakeSender((sendCount) => {
         if (sendCount === 1) throw new Error('send failed')
