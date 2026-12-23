@@ -160,3 +160,15 @@ slice-planning gate forces its resolution before that slice is planned.
   - Gating model and Performance budget call the `ALWAYS_RECORDED`
     bypass a store write; Console mirroring says it covers the console
     too.
+
+- **Three repeats around the capture engine are left in place.** Found by
+  the simplify pass at Slice 7b.1's review (2026-12-23); none is a
+  defect. **Settled by** folding each in when its file is next edited, or
+  dropping it:
+  - `lib/ai/transport/fetch.ts` builds the `completeCall` payload six
+    times. The order of the calls around each matters.
+  - `chained-and-parallel`, `orchestrator.happy` and
+    `orchestrator-hardening` (`lib/pipeline/__tests__/`) look a capture
+    up by hand where `captureOf` in `turn-capture.ts` would do.
+  - `fetch.test.ts` and `timeout-name.test.ts` (`lib/ai/transport/`)
+    each fake a fetch that never answers.
