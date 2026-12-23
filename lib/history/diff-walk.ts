@@ -25,7 +25,7 @@ import {
 } from '@/lib/db'
 import { isJsonObject } from '@/lib/json-object'
 
-import type { DiffTable } from './field-labels'
+import type { DiffTable, HistoryTable } from './field-labels'
 import { HELD_KEY, HOLDING_TABLES, namesOf } from './link-ends'
 import type { HistoryLinkTable } from './link-rows'
 import { DIFF_TABLES, refIdsOf, type DiffValues } from './prose-fields'
@@ -96,7 +96,7 @@ type HeldTable = HistoryLinkTable | 'translations'
 // Keys per delete-cascade.ts → PAYLOAD_KEY. Holders are the tables whose deletes cascade the row:
 // entity-cascade.ts, rowCascade, happeningCascade (register-happenings.ts).
 const HELD_BY: Readonly<
-  Record<HeldTable, { readonly key: string; readonly holders: readonly DiffTable[] }>
+  Record<HeldTable, { readonly key: string; readonly holders: readonly HistoryTable[] }>
 > = {
   character_relationships: { key: HELD_KEY.character_relationships, holders: ['entities'] },
   happening_involvements: { key: HELD_KEY.happening_involvements, holders: HOLDING_TABLES },
