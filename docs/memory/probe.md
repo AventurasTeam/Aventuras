@@ -295,10 +295,12 @@ Per capture:
   `kw_boost_value`, and a capture that filed them as candidates would
   invent scores that never existed. Without this list the probe
   under-reports what actually reached the prompt. A seat charges its
-  type's budget, so `assertCaptureShape` proves each entry's
-  `target_kind` (`entity` or `lore`), its boolean `seated` and its finite
-  non-negative `tokens_estimated`: with any of them damaged, the simulator
-  would return a plausible selection the pass never made.
+  type's budget and is listed in the simulated selection, so
+  `assertCaptureShape` proves each entry's `target_kind` (`entity` or
+  `lore`), its string `target_id` and `display_name`, its boolean
+  `seated` and its finite non-negative `tokens_estimated`: with any of
+  them damaged, the simulator would return a plausible selection the pass
+  never made.
 - **Prompt buffer cost.** `prompt_buffer_tokens` — the buffer window
   (mode-dependent rule plus protected-buffer spillover) priced as one
   scalar, not as floor rows: buffered entries carry no retrieval

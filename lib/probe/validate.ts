@@ -206,8 +206,8 @@ export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCa
   for (const type of RETRIEVAL_TYPES) {
     requirePlainObject(`funnels.${type}`, funnels[type])
   }
-  // A seat charges its type's budget: one missing any of these walks to a selection the pass
-  // never made.
+  // A seat charges its type's budget and is listed by identity: one missing any of these
+  // simulates to a selection the pass never made.
   ;(payload.keyword_injections as unknown[]).forEach((row, i) => {
     const field = `keyword_injections[${i}]`
     requirePlainObject(field, row)
@@ -216,6 +216,11 @@ export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCa
     if (typeof seated !== 'boolean')
       throw new CaptureShapeError(`${field}.seated`, `must be a boolean, got ${typeOf(seated)}`)
     requireTokens(`${field}.tokens_estimated`, tokens_estimated)
+    for (const key of ['target_id', 'display_name'] as const) {
+      const value = (row as Record<string, unknown>)[key]
+      if (typeof value !== 'string')
+        throw new CaptureShapeError(`${field}.${key}`, `must be a string, got ${typeOf(value)}`)
+    }
   })
 }
 

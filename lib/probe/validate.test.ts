@@ -443,6 +443,23 @@ describe('assertCaptureShape', () => {
       () => injecting([{ ...INJECTION, tokens_estimated: -5 }]),
       /keyword_injections\[0\]\.tokens_estimated must be a finite non-negative number, got -5/,
     ],
+    ...(['target_id', 'display_name'] as const).flatMap((key) =>
+      [true, false].map((seated): [string, () => Record<string, unknown>, RegExp] => [
+        `a ${seated ? 'seated' : 'cut'} injection with no ${key}`,
+        () => injecting([{ ...INJECTION, seated, [key]: undefined }]),
+        new RegExp(`keyword_injections\\[0\\]\\.${key} must be a string, got undefined`),
+      ]),
+    ),
+    [
+      'an injection whose target_id is null',
+      () => injecting([{ ...INJECTION, target_id: null }]),
+      /keyword_injections\[0\]\.target_id must be a string, got null/,
+    ],
+    [
+      'an injection whose display_name is a number',
+      () => injecting([{ ...INJECTION, display_name: 7 }]),
+      /keyword_injections\[0\]\.display_name must be a string, got number/,
+    ],
     [
       'a second injection with no seated flag',
       () => injecting([INJECTION, { ...INJECTION, seated: undefined }]),
