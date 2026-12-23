@@ -81,6 +81,7 @@ API:
 - `onPress?: () => void` — optional. Without it, the chip renders as a static visual indicator (no `role`, no hover styling).
 - When `onPress` is present, sets `role="button"` + `aria-pressed={selected}`.
 - `disabled?: boolean` — `opacity-50`, no hover, no press.
+- `tone?: 'neutral' | 'success' | 'info' | 'warning' | 'danger'` — default `neutral`, the look described here, in every state. A colour tone fills with its token and its `-fg` pair (`bg-success border-success text-success-fg`, and so on, as [Tag's filled tones](#tag--tone-vocabulary) do) when the chip is `selected` or static (no `onPress`). An unselected interactive chip keeps the default outline in every tone, so a filter row shows on and off before it shows colour. `info` is not a Tag tone; its `--info` and `--info-fg` pair is authored the same way. Severity-coded chips use it: the Diagnostics Hub's State and Level filters, the Call log's status codes and the inspector's outcome chips.
 
 Visual contract:
 
@@ -88,6 +89,7 @@ Visual contract:
 - `h-control-xs px-row-x-sm`, `text-xs font-medium` (height contract — see [Height](#height) below).
 - Default (unselected): `border border-border-strong text-fg-muted bg-bg-base`.
 - Selected: `bg-fg-primary text-bg-base border-fg-primary`.
+- Toned, selected or static: `bg-<tone> border-<tone>`, the label `text-<tone>-fg`. Hover (web, when interactive) dims to `opacity-90`, as a selected neutral chip does.
 - Hover (web, when interactive): `text-fg-primary` on unselected.
 - Focus-visible (web): standard `--focus-ring` slot.
 
@@ -201,7 +203,8 @@ uniformly.
 ## Storybook
 
 `Primitives/Chip` — basic / selected toggle / disabled / static
-indicator / 5-option filter row / ThemeMatrix.
+indicator / 5-option filter row / tones (filled when selected or
+static, outlined when off) / ThemeMatrix / tones ThemeMatrix.
 
 `Primitives/Tag` — basic / removable / soft tone / dashed (add) /
 disabled / clickable / mixed-row (multiple tags wrapping with
