@@ -24,6 +24,7 @@ import {
   seededDb,
   settings,
   successCapture,
+  without,
 } from './__tests__/fixtures'
 import {
   LONG_PROSE,
@@ -40,10 +41,6 @@ import { replayType } from './replay'
 import { writeProbeCapture } from './writer'
 
 type PoolRow = ProbeCapturePayload['pools']['happenings'][number]
-
-// A decoded payload is a cast over JSON.parse, so a stored row can lack a field its type requires.
-const without = (row: PoolRow, field: string): PoolRow =>
-  Object.fromEntries(Object.entries(row).filter(([key]) => key !== field)) as PoolRow
 
 const CHAPTER_ID = 'ch_closed'
 const BOOSTED_ENTRY_IDS = new Set(['ent_h0', 'ent_h4'])

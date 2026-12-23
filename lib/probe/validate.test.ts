@@ -14,7 +14,7 @@ import {
 } from '@/lib/retrieval'
 import { retrievalPartial } from '@/lib/retrieval/__tests__/outcome'
 
-import { captureInput, failureCapture } from './__tests__/fixtures'
+import { captureInput, failureCapture, without } from './__tests__/fixtures'
 import { compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import { decodeCaptures } from './read'
@@ -207,13 +207,6 @@ describe('assertCaptureShape', () => {
     return { ...payload, pools: { ...(payload.pools as object), [TYPE_OF_KIND[kind]]: rows } }
   }
 
-  const withFunnels = (
-    edit: (funnels: Record<string, unknown>) => Record<string, unknown>,
-  ): Record<string, unknown> => {
-    const payload = succeeded()
-    return { ...payload, funnels: edit({ ...(payload.funnels as Record<string, unknown>) }) }
-  }
-
   const withBudgets = (retrievalBudgets: unknown): Record<string, unknown> => {
     const payload = succeeded()
     return { ...payload, params: { ...(payload.params as object), retrievalBudgets } }
@@ -300,34 +293,22 @@ describe('assertCaptureShape', () => {
     ],
     [
       'a payload with no failure_stage key',
-      () => {
-        const { failure_stage: _, ...rest } = failed()
-        return rest
-      },
+      () => without(failed(), 'failure_stage'),
       /failure_stage must be one of/,
     ],
     [
       'a payload with no failure_reason key',
-      () => {
-        const { failure_reason: _, ...rest } = failed()
-        return rest
-      },
+      () => without(failed(), 'failure_reason'),
       /failure_reason must be one of/,
     ],
     [
       'a payload with no failure_detail key',
-      () => {
-        const { failure_detail: _, ...rest } = failed()
-        return rest
-      },
+      () => without(failed(), 'failure_detail'),
       /failure_detail must be a string or null, got undefined/,
     ],
     [
       'a payload with no structural_floor key',
-      () => {
-        const { structural_floor: _, ...rest } = succeeded()
-        return rest
-      },
+      () => without(succeeded(), 'structural_floor'),
       /structural_floor must be an array, got undefined/,
     ],
     [
@@ -342,34 +323,22 @@ describe('assertCaptureShape', () => {
     ],
     [
       'a floor row with no target_kind',
-      () => {
-        const { target_kind: _, ...row } = FLOOR_ROW
-        return { ...succeeded(), structural_floor: [row] }
-      },
+      () => ({ ...succeeded(), structural_floor: [without(FLOOR_ROW, 'target_kind')] }),
       /structural_floor\[0\]\.target_kind must be a string/,
     ],
     [
       'a floor row with no target_id',
-      () => {
-        const { target_id: _, ...row } = FLOOR_ROW
-        return { ...succeeded(), structural_floor: [row] }
-      },
+      () => ({ ...succeeded(), structural_floor: [without(FLOOR_ROW, 'target_id')] }),
       /structural_floor\[0\]\.target_id must be a string/,
     ],
     [
       'a floor row with no display_name',
-      () => {
-        const { display_name: _, ...row } = FLOOR_ROW
-        return { ...succeeded(), structural_floor: [row] }
-      },
+      () => ({ ...succeeded(), structural_floor: [without(FLOOR_ROW, 'display_name')] }),
       /structural_floor\[0\]\.display_name must be a string/,
     ],
     [
       'a floor row with no source',
-      () => {
-        const { source: _, ...row } = FLOOR_ROW
-        return { ...succeeded(), structural_floor: [row] }
-      },
+      () => ({ ...succeeded(), structural_floor: [without(FLOOR_ROW, 'source')] }),
       /structural_floor\[0\]\.source must be one of/,
     ],
     [
@@ -443,19 +412,15 @@ describe('assertCaptureShape', () => {
     ],
     [
       'a payload with no funnels key',
-      () => {
-        const { funnels: _, ...rest } = succeeded()
-        return rest
-      },
+      () => without(succeeded(), 'funnels'),
       /funnels must be an object, got undefined/,
     ],
     ...RETRIEVAL_TYPES.map((type): [string, () => Record<string, unknown>, RegExp] => [
       `funnels with no ${type}`,
-      () =>
-        withFunnels((funnels) => {
-          delete funnels[type]
-          return funnels
-        }),
+      () => {
+        const payload = succeeded()
+        return { ...payload, funnels: without(payload.funnels as object, type) }
+      },
       new RegExp(`funnels\\.${type} must be an object, got undefined`),
     ]),
     [
@@ -465,10 +430,7 @@ describe('assertCaptureShape', () => {
     ],
     [
       'an injection with no target_kind',
-      () => {
-        const { target_kind: _, ...row } = INJECTION
-        return injecting([row])
-      },
+      () => injecting([without(INJECTION, 'target_kind')]),
       /keyword_injections\[0\]\.target_kind must be one of entity, lore, got undefined/,
     ],
     [
@@ -478,18 +440,12 @@ describe('assertCaptureShape', () => {
     ],
     [
       'an injection with no seated flag',
-      () => {
-        const { seated: _, ...row } = INJECTION
-        return injecting([row])
-      },
+      () => injecting([without(INJECTION, 'seated')]),
       /keyword_injections\[0\]\.seated must be a boolean, got undefined/,
     ],
     [
       'an injection with no tokens_estimated',
-      () => {
-        const { tokens_estimated: _, ...row } = INJECTION
-        return injecting([row])
-      },
+      () => injecting([without(INJECTION, 'tokens_estimated')]),
       /keyword_injections\[0\]\.tokens_estimated must be a finite non-negative number, got undefined/,
     ],
     [
@@ -576,10 +532,7 @@ describe('assertCaptureShape', () => {
     ],
     [
       'a missing pool key',
-      (p) => {
-        const { entities: _, ...pools } = p.pools as Record<string, unknown>
-        return { ...p, pools }
-      },
+      (p) => ({ ...p, pools: without(p.pools as object, 'entities') }),
       /pools\.entities must be an array/,
     ],
     [

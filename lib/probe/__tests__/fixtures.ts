@@ -124,3 +124,7 @@ export const captureInput = (overrides: Partial<CaptureWriteInput> = {}): Captur
   outcome: successCapture(),
   ...overrides,
 })
+
+/** `record` less `field`: a decoded payload is a cast, so a stored one can lack a required field. */
+export const without = <T extends object>(record: T, field: string): T =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => key !== field)) as T

@@ -19,6 +19,7 @@ import {
   type RetrievalType,
 } from '@/lib/retrieval'
 
+import { without } from './__tests__/fixtures'
 import {
   allFixtures,
   chapterlessFixture,
@@ -867,16 +868,15 @@ const withBudget = (
   },
 })
 
-const withoutThreshold = (payload: ProbeCapturePayload): ProbeCapturePayload => {
-  const { minScoreThreshold: _, ...ranker } = payload.params.ranker
-  return { ...payload, params: { ...payload.params, ranker: ranker as RankerParams } }
-}
+const withoutThreshold = (payload: ProbeCapturePayload): ProbeCapturePayload => ({
+  ...payload,
+  params: { ...payload.params, ranker: without(payload.params.ranker, 'minScoreThreshold') },
+})
 
-const withoutBudget = (payload: ProbeCapturePayload, type: RetrievalType): ProbeCapturePayload => {
-  const { [type]: _, ...budgets } = payload.params.retrievalBudgets
-  const retrievalBudgets = budgets as Record<RetrievalType, number>
-  return { ...payload, params: { ...payload.params, retrievalBudgets } }
-}
+const withoutBudget = (payload: ProbeCapturePayload, type: RetrievalType): ProbeCapturePayload => ({
+  ...payload,
+  params: { ...payload.params, retrievalBudgets: without(payload.params.retrievalBudgets, type) },
+})
 
 // Of the params, decodeCapture range-checks the ranker's but not the budgets' values: a stored
 // capture can bring in a broken budget, but a broken threshold only if damaged after decode.
