@@ -602,8 +602,8 @@ Visual treatment:
   `--info` tone when present, dashed-border placeholder when
   empty.
 
-Whole row is the [accordion trigger](../../patterns/accordion.md);
-ActionId chip is a distinct nested tap target.
+The whole row toggles its expansion; ActionId chip is a distinct
+nested tap target.
 
 #### Row state-aware visual (Tab 3)
 
@@ -637,7 +637,7 @@ just updates which predicate matches.
 
 #### Row expansion — tablet+ (Call log)
 
-Single-open accordion. Expanded body renders a
+One row opens at a time. Expanded body renders a
 [`JSONBlock`](../../patterns/data.md#json-content-block--inline-use)
 that adapts per state:
 
@@ -859,15 +859,14 @@ Visual treatment:
   `—` placeholder dashed-border when empty. Tap behavior: see
   [Cross-tab nav](#cross-tab-nav-logs).
 
-Whole row is the [accordion trigger](../../patterns/accordion.md) —
-tap anywhere on the row toggles expansion. ActionId chip is a
+A tap anywhere on the row toggles its expansion. ActionId chip is a
 distinct tap target nested inside the row (per the
 [SwitchRow tap-plumbing convention](../../patterns/forms.md#switchrow-pattern):
 inner target takes its own tap, doesn't bubble to the row).
 
 #### Row expansion — tablet+
 
-Single-open accordion (`type="single"`). Opening a row collapses
+One row opens at a time. Opening a row collapses
 any previously expanded row. Reasoning: log inspection is
 per-entry; multi-open creates dense vertical noise on a list that
 may carry hundreds of rows.
@@ -1072,7 +1071,7 @@ scaffolder:
 - **Log list needs virtualization** per [`patterns/lists.md`](../../patterns/lists.md)
   — buffer can grow to hundreds of entries during heavy inspection.
 - **Single-open expansion lives in the tab's slot in the hub store**
-  (`expandedId`), not per-AccordionItem state. Virtualized scroll
+  (`expandedId`), not per-row state. Virtualized scroll
   unmounts off-screen rows; per-item state would lose expansion when
   the user scrolls out and back. On phone the open Sheet is the
   list's own state and isn't kept.
