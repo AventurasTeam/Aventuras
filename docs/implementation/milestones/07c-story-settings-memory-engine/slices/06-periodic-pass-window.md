@@ -430,7 +430,7 @@ directly and run on the test database.
   `lib/classifier/reconcile.ts`, exported from the `lib/classifier`
   barrel beside `scoreDescriptions`.
 - **`scoreDescriptions` bounds its call.** It takes
-  `boundedSignal(signal, RECONCILE_EMBED_TIMEOUT_MS)` (`lib/abort.ts:14-47`),
+  `boundedSignal(signal, RECONCILE_EMBED_TIMEOUT_MS)` (`lib/abort.ts:14-49`),
   calls the embedder with the bounded signal, and races the call against
   that signal's abort, so the wait ends at the bound even when an
   embedder ignores its signal. The one boot wires does, in part, on a

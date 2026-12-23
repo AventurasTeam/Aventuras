@@ -55,11 +55,6 @@
     into `cutChapterRangeParts` and this slice records after
     `nextSequenceNumber`; and `eslint.config.js`, where it adds one name
     to a list and this slice edits a comment.
-  - `chapter-close-boundary.ts` with
-    [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md),
-    which reads the lore cap at the top of `closeBoundaryPhase`
-    (`:82-87`) while this slice records summaries in the two park
-    functions (`:30-76`).
   - `per-turn.ts` with
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md),
     which passes `blockCutOff` into the narrative report's build
@@ -351,7 +346,8 @@ nothing there holds the write it failed on.
   - `context-window` and `reply-cut-off`: its `kind`;
   - `config-resolver`: its `failure`;
   - `phase-logic`, `action-layer` and `orchestrator`:
-    `pipelineErrorDetail(failure) ?? failure.kind`.
+    `pipelineErrorDetail(failure)`, else `failure.kind` when that is
+    empty.
 
   One pure function maps it, so its cases test alone.
 
@@ -378,7 +374,7 @@ As canon's Main-process emit draws it:
     roots at `electron/` (`rootDir: "."`) with no path aliases, so an
     import of `lib/` from there fails Electron's typecheck and
     `pnpm electron:compile`. The test imports the tuple from this file,
-    whose only `electron` import is a type (`WebContents`). If planning
+    which imports nothing from `electron`. If planning
     finds the file needs a runtime `electron` import, the tuple moves to
     a file under `electron/observability/` that imports nothing.
     `scripts/close-probe-embedder.test.ts:15` is the precedent for a
@@ -397,7 +393,7 @@ As canon's Main-process emit draws it:
     that reaches no one puts the record back in the buffer. No once-only
     flag: a drain that ran once and never again would strand every
     record buffered after a reload.
-  - Subscribers in a `Map<WebContents, () => void>`, torn down on
+  - Subscribers in a `Map<MainLogSender, () => void>`, torn down on
     unsubscribe, `destroyed`, `render-process-gone` and `did-navigate`,
     as the window guards are (`electron/main.ts:236,264`); an in-page
     navigation keeps the subscription. The listeners are the module's
@@ -427,9 +423,10 @@ As canon's Main-process emit draws it:
 - **What keeps `console`.** Two calls, beside the emitter's own mirror.
   The boot chain's `.catch` keeps its `console.error` and
   `reportBootFailure`, as canon says: it exits before any window exists.
-  The bundle protocol's `console.error` (`:100`) stays too: it fires when
-  the window can't load, so no renderer would receive a record. Every
-  `console.warn` moves to the emitter (below).
+  The bundle protocol's `console.error` (`:100`) stays too: the asset
+  that failed may be the page itself. A later asset's failure reaches
+  Node's console only. Every `console.warn` moves to the emitter
+  (below).
 - **A way to raise one.** A command-line switch,
   `--aventuras-raise-main-rejection`, read right after the handler
   registers, raises one unhandled rejection in main before `whenReady`,
@@ -510,7 +507,8 @@ Every `console.warn` in `electron/` becomes a `mainLog.warn` (settled
 - **`LOG_SUBSYSTEMS`.** A runtime `const` tuple in
   `lib/diagnostics/kinds.ts`, from which `LogSubsystem` (`:1-14`)
   derives.
-- **`ingestMainLog(record)`** in `lib/diagnostics/core/logger.ts`,
+- **`ingestMainLog(record)`** in
+  `lib/diagnostics/core/ingest-main-log.ts`,
   writing through `emit` (`:49-88`), which already takes an `emittedAt`.
   In canon's order: validate `level` (else `error`) and the kind's
   subsystem prefix (else `app.main_log_invalid_kind` with `rawKind`, and
@@ -570,8 +568,8 @@ Every `console.warn` in `electron/` becomes a `mainLog.warn` (settled
   names, as canon's R3 text has it, the expression-index case included
   ([Fatal error categories](../../../../generation-pipeline.md#fatal-error-categories)).
 
-- **The row.** `targetId` is set only when exactly one prepared target
-  names the parsed table, for one delta and a group alike. A
+- **The row.** `targetId` is set only when exactly one prepared row
+  is on the parsed table, for one delta and a group alike. A
   relationship create's id is the one its handler minted, read from the
   prepared outcome.
 - **The port.** `describeWriteError(e)` joins `DeltaActionPort`
@@ -844,7 +842,7 @@ rest:
     the last removal the unsubscribe, and a closure called twice removes
     once. `electron/preload.ts` holds no counting of its own (review
     check).
-18. `lib/diagnostics/core/logger.test.ts`: `ingestMainLog` stamps
+18. `lib/diagnostics/core/ingest-main-log.test.ts`: `ingestMainLog` stamps
     `process: 'main'`, keeps a finite `emittedAt`, sets no `actionId`,
     and redacts a known secret in a nested string; an unknown subsystem
     becomes `app.main_log_invalid_kind` with `rawKind`; with the gate off
@@ -1001,12 +999,6 @@ mutate, run, restore with `cp`; never `git stash`):
     in 7c.7's `cutChapterRangeParts` and the re-run path still returning
     before it; and `eslint.config.js` keeps 7c.7's added name beside
     this slice's comment edit. If
-    [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
-    has landed, `chapter-close-boundary.ts` keeps its lore cap read at
-    the top of `closeBoundaryPhase` (`:82-87`), above the re-run branch,
-    with this slice's calls in `parkRange` and `parkRerunRange`, and
-    `chapter-close-boundary.test.ts` keeps 7c.5's cases beside this
-    slice's. If
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
     has landed, `per-turn.ts` keeps the `blockCutOff` it passes into the
     narrative report's build (`:459-468`). If
@@ -1062,56 +1054,99 @@ mutate, run, restore with `cp`; never `git stash`):
 
 ## Open questions
 
-- **What the bindings wrap around SQLite's text.** The first task
-  settles it. If a binding drops the column names (a code alone, say),
-  that platform's fields are what its message carries, and the
-  Definition of done's "on desktop and on Android" is reported against
-  the captured strings rather than met by a guess.
-- **`app.evaluate` and main's handler.** The E2E spec assumes a
-  rejection raised through Playwright's `app.evaluate` reaches the
-  app's `unhandledRejection` handler. If Playwright's own main-process
-  loader handles it first, the spec raises it through the switch
-  instead, which needs `launchApp` (`e2e/harness/launch.ts:146-150`) to
-  take extra arguments, and a way to see the drained record before the
-  console listener attaches.
-- **The review cap.** About 65 non-doc files at this scope, under
-  CodeRabbit's 100. If the plan's diff nears it, main's log is the upper
-  stacked PR.
-- **A timed-out call carries no `errorName` on desktop.** `boundedSignal`
-  aborts with a string, `'bounded-signal-expired'` (`lib/abort.ts:3,23`),
-  and `fetch` rejects with the reason it was given, so the capture sees a
-  thrown non-`Error`: the row reads that string, with no name, where
-  canon's failed row shows `TimeoutError`. On Android the row carries
-  whatever `expo/fetch` throws, since React Native's `abort()` drops the
-  reason; an `Error` as the reason would fix desktop alone. **Default:**
-  the capture hands the sink an error named `TimeoutError` when
-  `abortCauseOf` (`lib/abort.ts:10-12`) says the call's signal timed out,
-  and still rethrows what `fetch` threw, which the callers classify.
-  - The cause is recorded per signal object. The capture has the right
-    one in the `init.signal` it is given, not in `request.signal`, which
-    `new Request` makes anew. The AI SDK passes the caller's signal
-    through unchanged, streamed or not, in all five provider packages,
-    and the catalog fetch and `Test` hand theirs straight in.
-  - Embedding calls are the exception: `embedViaProvider` aborts through
-    `linkedAbort` (`lib/ai/embedding.ts:131`), whose signal records no
-    cause, so a timeout reads as a stop there. `linkedAbort` has to copy
-    its outer signal's cause, as `boundedSignal`'s relay does
-    (`lib/abort.ts:30`).
-  - On Android a bound that expires while a body is being read resolves
-    the read truncated instead of rejecting it, so that call completes
-    and no name applies.
-- **A call whose `Request` can't be built leaves no row.**
-  `createFetchWithCapture` builds its `Request`
-  (`lib/ai/transport/fetch.ts:99`) before `beginCall` (`:102`), so an
-  unparseable URL (a bad port, a space in the host) or a header value
-  the `Request` refuses (a key holding a zero-width space or a newline)
-  throws with no call-log row; Slice 7.2's catalog fetch reports it as
-  `network`. A custom-JSON rewrite that throws (`rewriteBody`, `:98`)
-  would leave none either. On Android whatwg-fetch builds the `Request`
-  without validating, so the call is logged there. Whether the capture
-  logs such a call as failed is this slice's, beside `failCall`'s error
-  name. Found at Slice 7.2's review (2026-12-04).
+None open. Each question this doc carried was decided at planning or
+settled during the run; the answers are in
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+### Developer decisions
+
+- **A call that fails on its expired bound is named `TimeoutError`.**
+  The capture reads the cause recorded on the caller's own signal
+  (`abortCauseOf`), never the thrown value: desktop throws the bare
+  abort string before the headers and `AbortError` in the body, and
+  Android an `Error`. `linkedAbort` copies its outer signal's cause. On
+  Android a bound that expires while a body is read leaves the row
+  completed, so no name applies. `timeout-name.test.ts` pins that every
+  wire type hands the capture the caller's signal object: an SDK path
+  that merged signals would lose the name.
+- **A call whose `Request` can't be built is a failed row**, with its
+  method and redacted URL and no headers or body. On an AI SDK call a
+  refused header value throws inside the SDK first and leaves no row, so
+  only the catalog fetch and `Test` record that case.
+- **`ingestMainLog` lives in its own module**,
+  `lib/diagnostics/core/ingest-main-log.ts`: its scrub imports
+  `sinks/http-redaction.ts`, which imports the logger, so inside
+  `logger.ts` it would close a require cycle.
+- **`embedder.hf_request_failed` covers every "unreachable" the dialog
+  shows**: a failed fetch or read, a status the caller doesn't treat as
+  an answer, and a response that can't be read. That includes a model
+  card whose metadata isn't an object, which now reads as unreachable; an
+  array or a string used to give a card with no license.
+- **One PR.** The review cap decides a stack, not the task count.
+
+### SQLite's failure text (first task)
+
+- **Desktop** (Electron 41.2.2, SQLite 3.51.2):
+
+  ```text
+  Error invoking remote method 'db:transaction': Error: <SQLite's text>
+  ```
+
+- **Android** (expo-sqlite 55.0.16, SQLite 3.50.3, the slot AVD's debug
+  dev client), with one control character after `Error code`:
+
+  ```text
+  Call to function 'NativeStatement.finalizeSync' has been rejected.
+  → Caused by: Error code <U+0013>: <SQLite's text>
+  ```
+
+  It names `finalizeSync` because `runSync` finalizes in a `finally`,
+  and that second throw replaces the first.
+
+- All six kinds were captured on both, the expression index on a scratch
+  table, so no fixture is synthetic. The parser keys on SQLite's text and
+  on nothing in the wrapper, which a dependency upgrade can change. The
+  strings are in
+  `lib/actions/delta/__tests__/sqlite-failure-messages.ts`.
+
+### What differs from the brief
+
+- **The row rule counts rows, not writes.** A group that writes one row
+  twice, on different columns, still names it.
+- **Main's emitter also counts a crashed page as undelivered**
+  (`isCrashed()`): Electron's `send` to one returns normally.
+- **Two gaps lose main's records**, both before main can know. Between a
+  reload being asked for and its committed `did-navigate`, a record goes
+  to the old page. Between a renderer crash and `render-process-gone`, it
+  is lost: 84 ms with core dumps off, 33 s while the system wrote
+  one. Records raised after either event arrive exactly once.
+  Closing the gaps needs an acknowledgement channel.
+- **`boundedSignal` keeps its first abort's cause too.** A stop landing
+  just after an expiry no longer renames the timeout, so a local embed in
+  that state logs an error, not a cancel.
+- **A re-run whose chapter row is gone records no summary**: canon records
+  from the row.
+
+### The packaged check (criterion 22)
+
+2026-12-23, `release/linux-unpacked/aventuras` with
+`--aventuras-raise-main-rejection`, `--remote-debugging-port` and a
+temporary `--user-data-dir`, on its own Xvfb. Stderr printed
+`app.unhandled_rejection` with `Raised by
+--aventuras-raise-main-rejection` and `id: 'main:0'`. Over CDP the
+renderer's console replayed one record of that kind, with the same id and
+`process: 'main'`. `pnpm build:desktop:linux`'s deb target failed there
+on a missing `libcrypt.so.1`; the unpacked build doesn't need it.
+
+### For later slices
+
+- **7b.6:** a detail-backed `outcomeReason` can span several lines, and
+  `'user-cancel'` also names preemption, a head-reversal interrupt and a
+  cancel at a chain's swap. The head read runs before the run settles
+  user writes, so an anchor can name an entry a user write just removed.
+  Two caveat questions are in
+  [its Open questions](./06-per-turn-inspector.md#open-questions).
+- **7c.6** moves the pass's `recordSummary` after its prompt fit;
+  `periodic-classifier.test.ts` pins that a failed pass keeps its summary.
