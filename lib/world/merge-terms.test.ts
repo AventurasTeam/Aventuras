@@ -218,6 +218,8 @@ describe('mergeBaselineTerms', () => {
       keywords: ['the  courier', 'The Courier'],
     }
     const other = { name: 'Kael', tags: ['iron pact'], keywords: ['THE COURIER'] }
-    expect(mergedTerms({ canonical, other }, NONE)).toStrictEqual(mergeBaselineTerms(canonical))
+    const unchanged = { tags: ['iron pact'], keywords: ['the courier'] }
+    expect(mergeBaselineTerms(canonical)).toStrictEqual(unchanged)
+    expect(mergedTerms({ canonical, other }, NONE)).toStrictEqual(unchanged)
   })
 })

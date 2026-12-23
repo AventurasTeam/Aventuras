@@ -83,6 +83,13 @@ describe('commitMany', () => {
     expect(commitMany(existing, ['former   soldier', ' '], undefined, undefined)).toBe(existing)
   })
 
+  it('cuts each cleaned piece to maxTagLength', () => {
+    expect(commitMany([], ['long   tag   name', 'wary'], undefined, 8)).toEqual([
+      'long tag',
+      'wary',
+    ])
+  })
+
   it('stops at maxCount partway through a paste', () => {
     expect(commitMany(['brave'], ['wary', 'scarred'], 2, undefined)).toEqual(['brave', 'wary'])
   })

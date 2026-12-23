@@ -1954,7 +1954,6 @@ describe('diffProse — identical sides', () => {
       ENTITIES,
     )
     expect(prose).toBe(`Description: "${'a'.repeat(39)}\u00e9…" → "x"`)
-    expect(prose).not.toContain('\u0301')
     expect(
       diffProse(
         entryOf({ description: 'x' }, { description: `${'a'.repeat(39)}e\u0301${'b'.repeat(20)}` }),
@@ -2166,7 +2165,7 @@ describe('diffProse — the cut on collision', () => {
   // Common prefixes: old banner/red banner 57, either with dusk 43. Positions: added in the new
   // list's order (old banner 0, dusk 1), then removed (red banner 2). Dusk ties at 43 and takes
   // old banner, the earlier; red banner would cut it alike.
-  it('pairs each item of a bucket of three with its nearest partner, a tie by position', () => {
+  it('pairs each item of a bucket of three with its nearest partner', () => {
     expect(
       diffProse(
         entryOf(
@@ -2274,6 +2273,14 @@ describe('diffProse — namesake refs', () => {
         live(named('Iron Pact', PACT_B)),
       ),
     ).toBe('Faction: Iron Pact (deleted) → Iron Pact')
+  })
+
+  it('tells a deleted name apart from a live name spelled like its deleted form', () => {
+    const gone = 'fac_aaaa'
+    const kept = 'fac_bbbb'
+    expect(
+      diffProse(faction(gone, kept, named('Rope', gone)), live(named('Rope (deleted)', kept))),
+    ).toBe('Faction: Rope (deleted, #aaaa) → Rope (deleted) (#bbbb)')
   })
 
   it('lengthens the short id by two until the group tells apart, hyphens stripped', () => {

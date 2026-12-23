@@ -201,7 +201,7 @@ const KAEL_FLAGGED: Partial<NewEntity> = {
   nameCollisionReason: 'duplicate',
 }
 
-// Every relationship walk below finds both ends, live or in their delete payloads.
+// A friend → rival edit, its ends named from their rows or their delete payloads.
 const RIVAL = {
   old: { kind: 'friend' },
   new: { kind: 'rival' },
@@ -427,6 +427,28 @@ describe('walkTarget', () => {
     await expect(walkTarget(t.db, [update])).rejects.toThrow(DiffWalkError)
     await expect(walkTarget(t.db, [update])).rejects.toThrow(
       'no row, head delete or held copy for character_relationships rel_ghost',
+    )
+  })
+
+  it('rejects a lost target of a table no delete holds copies of', async () => {
+    await t.db.insert(deltas).values({
+      id: 'dl_ghost',
+      branchId: 'b1',
+      entryId: null,
+      actionId: 'act_ghost',
+      logPosition: 1000,
+      source: 'user_edit',
+      targetTable: 'lore',
+      targetId: 'lore_ghost',
+      op: 'update',
+      undoPayload: { title: 'The ford' },
+      createdAt: 1000,
+    })
+    const update = await onlyUpdate('act_ghost')
+
+    await expect(walkTarget(t.db, [update])).rejects.toThrow(DiffWalkError)
+    await expect(walkTarget(t.db, [update])).rejects.toThrow(
+      'no row, head delete or held copy for lore lore_ghost',
     )
   })
 

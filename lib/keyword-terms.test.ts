@@ -60,6 +60,10 @@ describe('cleanTerm', () => {
     expect(cleanTerm('Zoe\u0308  the Bold')).toBe('Zo\u00eb the Bold')
   })
 
+  it('keeps a compatibility character as typed: NFC, not NFKC', () => {
+    expect(cleanTerm('\ufb01re')).toBe('\ufb01re')
+  })
+
   it('reads a blank term as empty', () => {
     expect(cleanTerm(' \t\n ')).toBe('')
   })
