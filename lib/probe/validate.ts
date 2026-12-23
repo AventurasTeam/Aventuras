@@ -68,9 +68,17 @@ const requireFiniteOrNull = (field: string, value: unknown): void => {
     throw new CaptureShapeError(field, `must be a finite number or null, got ${typeOf(value)}`)
 }
 
-const requirePlainObject = (field: string, value: unknown): void => {
+function requirePlainObject(
+  field: string,
+  value: unknown,
+): asserts value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
     throw new CaptureShapeError(field, `must be an object, got ${typeOf(value)}`)
+}
+
+function requireArray(field: string, value: unknown): asserts value is unknown[] {
+  if (!Array.isArray(value))
+    throw new CaptureShapeError(field, `must be an array, got ${typeOf(value)}`)
 }
 
 const requireString = (field: string, value: unknown): void => {
@@ -112,33 +120,24 @@ const INJECTED_KINDS = Object.keys({
  * but never opened, and past the payload's checksum only a writer bug leaves a bad field, so one
  * earns a check only where a consumer would crash on it or take the capture for a sound one.
  */
-export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCapturePayload {
-  requirePlainObject('root', decoded)
-  const payload = decoded as Record<string, unknown>
+export function assertCaptureShape(payload: unknown): asserts payload is ProbeCapturePayload {
+  requirePlainObject('root', payload)
+  const { params, pools, funnels } = payload
 
-  requirePlainObject('params', payload.params)
-  const { keywordRetrieval } = payload.params as Record<string, unknown>
-  requirePlainObject('params.keywordRetrieval', keywordRetrieval)
+  requirePlainObject('params', params)
+  requirePlainObject('params.keywordRetrieval', params.keywordRetrieval)
   // Missing, either would read as no cascade, and the simulator would call faithful a type whose
   // seats the edit can move.
-  const { cascade, cascadeMaxDepth } = keywordRetrieval as Record<string, unknown>
+  const { cascade, cascadeMaxDepth } = params.keywordRetrieval
   requireBoolean('params.keywordRetrieval.cascade', cascade)
   if (!Number.isInteger(cascadeMaxDepth) || (cascadeMaxDepth as number) < 1)
     throw new CaptureShapeError(
       'params.keywordRetrieval.cascadeMaxDepth',
       `must be an integer of at least 1, got ${shown(cascadeMaxDepth)}`,
     )
-  requirePlainObject('pools', payload.pools)
-  const pools = payload.pools as Record<string, unknown>
-  for (const type of RETRIEVAL_TYPES) {
-    if (!Array.isArray(pools[type]))
-      throw new CaptureShapeError(`pools.${type}`, `must be an array, got ${typeOf(pools[type])}`)
-  }
-  if (!Array.isArray(payload.keyword_injections))
-    throw new CaptureShapeError(
-      'keyword_injections',
-      `must be an array, got ${typeOf(payload.keyword_injections)}`,
-    )
+  requirePlainObject('pools', pools)
+  for (const type of RETRIEVAL_TYPES) requireArray(`pools.${type}`, pools[type])
+  requireArray('keyword_injections', payload.keyword_injections)
   // Length is a floor, not an equality: the three fixed slots are always
   // captured, absent ones included, and the emitted tail varies per turn.
   if (!Array.isArray(payload.queries) || payload.queries.length < 3)
@@ -147,14 +146,11 @@ export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCa
   // payload carries as a non-object reaches the simulator as a TypeError.
   payload.queries.forEach((query, i) => {
     requirePlainObject(`queries[${i}]`, query)
-    requireString(`queries[${i}].source`, (query as Record<string, unknown>).source)
+    requireString(`queries[${i}].source`, query.source)
     // Q4-only in practice, but validated on every entry: this module proves shapes,
     // not which source may carry which field.
-    requireFiniteOrNull(`queries[${i}].redundancy`, (query as Record<string, unknown>).redundancy)
-    requireFiniteOrNull(
-      `queries[${i}].redundancy_k`,
-      (query as Record<string, unknown>).redundancy_k,
-    )
+    requireFiniteOrNull(`queries[${i}].redundancy`, query.redundancy)
+    requireFiniteOrNull(`queries[${i}].redundancy_k`, query.redundancy_k)
   })
   // blendSims indexes sims positionally against queries, so a non-array dies at
   // replay's `[...r.sims]` spread and a non-number blends to NaN unmarked.
@@ -163,9 +159,8 @@ export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCa
     ;(pools[type] as unknown[]).forEach((candidate, i) => {
       const field = `pools.${type}[${i}]`
       requirePlainObject(field, candidate)
-      const { target_kind, target_id, display_name, sims } = candidate as Record<string, unknown>
-      if (!Array.isArray(sims))
-        throw new CaptureShapeError(`${field}.sims`, `must be an array, got ${typeOf(sims)}`)
+      const { target_kind, target_id, display_name, sims } = candidate
+      requireArray(`${field}.sims`, sims)
       if (sims.length !== queryCount)
         throw new CaptureShapeError(
           `${field}.sims`,
@@ -197,45 +192,30 @@ export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCa
       `must be all null or all set, got ${set} of 3 set`,
     )
 
-  if (!Array.isArray(payload.structural_floor))
-    throw new CaptureShapeError(
-      'structural_floor',
-      `must be an array, got ${typeOf(payload.structural_floor)}`,
-    )
-  ;(payload.structural_floor as unknown[]).forEach((row, i) => {
+  requireArray('structural_floor', payload.structural_floor)
+  payload.structural_floor.forEach((row, i) => {
     const field = `structural_floor[${i}]`
     requirePlainObject(field, row)
-    const r = row as Record<string, unknown>
     for (const key of ['target_kind', 'target_id', 'display_name'] as const)
-      requireString(`${field}.${key}`, r[key])
-    requireMember(`${field}.source`, r.source, STRUCTURAL_FLOOR_SOURCES)
-    requireTokens(`${field}.tokens`, r.tokens)
+      requireString(`${field}.${key}`, row[key])
+    requireMember(`${field}.source`, row.source, STRUCTURAL_FLOOR_SOURCES)
+    requireTokens(`${field}.tokens`, row.tokens)
   })
 
   // The budgets' values stay unproven: the simulator range-checks them, and an edit can repair one.
-  requirePlainObject(
-    'params.retrievalBudgets',
-    (payload.params as Record<string, unknown>).retrievalBudgets,
-  )
-  requirePlainObject('funnels', payload.funnels)
-  const funnels = payload.funnels as Record<string, unknown>
-  for (const type of RETRIEVAL_TYPES) {
-    requirePlainObject(`funnels.${type}`, funnels[type])
-  }
+  requirePlainObject('params.retrievalBudgets', params.retrievalBudgets)
+  requirePlainObject('funnels', funnels)
+  for (const type of RETRIEVAL_TYPES) requirePlainObject(`funnels.${type}`, funnels[type])
   // A seat charges its type's budget and is listed by identity: one missing any of these
   // simulates to a selection the pass never made.
-  ;(payload.keyword_injections as unknown[]).forEach((row, i) => {
+  payload.keyword_injections.forEach((row, i) => {
     const field = `keyword_injections[${i}]`
     requirePlainObject(field, row)
-    const { target_kind, target_id, display_name, seated, tokens_estimated } = row as Record<
-      string,
-      unknown
-    >
-    requireMember(`${field}.target_kind`, target_kind, INJECTED_KINDS)
-    requireBoolean(`${field}.seated`, seated)
-    requireTokens(`${field}.tokens_estimated`, tokens_estimated)
-    requireString(`${field}.target_id`, target_id)
-    requireString(`${field}.display_name`, display_name)
+    requireMember(`${field}.target_kind`, row.target_kind, INJECTED_KINDS)
+    requireBoolean(`${field}.seated`, row.seated)
+    requireTokens(`${field}.tokens_estimated`, row.tokens_estimated)
+    requireString(`${field}.target_id`, row.target_id)
+    requireString(`${field}.display_name`, row.display_name)
   })
 }
 
