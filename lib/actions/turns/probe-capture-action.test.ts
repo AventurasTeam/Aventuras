@@ -40,8 +40,7 @@ async function openProbedStory(db: Db): Promise<void> {
   await hydrateAppSettings(async () => WORKING_CONFIG)
 }
 
-const captureRows = (db: Db) =>
-  db.select({ id: probeCaptures.id, actionId: probeCaptures.actionId }).from(probeCaptures)
+const captureRows = (db: Db) => db.select().from(probeCaptures)
 
 async function entryOfKind(db: Db, kind: 'user_action' | 'ai_reply'): Promise<string> {
   const rows = await db
@@ -99,6 +98,7 @@ describe("a probe capture's action id", () => {
     const firstCaptures = await captureRows(db)
     expect(firstCaptures).toHaveLength(1)
     const [first] = firstCaptures
+    expect(first.payload).not.toBeNull()
     const firstReplyId = await entryOfKind(db, 'ai_reply')
 
     const regen = await regenerateTurn(IDS, firstReplyId, ctx, { expectedCounts: undefined })
