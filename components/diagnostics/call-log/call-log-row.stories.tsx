@@ -22,6 +22,8 @@ import { t } from '@/lib/i18n'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { CallLogRow } from './call-log-row'
+import { atTime } from '../stories/at-time'
+import { stubNavigation } from '../stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -53,18 +55,6 @@ const WAITING = 'Waiting for response…'
 const REQUEST_EVICTED = '(request body evicted to stay under the memory ceiling)'
 const RESPONSE_EVICTED = '(response body evicted to stay under the memory ceiling)'
 const NOT_CAPTURED = "(response body not captured: streamed responses aren't recorded on mobile)"
-
-// The sink stamps Date.now(); pinning it makes times and durations exact. By hand: Storybook's own
-// spies read the clock to log a call, so a spied Date.now recurses.
-function atTime<T>(ms: number, run: () => T): T {
-  const now = Date.now
-  Date.now = () => ms
-  try {
-    return run()
-  } finally {
-    Date.now = now
-  }
-}
 
 type BeginOptions = {
   method?: string
@@ -177,28 +167,7 @@ function RowsHarness({
   )
 }
 
-/** Just the slice useIsRouteFocused reads, with blur and focus driven from a play. */
-function stubNavigation() {
-  const listeners = new Map<string, Set<() => void>>()
-  let focused = true
-  return {
-    value: {
-      isFocused: () => focused,
-      addListener: (event: string, listener: () => void) => {
-        const set = listeners.get(event) ?? new Set<() => void>()
-        set.add(listener)
-        listeners.set(event, set)
-        return () => set.delete(listener)
-      },
-    },
-    emit(event: 'focus' | 'blur') {
-      focused = event === 'focus'
-      listeners.get(event)?.forEach((listener) => listener())
-    },
-  }
-}
-
-const hubNavigation = stubNavigation()
+const hubNavigation = stubNavigation(true)
 const trailingPress = fn()
 const sheetPress = fn()
 const phoneExpanded = fn()

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 
 import { HubRowList, type RowExpansion } from './row-list'
+import { stubNavigation } from './stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -215,31 +216,7 @@ function SectionsHarness() {
   )
 }
 
-/** Just the slice useIsRouteFocused reads, with focus driven from a play. */
-function stubNavigation() {
-  const listeners = new Map<string, Set<() => void>>()
-  let focused = false
-  return {
-    value: {
-      isFocused: () => focused,
-      addListener: (event: string, listener: () => void) => {
-        const set = listeners.get(event) ?? new Set<() => void>()
-        set.add(listener)
-        listeners.set(event, set)
-        return () => set.delete(listener)
-      },
-    },
-    reset(next: boolean) {
-      focused = next
-    },
-    emit(event: 'focus' | 'blur') {
-      focused = event === 'focus'
-      listeners.get(event)?.forEach((listener) => listener())
-    },
-  }
-}
-
-const coveredHub = stubNavigation()
+const coveredHub = stubNavigation(false)
 
 const meta: Meta<typeof Harness> = {
   title: 'Compounds/Diagnostics/HubRowList',
