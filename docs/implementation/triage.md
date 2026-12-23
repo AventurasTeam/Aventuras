@@ -266,3 +266,21 @@ slice-planning gate forces its resolution before that slice is planned.
   known for two surviving deletes to hold one row. Found at Slice 7b.3's
   review (2026-12-23), and older. **Settled by** a test over two
   hand-written deletes, or dropping the sort.
+
+- **Repeats around change prose and term lists are left in place.** Found
+  by the simplify pass at Slice 7b.3's review (2026-12-23); none is a
+  defect. **Settled by** folding each in when its file is next edited, or
+  dropping it:
+  - Five files check for an array of strings by hand:
+    `lib/history/diff-prose.ts`, `lib/ai/catalog-rows.ts`,
+    `lib/actions/delta/own-write.ts`,
+    `lib/row-signals/recently-classified.ts` and the close agent's
+    `fields.ts`. One helper needs a home.
+  - `commitTyped` in `components/compounds/tag-input.tsx` trims and tests
+    for a blank, which `commitOne` already does.
+  - `HELD_BY` in `lib/history/diff-walk.ts` restates `HELD_KEY` from
+    `link-ends.ts` to add translations.
+  - Test helpers: `lookup` is in both `diff-prose.test.ts` and
+    `diff-prose-walk.test.ts`, `reporting` twice in `diff-prose.test.ts`,
+    and an awareness write is built in both `diff-cache.test.ts` and
+    `diff-walk.test.ts` (`lib/history/`).
