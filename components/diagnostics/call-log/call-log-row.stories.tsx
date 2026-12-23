@@ -1,0 +1,750 @@
+import { NavigationContext } from '@react-navigation/native'
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { ExternalLink } from 'lucide-react-native'
+import { useState, type ReactNode } from 'react'
+import { View } from 'react-native'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+
+import { IconAction } from '@/components/ui/icon-action'
+import {
+  __resetDiagnosticsGate,
+  __resetHttpCallKnownSecrets,
+  clearBuffers,
+  configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
+  HTTP_BODIES_BYTE_CEILING_DESKTOP,
+  httpCallSink,
+  registerProviderSecrets,
+  setHttpBodyByteCeiling,
+  useDiagnosticsStore,
+} from '@/lib/diagnostics'
+import { t } from '@/lib/i18n'
+import { diagnosticsHubStore } from '@/lib/stores'
+
+import { CallLogRow } from './call-log-row'
+
+// CI runs plays several times slower than local; every wait uses this.
+const WAIT = { timeout: 5000 }
+const CALL_ROW = 'diagnostics-call-row'
+// Local time, so the clock text is a literal in every zone.
+const T0 = new Date(2026, 11, 23, 14, 2, 17).getTime()
+const CLOCK = '14:02:17'
+const MESSAGES_URL = 'https://api.anthropic.com/v1/messages'
+const MODELS_URL = 'https://api.anthropic.com/v1/models?limit=1000'
+const SCHEMELESS_URL = 'localhost:1234/v1/chat/completions'
+const STORY_KEY = 'sk-ant-story-0123456789abcdef'
+const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
+const CHIP_LABEL = `Turn ${ACTION_ID}`
+const REQUEST_BODY = JSON.stringify({
+  model: 'claude-story',
+  messages: [{ role: 'user', content: 'Hello' }],
+})
+const RESPONSE_BODY = JSON.stringify({
+  id: 'msg_01',
+  content: [{ type: 'text', text: 'Hi there' }],
+})
+const EVENT_STREAM = 'event: message_start\ndata: {"type":"message_start"}\n\n'
+const ACTION_LABEL = 'Open in Call log'
+const MESSAGES_TRIGGER = /api\.anthropic\.com\/v1\/messages/
+const SHEET_TITLE = `HTTP · POST · api.anthropic.com · ${CLOCK}`
+
+const IN_FLIGHT = 'In flight'
+const WAITING = 'Waiting for response…'
+const REQUEST_EVICTED = '(request body evicted to stay under the memory ceiling)'
+const RESPONSE_EVICTED = '(response body evicted to stay under the memory ceiling)'
+const NOT_CAPTURED = "(response body not captured: streamed responses aren't recorded on mobile)"
+
+// The sink stamps Date.now(); pinning it makes times and durations exact. By hand: Storybook's own
+// spies read the clock to log a call, so a spied Date.now recurses.
+function atTime<T>(ms: number, run: () => T): T {
+  const now = Date.now
+  Date.now = () => ms
+  try {
+    return run()
+  } finally {
+    Date.now = now
+  }
+}
+
+type BeginOptions = {
+  method?: string
+  url?: string
+  /** null: the request carries no body. */
+  requestBody?: string | null
+  /** null: the call belongs to no run. */
+  actionId?: string | null
+}
+
+function beginCall({
+  method = 'POST',
+  url = MESSAGES_URL,
+  requestBody = REQUEST_BODY,
+  actionId = ACTION_ID,
+}: BeginOptions = {}): string {
+  return atTime(T0, () =>
+    httpCallSink.beginCall({
+      method,
+      url,
+      requestHeaders: { 'content-type': 'application/json', 'x-api-key': STORY_KEY },
+      ...(requestBody === null ? {} : { requestBody }),
+      source: 'provider:anthropic',
+      ...(actionId === null ? {} : { actionId }),
+    }),
+  )
+}
+
+function completeCall(
+  id: string,
+  {
+    status = 200,
+    responseBody = RESPONSE_BODY,
+    afterMs = 1840,
+  }: { status?: number; responseBody?: string; afterMs?: number } = {},
+): void {
+  atTime(T0 + afterMs, () =>
+    httpCallSink.completeCall(id, {
+      status,
+      responseHeaders: { 'content-type': 'application/json' },
+      responseBody,
+    }),
+  )
+}
+
+function completeStreamed(id: string): void {
+  atTime(T0 + 420, () =>
+    httpCallSink.completeCall(id, {
+      status: 200,
+      responseHeaders: { 'content-type': 'text/event-stream' },
+      streamed: true,
+      bodyCaptured: false,
+    }),
+  )
+}
+
+function failCall(id: string, error: unknown): void {
+  atTime(T0 + 8420, () => httpCallSink.failCall(id, error))
+}
+
+function onlyCallId(): string {
+  const call = getDiagnosticsSnapshot().httpCalls[0]
+  if (call === undefined) throw new Error('No call was seeded')
+  return call.id
+}
+
+type HarnessProps = {
+  showActionChip?: boolean
+  trailingAction?: ReactNode
+  sheetAction?: { label: string; onPress: () => void }
+  onExpandedChange?: (expanded: boolean) => void
+  /** A host that keeps every row open, whatever a row reports. */
+  heldOpen?: boolean
+}
+
+/** Every call in the buffer, each row with its own open state, reading the live row. */
+function RowsHarness({
+  showActionChip = true,
+  trailingAction,
+  sheetAction,
+  onExpandedChange,
+  heldOpen = false,
+}: HarnessProps) {
+  const calls = useDiagnosticsStore((state) => state.httpCalls)
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
+  const toggle = (id: string, expanded: boolean) => {
+    onExpandedChange?.(expanded)
+    if (heldOpen) return
+    setOpen((current) => {
+      const next = new Set(current)
+      if (expanded) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+  return (
+    <View className="py-4">
+      {calls.map((call) => (
+        <CallLogRow
+          key={call.id}
+          call={call}
+          expanded={heldOpen || open.has(call.id)}
+          onExpandedChange={(expanded) => toggle(call.id, expanded)}
+          showActionChip={showActionChip}
+          trailingAction={trailingAction}
+          sheetAction={sheetAction}
+        />
+      ))}
+    </View>
+  )
+}
+
+/** Just the slice useIsRouteFocused reads, with blur and focus driven from a play. */
+function stubNavigation() {
+  const listeners = new Map<string, Set<() => void>>()
+  let focused = true
+  return {
+    value: {
+      isFocused: () => focused,
+      addListener: (event: string, listener: () => void) => {
+        const set = listeners.get(event) ?? new Set<() => void>()
+        set.add(listener)
+        listeners.set(event, set)
+        return () => set.delete(listener)
+      },
+    },
+    emit(event: 'focus' | 'blur') {
+      focused = event === 'focus'
+      listeners.get(event)?.forEach((listener) => listener())
+    },
+  }
+}
+
+const hubNavigation = stubNavigation()
+const trailingPress = fn()
+const sheetPress = fn()
+const phoneExpanded = fn()
+
+const meta: Meta<typeof RowsHarness> = {
+  title: 'Compounds/Diagnostics/CallLogRow',
+  component: RowsHarness,
+  parameters: { layout: 'fullscreen' },
+  beforeEach: () => {
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+    registerProviderSecrets({ apiKey: STORY_KEY })
+    clearBuffers()
+    return () => {
+      clearBuffers()
+      setHttpBodyByteCeiling(HTTP_BODIES_BYTE_CEILING_DESKTOP)
+      __resetHttpCallKnownSecrets()
+      diagnosticsHubStore.reset()
+      diagnosticsHubStore.__setReads()
+      __resetDiagnosticsGate()
+    }
+  },
+}
+
+export default meta
+type Story = StoryObj<typeof RowsHarness>
+
+const callRow = () => screen.findByTestId(CALL_ROW, {}, WAIT)
+const rowTrigger = (row: HTMLElement, name: RegExp = MESSAGES_TRIGGER) =>
+  within(row).getByRole('button', { name })
+
+function rowFor(path: string): HTMLElement {
+  const row = screen
+    .getAllByTestId(CALL_ROW)
+    .find((candidate) => within(candidate).queryByText(`api.anthropic.com${path}`) !== null)
+  if (row === undefined) throw new Error(`No row for ${path}`)
+  return row
+}
+
+/** The row's one element named by its state: an image, so assistive tech reads the name alone. */
+function stateMark(row: HTMLElement, name: string): HTMLElement {
+  const mark = within(row).getByLabelText(name)
+  if (mark.getAttribute('role') !== 'img') throw new Error(`"${name}" isn't an image`)
+  return mark
+}
+
+// The static Chip's own View is the parent of its label.
+const statusChip = (row: HTMLElement, text: string) => within(row).getByText(text).parentElement
+
+const fades = (mark: HTMLElement) => mark.closest('.animate-fade-in') !== null
+
+const isBefore = (first: Node, second: Node) =>
+  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+/** Degrees the chevron's column is turned. */
+function chevronTurn(trigger: HTMLElement): number {
+  const column = trigger.querySelector('svg')?.parentElement
+  if (column == null) throw new Error('No chevron')
+  const { a, b } = new DOMMatrix(getComputedStyle(column).transform)
+  return Math.round((Math.atan2(b, a) * 180) / Math.PI)
+}
+
+async function expectNote(container: HTMLElement, note: string): Promise<void> {
+  const text = await within(container).findByText(note, {}, WAIT)
+  await expect(text).toBeVisible()
+  await expect(text).toHaveClass('italic', 'text-fg-muted')
+}
+
+/** In flight, then completed in the store: same row element, still open, filled in. */
+export const InFlightRowCompletesInPlace: Story = {
+  beforeEach: () => {
+    beginCall()
+  },
+  play: async () => {
+    const row = await callRow()
+    const trigger = rowTrigger(row)
+    // The chevron leads, turned to point at the time beside it.
+    const time = within(row).getByText(CLOCK)
+    await expect(isBefore(trigger.querySelector('svg')!, time)).toBe(true)
+    await expect(chevronTurn(trigger)).toBe(-90)
+    // The name is the row's content: the state and never the placeholder duration.
+    await expect(trigger).toHaveAccessibleName(
+      `${CLOCK} POST api.anthropic.com/v1/messages ${IN_FLIGHT}`,
+    )
+    await expect(within(row).getByText('——')).toBeVisible()
+    await expect(fades(stateMark(row, IN_FLIGHT))).toBe(false)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    const height = trigger.offsetHeight
+
+    await userEvent.click(trigger)
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'), WAIT)
+    await waitFor(() => expect(chevronTurn(trigger)).toBe(0), WAIT)
+    const waiting = await within(row).findByText(WAITING, {}, WAIT)
+    await expect(waiting).toBeVisible()
+    await expect(isBefore(within(row).getByText('Response'), waiting)).toBe(true)
+
+    completeCall(onlyCallId())
+
+    const code = await waitFor(() => stateMark(row, '200'), WAIT)
+    await expect(fades(code)).toBe(true)
+    await expect(getComputedStyle(code.closest('.animate-fade-in')!).animationDuration).toBe('0.2s')
+    await waitFor(() => expect(code).toBeVisible(), WAIT)
+    await expect(within(row).queryByLabelText(IN_FLIGHT)).toBeNull()
+    await expect(screen.getByTestId(CALL_ROW)).toBe(row)
+    await expect(rowTrigger(row)).toBe(trigger)
+    // The mark changes size and the row doesn't, so nothing below it moves.
+    await expect(trigger.offsetHeight).toBe(height)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(trigger).toHaveAccessibleName(
+      `${CLOCK} POST api.anthropic.com/v1/messages 200 1.84s`,
+    )
+    await expect(within(row).queryByText(WAITING)).toBeNull()
+    await expect(within(row).getByText(/"status": 200/)).toBeVisible()
+
+    await userEvent.click(trigger)
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), WAIT)
+    await expect(within(row).queryByText(/"status": 200/)).toBeNull()
+  },
+}
+
+/** Each state's status mark: its label, a chip in its bucket's tone, and no fade on mount. */
+export const RowStates: Story = {
+  beforeEach: () => {
+    const at = (path: string) => beginCall({ url: `https://api.anthropic.com${path}` })
+    completeCall(at('/v1/continue'), { status: 100, responseBody: '' })
+    completeCall(at('/v1/ok'))
+    completeCall(at('/v1/redirect'), { status: 301, responseBody: '' })
+    completeCall(at('/v1/missing'), { status: 404, responseBody: '{"error":"not_found"}' })
+    completeCall(at('/v1/unavailable'), { status: 503, afterMs: 12_300 })
+    completeCall(at('/v1/unknown'), { status: 999 })
+    failCall(at('/v1/refused'), new TypeError('fetch failed'))
+    at('/v1/pending')
+  },
+  play: async () => {
+    await waitFor(() => expect(screen.getAllByTestId(CALL_ROW)).toHaveLength(8), WAIT)
+
+    for (const [path, label, text, fill] of [
+      ['/v1/continue', '100', '100', 'bg-bg-base'],
+      ['/v1/ok', '200', '200', 'bg-success'],
+      ['/v1/redirect', '301', '301', 'bg-info'],
+      ['/v1/missing', '404', '404', 'bg-warning'],
+      ['/v1/unavailable', '503', '503', 'bg-danger'],
+      ['/v1/unknown', '999', '999', 'bg-bg-base'],
+      ['/v1/refused', 'Failed', 'ERR', 'bg-danger'],
+    ] as const) {
+      const row = rowFor(path)
+      const mark = stateMark(row, label)
+      await expect(mark).toBeVisible()
+      await expect(fades(mark)).toBe(false)
+      await expect(mark).toHaveTextContent(text)
+      await expect(statusChip(row, text)).toHaveClass(fill)
+    }
+    await expect(within(rowFor('/v1/unavailable')).getByText('12.3s')).toBeVisible()
+    await expect(within(rowFor('/v1/refused')).getByText('8.42s')).toBeVisible()
+    await expect(stateMark(rowFor('/v1/pending'), IN_FLIGHT)).toBeVisible()
+  },
+}
+
+/** The request with its redacted header and parsed JSON body, then the Response section. */
+export const ExpansionShowsRequestAndResponse: Story = {
+  beforeEach: () => {
+    completeCall(beginCall())
+  },
+  play: async () => {
+    const row = await callRow()
+    await userEvent.click(rowTrigger(row))
+    const request = await within(row).findByText(/"x-api-key": "\*\*\*"/, {}, WAIT)
+    await expect(request).toBeVisible()
+    await expect(within(row).getByText(/"method": "POST"/)).toBe(request)
+    await expect(within(row).getByText(/"content": "Hello"/)).toBeVisible()
+    // Parsed, never a quoted JSON string.
+    await expect(within(row).queryByText(/\\"model\\"/)).toBeNull()
+    const divider = within(row).getByText('Response')
+    await expect(divider).toBeVisible()
+    // Drawn as a rule either side of its label.
+    for (const rule of [divider.previousElementSibling, divider.nextElementSibling]) {
+      await expect((rule as HTMLElement).offsetHeight).toBe(1)
+      await expect((rule as HTMLElement).offsetWidth).toBeGreaterThan(20)
+    }
+    const response = within(row).getByText(/"status": 200/)
+    await expect(isBefore(request, divider)).toBe(true)
+    await expect(isBefore(divider, response)).toBe(true)
+    await expect(response).toHaveTextContent('"content-type": "application/json"')
+    await expect(response).toHaveTextContent('"duration": "1.84s"')
+    await expect(response).not.toHaveTextContent('durationMs')
+    await expect(within(row).getByText(/"text": "Hi there"/)).toBeVisible()
+  },
+}
+
+/** An event-stream body isn't JSON: it shows as its text. */
+export const EventStreamBodyStaysText: Story = {
+  beforeEach: () => {
+    completeCall(beginCall(), { responseBody: EVENT_STREAM })
+  },
+  play: async () => {
+    const row = await callRow()
+    await userEvent.click(rowTrigger(row))
+    await expect(await within(row).findByText(/^event: message_start/, {}, WAIT)).toBeVisible()
+    await expect(within(row).queryByText(/"event: message_start/)).toBeNull()
+  },
+}
+
+/** A streamed call on mobile: the note in place of the body, the duration time to headers. */
+export const NotCapturedRow: Story = {
+  beforeEach: () => {
+    completeStreamed(beginCall())
+  },
+  play: async () => {
+    const row = await callRow()
+    const duration = within(row).getByLabelText('0.42s, time to headers')
+    await expect(duration).toHaveTextContent('0.42s')
+    await expect(duration).toHaveClass('italic', 'text-fg-muted')
+    await expect(duration.closest('[title]')).toHaveAttribute('title', 'time to headers')
+    await expect(rowTrigger(row)).toHaveAccessibleName(
+      `${CLOCK} POST api.anthropic.com/v1/messages 200 0.42s, time to headers`,
+    )
+
+    await userEvent.click(rowTrigger(row))
+    await expectNote(row, NOT_CAPTURED)
+    await expect(within(row).getByText(/"duration": "0\.42s \(to headers\)"/)).toBeVisible()
+  },
+}
+
+/** Failed past its headers: its duration runs to the failure, so it isn't time to headers. */
+export const FailedAfterItsHeaders: Story = {
+  beforeEach: () => {
+    const id = beginCall()
+    completeStreamed(id)
+    failCall(id, new TypeError('terminated'))
+  },
+  play: async () => {
+    const row = await callRow()
+    await expect(stateMark(row, 'Failed')).toBeVisible()
+    const duration = within(row).getByText('8.42s')
+    await expect(duration).not.toHaveClass('italic')
+    await expect(duration.closest('[title]')).toBeNull()
+    await expect(within(row).queryByLabelText(/time to headers/)).toBeNull()
+  },
+}
+
+/** Byte pressure stripped both bodies: each slot's note, every other field intact. */
+export const EvictedRow: Story = {
+  beforeEach: () => {
+    completeCall(beginCall())
+    setHttpBodyByteCeiling(1)
+  },
+  play: async () => {
+    const row = await callRow()
+    await userEvent.click(rowTrigger(row))
+    await expectNote(row, REQUEST_EVICTED)
+    await expectNote(row, RESPONSE_EVICTED)
+    await expect(within(row).getByText(/"method": "POST"/)).toBeVisible()
+    await expect(within(row).getByText(/"status": 200/)).toBeVisible()
+    await expect(within(row).queryByText(/"content": "Hello"/)).toBeNull()
+    await expect(within(row).queryByText(/"text": "Hi there"/)).toBeNull()
+  },
+}
+
+/** The strip took a request body alone: a call that never held a response shows no note for one. */
+export const EvictedWithNoResponseHeld: Story = {
+  beforeEach: () => {
+    failCall(beginCall(), new TypeError('fetch failed'))
+    setHttpBodyByteCeiling(1)
+  },
+  play: async () => {
+    const row = await callRow()
+    await userEvent.click(rowTrigger(row))
+    await expectNote(row, REQUEST_EVICTED)
+    await expect(within(row).getByText(/"error": "fetch failed"/)).toBeVisible()
+    await expect(within(row).queryByText(RESPONSE_EVICTED)).toBeNull()
+  },
+}
+
+/** Both marks: the request's evicted note, the response's not-captured note. */
+export const BothMarksKeepTheirOwnNotes: Story = {
+  beforeEach: () => {
+    completeStreamed(beginCall())
+    setHttpBodyByteCeiling(1)
+  },
+  play: async () => {
+    const row = await callRow()
+    await userEvent.click(rowTrigger(row))
+    await expectNote(row, REQUEST_EVICTED)
+    await expectNote(row, NOT_CAPTURED)
+    await expect(within(row).queryByText(RESPONSE_EVICTED)).toBeNull()
+  },
+}
+
+/** A GET carries no body: the request slot shows none, and three blocks render in all. */
+export const GetRequestHasNoBody: Story = {
+  beforeEach: () => {
+    completeCall(beginCall({ method: 'GET', url: MODELS_URL, requestBody: null }), {
+      responseBody: '{"data":[]}',
+    })
+  },
+  play: async () => {
+    const row = await callRow()
+    // Host and path alone, cut short at the column's edge.
+    const url = within(row).getByText('api.anthropic.com/v1/models')
+    await expect(getComputedStyle(url).textOverflow).toBe('ellipsis')
+    await userEvent.click(rowTrigger(row, /api\.anthropic\.com\/v1\/models/))
+    await expect(await within(row).findByText(/"method": "GET"/, {}, WAIT)).toBeVisible()
+    // Request meta, response meta and response body, each with its own Copy.
+    await expect(
+      within(row).getAllByRole('button', { name: t('common:clipboard.copy') }),
+    ).toHaveLength(3)
+    await expect(within(row).queryByText(REQUEST_EVICTED)).toBeNull()
+  },
+}
+
+/** A URL with no host to read shows whole: one typed without its scheme, one that won't parse. */
+export const UrlWithNoHostShowsWhole: Story = {
+  beforeEach: () => {
+    failCall(beginCall({ url: SCHEMELESS_URL }), new TypeError('fetch failed'))
+    failCall(beginCall({ url: 'https://' }), new TypeError('fetch failed'))
+  },
+  play: async () => {
+    await expect(await screen.findByText(SCHEMELESS_URL, {}, WAIT)).toBeVisible()
+    await expect(screen.getByText('https://')).toBeVisible()
+  },
+}
+
+/** Failed in transport: ERR, and the Error section with the message and its kind. */
+export const FailedInTransport: Story = {
+  beforeEach: () => {
+    failCall(beginCall(), new TypeError('fetch failed'))
+  },
+  play: async () => {
+    const row = await callRow()
+    await userEvent.click(rowTrigger(row))
+    const error = await within(row).findByText(/"error": "fetch failed"/, {}, WAIT)
+    await expect(error).toBeVisible()
+    await expect(isBefore(within(row).getByText('Error'), error)).toBe(true)
+    await expect(within(row).getByText(/"errorName": "TypeError"/)).toBeVisible()
+    await expect(within(row).queryByText(/"status":/)).toBeNull()
+    await expect(within(row).queryByText('Response')).toBeNull()
+  },
+}
+
+/** A refused event stream: failed with a status, so its slot reads ERR and its section the status. */
+export const FailedWithAStatus: Story = {
+  beforeEach: () => {
+    const id = beginCall()
+    completeCall(id, { status: 400, responseBody: '{"error":{"type":"invalid_request_error"}}' })
+    failCall(id, new TypeError('Failed to read the event stream'))
+  },
+  play: async () => {
+    const row = await callRow()
+    await expect(stateMark(row, 'Failed')).toHaveTextContent('ERR')
+    await expect(within(row).queryByLabelText('400')).toBeNull()
+    await userEvent.click(rowTrigger(row))
+    await expect(await within(row).findByText('Error', {}, WAIT)).toBeVisible()
+    await expect(within(row).getByText(/"status": 400/)).toBeVisible()
+    await expect(within(row).getByText(/"errorName": "TypeError"/)).toBeVisible()
+    await expect(within(row).getByText(/"invalid_request_error"/)).toBeVisible()
+  },
+}
+
+/** The chip, beside the trigger, opens the inspector for the call's run and leaves the row shut. */
+export const ChipOpensTheInspector: Story = {
+  beforeEach: () => {
+    completeCall(beginCall())
+  },
+  play: async () => {
+    const row = await callRow()
+    const chip = within(row).getByRole('button', { name: CHIP_LABEL })
+    await expect(chip).toHaveTextContent('3f9a2c')
+    await expect(rowTrigger(row).contains(chip)).toBe(false)
+    await userEvent.click(chip)
+    await waitFor(() => expect(diagnosticsHubStore.getHub().activeTab).toBe('turns'), WAIT)
+    await expect(diagnosticsHubStore.getHub().arrival).toMatchObject({
+      tab: 'turns',
+      actionId: ACTION_ID,
+    })
+    await expect(rowTrigger(row)).toHaveAttribute('aria-expanded', 'false')
+  },
+}
+
+/** A call with no run: the dashed empty chip, nothing to press. */
+export const NoActionIdShowsTheEmptyChip: Story = {
+  beforeEach: () => {
+    completeCall(beginCall({ actionId: null }))
+  },
+  play: async () => {
+    const row = await callRow()
+    const empty = within(row).getByLabelText('No turn')
+    await expect(empty).toBeVisible()
+    await expect(rowTrigger(row).contains(empty)).toBe(false)
+    await expect(within(row).getAllByRole('button')).toEqual([rowTrigger(row)])
+  },
+}
+
+/** No chip, and the trailing action a sibling of the trigger, never inside it. */
+export const TrailingActionBesideTheTrigger: Story = {
+  args: {
+    showActionChip: false,
+    trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
+  },
+  beforeEach: () => {
+    trailingPress.mockClear()
+    completeCall(beginCall())
+  },
+  play: async () => {
+    const row = await callRow()
+    const trigger = rowTrigger(row)
+    const action = within(row).getByRole('button', { name: ACTION_LABEL })
+    await expect(trigger.contains(action)).toBe(false)
+    await expect(action.contains(trigger)).toBe(false)
+    await expect(within(row).queryByLabelText(CHIP_LABEL)).toBeNull()
+    await expect(within(row).queryByLabelText('No turn')).toBeNull()
+    await userEvent.click(action)
+    await expect(trailingPress).toHaveBeenCalledTimes(1)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  },
+}
+
+/** Tablet keeps the inline expansion; no Sheet opens. */
+export const TabletExpandsInline: Story = {
+  globals: { viewport: { value: 'tablet' } },
+  beforeEach: () => {
+    completeCall(beginCall())
+  },
+  play: async () => {
+    const row = await callRow()
+    await userEvent.click(rowTrigger(row))
+    await waitFor(() => expect(rowTrigger(row)).toHaveAttribute('aria-expanded', 'true'), WAIT)
+    await expect(within(row).getByText('Response')).toBeVisible()
+    await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
+
+/** Phone: two lines, no chevron; a press opens the titled Sheet with the action in its header. */
+export const PhoneRowOpensItsSheet: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: {
+    trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
+    sheetAction: { label: ACTION_LABEL, onPress: sheetPress },
+    onExpandedChange: phoneExpanded,
+  },
+  beforeEach: () => {
+    sheetPress.mockClear()
+    phoneExpanded.mockClear()
+    completeCall(beginCall())
+  },
+  play: async () => {
+    const row = await callRow()
+    const trigger = rowTrigger(row)
+    await expect(trigger).not.toHaveAttribute('aria-expanded')
+    await expect(trigger.querySelector('svg')).toBeNull()
+    await expect(trigger).toHaveAccessibleName(`${CLOCK} POST 200 1.84s ${MESSAGES_URL}`)
+    const chip = within(row).getByRole('button', { name: CHIP_LABEL })
+    await expect(trigger.contains(chip)).toBe(false)
+    // The inspector's action is in the Sheet's header alone.
+    await expect(within(row).queryByRole('button', { name: ACTION_LABEL })).toBeNull()
+
+    const url = within(row).getByText(MESSAGES_URL).getBoundingClientRect()
+    const duration = within(row).getByText('1.84s').getBoundingClientRect()
+    await expect(url.top).toBeGreaterThanOrEqual(duration.bottom)
+    await expect(duration.right).toBeLessThanOrEqual(chip.getBoundingClientRect().left)
+
+    await userEvent.click(trigger)
+    const sheet = await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT)
+    await expect(await within(sheet).findByText('Response', {}, WAIT)).toBeVisible()
+    await expect(within(sheet).getByText(/"status": 200/)).toBeVisible()
+    await expect(within(sheet).queryByText(t('common:jsonViewer.editComingLater'))).toBeNull()
+
+    await userEvent.click(within(sheet).getByRole('button', { name: ACTION_LABEL }))
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: SHEET_TITLE })).toBeNull(),
+      WAIT,
+    )
+    await expect(sheetPress).toHaveBeenCalledTimes(1)
+    await expect(phoneExpanded).toHaveBeenLastCalledWith(false)
+  },
+}
+
+/** A long URL wraps in full, and with no host to read the Sheet's title takes it whole. */
+export const PhoneShowsTheWholeUrl: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  beforeEach: () => {
+    failCall(beginCall({ url: `${SCHEMELESS_URL}?${'q'.repeat(80)}` }), new TypeError('failed'))
+  },
+  play: async () => {
+    const row = await callRow()
+    const url = within(row).getByText(`${SCHEMELESS_URL}?${'q'.repeat(80)}`)
+    await expect(getComputedStyle(url).textOverflow).not.toBe('ellipsis')
+    await expect(url.scrollWidth).toBeLessThanOrEqual(url.clientWidth)
+    await userEvent.click(rowTrigger(row, /localhost/))
+    await expect(
+      await screen.findByRole(
+        'dialog',
+        { name: `HTTP · POST · ${SCHEMELESS_URL}?${'q'.repeat(80)} · ${CLOCK}` },
+        WAIT,
+      ),
+    ).toBeVisible()
+  },
+}
+
+const underHubNavigation: Story['render'] = (args) => (
+  <NavigationContext.Provider value={hubNavigation.value as never}>
+    <RowsHarness {...args} />
+  </NavigationContext.Provider>
+)
+const settle = () => new Promise((resolve) => setTimeout(resolve, 400))
+
+/** Portaled, the Sheet would paint over a pushed screen: blur closes it, focus leaves it shut. */
+export const PhoneSheetClosesWhenTheRouteBlurs: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: { onExpandedChange: phoneExpanded },
+  beforeEach: () => {
+    hubNavigation.emit('focus')
+    phoneExpanded.mockClear()
+    completeCall(beginCall())
+  },
+  render: underHubNavigation,
+  play: async () => {
+    const row = await callRow()
+    await userEvent.click(rowTrigger(row))
+    await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT)
+
+    hubNavigation.emit('blur')
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: SHEET_TITLE })).toBeNull(),
+      WAIT,
+    )
+    await expect(phoneExpanded).toHaveBeenLastCalledWith(false)
+
+    hubNavigation.emit('focus')
+    await settle()
+    await expect(screen.queryByRole('dialog', { name: SHEET_TITLE })).toBeNull()
+  },
+}
+
+/** Expanded under a covered hub, as an arrival can be: it asks to close and never paints. */
+export const PhoneSheetStaysShutWhileCovered: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: { onExpandedChange: phoneExpanded, heldOpen: true },
+  beforeEach: () => {
+    hubNavigation.emit('blur')
+    phoneExpanded.mockClear()
+    completeCall(beginCall())
+  },
+  render: underHubNavigation,
+  play: async () => {
+    await callRow()
+    await waitFor(() => expect(phoneExpanded).toHaveBeenCalledWith(false), WAIT)
+    await settle()
+    await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
