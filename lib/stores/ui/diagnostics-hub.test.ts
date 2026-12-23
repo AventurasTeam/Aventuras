@@ -64,6 +64,7 @@ describe('diagnosticsHubStore', () => {
 
   it("hands setSlot's update the tab's current slot and changes that slot alone", () => {
     diagnosticsHubStore.setSlot('calls', (slot) => ({ ...slot, search: 'chat' }))
+    diagnosticsHubStore.setSlot('logs', (slot) => ({ ...slot, kind: 'retry' }))
     const before = hub()
     const update = vi.fn((slot: CallLogSlot) => ({ ...slot, actionId: 'act_1' }))
 
@@ -173,8 +174,10 @@ describe('badge labels', () => {
     report('calls', '3')
     const before = hub()
 
-    report('calls', '3')
+    const releaseRepeat = report('calls', '3')
+    expect(hub()).toBe(before)
 
+    releaseRepeat()
     expect(hub()).toBe(before)
   })
 
