@@ -8,12 +8,7 @@ import { generateStructured, generateToolStep, type ToolStepResult } from '@/lib
 import { runProviderCall } from '@/lib/ai/transport/provider-call'
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
 import { chapters, deltas, storyEntries, type Delta } from '@/lib/db'
-import {
-  __resetDiagnosticsGate,
-  clearBuffers,
-  configureDiagnosticsGate,
-  getDiagnosticsSnapshot,
-} from '@/lib/diagnostics'
+import { __resetDiagnosticsGate, clearBuffers, configureDiagnosticsGate } from '@/lib/diagnostics'
 import {
   appSettingsStore,
   chaptersStore,
@@ -62,6 +57,7 @@ import { upkeepTask } from './close-agent/upkeep'
 import { closeLedgerOf } from './close-intermediates'
 import { readClassifierStatus } from './memory-chain'
 import { expectRan, realDeltaActionPort } from '../__tests__/harness'
+import { captureOf } from '../__tests__/turn-capture'
 import { __resetRegistry, getPipeline } from '../authoring/registry'
 import { configureDeltaActionPort } from '../runtime/action-port'
 import { __resetBus, pipelineEventBus } from '../runtime/event-bus'
@@ -603,9 +599,6 @@ describe('a close whose group does not land whole', () => {
 
 // observability.md → Run summary and outcome reporting: `ch. N` survives a later failure.
 describe("a close's run summary", () => {
-  const summaryOf = (actionId: string) =>
-    getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === actionId)?.summary
-
   beforeEach(() => {
     clearBuffers()
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
@@ -622,7 +615,7 @@ describe("a close's run summary", () => {
 
     expect(run.outcome).toBe('completed')
     const [row] = await chapterRows()
-    expect(summaryOf(run.actionId)).toEqual({
+    expect(captureOf(run.actionId)?.summary).toEqual({
       kind: 'chapter-close',
       chapterId: row!.id,
       sequenceNumber: 1,
@@ -648,7 +641,7 @@ describe("a close's run summary", () => {
     expect(group?.actions[0]).toEqual(['createChapter', expect.any(String), 'chapter_close'])
     // Reversed with the run: the summary is all that still names the chapter.
     expect(await chapterRows()).toEqual([])
-    expect(summaryOf(run.actionId)).toEqual({
+    expect(captureOf(run.actionId)?.summary).toEqual({
       kind: 'chapter-close',
       chapterId: group!.actions[0]![1],
       sequenceNumber: 1,

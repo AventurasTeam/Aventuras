@@ -33,6 +33,7 @@ import {
 import { generationStore } from '@/lib/stores'
 
 import { expectRan, makeHarness, realDeltaActionPort, resetSingletons } from './harness'
+import { captureOf } from './turn-capture'
 import { readHeadEntryId } from '../runtime/head-entry'
 
 const base = { affordance: 'invisible', gateBehavior: 'hard-gate', concurrencyPolicy: {} } as const
@@ -72,9 +73,6 @@ function recordsSummary(summary: TurnCaptureSummary): PhaseFn {
     return { status: 'completed' }
   }
 }
-
-const captureOf = (actionId: string) =>
-  getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === actionId)
 
 describe('run anchors', () => {
   beforeEach(() => {

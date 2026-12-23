@@ -44,7 +44,6 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
-  turnCaptureSink,
   type TurnCaptureSummary,
 } from '@/lib/diagnostics'
 import {
@@ -73,6 +72,7 @@ import {
 } from './periodic-classifier'
 import { realDeltaActionPort } from '../__tests__/harness'
 import { phaseContextFor } from '../__tests__/phase-context'
+import { captureOf, closeCapture, openCapture } from '../__tests__/turn-capture'
 import { definePipeline } from '../authoring/define'
 import { __resetRegistry, getPipeline } from '../authoring/registry'
 import { configureDeltaActionPort, type DeltaActionPort } from '../runtime/action-port'
@@ -4662,20 +4662,18 @@ describe('periodicClassifierPhase — retried attempts', () => {
 })
 
 describe("periodicClassifierPhase's run summary", () => {
-  const summary = () =>
-    getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === 'a1')?.summary
+  const summary = () => captureOf('a1')?.summary
 
   beforeEach(() => {
     vi.resetAllMocks()
     __resetRegistry()
     __resetClassifierEmbedder()
     clearBuffers()
-    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
-    turnCaptureSink.beginTurn({ actionId: 'a1', kind: PERIODIC_CLASSIFIER_KIND, branchId: 'b1' })
+    openCapture('a1', PERIODIC_CLASSIFIER_KIND)
   })
 
   afterEach(() => {
-    clearBuffers()
+    closeCapture()
   })
 
   it("records the window's first and last turn positions", async () => {
