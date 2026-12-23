@@ -7,9 +7,10 @@ import { countTokens } from '@/lib/tokens'
 
 import { KNN_K, RANKER_DEFAULTS } from './constants'
 import { buildKeywordInjections } from './injection'
+import { entityNameIndexFrom } from './name-index'
 import { buildStructuralFloor } from './pools'
 import { buildQueryStack, distributeQueryVectors } from './queries'
-import { rankAll } from './ranker'
+import { rankAll, rankPerType } from './ranker'
 import {
   RetrievalFaultError,
   runRetrieval,
@@ -22,6 +23,13 @@ import { isHappeningCandidate, RETRIEVAL_TYPES, type QueryAll, type RetrievalTyp
 
 // Pass-through: a pure stage has no dependency to fail, so its case makes the stage's own
 // function throw once; the failure-stages block resets each to the real one after every test.
+vi.mock('./name-index', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    entityNameIndexFrom: vi.fn(actual.entityNameIndexFrom as typeof entityNameIndexFrom),
+  }
+})
 vi.mock('./pools', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return {
@@ -46,7 +54,11 @@ vi.mock('./injection', async (importOriginal) => {
 })
 vi.mock('./ranker', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
-  return { ...actual, rankAll: vi.fn(actual.rankAll as typeof rankAll) }
+  return {
+    ...actual,
+    rankAll: vi.fn(actual.rankAll as typeof rankAll),
+    rankPerType: vi.fn(actual.rankPerType as typeof rankPerType),
+  }
 })
 
 const DIM = 2
@@ -841,10 +853,12 @@ describe('runRetrieval — query embed failure', () => {
 
 describe('runRetrieval — failure stages', () => {
   afterEach(() => {
+    vi.mocked(entityNameIndexFrom).mockReset()
     vi.mocked(buildStructuralFloor).mockReset()
     vi.mocked(buildQueryStack).mockReset()
     vi.mocked(distributeQueryVectors).mockReset()
     vi.mocked(buildKeywordInjections).mockReset()
+    vi.mocked(rankPerType).mockReset()
     vi.mocked(rankAll).mockReset()
   })
 
@@ -868,7 +882,7 @@ describe('runRetrieval — failure stages', () => {
   type StageCase = {
     stage: RetrievalStage
     via: string
-    arm: (fault: unknown) => Partial<RetrievalDeps>
+    arm: (fault: unknown, input: RetrievalParams) => Partial<RetrievalDeps>
     floor: boolean
     queries: boolean
     bundles: RetrievalType[]
@@ -891,6 +905,19 @@ describe('runRetrieval — failure stages', () => {
       stage: 'source_load',
       via: 'the vec-table probe rejecting',
       arm: (fault) => ({ queryAll: failingOn((sql) => sql.includes('sqlite_master'), fault) }),
+      floor: false,
+      queries: false,
+      bundles: [],
+    },
+    {
+      stage: 'floor_queries',
+      via: 'the name index throwing',
+      arm: (fault) => {
+        vi.mocked(entityNameIndexFrom).mockImplementationOnce(() => {
+          throw fault
+        })
+        return {}
+      },
       floor: false,
       queries: false,
       bundles: [],
@@ -935,11 +962,45 @@ describe('runRetrieval — failure stages', () => {
       bundles: [],
     },
     {
+      stage: 'query_embed',
+      via: 'the pool inputs failing to assemble',
+      // Nothing reads scanText before the pool inputs do.
+      arm: (fault, input) => {
+        Object.defineProperty(input, 'scanText', {
+          get: () => {
+            throw fault
+          },
+        })
+        return {}
+      },
+      floor: true,
+      queries: true,
+      bundles: [],
+    },
+    {
       stage: 'knn',
       via: 'an entity KNN rejecting',
       arm: (fault) => ({
         queryAll: failingOn((sql) => sql.includes('MATCH') && sql.includes('entities_vec'), fault),
       }),
+      floor: true,
+      queries: true,
+      bundles: [],
+    },
+    {
+      stage: 'knn',
+      via: 'the redundancy measure throwing',
+      arm: (fault) => {
+        vi.mocked(buildQueryStack).mockImplementationOnce((input) => {
+          // The once-implementation is spent by now, so this runs the real one.
+          const stack = buildQueryStack(input)
+          const map = (): never => {
+            throw fault
+          }
+          return { ...stack, slots: Object.assign([...stack.slots], { map }) }
+        })
+        return {}
+      },
       floor: true,
       queries: true,
       bundles: [],
@@ -956,6 +1017,39 @@ describe('runRetrieval — failure stages', () => {
       floor: true,
       queries: true,
       bundles: [],
+    },
+    {
+      stage: 'rank_chapters',
+      via: 'the chapter ranking throwing',
+      arm: (fault) => {
+        vi.mocked(rankPerType).mockImplementationOnce(() => {
+          throw fault
+        })
+        return {}
+      },
+      floor: true,
+      queries: true,
+      bundles: [],
+    },
+    {
+      stage: 'happenings_pool',
+      via: 'the boosted-entry set failing on the seated chapters',
+      arm: (fault) => {
+        vi.mocked(rankPerType).mockImplementationOnce((...args) => {
+          const ranked = rankPerType(...args)
+          const iterate = (): never => {
+            throw fault
+          }
+          return {
+            ...ranked,
+            selected: Object.assign([...ranked.selected], { [Symbol.iterator]: iterate }),
+          }
+        })
+        return {}
+      },
+      floor: true,
+      queries: true,
+      bundles: ['chapters'],
     },
     {
       stage: 'happenings_pool',
@@ -1008,8 +1102,10 @@ describe('runRetrieval — failure stages', () => {
   it.each(CASES)('wraps $via at stage $stage', async ({ stage, arm, floor, queries, bundles }) => {
     const fault = new Error(`${stage} fault`)
 
+    const input = params()
+
     const error = await faultOf(
-      runRetrieval(deps({ queryAll: everyStage(), ...arm(fault) }), params()),
+      runRetrieval(deps({ queryAll: everyStage(), ...arm(fault, input) }), input),
     )
 
     expect(error.stage).toBe(stage)
