@@ -281,12 +281,11 @@ The release body is set once, in `create-release`, only when the draft is first 
 keeps the existing body on an empty `body` input, so a re-run never overwrites notes already typed
 into the draft.
 
-The repository should also have **release immutability** turned on (Settings → General → Releases):
-it locks a release's assets and Git tag once published, so GitHub itself refuses an asset upload or
-tag move the guard above might have missed. It does not lock the title, release notes, or the
-`prerelease` flag, all still editable after publishing; the guard above is still what stops a stable
-release from being flipped to a pre-release. A deleted immutable release's tag name cannot be
-reused.
+The repository has
+[immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+turned on. They don't lock the `prerelease` flag, so the guard above is still what stops a stable
+release from being flipped to a pre-release. Until a release is published, the `v*` tag ruleset
+keeps anyone but the release app from moving or deleting its tag.
 
 `scripts/version.js` holds the version arithmetic and `scripts/version.test.js` covers it
 (`vitest.config.ts` includes `scripts/**/*.test.js` for this).
