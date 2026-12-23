@@ -423,6 +423,69 @@ describe('walkTarget', () => {
     )
   })
 
+  it.each([
+    {
+      targetTable: 'character_relationships',
+      key: 'relationships',
+      before: { kind: 'friend' },
+      strangers: ['happenings', 'lore', 'threads'],
+      reason: 'no row, head delete or held copy for character_relationships link_ghost',
+    },
+    {
+      targetTable: 'happening_involvements',
+      key: 'involvements',
+      before: { role: 'witness' },
+      strangers: ['lore', 'threads'],
+      reason: 'no row, head delete or held copy for happening_involvements link_ghost',
+    },
+    {
+      targetTable: 'happening_awareness',
+      key: 'awareness',
+      before: { source: null },
+      strangers: ['lore', 'threads'],
+      reason: 'no row, head delete or held copy for happening_awareness link_ghost',
+    },
+  ])(
+    'takes no $targetTable copy from a delete on a table that never cascades it',
+    async ({ targetTable, key, before, strangers, reason }) => {
+      const shared = {
+        branchId: 'b1',
+        entryId: null,
+        source: 'user_edit',
+      } as const
+      await t.db.insert(deltas).values([
+        {
+          ...shared,
+          id: 'dl_ghost',
+          actionId: 'act_ghost',
+          logPosition: 1000,
+          targetTable,
+          targetId: 'link_ghost',
+          op: 'update',
+          undoPayload: before,
+          createdAt: 1000,
+        },
+        ...strangers.map(
+          (stranger, i): NewDelta => ({
+            ...shared,
+            id: `dl_${stranger}`,
+            actionId: `act_${stranger}`,
+            logPosition: 1001 + i,
+            targetTable: stranger,
+            targetId: 'row_gone',
+            op: 'delete',
+            undoPayload: { id: 'row_gone', [key]: [{ id: 'link_ghost' }] },
+            createdAt: 1001 + i,
+          }),
+        ),
+      ])
+      const update = await onlyUpdate('act_ghost')
+
+      await expect(walkTarget(t.db, [update])).rejects.toThrow(DiffWalkError)
+      await expect(walkTarget(t.db, [update])).rejects.toThrow(reason)
+    },
+  )
+
   it('resolves deltas missing from their chain as gone, before looking for a seed', async () => {
     const pruned = loreDelta({ id: 'dl_pruned', targetId: 'lore_gone' })
 
