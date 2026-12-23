@@ -132,7 +132,7 @@ describe('a pin moves a score', () => {
       targetEntryId: fx.entries[60]!.id,
       actionId: 'act_score',
       entryNumber: 61,
-      actionExcerpt: '',
+      userAction: null,
       chapterNumber: 60,
       capturedAt: 1,
       params: RANKER_DEFAULTS,
@@ -143,7 +143,7 @@ describe('a pin moves a score', () => {
         protectedBuffer: 1,
         keywordRetrieval: STORY_SETTINGS_DEFAULTS.keywordRetrieval,
       },
-      promptBufferTokens: 0,
+      promptBuffer: '',
       scanText: '',
       outcome: { ok: true, mode: 'light', embeddingModelId: MODEL, success: outcome },
     })

@@ -42,22 +42,17 @@ import {
   successCapture,
   successOutcome,
 } from './__tests__/fixtures'
-import {
-  ACTION_EXCERPT_LENGTH,
-  actionExcerpt,
-  buildCapturePayload,
-  captureFailureDetail,
-} from './payload'
+import { buildCapturePayload, captureFailureDetail } from './payload'
 
 const identity = {
   branchId: 'br_1',
   targetEntryId: 'ent_1',
   actionId: 'act_1',
   entryNumber: 1,
-  actionExcerpt: '',
+  userAction: null,
   chapterNumber: 1,
   capturedAt: 1_700_000_000_000,
-  promptBufferTokens: 0,
+  promptBuffer: '',
   scanText: '',
 }
 
@@ -415,12 +410,12 @@ describe('buildCapturePayload', () => {
       targetEntryId: 'ent_1',
       actionId: 'act_9',
       entryNumber: 14,
-      actionExcerpt: 'I draw the blade.',
+      userAction: 'I draw the blade.',
       chapterNumber: 3,
       capturedAt: 1_700_000_000_123,
       settings,
       params: RANKER_DEFAULTS,
-      promptBufferTokens: 0,
+      promptBuffer: '',
       scanText: '',
       outcome: successCapture(),
     })
@@ -765,21 +760,22 @@ describe('buildCapturePayload', () => {
     expect(payload.scan_text).toBe('The Veilstone hummed.')
   })
 
-  it('carries the prompt buffer cost the phase priced, and no failure reason on a good pass', () => {
-    // 1840 shares no digits with any budget or floor row in the fixtures, so a
-    // field sourced from settings or summed off structural_floor reads wrong.
+  it('prices the prompt buffer as one number, and has no failure reason on a good pass', () => {
+    const promptBuffer = 'The keep stands. '.repeat(80)
     const payload = buildCapturePayload({
       ...identity,
-      promptBufferTokens: 1840,
+      promptBuffer,
       settings,
       params: RANKER_DEFAULTS,
       outcome: successCapture(retrievalSuccess({ floor: floorFixture() })),
     })
 
-    expect(payload.prompt_buffer_tokens).toBe(1840)
+    expect(payload.prompt_buffer_tokens).toBe(countTokens(promptBuffer))
     // The floor rows price only the must-inject set; the buffer is the term
     // they cannot express (probe.md → Structural floor).
-    expect(payload.structural_floor.some((r) => r.tokens === 1840)).toBe(false)
+    expect(payload.structural_floor.some((r) => r.tokens === payload.prompt_buffer_tokens)).toBe(
+      false,
+    )
     expect(payload.failure_reason).toBeNull()
   })
 
@@ -1461,34 +1457,44 @@ describe("the story's keyword setting", () => {
   })
 })
 
-describe('actionExcerpt', () => {
+// probe.md → What gets captured: the user action's first 120 characters, as code points.
+describe('the action excerpt', () => {
   const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
 
-  it('is 120 code points long', () => {
-    expect(ACTION_EXCERPT_LENGTH).toBe(120)
+  const excerptOf = (userAction: string | null): string =>
+    buildCapturePayload({
+      ...identity,
+      userAction,
+      settings,
+      params: RANKER_DEFAULTS,
+      outcome: successCapture(),
+    }).action_excerpt
+
+  it('is empty when the turn has no action of its own', () => {
+    expect(excerptOf(null)).toBe('')
   })
 
   it('keeps the first 120 code points of a longer action', () => {
     const action = 'The tide came in early. '.repeat(9).slice(0, 200)
 
-    const excerpt = actionExcerpt(action)
+    const excerpt = excerptOf(action)
 
     expect(Array.from(excerpt)).toHaveLength(120)
     expect(excerpt).toBe(action.slice(0, 120))
   })
 
   it('returns a shorter action whole', () => {
-    expect(actionExcerpt('I draw the blade.')).toBe('I draw the blade.')
+    expect(excerptOf('I draw the blade.')).toBe('I draw the blade.')
   })
 
   it('keeps the whitespace an action opens and closes with', () => {
-    expect(actionExcerpt('\n  I draw the blade. \n')).toBe('\n  I draw the blade. \n')
+    expect(excerptOf('\n  I draw the blade. \n')).toBe('\n  I draw the blade. \n')
   })
 
   it('keeps an emoji at the 120th code point whole, leaving no lone surrogate', () => {
     const lead = 'The tide came in early. '.repeat(5).slice(0, 119)
 
-    const excerpt = actionExcerpt(`${lead}🌊 and the hall flooded behind her.`)
+    const excerpt = excerptOf(`${lead}🌊 and the hall flooded behind her.`)
 
     expect(excerpt).toBe(`${lead}🌊`)
     expect(LONE_SURROGATE.test(excerpt)).toBe(false)
@@ -1498,7 +1504,7 @@ describe('actionExcerpt', () => {
     const action = `🌊 ${'The tide came in early. '.repeat(9)}`
 
     // The emoji is two UTF-16 units, so 120 code points end one unit past 120.
-    expect(actionExcerpt(action)).toBe(action.slice(0, 121))
+    expect(excerptOf(action)).toBe(action.slice(0, 121))
   })
 })
 

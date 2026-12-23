@@ -86,8 +86,8 @@ export type CapturePayloadInput = {
   targetEntryId: string
   actionId: string
   entryNumber: number
-  /** Already cut by actionExcerpt; stored as given. */
-  actionExcerpt: string
+  /** The whole action this turn answers; null when the branch's tail isn't one. */
+  userAction: string | null
   chapterNumber: number
   capturedAt: number
   params: RankerParams
@@ -98,21 +98,19 @@ export type CapturePayloadInput = {
     protectedBuffer: number
     keywordRetrieval: StorySettings['keywordRetrieval']
   }
-  /** Priced on the composed buffer, not re-derived: the mode-dependent rule and
-   * protected-buffer spillover are the phase's to resolve, not the capture's. */
-  promptBufferTokens: number
+  /** As the phase composed it: the mode-dependent rule and protected-buffer spillover are its to
+   * resolve. Counted in the build, which only a capture being written reaches. */
+  promptBuffer: string
   /** The scan surface the pass ran with (retrieval.md → Keyword scan surface). */
   scanText: string
   outcome: CaptureOutcome
 }
 
-/** probe.md → What gets captured: the user action's first 120 characters, as code points. */
-export const ACTION_EXCERPT_LENGTH = 120
+const ACTION_EXCERPT_LENGTH = 120
 
 // Code points, not UTF-16 units: a cut through a surrogate pair stores half an emoji.
-export function actionExcerpt(content: string): string {
-  return Array.from(content).slice(0, ACTION_EXCERPT_LENGTH).join('')
-}
+const excerptOf = (action: string): string =>
+  Array.from(action).slice(0, ACTION_EXCERPT_LENGTH).join('')
 
 const identityOf = (c: Candidate): CaptureCandidateIdentity => {
   switch (c.kind) {
@@ -368,7 +366,7 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
     target_entry_id: input.targetEntryId,
     action_id: input.actionId,
     entry_number: input.entryNumber,
-    action_excerpt: input.actionExcerpt,
+    action_excerpt: input.userAction === null ? '' : excerptOf(input.userAction),
     chapter_number: input.chapterNumber,
     captured_at: input.capturedAt,
     capture_mode: mode,
@@ -399,7 +397,7 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
     },
     structural_floor: floorRowsOf(floor),
     keyword_injections: keywordInjections.map(injectionOf),
-    prompt_buffer_tokens: input.promptBufferTokens,
+    prompt_buffer_tokens: countTokens(input.promptBuffer),
     // Zero on a failure: the pass's one dirty-row scalar has no per-type split.
     stale_counts: outcome.ok
       ? { ...outcome.success.staleCounts }

@@ -6,7 +6,6 @@ import { composeRetrievalEmbedDeps, refreshEmbeddingStatus } from '@/lib/embedde
 import { generateId } from '@/lib/ids'
 import { promptProse } from '@/lib/piggyback'
 import {
-  actionExcerpt,
   captureFailureDetail,
   commitCaptureMode,
   reserveCaptureMode,
@@ -16,7 +15,6 @@ import {
 import {
   awarenessScope,
   buildScanText,
-  countTokens,
   RANKER_DEFAULTS,
   readPromptBuffer,
   readScanEntries,
@@ -119,7 +117,7 @@ async function* boundedRetrieval(
         actionId: ctx.actionId,
         entryNumber: tail.position,
         // Q1's guard: any other kind at the tail means this turn has no action of its own.
-        actionExcerpt: tail.kind === 'user_action' ? actionExcerpt(tail.content) : '',
+        userAction: tail.kind === 'user_action' ? tail.content : null,
         chapterNumber: openChapterNumber([...chaptersStore.getChapters(branchId).values()]),
         capturedAt: Date.now(),
         appGateOn,
@@ -132,10 +130,7 @@ async function* boundedRetrieval(
           protectedBuffer: open.settings.protectedBuffer,
           keywordRetrieval: open.settings.keywordRetrieval,
         },
-        // Lazy, so the writer counts it past its gates and inside its try.
-        get promptBufferTokens() {
-          return countTokens(promptBuffer)
-        },
+        promptBuffer,
         scanText,
         outcome: probed.ok
           ? { ...probed, mode: reservation?.mode ?? 'light' }

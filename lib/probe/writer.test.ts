@@ -103,7 +103,7 @@ describe('writeProbeCapture', () => {
       const input = captureInput({
         entryNumber: 4,
         chapterNumber: 2,
-        actionExcerpt: 'Mira reads the tide marks.',
+        userAction: 'Mira reads the tide marks.',
         ...overrides,
       })
 
@@ -128,7 +128,7 @@ describe('writeProbeCapture', () => {
       captureInput({
         entryNumber: 7,
         chapterNumber: 2,
-        actionExcerpt: 'I draw the blade and step into the flooded hall.',
+        userAction: 'I draw the blade and step into the flooded hall.',
         outcome: failureCapture(
           { reason: 'init', detail: 'no embedding model is set for this story' },
           { stage: 'resolve' },

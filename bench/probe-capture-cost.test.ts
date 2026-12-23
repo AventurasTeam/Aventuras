@@ -52,7 +52,7 @@ function captureInputFor(outcome: RetrievalSuccess, mode: 'light' | 'deep'): Cap
     targetEntryId: 'ent_0000000',
     actionId: 'act_bench',
     entryNumber: 6_000,
-    actionExcerpt: 'What does the party do next?',
+    userAction: 'What does the party do next?',
     chapterNumber: 61,
     capturedAt: Date.now(),
     params: RANKER_DEFAULTS,
@@ -63,9 +63,8 @@ function captureInputFor(outcome: RetrievalSuccess, mode: 'light' | 'deep'): Cap
       protectedBuffer: STORY_SETTINGS_DEFAULTS.protectedBuffer,
       keywordRetrieval: STORY_SETTINGS_DEFAULTS.keywordRetrieval,
     },
-    // One scalar, so it moves neither the payload size nor the assemble cost
-    // this harness reports; a representative value keeps the shape honest.
-    promptBufferTokens: 2_400,
+    // Empty: probe.md → Capture cost prices the buffer's count apart from this harness's figures.
+    promptBuffer: '',
     // The default one-entry surface, so the payload is sized like a real one.
     scanText: 'What does the party do next?\nThe bridge fell during the third night of the siege.',
     outcome: { ok: true, mode, embeddingModelId: 'bench-model', success: outcome },

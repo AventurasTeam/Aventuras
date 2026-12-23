@@ -481,6 +481,9 @@ const seedProbeStory = (settings: Partial<StorySettings>): StorySettings =>
 
 const TIMED_OUT_DETAIL = 'embed timed out after 300000ms'
 
+// seedProbeStory's prompt window, as the capture prices it.
+const BUFFER = 'The keep stands.\nI draw the blade.'
+
 const embedderFailure = (reason: 'init' | 'call', detail: string): PhaseResult => ({
   status: 'failed',
   error: { kind: 'embedder', reason, detail, staleCount: null },
@@ -3135,9 +3138,6 @@ describe('retrieval phase — failure captures before the pass', () => {
     expect(failing).toHaveBeenCalledTimes(1)
   })
 
-  // seedProbeStory's prompt window, as the capture prices it.
-  const BUFFER = 'The keep stands.\nI draw the blade.'
-
   // Both gates on is the control: without it a changed window would pass for an uncounted one.
   it.each([
     { gates: 'both gates on', appGate: true, storyGate: true, counted: 1 },
@@ -3601,6 +3601,20 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
     await expect(runRetrievalPhase(undefined, failing)).rejects.toBe(error)
 
     expect(failing).toHaveBeenCalledTimes(1)
+  })
+
+  it('rethrows the pre-read fault itself when the prompt buffer cannot be counted', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const error = new Error(DB_LOCKED)
+    readScanEntriesMock.mockRejectedValueOnce(error)
+    tokenizer.failsOn = BUFFER
+
+    await expect(runRetrievalPhase(undefined, runInTransaction)).rejects.toBe(error)
+
+    expect(countTokensMock).toHaveBeenCalledWith(BUFFER)
+    expect(captureRows(sqlite)).toEqual([])
   })
 
   it('captures a thrown string inside the pass as its text and rethrows the string', async () => {
