@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest'
 import type { Lore } from '@/lib/db'
 
 import { WORLD_ISSUE } from './issues'
-import { EMPTY_LORE_DRAFT, loreActions, loreDraftFrom, loreDraftSchema } from './lore-draft'
+import {
+  EMPTY_LORE_DRAFT,
+  loreActions,
+  loreDraftFrom,
+  loreDraftSchema,
+  type LoreDraft,
+} from './lore-draft'
 
 const ROW: Lore = {
   id: 'lore_1',
@@ -151,5 +157,80 @@ describe('loreActions', () => {
         proseEntryId: null,
       },
     })
+  })
+})
+
+describe('loreActions — clean term lists', () => {
+  const LEGACY: Lore = {
+    ...ROW,
+    tags: ['old  lore', 'Ame\u0301lie'],
+    keywords: ['the  sea of\tlight', 'Aethe\u0301rium'],
+  }
+  const save = (row: Lore | null, draft: LoreDraft) =>
+    loreActions({ branchId: 'b1', row, draft, id: row?.id ?? 'lore_2', now: 5 })
+  const updateWith = (patch: Record<string, unknown>) => [
+    {
+      kind: 'updateLore',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'lore_1', patch, proseEntryId: null },
+    },
+  ]
+
+  it('creates with tags and keywords single-spaced and composed', () => {
+    const [action] = save(null, {
+      ...loreDraftFrom(null),
+      title: 'Vael',
+      body: 'A city.',
+      tags: ['old  lore', 'Ame\u0301lie'],
+      keywords: ['the  sea of\tlight', 'Aethe\u0301rium'],
+    })
+    expect(action).toMatchObject({
+      kind: 'createLore',
+      payload: {
+        entry: {
+          tags: ['old lore', 'Am\u00e9lie'],
+          keywords: ['the sea of light', 'Aeth\u00e9rium'],
+        },
+      },
+    })
+  })
+
+  it('writes edited tags and keywords single-spaced and composed', () => {
+    expect(
+      save(ROW, {
+        ...loreDraftFrom(ROW),
+        tags: ['core', 'old  lore'],
+        keywords: ['Aetherium', 'the  sea of\tlight'],
+      }),
+    ).toEqual(
+      updateWith({ tags: ['core', 'old lore'], keywords: ['Aetherium', 'the sea of light'] }),
+    )
+  })
+
+  it('writes nothing for a draft that differs from a legacy row only in spacing or NFD form', () => {
+    expect(save(LEGACY, loreDraftFrom(LEGACY))).toEqual([])
+    expect(
+      save(LEGACY, {
+        ...loreDraftFrom(LEGACY),
+        tags: ['old lore', 'Am\u00e9lie'],
+        keywords: ['the sea of light', 'Aeth\u00e9rium'],
+      }),
+    ).toEqual([])
+  })
+
+  it("writes nothing for a twin chip beside its row's tag, and the tag once beside a new one", () => {
+    const row: Lore = { ...ROW, tags: ['old lore'] }
+    expect(save(row, { ...loreDraftFrom(row), tags: ['old lore', 'old  lore'] })).toEqual([])
+    expect(save(row, { ...loreDraftFrom(row), tags: ['old lore', 'old  lore', 'myth'] })).toEqual(
+      updateWith({ tags: ['old lore', 'myth'] }),
+    )
+  })
+
+  it('writes nothing for a stored tag list holding one tag twice, and the tag once when one is added', () => {
+    const row: Lore = { ...ROW, tags: ['myth', 'myth'] }
+    expect(save(row, loreDraftFrom(row))).toEqual([])
+    expect(save(row, { ...loreDraftFrom(row), tags: ['myth', 'myth', 'core'] })).toEqual(
+      updateWith({ tags: ['myth', 'core'] }),
+    )
   })
 })

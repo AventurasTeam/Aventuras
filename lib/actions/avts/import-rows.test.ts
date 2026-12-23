@@ -694,3 +694,57 @@ describe('export → parse → import round trip', () => {
     ).toEqual([])
   })
 })
+
+// World's create path stores what an import hands it: each term single-spaced and composed.
+describe('imports store clean term lists', () => {
+  it("stores a character's traits, drives, tags and keywords single-spaced and composed", async () => {
+    const { db, ctx } = await setup()
+    const payload: EntityImport = {
+      ...entityBase('Kael'),
+      tags: ['iron  pact', 'Ame\u0301lie'],
+      keywords: ['the  grey\twolf', 'Ame\u0301lie  Vane'],
+      kind: 'character',
+      state: {
+        visual: {},
+        traits: ['former  soldier', 'nai\u0308ve'],
+        drives: ['find  the\tcrown'],
+      },
+    }
+    const row = await entityRow(db, okId(await importEntity('br_2', payload, ctx)))
+    expect(row.tags).toEqual(['iron pact', 'Am\u00e9lie'])
+    expect(row.keywords).toEqual(['the grey wolf', 'Am\u00e9lie Vane'])
+    expect(row.state).toMatchObject({
+      traits: ['former soldier', 'na\u00efve'],
+      drives: ['find the crown'],
+    })
+  })
+
+  it("stores a faction's agenda single-spaced and composed", async () => {
+    const { db, ctx } = await setup()
+    const payload: EntityImport = {
+      ...entityBase('Wardens'),
+      kind: 'faction',
+      state: { agenda: ['take  the\tpass', 'tax the cafe\u0301s'] },
+    }
+    const row = await entityRow(db, okId(await importEntity('br_2', payload, ctx)))
+    expect(row.state).toMatchObject({ agenda: ['take the pass', 'tax the caf\u00e9s'] })
+  })
+
+  it("stores a lore row's tags and keywords single-spaced and composed", async () => {
+    const { db, ctx } = await setup()
+    const id = okId(
+      await importLore(
+        'br_2',
+        {
+          ...LORE,
+          tags: ['old  lore', 'Ame\u0301lie'],
+          keywords: ['the  sea of\tlight', 'Aethe\u0301rium'],
+        },
+        ctx,
+      ),
+    )
+    const row = await loreRow(db, id)
+    expect(row.tags).toEqual(['old lore', 'Am\u00e9lie'])
+    expect(row.keywords).toEqual(['the sea of light', 'Aeth\u00e9rium'])
+  })
+})
