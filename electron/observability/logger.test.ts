@@ -70,6 +70,17 @@ function emitNumbered(from: number, to: number): void {
 const range = (from: number, to: number): number[] =>
   Array.from({ length: to - from }, (_, i) => from + i)
 
+function unlistableRecord(): Record<string, unknown> {
+  return new Proxy(
+    {},
+    {
+      ownKeys() {
+        throw new Error('revoked')
+      },
+    },
+  )
+}
+
 function nested(value: unknown, hops: number): unknown {
   let current = value
   for (let hop = 0; hop < hops; hop++) current = (current as { n: unknown }).n
@@ -435,16 +446,7 @@ describe('mainLog', () => {
     })
 
     it('become an empty record when their keys cannot be listed', () => {
-      const hostile = new Proxy(
-        {},
-        {
-          ownKeys() {
-            throw new Error('revoked')
-          },
-        },
-      )
-
-      expect(sanitizeFields(hostile)).toEqual({})
+      expect(sanitizeFields(unlistableRecord())).toEqual({})
     })
 
     it('become an empty record from a revoked proxy, whose every read throws', () => {
@@ -467,16 +469,8 @@ describe('mainLog', () => {
     it("when fields can't be read, still delivering the record", () => {
       const page = fakeSender()
       subscribeMainLogs(page.sender)
-      const hostile = new Proxy(
-        {},
-        {
-          ownKeys() {
-            throw new Error('revoked')
-          },
-        },
-      )
 
-      expect(() => mainLog.warn('embedder.file_cleanup_failed', hostile)).not.toThrow()
+      expect(() => mainLog.warn('embedder.file_cleanup_failed', unlistableRecord())).not.toThrow()
       expect(page.received).toHaveLength(1)
       expect(page.received[0].kind).toBe('embedder.file_cleanup_failed')
       expect(page.received[0].fields).toEqual({})
