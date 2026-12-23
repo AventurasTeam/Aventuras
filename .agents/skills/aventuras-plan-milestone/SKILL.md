@@ -182,6 +182,8 @@ Present one list to the developer and ask which to apply. DO NOT auto-fix: even 
 7. Stage every touched file and check the diff is contained: the milestone directory, the roadmap promotion and carried items, the index, and any audit-triggered minor edits.
 8. Commit with the message `plan: M<N> — <name> (milestone + slices)`. Body optional; per [`CLAUDE.md → Commit messages`](../../../CLAUDE.md#workflow-rules), keep it tight, and record the decisions made at promotion.
 
+When the developer asks for the slices' GitHub issues, read [`references/github-issues.md`](references/github-issues.md) first: a Discord bot edits their bodies, and sending your draft again deletes its link.
+
 ## Out of scope
 
 - Authoring or modifying canonical specs. Spec changes go through `aventuras-design`.
