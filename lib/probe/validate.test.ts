@@ -341,6 +341,7 @@ describe('assertCaptureShape', () => {
   it.each<[string, () => Record<string, unknown>, string]>([
     ['a failure_reason', () => ({ ...failed(), failure_reason: 'quota' }), 'got "quota"'],
     ['a failure_stage', () => ({ ...failed(), failure_stage: 42 }), 'got 42'],
+    ['an object failure_reason', () => ({ ...failed(), failure_reason: {} }), 'got object'],
   ])('names the value it refused for %s', (_label, build, shownAs) => {
     expect(() => assertCaptureShape(build())).toThrow(shownAs)
   })
@@ -367,20 +368,40 @@ describe('assertCaptureShape', () => {
     ).toThrow(message)
   })
 
-  // The new checks run last: a payload already broken in its queries or pools
-  // reports that breakage, not the failure field or floor row beside it.
-  it('reports a broken query stack before a bad failure_reason', () => {
-    expect(() => assertCaptureShape({ ...failed(), queries: [], failure_reason: 'quota' })).toThrow(
+  // The new checks run last, so a payload broken before them reports that
+  // breakage even when the failure field and the floor are broken too. Each
+  // breakage sits in a region the failure block and the floor run after: the
+  // queries check, the pool keys, and the per-candidate sims loop.
+  it.each<[string, (payload: Record<string, unknown>) => Record<string, unknown>, RegExp]>([
+    [
+      'a short query stack',
+      (p) => ({ ...p, queries: [] }),
       /queries must carry at least the three fixed query slots/,
-    )
-  })
-
-  it('reports a broken pool before a bad floor', () => {
-    const payload = failed()
-    const { entities: _, ...pools } = payload.pools as Record<string, unknown>
-
-    expect(() => assertCaptureShape({ ...payload, pools, structural_floor: 'none' })).toThrow(
+    ],
+    [
+      'a missing pool key',
+      (p) => {
+        const { entities: _, ...pools } = p.pools as Record<string, unknown>
+        return { ...p, pools }
+      },
       /pools\.entities must be an array/,
-    )
+    ],
+    [
+      'a malformed pool candidate',
+      (p) => {
+        const pools = p.pools as Record<string, unknown[]>
+        const [first, ...rest] = pools.lore as Record<string, unknown>[]
+        return { ...p, pools: { ...pools, lore: [{ ...first, sims: [] }, ...rest] } }
+      },
+      /pools\.lore\[0\]\.sims must carry one value per query/,
+    ],
+  ])('reports %s before a bad failure_reason and floor', (_label, breakPayload, message) => {
+    const payload = breakPayload({
+      ...succeeded(),
+      failure_reason: 'quota',
+      structural_floor: 'none',
+    })
+
+    expect(() => assertCaptureShape(payload)).toThrow(message)
   })
 })
