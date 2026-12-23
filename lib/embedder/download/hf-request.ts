@@ -5,30 +5,38 @@ import { HfStatusError } from './failure'
 
 export const HF_REQUEST_TIMEOUT_MS = 15_000
 
+type HfRequest<T> = {
+  /** Reads an OK response; it is handed no other. */
+  read: (res: Response) => Promise<T>
+  /** Each non-OK status that is an answer, with the value it stands for. */
+  answers?: Readonly<Record<number, T>>
+  /** The message of the `HfStatusError` any other non-OK status throws. */
+  refusalMessage: (res: Pick<Response, 'status' | 'statusText'>) => string
+}
+
 /**
  * One Hugging Face request; its timer runs through `read`, so a body that never ends times out
- * too. Logs `embedder.hf_request_failed` for a status outside `answers`, before `read` sees it,
- * and for anything thrown but an `HfStatusError`, whose status that already logged; then rethrows.
+ * too. Logs `embedder.hf_request_failed` once for anything it throws: a refusal's status, or the
+ * error's message.
  */
 export async function hfRequest<T>(
   fetchImpl: typeof fetch,
   url: string,
-  read: (res: Response) => Promise<T>,
-  answers: readonly number[] = [],
+  { read, answers = {}, refusalMessage }: HfRequest<T>,
 ): Promise<T> {
   // AbortSignal.timeout is a static Hermes has historically lacked, so the timer is built by hand.
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), HF_REQUEST_TIMEOUT_MS)
   try {
     const res = await fetchImpl(url, { signal: controller.signal })
-    if (!res.ok && !answers.includes(res.status)) {
-      logger.warn('embedder.hf_request_failed', { url, status: res.status })
-    }
-    return await read(res)
+    if (res.ok) return await read(res)
+    if (res.status in answers) return answers[res.status]
+    throw new HfStatusError(res.status, refusalMessage(res))
   } catch (error) {
-    if (!(error instanceof HfStatusError)) {
-      logger.warn('embedder.hf_request_failed', { url, error: messageOf(error) })
-    }
+    logger.warn('embedder.hf_request_failed', {
+      url,
+      ...(error instanceof HfStatusError ? { status: error.status } : { error: messageOf(error) }),
+    })
     throw error
   } finally {
     clearTimeout(timer)

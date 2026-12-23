@@ -56,16 +56,8 @@ type CardData = { license?: unknown; license_name?: unknown; license_link?: unkn
 async function fetchCardLicense(id: string, revision: string): Promise<CardLicense> {
   let card: CardData
   try {
-    card = await hfRequest(
-      fetch,
-      `${HF_ORIGIN}/api/models/${id}/revision/${revision}`,
-      async (res) => {
-        if (!res.ok) {
-          throw new HfStatusError(
-            res.status,
-            `Model-card metadata fetch failed: ${res.status} ${res.statusText}`,
-          )
-        }
+    card = await hfRequest(fetch, `${HF_ORIGIN}/api/models/${id}/revision/${revision}`, {
+      read: async (res) => {
         // Checked inside `read`, so the helper logs a body that isn't an object.
         const body: unknown = await res.json()
         if (typeof body !== 'object' || body === null || Array.isArray(body)) {
@@ -73,7 +65,9 @@ async function fetchCardLicense(id: string, revision: string): Promise<CardLicen
         }
         return (body as { cardData?: CardData | null }).cardData ?? {}
       },
-    )
+      refusalMessage: ({ status, statusText }) =>
+        `Model-card metadata fetch failed: ${status} ${statusText}`,
+    })
   } catch (error) {
     throw unreachableUnlessStatus(error, 'model source')
   }
@@ -117,18 +111,15 @@ async function fetchStandardLicenseText(
     return await hfRequest(
       fetch,
       `${HF_ORIGIN}/${LICENSE_DATASET_PATH}/raw/${LICENSE_DATASET_REVISION}/markdown/${licenseId}.md`,
-      async (res) => {
-        if (res.status === 404) return null
-        if (!res.ok) {
-          throw new HfStatusError(
-            res.status,
-            `License text fetch failed: ${res.status} ${res.statusText}`,
-          )
-        }
-        const raw = await res.text()
-        return { title: parseFrontmatterTitle(raw) ?? licenseId, text: stripFrontmatter(raw) }
+      {
+        read: async (res) => {
+          const raw = await res.text()
+          return { title: parseFrontmatterTitle(raw) ?? licenseId, text: stripFrontmatter(raw) }
+        },
+        answers: { 404: null },
+        refusalMessage: ({ status, statusText }) =>
+          `License text fetch failed: ${status} ${statusText}`,
       },
-      [404],
     )
   } catch (error) {
     throw unreachableUnlessStatus(error, 'license source')
@@ -138,21 +129,12 @@ async function fetchStandardLicenseText(
 // A repo with no README has an empty card: the license dialog still renders, with the no-license copy.
 async function fetchModelCardText(id: string, revision: string): Promise<string> {
   try {
-    return await hfRequest(
-      fetch,
-      `${HF_ORIGIN}/${id}/raw/${revision}/README.md`,
-      async (res) => {
-        if (res.status === 404) return ''
-        if (!res.ok) {
-          throw new HfStatusError(
-            res.status,
-            `Model card README fetch failed: ${res.status} ${res.statusText}`,
-          )
-        }
-        return stripFrontmatter(await res.text())
-      },
-      [404],
-    )
+    return await hfRequest(fetch, `${HF_ORIGIN}/${id}/raw/${revision}/README.md`, {
+      read: async (res) => stripFrontmatter(await res.text()),
+      answers: { 404: '' },
+      refusalMessage: ({ status, statusText }) =>
+        `Model card README fetch failed: ${status} ${statusText}`,
+    })
   } catch (error) {
     throw unreachableUnlessStatus(error, 'model source')
   }

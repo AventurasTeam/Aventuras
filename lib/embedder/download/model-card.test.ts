@@ -420,6 +420,21 @@ describe('fetchModelCard — failed requests', () => {
     },
   )
 
+  it.each([
+    ['card metadata', 'api', 'Model-card metadata fetch failed: 429 Too Many Requests'],
+    ['README', 'readme', 'Model card README fetch failed: 429 Too Many Requests'],
+    ['license text', 'license', 'License text fetch failed: 429 Too Many Requests'],
+  ] as const)(
+    'names the %s request in the error a refusal throws',
+    async (_what, target, message) => {
+      stubFetch({
+        [target]: () => new Response('no', { status: 429, statusText: 'Too Many Requests' }),
+      })
+
+      await expect(fetchModelCard(hfSource)).rejects.toMatchObject({ message })
+    },
+  )
+
   it('logs card metadata answered 404, a failure for that request alone', async () => {
     stubFetch({ api: () => new Response('not found', { status: 404 }) })
 
