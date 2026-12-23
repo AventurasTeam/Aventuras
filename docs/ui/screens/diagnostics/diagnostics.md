@@ -259,9 +259,9 @@ and run-scope** — only the data scope differs:
 4. **Deltas** — cross-cut persisted writes.
 
 Sections render as plain heading rows in section-uppercase tone; the
-only accordion in the pane is the row-level accordion within Calls /
-Logs (`type="single"`, inherited from Tabs 3 / 4). A Deltas row opens
-the Raw JSON viewer, as Tab 5's does.
+only rows in the pane that expand are those of Calls / Logs (one open
+at a time, as on Tabs 3 / 4). A Deltas row opens the Raw JSON viewer,
+as Tab 5's does.
 Section-level collapse is omitted — the gantt is bounded and the three
 cross-cut sections virtualize internally per
 [`patterns/lists.md`](../../patterns/lists.md).
@@ -341,7 +341,7 @@ modifications:
   existing cross-tab nav substrate). On phone: `↗ Open in Call log →` /
   `↗ Open in Logs →` in the Sheet header.
 
-Row-level accordion `type="single"` per section (independent scopes).
+One row open at a time per section (independent scopes).
 Section headers carry counts (`Calls (5)` / `Logs (6)`). No local
 filter chrome — turn-scoped volume is small; the `↗` routes to the
 source tab for filtering. Empty sections render muted lines
