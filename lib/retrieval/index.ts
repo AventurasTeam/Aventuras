@@ -20,8 +20,8 @@ export {
   QUERY_SLOT_OF_SOURCE,
 } from './queries'
 export type { QuerySource, QuerySpec, QueryStack, QueryStackInput } from './queries'
-export { rankAll, rankPerType, tokenCost } from './ranker'
-export type { RankTypeInput } from './ranker'
+export { rankAll, rankPerType, tokenCost, walkBudget } from './ranker'
+export type { BudgetWalk, RankTypeInput, WalkRow } from './ranker'
 export {
   entityFraming,
   entityHead,

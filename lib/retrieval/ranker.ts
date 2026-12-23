@@ -211,6 +211,60 @@ function assertSimsAligned(pool: readonly Candidate[], slots: readonly QuerySlot
   }
 }
 
+/** One ranked row as the walk reads it, in MMR rank order. */
+export type WalkRow = {
+  readonly mmrScore: number
+  readonly bypassTriggered: boolean
+  readonly tokensEstimated: number
+}
+
+/** Index-aligned with the input rows; `remaining` may be negative when seats overspent. */
+export type BudgetWalk = {
+  readonly dropReasons: readonly Exclude<DropReason, 'pre_filtered'>[]
+  readonly remaining: number
+}
+
+/**
+ * retrieval.md → Budget-fill termination, over rows already in MMR rank order. Exported so a
+ * re-walk of a capture's stored scores runs this loop, not a copy of it (probe.md → What the
+ * simulator does).
+ */
+export function walkBudget(
+  rows: readonly WalkRow[],
+  budget: number,
+  seatTokens: number,
+  minScoreThreshold: number,
+): BudgetWalk {
+  const dropReasons: Exclude<DropReason, 'pre_filtered'>[] = []
+  // Unclamped: budgetShare caps seats at budget, so a negative means a caller
+  // broke the cap — rows are then refused and tokensUsed reports over budget.
+  let remaining = budget - seatTokens
+  let belowFloor = false
+
+  for (const r of rows) {
+    // Canon breaks here; the latch keeps walking instead, so every row gets a trace and a
+    // bypassed row below the floor can still seat. Armed whether or not the row is bypassed
+    // (probe.md → Two traps in re-walking the threshold).
+    if (r.mmrScore < minScoreThreshold) belowFloor = true
+
+    // retrieval.md → High-similarity bypass: the exemption IS the mechanism.
+    // bypassScore is capped at 1 - tauRevive = 0.15, under the 0.2 first-pick
+    // floor (minScoreThreshold / lambdaDiv), so raising the score alone revives
+    // nothing at any similarity. Budget limits below still bind.
+    if (belowFloor && !r.bypassTriggered) {
+      dropReasons.push('below_threshold')
+    } else if (r.tokensEstimated > budget) {
+      dropReasons.push('candidate_too_large')
+    } else if (r.tokensEstimated > remaining) {
+      dropReasons.push('over_budget')
+    } else {
+      dropReasons.push('not_dropped')
+      remaining -= r.tokensEstimated
+    }
+  }
+  return { dropReasons, remaining }
+}
+
 export function rankPerType(
   wholePool: readonly Candidate[],
   type: RetrievalType,
@@ -230,36 +284,19 @@ export function rankPerType(
 
   const kept = scored.slice(0, input.params.preFilterTopN).map((s) => costTokens(s, type, input))
   const ranked = mmrRank(kept, input.params.lambdaDiv)
+  const walk = walkBudget(
+    ranked,
+    budget,
+    seats.reduce((sum, i) => sum + i.tokensEstimated, 0),
+    input.params.minScoreThreshold,
+  )
 
   const selected: SeatedRow[] = seats.map((i) => i.row)
   const traces: CandidateTrace[] = []
-  // Unclamped: budgetShare caps seats at budget, so a negative means a caller
-  // broke the cap — rows are then refused and tokensUsed reports over budget.
-  let remaining = budget - seats.reduce((sum, i) => sum + i.tokensEstimated, 0)
-  let belowFloor = false
-
   for (let i = 0; i < ranked.length; i++) {
     const r = ranked[i]
-    // Canon breaks here; the flag instead keeps walking to emit a trace per row.
-    // No longer merely equivalent — a bypassed row below the floor is seatable,
-    // so the walk has to continue past it rather than stopping.
-    if (r.mmrScore < input.params.minScoreThreshold) belowFloor = true
-
-    let dropReason: DropReason = 'not_dropped'
-    // retrieval.md → High-similarity bypass: the exemption IS the mechanism.
-    // bypassScore is capped at 1 - tauRevive = 0.15, under the 0.2 first-pick
-    // floor (minScoreThreshold / lambdaDiv), so raising the score alone revives
-    // nothing at any similarity. Budget limits below still bind.
-    if (belowFloor && !r.bypassTriggered) {
-      dropReason = 'below_threshold'
-    } else if (r.tokensEstimated > budget) {
-      dropReason = 'candidate_too_large'
-    } else if (r.tokensEstimated > remaining) {
-      dropReason = 'over_budget'
-    } else {
-      selected.push(r.candidate)
-      remaining -= r.tokensEstimated
-    }
+    const dropReason = walk.dropReasons[i]
+    if (dropReason === 'not_dropped') selected.push(r.candidate)
     traces.push(trace(r, { rank: i, score: r.mmrScore }, dropReason, r.tokensEstimated))
   }
 
@@ -274,7 +311,7 @@ export function rankPerType(
       poolSize: pool.length,
       preFilteredSize: kept.length,
       selectedCount: selected.length,
-      tokensUsed: budget - remaining,
+      tokensUsed: budget - walk.remaining,
       typeBudget: budget,
     },
     pool,

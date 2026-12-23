@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { RANKER_DEFAULTS } from './constants'
-import { blendSims, rankAll, rankPerType } from './ranker'
+import { blendSims, rankAll, rankPerType, walkBudget, type WalkRow } from './ranker'
 import type { Candidate, InjectedRow, KeywordInjection, QuerySlot, RetrievalType } from './types'
 
 const v = (...xs: number[]): Float32Array => {
@@ -821,5 +821,76 @@ describe('blendSims pooling', () => {
 
   it('returns 0 when no query produced a vector', () => {
     expect(blendSims([null, null, null], FIXED_SLOTS, weights)).toBe(0)
+  })
+})
+
+describe('walkBudget', () => {
+  const FLOOR = 0.15
+  const row = (mmrScore: number, tokensEstimated: number, bypassTriggered = false): WalkRow => ({
+    mmrScore,
+    bypassTriggered,
+    tokensEstimated,
+  })
+
+  it('seats a bypassed row below the floor and arms the latch for every row after it', () => {
+    const walk = walkBudget([row(0.1, 10, true), row(0.5, 10), row(0.9, 10)], 100, 0, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['not_dropped', 'below_threshold', 'below_threshold'])
+    expect(walk.remaining).toBe(90)
+  })
+
+  it('keeps the exemption for a bypassed row the latch has already reached', () => {
+    const walk = walkBudget([row(0.1, 10), row(0.05, 10, true)], 100, 0, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['below_threshold', 'not_dropped'])
+    expect(walk.remaining).toBe(90)
+  })
+
+  it('drops a later row scoring above the floor once an earlier row armed the latch', () => {
+    const walk = walkBudget([row(0.5, 10), row(0.1, 10), row(0.6, 10)], 100, 0, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['not_dropped', 'below_threshold', 'below_threshold'])
+    expect(walk.remaining).toBe(90)
+  })
+
+  it('tests the floor before the size', () => {
+    expect(walkBudget([row(0.1, 500)], 100, 0, FLOOR).dropReasons).toEqual(['below_threshold'])
+  })
+
+  it('refuses a row larger than the whole budget with budget left, and walks on past it', () => {
+    const walk = walkBudget([row(0.9, 30), row(0.8, 120), row(0.7, 30)], 100, 0, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['not_dropped', 'candidate_too_large', 'not_dropped'])
+    expect(walk.remaining).toBe(40)
+  })
+
+  it('holds a bypassed row to the budget', () => {
+    expect(walkBudget([row(0.1, 200, true)], 100, 0, FLOOR).dropReasons).toEqual([
+      'candidate_too_large',
+    ])
+  })
+
+  it('lets the seats spend the budget before any ranked row', () => {
+    const rows = [row(0.9, 40), row(0.8, 40)]
+
+    expect(walkBudget(rows, 100, 0, FLOOR)).toEqual({
+      dropReasons: ['not_dropped', 'not_dropped'],
+      remaining: 20,
+    })
+    expect(walkBudget(rows, 100, 30, FLOOR)).toEqual({
+      dropReasons: ['not_dropped', 'over_budget'],
+      remaining: 30,
+    })
+  })
+
+  it('refuses every row from a remainder the seats overspent, without clamping it', () => {
+    const walk = walkBudget([row(0.9, 10), row(0.8, 150)], 100, 120, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['over_budget', 'candidate_too_large'])
+    expect(walk.remaining).toBe(-20)
+  })
+
+  it('returns the budget net of the seats when there is nothing to walk', () => {
+    expect(walkBudget([], 100, 30, FLOOR)).toEqual({ dropReasons: [], remaining: 70 })
   })
 })
