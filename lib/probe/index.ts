@@ -25,6 +25,17 @@ export {
 export type { CorruptCapture, StoredCapture } from './read'
 export { replayType } from './replay'
 export type { ReplayOptions } from './replay'
+export { simulateCapture } from './simulate'
+export type {
+  SimulatedRow,
+  SimulatedSeat,
+  SimulatedValues,
+  SimulationEdit,
+  SimulationResult,
+  TypeRefusal,
+  TypeSimulation,
+  UnfaithfulReason,
+} from './simulate'
 export { CaptureShapeError, RankerParamsError } from './validate'
 export { CAPTURE_CAP, writeProbeCapture } from './writer'
 export type { CaptureWriteDeps, CaptureWriteInput } from './writer'
