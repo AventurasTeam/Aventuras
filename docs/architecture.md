@@ -1834,12 +1834,17 @@ the row renders, and disambiguates colliding namesake refs within a
 clause using the short ID already present on `old`/`new` (the
 disambiguation adds no `DiffCacheEntry` fields or DB queries; see
 [`world.md → Change prose`](./ui/screens/world/world.md#change-prose)).
-On the write side, term-list producers (`dedupeTerms`, World UI drafts
-via `cleanList`, merge term unions, classifier, and chapter close)
-normalize stored spellings with `cleanTerm(s) = oneLine(s).normalize('NFC')`
-(dropping blanks) while `entities/register.ts` keeps `termLists`
-`match: 'exact'` for `traits`, `drives`, and `agenda` so historical
-reverse-replay semantics stay unchanged.
+On the write side, term-list producers (`dedupeTerms`; `newTerms`, which
+every keyword add goes through; World UI drafts via `cleanList`; merge
+term unions; the classifier; chapter close; the wizard's finish; and the
+`.avts` import, through World's create path) normalize stored spellings
+with `cleanTerm(s) = oneLine(s).normalize('NFC')`. `cleanList` drops
+blanks and repeats of one cleaned string, keeping the first;
+`dedupeTerms` drops blanks and keeps one spelling, the first, per
+normalized term, and `newTerms` does the same for the terms a list
+lacks. `entities/register.ts` keeps `termLists` `match: 'exact'` for
+`traits`, `drives`, and `agenda` so historical reverse-replay semantics
+stay unchanged.
 
 Some writes change a row and log no delta: a reversal's ref clear (a
 place's parent, a character's faction), the views a reversal nulls on a
