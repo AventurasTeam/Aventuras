@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   CaptureCandidate,
   CaptureCandidateIdentity,
+  CaptureKeywordInjection,
   DropReason,
   ProbeCapturePayload,
 } from '@/lib/db'
@@ -10,6 +11,7 @@ import { buildCaptureSummary, captureSummarySchema } from '@/lib/probe'
 import type { RetrievalType } from '@/lib/retrieval'
 
 import { captureInput } from './__tests__/fixtures'
+import { passFixture } from './__tests__/sim-fixtures'
 import { buildCapturePayload } from './payload'
 
 const BASE = buildCapturePayload(captureInput())
@@ -110,7 +112,7 @@ const PAYLOAD: ProbeCapturePayload = {
     ]),
     chapters: rows('chapters', ['not_dropped', 'not_dropped', 'over_budget']),
   },
-  // A seated entity and a cut lore row, neither in a pool here: only pool rows count as skipped.
+  // A seated entity and a cut lore row, neither in a pool here: the cut one counts as skipped.
   keyword_injections: [
     {
       target_kind: 'entity',
@@ -133,6 +135,19 @@ const PAYLOAD: ProbeCapturePayload = {
   ],
 }
 
+const cut = (
+  target_kind: CaptureKeywordInjection['target_kind'],
+  target_id: string,
+): CaptureKeywordInjection => ({
+  target_kind,
+  target_id,
+  display_name: target_id,
+  terms: [target_id],
+  tokens_estimated: 900,
+  seated: false,
+  priority: 5,
+})
+
 describe('buildCaptureSummary', () => {
   it('counts seats, tokens and budget drops over the five types', () => {
     expect(buildCaptureSummary(PAYLOAD)).toEqual({
@@ -143,11 +158,43 @@ describe('buildCaptureSummary', () => {
       seated: { entities: 3, lore: 1, happenings: 4, threads: 5, chapters: 2 },
       tokens_used: 630,
       tokens_budgeted: 5500,
-      // candidate_too_large once, over_budget four times; below_threshold, pre_filtered don't.
-      skipped_for_budget: 5,
+      // candidate_too_large once, over_budget four times, and the cut keyword row no pool holds;
+      // below_threshold and pre_filtered don't.
+      skipped_for_budget: 6,
       failure_stage: null,
       failure_detail: null,
     })
+  })
+
+  it('counts a cut keyword row the KNN never reached, on a real pass', async () => {
+    const { light } = await passFixture('inject')
+    const cutRows = light.keyword_injections
+      .filter((row) => !row.seated)
+      .map((row) => row.target_id)
+    const poolIds = [...light.pools.entities, ...light.pools.lore].map((row) => row.target_id)
+    const poolDrops = Object.values(light.pools)
+      .flat()
+      .filter((row) => ['over_budget', 'candidate_too_large'].includes(row.drop_reason))
+    expect(cutRows.filter((id) => !poolIds.includes(id))).toEqual(['char_pov'])
+    expect(cutRows.filter((id) => poolIds.includes(id))).toEqual(['lo_ledger'])
+    expect(poolDrops).toHaveLength(7)
+
+    expect(buildCaptureSummary(light).skipped_for_budget).toBe(8)
+  })
+
+  // PAYLOAD's pools drop five rows for budget; each case adds its own keyword rows.
+  it.each<[string, number, CaptureKeywordInjection[]]>([
+    ['no keyword row', 5, []],
+    ['a seated row no pool holds', 5, [{ ...cut('entity', 'en_mira'), seated: true }]],
+    ['two cut rows no pool holds', 7, [cut('entity', 'en_mira'), cut('lore', 'lo_accord')]],
+    ['a cut row its pool drops as too large', 5, [cut('entity', 'entities_2')]],
+    ['a cut row its pool drops over budget', 5, [cut('lore', 'lore_2')]],
+    ['a cut row the ranking seated', 5, [cut('lore', 'lore_0')]],
+    ['a cut row its pool drops below the threshold', 5, [cut('entity', 'entities_3')]],
+    ["a cut entity under a pooled lore row's id", 6, [cut('entity', 'lore_2')]],
+    ["a cut lore row under a pooled entity's id", 6, [cut('lore', 'entities_0')]],
+  ])('with %s, counts %i', (_label, skipped, keyword_injections) => {
+    expect(buildCaptureSummary({ ...PAYLOAD, keyword_injections }).skipped_for_budget).toBe(skipped)
   })
 
   it("names the payload's own version", () => {

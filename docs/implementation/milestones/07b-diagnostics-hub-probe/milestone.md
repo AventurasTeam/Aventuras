@@ -178,6 +178,10 @@ planning pass with its own audit, which starts from this:
     seats, so a simulated type can use more tokens than its budget
     ("17 of 1"). The funnel line's rule that a type never spends over its
     budget holds for captures alone.
+  - A card's rows skipped for budget include keyword matches no pool holds
+    ([`probe.md → Capture format`](../../../memory/probe.md#capture-format)).
+    The funnel line's count per type follows the same rule, or the two
+    disagree.
   - The ranker takes any finite weight, and a sum past the float limit
     scores every row `NaN`. The edit's inputs set the bound.
   - `captureSummarySchema` throws on a damaged `summary`, and no reader

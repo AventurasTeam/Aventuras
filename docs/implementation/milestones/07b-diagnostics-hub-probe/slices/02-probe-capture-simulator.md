@@ -916,6 +916,13 @@ answers are in [Implementation notes](#implementation-notes).
 - **`keyword-seats` reads the cascade that can run, not the flag.** The
   other type is marked only with `cascadeMaxDepth` at least 2: at depth 1
   nothing crosses types, and the flag alone would mark an exact result.
+- **Rows skipped for budget include cut keyword rows.** Planning's rule
+  (I6) counted pool rows alone, on the reason that a cut keyword row stays
+  in its ranked pool and counts there. A match outside every query's KNN
+  cut is in no pool, so it was counted nowhere. It now adds one to
+  `skipped_for_budget`; one a pool holds still counts by its pool outcome
+  alone. `CAPTURE_VERSION` stays 8: no version 8 capture was written on
+  `main` before the change.
 
 ### What differs from the brief
 
