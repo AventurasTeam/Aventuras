@@ -253,6 +253,54 @@ describe('an edit answers as the ranker does over the same pool', () => {
       { ranker: { chapterBoost: 2 } },
       (params) => ({ params: { ...params, chapterBoost: 2 } }),
     ],
+    [
+      'a budget of 0',
+      'saturated',
+      'happenings',
+      MODES,
+      { budgets: { happenings: 0 } },
+      () => ({ budget: 0 }),
+    ],
+    [
+      'a weight of 0',
+      'saturated',
+      'happenings',
+      ['deep'],
+      { ranker: { weights: { action: 0 } } },
+      (params) => ({ params: { ...params, weights: { ...params.weights, action: 0 } } }),
+    ],
+    [
+      'a lambda of 0',
+      'saturated',
+      'happenings',
+      ['deep'],
+      { ranker: { lambda: { happenings: 0 } } },
+      (params) => ({ params: { ...params, lambda: { ...params.lambda, happenings: 0 } } }),
+    ],
+    [
+      'a kwBoost of 0',
+      'saturated',
+      'happenings',
+      ['deep'],
+      { ranker: { kwBoost: 0 } },
+      (params) => ({ params: { ...params, kwBoost: 0 } }),
+    ],
+    [
+      'a tauRevive of 0',
+      'saturated',
+      'happenings',
+      ['deep'],
+      { ranker: { tauRevive: 0 } },
+      (params) => ({ params: { ...params, tauRevive: 0 } }),
+    ],
+    [
+      'a minScoreThreshold of 0',
+      'two-trap',
+      'happenings',
+      MODES,
+      { ranker: { minScoreThreshold: 0 } },
+      (params) => ({ params: { ...params, minScoreThreshold: 0 } }),
+    ],
   ])('%s, on %s %s', (_label, name, type, modes, edit, oracle) => {
     const fixture = fixtureNamed(name)
     const ranked = oracleRank(fixture, type, oracle(fixture.inputs.params))
@@ -265,15 +313,32 @@ describe('an edit answers as the ranker does over the same pool', () => {
     }
   })
 
-  it.each(MODES)('an undefined leaf keeps the captured value of a %s capture', (mode) => {
+  it.each(MODES)('undefined leaves keep every captured value of a %s capture', (mode) => {
     const fixture = fixtureNamed('pass-inject')
-    const edit: SimulationEdit = {
-      budgets: { lore: undefined },
-      ranker: { weights: { action: undefined }, minScoreThreshold: undefined },
+    const everyType = {
+      entities: undefined,
+      lore: undefined,
+      happenings: undefined,
+      threads: undefined,
+      chapters: undefined,
     }
-    const sim = simulationOf(simulateCapture(fixture[mode], edit), 'lore')
+    const result = simulateCapture(fixture[mode], {
+      budgets: everyType,
+      ranker: {
+        weights: { action: undefined, digest: undefined, summary: undefined, direct: undefined },
+        lambda: everyType,
+        pinBoost: everyType,
+        lambdaDiv: undefined,
+        kwBoost: undefined,
+        tauRevive: undefined,
+        minScoreThreshold: undefined,
+        chapterBoost: undefined,
+      },
+    })
 
-    expectAsRanked(sim, fixture[mode], 'lore', oracleRank(fixture, 'lore'))
+    for (const type of TYPES) {
+      expectAsRanked(simulationOf(result, type), fixture[mode], type, oracleRank(fixture, type))
+    }
   })
 
   it('leaves a param the capture lacks missing, for the replay to refuse', () => {
