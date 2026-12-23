@@ -616,6 +616,8 @@ describe('resolveHfModel — what it logs', () => {
   it.each([
     [500, 'Internal Server Error', 'unreachable'],
     [429, 'Too Many Requests', 'rate-limited'],
+    [403, 'Forbidden', 'refused'],
+    [451, 'Unavailable For Legal Reasons', 'refused'],
   ] as const)(
     'logs a listing answered %i %s with its URL, and still answers %s',
     async (status, statusText, kind) => {
