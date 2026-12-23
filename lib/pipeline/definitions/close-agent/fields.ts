@@ -1,5 +1,5 @@
 import { boundVoice, clampEmbeddedText } from '@/lib/classifier'
-import { dedupeTerms } from '@/lib/keyword-terms'
+import { cleanTerm, dedupeTerms } from '@/lib/keyword-terms'
 import { boundStateText } from '@/lib/piggyback'
 import { CAST_SOFT_CAPS } from '@/lib/wizard'
 
@@ -113,12 +113,19 @@ export function restatedText(stored: unknown, text: SentText): boolean {
   return sameValue(stored, text.sent) || sameValue(stored, text.bounded)
 }
 
+const isStringList = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string')
+
 /**
- * The stored list equals the list as sent, deduped or as the entries it holds: a stored joined
- * entry is no change, nor a stored list resent with its duplicates, but dropping one is.
+ * The stored list equals the list as sent, deduped or as the entries it holds, or read cleaned
+ * (`cleanTerm`, blanks dropped, repeats kept) equals one of the last two: a stored joined entry or
+ * legacy spelling is no change, nor a stored list resent with its duplicates, but dropping one is.
  */
 export function restatedList(stored: unknown, list: SentList): boolean {
-  return [list.raw, list.deduped, list.entries].some((sent) => sameValue(stored, sent))
+  if ([list.raw, list.deduped, list.entries].some((sent) => sameValue(stored, sent))) return true
+  if (!isStringList(stored)) return false
+  const cleaned = stored.map(cleanTerm).filter((term) => term !== '')
+  return sameValue(cleaned, list.deduped) || sameValue(cleaned, list.entries)
 }
 
 export type CappedList = 'traits' | 'drives' | 'agenda'

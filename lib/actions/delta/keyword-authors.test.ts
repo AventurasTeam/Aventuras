@@ -413,3 +413,73 @@ describe('keyword refusal reasons', () => {
     )
   })
 })
+
+// architecture.md → Walk algorithm, the write side: a keyword add stores each new term clean.
+describe('keyword adds store clean spellings', () => {
+  it("appends a pass's new terms single-spaced and composed, deduped by normalized term", async () => {
+    const ctx = await setup()
+    await applyOk(
+      ctx,
+      createdBy('periodic_classifier', { ...KAEL, keywords: ['the knight'] }),
+      'act_c',
+    )
+    await applyOk(
+      ctx,
+      appended('per_turn_classifier', ['the  grey\twolf', 'Ame\u0301lie', 'THE  KNIGHT']),
+      'act_a',
+    )
+    expect(await liveKeywords(ctx, 'entities', 'char_1')).toEqual([
+      'the knight',
+      'the grey wolf',
+      'Am\u00e9lie',
+    ])
+  })
+
+  it("adds a close's lore keywords single-spaced and composed", async () => {
+    const ctx = await setup()
+    await applyOk(
+      ctx,
+      { kind: 'createLore', source: 'user_edit', payload: { entry: AETHER } },
+      'act_c',
+    )
+    await applyOk(
+      ctx,
+      {
+        kind: 'setLoreKeywords',
+        source: 'chapter_close',
+        payload: {
+          branchId: BRANCH,
+          id: 'lore_1',
+          add: ['the  ley\nline', 'Aethe\u0301rium  well'],
+          remove: [],
+          proseEntryId: null,
+        },
+      },
+      'act_k',
+    )
+    expect(await liveKeywords(ctx, 'lore', 'lore_1')).toEqual([
+      'aether',
+      'the ley line',
+      'Aeth\u00e9rium well',
+    ])
+  })
+
+  it("keeps a renamed row's old name as a keyword single-spaced and composed", async () => {
+    const ctx = await setup()
+    await applyOk(
+      ctx,
+      createdBy('periodic_classifier', { ...KAEL, name: 'Ame\u0301lie  Vane' }),
+      'act_c',
+    )
+    await applyOk(
+      ctx,
+      {
+        kind: 'renameEntity',
+        source: 'periodic_classifier',
+        payload: { branchId: BRANCH, id: 'char_1', name: 'Lady Vane', proseEntryId: null },
+      },
+      'act_r',
+    )
+    expect(await liveKeywords(ctx, 'entities', 'char_1')).toEqual(['Am\u00e9lie Vane'])
+  })
+})

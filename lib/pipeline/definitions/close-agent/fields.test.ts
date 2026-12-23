@@ -310,3 +310,74 @@ describe('softCapReason', () => {
     )
   })
 })
+
+describe('sentList — clean spellings', () => {
+  it('holds its entries single-spaced and composed, the value a list write lands', () => {
+    expect(sentList(['former  soldier', 'nai\u0308ve', 'brave","Wary  one'])).toEqual({
+      raw: ['former  soldier', 'nai\u0308ve', 'brave","Wary  one'],
+      deduped: ['former soldier', 'na\u00efve', 'brave","Wary one'],
+      entries: ['former soldier', 'na\u00efve', 'brave', 'Wary one'],
+    })
+  })
+})
+
+describe('restatedList — a stored list spelled before terms were cleaned', () => {
+  const list = (value: string[]) => sentList(value)!
+  // A run of spaces, and `i` with a combining diaeresis.
+  const LEGACY = ['former  soldier', 'nai\u0308ve']
+
+  it('reads it resent verbatim as restated, a duplicate it holds included', () => {
+    expect(restatedList(LEGACY, list(['former  soldier', 'nai\u0308ve']))).toBe(true)
+    expect(
+      restatedList(
+        [...LEGACY, 'former  soldier'],
+        list(['former  soldier', 'nai\u0308ve', 'former  soldier']),
+      ),
+    ).toBe(true)
+  })
+
+  it('reads it resent with a duplicate, or cleaned, as restated', () => {
+    expect(restatedList(LEGACY, list(['former  soldier', 'nai\u0308ve', 'former  soldier']))).toBe(
+      true,
+    )
+    expect(restatedList(LEGACY, list(['former soldier', 'na\u00efve']))).toBe(true)
+  })
+
+  it.each([
+    ['a run of spaces', 'former  soldier', 'former soldier'],
+    ['an NFD spelling', 'nai\u0308ve', 'na\u00efve'],
+  ])('reads a stored list with %s alone, resent cleaned, as restated', (_, legacy, clean) => {
+    expect(restatedList([legacy, 'loyal'], list([clean, 'loyal']))).toBe(true)
+  })
+
+  it('reads it resent joined into one entry as restated', () => {
+    expect(restatedList(LEGACY, list(['former  soldier","nai\u0308ve']))).toBe(true)
+  })
+
+  it('reads a stored joined entry, resent with a duplicate, as restated', () => {
+    const stored = ['brave","Wary  one', 'patient']
+    expect(restatedList(stored, list(['brave","Wary  one', 'patient', 'patient']))).toBe(true)
+  })
+
+  it('reads a list that drops one of its stored duplicates as a change', () => {
+    expect(
+      restatedList(
+        ['former  soldier', 'Former Soldier', 'loyal'],
+        list(['former soldier', 'loyal']),
+      ),
+    ).toBe(false)
+    expect(restatedList(['former  soldier', 'former soldier'], list(['former soldier']))).toBe(
+      false,
+    )
+    expect(restatedList(['nai\u0308ve', 'na\u00efve'], list(['na\u00efve']))).toBe(false)
+  })
+
+  it('reads a stored blank entry resent without it as restated', () => {
+    expect(restatedList(['brave', '  '], list(['brave']))).toBe(true)
+  })
+
+  it('compares any stored value but a string list as before', () => {
+    expect(restatedList('former soldier', list(['former soldier']))).toBe(false)
+    expect(restatedList(['former soldier', 7], list(['former soldier']))).toBe(false)
+  })
+})

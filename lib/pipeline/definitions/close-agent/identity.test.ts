@@ -1073,6 +1073,50 @@ describe('update_character and update_faction', () => {
     ])
     expect(await runDeltas(f, result.actionId)).toEqual([])
   })
+
+  it('lands a list single-spaced and composed', async () => {
+    const { calls } = await dispatchScripted(
+      f,
+      [
+        {
+          toolName: 'update_character',
+          input: { id: 'c1', traits: ['former  soldier', 'nai\u0308ve'], ...cite() },
+        },
+      ],
+      { shown: CAST },
+    )
+
+    expect(calls[0]).toMatchObject({
+      result: 'ok',
+      values: { 'state.traits': 'former soldier, na\u00efve' },
+    })
+    expect((await storedEntity(f, WREN)).state).toMatchObject({
+      traits: ['former soldier', 'na\u00efve'],
+    })
+  })
+
+  // The stored list is read cleaned, so the resend is no write, and so no skip on a guarded field.
+  it('reads a legacy list resent with a duplicate as restated: ok, not skipped, on a field the user edited', async () => {
+    const legacy = ['former  soldier', 'nai\u0308ve']
+    await editEntity(f, WREN, 'user', { state: { traits: legacy } })
+
+    const { result, calls } = await dispatchScripted(
+      f,
+      [
+        {
+          toolName: 'update_character',
+          input: { id: 'c1', traits: [...legacy, 'former  soldier'], ...cite() },
+        },
+      ],
+      { shown: CAST },
+    )
+
+    expect(calls[0]).toMatchObject({ result: 'ok' })
+    expect(calls[0]).not.toHaveProperty('values')
+    expect(calls[0]).not.toHaveProperty('skippedFields')
+    expect(await runDeltas(f, result.actionId)).toEqual([])
+    expect((await storedEntity(f, WREN)).state).toMatchObject({ traits: legacy })
+  })
 })
 
 // classifier.md → ID handling: a stored turn handle names another turn in a later prompt.
