@@ -225,6 +225,49 @@ export const DedupeIsCaseInsensitive: Story = {
   },
 }
 
+// Exact text: getByText would collapse a run of spaces the chip still held.
+const chipTexts = () =>
+  screen.getAllByRole('button', { name: 'Remove' }).map((x) => x.parentElement?.textContent)
+
+export const RefusesASpacingTwinOnEnter: Story = {
+  render: () => <Harness initial={['former soldier']} placeholder="Add tags…" />,
+  play: async ({ canvas }) => {
+    const input = canvas.getByRole('textbox')
+    await userEvent.click(input)
+    await userEvent.type(input, 'Former   Soldier')
+    expect(input).toHaveValue('Former   Soldier')
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(input).toHaveValue(''))
+    expect(chipTexts()).toEqual(['former soldier'])
+  },
+}
+
+export const RefusesADecomposedTwinOnBlur: Story = {
+  render: () => <Harness initial={['caf\u00e9']} placeholder="Add tags…" />,
+  play: async ({ canvas }) => {
+    const input = canvas.getByRole('textbox')
+    await userEvent.click(input)
+    await userEvent.type(input, 'cafe\u0301')
+    expect(input).toHaveValue('cafe\u0301')
+    await userEvent.tab()
+    await waitFor(() => expect(input).toHaveValue(''))
+    expect(chipTexts()).toEqual(['caf\u00e9'])
+  },
+}
+
+export const CommitsATwinPairOnce: Story = {
+  render: () => <Harness placeholder="Add tags…" />,
+  play: async ({ canvas }) => {
+    const input = canvas.getByRole('textbox')
+    await userEvent.click(input)
+    await userEvent.type(input, 'former  soldier, Former Soldier')
+    expect(input).toHaveValue(' Former Soldier')
+    await userEvent.tab()
+    await waitFor(() => expect(input).toHaveValue(''))
+    expect(chipTexts()).toEqual(['former soldier'])
+  },
+}
+
 export const RemoveViaChipX: Story = {
   render: () => <Harness initial={['sci-fi', 'fantasy', 'dystopia']} placeholder="Add tags…" />,
   play: async () => {
