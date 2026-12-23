@@ -37,5 +37,14 @@
     },
     "pickStory": "Pick a story",
     "loading": "Loading the story…"
+  },
+  "parts": {
+    "actionId": {
+      "label": "Turn {{id}}",
+      "none": "No turn"
+    },
+    "turnTag": {
+      "label": "Turn: {{id}}"
+    }
   }
 }

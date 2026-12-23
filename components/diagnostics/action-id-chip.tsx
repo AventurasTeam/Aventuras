@@ -1,0 +1,66 @@
+import type { ReactElement } from 'react'
+import { Platform, Pressable, View } from 'react-native'
+
+import { Chip } from '@/components/ui/chip'
+import { useChipHitSlop } from '@/components/ui/hit-slop'
+import { Text } from '@/components/ui/text'
+import { t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+
+import { shortActionId } from './format'
+
+type ActionIdChipProps = { actionId?: string; onPress?: () => void }
+
+const EMPTY_MARK = '—'
+
+const PRESS_CLASS = cn(
+  'shrink-0 rounded-sm active:opacity-90',
+  Platform.select({
+    web: 'cursor-pointer outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-focus-ring',
+  }),
+)
+
+/**
+ * A row's run id: an info chip with the short id, named by the full id. With `onPress` it is a
+ * plain button, not a toggle (a pressable Chip announces itself as one). Without an id, a dashed
+ * placeholder that is never pressable.
+ */
+export function ActionIdChip({ actionId, onPress }: ActionIdChipProps): ReactElement {
+  const hitSlop = useChipHitSlop()
+  // `accessible` on the static forms: Fabric flattens a View with only a role and a label.
+  if (actionId === undefined) {
+    return (
+      <View
+        accessible
+        role="img"
+        accessibilityLabel={t('diagnostics:parts.actionId.none')}
+        className="h-control-xs shrink-0 flex-row items-center justify-center rounded-sm border border-dashed border-border-strong px-row-x-sm"
+      >
+        <Text size="xs" variant="muted">
+          {EMPTY_MARK}
+        </Text>
+      </View>
+    )
+  }
+  const label = t('diagnostics:parts.actionId.label', { id: actionId })
+  const chip = <Chip tone="info">{shortActionId(actionId)}</Chip>
+  if (onPress === undefined) {
+    return (
+      <View accessible role="img" accessibilityLabel={label} className="shrink-0">
+        {chip}
+      </View>
+    )
+  }
+  return (
+    <Pressable
+      role="button"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={hitSlop}
+      className={PRESS_CLASS}
+    >
+      {chip}
+    </Pressable>
+  )
+}
