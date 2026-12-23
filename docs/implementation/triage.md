@@ -108,13 +108,55 @@ slice-planning gate forces its resolution before that slice is planned.
   Found at Slice 7b.1's review (2026-12-23). **Settled by** a title
   that names the status column (`%s` for each column, or `$status`).
 
-- **`redactUrl` can encode a key past the text scrub.** When a query
-  value matches a registered secret, `redactUrl`
-  (`lib/diagnostics/sinks/http-redaction.ts`) rebuilds the whole query,
-  which percent-encodes the other values too. A second value that holds
-  the key among other text then no longer matches the raw substring
-  pass: `?key=private/token&note=prefix-private/token` comes out as
-  `key=***&note=prefix-private%2Ftoken`. It needs a key with characters
-  a query encodes, and that key twice in one URL; nothing in the app
-  builds one. Found at Slice 7b.1's review (2026-12-23). **Settled by**
-  using `redactRawQuery` there, which the unparseable path has.
+- **A raw key in a valid URL's path stays readable in the call log.**
+  `beginCall` stores a URL that parses through `redactUrl` alone
+  (`safeRedactUrl`, `lib/diagnostics/sinks/http-call-sink.ts`), which
+  checks the query, the userinfo and the fragment. So
+  `https://gw.example/<key>/v1` keeps its key in the row's `url`, while
+  the same row's `error`, and a URL that doesn't parse, also get the
+  substring pass and show `***`. `provider.narrative_stream_failed`
+  logs a bare `redactUrl` too (`lib/pipeline/definitions/per-turn.ts`).
+  It takes a user typing the key into the endpoint's path, which the
+  endpoint fields accept. Canon disagrees with itself: Header
+  redaction's "Net effect" says keys never reach the store, and Privacy
+  says the URL pass never touches a path. Older than Slice 7b.1, whose
+  review found it (2026-12-23). **Settled by** running the substring
+  pass on every stored URL, which also blanks a host that equals a short
+  conventional key (`http://ollama:11434` with the key `ollama`), or by
+  stating the limit in "Net effect".
+
+- **A model's license tag can point the attested text at another
+  repo.** `fetchStandardLicenseText`
+  (`lib/embedder/download/model-card.ts`) puts the card's `license` tag
+  into the license dataset's URL unescaped, so
+  `license: ../../../../../../acme/repo/raw/main/mit` fetches that repo's
+  file and the install dialog shows it as the model's standard license.
+  Hugging Face's own card validator refuses such a tag, so no such model
+  is known. Older than Slice 7b.1, whose review reproduced it with a
+  stubbed fetch (2026-12-23). **Settled by** treating a tag that isn't a
+  plain slug as having no standard text.
+
+- **A closed stderr can turn a line main prints into a crash dialog.**
+  When desktop main's stderr is a pipe whose reader has gone, a
+  `console` call doesn't throw: the `EPIPE` arrives later as an uncaught
+  exception, and Electron shows "A JavaScript error occurred in the main
+  process". Reproduced on Electron 41.2.2 with a plain `console.warn`,
+  so it is older than main's log, which prints only unhandled rejections
+  and late handlings. Found at Slice 7b.1's review (2026-12-23).
+  **Settled by** an `error` listener on main's `process.stdout` and
+  `process.stderr`, after checking that it keeps the dialog away.
+
+- **Six older lines in `observability.md` don't match the code.** Found
+  at Slice 7b.1's review (2026-12-23). **Settled by** correcting each:
+  - Substrate says captures cross-reference call and log ids and evict
+    FIFO; "No explicit cross-slice linking" and Eviction say otherwise.
+  - "Why not event-bus-driven" names `httpCallSink.record(...)`, which
+    doesn't exist.
+  - Ingress says `turnCaptureSink` holds classifier output.
+  - Kind namespace puts the union in `types/diagnostics.ts`; it lives in
+    `lib/diagnostics/kinds.ts`.
+  - Store ownership names `lib/stores/domain/app-settings`; the path is
+    `lib/stores/app-settings`.
+  - Gating model and Performance budget call the `ALWAYS_RECORDED`
+    bypass a store write; Console mirroring says it covers the console
+    too.

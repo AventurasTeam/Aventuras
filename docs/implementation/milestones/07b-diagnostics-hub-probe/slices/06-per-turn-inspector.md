@@ -1077,8 +1077,24 @@ mutate, run, restore with `cp`; never `git stash`):
   says "predates the call buffer's oldest entry". Under tiered eviction
   a run can lose a call and still have older ones in the buffer, so the
   sentence can be false when the caveat is right. Default: keep "some may
-  have aged out" and drop the rest, in canon and in the i18n key. Found
-  with the entry above.
+  have aged out" and drop the rest, in canon, in the wireframe
+  (`diagnostics.html:844`) and in the i18n key. Found with the entry
+  above.
+- **What Slice 7b.1's captures hold that this doc doesn't say.** Found
+  at its review (2026-12-23).
+  - An `outcomeReason` backed by an error's detail can span several
+    lines, and the run row shows it on one. Default: the row takes the
+    first line, and the detail pane the whole text.
+  - `'user-cancel'` also names a preempted run, a head-reversal
+    interrupt and a cancel at a chain's swap, so copy that says the user
+    cancelled can be false.
+  - The head read runs before the run settles user writes, so an anchor
+    can name an entry a user write just removed. `entry (removed)`
+    covers it.
+  - `handleEvent` records a produced entry only for a `produced-entry`
+    run (`per-turn` alone), and an `exit` always carries `durationMs`,
+    so the bar's "else end minus start" is for an open or unmatched
+    `enter` only.
 - **The review cap.** About 53 non-doc files at this scope, 13 of them
   the classifier task's, well under CodeRabbit's 100.
 

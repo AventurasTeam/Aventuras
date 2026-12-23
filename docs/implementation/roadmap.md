@@ -322,6 +322,12 @@ already-shipped calendar editor.
   Milestone 7b's Slice 7b.1 builds
   ([`observability.md → turnCaptureSink`](../observability.md#turncapturesink));
   the per-turn inspector then names what the retry targeted.
+  Settle that variant's shape first: it carries one `targetTable` and
+  `targetId`, while the `translations` table keys its target by
+  `target_kind` (`'story_entry'`, not `'story_entries'`), and the retry
+  runs over the whole outstanding-miss set
+  ([`architecture.md → Graceful degradation contract`](../architecture.md#graceful-degradation-contract)),
+  so one target may not describe it.
   Milestone 7c's Slice 7c.7 ships `chapter-summary-regen` with its
   `chapter-metadata` phase alone; its second phase, `display-translation`
   over the regenerated title and summary
