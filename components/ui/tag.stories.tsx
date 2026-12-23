@@ -269,6 +269,68 @@ export const RemoveButtonPerTone: Story = {
   },
 }
 
+/** Tabs to the × of the tag labelled `label` and returns the box-shadow it draws on focus. */
+async function tabToRemove(label: string) {
+  const { button, svg } = removeGlyph(label)
+  await userEvent.tab()
+  await waitFor(() => expect(button).toHaveFocus())
+  return { button, svg, shadow: getComputedStyle(button).boxShadow }
+}
+
+/**
+ * A filled tone's × takes its focus ring in the label's colour: `--focus-ring` often equals the
+ * accent, so it vanishes into the fill. The 2 px ring stays inside the pill, clear of the glyph.
+ */
+export const RemoveFocusRingOnFilledTones: Story = {
+  render: () => (
+    <View className="flex-row flex-wrap gap-2">
+      {FILLED_TONES.map((tone) => (
+        <Tag key={tone} tone={tone} removable onRemove={() => {}}>
+          {tone}
+        </Tag>
+      ))}
+    </View>
+  ),
+  play: async () => {
+    const rings: Record<string, string> = {}
+    const expected: Record<string, string> = {}
+    for (const tone of FILLED_TONES) {
+      const { button, svg, shadow } = await tabToRemove(tone)
+      rings[tone] = shadow.match(/(rgb\([^)]*\)) 0px 0px 0px 2px/)?.[1] ?? shadow
+      expected[tone] = getComputedStyle(screen.getByText(tone)).color
+
+      const pill = (button.parentElement as HTMLElement).getBoundingClientRect()
+      const box = button.getBoundingClientRect()
+      await expect(box.top - 2).toBeGreaterThanOrEqual(pill.top)
+      await expect(box.bottom + 2).toBeLessThanOrEqual(pill.bottom)
+      await expect(box.right + 2).toBeLessThanOrEqual(pill.right)
+      const glyph = svg.getBoundingClientRect()
+      await expect(glyph.left).toBeGreaterThan(box.left)
+      await expect(glyph.right).toBeLessThan(box.right)
+    }
+    await expect(rings).toEqual(expected)
+  },
+}
+
+/** An unfilled tone's × keeps the shared `--focus-ring`: default-light's #2563eb. */
+export const RemoveFocusRingOnUnfilledTones: Story = {
+  render: () => (
+    <View className="flex-row flex-wrap gap-2">
+      {UNFILLED_TONES.map((tone) => (
+        <Tag key={tone} tone={tone} removable onRemove={() => {}}>
+          {tone}
+        </Tag>
+      ))}
+    </View>
+  ),
+  play: async () => {
+    for (const tone of UNFILLED_TONES) {
+      const { shadow } = await tabToRemove(tone)
+      await expect(shadow).toContain('rgb(37, 99, 235) 0px 0px 0px 2px')
+    }
+  },
+}
+
 const removeTag = fn()
 
 /** The remove button is named in the UI language. */

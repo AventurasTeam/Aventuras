@@ -172,7 +172,7 @@ Visual contract:
 - `px-2.5 py-0.5`, `text-xs` (no `font-medium`; tags are content, not chrome). **Fixed, not density-scaled** — the `--row-px-*` / `--row-py-*` pair converges on a single step at regular and comfortable (8×8, 10×10), and equal padding on a `rounded-full` shape reads as a square with rounded ends rather than a pill. Tag is excluded from density coupling for the same reason it's excluded from the control-h system: it's content, and the × and a pressable body carry their own touch targets.
 - All tones use the same geometry — only color tokens differ. No tone changes padding or radius.
 - Dashed: `border-dashed`.
-- Removable × button: small, a separate Pressable for a dedicated touch target. On `default` and `soft` it is `text-fg-muted`, hover (web) `text-fg-primary`. On a filled tone (`success`, `warning`, `danger`, `accent`, `recently-classified`) it takes the tone's label colour, and press and hover (web) dim it to `opacity-90` with no colour change: muted on a fill is near invisible.
+- Removable × button: small, a separate Pressable for a dedicated touch target. On `default` and `soft` it is `text-fg-muted`, hover (web) `text-fg-primary`. On a filled tone (`success`, `warning`, `danger`, `accent`, `recently-classified`) it takes the tone's label colour, and press and hover (web) dim it to `opacity-90` with no colour change: muted on a fill is near invisible. Its focus ring (web) takes the label colour there too, per [`color.md → Focus`](../foundations/color.md#focus).
 
 ### Tag — tone vocabulary
 

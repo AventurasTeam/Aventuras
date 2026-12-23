@@ -16,40 +16,50 @@ type TagTone =
   | 'accent'
   | 'recently-classified'
 
-const TONE_CLASSES: Record<TagTone, { container: string; label: string; filled: boolean }> = {
+const TONE_CLASSES: Record<
+  TagTone,
+  { container: string; label: string; removeRing: string; filled: boolean }
+> = {
   default: {
     container: 'border-border-strong bg-bg-base',
     label: 'text-fg-muted',
+    removeRing: 'focus-visible:ring-focus-ring',
     filled: false,
   },
   soft: {
     container: 'border-border-strong bg-bg-raised',
     label: 'text-fg-muted',
+    removeRing: 'focus-visible:ring-focus-ring',
     filled: false,
   },
   success: {
     container: 'border-success bg-success',
     label: 'text-success-fg',
+    removeRing: 'focus-visible:ring-success-fg',
     filled: true,
   },
   warning: {
     container: 'border-warning bg-warning',
     label: 'text-warning-fg',
+    removeRing: 'focus-visible:ring-warning-fg',
     filled: true,
   },
   danger: {
     container: 'border-danger bg-danger',
     label: 'text-danger-fg',
+    removeRing: 'focus-visible:ring-danger-fg',
     filled: true,
   },
   accent: {
     container: 'border-accent bg-accent',
     label: 'text-accent-fg',
+    removeRing: 'focus-visible:ring-accent-fg',
     filled: true,
   },
   'recently-classified': {
     container: 'border-transparent bg-recently-classified-bg',
     label: 'text-fg-primary',
+    removeRing: 'focus-visible:ring-fg-primary',
     filled: true,
   },
 }
@@ -153,7 +163,8 @@ export function Tag({
       <TextClassContext.Provider value={labelClass}>{children}</TextClassContext.Provider>
     )
 
-  // Muted vanishes into a tone's fill: a filled × takes the label colour and dims instead.
+  // Muted and `--focus-ring` vanish into a tone's fill: a filled × and its ring take the label
+  // colour, and the × dims instead.
   const removeButton = removable ? (
     <Pressable
       role="button"
@@ -167,7 +178,8 @@ export function Tag({
         toneClasses.filled && 'active:opacity-90',
         Platform.select({
           web: cn(
-            'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
+            'cursor-pointer outline-none focus-visible:ring-2',
+            toneClasses.removeRing,
             toneClasses.filled && 'hover:opacity-90',
           ),
         }),
