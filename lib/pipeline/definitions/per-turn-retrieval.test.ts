@@ -1,6 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
 
-import { eq } from 'drizzle-orm'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -20,7 +19,7 @@ import {
   type StorySettings,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import type { Logger } from '@/lib/diagnostics'
+import { __resetDiagnosticsGate, configureDiagnosticsGate, type Logger } from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
 import { EmbedderInitError, listInstalledLocal } from '@/lib/embedder'
 import type { composeRetrievalEmbedDeps } from '@/lib/embedder-swap'
@@ -54,7 +53,6 @@ import {
   currentStoryStore,
   entitiesStore,
   hydrateAppSettings,
-  rehydrateAppSettings,
   resetAllStores,
   storiesStore,
   type StoreChapter,
@@ -409,14 +407,11 @@ async function probeDb() {
   return testDb
 }
 
-// Persist-then-rehydrate: the store applies a fresh diagnostics object, which
-// is what a gate read once would keep pointing past.
-async function setAppGate(db: Awaited<ReturnType<typeof probeDb>>['db'], enabled: boolean) {
-  await db
-    .update(appSettings)
-    .set({ diagnostics: { enabled, debug_level_enabled: false } })
-    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-  await rehydrateAppSettings(db)
+// The effective gate as boot wires it: a thunk read on every call, so a case can flip it mid-pass.
+let appGateOn = false
+function setAppGate(enabled: boolean): void {
+  appGateOn = enabled
+  configureDiagnosticsGate({ isEnabled: () => appGateOn, isDebugEnabled: () => false })
 }
 
 // Every capture is keyed to the entry that drove the pass, so a probe test
@@ -459,6 +454,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   __resetRunTimeEmbeddingProbe()
+  __resetDiagnosticsGate()
+  appGateOn = false
 })
 
 describe('per-turn phase order (C6)', () => {
@@ -977,8 +974,8 @@ describe('retrieval phase — abort', () => {
   })
 
   it('emits no awareness bumps when cancel lands during probe capture persistence', async () => {
-    const { db, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     const controller = new AbortController()
     let markCaptureStarted!: () => void
@@ -1756,8 +1753,8 @@ describe('retrieval phase — RetrievalParams assembly', () => {
 
 describe('retrieval phase — probe capture', () => {
   it('captures the pass the turn ran, keyed to the entry that drove it', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({
       probe_mode_active: true,
       retrievalBudgets: { entities: 11, lore: 22, happenings: 33, threads: 44, chapters: 55 },
@@ -1799,8 +1796,8 @@ describe('retrieval phase — probe capture', () => {
   // The scan surface is defined independently of the queries, so a kw_boost_value
   // has no readable cause in the capture unless the text itself is carried.
   it('captures the scan surface the pass matched keywords against', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     runRetrievalMock.mockResolvedValue(retrievalSuccess({ queries: queryStack() }))
 
@@ -1814,8 +1811,8 @@ describe('retrieval phase — probe capture', () => {
   })
 
   it('captures a failed pass with its reason, stage and detail, and the queries it reached', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     runRetrievalMock.mockResolvedValue(
       retrievalFailure(
@@ -1843,8 +1840,8 @@ describe('retrieval phase — probe capture', () => {
 
   // Every field unlike the case above, so none can be a fixed value: `call` belongs to an expiry.
   it('captures an init failure inside the bound as init, at the stage and detail it came with', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     runRetrievalMock.mockResolvedValue(
       retrievalFailure(
@@ -1866,8 +1863,8 @@ describe('retrieval phase — probe capture', () => {
 
   // The run keeps the arm's own reason with the timeout's detail; the capture reads `call`.
   it('captures an init failure the expired bound came back on as call, the run keeping init', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     runRetrievalMock.mockImplementation(async () => {
@@ -1909,8 +1906,8 @@ describe('retrieval phase — probe capture', () => {
     ['the cancelled arm', 'sync', ['', '', ''], () => cancelledArm(atSync())],
     ['the cancelled arm', 'query_embed', [...QUERY_TEXTS], () => cancelledArm(atQueryEmbed())],
   ])('captures a timeout from %s at %s as a call failure', async (_arm, stage, texts, outcome) => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     runRetrievalMock.mockImplementation(async () => {
@@ -1938,8 +1935,8 @@ describe('retrieval phase — probe capture', () => {
 
   // A stop is no fault (probe.md → Failed captures), whichever signal reported it.
   it('captures nothing for a pass that came back cancelled inside the bound', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     runRetrievalMock.mockResolvedValue({
       ok: false,
@@ -1955,8 +1952,8 @@ describe('retrieval phase — probe capture', () => {
 
   // The chain printed beside `# Current location` comes from the same store rows as the views.
   it("prices the current location's chain off the branch's store entities", async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     const place = (id: string, name: string, parent: string | null): Entity => ({
       ...entity(id, 'location', name),
       state: { parent_location_id: parent },
@@ -2003,8 +2000,8 @@ describe('retrieval phase — probe capture', () => {
   })
 
   it('writes nothing when the story gate is off', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: false })
 
     const { result } = await runRetrievalPhase(undefined, runInTransaction)
@@ -2015,16 +2012,49 @@ describe('retrieval phase — probe capture', () => {
     expect(captureRows(sqlite)).toEqual([])
   })
 
+  // probe.md → Scope: the effective gate, which a development build forces on with the stored switch off.
+  it('captures under the effective gate while the stored switch is off', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    await hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      diagnostics: { enabled: false, debug_level_enabled: false },
+    }))
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+
+    const { result } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
+    expect(captureRows(sqlite)).toHaveLength(1)
+  })
+
+  it('writes nothing while the effective gate is off, the stored switch on', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    await hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      diagnostics: { enabled: true, debug_level_enabled: false },
+    }))
+    setAppGate(false)
+    seedProbeStory({ probe_mode_active: true })
+
+    const { result } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(true)
+    expect(captureRows(sqlite)).toEqual([])
+  })
+
   // Flipped mid-pass, not between passes: the embed is bounded at 300s, so a
   // user has a real window to toggle diagnostics while one is in flight, and a
   // gate resolved anywhere above the capture agrees with the value the pass
   // started under.
   it('honors an app gate switched off while the pass was in flight', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     runRetrievalMock.mockImplementation(async () => {
-      await setAppGate(db, false)
+      setAppGate(false)
       return OK_OUTCOME
     })
 
@@ -2035,10 +2065,27 @@ describe('retrieval phase — probe capture', () => {
   })
 
   it('honors an app gate switched on while the pass was in flight', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
+    const { sqlite, runInTransaction } = await probeDb()
     seedProbeStory({ probe_mode_active: true })
     runRetrievalMock.mockImplementation(async () => {
-      await setAppGate(db, true)
+      setAppGate(true)
+      return OK_OUTCOME
+    })
+
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(captureRows(sqlite)).toHaveLength(1)
+  })
+
+  // The story gate is the pass-start snapshot; only the app gate is read live.
+  it('keeps the story gate the pass started under when the story is switched off mid-pass', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    runRetrievalMock.mockImplementation(async () => {
+      const open = currentStoryStore.getCurrentStory()
+      if (!open) throw new Error('seedProbeStory must run first')
+      currentStoryStore.set({ ...open, settings: { ...open.settings, probe_mode_active: false } })
       return OK_OUTCOME
     })
 
@@ -2048,8 +2095,8 @@ describe('retrieval phase — probe capture', () => {
   })
 
   it('skips the capture, saying so, when the branch carries no entry to key it to', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedOpenStory({ settings: { probe_mode_active: true }, entries: [] })
 
     const { result, log } = await runRetrievalPhase(undefined, runInTransaction)
@@ -2062,8 +2109,8 @@ describe('retrieval phase — probe capture', () => {
   })
 
   it('spends an armed deep capture on one pass and reverts to light', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     armDeepCapture()
 
@@ -2076,8 +2123,8 @@ describe('retrieval phase — probe capture', () => {
   // Arming is one screen away from the toggles, so a gated turn burning the arm
   // reads as "I armed it and got a light capture".
   it('keeps an armed deep capture over a turn the gates swallowed', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     const settings = seedProbeStory({ probe_mode_active: false })
     armDeepCapture()
 
@@ -2097,8 +2144,8 @@ describe('retrieval phase — probe capture', () => {
   // attempted and fails, so the arm must survive rather than downgrade the next
   // turn to light.
   it('keeps an armed deep capture over a write that failed', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     armDeepCapture()
 
@@ -2112,8 +2159,8 @@ describe('retrieval phase — probe capture', () => {
   })
 
   it('captures nothing for a turn a cancel reached before the outcome landed', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     const controller = new AbortController()
     runRetrievalMock.mockImplementation(async () => {
@@ -2168,8 +2215,8 @@ describe('retrieval phase — what a capture is listed by', () => {
   ])(
     "carries the run's action id, the tail's position and the action's first 120 characters on %s",
     async (_label, outcome) => {
-      const { db, sqlite, runInTransaction } = await probeDb()
-      await setAppGate(db, true)
+      const { sqlite, runInTransaction } = await probeDb()
+      setAppGate(true)
       // Positions past the window's length, so a count of the loaded entries can't pass for one.
       seedOpenStory({
         settings: { probe_mode_active: true },
@@ -2194,8 +2241,8 @@ describe('retrieval phase — what a capture is listed by', () => {
 
   // The scan surface opens with the action too, so only a short one tells the two apart.
   it('carries a short action alone, none of the turn before it', async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
 
     await runRetrievalPhase(undefined, runInTransaction)
@@ -2209,8 +2256,8 @@ describe('retrieval phase — what a capture is listed by', () => {
     ['a reply', [earlierAction, entry(2, 'ai_reply', 'The gate groans open.', meta())]],
     ['a system entry', [earlierAction, entry(2, 'system', 'The model did not answer.')]],
   ])('writes an empty excerpt when the tail is %s', async (_label, entries) => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedOpenStory({ settings: { probe_mode_active: true }, entries })
 
     await runRetrievalPhase(undefined, runInTransaction)
@@ -2226,8 +2273,8 @@ describe('retrieval phase — what a capture is listed by', () => {
     // Past the highest, not the count: the two part once the numbers skip.
     ['closed chapters 1 and 4', [4, 1], 5],
   ])('numbers the open chapter with %s', async (_label, closed, expected) => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     chaptersStore.hydrate(
       'b1',
@@ -2240,8 +2287,8 @@ describe('retrieval phase — what a capture is listed by', () => {
   })
 
   it("carries the story's whole keywordRetrieval", async () => {
-    const { db, sqlite, runInTransaction } = await probeDb()
-    await setAppGate(db, true)
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
     // Unlike the defaults in every field, so a snapshot of the code defaults can't agree.
     const keywordRetrieval: StorySettings['keywordRetrieval'] = {
       mode: 'inject',

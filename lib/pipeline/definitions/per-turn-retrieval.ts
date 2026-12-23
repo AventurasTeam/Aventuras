@@ -1,6 +1,7 @@
 import { boundedSignal } from '@/lib/abort'
 import { openChapterNumber } from '@/lib/chapters'
 import { inheritedEntryMetadata, queryRows } from '@/lib/db'
+import { isDiagnosticsEnabled } from '@/lib/diagnostics'
 import { composeRetrievalEmbedDeps, refreshEmbeddingStatus } from '@/lib/embedder-swap'
 import { generateId } from '@/lib/ids'
 import { promptProse } from '@/lib/piggyback'
@@ -23,7 +24,7 @@ import {
   runRetrieval,
   type RetrievalType,
 } from '@/lib/retrieval'
-import { appSettingsStore, chaptersStore } from '@/lib/stores'
+import { chaptersStore } from '@/lib/stores'
 import { resolveLeadLogged } from '@/lib/world'
 
 import { EMBED_TIMEOUT_MS, resolveStoryEmbedder } from './blocking-embed'
@@ -188,10 +189,10 @@ async function* boundedRetrieval(
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
 
   const captureProbe = async (probed: CaptureOutcome): Promise<void> => {
-    // The app gate is live: getAppSettings() rebuilds from store state per call,
-    // so a mid-pass toggle is honored (observability.md → Store ownership and
-    // gate wiring). The story gate is the pass-start snapshot.
-    const appGateOn = appSettingsStore.getAppSettings().diagnostics.enabled
+    // The effective gate, read at capture time rather than from ctx.runSettings, so a mid-pass
+    // toggle is honored (observability.md → Store ownership and gate wiring). The story gate is
+    // the pass-start snapshot.
+    const appGateOn = isDiagnosticsEnabled()
     const storyGateOn = open.settings.probe_mode_active
     // Returning before the arm is spent is what keeps a gated turn from
     // spending a deep capture on a write that never happens.
