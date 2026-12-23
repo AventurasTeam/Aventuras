@@ -567,7 +567,9 @@ above its table:
     On Happenings.
 - **Can't simulate** (`✕`) — no result for this type: "The edit brings in
   a row that was cut before ranking, and the capture holds no text or
-  token cost for it. The other types are unaffected."
+  token cost for it. The other types are unaffected." On Chapters the last
+  sentence is "Happenings still uses the captured chapters. The other types
+  are unaffected.", and Happenings shows as approximate for that reason.
 
 ### Nothing here changes the story
 

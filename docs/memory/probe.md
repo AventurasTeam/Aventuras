@@ -107,9 +107,9 @@ Pre-pass DB reads (`readSceneSource`, `readPromptBuffer`,
 `readScanEntries`) and the scan text's build (`buildScanText`) follow
 the same capture-then-rethrow path at stage `'pre_read'`. If the turn's
 abort signal fired concurrently (user cancel), no capture is written and
-the phase returns `aborted`. A cancel that lands while a failure's
-capture is already being written keeps that row, and the phase still
-returns `aborted`.
+the phase returns `aborted`. A cancel that lands while a capture is
+already being written, a good pass's or a failure's, keeps that row, and
+the phase still returns `aborted`.
 
 A failed pass is always captured light, whatever was asked for: it can't
 be simulated, so its vectors would be waste, and the
@@ -294,7 +294,11 @@ Per capture:
   ranker, so they have no `sim_blend`, `final_score` or
   `kw_boost_value`, and a capture that filed them as candidates would
   invent scores that never existed. Without this list the probe
-  under-reports what actually reached the prompt.
+  under-reports what actually reached the prompt. A seat charges its
+  type's budget, so `assertCaptureShape` proves each entry's
+  `target_kind` (`entity` or `lore`), its boolean `seated` and its finite
+  non-negative `tokens_estimated`: with any of them damaged, the simulator
+  would return a plausible selection the pass never made.
 - **Prompt buffer cost.** `prompt_buffer_tokens` — the buffer window
   (mode-dependent rule plus protected-buffer spillover) priced as one
   scalar, not as floor rows: buffered entries carry no retrieval
@@ -436,7 +440,8 @@ the table's numbers, because the bench fixture passes that count as a
 number. The fixture's floor is 4 rows, so assembly is not stressed by
 these numbers; at
 [`retrieval.md`'s measured ~45-60 µs per row](./retrieval.md#token-estimation)
-a floor in the dozens still leaves assembly under 5 ms.
+a floor in the dozens still leaves assembly under 5 ms, not counting the
+prompt buffer.
 
 Deep mode costs **~340 ms at dim 384 and ~670 ms at dim 768** on the
 same fixture, three to four times the entire retrieval pass, because
@@ -563,7 +568,9 @@ The simulator says so per type rather than returning a plausible number:
   which happenings are boosted.
 - **`pre-filtered-row`** — a deep edit that lifts a row out of the
   pre-filtered tail. It has no text and no token cost, so that type gets
-  no result at all; the others keep theirs.
+  no result at all; the others keep theirs. When the type is chapters,
+  happenings, unless refused too, are marked `chapter-boost`: with no simulated chapter
+  selection, nothing shows that the captured one still holds.
 
 #### Two traps in re-walking the threshold
 
