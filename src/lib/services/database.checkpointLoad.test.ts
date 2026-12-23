@@ -65,6 +65,30 @@ describe('checkpoint load', () => {
     expect(checkpoint.anchored).toBe(true)
   })
 
+  it("converts descriptors an older build saved in a checkpoint's characters", async () => {
+    const saved = [
+      { id: 'a', visualDescriptors: ['Hair: long brown'] },
+      { id: 'b', visualDescriptors: { hair: 'red' } },
+    ]
+    mocks.select.mockResolvedValueOnce([row({ characters_snapshot: JSON.stringify(saved) })])
+
+    const [checkpoint] = await database.getCheckpoints('story-1')
+
+    expect(checkpoint.charactersSnapshot.map((c) => c.visualDescriptors)).toEqual([
+      { hair: 'long brown' },
+      { hair: 'red' },
+    ])
+  })
+
+  it('hands an export the descriptors as they were saved', async () => {
+    const saved = [{ id: 'a', visualDescriptors: ['long brown hair'] }]
+    mocks.select.mockResolvedValueOnce([row({ characters_snapshot: JSON.stringify(saved) })])
+
+    const [record] = await database.getCheckpointRecords('story-1')
+
+    expect(record.charactersSnapshot).toEqual(saved)
+  })
+
   it('reads an anchor on the main branch as null rather than orphaned', async () => {
     mocks.select.mockResolvedValueOnce([row({ anchor_branch_id: null, anchored: 1 })])
 
@@ -106,12 +130,15 @@ describe('checkpoint load', () => {
 
   it('carries the snapshots a branch is seeded from', async () => {
     mocks.select.mockResolvedValueOnce([
-      row({ characters_snapshot: '[{"id":"char-1"}]', time_tracker_snapshot: '{"days":3}' }),
+      row({
+        characters_snapshot: '[{"id":"char-1","visualDescriptors":{}}]',
+        time_tracker_snapshot: '{"days":3}',
+      }),
     ])
 
     const [checkpoint] = await database.getCheckpoints('story-1')
 
-    expect(checkpoint.charactersSnapshot).toEqual([{ id: 'char-1' }])
+    expect(checkpoint.charactersSnapshot).toEqual([{ id: 'char-1', visualDescriptors: {} }])
     expect(checkpoint.timeTrackerSnapshot).toEqual({ days: 3 })
   })
 

@@ -441,13 +441,17 @@ the source story is only read.
 The template is the story's **beginning**, on the main branch. Cast, locations and lorebook come
 from the earliest checkpoint on the last entry that creation or a chat import wrote
 (`isStoryStartEntry`, or the marker older built-in templates wrote), which includes edits made
-before playing. A story with no such checkpoint gives its current rows instead, less the characters
-and locations the classifier created and the lorebook entries the AI created; what play changed on
-the other rows comes with them. The opening is the first narration creation or a chat import wrote,
-as it reads now, filled in as a written opening, with its starting location. A story whose opening
-was deleted clones without one. A clock edit made before playing comes from that checkpoint, or from
-the story while it has none. Loading a quick start or vault scenario drops the starting location,
-and the opening unless it was edited.
+before playing. A story with no such checkpoint is worked back from its earliest marked checkpoint,
+or its current rows without one: the changes State Tracking recorded since the beginning are undone,
+whether or not the records are complete, and the characters and locations the classifier created and
+the lorebook entries the AI created are left out. A field with a recorded change goes back to its
+value before the first one, even if it was edited again without a record. What play changed on the
+other rows and fields without a record comes with them. When that leaves no protagonist, or two, the
+current one is kept. The opening is the first narration creation or a chat import wrote, as it reads
+now, filled in as a written opening, with its starting location. A story whose opening was deleted
+clones without one. A clock edit made before playing comes from that checkpoint, or from the story
+while it has none. Loading a quick start or vault scenario drops the starting location, and the
+opening unless it was edited.
 
 Also carried: the writing and image settings, pack and its variable values, portraits and visual
 descriptors, genre colour and the per-story prompt override. The override replaces the pack's

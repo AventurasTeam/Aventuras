@@ -1,20 +1,47 @@
 import { describe, expect, it } from 'vitest'
-import type { Character, Checkpoint, Entry, Location, Story, StoryEntry } from '#lib/types/index.ts'
+import type {
+  Character,
+  Checkpoint,
+  Entry,
+  Location,
+  Story,
+  StoryEntry,
+  WorldStateChangeRecord,
+  WorldStateHeaderRecord,
+  WorldStateMark,
+} from '#lib/types/index.ts'
+import { markId } from '#lib/services/stateTracking/index.ts'
 import { buildStoryTemplate, type StoryTemplateSource } from './buildStoryTemplate'
 
 const time = (hours: number) => ({ years: 0, days: 0, hours, minutes: 0 })
 
 const opening = {
   id: 'opening',
+  position: 0,
   type: 'narration',
   content: 'The gate stands open.',
   metadata: { source: 'wizard', timeStart: time(8) },
 } as StoryEntry
 
-const action = { id: 'action', type: 'user_action', content: 'Enter', metadata: null } as StoryEntry
+const action = {
+  id: 'action',
+  position: 1,
+  type: 'user_action',
+  content: 'Enter',
+  metadata: null,
+} as StoryEntry
+
+const reply = {
+  id: 'reply',
+  position: 2,
+  type: 'narration',
+  content: 'You enter.',
+  metadata: null,
+} as StoryEntry
 
 function character(name: string, extra: Partial<Character> = {}): Character {
   return {
+    id: name,
     name,
     description: null,
     relationship: null,
@@ -26,8 +53,25 @@ function character(name: string, extra: Partial<Character> = {}): Character {
   } as Character
 }
 
+function change(seq: number, extra: Partial<WorldStateChangeRecord>): WorldStateChangeRecord {
+  return {
+    id: `r${seq}`,
+    kind: 'change',
+    seq,
+    entryId: 'reply',
+    origin: 'classifier',
+    entityType: 'character',
+    entityId: 'Bram',
+    op: 'update',
+    before: null,
+    after: null,
+    ...extra,
+  } as WorldStateChangeRecord
+}
+
 function lore(name: string, extra: Partial<Entry> = {}): Entry {
   return {
+    id: name,
     name,
     type: 'concept',
     description: '',
@@ -64,6 +108,8 @@ function source(extra: Partial<StoryTemplateSource> = {}): StoryTemplateSource {
     ],
     locations: [],
     lorebookEntries: [lore('Old Law'), lore('New Rumour', { createdBy: 'ai' })],
+    records: [],
+    marks: [],
     packId: 'default-pack',
     variables: null,
     ...extra,
@@ -79,11 +125,227 @@ describe('buildStoryTemplate', () => {
     expect(template.lorebookEntries.map((e) => e.name)).toEqual(['Old Law'])
   })
 
-  it('ignores a checkpoint taken during play', () => {
+  it('prefers the start checkpoint to one taken during play', () => {
     const later = checkpoint({ lastEntryId: 'action', charactersSnapshot: [] })
-    const template = buildStoryTemplate(source({ checkpoints: [later] }))
+    const template = buildStoryTemplate(source({ checkpoints: [later, checkpoint()] }))
 
     expect(template.protagonist?.name).toBe('Ada')
+  })
+
+  describe('without a start checkpoint', () => {
+    const entries = [opening, action, reply]
+    const friend = [character('Bram', { relationship: 'friend' })]
+    const later = checkpoint({
+      id: 'later',
+      lastEntryId: 'reply',
+      charactersSnapshot: [
+        character('Bram', { relationship: 'acquaintance' }),
+        character('Stranger', { metadata: { source: 'classifier' } }),
+      ],
+    })
+    const mark = { id: markId('checkpoint', 'later'), seq: 5 } as WorldStateMark
+    const relationship = (template: ReturnType<typeof buildStoryTemplate>) =>
+      template.characters.map((c) => [c.name, c.relationship]).toSorted()
+
+    it('undoes the recorded changes, back to the first', () => {
+      const records = [
+        change(2, { before: { relationship: 'stranger' } }),
+        change(3, { origin: 'manual', before: { relationship: 'ally' } }),
+      ]
+      const template = buildStoryTemplate(source({ entries, characters: friend, records }))
+
+      expect(relationship(template)).toEqual([['Bram', 'stranger']])
+    })
+
+    it('keeps an edit made before the first turn', () => {
+      const records = [
+        change(1, { entryId: 'opening', origin: 'manual', before: { relationship: 'enemy' } }),
+        change(2, { before: { relationship: 'stranger' } }),
+      ]
+      const template = buildStoryTemplate(source({ entries, characters: friend, records }))
+
+      expect(relationship(template)).toEqual([['Bram', 'stranger']])
+    })
+
+    it('brings back a character play deleted', () => {
+      const { portrait: _, ...before } = character('Bram', { relationship: 'stranger' })
+      const records = [change(2, { op: 'delete', before })]
+      const template = buildStoryTemplate(source({ entries, characters: [], records }))
+
+      expect(template.characters).toMatchObject([{ name: 'Bram', portrait: null }])
+    })
+
+    it('starts from the earliest checkpoint rather than the current rows', () => {
+      const template = buildStoryTemplate(
+        source({ entries, characters: friend, checkpoints: [later], marks: [mark] }),
+      )
+
+      expect(relationship(template)).toEqual([['Bram', 'acquaintance']])
+    })
+
+    it('undoes only what a checkpoint already held', () => {
+      const records = [
+        change(4, { before: { relationship: 'stranger' } }),
+        change(6, { before: { description: 'Only in the live rows' } }),
+      ]
+      const template = buildStoryTemplate(
+        source({ entries, characters: friend, checkpoints: [later], marks: [mark], records }),
+      )
+
+      expect(template.characters).toMatchObject([
+        { name: 'Bram', relationship: 'stranger', description: '' },
+      ])
+    })
+
+    it("applies the beginning's own changes written after the checkpoint", () => {
+      const records = [
+        change(6, {
+          entryId: 'opening',
+          origin: 'tidy',
+          entityType: 'lorebook_entry',
+          entityId: 'Old Law',
+          before: { description: '' },
+          after: { description: 'Tidied' },
+        }),
+        change(7, { origin: 'manual', after: { relationship: 'friend' } }),
+      ]
+      const template = buildStoryTemplate(
+        source({ entries, characters: friend, checkpoints: [later], marks: [mark], records }),
+      )
+
+      expect(template.lorebookEntries).toMatchObject([{ name: 'Old Law', description: 'Tidied' }])
+      expect(relationship(template)).toEqual([['Bram', 'acquaintance']])
+    })
+
+    // The late change was written over what play had put there, so its text may carry play with it.
+    it('drops a late change to a field play had already changed', () => {
+      const records = [
+        change(4, { before: { description: 'As written' }, after: null }),
+        change(6, {
+          entryId: 'opening',
+          origin: 'manual',
+          before: { description: 'Changed in play' },
+          after: { description: 'Changed in play, then edited' },
+        }),
+      ]
+      const characters = [character('Bram', { description: 'Changed in play, then edited' })]
+      const fromRows = source({ entries, characters, records })
+      const fromCheckpoint = { ...fromRows, checkpoints: [later], marks: [mark] }
+
+      for (const from of [fromRows, fromCheckpoint]) {
+        expect(buildStoryTemplate(from).characters).toMatchObject([{ description: 'As written' }])
+      }
+    })
+
+    it("keeps the checkpoint's portrait, and takes the current one where it has none", () => {
+      const names = ['Bram', 'Cato']
+      const saved = checkpoint({
+        id: 'later',
+        lastEntryId: 'reply',
+        charactersSnapshot: [character('Bram', { portrait: 'old' }), character('Cato')],
+      })
+      const template = buildStoryTemplate(
+        source({
+          entries,
+          characters: names.map((name) => character(name, { portrait: 'new' })),
+          checkpoints: [saved],
+          marks: [mark],
+        }),
+      )
+
+      expect(template.characters.map((c) => c.portrait)).toEqual(['old', 'new'])
+    })
+
+    it('keeps the current protagonist when an unrecorded swap leaves none', () => {
+      const characters = [
+        character('Ada', { relationship: 'friend' }),
+        character('Bram', { relationship: 'self' }),
+      ]
+      const records = [change(2, { before: { relationship: 'stranger' } })]
+      const template = buildStoryTemplate(source({ entries, characters, records }))
+
+      expect(template.protagonist?.name).toBe('Bram')
+      expect(relationship(template)).toEqual([['Ada', 'friend']])
+    })
+
+    it('keeps the current protagonist when an unrecorded swap leaves two', () => {
+      const characters = [
+        character('Ada', { relationship: 'rival' }),
+        character('Bram', { relationship: 'ally' }),
+        character('Cato', { relationship: 'self' }),
+      ]
+      const records = [
+        change(2, { origin: 'manual', entityId: 'Ada', before: { relationship: 'self' } }),
+        change(3, { origin: 'manual', before: { relationship: 'stranger' } }),
+      ]
+      const template = buildStoryTemplate(source({ entries, characters, records }))
+
+      expect(template.protagonist?.name).toBe('Cato')
+      expect(relationship(template)).toEqual([
+        ['Ada', 'rival'],
+        ['Bram', 'stranger'],
+      ])
+    })
+
+    it('goes back to the first protagonist when every swap was recorded', () => {
+      const characters = [
+        character('Ada', { relationship: 'rival' }),
+        character('Bram', { relationship: 'self' }),
+      ]
+      const records = [
+        change(2, { origin: 'manual', before: { relationship: 'stranger' } }),
+        change(3, { origin: 'manual', entityId: 'Ada', before: { relationship: 'self' } }),
+      ]
+      const template = buildStoryTemplate(source({ entries, characters, records }))
+
+      expect(template.protagonist?.name).toBe('Ada')
+      expect(relationship(template)).toEqual([['Bram', 'stranger']])
+    })
+
+    it('keeps edits made before the first turn when the opening was deleted', () => {
+      const manual = { origin: 'manual', entryId: 'action' } as const
+      const characters = [
+        character('Bram', { relationship: 'friend' }),
+        character('Cato', { description: 'Edited in play' }),
+      ]
+      const records = [
+        change(1, { ...manual, before: { relationship: 'enemy' } }),
+        change(2, { ...manual, entityId: 'Cato', op: 'create' }),
+        change(3, { ...manual, entityId: 'Dov', op: 'delete', before: { ...character('Dov') } }),
+        change(4, { before: { relationship: 'stranger' } }),
+        change(5, { origin: 'manual', entityId: 'Cato', before: { description: 'Written' } }),
+      ]
+      const template = buildStoryTemplate(source({ entries: [action, reply], characters, records }))
+
+      expect(relationship(template)).toEqual([
+        ['Bram', 'stranger'],
+        ['Cato', ''],
+      ])
+      expect(template.characters.find((c) => c.name === 'Cato')?.description).toBe('Written')
+    })
+
+    it('undoes an edit made in play on the narration left first', () => {
+      const header = { id: 'h', kind: 'header', seq: 2, entryId: 'reply' } as WorldStateHeaderRecord
+      const records = [
+        change(1, { origin: 'manual', before: { description: 'Before the edit' } }),
+        header,
+        change(3, { origin: 'manual', before: { relationship: 'stranger' } }),
+      ]
+      const characters = [character('Bram', { relationship: 'friend', description: 'Edited' })]
+      const template = buildStoryTemplate(source({ entries: [reply], characters, records }))
+
+      expect(template.characters).toMatchObject([
+        { relationship: 'stranger', description: 'Edited' },
+      ])
+    })
+
+    it('does not use a checkpoint without a mark', () => {
+      const template = buildStoryTemplate(
+        source({ entries, characters: friend, checkpoints: [later] }),
+      )
+
+      expect(relationship(template)).toEqual([['Bram', 'friend']])
+    })
   })
 
   it('leaves out what play added when there is no start checkpoint', () => {
@@ -129,8 +391,7 @@ describe('buildStoryTemplate', () => {
   })
 
   it('takes no opening from a turn when the opening was deleted', () => {
-    const reply = { id: 'reply', type: 'narration', content: 'You enter.', metadata: null }
-    const entries = [action, reply as StoryEntry]
+    const entries = [action, reply]
 
     expect(buildStoryTemplate(source({ entries })).opening).toBeNull()
   })

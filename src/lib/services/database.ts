@@ -3371,8 +3371,15 @@ class DatabaseService {
   }
 
   private mapCheckpoint(row: any): Checkpoint {
+    const base = DatabaseService.mapCheckpointBase(row)
     return {
-      ...DatabaseService.mapCheckpointBase(row),
+      ...base,
+      // A snapshot keeps the descriptor format of the build that saved it. Only converted here:
+      // the conversion drops text it cannot place, which an export or sync must not lose.
+      charactersSnapshot: base.charactersSnapshot.map((c) => ({
+        ...c,
+        visualDescriptors: migrateVisualDescriptors(c.visualDescriptors),
+      })),
       branchId: row.anchor_branch_id ?? null,
       anchored: Boolean(row.anchored),
     }
@@ -3393,7 +3400,9 @@ class DatabaseService {
       lastEntryId: row.last_entry_id,
       lastEntryPreview: row.last_entry_preview,
       entryCount: row.entry_count,
-      charactersSnapshot: row.characters_snapshot ? JSON.parse(row.characters_snapshot) : [],
+      charactersSnapshot: (row.characters_snapshot
+        ? JSON.parse(row.characters_snapshot)
+        : []) as Character[],
       locationsSnapshot: row.locations_snapshot ? JSON.parse(row.locations_snapshot) : [],
       itemsSnapshot: row.items_snapshot ? JSON.parse(row.items_snapshot) : [],
       storyBeatsSnapshot: row.story_beats_snapshot ? JSON.parse(row.story_beats_snapshot) : [],
