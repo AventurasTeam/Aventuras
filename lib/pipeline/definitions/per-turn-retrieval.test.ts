@@ -521,6 +521,29 @@ async function seedProbeProviderStory(
   })
 }
 
+/** probeDb behind the run, both gates on, seedProbeStory's two entries open. */
+async function openProbedStory() {
+  const testDb = await probeDb()
+  setAppGate(true)
+  seedProbeStory({ probe_mode_active: true })
+  return testDb
+}
+
+// The bound runs out during the step, which still succeeds. The case fakes the timers.
+const expireDuringListing = () =>
+  vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
+    vi.advanceTimersByTime(300_000)
+    return [installedModel('Xenova/all-MiniLM-L6-v2')]
+  })
+const expireDuringPreRead = () =>
+  readScanEntriesMock.mockImplementationOnce(async () => {
+    vi.advanceTimersByTime(300_000)
+    return []
+  })
+
+const failingWrite = () =>
+  vi.fn<DbCtx['runInTransaction']>().mockRejectedValue(new Error('disk full'))
+
 const RESOLVED_ELSEWHERE: EmbedderConfigResolution = {
   ok: true,
   config: {
@@ -1234,9 +1257,7 @@ describe('retrieval phase — abort', () => {
   })
 
   it('emits no awareness bumps when cancel lands during probe capture persistence', async () => {
-    const { runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { runInTransaction } = await openProbedStory()
     const controller = new AbortController()
     let markCaptureStarted!: () => void
     const captureStarted = new Promise<void>((resolve) => {
@@ -2056,9 +2077,7 @@ describe('retrieval phase — probe capture', () => {
   // The scan surface is defined independently of the queries, so a kw_boost_value
   // has no readable cause in the capture unless the text itself is carried.
   it('captures the scan surface the pass matched keywords against', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     runRetrievalMock.mockResolvedValue(retrievalSuccess({ queries: queryStack() }))
 
     await runRetrievalPhase(undefined, runInTransaction)
@@ -2072,9 +2091,7 @@ describe('retrieval phase — probe capture', () => {
   })
 
   it('captures a failed pass with its reason, stage and detail, and the queries it reached', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     runRetrievalMock.mockResolvedValue(
       retrievalFailure(
         { reason: 'call', detail: 'provider unreachable', staleCount: null },
@@ -2101,9 +2118,7 @@ describe('retrieval phase — probe capture', () => {
 
   // Every field unlike the case above, so none can be a fixed value.
   it('captures an init failure inside the bound as init, at the stage and detail it came with', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     runRetrievalMock.mockResolvedValue(
       retrievalFailure(
         { reason: 'init', detail: 'session never came up', staleCount: 7 },
@@ -2123,9 +2138,7 @@ describe('retrieval phase — probe capture', () => {
   })
 
   it('captures an init failure the expired bound came back on as call, the run keeping init', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     runRetrievalMock.mockImplementation(async () => {
       vi.advanceTimersByTime(300_000)
@@ -2166,9 +2179,7 @@ describe('retrieval phase — probe capture', () => {
     ['the cancelled arm', 'sync', ['', '', ''], () => cancelledArm(atSync())],
     ['the cancelled arm', 'query_embed', [...QUERY_TEXTS], () => cancelledArm(atQueryEmbed())],
   ])('captures a timeout from %s at %s as a call failure', async (_arm, stage, texts, outcome) => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     runRetrievalMock.mockImplementation(async () => {
       vi.advanceTimersByTime(300_000)
@@ -2220,9 +2231,7 @@ describe('retrieval phase — probe capture', () => {
 
   // A stop is no fault (probe.md → Failed captures), whichever signal reported it.
   it('captures nothing for a pass that came back cancelled inside the bound', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     runRetrievalMock.mockResolvedValue({
       ok: false,
       cancelled: true,
@@ -2335,9 +2344,7 @@ describe('retrieval phase — probe capture', () => {
   // gate resolved anywhere above the capture agrees with the value the pass
   // started under.
   it('honors an app gate switched off while the pass was in flight', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     runRetrievalMock.mockImplementation(async () => {
       setAppGate(false)
       return OK_OUTCOME
@@ -2364,9 +2371,7 @@ describe('retrieval phase — probe capture', () => {
 
   // The story gate is the pass-start snapshot; only the app gate is read live.
   it('keeps the story gate the pass started under when the story is switched off mid-pass', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     runRetrievalMock.mockImplementation(async () => {
       const open = currentStoryStore.getCurrentStory()
       if (!open) throw new Error('seedProbeStory must run first')
@@ -2394,9 +2399,7 @@ describe('retrieval phase — probe capture', () => {
   })
 
   it('spends an armed deep capture on one pass and reverts to light', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     armDeepCapture()
 
     await runRetrievalPhase(undefined, runInTransaction)
@@ -2429,12 +2432,10 @@ describe('retrieval phase — probe capture', () => {
   // attempted and fails, so the arm must survive rather than downgrade the next
   // turn to light.
   it('keeps an armed deep capture over a write that failed', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     armDeepCapture()
 
-    const failing = vi.fn().mockRejectedValue(new Error('disk full'))
+    const failing = failingWrite()
     await runRetrievalPhase(undefined, failing)
     expect(captureRows(sqlite)).toHaveLength(0)
 
@@ -2444,9 +2445,7 @@ describe('retrieval phase — probe capture', () => {
   })
 
   it('captures nothing for a turn a cancel reached before the outcome landed', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const controller = new AbortController()
     runRetrievalMock.mockImplementation(async () => {
       controller.abort()
@@ -2587,9 +2586,7 @@ describe('retrieval phase — failure captures before the pass', () => {
   ])(
     'captures a listing that rejects with $name as unexpected at resolve, and rethrows it',
     async ({ error }) => {
-      const { sqlite, runInTransaction } = await probeDb()
-      setAppGate(true)
-      seedProbeStory({ probe_mode_active: true })
+      const { sqlite, runInTransaction } = await openProbedStory()
       vi.mocked(listInstalledLocal).mockRejectedValueOnce(error)
       const log = spyLogger()
 
@@ -2633,9 +2630,7 @@ describe('retrieval phase — failure captures before the pass', () => {
   })
 
   it('writes nothing for a cancel during the listing', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const controller = new AbortController()
     vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
       controller.abort()
@@ -2651,9 +2646,7 @@ describe('retrieval phase — failure captures before the pass', () => {
   })
 
   it('writes nothing for a cancel during a listing that then rejects', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const controller = new AbortController()
     vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
       controller.abort()
@@ -2684,9 +2677,7 @@ describe('retrieval phase — failure captures before the pass', () => {
   })
 
   it('writes nothing for a cancel that lands after the bound expired', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const controller = new AbortController()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
@@ -2702,9 +2693,7 @@ describe('retrieval phase — failure captures before the pass', () => {
   })
 
   it('writes nothing and starts no pass for a cancel during a pre-read inside the bound', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const controller = new AbortController()
     readScanEntriesMock.mockImplementationOnce(async () => {
       controller.abort()
@@ -2719,9 +2708,7 @@ describe('retrieval phase — failure captures before the pass', () => {
   })
 
   it('writes nothing and starts no pass for a cancel during a pre-read, the bound expired too', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const controller = new AbortController()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     readScanEntriesMock.mockImplementationOnce(async () => {
@@ -2770,14 +2757,9 @@ describe('retrieval phase — failure captures before the pass', () => {
   })
 
   it('captures a bound that expires during a listing that then succeeds as a call at resolve', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
-      vi.advanceTimersByTime(300_000)
-      return [installedModel('Xenova/all-MiniLM-L6-v2')]
-    })
+    expireDuringListing()
 
     const { result, log } = await runRetrievalPhase(undefined, runInTransaction)
 
@@ -2821,14 +2803,9 @@ describe('retrieval phase — failure captures before the pass', () => {
   })
 
   it('captures a bound that expires during a pre-read that then succeeds as a call at pre_read', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    readScanEntriesMock.mockImplementationOnce(async () => {
-      vi.advanceTimersByTime(300_000)
-      return []
-    })
+    expireDuringPreRead()
 
     const { result, log } = await runRetrievalPhase(undefined, runInTransaction)
 
@@ -2904,9 +2881,7 @@ describe('retrieval phase — failure captures before the pass', () => {
 
   // A failed pass can't be simulated: its vectors would be waste, and the deep request waits.
   it('captures a failed pass light and keeps the deep request for the next pass', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const { lore } = retrievalSuccess({ selected: { lore: [loreWithVector('lo_1')] } }).bundles
     const bundles = { lore }
     runRetrievalMock
@@ -2937,9 +2912,7 @@ describe('retrieval phase — failure captures before the pass', () => {
 
   // The step's own throw outranks the expiry it landed after.
   it('captures a listing that rejects after the bound expired as unexpected, and rethrows it', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const error = new Error('listing failed')
     vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
@@ -2957,9 +2930,7 @@ describe('retrieval phase — failure captures before the pass', () => {
   })
 
   it('logs and captures a resolve throw with a known key redacted, rethrowing it as it was', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     registerProviderSecrets({ apiKey: 'sk-live-4f9a2c7e1b' })
     const error = new Error('listing failed: auth sk-live-4f9a2c7e1b rejected')
     vi.mocked(listInstalledLocal).mockRejectedValueOnce(error)
@@ -3019,10 +2990,7 @@ describe('retrieval phase — failure captures before the pass', () => {
       'an expiry during a pre-read',
       () => {
         resolveStorySwapConfigLiveMock.mockResolvedValueOnce(RESOLVED_ELSEWHERE)
-        readScanEntriesMock.mockImplementationOnce(async () => {
-          vi.advanceTimersByTime(300_000)
-          return []
-        })
+        expireDuringPreRead()
       },
       'pre_read',
     ],
@@ -3036,9 +3004,7 @@ describe('retrieval phase — failure captures before the pass', () => {
   ])(
     'names the model the resolve came back with on the capture of %s',
     async (_name, arrange, stage) => {
-      const { sqlite, runInTransaction } = await probeDb()
-      setAppGate(true)
-      seedProbeStory({ probe_mode_active: true })
+      const { sqlite, runInTransaction } = await openProbedStory()
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       arrange()
 
@@ -3070,31 +3036,19 @@ describe('retrieval phase — failure captures before the pass', () => {
     {
       end: 'an expiry during the resolve',
       stage: 'resolve',
-      arrange: () => {
-        vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
-          vi.advanceTimersByTime(300_000)
-          return [installedModel('Xenova/all-MiniLM-L6-v2')]
-        })
-      },
+      arrange: expireDuringListing,
     },
     {
       end: 'an expiry during a pre-read',
       stage: 'pre_read',
-      arrange: () => {
-        readScanEntriesMock.mockImplementationOnce(async () => {
-          vi.advanceTimersByTime(300_000)
-          return []
-        })
-      },
+      arrange: expireDuringPreRead,
     },
   ]
 
   it.each(EARLY_ENDS)(
     'captures $end light and keeps the deep request armed',
     async ({ stage, arrange }) => {
-      const { sqlite, runInTransaction } = await probeDb()
-      setAppGate(true)
-      seedProbeStory({ probe_mode_active: true })
+      const { sqlite, runInTransaction } = await openProbedStory()
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       arrange()
       armDeepCapture()
@@ -3116,7 +3070,7 @@ describe('retrieval phase — failure captures before the pass', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       arrange()
       armDeepCapture()
-      const failing = vi.fn<DbCtx['runInTransaction']>().mockRejectedValue(new Error('disk full'))
+      const failing = failingWrite()
 
       await runRetrievalPhase(undefined, failing).catch(() => undefined)
 
@@ -3169,7 +3123,7 @@ describe('retrieval phase — failure captures before the pass', () => {
     seedProbeStory({ probe_mode_active: true })
     const error = new Error('listing failed')
     vi.mocked(listInstalledLocal).mockRejectedValueOnce(error)
-    const failing = vi.fn<DbCtx['runInTransaction']>().mockRejectedValue(new Error('disk full'))
+    const failing = failingWrite()
 
     await expect(runRetrievalPhase(undefined, failing)).rejects.toBe(error)
 
@@ -3180,7 +3134,7 @@ describe('retrieval phase — failure captures before the pass', () => {
     setAppGate(true)
     seedProbeStory({ probe_mode_active: true })
     vi.mocked(listInstalledLocal).mockResolvedValueOnce([])
-    const failing = vi.fn<DbCtx['runInTransaction']>().mockRejectedValue(new Error('disk full'))
+    const failing = failingWrite()
 
     const { result } = await runRetrievalPhase(undefined, failing)
 
@@ -3209,23 +3163,12 @@ describe('retrieval phase — failure captures before the pass', () => {
   )
 
   it.each<[string, () => void, PhaseResult]>([
-    [
-      'an expiry during a pre-read',
-      () => {
-        readScanEntriesMock.mockImplementationOnce(async () => {
-          vi.advanceTimersByTime(300_000)
-          return []
-        })
-      },
-      embedderFailure('call', TIMED_OUT_DETAIL),
-    ],
+    ['an expiry during a pre-read', expireDuringPreRead, embedderFailure('call', TIMED_OUT_DETAIL)],
     ['a succeeded pass', () => undefined, { status: 'completed' }],
   ])(
     'loses only the capture of %s when the prompt buffer cannot be counted',
     async (_name, arrange, expected) => {
-      const { sqlite, runInTransaction } = await probeDb()
-      setAppGate(true)
-      seedProbeStory({ probe_mode_active: true })
+      const { sqlite, runInTransaction } = await openProbedStory()
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       arrange()
       tokenizer.failsOn = BUFFER
@@ -3279,9 +3222,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
   ])(
     'captures a fault in %s at pre_read with what was read before it, and rethrows it',
     async (_what, arrange, bufferTokens) => {
-      const { sqlite, runInTransaction } = await probeDb()
-      setAppGate(true)
-      seedProbeStory({ probe_mode_active: true })
+      const { sqlite, runInTransaction } = await openProbedStory()
       const error = new Error(DB_LOCKED)
       await arrange(error)
       const log = spyLogger()
@@ -3354,9 +3295,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
   )
 
   it('writes nothing and returns aborted for a pre-read fault a cancel raced', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const controller = new AbortController()
     readScanEntriesMock.mockImplementationOnce(async () => {
       controller.abort()
@@ -3371,9 +3310,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
   })
 
   it('captures a pass fault at its stage with the partial it reached, and rethrows the cause', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const cause = new Error('vec0: no such column: distance')
     runRetrievalMock.mockRejectedValue(new RetrievalFaultError(cause, knnPartial()))
     const log = spyLogger()
@@ -3416,9 +3353,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
       },
     ],
   ])('writes nothing and returns aborted for %s a cancel raced', async (_what, arrange) => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const controller = new AbortController()
     arrange(controller)
 
@@ -3430,9 +3365,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
   })
 
   it('captures a throw composing the embed deps at sync with nothing reached, and rethrows it', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const error = new Error('no embed bridge')
     composeRetrievalEmbedDepsMock.mockImplementationOnce(() => {
       throw error
@@ -3489,9 +3422,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
   ])(
     'captures %s raised after the bound expired as unexpected, and rethrows it',
     async (_what, stage, arrange) => {
-      const { sqlite, runInTransaction } = await probeDb()
-      setAppGate(true)
-      seedProbeStory({ probe_mode_active: true })
+      const { sqlite, runInTransaction } = await openProbedStory()
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const error = new Error(DB_LOCKED)
       arrange(error)
@@ -3520,30 +3451,14 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
         vi.mocked(listInstalledLocal).mockResolvedValueOnce([])
       },
     ],
-    [
-      'an expiry at resolve',
-      () => {
-        vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
-          vi.advanceTimersByTime(300_000)
-          return [installedModel('Xenova/all-MiniLM-L6-v2')]
-        })
-      },
-    ],
+    ['an expiry at resolve', expireDuringListing],
     [
       'a pre-read throw',
       () => {
         readScanEntriesMock.mockRejectedValueOnce(new Error(DB_LOCKED))
       },
     ],
-    [
-      'an expiry at pre_read',
-      () => {
-        readScanEntriesMock.mockImplementationOnce(async () => {
-          vi.advanceTimersByTime(300_000)
-          return []
-        })
-      },
-    ],
+    ['an expiry at pre_read', expireDuringPreRead],
     [
       'a pass fault',
       () => {
@@ -3605,9 +3520,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
   })
 
   it('captures a failed sync embed at sync with its own reason and detail', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     runRetrievalMock.mockResolvedValue(
       retrievalFailure(
         { reason: 'call', detail: 'embedder session died', staleCount: 4 },
@@ -3630,9 +3543,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
 
   // An empty pool is a cold start, not a failure.
   it('writes all three failure fields null for a pass over an empty pool', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     runRetrievalMock.mockResolvedValue(retrievalSuccess())
 
     const { result } = await runRetrievalPhase(undefined, runInTransaction)
@@ -3666,9 +3577,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
   })
 
   it('logs and captures an unexpected fault with a known key redacted', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     registerProviderSecrets({ apiKey: 'sk-live-4f9a2c7e1b' })
     const error = new Error('scan read failed: auth sk-live-4f9a2c7e1b rejected')
     readScanEntriesMock.mockRejectedValueOnce(error)
@@ -3689,7 +3598,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
     seedProbeStory({ probe_mode_active: true })
     const error = new Error(DB_LOCKED)
     readScanEntriesMock.mockRejectedValueOnce(error)
-    const failing = vi.fn<DbCtx['runInTransaction']>().mockRejectedValue(new Error('disk full'))
+    const failing = failingWrite()
 
     await expect(runRetrievalPhase(undefined, failing)).rejects.toBe(error)
 
@@ -3697,9 +3606,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
   })
 
   it('rethrows the pre-read fault itself when the prompt buffer cannot be counted', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     const error = new Error(DB_LOCKED)
     readScanEntriesMock.mockRejectedValueOnce(error)
     tokenizer.failsOn = BUFFER
@@ -3711,9 +3618,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
   })
 
   it('captures a thrown string inside the pass as its text and rethrows the string', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     runRetrievalMock.mockRejectedValue(
       new RetrievalFaultError('vec0 bridge gone', retrievalPartial({ stage: 'source_load' })),
     )
@@ -3773,9 +3678,7 @@ describe('retrieval phase — what a capture is listed by', () => {
 
   // The scan surface opens with the action too, so only a short one tells the two apart.
   it('carries a short action alone, none of the turn before it', async () => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
 
     await runRetrievalPhase(undefined, runInTransaction)
 
@@ -3805,9 +3708,7 @@ describe('retrieval phase — what a capture is listed by', () => {
     // Past the highest, not the count: the two part once the numbers skip.
     ['closed chapters 1 and 4', [4, 1], 5],
   ])('numbers the open chapter with %s', async (_label, closed, expected) => {
-    const { sqlite, runInTransaction } = await probeDb()
-    setAppGate(true)
-    seedProbeStory({ probe_mode_active: true })
+    const { sqlite, runInTransaction } = await openProbedStory()
     chaptersStore.hydrate(
       'b1',
       closed.map((n) => storeChapter(n)),
