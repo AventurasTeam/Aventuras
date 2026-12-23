@@ -77,6 +77,10 @@ describe('logMatches', () => {
   it('enforces no minimum selection: with no level shown, no row passes', () => {
     expect(logMatches(entry({ level: 'error' }), slot({ levels: [] }))).toBe(false)
   })
+
+  it('enforces no minimum selection for Subsystem: with none shown, no row passes', () => {
+    expect(logMatches(entry(), slot({ subsystems: [] }))).toBe(false)
+  })
 })
 
 describe('sortLogs', () => {
@@ -274,6 +278,18 @@ describe('focusHiddenByKind', () => {
     expect(focusHiddenByKind([], slot({ kind: 'provider', focusId: focus.id }))).toBe(false)
   })
 
+  it('is false once the focus row has left, even while other rows remain', () => {
+    const other = entry({ kind: 'retrieval.knn_other' })
+    expect(focusHiddenByKind([other], slot({ kind: 'provider', focusId: focus.id }))).toBe(false)
+  })
+
+  it('finds the focus row by its id, not by its position in the buffer', () => {
+    const matching = entry({ kind: 'provider.reply_cut_off' })
+    expect(
+      focusHiddenByKind([matching, focus], slot({ kind: 'provider', focusId: focus.id })),
+    ).toBe(true)
+  })
+
   it('reads the Kind alone, not the other filters', () => {
     expect(
       focusHiddenByKind([focus], slot({ kind: 'knn', levels: ['warn'], focusId: focus.id })),
@@ -292,6 +308,12 @@ describe('logsEmptyState', () => {
 
   it('names the hidden focus ahead of the filter states, even with rows visible', () => {
     expect(logsEmptyState({ total: 4, visible: 2, slot: tagged, focusHidden: true })).toBe(
+      'focus-hidden',
+    )
+  })
+
+  it('names the hidden focus ahead of the filter states when nothing shows', () => {
+    expect(logsEmptyState({ total: 4, visible: 0, slot: tagged, focusHidden: true })).toBe(
       'focus-hidden',
     )
   })
