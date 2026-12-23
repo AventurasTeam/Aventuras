@@ -24,7 +24,7 @@ export function embedderInitFailure(detail: string): EmbedderFailure {
 
 export const EMBED_TIMED_OUT_DETAIL = `embed timed out after ${EMBED_TIMEOUT_MS}ms`
 
-/** The bound expired: an embedder that can't answer within it fails the run as a call. */
+/** What an expired bound alone fails the run with: a dim probe it cuts off stays an `init`. */
 export function embedTimeoutFailure(): EmbedderFailure {
   return {
     status: 'failed',
@@ -54,7 +54,7 @@ export async function settleResolve<T>(
     throw error
   }
   if (outer.aborted) return { status: 'aborted' }
-  // Read before any other await: the listing and the stored-dims read run on past an expiry.
+  // Read as the resolve settles: a later expiry belongs to the caller's next step.
   return { status: 'settled', value, expired: bounded.expired() }
 }
 

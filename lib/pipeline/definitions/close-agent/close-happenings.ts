@@ -192,7 +192,6 @@ async function* embedRange(
   let deps: CloseEmbedDeps
   let sync: SyncStageResult
   try {
-    // A stop during the listing or the probe outranks whatever the resolve raised or returned.
     const settled = await settleResolve(
       async () => testDeps ?? (await resolveCloseEmbedDeps(phase, bounded.signal)),
       phase.abortSignal,

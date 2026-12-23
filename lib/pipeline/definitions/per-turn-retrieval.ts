@@ -141,7 +141,7 @@ async function* boundedRetrieval(
     if (status === 'written' && reservation !== null) commitCaptureMode(reservation)
   }
 
-  // Logged whatever the gates say: with the probe off it is the only record of the stage.
+  // Outside the capture's gates: with only the story's probe off, this is the stage's only record.
   const failUnexpected: FailUnexpected = async (error, reached) => {
     ctx.log.warn('retrieval.unexpected_failed', {
       stage: reached.stage,
@@ -167,7 +167,6 @@ async function* boundedRetrieval(
     await failUnexpected(error, { stage: 'resolve' })
     throw error
   }
-  // A cancel during the listing or the probe outranks whatever the resolve raised or returned.
   if (settled.status === 'aborted') return { status: 'aborted' }
   const embedder = settled.value
   if (!('status' in embedder)) modelId = embedder.config.modelId

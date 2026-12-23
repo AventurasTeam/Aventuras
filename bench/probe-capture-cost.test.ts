@@ -15,11 +15,10 @@ import { build, median, passInputs, TOP_SCALE } from './fixture'
  * so probe.md → Capture cost can be re-derived rather than re-estimated. Asserts
  * nothing: it reports.
  *
- * The capture write is in-transaction with the ranker output, so every
- * millisecond here is additive to per-turn latency. The three stages are split
- * because they answer different questions: assembly is what the payload shape
- * costs, encode and gzip are what its SIZE costs, and deep mode moves only the
- * second pair.
+ * The turn awaits the capture's own transaction, so every millisecond here is
+ * additive to per-turn latency. The three stages are split because they answer
+ * different questions: assembly is what the payload shape costs, encode and gzip
+ * are what its SIZE costs, and deep mode moves only the second pair.
  *
  * The row insert is excluded from every figure here, the combined one included —
  * it is one statement against a table with no index beyond its PK, and it is the

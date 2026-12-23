@@ -1640,7 +1640,7 @@ describe('what a captured candidate was', () => {
     return row
   }
 
-  // Key presence, not value: an absent field and one set to undefined read the same to toMatchObject.
+  // Key presence, not value: toEqual reads an absent key and one set to undefined alike.
   const keysOf = (type: RetrievalType, id: string) => {
     const row = rowOf(type, id)
     return {

@@ -909,7 +909,6 @@ describe('retrieval phase — the run-time dim probe', () => {
     expect(runRetrievalMock).not.toHaveBeenCalled()
   })
 
-  // The bound aborting is no cancel: only the turn's own signal ends the phase aborted.
   it('fails the run as init, not as a stop, on a probe the bound cut off', async () => {
     await seedUnprobedProviderStory()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -2100,7 +2099,7 @@ describe('retrieval phase — probe capture', () => {
     expect(payload.queries.map((q) => q.text)).toEqual([...QUERY_TEXTS])
   })
 
-  // Every field unlike the case above, so none can be a fixed value: `call` belongs to an expiry.
+  // Every field unlike the case above, so none can be a fixed value.
   it('captures an init failure inside the bound as init, at the stage and detail it came with', async () => {
     const { sqlite, runInTransaction } = await probeDb()
     setAppGate(true)
@@ -2123,7 +2122,6 @@ describe('retrieval phase — probe capture', () => {
     })
   })
 
-  // The run keeps the arm's own reason with the timeout's detail; the capture reads `call`.
   it('captures an init failure the expired bound came back on as call, the run keeping init', async () => {
     const { sqlite, runInTransaction } = await probeDb()
     setAppGate(true)
@@ -2634,7 +2632,6 @@ describe('retrieval phase — failure captures before the pass', () => {
     expect(runRetrievalMock).not.toHaveBeenCalled()
   })
 
-  // A cancel writes nothing, both gates on.
   it('writes nothing for a cancel during the listing', async () => {
     const { sqlite, runInTransaction } = await probeDb()
     setAppGate(true)
@@ -2852,7 +2849,7 @@ describe('retrieval phase — failure captures before the pass', () => {
     expect(runRetrievalMock).not.toHaveBeenCalled()
   })
 
-  // Read before the resolve, so a failure at any stage still names its turn.
+  // None of these comes from the resolve or the pass, so a failure at any stage names its turn.
   it("names the turn's action, entry, chapter and keyword settings on a capture failed at resolve", async () => {
     const { sqlite, runInTransaction } = await probeDb()
     setAppGate(true)
@@ -2980,7 +2977,7 @@ describe('retrieval phase — failure captures before the pass', () => {
     expect(onlyCapture(sqlite).payload.failure_detail).toBe('listing failed: auth *** rejected')
   })
 
-  // With the probe off, the log is the only record of the stage.
+  // With only the story's probe off, the log is the stage's only record.
   it.each([
     { gate: 'story', appGate: true, storyGate: false },
     { gate: 'app', appGate: false, storyGate: true },
@@ -3373,7 +3370,6 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
     expect(log.warn).not.toHaveBeenCalled()
   })
 
-  // The cause, never the wrapper: a non-embedder fault must reach the orchestrator as itself.
   it('captures a pass fault at its stage with the partial it reached, and rethrows the cause', async () => {
     const { sqlite, runInTransaction } = await probeDb()
     setAppGate(true)
@@ -3652,7 +3648,7 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
     expect(Object.values(payload.funnels).map((f) => f.pool_size)).toEqual([0, 0, 0, 0, 0])
   })
 
-  // With the probe off, the log is the only record of the stage.
+  // The phase logs it whatever its gates say; the logger drops the line while diagnostics are off.
   it('logs an unexpected fault with both gates off, writing no capture', async () => {
     const { sqlite, runInTransaction } = await probeDb()
     seedProbeStory({ probe_mode_active: false })
@@ -3669,7 +3665,6 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
     })
   })
 
-  // The log carries the value the capture stores, a known key redacted.
   it('logs and captures an unexpected fault with a known key redacted', async () => {
     const { sqlite, runInTransaction } = await probeDb()
     setAppGate(true)
@@ -3689,7 +3684,6 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
     expect(onlyCapture(sqlite).payload.failure_detail).toBe(redacted)
   })
 
-  // A capture that fails to write never replaces the error the phase rethrows.
   it('rethrows the pre-read fault itself when the capture write rejects too', async () => {
     setAppGate(true)
     seedProbeStory({ probe_mode_active: true })

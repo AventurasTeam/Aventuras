@@ -26,7 +26,7 @@ export const probeCaptures = sqliteTable(
     captureMode: text('capture_mode', { enum: ['light', 'deep'] }).notNull(),
     embeddingModelId: text('embedding_model_id'),
     failureReason: text('failure_reason').$type<CaptureFailureReason>(),
-    // captureSummarySchema's JSON, so a capture list reads no payload.
+    // No capture list yet (M7b): captureSummarySchema's JSON, so that a list reads no payload.
     summary: text('summary').notNull(),
     // Last, so reading other columns never walks it. Gzipped JSON, typed as bytes (not
     // ProbeCapturePayload) so no reader or writer can skip (de)compression.

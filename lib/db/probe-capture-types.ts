@@ -158,7 +158,7 @@ type CaptureParamsSnapshot = {
   fullChapterInBuffer: boolean
   partialChapterBuffer: number
   protectedBuffer: number
-  /** Whole: the simulator reads the cascade, the probe's screens the rest. */
+  /** Whole, though no screen shows it yet (M7b): the simulator reads the cascade. */
   keywordRetrieval: StorySettings['keywordRetrieval']
 }
 

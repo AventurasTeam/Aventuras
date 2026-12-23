@@ -3,7 +3,10 @@ import { z } from 'zod'
 import { CAPTURE_FAILURE_STAGES, type DropReason, type ProbeCapturePayload } from '@/lib/db'
 import { RETRIEVAL_TYPES } from '@/lib/retrieval'
 
-/** A capture list row (probe.md → Capture format): stored beside the payload, so a list unpacks none. */
+/**
+ * No capture list yet (M7b): this is its row, stored beside the payload so a list unpacks none
+ * (probe.md → Capture format).
+ */
 export const captureSummarySchema = z
   .object({
     capture_version: z.number().int(),
@@ -57,7 +60,7 @@ export function buildCaptureSummary(payload: ProbeCapturePayload): CaptureSummar
     },
     tokens_used: total('tokens_used'),
     tokens_budgeted: total('type_budget'),
-    // Pools only: a cut keyword row stays in its ranked pool and counts there.
+    // Pool rows only: a cut keyword row can have ranked too, and both lists would count it twice.
     skipped_for_budget: RETRIEVAL_TYPES.reduce(
       (sum, type) => sum + pools[type].filter((row) => BUDGET_DROPS.has(row.drop_reason)).length,
       0,

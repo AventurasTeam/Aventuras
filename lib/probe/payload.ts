@@ -75,7 +75,7 @@ export const FAILURE_DETAIL_MAX_LENGTH = 1_000
 const messageOfFault = (source: unknown): string =>
   messageOf(source instanceof DrizzleQueryError ? (source.cause ?? source) : source)
 
-/** redactSecretsInText(messageOf(source)), trimmed, 'unknown error' when empty, capped with '…'. */
+/** A failure's text as a capture stores it and the log prints it (probe.md → Failed captures). */
 export function captureFailureDetail(source: unknown): string {
   // Redacted before the cap: a key cut at the limit leaves a fragment no substring pass matches.
   const text = redactSecretsInText(messageOfFault(source)).trim()
@@ -213,8 +213,7 @@ const ABSENT_QUERY_STACK = buildQueryStack({
   piggybackSummary: null,
 })
 
-// No query vector in either mode: λ_div — the one thing deep mode exists for —
-// needs candidate-vs-candidate cosines, and every other simulation re-blends
+// No query vector in either mode: MMR compares candidates with each other, and a re-blend reads
 // the per-row `sims` (probe.md → Deep mode).
 //
 // `redundancy` is indexed defensively: a partial with no stack of its own carries
