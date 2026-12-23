@@ -14,6 +14,14 @@ describe('messageOf', () => {
     expect(messageOf(numericMessage)).toBe('Error: 7')
   })
 
+  it("reads an Error's message once, so a getter can't change it after the check", () => {
+    const shifting = new Error('replaced')
+    let reads = 0
+    Object.defineProperty(shifting, 'message', { get: () => (reads++ === 0 ? 'first' : 7) })
+
+    expect(messageOf(shifting)).toBe('first')
+  })
+
   it('stringifies anything else thrown', () => {
     expect(messageOf('plain')).toBe('plain')
     expect(messageOf(42)).toBe('42')
