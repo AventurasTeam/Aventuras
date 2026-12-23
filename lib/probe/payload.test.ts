@@ -25,16 +25,18 @@ import {
   TOKENIZER_IDENTITY,
   type Candidate,
   type EntityRow,
+  type KeywordInjection,
   type LoreRow,
   type RankerParams,
   type RetrievalType,
   type StructuralFloor,
   type ThreadRow,
 } from '@/lib/retrieval'
-import { retrievalPartial, retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
+import { perType, retrievalPartial, retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { buildEntityViews, listedAncestorNames } from '@/lib/world'
 
 import {
+  captureInput,
   failureCapture,
   loreBundle,
   loreCandidate,
@@ -46,17 +48,8 @@ import {
 } from './__tests__/fixtures'
 import { buildCapturePayload, captureFailureDetail } from './payload'
 
-const identity = {
-  branchId: 'br_1',
-  targetEntryId: 'ent_1',
-  actionId: 'act_1',
-  entryNumber: 1,
-  userAction: null,
-  chapterNumber: 1,
-  capturedAt: 1_700_000_000_000,
-  promptBuffer: '',
-  scanText: '',
-}
+const payloadOf = (over?: Parameters<typeof captureInput>[0]): ProbeCapturePayload =>
+  buildCapturePayload(captureInput(over))
 
 const zeroFunnel = {
   pool_size: 0,
@@ -277,6 +270,14 @@ const emittedBundle = () =>
     countTokens,
   })
 
+const CUT_LORE_MATCH: KeywordInjection = {
+  row: { kind: 'lore', id: 'l1', displayName: 'The Aetherium', renderedText: 'body' },
+  terms: ['aetherium'],
+  priority: 7,
+  tokensEstimated: 42,
+  seated: false,
+}
+
 const floorFixture = () =>
   buildStructuralFloor({
     entities: FLOOR_ENTITIES,
@@ -309,12 +310,7 @@ const floorOver = (
   })
 
 const floorRowsFor = (floor: StructuralFloor): StructuralFloorRow[] =>
-  buildCapturePayload({
-    ...identity,
-    settings,
-    params: RANKER_DEFAULTS,
-    outcome: successCapture(retrievalSuccess({ floor })),
-  }).structural_floor
+  payloadOf({ outcome: successCapture(retrievalSuccess({ floor })) }).structural_floor
 
 const floorTokens = (floor: StructuralFloor) => {
   const rows = floorRowsFor(floor)
@@ -323,12 +319,7 @@ const floorTokens = (floor: StructuralFloor) => {
 
 describe('buildCapturePayload', () => {
   it('carries the documented light-mode field inventory', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: successCapture(),
-    })
+    const payload = payloadOf()
 
     expect(Object.keys(payload).sort()).toEqual([
       'action_excerpt',
@@ -361,23 +352,9 @@ describe('buildCapturePayload', () => {
   })
 
   it('files a keyword seat as an injection, never as a candidate', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: successCapture(
-        retrievalSuccess({
-          queries: queryStack(),
-          keywordInjections: [
-            {
-              row: { kind: 'lore', id: 'l1', displayName: 'The Aetherium', renderedText: 'body' },
-              terms: ['aetherium'],
-              priority: 7,
-              tokensEstimated: 42,
-              seated: false,
-            },
-          ],
-        }),
+        retrievalSuccess({ queries: queryStack(), keywordInjections: [CUT_LORE_MATCH] }),
       ),
     })
 
@@ -396,12 +373,7 @@ describe('buildCapturePayload', () => {
   })
 
   it('carries an empty injection list on a failed pass', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: syncStageFailureOutcome(),
-    })
+    const payload = payloadOf({ outcome: syncStageFailureOutcome() })
 
     expect(payload.keyword_injections).toEqual([])
   })
@@ -440,12 +412,7 @@ describe('buildCapturePayload', () => {
 
   it('does not alias the tokenizer constant or the input budgets object', () => {
     const outcome = successOutcome()
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: successCapture(outcome),
-    })
+    const payload = payloadOf({ outcome: successCapture(outcome) })
 
     expect(payload.tokenizer).toEqual(TOKENIZER_IDENTITY)
     expect(payload.tokenizer).not.toBe(TOKENIZER_IDENTITY)
@@ -460,10 +427,7 @@ describe('buildCapturePayload', () => {
   // poolOf refuses a pool row without one, so a fixture that seated candidates
   // and left traces empty would describe a bundle no capture can carry.
   it('captures a bundle built from the shared fixture shorthand', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: successCapture(
         retrievalSuccess({ selected: { lore: [loreCandidate] }, queries: queryStack() }),
       ),
@@ -473,12 +437,7 @@ describe('buildCapturePayload', () => {
   })
 
   it('maps a candidate trace field-for-field into the pool, light mode', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: successCapture(),
-    })
+    const payload = payloadOf()
 
     // Written out literally rather than re-derived from loreCandidate: that
     // would make a transposed or dropped field invisible.
@@ -509,10 +468,7 @@ describe('buildCapturePayload', () => {
     })
   })
 
-  const emittedPayload = buildCapturePayload({
-    ...identity,
-    settings,
-    params: RANKER_DEFAULTS,
+  const emittedPayload = payloadOf({
     outcome: successCapture(
       retrievalSuccess({ bundles: { lore: emittedBundle() }, queries: emittedStack() }),
     ),
@@ -546,10 +502,7 @@ describe('buildCapturePayload', () => {
 
   it('carries each Q4 entry its redundancy ratio and the top-K it was measured over', () => {
     const stack = queryStack({ emittedQueries: ['marsh nobility'] })
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: successCapture(
         retrievalSuccess({
           queries: stack,
@@ -566,10 +519,7 @@ describe('buildCapturePayload', () => {
   })
 
   it('leaves the fixed slots null on both redundancy fields', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: successCapture(
         retrievalSuccess({ queries: queryStack(), queryRedundancy: [null, null, null] }),
       ),
@@ -585,10 +535,7 @@ describe('buildCapturePayload', () => {
   // No stack on a sync-stage failure, so the payload falls back to ABSENT_QUERY_STACK's
   // three specs beside an empty measurement array — reading past the end must not yield undefined.
   it('nulls redundancy on a failed pass that never built a query stack', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: failureCapture({ reason: 'call', detail: 'sync blew up' }, retrievalPartial()),
     })
 
@@ -599,12 +546,7 @@ describe('buildCapturePayload', () => {
   })
 
   it('prices each query with the real tokenizer', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: successCapture(),
-    })
+    const payload = payloadOf()
 
     expect(payload.queries[0]).toEqual({
       text: 'Mira opens the ledger and reads the tide marks aloud.',
@@ -622,12 +564,7 @@ describe('buildCapturePayload', () => {
       staleCounts: { entities: 1, lore: 3 },
     })
 
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: successCapture(outcome),
-    })
+    const payload = payloadOf({ outcome: successCapture(outcome) })
 
     expect(payload.stale_counts).toEqual({
       entities: 1,
@@ -639,12 +576,7 @@ describe('buildCapturePayload', () => {
   })
 
   it('stores candidate vectors in deep mode, and no query vector in either', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: successCapture(undefined, 'deep'),
-    })
+    const payload = payloadOf({ outcome: successCapture(undefined, 'deep') })
 
     expect(payload.pools.lore[0].vector).toEqual([1, 0])
     expect(payload.queries.every((q) => !('vector' in q))).toBe(true)
@@ -664,10 +596,7 @@ describe('buildCapturePayload', () => {
     expect(bundle.pool.length).toBe(1)
     expect(bundle.selected.length).toBe(0)
 
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: successCapture(
         retrievalSuccess({ bundles: { lore: bundle }, queries: queryStack() }),
         'deep',
@@ -680,12 +609,7 @@ describe('buildCapturePayload', () => {
   })
 
   it('carries the reached partial state on a query-embed failure', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: queryEmbedFailureOutcome(),
-    })
+    const payload = payloadOf({ outcome: queryEmbedFailureOutcome() })
 
     expect(payload.queries[0].text).not.toBe('')
     expectEmptyPools(payload)
@@ -693,12 +617,7 @@ describe('buildCapturePayload', () => {
   })
 
   it('captures nothing but empty queries and zeroed funnels on a sync-stage failure', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: syncStageFailureOutcome(),
-    })
+    const payload = payloadOf({ outcome: syncStageFailureOutcome() })
 
     expect(payload.queries).toEqual([
       { text: '', token_count: 0, source: 'user_action', redundancy: null, redundancy_k: null },
@@ -722,12 +641,7 @@ describe('buildCapturePayload', () => {
   })
 
   it('captures a populated chapters bundle and four empty ones on a KNN failure', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: knnFailureOutcome(),
-    })
+    const payload = payloadOf({ outcome: knnFailureOutcome() })
 
     expect(payload.pools.chapters).toHaveLength(1)
     expect(payload.pools.chapters[0].target_id).toBe('ch_1')
@@ -738,24 +652,15 @@ describe('buildCapturePayload', () => {
   it('carries the scan surface the keyword pathway matched against', () => {
     // The scan surface is defined independently of the queries, so without it a
     // kw_boost_value has no readable cause anywhere in the capture.
-    const payload = buildCapturePayload({
-      ...identity,
-      scanText: 'I draw the blade.\nThe Veilstone hummed.',
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: successCapture(),
-    })
+    const payload = payloadOf({ scanText: 'I draw the blade.\nThe Veilstone hummed.' })
 
     expect(payload.scan_text).toBe('I draw the blade.\nThe Veilstone hummed.')
     expect(payload.queries.map((q) => q.text)).not.toContain(payload.scan_text)
   })
 
   it('captures the scan surface in deep mode too, since kw_boost fires in both', () => {
-    const payload = buildCapturePayload({
-      ...identity,
+    const payload = payloadOf({
       scanText: 'The Veilstone hummed.',
-      settings,
-      params: RANKER_DEFAULTS,
       outcome: successCapture(undefined, 'deep'),
     })
 
@@ -764,11 +669,8 @@ describe('buildCapturePayload', () => {
 
   it('prices the prompt buffer as one number, and has no failure reason on a good pass', () => {
     const promptBuffer = 'The keep stands. '.repeat(80)
-    const payload = buildCapturePayload({
-      ...identity,
+    const payload = payloadOf({
       promptBuffer,
-      settings,
-      params: RANKER_DEFAULTS,
       outcome: successCapture(retrievalSuccess({ floor: floorFixture() })),
     })
 
@@ -782,23 +684,13 @@ describe('buildCapturePayload', () => {
   })
 
   it('carries the failure reason so a payload alone can refuse simulation', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: queryEmbedFailureOutcome(),
-    })
+    const payload = payloadOf({ outcome: queryEmbedFailureOutcome() })
 
     expect(payload.failure_reason).toBe('call')
   })
 
   it('writes all three failure fields null on a good pass', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: successCapture(),
-    })
+    const payload = payloadOf()
 
     expect(payload).toMatchObject({
       failure_reason: null,
@@ -808,12 +700,7 @@ describe('buildCapturePayload', () => {
   })
 
   it("writes a failure's reason, its stage and its detail", () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: knnFailureOutcome(),
-    })
+    const payload = payloadOf({ outcome: knnFailureOutcome() })
 
     expect(payload).toMatchObject({
       failure_reason: 'call',
@@ -825,10 +712,7 @@ describe('buildCapturePayload', () => {
   // Late enough that every part is there: an early failure can't tell a dropped part from an
   // unreached one (probe.md → Failed captures).
   it('carries all a late failure reached: queries, redundancy, floor, pools and injections', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: failureCapture(
         { reason: 'unexpected', detail: 'ranker gave up' },
         retrievalPartial({
@@ -837,15 +721,7 @@ describe('buildCapturePayload', () => {
           queryRedundancy: [null, null, null, { ratio: 0.25, k: 400 }],
           floor: floorFixture(),
           bundles: { chapters: chapterBundle() },
-          keywordInjections: [
-            {
-              row: { kind: 'lore', id: 'l1', displayName: 'The Aetherium', renderedText: 'body' },
-              terms: ['aetherium'],
-              priority: 7,
-              tokensEstimated: 42,
-              seated: false,
-            },
-          ],
+          keywordInjections: [CUT_LORE_MATCH],
         }),
       ),
     })
@@ -863,10 +739,7 @@ describe('buildCapturePayload', () => {
   })
 
   it('stores the detail through captureFailureDetail, never raw', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: failureCapture({ reason: 'unexpected', detail: ' \n ' }, { stage: 'pre_read' }),
     })
 
@@ -875,10 +748,7 @@ describe('buildCapturePayload', () => {
 
   // probe.md → Failed captures: a resolve failure reached nothing, and its story may name no model.
   it('writes the absent slots and nothing else for a pass that never started', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: failureCapture(
         { reason: 'init', detail: 'embedder not configured: no-model' },
         { stage: 'resolve' },
@@ -922,10 +792,7 @@ describe('buildCapturePayload', () => {
       typeBudget: 600,
     }
 
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: successCapture(
         retrievalSuccess({
           bundles: { chapters: { selected: [], traces: [], funnel, pool: [] } },
@@ -943,10 +810,7 @@ describe('buildCapturePayload', () => {
   })
 
   it('emits one structural-floor row per seat: scene, location, faction, held and loose items, threads, pins', () => {
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: successCapture(retrievalSuccess({ floor: floorFixture() })),
     })
 
@@ -1116,6 +980,13 @@ const KAEL_HOLDING_A_COIN: Entity[] = [
   }),
 ]
 
+const KAEL_HOLDING_THE_KEY: Entity = makeEntity({
+  id: 'e_kael',
+  kind: 'character',
+  name: 'Kael',
+  state: { inventory: ['e_key'], equipped_items: [] } as never,
+})
+
 const KEY_LYING_HERE: Entity[] = [
   { ...worldRow('e_key'), state: { at_location_id: 'e_loc', condition: 'tarnished' } },
 ]
@@ -1126,14 +997,7 @@ it.each<[string, Entity[], string[], string, StructuralFloorSource]>([
   ['an in-scene holder lists', [], ['e_scene', 'e_key'], 'e_key', 'held_item'],
   [
     'two in-scene holders list',
-    [
-      makeEntity({
-        id: 'e_kael',
-        kind: 'character',
-        name: 'Kael',
-        state: { inventory: ['e_key'], equipped_items: [] } as never,
-      }),
-    ],
+    [KAEL_HOLDING_THE_KEY],
     ['e_scene', 'e_kael', 'e_key'],
     'e_key',
     'held_item',
@@ -1182,14 +1046,7 @@ it.each([
   ['held', ['e_scene', 'e_kael']],
   ['held and in scene', ['e_scene', 'e_kael', 'e_key']],
 ])('prices an item two in-scene holders list, %s, once per listing', (_case, sceneEntities) => {
-  const world = worldWith([
-    makeEntity({
-      id: 'e_kael',
-      kind: 'character',
-      name: 'Kael',
-      state: { inventory: ['e_key'], equipped_items: [] } as never,
-    }),
-  ])
+  const world = worldWith([KAEL_HOLDING_THE_KEY])
   const floor = floorOver(world, { ...FLOOR_SCENE, sceneEntities })
   const listings = [
     '- Brass key (equipped): opens the sluice gate. Condition: tarnished',
@@ -1209,9 +1066,7 @@ it.each([
   ['held', ['e_scene']],
   ['held and in scene', ['e_scene', 'e_key']],
 ])('prices a held item lying here, %s, under Holds and Here both', (_case, sceneEntities) => {
-  const world = worldWith([
-    { ...worldRow('e_key'), state: { at_location_id: 'e_loc', condition: 'tarnished' } },
-  ])
+  const world = worldWith(KEY_LYING_HERE)
   const floor = floorOver(world, { ...FLOOR_SCENE, sceneEntities })
   const held = '- Brass key (equipped): opens the sluice gate. Condition: tarnished'
   const loose = '- Brass key: opens the sluice gate. Condition: tarnished'
@@ -1226,33 +1081,14 @@ it.each([
 it('refuses to price a held item no in-scene holder lists', () => {
   const floor = { ...floorFixture(), heldItems: [sourceRow(worldRow('e_lamp'))] }
 
-  expect(() =>
-    buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: successCapture(retrievalSuccess({ floor })),
-    }),
-  ).toThrow('held item e_lamp has no in-scene holder listing it')
+  expect(() => payloadOf({ outcome: successCapture(retrievalSuccess({ floor })) })).toThrow(
+    'held item e_lamp has no in-scene holder listing it',
+  )
 })
 
 // Its holder isn't in the scene, so no Holds lists it and the scene list does.
 it('prices an in-scene item an off-scene character holds as its scene row', () => {
-  const world = worldWith([
-    makeEntity({
-      id: 'e_kael',
-      kind: 'character',
-      name: 'Kael',
-      state: { inventory: [], equipped_items: ['e_coin'] } as never,
-    }),
-    makeEntity({
-      id: 'e_coin',
-      kind: 'item',
-      name: 'Silver coin',
-      description: 'stamped with a drowned crown',
-      state: { at_location_id: null },
-    }),
-  ])
+  const world = worldWith(KAEL_HOLDING_A_COIN)
   const sceneEntities = ['e_scene', 'e_coin']
   const floor = floorOver(world, { ...FLOOR_SCENE, sceneEntities })
   const row = '## Silver coin\nstamped with a drowned crown'
@@ -1295,10 +1131,7 @@ describe('structural-floor formulas match the templates that render them', () =>
   // held and loose items included, are priced without the id affix a piggyback turn adds.
   it('undercounts the entity rows on a piggyback turn', () => {
     const rendered = renderFloor(true)
-    const payload = buildCapturePayload({
-      ...identity,
-      settings,
-      params: RANKER_DEFAULTS,
+    const payload = payloadOf({
       outcome: successCapture(retrievalSuccess({ floor: floorFixture() })),
     })
     const tokensOf = (id: string) =>
@@ -1477,12 +1310,7 @@ describe("the story's keyword setting", () => {
       cascade: true,
       cascadeMaxDepth: 3,
     }
-    const payload = buildCapturePayload({
-      ...identity,
-      settings: { ...settings, keywordRetrieval },
-      params: RANKER_DEFAULTS,
-      outcome: successCapture(successOutcome()),
-    })
+    const payload = payloadOf({ settings: { ...settings, keywordRetrieval } })
 
     expect(payload.params.keywordRetrieval).toEqual(keywordRetrieval)
   })
@@ -1492,14 +1320,7 @@ describe("the story's keyword setting", () => {
 describe('the action excerpt', () => {
   const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
 
-  const excerptOf = (userAction: string | null): string =>
-    buildCapturePayload({
-      ...identity,
-      userAction,
-      settings,
-      params: RANKER_DEFAULTS,
-      outcome: successCapture(),
-    }).action_excerpt
+  const excerptOf = (userAction: string | null): string => payloadOf({ userAction }).action_excerpt
 
   it('is empty when the turn has no action of its own', () => {
     expect(excerptOf(null)).toBe('')
@@ -1625,21 +1446,9 @@ describe('what a captured candidate was', () => {
     })
 
   const capture = () =>
-    buildCapturePayload({
-      ...identity,
-      params: RANKER_DEFAULTS,
-      settings,
+    payloadOf({
       outcome: successCapture(
-        retrievalSuccess({
-          queries: queryStack(),
-          bundles: {
-            entities: rank('entities'),
-            lore: rank('lore'),
-            happenings: rank('happenings'),
-            threads: rank('threads'),
-            chapters: rank('chapters'),
-          },
-        }),
+        retrievalSuccess({ queries: queryStack(), bundles: perType((type) => rank(type)) }),
       ),
     })
 
@@ -1700,10 +1509,7 @@ describe('what a captured candidate was', () => {
     ['entities', 'en_key', { target_kind: 'entity', entity_kind: 'item', status: 'retired' }],
     ['threads', 'th_toll', { target_kind: 'thread', status: 'failed' }],
   ])('records what a pre-filtered %s row was (%s)', (type, id, was) => {
-    const payload = buildCapturePayload({
-      ...identity,
-      params: RANKER_DEFAULTS,
-      settings,
+    const payload = payloadOf({
       outcome: successCapture(
         retrievalSuccess({
           queries: queryStack(),
