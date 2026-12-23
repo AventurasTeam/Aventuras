@@ -20,8 +20,9 @@ keeps a native view for the props in its `formsStackingContext` and
 so a mark can also be kept by accident and lose its label when a style
 moves.
 
-Which of the two to add depends on where the mark sits. A pressable
-with a role and no label of its own gets its name from its children
+Whether to add `accessible` or `collapsable={false}` depends on where
+the mark sits. A pressable with a role and no label of its own gets its
+name from its children
 (`ReactAccessibilityDelegate.kt:177-187`), and
 `getTalkbackDescription` (`:944-1005`) takes only the children that
 speak and can't take accessibility focus. `accessible` makes the mark

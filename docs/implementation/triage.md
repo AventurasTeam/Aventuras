@@ -500,3 +500,12 @@ slice-planning gate forces its resolution before that slice is planned.
   recipe". Older than Slice 7b.4, which found it (2026-12-23). **Settled
   by** correcting the two lines, and deciding whether the pair needs an
   audit now that the ring touches the fill.
+
+- **A toast's buttons show no keyboard focus.** Its action and its
+  dismiss × (`components/ui/toast.tsx:157`, `:174`) sit inside a filled
+  tone and draw their ring in `--focus-ring`: in default-light that is
+  1.03:1 to 1.15:1 against the four fills.
+  [`color.md → Focus`](../ui/foundations/color.md#focus) has such a
+  control take the ring in the tone's label colour, as a filled `Tag`'s ×
+  does. Older than Slice 7b.4, which found it (2026-12-23). **Settled by**
+  the same ring per severity.
