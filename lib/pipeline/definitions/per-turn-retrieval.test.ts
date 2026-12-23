@@ -710,6 +710,29 @@ describe('retrieval phase — the run-time dim probe', () => {
     expect(result).toEqual({ status: 'aborted' })
     expect(runRetrievalMock).not.toHaveBeenCalled()
   })
+
+  // The bound aborting is no cancel: only the turn's own signal ends the phase aborted.
+  it('fails the run as init, not as a stop, on a probe the bound cut off', async () => {
+    await seedUnprobedProviderStory()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    configureRunTimeEmbeddingProbe(async (_provider, _modelId, signal) => {
+      vi.advanceTimersByTime(300_000)
+      return { ok: false, kind: 'call', message: signal.aborted ? 'bounded' : 'unbounded' }
+    })
+
+    const { result } = await runRetrievalPhase()
+
+    expect(result).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'embedder',
+        reason: 'init',
+        detail: 'embedder dim probe failed for model text-embedding-3-small: bounded',
+        staleCount: null,
+      },
+    })
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
 })
 
 describe('retrieval phase — blocking failure mapping', () => {
@@ -950,6 +973,28 @@ describe('retrieval phase — abort', () => {
     expect(result).toMatchObject({
       status: 'failed',
       error: { kind: 'embedder', reason: 'call', detail: 'embed timed out after 300000ms' },
+    })
+  })
+
+  it('counts no stale rows for an embed the expired bound cancelled', async () => {
+    seedOpenStory()
+    vi.useFakeTimers()
+    runRetrievalMock.mockImplementation(async () => {
+      vi.advanceTimersByTime(300_000)
+      const { partial } = retrievalFailure({ reason: 'call', detail: 'x', staleCount: 3 })
+      return { ok: false, cancelled: true, partial }
+    })
+
+    const { result } = await runRetrievalPhase()
+
+    expect(result).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'embedder',
+        reason: 'call',
+        detail: 'embed timed out after 300000ms',
+        staleCount: null,
+      },
     })
   })
 

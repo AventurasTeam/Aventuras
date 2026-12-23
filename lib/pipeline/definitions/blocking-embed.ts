@@ -17,6 +17,42 @@ export function embedderInitFailure(detail: string): PhaseFailure {
   return { status: 'failed', error: { kind: 'embedder', reason: 'init', detail, staleCount: null } }
 }
 
+export const EMBED_TIMED_OUT_DETAIL = `embed timed out after ${EMBED_TIMEOUT_MS}ms`
+
+/** The bound expired: an embedder that can't answer within it fails the run as a call. */
+export function embedTimeoutFailure(): PhaseFailure {
+  return {
+    status: 'failed',
+    error: { kind: 'embedder', reason: 'call', detail: EMBED_TIMED_OUT_DETAIL, staleCount: null },
+  }
+}
+
+export type SettledResolve<T> =
+  | { status: 'aborted' }
+  | { status: 'settled'; value: T; expired: boolean }
+
+/**
+ * `resolve`'s value and whether the bound had expired when it settled, or `aborted` once `outer`
+ * is cancelled: a cancel outranks whatever the resolve raised or returned. Any other throw passes
+ * through as it was.
+ */
+export async function settleResolve<T>(
+  resolve: () => Promise<T>,
+  outer: AbortSignal,
+  bounded: { expired: () => boolean },
+): Promise<SettledResolve<T>> {
+  let value: T
+  try {
+    value = await resolve()
+  } catch (error) {
+    if (outer.aborted) return { status: 'aborted' }
+    throw error
+  }
+  if (outer.aborted) return { status: 'aborted' }
+  // Read before any other await: the listing and the stored-dims read run on past an expiry.
+  return { status: 'settled', value, expired: bounded.expired() }
+}
+
 /**
  * The story's embedder and the dim it reads at, or the init failure that ends the run. A provider
  * model with no known dim is probed once under `signal`, attributed to the run's `actionId`. A

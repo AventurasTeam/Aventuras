@@ -27,7 +27,12 @@ import {
 import { chaptersStore } from '@/lib/stores'
 import { resolveLeadLogged } from '@/lib/world'
 
-import { EMBED_TIMEOUT_MS, resolveStoryEmbedder } from './blocking-embed'
+import {
+  EMBED_TIMED_OUT_DETAIL,
+  EMBED_TIMEOUT_MS,
+  resolveStoryEmbedder,
+  settleResolve,
+} from './blocking-embed'
 import { readSceneSource } from './entry-reads'
 import { RETRIEVAL_INTERMEDIATE_KEY } from './intermediates'
 import { loadPerTurnWorkingSet, type PerTurnWorkingSet } from './working-set'
@@ -61,17 +66,14 @@ async function* boundedRetrieval(
   const { branchId } = ctx
   const { open, entries, entities } = set
 
-  let embedder: Awaited<ReturnType<typeof resolveStoryEmbedder>>
-  try {
-    embedder = await resolveStoryEmbedder(open.storyId, open.settings, bounded.signal, ctx.actionId)
-  } catch (error) {
-    // A cancelled turn must end aborted, not failed, whatever the listing raised.
-    if (ctx.abortSignal.aborted) return { status: 'aborted' }
-    throw error
-  }
-  // A cancel during the listing or the probe outranks a resolution failure the cancelled turn
-  // would raise.
-  if (ctx.abortSignal.aborted) return { status: 'aborted' }
+  // A cancel during the listing or the probe outranks whatever the resolve raised or returned.
+  const settled = await settleResolve(
+    () => resolveStoryEmbedder(open.storyId, open.settings, bounded.signal, ctx.actionId),
+    ctx.abortSignal,
+    bounded,
+  )
+  if (settled.status === 'aborted') return { status: 'aborted' }
+  const embedder = settled.value
   if ('status' in embedder) return embedder
 
   const tail = entries.at(-1)
@@ -246,11 +248,10 @@ async function* boundedRetrieval(
     // expired bound raised is its timeout, as the close's range embed reads it.
     const expired = bounded.expired()
     if (outcome.cancelled && !expired) return { status: 'aborted' }
-    const timedOut = `embed timed out after ${EMBED_TIMEOUT_MS}ms`
     const failure = outcome.cancelled
-      ? { reason: 'call' as const, detail: timedOut, staleCount: null }
+      ? { reason: 'call' as const, detail: EMBED_TIMED_OUT_DETAIL, staleCount: null }
       : expired
-        ? { ...outcome.failure, detail: timedOut }
+        ? { ...outcome.failure, detail: EMBED_TIMED_OUT_DETAIL }
         : outcome.failure
     ctx.log.warn('retrieval.embed_failed', {
       reason: failure.reason,
