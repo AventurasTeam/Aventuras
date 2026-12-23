@@ -49,7 +49,7 @@ export interface StoryTemplateSource {
   characters: Character[]
   locations: Location[]
   lorebookEntries: Entry[]
-  /** What State Tracking recorded. */
+  /** The changes and headers State Tracking recorded, in write order. */
   records: WorldStateRecord[]
   marks: WorldStateMark[]
   packId: string
@@ -90,8 +90,8 @@ function findBeginning({ entries, checkpoints }: StoryTemplateSource): Beginning
 
 /**
  * Whether a record was written after the beginning. An opening deleted on its own leaves its records
- * on the entry that is then first: there, the reader's changes before any of the classifier's are
- * the beginning's.
+ * on the entry that is then first: there, the reader's changes before any narration was classified
+ * are the beginning's.
  */
 function writtenInPlay(
   { entries, records }: StoryTemplateSource,
@@ -100,14 +100,15 @@ function writtenInPlay(
   const positions = new Map(entries.map((e) => [e.id, e.position]))
   if (anchor) return (r) => (positions.get(r.entryId) ?? -Infinity) > anchor.position
 
-  const changes = records.filter((r): r is WorldStateChangeRecord => r.kind === 'change')
-  const firstClassified = Math.min(
-    ...changes.filter((r) => r.origin === 'classifier').map((r) => r.seq),
-  )
+  // A classification writes its header first, even when it changes nothing.
+  const firstClassified =
+    records.find((r) => r.kind === 'header' || (r.kind === 'change' && r.origin === 'classifier'))
+      ?.seq ?? Infinity
   const beginning = new Set(
-    changes
+    records
       .filter(
         (r) =>
+          r.kind === 'change' &&
           r.entryId === entries.at(0)?.id &&
           (r.origin === 'manual' || r.origin === 'tidy') &&
           r.seq < firstClassified,

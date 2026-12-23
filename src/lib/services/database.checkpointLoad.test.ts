@@ -80,6 +80,15 @@ describe('checkpoint load', () => {
     ])
   })
 
+  it('hands an export the descriptors as they were saved', async () => {
+    const saved = [{ id: 'a', visualDescriptors: ['long brown hair'] }]
+    mocks.select.mockResolvedValueOnce([row({ characters_snapshot: JSON.stringify(saved) })])
+
+    const [record] = await database.getCheckpointRecords('story-1')
+
+    expect(record.charactersSnapshot).toEqual(saved)
+  })
+
   it('reads an anchor on the main branch as null rather than orphaned', async () => {
     mocks.select.mockResolvedValueOnce([row({ anchor_branch_id: null, anchored: 1 })])
 

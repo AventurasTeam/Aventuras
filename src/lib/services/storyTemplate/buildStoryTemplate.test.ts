@@ -7,6 +7,7 @@ import type {
   Story,
   StoryEntry,
   WorldStateChangeRecord,
+  WorldStateHeaderRecord,
   WorldStateMark,
 } from '#lib/types/index.ts'
 import { markId } from '#lib/services/stateTracking/index.ts'
@@ -321,6 +322,21 @@ describe('buildStoryTemplate', () => {
         ['Cato', ''],
       ])
       expect(template.characters.find((c) => c.name === 'Cato')?.description).toBe('Written')
+    })
+
+    it('undoes an edit made in play on the narration left first', () => {
+      const header = { id: 'h', kind: 'header', seq: 2, entryId: 'reply' } as WorldStateHeaderRecord
+      const records = [
+        change(1, { origin: 'manual', before: { description: 'Before the edit' } }),
+        header,
+        change(3, { origin: 'manual', before: { relationship: 'stranger' } }),
+      ]
+      const characters = [character('Bram', { relationship: 'friend', description: 'Edited' })]
+      const template = buildStoryTemplate(source({ entries: [reply], characters, records }))
+
+      expect(template.characters).toMatchObject([
+        { relationship: 'stranger', description: 'Edited' },
+      ])
     })
 
     it('does not use a checkpoint without a mark', () => {
