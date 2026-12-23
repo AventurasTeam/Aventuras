@@ -1,9 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { captureSummarySchema } from '@/lib/probe'
+
 import {
   captureForTurn,
+  createDeltaActionId,
   currentBranchId,
   latestCapture,
+  latestCaptureRow,
   queryApp,
   tailMetadata,
 } from '../harness/db'
@@ -117,6 +121,13 @@ test.describe('retrieval Q4 — classifier-emitted queries across a turn boundar
       const turn1 = (await latestCapture(app.window, branchId))!
       expect(turn1.queries.length).toBe(3)
       turn1TargetEntryId = turn1.target_entry_id
+
+      // The recreated table's two columns, read back on Electron's own SQLite.
+      const row = await latestCaptureRow(app.window, branchId)
+      expect(row.actionId).toBe(await createDeltaActionId(app.window, branchId, entryId))
+      expect(captureSummarySchema.parse(JSON.parse(row.summary)).action_excerpt).toContain(
+        'E2E-Q4-USER-1',
+      )
     })
 
     await test.step('turn 2 embeds them as direct-slot queries and captures redundancy', async () => {

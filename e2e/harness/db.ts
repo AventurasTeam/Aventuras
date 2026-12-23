@@ -149,6 +149,21 @@ export async function entryContent(page: Page, branchId: string, entryId: string
   return content as string
 }
 
+export async function createDeltaActionId(
+  page: Page,
+  branchId: string,
+  entryId: string,
+): Promise<string> {
+  const rows = await queryApp(
+    page,
+    `SELECT action_id FROM deltas
+      WHERE branch_id = ? AND target_table = 'story_entries' AND target_id = ? AND op = 'create'`,
+    [branchId, entryId],
+  )
+  expect(rows.length, `${entryId} create delta count`).toBe(1)
+  return rows[0]![0] as string
+}
+
 const TAIL_METADATA_SQL = `SELECT metadata FROM story_entries WHERE branch_id = ? AND kind = 'ai_reply'
    ORDER BY position DESC LIMIT 1`
 
@@ -248,6 +263,20 @@ export async function latestCapture(
   if (blob === undefined) return null
   const json = new TextDecoder().decode(gunzipSync(blob))
   return JSON.parse(json) as ProbeCapturePayload
+}
+
+const LATEST_CAPTURE_ROW_SQL = `SELECT action_id, summary FROM probe_captures
+   WHERE branch_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1`
+
+// The row's own columns beside latestCapture's payload: `summary` is the raw JSON text.
+export async function latestCaptureRow(
+  page: Page,
+  branchId: string,
+): Promise<{ actionId: string; summary: string }> {
+  const rows = await queryApp(page, LATEST_CAPTURE_ROW_SQL, [branchId])
+  expect(rows.length, `a capture on ${branchId}`).toBe(1)
+  const [actionId, summary] = rows[0]!
+  return { actionId: actionId as string, summary: summary as string }
 }
 
 // latestCapture reads newest-first, so waiting for target_entry_id to move off the previous
