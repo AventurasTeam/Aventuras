@@ -6,7 +6,7 @@ import { RANKER_DEFAULTS, type RankerParams } from '@/lib/retrieval'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
 
 import { captureInput, failureCapture, seededDb } from './__tests__/fixtures'
-import { compressPayload } from './compress'
+import { CaptureDecodeError, compressPayload } from './compress'
 import { buildCapturePayload } from './payload'
 import {
   capturesForStoryQuery,
@@ -334,6 +334,21 @@ describe('decodeCaptures', () => {
 
     expect(result.ok.map((c) => c.id)).toEqual(['pc_good'])
     expect(result.corrupt).toEqual([{ id: 'pc_bad', branchId: 'br_b', error: expect.any(Error) }])
+  })
+
+  it('lists a capture whose payload no longer matches its checksum as corrupt, by id', () => {
+    const payload = buildCapturePayload(captureInput({ entryNumber: 12 }))
+    const changed = compressPayload({ ...payload, entry_number: 13 })
+    const row = ['pc_flipped', 'br_a', 1000, 'light', null, changed.length, changed]
+    expect(decodeCaptures([row]).ok).toHaveLength(1)
+
+    changed.set(compressPayload(payload).subarray(-8, -4), changed.length - 8)
+    const { ok, corrupt } = decodeCaptures([row])
+
+    expect(ok).toEqual([])
+    expect(corrupt).toEqual([
+      { id: 'pc_flipped', branchId: 'br_a', error: expect.any(CaptureDecodeError) },
+    ])
   })
 
   // Refusing an older format is safe only while its row stays listed and deletable. The row is

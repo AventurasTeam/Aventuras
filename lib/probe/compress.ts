@@ -1,4 +1,4 @@
-import { gunzipSync, gzipSync } from 'fflate'
+import { gunzipSync, gzipSync, ZipPassThrough } from 'fflate'
 
 import type { ProbeCapturePayload } from '@/lib/db'
 
@@ -34,6 +34,18 @@ export function compressPayload(payload: ProbeCapturePayload): Uint8Array {
   }
 }
 
+// fflate exports no CRC function; a ZIP entry's stream is where it exposes the one it computes.
+function crc32(bytes: Uint8Array): number {
+  const entry = new ZipPassThrough('')
+  entry.ondata = () => {}
+  entry.push(bytes, true)
+  return entry.crc >>> 0
+}
+
+// A gzip ends in its content's CRC-32 and length, 4 little-endian bytes each.
+const storedCrc32 = (gzip: Uint8Array): number =>
+  new DataView(gzip.buffer, gzip.byteOffset, gzip.byteLength).getUint32(gzip.byteLength - 8, true)
+
 export function decompressPayload(bytes: Uint8Array): unknown {
   let json: Uint8Array
   try {
@@ -41,6 +53,9 @@ export function decompressPayload(bytes: Uint8Array): unknown {
   } catch (error) {
     throw new CaptureDecodeError(error)
   }
+  // gunzipSync skips this check, and a flipped bit can still unpack to JSON that reads as a capture.
+  if (crc32(json) !== storedCrc32(bytes))
+    throw new CaptureDecodeError(new Error('gzip checksum mismatch'))
   // Kept separate from the gunzip try above: collapsing them would make a
   // truncated-gzip failure indistinguishable from a bad-JSON one, even via `cause`.
   try {
