@@ -28,8 +28,8 @@ the `AGENTS.md` their `scope` generates or an `ADR(slug)` comment. New decisions
 
 ## build-release: Builds, CI caching, signing, updates, and releases
 
-- Change master only through a squash-merged PR. Create releases only with the Create Release
-  workflow. [releases-run-in-actions](decisions/2026-12-22-releases-run-in-actions.md)
+- Create releases only with the Create Release workflow, and let nothing else bypass the
+  repository's rulesets. [releases-run-in-actions](decisions/2026-12-22-releases-run-in-actions.md)
 
 ## ai-providers: AI services, providers, models, and prompt assembly
 

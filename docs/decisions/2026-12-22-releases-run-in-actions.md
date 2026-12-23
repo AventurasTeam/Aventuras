@@ -1,17 +1,17 @@
 ---
 summary:
-  'Change master only through a squash-merged PR. Create releases only with the Create Release
-  workflow.'
+  "Create releases only with the Create Release workflow, and let nothing else bypass the
+  repository's rulesets."
 tags: [build-release]
 ---
 
-# Releases run in GitHub Actions, and everything else reaches master through a PR
+# Releases run in GitHub Actions, and everything else follows the rulesets
 
 ## Context and Problem Statement
 
 A release bumps the version in several files, and the commit that does it should be on `master` and
-carry the release tag. Every other change should arrive as one squashed commit from a pull request.
-Anyone with write access should be able to do both without waiting for someone else.
+carry the release tag. Every other change should follow the repository's rulesets, however strict or
+loose they are. Anyone with write access should be able to do both without waiting for someone else.
 
 `scripts/release.js` already makes that commit and tag, but it pushed them from the releaser's own
 machine, so `master` had to accept direct pushes from people. GitHub can't tell a release push from
@@ -29,7 +29,8 @@ any other push by the same person. How do we keep the release commit and block t
 Chosen option: "Release from a workflow, and let only its GitHub App bypass the rules", because then
 no person needs to push to `master`, and a release is still one step for anyone with write access.
 
-The repository settings that enforce it:
+These are the repository settings that enforce it today. They can get stricter or looser, as long as
+only the release app can bypass them:
 
 - Merge commits and rebase merges are turned off, so a PR can only be squashed.
 - A ruleset with no bypass blocks force pushes to `master` and its deletion, and requires linear
