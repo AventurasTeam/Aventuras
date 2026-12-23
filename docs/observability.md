@@ -309,7 +309,8 @@ convention, and the expectation that subsystems route through
   `unexpected_failed` (warn: a fault outside the embedder family in the
   retrieval phase, from the resolve, a pre-read or the pass, with its
   `stage` and the redacted `detail` the probe capture stores; logged
-  whether or not a capture is written, never on a cancel)
+  whatever the story's probe switch says, and never once the phase has
+  read a cancel)
 - `provider.*` — `url_redaction_failed`
   (the URL pass failed to parse a span and split its userinfo and
   query off by hand — a short key that split misses reaches the log, so
@@ -1595,9 +1596,14 @@ The in-memory-only stance changes the privacy profile materially.
 - Prompt bodies (assembled story context, entity descriptions,
   retrieval results) live in RAM only. Vaporize on app quit.
 - `probe_captures` remains the only diagnostic data that touches
-  disk; payloads are gzipped retrieval-state JSON, not prompts or
-  LLM responses. Sensitivity profile unchanged from memory
-  probe's existing design.
+  disk. A payload is gzipped retrieval-state JSON, which holds story
+  text (the pools' rendered rows, the queries, the scan text with the
+  latest entries' prose) but never an assembled prompt. The `summary`
+  column holds the action's first words uncompressed. A failed
+  capture's `failure_detail`, in both, is error text, a provider's
+  included, redacted as
+  [`probe.md → Failed captures`](./memory/probe.md#failed-captures)
+  says: a key under six characters survives in it outside a URL.
 
 **Outstanding concern** — the future "manual export to JSON file"
 affordance (parked) WILL persist whatever the user chooses to

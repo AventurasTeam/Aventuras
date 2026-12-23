@@ -105,7 +105,10 @@ rethrowing `error.cause` so the orchestrator handles it as
 ([`generation-pipeline.md → Fatal error categories`](../generation-pipeline.md#fatal-error-categories)).
 Pre-pass DB reads (`readSceneSource`, `readPromptBuffer`,
 `readScanEntries`) and the scan text's build (`buildScanText`) follow
-the same capture-then-rethrow path at stage `'pre_read'`. If the turn's
+the same capture-then-rethrow path at stage `'pre_read'`, and so does a
+throw from the embedder resolve (the installed-models listing or the
+stored-dims read) at stage `'resolve'`. Both are `'unexpected'` whatever
+the error's class: a failed read says nothing about the embedder. If the turn's
 abort signal fired concurrently (user cancel), no capture is written and
 the phase returns `aborted`. A cancel that lands while a capture is
 already being written, a good pass's or a failure's, keeps that row, and
@@ -133,9 +136,10 @@ Per capture:
     is against the reply's create, never any delta of the action: a first
     submission's action id also covers the user action, which outlives a
     regenerate.
-  - `entry_number` is the user action's position, `action_excerpt` its
-    first 120 characters and `chapter_number` the chapter open at the
-    time. All three are stored, not joined: a failed turn takes its user
+  - `entry_number` is the position of the branch's last entry, the user
+    action the turn answers, `action_excerpt` its first 120 code points,
+    and `chapter_number` the chapter open at the time. The excerpt is
+    empty when that last entry isn't a user action. All three are stored, not joined: a failed turn takes its user
     action with it, and a later turn reuses the number. The excerpt is its
     own field because the first query, which holds the whole action, is
     absent from a capture that failed before the queries were built.
@@ -157,6 +161,8 @@ Per capture:
   does not own — `retrievalBudgets`, `fullChapterInBuffer`,
   `partialChapterBuffer`, `protectedBuffer`, and `keywordRetrieval`
   whole (mode, budget share, scan entries, cascade and its depth).
+  `assertCaptureShape` proves the cascade and its depth: without them the
+  simulator would call a type faithful whose seats an edit can move.
   Embedding the type
   rather than restating its fields is what makes a newly added
   tunable a type error here instead of a silently absent capture
@@ -207,7 +213,8 @@ Per capture:
   - Candidate id (`target_kind`, `target_id`).
   - `display_name` — denormalized name / title at capture time.
     Survives row deletion / edit so the probe stays readable
-    indefinitely.
+    indefinitely. `assertCaptureShape` proves it and both id fields, the
+    kind against the pool it sits in.
   - What the row was at capture time, where the scores don't say it: an
     entity's `entity_kind` and `status`, a thread's `status`, a chapter's
     `chapter_number`. Snapshots for the same reason as the name; joined
@@ -321,10 +328,9 @@ Per capture:
 Adds one thing to a light capture: the per-row vector for every
 candidate in the pool.
 
-Candidate vectors alone are sufficient. `λ_div` — the one thing deep
-mode exists for — needs candidate-vs-candidate cosines, and every
-other simulation re-blends the per-row `sims` the capture already
-stores, so a query vector would never be read.
+Candidate vectors alone are sufficient. A replay re-blends the per-row
+`sims` the capture already stores, and MMR needs only
+candidate-vs-candidate cosines, so a query vector would never be read.
 
 Storage cost is 40-80x light mode gzipped — measured at dim 384 and
 dim 768 respectively on the fixture under
@@ -433,14 +439,14 @@ same statement in both modes.
 retrieval pass is the price of the default path, and assembly stays
 there because the tokenization a capture pays for is the three query
 texts and the structural-floor rows — pool rows reuse `tokens_estimated`
-off the trace. The prompt buffer is counted too, but only for a capture
-that is being written: a getter on the writer's input, read inside its
-`try`. On the desktop, with the repo's tokenizer, that costs about 1 ms at
-2,100 tokens and 12 to 15 ms at 25,600 for plain prose; dense Markdown
-costs about four times as much, about 50 ms at 26,500. These sit outside
-the table's numbers, because the bench fixture passes that count as a
-number. The fixture's floor is 4 rows, so assembly is not stressed by
-these numbers; at
+off the trace. The prompt buffer is counted too, in the payload's build,
+which only a capture being written reaches, inside the writer's `try`. On
+the desktop, with the repo's tokenizer, that costs about 1 ms at 2,100
+tokens and 12 to 15 ms at 25,600 for plain prose; dense Markdown costs
+about four times as much, about 50 ms at 26,500. These sit outside the
+table's numbers, because the bench fixture passes an empty buffer. The
+fixture's floor is 4 rows, so assembly is not stressed by these numbers;
+at
 [`retrieval.md`'s measured ~45-60 µs per row](./retrieval.md#token-estimation)
 a floor in the dozens still leaves assembly under 5 ms, not counting the
 prompt buffer.
@@ -606,8 +612,12 @@ Rather than gate each field, `decodeCapture` refuses any payload
 whose `capture_version` is not current. That is safe because the row
 stays listed and deletable: the capture list reads the summary, which
 names the version, and a payload that turns out damaged says so when it
-is opened. `decodeCaptures` routes the same throws into its `corrupt`
-lane. Downstream code may therefore assume every decoded payload is
+is opened. The unpack compares the gzip checksum, which the library
+ignores, so a stored blob that changed by one bit is refused rather than
+read as another capture. `decodeCaptures` routes the same throws into its
+`corrupt` lane. The shape guard proves only what a wrong value would turn
+into a plausible answer, not every field, so a row a writer bug left
+incomplete can still open and then make a simulation throw. Downstream code may therefore assume every decoded payload is
 current, and no consumer carries a version branch.
 
 ### Non-simulatable parameters
@@ -725,10 +735,11 @@ decoupled failure taxonomy (`CaptureFailureReason` in
 - **`failure_reason`** (`'init' | 'call' | 'unexpected' | null`) —
   mirrored on the `probe_captures` row **and** inside the payload so
   `replayType` can refuse a failed capture without the row. `'init'` and
-  `'call'` cover embedder-family faults (config/dim resolution, init,
-  sync/query embed calls, bounded embed timeouts, and
-  `VectorInvariantError`); `'unexpected'` covers any non-embedder fault
-  (SQLite/vec0 error, dead IPC bridge, ranker/assembly bug). A
+  `'call'` cover embedder-family faults (a config or dim the resolve
+  returns as a failure, init, sync/query embed calls, bounded embed
+  timeouts, and `VectorInvariantError`); `'unexpected'` covers any
+  non-embedder fault (SQLite/vec0 error, dead IPC bridge,
+  ranker/assembly bug) and any throw from the resolve. A
   compile-time check in `lib/probe` asserts
   `EmbedderErrorKind extends CaptureFailureReason`.
 - **`failure_stage`** (`CaptureFailureStage | null`, payload-only) —
@@ -743,7 +754,9 @@ decoupled failure taxonomy (`CaptureFailureReason` in
   last eight (`RetrievalStage`) are tracked monotonically on
   `RetrievalPartial.stage` inside `runRetrievalPass`.
 - **`failure_detail`** (`string | null`, payload-only) — the error's
-  message (`messageOf`, `lib/thrown.ts`) with every registered secret of
+  message (`messageOf`, `lib/thrown.ts`), or its cause's when Drizzle
+  wrapped it, since the wrapper's message is only the SQL it ran, with
+  every registered secret of
   six or more characters redacted, and a shorter one only as a URL's
   whole query value or userinfo part (`redactSecretsInText`; see
   [`observability.md → Privacy`](../observability.md#privacy)), then
@@ -825,8 +838,7 @@ showing the reason, stage, verbatim detail, and reached partial state
 ([`memory-probe.md → Failed retrieval capture`](../ui/screens/memory-probe/memory-probe.md#failed-retrieval-capture)).
 Simulation is disabled for every `failure_reason !== null` capture (no
 complete ranking to re-run), and no embedder-remediation CTA is shown
-for `'unexpected'` faults. See
-[`2026-11-28-retrieval-failure-capture-taxonomy.md`](../explorations/2026-11-28-retrieval-failure-capture-taxonomy.md).
+for `'unexpected'` faults.
 
 ### Capture write failure
 

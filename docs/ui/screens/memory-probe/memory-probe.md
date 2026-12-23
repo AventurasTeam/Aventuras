@@ -157,7 +157,8 @@ Card states:
 - **Unreadable** — "Unreadable: written by an older version of the app",
   or "Unreadable: this capture is damaged" for one that fails to unpack.
   `Delete` is its only action. The first shows from the summary; damage
-  shows once the capture is opened.
+  shows once the capture is opened, or at Simulate for a row the unpack
+  doesn't prove.
 
 ### Empty states
 

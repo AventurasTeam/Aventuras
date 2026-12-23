@@ -313,12 +313,13 @@ engine only, and captures what those screens show.
 - **`CaptureOutcome`.** `CapturePayloadInput.outcome`
   (`lib/probe/payload.ts:52`) becomes a probe-owned union with no
   cancelled arm: a success arm carrying the pass's success, and a
-  failure arm carrying `{ reason, stage, detail }` and the partial the
-  pass reached, or null when it never started. `embeddingModelId`
-  becomes `string | null` (`:38`). `failure_detail` is the error's
-  message, trimmed, `'unknown error'` when empty, and capped at 1,000
-  characters ending in `'…'`; whether secrets are redacted first is an
-  [open question](#open-questions). A failure with no partial writes the
+  failure arm carrying `{ reason, detail }` and what the pass reached, its
+  partial or the stage alone when it never started. The success arm holds
+  the mode and the model id; a failure is always light, and its
+  `embeddingModelId` is `string | null`. `failure_detail` is the error's
+  message, redacted, trimmed, `'unknown error'` when empty, and capped at
+  1,000 code points ending in `'…'`
+  ([Developer decisions](#developer-decisions)). A failure with no partial writes the
   three absent fixed query slots (`:125-134`), an empty floor, empty
   pools and injections, and zero stale counts. The cancelled branch at
   `:298-300` goes with the arm.
@@ -442,9 +443,10 @@ In `lib/pipeline/definitions/per-turn-retrieval.ts`:
   The phase's return value doesn't change.
 
 - **A cancel writes nothing.** On every path here and in the resolve
-  rule, an aborted outer signal returns `aborted` with no capture and no
-  rethrow, whether the bound has expired or not, as canon has it for
-  every cancel.
+  rule, an outer signal found aborted before the capture's write starts
+  returns `aborted` with no capture and no rethrow, whether the bound has
+  expired or not. One that lands during the write keeps the row
+  ([What differs from the brief](#what-differs-from-the-brief)).
 - **What the orchestrator sees** doesn't change: a non-embedder fault
   still arrives as the same thrown error, so the run fails with kind
   `orchestrator` (`lib/pipeline/runtime/orchestrator.ts:596`), never on
@@ -506,7 +508,8 @@ resolve settles, before any other await, and again before it calls
     under an aborted signal.
   - _The step throws_: the throw's own rule holds, `unexpected` and
     rethrown.
-- **A cancel lands**: no capture, and the phase returns `aborted`. It
+- **A cancel lands** before the capture's write: no capture, and the
+  phase returns `aborted`. It
   checks its outer signal in the resolve's catch and again after the
   resolve (`:61`, `:66`); both checks stay ahead of every capture.
 
@@ -902,7 +905,9 @@ answers are in [Implementation notes](#implementation-notes).
   (`lib/probe/payload.ts`) builds every one: redact, trim,
   `'unknown error'` when empty, then the cap. Redaction comes first so a
   key the cap would split still matches whole.
-  `retrieval.unexpected_failed` logs the same text.
+  `retrieval.unexpected_failed` logs the same text. For a query Drizzle
+  wrapped, the text is SQLite's reason, not the wrapper's SQL.
+  _Provisional:_ the alternative keeps both.
 - **One abort-aware resolve.** `settleResolve`
   (`lib/pipeline/definitions/blocking-embed.ts`) serves the retrieval
   phase and the chapter close, so the rule that a cancel outranks
@@ -919,9 +924,9 @@ answers are in [Implementation notes](#implementation-notes).
   phase, so every failure path obeys it. _Provisional:_ the alternative
   is to delete the row when the signal is aborted after the write, which
   can't bring back a capture the write evicted.
-- **The prompt buffer is counted only for a capture being written**, by a
-  getter the writer reads inside its `try`. Counting it where the buffer
-  is read would cost every turn, probe on or off.
+- **The prompt buffer is counted only for a capture being written**, in
+  `buildCapturePayload`, inside the writer's `try`. Counting it where the
+  buffer is read would cost every turn, probe on or off.
 - **A bound that expires before the pass logs `retrieval.embed_failed`**
   when the phase returns the timeout, as an in-pass timeout does. A
   resolve failure returned after an expiry stays unlogged.
@@ -930,11 +935,15 @@ answers are in [Implementation notes](#implementation-notes).
   `''` when the branch's last entry isn't a user action.
 - **A refused `chapters` marks `happenings` `chapter-boost`**: the
   simulated chapter set is unknown, so it can't be shown unmoved.
-- **A damaged capture fails loudly instead of simulating.** The shape
-  guard also proves `funnels`, `params.retrievalBudgets` and each keyword
-  injection's cost, and both paths throw on a ranked row that lost its
-  rank, score, bypass flag or cost. Without that, such a row came back as
-  a faithful result or as `pre-filtered-row`. An edit can't supply a budget the
+- **A damaged capture fails loudly instead of simulating.** A read checks
+  the blob's checksum. The shape guard also proves `funnels`,
+  `params.retrievalBudgets`, the captured cascade, each keyword
+  injection's kind, identity, seat and cost, and each pool row's kind and
+  identity. Both paths throw on a pool that doesn't match its funnel, on a
+  row with no `selected` flag, on a ranked row that lost its rank, score,
+  bypass flag or cost, and on a pre-filtered row that carries one. Without
+  that, such a row came back as a faithful result or as
+  `pre-filtered-row`. An edit can't supply a budget the
   capture lacks: the call is refused.
 - **Raising the threshold moves nothing on the two-trap fixture**: every
   row after the bypassed one is already dropped. Criterion 3's raised
@@ -946,9 +955,10 @@ answers are in [Implementation notes](#implementation-notes).
 
 ### For the probe's screens
 
-- `SimulationRefusedError.field` is a path under `params`
-  (`ranker.weights.action`, `retrievalBudgets.lore`), and null for a
-  failed capture alone.
+- `SimulationRefusedError.refusal` is a union on `reason`:
+  `failed-capture`, or `out-of-range` and `light-capture-edit` with the
+  `field` they refuse, a path under `params` (`ranker.weights.action`,
+  `retrievalBudgets.lore`).
 - `StoredCapture.storedSize` is `length(payload)`, and
   `captureSummarySchema` parses the row's `summary`; both come from
   `@/lib/probe`.
