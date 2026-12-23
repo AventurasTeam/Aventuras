@@ -69,11 +69,12 @@ slots on the shared viewer, not per-surface variants:
 - **No footer hint** (`editHint={false}`), for a record that will
   never be edited.
 
-The Diagnostics Hub's Call log, Logs and Delta log rows use all
-three: their viewers are titled `HTTP · <method> · <host> · <time>`,
-`Log fields · <kind> · <time>` and `Delta · <op> · <target> · <time>`,
-carry the row's own action, and drop the hint, since a call, a log
-line and a delta are never edited.
+The viewers of the Diagnostics Hub's Call log, Logs and Delta log
+rows are titled `HTTP · <method> · <host> · <time>`,
+`Log fields · <kind> · <time>` and `Delta · <op> · <target> · <time>`
+and drop the hint, since a call, a log line and a delta are never
+edited. They carry a header action only where the row's host gives
+one.
 
 **Read-only in v1.** Edit-mode (raw-edit + zod-validate on save) is
 deferred to a follow-up.
