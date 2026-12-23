@@ -196,6 +196,45 @@ describe('buildStoryTemplate', () => {
       ])
     })
 
+    it("applies the beginning's own changes written after the checkpoint", () => {
+      const records = [
+        change(6, {
+          entryId: 'opening',
+          origin: 'tidy',
+          entityType: 'lorebook_entry',
+          entityId: 'Old Law',
+          before: { description: '' },
+          after: { description: 'Tidied' },
+        }),
+        change(7, { origin: 'manual', after: { relationship: 'friend' } }),
+      ]
+      const template = buildStoryTemplate(
+        source({ entries, characters: friend, checkpoints: [later], marks: [mark], records }),
+      )
+
+      expect(template.lorebookEntries).toMatchObject([{ name: 'Old Law', description: 'Tidied' }])
+      expect(relationship(template)).toEqual([['Bram', 'acquaintance']])
+    })
+
+    it("keeps the checkpoint's portrait, and takes the current one where it has none", () => {
+      const names = ['Bram', 'Cato']
+      const saved = checkpoint({
+        id: 'later',
+        lastEntryId: 'reply',
+        charactersSnapshot: [character('Bram', { portrait: 'old' }), character('Cato')],
+      })
+      const template = buildStoryTemplate(
+        source({
+          entries,
+          characters: names.map((name) => character(name, { portrait: 'new' })),
+          checkpoints: [saved],
+          marks: [mark],
+        }),
+      )
+
+      expect(template.characters.map((c) => c.portrait)).toEqual(['old', 'new'])
+    })
+
     it('does not use a checkpoint without a mark', () => {
       const template = buildStoryTemplate(
         source({ entries, characters: friend, checkpoints: [later] }),
