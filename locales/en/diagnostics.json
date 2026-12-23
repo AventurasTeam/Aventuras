@@ -15,5 +15,12 @@
   },
   "format": {
     "seconds": "{{value}}s"
+  },
+  "badge": {
+    "withWarnings": "{{count}}, warnings present",
+    "withErrors": "{{count}}, errors present"
+  },
+  "tabSelect": {
+    "label": "Diagnostics tab"
   }
 }
