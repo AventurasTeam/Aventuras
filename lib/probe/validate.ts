@@ -1,4 +1,9 @@
-import type { ProbeCapturePayload } from '@/lib/db'
+import {
+  CAPTURE_FAILURE_REASONS,
+  CAPTURE_FAILURE_STAGES,
+  STRUCTURAL_FLOOR_SOURCES,
+  type ProbeCapturePayload,
+} from '@/lib/db'
 import type { RankerParams, RetrievalType } from '@/lib/retrieval'
 import { RETRIEVAL_TYPES } from '@/lib/retrieval'
 
@@ -68,15 +73,28 @@ const requirePlainObject = (field: string, value: unknown): void => {
     throw new CaptureShapeError(field, `must be an object, got ${typeOf(value)}`)
 }
 
+// The value itself where a refusal can show it, its type otherwise.
+const shown = (value: unknown): string =>
+  typeof value === 'string'
+    ? JSON.stringify(value)
+    : typeof value === 'number'
+      ? String(value)
+      : typeOf(value)
+
+const requireMember = (field: string, value: unknown, members: readonly string[]): void => {
+  if (typeof value !== 'string' || !members.includes(value))
+    throw new CaptureShapeError(field, `must be one of ${members.join(', ')}, got ${shown(value)}`)
+}
+
 /**
  * Structural, not a schema: a decoded capture is a cast over JSON.parse, and
  * every container a consumer indexes into has to be proven present before the
  * cast is honest — a truncated payload otherwise reaches replayType as a
  * TypeError on `pools[type]`, too late for the list path to classify the row as
  * corrupt. Field-level drift stays tolerated on purpose: a capture that cannot
- * be opened cannot be deleted either. `failure_reason` is the exception —
- * required-and-nullable, so a payload predating the field is refused rather
- * than backfilled off the row.
+ * be opened cannot be deleted either. The failure fields and the floor rows are
+ * the exceptions (probe.md → Failed captures, → Structural floor): a payload that
+ * omits or mixes them is refused rather than backfilled off the row.
  */
 export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCapturePayload {
   requirePlainObject('root', decoded)
@@ -131,14 +149,43 @@ export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCa
       sims.forEach((sim, j) => requireFiniteOrNull(`${field}.sims[${j}]`, sim))
     })
   }
-  // Required-and-nullable, so `undefined` is rejected rather than defaulted:
-  // replayType never sees the row, and an absent marker reads there as a
-  // failure. A payload predating the field is refused, not silently replayed.
-  if (payload.failure_reason !== null && typeof payload.failure_reason !== 'string')
+  // Required-and-nullable, all three together: `undefined` is refused rather than
+  // defaulted, since replayType reads the payload alone and a failed pass must read
+  // as failed there.
+  const reason = payload.failure_reason
+  const stage = payload.failure_stage
+  const detail = payload.failure_detail
+  if (reason !== null) requireMember('failure_reason', reason, CAPTURE_FAILURE_REASONS)
+  if (stage !== null) requireMember('failure_stage', stage, CAPTURE_FAILURE_STAGES)
+  if (detail !== null && typeof detail !== 'string')
+    throw new CaptureShapeError('failure_detail', `must be a string or null, got ${typeOf(detail)}`)
+  const set = [reason, stage, detail].filter((value) => value !== null).length
+  if (set !== 0 && set !== 3)
     throw new CaptureShapeError(
-      'failure_reason',
-      `must be a string or null, got ${typeOf(payload.failure_reason)}`,
+      'failure_reason, failure_stage and failure_detail',
+      `must be all null or all set, got ${set} of 3 set`,
     )
+
+  if (!Array.isArray(payload.structural_floor))
+    throw new CaptureShapeError(
+      'structural_floor',
+      `must be an array, got ${typeOf(payload.structural_floor)}`,
+    )
+  ;(payload.structural_floor as unknown[]).forEach((row, i) => {
+    const field = `structural_floor[${i}]`
+    requirePlainObject(field, row)
+    const r = row as Record<string, unknown>
+    for (const key of ['target_kind', 'target_id', 'display_name'] as const) {
+      if (typeof r[key] !== 'string')
+        throw new CaptureShapeError(`${field}.${key}`, `must be a string, got ${typeOf(r[key])}`)
+    }
+    requireMember(`${field}.source`, r.source, STRUCTURAL_FLOOR_SOURCES)
+    if (typeof r.tokens !== 'number' || !Number.isFinite(r.tokens) || r.tokens < 0)
+      throw new CaptureShapeError(
+        `${field}.tokens`,
+        `must be a finite non-negative number, got ${shown(r.tokens)}`,
+      )
+  })
 }
 
 /**

@@ -330,6 +330,39 @@ describe('decodeCaptures', () => {
     expect(result.ok.map((c) => c.id)).toEqual(['pc_good'])
     expect(result.corrupt).toEqual([{ id: 'pc_bad', branchId: 'br_b', error: expect.any(Error) }])
   })
+
+  // The bump's other half: a capture the previous format wrote stays listed and deletable. The
+  // row is the writer's; only its payload is swapped, so the case outlives any column change.
+  it('lists a version-7 capture as corrupt with its version, and its row deletes', async () => {
+    const { sqlite, runInTransaction } = await seededDb()
+    await writeProbeCapture({ runInTransaction }, captureInput({ id: 'pc_v7' }))
+    const {
+      failure_stage: _stage,
+      failure_detail: _detail,
+      ...current
+    } = buildCapturePayload(captureInput({ id: 'pc_v7' }))
+    const { bytes } = compressPayload({
+      ...current,
+      capture_version: 7,
+    } as unknown as ProbeCapturePayload)
+    sqlite
+      .prepare('UPDATE probe_captures SET payload = ? WHERE branch_id = ? AND id = ?')
+      .run(bytes, 'br_a', 'pc_v7')
+
+    const q = capturesForStoryQuery('st_1')
+    const { ok, corrupt } = decodeCaptures(await queryAllOf(sqlite)(q.sql, q.params))
+
+    expect(CAPTURE_VERSION).toBe(8)
+    expect(ok).toEqual([])
+    expect(corrupt.map((c) => [c.id, c.branchId])).toEqual([['pc_v7', 'br_a']])
+    // The version reports, not the missing stage the shape guard would otherwise name.
+    expect(corrupt[0].error.message).toBe('capture pc_v7 is format version 7, expected 8')
+
+    await runInTransaction([deleteCaptureOp('br_a', 'pc_v7')])
+    expect(sqlite.prepare('SELECT count(*) AS n FROM probe_captures').get()).toMatchObject({
+      n: 0,
+    })
+  })
 })
 
 describe('deleteCaptureOp / clearCapturesForStoryOp', () => {

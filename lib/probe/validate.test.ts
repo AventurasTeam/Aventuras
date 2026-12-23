@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
+import { type ProbeCapturePayload, type StructuralFloorRow } from '@/lib/db'
 import { RANKER_DEFAULTS, type RankerParams } from '@/lib/retrieval'
 
-import { assertRankerParams, RankerParamsError } from './validate'
+import { captureInput, failureCapture } from './__tests__/fixtures'
+import { compressPayload } from './compress'
+import { buildCapturePayload } from './payload'
+import { decodeCaptures } from './read'
+import {
+  assertCaptureShape,
+  assertRankerParams,
+  CaptureShapeError,
+  RankerParamsError,
+} from './validate'
 
 function captureError(fn: () => void): RankerParamsError {
   try {
@@ -141,5 +151,236 @@ describe('assertRankerParams', () => {
       }),
     )
     expect(error.field).toBe('typeOverhead.threads')
+  })
+})
+
+describe('assertCaptureShape', () => {
+  const FLOOR_ROW: StructuralFloorRow = {
+    target_kind: 'entity',
+    target_id: 'e_mira',
+    display_name: 'Mira',
+    source: 'scene_entity',
+    tokens: 14,
+  }
+
+  const succeeded = (): Record<string, unknown> => ({
+    ...buildCapturePayload(captureInput()),
+    structural_floor: [FLOOR_ROW],
+  })
+
+  const failed = (): Record<string, unknown> => ({
+    ...buildCapturePayload(
+      captureInput({
+        outcome: failureCapture({
+          reason: 'unexpected',
+          stage: 'knn',
+          detail: 'SQLITE_BUSY: database is locked',
+        }),
+      }),
+    ),
+    structural_floor: [FLOOR_ROW],
+  })
+
+  // The list path: a refused payload stays listed, and deletable, as corrupt.
+  const listed = (payload: Record<string, unknown>) => {
+    const { bytes } = compressPayload(payload as unknown as ProbeCapturePayload)
+    return decodeCaptures([['pc_1', 'br_a', 1000, 'light', null, 100, bytes]])
+  }
+
+  it.each([
+    ['a succeeded pass', succeeded],
+    ['a failed pass', failed],
+  ])('accepts %s with a well-formed floor row', (_label, build) => {
+    const payload = build()
+
+    expect(() => assertCaptureShape(payload)).not.toThrow()
+    expect(listed(payload).ok).toHaveLength(1)
+  })
+
+  it.each<[string, () => Record<string, unknown>]>([
+    [
+      'a zero-token floor row',
+      () => ({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, tokens: 0 }] }),
+    ],
+    ['an empty floor', () => ({ ...succeeded(), structural_floor: [] })],
+  ])('accepts %s', (_label, build) => {
+    const payload = build()
+
+    expect(() => assertCaptureShape(payload)).not.toThrow()
+    expect(listed(payload).ok).toHaveLength(1)
+  })
+
+  it.each<[string, () => Record<string, unknown>, RegExp]>([
+    [
+      'an unknown reason',
+      () => ({ ...failed(), failure_reason: 'quota' }),
+      /failure_reason must be one of/,
+    ],
+    [
+      'an unknown stage',
+      () => ({ ...failed(), failure_stage: 'ranking' }),
+      /failure_stage must be one of/,
+    ],
+    [
+      'a non-string detail',
+      () => ({ ...failed(), failure_detail: 42 }),
+      /failure_detail must be a string or null/,
+    ],
+    [
+      'a reason set with a null stage',
+      () => ({ ...failed(), failure_stage: null }),
+      /all null or all set/,
+    ],
+    [
+      'a detail set on a succeeded pass',
+      () => ({ ...succeeded(), failure_detail: 'stray' }),
+      /all null or all set/,
+    ],
+    [
+      'a payload with no failure_stage key',
+      () => {
+        const { failure_stage: _, ...rest } = failed()
+        return rest
+      },
+      /failure_stage must be one of/,
+    ],
+    [
+      'a payload with no failure_reason key',
+      () => {
+        const { failure_reason: _, ...rest } = failed()
+        return rest
+      },
+      /failure_reason must be one of/,
+    ],
+    [
+      'a payload with no failure_detail key',
+      () => {
+        const { failure_detail: _, ...rest } = failed()
+        return rest
+      },
+      /failure_detail must be a string or null, got undefined/,
+    ],
+    [
+      'a floor that is not an array',
+      () => ({ ...succeeded(), structural_floor: {} }),
+      /structural_floor must be an array/,
+    ],
+    [
+      'a floor row that is not an object',
+      () => ({ ...succeeded(), structural_floor: ['Mira'] }),
+      /structural_floor\[0\] must be an object/,
+    ],
+    [
+      'a floor row with no target_kind',
+      () => {
+        const { target_kind: _, ...row } = FLOOR_ROW
+        return { ...succeeded(), structural_floor: [row] }
+      },
+      /structural_floor\[0\]\.target_kind must be a string/,
+    ],
+    [
+      'a floor row with no target_id',
+      () => {
+        const { target_id: _, ...row } = FLOOR_ROW
+        return { ...succeeded(), structural_floor: [row] }
+      },
+      /structural_floor\[0\]\.target_id must be a string/,
+    ],
+    [
+      'a floor row with no display_name',
+      () => {
+        const { display_name: _, ...row } = FLOOR_ROW
+        return { ...succeeded(), structural_floor: [row] }
+      },
+      /structural_floor\[0\]\.display_name must be a string/,
+    ],
+    [
+      'a floor row with no source',
+      () => {
+        const { source: _, ...row } = FLOOR_ROW
+        return { ...succeeded(), structural_floor: [row] }
+      },
+      /structural_floor\[0\]\.source must be one of/,
+    ],
+    [
+      'a floor row with an unknown source',
+      () => ({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, source: 'pinned' }] }),
+      /structural_floor\[0\]\.source must be one of/,
+    ],
+    [
+      'a floor row with negative tokens',
+      () => ({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, tokens: -1 }] }),
+      /structural_floor\[0\]\.tokens must be a finite non-negative number/,
+    ],
+    [
+      'a floor row with string tokens',
+      () => ({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, tokens: '14' }] }),
+      /structural_floor\[0\]\.tokens must be a finite non-negative number, got "14"/,
+    ],
+    [
+      'a second floor row with an unknown source',
+      () => ({
+        ...succeeded(),
+        structural_floor: [FLOOR_ROW, { ...FLOOR_ROW, source: 'pinned' }],
+      }),
+      /structural_floor\[1\]\.source must be one of/,
+    ],
+  ])('refuses %s, into the corrupt lane', (_label, build, message) => {
+    const payload = build()
+
+    expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
+    expect(() => assertCaptureShape(payload)).toThrow(message)
+    const { ok, corrupt } = listed(payload)
+    expect(ok).toEqual([])
+    expect(corrupt).toHaveLength(1)
+    expect(corrupt[0].error).toBeInstanceOf(CaptureShapeError)
+    expect(corrupt[0].error.message).toMatch(message)
+  })
+
+  // The refusal table matches by pattern; this pins the value a refusal shows.
+  it.each<[string, () => Record<string, unknown>, string]>([
+    ['a failure_reason', () => ({ ...failed(), failure_reason: 'quota' }), 'got "quota"'],
+    ['a failure_stage', () => ({ ...failed(), failure_stage: 42 }), 'got 42'],
+  ])('names the value it refused for %s', (_label, build, shownAs) => {
+    expect(() => assertCaptureShape(build())).toThrow(shownAs)
+  })
+
+  // JSON flattens NaN and Infinity to null before a capture is stored, so these
+  // only reach the guard in memory and cannot go through the list path.
+  it.each<[string, number, RegExp]>([
+    [
+      'NaN',
+      Number.NaN,
+      /structural_floor\[0\]\.tokens must be a finite non-negative number, got NaN/,
+    ],
+    [
+      'Infinity',
+      Number.POSITIVE_INFINITY,
+      /structural_floor\[0\]\.tokens must be a finite non-negative number, got Infinity/,
+    ],
+  ])('refuses %s tokens on the payload itself', (_label, tokens, message) => {
+    expect(() =>
+      assertCaptureShape({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, tokens }] }),
+    ).toThrow(CaptureShapeError)
+    expect(() =>
+      assertCaptureShape({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, tokens }] }),
+    ).toThrow(message)
+  })
+
+  // The new checks run last: a payload already broken in its queries or pools
+  // reports that breakage, not the failure field or floor row beside it.
+  it('reports a broken query stack before a bad failure_reason', () => {
+    expect(() => assertCaptureShape({ ...failed(), queries: [], failure_reason: 'quota' })).toThrow(
+      /queries must carry at least the three fixed query slots/,
+    )
+  })
+
+  it('reports a broken pool before a bad floor', () => {
+    const payload = failed()
+    const { entities: _, ...pools } = payload.pools as Record<string, unknown>
+
+    expect(() => assertCaptureShape({ ...payload, pools, structural_floor: 'none' })).toThrow(
+      /pools\.entities must be an array/,
+    )
   })
 })
