@@ -194,3 +194,34 @@ slice-planning gate forces its resolution before that slice is planned.
   a `kwBoost` edit not exact when the captured value is 0, once the
   ranker's constants become tunable
   ([parked → Tier-2](../parked.md#tier-2-retrieval-ranker-knob-tuning-surface)).
+
+- **Small gaps beside the probe and the retrieval pass.** Found at Slice
+  7b.2's reviews (2026-12-23); none is a defect a user meets today.
+  **Settled by** folding each in when its file is next edited, or dropping
+  it:
+  - `classifyEmbedderFailure` (`lib/retrieval/sync.ts`) reads a thrown
+    value with `String(error)`, so a thrown plain object is captured and
+    logged as `[object Object]`. `messageOf` (`lib/thrown.ts`) spells it
+    out.
+  - `rankPerType` (`lib/retrieval/ranker.ts`) reports `tokensUsed` above
+    the budget when keyword seats overspend it, and no test holds that:
+    clamping it there passes every suite.
+  - `assertCaptureShape` (`lib/probe/validate.ts`) checks `target_kind`
+    on floor rows and not on pool rows.
+  - `lib/probe/compress.test.ts` cites `ranker.ts:196-211` for the budget
+    walk, which is `walkBudget`.
+  - `docs/observability.md`'s emission inventory leaves out five
+    `retrieval.*` kinds: `capture_skipped`, `status_refresh_failed`,
+    `status_sink_failed`, `type_seated_nothing` and
+    `candidate_too_large`. Its Settings fields bullet for `enabled` says
+    every sink is a no-op when it is off, which a development build
+    contradicts; a later paragraph has it right.
+  - A deep replay (`lib/probe/replay.ts`) trusts fields a damaged capture
+    can lose: without `pin_signal`, `chapters_old`,
+    `chapter_boost_applied` or `kw_boost_value` its selection changes
+    silently, and a null `common_knowledge` passes where a missing one is
+    refused. Closing it takes a schema for the pool rows.
+  - `bench/probe-capture-cost.test.ts` says the capture write is
+    in-transaction with the ranker output; it has its own transaction.
+  - `docs/memory/probe.md` → Failed captures cites an exploration, which
+    canon doesn't lean on.

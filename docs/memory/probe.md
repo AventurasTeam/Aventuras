@@ -569,8 +569,9 @@ The simulator says so per type rather than returning a plausible number:
 - **`pre-filtered-row`** — a deep edit that lifts a row out of the
   pre-filtered tail. It has no text and no token cost, so that type gets
   no result at all; the others keep theirs. When the type is chapters,
-  happenings, unless refused too, are marked `chapter-boost`: with no simulated chapter
-  selection, nothing shows that the captured one still holds.
+  happenings, unless refused too, are marked `chapter-boost`: with no
+  simulated chapter selection, nothing shows that the captured one still
+  holds.
 
 #### Two traps in re-walking the threshold
 

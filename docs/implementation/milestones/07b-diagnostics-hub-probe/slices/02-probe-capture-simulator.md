@@ -26,10 +26,12 @@
   (`per-turn-retrieval.ts:180-183`) onto `isDiagnosticsEnabled()` and
   ends the file's exemption from 7.15's lint fence (criterion 27).
 - **Shares `eslint.config.js` with
-  [Slice 7b.1](./01-capture-engine.md), unordered.** 7b.1 edits the
-  console rule's comment (`:411-413`) and this slice the settings-store
-  rule (`:371`, `:382`). The second to land keeps both (criterion 28,
-  the mirror of 7b.1's criterion 38). Milestone 7c's Slice 7c.7 adds a
+  [Slice 7b.1](./01-capture-engine.md), unordered.** 7b.1 narrows the
+  console rule (`electron/**` leaves its off-list, and main's logger and
+  boot file and electron's tests get a block of their own) and this
+  slice edits the settings-store rule (`:371`, `:382`). The second to
+  land keeps both (criterion 28, the mirror of 7b.1's criterion 38).
+  7b.1 landed first. Milestone 7c's Slice 7c.7 adds a
   name to a list in the same file (`:55-58`).
 - **Shares files with Milestone 7c, unordered
   ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
@@ -264,12 +266,14 @@ engine only, and captures what those screens show.
   either type's budget, in either direction, while the capture's
   `keyword_injections` holds a row of the edited kind, seated or cut. The
   edited type is marked. The other one is marked too when the captured
-  `params.keywordRetrieval.cascade` is true, since a seated row's text is
-  then searched for both types' keywords at the next depth
+  cascade can reach a second depth (`params.keywordRetrieval.cascade` on
+  and `cascadeMaxDepth` at least 2), since a seated row's text is then
+  searched for both types' keywords at the next depth
   (`lib/retrieval/injection.ts:170-209`). A type's seat cap is a share of
   its budget (`injection.ts:153-159`, the cut at `:196-198`), a seated
-  row leaves the ranked pool and a cut one stays (`ranker.ts:220-224`),
-  and a seated row was never scored, so the capture can't put one back.
+  row leaves the ranked pool and a cut one stays (`rankPerType`,
+  `lib/retrieval/ranker.ts`), and a seated row was never scored, so the
+  capture can't put one back.
 - **`chapter-boost`, on `happenings`.** The simulated chapter
   selection, compared as a set of ids, differs from the captured one,
   whatever edit caused it: a light threshold edit or a chapters budget
@@ -637,10 +641,11 @@ The simulator, in `lib/probe/simulate.test.ts` unless named:
    `lambdaDiv` edit return what `rankPerType` returns over the pool with
    those parameters.
 5. **`keyword-seats`.** On light and deep captures under `inject` that
-   hold rows of both kinds, with the cascade on, a budget edit up and one
-   down on `entities` mark both `entities` and the untouched `lore` not
-   faithful with reason `keyword-seats`, and the same with the edit on
-   `lore`. With the cascade off, each marks the edited type alone. On a
+   hold rows of both kinds, with the cascade on at a depth of 2 or more, a
+   budget edit up and one down on `entities` mark both `entities` and the
+   untouched `lore` not faithful with reason `keyword-seats`, and the same
+   with the edit on `lore`. With the cascade off, or on at depth 1, each
+   marks the edited type alone. On a
    cascade capture whose injections hold entity rows only, an `entities`
    budget edit still marks `lore`, and a `lore` budget edit marks
    neither. A
@@ -768,8 +773,8 @@ What the other slices need kept (C7):
     tests pass.
 28. **Slice 7b.1:** the `retrieval.*` line of
     `observability.md`'s Subsystem emission inventory names
-    `retrieval.unexpected_failed`. `eslint.config.js` keeps 7b.1's comment edit, and Slice 7c.7's
-    added name, if either has landed.
+    `retrieval.unexpected_failed`. `eslint.config.js` keeps 7b.1's narrowed
+    console rule, and Slice 7c.7's added name, if either has landed.
 
 The classifier, the route, canon and gates:
 
@@ -886,30 +891,64 @@ What the probe's screens need:
 
 ## Open questions
 
-- **Does `failure_detail` redact secrets?** It stores an error's
-  message, which can be a provider's, in a capture the database keeps
-  and canon lets the user export. The call log passes a failed call's
-  message through `redactSecretsInText`
-  (`lib/diagnostics/sinks/http-call-sink.ts:138`); an embedder failure's
-  detail passes through nothing. Whether an embed error can quote a key
-  hasn't been checked. Default: `redactSecretsInText(messageOf(error))`,
-  then the trim and the cap. **Settled at** slice planning.
-
-- **The abort-aware embedder resolve is written twice.** Per-turn
-  retrieval (`lib/pipeline/definitions/per-turn-retrieval.ts:56-67`) and
-  the close's happenings
-  (`lib/pipeline/definitions/close-agent/close-happenings.ts:195-206`)
-  each await the resolve under a bound of their own, in the same catch:
-  a cancel ends the phase aborted whatever the resolve raised, anything
-  else is rethrown, and a cancel after the resolve outranks its failure.
-  Both keep the rethrow and the `init` of a probe the bound cut off
-  ([The resolve rule](#the-resolve-rule-c5)), so only this slice's
-  captures and expiry check set the retrieval copy apart. Default: one
-  helper that returns the resolved embedder, an aborted result or the
-  failure, and reports whether the bound had expired; a throw passes
-  through it, and the retrieval phase captures around the call.
-  **Settled at** slice planning.
+None open. Both questions this doc carried were decided at planning; the
+answers are in [Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+### Developer decisions
+
+- **`failure_detail` redacts secrets.** `captureFailureDetail`
+  (`lib/probe/payload.ts`) builds every one: redact, trim,
+  `'unknown error'` when empty, then the cap. Redaction comes first so a
+  key the cap would split still matches whole.
+  `retrieval.unexpected_failed` logs the same text.
+- **One abort-aware resolve.** `settleResolve`
+  (`lib/pipeline/definitions/blocking-embed.ts`) serves the retrieval
+  phase and the chapter close, so the rule that a cancel outranks
+  whatever the resolve raised or returned lives once. The close ignores
+  the `expired` it returns.
+- **`keyword-seats` reads the cascade that can run, not the flag.** The
+  other type is marked only with `cascadeMaxDepth` at least 2: at depth 1
+  nothing crosses types, and the flag alone would mark an exact result.
+
+### What differs from the brief
+
+- **A cancel that lands during a capture's write keeps the row**, and the
+  phase still returns `aborted`. The check sits once, around the whole
+  phase, so every failure path obeys it.
+- **The prompt buffer is counted only for a capture being written**, by a
+  getter the writer reads inside its `try`. Counting it where the buffer
+  is read would cost every turn, probe on or off.
+- **A bound that expires before the pass logs `retrieval.embed_failed`**
+  when the phase returns the timeout, as an in-pass timeout does. A
+  resolve failure returned after an expiry stays unlogged.
+- **Both length caps count code points** (`failure_detail`,
+  `action_excerpt`), so neither splits a surrogate pair. The excerpt is
+  `''` when the branch's last entry isn't a user action.
+- **A refused `chapters` marks `happenings` `chapter-boost`**: the
+  simulated chapter set is unknown, so it can't be shown unmoved.
+- **A damaged capture fails loudly instead of simulating.** The shape
+  guard also proves `funnels`, `params.retrievalBudgets` and each keyword
+  injection's cost, and both paths throw on a ranked row that lost its
+  rank, score, bypass flag or cost. Without that, such a row came back as
+  a faithful result or as `pre-filtered-row`. An edit can't supply a budget the
+  capture lacks: the call is refused.
+- **Raising the threshold moves nothing on the two-trap fixture**: every
+  row after the bypassed one is already dropped. Criterion 3's raised
+  move is shown on the chapter-boost fixture.
+- **The migration was generated in two passes and merged.** One pass that
+  drops and adds columns in one table makes drizzle-kit ask whether a
+  column was renamed, and that prompt refuses without a TTY, so an
+  unattended run writes nothing.
+
+### For the probe's screens
+
+- `SimulationRefusedError.field` is a path under `params`
+  (`ranker.weights.action`, `retrievalBudgets.lore`), and null for a
+  failed capture alone.
+- `StoredCapture.storedSize` is `length(payload)`, and
+  `captureSummarySchema` parses the row's `summary`; both come from
+  `@/lib/probe`.
+- What the simulator's results ask of the screens is in the milestone's
+  [The probe's screen slices](../milestone.md#the-probes-screen-slices).

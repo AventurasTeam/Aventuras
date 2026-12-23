@@ -160,6 +160,16 @@ planning pass with its own audit, which starts from this:
     one; the way that needs none goes, on each of the story's branches,
     from `target_entry_id` to the next reply, then to its create through
     `deltas_chain_idx`.
+  - An edit of several budgets at once, which `Use current budgets`
+    sends, can mark `entities`, `lore` and `happenings` in one result,
+    each with its own reason; and a refused `chapters` marks
+    `happenings` too, so more than one line can show above the tables.
+    One edit can also refuse both, and then the Chapters notice's
+    "Happenings still uses the captured chapters" is wrong: there is no
+    Happenings result.
+  - A run and its capture can name different reasons on purpose: a probe
+    the bound cut off fails the run as `init` and is captured as `call`
+    ([`probe.md → Failed captures`](../../../memory/probe.md#failed-captures)).
   - The cost of a deep capture on a phone is unmeasured: 0.3 to 0.7 s on
     desktop, on the JS thread. 7b.7 measures it on an Android release
     build before the checkbox ships there, and 7b.8 measures opening one,
@@ -758,7 +768,7 @@ Consumers: 7b.7, 7b.8.
     A type's seat cap is a share of its budget
     (`lib/retrieval/injection.ts:153-159`, `:196-198`), a seated row
     leaves the pool and a cut one stays
-    (`lib/retrieval/ranker.ts:220-224`), and a seated row's scores were
+    (`rankPerType`, `lib/retrieval/ranker.ts`), and a seated row's scores were
     never captured, so the engine can't recompute who sits. The type
     edited is marked, and the other one too when the captured cascade
     could reach a second depth (`cascade` on and `cascadeMaxDepth` at
@@ -770,7 +780,7 @@ Consumers: 7b.7, 7b.8.
   - `chapter-boost`, on `happenings`: whenever the simulated chapter
     selection differs from the captured one, whatever edit caused it, a
     threshold edit on a light capture included. Chapters rank first and
-    decide the happenings' boost (`ranker.ts:300-312`), and the replay
+    decide the happenings' boost (`rankAll`, `ranker.ts`), and the replay
     rebuilds that boost from a stored flag (`lib/probe/replay.ts:91-97`).
 
   A third case gives no result at all. A deep edit can lift a row the
