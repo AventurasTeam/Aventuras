@@ -107,3 +107,14 @@ slice-planning gate forces its resolution before that slice is planned.
   the four titles show `NaN` and the two metadata cases share one name.
   Found at Slice 7b.1's review (2026-12-23). **Settled by** a title
   that names the status column (`%s` for each column, or `$status`).
+
+- **`redactUrl` can encode a key past the text scrub.** When a query
+  value matches a registered secret, `redactUrl`
+  (`lib/diagnostics/sinks/http-redaction.ts`) rebuilds the whole query,
+  which percent-encodes the other values too. A second value that holds
+  the key among other text then no longer matches the raw substring
+  pass: `?key=private/token&note=prefix-private/token` comes out as
+  `key=***&note=prefix-private%2Ftoken`. It needs a key with characters
+  a query encodes, and that key twice in one URL; nothing in the app
+  builds one. Found at Slice 7b.1's review (2026-12-23). **Settled by**
+  using `redactRawQuery` there, which the unparseable path has.
