@@ -15,6 +15,22 @@ export type DropReason =
   | 'candidate_too_large'
   | 'not_dropped'
 
+/**
+ * The pass's own boundaries in execution order (probe.md → Failed captures). Owned here because
+ * the capture persists them; lib/retrieval tracks them on RetrievalPartial.stage.
+ */
+export const RETRIEVAL_STAGES = [
+  'sync',
+  'source_load',
+  'floor_queries',
+  'query_embed',
+  'knn',
+  'rank_chapters',
+  'happenings_pool',
+  'rank_all',
+] as const
+export type RetrievalStage = (typeof RETRIEVAL_STAGES)[number]
+
 type CaptureCandidate = {
   target_kind: VecTargetKind
   target_id: string

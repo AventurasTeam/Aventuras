@@ -67,12 +67,13 @@ export { translationWriteSchema } from './translations/translations-schema'
 export type { TranslationWrite } from './translations/translations-schema'
 export { branchEraFlipWriteSchema } from './stories/era-flip-schema'
 export type { BranchEraFlipWrite } from './stories/era-flip-schema'
-export { CAPTURE_VERSION } from './probe-capture-types'
+export { CAPTURE_VERSION, RETRIEVAL_STAGES } from './probe-capture-types'
 export type {
   CaptureCandidate,
   CaptureKeywordInjection,
   DropReason,
   ProbeCapturePayload,
+  RetrievalStage,
 } from './probe-capture-types'
 export type { ClassifierLifecycleState, ClassifierStatus } from './world-json-types'
 export type {

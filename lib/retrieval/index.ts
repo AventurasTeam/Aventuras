@@ -34,7 +34,7 @@ export {
   measuredEntity,
 } from './rendered-text'
 export type { StateLineOptions } from './rendered-text'
-export { runRetrieval } from './run'
+export { RetrievalFaultError, runRetrieval } from './run'
 export type {
   InjectedAwareness,
   QueryRedundancy,

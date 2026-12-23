@@ -12,6 +12,7 @@ import {
   readPromptBuffer,
   readScanEntries,
   RETRIEVAL_TYPES,
+  RetrievalFaultError,
   runRetrieval,
   type RetrievalOutcome,
   type RetrievalType,
@@ -167,6 +168,10 @@ async function* boundedRetrieval(
         },
       },
     )
+  } catch (error) {
+    // The run files a fault by what was thrown, so the wrapper never leaves the phase
+    // (generation-pipeline.md → Fatal error categories).
+    throw error instanceof RetrievalFaultError ? error.cause : error
   } finally {
     bounded.dispose()
   }

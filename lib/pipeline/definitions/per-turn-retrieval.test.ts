@@ -29,6 +29,7 @@ import {
   buildStructuralFloor,
   countTokens,
   RANKER_DEFAULTS,
+  RetrievalFaultError,
   type CandidateTrace,
   type InjectedAwareness,
   type KeywordInjection,
@@ -40,7 +41,11 @@ import {
   type RetrievalType,
   type runRetrieval,
 } from '@/lib/retrieval'
-import { retrievalFailure, retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
+import {
+  retrievalFailure,
+  retrievalPartial,
+  retrievalSuccess,
+} from '@/lib/retrieval/__tests__/outcome'
 import {
   appSettingsStore,
   currentStoryStore,
@@ -758,6 +763,28 @@ describe('retrieval phase — blocking failure mapping', () => {
     // Failure returns, never emits: a `recoverable_error` event here would let
     // the orchestrator keep the turn running past a blocking embed failure.
     expect(events).toEqual([])
+  })
+})
+
+describe('retrieval phase — pass faults', () => {
+  // generation-pipeline.md → Fatal error categories: the run files a fault by what was thrown,
+  // and the wrapper would read as a new error class nobody routes.
+  it('rejects with the fault the pass wrapped, never the wrapper', async () => {
+    seedOpenStory()
+    const locked = new Error('SQLITE_BUSY: database is locked')
+    runRetrievalMock.mockRejectedValue(
+      new RetrievalFaultError(locked, 'knn', retrievalPartial({ stage: 'knn' })),
+    )
+
+    await expect(runRetrievalPhase()).rejects.toBe(locked)
+  })
+
+  it('rethrows any other throw from the pass block as it was', async () => {
+    seedOpenStory()
+    const bug = new TypeError('cannot read properties of undefined')
+    runRetrievalMock.mockRejectedValue(bug)
+
+    await expect(runRetrievalPhase()).rejects.toBe(bug)
   })
 })
 
