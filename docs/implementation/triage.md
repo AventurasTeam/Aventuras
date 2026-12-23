@@ -172,3 +172,74 @@ slice-planning gate forces its resolution before that slice is planned.
     up by hand where `captureOf` in `turn-capture.ts` would do.
   - `fetch.test.ts` and `timeout-name.test.ts` (`lib/ai/transport/`)
     each fake a fetch that never answers.
+
+- **Change prose: two unresolved refs read alike.** Two different chapter
+  ids the host can't resolve read
+  `Chapter: Unknown chapter → Unknown chapter`, and two entry ids the
+  index doesn't hold read `Unknown entry → Unknown entry`, on World's and
+  Plot's History too. The namesake short id covers row refs only
+  ([Change prose](../ui/screens/world/world.md#change-prose)). Found
+  planning Slice 7b.3 (2026-12-23). **Settled by** ruling whether chapter
+  and entry refs take the short id.
+
+- **Change prose: a sideless relationship between namesakes repeats its
+  clause.** When both ends share a name, `diffProse` with `side: null`
+  reads `Kael's view: …; Kael's view: …`, since the short id works within
+  one clause and these are two. No host passes `side: null` before
+  [Slice 7b.5](./milestones/07b-diagnostics-hub-probe/slices/05-delta-log.md).
+  Found planning Slice 7b.3 (2026-12-23). **Settled by** ruling whether
+  the viewer labels take the short id.
+
+- **`TagInput` can give two chips one React key.** It keys each chip by
+  its text (`key={tag}` in `components/compounds/tag-input.tsx`), so a
+  list stored before Slice 7b.3 that holds one term twice renders two
+  chips under one key until it is saved. New input and saves can't store
+  a repeat. Found planning Slice 7b.3 (2026-12-23). **Settled by** a key
+  that adds the chip's position.
+
+- **Change prose: two long terms can still be cut to the same text.**
+  [Change prose](../ui/screens/world/world.md#change-prose) pairs each
+  colliding term with its nearest partner in one bucket. Two windows
+  still match when their buckets differ but their tails don't: adding
+  "the oath sworn beneath the broken keep at dawn" and "… at dusk" beside
+  "an oath once sworn under the broken keep at dawn" and "… at dusk"
+  reads "…broken keep at dawn" and "…broken keep at dusk" twice each.
+  Nearest partners that differ inside one bucket do the same. Found in
+  Slice 7b.3 (2026-12-23). **Settled by** a rule that compares the
+  finished windows, or accepting it.
+
+- **Change prose: names that only look alike take no short id.** The
+  namesake rule matches the base label exactly, and names are stored
+  trimmed, not cleaned, so two rows named "Iron Pact" and "Iron Pact",
+  or one in NFC and one in NFD form, read the same with no `(#…)`. Found
+  in Slice 7b.3 (2026-12-23). **Settled by** grouping on the cleaned
+  label, or storing names clean.
+
+- **Change prose: a row named like a placeholder word reads alike on
+  both sides.** A place named "Unknown" gives
+  `Parent location: Unknown → Unknown` when it becomes, or stops being,
+  the parent of an unplaced place; "Top level" and a faction named "none"
+  do the same. Found at Slice 7b.3's review (2026-12-23). **Settled by**
+  a canon ruling on how a placeholder is told from a name.
+
+- **"Combining marks never split" is too strong.**
+  [Long text](../ui/screens/world/world.md#long-text--change-prose) says
+  the window cut never splits a combining mark, because both sides are
+  NFC. NFC composes only marks that have a precomposed form, so a base
+  letter with any other mark is still two code points and a cut can fall
+  between them. Found in Slice 7b.3 (2026-12-23). **Settled by** wording
+  the claim to what NFC gives, or cutting by grapheme.
+
+- **`TagInput`'s `maxTagLength` cuts on raw text and in UTF-16 units.**
+  The typed draft is cut before it is cleaned, so doubled spaces use up
+  the cap, and a cut can split a surrogate pair. Only the dev route sets
+  the prop (`app/dev/tag-input.tsx`), and both are older than Slice 7b.3,
+  which found them (2026-12-23). **Settled by** cutting the cleaned text
+  by code point when a screen first needs the prop, or dropping the prop.
+
+- **The diff walk's order of held copies is untested.** `heldCopy`
+  (`lib/history/diff-walk.ts`) takes the latest delete that holds a
+  cascade-removed row; reversing that order fails no test. No way is
+  known for two surviving deletes to hold one row. Found at Slice 7b.3's
+  review (2026-12-23), and older. **Settled by** a test over two
+  hand-written deletes, or dropping the sort.

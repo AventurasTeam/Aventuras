@@ -1130,6 +1130,14 @@ restore with `cp`; never `git stash`):
   alternative drops unchanged columns in the handler, as threads,
   happenings and lore do through `changedColumns`
   (`lib/actions/delta/user-precedence.ts:273`), and retires the entry.
+- **What a cached `story_entries` entry weighs.** An entry's `new` holds
+  the whole live column, so a metadata update caches the reasoning, the
+  raw state report and the prompt sections with it, where canon
+  estimates about 500 bytes an entry and 1 MB at the 2,000-entry cap
+  ([Cache shape and lifecycle](../../../../architecture.md#cache-shape-and-lifecycle)).
+  The hub is the first host to walk these rows. Not measured: Slice
+  7b.3's review raised it (2026-12-23). Planning measures it on a real
+  story and decides whether the cap or the estimate changes.
 - **The milestone's unaudited C4 items** (the name map per branch, the
   focus row's first read, the link without a current-branch test, the
   inspector's read on the turn's branch) are read against shipped code

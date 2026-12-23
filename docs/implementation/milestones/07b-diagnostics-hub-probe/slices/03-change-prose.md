@@ -720,4 +720,63 @@ Docs and gates:
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+### Developer decisions
+
+- **The close agent's restatement check compares clean against clean.**
+  The bullet "The close agent's restatement check holds" is true of its
+  raw arm only: the other two compare a list `dedupeTerms` now cleans
+  with a stored one that may hold a legacy spelling. `restatedList` also
+  reads the stored list through `cleanTerm`, blanks dropped and repeats
+  kept, so dropping a stored duplicate is still a change. A legacy list
+  that holds two spellings of one term, resent cleaned with both, still
+  reads as a change.
+- **A changed term whose twin is unchanged is dropped too.** Canon
+  cancelled changed items against each other one for one, so a legacy
+  pair saved clean read `removed "former soldier"` while the trait was
+  still there. An added item whose display key the old list shows, or a
+  removed one whose display key the new list shows, is dropped.
+- **No twin reaches storage.** `cleanList` drops repeats of one cleaned
+  string, and `TagInput` commits `cleanTerm(text)` and refuses a match by
+  `normalizeTerm`, for every host. `cleanList` stays exact: `Brave` and
+  `brave` are two traits. One consequence is that removing one of two
+  legacy twins in World writes nothing until another term changes, since
+  the save compares two lists the cleaning has made equal.
+- **A model's keyword is measured as stored.** `modelTermFits` reads
+  `cleanTerm(term).length`, so the classifier and the close agree.
+- **Known look-alikes went to triage, not into this slice**
+  ([triage.md](../../../triage.md)): two unresolved chapter or entry
+  refs, a sideless relationship between namesakes, `TagInput`'s
+  duplicate chip keys, two long terms whose windows still match, names
+  that only look alike, and a row named like a placeholder word.
+
+### What differs from the brief
+
+- **A structured blob's old side is the reversal's own decode**, not a
+  second overlay: `undoneColumnOf`, one key at a time once both sides are
+  objects, so the null sentinel and nested partials read as a reversal
+  reads them. A key the schema lacks makes the decode throw, which
+  reports mistyped.
+- **`Metadata: none → recorded` shows when no expanded metadata path
+  renders**, beside whatever the row's other columns read, at metadata's
+  place in payload order.
+- **`chapters` is walked from the live row only.** No chapter delete
+  exists: removing a chapter reverses its close, which prunes the chain.
+- **One existing expectation in the walk's tests changed beyond the
+  planned ones.** The test that the walk and History's query leave out
+  the same awareness updates asked for a bump and expected it left out;
+  it now asks for one older row and steps through the bump.
+- **The tie rule of the cut on collision shows in no output.** Two tied
+  partners give an item the same window, so no test can hold "ties by
+  list position".
+- **The merge's tag key fixes no live bug:** the dialog deselects chips
+  that are already clean. It stays for a caller that passes a stored
+  spelling. Timeline's chapter edit, which the brief doesn't list, already
+  compared clean against clean.
+- **Two places the brief's lists miss.** `import-rows.ts` builds a
+  faction's `agenda` at `:100`, outside the cited range, and
+  `collision-resolve-diff.ts` held one more comment on trimmed terms.
+  [`collision-resolve.md`](../../../../ui/patterns/collision-resolve.md)
+  said "trimmed" in four places and is amended with the other canon.
+- **For Slice 7b.5:** the memory a cached `story_entries` entry takes is
+  a question in
+  [its Open questions](./05-delta-log.md#open-questions).
