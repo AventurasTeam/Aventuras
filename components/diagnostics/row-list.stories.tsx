@@ -850,6 +850,19 @@ async function expectReading(row: { testId: string; top: number }) {
   await expectInPlace(row)
 }
 
+/** Uncovers the list and checks every frame that draws rows; the first has none, they mount in it. */
+async function expectReadingFromTheFirstRows(row: { testId: string; top: number }) {
+  pressNow(COVER)
+  let drawn = 0
+  for (let frame = 0; frame < 12; frame += 1) {
+    await frames(1)
+    if (screen.queryAllByTestId(/^demo-row-/).length === 0) continue
+    drawn += 1
+    await expectReading(row)
+  }
+  await expect(drawn).toBeGreaterThan(5)
+}
+
 /**
  * Covered by another screen, the list has no size at all. Shown again, it is where the reader left
  * it, and scrolling up from there rests in place.
@@ -864,10 +877,7 @@ export const UncoveredListKeepsThePlace: Story = {
     pressNow(COVER)
     await settle()
     await expect(list.getClientRects()).toHaveLength(0)
-    pressNow(COVER)
-    // One frame to be measured, one to draw its rows.
-    await frames(3)
-    await expectReading(read)
+    await expectReadingFromTheFirstRows(read)
 
     for (let step = 0; step < 15; step += 1) {
       scroller().scrollTop -= 60
@@ -877,6 +887,25 @@ export const UncoveredListKeepsThePlace: Story = {
     const before = topRow()
     await settle()
     await expectInPlace(before)
+  },
+}
+
+/**
+ * The same at the end of the list, where a row that lost its height while covered would let the
+ * browser clamp the offset for good.
+ */
+export const UncoveredListKeepsItsEnd: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(scroller().scrollHeight - scroller().clientHeight)
+    // Rows measured on arrival shorten the list, so reach its real end.
+    scroller().scrollTop = scroller().scrollHeight
+    await settle()
+    const read = topRow()
+    pressNow(COVER)
+    await settle()
+    await expectReadingFromTheFirstRows(read)
   },
 }
 
@@ -895,10 +924,8 @@ export const InsertsWhileCoveredKeepThePlace: Story = {
     pressNow(ADD_AT_3)
     await settle()
     await expect(list.getClientRects()).toHaveLength(0)
-    pressNow(COVER)
-    await frames(3)
+    await expectReadingFromTheFirstRows(read)
     await expect(listSize()).toBe('202')
-    await expectReading(read)
     await settle()
     await expectReading(read)
   },
