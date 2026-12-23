@@ -67,7 +67,12 @@ export async function* retrievalPhase(
   // turn forever holding the hard gate, with a Cancel that reaches nothing.
   const bounded = boundedSignal(ctx.abortSignal, EMBED_TIMEOUT_MS)
   try {
-    return yield* boundedRetrieval(ctx, working.set, bounded)
+    const result = yield* boundedRetrieval(ctx, working.set, bounded)
+    // A cancel landing during a failure's capture write is past that path's check, and still wins.
+    return result.status === 'failed' && ctx.abortSignal.aborted ? { status: 'aborted' } : result
+  } catch (error) {
+    if (ctx.abortSignal.aborted) return { status: 'aborted' }
+    throw error
   } finally {
     bounded.dispose()
   }
@@ -194,40 +199,49 @@ async function* boundedRetrieval(
     return embedder
   }
 
-  // The row generation-context builds `sceneMetadata` from, so the pools are
-  // scoped to the scene the prompt shows rather than to a second derivation off
-  // whatever kind sits at the reader window's tail.
-  const lastNarrative = await readSceneSource(ctx.db, branchId)
-  const scene = inheritedEntryMetadata(lastNarrative?.metadata)
-  const characterIds = new Set(entities.filter((e) => e.kind === 'character').map((e) => e.id))
-  // retrieval.md → POV-awareness scope queries `sceneEntities ∩ characters`, and the lead;
-  // sceneEntities itself is kind-mixed (data-model.md → Entry metadata shape).
-  const sceneCharacterIds = awarenessScope(
-    scene.sceneEntities.filter((id) => characterIds.has(id)),
-    resolveLeadLogged(new Map(entities.map((e) => [e.id, e])), branchId, 'per-turn-retrieval')
-      ?.id ?? null,
-    open.definition,
-  )
-  // The same window generation-context composes for the prompt, so the capture
-  // prices what the pools actually competed against rather than re-deriving the
-  // mode rule. Priced on the prose alone: the per-turn template wraps entries in
-  // bare newlines, so this reads as a lower bound the way the floor's own rows
-  // do (probe.md → Structural floor).
-  promptBuffer = (await readPromptBuffer(ctx.db, branchId, open.settings))
-    .map((e) => promptProse(e))
-    .join('\n')
+  let lastNarrative: Awaited<ReturnType<typeof readSceneSource>>
+  let scene: ReturnType<typeof inheritedEntryMetadata>
+  let sceneCharacterIds: string[]
+  try {
+    // The row generation-context builds `sceneMetadata` from, so the pools are
+    // scoped to the scene the prompt shows rather than to a second derivation off
+    // whatever kind sits at the reader window's tail.
+    lastNarrative = await readSceneSource(ctx.db, branchId)
+    scene = inheritedEntryMetadata(lastNarrative?.metadata)
+    const characterIds = new Set(entities.filter((e) => e.kind === 'character').map((e) => e.id))
+    // retrieval.md → POV-awareness scope queries `sceneEntities ∩ characters`, and the lead;
+    // sceneEntities itself is kind-mixed (data-model.md → Entry metadata shape).
+    sceneCharacterIds = awarenessScope(
+      scene.sceneEntities.filter((id) => characterIds.has(id)),
+      resolveLeadLogged(new Map(entities.map((e) => [e.id, e])), branchId, 'per-turn-retrieval')
+        ?.id ?? null,
+      open.definition,
+    )
+    // The same window generation-context composes for the prompt, so the capture
+    // prices what the pools actually competed against rather than re-deriving the
+    // mode rule. Priced on the prose alone: the per-turn template wraps entries in
+    // bare newlines, so this reads as a lower bound the way the floor's own rows
+    // do (probe.md → Structural floor).
+    promptBuffer = (await readPromptBuffer(ctx.db, branchId, open.settings))
+      .map((e) => promptProse(e))
+      .join('\n')
 
-  // Its own read, not a slice of the buffer above — protectedBuffer can make the prompt window
-  // narrower than scanEntries (retrieval.md → Keyword scan surface).
-  const scanEntries = await readScanEntries(
-    ctx.db,
-    branchId,
-    open.settings.keywordRetrieval.scanEntries,
-  )
-  scanText = buildScanText({
-    userAction: tail?.kind === 'user_action' ? tail.content : '',
-    trailing: scanEntries,
-  })
+    // Its own read, not a slice of the buffer above — protectedBuffer can make the prompt window
+    // narrower than scanEntries (retrieval.md → Keyword scan surface).
+    const scanEntries = await readScanEntries(
+      ctx.db,
+      branchId,
+      open.settings.keywordRetrieval.scanEntries,
+    )
+    scanText = buildScanText({
+      userAction: tail?.kind === 'user_action' ? tail.content : '',
+      trailing: scanEntries,
+    })
+  } catch (error) {
+    if (ctx.abortSignal.aborted) return { status: 'aborted' }
+    await failUnexpected('pre_read', error, null)
+    throw error
+  }
 
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
   // The pre-reads take no signal and run on past an expiry; the pass must not start after one.
@@ -307,9 +321,16 @@ async function* boundedRetrieval(
       },
     )
   } catch (error) {
-    // The run files a fault by what was thrown, so the wrapper never leaves the phase
-    // (generation-pipeline.md → Fatal error categories).
-    throw error instanceof RetrievalFaultError ? error.cause : error
+    if (ctx.abortSignal.aborted) return { status: 'aborted' }
+    // Captured at the stage the pass reached. The run files a fault by what was thrown, so the
+    // wrapper never leaves the phase (generation-pipeline.md → Fatal error categories).
+    if (error instanceof RetrievalFaultError) {
+      await failUnexpected(error.stage, error.cause, error.partial)
+      throw error.cause
+    }
+    // Thrown before the pass began, composing its embed deps.
+    await failUnexpected('sync', error, null)
+    throw error
   } finally {
     bounded.dispose()
   }

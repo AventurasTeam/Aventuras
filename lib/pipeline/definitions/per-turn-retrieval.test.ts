@@ -52,6 +52,7 @@ import {
   type RetrievalSuccess,
   type RetrievalTimings,
   type RetrievalType,
+  type buildScanText,
   type readPromptBuffer,
   type readScanEntries,
   type runRetrieval,
@@ -96,6 +97,7 @@ const {
   resolveStorySwapConfigLiveMock,
   readPromptBufferMock,
   readScanEntriesMock,
+  buildScanTextMock,
   countTokensMock,
   tokenizer,
 } = vi.hoisted(() => ({
@@ -106,6 +108,7 @@ const {
   resolveStorySwapConfigLiveMock: vi.fn<typeof resolveStorySwapConfigLive>(),
   readPromptBufferMock: vi.fn<typeof readPromptBuffer>(),
   readScanEntriesMock: vi.fn<typeof readScanEntries>(),
+  buildScanTextMock: vi.fn<typeof buildScanText>(),
   countTokensMock: vi.fn<typeof countTokens>(),
   tokenizer: { failsOn: null as string | null },
 }))
@@ -115,6 +118,7 @@ vi.mock('@/lib/retrieval', async (importOriginal) => {
   // The real reads, watched: a case makes one reject or stall.
   readPromptBufferMock.mockImplementation(actual.readPromptBuffer as typeof readPromptBuffer)
   readScanEntriesMock.mockImplementation(actual.readScanEntries as typeof readScanEntries)
+  buildScanTextMock.mockImplementation(actual.buildScanText as typeof buildScanText)
   const count = actual.countTokens as typeof countTokens
   countTokensMock.mockImplementation((text) => {
     if (text === tokenizer.failsOn) throw new Error('tokenizer gone')
@@ -126,6 +130,7 @@ vi.mock('@/lib/retrieval', async (importOriginal) => {
     runRetrieval: runRetrievalMock,
     readPromptBuffer: readPromptBufferMock,
     readScanEntries: readScanEntriesMock,
+    buildScanText: buildScanTextMock,
   }
 })
 
@@ -571,6 +576,27 @@ function loreWithVector(id: string): Candidate {
   }
 }
 
+// A pass that failed at KNN: its queries and floor were built, no pool had been ranked.
+function knnPartial(): RetrievalPartial {
+  const keep: Entity = {
+    ...entity('loc_keep', 'location', 'The Keep'),
+    state: { parent_location_id: null },
+  }
+  return retrievalPartial({
+    stage: 'knn',
+    queries: queryStack(),
+    floor: buildStructuralFloor({
+      entities: [keep],
+      storeEntities: [keep],
+      lore: [],
+      threads: [],
+      sceneEntityIds: [],
+      currentLocationId: 'loc_keep',
+      disabledPlaceIds: new Set(),
+    }),
+  })
+}
+
 function lastParams(): RetrievalParams {
   const call = runRetrievalMock.mock.calls.at(-1)
   if (!call) throw new Error('runRetrieval was never called')
@@ -593,6 +619,7 @@ beforeEach(() => {
   resolveStorySwapConfigLiveMock.mockClear()
   readPromptBufferMock.mockClear()
   readScanEntriesMock.mockClear()
+  buildScanTextMock.mockClear()
   countTokensMock.mockClear()
   tokenizer.failsOn = null
   vi.mocked(listInstalledLocal).mockReset()
@@ -2616,6 +2643,23 @@ describe('retrieval phase — failure captures before the pass', () => {
     expect(captureRows(sqlite)).toEqual([])
   })
 
+  it('writes nothing and starts no pass for a cancel during a pre-read inside the bound', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const controller = new AbortController()
+    readScanEntriesMock.mockImplementationOnce(async () => {
+      controller.abort()
+      return []
+    })
+
+    const { result } = await runRetrievalPhase(controller.signal, runInTransaction)
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(captureRows(sqlite)).toEqual([])
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
   it('writes nothing and starts no pass for a cancel during a pre-read, the bound expired too', async () => {
     const { sqlite, runInTransaction } = await probeDb()
     setAppGate(true)
@@ -3140,6 +3184,440 @@ describe('retrieval phase — failure captures before the pass', () => {
       expect(peekCaptureMode()).toBe('deep')
     },
   )
+})
+
+describe('retrieval phase — failure captures in the pre-reads and the pass', () => {
+  const DB_LOCKED = 'database is locked'
+
+  it.each<[string, (error: Error) => Promise<void> | void, number]>([
+    [
+      'the scene source read',
+      async (error) => {
+        const entryReads = await import('./entry-reads')
+        vi.spyOn(entryReads, 'readSceneSource').mockRejectedValueOnce(error)
+      },
+      0,
+    ],
+    [
+      'the prompt buffer read',
+      (error) => {
+        readPromptBufferMock.mockRejectedValueOnce(error)
+      },
+      0,
+    ],
+    [
+      'the scan entries read',
+      (error) => {
+        readScanEntriesMock.mockRejectedValueOnce(error)
+      },
+      9,
+    ],
+    [
+      "the scan text's build",
+      (error) => {
+        buildScanTextMock.mockImplementationOnce(() => {
+          throw error
+        })
+      },
+      9,
+    ],
+  ])(
+    'captures a fault in %s at pre_read with what was read before it, and rethrows it',
+    async (_what, arrange, bufferTokens) => {
+      const { sqlite, runInTransaction } = await probeDb()
+      setAppGate(true)
+      seedProbeStory({ probe_mode_active: true })
+      const error = new Error(DB_LOCKED)
+      await arrange(error)
+      const log = spyLogger()
+
+      await expect(runRetrievalPhase(undefined, runInTransaction, undefined, log)).rejects.toBe(
+        error,
+      )
+
+      const { row, payload } = onlyCapture(sqlite)
+      expect(row.failure_reason).toBe('unexpected')
+      expect(payload).toMatchObject({
+        failure_reason: 'unexpected',
+        failure_stage: 'pre_read',
+        failure_detail: DB_LOCKED,
+        prompt_buffer_tokens: bufferTokens,
+        scan_text: '',
+      })
+      expectNothingRanked(payload)
+      expect(log.warn.mock.calls).toEqual([
+        ['retrieval.unexpected_failed', { stage: 'pre_read', detail: DB_LOCKED }],
+      ])
+      expect(runRetrievalMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it('writes nothing and returns aborted for a pre-read fault a cancel raced', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const controller = new AbortController()
+    readScanEntriesMock.mockImplementationOnce(async () => {
+      controller.abort()
+      throw new Error('interrupted')
+    })
+
+    const { result, log } = await runRetrievalPhase(controller.signal, runInTransaction)
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(captureRows(sqlite)).toEqual([])
+    expect(log.warn).not.toHaveBeenCalled()
+  })
+
+  // The cause, never the wrapper: a non-embedder fault must reach the orchestrator as itself.
+  it('captures a pass fault at its stage with the partial it reached, and rethrows the cause', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const cause = new Error('vec0: no such column: distance')
+    runRetrievalMock.mockRejectedValue(new RetrievalFaultError(cause, 'knn', knnPartial()))
+    const log = spyLogger()
+
+    await expect(runRetrievalPhase(undefined, runInTransaction, undefined, log)).rejects.toBe(cause)
+
+    const { row, payload } = onlyCapture(sqlite)
+    expect(row.failure_reason).toBe('unexpected')
+    expect(payload).toMatchObject({
+      failure_reason: 'unexpected',
+      failure_stage: 'knn',
+      failure_detail: 'vec0: no such column: distance',
+      prompt_buffer_tokens: 9,
+      scan_text: 'I draw the blade.\nThe keep stands.',
+    })
+    expect(payload.queries.map((q) => q.text)).toEqual([...QUERY_TEXTS])
+    expect(payload.structural_floor.map((r) => r.target_id)).toEqual(['loc_keep'])
+    expect(log.warn.mock.calls).toEqual([
+      ['retrieval.unexpected_failed', { stage: 'knn', detail: 'vec0: no such column: distance' }],
+    ])
+  })
+
+  it.each<[string, (controller: AbortController) => void]>([
+    [
+      'a pass fault',
+      (controller) => {
+        runRetrievalMock.mockImplementation(async () => {
+          controller.abort()
+          throw new RetrievalFaultError(new Error('vec0: interrupted'), 'knn', knnPartial())
+        })
+      },
+    ],
+    [
+      'a throw composing the embed deps',
+      (controller) => {
+        composeRetrievalEmbedDepsMock.mockImplementationOnce(() => {
+          controller.abort()
+          throw new Error('no embed bridge')
+        })
+      },
+    ],
+  ])('writes nothing and returns aborted for %s a cancel raced', async (_what, arrange) => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const controller = new AbortController()
+    arrange(controller)
+
+    const { result, log } = await runRetrievalPhase(controller.signal, runInTransaction)
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(captureRows(sqlite)).toEqual([])
+    expect(log.warn).not.toHaveBeenCalled()
+  })
+
+  it('captures a throw composing the embed deps at sync with nothing reached, and rethrows it', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const error = new Error('no embed bridge')
+    composeRetrievalEmbedDepsMock.mockImplementationOnce(() => {
+      throw error
+    })
+    const log = spyLogger()
+
+    await expect(runRetrievalPhase(undefined, runInTransaction, undefined, log)).rejects.toBe(error)
+
+    const { payload } = onlyCapture(sqlite)
+    expect(payload).toMatchObject({
+      failure_reason: 'unexpected',
+      failure_stage: 'sync',
+      failure_detail: 'no embed bridge',
+    })
+    expectNothingRanked(payload)
+    expect(log.warn.mock.calls).toEqual([
+      ['retrieval.unexpected_failed', { stage: 'sync', detail: 'no embed bridge' }],
+    ])
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
+  // Only the outer signal makes a stop: a fault raised past the bound is still the fault.
+  it.each<[string, string, (error: Error) => void]>([
+    [
+      'a pre-read fault',
+      'pre_read',
+      (error) => {
+        readScanEntriesMock.mockImplementationOnce(async () => {
+          vi.advanceTimersByTime(300_000)
+          throw error
+        })
+      },
+    ],
+    [
+      'a pass fault',
+      'knn',
+      (error) => {
+        runRetrievalMock.mockImplementation(async () => {
+          vi.advanceTimersByTime(300_000)
+          throw new RetrievalFaultError(error, 'knn', knnPartial())
+        })
+      },
+    ],
+    [
+      'a throw composing the embed deps',
+      'sync',
+      (error) => {
+        composeRetrievalEmbedDepsMock.mockImplementationOnce(() => {
+          vi.advanceTimersByTime(300_000)
+          throw error
+        })
+      },
+    ],
+  ])(
+    'captures %s raised after the bound expired as unexpected, and rethrows it',
+    async (_what, stage, arrange) => {
+      const { sqlite, runInTransaction } = await probeDb()
+      setAppGate(true)
+      seedProbeStory({ probe_mode_active: true })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const error = new Error(DB_LOCKED)
+      arrange(error)
+
+      await expect(runRetrievalPhase(undefined, runInTransaction)).rejects.toBe(error)
+
+      expect(onlyCapture(sqlite).payload).toMatchObject({
+        failure_reason: 'unexpected',
+        failure_stage: stage,
+        failure_detail: DB_LOCKED,
+      })
+    },
+  )
+
+  // The check ahead of each capture has passed by then, and the cancel still wins.
+  it.each<[string, () => void]>([
+    [
+      'a resolve throw',
+      () => {
+        vi.mocked(listInstalledLocal).mockRejectedValueOnce(new Error('listing failed'))
+      },
+    ],
+    [
+      'a returned resolve failure',
+      () => {
+        vi.mocked(listInstalledLocal).mockResolvedValueOnce([])
+      },
+    ],
+    [
+      'an expiry at resolve',
+      () => {
+        vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
+          vi.advanceTimersByTime(300_000)
+          return [installedModel('Xenova/all-MiniLM-L6-v2')]
+        })
+      },
+    ],
+    [
+      'a pre-read throw',
+      () => {
+        readScanEntriesMock.mockRejectedValueOnce(new Error(DB_LOCKED))
+      },
+    ],
+    [
+      'an expiry at pre_read',
+      () => {
+        readScanEntriesMock.mockImplementationOnce(async () => {
+          vi.advanceTimersByTime(300_000)
+          return []
+        })
+      },
+    ],
+    [
+      'a pass fault',
+      () => {
+        runRetrievalMock.mockRejectedValue(
+          new RetrievalFaultError(new Error(DB_LOCKED), 'knn', knnPartial()),
+        )
+      },
+    ],
+    [
+      'a throw composing the embed deps',
+      () => {
+        composeRetrievalEmbedDepsMock.mockImplementationOnce(() => {
+          throw new Error('no embed bridge')
+        })
+      },
+    ],
+    [
+      'a failure the pass returned',
+      () => {
+        runRetrievalMock.mockResolvedValue(
+          retrievalFailure({ reason: 'call', detail: 'provider unreachable', staleCount: null }),
+        )
+      },
+    ],
+  ])(
+    'returns aborted for a cancel that lands during the capture write of %s',
+    async (_what, arrange) => {
+      setAppGate(true)
+      seedProbeStory({ probe_mode_active: true })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      arrange()
+      const controller = new AbortController()
+      const write = vi.fn<DbCtx['runInTransaction']>(async () => {
+        // A turn of the event loop first, so a write the phase does not await misses the cancel.
+        await new Promise((resolve) => setImmediate(resolve))
+        controller.abort()
+      })
+
+      const { result } = await runRetrievalPhase(controller.signal, write)
+
+      expect(result).toEqual({ status: 'aborted' })
+      expect(write).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  // Only a failure turns into a stop after the fact: the bumps are already dispatched.
+  it('stays completed for a cancel that lands after the last awareness bump', async () => {
+    seedOpenStory()
+    const controller = new AbortController()
+    const log = spyLogger()
+    log.debug.mockImplementation((event) => {
+      if (event === 'retrieval.bump_dispatch') controller.abort()
+    })
+
+    const { result } = await runRetrievalPhase(controller.signal, undefined, undefined, log)
+
+    expect(controller.signal.aborted).toBe(true)
+    expect(result).toEqual({ status: 'completed' })
+  })
+
+  it('captures a failed sync embed at sync with its own reason and detail', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    runRetrievalMock.mockResolvedValue(
+      retrievalFailure(
+        { reason: 'call', detail: 'embedder session died', staleCount: 4 },
+        { stage: 'sync' },
+      ),
+    )
+
+    const { result } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toEqual({
+      status: 'failed',
+      error: { kind: 'embedder', reason: 'call', detail: 'embedder session died', staleCount: 4 },
+    })
+    expect(onlyCapture(sqlite).payload).toMatchObject({
+      failure_reason: 'call',
+      failure_stage: 'sync',
+      failure_detail: 'embedder session died',
+    })
+  })
+
+  // An empty pool is a cold start, not a failure.
+  it('writes all three failure fields null for a pass over an empty pool', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    runRetrievalMock.mockResolvedValue(retrievalSuccess())
+
+    const { result } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toEqual({ status: 'completed' })
+    const { row, payload } = onlyCapture(sqlite)
+    expect(row.failure_reason).toBeNull()
+    expect(payload).toMatchObject({
+      failure_reason: null,
+      failure_stage: null,
+      failure_detail: null,
+    })
+    expect(Object.values(payload.funnels).map((f) => f.pool_size)).toEqual([0, 0, 0, 0, 0])
+  })
+
+  // With the probe off, the log is the only record of the stage.
+  it('logs an unexpected fault with both gates off, writing no capture', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    seedProbeStory({ probe_mode_active: false })
+    const error = new Error(DB_LOCKED)
+    readScanEntriesMock.mockRejectedValueOnce(error)
+    const log = spyLogger()
+
+    await expect(runRetrievalPhase(undefined, runInTransaction, undefined, log)).rejects.toBe(error)
+
+    expect(captureRows(sqlite)).toEqual([])
+    expect(log.warn).toHaveBeenCalledWith('retrieval.unexpected_failed', {
+      stage: 'pre_read',
+      detail: DB_LOCKED,
+    })
+  })
+
+  // The log carries the value the capture stores, a known key redacted.
+  it('logs and captures an unexpected fault with a known key redacted', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    registerProviderSecrets({ apiKey: 'sk-live-4f9a2c7e1b' })
+    const error = new Error('scan read failed: auth sk-live-4f9a2c7e1b rejected')
+    readScanEntriesMock.mockRejectedValueOnce(error)
+    const log = spyLogger()
+
+    await expect(runRetrievalPhase(undefined, runInTransaction, undefined, log)).rejects.toBe(error)
+
+    const redacted = 'scan read failed: auth *** rejected'
+    expect(log.warn).toHaveBeenCalledWith('retrieval.unexpected_failed', {
+      stage: 'pre_read',
+      detail: redacted,
+    })
+    expect(onlyCapture(sqlite).payload.failure_detail).toBe(redacted)
+  })
+
+  // A capture that fails to write never replaces the error the phase rethrows.
+  it('rethrows the pre-read fault itself when the capture write rejects too', async () => {
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const error = new Error(DB_LOCKED)
+    readScanEntriesMock.mockRejectedValueOnce(error)
+    const failing = vi.fn<DbCtx['runInTransaction']>().mockRejectedValue(new Error('disk full'))
+
+    await expect(runRetrievalPhase(undefined, failing)).rejects.toBe(error)
+
+    expect(failing).toHaveBeenCalledTimes(1)
+  })
+
+  it('captures a thrown string inside the pass as its text and rethrows the string', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    runRetrievalMock.mockRejectedValue(
+      new RetrievalFaultError(
+        'vec0 bridge gone',
+        'source_load',
+        retrievalPartial({ stage: 'source_load' }),
+      ),
+    )
+
+    await expect(runRetrievalPhase(undefined, runInTransaction)).rejects.toBe('vec0 bridge gone')
+
+    expect(onlyCapture(sqlite).payload).toMatchObject({
+      failure_reason: 'unexpected',
+      failure_stage: 'source_load',
+      failure_detail: 'vec0 bridge gone',
+    })
+  })
 })
 
 // What the probe's capture list names a capture by (probe.md → What gets captured).
