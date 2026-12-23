@@ -29,7 +29,7 @@ describe('parseSqliteFailure', () => {
     expect(parseSqliteFailure(m.message)).toStrictEqual(m.expected)
   })
 
-  // Each binding puts its own text before SQLite's, and a caller may add more.
+  // Electron's IPC and expo-sqlite each put text before SQLite's, and a caller may add more.
   it.each(labelled)('parses %s inside a further wrapper', (_label, m) => {
     expect(parseSqliteFailure(`Uncaught (in promise) ${m.message}`)).toStrictEqual(m.expected)
   })

@@ -4,7 +4,7 @@ export type ParsedSqliteFailure = { tableName?: string; constraintViolated: stri
 const IDENT = '[A-Za-z_][A-Za-z0-9_]*'
 const COLUMN = `${IDENT}\\.${IDENT}`
 
-// Searched, never anchored: each binding wraps SQLite's text in a prefix of its own.
+// Searched, never anchored: Electron's IPC and expo-sqlite each put text before SQLite's.
 const UNIQUE_INDEX = new RegExp(`UNIQUE constraint failed: index '(${IDENT})'`)
 const UNIQUE_COLUMNS = new RegExp(`UNIQUE constraint failed: (${COLUMN}(?:, ${COLUMN})*)`)
 const NOT_NULL = new RegExp(`NOT NULL constraint failed: (${COLUMN})`)

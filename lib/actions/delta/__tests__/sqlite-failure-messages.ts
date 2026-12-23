@@ -1,5 +1,5 @@
 // Captured through the app's runInTransaction on each shipped runtime: unit tests run Node's
-// SQLite, whose wrapper around SQLite's text is neither of these.
+// SQLite, which adds nothing to SQLite's text.
 
 export type SqliteFailureKind =
   | 'unique-primary-key'
