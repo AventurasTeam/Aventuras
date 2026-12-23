@@ -1103,9 +1103,9 @@ for `metadata` diagnostic blobs, `chapters`, `translations`,
 `Aria's view: "rival" → "ally"` / `Kael's view: …`, falling back
 to `Character A's view` / `Character B's view` when unnamed), and
 all display-collision rules (NFC/whitespace cancellation,
-on-collision diff-centered term windows, and `#<shortId>` namesake
-ref disambiguation across every table and `All branches`, with no
-extra `DiffCacheEntry` fields).
+on-collision diff-centered term windows, whole terms where those still
+match, and `#<shortId>` namesake ref disambiguation across every table
+and `All branches`, with no extra `DiffCacheEntry` fields).
 
 #### Row identity and branch attribution (`All branches` scope)
 

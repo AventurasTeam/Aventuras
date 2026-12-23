@@ -1845,7 +1845,9 @@ blanks and repeats of one cleaned string, keeping the first;
 normalized term, and `newTerms` does the same for the terms a list
 lacks. `entities/register.ts` keeps `termLists` `match: 'exact'` for
 `traits`, `drives`, and `agenda` so historical reverse-replay semantics
-stay unchanged.
+stay unchanged. A write that cleans a term stored in an older spelling
+counts as that write's change to the term, as any respelling does
+([Reverse-replay](./generation-pipeline.md#reverse-replay)).
 
 Some writes change a row and log no delta: a reversal's ref clear (a
 place's parent, a character's faction), the views a reversal nulls on a

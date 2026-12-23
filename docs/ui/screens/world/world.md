@@ -901,8 +901,8 @@ Iron Pact (#c3d4)`, `Iron Pact (deleted, #a1b2) → Iron Pact (deleted,
   count (`none → 3 items`, `3 items → 4 items`, or `updated` when
   counts match and contents changed); `metadata.cutOff` shows `cause`
   (`none → max-output`, `max-output → window`, or `updated`); and
-  `metadata.systemFailure` shows `kind` (`none → provider`, or
-  `updated`).
+  `metadata.systemFailure` shows `kind` (`none → provider`,
+  `provider → window`, or `updated`).
 - **Sideless relationship views** (Diagnostics surfaces with `side: null`)
   resolve `a`'s and `b`'s names from live entities on the row's branch,
   then `entry.names` via `entry.pairIds`, reading `{{name}}'s view`
