@@ -135,6 +135,21 @@ describe('pass-boost', () => {
       payload.funnels[type].selected_count,
     )
   })
+
+  // Both weights stay above 0: zeroing action would move every score even with no summary query.
+  it.each(TYPES)('moves a %s score when weight shifts from the action to the summary', (type) => {
+    const { params } = fixture.inputs
+    const shifted = oracleRank(fixture, type, {
+      params: { ...params, weights: { ...params.weights, action: 0.1, summary: 0.4 } },
+    })
+    const captured = new Map(payload.pools[type].map((r) => [r.target_id, r.final_score]))
+    const moves = shifted.traces.map((t) =>
+      Math.abs(t.finalScore - (captured.get(t.id) ?? Number.NaN)),
+    )
+
+    // Equal slots still differ by rounding, so the move has to be a real one.
+    expect(Math.max(...moves)).toBeGreaterThan(0.01)
+  })
 })
 
 describe.each(INJECT_VARIANTS)('$name', (fixture) => {
@@ -175,14 +190,15 @@ describe('pre-filtered', () => {
     expect(tail.some((r) => r.kw_boost_value > 0)).toBe(true)
   })
 
-  it('lifts a tail row into the kept set under a kwBoost of 0.6', () => {
+  it('lifts both tail rows with a keyword hit into the kept set under a kwBoost of 0.6', () => {
     const kept = oracleRank(fixture, 'happenings', {
       params: { ...fixture.inputs.params, kwBoost: 0.6 },
     })
       .traces.filter((t) => t.mmrRank !== null)
       .map((t) => t.id)
 
-    expect(kept.some((id) => tail.some((r) => r.target_id === id))).toBe(true)
+    expect(tail.map((r) => r.target_id)).toEqual(expect.arrayContaining(['hp_4', 'hp_7']))
+    expect(kept).toEqual(expect.arrayContaining(['hp_4', 'hp_7']))
   })
 })
 
