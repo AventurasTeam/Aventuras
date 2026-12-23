@@ -2124,6 +2124,45 @@ describe('diffProse — the cut on collision', () => {
     ).toBe('Agenda: added "…broken keep at dawn", removed "…broken keep at midnight"')
   })
 
+  it('reads two added terms sharing their head by the window at their difference', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { agenda: [] } },
+          {
+            state: {
+              standing: 'feared',
+              agenda: [
+                'the oath sworn beneath the broken keep at dawn',
+                'the oath sworn beneath the broken keep at dusk',
+              ],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Agenda: added "…broken keep at dawn", "…broken keep at dusk"')
+  })
+
+  it('reads two removed terms sharing their head by the window at their difference', () => {
+    expect(
+      diffProse(
+        entryOf(
+          {
+            state: {
+              agenda: [
+                'the oath sworn beneath the broken keep at dawn',
+                'the oath sworn beneath the broken keep at dusk',
+              ],
+            },
+          },
+          { state: { standing: 'feared', agenda: [] } },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Agenda: removed "…broken keep at dawn", "…broken keep at dusk"')
+  })
+
   // Common prefixes: old banner/red banner 57, either with dusk 43. Positions: added in the new
   // list's order (old banner 0, dusk 1), then removed (red banner 2). Dusk ties at 43 and takes
   // old banner, the earlier; red banner would cut it alike.
