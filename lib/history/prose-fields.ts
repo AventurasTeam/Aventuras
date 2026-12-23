@@ -13,7 +13,7 @@ export type DiffTable = HistoryTable | HistoryLinkTable | DiagnosticsTable
 
 /**
  * The twelve delta-logged tables: the four row tables World and Plot History list, their three
- * link tables, then the five only the Diagnostics Hub lists.
+ * link tables, then the five they don't list.
  */
 export const DIFF_TABLES: readonly DiffTable[] = [
   ...HISTORY_TABLES,

@@ -35,7 +35,10 @@ export type DiffCacheEntry = DiffValues & {
 }
 
 export type WalkResult = {
-  /** Every listed update in the chain from the oldest requested on, requested or not, by id. */
+  /**
+   * Every update in the chain from the oldest requested on, by id; a retrieval bump only when
+   * requested.
+   */
   readonly entries: ReadonlyMap<string, DiffCacheEntry>
   /** Requested ids absent from their chain: pruned after their row loaded. */
   readonly gone: ReadonlySet<string>

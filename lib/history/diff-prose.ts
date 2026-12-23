@@ -418,7 +418,7 @@ type RefNamer = (id: string) => string
 
 /**
  * The names one clause gives its refs (world.md → Change prose, the ref bullet): ids whose base
- * labels match each append a short id, so two namesakes never read alike.
+ * labels match each append a short id.
  */
 function refNamer(
   ids: readonly (string | null | undefined)[],

@@ -60,8 +60,8 @@ const entryIndex = vi.hoisted(() => ({
 }))
 vi.mock('@/hooks/use-entry-index', () => ({ useEntryIndex: () => entryIndex }))
 
-// Every context the host hands the prose. World's chapter and world-time lookups show in no
-// output, since none of its seven tables holds either field.
+// Every context the host hands the prose. Its chapter and world-time lookups show in no output:
+// no field of World's and Plot's seven tables is worded as a chapter or a world time.
 const prose = vi.hoisted(() => ({ contexts: [] as ProseContext[] }))
 vi.mock('@/lib/history', async (importOriginal) => {
   const actual = await importOriginal<{

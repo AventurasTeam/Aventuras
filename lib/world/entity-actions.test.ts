@@ -986,7 +986,8 @@ describe('retiring a place', () => {
   })
 })
 
-// World's own History reads entities with no ref to name and no chapter or world time.
+// No chapter or world time, as World's History hands diffProse. The case diffing through it changes
+// traits alone, so neither name lookup is asked.
 const WORLD_PROSE: ProseContext = {
   table: 'entities',
   side: null,

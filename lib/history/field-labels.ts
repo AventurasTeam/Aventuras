@@ -8,7 +8,7 @@ import { HISTORY_LINK_TABLES, type HistoryLinkTable, type LinkSide } from './lin
 export const HISTORY_TABLES = ['entities', 'lore', 'threads', 'happenings'] as const
 export type HistoryTable = (typeof HISTORY_TABLES)[number]
 
-/** The five delta-logged tables World and Plot History don't list; the Diagnostics Hub does. */
+/** The five delta-logged tables World and Plot History don't list. */
 export const DIAGNOSTICS_TABLES = [
   'story_entries',
   'chapters',
