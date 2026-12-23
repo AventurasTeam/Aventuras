@@ -768,6 +768,12 @@ Docs and gates:
 - **`Metadata: none → recorded` shows when no expanded metadata path
   renders**, beside whatever the row's other columns read, at metadata's
   place in payload order.
+- **The compiler holds criterion 7's updatable columns, not a test.** The
+  new tables' kinds and labels are keyed off their writers' patch types
+  (`ByPath` in `lib/history/field-labels.ts`), so a column a writer gains
+  doesn't compile until it has both. `story_entries` lists its four
+  columns by hand, since its three writers share no patch type. The
+  metadata keys keep their test too.
 - **`chapters` is walked from the live row only.** No chapter delete
   exists: removing a chapter reverses its close, which prunes the chain.
 - **A relationship's held copy comes from an entity's delete only.** The

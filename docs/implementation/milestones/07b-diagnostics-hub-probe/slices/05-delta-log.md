@@ -318,9 +318,9 @@ function matchDeltaLogText(text: string, maps: ReadonlyMap<string, DeltaNameMap>
   per branch of the story. The bench prices the load.
 - **The match** runs in memory, on substrings, as canon's Tab 5 filter
   says, where World matches word starts
-  (`lib/history/field-labels.ts:273-275`). Text is compared through
-  `searchText` (`:267`). The matched text is the whole display name,
-  table prefix included, so `Entity` matches every entity row.
+  (`startsAWord` in `lib/history/field-labels.ts`). Text is compared
+  through `searchText`, beside it. The matched text is the whole display
+  name, table prefix included, so `Entity` matches every entity row.
 - **The ids reach SQL keyed on branch, table and row id together.**
   `inJsonList` keys one column (`lib/history/link-ends.ts:113-115`), so
   the arm binds one JSON array of the three joined, or of triples; a
@@ -409,7 +409,7 @@ function loadDeltaLookups(
   never reads the working-set stores
   (`components/history/history-tab.tsx:54-71`), which hold one branch
   and would mark every other branch's refs deleted
-  (`lib/history/diff-prose.ts:298-304`).
+  (`baseRef` in `lib/history/diff-prose.ts`).
 - **Two passes.** A page's own ids load with the page; the ids the
   prose names (`refIdsOf`, which 7b.3 widens to `pairIds`) are known
   only once its diffs land. A row whose prose names an id its lookups
@@ -447,7 +447,7 @@ function loadDeltaLookups(
   its branch's `liveName`, `entryLabel`, `chapterLabel` and
   `formatWorldTime`. Null keeps the keys-only summary. A mistyped path
   warns once per walk result, as World's host does
-  (`history-tab.tsx:155-169`).
+  (`history-tab.tsx:158-172`).
 
 ### `useDiffOutcomes` on composite keys (C4)
 
@@ -456,7 +456,7 @@ function loadDeltaLookups(
   through one exported helper both hosts use. Its query keys
   (`['diff', branchId, id]`, `:32`) and its eviction duties stay.
 - Its input widens so the hub can pass its deltas; the History tab,
-  its one other caller (`history-tab.tsx:116,199,230`), reads outcomes
+  its one other caller (`history-tab.tsx:116,202,233`), reads outcomes
   by the same key.
 
 ### `DeltaLogRow.branchLabel`
@@ -778,8 +778,8 @@ of R2's and makes the rest:
   badge.
 - Comments: `use-diff-outcomes.ts:42` ("by delta id"), and two in
   `lib/history/diff-prose.ts` that name the working set as every host's
-  source of live names, which the hub's isn't: `:24` (`liveName`'s doc)
-  and `:298` (a ref the working set lacks is gone).
+  source of live names, which the hub's isn't: `liveName`'s doc on
+  `ProseContext`, and `baseRef`'s (a ref the working set lacks is gone).
 
 ## Scope: out
 

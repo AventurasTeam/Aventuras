@@ -584,7 +584,7 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
   hub never reads names from the working-set stores, which hold one
   branch (`components/history/history-tab.tsx:54-71`) and would mark
   every other branch's refs deleted
-  (`lib/history/diff-prose.ts:298-304`). Entry labels may reuse
+  (`baseRef` in `lib/history/diff-prose.ts`). Entry labels may reuse
   `readEntryIndex` (`lib/entry-refs/read.ts:109`).
 - **Refresh.** The query layer refetches, once per burst, on the
   pipeline bus's delta events, on `onLogRewritten`
