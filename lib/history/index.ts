@@ -27,7 +27,7 @@ export {
 export { diffProse, type ProseContext, type ProseTarget } from './diff-prose'
 export { DiffWalkError, type DiffCacheEntry, type DiffWalk, type UpdateDelta } from './diff-walk'
 export { HISTORY_OPS } from './field-labels'
-export type { HistoryTable } from './field-labels'
+export type { HistoryTable, RelationshipViewers } from './field-labels'
 export { humanizeDelta } from './humanize'
 export type { HistoryRowView } from './humanize'
 export { HISTORY_LINK_WATCH, memoizedLinkEndScan } from './link-ends'

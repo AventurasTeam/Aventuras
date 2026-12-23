@@ -28,10 +28,14 @@ const contextOf = (
   over: Partial<Lookups> = {},
 ): ProseContext => ({ table, side: null, ...NO_LOOKUPS, ...over })
 
-const relationshipContext = (side: 'a' | 'b'): ProseContext => ({
+const relationshipContext = (
+  side: 'a' | 'b' | null,
+  over: Partial<Lookups> = {},
+): ProseContext => ({
   table: 'character_relationships',
   side,
   ...NO_LOOKUPS,
+  ...over,
 })
 
 const ENTITIES = contextOf('entities')
@@ -94,8 +98,7 @@ describe('diffProse — shape', () => {
     expect(diffProse(entry, relationshipContext('b'))).toBe('Your view: "wary" → "fond"')
   })
 
-  it('types a relationship target as naming its side, and no other target as having one', () => {
-    // @ts-expect-error a relationship's labels depend on the tab's side
+  it('types a relationship target as sided or sideless, and no other target as having a side', () => {
     const sideless: ProseTarget = { table: 'character_relationships', side: null }
     // @ts-expect-error only a relationship row has sides
     const sided: ProseTarget = { table: 'entities', side: 'a' }
@@ -1847,5 +1850,75 @@ describe('diffProse — a metadata column absent before', () => {
       ),
     ).toBeNull()
     expect(reported).toEqual(['metadata.sceneEntities'])
+  })
+})
+
+describe('diffProse — a sideless relationship', () => {
+  const PAIR = ['char_aria', 'char_kael'] as const
+  const pairEntry = (
+    old: Record<string, unknown>,
+    next: Record<string, unknown>,
+    names: Record<string, string> = {},
+  ): DiffCacheEntry => ({ ...entryOf(old, next, names), pairIds: PAIR })
+  const KIND = { old: { kind: 'rival' }, new: { kind: 'ally' } }
+
+  it("names a's view by a's live name", () => {
+    expect(
+      diffProse(
+        pairEntry(KIND.old, KIND.new),
+        relationshipContext(null, { liveName: lookup({ char_aria: 'Aria' }) }),
+      ),
+    ).toBe('Aria\'s view: "rival" → "ally"')
+  })
+
+  it('takes the walk-time name when the host holds no live one', () => {
+    expect(
+      diffProse(pairEntry(KIND.old, KIND.new, { char_aria: 'Aria' }), relationshipContext(null)),
+    ).toBe('Aria\'s view: "rival" → "ally"')
+  })
+
+  it("takes the walk-time name when the host's live name is empty", () => {
+    expect(
+      diffProse(
+        pairEntry(KIND.old, KIND.new, { char_aria: 'Aria' }),
+        relationshipContext(null, { liveName: lookup({ char_aria: '' }) }),
+      ),
+    ).toBe('Aria\'s view: "rival" → "ally"')
+  })
+
+  it('prefers the live name over the walk-time one', () => {
+    expect(
+      diffProse(
+        pairEntry(KIND.old, KIND.new, { char_aria: 'Aria' }),
+        relationshipContext(null, { liveName: lookup({ char_aria: 'Aria the Bold' }) }),
+      ),
+    ).toBe('Aria the Bold\'s view: "rival" → "ally"')
+  })
+
+  it('reads Character A where neither names a', () => {
+    expect(diffProse(pairEntry(KIND.old, KIND.new), relationshipContext(null))).toBe(
+      'Character A\'s view: "rival" → "ally"',
+    )
+  })
+
+  it("names b's view, inverseKind, by b's name", () => {
+    expect(
+      diffProse(
+        pairEntry({ inverseKind: 'wary' }, { inverseKind: 'fond' }, { char_kael: 'Kael' }),
+        relationshipContext(null),
+      ),
+    ).toBe('Kael\'s view: "wary" → "fond"')
+  })
+
+  it('reads the fallbacks for an entry that carries no pair', () => {
+    expect(
+      diffProse(entryOf(KIND.old, KIND.new, { char_aria: 'Aria' }), relationshipContext(null)),
+    ).toBe('Character A\'s view: "rival" → "ally"')
+  })
+
+  it("keeps the tab's sides as they read", () => {
+    const entry = pairEntry(KIND.old, KIND.new, { char_aria: 'Aria' })
+    expect(diffProse(entry, relationshipContext('a'))).toBe('Your view: "rival" → "ally"')
+    expect(diffProse(entry, relationshipContext('b'))).toBe('Their view: "rival" → "ally"')
   })
 })

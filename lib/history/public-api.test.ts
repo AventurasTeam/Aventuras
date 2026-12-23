@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { chapterIdsOf, DIFF_TABLES } from '@/lib/history'
+import { chapterIdsOf, DIFF_TABLES, type RelationshipViewers } from '@/lib/history'
 
 describe('the lib/history barrel', () => {
   it("lists the twelve delta-logged tables, World and Plot History's seven first", () => {
@@ -24,5 +24,10 @@ describe('the lib/history barrel', () => {
     expect(
       chapterIdsOf('story_entries', { old: { chapterId: null }, new: { chapterId: 'chap_3' } }),
     ).toEqual(['chap_3'])
+  })
+
+  it('types the names a sideless relationship label reads', () => {
+    const viewers: RelationshipViewers = { a: 'Aria', b: null }
+    expect(viewers).toStrictEqual({ a: 'Aria', b: null })
   })
 })

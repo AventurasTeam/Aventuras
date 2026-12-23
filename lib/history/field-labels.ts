@@ -100,6 +100,20 @@ const theirView = () => t('history:field.theirView')
 const RELATIONSHIP_SIDE_A: Labels = { kind: yourView, inverseKind: theirView }
 const RELATIONSHIP_SIDE_B: Labels = { kind: theirView, inverseKind: yourView }
 
+/** A relationship row's end names: `a` the `aId` end, whose view `kind` holds; `b` the `bId` end. */
+export type RelationshipViewers = { readonly a: string | null; readonly b: string | null }
+
+const namedView = (name: string | null | undefined, fallback: () => string): string =>
+  name != null && name !== '' ? t('history:field.namedView', { name }) : fallback()
+
+// With no tab side, each view is named by the end that holds it.
+function sidelessRelationshipLabels(viewers: RelationshipViewers | undefined): Labels {
+  return {
+    kind: () => namedView(viewers?.a, () => t('history:field.viewA')),
+    inverseKind: () => namedView(viewers?.b, () => t('history:field.viewB')),
+  }
+}
+
 const INVOLVEMENT: Labels = { role: () => t('history:field.role') }
 
 const AWARENESS: Labels = {
@@ -168,7 +182,7 @@ const LABELS: Record<SidelessTable, Labels> = {
   entry_assets: ENTRY_ASSET,
 }
 
-// A relationship's labels depend on the tab's side, so a lookup without one is a bug, not side a.
+// A sided lookup: a relationship row without a side is a bug, not side a.
 function labelsFor(
   table: HistoryTable | HistoryLinkTable | DiagnosticsTable,
   side?: LinkSide,
@@ -176,7 +190,7 @@ function labelsFor(
   if (table !== 'character_relationships') return LABELS[table]
   if (side === 'a') return RELATIONSHIP_SIDE_A
   if (side === 'b') return RELATIONSHIP_SIDE_B
-  throw new Error('A relationship field label needs the tab side, a or b')
+  throw new Error('A relationship field label needs a side')
 }
 
 type SidelessTable = Exclude<
@@ -197,7 +211,8 @@ function parentPath(path: string): string {
 
 /**
  * A field path's user-facing name: its nearest labelled ancestor, else the raw path. A
- * relationship row takes the tab's end of the pair as `side`; no other table takes one.
+ * relationship row takes the tab's end of the pair as `side`, or null where no tab owns the row,
+ * with the ends' names as `viewers`; no other table takes a side.
  */
 export function fieldPathLabel(table: SidelessTable, path: string): string
 export function fieldPathLabel(
@@ -206,11 +221,21 @@ export function fieldPathLabel(
   side: 'a' | 'b',
 ): string
 export function fieldPathLabel(
+  table: 'character_relationships',
+  path: string,
+  side: null,
+  viewers?: RelationshipViewers,
+): string
+export function fieldPathLabel(
   table: HistoryTable | HistoryLinkTable | DiagnosticsTable,
   path: string,
   side?: LinkSide,
+  viewers?: RelationshipViewers,
 ): string {
-  const labels = labelsFor(table, side)
+  const labels =
+    table === 'character_relationships' && side === null
+      ? sidelessRelationshipLabels(viewers)
+      : labelsFor(table, side)
   for (let current = path; current !== ''; current = parentPath(current)) {
     if (Object.hasOwn(labels, current)) return labels[current]()
   }

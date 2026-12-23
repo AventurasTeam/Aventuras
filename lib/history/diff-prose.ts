@@ -13,7 +13,7 @@ import { oneLine } from '@/lib/text'
 import { ENTITY_STATUSES } from '@/lib/world'
 
 import type { DiffCacheEntry } from './diff-walk'
-import { fieldPathLabel } from './field-labels'
+import { fieldPathLabel, type RelationshipViewers } from './field-labels'
 import {
   diffPaths,
   expandsMetadata,
@@ -23,9 +23,12 @@ import {
   type ProseFieldKind,
 } from './prose-fields'
 
-/** The table whose labels a clause takes, and for a relationship row the tab's side of it. */
+/**
+ * The table whose labels a clause takes; a relationship row's side is the tab's end, or null where
+ * no tab owns it.
+ */
 export type ProseTarget =
-  | { table: 'character_relationships'; side: 'a' | 'b' }
+  | { table: 'character_relationships'; side: 'a' | 'b' | null }
   | { table: Exclude<DiffTable, 'character_relationships'>; side: null }
 
 export type ProseContext = ProseTarget & {
@@ -103,10 +106,23 @@ function isOneOf<T extends string>(values: readonly T[], value: unknown): value 
   return (values as readonly unknown[]).includes(value)
 }
 
-function labelOf(path: string, target: ProseTarget): string {
-  return target.table === 'character_relationships'
-    ? fieldPathLabel(target.table, path, target.side)
-    : fieldPathLabel(target.table, path)
+function viewerName(id: string, entry: DiffCacheEntry, context: ProseContext): string | null {
+  const live = context.liveName(id)
+  if (live !== null && live !== '') return live
+  return Object.hasOwn(entry.names, id) ? entry.names[id] : null
+}
+
+// Each end's live name, else its walk-time one; an entry with no pair names neither.
+function viewersOf(entry: DiffCacheEntry, context: ProseContext): RelationshipViewers | undefined {
+  if (entry.pairIds === undefined) return undefined
+  const [aId, bId] = entry.pairIds
+  return { a: viewerName(aId, entry, context), b: viewerName(bId, entry, context) }
+}
+
+function labelOf(path: string, entry: DiffCacheEntry, context: ProseContext): string {
+  if (context.table !== 'character_relationships') return fieldPathLabel(context.table, path)
+  if (context.side !== null) return fieldPathLabel(context.table, path, context.side)
+  return fieldPathLabel(context.table, path, null, viewersOf(entry, context))
 }
 
 const isWordStart = (chars: readonly string[], at: number) => at === 0 || chars[at - 1] === ' '
@@ -605,7 +621,7 @@ export function diffProse(entry: DiffCacheEntry, context: ProseContext): string 
     }
     if (change === UNWORDED) unworded = true
     else if (change !== SAME) {
-      clauses.push(fill('history:prose.clause', { field: labelOf(path, context), change }))
+      clauses.push(fill('history:prose.clause', { field: labelOf(path, entry, context), change }))
       if (expanded) metadataRead = true
     }
   }
@@ -615,7 +631,7 @@ export function diffProse(entry: DiffCacheEntry, context: ProseContext): string 
       metadataAt,
       0,
       fill('history:prose.clause', {
-        field: labelOf('metadata', context),
+        field: labelOf('metadata', entry, context),
         change: changed(none(), t('history:prose.recorded')),
       }),
     )

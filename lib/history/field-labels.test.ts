@@ -146,12 +146,12 @@ describe('link-row labels', () => {
   })
 
   it('refuses a relationship lookup that names no side, rather than guessing side a', () => {
-    // @ts-expect-error a relationship's labels depend on the tab's side
+    // @ts-expect-error a relationship's labels need a side: 'a', 'b', or null for a sideless row
     expect(() => fieldPathLabel('character_relationships', 'kind')).toThrow()
     // @ts-expect-error a relationship's labels depend on the tab's side
-    expect(() => fieldPathLabel('character_relationships', 'kind', null)).toThrow()
-    // @ts-expect-error a relationship's labels depend on the tab's side
     expect(() => pathsMatchingLabel('character_relationships', 'view')).toThrow()
+    // @ts-expect-error the field-path search stays sided
+    expect(() => pathsMatchingLabel('character_relationships', 'view', null)).toThrow()
   })
 
   it('labels involvement and awareness columns', () => {
@@ -161,6 +161,34 @@ describe('link-row labels', () => {
         fieldPathLabel('happening_awareness', column),
       ),
     ).toEqual(['Source', 'Decay resistance', 'Learned at', 'Retrieval count'])
+  })
+})
+
+describe('sideless relationship labels', () => {
+  it("names each view by the end that holds it: kind is a's, inverseKind b's", () => {
+    const viewers = { a: 'Aria', b: 'Kael' }
+    expect(fieldPathLabel('character_relationships', 'kind', null, viewers)).toBe("Aria's view")
+    expect(fieldPathLabel('character_relationships', 'inverseKind', null, viewers)).toBe(
+      "Kael's view",
+    )
+  })
+
+  it('falls back to Character A or B for an end with no name, and with no viewers', () => {
+    const viewers = { a: 'Aria', b: null }
+    expect(fieldPathLabel('character_relationships', 'kind', null, viewers)).toBe("Aria's view")
+    expect(fieldPathLabel('character_relationships', 'inverseKind', null, viewers)).toBe(
+      "Character B's view",
+    )
+    expect(fieldPathLabel('character_relationships', 'kind', null)).toBe("Character A's view")
+    expect(fieldPathLabel('character_relationships', 'inverseKind', null)).toBe(
+      "Character B's view",
+    )
+  })
+
+  it('reads an empty name as no name', () => {
+    expect(fieldPathLabel('character_relationships', 'kind', null, { a: '', b: 'Kael' })).toBe(
+      "Character A's view",
+    )
   })
 })
 
