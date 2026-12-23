@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
@@ -1380,6 +1381,26 @@ describe('captureFailureDetail', () => {
 
   it('spells out a thrown plain object rather than [object Object]', () => {
     expect(captureFailureDetail({ code: 'E_GONE' })).toBe('{"code":"E_GONE"}')
+  })
+
+  it("reads a failed query as its cause, not as drizzle's own message", () => {
+    const locked = new Error('SQLITE_BUSY: database is locked')
+
+    expect(captureFailureDetail(new DrizzleQueryError('select 1', ['Mira'], locked))).toBe(
+      'SQLITE_BUSY: database is locked',
+    )
+  })
+
+  it('keeps the message of a failed query with no cause', () => {
+    expect(captureFailureDetail(new DrizzleQueryError('select 1', ['Mira']))).toBe(
+      'Failed query: select 1\nparams: Mira',
+    )
+  })
+
+  it("keeps any other error's own message over its cause's", () => {
+    const error = new Error('no scene source', { cause: new Error('database is locked') })
+
+    expect(captureFailureDetail(error)).toBe('no scene source')
   })
 
   it('keeps a message of exactly 1,000 characters whole', () => {

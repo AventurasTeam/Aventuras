@@ -1,3 +1,5 @@
+import { DrizzleQueryError } from 'drizzle-orm'
+
 import {
   CAPTURE_VERSION,
   type CaptureCandidate,
@@ -41,8 +43,8 @@ import type { EntityViews } from '@/lib/world'
 
 export type CaptureFailure = {
   reason: CaptureFailureReason
-  /** Raw: buildCapturePayload stores it through captureFailureDetail. */
-  detail: string
+  /** What was thrown, or a returned failure's own text: raw, for captureFailureDetail to read. */
+  detail: unknown
 }
 
 /** The pass never started: one of the phase's own steps failed, or composing the embed deps did. */
@@ -69,10 +71,14 @@ void _embedderKindsAreReasons
 
 export const FAILURE_DETAIL_MAX_LENGTH = 1_000
 
+// A failed query's own message is drizzle's, the SQL and its params: SQLite's reason is its cause.
+const messageOfFault = (source: unknown): string =>
+  messageOf(source instanceof DrizzleQueryError ? (source.cause ?? source) : source)
+
 /** redactSecretsInText(messageOf(source)), trimmed, 'unknown error' when empty, capped with '…'. */
 export function captureFailureDetail(source: unknown): string {
   // Redacted before the cap: a key cut at the limit leaves a fragment no substring pass matches.
-  const text = redactSecretsInText(messageOf(source)).trim()
+  const text = redactSecretsInText(messageOfFault(source)).trim()
   if (text === '') return 'unknown error'
   // Code points, so the cut never leaves half a surrogate pair.
   const points = Array.from(text)

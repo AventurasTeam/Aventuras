@@ -1,11 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite'
 
+import { DrizzleQueryError } from 'drizzle-orm'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   APP_SETTINGS_DEFAULTS,
   STORY_SETTINGS_DEFAULTS,
   storyEntries,
+  type CaptureFailureStage,
   type DbCtx,
   type Entity,
   type EntryMetadata,
@@ -31,7 +33,11 @@ import {
   type EmbedderConfigResolution,
 } from '@/lib/embedder'
 import { installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
-import type { composeRetrievalEmbedDeps, resolveStorySwapConfigLive } from '@/lib/embedder-swap'
+import type {
+  composeRetrievalEmbedDeps,
+  resolveStorySwapConfigLive,
+  storyVectorDims,
+} from '@/lib/embedder-swap'
 import { __resetCaptureMode, armDeepCapture, decompressPayload, peekCaptureMode } from '@/lib/probe'
 import {
   buildStructuralFloor,
@@ -114,6 +120,7 @@ const {
   real: {} as {
     composeRetrievalEmbedDeps: typeof composeRetrievalEmbedDeps
     resolveStorySwapConfigLive: typeof resolveStorySwapConfigLive
+    storyVectorDims: typeof storyVectorDims
     readPromptBuffer: typeof readPromptBuffer
     readScanEntries: typeof readScanEntries
     buildScanText: typeof buildScanText
@@ -149,6 +156,7 @@ vi.mock('@/lib/embedder-swap', async (importOriginal) => {
     actual.composeRetrievalEmbedDeps as typeof composeRetrievalEmbedDeps
   real.resolveStorySwapConfigLive =
     actual.resolveStorySwapConfigLive as typeof resolveStorySwapConfigLive
+  real.storyVectorDims = actual.storyVectorDims as typeof storyVectorDims
   return {
     ...actual,
     refreshEmbeddingStatus: refreshEmbeddingStatusMock,
@@ -3254,6 +3262,52 @@ describe('retrieval phase — failure captures in the pre-reads and the pass', (
         ['retrieval.unexpected_failed', { stage: 'pre_read', detail: DB_LOCKED }],
       ])
       expect(runRetrievalMock).not.toHaveBeenCalled()
+    },
+  )
+
+  // What ctx.db throws: drizzle's error, whose own message is the SQL and its params.
+  it.each<[string, CaptureFailureStage, () => Promise<void>]>([
+    [
+      'story_entries',
+      'pre_read',
+      async () => {
+        seedProbeStory({ probe_mode_active: true })
+      },
+    ],
+    [
+      'branches',
+      'resolve',
+      async () => {
+        await seedProbeProviderStory([CACHED_PROVIDER])
+        storyVectorDimsMock.mockImplementationOnce((storyId, modelId) =>
+          real.storyVectorDims(storyId, modelId, phaseDb),
+        )
+      },
+    ],
+  ])(
+    "captures and logs SQLite's own reason for a query on %s at %s",
+    async (table, stage, seed) => {
+      const { sqlite, runInTransaction } = await probeDb()
+      setAppGate(true)
+      await seed()
+      const log = spyLogger()
+
+      phaseDb.sqlite.exec(`ALTER TABLE ${table} RENAME TO renamed_away`)
+      try {
+        await expect(
+          runRetrievalPhase(undefined, runInTransaction, undefined, log),
+        ).rejects.toBeInstanceOf(DrizzleQueryError)
+      } finally {
+        phaseDb.sqlite.exec(`ALTER TABLE renamed_away RENAME TO ${table}`)
+      }
+
+      const detail = `no such table: ${table}`
+      expect(log.warn.mock.calls).toEqual([['retrieval.unexpected_failed', { stage, detail }]])
+      expect(onlyCapture(sqlite).payload).toMatchObject({
+        failure_reason: 'unexpected',
+        failure_stage: stage,
+        failure_detail: detail,
+      })
     },
   )
 

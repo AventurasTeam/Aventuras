@@ -24,7 +24,6 @@ import {
   type RetrievalType,
 } from '@/lib/retrieval'
 import { chaptersStore } from '@/lib/stores'
-import { messageOf } from '@/lib/thrown'
 import { resolveLeadLogged } from '@/lib/world'
 
 import {
@@ -150,7 +149,7 @@ async function* boundedRetrieval(
     })
     await captureProbe({
       ok: false,
-      failure: { reason: 'unexpected', detail: messageOf(error) },
+      failure: { reason: 'unexpected', detail: error },
       reached,
     })
   }
