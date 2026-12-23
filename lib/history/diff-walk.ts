@@ -25,9 +25,10 @@ import {
 } from '@/lib/db'
 import { isJsonObject } from '@/lib/json-object'
 
+import type { DiffTable } from './field-labels'
 import { HELD_KEY, HOLDING_TABLES, namesOf } from './link-ends'
 import type { HistoryLinkTable } from './link-rows'
-import { DIFF_TABLES, refIdsOf, type DiffTable, type DiffValues } from './prose-fields'
+import { DIFF_TABLES, refIdsOf, type DiffValues } from './prose-fields'
 
 export type DiffCacheEntry = DiffValues & {
   /** Ref names at walk time (stored row, else latest delete payload); one map all entries share. */

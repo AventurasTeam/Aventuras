@@ -5,7 +5,7 @@ import {
   undoneColumnOf,
   type TermMatch,
 } from '@/lib/actions'
-import { INJECTION_MODES, THREAD_STATUSES } from '@/lib/db'
+import { INJECTION_MODES, THREAD_STATUSES, type EntryMetadata } from '@/lib/db'
 import { deepEqual } from '@/lib/deep-equal'
 import { t } from '@/lib/i18n'
 import { isJsonObject } from '@/lib/json-object'
@@ -13,13 +13,13 @@ import { cleanTerm } from '@/lib/keyword-terms'
 import { ENTITY_STATUSES } from '@/lib/world'
 
 import type { DiffCacheEntry } from './diff-walk'
-import { fieldPathLabel, type RelationshipViewers } from './field-labels'
+import { fieldPathLabel, type DiffTable, type RelationshipViewers } from './field-labels'
 import {
   diffPaths,
   expandsMetadata,
+  METADATA_PREFIX,
   proseFieldOf,
   valueAt,
-  type DiffTable,
   type ProseFieldKind,
 } from './prose-fields'
 
@@ -623,23 +623,29 @@ const isNullableObject = (
 ): value is Readonly<Record<string, unknown>> | null | undefined =>
   value == null || isJsonObject(value)
 
-type BlobSummary = (blob: Readonly<Record<string, unknown>>) => string | undefined
+type BlobSummary<Key> = {
+  readonly key: Key
+  readonly read: (value: unknown) => string | undefined
+}
 
-const itemCount: BlobSummary = (blob) =>
-  Array.isArray(blob.items) ? t('history:prose.items', { count: blob.items.length }) : undefined
+const itemCount = (value: unknown) =>
+  Array.isArray(value) ? t('history:prose.items', { count: value.length }) : undefined
 
-const wordAt =
-  (key: string): BlobSummary =>
-  (blob) => {
-    const value = blob[key]
-    return typeof value === 'string' && value !== '' ? value : undefined
-  }
+const word = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
 
 // world.md → Change prose: three blobs read one field of theirs where the rest read `recorded`.
-const BLOB_SUMMARIES: Readonly<Record<string, BlobSummary>> = {
-  'metadata.nextTurnSuggestions': itemCount,
-  'metadata.cutOff': wordAt('cause'),
-  'metadata.systemFailure': wordAt('kind'),
+const BLOB_SUMMARIES: Readonly<Record<string, BlobSummary<string>>> = {
+  'metadata.nextTurnSuggestions': { key: 'items', read: itemCount },
+  'metadata.cutOff': { key: 'cause', read: word },
+  'metadata.systemFailure': { key: 'kind', read: word },
+} satisfies {
+  [K in keyof EntryMetadata as `metadata.${K}`]?: BlobSummary<keyof NonNullable<EntryMetadata[K]>>
+}
+
+function blobSummary(path: string, blob: Readonly<Record<string, unknown>>): string | undefined {
+  if (!Object.hasOwn(BLOB_SUMMARIES, path)) return undefined
+  const { key, read } = BLOB_SUMMARIES[path]
+  return read(blob[key])
 }
 
 // The reversal's own decode, one key at a time: the column's other keys never reach it.
@@ -655,9 +661,8 @@ function decodedOld(table: DiffTable, path: string, old: unknown, next: unknown)
 // A partial old side is laid over new before the compare, as lastSeenAt and the groups read theirs.
 function structuredChange({ path, old, new: next }: At, context: ProseContext): Change {
   if (!isNullableObject(old) || !isNullableObject(next)) return mistypedAt(path)
-  const summary = Object.hasOwn(BLOB_SUMMARIES, path) ? BLOB_SUMMARIES[path] : undefined
   const shown = (blob: Readonly<Record<string, unknown>>) =>
-    summary?.(blob) ?? t('history:prose.recorded')
+    blobSummary(path, blob) ?? t('history:prose.recorded')
   if (old == null || next == null) {
     if (old == null && next == null) return SAME
     return changed(old == null ? none() : shown(old), next == null ? none() : shown(next))
@@ -670,8 +675,8 @@ function structuredChange({ path, old, new: next }: At, context: ProseContext): 
     return mistypedAt(path)
   }
   if (deepEqual(before, next)) return SAME
-  const was = isJsonObject(before) ? summary?.(before) : undefined
-  const now = summary?.(next)
+  const was = isJsonObject(before) ? blobSummary(path, before) : undefined
+  const now = blobSummary(path, next)
   return was !== undefined && now !== undefined && was !== now
     ? changed(was, now)
     : t('history:prose.updated')
@@ -724,7 +729,7 @@ export function diffProse(entry: DiffCacheEntry, context: ProseContext): string 
   let metadataAt: number | undefined
   let metadataRead = false
   for (const path of diffPaths(context.table, entry)) {
-    const expanded = expands && path.startsWith('metadata.')
+    const expanded = expands && path.startsWith(METADATA_PREFIX)
     if (expanded) metadataAt ??= clauses.length
     const kind = proseFieldOf(context.table, path)
     if (kind === undefined) {

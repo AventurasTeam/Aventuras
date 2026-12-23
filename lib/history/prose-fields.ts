@@ -1,15 +1,8 @@
 import { isJsonObject } from '@/lib/json-object'
 
-import {
-  DIAGNOSTICS_TABLES,
-  HISTORY_TABLES,
-  type DiagnosticsTable,
-  type HistoryTable,
-} from './field-labels'
+import { DIAGNOSTICS_TABLES, HISTORY_TABLES, type ByPath, type DiffTable } from './field-labels'
 import { changedPaths } from './humanize'
-import { HISTORY_LINK_TABLES, type HistoryLinkTable } from './link-rows'
-
-export type DiffTable = HistoryTable | HistoryLinkTable | DiagnosticsTable
+import { HISTORY_LINK_TABLES } from './link-rows'
 
 /** The twelve delta-logged tables: four World/Plot row tables, their three links, five unlisted. */
 export const DIFF_TABLES: readonly DiffTable[] = [
@@ -115,7 +108,7 @@ const HAPPENING: Kinds = {
   commonKnowledge: 'flag',
 }
 
-const STORY_ENTRY: Kinds = {
+const STORY_ENTRY: ByPath<'story_entries', ProseFieldKind> = {
   content: 'text',
   contentTokens: 'number',
   chapterId: 'chapterRef',
@@ -140,7 +133,7 @@ const STORY_ENTRY: Kinds = {
   'metadata.systemFailure': 'structured',
 }
 
-const CHAPTER: Kinds = {
+const CHAPTER: ByPath<'chapters', ProseFieldKind> = {
   title: 'text',
   summary: 'text',
   theme: 'text',
@@ -148,7 +141,7 @@ const CHAPTER: Kinds = {
   closeReport: 'structured',
 }
 
-const KINDS: Readonly<Record<DiffTable, Kinds>> = {
+const KINDS: { readonly [T in DiffTable]: ByPath<T, ProseFieldKind> } = {
   entities: ENTITY,
   lore: LORE,
   threads: THREAD,
@@ -173,12 +166,12 @@ const COLLISION_PARTNER = 'nameCollisionPartnerId'
 
 /** A payload path's kind per world.md → Change prose; undefined when it has no wording. */
 export function proseFieldOf(table: DiffTable, path: string): ProseFieldKind | undefined {
-  const kinds = KINDS[table]
+  const kinds: Kinds = KINDS[table]
   return Object.hasOwn(kinds, path) ? kinds[path] : undefined
 }
 
 const METADATA = 'metadata'
-const METADATA_PREFIX = `${METADATA}.`
+export const METADATA_PREFIX = `${METADATA}.`
 
 /** A story entry's metadata absent before and an object with keys after: its paths are the new keys. */
 export function expandsMetadata(table: DiffTable, entry: DiffValues): boolean {

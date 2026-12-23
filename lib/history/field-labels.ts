@@ -1,4 +1,5 @@
-import { RETRIEVAL_COUNT, type Delta } from '@/lib/db'
+import type { PipelineAction } from '@/lib/actions'
+import { RETRIEVAL_COUNT, type Delta, type EntryMetadata } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { escapeRegExp } from '@/lib/regexp'
 import { oneLine } from '@/lib/text'
@@ -18,9 +19,38 @@ export const DIAGNOSTICS_TABLES = [
 ] as const
 export type DiagnosticsTable = (typeof DIAGNOSTICS_TABLES)[number]
 
+export type DiffTable = HistoryTable | HistoryLinkTable | DiagnosticsTable
+type SidelessTable = Exclude<DiffTable, 'character_relationships'>
+
+type PatchedBy<Kind extends PipelineAction['kind']> =
+  Extract<PipelineAction, { kind: Kind }> extends { payload: { patch: infer Patch } }
+    ? keyof Patch
+    : never
+
+// Off each writer's own patch type, so a column it gains fails to compile until it is labelled and
+// worded. A story entry's three writers share no such type.
+type DiagnosticsPaths = {
+  story_entries:
+    | 'content'
+    | 'contentTokens'
+    | 'chapterId'
+    | 'metadata'
+    | `metadata.${keyof EntryMetadata}`
+  chapters: PatchedBy<'updateChapter'>
+  translations: PatchedBy<'updateTranslation'>
+  branch_era_flips: PatchedBy<'updateBranchEraFlip'>
+  entry_assets: PatchedBy<'updateEntryAsset'>
+}
+
+/** One value per payload path of `T`: a Diagnostics table's record must name each path, no other. */
+export type ByPath<T extends DiffTable, V> = Readonly<
+  Record<T extends DiagnosticsTable ? DiagnosticsPaths[T] : string, V>
+>
+
 export const HISTORY_OPS = ['create', 'update', 'delete'] as const satisfies readonly Delta['op'][]
 
-type Labels = Readonly<Record<string, () => string>>
+type Label = () => string
+type Labels = Readonly<Record<string, Label>>
 
 // C4: the humanizer owns this vocabulary. A slice adding a delta-logged column adds its label.
 const ENTITY: Labels = {
@@ -123,7 +153,7 @@ const AWARENESS: Labels = {
   retrievalCount: () => t('history:field.retrievalCount'),
 }
 
-const STORY_ENTRY: Labels = {
+const STORY_ENTRY: ByPath<'story_entries', Label> = {
   content: () => t('history:field.content'),
   contentTokens: () => t('history:field.contentTokens'),
   chapterId: () => t('history:field.chapter'),
@@ -148,7 +178,7 @@ const STORY_ENTRY: Labels = {
   'metadata.systemFailure': () => t('history:field.systemFailure'),
 }
 
-const CHAPTER: Labels = {
+const CHAPTER: ByPath<'chapters', Label> = {
   title: () => t('history:field.title'),
   summary: () => t('history:field.summary'),
   theme: () => t('history:field.theme'),
@@ -156,19 +186,21 @@ const CHAPTER: Labels = {
   closeReport: () => t('history:field.closeReport'),
 }
 
-const TRANSLATION: Labels = { translatedText: () => t('history:field.translatedText') }
+const TRANSLATION: ByPath<'translations', Label> = {
+  translatedText: () => t('history:field.translatedText'),
+}
 
-const ERA_FLIP: Labels = {
+const ERA_FLIP: ByPath<'branch_era_flips', Label> = {
   atWorldtime: () => t('history:field.worldTime'),
   eraName: () => t('history:field.eraName'),
 }
 
-const ENTRY_ASSET: Labels = {
+const ENTRY_ASSET: ByPath<'entry_assets', Label> = {
   role: () => t('history:field.role'),
   position: () => t('history:field.position'),
 }
 
-const LABELS: Record<SidelessTable, Labels> = {
+const LABELS: { readonly [T in SidelessTable]: ByPath<T, Label> } = {
   entities: ENTITY,
   lore: LORE,
   threads: THREAD,
@@ -183,20 +215,12 @@ const LABELS: Record<SidelessTable, Labels> = {
 }
 
 // A sided lookup: a relationship row without a side is a bug, not side a.
-function labelsFor(
-  table: HistoryTable | HistoryLinkTable | DiagnosticsTable,
-  side?: LinkSide,
-): Labels {
+function labelsFor(table: DiffTable, side?: LinkSide): Labels {
   if (table !== 'character_relationships') return LABELS[table]
   if (side === 'a') return RELATIONSHIP_SIDE_A
   if (side === 'b') return RELATIONSHIP_SIDE_B
   throw new Error('A relationship field label needs a side')
 }
-
-type SidelessTable = Exclude<
-  HistoryTable | HistoryLinkTable | DiagnosticsTable,
-  'character_relationships'
->
 
 /** A link table's columns whose change lists a delta: each labelled one but the retrieval count. */
 export function listedLinkColumns(table: HistoryLinkTable): string[] {
@@ -226,7 +250,7 @@ export function fieldPathLabel(
   viewers?: RelationshipViewers,
 ): string
 export function fieldPathLabel(
-  table: HistoryTable | HistoryLinkTable | DiagnosticsTable,
+  table: DiffTable,
   path: string,
   side?: LinkSide,
   viewers?: RelationshipViewers,
@@ -248,11 +272,7 @@ export function pathsMatchingLabel(
   term: string,
   side: 'a' | 'b',
 ): string[]
-export function pathsMatchingLabel(
-  table: HistoryTable | HistoryLinkTable | DiagnosticsTable,
-  term: string,
-  side?: LinkSide,
-): string[] {
+export function pathsMatchingLabel(table: DiffTable, term: string, side?: LinkSide): string[] {
   const needle = term.trim().toLocaleLowerCase()
   if (needle === '') return []
   return Object.entries(labelsFor(table, side))

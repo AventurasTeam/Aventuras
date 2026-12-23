@@ -53,36 +53,12 @@ const STRUCTURAL_COLUMNS = new Set([
   'updatedAt',
 ])
 
-// Every column the five Diagnostics tables' update writers write.
-const DIAGNOSTICS_UPDATABLE: readonly [DiagnosticsTable, string][] = [
-  ['story_entries', 'content'],
-  ['story_entries', 'contentTokens'],
-  ['story_entries', 'chapterId'],
-  ['story_entries', 'metadata'],
-  ['chapters', 'title'],
-  ['chapters', 'summary'],
-  ['chapters', 'theme'],
-  ['chapters', 'keywords'],
-  ['chapters', 'closeReport'],
-  ['translations', 'translatedText'],
-  ['branch_era_flips', 'atWorldtime'],
-  ['branch_era_flips', 'eraName'],
-  ['entry_assets', 'role'],
-  ['entry_assets', 'position'],
-]
-
 describe('field-labels vocabulary coverage', () => {
   it('labels every updatable column of every history table', () => {
     for (const table of HISTORY_TABLES) {
       for (const column of UPDATABLE_BY_TABLE[table]) {
         expect(fieldPathLabel(table, column)).not.toBe(column)
       }
-    }
-  })
-
-  it('labels every updatable column of the five Diagnostics tables', () => {
-    for (const [table, column] of DIAGNOSTICS_UPDATABLE) {
-      expect(fieldPathLabel(table, column), `${table}.${column}`).not.toBe(column)
     }
   })
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { diffProse, type ProseContext, type ProseTarget } from './diff-prose'
 import type { DiffCacheEntry } from './diff-walk'
-import type { DiffTable } from './prose-fields'
+import type { DiffTable } from './field-labels'
 
 const entryOf = (
   old: Record<string, unknown>,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { entryMetadataSchema } from '@/lib/db'
 
+import type { DiffTable } from './field-labels'
 import {
   chapterIdsOf,
   DIFF_TABLES,
@@ -10,7 +11,6 @@ import {
   expandsMetadata,
   proseFieldOf,
   refIdsOf,
-  type DiffTable,
   type ProseFieldKind,
 } from './prose-fields'
 
@@ -138,24 +138,6 @@ const DIAGNOSTICS_KIND_TABLE: readonly [DiffTable, string, ProseFieldKind][] = [
   ['entry_assets', 'position', 'number'],
 ]
 
-// Every column the five tables' update writers write.
-const DIAGNOSTICS_UPDATABLE: readonly [DiffTable, string][] = [
-  ['story_entries', 'content'],
-  ['story_entries', 'contentTokens'],
-  ['story_entries', 'chapterId'],
-  ['story_entries', 'metadata'],
-  ['chapters', 'title'],
-  ['chapters', 'summary'],
-  ['chapters', 'theme'],
-  ['chapters', 'keywords'],
-  ['chapters', 'closeReport'],
-  ['translations', 'translatedText'],
-  ['branch_era_flips', 'atWorldtime'],
-  ['branch_era_flips', 'eraName'],
-  ['entry_assets', 'role'],
-  ['entry_assets', 'position'],
-]
-
 describe('DIFF_TABLES', () => {
   it('lists the four row tables, the three link tables, then the five Diagnostics tables', () => {
     expect(DIFF_TABLES).toEqual([
@@ -190,10 +172,6 @@ describe('proseFieldOf', () => {
 })
 
 describe('kinds for the five Diagnostics tables', () => {
-  it.each(DIAGNOSTICS_UPDATABLE)('gives %s %s a kind', (table, column) => {
-    expect(proseFieldOf(table, column)).toBeDefined()
-  })
-
   it('gives every top-level key of the entry metadata schema a kind', () => {
     for (const key of Object.keys(entryMetadataSchema.shape)) {
       expect(proseFieldOf('story_entries', `metadata.${key}`), key).toBeDefined()
