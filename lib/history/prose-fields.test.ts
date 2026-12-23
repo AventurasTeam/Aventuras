@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
+import { entryMetadataSchema } from '@/lib/db'
+
 import {
   chapterIdsOf,
   DIFF_TABLES,
   diffPaths,
   entryIdsOf,
+  expandsMetadata,
   proseFieldOf,
   refIdsOf,
   type DiffTable,
@@ -75,26 +78,6 @@ const KIND_TABLE: readonly [DiffTable, string, ProseFieldKind][] = [
   ['happening_awareness', 'decayResistance', 'number'],
   ['happening_awareness', 'retrievalCount', 'number'],
   ['happening_awareness', 'learnedAtEntryId', 'entryRef'],
-  ['story_entries', 'content', 'text'],
-  ['story_entries', 'contentTokens', 'number'],
-  ['story_entries', 'metadata.summary', 'text'],
-  ['story_entries', 'metadata.model', 'text'],
-  ['story_entries', 'metadata.reasoning', 'text'],
-  ['story_entries', 'metadata.generationTimingMs', 'number'],
-  ['story_entries', 'metadata.reasoningEstimate', 'number'],
-  ['story_entries', 'metadata.currentLocationId', 'rowRef'],
-  ['story_entries', 'metadata.leadId', 'rowRef'],
-  ['story_entries', 'metadata.sceneEntities', 'refList'],
-  ['story_entries', 'metadata.injectedHappenings', 'refList'],
-  ['story_entries', 'metadata.retrievalQueries', 'termList'],
-  ['chapters', 'title', 'text'],
-  ['chapters', 'summary', 'text'],
-  ['chapters', 'theme', 'text'],
-  ['chapters', 'keywords', 'termList'],
-  ['translations', 'translatedText', 'text'],
-  ['branch_era_flips', 'eraName', 'text'],
-  ['entry_assets', 'role', 'text'],
-  ['entry_assets', 'position', 'number'],
 ]
 
 const NO_WORDING: readonly [DiffTable, string][] = [
@@ -121,9 +104,56 @@ const NO_WORDING: readonly [DiffTable, string][] = [
 
 // world.md → Change prose, the Kind table's rows for the five Diagnostics tables.
 const DIAGNOSTICS_KIND_TABLE: readonly [DiffTable, string, ProseFieldKind][] = [
+  ['story_entries', 'content', 'text'],
+  ['story_entries', 'contentTokens', 'number'],
   ['story_entries', 'chapterId', 'chapterRef'],
+  ['story_entries', 'metadata', 'structured'],
+  ['story_entries', 'metadata.summary', 'text'],
+  ['story_entries', 'metadata.model', 'text'],
+  ['story_entries', 'metadata.reasoning', 'text'],
+  ['story_entries', 'metadata.generationTimingMs', 'number'],
+  ['story_entries', 'metadata.reasoningEstimate', 'number'],
+  ['story_entries', 'metadata.currentLocationId', 'rowRef'],
+  ['story_entries', 'metadata.leadId', 'rowRef'],
+  ['story_entries', 'metadata.sceneEntities', 'refList'],
+  ['story_entries', 'metadata.injectedHappenings', 'refList'],
+  ['story_entries', 'metadata.retrievalQueries', 'termList'],
   ['story_entries', 'metadata.worldTime', 'worldTime'],
+  ['story_entries', 'metadata.stateReport', 'structured'],
+  ['story_entries', 'metadata.nextTurnSuggestions', 'structured'],
+  ['story_entries', 'metadata.classifierCall', 'structured'],
+  ['story_entries', 'metadata.tokens', 'structured'],
+  ['story_entries', 'metadata.promptSections', 'structured'],
+  ['story_entries', 'metadata.cutOff', 'structured'],
+  ['story_entries', 'metadata.systemFailure', 'structured'],
+  ['chapters', 'title', 'text'],
+  ['chapters', 'summary', 'text'],
+  ['chapters', 'theme', 'text'],
+  ['chapters', 'keywords', 'termList'],
+  ['chapters', 'closeReport', 'structured'],
+  ['translations', 'translatedText', 'text'],
   ['branch_era_flips', 'atWorldtime', 'worldTime'],
+  ['branch_era_flips', 'eraName', 'text'],
+  ['entry_assets', 'role', 'text'],
+  ['entry_assets', 'position', 'number'],
+]
+
+// Every column the five tables' update writers write.
+const DIAGNOSTICS_UPDATABLE: readonly [DiffTable, string][] = [
+  ['story_entries', 'content'],
+  ['story_entries', 'contentTokens'],
+  ['story_entries', 'chapterId'],
+  ['story_entries', 'metadata'],
+  ['chapters', 'title'],
+  ['chapters', 'summary'],
+  ['chapters', 'theme'],
+  ['chapters', 'keywords'],
+  ['chapters', 'closeReport'],
+  ['translations', 'translatedText'],
+  ['branch_era_flips', 'atWorldtime'],
+  ['branch_era_flips', 'eraName'],
+  ['entry_assets', 'role'],
+  ['entry_assets', 'position'],
 ]
 
 describe('DIFF_TABLES', () => {
@@ -156,6 +186,27 @@ describe('proseFieldOf', () => {
 
   it.each(NO_WORDING)('gives %s %s no wording', (table, path) => {
     expect(proseFieldOf(table, path)).toBeUndefined()
+  })
+})
+
+describe('kinds for the five Diagnostics tables', () => {
+  it.each(DIAGNOSTICS_UPDATABLE)('gives %s %s a kind', (table, column) => {
+    expect(proseFieldOf(table, column)).toBeDefined()
+  })
+
+  it('gives every top-level key of the entry metadata schema a kind', () => {
+    for (const key of Object.keys(entryMetadataSchema.shape)) {
+      expect(proseFieldOf('story_entries', `metadata.${key}`), key).toBeDefined()
+    }
+  })
+})
+
+describe('expandsMetadata', () => {
+  const absentBefore = { old: { metadata: null }, new: { metadata: { worldTime: 0 } } }
+
+  it("holds for a story entry's metadata alone, whatever another table's row looks like", () => {
+    expect(expandsMetadata('story_entries', absentBefore)).toBe(true)
+    expect(expandsMetadata('chapters', absentBefore)).toBe(false)
   })
 })
 

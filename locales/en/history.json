@@ -144,6 +144,10 @@
     "lastSeen": "{{entry}} at {{place}}",
     "lastSeenNoPlace": "{{entry}}",
     "deletedName": "{{name}} (deleted)",
-    "seconds": "{{count}}s"
+    "seconds": "{{count}}s",
+    "recorded": "recorded",
+    "updated": "updated",
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} items"
   }
 }

@@ -1,5 +1,12 @@
-import { termChanges, termMatchOf, termSpellings, type TermMatch } from '@/lib/actions'
+import {
+  termChanges,
+  termMatchOf,
+  termSpellings,
+  undoneColumnOf,
+  type TermMatch,
+} from '@/lib/actions'
 import { INJECTION_MODES, THREAD_STATUSES } from '@/lib/db'
+import { deepEqual } from '@/lib/deep-equal'
 import { t } from '@/lib/i18n'
 import { isJsonObject } from '@/lib/json-object'
 import { oneLine } from '@/lib/text'
@@ -9,6 +16,7 @@ import type { DiffCacheEntry } from './diff-walk'
 import { fieldPathLabel } from './field-labels'
 import {
   diffPaths,
+  expandsMetadata,
   proseFieldOf,
   valueAt,
   type DiffTable,
@@ -472,6 +480,65 @@ function collisionChange({ entry }: At, context: ProseContext): Change {
   return changed(refText(before, entry, context), refText(after, entry, context))
 }
 
+const isNullableObject = (
+  value: unknown,
+): value is Readonly<Record<string, unknown>> | null | undefined =>
+  value == null || isJsonObject(value)
+
+type BlobSummary = (blob: Readonly<Record<string, unknown>>) => string | undefined
+
+const itemCount: BlobSummary = (blob) =>
+  Array.isArray(blob.items) ? t('history:prose.items', { count: blob.items.length }) : undefined
+
+const wordAt =
+  (key: string): BlobSummary =>
+  (blob) => {
+    const value = blob[key]
+    return typeof value === 'string' && value !== '' ? value : undefined
+  }
+
+// world.md → Change prose: three blobs read one field of theirs where the rest read `recorded`.
+const BLOB_SUMMARIES: Readonly<Record<string, BlobSummary>> = {
+  'metadata.nextTurnSuggestions': itemCount,
+  'metadata.cutOff': wordAt('cause'),
+  'metadata.systemFailure': wordAt('kind'),
+}
+
+// The reversal's own decode, one key at a time: the column's other keys never reach it.
+function decodedOld(table: DiffTable, path: string, old: unknown, next: unknown): unknown {
+  const [column, ...inner] = path.split('.')
+  if (inner.length === 0) return undoneColumnOf(table, column, old, next)
+  const nest = (value: unknown) =>
+    inner.reduceRight<unknown>((held, key) => ({ [key]: held }), value)
+  const undone = undoneColumnOf(table, column, nest(old), nest(next))
+  return isJsonObject(undone) ? valueAt(undone, inner.join('.')) : undefined
+}
+
+// A partial old side is laid over new before the compare, as lastSeenAt and the groups read theirs.
+function structuredChange({ path, old, new: next }: At, context: ProseContext): Change {
+  if (!isNullableObject(old) || !isNullableObject(next)) return mistypedAt(path)
+  const summary = Object.hasOwn(BLOB_SUMMARIES, path) ? BLOB_SUMMARIES[path] : undefined
+  const shown = (blob: Readonly<Record<string, unknown>>) =>
+    summary?.(blob) ?? t('history:prose.recorded')
+  if (old == null || next == null) {
+    if (old == null && next == null) return SAME
+    return changed(old == null ? none() : shown(old), next == null ? none() : shown(next))
+  }
+  let before: unknown
+  try {
+    before = decodedOld(context.table, path, old, next)
+  } catch {
+    // A partial stored under an older schema holds a key the decode can't read.
+    return mistypedAt(path)
+  }
+  if (deepEqual(before, next)) return SAME
+  const was = isJsonObject(before) ? summary?.(before) : undefined
+  const now = summary?.(next)
+  return was !== undefined && now !== undefined && was !== now
+    ? changed(was, now)
+    : t('history:prose.updated')
+}
+
 function changeOf(kind: ProseFieldKind, at: At, context: ProseContext): Change {
   switch (kind) {
     case 'text':
@@ -502,6 +569,8 @@ function changeOf(kind: ProseFieldKind, at: At, context: ProseContext): Change {
       return chapterRefChange(at, context)
     case 'worldTime':
       return worldTimeChange(at, context)
+    case 'structured':
+      return structuredChange(at, context)
   }
 }
 
@@ -533,5 +602,13 @@ export function diffProse(entry: DiffCacheEntry, context: ProseContext): string 
     else if (change !== SAME)
       clauses.push(fill('history:prose.clause', { field: labelOf(path, context), change }))
   }
-  return unworded || clauses.length === 0 ? null : clauses.join(t('history:prose.separator'))
+  if (unworded) return null
+  if (clauses.length === 0 && expandsMetadata(context.table, entry))
+    clauses.push(
+      fill('history:prose.clause', {
+        field: labelOf('metadata', context),
+        change: changed(none(), t('history:prose.recorded')),
+      }),
+    )
+  return clauses.length === 0 ? null : clauses.join(t('history:prose.separator'))
 }

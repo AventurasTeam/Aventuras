@@ -37,6 +37,7 @@ export type ProseFieldKind =
   | 'collision'
   | 'chapterRef'
   | 'worldTime'
+  | 'structured'
 
 /** A diff entry's two sides, as the cache stores them. */
 export type DiffValues = {
@@ -132,6 +133,14 @@ const STORY_ENTRY: Kinds = {
   'metadata.sceneEntities': 'refList',
   'metadata.injectedHappenings': 'refList',
   'metadata.retrievalQueries': 'termList',
+  metadata: 'structured',
+  'metadata.stateReport': 'structured',
+  'metadata.nextTurnSuggestions': 'structured',
+  'metadata.classifierCall': 'structured',
+  'metadata.tokens': 'structured',
+  'metadata.promptSections': 'structured',
+  'metadata.cutOff': 'structured',
+  'metadata.systemFailure': 'structured',
 }
 
 const CHAPTER: Kinds = {
@@ -139,6 +148,7 @@ const CHAPTER: Kinds = {
   summary: 'text',
   theme: 'text',
   keywords: 'termList',
+  closeReport: 'structured',
 }
 
 const KINDS: Readonly<Record<DiffTable, Kinds>> = {

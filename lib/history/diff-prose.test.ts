@@ -1380,3 +1380,415 @@ describe('diffProse — world time', () => {
     expect(reported).toEqual(['metadata.worldTime', 'atWorldtime'])
   })
 })
+
+describe('diffProse — structured blobs', () => {
+  const ENTRY = contextOf('story_entries')
+  const REPORT = {
+    layer: 'per_turn_classifier',
+    sceneEntities: ['char_kael'],
+    currentLocation: 'loc_tavern',
+  }
+  const suggestions = (count: number) => ({
+    items: Array.from({ length: count }, (_, i) => ({ categoryId: 'next', text: `idea ${i + 1}` })),
+    source: 'piggyback',
+  })
+  const MAX_OUTPUT = { cause: 'max-output', outputTokens: 512, limit: 512 }
+
+  function reporting(table: 'story_entries' | 'chapters') {
+    const reported: string[] = []
+    return { reported, context: contextOf(table, { onMistyped: (path) => reported.push(path) }) }
+  }
+
+  it('reads a blob absent before as recorded, and one absent after as none', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: null } },
+          { metadata: { ...SCENE, stateReport: REPORT } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('State report: none → recorded')
+    expect(
+      diffProse(entryOf({ metadata: { stateReport: REPORT } }, { metadata: SCENE }), ENTRY),
+    ).toBe('State report: recorded → none')
+  })
+
+  it('reads a changed blob as updated', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: { currentLocation: 'loc_market' } } },
+          { metadata: { ...SCENE, stateReport: REPORT } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('State report: updated')
+  })
+
+  it('renders nothing for a partial old that restates the live blob', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: { currentLocation: 'loc_tavern' } } },
+          { metadata: { ...SCENE, stateReport: REPORT } },
+        ),
+        ENTRY,
+      ),
+    ).toBeNull()
+  })
+
+  it('lays a partial over the live blob through nested objects', () => {
+    const call = { tokens: { prompt: 900, completion: 40 }, promptSections: { other: 12 } }
+    const entry = (prompt: number) =>
+      entryOf(
+        { metadata: { classifierCall: { tokens: { prompt } } } },
+        { metadata: { ...SCENE, classifierCall: call } },
+      )
+    expect(diffProse(entry(900), ENTRY)).toBeNull()
+    expect(diffProse(entry(850), ENTRY)).toBe('Classifier call: updated')
+  })
+
+  it("renders nothing when the partial's null marks a key the live blob lacks too", () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: { raw: null } } },
+          { metadata: { ...SCENE, stateReport: REPORT } },
+        ),
+        ENTRY,
+      ),
+    ).toBeNull()
+  })
+
+  it('compares a cut-off mark and a close report as stored, laying neither over new', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { cutOff: MAX_OUTPUT } },
+          { metadata: { ...SCENE, cutOff: { ...MAX_OUTPUT, fromOverride: true } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Cut off: updated')
+    expect(
+      diffProse(
+        entryOf(
+          { closeReport: { outcome: 'complete' } },
+          { closeReport: { outcome: 'complete', stopped: 0 } },
+        ),
+        contextOf('chapters'),
+      ),
+    ).toBe('Close report: updated')
+  })
+
+  it("reads a key the partial's null marks absent before as updated", () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: { raw: null } } },
+          { metadata: { ...SCENE, stateReport: { ...REPORT, raw: '<state/>' } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('State report: updated')
+  })
+
+  it('reads suggestions by their item count', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: null } },
+          { metadata: { ...SCENE, nextTurnSuggestions: suggestions(1) } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: none → 1 item')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: null } },
+          { metadata: { ...SCENE, nextTurnSuggestions: suggestions(3) } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: none → 3 items')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: { items: suggestions(3).items } } },
+          { metadata: { ...SCENE, nextTurnSuggestions: suggestions(4) } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: 3 items → 4 items')
+  })
+
+  it('reads suggestions whose count held as updated, a partial lacking items included', () => {
+    const rewritten = suggestions(3).items.map((item) => ({ ...item, text: 'go north' }))
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: { items: rewritten } } },
+          { metadata: { ...SCENE, nextTurnSuggestions: suggestions(3) } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: updated')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: { source: 'classifier' } } },
+          { metadata: { ...SCENE, nextTurnSuggestions: suggestions(3) } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: updated')
+  })
+
+  it('reads a cut-off mark by its cause', () => {
+    expect(
+      diffProse(
+        entryOf({ metadata: { cutOff: null } }, { metadata: { ...SCENE, cutOff: MAX_OUTPUT } }),
+        ENTRY,
+      ),
+    ).toBe('Cut off: none → max-output')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { cutOff: MAX_OUTPUT } },
+          { metadata: { ...SCENE, cutOff: { cause: 'window', limit: 8192 } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Cut off: max-output → window')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { cutOff: MAX_OUTPUT } },
+          { metadata: { ...SCENE, cutOff: { ...MAX_OUTPUT, limit: 1024 } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Cut off: updated')
+    expect(
+      diffProse(entryOf({ metadata: { cutOff: MAX_OUTPUT } }, { metadata: SCENE }), ENTRY),
+    ).toBe('Cut off: max-output → none')
+  })
+
+  it('reads a failure by its kind', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { systemFailure: null } },
+          { metadata: { ...SCENE, systemFailure: { kind: 'provider', detail: 'HTTP 500' } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Failure: none → provider')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { systemFailure: { kind: 'provider' } } },
+          { metadata: { ...SCENE, systemFailure: { kind: 'window', detail: 'HTTP 500' } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Failure: provider → window')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { systemFailure: { detail: 'HTTP 500' } } },
+          { metadata: { ...SCENE, systemFailure: { kind: 'provider', detail: 'HTTP 503' } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Failure: updated')
+  })
+
+  it('reads recorded where the summary field is missing, empty or not its type', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { nextTurnSuggestions: null } },
+          { metadata: { ...SCENE, nextTurnSuggestions: { source: 'refresh' } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Suggestions: none → recorded')
+    expect(
+      diffProse(
+        entryOf({ metadata: { cutOff: null } }, { metadata: { ...SCENE, cutOff: { cause: '' } } }),
+        ENTRY,
+      ),
+    ).toBe('Cut off: none → recorded')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { systemFailure: null } },
+          { metadata: { ...SCENE, systemFailure: { kind: 7 } } },
+        ),
+        ENTRY,
+      ),
+    ).toBe('Failure: none → recorded')
+  })
+
+  it("reads a chapter's close report, which undoes whole, by value and not key order", () => {
+    const CHAPTER = contextOf('chapters')
+    expect(
+      diffProse(
+        entryOf({ closeReport: null }, { closeReport: { outcome: 'complete', stopped: 0 } }),
+        CHAPTER,
+      ),
+    ).toBe('Close report: none → recorded')
+    expect(
+      diffProse(
+        entryOf(
+          { closeReport: { outcome: 'stopped', stopped: 2 } },
+          { closeReport: { outcome: 'complete', stopped: 0 } },
+        ),
+        CHAPTER,
+      ),
+    ).toBe('Close report: updated')
+    expect(
+      diffProse(
+        entryOf(
+          { closeReport: { outcome: 'complete', stopped: 0 } },
+          { closeReport: { stopped: 0, outcome: 'complete' } },
+        ),
+        CHAPTER,
+      ),
+    ).toBeNull()
+  })
+
+  it('keeps a readable sibling clause beside a structured one', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { sceneEntities: ['char_kael'], stateReport: null } },
+          {
+            metadata: { ...SCENE, sceneEntities: ['char_kael', 'char_mira'], stateReport: REPORT },
+          },
+        ),
+        contextOf('story_entries', { liveName: lookup({ char_kael: 'Kael', char_mira: 'Mira' }) }),
+      ),
+    ).toBe('Scene entities: added Mira; State report: none → recorded')
+  })
+
+  it("decodes a blob's own key alone: a sibling key with no wording leaves the row null, not thrown", () => {
+    const { reported, context } = reporting('story_entries')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { bogus: 'x', cutOff: MAX_OUTPUT } },
+          { metadata: { ...SCENE, bogus: 'y', cutOff: { ...MAX_OUTPUT, limit: 1024 } } },
+        ),
+        context,
+      ),
+    ).toBeNull()
+    expect(reported).toEqual([])
+  })
+
+  it('reports a blob that is not an object, before any decode', () => {
+    const { reported, context } = reporting('story_entries')
+    expect(
+      diffProse(
+        entryOf({ metadata: { stateReport: null } }, { metadata: { ...SCENE, stateReport: 42 } }),
+        context,
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf({ metadata: { stateReport: 42 } }, { metadata: { ...SCENE, stateReport: 42 } }),
+        context,
+      ),
+    ).toBeNull()
+    expect(diffProse(entryOf({ metadata: 42 }, { metadata: SCENE }), context)).toBeNull()
+    const chapter = reporting('chapters')
+    expect(
+      diffProse(
+        entryOf({ closeReport: ['done'] }, { closeReport: { outcome: 'complete' } }),
+        chapter.context,
+      ),
+    ).toBeNull()
+    expect(reported).toEqual(['metadata.stateReport', 'metadata.stateReport', 'metadata'])
+    expect(chapter.reported).toEqual(['closeReport'])
+  })
+
+  it('reports a partial holding a key the schema lacks, rather than throwing', () => {
+    const { reported, context } = reporting('story_entries')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { stateReport: { legacyLayer: 'piggyback' } } },
+          { metadata: { ...SCENE, stateReport: REPORT } },
+        ),
+        context,
+      ),
+    ).toBeNull()
+    expect(reported).toEqual(['metadata.stateReport'])
+  })
+})
+
+describe('diffProse — a metadata column absent before', () => {
+  const ENTRY = contextOf('story_entries', {
+    liveName: lookup({ char_kael: 'Kael', loc_tavern: 'The Tavern' }),
+  })
+
+  it("reads a clause for each key that holds a value, in the new value's order", () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: null },
+          {
+            metadata: {
+              sceneEntities: ['char_kael'],
+              currentLocationId: 'loc_tavern',
+              worldTime: 0,
+              model: 'model-1',
+              stateReport: { layer: 'per_turn_classifier' },
+            },
+          },
+        ),
+        ENTRY,
+      ),
+    ).toBe(
+      'Scene entities: added Kael; Current location: none → The Tavern; World time: none → 0s; Model: none → "model-1"; State report: none → recorded',
+    )
+  })
+
+  it('reads Metadata: none → recorded when no key renders', () => {
+    expect(
+      diffProse(
+        entryOf({ metadata: null }, { metadata: { sceneEntities: [], currentLocationId: null } }),
+        ENTRY,
+      ),
+    ).toBe('Metadata: none → recorded')
+    expect(diffProse(entryOf({ metadata: null }, { metadata: {} }), ENTRY)).toBe(
+      'Metadata: none → recorded',
+    )
+  })
+
+  it('reads Metadata: recorded → none when the new column is null', () => {
+    expect(
+      diffProse(entryOf({ metadata: { ...SCENE, model: 'model-1' } }, { metadata: null }), ENTRY),
+    ).toBe('Metadata: recorded → none')
+  })
+
+  it('keeps the field-name summary for an expanded key with no wording', () => {
+    expect(
+      diffProse(entryOf({ metadata: null }, { metadata: { sceneEntities: [], bogus: 1 } }), ENTRY),
+    ).toBeNull()
+  })
+
+  it('reports an expanded key of the wrong type, not the fallback', () => {
+    const reported: string[] = []
+    expect(
+      diffProse(
+        entryOf({ metadata: null }, { metadata: { sceneEntities: 'char_kael' } }),
+        contextOf('story_entries', { onMistyped: (path) => reported.push(path) }),
+      ),
+    ).toBeNull()
+    expect(reported).toEqual(['metadata.sceneEntities'])
+  })
+})

@@ -887,7 +887,13 @@ Iron Pact (#c3d4)`, `Iron Pact (deleted, #a1b2) → Iron Pact (deleted,
   renders `none → recorded`, `recorded → none`, or `updated` when both
   sides are unequal non-null objects, keeping sibling readable clauses
   in multi-field `story_entries.metadata` updates intact rather than
-  falling back to keys-only. Three blobs surface a concise summary
+  falling back to keys-only. A partial old side takes its missing keys
+  from the new value before it compares, as `lastSeenAt` and the column
+  groups do: the partial is laid over the new value key by key and
+  through nested objects, its `null`s read as a reversal reads them
+  ([Entry mutability & rollback](../../../data-model.md#entry-mutability--rollback)).
+  `metadata.cutOff` and `chapters.closeReport` undo whole, so they
+  compare as stored. Three blobs surface a concise summary
   instead of `recorded`: `metadata.nextTurnSuggestions` shows its item
   count (`none → 3 items`, `3 items → 4 items`, or `updated` when
   counts match and contents changed); `metadata.cutOff` shows `cause`
