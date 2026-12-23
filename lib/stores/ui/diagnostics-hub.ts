@@ -43,11 +43,11 @@ export type HubState = {
   activeTab: HubTabId | null
   selection: HubSelection
   arrival: PendingArrival | null
-  slots: HubSlots
+  slots: Readonly<HubSlots>
   /** Advanced each time the hub route gains focus, for code with no navigation context. */
   focusTick: number
   /** Each tab's `HubTabBadge` spoken text: its newest live report. */
-  badgeLabels: Partial<Record<HubTabId, string>>
+  badgeLabels: Readonly<Partial<Record<HubTabId, string>>>
 }
 
 export const HUB_INITIAL_STATE: HubState = {
