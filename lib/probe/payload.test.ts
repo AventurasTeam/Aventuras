@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { type Entity, type ProbeCapturePayload } from '@/lib/db'
+import {
+  CAPTURE_FAILURE_REASONS,
+  CAPTURE_FAILURE_STAGES,
+  type Entity,
+  type ProbeCapturePayload,
+} from '@/lib/db'
 import { __resetHttpCallKnownSecrets, registerProviderSecrets } from '@/lib/diagnostics'
 import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
 import { bundledPack } from '@/lib/prompts/bundled'
@@ -820,6 +825,59 @@ describe('buildCapturePayload', () => {
     })
   })
 
+  // Late enough that every part is there: an early failure can't tell a dropped part from an
+  // unreached one (probe.md → Failed captures).
+  it('carries all a late failure reached: queries, redundancy, floor and injections', () => {
+    const payload = buildCapturePayload({
+      ...identity,
+      mode: 'light',
+      settings,
+      params: RANKER_DEFAULTS,
+      outcome: failureCapture(
+        { reason: 'unexpected', stage: 'rank_all', detail: 'ranker gave up' },
+        retrievalPartial({
+          stage: 'rank_all',
+          queries: queryStack({ emittedQueries: ['marsh nobility'] }),
+          queryRedundancy: [null, null, null, { ratio: 0.25, k: 400 }],
+          floor: floorFixture(),
+          keywordInjections: [
+            {
+              row: { kind: 'lore', id: 'l1', displayName: 'The Aetherium', renderedText: 'body' },
+              terms: ['aetherium'],
+              priority: 7,
+              tokensEstimated: 42,
+              seated: false,
+            },
+          ],
+        }),
+      ),
+    })
+
+    expect(payload.failure_reason).toBe('unexpected')
+    expect(payload.queries[3]).toMatchObject({
+      text: 'marsh nobility',
+      redundancy: 0.25,
+      redundancy_k: 400,
+    })
+    expect(payload.structural_floor.map((r) => r.target_id)).toContain('e_scene')
+    expect(payload.keyword_injections.map((i) => i.target_id)).toEqual(['l1'])
+  })
+
+  it('reads the stage off the failure, not off the partial it carries', () => {
+    const payload = buildCapturePayload({
+      ...identity,
+      mode: 'light',
+      settings,
+      params: RANKER_DEFAULTS,
+      outcome: failureCapture(
+        { reason: 'unexpected', stage: 'knn', detail: 'vec0 is gone' },
+        retrievalPartial({ stage: 'sync' }),
+      ),
+    })
+
+    expect(payload.failure_stage).toBe('knn')
+  })
+
   it('stores the detail through captureFailureDetail, never raw', () => {
     const payload = buildCapturePayload({
       ...identity,
@@ -1192,6 +1250,28 @@ describe('structural-floor formulas match the templates that render them', () =>
   })
 })
 
+// Captures persist these names, and probe.md → Failed captures fixes the set and the order.
+describe('capture failure taxonomy', () => {
+  it('names the three reasons, a cancel not among them', () => {
+    expect(CAPTURE_FAILURE_REASONS).toEqual(['init', 'call', 'unexpected'])
+  })
+
+  it('names the stages in execution order', () => {
+    expect(CAPTURE_FAILURE_STAGES).toEqual([
+      'resolve',
+      'pre_read',
+      'sync',
+      'source_load',
+      'floor_queries',
+      'query_embed',
+      'knn',
+      'rank_chapters',
+      'happenings_pool',
+      'rank_all',
+    ])
+  })
+})
+
 describe('captureFailureDetail', () => {
   const SECRET = 'sk-probe-0123456789abcdef'
 
@@ -1221,6 +1301,13 @@ describe('captureFailureDetail', () => {
 
   it('keeps a message of exactly 1,000 characters whole', () => {
     const message = 'x'.repeat(1_000)
+
+    expect(captureFailureDetail(new Error(message))).toBe(message)
+  })
+
+  // 1,001 UTF-16 units: a cap that read `length` would cut it.
+  it('keeps a message of exactly 1,000 code points whole when one is a surrogate pair', () => {
+    const message = `${'x'.repeat(999)}😀`
 
     expect(captureFailureDetail(new Error(message))).toBe(message)
   })

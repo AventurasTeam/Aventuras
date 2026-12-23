@@ -37,6 +37,7 @@ import {
   type RankedType,
   type RetrievalOutcome,
   type RetrievalParams,
+  type RetrievalPartial,
   type RetrievalSuccess,
   type RetrievalTimings,
   type RetrievalType,
@@ -1827,7 +1828,6 @@ describe('retrieval phase — probe capture', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0].failure_reason).toBe('call')
     const payload = payloadOf(rows[0])
-    // The stage is the partial's: a fixed one would read the same for every failure.
     expect(payload).toMatchObject({
       failure_reason: 'call',
       failure_stage: 'query_embed',
@@ -1836,6 +1836,29 @@ describe('retrieval phase — probe capture', () => {
     // probe.md → Failed captures: the reached query text is the evidence a
     // failed capture exists to carry.
     expect(payload.queries.map((q) => q.text)).toEqual([...QUERY_TEXTS])
+  })
+
+  // Every field unlike the case above, so none can be a fixed value: `call` belongs to an expiry.
+  it('captures an init failure inside the bound as init, at the stage and detail it came with', async () => {
+    const { db, sqlite, runInTransaction } = await probeDb()
+    await setAppGate(db, true)
+    seedProbeStory({ probe_mode_active: true })
+    runRetrievalMock.mockResolvedValue(
+      retrievalFailure(
+        { reason: 'init', detail: 'session never came up', staleCount: 7 },
+        { stage: 'sync' },
+      ),
+    )
+
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    const rows = captureRows(sqlite)
+    expect(rows).toHaveLength(1)
+    expect(payloadOf(rows[0])).toMatchObject({
+      failure_reason: 'init',
+      failure_stage: 'sync',
+      failure_detail: 'session never came up',
+    })
   })
 
   // The run keeps the arm's own reason with the timeout's detail; the capture reads `call`.
@@ -1868,24 +1891,21 @@ describe('retrieval phase — probe capture', () => {
   })
 
   // Both arms an expired bound can come back on are its timeout, in the capture as in the result.
-  it.each<[string, () => RetrievalOutcome]>([
-    [
-      'the failure arm',
-      () =>
-        retrievalFailure(
-          { reason: 'call', detail: 'aborted', staleCount: null },
-          { stage: 'query_embed', queries: queryStack() },
-        ),
-    ],
-    [
-      'the cancelled arm',
-      () => ({
-        ok: false,
-        cancelled: true,
-        partial: retrievalPartial({ stage: 'query_embed', queries: queryStack() }),
-      }),
-    ],
-  ])('captures a timeout from %s as a call failure at the stage reached', async (_arm, outcome) => {
+  const failedArm = (partial: RetrievalPartial): RetrievalOutcome =>
+    retrievalFailure({ reason: 'call', detail: 'aborted', staleCount: null }, partial)
+  const cancelledArm = (partial: RetrievalPartial): RetrievalOutcome => ({
+    ok: false,
+    cancelled: true,
+    partial,
+  })
+  const atSync = () => retrievalPartial({ stage: 'sync' })
+  const atQueryEmbed = () => retrievalPartial({ stage: 'query_embed', queries: queryStack() })
+  it.each([
+    ['the failure arm', 'sync', ['', '', ''], () => failedArm(atSync())],
+    ['the failure arm', 'query_embed', [...QUERY_TEXTS], () => failedArm(atQueryEmbed())],
+    ['the cancelled arm', 'sync', ['', '', ''], () => cancelledArm(atSync())],
+    ['the cancelled arm', 'query_embed', [...QUERY_TEXTS], () => cancelledArm(atQueryEmbed())],
+  ])('captures a timeout from %s at %s as a call failure', async (_arm, stage, texts, outcome) => {
     const { db, sqlite, runInTransaction } = await probeDb()
     await setAppGate(db, true)
     seedProbeStory({ probe_mode_active: true })
@@ -1907,10 +1927,10 @@ describe('retrieval phase — probe capture', () => {
     const payload = payloadOf(rows[0])
     expect(payload).toMatchObject({
       failure_reason: 'call',
-      failure_stage: 'query_embed',
+      failure_stage: stage,
       failure_detail: 'embed timed out after 300000ms',
     })
-    expect(payload.queries.map((q) => q.text)).toEqual([...QUERY_TEXTS])
+    expect(payload.queries.map((q) => q.text)).toEqual(texts)
   })
 
   // A stop is no fault (probe.md → Failed captures), whichever signal reported it.
