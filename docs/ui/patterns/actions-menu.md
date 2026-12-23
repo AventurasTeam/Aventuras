@@ -132,6 +132,15 @@ self-omits on its own surface.
   (gated: effective diagnostics master gate —
   `app_settings.diagnostics.enabled` or `__DEV__`)
 
+`Open App Settings` and `Open Diagnostics Hub` open above the story,
+so neither asks to leave it. Each pops back to its surface when one
+sits on the open story's stack (with no story open, wherever one sits),
+and otherwise opens a fresh one over the current screen
+([Stack-aware Return → A link to a surface already open](../principles.md#stack-aware-return)).
+The hub entry hands the hub the screen's story: its branch from the
+reader, World, Plot and Chapter Timeline, its story from Story
+Settings, and nothing elsewhere.
+
 **Off-story collapse.** On Story List, App Settings, and
 Diagnostics no story is active — `GO TO` and `STORY TOOLS` vanish
 entirely; only `APP` survives. The menu is rich in-story, thin

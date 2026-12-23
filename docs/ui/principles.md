@@ -250,7 +250,14 @@ to a fixed parent.
   whose target surface is already in the stack pops back to that
   screen instead of pushing a second one, and hands it the link's
   selection (row, tab), which the screen then shows. A surface with a
-  dirty save session raises its navigate-away guard first.
+  dirty save session raises its navigate-away guard first. App
+  Settings and the Diagnostics Hub, which open above the story, are
+  reused only when the one in the stack sits on the open story's
+  stack (the screen below it, past App Settings and the hub, is one
+  of that story's), or when no story is open. Otherwise a second one
+  opens over the current screen: popping back to the first would take
+  the open story's screens off the stack past both leave guards, as in
+  Library → hub → App Settings → a story's reader with a turn running.
 - **One story at a time**: the stack holds one story's screens. When a
   screen opens another story (the reader, World, Plot or Chapter
   Timeline loading it), every screen of any other story leaves the
