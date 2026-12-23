@@ -731,10 +731,11 @@ decoupled failure taxonomy (`CaptureFailureReason` in
   last eight (`RetrievalStage`) are tracked monotonically on
   `RetrievalPartial.stage` inside `runRetrievalPass`.
 - **`failure_detail`** (`string | null`, payload-only) — the error's
-  message (`messageOf`, `lib/thrown.ts`) with every registered secret
-  redacted (`redactSecretsInText`), then trimmed, falling back to
-  `'unknown error'` if empty, and capped at 1,000 code points (truncated
-  with `'…'`). `captureFailureDetail` (`lib/probe/payload.ts`) builds
+  message (`messageOf`, `lib/thrown.ts`) with its URLs and every
+  registered secret of six or more characters redacted
+  (`redactSecretsInText`; [shorter keys stay](../observability.md#privacy)
+  unredacted), then trimmed, falling back to `'unknown error'` if empty,
+  and capped at 1,000 code points (truncated with `'…'`). `captureFailureDetail` (`lib/probe/payload.ts`) builds
   every one, from a thrown value or from the detail a returned failure
   carries, and `retrieval.unexpected_failed` logs the same text.
   Redaction runs first so a key the cap would cut still matches whole:
