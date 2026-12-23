@@ -15,7 +15,7 @@ export type StoredCapture = {
   captureMode: ProbeCapturePayload['capture_mode']
   failureReason: CaptureFailureReason | null
   /** The stored blob's size in bytes, `length(payload)`. */
-  storedSize: number | null
+  storedSize: number
   payload: ProbeCapturePayload
 }
 
@@ -75,7 +75,7 @@ export function decodeCapture(row: readonly unknown[]): StoredCapture {
     number,
     ProbeCapturePayload['capture_mode'],
     CaptureFailureReason | null,
-    number | null,
+    number,
     Uint8Array,
   ]
   const decoded = decompressPayload(payloadBytes)

@@ -105,7 +105,7 @@ export default function ProbeCapturesDevRoute() {
         <View key={`${c.branchId}:${c.id}`} className="gap-1 border-t border-border pt-2">
           <View className="flex-row items-center justify-between">
             <Text size="sm">
-              {c.id} · {c.branchId} · {c.captureMode} · {c.storedSize ?? 0} B
+              {c.id} · {c.branchId} · {c.captureMode} · {c.storedSize} B
             </Text>
             <View className="flex-row gap-2">
               <Button variant="ghost" onPress={() => setViewingCapture(c)}>
