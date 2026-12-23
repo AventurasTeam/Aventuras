@@ -1882,8 +1882,6 @@ describe('finishWizard → the lead', () => {
 })
 
 describe('finishWizard — clean term lists', () => {
-  const OTHER_FACTION_ID = 'fact_66666666-6666-6666-6666-666666666666'
-
   // createStoryWithBranch stores term lists as given, so what Finish hands it is what lands.
   async function commitTerms(cast: WizardCastDraft[], loreDrafts: WizardLoreDraft[] = []) {
     const { db, ctx } = await setup()
@@ -1966,7 +1964,7 @@ describe('finishWizard — clean term lists', () => {
   it('leaves the agenda key absent when every agenda item is blank', async () => {
     const db = await commitTerms([
       {
-        ...emptyCastDraft('faction', OTHER_FACTION_ID),
+        ...emptyCastDraft('faction', FACTION_ID),
         name: 'The Drowned Guild',
         standing: 'feared',
         agenda: ['   ', '\t', ''],
