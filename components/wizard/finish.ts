@@ -40,7 +40,13 @@ import {
   type InstalledModelInfo,
   type ModelFilesMissing,
 } from '@/lib/embedder'
-import { checkParentChain, needsLead, parentOfLocations, withPlacement } from '@/lib/world'
+import {
+  checkParentChain,
+  cleanList,
+  needsLead,
+  parentOfLocations,
+  withPlacement,
+} from '@/lib/world'
 
 import { activeLead, castPlacement, invalidCastRowIds } from './step-cast-logic'
 import { invalidLoreRowIds, type LabeledPrompt } from './step-world-logic'
@@ -159,8 +165,8 @@ function characterState(
 ): CharacterState {
   return {
     visual: characterVisual(draft),
-    traits: [...draft.traits],
-    drives: [...draft.drives],
+    traits: cleanList(draft.traits),
+    drives: cleanList(draft.drives),
     ...(draft.voice.trim().length > 0 ? { voice: draft.voice } : {}),
     current_location_id: null,
     equipped_items: [],
@@ -189,9 +195,10 @@ function itemState(draft: WizardItemDraft): ItemState {
 }
 
 function factionState(draft: WizardFactionDraft): FactionState {
+  const agenda = cleanList(draft.agenda)
   return {
     ...(draft.standing.trim().length > 0 ? { standing: draft.standing } : {}),
-    ...(draft.agenda.length > 0 ? { agenda: [...draft.agenda] } : {}),
+    ...(agenda.length > 0 ? { agenda } : {}),
   }
 }
 
@@ -204,7 +211,7 @@ function castEntityInput(
     name: draft.name,
     description: draft.description.trim().length > 0 ? draft.description : null,
     status: draft.status,
-    tags: [...draft.tags],
+    tags: cleanList(draft.tags),
   }
   switch (draft.kind) {
     case 'character':
@@ -394,7 +401,7 @@ export async function finishWizard(
         openingMetadata,
         leadId: lead?.id,
         cast: castRows,
-        lore: s.lore,
+        lore: s.lore.map((row) => ({ ...row, tags: cleanList(row.tags) })),
         embed: {
           config: embedConfig,
           exec: embedCtx.exec,
