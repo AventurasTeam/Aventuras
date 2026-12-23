@@ -101,6 +101,10 @@ export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCa
   const payload = decoded as Record<string, unknown>
 
   requirePlainObject('params', payload.params)
+  requirePlainObject(
+    'params.keywordRetrieval',
+    (payload.params as Record<string, unknown>).keywordRetrieval,
+  )
   requirePlainObject('pools', payload.pools)
   const pools = payload.pools as Record<string, unknown>
   for (const type of RETRIEVAL_TYPES) {

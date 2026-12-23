@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CaptureCandidate, ProbeCapturePayload } from '@/lib/db'
+import type { CaptureCandidate, ProbeCapturePayload, StorySettings } from '@/lib/db'
 import { RETRIEVAL_TYPES, type RetrievalType } from '@/lib/retrieval'
 
 import { allFixtures, oracleRank, passFixture, type SimFixture } from './sim-fixtures'
@@ -276,5 +276,43 @@ describe('chapter-boost', () => {
       'ch_1',
       'ch_2',
     ])
+  })
+})
+
+// The simulator reads the captured cascade, so a fixture captured under the fixtures' boost
+// default would silently turn every cascade case into a no-cascade one.
+describe('the keyword setting each fixture captured', () => {
+  const boost: StorySettings['keywordRetrieval'] = {
+    mode: 'boost',
+    budgetShare: 0.5,
+    scanEntries: 1,
+    cascade: false,
+    cascadeMaxDepth: 2,
+  }
+  const inject: StorySettings['keywordRetrieval'] = { ...boost, mode: 'inject' }
+
+  it.each([
+    { fixture: fixtureNamed('pass-boost'), expected: boost },
+    { fixture: INJECT_VARIANTS[0], expected: inject },
+    { fixture: INJECT_VARIANTS[1], expected: { ...inject, cascade: true } },
+    { fixture: INJECT_VARIANTS[2], expected: { ...inject, cascade: true, cascadeMaxDepth: 1 } },
+    { fixture: ENTITY_ONLY, expected: { ...inject, cascade: true } },
+    { fixture: fixtureNamed('pre-filtered'), expected: boost },
+    { fixture: fixtureNamed('saturated'), expected: boost },
+    { fixture: fixtureNamed('two-trap'), expected: boost },
+    { fixture: fixtureNamed('chapter-boost'), expected: boost },
+  ])('$fixture.name captured the setting it ran under, in both modes', ({ fixture, expected }) => {
+    expect(fixture.light.params.keywordRetrieval).toEqual(expected)
+    expect(fixture.deep.params.keywordRetrieval).toEqual(expected)
+  })
+
+  it('names inject on every fixture that holds keyword injections', () => {
+    const injecting = FIXTURES.filter((f) => f.light.keyword_injections.length > 0)
+
+    expect(injecting.length).toBeGreaterThan(0)
+    for (const fixture of injecting) {
+      expect(fixture.light.params.keywordRetrieval.mode, fixture.name).toBe('inject')
+      expect(fixture.deep.params.keywordRetrieval.mode, fixture.name).toBe('inject')
+    }
   })
 })

@@ -5,6 +5,7 @@ import {
   type CaptureFailureStage,
   type CaptureKeywordInjection,
   type ProbeCapturePayload,
+  type StorySettings,
   type StructuralFloorRow,
   type StructuralFloorSource,
   type VecTargetKind,
@@ -75,7 +76,11 @@ export function captureFailureDetail(source: unknown): string {
 export type CapturePayloadInput = {
   branchId: string
   targetEntryId: string
-  chapterId: string | null
+  actionId: string
+  entryNumber: number
+  /** Already cut by actionExcerpt; stored as given. */
+  actionExcerpt: string
+  chapterNumber: number
   capturedAt: number
   /** Null when a resolve failure found no model named on the story. */
   embeddingModelId: string | null
@@ -86,6 +91,7 @@ export type CapturePayloadInput = {
     fullChapterInBuffer: boolean
     partialChapterBuffer: number
     protectedBuffer: number
+    keywordRetrieval: StorySettings['keywordRetrieval']
   }
   /** Priced on the composed buffer, not re-derived: the mode-dependent rule and
    * protected-buffer spillover are the phase's to resolve, not the capture's. */
@@ -93,6 +99,14 @@ export type CapturePayloadInput = {
   /** The scan surface the pass ran with (retrieval.md → Keyword scan surface). */
   scanText: string
   outcome: CaptureOutcome
+}
+
+/** probe.md → What gets captured: the user action's first 120 characters, as code points. */
+export const ACTION_EXCERPT_LENGTH = 120
+
+// Code points, not UTF-16 units: a cut through a surrogate pair stores half an emoji.
+export function actionExcerpt(content: string): string {
+  return Array.from(content).slice(0, ACTION_EXCERPT_LENGTH).join('')
 }
 
 const candidateOf = (
@@ -326,7 +340,10 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
   return {
     branch_id: input.branchId,
     target_entry_id: input.targetEntryId,
-    chapter_id: input.chapterId,
+    action_id: input.actionId,
+    entry_number: input.entryNumber,
+    action_excerpt: input.actionExcerpt,
+    chapter_number: input.chapterNumber,
     captured_at: input.capturedAt,
     capture_mode: mode,
     embedding_model_id: input.embeddingModelId,
@@ -336,6 +353,7 @@ export function buildCapturePayload(input: CapturePayloadInput): ProbeCapturePay
       ranker: input.params,
       ...input.settings,
       retrievalBudgets: { ...input.settings.retrievalBudgets },
+      keywordRetrieval: { ...input.settings.keywordRetrieval },
     },
     queries: queriesOf(stack, queryRedundancy),
     scan_text: input.scanText,

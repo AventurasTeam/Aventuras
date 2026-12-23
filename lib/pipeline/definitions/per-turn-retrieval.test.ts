@@ -50,12 +50,14 @@ import {
 } from '@/lib/retrieval/__tests__/outcome'
 import {
   appSettingsStore,
+  chaptersStore,
   currentStoryStore,
   entitiesStore,
   hydrateAppSettings,
   rehydrateAppSettings,
   resetAllStores,
   storiesStore,
+  type StoreChapter,
 } from '@/lib/stores'
 import { emptyEntityView } from '@/lib/world'
 
@@ -284,6 +286,7 @@ const seedDbEntries = (rows: StoryEntry[]) => phaseDb.db.insert(storyEntries).va
 async function runRetrievalPhase(
   abortSignal = new AbortController().signal,
   runInTransaction: DbCtx['runInTransaction'] = async () => undefined,
+  actionId = 'act_1',
 ): Promise<{
   result: PhaseResult
   events: PhaseEmittedEvent[]
@@ -297,7 +300,7 @@ async function runRetrievalPhase(
   const log = spyLogger()
   const gen = node.run(
     phaseContextFor({
-      actionId: 'act_1',
+      actionId,
       abortSignal,
       intermediates,
       log,
@@ -2122,5 +2125,131 @@ describe('retrieval phase — probe capture', () => {
 
     expect(result).toEqual({ status: 'aborted' })
     expect(captureRows(sqlite)).toEqual([])
+  })
+})
+
+// What the probe's capture list names a capture by (probe.md → What gets captured).
+describe('retrieval phase — what a capture is listed by', () => {
+  const ACTION =
+    'I draw the blade, step over the broken threshold into the flooded hall, and call out for the courier who never came back from the archive the night the tide rose early.'
+
+  function storeChapter(sequenceNumber: number): StoreChapter {
+    return {
+      id: `chap_${sequenceNumber}`,
+      branchId: 'b1',
+      sequenceNumber,
+      title: `Chapter ${sequenceNumber}`,
+      summary: 'The keep held through the long winter.',
+      theme: 'endurance',
+      keywords: [],
+      startEntryId: `entry_${sequenceNumber}`,
+      endEntryId: `entry_${sequenceNumber}`,
+      tokenCount: 1200,
+      closedAt: sequenceNumber,
+      embeddingStale: 0,
+      createdAt: sequenceNumber,
+      updatedAt: sequenceNumber,
+      hasCloseReport: false,
+      closeReportActionId: null,
+    }
+  }
+
+  it.each<[string, () => RetrievalOutcome]>([
+    ['a succeeded pass', () => OK_OUTCOME],
+    [
+      'a failed pass',
+      () =>
+        retrievalFailure(
+          { reason: 'call', detail: 'provider unreachable', staleCount: null },
+          { stage: 'sync' },
+        ),
+    ],
+  ])(
+    "carries the run's action id, the tail's position and the action's first 120 characters on %s",
+    async (_label, outcome) => {
+      const { db, sqlite, runInTransaction } = await probeDb()
+      await setAppGate(db, true)
+      // Positions past the window's length, so a count of the loaded entries can't pass for one.
+      seedOpenStory({
+        settings: { probe_mode_active: true },
+        entries: [
+          entry(11, 'opening', 'The keep stands.', meta()),
+          entry(12, 'user_action', ACTION, meta()),
+        ],
+      })
+      runRetrievalMock.mockResolvedValue(outcome())
+
+      await runRetrievalPhase(undefined, runInTransaction, 'act_capture_9')
+
+      const payload = payloadOf(captureRows(sqlite)[0])
+      expect(payload).toMatchObject({
+        action_id: 'act_capture_9',
+        entry_number: 12,
+        action_excerpt: ACTION.slice(0, 120),
+      })
+      expect('chapter_id' in payload).toBe(false)
+    },
+  )
+
+  const earlierAction = entry(1, 'user_action', ACTION, meta())
+  it.each<[string, StoryEntry[]]>([
+    ['the opening', [entry(2, 'opening', 'The keep stands.', meta())]],
+    ['a reply', [earlierAction, entry(2, 'ai_reply', 'The gate groans open.', meta())]],
+    ['a system entry', [earlierAction, entry(2, 'system', 'The model did not answer.')]],
+  ])('writes an empty excerpt when the tail is %s', async (_label, entries) => {
+    const { db, sqlite, runInTransaction } = await probeDb()
+    await setAppGate(db, true)
+    seedOpenStory({ settings: { probe_mode_active: true }, entries })
+
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    const payload = payloadOf(captureRows(sqlite)[0])
+    expect(payload.action_excerpt).toBe('')
+    expect(payload.entry_number).toBe(2)
+  })
+
+  it.each<[string, number[], number]>([
+    ['no chapter closed', [], 1],
+    ['three chapters closed', [1, 2, 3], 4],
+    // Past the highest, not the count: the two part once the numbers skip.
+    ['closed chapters 1 and 4', [4, 1], 5],
+  ])('numbers the open chapter with %s', async (_label, closed, expected) => {
+    const { db, sqlite, runInTransaction } = await probeDb()
+    await setAppGate(db, true)
+    seedProbeStory({ probe_mode_active: true })
+    chaptersStore.hydrate(
+      'b1',
+      closed.map((n) => storeChapter(n)),
+    )
+
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(payloadOf(captureRows(sqlite)[0]).chapter_number).toBe(expected)
+  })
+
+  it("carries the story's whole keywordRetrieval", async () => {
+    const { db, sqlite, runInTransaction } = await probeDb()
+    await setAppGate(db, true)
+    // Unlike the defaults in every field, so a snapshot of the code defaults can't agree.
+    const keywordRetrieval: StorySettings['keywordRetrieval'] = {
+      mode: 'inject',
+      budgetShare: 0.3,
+      scanEntries: 3,
+      cascade: true,
+      cascadeMaxDepth: 4,
+    }
+    const settings = seedProbeStory({ probe_mode_active: true, keywordRetrieval })
+    // An edit landing mid-pass is not what this pass ran with.
+    runRetrievalMock.mockImplementation(async () => {
+      currentStoryStore.set({
+        ...currentStoryStore.getCurrentStory()!,
+        settings: { ...settings, keywordRetrieval: STORY_SETTINGS_DEFAULTS.keywordRetrieval },
+      })
+      return OK_OUTCOME
+    })
+
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(payloadOf(captureRows(sqlite)[0]).params.keywordRetrieval).toEqual(keywordRetrieval)
   })
 })

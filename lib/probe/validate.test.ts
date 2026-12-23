@@ -405,3 +405,42 @@ describe('assertCaptureShape', () => {
     expect(() => assertCaptureShape(payload)).toThrow(message)
   })
 })
+
+describe('assertCaptureShape — the keyword settings', () => {
+  const built = buildCapturePayload(captureInput())
+  const { keywordRetrieval: _, ...paramsWithout } = built.params
+
+  it.each<[string, object, string]>([
+    ['no keywordRetrieval', paramsWithout, 'got undefined'],
+    ['a null keywordRetrieval', { ...paramsWithout, keywordRetrieval: null }, 'got null'],
+    ['an array keywordRetrieval', { ...paramsWithout, keywordRetrieval: [] }, 'got array'],
+    [
+      'a bare mode as keywordRetrieval',
+      { ...paramsWithout, keywordRetrieval: 'boost' },
+      'got string',
+    ],
+  ])('refuses a payload whose params carry %s, into the corrupt lane', (_label, params, got) => {
+    const payload = { ...built, params }
+    const message = `params.keywordRetrieval must be an object, ${got}`
+
+    expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
+    expect(() => assertCaptureShape(payload)).toThrow(message)
+    const { bytes } = compressPayload(payload as unknown as ProbeCapturePayload)
+    const { ok, corrupt } = decodeCaptures([['pc_1', 'br_a', 1000, 'light', null, 100, bytes]])
+    expect(ok).toHaveLength(0)
+    expect(corrupt.map((c) => c.id)).toEqual(['pc_1'])
+    expect(corrupt[0].error.message).toContain(message)
+  })
+
+  // The params record is proven first, or a null one would reach the read as a TypeError.
+  it('reports a null params record as such', () => {
+    const payload = { ...built, params: null }
+
+    expect(() => assertCaptureShape(payload)).toThrow(CaptureShapeError)
+    expect(() => assertCaptureShape(payload)).toThrow('params must be an object, got null')
+  })
+
+  it('accepts the payload buildCapturePayload writes', () => {
+    expect(() => assertCaptureShape(buildCapturePayload(captureInput()))).not.toThrow()
+  })
+})

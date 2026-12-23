@@ -41,12 +41,20 @@ import {
   successCapture,
   successOutcome,
 } from './__tests__/fixtures'
-import { buildCapturePayload, captureFailureDetail } from './payload'
+import {
+  ACTION_EXCERPT_LENGTH,
+  actionExcerpt,
+  buildCapturePayload,
+  captureFailureDetail,
+} from './payload'
 
 const identity = {
   branchId: 'br_1',
   targetEntryId: 'ent_1',
-  chapterId: null,
+  actionId: 'act_1',
+  entryNumber: 1,
+  actionExcerpt: '',
+  chapterNumber: 1,
   capturedAt: 1_700_000_000_000,
   embeddingModelId: 'Xenova/all-MiniLM-L6-v2',
   promptBufferTokens: 0,
@@ -330,12 +338,15 @@ describe('buildCapturePayload', () => {
     })
 
     expect(Object.keys(payload).sort()).toEqual([
+      'action_excerpt',
+      'action_id',
       'branch_id',
       'capture_mode',
       'capture_version',
       'captured_at',
-      'chapter_id',
+      'chapter_number',
       'embedding_model_id',
+      'entry_number',
       'failure_detail',
       'failure_reason',
       'failure_stage',
@@ -408,7 +419,10 @@ describe('buildCapturePayload', () => {
     const payload = buildCapturePayload({
       branchId: 'br_1',
       targetEntryId: 'ent_1',
-      chapterId: 'chap_9',
+      actionId: 'act_9',
+      entryNumber: 14,
+      actionExcerpt: 'I draw the blade.',
+      chapterNumber: 3,
       capturedAt: 1_700_000_000_123,
       embeddingModelId: 'Xenova/all-MiniLM-L6-v2',
       mode: 'light',
@@ -422,12 +436,17 @@ describe('buildCapturePayload', () => {
     expect(payload).toMatchObject({
       branch_id: 'br_1',
       target_entry_id: 'ent_1',
-      chapter_id: 'chap_9',
+      action_id: 'act_9',
+      entry_number: 14,
+      action_excerpt: 'I draw the blade.',
+      chapter_number: 3,
       captured_at: 1_700_000_000_123,
       embedding_model_id: 'Xenova/all-MiniLM-L6-v2',
       capture_mode: 'light',
       capture_version: 8,
     })
+    // probe.md → What gets captured: the driving entry is always in the open region.
+    expect('chapter_id' in payload).toBe(false)
   })
 
   it('does not alias the tokenizer constant or the input budgets object', () => {
@@ -444,6 +463,8 @@ describe('buildCapturePayload', () => {
     expect(payload.tokenizer).not.toBe(TOKENIZER_IDENTITY)
     expect(payload.params.retrievalBudgets).toEqual(settings.retrievalBudgets)
     expect(payload.params.retrievalBudgets).not.toBe(settings.retrievalBudgets)
+    expect(payload.params.keywordRetrieval).toEqual(settings.keywordRetrieval)
+    expect(payload.params.keywordRetrieval).not.toBe(settings.keywordRetrieval)
     expect(payload.stale_counts).not.toBe(outcome.staleCounts)
   })
 
@@ -1466,5 +1487,64 @@ describe('captureFailureDetail', () => {
 
     expect(detail).toBe(`${'x'.repeat(990)}*** tail`)
     expect(detail).not.toContain(SECRET.slice(0, 6))
+  })
+})
+
+describe("the story's keyword setting", () => {
+  it('carries keywordRetrieval whole, cascade and scan depth included', () => {
+    // Unlike the fixture's in every field, so a snapshot of anything but the input can't agree.
+    const keywordRetrieval = {
+      mode: 'inject' as const,
+      budgetShare: 0.25,
+      scanEntries: 4,
+      cascade: true,
+      cascadeMaxDepth: 3,
+    }
+    const payload = buildCapturePayload({
+      ...identity,
+      mode: 'light',
+      settings: { ...settings, keywordRetrieval },
+      params: RANKER_DEFAULTS,
+      outcome: successCapture(successOutcome()),
+    })
+
+    expect(payload.params.keywordRetrieval).toEqual(keywordRetrieval)
+  })
+})
+
+describe('actionExcerpt', () => {
+  const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+
+  it('is 120 code points long', () => {
+    expect(ACTION_EXCERPT_LENGTH).toBe(120)
+  })
+
+  it('keeps the first 120 code points of a longer action', () => {
+    const action = 'The tide came in early. '.repeat(9).slice(0, 200)
+
+    const excerpt = actionExcerpt(action)
+
+    expect(Array.from(excerpt)).toHaveLength(120)
+    expect(excerpt).toBe(action.slice(0, 120))
+  })
+
+  it('returns a shorter action whole', () => {
+    expect(actionExcerpt('I draw the blade.')).toBe('I draw the blade.')
+  })
+
+  it('keeps an emoji at the 120th code point whole, leaving no lone surrogate', () => {
+    const lead = 'The tide came in early. '.repeat(5).slice(0, 119)
+
+    const excerpt = actionExcerpt(`${lead}🌊 and the hall flooded behind her.`)
+
+    expect(excerpt).toBe(`${lead}🌊`)
+    expect(LONE_SURROGATE.test(excerpt)).toBe(false)
+  })
+
+  it('counts an emoji before the cut as one code point, not two units', () => {
+    const action = `🌊 ${'The tide came in early. '.repeat(9)}`
+
+    // The emoji is two UTF-16 units, so 120 code points end one unit past 120.
+    expect(actionExcerpt(action)).toBe(action.slice(0, 121))
   })
 })

@@ -27,7 +27,10 @@ const capturePayload = (): ProbeCapturePayload => ({
   capture_version: CAPTURE_VERSION,
   branch_id: 'br_1',
   target_entry_id: 'entry_1',
-  chapter_id: 'chap_1',
+  action_id: 'act_1',
+  entry_number: 12,
+  action_excerpt: 'What does the party do next?',
+  chapter_number: 3,
   captured_at: 1_700_000_000_000,
   capture_mode: 'light',
   embedding_model_id: 'text-embedding-3-small',
@@ -38,6 +41,13 @@ const capturePayload = (): ProbeCapturePayload => ({
     fullChapterInBuffer: true,
     partialChapterBuffer: 500,
     protectedBuffer: 200,
+    keywordRetrieval: {
+      mode: 'boost',
+      budgetShare: 0.5,
+      scanEntries: 1,
+      cascade: false,
+      cascadeMaxDepth: 2,
+    },
   },
   queries: [
     {
@@ -211,7 +221,7 @@ describe('compressPayload', () => {
     // BigInt is not hypothetical: retrieval source rows can arrive as bigints.
     // ProbeCapturePayload forbids one at the type level, so the runtime guard
     // this proves needs an out-of-band cast to construct one at all.
-    const payload = { ...capturePayload(), chapter_id: 10n } as unknown as ProbeCapturePayload
+    const payload = { ...capturePayload(), action_id: 10n } as unknown as ProbeCapturePayload
 
     expect(() => compressPayload(payload)).toThrow(CaptureEncodeError)
   })

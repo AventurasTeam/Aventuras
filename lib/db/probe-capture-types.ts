@@ -1,6 +1,7 @@
 import type { QuerySource, RankerParams, RetrievalType } from '@/lib/retrieval'
 
 import type { VecTargetKind } from './embeddings/vec-tables'
+import type { StorySettings } from './stories/story-config-schema'
 
 /**
  * Why a candidate did not reach the prompt. Owned here because the probe capture
@@ -148,6 +149,8 @@ type CaptureParamsSnapshot = {
   fullChapterInBuffer: boolean
   partialChapterBuffer: number
   protectedBuffer: number
+  /** Whole: the simulator reads the cascade, the probe's screens the rest. */
+  keywordRetrieval: StorySettings['keywordRetrieval']
 }
 
 /**
@@ -170,7 +173,14 @@ export type ProbeCapturePayload = {
   capture_version: number
   branch_id: string
   target_entry_id: string
-  chapter_id: string | null
+  /** The run's: the reply's create delta carries it too, so a capture finds the reply it fed. */
+  action_id: string
+  /** Stored, not joined: a failed turn takes its user action with it, and a later turn reuses the position. */
+  entry_number: number
+  /** The user action's first 120 code points; '' when the tail was not one. */
+  action_excerpt: string
+  /** The chapter open at capture time. */
+  chapter_number: number
   captured_at: number
   capture_mode: 'light' | 'deep'
   /** Null on a `resolve` failure whose story names no model. */

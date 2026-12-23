@@ -1,9 +1,11 @@
 import { boundedSignal } from '@/lib/abort'
+import { openChapterNumber } from '@/lib/chapters'
 import { inheritedEntryMetadata, queryRows } from '@/lib/db'
 import { composeRetrievalEmbedDeps, refreshEmbeddingStatus } from '@/lib/embedder-swap'
 import { generateId } from '@/lib/ids'
 import { promptProse } from '@/lib/piggyback'
 import {
+  actionExcerpt,
   commitCaptureMode,
   reserveCaptureMode,
   writeProbeCapture,
@@ -21,7 +23,7 @@ import {
   runRetrieval,
   type RetrievalType,
 } from '@/lib/retrieval'
-import { appSettingsStore } from '@/lib/stores'
+import { appSettingsStore, chaptersStore } from '@/lib/stores'
 import { resolveLeadLogged } from '@/lib/world'
 
 import { EMBED_TIMEOUT_MS, resolveStoryEmbedder } from './blocking-embed'
@@ -209,10 +211,11 @@ async function* boundedRetrieval(
         branchId,
         // Keyed to the branch tail: the row this pass ran against, whatever kind it is.
         targetEntryId: tail.id,
-        // Null in practice: the driving entry is an open-region row, and a
-        // chapter id is stamped on at chapter-create time (data-model.md →
-        // story_entries).
-        chapterId: tail.chapterId,
+        actionId: ctx.actionId,
+        entryNumber: tail.position,
+        // Q1's guard: any other kind at the tail means this turn has no action of its own.
+        actionExcerpt: tail.kind === 'user_action' ? actionExcerpt(tail.content) : '',
+        chapterNumber: openChapterNumber([...chaptersStore.getChapters(branchId).values()]),
         capturedAt: Date.now(),
         embeddingModelId: embedder.config.modelId,
         mode: reservation.mode,
@@ -224,6 +227,7 @@ async function* boundedRetrieval(
           fullChapterInBuffer: open.settings.fullChapterInBuffer,
           partialChapterBuffer: open.settings.partialChapterBuffer,
           protectedBuffer: open.settings.protectedBuffer,
+          keywordRetrieval: open.settings.keywordRetrieval,
         },
         promptBufferTokens: countTokens(promptBuffer),
         scanText,

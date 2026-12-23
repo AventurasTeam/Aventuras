@@ -209,6 +209,7 @@ async function captureBoth(
   outcome: RetrievalSuccess,
   inputs: RankInputs,
   scanText: string,
+  keywordRetrieval: StorySettings['keywordRetrieval'],
 ): Promise<Pick<SimFixture, 'light' | 'deep'>> {
   const ids = { light: `pc_${name}_light`, deep: `pc_${name}_deep` }
   for (const mode of ['light', 'deep'] as const) {
@@ -218,7 +219,7 @@ async function captureBoth(
         id: ids[mode],
         mode,
         params: inputs.params,
-        settings: { ...settings, retrievalBudgets: { ...inputs.budgets } },
+        settings: { ...settings, retrievalBudgets: { ...inputs.budgets }, keywordRetrieval },
         scanText,
         outcome: successCapture(outcome),
       }),
@@ -414,7 +415,7 @@ export async function passFixture(
       : `pass-inject${options.cascade ? `-cascade-${options.cascadeMaxDepth}` : ''}${entityOnly ? '-entity-only' : ''}`
   return {
     name,
-    ...(await captureBoth(seeded, name, outcome, inputs, scanText)),
+    ...(await captureBoth(seeded, name, outcome, inputs, scanText, keywordRetrieval)),
     pools: perType((type) => outcome.bundles[type].pool),
     inputs,
   }
@@ -724,7 +725,7 @@ async function craftedFixture(
   const outcome = retrievalSuccess({ bundles, queries: stack })
   return {
     name,
-    ...(await captureBoth(await seededDb(), name, outcome, inputs, '')),
+    ...(await captureBoth(await seededDb(), name, outcome, inputs, '', settings.keywordRetrieval)),
     pools: perType((type) => bundles[type].pool),
     inputs,
   }

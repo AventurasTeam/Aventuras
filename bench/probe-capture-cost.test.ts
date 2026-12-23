@@ -50,7 +50,10 @@ function captureInputFor(outcome: RetrievalSuccess, mode: 'light' | 'deep'): Cap
   return {
     branchId: 'br_bench',
     targetEntryId: 'ent_0000000',
-    chapterId: null,
+    actionId: 'act_bench',
+    entryNumber: 6_000,
+    actionExcerpt: 'What does the party do next?',
+    chapterNumber: 61,
     capturedAt: Date.now(),
     embeddingModelId: 'bench-model',
     mode,
@@ -60,6 +63,7 @@ function captureInputFor(outcome: RetrievalSuccess, mode: 'light' | 'deep'): Cap
       fullChapterInBuffer: STORY_SETTINGS_DEFAULTS.fullChapterInBuffer,
       partialChapterBuffer: STORY_SETTINGS_DEFAULTS.partialChapterBuffer,
       protectedBuffer: STORY_SETTINGS_DEFAULTS.protectedBuffer,
+      keywordRetrieval: STORY_SETTINGS_DEFAULTS.keywordRetrieval,
     },
     // One scalar, so it moves neither the payload size nor the assemble cost
     // this harness reports; a representative value keeps the shape honest.

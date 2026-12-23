@@ -69,11 +69,18 @@ export const failureCapture = (
   partial: RetrievalPartial | null = null,
 ): CaptureOutcome => ({ ok: false, failure, partial })
 
-export const settings = {
+export const settings: CaptureWriteInput['settings'] = {
   retrievalBudgets: { entities: 1200, lore: 1800, happenings: 1500, threads: 400, chapters: 600 },
   fullChapterInBuffer: false,
   partialChapterBuffer: 2,
   protectedBuffer: 1,
+  keywordRetrieval: {
+    mode: 'boost',
+    budgetShare: 0.5,
+    scanEntries: 1,
+    cascade: false,
+    cascadeMaxDepth: 2,
+  },
 }
 
 // Two stories. st_1 gets two branches — the FIFO trim is per story, so it
@@ -102,7 +109,10 @@ export const captureInput = (overrides: Partial<CaptureWriteInput> = {}): Captur
   id: 'pc_1',
   branchId: 'br_a',
   targetEntryId: 'ent_1',
-  chapterId: null,
+  actionId: 'act_1',
+  entryNumber: 1,
+  actionExcerpt: '',
+  chapterNumber: 1,
   capturedAt: 1000,
   embeddingModelId: 'Xenova/all-MiniLM-L6-v2',
   mode: 'light',
