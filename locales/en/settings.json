@@ -617,7 +617,7 @@
   "diagnosticsHub": {
     "title": "Diagnostics Hub",
     "comingSoon": "Diagnostics Hub — coming soon",
-    "actionLabel": "Diagnostics Hub"
+    "actionLabel": "Open Diagnostics Hub"
   },
   "themes": {
     "system": "System",
