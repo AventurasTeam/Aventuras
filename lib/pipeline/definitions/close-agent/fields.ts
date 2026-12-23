@@ -37,12 +37,13 @@ export function sentText(value: string | undefined, field: BoundedField): SentTe
   return { sent: value, bounded: TEXT_BOUNDS[field](value) }
 }
 
+const isStringList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string')
+
 function stringList(json: string): string[] | undefined {
   try {
     const parsed: unknown = JSON.parse(json)
-    return Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')
-      ? parsed
-      : undefined
+    return isStringList(parsed) ? parsed : undefined
   } catch {
     return undefined
   }
@@ -113,16 +114,13 @@ export function restatedText(stored: unknown, text: SentText): boolean {
   return sameValue(stored, text.sent) || sameValue(stored, text.bounded)
 }
 
-const isStringList = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string')
-
 /**
  * Stored equals the sent list raw, deduped or as entries, or once cleaned (`cleanTerm`, blanks
  * dropped, repeats kept) deduped or entries: a joined entry or legacy spelling is no change. A
  * stored `normalizeTerm` repeat restates only if resent verbatim: dropping a duplicate is a change.
  */
 export function restatedList(stored: unknown, list: SentList): boolean {
-  if ([list.raw, list.deduped, list.entries].some((sent) => sameValue(stored, sent))) return true
+  if (sameValue(stored, list.raw)) return true
   if (!isStringList(stored)) return false
   const cleaned = stored.map(cleanTerm).filter((term) => term !== '')
   return sameValue(cleaned, list.deduped) || sameValue(cleaned, list.entries)
