@@ -314,6 +314,7 @@ export const RemoveFocusRingOnFilledTones: Story = {
 
 /** An unfilled tone's × keeps the shared `--focus-ring`: default-light's #2563eb. */
 export const RemoveFocusRingOnUnfilledTones: Story = {
+  globals: { theme: 'default-light' },
   render: () => (
     <View className="flex-row flex-wrap gap-2">
       {UNFILLED_TONES.map((tone) => (

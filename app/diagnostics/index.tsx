@@ -30,7 +30,8 @@ export default function DiagnosticsHubRoute(): ReactElement {
   const clearParams = useCallback(() => {
     navigation.setParams({ branch: undefined, story: undefined })
   }, [navigation])
-  useHubParams(params, clearParams, db)
+  const enabled = useDiagnosticsGate().effectiveEnabled
+  useHubParams(params, clearParams, db, enabled)
 
   useOverlaySurface()
   // The story picker lists every story with a current branch, on a deep link too.
@@ -44,11 +45,10 @@ export default function DiagnosticsHubRoute(): ReactElement {
   )
 
   const pushed = diagnosticsHubStore.useHub((state) => pushedBackOf(state, HUB_TABS) != null)
-  useMasterDetailBack(pushed, () =>
+  useMasterDetailBack(enabled && pushed, () =>
     pushedBackOf(diagnosticsHubStore.getHub(), HUB_TABS)?.stepBack(),
   )
 
-  const enabled = useDiagnosticsGate().effectiveEnabled
   const aboveStory = useAboveStoryNavigate(undefined)
 
   return (

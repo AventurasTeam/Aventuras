@@ -49,6 +49,7 @@ export function HubRowList<T>({
     }
     if (!laidOut) return
     let attempts = 0
+    let landed = false
     let timer: ReturnType<typeof setTimeout> | null = null
     const attempt = () => {
       timer = null
@@ -59,10 +60,14 @@ export function HubRowList<T>({
       }
       scrollFailed.current = false
       listRef.current?.scrollToIndex({ index, viewPosition: 0, animated: false })
-      if (!scrollFailed.current || attempts >= FOCUS_RETRIES) {
+      // Below the highest measured cell, a target not measured itself lands at an averaged offset
+      // and doesn't fail: a second aim corrects it once the cells there have measured.
+      const settled = landed && !scrollFailed.current
+      if (settled || attempts >= FOCUS_RETRIES) {
         done()
         return
       }
+      landed = !scrollFailed.current
       attempts += 1
       timer = setTimeout(attempt, FOCUS_RETRY_MS)
     }

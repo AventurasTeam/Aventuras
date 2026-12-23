@@ -61,7 +61,8 @@ while master is on like the tabs' filters
 ([Cross-tab nav substrate](#cross-tab-nav-substrate)). A held pick is
 re-read whenever the hub opens: a branch forked since shows, a
 deleted story falls back to "Pick a story", and a deleted branch to
-the story's current branch.
+the story's current branch. A hub opened with master off selects and
+re-reads nothing until master is turned on.
 
 The picker lists the stories that have a current branch. A switch
 applies at once, with no confirmation, since nothing in the hub is

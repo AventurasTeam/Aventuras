@@ -145,8 +145,12 @@ export function HubRowList<T>({
       const row = measuredRow(instance, instance.indexFromElement(element))
       // An undrawn row reports height 0: it keeps the height it had.
       if (!isDrawn(element)) return row?.size ?? ROW_ESTIMATE
-      if (row !== undefined) measuredKeys.current.add(String(row.key))
-      return measureElement(element, entry, instance)
+      const height = measureElement(element, entry, instance)
+      if (row !== undefined) {
+        measuredKeys.current.add(String(row.key))
+        owner.onMeasure(row, height - row.size)
+      }
+      return height
     },
     getItemKey,
     overscan: OVERSCAN,
@@ -179,11 +183,8 @@ export function HubRowList<T>({
 
   // The owner is the one corrector: TanStack's own size-change correction would fight it.
   useLayoutEffect(() => {
-    virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (row, delta) => {
-      owner.onSizeChange(row, delta)
-      return false
-    }
-  }, [virtualizer, owner])
+    virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false
+  }, [virtualizer])
 
   const rows = virtualizer.getVirtualItems()
   // A closing row's height is unknown until it measures again, which it may not before it unmounts.

@@ -15,24 +15,30 @@ function hubParamOf(branchId: string | undefined, storyId: string | undefined): 
 
 /**
  * Applies each arriving `branch`/`story` param once and clears it, so a repeat applies again;
- * `branch` wins (C2). A mount with neither refreshes the stored selection instead.
+ * `branch` wins (C2). A hub that opens with neither refreshes the stored selection instead. Until
+ * `enabled`, the diagnostics gate, nothing happens: the param waits in the route.
  */
 export function useHubParams(
   params: HubRouteParams,
   clearParams: () => void,
   db: DbCtx['db'],
+  enabled: boolean,
 ): void {
   const branchId = singleParam(params.branch)
   const storyId = singleParam(params.story)
   // Names the arrival applied, so renders that still carry it apply it once.
   const applied = useRef<string | null>(null)
-  const mountedWithParam = useRef(branchId != null || storyId != null)
-  const refreshed = useRef(false)
+  const opened = useRef(false)
 
   useEffect(() => {
     const param = hubParamOf(branchId, storyId)
+    // Also while off: the same param arriving after this is a new arrival.
+    if (param === null) applied.current = null
+    if (!enabled) return
+    const opening = !opened.current
+    opened.current = true
     if (param === null) {
-      applied.current = null
+      if (opening) void diagnosticsHubStore.refreshSelection(db)
       return
     }
     const arrival = param.kind === 'branch' ? `branch:${param.branchId}` : `story:${param.storyId}`
@@ -40,11 +46,5 @@ export function useHubParams(
     applied.current = arrival
     void diagnosticsHubStore.selectFromParam(param, db)
     clearParams()
-  }, [branchId, storyId, clearParams, db])
-
-  useEffect(() => {
-    if (mountedWithParam.current || refreshed.current) return
-    refreshed.current = true
-    void diagnosticsHubStore.refreshSelection(db)
-  }, [db])
+  }, [branchId, storyId, clearParams, db, enabled])
 }

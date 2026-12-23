@@ -574,9 +574,10 @@ Tabs, and any detail a tab pushes, are state.
   back to gets the new param set on it
   (`hooks/use-surface-navigate.ts:63-68`) and applies it the same way;
   uncleared, the same story's param arriving again would change nothing.
-  A mount with no param runs the mount refresh.
-  `components/diagnostics/use-hub-params.ts` takes the params and the
-  clear as arguments, so a unit test drives it.
+  A mount with no param runs the mount refresh. While the gate is off
+  neither happens; both wait for it to turn on.
+  `components/diagnostics/use-hub-params.ts` takes the params, the
+  clear and the gate as arguments, so a unit test drives it.
 - **The gate.** `useDiagnosticsGate().effectiveEnabled` decides between
   the hub and canon's master-off state; nothing here reads the stored
   switch (C2). A development build is always on, so the master-off
