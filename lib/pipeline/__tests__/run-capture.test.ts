@@ -350,7 +350,6 @@ describe('phase durations and outcome reasons', () => {
     }
   }
 
-  // Aborts the run before the phase's body runs.
   const cancelAtPhaseStart = () =>
     pipelineEventBus.subscribe('phase_start', (e) => {
       generationStore.getTxState().runs.get(e.runId)?.abortController.abort()

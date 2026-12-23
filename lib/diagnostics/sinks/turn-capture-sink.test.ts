@@ -205,17 +205,17 @@ describe('turnCaptureSink.recordSummary', () => {
       { kind: 'chapter-close', chapterId: 'chap_1', sequenceNumber: 2, rerun: false },
       // @ts-expect-error a regen names its chapter
       { kind: 'chapter-summary-regen', sequenceNumber: 2 },
-      // @ts-expect-error and always knows its number
+      // @ts-expect-error a regen always knows its chapter's number
       { kind: 'chapter-summary-regen', chapterId: 'chap_1' },
       // @ts-expect-error a pass names both ends of its window
       { kind: 'periodic-classifier', fromPosition: 4 },
-      // @ts-expect-error the first one too
+      // @ts-expect-error a pass names where its window starts
       { kind: 'periodic-classifier', toPosition: 9 },
       // @ts-expect-error a refresh names its entry
       { kind: 'suggestion-refresh' },
       // @ts-expect-error a retry names its row
       { kind: 'translation-retry', targetTable: 'story_entries' },
-      // @ts-expect-error and its table
+      // @ts-expect-error a retry names its row's table
       { kind: 'translation-retry', targetId: 'e9' },
     ]
     expect(refused).toHaveLength(10)

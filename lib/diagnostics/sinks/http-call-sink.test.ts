@@ -257,11 +257,11 @@ describe('httpCallSink', () => {
     const refused: HttpCall[] = [
       // @ts-expect-error an in-flight call hasn't ended
       { ...request, ...end, state: 'in_flight' },
-      // @ts-expect-error nor was it answered
+      // @ts-expect-error an in-flight call has no answer
       { ...request, ...response, state: 'in_flight' },
-      // @ts-expect-error nor an error
+      // @ts-expect-error an in-flight call has no error
       { ...request, state: 'in_flight', error: 'reset' },
-      // @ts-expect-error and its bodies are never stripped
+      // @ts-expect-error an in-flight call's bodies are never stripped
       { ...request, state: 'in_flight', bodiesEvicted: true },
       // @ts-expect-error a completed call has its end
       { ...request, ...response, state: 'completed' },
