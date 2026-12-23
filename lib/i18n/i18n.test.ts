@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { i18n, t } from './i18n'
+import { t as harnessT } from '../../e2e/harness/i18n'
 
 describe('lib/i18n', () => {
   it('initializes synchronously with the en common namespace', () => {
@@ -26,6 +27,13 @@ describe('lib/i18n', () => {
     expect(t('settings:diagnosticsHub.comingSoon')).toBe('Diagnostics Hub — coming soon')
     expect(t('storySettings:title')).toBe('Story Settings')
     expect(t('storySettings:tabs.memory')).toBe('Memory')
+  })
+
+  // The harness keeps its own namespace list; a locator on a missing one looks for the key itself.
+  it('registers the diagnostics namespace with the app and the E2E harness', () => {
+    expect(i18n.options.ns).toContain('diagnostics')
+    expect(t('diagnostics:tabs.calls')).toBe('Call log')
+    expect(harnessT('diagnostics:tabs.calls')).toBe('Call log')
   })
 
   it('resolves the onboarding namespace', () => {

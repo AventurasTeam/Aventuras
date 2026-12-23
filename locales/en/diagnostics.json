@@ -1,0 +1,19 @@
+{
+  "tabs": {
+    "probe": "Memory probe",
+    "turns": "Per-turn inspector",
+    "calls": "Call log",
+    "logs": "Logs",
+    "deltas": "Delta log"
+  },
+  "placeholder": {
+    "probe": "The memory probe isn't available yet.",
+    "turns": "The per-turn inspector isn't available yet.",
+    "calls": "The call log isn't available yet.",
+    "logs": "The log list isn't available yet.",
+    "deltas": "The delta log isn't available yet."
+  },
+  "format": {
+    "seconds": "{{value}}s"
+  }
+}
