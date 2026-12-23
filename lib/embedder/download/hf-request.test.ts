@@ -169,7 +169,7 @@ describe('hfRequest', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('aborts a body that never ends once the timer fires, and logs it', async () => {
+  it('aborts a body that never ends once the timer fires, and logs a timeout', async () => {
     vi.useFakeTimers()
     const fetchImpl = vi.fn<typeof fetch>(
       async (_url, init) => new Response(stalledBody(init?.signal)),
@@ -190,6 +190,26 @@ describe('hfRequest', () => {
 
     expect(outcome).toBeInstanceOf(Error)
     expect((outcome as Error).message).toBe('aborted')
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'aborted' }])
+    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'timed out after 15000 ms' }])
+  })
+
+  it('logs a timeout when no headers come, and rethrows what fetch threw', async () => {
+    vi.useFakeTimers()
+    const abortError = new DOMException('This operation was aborted', 'AbortError')
+    const fetchImpl = vi.fn<typeof fetch>(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(abortError))
+        }),
+    )
+    const thrown = hfRequest(fetchImpl, LISTING_URL, {
+      read: async () => 'never',
+      refusalMessage,
+    }).catch((e: unknown) => e)
+
+    await vi.advanceTimersByTimeAsync(15_000)
+
+    expect(await thrown).toBe(abortError)
+    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'timed out after 15000 ms' }])
   })
 })

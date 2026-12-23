@@ -714,6 +714,6 @@ describe('resolveHfModel — what it logs', () => {
     await vi.advanceTimersByTimeAsync(HF_REQUEST_TIMEOUT_MS)
 
     expect(outcome).toEqual({ ok: false, failure: { kind: 'unreachable', message: 'aborted' } })
-    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'aborted' }])
+    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'timed out after 15000 ms' }])
   })
 })

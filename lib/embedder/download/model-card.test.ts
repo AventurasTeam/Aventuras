@@ -522,7 +522,7 @@ describe('fetchModelCard — failed requests', () => {
     await vi.advanceTimersByTimeAsync(HF_REQUEST_TIMEOUT_MS)
 
     expect(outcome).toMatchObject({ message: "Couldn't reach the model source: aborted" })
-    expect(hfFailures()).toEqual([{ url: README_URL, error: 'aborted' }])
+    expect(hfFailures()).toEqual([{ url: README_URL, error: 'timed out after 15000 ms' }])
   })
 
   it('rejects as unreachable, logs each request and leaves no timer when fetch throws synchronously', async () => {

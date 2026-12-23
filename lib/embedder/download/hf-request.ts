@@ -14,10 +14,15 @@ type HfRequest<T> = {
   refusalMessage: (res: Pick<Response, 'status' | 'statusText'>) => string
 }
 
+function failureFields(error: unknown, timedOut: boolean): { status: number } | { error: string } {
+  if (error instanceof HfStatusError) return { status: error.status }
+  return { error: timedOut ? `timed out after ${HF_REQUEST_TIMEOUT_MS} ms` : messageOf(error) }
+}
+
 /**
  * One Hugging Face request; its timer runs through `read`, so a body that never ends times out
- * too. Logs `embedder.hf_request_failed` once for anything it throws: a refusal's status, or the
- * error's message.
+ * too. Logs `embedder.hf_request_failed` once for anything it throws: a refusal's status, the
+ * timeout, or the error's message.
  */
 export async function hfRequest<T>(
   fetchImpl: typeof fetch,
@@ -35,7 +40,7 @@ export async function hfRequest<T>(
   } catch (error) {
     logger.warn('embedder.hf_request_failed', {
       url,
-      ...(error instanceof HfStatusError ? { status: error.status } : { error: messageOf(error) }),
+      ...failureFields(error, controller.signal.aborted),
     })
     throw error
   } finally {
