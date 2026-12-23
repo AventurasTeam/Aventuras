@@ -19,16 +19,28 @@ import {
   type StorySettings,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { __resetDiagnosticsGate, configureDiagnosticsGate, type Logger } from '@/lib/diagnostics'
+import {
+  __resetDiagnosticsGate,
+  __resetHttpCallKnownSecrets,
+  configureDiagnosticsGate,
+  registerProviderSecrets,
+  type Logger,
+} from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
-import { EmbedderInitError, listInstalledLocal } from '@/lib/embedder'
-import type { composeRetrievalEmbedDeps } from '@/lib/embedder-swap'
-import { __resetCaptureMode, armDeepCapture, decompressPayload } from '@/lib/probe'
+import {
+  EmbedderInitError,
+  listInstalledLocal,
+  type EmbedderConfigResolution,
+} from '@/lib/embedder'
+import { installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
+import type { composeRetrievalEmbedDeps, resolveStorySwapConfigLive } from '@/lib/embedder-swap'
+import { __resetCaptureMode, armDeepCapture, decompressPayload, peekCaptureMode } from '@/lib/probe'
 import {
   buildStructuralFloor,
   countTokens,
   RANKER_DEFAULTS,
   RetrievalFaultError,
+  type Candidate,
   type CandidateTrace,
   type InjectedAwareness,
   type KeywordInjection,
@@ -40,6 +52,8 @@ import {
   type RetrievalSuccess,
   type RetrievalTimings,
   type RetrievalType,
+  type readPromptBuffer,
+  type readScanEntries,
   type runRetrieval,
 } from '@/lib/retrieval'
 import {
@@ -74,17 +88,35 @@ import type { PhaseEmittedEvent, PhaseResult } from '../types'
 
 // Typed rather than a bare `vi.fn()` so a mocked resolution missing `partial`
 // fails to compile instead of silently feeding the phase `undefined`.
-const { runRetrievalMock, refreshEmbeddingStatusMock, composeRetrievalEmbedDepsMock } = vi.hoisted(
-  () => ({
-    runRetrievalMock: vi.fn<typeof runRetrieval>(),
-    refreshEmbeddingStatusMock: vi.fn(),
-    composeRetrievalEmbedDepsMock: vi.fn<typeof composeRetrievalEmbedDeps>(),
-  }),
-)
+const {
+  runRetrievalMock,
+  refreshEmbeddingStatusMock,
+  composeRetrievalEmbedDepsMock,
+  storyVectorDimsMock,
+  resolveStorySwapConfigLiveMock,
+  readPromptBufferMock,
+  readScanEntriesMock,
+} = vi.hoisted(() => ({
+  runRetrievalMock: vi.fn<typeof runRetrieval>(),
+  refreshEmbeddingStatusMock: vi.fn(),
+  composeRetrievalEmbedDepsMock: vi.fn<typeof composeRetrievalEmbedDeps>(),
+  storyVectorDimsMock: vi.fn<(storyId: string, modelId: string) => Promise<number[]>>(),
+  resolveStorySwapConfigLiveMock: vi.fn<typeof resolveStorySwapConfigLive>(),
+  readPromptBufferMock: vi.fn<typeof readPromptBuffer>(),
+  readScanEntriesMock: vi.fn<typeof readScanEntries>(),
+}))
 
 vi.mock('@/lib/retrieval', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
-  return { ...actual, runRetrieval: runRetrievalMock }
+  // The real reads, watched: a case makes one reject or stall.
+  readPromptBufferMock.mockImplementation(actual.readPromptBuffer as typeof readPromptBuffer)
+  readScanEntriesMock.mockImplementation(actual.readScanEntries as typeof readScanEntries)
+  return {
+    ...actual,
+    runRetrieval: runRetrievalMock,
+    readPromptBuffer: readPromptBufferMock,
+    readScanEntries: readScanEntriesMock,
+  }
 })
 
 vi.mock('@/lib/embedder-swap', async (importOriginal) => {
@@ -93,12 +125,16 @@ vi.mock('@/lib/embedder-swap', async (importOriginal) => {
   composeRetrievalEmbedDepsMock.mockImplementation(
     actual.composeRetrievalEmbedDeps as typeof composeRetrievalEmbedDeps,
   )
+  resolveStorySwapConfigLiveMock.mockImplementation(
+    actual.resolveStorySwapConfigLive as typeof resolveStorySwapConfigLive,
+  )
   return {
     ...actual,
     refreshEmbeddingStatus: refreshEmbeddingStatusMock,
     composeRetrievalEmbedDeps: composeRetrievalEmbedDepsMock,
-    // No bridge to list vec tables through: the story holds no vectors yet.
-    storyVectorDims: async () => [],
+    // No bridge to list vec tables through: each case says where the story's vectors are.
+    storyVectorDims: storyVectorDimsMock,
+    resolveStorySwapConfigLive: resolveStorySwapConfigLiveMock,
   }
 })
 
@@ -285,6 +321,7 @@ async function runRetrievalPhase(
   abortSignal = new AbortController().signal,
   runInTransaction: DbCtx['runInTransaction'] = async () => undefined,
   actionId = 'act_1',
+  log: ReturnType<typeof spyLogger> = spyLogger(),
 ): Promise<{
   result: PhaseResult
   events: PhaseEmittedEvent[]
@@ -295,7 +332,6 @@ async function runRetrievalPhase(
   const node = getPipeline(PER_TURN_KIND).phases.find((n) => n.name === RETRIEVAL_PHASE_NAME)
   if (!node || !('run' in node)) throw new Error('expected a single-run retrieval phase node')
   const intermediates: Record<string, unknown> = {}
-  const log = spyLogger()
   const gen = node.run(
     phaseContextFor({
       actionId,
@@ -425,6 +461,106 @@ const seedProbeStory = (settings: Partial<StorySettings>): StorySettings =>
     ],
   })
 
+const TIMED_OUT_DETAIL = 'embed timed out after 300000ms'
+
+const embedderFailure = (reason: 'init' | 'call', detail: string): PhaseResult => ({
+  status: 'failed',
+  error: { kind: 'embedder', reason, detail, staleCount: null },
+})
+
+const CACHED_PROVIDER: ProviderInstance = {
+  ...UNPROBED_PROVIDER,
+  cachedModels: [
+    { id: 'text-embedding-3-small', capabilities: { embedding: true, embeddingDim: 768 } },
+  ],
+}
+
+/** A provider-backed probe story on seedProbeStory's two entries; the gate is the case's. */
+async function seedProbeProviderStory(
+  providers: ProviderInstance[],
+  settings: Partial<StorySettings> = {},
+): Promise<void> {
+  await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, providers }))
+  seedProbeStory({
+    probe_mode_active: true,
+    embeddingBackend: 'provider',
+    embedding_provider_id: 'prov-1',
+    embedding_model_id: 'text-embedding-3-small',
+    ...settings,
+  })
+}
+
+const RESOLVED_ELSEWHERE: EmbedderConfigResolution = {
+  ok: true,
+  config: {
+    backend: 'local',
+    modelId: 'acme/resolved-model',
+    dim: 384,
+    documentPrefix: '',
+    queryPrefix: '',
+  },
+}
+
+function onlyCapture(sqlite: DatabaseSync): { row: CaptureRow; payload: ProbeCapturePayload } {
+  const rows = captureRows(sqlite)
+  expect(rows).toHaveLength(1)
+  return { row: rows[0], payload: payloadOf(rows[0]) }
+}
+
+// probe.md → Failed captures: a pass that never built its queries captures the fixed slots, empty.
+function expectNothingRanked(payload: ProbeCapturePayload): void {
+  expect(payload.queries.map((q) => [q.source, q.text])).toEqual([
+    ['user_action', ''],
+    ['structural_digest', ''],
+    ['piggyback_summary', ''],
+  ])
+  expect(payload.structural_floor).toEqual([])
+  expect(payload.pools).toEqual({
+    entities: [],
+    lore: [],
+    happenings: [],
+    threads: [],
+    chapters: [],
+  })
+  expect(payload.keyword_injections).toEqual([])
+}
+
+function storeChapter(sequenceNumber: number): StoreChapter {
+  return {
+    id: `chap_${sequenceNumber}`,
+    branchId: 'b1',
+    sequenceNumber,
+    title: `Chapter ${sequenceNumber}`,
+    summary: 'The keep held through the long winter.',
+    theme: 'endurance',
+    keywords: [],
+    startEntryId: `entry_${sequenceNumber}`,
+    endEntryId: `entry_${sequenceNumber}`,
+    tokenCount: 1200,
+    closedAt: sequenceNumber,
+    embeddingStale: 0,
+    createdAt: sequenceNumber,
+    updatedAt: sequenceNumber,
+    hasCloseReport: false,
+    closeReportActionId: null,
+  }
+}
+
+function loreWithVector(id: string): Candidate {
+  return {
+    kind: 'lore',
+    id,
+    displayName: 'The drowned archive',
+    renderedText: 'Ledgers are kept below the waterline, where the tide reads them first.',
+    sims: [0.71, 0.62, 0.53],
+    vector: new Float32Array([0.6, 0.8]),
+    chaptersOld: 2,
+    pinSignal: 0.41,
+    keywordHits: [],
+    embeddingStale: false,
+  }
+}
+
 function lastParams(): RetrievalParams {
   const call = runRetrievalMock.mock.calls.at(-1)
   if (!call) throw new Error('runRetrieval was never called')
@@ -443,6 +579,10 @@ beforeEach(() => {
   runRetrievalMock.mockReset().mockResolvedValue(OK_OUTCOME)
   refreshEmbeddingStatusMock.mockReset().mockResolvedValue(undefined)
   composeRetrievalEmbedDepsMock.mockClear()
+  storyVectorDimsMock.mockReset().mockResolvedValue([])
+  resolveStorySwapConfigLiveMock.mockClear()
+  readPromptBufferMock.mockClear()
+  readScanEntriesMock.mockClear()
   vi.mocked(listInstalledLocal).mockReset()
   resetAllStores()
   __resetCaptureMode()
@@ -455,6 +595,7 @@ afterEach(() => {
   vi.useRealTimers()
   __resetRunTimeEmbeddingProbe()
   __resetDiagnosticsGate()
+  __resetHttpCallKnownSecrets()
   appGateOn = false
 })
 
@@ -1849,6 +1990,7 @@ describe('retrieval phase — probe capture', () => {
     await runRetrievalPhase(undefined, runInTransaction)
 
     const payload = payloadOf(captureRows(sqlite)[0])
+    expect(payload.prompt_buffer_tokens).toBe(9)
     expect(payload.scan_text).toContain('I draw the blade.')
     expect(payload.scan_text).toContain('The keep stands.')
     // Sourced from the pass, not re-derived from the queries beside it.
@@ -2220,32 +2362,724 @@ describe('retrieval phase — probe capture', () => {
   })
 })
 
+describe('retrieval phase — failure captures before the pass', () => {
+  const RETURNED: {
+    name: string
+    seed: () => Promise<void>
+    detail: string
+    modelId: string | null
+  }[] = [
+    {
+      name: 'an unconfigured embedder, its model id empty',
+      seed: async () => {
+        seedProbeStory({ probe_mode_active: true, embedding_model_id: '' })
+      },
+      detail: 'embedder not configured: no-model',
+      modelId: null,
+    },
+    {
+      name: 'a provider the settings no longer hold',
+      seed: () => seedProbeProviderStory([]),
+      detail: 'embedder not configured: provider prov-1 not found',
+      modelId: 'text-embedding-3-small',
+    },
+    {
+      name: 'a dimension probe that fails inside the bound',
+      seed: async () => {
+        await seedProbeProviderStory([UNPROBED_PROVIDER])
+        configureRunTimeEmbeddingProbe(async () => ({
+          ok: false,
+          kind: 'call',
+          message: 'HTTP 503',
+        }))
+      },
+      detail: 'embedder dim probe failed for model text-embedding-3-small: HTTP 503',
+      modelId: 'text-embedding-3-small',
+    },
+    {
+      name: "a served dimension none of the story's vectors are stored at",
+      seed: async () => {
+        await seedProbeProviderStory([CACHED_PROVIDER])
+        storyVectorDimsMock.mockResolvedValue([1536])
+      },
+      detail:
+        "the story's vectors for text-embedding-3-small are stored at dim 1536, but its provider serves dim 768; re-index the story",
+      modelId: 'text-embedding-3-small',
+    },
+  ]
+
+  it.each(RETURNED)(
+    'captures $name at resolve as init and returns it unchanged',
+    async ({ seed, detail, modelId }) => {
+      const { sqlite, runInTransaction } = await probeDb()
+      setAppGate(true)
+      await seed()
+
+      const { result, log } = await runRetrievalPhase(undefined, runInTransaction)
+
+      expect(result).toEqual(embedderFailure('init', detail))
+      const { row, payload } = onlyCapture(sqlite)
+      expect(row).toMatchObject({
+        target_entry_id: 'entry_2',
+        failure_reason: 'init',
+        embedding_model_id: modelId,
+      })
+      expect(payload).toMatchObject({
+        failure_reason: 'init',
+        failure_stage: 'resolve',
+        failure_detail: detail,
+        embedding_model_id: modelId,
+        prompt_buffer_tokens: 0,
+        scan_text: '',
+      })
+      expectNothingRanked(payload)
+      expect(log.warn).not.toHaveBeenCalled()
+      expect(runRetrievalMock).not.toHaveBeenCalled()
+    },
+  )
+
+  type Listing = Awaited<ReturnType<typeof listInstalledLocal>>
+  const CONFIG_REASONS: {
+    reason: string
+    settings: Partial<StorySettings>
+    listing?: Listing
+  }[] = [
+    { reason: 'no-model', settings: { embedding_model_id: '' } },
+    {
+      reason: 'no-provider',
+      settings: { embeddingBackend: 'provider', embedding_provider_id: undefined },
+    },
+    {
+      reason: 'missing-local-integration',
+      settings: { embedding_model_id: 'acme/curated-without-row' },
+      listing: [installedModel('acme/curated-without-row', { source: 'catalog' })],
+    },
+    { reason: 'model-not-installed', settings: {}, listing: [] },
+    {
+      reason: 'model-files-missing',
+      settings: {},
+      listing: [installedModel('Xenova/all-MiniLM-L6-v2', { missingFiles: ['onnx/model.onnx'] })],
+    },
+  ]
+
+  it.each(CONFIG_REASONS)(
+    'captures a config that fails as $reason at resolve as init, naming the reason',
+    async ({ reason, settings, listing }) => {
+      const { sqlite, runInTransaction } = await probeDb()
+      setAppGate(true)
+      seedProbeStory({ probe_mode_active: true, ...settings })
+      if (listing !== undefined) vi.mocked(listInstalledLocal).mockResolvedValueOnce(listing)
+
+      const { result } = await runRetrievalPhase(undefined, runInTransaction)
+
+      const detail = `embedder not configured: ${reason}`
+      expect(result).toEqual(embedderFailure('init', detail))
+      expect(onlyCapture(sqlite).payload).toMatchObject({
+        failure_reason: 'init',
+        failure_stage: 'resolve',
+        failure_detail: detail,
+      })
+    },
+  )
+
+  // The reason never comes off the error's class: a missing desktop bridge is still unexpected.
+  it.each([
+    { name: 'a plain Error', error: new Error('listing failed') },
+    { name: 'an EmbedderInitError', error: new EmbedderInitError('no desktop bridge') },
+  ])(
+    'captures a listing that rejects with $name as unexpected at resolve, and rethrows it',
+    async ({ error }) => {
+      const { sqlite, runInTransaction } = await probeDb()
+      setAppGate(true)
+      seedProbeStory({ probe_mode_active: true })
+      vi.mocked(listInstalledLocal).mockRejectedValueOnce(error)
+      const log = spyLogger()
+
+      await expect(runRetrievalPhase(undefined, runInTransaction, undefined, log)).rejects.toBe(
+        error,
+      )
+
+      const { row, payload } = onlyCapture(sqlite)
+      expect(row.failure_reason).toBe('unexpected')
+      expect(payload).toMatchObject({
+        failure_reason: 'unexpected',
+        failure_stage: 'resolve',
+        failure_detail: error.message,
+        embedding_model_id: 'Xenova/all-MiniLM-L6-v2',
+      })
+      expectNothingRanked(payload)
+      expect(log.warn).toHaveBeenCalledWith('retrieval.unexpected_failed', {
+        stage: 'resolve',
+        detail: error.message,
+      })
+      expect(runRetrievalMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it("captures a provider story's stored-dims read that rejects as unexpected at resolve, and rethrows it", async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    await seedProbeProviderStory([CACHED_PROVIDER])
+    const error = new Error('vec table listing failed')
+    storyVectorDimsMock.mockRejectedValueOnce(error)
+
+    await expect(runRetrievalPhase(undefined, runInTransaction)).rejects.toBe(error)
+
+    expect(onlyCapture(sqlite).payload).toMatchObject({
+      failure_reason: 'unexpected',
+      failure_stage: 'resolve',
+      failure_detail: 'vec table listing failed',
+      embedding_model_id: 'text-embedding-3-small',
+    })
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
+  // A cancel writes nothing, both gates on.
+  it('writes nothing for a cancel during the listing', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const controller = new AbortController()
+    vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
+      controller.abort()
+      return [installedModel('Xenova/all-MiniLM-L6-v2')]
+    })
+
+    const { result, log } = await runRetrievalPhase(controller.signal, runInTransaction)
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(captureRows(sqlite)).toEqual([])
+    expect(log.warn).not.toHaveBeenCalled()
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing for a cancel during a listing that then rejects', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const controller = new AbortController()
+    vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
+      controller.abort()
+      throw new EmbedderInitError('listing failed')
+    })
+
+    const { result, log } = await runRetrievalPhase(controller.signal, runInTransaction)
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(captureRows(sqlite)).toEqual([])
+    expect(log.warn).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing for a cancel during the dimension probe', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    await seedProbeProviderStory([UNPROBED_PROVIDER])
+    const controller = new AbortController()
+    configureRunTimeEmbeddingProbe(async () => {
+      controller.abort()
+      return { ok: false, kind: 'call', message: 'This operation was aborted' }
+    })
+
+    const { result } = await runRetrievalPhase(controller.signal, runInTransaction)
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(captureRows(sqlite)).toEqual([])
+  })
+
+  it('writes nothing for a cancel that lands after the bound expired', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const controller = new AbortController()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(300_000)
+      controller.abort()
+      return [installedModel('Xenova/all-MiniLM-L6-v2')]
+    })
+
+    const { result } = await runRetrievalPhase(controller.signal, runInTransaction)
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(captureRows(sqlite)).toEqual([])
+  })
+
+  it('writes nothing and starts no pass for a cancel during a pre-read, the bound expired too', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const controller = new AbortController()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    readScanEntriesMock.mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(300_000)
+      controller.abort()
+      return []
+    })
+
+    const { result } = await runRetrievalPhase(controller.signal, runInTransaction)
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(captureRows(sqlite)).toEqual([])
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
+  // Only the probe and the pass take the bound, so an expiry elsewhere before the pass lets its
+  // step finish; the phase reads the bound once the resolve settles and again before the pass.
+  it('captures a bound that expires during the probe as a call at resolve, returning the init failure', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    await seedProbeProviderStory([UNPROBED_PROVIDER])
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    configureRunTimeEmbeddingProbe(async (_provider, _modelId, signal) => {
+      vi.advanceTimersByTime(300_000)
+      return { ok: false, kind: 'call', message: signal.aborted ? 'bounded' : 'unbounded' }
+    })
+
+    const { result, log } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toEqual(
+      embedderFailure(
+        'init',
+        'embedder dim probe failed for model text-embedding-3-small: bounded',
+      ),
+    )
+    const { row, payload } = onlyCapture(sqlite)
+    expect(row.failure_reason).toBe('call')
+    expect(payload).toMatchObject({
+      failure_reason: 'call',
+      failure_stage: 'resolve',
+      failure_detail: TIMED_OUT_DETAIL,
+    })
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+    // The resolve's own failure returns unlogged, as it does today.
+    expect(log.warn).not.toHaveBeenCalledWith('retrieval.embed_failed', expect.anything())
+  })
+
+  it('captures a bound that expires during a listing that then succeeds as a call at resolve', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(300_000)
+      return [installedModel('Xenova/all-MiniLM-L6-v2')]
+    })
+
+    const { result, log } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toEqual(embedderFailure('call', TIMED_OUT_DETAIL))
+    expect(log.warn).toHaveBeenCalledWith('retrieval.embed_failed', {
+      reason: 'call',
+      staleCount: null,
+    })
+    expect(onlyCapture(sqlite).payload).toMatchObject({
+      failure_reason: 'call',
+      failure_stage: 'resolve',
+      failure_detail: TIMED_OUT_DETAIL,
+      embedding_model_id: 'Xenova/all-MiniLM-L6-v2',
+    })
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
+  it('captures a bound that expires during a stored-dims read that then succeeds as a call at resolve', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    await seedProbeProviderStory([CACHED_PROVIDER])
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    storyVectorDimsMock.mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(300_000)
+      return [768]
+    })
+
+    const { result, log } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toEqual(embedderFailure('call', TIMED_OUT_DETAIL))
+    expect(log.warn).toHaveBeenCalledWith('retrieval.embed_failed', {
+      reason: 'call',
+      staleCount: null,
+    })
+    expect(onlyCapture(sqlite).payload).toMatchObject({
+      failure_reason: 'call',
+      failure_stage: 'resolve',
+      failure_detail: TIMED_OUT_DETAIL,
+    })
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
+  it('captures a bound that expires during a pre-read that then succeeds as a call at pre_read', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    readScanEntriesMock.mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(300_000)
+      return []
+    })
+
+    const { result, log } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toEqual(embedderFailure('call', TIMED_OUT_DETAIL))
+    expect(log.warn).toHaveBeenCalledWith('retrieval.embed_failed', {
+      reason: 'call',
+      staleCount: null,
+    })
+    const { payload } = onlyCapture(sqlite)
+    expect(payload).toMatchObject({
+      failure_reason: 'call',
+      failure_stage: 'pre_read',
+      failure_detail: TIMED_OUT_DETAIL,
+    })
+    // Read before the expiry was found, so the capture keeps them.
+    expect(payload.prompt_buffer_tokens).toBe(9)
+    expect(payload.scan_text).toBe('I draw the blade.')
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
+  // Read before the resolve, so a failure at any stage still names its turn.
+  it("names the turn's action, entry, chapter and keyword settings on a capture failed at resolve", async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    const action =
+      'I climb the broken stair to the bell tower, counting every step aloud so the guard below hears me coming and thinks twice about following me up.'
+    const keywordRetrieval: StorySettings['keywordRetrieval'] = {
+      mode: 'inject',
+      budgetShare: 0.25,
+      scanEntries: 3,
+      cascade: true,
+      cascadeMaxDepth: 4,
+    }
+    seedOpenStory({
+      settings: { probe_mode_active: true, embedding_model_id: '', keywordRetrieval },
+      entries: [
+        entry(1, 'opening', 'The keep stands.', meta()),
+        entry(7, 'user_action', action, meta()),
+      ],
+    })
+    chaptersStore.hydrate('b1', [storeChapter(1), storeChapter(2), storeChapter(3)])
+
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(action.length).toBeGreaterThan(120)
+    const { payload } = onlyCapture(sqlite)
+    expect(payload).toMatchObject({
+      failure_stage: 'resolve',
+      target_entry_id: 'entry_7',
+      action_id: 'act_1',
+      entry_number: 7,
+      action_excerpt: action.slice(0, 120),
+      chapter_number: 4,
+      params: { keywordRetrieval },
+    })
+    expect(payload).not.toHaveProperty('chapter_id')
+    expectNothingRanked(payload)
+  })
+
+  it('skips the capture of a resolve failure on a branch with no entries, saying so', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedOpenStory({ settings: { probe_mode_active: true, embedding_model_id: '' }, entries: [] })
+
+    const { result, log } = await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(result).toEqual(embedderFailure('init', 'embedder not configured: no-model'))
+    expect(captureRows(sqlite)).toEqual([])
+    expect(log.debug).toHaveBeenCalledWith('retrieval.capture_skipped', {
+      reason: 'branch has no entries',
+    })
+  })
+
+  // A failed pass can't be simulated: its vectors would be waste, and the deep request waits.
+  it('captures a failed pass light and keeps the deep request for the next pass', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const { lore } = retrievalSuccess({ selected: { lore: [loreWithVector('lo_1')] } }).bundles
+    const bundles = { lore }
+    runRetrievalMock
+      .mockResolvedValueOnce(
+        retrievalFailure(
+          { reason: 'call', detail: 'provider unreachable', staleCount: null },
+          { stage: 'rank_all', queries: queryStack(), bundles },
+        ),
+      )
+      .mockResolvedValueOnce(retrievalSuccess({ queries: queryStack(), bundles }))
+    armDeepCapture()
+
+    await runRetrievalPhase(undefined, runInTransaction)
+    expect(peekCaptureMode()).toBe('deep')
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    const rows = captureRows(sqlite)
+    expect(rows.map((r) => [r.capture_mode, r.failure_reason])).toEqual([
+      ['light', 'call'],
+      ['deep', null],
+    ])
+    const [failed, deep] = rows.map(payloadOf)
+    expect(failed.pools.lore).toHaveLength(1)
+    expect(failed.pools.lore[0]).not.toHaveProperty('vector')
+    expect(deep.pools.lore[0]?.vector).toHaveLength(2)
+    expect(peekCaptureMode()).toBe('light')
+  })
+
+  // The step's own throw outranks the expiry it landed after.
+  it('captures a listing that rejects after the bound expired as unexpected, and rethrows it', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const error = new Error('listing failed')
+    vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(300_000)
+      throw error
+    })
+
+    await expect(runRetrievalPhase(undefined, runInTransaction)).rejects.toBe(error)
+
+    expect(onlyCapture(sqlite).payload).toMatchObject({
+      failure_reason: 'unexpected',
+      failure_stage: 'resolve',
+      failure_detail: 'listing failed',
+    })
+  })
+
+  it('logs and captures a resolve throw with a known key redacted, rethrowing it as it was', async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    registerProviderSecrets({ apiKey: 'sk-live-4f9a2c7e1b' })
+    const error = new Error('listing failed: auth sk-live-4f9a2c7e1b rejected')
+    vi.mocked(listInstalledLocal).mockRejectedValueOnce(error)
+    const log = spyLogger()
+
+    await expect(runRetrievalPhase(undefined, runInTransaction, undefined, log)).rejects.toBe(error)
+
+    expect(error.message).toBe('listing failed: auth sk-live-4f9a2c7e1b rejected')
+    expect(log.warn.mock.calls).toEqual([
+      [
+        'retrieval.unexpected_failed',
+        { stage: 'resolve', detail: 'listing failed: auth *** rejected' },
+      ],
+    ])
+    expect(onlyCapture(sqlite).payload.failure_detail).toBe('listing failed: auth *** rejected')
+  })
+
+  // With the probe off, the log is the only record of the stage.
+  it.each([
+    { gate: 'story', appGate: true, storyGate: false },
+    { gate: 'app', appGate: false, storyGate: true },
+  ])(
+    'logs a resolve throw with the $gate gate off, writing no capture',
+    async ({ appGate, storyGate }) => {
+      const { sqlite, runInTransaction } = await probeDb()
+      setAppGate(appGate)
+      seedProbeStory({ probe_mode_active: storyGate })
+      const error = new Error('listing failed')
+      vi.mocked(listInstalledLocal).mockRejectedValueOnce(error)
+      const log = spyLogger()
+
+      await expect(runRetrievalPhase(undefined, runInTransaction, undefined, log)).rejects.toBe(
+        error,
+      )
+
+      expect(captureRows(sqlite)).toEqual([])
+      expect(log.warn).toHaveBeenCalledWith('retrieval.unexpected_failed', {
+        stage: 'resolve',
+        detail: 'listing failed',
+      })
+    },
+  )
+
+  // Never apart in the app, so only a stand-in resolve tells the config's id from the setting's.
+  it.each<[string, () => void, string | null]>([
+    [
+      'an expiry during the resolve',
+      () => {
+        resolveStorySwapConfigLiveMock.mockImplementationOnce(async () => {
+          vi.advanceTimersByTime(300_000)
+          return RESOLVED_ELSEWHERE
+        })
+      },
+      'resolve',
+    ],
+    [
+      'an expiry during a pre-read',
+      () => {
+        resolveStorySwapConfigLiveMock.mockResolvedValueOnce(RESOLVED_ELSEWHERE)
+        readScanEntriesMock.mockImplementationOnce(async () => {
+          vi.advanceTimersByTime(300_000)
+          return []
+        })
+      },
+      'pre_read',
+    ],
+    [
+      'a succeeded pass',
+      () => {
+        resolveStorySwapConfigLiveMock.mockResolvedValueOnce(RESOLVED_ELSEWHERE)
+      },
+      null,
+    ],
+  ])(
+    'names the model the resolve came back with on the capture of %s',
+    async (_name, arrange, stage) => {
+      const { sqlite, runInTransaction } = await probeDb()
+      setAppGate(true)
+      seedProbeStory({ probe_mode_active: true })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      arrange()
+
+      await runRetrievalPhase(undefined, runInTransaction)
+
+      const { row, payload } = onlyCapture(sqlite)
+      expect(payload.failure_stage).toBe(stage)
+      expect(payload.embedding_model_id).toBe('acme/resolved-model')
+      expect(row.embedding_model_id).toBe('acme/resolved-model')
+    },
+  )
+
+  // Every way a pass can end before it starts, whatever becomes of its capture.
+  const EARLY_ENDS: { end: string; stage: string; arrange: () => void }[] = [
+    {
+      end: 'a returned resolve failure',
+      stage: 'resolve',
+      arrange: () => {
+        vi.mocked(listInstalledLocal).mockResolvedValueOnce([])
+      },
+    },
+    {
+      end: 'a resolve throw',
+      stage: 'resolve',
+      arrange: () => {
+        vi.mocked(listInstalledLocal).mockRejectedValueOnce(new Error('listing failed'))
+      },
+    },
+    {
+      end: 'an expiry during the resolve',
+      stage: 'resolve',
+      arrange: () => {
+        vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
+          vi.advanceTimersByTime(300_000)
+          return [installedModel('Xenova/all-MiniLM-L6-v2')]
+        })
+      },
+    },
+    {
+      end: 'an expiry during a pre-read',
+      stage: 'pre_read',
+      arrange: () => {
+        readScanEntriesMock.mockImplementationOnce(async () => {
+          vi.advanceTimersByTime(300_000)
+          return []
+        })
+      },
+    },
+  ]
+
+  it.each(EARLY_ENDS)(
+    'captures $end light and keeps the deep request armed',
+    async ({ stage, arrange }) => {
+      const { sqlite, runInTransaction } = await probeDb()
+      setAppGate(true)
+      seedProbeStory({ probe_mode_active: true })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      arrange()
+      armDeepCapture()
+
+      await runRetrievalPhase(undefined, runInTransaction).catch(() => undefined)
+
+      const { row, payload } = onlyCapture(sqlite)
+      expect(row.capture_mode).toBe('light')
+      expect(payload).toMatchObject({ capture_mode: 'light', failure_stage: stage })
+      expect(peekCaptureMode()).toBe('deep')
+    },
+  )
+
+  it.each(EARLY_ENDS)(
+    'keeps the deep request armed over $end whose capture write fails',
+    async ({ arrange }) => {
+      setAppGate(true)
+      seedProbeStory({ probe_mode_active: true })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      arrange()
+      armDeepCapture()
+      const failing = vi.fn<DbCtx['runInTransaction']>().mockRejectedValue(new Error('disk full'))
+
+      await runRetrievalPhase(undefined, failing).catch(() => undefined)
+
+      expect(failing).toHaveBeenCalledTimes(1)
+      expect(peekCaptureMode()).toBe('deep')
+    },
+  )
+
+  it.each<[string, () => void]>([
+    ['the story gate off', () => seedProbeStory({ probe_mode_active: false })],
+    [
+      'no entry to key it to',
+      () => seedOpenStory({ settings: { probe_mode_active: true }, entries: [] }),
+    ],
+  ])('keeps the deep request armed over a failure skipped for %s', async (_why, seed) => {
+    setAppGate(true)
+    seed()
+    vi.mocked(listInstalledLocal).mockResolvedValueOnce([])
+    armDeepCapture()
+    const write = vi.fn<DbCtx['runInTransaction']>().mockResolvedValue(undefined)
+
+    const { result } = await runRetrievalPhase(undefined, write)
+
+    expect(result).toEqual(embedderFailure('init', 'embedder not configured: model-not-installed'))
+    expect(write).not.toHaveBeenCalled()
+    expect(peekCaptureMode()).toBe('deep')
+  })
+
+  // A probe that is off has skipped nothing, so it says nothing.
+  it.each([
+    { gate: 'story', appGate: true, storyGate: false },
+    { gate: 'app', appGate: false, storyGate: true },
+  ])(
+    'logs no skipped capture on a branch with no entries while the $gate gate is off',
+    async ({ appGate, storyGate }) => {
+      setAppGate(appGate)
+      seedOpenStory({ settings: { probe_mode_active: storyGate }, entries: [] })
+      vi.mocked(listInstalledLocal).mockResolvedValueOnce([])
+
+      const { result, log } = await runRetrievalPhase()
+
+      expect(result).toMatchObject({ status: 'failed' })
+      expect(log.debug).not.toHaveBeenCalled()
+    },
+  )
+
+  // A capture that fails to write never replaces what the phase was about to raise or return.
+  it('rethrows the resolve throw itself when the capture write rejects too', async () => {
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    const error = new Error('listing failed')
+    vi.mocked(listInstalledLocal).mockRejectedValueOnce(error)
+    const failing = vi.fn<DbCtx['runInTransaction']>().mockRejectedValue(new Error('disk full'))
+
+    await expect(runRetrievalPhase(undefined, failing)).rejects.toBe(error)
+
+    expect(failing).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns the resolve failure itself when the capture write rejects', async () => {
+    setAppGate(true)
+    seedProbeStory({ probe_mode_active: true })
+    vi.mocked(listInstalledLocal).mockResolvedValueOnce([])
+    const failing = vi.fn<DbCtx['runInTransaction']>().mockRejectedValue(new Error('disk full'))
+
+    const { result } = await runRetrievalPhase(undefined, failing)
+
+    expect(result).toEqual(embedderFailure('init', 'embedder not configured: model-not-installed'))
+    expect(failing).toHaveBeenCalledTimes(1)
+  })
+})
+
 // What the probe's capture list names a capture by (probe.md → What gets captured).
 describe('retrieval phase — what a capture is listed by', () => {
   // Led by an emoji, two UTF-16 units, so a cut by units can't pass for one by code points.
   const ACTION =
     '🌊 I draw the blade, step over the broken threshold into the flooded hall, and call out for the courier who never came back from the archive the night the tide rose early.'
-
-  function storeChapter(sequenceNumber: number): StoreChapter {
-    return {
-      id: `chap_${sequenceNumber}`,
-      branchId: 'b1',
-      sequenceNumber,
-      title: `Chapter ${sequenceNumber}`,
-      summary: 'The keep held through the long winter.',
-      theme: 'endurance',
-      keywords: [],
-      startEntryId: `entry_${sequenceNumber}`,
-      endEntryId: `entry_${sequenceNumber}`,
-      tokenCount: 1200,
-      closedAt: sequenceNumber,
-      embeddingStale: 0,
-      createdAt: sequenceNumber,
-      updatedAt: sequenceNumber,
-      hasCloseReport: false,
-      closeReportActionId: null,
-    }
-  }
 
   it.each<[string, () => RetrievalOutcome]>([
     ['a succeeded pass', () => OK_OUTCOME],
