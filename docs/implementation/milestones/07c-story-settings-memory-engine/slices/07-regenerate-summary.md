@@ -36,7 +36,8 @@
     (the `per-turn.ts` pipeline literal, `lib/pipeline/types.ts`, the
     orchestrator's event handling, the summary type, and
     `eslint.config.js`, where this slice adds one name to the list at
-    `:55-58` and 7b.1 edits the comment at `:411-413`) and
+    `:55-58` and 7b.1 narrows the `no-console` override at
+    `:411-427`) and
     [Slice 7b.3](../../07b-diagnostics-hub-probe/slices/03-change-prose.md)
     (the reader's undo copy tests).
   - The two `blockedBy` literals this slice widens sit in files Slices
@@ -856,8 +857,8 @@ Every site below compiles unchanged today and does the wrong thing.
     `blockedBy`; `handleEvent` keeps 7b.1's produced-entry check beside
     the new `metadata_progress` branch; the close's summary record after
     `nextSequenceNumber` stays in `closeMetadataPhase`, past the
-    re-run's return; `eslint.config.js` keeps 7b.1's comment edit beside
-    this slice's added name and, if Slice 7b.2 has landed, its edit to
+    re-run's return; `eslint.config.js` keeps 7b.1's narrowed
+    `no-console` override beside this slice's added name and, if Slice 7b.2 has landed, its edit to
     the settings-store rule; and 7b.1's capture tests pass unedited.
     With the gate on, the regen's capture anchors at the head entry.
 50. Slice 7b.3: if it has landed, `undo-copy.test.ts`,

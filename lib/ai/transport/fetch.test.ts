@@ -247,6 +247,8 @@ describe('createFetchWithCapture', () => {
       streamed: false,
     })
     expect(failure()).toBe(readError)
+    // The sink's last call sets the row's state: the other order would leave it completed.
+    expect(sink.completeCall).toHaveBeenCalledBefore(sink.failCall)
   })
 
   // expo/fetch's FetchResponse.clone() throws 'Not implemented'. These two cover
@@ -439,7 +441,7 @@ describe('createFetchWithCapture', () => {
     })
   })
 
-  // What fetch throws on an abort never names a timeout; the caller's signal records the cause.
+  // On an abort fetch throws no error named for a timeout; the caller's signal records the cause.
   describe('when the call is aborted', () => {
     const BOUND_MS = 5
 

@@ -2,8 +2,8 @@ import { NATIVE_CHANNELS } from '../native/channels'
 import type { MainLogLevel, MainLogRecord } from '../native/types'
 
 export const MAIN_LOG_SUBSYSTEMS = ['app', 'bootstrap', 'embedder'] as const
-export type MainLogSubsystem = (typeof MAIN_LOG_SUBSYSTEMS)[number]
-export type MainLogKind = `${MainLogSubsystem}.${string}`
+type MainLogSubsystem = (typeof MAIN_LOG_SUBSYSTEMS)[number]
+type MainLogKind = `${MainLogSubsystem}.${string}`
 
 export const MAIN_LOG_BUFFER_CAP = 100
 
@@ -23,7 +23,7 @@ const TEARDOWN_EVENTS: readonly TeardownEvent[] = [
 ]
 
 export type MainLogSender = {
-  send(channel: string, record: MainLogRecord): void
+  send(channel: typeof NATIVE_CHANNELS.mainLog, record: MainLogRecord): void
   isDestroyed(): boolean
   isCrashed(): boolean
   on(event: TeardownEvent, listener: () => void): unknown
@@ -157,7 +157,7 @@ function mirror(record: MainLogRecord): void {
   try {
     console[record.level](record.kind, record.fields)
   } catch {
-    // A closed stdout must not cost the renderer the record.
+    // A console that throws must not cost the renderer the record; a closed stderr doesn't throw.
   }
 }
 

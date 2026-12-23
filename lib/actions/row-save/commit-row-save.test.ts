@@ -7,7 +7,7 @@ import { generationStore, resetAllStores } from '@/lib/stores'
 import type { PlaceSaveRefusal } from '@/lib/world'
 
 import { commitRowSave, flatRowSaveResult, type RowSaveResult } from './commit-row-save'
-import { SQLITE_FAILURE_MESSAGES } from '../delta/__tests__/sqlite-failure-messages'
+import { capturedFailure } from '../delta/__tests__/sqlite-failure-messages'
 import { withKeyLock } from '../delta/key-lock'
 import { rowLock } from '../delta/row-locks'
 import { DeltaWriteError } from '../delta/write-error'
@@ -201,10 +201,7 @@ describe('commitRowSave — a write the database refuses', () => {
   it("logs the cause's message unchanged and rethrows the typed error", async () => {
     const { db } = await setup()
     await db.insert(entities).values([loc('loc_a', null), loc('loc_b', null)])
-    const failure = SQLITE_FAILURE_MESSAGES.find(
-      (m) => m.platform === 'desktop' && m.kind === 'not-null',
-    )
-    if (failure === undefined) throw new Error('no desktop not-null capture')
+    const failure = capturedFailure('desktop', 'not-null')
     const refusing = { db, runInTransaction: () => Promise.reject(new Error(failure.message)) }
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
 

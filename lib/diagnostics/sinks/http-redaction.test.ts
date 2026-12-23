@@ -97,6 +97,37 @@ describe('http redaction', () => {
     )
   })
 
+  it('leaves a companion value for the substring pass in a URL that parses', () => {
+    registerKeys('private/token')
+    expect(
+      redactSecretsInText('https://a.test/v1?key=private/token&note=prefix-private/token'),
+    ).toBe('https://a.test/v1?key=***&note=prefix-***')
+  })
+
+  it('returns a URL that already holds *** and no secret byte for byte', () => {
+    registerKeys('sk-test-abc')
+    // Re-serialized, the raw space would come back encoded and `flag` would gain a `=`.
+    const url = 'https://a.test/v1?key=***&note=a b%20c&flag'
+    expect(redactUrl(url)).toBe(url)
+  })
+
+  it('keeps every other query segment of a URL that parses as written beside a redacted one', () => {
+    registerKeys('private+token')
+    expect(redactUrl('https://a.test/v1?flag&note=a%20b+c&key=private%2Btoken&&=x&p=a/b')).toBe(
+      'https://a.test/v1?flag&note=a%20b+c&key=***&&=x&p=a/b',
+    )
+  })
+
+  it.each([
+    ['tab', '\t'],
+    ['newline', '\n'],
+  ])('redacts a query value the parser joins across a raw %s', (_name, gap) => {
+    registerKeys('sk-test-abc')
+    expect(redactUrl(`https://a.test/v1?key=sk-test${gap}-abc&n=1`)).toBe(
+      'https://a.test/v1?key=***&n=1',
+    )
+  })
+
   it('redacts a secret placed in URL userinfo, independent of the query string', () => {
     registerKeys('sk-test-abc')
     expect(redactUrl('https://sk-test-abc@host.test/v1')).toBe('https://***@host.test/v1')

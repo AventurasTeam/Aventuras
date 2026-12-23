@@ -33,6 +33,7 @@ import {
 import { generationStore } from '@/lib/stores'
 
 import { expectRan, makeHarness, realDeltaActionPort, resetSingletons } from './harness'
+import { captureOf } from './turn-capture'
 import { readHeadEntryId } from '../runtime/head-entry'
 
 const base = { affordance: 'invisible', gateBehavior: 'hard-gate', concurrencyPolicy: {} } as const
@@ -72,9 +73,6 @@ function recordsSummary(summary: TurnCaptureSummary): PhaseFn {
     return { status: 'completed' }
   }
 }
-
-const captureOf = (actionId: string) =>
-  getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === actionId)
 
 describe('run anchors', () => {
   beforeEach(() => {
@@ -340,16 +338,6 @@ describe("the shipped pipelines' anchor modes", () => {
 })
 
 describe('phase durations and outcome reasons', () => {
-  const timedBase = {
-    affordance: 'invisible',
-    gateBehavior: 'hard-gate',
-    concurrencyPolicy: {},
-  } as const
-
-  async function* finishes(): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
-    return { status: 'completed' }
-  }
-
   async function* stopsWhenCancelled(
     ctx: PhaseContext,
   ): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
@@ -362,8 +350,23 @@ describe('phase durations and outcome reasons', () => {
     }
   }
 
-  const captureOf = (actionId: string) =>
-    getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === actionId)
+  const cancelAtPhaseStart = () =>
+    pipelineEventBus.subscribe('phase_start', (e) => {
+      generationStore.getTxState().runs.get(e.runId)?.abortController.abort()
+    })
+
+  // Under the real clock a stub phase takes 0 ms, so a constant-0 duration would pass.
+  const tickClock = () => {
+    let now = 1_000
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 5))
+    return { advance: (ms: number) => (now += ms) }
+  }
+
+  const refuseReversals = () =>
+    configureDeltaActionPort({
+      ...realDeltaActionPort(),
+      reverseRunGroup: () => Promise.reject(new Error('reverse failed')),
+    })
 
   const runAbortedFields = () =>
     getDiagnosticsSnapshot().logEntries.find((e) => e.kind === 'pipeline.run_aborted')?.fields
@@ -397,15 +400,13 @@ describe('phase durations and outcome reasons', () => {
     resetSingletons()
   })
 
-  // Under the real clock a stub phase takes 0 ms, so a constant-0 duration would pass.
   it("sets each exit's durationMs to its at minus its enter's, a parallel group being one node", async () => {
     const { ctx } = await makeHarness()
-    let clock = 1_000
-    vi.spyOn(Date, 'now').mockImplementation(() => (clock += 5))
+    const clock = tickClock()
     async function* takes100(): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
       // Suspends first, so an exit read after the phase starts but before it is awaited misses the 100.
       await Promise.resolve()
-      clock += 100
+      clock.advance(100)
       return { status: 'completed' }
     }
     definePipeline({
@@ -415,13 +416,13 @@ describe('phase durations and outcome reasons', () => {
         {
           name: 'group',
           parallel: [
-            { name: 'left', run: finishes },
+            { name: 'left', run: noop },
             { name: 'right', run: takes100 },
           ],
         },
-        { name: 'last', run: finishes },
+        { name: 'last', run: noop },
       ],
-      ...timedBase,
+      ...base,
     })
 
     const result = expectRan(await runPipeline('timed', ctx))
@@ -447,16 +448,57 @@ describe('phase durations and outcome reasons', () => {
     expect(events.filter((e) => e.kind === 'enter').some((e) => 'durationMs' in e)).toBe(false)
   })
 
+  it.each<['failed' | 'aborted', PhaseFn]>([
+    ['failed', failsWith({ kind: 'phase-logic', detail: 'model refused' })],
+    ['aborted', stopsWhenCancelled],
+  ])('closes a phase that ends %s with a timed exit', async (outcome, run) => {
+    const { ctx } = await makeHarness()
+    tickClock()
+    if (outcome === 'aborted') cancelAtPhaseStart()
+    definePipeline({ kind: 'timed-end', phases: [{ name: 'p', run }], ...base })
+
+    const result = expectRan(await runPipeline('timed-end', ctx))
+
+    expect(result.outcome).toBe(outcome)
+    expect(captureOf(result.actionId)?.phaseEvents).toEqual([
+      { phase: 'p', kind: 'enter', at: expect.any(Number) },
+      // The exit read's tick.
+      { phase: 'p', kind: 'exit', at: expect.any(Number), durationMs: 5 },
+    ])
+  })
+
+  it('leaves the enter of a phase that throws unmatched', async () => {
+    const { ctx } = await makeHarness()
+    async function* throws(): AsyncGenerator<never, PhaseResult> {
+      throw new Error('phase broke')
+    }
+    definePipeline({
+      kind: 'timed-throw',
+      phases: [
+        { name: 'first', run: noop },
+        { name: 'second', run: throws },
+      ],
+      ...base,
+    })
+
+    const result = expectRan(await runPipeline('timed-throw', ctx))
+
+    expect(result.error).toEqual({ kind: 'orchestrator', detail: 'phase broke' })
+    expect(captureOf(result.actionId)?.phaseEvents.map((e) => [e.phase, e.kind])).toEqual([
+      ['first', 'enter'],
+      ['first', 'exit'],
+      ['second', 'enter'],
+    ])
+  })
+
   it('records user-cancel for a cancelled run', async () => {
     const { ctx } = await makeHarness()
     definePipeline({
       kind: 'reason-cancel',
       phases: [{ name: 'p', run: stopsWhenCancelled }],
-      ...timedBase,
+      ...base,
     })
-    pipelineEventBus.subscribe('phase_start', (e) => {
-      generationStore.getTxState().runs.get(e.runId)?.abortController.abort()
-    })
+    cancelAtPhaseStart()
 
     const result = expectRan(await runPipeline('reason-cancel', ctx))
 
@@ -474,7 +516,7 @@ describe('phase durations and outcome reasons', () => {
       definePipeline({
         kind: 'reason-failed',
         phases: [{ name: 'p', run: failsWith(error) }],
-        ...timedBase,
+        ...base,
       })
 
       const result = expectRan(await runPipeline('reason-failed', ctx))
@@ -489,8 +531,8 @@ describe('phase durations and outcome reasons', () => {
     const { ctx } = await makeHarness()
     definePipeline({
       kind: 'reason-preflight',
-      phases: [{ name: 'classify', run: finishes, resolves: [{ target: 'classifier' }] }],
-      ...timedBase,
+      phases: [{ name: 'classify', run: noop, resolves: [{ target: 'classifier' }] }],
+      ...base,
     })
 
     const result = expectRan(await runPipeline('reason-preflight', ctx))
@@ -504,14 +546,11 @@ describe('phase durations and outcome reasons', () => {
 
   it("records a throwing reversal's detail over the failure it replaced", async () => {
     const { ctx } = await makeHarness()
-    configureDeltaActionPort({
-      ...realDeltaActionPort(),
-      reverseRunGroup: () => Promise.reject(new Error('reverse failed')),
-    })
+    refuseReversals()
     definePipeline({
       kind: 'reason-reversal',
       phases: [{ name: 'p', run: failsWith({ kind: 'phase-logic', detail: 'model refused' }) }],
-      ...timedBase,
+      ...base,
     })
 
     const result = expectRan(await runPipeline('reason-reversal', ctx))
@@ -521,6 +560,25 @@ describe('phase durations and outcome reasons', () => {
       detail: 'reverse-replay failed: reverse failed',
     })
     expect(captureOf(result.actionId)?.outcomeReason).toBe('reverse-replay failed: reverse failed')
+  })
+
+  it("records a throwing reversal's detail over the cancel that started it", async () => {
+    const { ctx } = await makeHarness()
+    refuseReversals()
+    definePipeline({
+      kind: 'reason-cancel-reversal',
+      phases: [{ name: 'p', run: stopsWhenCancelled }],
+      ...base,
+    })
+    cancelAtPhaseStart()
+
+    const result = expectRan(await runPipeline('reason-cancel-reversal', ctx))
+
+    expect(runAbortedFields()).toMatchObject({ reason: 'user-cancel' })
+    expect(captureOf(result.actionId)).toMatchObject({
+      outcome: 'failed',
+      outcomeReason: 'reverse-replay failed: reverse failed',
+    })
   })
 
   // The contrived trigger chained-and-parallel.test.ts pins: the commit's registry read throws.
@@ -533,7 +591,7 @@ describe('phase durations and outcome reasons', () => {
     definePipeline({
       kind: 'reason-unwound',
       phases: [{ name: 'p', run: dropsRegistry }],
-      ...timedBase,
+      ...base,
     })
     let actionId: string | undefined
     pipelineEventBus.subscribe('run_start', (e) => {

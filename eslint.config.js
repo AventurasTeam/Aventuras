@@ -346,8 +346,9 @@ module.exports = defineConfig([
       'react-hooks/exhaustive-deps': 'error',
 
       // Direct console.* bypasses the diagnostics gate and never lands in the
-      // logEntries slice. Route through `logger` instead. Off inside
-      // lib/diagnostics (the mirror lives there) and in dev-only paths below.
+      // logEntries slice. Route through `logger` instead. Off below for
+      // lib/diagnostics (the mirror lives there), electron/main.ts, main's
+      // emitter and dev-only paths.
       'no-console': 'error',
 
       'react-native/no-inline-styles': 'error',

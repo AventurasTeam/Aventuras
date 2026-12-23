@@ -3,14 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActionOutcome, GroupOutcome, PipelineAction } from '@/lib/actions/types'
 import type { ResolveModelConfig } from '@/lib/ai'
 import type { ModelProfile, OpenRegionRow, ProviderInstance, StoryEntry } from '@/lib/db'
-import {
-  __resetDiagnosticsGate,
-  clearBuffers,
-  configureDiagnosticsGate,
-  getDiagnosticsSnapshot,
-  turnCaptureSink,
-  type TurnCaptureSummary,
-} from '@/lib/diagnostics'
+import { turnCaptureSink, type TurnCaptureSummary } from '@/lib/diagnostics'
 import { generationStore } from '@/lib/stores'
 
 import { createPhaseDb, type PhaseDb } from './__tests__/phase-db'
@@ -25,6 +18,7 @@ import { normalizeChapterMetadata } from './chapter-metadata-schema'
 import { closePartsOf, requireCloseModelConfig, setCloseRange } from './close-intermediates'
 import type { CloseRange } from './intermediates'
 import { phaseContextFor } from '../__tests__/phase-context'
+import { captureOf, closeCapture, openCapture } from '../__tests__/turn-capture'
 import type { PhaseContext, PhaseEmittedEvent, PipelineError } from '../types'
 
 const { readInputsMock, requestMock } = vi.hoisted(() => ({
@@ -830,18 +824,15 @@ describe('closeMetadataPhase under a re-run', () => {
 describe("closeMetadataPhase's run summary", () => {
   // What the boundary phase recorded when it parked RANGE.
   const PARKED: TurnCaptureSummary = { kind: 'chapter-close', chapterId: 'chap_new' }
-  const summary = () =>
-    getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === 'act_close')?.summary
+  const summary = () => captureOf('act_close')?.summary
 
   beforeEach(() => {
-    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
-    turnCaptureSink.beginTurn({ actionId: 'act_close', kind: 'chapter-close', branchId: 'b1' })
+    openCapture('act_close', 'chapter-close')
     turnCaptureSink.recordSummary('act_close', PARKED)
   })
 
   afterEach(() => {
-    clearBuffers()
-    __resetDiagnosticsGate()
+    closeCapture()
     generationStore.__reset()
   })
 

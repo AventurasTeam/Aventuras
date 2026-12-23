@@ -1,4 +1,4 @@
-import type { GroupOutcome, PipelineAction } from '@/lib/actions/types'
+import type { DescribedWriteError, GroupOutcome, PipelineAction } from '@/lib/actions/types'
 import type {
   CapabilityHint,
   ContextWindowFailure,
@@ -45,13 +45,11 @@ export type PipelineError =
         }
     ))
   | { kind: 'phase-logic'; detail: string; phaseName?: string; subsystem?: PhaseLogicSubsystem }
-  | {
-      kind: 'action-layer'
-      detail: string
-      tableName?: string
-      targetId?: string
-      constraintViolated?: string
-    }
+  | ({ kind: 'action-layer'; detail: string } & (
+      | DescribedWriteError
+      // A refusal, which may name the table it was about.
+      | { tableName?: string; targetId?: never; constraintViolated?: never }
+    ))
   | { kind: 'orchestrator'; detail: string }
   | ConfigResolverError
   // The blocking pre-retrieval sync stage and the query embed beside it

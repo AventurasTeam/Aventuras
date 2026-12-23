@@ -2,13 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import type { generateStructured } from '@/lib/ai'
 import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
-import {
-  __resetDiagnosticsGate,
-  clearBuffers,
-  configureDiagnosticsGate,
-  getDiagnosticsSnapshot,
-  turnCaptureSink,
-} from '@/lib/diagnostics'
+import type { TurnCaptureSummary } from '@/lib/diagnostics'
 import { runPreflight } from '@/lib/pipeline/runtime/preflight'
 import type {
   PhaseContext,
@@ -40,6 +34,7 @@ import {
   type SuggestionRefreshInput,
 } from './suggestion-refresh'
 import { phaseContextFor } from '../__tests__/phase-context'
+import { captureOf, closeCapture, openCapture } from '../__tests__/turn-capture'
 import { __resetRegistry, getPipeline } from '../authoring/registry'
 import { checkConcurrencyContract } from '../runtime/concurrency'
 
@@ -961,17 +956,14 @@ describe('suggestion-refresh emission phase', () => {
 })
 
 describe("suggestion-refresh emission phase's run summary", () => {
-  const summary = () =>
-    getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === 'act_1')?.summary
+  const summary = () => captureOf('act_1')?.summary
 
   beforeEach(() => {
-    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
-    turnCaptureSink.beginTurn({ actionId: 'act_1', kind: SUGGESTION_REFRESH_KIND, branchId: 'b1' })
+    openCapture('act_1', SUGGESTION_REFRESH_KIND)
   })
 
   afterEach(() => {
-    clearBuffers()
-    __resetDiagnosticsGate()
+    closeCapture()
   })
 
   it('records the anchor entry, not a user_action tail', async () => {
@@ -993,16 +985,21 @@ describe("suggestion-refresh emission phase's run summary", () => {
     openStory()
     hydrate()
     wireAppSettings()
-    generateStructuredMock.mockResolvedValue({
-      status: 'failed',
-      recoverable: [],
-      error: { tier: 'provider', reason: 'network', detail: 'boom' },
+    let duringCall: TurnCaptureSummary | undefined
+    generateStructuredMock.mockImplementation(async () => {
+      duringCall = summary()
+      return {
+        status: 'failed',
+        recoverable: [],
+        error: { tier: 'provider', reason: 'network', detail: 'boom' },
+      }
     })
 
     const { result } = await runEmission()
 
     expect(result).toMatchObject({ status: 'failed' })
-    expect(summary()).toEqual({ kind: 'suggestion-refresh', targetEntryId: 'entry-1' })
+    expect(duringCall).toEqual({ kind: 'suggestion-refresh', targetEntryId: 'entry-1' })
+    expect(summary()).toEqual(duringCall)
   })
 
   it('records nothing when no entry anchors the refresh', async () => {

@@ -110,7 +110,8 @@ export default function RootLayout() {
   // on app_settings being hydrated and can run before migrations finish.
   useEffect(() => registerRejectionHandler(), [])
   useEffect(() => registerKeyRepeatGuard(), [])
-  // Above the language rebuild and keyed on leaving loading, so no rebuild or reset resubscribes.
+  // Not on mount: before the settings load, the gate drops main's buffered records and no key is
+  // registered to scrub the always-recorded ones. Keyed on leaving loading: no reset resubscribes.
   const bootLeftLoading = phase !== 'loading'
   useEffect(() => (bootLeftLoading ? subscribeMainProcessLogs() : undefined), [bootLeftLoading])
   // The truncation toast's `Set window` goes through the focused route's unsaved-edit guard. It

@@ -44,7 +44,7 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
-  turnCaptureSink,
+  type TurnCaptureSummary,
 } from '@/lib/diagnostics'
 import {
   characterRelationshipsStore,
@@ -72,6 +72,7 @@ import {
 } from './periodic-classifier'
 import { realDeltaActionPort } from '../__tests__/harness'
 import { phaseContextFor } from '../__tests__/phase-context'
+import { captureOf, closeCapture, openCapture } from '../__tests__/turn-capture'
 import { definePipeline } from '../authoring/define'
 import { __resetRegistry, getPipeline } from '../authoring/registry'
 import { configureDeltaActionPort, type DeltaActionPort } from '../runtime/action-port'
@@ -4661,20 +4662,18 @@ describe('periodicClassifierPhase — retried attempts', () => {
 })
 
 describe("periodicClassifierPhase's run summary", () => {
-  const summary = () =>
-    getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === 'a1')?.summary
+  const summary = () => captureOf('a1')?.summary
 
   beforeEach(() => {
     vi.resetAllMocks()
     __resetRegistry()
     __resetClassifierEmbedder()
     clearBuffers()
-    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
-    turnCaptureSink.beginTurn({ actionId: 'a1', kind: PERIODIC_CLASSIFIER_KIND, branchId: 'b1' })
+    openCapture('a1', PERIODIC_CLASSIFIER_KIND)
   })
 
   afterEach(() => {
-    clearBuffers()
+    closeCapture()
   })
 
   it("records the window's first and last turn positions", async () => {
@@ -4691,18 +4690,23 @@ describe("periodicClassifierPhase's run summary", () => {
     expect(summary()).toEqual({ kind: 'periodic-classifier', fromPosition: 3, toPosition: 6 })
   })
 
-  it('keeps them when the pass fails', async () => {
+  it('records them before the call, so a failed pass keeps them', async () => {
     const h = await ctxWith({ processedThrough: 2, headPosition: 6 })
-    vi.mocked(generateStructured).mockResolvedValue({
-      status: 'failed',
-      recoverable: [],
-      error: { tier: 'provider', reason: 'unknown', detail: 'rate limited' },
+    let duringCall: TurnCaptureSummary | undefined
+    vi.mocked(generateStructured).mockImplementation(async () => {
+      duringCall = summary()
+      return {
+        status: 'failed',
+        recoverable: [],
+        error: { tier: 'provider', reason: 'unknown', detail: 'rate limited' },
+      }
     })
 
     const { result } = await drain(h.ctx)
 
     expect(result).toMatchObject({ status: 'failed' })
-    expect(summary()).toEqual({ kind: 'periodic-classifier', fromPosition: 3, toPosition: 6 })
+    expect(duringCall).toEqual({ kind: 'periodic-classifier', fromPosition: 3, toPosition: 6 })
+    expect(summary()).toEqual(duringCall)
   })
 
   // classifierWindowMaxEntries defaults to 20: the cut ends on e20, which the prompt never carries.

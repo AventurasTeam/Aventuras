@@ -21,6 +21,6 @@ export type NativeApi = {
   /** Re-issues the reload `onReloadRequested` refused — the original was cancelled, not parked. */
   confirmReload(): void
   onReloadRequested(cb: () => void): () => void
-  /** Main's buffered, then live, log records; main stays subscribed while any listener is. */
+  /** Main's log records. The first listener drains main's buffer; a later one gets no replay. */
   onMainLog(cb: (record: MainLogRecord) => void): () => void
 }

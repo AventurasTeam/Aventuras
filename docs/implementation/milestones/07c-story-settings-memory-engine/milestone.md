@@ -804,7 +804,8 @@ slice reads the earlier one's result.
 - **`lib/pipeline/types.ts`, the orchestrator and `eslint.config.js`.**
   7b.1 edits the first two; 7c.7 adds a kind, an input and a progress
   event. 7c.7 also adds one name to a list in `eslint.config.js`
-  (`:55-58`), where 7b.1 edits a comment (`:411-413`) and 7b.2 the
+  (`:55-58`), where 7b.1 narrows the `no-console` override
+  (`:411-427`) and 7b.2 the
   settings-store rule (`:371`, `:382`).
 - **`lib/pipeline/definitions/per-turn-retrieval.ts`.** 7b.2 edits it;
   7c.8 removes one comment that says the Story Settings warning doesn't

@@ -6,13 +6,6 @@ import { z } from 'zod'
 import { getModel } from '@/lib/ai/model'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { STORY_SETTINGS_DEFAULTS, type StoryEntry, type StorySettings } from '@/lib/db'
-import {
-  __resetDiagnosticsGate,
-  clearBuffers,
-  configureDiagnosticsGate,
-  getDiagnosticsSnapshot,
-  turnCaptureSink,
-} from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
 import {
   currentStoryStore,
@@ -31,6 +24,7 @@ import { closeBoundaryPhase } from './chapter-close-boundary'
 import { closeRangeOf } from './close-intermediates'
 import { CLOSE_PHASE } from './intermediates'
 import { phaseContextFor } from '../__tests__/phase-context'
+import { captureOf, closeCapture, openCapture } from '../__tests__/turn-capture'
 import type { PhaseContext } from '../types'
 
 // The provider is the only fake: the real call, bound, retry and parse run between it and phase.
@@ -203,19 +197,7 @@ function deferPassOnB1(): void {
 
 const pickOn = (branchId: string) => generationStore.getTxState().pendingClose.get(branchId)
 
-// The capture beginRun would open; the phase records under its ctx.actionId.
-function openCapture(): void {
-  configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
-  turnCaptureSink.beginTurn({ actionId: 'act_close', kind: 'chapter-close', branchId: 'b1' })
-}
-
-function closeCapture(): void {
-  clearBuffers()
-  __resetDiagnosticsGate()
-}
-
-const summaryOf = (actionId: string) =>
-  getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === actionId)?.summary
+const summary = () => captureOf('act_close')?.summary
 
 async function expectRefused(): Promise<void> {
   const ctx = phaseCtx()
@@ -408,7 +390,7 @@ describe('closeBoundaryPhase with no pick', () => {
 
 describe("closeBoundaryPhase's run summary on a fresh close", () => {
   beforeEach(() => {
-    openCapture()
+    openCapture('act_close', 'chapter-close')
   })
   afterEach(() => {
     closeCapture()
@@ -424,7 +406,7 @@ describe("closeBoundaryPhase's run summary on a fresh close", () => {
     expect(result).toEqual({ status: 'completed' })
     const chapterId = closeRangeOf(ctx.intermediates)?.chapterId
     expect(chapterId).toMatch(/^chap_[0-9a-f-]{36}$/)
-    expect(summaryOf('act_close')).toEqual({ kind: 'chapter-close', chapterId })
+    expect(summary()).toEqual({ kind: 'chapter-close', chapterId })
   })
 
   it('records nothing when it refuses a stale pick', async () => {
@@ -434,7 +416,7 @@ describe("closeBoundaryPhase's run summary on a fresh close", () => {
     const { result } = await drain(phaseCtx())
 
     expect(result).toEqual(refused)
-    expect(summaryOf('act_close')).toBeUndefined()
+    expect(summary()).toBeUndefined()
   })
 })
 
@@ -842,7 +824,7 @@ describe('closeBoundaryPhase under a re-run', () => {
 
   describe('its run summary', () => {
     beforeEach(() => {
-      openCapture()
+      openCapture('act_close', 'chapter-close')
     })
     afterEach(() => {
       closeCapture()
@@ -854,7 +836,7 @@ describe('closeBoundaryPhase under a re-run', () => {
       const { result } = await drain(phaseCtx())
 
       expect(result).toEqual({ status: 'completed' })
-      expect(summaryOf('act_close')).toEqual({
+      expect(summary()).toEqual({
         kind: 'chapter-close',
         chapterId: 'chap_2',
         sequenceNumber: 2,
@@ -868,7 +850,7 @@ describe('closeBoundaryPhase under a re-run', () => {
       const { result } = await drain(phaseCtx())
 
       expect(result).toEqual(rerunRefused('chapter-close: chapter 1 is not the latest; 2 is'))
-      expect(summaryOf('act_close')).toEqual({
+      expect(summary()).toEqual({
         kind: 'chapter-close',
         chapterId: 'chap_1',
         sequenceNumber: 1,
@@ -883,7 +865,7 @@ describe('closeBoundaryPhase under a re-run', () => {
       const { result } = await drain(phaseCtx())
 
       expect(result).toEqual(rerunRefused('chapter-close: no close wrote chapter chap_2'))
-      expect(summaryOf('act_close')).toEqual({
+      expect(summary()).toEqual({
         kind: 'chapter-close',
         chapterId: 'chap_2',
         sequenceNumber: 2,
@@ -899,7 +881,7 @@ describe('closeBoundaryPhase under a re-run', () => {
       expect(result).toEqual(
         rerunRefused('chapter-close: no chapter chap_gone to re-run on branch b1'),
       )
-      expect(summaryOf('act_close')).toBeUndefined()
+      expect(summary()).toBeUndefined()
     })
   })
 })

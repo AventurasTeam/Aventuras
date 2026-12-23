@@ -70,6 +70,17 @@ function emitNumbered(from: number, to: number): void {
 const range = (from: number, to: number): number[] =>
   Array.from({ length: to - from }, (_, i) => from + i)
 
+function unlistableRecord(): Record<string, unknown> {
+  return new Proxy(
+    {},
+    {
+      ownKeys() {
+        throw new Error('revoked')
+      },
+    },
+  )
+}
+
 function nested(value: unknown, hops: number): unknown {
   let current = value
   for (let hop = 0; hop < hops; hop++) current = (current as { n: unknown }).n
@@ -317,6 +328,18 @@ describe('mainLog', () => {
       expect(page.listenerCount()).toBe(0)
     })
 
+    it('outlives its predecessor when an earlier listener of the teardown event subscribes again', () => {
+      const page = fakeSender()
+      page.sender.on('did-navigate', () => subscribeMainLogs(page.sender))
+      subscribeMainLogs(page.sender)
+
+      // The event still reaches the replaced registration: an emitter fires a snapshot of its list.
+      page.fire('did-navigate')
+      emitNumbered(0, 1)
+
+      expect(page.ns()).toEqual([0])
+    })
+
     it('drains to a sender that subscribes again', () => {
       const page = fakeSender((sendCount) => {
         if (sendCount === 1) throw new Error('send failed')
@@ -423,16 +446,7 @@ describe('mainLog', () => {
     })
 
     it('become an empty record when their keys cannot be listed', () => {
-      const hostile = new Proxy(
-        {},
-        {
-          ownKeys() {
-            throw new Error('revoked')
-          },
-        },
-      )
-
-      expect(sanitizeFields(hostile)).toEqual({})
+      expect(sanitizeFields(unlistableRecord())).toEqual({})
     })
 
     it('become an empty record from a revoked proxy, whose every read throws', () => {
@@ -455,16 +469,8 @@ describe('mainLog', () => {
     it("when fields can't be read, still delivering the record", () => {
       const page = fakeSender()
       subscribeMainLogs(page.sender)
-      const hostile = new Proxy(
-        {},
-        {
-          ownKeys() {
-            throw new Error('revoked')
-          },
-        },
-      )
 
-      expect(() => mainLog.warn('embedder.file_cleanup_failed', hostile)).not.toThrow()
+      expect(() => mainLog.warn('embedder.file_cleanup_failed', unlistableRecord())).not.toThrow()
       expect(page.received).toHaveLength(1)
       expect(page.received[0].kind).toBe('embedder.file_cleanup_failed')
       expect(page.received[0].fields).toEqual({})
@@ -472,7 +478,7 @@ describe('mainLog', () => {
 
     it('when the console throws, still delivering the record', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {
-        throw new Error('EPIPE')
+        throw new Error('console unavailable')
       })
       const page = fakeSender()
       subscribeMainLogs(page.sender)

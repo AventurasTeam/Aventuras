@@ -13,7 +13,7 @@ import {
 import { isDiagnosticsEnabled } from '../core/gate'
 import { logger } from '../core/logger'
 import { diagnosticsStore } from '../core/store'
-import type { HttpCall } from '../types'
+import type { HttpCall, HttpCallBody } from '../types'
 
 const HTTP_CALLS_CAP = 500
 
@@ -27,13 +27,10 @@ type BeginCallArgs = {
 }
 
 type CompleteCallArgs = {
-  status?: number | null
+  status: number
   responseHeaders: Record<string, string>
-  responseBody?: unknown
-  streamed?: boolean
   source?: string
-  bodyCaptured?: false
-}
+} & HttpCallBody
 
 function snapshotBody(value: unknown): unknown {
   if (value === undefined) return undefined
@@ -49,7 +46,7 @@ function snapshotBody(value: unknown): unknown {
   }
 }
 
-// The text pass checks only http(s):// spans, so an unparseable URL is redacted by hand first.
+// By hand first: outside an http(s):// span the text pass misses a short or encoded key.
 function safeRedactUrl(url: string): string {
   try {
     return redactUrl(url)
@@ -101,6 +98,8 @@ function finalizeCall(
     const row = state.httpCalls[idx]
     const now = Date.now()
     const nextRow = update(row, row.startedAt, now)
+    if (nextRow === row) return {}
+
     // A failed row keeps its request body, so every replacement carries the row's estimate.
     const completes = nextRow.state === 'completed'
     const responseBytes = completes ? estimateBodyBytes(nextRow.responseBody) : 0
@@ -135,6 +134,7 @@ export const httpCallSink = {
 
   completeCall(id: string, args: CompleteCallArgs): void {
     finalizeCall(id, (row, startedAt, now) => {
+      if (row.state !== 'in_flight') return row
       return {
         ...row,
         state: 'completed',
@@ -142,10 +142,10 @@ export const httpCallSink = {
         durationMs: now - startedAt,
         status: args.status,
         responseHeaders: redactResponseHeaders(args.responseHeaders),
-        responseBody: snapshotBody(args.responseBody),
-        streamed: args.streamed,
         source: args.source ?? row.source,
-        ...(args.bodyCaptured === false ? { bodyCaptured: false as const } : {}),
+        ...(args.bodyCaptured === false
+          ? { streamed: true, bodyCaptured: false }
+          : { streamed: args.streamed, responseBody: snapshotBody(args.responseBody) }),
       }
     })
   },

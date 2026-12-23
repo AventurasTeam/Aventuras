@@ -6,6 +6,7 @@ import { logger, type Logger } from '@/lib/diagnostics'
 import { HfStatusError } from './failure'
 import { HF_REQUEST_TIMEOUT_MS } from './hf-request'
 import { fetchModelCard } from './model-card'
+import { hfFailures, stalledBody } from '../__tests__/hf-request-fakes'
 
 const entry: CatalogEntry = {
   id: 'Xenova/all-MiniLM-L6-v2',
@@ -344,16 +345,6 @@ describe('fetchModelCard — hf-id path', () => {
   )
 })
 
-// Like a real fetch, an abort on the request's signal errors its body stream.
-function stalledBody(signal: AbortSignal | null | undefined): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(stream) {
-      stream.enqueue(new TextEncoder().encode('# A card'))
-      signal?.addEventListener('abort', () => stream.error(new Error('aborted')))
-    },
-  })
-}
-
 describe('fetchModelCard — failed requests', () => {
   const METADATA_URL = `https://huggingface.co/api/models/acme/sharded-embedder/revision/${HF_SHA}`
   const README_URL = `https://huggingface.co/acme/sharded-embedder/raw/${HF_SHA}/README.md`
@@ -370,12 +361,6 @@ describe('fetchModelCard — failed requests', () => {
     warn.mockRestore()
     vi.useRealTimers()
   })
-
-  function hfFailures(): unknown[] {
-    return warn.mock.calls
-      .filter(([kind]) => kind === 'embedder.hf_request_failed')
-      .map(([, fields]) => fields)
-  }
 
   it.each([
     ['card metadata', 401, 'api', METADATA_URL],
@@ -395,7 +380,7 @@ describe('fetchModelCard — failed requests', () => {
 
       expect(thrown).toBeInstanceOf(HfStatusError)
       expect(thrown).toMatchObject({ status })
-      expect(hfFailures()).toEqual([{ url, status }])
+      expect(hfFailures(warn)).toEqual([{ url, status }])
     },
   )
 
@@ -416,7 +401,22 @@ describe('fetchModelCard — failed requests', () => {
 
       expect(thrown).not.toBeInstanceOf(HfStatusError)
       expect(thrown).toMatchObject({ message: `Couldn't reach the ${source}: Failed to fetch` })
-      expect(hfFailures()).toEqual([{ url, error: 'Failed to fetch' }])
+      expect(hfFailures(warn)).toEqual([{ url, error: 'Failed to fetch' }])
+    },
+  )
+
+  it.each([
+    ['card metadata', 'api', 'Model-card metadata fetch failed: 429 Too Many Requests'],
+    ['README', 'readme', 'Model card README fetch failed: 429 Too Many Requests'],
+    ['license text', 'license', 'License text fetch failed: 429 Too Many Requests'],
+  ] as const)(
+    'names the %s request in the error a refusal throws',
+    async (_what, target, message) => {
+      stubFetch({
+        [target]: () => new Response('no', { status: 429, statusText: 'Too Many Requests' }),
+      })
+
+      await expect(fetchModelCard(hfSource)).rejects.toMatchObject({ message })
     },
   )
 
@@ -427,7 +427,7 @@ describe('fetchModelCard — failed requests', () => {
 
     expect(thrown).toBeInstanceOf(HfStatusError)
     expect(thrown).toMatchObject({ status: 404 })
-    expect(hfFailures()).toEqual([{ url: METADATA_URL, status: 404 }])
+    expect(hfFailures(warn)).toEqual([{ url: METADATA_URL, status: 404 }])
   })
 
   it('logs nothing for the license text and the README answering 404', async () => {
@@ -441,7 +441,7 @@ describe('fetchModelCard — failed requests', () => {
       licenseKind: 'model-card',
       licenseText: '',
     })
-    expect(hfFailures()).toEqual([])
+    expect(hfFailures(warn)).toEqual([])
   })
 
   it('logs card metadata it cannot parse, and rejects as unreachable', async () => {
@@ -453,7 +453,7 @@ describe('fetchModelCard — failed requests', () => {
     expect(thrown).toMatchObject({
       message: expect.stringMatching(/^Couldn't reach the model source: /),
     })
-    expect(hfFailures()).toEqual([{ url: METADATA_URL, error: expect.any(String) }])
+    expect(hfFailures(warn)).toEqual([{ url: METADATA_URL, error: expect.any(String) }])
   })
 
   it.each(['null', '[]', '"a card"'])(
@@ -466,7 +466,7 @@ describe('fetchModelCard — failed requests', () => {
 
       expect(thrown).not.toBeInstanceOf(HfStatusError)
       expect(thrown).toMatchObject({ message: `Couldn't reach the model source: ${message}` })
-      expect(hfFailures()).toEqual([{ url: METADATA_URL, error: message }])
+      expect(hfFailures(warn)).toEqual([{ url: METADATA_URL, error: message }])
     },
   )
 
@@ -481,7 +481,7 @@ describe('fetchModelCard — failed requests', () => {
       licenseName: '',
       licenseText: '# Tiny embedder',
     })
-    expect(hfFailures()).toEqual([])
+    expect(hfFailures(warn)).toEqual([])
   })
 
   it('rejects a README body that never ends once the timer fires, and logs it', async () => {
@@ -490,7 +490,7 @@ describe('fetchModelCard — failed requests', () => {
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) =>
         url.endsWith('/README.md')
-          ? new Response(stalledBody(init?.signal))
+          ? new Response(stalledBody('# A card', init?.signal))
           : jsonResponse({ cardData: {} }),
       ),
     )
@@ -507,7 +507,7 @@ describe('fetchModelCard — failed requests', () => {
     await vi.advanceTimersByTimeAsync(HF_REQUEST_TIMEOUT_MS)
 
     expect(outcome).toMatchObject({ message: "Couldn't reach the model source: aborted" })
-    expect(hfFailures()).toEqual([{ url: README_URL, error: 'aborted' }])
+    expect(hfFailures(warn)).toEqual([{ url: README_URL, error: 'timed out after 15000 ms' }])
   })
 
   it('rejects as unreachable, logs each request and leaves no timer when fetch throws synchronously', async () => {
@@ -523,8 +523,8 @@ describe('fetchModelCard — failed requests', () => {
 
     expect(thrown).toMatchObject({ message: "Couldn't reach the model source: sync boom" })
     expect(vi.getTimerCount()).toBe(0)
-    expect(hfFailures()).toHaveLength(2)
-    expect(hfFailures()).toEqual(
+    expect(hfFailures(warn)).toHaveLength(2)
+    expect(hfFailures(warn)).toEqual(
       expect.arrayContaining([
         { url: METADATA_URL, error: 'sync boom' },
         { url: README_URL, error: 'sync boom' },

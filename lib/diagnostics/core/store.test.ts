@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, expectTypeOf, it } from 'vitest'
 
 import { clearBuffers, diagnosticsStore, getDiagnosticsSnapshot } from './store'
 import type { HttpCall, LogEntry, TurnCapture } from '../types'
@@ -12,14 +12,21 @@ const log: LogEntry = {
   kind: 'pipeline.run_aborted',
   fields: {},
 }
-const call = { id: 'c1', startedAt: 1, method: 'POST', url: 'x', requestHeaders: {} } as HttpCall
-const turn = {
+const call: HttpCall = {
+  id: 'c1',
+  startedAt: 1,
+  method: 'POST',
+  url: 'x',
+  requestHeaders: {},
+  state: 'in_flight',
+}
+const turn: TurnCapture = {
   actionId: 'a1',
   kind: 'per-turn',
   branchId: 'b1',
   startedAt: 1,
   phaseEvents: [],
-} as TurnCapture
+}
 
 function entry(i: number): LogEntry {
   return { id: String(i), emittedAt: i, level: 'warn', kind: 'pipeline.run_aborted', fields: { i } }
@@ -47,6 +54,15 @@ describe('diagnostics store buffers', () => {
     expect(after.logEntries).toEqual([])
     expect(after.httpCalls).toEqual([])
     expect(after.turnCaptures).toEqual([])
+  })
+
+  // Gated by pnpm typecheck, not by the run.
+  it('hands out slices a reader can not edit in place', () => {
+    const snapshot = getDiagnosticsSnapshot()
+    expectTypeOf(snapshot.logEntries).not.toExtend<unknown[]>()
+    expectTypeOf(snapshot.httpCalls).not.toExtend<unknown[]>()
+    expectTypeOf(snapshot.turnCaptures).not.toExtend<unknown[]>()
+    expectTypeOf(turn.phaseEvents).not.toExtend<unknown[]>()
   })
 })
 

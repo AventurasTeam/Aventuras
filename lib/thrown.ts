@@ -12,9 +12,10 @@ export function stringifyThrown(value: unknown): string {
   }
 }
 
-/** A thrown value's message: an `Error`'s own `message`, anything else stringified. */
+/** A thrown value's message: an `Error`'s own string `message`, anything else stringified. */
 export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : stringifyThrown(error)
+  const message: unknown = error instanceof Error ? error.message : undefined
+  return typeof message === 'string' ? message : stringifyThrown(error)
 }
 
 export type Attempt<T> = { ok: true; value: T } | { ok: false; error: unknown }

@@ -6,7 +6,7 @@ import { logger } from '@/lib/diagnostics'
 import { messageOf } from '@/lib/thrown'
 
 import type { DownloadPlanRow } from './catalog-files'
-import { hfStatusCause } from './failure'
+import { HfStatusError, hfStatusCause } from './failure'
 import { hfRequest } from './hf-request'
 
 const HF_ORIGIN = 'https://huggingface.co'
@@ -126,25 +126,20 @@ export async function resolveHfModel(
   if (!parsed.ok) return notFound()
 
   const url = `${HF_ORIGIN}/api/models/${parsed.id}?blobs=true`
-  let listing: { ok: true; body: unknown } | { ok: false; res: Response }
+  let listing: { found: true; body: unknown } | { found: false }
   try {
-    listing = await hfRequest(
-      fetchImpl,
-      url,
-      async (res) => (res.ok ? { ok: true, body: await res.json() } : { ok: false, res }),
-      [401, 404],
-    )
+    listing = await hfRequest<typeof listing>(fetchImpl, url, {
+      read: async (res) => ({ found: true, body: await res.json() }),
+      // An absent repo answers 401, not 404; a private one looks the same to a client with no token.
+      answers: { 401: { found: false }, 404: { found: false } },
+      refusalMessage: ({ status, statusText }) => `HTTP ${status} ${statusText}`.trim(),
+    })
   } catch (error) {
-    return unreachable(messageOf(error))
-  }
-  if (!listing.ok) {
-    const { res } = listing
-    // An absent repo answers 401, not 404; a private one looks the same to a client with no token.
-    if (res.status === 401 || res.status === 404) return notFound()
-    const message = `HTTP ${res.status} ${res.statusText}`.trim()
-    const cause = hfStatusCause(res.status)
+    const message = messageOf(error)
+    const cause = error instanceof HfStatusError ? hfStatusCause(error.status) : null
     return cause === null ? unreachable(message) : { ok: false, failure: { kind: cause, message } }
   }
+  if (!listing.found) return notFound()
   const info = hfModelInfoSchema.safeParse(listing.body)
   if (!info.success || !isValidModelId(info.data.id)) {
     const message = 'Hugging Face returned a model listing this app cannot read'

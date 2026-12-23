@@ -11,6 +11,14 @@ export function abortCauseOf(signal: AbortSignal): AbortCause {
   return causes.get(signal) ?? 'stop'
 }
 
+// The first abort's cause stands: a later stop doesn't turn an expiry into a stop, nor a later
+// expiry an abort() into a timeout.
+function relayAbort(outer: AbortSignal | undefined, controller: AbortController): void {
+  if (controller.signal.aborted) return
+  if (outer) causes.set(controller.signal, abortCauseOf(outer))
+  controller.abort(outer?.reason)
+}
+
 export function boundedSignal(
   outer: AbortSignal | undefined,
   ms: number,
@@ -27,10 +35,7 @@ export function boundedSignal(
   // timeout — a late fire would record a clean cancellation as a timeout.
   const relay = () => {
     clearTimeout(timer)
-    // The first abort's cause stands: a later stop doesn't turn an expiry into a stop.
-    if (controller.signal.aborted) return
-    if (outer) causes.set(controller.signal, abortCauseOf(outer))
-    controller.abort(outer?.reason)
+    relayAbort(outer, controller)
   }
   if (outer?.aborted) relay()
   else outer?.addEventListener('abort', relay)
@@ -58,12 +63,7 @@ export function linkedAbort(outer: AbortSignal | undefined): {
   dispose: () => void
 } {
   const controller = new AbortController()
-  const relay = () => {
-    // The first abort's cause stands: a later outer expiry doesn't turn an abort() into a timeout.
-    if (controller.signal.aborted) return
-    if (outer) causes.set(controller.signal, abortCauseOf(outer))
-    controller.abort(outer?.reason)
-  }
+  const relay = () => relayAbort(outer, controller)
   if (outer?.aborted) relay()
   else outer?.addEventListener('abort', relay)
   return {

@@ -7,7 +7,7 @@ import { diagnosticsStore } from './store'
 
 // Run dev-only drift checks unless this is explicitly a production build. Node
 // (vitest) leaves __DEV__ undefined, so the check runs there too.
-const runDriftCheck = typeof __DEV__ === 'undefined' || __DEV__
+export const runDriftCheck = typeof __DEV__ === 'undefined' || __DEV__
 
 type LogOpts = { actionId?: string }
 type LogFn = (kind: LogKind, fields?: Record<string, unknown>, opts?: LogOpts) => void
@@ -29,13 +29,13 @@ export const ALWAYS_RECORDED: ReadonlySet<LogKind> = new Set([
   'bootstrap.settings_reset_failed',
 ])
 
-// Entries the gate drops while a hold is up, each re-emitted on release.
+// This process's entries the gate drops while a hold is up, each re-emitted on release.
 let held: (() => void)[] | null = null
 
 /**
  * Holds every entry the gate would drop until the returned release, which re-emits them through
- * the gate as it then reads, at their own times. Boot holds across the work it does before the
- * settings load, while the gate still reads the defaults.
+ * the gate as it then reads, at their own times. A main-process record is dropped, not held. Boot
+ * holds across the work it does before the settings load, while the gate still reads the defaults.
  */
 export function holdGatedLogs(): () => void {
   const queue: (() => void)[] = []

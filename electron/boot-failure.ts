@@ -7,7 +7,7 @@ export type BootFailureSinks = {
 }
 
 /**
- * Says why boot failed, then exits. Left unhandled, the rejection only warns: the windowless
+ * Says why boot failed, then exits. Left unhandled, the rejection is only logged: the windowless
  * process lives on holding the single-instance lock, and every relaunch quits silently.
  */
 export function reportBootFailure(

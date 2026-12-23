@@ -59,11 +59,11 @@ export function registerMainRejectionHandler(target: RejectionProcess = process)
   // Node passes the Promise, not an id: minting one lets a late handling name what it retracts.
   target.on('unhandledRejection', (reason, promise) => {
     const id = `main:${nextId++}`
-    if (promise != null) idsByPromise.set(promise, id)
+    idsByPromise.set(promise, id)
     report(reason, id)
   })
   target.on('rejectionHandled', (promise) => {
-    const id = promise != null ? idsByPromise.get(promise) : undefined
+    const id = idsByPromise.get(promise)
     if (id !== undefined) mainLog.warn('app.rejection_handled_late', { id })
   })
 }
