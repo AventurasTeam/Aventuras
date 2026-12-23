@@ -2,19 +2,24 @@ import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-lin
 
 type StackRoute = { key?: string; name: string; params?: object }
 
-const STORY_SETTINGS_ROUTE = 'story-settings/[storyId]'
+export const STORY_SETTINGS_ROUTE = 'story-settings/[storyId]'
 
 /** The hub's root-stack route name (app/diagnostics/index.tsx). */
 export const DIAGNOSTICS_HUB_ROUTE = 'diagnostics/index'
 
 export const DIAGNOSTICS_HUB_ROUTE_NAMES: ReadonlySet<string> = new Set([DIAGNOSTICS_HUB_ROUTE])
 
-// Root-stack route names (app/<name>.tsx) of the in-story surfaces.
-const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
+/** The in-story routes whose own param is their branch. */
+export const BRANCH_ROUTES: ReadonlySet<string> = new Set([
   'reader-composer/[branchId]',
   'world/[branchId]',
   'plot/[branchId]',
   'chapter-timeline/[branchId]',
+])
+
+/** Root-stack route names (app/<name>.tsx) of the in-story surfaces. */
+export const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
+  ...BRANCH_ROUTES,
   STORY_SETTINGS_ROUTE,
 ])
 

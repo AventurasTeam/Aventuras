@@ -3,7 +3,12 @@ import type { ActionGroup } from '@/components/compounds/actions-menu'
 import { AppActionsMenuPure } from '@/components/compounds/app-actions-menu-pure'
 import { buildGoToGroup, type InStoryContext } from '@/components/compounds/go-to-group'
 import { buildStoryToolsGroup } from '@/components/compounds/story-tools-group'
-import { DIAGNOSTICS_HUB_ROUTE, DIAGNOSTICS_HUB_ROUTE_NAMES } from '@/hooks/story-stack'
+import {
+  BRANCH_ROUTES,
+  DIAGNOSTICS_HUB_ROUTE,
+  DIAGNOSTICS_HUB_ROUTE_NAMES,
+  STORY_SETTINGS_ROUTE,
+} from '@/hooks/story-stack'
 import { useAboveStoryNavigate } from '@/hooks/use-above-story-navigate'
 import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
@@ -47,16 +52,6 @@ type AppActionsMenuProps = {
   /** Passed through to `ActionsMenu`: the reader resolves its Undo label as the menu opens. */
   onOpenChange?: (open: boolean) => void
 }
-
-const STORY_SETTINGS_ROUTE = 'story-settings/[storyId]'
-
-// The in-story routes whose own param is their branch.
-const BRANCH_ROUTES: ReadonlySet<string> = new Set([
-  'reader-composer/[branchId]',
-  'world/[branchId]',
-  'plot/[branchId]',
-  'chapter-timeline/[branchId]',
-])
 
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined

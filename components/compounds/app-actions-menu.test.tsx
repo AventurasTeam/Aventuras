@@ -2,6 +2,7 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { IN_STORY_ROUTES } from '@/hooks/story-stack'
 import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
 import {
   appSettingsStore,
@@ -495,6 +496,14 @@ describe('diagnosticsHubHref', () => {
     expect(diagnosticsHubHref('story-settings/[storyId]', { storyId: '' })).toBe('/diagnostics')
     expect(diagnosticsHubHref('story-settings/[storyId]', undefined)).toBe('/diagnostics')
     expect(diagnosticsHubHref(undefined, { branchId: 'br_1' })).toBe('/diagnostics')
+  })
+
+  it('names the branch from every in-story route that holds one', () => {
+    const branchRoutes = [...IN_STORY_ROUTES].filter((name) => name.endsWith('/[branchId]'))
+    expect(branchRoutes).toContain('world/[branchId]')
+    for (const name of branchRoutes) {
+      expect(diagnosticsHubHref(name, { branchId: 'br_1' }), name).toBe('/diagnostics?branch=br_1')
+    }
   })
 
   it('reads only the param its route holds', () => {
