@@ -247,6 +247,8 @@ describe('createFetchWithCapture', () => {
       streamed: false,
     })
     expect(failure()).toBe(readError)
+    // The sink's last call sets the row's state: the other order would leave it completed.
+    expect(sink.completeCall).toHaveBeenCalledBefore(sink.failCall)
   })
 
   // expo/fetch's FetchResponse.clone() throws 'Not implemented'. These two cover
