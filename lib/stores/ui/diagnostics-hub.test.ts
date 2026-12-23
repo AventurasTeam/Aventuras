@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -490,6 +490,31 @@ describe('the selection', () => {
       ready('s1', 'br_fork', ['br_main', 'br_fork', 'br_new']),
     )
     expect(reads.readBranchStoryId).not.toHaveBeenCalled()
+  })
+
+  // The pick isn't the story's current branch, so keeping it and falling back differ.
+  it('returns to the pick when the branch a param moved to in place is gone', async () => {
+    await forkSince(db)
+    await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_fork' }, db)
+    await db.delete(branches).where(eq(branches.id, 'br_new'))
+
+    const pending = diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_new' }, db)
+    expect(shape(selection())).toStrictEqual(
+      ready('s1', 'br_new', ['br_main', 'br_fork', 'br_new']),
+    )
+    await pending
+
+    expect(shape(selection())).toStrictEqual(ready('s1', 'br_fork', ['br_main', 'br_fork']))
+  })
+
+  it("falls to the story's current branch when the pick is gone with the param's branch", async () => {
+    await forkSince(db)
+    await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_fork' }, db)
+    await db.delete(branches).where(inArray(branches.id, ['br_fork', 'br_new']))
+
+    await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_new' }, db)
+
+    expect(shape(selection())).toStrictEqual(ready('s1', 'br_main', ['br_main']))
   })
 
   it('keeps the branch of the ready story a story param names, re-reading its branches', async () => {

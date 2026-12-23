@@ -155,6 +155,7 @@ async function resolveStorySelection(
   }
 }
 
+/** `movedFrom` is the pick a param's move in place left: kept when the param's branch is gone. */
 async function rereadInPlace(
   api: HubStoreApi,
   seq: number,
@@ -162,16 +163,18 @@ async function rereadInPlace(
   branchId: string,
   db: DbCtx['db'],
   step: SelectionReadStep,
+  movedFrom: string = branchId,
 ): Promise<void> {
   const port = activeHubReads()
   try {
     const branches = await port.readStoryBranches(db, storyId)
     if (superseded(seq)) return
-    if (hasBranch(branches, branchId)) {
-      api.setState({ selection: { status: 'ready', storyId, branchId, branches } })
+    const kept = [branchId, movedFrom].find((id) => hasBranch(branches, id))
+    if (kept !== undefined) {
+      api.setState({ selection: { status: 'ready', storyId, branchId: kept, branches } })
       return
     }
-    // The branch is gone: the story's current one, or none once the story is gone too.
+    // Neither is left: the story's current one, or none once the story is gone too.
     const current = await port.readStoryCurrentBranchId(db, storyId)
     if (superseded(seq)) return
     api.setState({
@@ -196,7 +199,7 @@ export function startBranchSelection(
   const { selection } = api.getState()
   if (selection.status === 'ready' && hasBranch(selection.branches, branchId)) {
     api.setState({ selection: { ...selection, branchId }, arrival: null })
-    return rereadInPlace(api, seq, selection.storyId, branchId, db, step)
+    return rereadInPlace(api, seq, selection.storyId, branchId, db, step, selection.branchId)
   }
   api.setState({ selection: { status: 'resolving', storyId: null, branchId }, arrival: null })
   return resolveBranchSelection(api, seq, branchId, db, step)
