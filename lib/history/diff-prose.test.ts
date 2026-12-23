@@ -1633,6 +1633,27 @@ describe('diffProse — structured blobs', () => {
     ).toBe('Failure: none → recorded')
   })
 
+  it('reads updated where one of two recorded sides has no usable summary', () => {
+    const failure = (old: unknown, next: unknown) =>
+      diffProse(
+        entryOf(
+          { metadata: { systemFailure: { kind: old } } },
+          { metadata: { ...SCENE, systemFailure: { kind: next } } },
+        ),
+        ENTRY,
+      )
+    expect(failure('', 'provider')).toBe('Failure: updated')
+    expect(failure('provider', 7)).toBe('Failure: updated')
+  })
+
+  it('renders nothing for a blob absent on both sides, and reports nothing', () => {
+    const { reported, context } = reporting('story_entries')
+    expect(
+      diffProse(entryOf({ metadata: { cutOff: null } }, { metadata: SCENE }), context),
+    ).toBeNull()
+    expect(reported).toEqual([])
+  })
+
   it("reads a chapter's close report, which undoes whole, by value and not key order", () => {
     const CHAPTER = contextOf('chapters')
     expect(
