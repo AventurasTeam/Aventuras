@@ -45,6 +45,7 @@ import {
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
   turnCaptureSink,
+  type TurnCaptureSummary,
 } from '@/lib/diagnostics'
 import {
   characterRelationshipsStore,
@@ -4691,18 +4692,23 @@ describe("periodicClassifierPhase's run summary", () => {
     expect(summary()).toEqual({ kind: 'periodic-classifier', fromPosition: 3, toPosition: 6 })
   })
 
-  it('keeps them when the pass fails', async () => {
+  it('records them before the call, so a failed pass keeps them', async () => {
     const h = await ctxWith({ processedThrough: 2, headPosition: 6 })
-    vi.mocked(generateStructured).mockResolvedValue({
-      status: 'failed',
-      recoverable: [],
-      error: { tier: 'provider', reason: 'unknown', detail: 'rate limited' },
+    let duringCall: TurnCaptureSummary | undefined
+    vi.mocked(generateStructured).mockImplementation(async () => {
+      duringCall = summary()
+      return {
+        status: 'failed',
+        recoverable: [],
+        error: { tier: 'provider', reason: 'unknown', detail: 'rate limited' },
+      }
     })
 
     const { result } = await drain(h.ctx)
 
     expect(result).toMatchObject({ status: 'failed' })
-    expect(summary()).toEqual({ kind: 'periodic-classifier', fromPosition: 3, toPosition: 6 })
+    expect(duringCall).toEqual({ kind: 'periodic-classifier', fromPosition: 3, toPosition: 6 })
+    expect(summary()).toEqual(duringCall)
   })
 
   // classifierWindowMaxEntries defaults to 20: the cut ends on e20, which the prompt never carries.

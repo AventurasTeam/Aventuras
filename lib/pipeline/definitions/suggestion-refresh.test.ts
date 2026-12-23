@@ -8,6 +8,7 @@ import {
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
   turnCaptureSink,
+  type TurnCaptureSummary,
 } from '@/lib/diagnostics'
 import { runPreflight } from '@/lib/pipeline/runtime/preflight'
 import type {
@@ -993,16 +994,21 @@ describe("suggestion-refresh emission phase's run summary", () => {
     openStory()
     hydrate()
     wireAppSettings()
-    generateStructuredMock.mockResolvedValue({
-      status: 'failed',
-      recoverable: [],
-      error: { tier: 'provider', reason: 'network', detail: 'boom' },
+    let duringCall: TurnCaptureSummary | undefined
+    generateStructuredMock.mockImplementation(async () => {
+      duringCall = summary()
+      return {
+        status: 'failed',
+        recoverable: [],
+        error: { tier: 'provider', reason: 'network', detail: 'boom' },
+      }
     })
 
     const { result } = await runEmission()
 
     expect(result).toMatchObject({ status: 'failed' })
-    expect(summary()).toEqual({ kind: 'suggestion-refresh', targetEntryId: 'entry-1' })
+    expect(duringCall).toEqual({ kind: 'suggestion-refresh', targetEntryId: 'entry-1' })
+    expect(summary()).toEqual(duringCall)
   })
 
   it('records nothing when no entry anchors the refresh', async () => {
