@@ -214,8 +214,12 @@ Props (sketch):
 
 - `prefix: string` — label prefix on the trigger.
 - `options: readonly Option[]` — source list in render order.
-  `Option` = `{ value: string; label?: string; disabled?: boolean }`.
-  Defaults `label = value`.
+  `Option` = `{ value: string; label?: string; disabled?: boolean; leading?: ReactNode }`.
+  Defaults `label = value`. `leading` is an optional mark drawn
+  between the Checkbox and the label in the option's row, in the
+  Popover and the phone Sheet alike; the Call log's Status range
+  passes a dot in each bucket's tone. It is an element, not text,
+  and decorative: the label alone names the row.
 - `selected: ReadonlySet<string> | readonly string[]` — current
   selection. Accepts either shape; primitive normalizes internally.
 - `onChange: (next: string[]) => void` — fires on every toggle and
@@ -255,4 +259,5 @@ Props (sketch):
 
 `Primitives/MultiSelect` — basic (all-selected default), partial
 selection (`N of M`), none-selected, disabled control, per-option
-disabled row, narrow-container phone variant, ThemeMatrix.
+disabled row, narrow-container phone variant, ThemeMatrix, an
+option's leading mark.
