@@ -591,6 +591,31 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
       () => withoutRow(payload, 'happenings', atRank(last)),
       new RegExp(`capture happenings ranks ${last} rows, but its funnel kept ${last + 1}`),
     ],
+    [
+      'a pre-filtered row missing from the pool',
+      () => withoutRow(trimmed, 'happenings', unranked),
+      /^Error: capture happenings holds 7 rows, but its funnel counted 8$/,
+    ],
+    [
+      'a pre-filtered row held twice',
+      () => ({
+        ...trimmed,
+        pools: {
+          ...trimmed.pools,
+          happenings: trimmed.pools.happenings.flatMap((r) =>
+            r.target_id === unranked ? [r, r] : [r],
+          ),
+        },
+      }),
+      /^Error: capture happenings holds 9 rows, but its funnel counted 8$/,
+    ],
+    [
+      'a pre-filtered row that carries a tokens_estimated',
+      () => withRow(trimmed, 'happenings', unranked, { tokens_estimated: 0 }),
+      new RegExp(
+        `^Error: capture happenings row ${unranked} is pre-filtered but carries tokens_estimated 0$`,
+      ),
+    ],
   ])('throws a plain Error on %s', (_label, corrupt, message) => {
     const thrown = thrownBy(() => simulateCapture(corrupt(), {}))
 
@@ -1159,6 +1184,20 @@ describe('a row promoted out of the pre-filtered tail', () => {
         const thrown = thrownBy(() => simulateCapture(corrupt, edit))
         expect(String(thrown)).toBe(
           `Error: capture happenings row ${id} is ranked but carries no tokens_estimated`,
+        )
+        expect(thrown?.constructor).toBe(Error)
+      }
+    })
+
+    // Priced at the stored number, a row the edit promotes would seat instead of being refused.
+    it('a tokens_estimated on a pre-filtered row', () => {
+      const tail = deep.pools.happenings.filter((r) => r.mmr_rank === null).map((r) => r.target_id)
+      expect(tail).toHaveLength(4)
+      for (const id of tail) {
+        const corrupt = withRow(deep, 'happenings', id, { tokens_estimated: -500 })
+        const thrown = thrownBy(() => simulateCapture(corrupt, edit))
+        expect(String(thrown)).toBe(
+          `Error: capture happenings row ${id} is pre-filtered but carries tokens_estimated -500`,
         )
         expect(thrown?.constructor).toBe(Error)
       }

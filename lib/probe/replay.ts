@@ -117,7 +117,7 @@ export function replayType(
     // Downstream this surfaces as a cosine dimension mismatch naming neither row
     // — and in a pool of one, where MMR takes no pairwise similarity at all, as
     // nothing.
-    if (r.vector === undefined || r.vector.length === 0) {
+    if (!Array.isArray(r.vector) || r.vector.length === 0) {
       throw new Error(`capture row ${r.target_id} carries no vector`)
     }
     const base = {

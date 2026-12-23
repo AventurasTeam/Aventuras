@@ -737,6 +737,7 @@ describe('replayType', () => {
   it.each<[string, (row: PoolRow) => PoolRow]>([
     ['absent', ({ vector: _, ...rest }) => rest],
     ['empty', (row) => ({ ...row, vector: [] })],
+    ['null', (row) => ({ ...row, vector: null as unknown as number[] })],
   ])('refuses a deep-capture row whose vector is %s', async (_label, corrupt) => {
     const state = STATES.normal
     const payload = await storedPayload(state, rankProd(state))

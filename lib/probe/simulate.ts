@@ -266,18 +266,27 @@ function simulation(
 
 // Proved, not trusted: a corrupt capture fails here instead of walking to a plausible selection.
 function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow[] {
+  const pool = payload.pools[type]
   const ranked: CaptureCandidate[] = []
-  for (const row of payload.pools[type]) {
+  for (const row of pool) {
+    const at = `capture ${type} row ${row.target_id}`
     // Every row's flag, not just a ranked one's: the flips and the chapter set both read it.
-    if (typeof row.selected !== 'boolean') {
-      throw new Error(`capture ${type} row ${row.target_id} carries no selected flag`)
+    if (typeof row.selected !== 'boolean') throw new Error(`${at} carries no selected flag`)
+    if (row.mmr_rank !== null) {
+      ranked.push(row)
+    } else if (row.tokens_estimated != null) {
+      // An edit that promotes the row would seat it at this cost instead of refusing.
+      throw new Error(`${at} is pre-filtered but carries tokens_estimated ${row.tokens_estimated}`)
     }
-    if (row.mmr_rank !== null) ranked.push(row)
   }
-  // A last-ranked row that lost its rank leaves the others contiguous; only the funnel tells.
-  const { pre_filtered_size: kept } = payload.funnels[type]
+  // A last-ranked row that lost its rank leaves the others contiguous, and a lost pre-filtered row
+  // leaves no gap at all; only the funnel tells.
+  const { pool_size: counted, pre_filtered_size: kept } = payload.funnels[type]
   if (ranked.length !== kept) {
     throw new Error(`capture ${type} ranks ${ranked.length} rows, but its funnel kept ${kept}`)
+  }
+  if (pool.length !== counted) {
+    throw new Error(`capture ${type} holds ${pool.length} rows, but its funnel counted ${counted}`)
   }
   const byRank: (ProvenRow | undefined)[] = ranked.map(() => undefined)
   for (const row of ranked) {
