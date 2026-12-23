@@ -3,6 +3,7 @@ import { createStore } from 'zustand/vanilla'
 
 import type { DbCtx } from '@/lib/db'
 
+import { applyArrival } from './diagnostics-hub-arrival'
 import {
   nextSelectionSeq,
   noteSelection,
@@ -134,8 +135,8 @@ export const diagnosticsHubStore = {
       return { slots }
     })
   },
-  /** Never rejects; resolves once its read has landed or been dropped. */
-  arrive: (arrival: HubArrival, db: DbCtx['db']): Promise<void> => Promise.resolve(),
+  /** Never rejects; resolves once its read has landed or been dropped. Replaces a held arrival. */
+  arrive: (arrival: HubArrival, db: DbCtx['db']): Promise<void> => applyArrival(store, arrival, db),
   consumeArrival: (): void => {
     store.setState((state) => (state.arrival === null ? state : { arrival: null }))
   },

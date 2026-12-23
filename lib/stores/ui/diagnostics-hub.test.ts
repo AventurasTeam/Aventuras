@@ -11,7 +11,16 @@ import {
   type DbCtx,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { LOG_SUBSYSTEMS, logger } from '@/lib/diagnostics'
+import {
+  __resetDiagnosticsGate,
+  clearBuffers,
+  configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
+  httpCallSink,
+  LOG_SUBSYSTEMS,
+  logger,
+  turnCaptureSink,
+} from '@/lib/diagnostics'
 import {
   CALL_LOG_SLOT_DEFAULTS,
   currentStoryStore,
@@ -22,12 +31,15 @@ import {
   resetAllStores,
   statusBucket,
   type CallLogSlot,
+  type HubArrival,
   type HubParam,
   type HubReads,
   type HubSelection,
+  type HubState,
+  type LogsSlot,
 } from '@/lib/stores'
 
-import { activeHubReads, REAL_HUB_READS } from './diagnostics-hub-selection'
+import { activeHubReads, currentSelectionSeq, REAL_HUB_READS } from './diagnostics-hub-selection'
 
 beforeEach(() => {
   resetAllStores()
@@ -845,6 +857,628 @@ describe('the selection order', () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
       step: 'param',
       error: 'disk gone',
+    })
+  })
+})
+
+/** Every state the store takes from here on, one per update; a render would batch them. */
+function recordUpdates(): HubState[] {
+  const updates: HubState[] = []
+  let last = hub()
+  renderHook(() =>
+    diagnosticsHubStore.useHub((state) => {
+      if (state !== last) updates.push(state)
+      last = state
+      return null
+    }),
+  )
+  return updates
+}
+
+describe('arrive', () => {
+  let db: TestDb
+
+  beforeEach(async () => {
+    db = await seedStories()
+    clearBuffers()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+  })
+
+  afterEach(() => {
+    __resetDiagnosticsGate()
+    clearBuffers()
+  })
+
+  function captureRun(actionId: string, branchId: string): void {
+    turnCaptureSink.beginTurn({ actionId, kind: 'per-turn', branchId })
+  }
+
+  describe('into Call log', () => {
+    function beginCall(source: string): string {
+      return httpCallSink.beginCall({
+        method: 'POST',
+        url: 'https://openrouter.ai/api/v1/chat/completions',
+        requestHeaders: {},
+        requestBody: '{"model":"m"}',
+        source,
+        actionId: 'act_1',
+      })
+    }
+
+    // A slot the user narrowed: text typed, two states and four buckets off, two sources hidden.
+    function narrowCalls(): CallLogSlot {
+      diagnosticsHubStore.setSlot('calls', (slot) => ({
+        ...slot,
+        search: 'chat',
+        states: ['in_flight'],
+        hiddenSources: ['provider:p1', 'provider:p2'],
+        buckets: ['2xx'],
+        actionId: 'act_old',
+        expandedId: 'call_other',
+        focusId: 'call_earlier',
+      }))
+      return hub().slots.calls
+    }
+
+    it("adds a resident focus row's state, source and bucket at once, removing nothing", () => {
+      beginCall('provider:p2')
+      const id = beginCall('provider:p1')
+      httpCallSink.completeCall(id, { status: 404, responseHeaders: {}, responseBody: '{}' })
+      beginCall('provider:p2')
+      narrowCalls()
+      const logs = hub().slots.logs
+
+      void diagnosticsHubStore.arrive({ tab: 'calls', actionId: 'act_1', focusEntryId: id }, db)
+
+      expect(hub().activeTab).toBe('calls')
+      expect(hub().arrival).toBeNull()
+      expect(hub().slots.calls).toStrictEqual({
+        search: 'chat',
+        states: ['in_flight', 'completed'],
+        hiddenSources: ['provider:p2'],
+        buckets: ['2xx', '4xx'],
+        actionId: 'act_1',
+        expandedId: id,
+        focusId: id,
+      })
+      expect(hub().slots.logs).toBe(logs)
+    })
+
+    it("adds a failed row's state and no bucket when it holds no status", () => {
+      const id = beginCall('provider:p1')
+      httpCallSink.failCall(id, new Error('socket hang up'))
+      const before = narrowCalls()
+
+      void diagnosticsHubStore.arrive({ tab: 'calls', actionId: 'act_1', focusEntryId: id }, db)
+
+      const slot = hub().slots.calls
+      expect(slot).toStrictEqual({
+        ...before,
+        states: ['in_flight', 'failed'],
+        hiddenSources: ['provider:p2'],
+        actionId: 'act_1',
+        expandedId: id,
+        focusId: id,
+      })
+      expect(slot.buckets).toBe(before.buckets)
+    })
+
+    it("adds a failed row's bucket when it holds a status", () => {
+      const id = beginCall('provider:p1')
+      httpCallSink.completeCall(id, { status: 503, responseHeaders: {}, responseBody: '{}' })
+      httpCallSink.failCall(id, new Error('bad event stream'))
+      narrowCalls()
+
+      void diagnosticsHubStore.arrive({ tab: 'calls', actionId: 'act_1', focusEntryId: id }, db)
+
+      expect(hub().slots.calls).toMatchObject({
+        states: ['in_flight', 'failed'],
+        buckets: ['2xx', '5xx'],
+      })
+    })
+
+    it("keeps each selection that already holds the row's values as it was", () => {
+      const id = beginCall('provider:p1')
+      httpCallSink.completeCall(id, { status: 200, responseHeaders: {}, responseBody: '{}' })
+
+      void diagnosticsHubStore.arrive({ tab: 'calls', actionId: 'act_1', focusEntryId: id }, db)
+
+      const slot = hub().slots.calls
+      expect(slot.focusId).toBe(id)
+      expect(slot.states).toBe(CALL_LOG_SLOT_DEFAULTS.states)
+      expect(slot.buckets).toBe(CALL_LOG_SLOT_DEFAULTS.buckets)
+      expect(slot.hiddenSources).toBe(CALL_LOG_SLOT_DEFAULTS.hiddenSources)
+    })
+
+    it.each<[string, { focusEntryId?: string }]>([
+      ['for a row that left the buffer', { focusEntryId: 'call_gone' }],
+      ['with no focus row', {}],
+    ])('sets the Turn tag alone, clearing an earlier focus, %s', (_, focus) => {
+      beginCall('provider:p1')
+      const before = narrowCalls()
+
+      void diagnosticsHubStore.arrive({ tab: 'calls', actionId: 'act_1', ...focus }, db)
+
+      expect(hub().activeTab).toBe('calls')
+      expect(hub().slots.calls).toStrictEqual({ ...before, actionId: 'act_1', focusId: null })
+    })
+  })
+
+  describe('into Logs', () => {
+    function narrowLogs(): LogsSlot {
+      diagnosticsHubStore.setSlot('logs', (slot) => ({
+        ...slot,
+        kind: 'retry',
+        levels: ['error'],
+        subsystems: ['pipeline'],
+        actionId: 'act_old',
+        expandedId: 'log_other',
+        focusId: 'log_earlier',
+      }))
+      return hub().slots.logs
+    }
+
+    it("adds a resident focus row's level and subsystem at once, removing nothing", () => {
+      logger.error('embedder.load_failed', {}, { actionId: 'act_1' })
+      logger.warn('provider.retry_succeeded', { attempt: 2 }, { actionId: 'act_1' })
+      logger.debug('memory.tick', {}, { actionId: 'act_1' })
+      const { id } = getDiagnosticsSnapshot().logEntries[1]
+      narrowLogs()
+      const calls = hub().slots.calls
+
+      void diagnosticsHubStore.arrive({ tab: 'logs', actionId: 'act_1', focusEntryId: id }, db)
+
+      expect(hub().activeTab).toBe('logs')
+      expect(hub().arrival).toBeNull()
+      expect(hub().slots.logs).toStrictEqual({
+        kind: 'retry',
+        levels: ['error', 'warn'],
+        subsystems: ['pipeline', 'provider'],
+        actionId: 'act_1',
+        expandedId: id,
+        focusId: id,
+      })
+      expect(hub().slots.calls).toBe(calls)
+    })
+
+    it("keeps the levels and subsystems that already hold the row's as they were", () => {
+      logger.debug('pipeline.run_aborted', {}, { actionId: 'act_1' })
+      const [{ id }] = getDiagnosticsSnapshot().logEntries
+
+      void diagnosticsHubStore.arrive({ tab: 'logs', actionId: 'act_1', focusEntryId: id }, db)
+
+      const slot = hub().slots.logs
+      expect(slot.focusId).toBe(id)
+      expect(slot.levels).toBe(LOGS_SLOT_DEFAULTS.levels)
+      expect(slot.subsystems).toBe(LOGS_SLOT_DEFAULTS.subsystems)
+    })
+
+    it.each<[string, { focusEntryId?: string }]>([
+      ['for a row that left the buffer', { focusEntryId: 'log_gone' }],
+      ['with no focus row', {}],
+    ])('sets the Turn tag alone, clearing an earlier focus, %s', (_, focus) => {
+      logger.warn('provider.retry_succeeded', {}, { actionId: 'act_1' })
+      const before = narrowLogs()
+
+      void diagnosticsHubStore.arrive({ tab: 'logs', actionId: 'act_1', ...focus }, db)
+
+      expect(hub().activeTab).toBe('logs')
+      expect(hub().slots.logs).toStrictEqual({ ...before, actionId: 'act_1', focusId: null })
+    })
+  })
+
+  it.each(['calls', 'logs'] as const)(
+    'drops an arrival held for another tab and applies the %s one in one update',
+    async (tab) => {
+      await diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_1' }, db)
+      expect(hub().arrival).not.toBeNull()
+      const updates = recordUpdates()
+
+      await diagnosticsHubStore.arrive({ tab, actionId: 'act_2' }, db)
+
+      expect(updates).toHaveLength(1)
+      expect(updates[0]).toMatchObject({
+        activeTab: tab,
+        arrival: null,
+        slots: { [tab]: { actionId: 'act_2' } },
+      })
+    },
+  )
+
+  describe('into the delta log', () => {
+    it('holds the arrival with its fields in one update, leaving the selection alone', async () => {
+      await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+      const before = selection()
+      const updates = recordUpdates()
+
+      // Another story's branch, which only the inspector's arrival moves to.
+      void diagnosticsHubStore.arrive(
+        { tab: 'deltas', actionId: 'act_1', focusBranchId: 'br_b2', focusDeltaId: 'd_1' },
+        db,
+      )
+
+      expect(hub().activeTab).toBe('deltas')
+      expect(hub().arrival).toStrictEqual({
+        tab: 'deltas',
+        actionId: 'act_1',
+        focusBranchId: 'br_b2',
+        focusDeltaId: 'd_1',
+      })
+      expect(selection()).toBe(before)
+      expect(updates).toHaveLength(1)
+    })
+
+    it('holds a broad arrival', async () => {
+      await diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_1' }, db)
+
+      expect(hub().arrival).toStrictEqual({ tab: 'deltas', actionId: 'act_1' })
+    })
+  })
+
+  describe('a held arrival', () => {
+    let held: HubState['arrival']
+
+    beforeEach(async () => {
+      await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+      await diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_1' }, db)
+      held = hub().arrival
+      expect(held).toStrictEqual({ tab: 'deltas', actionId: 'act_1' })
+    })
+
+    it('is cleared by consumeArrival, which leaves the tab and the selection', () => {
+      const before = hub()
+
+      diagnosticsHubStore.consumeArrival()
+
+      expect(hub()).toStrictEqual({ ...before, arrival: null })
+    })
+
+    it('is kept by openTab to its own tab and dropped by another, advancing nothing', () => {
+      const seq = currentSelectionSeq()
+
+      diagnosticsHubStore.openTab('deltas')
+      expect(hub().arrival).toBe(held)
+
+      diagnosticsHubStore.openTab('logs')
+      expect(hub().arrival).toBeNull()
+      expect(currentSelectionSeq()).toBe(seq)
+    })
+
+    it('is kept by refreshSelection, before and after its read lands', async () => {
+      const before = selection()
+
+      const pending = diagnosticsHubStore.refreshSelection(db)
+      expect(hub().arrival).toBe(held)
+      await pending
+
+      expect(selection()).not.toBe(before)
+      expect(hub().arrival).toBe(held)
+    })
+
+    it.each<[string, (db: TestDb) => Promise<void> | void]>([
+      [
+        'a branch param in place',
+        (db) => diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_fork' }, db),
+      ],
+      [
+        "a branch param on another story's branch",
+        (db) => diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_b2' }, db),
+      ],
+      [
+        'a story param in place',
+        (db) => diagnosticsHubStore.selectFromParam({ kind: 'story', storyId: 's1' }, db),
+      ],
+      [
+        'a story param on another story',
+        (db) => diagnosticsHubStore.selectFromParam({ kind: 'story', storyId: 's2' }, db),
+      ],
+      ['a pick of the ready story', (db) => diagnosticsHubStore.pickStory('s1', db)],
+      ['a pick of another story', (db) => diagnosticsHubStore.pickStory('s2', db)],
+      ['pickBranch', () => diagnosticsHubStore.pickBranch('br_fork')],
+    ])('is dropped at once by %s', async (_, change) => {
+      const pending = change(db)
+      expect(hub().arrival).toBeNull()
+
+      await pending
+      expect(hub().arrival).toBeNull()
+    })
+  })
+
+  describe('into the inspector', () => {
+    beforeEach(async () => {
+      await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+    })
+
+    it("moves to another story's branch through resolving, then ready, in one update each", async () => {
+      captureRun('act_before', 'br_fork')
+      captureRun('act_run', 'br_b2')
+      captureRun('act_after', 'br_fork')
+      const updates = recordUpdates()
+
+      const pending = diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db)
+
+      expect(hub().activeTab).toBe('turns')
+      expect(selection()).toStrictEqual({ status: 'resolving', storyId: null, branchId: 'br_b2' })
+      expect(hub().arrival).toStrictEqual({
+        tab: 'turns',
+        actionId: 'act_run',
+        targetBranchId: 'br_b2',
+        resolution: 'resolving',
+      })
+      expect(updates).toHaveLength(1)
+
+      await pending
+
+      expect(shape(selection())).toStrictEqual(ready('s2', 'br_b2', ['br_b2']))
+      expect(hub().arrival).toStrictEqual({
+        tab: 'turns',
+        actionId: 'act_run',
+        targetBranchId: 'br_b2',
+        resolution: 'ready',
+      })
+      expect(updates).toHaveLength(2)
+    })
+
+    it('moves in place to a branch of the ready story, in one update and with no read', () => {
+      captureRun('act_run', 'br_fork')
+      const before = selection()
+      const reads = spiedReads()
+      const seq = currentSelectionSeq()
+      const updates = recordUpdates()
+
+      void diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db)
+
+      expect(hub().activeTab).toBe('turns')
+      expect(selection()).toStrictEqual({ ...before, branchId: 'br_fork' })
+      expect(hub().arrival).toStrictEqual({
+        tab: 'turns',
+        actionId: 'act_run',
+        targetBranchId: 'br_fork',
+        resolution: 'ready',
+      })
+      expect(updates).toHaveLength(1)
+      expect(currentSelectionSeq()).toBe(seq + 1)
+      expect(reads.readStoryBranches).not.toHaveBeenCalled()
+      expect(reads.readStoryCurrentBranchId).not.toHaveBeenCalled()
+      expect(reads.readBranchStoryId).not.toHaveBeenCalled()
+    })
+
+    it("takes the open branch's story from the open story, with no readBranchStoryId", async () => {
+      openStory('s2', 'br_b2')
+      captureRun('act_run', 'br_b2')
+      const reads = spiedReads()
+
+      await diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db)
+
+      expect(shape(selection())).toStrictEqual(ready('s2', 'br_b2', ['br_b2']))
+      expect(hub().arrival).toMatchObject({ resolution: 'ready' })
+      expect(reads.readBranchStoryId).not.toHaveBeenCalled()
+    })
+
+    it('gives aged-out and leaves the selection alone with no resident capture', async () => {
+      captureRun('act_other', 'br_b2')
+      const before = selection()
+      const updates = recordUpdates()
+
+      await diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_gone' }, db)
+
+      expect(hub().activeTab).toBe('turns')
+      expect(selection()).toBe(before)
+      expect(hub().arrival).toStrictEqual({
+        tab: 'turns',
+        actionId: 'act_gone',
+        targetBranchId: null,
+        resolution: 'aged-out',
+      })
+      expect(updates).toHaveLength(1)
+    })
+
+    it('restores the earlier selection and gives aged-out for a branch whose story is gone', async () => {
+      captureRun('act_run', 'br_gone')
+      const before = selection()
+      const updates = recordUpdates()
+
+      const pending = diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db)
+      expect(selection().status).toBe('resolving')
+      await pending
+
+      expect(selection()).toBe(before)
+      expect(hub().arrival).toStrictEqual({
+        tab: 'turns',
+        actionId: 'act_run',
+        targetBranchId: 'br_gone',
+        resolution: 'aged-out',
+      })
+      expect(updates).toHaveLength(2)
+    })
+
+    it('restores, gives aged-out and warns when the story read throws', async () => {
+      captureRun('act_run', 'br_b2')
+      const before = selection()
+      const warn = vi.spyOn(logger, 'warn')
+      diagnosticsHubStore.__setReads({
+        ...REAL_HUB_READS,
+        readBranchStoryId: () => Promise.reject(new Error('disk gone')),
+      })
+      const updates = recordUpdates()
+
+      await expect(
+        diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db),
+      ).resolves.toBeUndefined()
+
+      expect(selection()).toBe(before)
+      expect(hub().arrival).toStrictEqual({
+        tab: 'turns',
+        actionId: 'act_run',
+        targetBranchId: 'br_b2',
+        resolution: 'aged-out',
+      })
+      expect(updates).toHaveLength(2)
+      expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
+        step: 'arrival',
+        error: 'disk gone',
+      })
+    })
+
+    it("targets a user edit's focusBranchId", async () => {
+      await diagnosticsHubStore.arrive(
+        { tab: 'turns', focusBranchId: 'br_b2', focusDeltaId: 'd_1' },
+        db,
+      )
+
+      expect(shape(selection())).toStrictEqual(ready('s2', 'br_b2', ['br_b2']))
+      expect(hub().arrival).toStrictEqual({
+        tab: 'turns',
+        focusBranchId: 'br_b2',
+        focusDeltaId: 'd_1',
+        targetBranchId: 'br_b2',
+        resolution: 'ready',
+      })
+    })
+
+    it("drops a param's read that lands after it", async () => {
+      captureRun('act_run', 'br_fork')
+      const held = holdRead('readBranchStoryId', 'br_b2')
+      const first = diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_b2' }, db)
+      await diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db)
+      const settled = hub()
+      expect(shape(settled.selection)).toStrictEqual(ready('s1', 'br_fork', ['br_main', 'br_fork']))
+      expect(settled.arrival).toMatchObject({ resolution: 'ready' })
+
+      held.resolve()
+      await first
+
+      expect(hub()).toBe(settled)
+    })
+  })
+
+  describe('a held inspector arrival, its read held open', () => {
+    let held: ReturnType<typeof holdRead>
+    let move: Promise<void>
+
+    beforeEach(async () => {
+      await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+      captureRun('act_run', 'br_b2')
+      held = holdRead('readBranchStoryId', 'br_b2')
+      move = diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db)
+      expect(selection().status).toBe('resolving')
+      expect(hub().arrival).toMatchObject({ resolution: 'resolving' })
+    })
+
+    it('stays held through openTab to the inspector, and lands ready', async () => {
+      diagnosticsHubStore.openTab('turns')
+
+      held.resolve()
+      await move
+
+      expect(shape(selection())).toStrictEqual(ready('s2', 'br_b2', ['br_b2']))
+      expect(hub().arrival).toMatchObject({ resolution: 'ready' })
+    })
+
+    it('is dropped by openTab to another tab, and the move still ends ready', async () => {
+      const seq = currentSelectionSeq()
+
+      diagnosticsHubStore.openTab('calls')
+      expect(hub().arrival).toBeNull()
+      expect(currentSelectionSeq()).toBe(seq)
+
+      held.resolve()
+      await move
+
+      expect(shape(selection())).toStrictEqual(ready('s2', 'br_b2', ['br_b2']))
+      expect(hub().arrival).toBeNull()
+    })
+
+    it('is dropped by openTab, and a failed read then restores the earlier selection', async () => {
+      diagnosticsHubStore.openTab('calls')
+
+      held.reject(new Error('disk gone'))
+      await move
+
+      expect(shape(selection())).toStrictEqual(ready('s1', 'br_main', ['br_main', 'br_fork']))
+      expect(hub().arrival).toBeNull()
+    })
+
+    it.each<[string, HubArrival, HubState['arrival']]>([
+      ['Call log', { tab: 'calls', actionId: 'act_run' }, null],
+      ['Logs', { tab: 'logs', actionId: 'act_run' }, null],
+      [
+        'the delta log',
+        { tab: 'deltas', actionId: 'act_run' },
+        { tab: 'deltas', actionId: 'act_run' },
+      ],
+      [
+        'the inspector for an aged-out run',
+        { tab: 'turns', actionId: 'act_gone' },
+        { tab: 'turns', actionId: 'act_gone', targetBranchId: null, resolution: 'aged-out' },
+      ],
+    ])(
+      'gives way to a newer arrival into %s, which the move leaves as it is while ending ready',
+      async (_, newer, arrival) => {
+        await diagnosticsHubStore.arrive(newer, db)
+        expect(hub().arrival).toStrictEqual(arrival)
+        expect(selection().status).toBe('resolving')
+
+        held.resolve()
+        await move
+
+        expect(shape(selection())).toStrictEqual(ready('s2', 'br_b2', ['br_b2']))
+        expect(hub().activeTab).toBe(newer.tab)
+        expect(hub().arrival).toStrictEqual(arrival)
+      },
+    )
+
+    it('is dropped by a manual pick, and the selection ends on the pick', async () => {
+      await diagnosticsHubStore.pickStory('s1', db)
+      expect(hub().arrival).toBeNull()
+      const picked = selection()
+
+      held.resolve()
+      await move
+
+      expect(selection()).toBe(picked)
+      expect(shape(picked)).toStrictEqual(ready('s1', 'br_main', ['br_main', 'br_fork']))
+      expect(hub().arrival).toBeNull()
+    })
+
+    it("is dropped by a route param, and the selection ends on the param's", async () => {
+      await diagnosticsHubStore.selectFromParam({ kind: 'story', storyId: 's1' }, db)
+      expect(hub().arrival).toBeNull()
+      const settled = selection()
+
+      held.resolve()
+      await move
+
+      expect(selection()).toBe(settled)
+      expect(shape(settled)).toStrictEqual(ready('s1', 'br_main', ['br_main', 'br_fork']))
+      expect(hub().arrival).toBeNull()
+    })
+
+    it('is dropped by reset(), and the selection ends at none', async () => {
+      diagnosticsHubStore.reset()
+
+      held.resolve()
+      await move
+
+      expect(hub()).toStrictEqual(HUB_INITIAL_STATE)
+    })
+
+    it("is superseded by a newer inspector arrival, which the older read doesn't touch", async () => {
+      captureRun('act_next', 'br_fork')
+      await diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_next' }, db)
+      const settled = hub()
+
+      held.resolve()
+      await move
+
+      expect(hub()).toBe(settled)
+      expect(shape(settled.selection)).toStrictEqual(ready('s1', 'br_fork', ['br_main', 'br_fork']))
+      expect(settled.arrival).toStrictEqual({
+        tab: 'turns',
+        actionId: 'act_next',
+        targetBranchId: 'br_fork',
+        resolution: 'ready',
+      })
     })
   })
 })
