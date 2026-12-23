@@ -201,7 +201,13 @@ const KAEL_FLAGGED: Partial<NewEntity> = {
   nameCollisionReason: 'duplicate',
 }
 
-const RIVAL = { old: { kind: 'friend' }, new: { kind: 'rival' }, names: {} }
+// Every relationship walk below finds both ends, live or in their delete payloads.
+const RIVAL = {
+  old: { kind: 'friend' },
+  new: { kind: 'rival' },
+  pairIds: ['char_kael', 'char_mira'],
+  names: { char_kael: 'Kael', char_mira: 'Mira' },
+}
 
 const loreDelta = (over: Partial<UpdateDelta> = {}): UpdateDelta => ({
   id: 'dl_1',
@@ -318,7 +324,7 @@ describe('walkTarget', () => {
 
     expect(result.entries.get(update.id)).toEqual(RIVAL)
     expect(result.gone.size).toBe(0)
-    expect(spied.reads).toEqual({ batch: 1, single: 1 })
+    expect(spied.reads).toEqual({ batch: 1, single: 4 })
   })
 
   it('bounds the held-copy read to after the chain head, on the log-position index', async () => {
@@ -328,7 +334,7 @@ describe('walkTarget', () => {
 
     await walkTarget(spied.db, [update])
 
-    expect(spied.singles).toHaveLength(1)
+    expect(spied.singles).toHaveLength(4)
     const [held] = spied.singles
     expect(held.params).toContain(update.logPosition)
     const plan = (
@@ -831,7 +837,7 @@ describe('walkTarget', () => {
 
     expect(result.entries.get(update.id)).toEqual(RIVAL)
     expect(await deltasOf('act_unlink')).toHaveLength(1)
-    expect(spied.reads).toEqual({ batch: 1, single: 0 })
+    expect(spied.reads).toEqual({ batch: 1, single: 2 })
   })
 
   it("keeps the held copy when the link's other end is deleted between the read and the held-copy read", async () => {
@@ -844,7 +850,7 @@ describe('walkTarget', () => {
 
     expect(result.entries.get(update.id)).toEqual(RIVAL)
     expect(await deltasOf('act_del_kael')).toHaveLength(1)
-    expect(spied.reads).toEqual({ batch: 1, single: 1 })
+    expect(spied.reads).toEqual({ batch: 1, single: 4 })
   })
 
   it("names a live ref from its row and a deleted one from its delete's payload", async () => {
@@ -1420,6 +1426,213 @@ describe('walkTarget — retrieval bumps', () => {
       old: { retrievalCount: 5 },
       new: { retrievalCount: 6 },
       names: {},
+    })
+  })
+})
+
+describe('walkTarget — the pair and metadata refs', () => {
+  it("records the pair and both names on every entry seeded from the relationship's own delete", async () => {
+    const { update, relationshipId } = await seedRelationship()
+    await act('act_ally', relate('ally'))
+    const ally = await onlyUpdate('act_ally')
+    await act('act_unlink', {
+      kind: 'deleteCharacterRelationship',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: relationshipId },
+    })
+    expect((await only('act_unlink')).op).toBe('delete')
+
+    const result = await walkTarget(t.db, [update, ally])
+
+    expect(result.entries.get(update.id)).toEqual(RIVAL)
+    expect(result.entries.get(ally.id)).toEqual({
+      old: { kind: 'rival' },
+      new: { kind: 'ally' },
+      pairIds: ['char_kael', 'char_mira'],
+      names: { char_kael: 'Kael', char_mira: 'Mira' },
+    })
+  })
+
+  it("records the pair in the row's order, whichever end the write named first", async () => {
+    await t.db.insert(entities).values([entity('char_kael', 'Kael'), entity('char_mira', 'Mira')])
+    const fromMira = (view: string): PipelineAction => ({
+      kind: 'upsertCharacterRelationship',
+      source: 'user_edit',
+      payload: {
+        branchId: 'b1',
+        subjectId: 'char_mira',
+        objectId: 'char_kael',
+        kind: view,
+        inverseKind: null,
+      },
+    })
+    await act('act_rel', fromMira('wary'))
+    await act('act_fond', fromMira('fond'))
+    const update = await onlyUpdate('act_fond')
+
+    const result = await walkTarget(t.db, [update])
+
+    expect(result.entries.get(update.id)).toEqual({
+      old: { inverseKind: 'wary' },
+      new: { inverseKind: 'fond' },
+      pairIds: ['char_kael', 'char_mira'],
+      names: { char_kael: 'Kael', char_mira: 'Mira' },
+    })
+  })
+
+  it('records no pair from a seed that names no ends', async () => {
+    await t.db.insert(deltas).values([
+      {
+        id: 'dl_ghost',
+        branchId: 'b1',
+        entryId: null,
+        actionId: 'act_ghost',
+        logPosition: 1000,
+        source: 'user_edit',
+        targetTable: 'character_relationships',
+        targetId: 'rel_ghost',
+        op: 'update',
+        undoPayload: { kind: 'friend' },
+        createdAt: 1000,
+      },
+      {
+        id: 'dl_holder',
+        branchId: 'b1',
+        entryId: null,
+        actionId: 'act_holder',
+        logPosition: 1001,
+        source: 'user_edit',
+        targetTable: 'entities',
+        targetId: 'char_ghost',
+        op: 'delete',
+        undoPayload: {
+          id: 'char_ghost',
+          name: 'Ghost',
+          relationships: [{ id: 'rel_ghost', kind: 'rival' }],
+        },
+        createdAt: 1001,
+      },
+    ])
+    const update = await onlyUpdate('act_ghost')
+
+    const result = await walkTarget(t.db, [update])
+
+    // Strict: a pairIds key carried as undefined would pass toEqual.
+    expect(result.entries.get(update.id)).toStrictEqual({
+      old: { kind: 'friend' },
+      new: { kind: 'rival' },
+      names: {},
+    })
+  })
+
+  it("names a story entry's metadata refs, a deleted entity and happening from their delete payloads", async () => {
+    await t.db
+      .insert(entities)
+      .values([
+        entity('char_kael', 'Kael'),
+        entity('char_mira', 'Mira'),
+        entity('loc_ford', 'The ford', { kind: 'location', state: {} }),
+      ])
+    await t.db.insert(happenings).values({
+      id: 'hap_fire',
+      branchId: 'b1',
+      title: 'The keep burns',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await t.db
+      .insert(storyEntries)
+      .values(
+        storyEntry({ sceneEntities: ['char_kael'], currentLocationId: null, worldTime: 3600 }),
+      )
+    await act(
+      'act_1',
+      updateMetadata({
+        sceneEntities: ['char_kael', 'char_mira'],
+        currentLocationId: 'loc_ford',
+        leadId: 'char_kael',
+        injectedHappenings: ['hap_fire'],
+      }),
+    )
+    await act('act_2', deleteEntity('char_mira'))
+    await act('act_3', {
+      kind: 'deleteHappening',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'hap_fire' },
+    })
+    const update = await onlyUpdate('act_1')
+
+    const result = await walkTarget(t.db, [update])
+
+    expect(result.entries.get(update.id)).toEqual({
+      old: {
+        metadata: {
+          injectedHappenings: null,
+          leadId: null,
+          sceneEntities: ['char_kael'],
+          currentLocationId: null,
+        },
+      },
+      new: {
+        metadata: {
+          sceneEntities: ['char_kael', 'char_mira'],
+          currentLocationId: 'loc_ford',
+          worldTime: 3600,
+          leadId: 'char_kael',
+          injectedHappenings: ['hap_fire'],
+        },
+      },
+      names: {
+        hap_fire: 'The keep burns',
+        char_kael: 'Kael',
+        char_mira: 'Mira',
+        loc_ford: 'The ford',
+      },
+    })
+  })
+
+  it("names the refs of a story entry's metadata absent before, off its new value's keys", async () => {
+    await t.db
+      .insert(entities)
+      .values([
+        entity('char_kael', 'Kael'),
+        entity('loc_ford', 'The ford', { kind: 'location', state: {} }),
+      ])
+    await t.db.insert(happenings).values({
+      id: 'hap_fire',
+      branchId: 'b1',
+      title: 'The keep burns',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await t.db.insert(storyEntries).values(storyEntry(null))
+    await act(
+      'act_1',
+      updateMetadata({
+        sceneEntities: ['char_kael'],
+        currentLocationId: 'loc_ford',
+        worldTime: 3600,
+        leadId: 'char_kael',
+        injectedHappenings: ['hap_fire'],
+      }),
+    )
+    const update = await onlyUpdate('act_1')
+    expect(update.undoPayload).toEqual({ metadata: null })
+
+    const result = await walkTarget(t.db, [update])
+
+    expect(result.entries.get(update.id)).toEqual({
+      old: { metadata: null },
+      new: {
+        metadata: {
+          sceneEntities: ['char_kael'],
+          currentLocationId: 'loc_ford',
+          worldTime: 3600,
+          leadId: 'char_kael',
+          injectedHappenings: ['hap_fire'],
+        },
+      },
+      names: { char_kael: 'Kael', loc_ford: 'The ford', hap_fire: 'The keep burns' },
     })
   })
 })

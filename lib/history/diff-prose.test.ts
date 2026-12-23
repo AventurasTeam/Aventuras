@@ -929,6 +929,27 @@ describe('diffProse — refs', () => {
       ),
     ).toBe('Carried: added Rope (deleted), removed Rope (deleted)')
   })
+
+  it("words a story entry's metadata absent before key by key, naming its refs", () => {
+    const names: Record<string, string> = { char_kael: 'Kael', loc_ford: 'The ford' }
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: null },
+          {
+            metadata: {
+              sceneEntities: ['char_kael'],
+              currentLocationId: 'loc_ford',
+              summary: 'Kael reaches the ford.',
+            },
+          },
+        ),
+        contextOf('story_entries', { liveName: (id) => names[id] ?? null }),
+      ),
+    ).toBe(
+      'Scene entities: added Kael; Current location: none → The ford; Summary: none → "Kael reaches the ford."',
+    )
+  })
 })
 
 describe('diffProse — entry refs', () => {

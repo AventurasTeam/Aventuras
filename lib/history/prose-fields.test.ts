@@ -150,7 +150,7 @@ describe('proseFieldOf', () => {
 describe('diffPaths', () => {
   it("reads old's keys in payload order, descending state and state.visual, skipping $ keys", () => {
     expect(
-      diffPaths({
+      diffPaths('entities', {
         old: {
           description: 'A wary ranger.',
           state: { traits: ['brave'], visual: { hair: 'red', eyes: 'grey' }, voice: 'low' },
@@ -175,7 +175,7 @@ describe('diffPaths', () => {
 
   it("never reads new's keys", () => {
     expect(
-      diffPaths({
+      diffPaths('entities', {
         old: { state: { traits: ['brave'] } },
         new: { state: { traits: ['brave', 'former soldier'], drives: ['home'], voice: 'low' } },
       }),
@@ -184,7 +184,7 @@ describe('diffPaths', () => {
 
   it('keeps a null-old stackables as one path', () => {
     expect(
-      diffPaths({
+      diffPaths('entities', {
         old: { state: { stackables: null } },
         new: { state: { stackables: { gold: 250, arrows: 12 } } },
       }),
@@ -192,10 +192,82 @@ describe('diffPaths', () => {
   })
 
   it('keeps a null-old state and a null-old visual undescended', () => {
-    expect(diffPaths({ old: { state: null }, new: { state: { traits: [] } } })).toEqual(['state'])
+    expect(diffPaths('entities', { old: { state: null }, new: { state: { traits: [] } } })).toEqual(
+      ['state'],
+    )
     expect(
-      diffPaths({ old: { state: { visual: null } }, new: { state: { visual: { hair: 'red' } } } }),
+      diffPaths('entities', {
+        old: { state: { visual: null } },
+        new: { state: { visual: { hair: 'red' } } },
+      }),
     ).toEqual(['state.visual'])
+  })
+
+  it("descends a story entry's metadata partial as the payload holds it", () => {
+    expect(
+      diffPaths('story_entries', {
+        old: { metadata: { summary: 'Kael reaches the ford.', sceneEntities: [] } },
+        new: {
+          metadata: {
+            sceneEntities: ['char_kael'],
+            currentLocationId: null,
+            worldTime: 3600,
+            summary: 'Kael crosses the ford.',
+          },
+        },
+      }),
+    ).toEqual(['metadata.summary', 'metadata.sceneEntities'])
+  })
+
+  it("expands a story entry's metadata absent before into its new value's keys, in their order", () => {
+    expect(
+      diffPaths('story_entries', {
+        old: { metadata: null },
+        new: {
+          metadata: {
+            sceneEntities: ['char_kael'],
+            currentLocationId: null,
+            worldTime: 3600,
+            summary: 'Kael reaches the ford.',
+          },
+        },
+      }),
+    ).toEqual([
+      'metadata.sceneEntities',
+      'metadata.currentLocationId',
+      'metadata.worldTime',
+      'metadata.summary',
+    ])
+  })
+
+  it('keeps the paths beside an expanded metadata where the payload has them', () => {
+    expect(
+      diffPaths('story_entries', {
+        old: { chapterId: null, metadata: null, $undoKind: 'classifier' },
+        new: { chapterId: 'chap_3', metadata: { worldTime: 0, sceneEntities: [] } },
+      }),
+    ).toEqual(['chapterId', 'metadata.worldTime', 'metadata.sceneEntities'])
+  })
+
+  it('keeps a metadata absent before as one path when its new value has no keys', () => {
+    expect(diffPaths('story_entries', { old: { metadata: null }, new: { metadata: {} } })).toEqual([
+      'metadata',
+    ])
+  })
+
+  it("reads a story entry's metadata gone after as the one path metadata", () => {
+    expect(
+      diffPaths('story_entries', {
+        old: { chapterId: null, metadata: { summary: 'Kael reaches the ford.', worldTime: 3600 } },
+        new: { chapterId: 'chap_3', metadata: null },
+      }),
+    ).toEqual(['chapterId', 'metadata'])
+  })
+
+  it("expands no other table's column absent before", () => {
+    expect(
+      diffPaths('entities', { old: { metadata: null }, new: { metadata: { worldTime: 0 } } }),
+    ).toEqual(['metadata'])
   })
 })
 
@@ -308,6 +380,64 @@ describe('refIdsOf', () => {
         new: { resolvedAtEntryId: 'ent_31' },
       }),
     ).toEqual([])
+  })
+
+  it("reads a story entry's metadata refs: its place, its scene, its lead and its injected happenings", () => {
+    expect(
+      refIdsOf('story_entries', {
+        old: {
+          metadata: {
+            currentLocationId: 'loc_gate',
+            sceneEntities: ['char_kael'],
+            leadId: 'char_kael',
+            injectedHappenings: ['hap_fire'],
+          },
+        },
+        new: {
+          metadata: {
+            sceneEntities: ['char_kael', 'char_mira'],
+            currentLocationId: 'loc_ford',
+            worldTime: 3600,
+            leadId: 'char_mira',
+            injectedHappenings: ['hap_fire', 'hap_flood'],
+          },
+        },
+      }),
+    ).toEqual(['loc_gate', 'loc_ford', 'char_kael', 'char_mira', 'hap_fire', 'hap_flood'])
+  })
+
+  it("reads the refs of a story entry's metadata absent before off its new value's keys", () => {
+    expect(
+      refIdsOf('story_entries', {
+        old: { metadata: null },
+        new: {
+          metadata: {
+            sceneEntities: ['char_kael'],
+            currentLocationId: 'loc_ford',
+            worldTime: 3600,
+            leadId: 'char_kael',
+            injectedHappenings: ['hap_fire'],
+          },
+        },
+      }),
+    ).toEqual(['char_kael', 'loc_ford', 'hap_fire'])
+  })
+
+  it("returns an entry's pair after its path refs, each id once", () => {
+    expect(
+      refIdsOf('character_relationships', {
+        old: { kind: 'friend' },
+        new: { kind: 'rival' },
+        pairIds: ['char_kael', 'char_mira'],
+      }),
+    ).toEqual(['char_kael', 'char_mira'])
+    expect(
+      refIdsOf('entities', {
+        old: { state: { faction_id: 'char_mira' } },
+        new: { state: { faction_id: 'fac_iron' } },
+        pairIds: ['char_kael', 'char_mira'],
+      }),
+    ).toEqual(['char_mira', 'fac_iron', 'char_kael'])
   })
 })
 

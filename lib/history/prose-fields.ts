@@ -40,6 +40,8 @@ export type ProseFieldKind =
 export type DiffValues = {
   readonly old: Readonly<Record<string, unknown>>
   readonly new: Readonly<Record<string, unknown>>
+  /** `character_relationships` only: the seed row's [aId, bId], canonical order. */
+  readonly pairIds?: readonly [string, string]
 }
 
 type Kinds = Readonly<Record<string, ProseFieldKind>>
@@ -164,9 +166,44 @@ export function proseFieldOf(table: DiffTable, path: string): ProseFieldKind | u
   return Object.hasOwn(kinds, path) ? kinds[path] : undefined
 }
 
-/** The entry's paths in payload order, read off `old` as `changedPaths` reads a payload. */
-export function diffPaths(entry: DiffValues): string[] {
-  return changedPaths({ op: 'update', undoPayload: entry.old })
+const METADATA = 'metadata'
+const METADATA_PREFIX = `${METADATA}.`
+
+/** A story entry's metadata absent before and an object with keys after: its paths are the new keys. */
+export function expandsMetadata(table: DiffTable, entry: DiffValues): boolean {
+  const after = entry.new[METADATA]
+  return (
+    table === 'story_entries' &&
+    entry.old[METADATA] === null &&
+    isJsonObject(after) &&
+    Object.keys(after).length > 0
+  )
+}
+
+/**
+ * The entry's paths in payload order, read off `old` as `changedPaths` reads a payload. A story
+ * entry's metadata absent before reads as its new value's keys, and one gone after as `metadata`.
+ */
+export function diffPaths(table: DiffTable, entry: DiffValues): string[] {
+  const paths = changedPaths({ op: 'update', undoPayload: entry.old })
+  if (table !== 'story_entries') return paths
+  const before = entry.old[METADATA]
+  const after = entry.new[METADATA]
+  if (expandsMetadata(table, entry) && isJsonObject(after)) {
+    const expanded = Object.keys(after).map((key) => `${METADATA_PREFIX}${key}`)
+    return paths.flatMap((path) => (path === METADATA ? expanded : [path]))
+  }
+  if (after === null && isJsonObject(before)) return collapsedMetadata(paths)
+  return paths
+}
+
+// Against a column gone after, the old partial's keys name nothing: they read as one field.
+function collapsedMetadata(paths: readonly string[]): string[] {
+  const first = paths.findIndex((path) => path.startsWith(METADATA_PREFIX))
+  return paths.flatMap((path, at) => {
+    if (!path.startsWith(METADATA_PREFIX)) return [path]
+    return at === first ? [METADATA] : []
+  })
 }
 
 // undefined where the path is absent: a stored JSON value is never undefined.
@@ -184,13 +221,16 @@ function lastSeenPlace(side: unknown): unknown {
   return isJsonObject(side) ? side.locationId : undefined
 }
 
-/** Every entity id the entry's ref paths hold on either side, deduplicated, first seen first. */
+/**
+ * Every row id the entry's ref paths hold on either side, then a relationship's two ends;
+ * deduplicated, first seen first.
+ */
 export function refIdsOf(table: DiffTable, entry: DiffValues): string[] {
   const ids = new Set<string>()
   const add = (value: unknown) => {
     if (typeof value === 'string') ids.add(value)
   }
-  for (const path of diffPaths(entry)) {
+  for (const path of diffPaths(table, entry)) {
     switch (proseFieldOf(table, path)) {
       case 'rowRef':
         add(valueAt(entry.old, path))
@@ -216,6 +256,7 @@ export function refIdsOf(table: DiffTable, entry: DiffValues): string[] {
         break
     }
   }
+  for (const id of entry.pairIds ?? []) add(id)
   return [...ids]
 }
 
@@ -225,7 +266,7 @@ export function entryIdsOf(table: DiffTable, entry: DiffValues): string[] {
   const add = (value: unknown) => {
     if (typeof value === 'string' && value !== '') ids.add(value)
   }
-  for (const path of diffPaths(entry)) {
+  for (const path of diffPaths(table, entry)) {
     const kind = proseFieldOf(table, path)
     for (const side of [entry.old, entry.new]) {
       const value = valueAt(side, path)

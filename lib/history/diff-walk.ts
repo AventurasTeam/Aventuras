@@ -170,6 +170,18 @@ async function seedOf(
   throw new DiffWalkError(`no row, head delete or held copy for ${table} ${targetId}`)
 }
 
+// The seed row's two ends, so a sideless label can name each viewer.
+function pairOf(
+  table: DiffTable,
+  seed: Readonly<Record<string, unknown>>,
+): readonly [string, string] | undefined {
+  if (table !== 'character_relationships') return undefined
+  const { aId, bId } = seed
+  return typeof aId === 'string' && aId !== '' && typeof bId === 'string' && bId !== ''
+    ? [aId, bId]
+    : undefined
+}
+
 /** Walks one target's chain newest to oldest, giving each listed update its old and new values. */
 export async function walkTarget(
   db: DbCtx['db'],
@@ -194,9 +206,9 @@ export async function walkTarget(
   const gone = new Set(requested.filter((delta) => !chained.has(delta.id)).map((delta) => delta.id))
   if (requested.every((delta) => gone.has(delta.id))) return { entries: new Map(), gone }
 
-  const state: Record<string, unknown> = {
-    ...(await seedOf(db, snapshot, targetTable, branchId, targetId)),
-  }
+  const seed = await seedOf(db, snapshot, targetTable, branchId, targetId)
+  const pair = pairOf(targetTable, seed)
+  const state: Record<string, unknown> = { ...seed }
   const asked = new Set(requested.map((delta) => delta.id))
   const stepped = new Map<string, DiffValues>()
   for (let i = snapshot.chain.length - 1; i >= 0; i--) {
@@ -210,6 +222,7 @@ export async function walkTarget(
       stepped.set(delta.id, {
         old: Object.fromEntries(keys.map((key) => [key, payload[key]])),
         new: Object.fromEntries(pickedKeys(targetTable, keys).map((key) => [key, state[key]])),
+        ...(pair === undefined ? {} : { pairIds: pair }),
       })
     for (const key of keys) state[key] = undoneColumnOf(targetTable, key, payload[key], state[key])
   }

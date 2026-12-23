@@ -472,7 +472,7 @@ export function diffProse(entry: DiffCacheEntry, context: ProseContext): string 
   const clauses: string[] = []
   const groupsDone = new Set<ProseFieldKind>()
   let unworded = false
-  for (const path of diffPaths(entry)) {
+  for (const path of diffPaths(context.table, entry)) {
     const kind = proseFieldOf(context.table, path)
     if (kind === undefined) {
       unworded = true
