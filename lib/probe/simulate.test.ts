@@ -21,6 +21,7 @@ import {
 
 import {
   allFixtures,
+  chapterlessFixture,
   chapterOrderFixture,
   chapterTailFixture,
   oracleRank,
@@ -525,6 +526,11 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
     [
       'a ranked row with no mmr_score',
       () => withRow(payload, 'happenings', atRank(0), { mmr_score: null }),
+      /carries no mmr_score/,
+    ],
+    [
+      'a ranked row whose mmr_score is absent',
+      () => withRow(payload, 'happenings', atRank(0), { mmr_score: undefined }),
       /carries no mmr_score/,
     ],
     [
@@ -1107,9 +1113,7 @@ describe('a row promoted out of the pre-filtered tail', () => {
     ])('%s tokens_estimated on a ranked row', (_label, tokens) => {
       expect(rankedIds).toHaveLength(4)
       for (const id of rankedIds) {
-        const corrupt = withRow(deep, 'happenings', id, {
-          tokens_estimated: tokens as number | null,
-        })
+        const corrupt = withRow(deep, 'happenings', id, { tokens_estimated: tokens })
         const thrown = thrownBy(() => simulateCapture(corrupt, edit))
         expect(String(thrown)).toBe(
           `Error: capture happenings row ${id} is ranked but carries no tokens_estimated`,
@@ -1234,6 +1238,45 @@ describe('simulateCapture — keyword-seats', () => {
       },
     )
 
+    // Raised by 100, the chapters budget seats the two chapters the captured one overflowed.
+    it.each([
+      { label: 'both keyword budgets', types: SEAT_TYPES, ranker: {}, moved: false },
+      { label: 'all five budgets', types: TYPES, ranker: {}, moved: true },
+      {
+        label: 'both keyword budgets and the threshold',
+        types: SEAT_TYPES,
+        ranker: { minScoreThreshold: 0.2 },
+        moved: false,
+      },
+      {
+        label: 'all five budgets and the threshold',
+        types: TYPES,
+        ranker: { minScoreThreshold: 0.2 },
+        moved: true,
+      },
+    ])(
+      'marks entities and lore when one edit holds $label, with the cascade off',
+      ({ types, ranker, moved }) => {
+        const payload = FLAT[mode]
+        const { retrievalBudgets } = payload.params
+        const budgets: Partial<Record<RetrievalType, number>> = Object.fromEntries(
+          types.map((type) => [type, retrievalBudgets[type] + 100]),
+        )
+
+        const result = simulateCapture(payload, { budgets, ranker })
+
+        expect(keywordView(result)).toEqual({
+          ...expectedView(SEAT_TYPES),
+          happenings: moved ? 'chapter-boost' : true,
+        })
+        const params = withParams(FLAT, ranker)
+        for (const type of TYPES) {
+          const ranked = oracleRank(FLAT, type, { budget: budgets[type], params })
+          expectAsRanked(simulationOf(result, type), payload, type, ranked)
+        }
+      },
+    )
+
     it.each(SEAT_TYPES)('still returns the computed %s result when marked', (type) => {
       const payload = deepFreeze(structuredClone(CASCADE[mode]))
       const budget = payload.params.retrievalBudgets[type] + 100
@@ -1249,22 +1292,27 @@ describe('simulateCapture — keyword-seats', () => {
     })
 
     it.each([
-      ['cut', false],
-      ['seated', true],
-    ])('marks the edited type for a %s row alone', (_label, seated) => {
-      for (const type of SEAT_TYPES) {
-        const kind = type === 'entities' ? 'entity' : 'lore'
-        const rows = FLAT[mode].keyword_injections.filter(
-          (row) => row.target_kind === kind && row.seated === seated,
-        )
-        expect(rows.length, type).toBeGreaterThan(0)
-        const payload = { ...FLAT[mode], keyword_injections: rows }
-        expect(
-          keywordView(simulateCapture(payload, budgetEdit(payload, type, 'up'))),
-          type,
-        ).toEqual(expectedView([type]))
-      }
-    })
+      { row: 'cut', seated: false, cascade: 'off', fixture: FLAT, both: false },
+      { row: 'seated', seated: true, cascade: 'off', fixture: FLAT, both: false },
+      { row: 'cut', seated: false, cascade: 'on', fixture: CASCADE, both: true },
+      { row: 'seated', seated: true, cascade: 'on', fixture: CASCADE, both: true },
+    ])(
+      'counts a $row row alone as a match of its kind, with the cascade $cascade',
+      ({ seated, fixture, both }) => {
+        for (const type of SEAT_TYPES) {
+          const kind = type === 'entities' ? 'entity' : 'lore'
+          const rows = fixture[mode].keyword_injections.filter(
+            (row) => row.target_kind === kind && row.seated === seated,
+          )
+          expect(rows.length, type).toBeGreaterThan(0)
+          const payload = { ...fixture[mode], keyword_injections: rows }
+          expect(
+            keywordView(simulateCapture(payload, budgetEdit(payload, type, 'up'))),
+            type,
+          ).toEqual(expectedView(both ? SEAT_TYPES : [type]))
+        }
+      },
+    )
 
     it.each(['happenings', 'threads'] as const)(
       'leaves both faithful under a %s budget edit',
@@ -1352,9 +1400,10 @@ describe('simulateCapture — keyword-seats', () => {
   })
 })
 
-const [CHAPTER_TAIL, CHAPTER_ORDER] = await Promise.all([
+const [CHAPTER_TAIL, CHAPTER_ORDER, CHAPTERLESS] = await Promise.all([
   chapterTailFixture(),
   chapterOrderFixture(),
+  chapterlessFixture(),
 ])
 
 const boostView = (result: SimulationResult) => ({
@@ -1444,6 +1493,37 @@ describe('simulateCapture — chapter-boost', () => {
       )
     })
 
+    it('marks happenings when a chapters budget of 0 unseats every chapter', () => {
+      expect(chapterIds(oracleRank(fixture, 'chapters', { budget: 0 }))).toEqual([])
+      expect(boostView(simulateCapture(fixture[mode], { budgets: { chapters: 0 } }))).toEqual(
+        MARKED,
+      )
+    })
+
+    // The edit moves which happenings would be boosted, whether or not the capture boosted any.
+    it('marks happenings when the capture boosted none of them', () => {
+      const unboosted = fixtureNamed('pre-filtered')
+      expect(unboosted[mode].pools.happenings.some((row) => row.chapter_boost_applied)).toBe(false)
+      expect(chapterIds(oracleRank(unboosted, 'chapters'))).toEqual(['ch_1', 'ch_2', 'ch_3'])
+
+      expect(boostView(simulateCapture(unboosted[mode], {}))).toEqual(FAITHFUL)
+      expect(boostView(simulateCapture(unboosted[mode], { budgets: { chapters: 0 } }))).toEqual(
+        MARKED,
+      )
+    })
+
+    it('marks happenings when an edit seats the first chapter of a capture that seated none', () => {
+      const payload = CHAPTERLESS[mode]
+      const cheapest = Math.min(...payload.pools.chapters.map((r) => r.tokens_estimated ?? NaN))
+      expect(payload.pools.chapters.map((r) => r.selected)).toEqual([false, false, false])
+      expect(chapterIds(oracleRank(CHAPTERLESS, 'chapters', { budget: cheapest }))).toHaveLength(1)
+
+      expect(boostView(simulateCapture(payload, {}))).toEqual(FAITHFUL)
+      expect(boostView(simulateCapture(payload, { budgets: { chapters: cheapest } }))).toEqual(
+        MARKED,
+      )
+    })
+
     it('still returns the computed happenings result when marked', () => {
       const payload = fixture[mode]
       const chapters = payload.funnels.chapters.tokens_used - 1
@@ -1456,6 +1536,40 @@ describe('simulateCapture — chapter-boost', () => {
       expect(boostView(result)).toEqual(MARKED)
       expectAsRanked(simulationOf(result, 'happenings'), payload, 'happenings', ranked)
     })
+  })
+})
+
+describe('simulateCapture — the chapter boost under a deep edit', () => {
+  it('leaves happenings faithful when only the boost itself is edited', () => {
+    const fixture = fixtureNamed('chapter-boost')
+    const { traces } = oracleRank(fixture, 'happenings', {
+      params: withParams(fixture, { chapterBoost: 2 }),
+    })
+    expect(traces).not.toEqual(oracleRank(fixture, 'happenings').traces)
+
+    const result = simulateCapture(fixture.deep, { ranker: { chapterBoost: 2 } })
+
+    expect(boostView(result)).toEqual(FAITHFUL)
+  })
+
+  it.each<[label: string, over: Partial<RankerParams>, seated: string[]]>([
+    [
+      'a weights edit that swaps a chapter',
+      { weights: { action: 0, digest: 0.25, summary: 0.2, direct: 0.25 } },
+      ['ch_2', 'ch_3'],
+    ],
+    ['a lambdaDiv edit that drops every chapter', { lambdaDiv: 0.2 }, []],
+  ])('marks happenings under %s', (_label, over, seated) => {
+    const params = withParams(CHAPTER_ORDER, over)
+    const ranked = (type: RetrievalType) => oracleRank(CHAPTER_ORDER, type, { params })
+    expect(chapterIds(oracleRank(CHAPTER_ORDER, 'chapters'))).toEqual(['ch_1', 'ch_2'])
+    expect(chapterIds(ranked('chapters'))).toEqual(seated)
+
+    const result = simulateCapture(CHAPTER_ORDER.deep, { ranker: over })
+
+    expect(boostView(result)).toEqual(MARKED)
+    for (const type of TYPES)
+      expectAsRanked(simulationOf(result, type), CHAPTER_ORDER.deep, type, ranked(type))
   })
 })
 

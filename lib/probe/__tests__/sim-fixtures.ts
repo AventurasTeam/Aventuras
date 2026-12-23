@@ -777,6 +777,15 @@ export async function chapterBoostFixture(): Promise<SimFixture> {
   )
 }
 
+/** The boost chapters on a budget of 0: none is seated, so no happening is boosted. */
+export async function chapterlessFixture(): Promise<SimFixture> {
+  return craftedFixture(
+    'chapterless',
+    { chapters: BOOST_CHAPTERS, happenings: BOOST_HAPPENINGS },
+    { budgets: { chapters: 0 }, chapterRanges: BOOST_RANGES },
+  )
+}
+
 const ORDER_SIMS = [
   [0.9, 0.5, 0.5],
   [0.5, 0.75, 0.7],

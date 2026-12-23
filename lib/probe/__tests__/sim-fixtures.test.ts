@@ -190,6 +190,19 @@ describe('pre-filtered', () => {
     expect(tail.some((r) => r.kw_boost_value > 0)).toBe(true)
   })
 
+  it('holds chapters and threads the cut never reaches', () => {
+    const { chapters, threads } = fixture.light.pools
+    expect(chapters.map((r) => [r.target_id, r.mmr_rank])).toEqual([
+      ['ch_1', 0],
+      ['ch_2', 1],
+      ['ch_3', 2],
+    ])
+    expect(threads.map((r) => [r.target_id, r.mmr_rank])).toEqual([
+      ['th_seal', 0],
+      ['th_door', 1],
+    ])
+  })
+
   it('lifts both tail rows with a keyword hit into the kept set under a kwBoost of 0.6', () => {
     const kept = oracleRank(fixture, 'happenings', {
       params: { ...fixture.inputs.params, kwBoost: 0.6 },

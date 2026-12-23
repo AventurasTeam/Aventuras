@@ -859,6 +859,12 @@ describe('walkBudget', () => {
     expect(walk.remaining).toBe(90)
   })
 
+  it('seats a row scoring exactly the floor, which arms nothing after it', () => {
+    const walk = walkBudget([row(FLOOR, 10), row(0.2, 10)], 100, 0, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['not_dropped', 'not_dropped'])
+  })
+
   it('tests the floor before the size', () => {
     expect(walkBudget([row(0.1, 500)], 100, 0, FLOOR).dropReasons).toEqual(['below_threshold'])
   })
