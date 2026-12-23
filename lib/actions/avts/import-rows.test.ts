@@ -707,7 +707,7 @@ describe('imports store clean term lists', () => {
       state: {
         visual: {},
         traits: ['former  soldier', 'nai\u0308ve'],
-        drives: ['find  the\tcrown'],
+        drives: ['find  the\tcrown', 'avenge Zoe\u0308'],
       },
     }
     const row = await entityRow(db, okId(await importEntity('br_2', payload, ctx)))
@@ -715,7 +715,7 @@ describe('imports store clean term lists', () => {
     expect(row.keywords).toEqual(['the grey wolf', 'Am\u00e9lie Vane'])
     expect(row.state).toMatchObject({
       traits: ['former soldier', 'na\u00efve'],
-      drives: ['find the crown'],
+      drives: ['find the crown', 'avenge Zo\u00eb'],
     })
   })
 

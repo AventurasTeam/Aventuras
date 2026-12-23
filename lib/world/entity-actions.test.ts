@@ -1034,7 +1034,7 @@ describe('entityActions — clean term lists', () => {
       tags: ['iron  pact', ' Ame\u0301lie '],
       keywords: ['the  grey\twolf', 'Ame\u0301lie  Vane', 'THE GREY WOLF'],
       traits: ['former  soldier', 'nai\u0308ve', ' '],
-      drives: ['find  the\ncrown'],
+      drives: ['find  the\ncrown', 'avenge Zoe\u0308'],
     })
     expect(character).toMatchObject({
       kind: 'createEntity',
@@ -1042,7 +1042,10 @@ describe('entityActions — clean term lists', () => {
         entry: {
           tags: ['iron pact', 'Am\u00e9lie'],
           keywords: ['the grey wolf', 'Am\u00e9lie Vane'],
-          state: { traits: ['former soldier', 'na\u00efve'], drives: ['find the crown'] },
+          state: {
+            traits: ['former soldier', 'na\u00efve'],
+            drives: ['find the crown', 'avenge Zo\u00eb'],
+          },
         },
       },
     })
@@ -1102,7 +1105,10 @@ describe('entityActions — clean term lists', () => {
 
   it('writes nothing for a draft that differs from a legacy row only in spacing or NFD form', () => {
     const legacy = kaelWith(
-      { traits: ['former  soldier', 'nai\u0308ve'], drives: ['find  the\tcrown'] },
+      {
+        traits: ['former  soldier', 'nai\u0308ve'],
+        drives: ['find  the\tcrown', 'avenge Zoe\u0308'],
+      },
       { tags: ['iron  pact', 'Ame\u0301lie'], keywords: ['the  grey\twolf', 'Ame\u0301lie  Vane'] },
     )
     const asStored = characterDraftFrom(legacy, [MIRA_LINK])
@@ -1113,7 +1119,7 @@ describe('entityActions — clean term lists', () => {
         tags: ['iron pact', 'Am\u00e9lie'],
         keywords: ['the grey wolf', 'Am\u00e9lie Vane'],
         traits: ['former soldier', 'na\u00efve'],
-        drives: ['find the crown'],
+        drives: ['find the crown', 'avenge Zo\u00eb'],
       }),
     ).toEqual([])
     const guild = guildWith(['take  the\tpass', 'tax the cafe\u0301s'])
