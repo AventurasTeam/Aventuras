@@ -135,6 +135,15 @@ const withRow = (
   },
 })
 
+const withoutRow = (
+  payload: ProbeCapturePayload,
+  type: RetrievalType,
+  id: string,
+): ProbeCapturePayload => ({
+  ...payload,
+  pools: { ...payload.pools, [type]: payload.pools[type].filter((r) => r.target_id !== id) },
+})
+
 const thrownBy = (run: () => unknown): Error | undefined => {
   try {
     run()
@@ -523,6 +532,17 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
       () => withRow(payload, 'happenings', atRank(0), { tokens_estimated: null }),
       /carries no tokens_estimated/,
     ],
+    [
+      'a last ranked row that lost both its mmr_rank and its tokens_estimated',
+      () =>
+        withRow(payload, 'happenings', atRank(last), { mmr_rank: null, tokens_estimated: null }),
+      new RegExp(`capture happenings ranks ${last} rows, but its funnel kept ${last + 1}`),
+    ],
+    [
+      'a ranked row missing from the pool',
+      () => withoutRow(payload, 'happenings', atRank(last)),
+      new RegExp(`capture happenings ranks ${last} rows, but its funnel kept ${last + 1}`),
+    ],
   ])('throws a plain Error on %s', (_label, corrupt, message) => {
     const thrown = thrownBy(() => simulateCapture(corrupt(), {}))
 
@@ -743,6 +763,15 @@ describe('simulateCapture — refusals', () => {
         expect(refusalOf(run)).toEqual({ refusal: 'failed-capture', field: null })
       },
     )
+
+    it('refuses a failed capture before reading its params', () => {
+      const { retrievalBudgets: _, ...params } = fixture[mode].params
+      const unreadable = { ...fixture[mode], params } as ProbeCapturePayload
+      expect(refusalOf(() => simulateCapture(failed(unreadable), {}))).toEqual({
+        refusal: 'failed-capture',
+        field: null,
+      })
+    })
 
     it('refuses a failed capture before an out-of-range edit', () => {
       const run = () =>
@@ -1298,11 +1327,23 @@ describe('simulateCapture — keyword-seats', () => {
     const { deep } = CASCADE
     const ranked = deep.pools.lore.filter((r) => r.mmr_rank !== null)
     const last = ranked.find((r) => r.mmr_rank === ranked.length - 1)
-    // As the capture stores a pre-filtered row; the replay keeps it and can't price it.
-    const unpriced = withRow(deep, 'lore', last?.target_id ?? '', {
+    // Stored as a pre-filtered row, funnel included, under a preFilterTopN that keeps it: the
+    // replay lifts it back out of the tail and can't price it.
+    const cut = withRow(deep, 'lore', last?.target_id ?? '', {
+      display_text: null,
+      mmr_score: null,
       mmr_rank: null,
+      selected: false,
+      drop_reason: 'pre_filtered',
       tokens_estimated: null,
     })
+    const unpriced: ProbeCapturePayload = {
+      ...cut,
+      funnels: {
+        ...cut.funnels,
+        lore: { ...cut.funnels.lore, pre_filtered_size: ranked.length - 1 },
+      },
+    }
 
     const result = simulateCapture(unpriced, budgetEdit(unpriced, 'lore', 'up'))
 

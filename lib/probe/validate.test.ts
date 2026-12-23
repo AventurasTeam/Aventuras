@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { type ProbeCapturePayload, type StructuralFloorRow } from '@/lib/db'
-import { RANKER_DEFAULTS, type RankerParams } from '@/lib/retrieval'
+import {
+  type CaptureKeywordInjection,
+  type ProbeCapturePayload,
+  type StructuralFloorRow,
+} from '@/lib/db'
+import { RANKER_DEFAULTS, RETRIEVAL_TYPES, type RankerParams } from '@/lib/retrieval'
 
 import { captureInput, failureCapture } from './__tests__/fixtures'
 import { compressPayload } from './compress'
@@ -163,10 +167,37 @@ describe('assertCaptureShape', () => {
     tokens: 14,
   }
 
+  const INJECTION: CaptureKeywordInjection = {
+    target_kind: 'lore',
+    target_id: 'lo_ledger',
+    display_name: 'The tide ledger',
+    terms: ['ledger'],
+    tokens_estimated: 21,
+    seated: true,
+    priority: 0,
+  }
+
   const succeeded = (): Record<string, unknown> => ({
     ...buildCapturePayload(captureInput()),
     structural_floor: [FLOOR_ROW],
   })
+
+  const injecting = (rows: readonly unknown[]): Record<string, unknown> => ({
+    ...succeeded(),
+    keyword_injections: rows,
+  })
+
+  const withFunnels = (
+    edit: (funnels: Record<string, unknown>) => Record<string, unknown>,
+  ): Record<string, unknown> => {
+    const payload = succeeded()
+    return { ...payload, funnels: edit({ ...(payload.funnels as Record<string, unknown>) }) }
+  }
+
+  const withBudgets = (retrievalBudgets: unknown): Record<string, unknown> => {
+    const payload = succeeded()
+    return { ...payload, params: { ...(payload.params as object), retrievalBudgets } }
+  }
 
   const failed = (): Record<string, unknown> => ({
     ...buildCapturePayload(
@@ -203,6 +234,14 @@ describe('assertCaptureShape', () => {
       () => ({ ...succeeded(), structural_floor: [{ ...FLOOR_ROW, tokens: 0 }] }),
     ],
     ['an empty floor', () => ({ ...succeeded(), structural_floor: [] })],
+    [
+      'a seated lore match beside a cut entity one that cost nothing',
+      () =>
+        injecting([
+          INJECTION,
+          { ...INJECTION, target_kind: 'entity', seated: false, tokens_estimated: 0 },
+        ]),
+    ],
   ])('accepts %s', (_label, build) => {
     const payload = build()
 
@@ -259,6 +298,14 @@ describe('assertCaptureShape', () => {
         return rest
       },
       /failure_detail must be a string or null, got undefined/,
+    ],
+    [
+      'a payload with no structural_floor key',
+      () => {
+        const { structural_floor: _, ...rest } = succeeded()
+        return rest
+      },
+      /structural_floor must be an array, got undefined/,
     ],
     [
       'a floor that is not an array',
@@ -325,6 +372,82 @@ describe('assertCaptureShape', () => {
       }),
       /structural_floor\[1\]\.source must be one of/,
     ],
+    [
+      'params with no retrievalBudgets key',
+      () => withBudgets(undefined),
+      /params\.retrievalBudgets must be an object, got undefined/,
+    ],
+    [
+      'null retrievalBudgets',
+      () => withBudgets(null),
+      /params\.retrievalBudgets must be an object, got null/,
+    ],
+    [
+      'a payload with no funnels key',
+      () => {
+        const { funnels: _, ...rest } = succeeded()
+        return rest
+      },
+      /funnels must be an object, got undefined/,
+    ],
+    ...RETRIEVAL_TYPES.map((type): [string, () => Record<string, unknown>, RegExp] => [
+      `funnels with no ${type}`,
+      () =>
+        withFunnels((funnels) => {
+          delete funnels[type]
+          return funnels
+        }),
+      new RegExp(`funnels\\.${type} must be an object, got undefined`),
+    ]),
+    [
+      'a null injection',
+      () => injecting([null]),
+      /keyword_injections\[0\] must be an object, got null/,
+    ],
+    [
+      'an injection with no target_kind',
+      () => {
+        const { target_kind: _, ...row } = INJECTION
+        return injecting([row])
+      },
+      /keyword_injections\[0\]\.target_kind must be one of entity, lore, got undefined/,
+    ],
+    [
+      'an injection of a kind keyword matching never seats',
+      () => injecting([{ ...INJECTION, target_kind: 'thread' }]),
+      /keyword_injections\[0\]\.target_kind must be one of entity, lore, got "thread"/,
+    ],
+    [
+      'an injection with no seated flag',
+      () => {
+        const { seated: _, ...row } = INJECTION
+        return injecting([row])
+      },
+      /keyword_injections\[0\]\.seated must be a boolean, got undefined/,
+    ],
+    [
+      'an injection with no tokens_estimated',
+      () => {
+        const { tokens_estimated: _, ...row } = INJECTION
+        return injecting([row])
+      },
+      /keyword_injections\[0\]\.tokens_estimated must be a finite non-negative number, got undefined/,
+    ],
+    [
+      'an injection whose tokens_estimated is null',
+      () => injecting([{ ...INJECTION, tokens_estimated: null }]),
+      /keyword_injections\[0\]\.tokens_estimated must be a finite non-negative number, got null/,
+    ],
+    [
+      'an injection with negative tokens_estimated',
+      () => injecting([{ ...INJECTION, tokens_estimated: -5 }]),
+      /keyword_injections\[0\]\.tokens_estimated must be a finite non-negative number, got -5/,
+    ],
+    [
+      'a second injection with no seated flag',
+      () => injecting([INJECTION, { ...INJECTION, seated: undefined }]),
+      /keyword_injections\[1\]\.seated must be a boolean/,
+    ],
   ])('refuses %s, into the corrupt lane', (_label, build, message) => {
     const payload = build()
 
@@ -368,10 +491,7 @@ describe('assertCaptureShape', () => {
     ).toThrow(message)
   })
 
-  // The new checks run last, so a payload broken before them reports that
-  // breakage even when the failure field and the floor are broken too. Each
-  // breakage sits in a region the failure block and the floor run after: the
-  // queries check, the pool keys, and the per-candidate sims loop.
+  // Ordered, so a payload broken in several places reports its queries, pools or candidates first.
   it.each<[string, (payload: Record<string, unknown>) => Record<string, unknown>, RegExp]>([
     [
       'a short query stack',
@@ -395,11 +515,15 @@ describe('assertCaptureShape', () => {
       },
       /pools\.lore\[0\]\.sims must carry one value per query/,
     ],
-  ])('reports %s before a bad failure_reason and floor', (_label, breakPayload, message) => {
+    ['a bad failure_reason', (p) => p, /failure_reason must be one of/],
+    ['a bad floor', (p) => ({ ...p, failure_reason: null }), /structural_floor must be an array/],
+  ])('reports %s before anything checked after it', (_label, breakPayload, message) => {
     const payload = breakPayload({
-      ...succeeded(),
+      ...withBudgets(null),
       failure_reason: 'quota',
       structural_floor: 'none',
+      funnels: null,
+      keyword_injections: [null],
     })
 
     expect(() => assertCaptureShape(payload)).toThrow(message)

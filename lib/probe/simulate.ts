@@ -140,14 +140,6 @@ function refuseUnsimulatable(
   ranker: RankerParams,
   budgets: Readonly<Record<RetrievalType, number>>,
 ): void {
-  // A failed pass's pools stop where it failed, so re-ranking them invents a selection.
-  if (payload.failure_reason !== null) {
-    throw new SimulationRefusedError(
-      'failed-capture',
-      null,
-      `a failed capture (${payload.failure_reason}) cannot be simulated`,
-    )
-  }
   try {
     assertRankerParams(ranker)
   } catch (error) {
@@ -281,8 +273,13 @@ function simulation(
 }
 
 // Proved, not trusted: a corrupt capture fails here instead of walking to a plausible selection.
-function rankOrder(type: RetrievalType, rows: readonly CaptureCandidate[]): ProvenRow[] {
-  const ranked = rows.filter((r) => r.mmr_rank !== null)
+function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow[] {
+  const ranked = payload.pools[type].filter((r) => r.mmr_rank !== null)
+  // A last-ranked row that lost its rank leaves the others contiguous; only the funnel tells.
+  const { pre_filtered_size: kept } = payload.funnels[type]
+  if (ranked.length !== kept) {
+    throw new Error(`capture ${type} ranks ${ranked.length} rows, but its funnel kept ${kept}`)
+  }
   const byRank: (ProvenRow | undefined)[] = ranked.map(() => undefined)
   for (const row of ranked) {
     const at = `capture ${type} row ${row.target_id}`
@@ -318,7 +315,7 @@ function simulateLight(
   budget: number,
   minScoreThreshold: number,
 ): TypeSimulation {
-  const order = rankOrder(type, payload.pools[type])
+  const order = rankOrder(payload, type)
   const seatTokens = seatsOf(payload, type).reduce((sum, i) => sum + i.tokens_estimated, 0)
   const walk = walkBudget(
     order.map((p) => p.walkRow),
@@ -371,7 +368,7 @@ function simulateDeep(
   type: RetrievalType,
 ): TypeSimulation | TypeRefusal {
   // Proved first, or a ranked row that lost its cost would come back as a promoted one.
-  rankOrder(type, payload.pools[type])
+  rankOrder(payload, type)
   const replayed = replayOrRefuse(edited, type)
   if ('status' in replayed) return replayed
   const traceById = new Map(replayed.traces.map((t) => [t.id, t]))
@@ -473,6 +470,15 @@ export function simulateCapture(
   payload: ProbeCapturePayload,
   edit: SimulationEdit,
 ): SimulationResult {
+  // First, before the params are read. A failed pass's pools stop where it failed, so re-ranking
+  // them invents a selection.
+  if (payload.failure_reason !== null) {
+    throw new SimulationRefusedError(
+      'failed-capture',
+      null,
+      `a failed capture (${payload.failure_reason}) cannot be simulated`,
+    )
+  }
   const ranker = mergeParams(payload.params.ranker, edit.ranker)
   const budgets = mergeLeaves<RetrievalType>(payload.params.retrievalBudgets, edit.budgets)
   const leaves = editedLeaves(payload, edit)

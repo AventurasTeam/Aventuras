@@ -4,7 +4,7 @@ import {
   STRUCTURAL_FLOOR_SOURCES,
   type ProbeCapturePayload,
 } from '@/lib/db'
-import type { RankerParams, RetrievalType } from '@/lib/retrieval'
+import type { KeywordInjection, RankerParams, RetrievalType } from '@/lib/retrieval'
 import { RETRIEVAL_TYPES } from '@/lib/retrieval'
 
 export class CaptureShapeError extends Error {
@@ -86,15 +86,26 @@ const requireMember = (field: string, value: unknown, members: readonly string[]
     throw new CaptureShapeError(field, `must be one of ${members.join(', ')}, got ${shown(value)}`)
 }
 
+const requireTokens = (field: string, value: unknown): void => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+    throw new CaptureShapeError(field, `must be a finite non-negative number, got ${shown(value)}`)
+}
+
+// A record, not a list: a kind added to InjectedRow fails to compile here instead of being refused.
+const INJECTED_KINDS = Object.keys({
+  entity: true,
+  lore: true,
+} satisfies Record<KeywordInjection['row']['kind'], true>)
+
 /**
  * Structural, not a schema: a decoded capture is a cast over JSON.parse, and
  * every container a consumer indexes into has to be proven present before the
- * cast is honest — a truncated payload otherwise reaches replayType as a
- * TypeError on `pools[type]`, too late for the list path to classify the row as
- * corrupt. Field-level drift stays tolerated on purpose: a capture that cannot
- * be opened cannot be deleted either. The failure fields and the floor rows are
- * the exceptions (probe.md → Failed captures, → Structural floor): a payload that
- * omits or mixes them is refused rather than backfilled off the row.
+ * cast is honest — a truncated payload otherwise reaches a consumer as a
+ * TypeError, too late for decodeCaptures to list the row as corrupt.
+ * Field-level drift stays tolerated on purpose: a refused capture can be
+ * deleted but never opened. The failure fields, the floor rows and the keyword
+ * injections are the exceptions (probe.md → Failed captures, → What gets
+ * captured): damaged, each would still read as a plausible capture.
  */
 export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCapturePayload {
   requirePlainObject('root', decoded)
@@ -184,11 +195,29 @@ export function assertCaptureShape(decoded: unknown): asserts decoded is ProbeCa
         throw new CaptureShapeError(`${field}.${key}`, `must be a string, got ${typeOf(r[key])}`)
     }
     requireMember(`${field}.source`, r.source, STRUCTURAL_FLOOR_SOURCES)
-    if (typeof r.tokens !== 'number' || !Number.isFinite(r.tokens) || r.tokens < 0)
-      throw new CaptureShapeError(
-        `${field}.tokens`,
-        `must be a finite non-negative number, got ${shown(r.tokens)}`,
-      )
+    requireTokens(`${field}.tokens`, r.tokens)
+  })
+
+  // The budgets' values stay unproven: the simulator range-checks them, and an edit can repair one.
+  requirePlainObject(
+    'params.retrievalBudgets',
+    (payload.params as Record<string, unknown>).retrievalBudgets,
+  )
+  requirePlainObject('funnels', payload.funnels)
+  const funnels = payload.funnels as Record<string, unknown>
+  for (const type of RETRIEVAL_TYPES) {
+    requirePlainObject(`funnels.${type}`, funnels[type])
+  }
+  // A seat charges its type's budget: one missing any of these walks to a selection the pass
+  // never made.
+  ;(payload.keyword_injections as unknown[]).forEach((row, i) => {
+    const field = `keyword_injections[${i}]`
+    requirePlainObject(field, row)
+    const { target_kind, seated, tokens_estimated } = row as Record<string, unknown>
+    requireMember(`${field}.target_kind`, target_kind, INJECTED_KINDS)
+    if (typeof seated !== 'boolean')
+      throw new CaptureShapeError(`${field}.seated`, `must be a boolean, got ${typeOf(seated)}`)
+    requireTokens(`${field}.tokens_estimated`, tokens_estimated)
   })
 }
 
