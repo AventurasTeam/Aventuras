@@ -47,8 +47,9 @@ only the release app can bypass them:
 
 Rules for changing any of this:
 
-- Don't add people, teams or roles to a bypass list. If a release has to go out while Actions is
-  down, an admin turns the rulesets off for that release and back on after it.
+- Don't add people, teams or roles to a bypass list. In an emergency, such as a release that has to
+  go out while Actions is down, an admin turns off the rulesets in the way and turns them back on
+  afterwards.
 - Don't push the release with `GITHUB_TOKEN`. GitHub starts no workflow for a tag pushed with it, so
   nothing would build.
 - Keep the app's key in the `release` environment, not in the repository's secrets. A workflow on
