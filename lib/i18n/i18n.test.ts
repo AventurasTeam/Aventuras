@@ -24,7 +24,7 @@ describe('lib/i18n', () => {
     )
     expect(t('reader:send')).toBe('Send')
     expect(t('settings:tabs.diagnostics')).toBe('Diagnostics')
-    expect(t('settings:diagnosticsHub.comingSoon')).toBe('Diagnostics Hub — coming soon')
+    expect(t('diagnostics:hub.title')).toBe('Diagnostics')
     expect(t('storySettings:title')).toBe('Story Settings')
     expect(t('storySettings:tabs.memory')).toBe('Memory')
   })

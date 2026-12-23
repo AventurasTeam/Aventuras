@@ -615,8 +615,6 @@
     "writeFailed": "Couldn't save that setting. Try again."
   },
   "diagnosticsHub": {
-    "title": "Diagnostics Hub",
-    "comingSoon": "Diagnostics Hub — coming soon",
     "actionLabel": "Open Diagnostics Hub"
   },
   "themes": {
