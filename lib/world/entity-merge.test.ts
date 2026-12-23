@@ -311,15 +311,53 @@ describe('entityMergeActions — the canonical', () => {
     expect(merge({ canonical, loser }).actions).toStrictEqual([deleteLoser])
   })
 
-  it('writes a stored list back normalized when it was not', () => {
-    const canonical = entity('char_a', 'character', {
-      keywords: ['the courier', 'The Courier'],
-      tags: [' courier'],
+  // Stored before terms were cleaned: padded, repeated, a run of spaces, decomposed accents.
+  const LEGACY_TERMS: Partial<Entity> = {
+    keywords: ['the  courier', 'The Courier', 'Ame\u0301lie'],
+    tags: [' courier', 'iron  pact', 'nai\u0308ve'],
+  }
+
+  it("writes no list when only the canonical's stored spellings differ from the merged ones", () => {
+    const canonical = entity('char_a', 'character', LEGACY_TERMS)
+    const loser = entity('char_b', 'character', { keywords: ['the courier'], tags: ['courier'] })
+    expect(merge({ canonical, loser }).actions).toStrictEqual([deleteLoser])
+  })
+
+  it('writes a list it adds a term to whole and clean, legacy spellings and all', () => {
+    const canonical = entity('char_a', 'character', LEGACY_TERMS)
+    const loser = entity('char_b', 'character', {
+      keywords: ['Grey  Zoe\u0308'],
+      tags: ['Rene\u0301  sworn'],
     })
-    const { actions } = merge({ canonical, loser: entity('char_b', 'character') })
+    const { actions } = merge({ canonical, loser })
     expect(ofKind(actions, 'updateEntity')[0].payload.patch).toStrictEqual({
-      tags: ['courier'],
-      keywords: ['the courier'],
+      keywords: ['the courier', 'Am\u00e9lie', 'Grey Zo\u00eb'],
+      tags: ['courier', 'iron pact', 'na\u00efve', 'Ren\u00e9 sworn'],
+    })
+  })
+
+  it.each([
+    ['a run of spaces', 'iron  pact', ['courier', 'na\u00efve']],
+    ['decomposed accents', 'nai\u0308ve', ['courier', 'iron pact']],
+  ])(
+    'writes a list it drops a tag stored with %s from, the rest clean',
+    (_spelling, dropped, tags) => {
+      const canonical = entity('char_a', 'character', LEGACY_TERMS)
+      const { actions } = merge({
+        canonical,
+        loser: entity('char_b', 'character'),
+        deselectedTags: [dropped],
+      })
+      expect(ofKind(actions, 'updateEntity')[0].payload.patch).toStrictEqual({ tags })
+    },
+  )
+
+  it('adds the unkept name as a keyword single-spaced and composed', () => {
+    // Holds the canonical's name, so the two pair.
+    const loser = entity('char_b', 'character', { name: ' Kael  Ame\u0301lie \t Vane ' })
+    const { actions } = merge({ loser })
+    expect(ofKind(actions, 'updateEntity')[0].payload.patch).toStrictEqual({
+      keywords: ['Kael Am\u00e9lie Vane'],
     })
   })
 })

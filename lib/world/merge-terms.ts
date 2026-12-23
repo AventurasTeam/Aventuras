@@ -1,12 +1,12 @@
 import type { Entity } from '@/lib/db'
-import { dedupeTerms, normalizeTerm } from '@/lib/keyword-terms'
+import { cleanTerm, dedupeTerms, normalizeTerm } from '@/lib/keyword-terms'
 
 import { cleanList } from './draft-text'
 
 type TermSide = Pick<Entity, 'name' | 'tags' | 'keywords'>
 
 export type MergeDeselections = {
-  /** Tags the user dropped, matched trimmed. */
+  /** Tags the user dropped, matched by `cleanTerm`. */
   deselectedTags: readonly string[]
   /** Keywords the user dropped, matched by `normalizeTerm`. */
   deselectedKeywords: readonly string[]
@@ -32,12 +32,9 @@ function union(
   return [...own.filter(kept), ...added]
 }
 
-const uniqueTags = (tags: readonly string[]) => [...new Set(cleanList(tags))]
-const trimmed = (tag: string) => tag.trim()
-
 /**
- * The name the merge doesn't keep, as a keyword (world.md → Merge); null when the names match or
- * the merged row already answers to it (kept name, or either row's keywords).
+ * The name the merge doesn't keep, cleaned, as a keyword (world.md → Merge); null when the names
+ * match or the merged row already answers to it (kept name, or either row's keywords).
  */
 export function addedNameKeyword(
   rows: { canonical: TermSide; other: TermSide },
@@ -45,11 +42,19 @@ export function addedNameKeyword(
 ): string | null {
   const { canonical, other } = rows
   const kept = nameFromOther ? other.name : canonical.name
-  const notKept = (nameFromOther ? canonical.name : other.name).trim()
+  const notKept = cleanTerm(nameFromOther ? canonical.name : other.name)
   const key = normalizeTerm(notKept)
   if (key === '' || key === normalizeTerm(kept)) return null
   const keywords = [...canonical.keywords, ...other.keywords]
   return keywords.some((keyword) => normalizeTerm(keyword) === key) ? null : notKept
+}
+
+/**
+ * The canonical's tags and keywords as the merge's union builds them, for "did the merge change
+ * it": a legacy spelling alone is no change.
+ */
+export function mergeBaselineTerms(canonical: Pick<Entity, 'tags' | 'keywords'>): MergedTerms {
+  return { tags: cleanList(canonical.tags), keywords: dedupeTerms(canonical.keywords) }
 }
 
 /**
@@ -61,17 +66,13 @@ export function mergedTerms(
   choices: MergeTermChoices,
 ): MergedTerms {
   const { canonical, other } = rows
+  const own = mergeBaselineTerms(canonical)
   const name = addedNameKeyword(rows, choices.nameFromOther)
   const otherKeywords = dedupeTerms(other.keywords)
   return {
-    tags: union(
-      uniqueTags(canonical.tags),
-      uniqueTags(other.tags),
-      choices.deselectedTags,
-      trimmed,
-    ),
+    tags: union(own.tags, cleanList(other.tags), choices.deselectedTags, cleanTerm),
     keywords: union(
-      dedupeTerms(canonical.keywords),
+      own.keywords,
       name == null ? otherKeywords : [...otherKeywords, name],
       choices.deselectedKeywords,
       normalizeTerm,

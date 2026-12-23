@@ -13,7 +13,12 @@ import {
   mergeLinks,
   type MergeLinkInput,
 } from './merge-links'
-import { mergedTerms, type MergeDeselections, type MergedTerms } from './merge-terms'
+import {
+  mergeBaselineTerms,
+  mergedTerms,
+  type MergeDeselections,
+  type MergedTerms,
+} from './merge-terms'
 import { withPlacement } from './placement'
 
 export const MERGE_SCALARS = [
@@ -137,11 +142,13 @@ function canonicalPatch(input: MergeContext, merged: Merged): EntityPatch {
     else scalars.retiredReason = null
   }
   const { tags, keywords } = merged.terms
+  // As the union reads the canonical's lists: a legacy spelling alone writes nothing.
+  const baseline = mergeBaselineTerms(canonical)
   const state = canonicalStateAfter(input)
   const columns: EntityPatch = {
     ...scalars,
-    ...(sameList(tags, canonical.tags) ? {} : { tags }),
-    ...(sameList(keywords, canonical.keywords) ? {} : { keywords }),
+    ...(sameList(tags, baseline.tags) ? {} : { tags }),
+    ...(sameList(keywords, baseline.keywords) ? {} : { keywords }),
     ...(state == null ? {} : { state }),
   }
   const flag = canonicalFlagPatch(input, merged.side)

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { addedNameKeyword, mergedTerms, type MergeTermChoices } from './merge-terms'
+import {
+  addedNameKeyword,
+  mergeBaselineTerms,
+  mergedTerms,
+  type MergeTermChoices,
+} from './merge-terms'
 
 const NONE: MergeTermChoices = { deselectedTags: [], deselectedKeywords: [], nameFromOther: false }
 
@@ -40,7 +45,7 @@ describe('mergedTerms', () => {
     ).toStrictEqual(['The Courier', 'grey wolf'])
   })
 
-  it('drops deselected tags by their trimmed text and keywords by their normalized key', () => {
+  it('drops deselected tags by their cleaned text and keywords by their normalized key', () => {
     expect(
       mergedTerms(
         {
@@ -147,5 +152,65 @@ describe('mergedTerms — the name the merge does not keep', () => {
     expect(
       keywordsOf({ canonical, other: stormborn }, { deselectedKeywords: ['KAEL STORMBORN'] }),
     ).toStrictEqual(['the courier', 'Amber', 'the river gate'])
+  })
+})
+
+describe('mergedTerms — legacy spellings', () => {
+  it('drops a deselected tag whatever spelling the row stored it in', () => {
+    expect(
+      mergedTerms(
+        {
+          canonical: { name: 'Kael', tags: ['iron  pact', 'watch'], keywords: [] },
+          other: { name: 'Kael', tags: ['Ame\u0301lie', 'guard'], keywords: [] },
+        },
+        {
+          deselectedTags: ['iron  pact', 'Ame\u0301lie'],
+          deselectedKeywords: [],
+          nameFromOther: false,
+        },
+      ).tags,
+    ).toStrictEqual(['watch', 'guard'])
+  })
+
+  it('adds the unkept name single-spaced and composed, however it was typed', () => {
+    const rows = {
+      canonical: { name: 'Kael', tags: [], keywords: ['the courier'] },
+      other: { name: ' Ame\u0301lie \t Vane ', tags: [], keywords: [] },
+    }
+    expect(addedNameKeyword(rows, false)).toBe('Am\u00e9lie Vane')
+    expect(mergedTerms(rows, NONE).keywords).toStrictEqual(['the courier', 'Am\u00e9lie Vane'])
+  })
+
+  it('leaves the unkept name out when a keyword answers to it by normalizeTerm', () => {
+    const rows = {
+      canonical: { name: 'Kael', tags: [], keywords: ['am\u00e9lie vane'] },
+      other: { name: 'Ame\u0301lie  Vane', tags: [], keywords: [] },
+    }
+    expect(addedNameKeyword(rows, false)).toBeNull()
+    expect(mergedTerms(rows, NONE).keywords).toStrictEqual(['am\u00e9lie vane'])
+  })
+})
+
+describe('mergeBaselineTerms', () => {
+  it("reads the canonical's lists as the union builds them: cleaned, repeats and case variants once", () => {
+    expect(
+      mergeBaselineTerms({
+        tags: [' iron  pact', 'iron pact', '', 'Ame\u0301lie'],
+        keywords: ['the  courier', 'The Courier', 'Ame\u0301lie  Vane'],
+      }),
+    ).toStrictEqual({
+      tags: ['iron pact', 'Am\u00e9lie'],
+      keywords: ['the courier', 'Am\u00e9lie Vane'],
+    })
+  })
+
+  it('equals the merged lists of a merge that adds and drops no term', () => {
+    const canonical = {
+      name: 'Kael',
+      tags: ['iron  pact', 'iron pact'],
+      keywords: ['the  courier', 'The Courier'],
+    }
+    const other = { name: 'Kael', tags: ['iron pact'], keywords: ['THE COURIER'] }
+    expect(mergedTerms({ canonical, other }, NONE)).toStrictEqual(mergeBaselineTerms(canonical))
   })
 })
