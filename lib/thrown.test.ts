@@ -7,6 +7,13 @@ describe('messageOf', () => {
     expect(messageOf(new TypeError('bad input'))).toBe('bad input')
   })
 
+  it('stringifies an Error whose message is not a string', () => {
+    const numericMessage = new Error('replaced')
+    Object.defineProperty(numericMessage, 'message', { value: 7 })
+
+    expect(messageOf(numericMessage)).toBe('Error: 7')
+  })
+
   it('stringifies anything else thrown', () => {
     expect(messageOf('plain')).toBe('plain')
     expect(messageOf(42)).toBe('42')

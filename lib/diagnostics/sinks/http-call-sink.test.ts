@@ -233,6 +233,24 @@ describe('httpCallSink', () => {
     expect(rows.map((row) => 'errorName' in row)).toEqual([false, false, false])
   })
 
+  it('fails the row for an Error whose message is not a string, rather than throwing', () => {
+    const numericMessage = new TypeError('replaced')
+    Object.defineProperty(numericMessage, 'message', { value: 7 })
+    const id = httpCallSink.beginCall({
+      method: 'GET',
+      url: 'https://api.example.test/v1/models',
+      requestHeaders: {},
+    })
+
+    expect(() => httpCallSink.failCall(id, numericMessage)).not.toThrow()
+
+    expect(rowOf(id)).toMatchObject({
+      state: 'failed',
+      error: 'TypeError: 7',
+      errorName: 'TypeError',
+    })
+  })
+
   it('is a no-op while diagnostics are disabled', () => {
     configureDiagnosticsGate({ isEnabled: () => false, isDebugEnabled: () => false })
     const id = httpCallSink.beginCall({
