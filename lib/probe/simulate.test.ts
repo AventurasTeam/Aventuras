@@ -19,7 +19,14 @@ import {
   type RetrievalType,
 } from '@/lib/retrieval'
 
-import { allFixtures, oracleRank, passFixture, type SimFixture } from './__tests__/sim-fixtures'
+import {
+  allFixtures,
+  chapterOrderFixture,
+  chapterTailFixture,
+  oracleRank,
+  passFixture,
+  type SimFixture,
+} from './__tests__/sim-fixtures'
 
 const FIXTURES = await allFixtures()
 const MODES: ('light' | 'deep')[] = ['light', 'deep']
@@ -1230,7 +1237,7 @@ describe('simulateCapture — keyword-seats', () => {
       }
     })
 
-    it.each(['happenings', 'threads', 'chapters'] as const)(
+    it.each(['happenings', 'threads'] as const)(
       'leaves both faithful under a %s budget edit',
       (type) => {
         const payload = CASCADE[mode]
@@ -1238,6 +1245,17 @@ describe('simulateCapture — keyword-seats', () => {
         expect(view).toEqual(expectedView([]))
       },
     )
+
+    it('leaves both faithful under a chapters budget edit', () => {
+      const payload = CASCADE[mode]
+      const budget = payload.params.retrievalBudgets.chapters + 100
+      // The raised budget seats a chapter the capture cut, which moves the boost.
+      expect(seatsOf(oracleRank(CASCADE, 'chapters', { budget }))).not.toEqual(
+        seatsOf(oracleRank(CASCADE, 'chapters')),
+      )
+      const view = keywordView(simulateCapture(payload, budgetEdit(payload, 'chapters', 'up')))
+      expect(view).toEqual({ ...expectedView([]), happenings: 'chapter-boost' })
+    })
 
     it('leaves both faithful under a minScoreThreshold edit alone', () => {
       const payload = CASCADE[mode]
@@ -1290,5 +1308,207 @@ describe('simulateCapture — keyword-seats', () => {
 
     expect(result.types.lore).toEqual({ status: 'refused', reason: 'pre-filtered-row' })
     expect(faithfulnessOf(result, 'entities')).toBe('keyword-seats')
+  })
+})
+
+const [CHAPTER_TAIL, CHAPTER_ORDER] = await Promise.all([
+  chapterTailFixture(),
+  chapterOrderFixture(),
+])
+
+const boostView = (result: SimulationResult) => ({
+  happenings: faithfulnessOf(result, 'happenings'),
+  chapters: faithfulnessOf(result, 'chapters'),
+  threads: faithfulnessOf(result, 'threads'),
+  entities: faithfulnessOf(result, 'entities'),
+  lore: faithfulnessOf(result, 'lore'),
+})
+
+const FAITHFUL = { happenings: true, chapters: true, threads: true, entities: true, lore: true }
+const MARKED = { ...FAITHFUL, happenings: 'chapter-boost' }
+
+const chapterIds = (ranked: RankedType): string[] => ranked.selected.map((row) => row.id).sort()
+
+const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((id, i) => id === b[i])
+
+describe('simulateCapture — chapter-boost', () => {
+  const fixture = fixtureNamed('chapter-boost')
+
+  // A threshold whose oracle chapter set differs from (moves) or matches (keeps) the captured one.
+  const thresholdThat = (moves: boolean): number => {
+    const before = chapterIds(oracleRank(fixture, 'chapters'))
+    const found = thresholdsOf(fixture.light).find((threshold) => {
+      const params = withParams(fixture, { minScoreThreshold: threshold })
+      return sameIds(chapterIds(oracleRank(fixture, 'chapters', { params })), before) !== moves
+    })
+    if (found === undefined)
+      throw new Error(`no threshold ${moves ? 'moves' : 'keeps'} the captured chapter set`)
+    return found
+  }
+
+  it('holds happenings its captured chapters boosted', () => {
+    expect(fixture.light.pools.happenings.some((row) => row.chapter_boost_applied)).toBe(true)
+  })
+
+  describe.each(MODES)('on a %s capture', (mode) => {
+    it('marks happenings when a threshold edit moves the chapter set', () => {
+      const minScoreThreshold = thresholdThat(true)
+      expect(boostView(simulateCapture(fixture[mode], { ranker: { minScoreThreshold } }))).toEqual(
+        MARKED,
+      )
+    })
+
+    it('leaves happenings faithful when a threshold edit keeps the chapter set', () => {
+      const minScoreThreshold = thresholdThat(false)
+      expect(boostView(simulateCapture(fixture[mode], { ranker: { minScoreThreshold } }))).toEqual(
+        FAITHFUL,
+      )
+    })
+
+    it('marks happenings when a chapters budget edit moves the chapter set', () => {
+      // One token short of what chapters spent, so the last chapter seated no longer fits.
+      const budget = Math.max(0, fixture[mode].funnels.chapters.tokens_used - 1)
+      expect(
+        sameIds(
+          chapterIds(oracleRank(fixture, 'chapters', { budget })),
+          chapterIds(oracleRank(fixture, 'chapters')),
+        ),
+      ).toBe(false)
+      expect(boostView(simulateCapture(fixture[mode], { budgets: { chapters: budget } }))).toEqual(
+        MARKED,
+      )
+    })
+
+    it('leaves happenings faithful when a chapters budget edit keeps the chapter set', () => {
+      // Exactly what chapters spent: a different budget that seats the same two.
+      const budget = fixture[mode].funnels.chapters.tokens_used
+      expect(budget).not.toBe(fixture[mode].params.retrievalBudgets.chapters)
+      expect(chapterIds(oracleRank(fixture, 'chapters', { budget }))).toEqual(['ch_1', 'ch_2'])
+      expect(boostView(simulateCapture(fixture[mode], { budgets: { chapters: budget } }))).toEqual(
+        FAITHFUL,
+      )
+    })
+
+    it('marks happenings when a chapters budget edit only adds a chapter', () => {
+      const budget = fixture[mode].params.retrievalBudgets.chapters + 1
+      expect(chapterIds(oracleRank(fixture, 'chapters'))).toEqual(['ch_1', 'ch_2'])
+      expect(chapterIds(oracleRank(fixture, 'chapters', { budget }))).toEqual([
+        'ch_1',
+        'ch_2',
+        'ch_3',
+      ])
+      expect(boostView(simulateCapture(fixture[mode], { budgets: { chapters: budget } }))).toEqual(
+        MARKED,
+      )
+    })
+
+    it('still returns the computed happenings result when marked', () => {
+      const payload = fixture[mode]
+      const chapters = payload.funnels.chapters.tokens_used - 1
+      const happenings = payload.funnels.happenings.tokens_used - 1
+      const ranked = oracleRank(fixture, 'happenings', { budget: happenings })
+      expect(seatsOf(ranked)).not.toEqual(seatsOf(oracleRank(fixture, 'happenings')))
+
+      const result = simulateCapture(payload, { budgets: { chapters, happenings } })
+
+      expect(boostView(result)).toEqual(MARKED)
+      expectAsRanked(simulationOf(result, 'happenings'), payload, 'happenings', ranked)
+    })
+  })
+})
+
+describe('simulateCapture — the chapter set is compared by membership', () => {
+  const fixture = CHAPTER_ORDER
+  const inOrder = (ranked: RankedType): string[] => ranked.selected.map((row) => row.id)
+
+  it.each(MODES)('marks happenings when a %s capture swaps one chapter for another', (mode) => {
+    const payload = fixture[mode]
+    const costOf = (id: string): number =>
+      payload.pools.chapters.find((row) => row.target_id === id)?.tokens_estimated ?? Number.NaN
+    const budget = costOf('ch_1') + costOf('ch_3')
+    expect(chapterIds(oracleRank(fixture, 'chapters'))).toEqual(['ch_1', 'ch_2'])
+    expect(chapterIds(oracleRank(fixture, 'chapters', { budget }))).toEqual(['ch_1', 'ch_3'])
+
+    expect(boostView(simulateCapture(payload, { budgets: { chapters: budget } }))).toEqual(MARKED)
+  })
+
+  it('leaves happenings faithful when a weights edit only reorders the chapters', () => {
+    const weights = { action: 0.1 }
+    const params = withParams(fixture, {
+      weights: { ...fixture.inputs.params.weights, ...weights },
+    })
+    const ranked = oracleRank(fixture, 'chapters', { params })
+    expect(inOrder(oracleRank(fixture, 'chapters'))).toEqual(['ch_1', 'ch_2'])
+    expect(inOrder(ranked)).toEqual(['ch_2', 'ch_1'])
+
+    const result = simulateCapture(fixture.deep, { ranker: { weights } })
+
+    expect(boostView(result)).toEqual(FAITHFUL)
+    expectAsRanked(simulationOf(result, 'chapters'), fixture.deep, 'chapters', ranked)
+  })
+})
+
+describe('simulateCapture — a moved chapter set beside a keyword budget', () => {
+  it.each(MODES)('marks both reasons on a %s capture', (mode) => {
+    const payload = CASCADE[mode]
+    const chapters = 100_000
+    const entities = payload.params.retrievalBudgets.entities + 100
+    expect(chapterIds(oracleRank(CASCADE, 'chapters', { budget: chapters }))).not.toEqual(
+      chapterIds(oracleRank(CASCADE, 'chapters')),
+    )
+
+    const result = simulateCapture(payload, { budgets: { chapters, entities } })
+
+    expect(boostView(result)).toEqual({
+      ...MARKED,
+      entities: 'keyword-seats',
+      lore: 'keyword-seats',
+    })
+    const budgets: Partial<Record<RetrievalType, number>> = { chapters, entities }
+    for (const type of TYPES) {
+      const ranked = oracleRank(CASCADE, type, { budget: budgets[type] })
+      expectAsRanked(simulationOf(result, type), payload, type, ranked)
+    }
+  })
+})
+
+describe('simulateCapture — a refused chapters pool', () => {
+  const fixture = CHAPTER_TAIL
+  const KW_BOOST = 0.6
+
+  it('holds a chapter tail and boosted happenings, and is faithful under no edit', () => {
+    const idsWhere = (type: RetrievalType, matches: (row: CaptureCandidate) => boolean): string[] =>
+      fixture.deep.pools[type]
+        .filter(matches)
+        .map((row) => row.target_id)
+        .sort()
+
+    expect(idsWhere('chapters', (row) => row.selected)).toEqual([
+      'chap_tail_0',
+      'chap_tail_1',
+      'chap_tail_2',
+    ])
+    expect(idsWhere('chapters', (row) => row.drop_reason === 'pre_filtered')).toEqual([
+      'chap_tail_3',
+      'chap_tail_4',
+    ])
+    expect(idsWhere('chapters', (row) => row.kw_boost_value > 0)).toEqual(['chap_tail_4'])
+    expect(idsWhere('happenings', (row) => row.chapter_boost_applied)).toEqual(['hap_tail_0'])
+    expect(boostView(simulateCapture(fixture.deep, {}))).toEqual(FAITHFUL)
+  })
+
+  it('marks happenings chapter-boost when a kwBoost edit refuses chapters', () => {
+    const params = withParams(fixture, { kwBoost: KW_BOOST })
+    const ranked = (type: RetrievalType) => oracleRank(fixture, type, { params })
+    expect(promotesTail(fixture.deep, 'chapters', ranked('chapters'))).toBe(true)
+    expect(promotesTail(fixture.deep, 'happenings', ranked('happenings'))).toBe(false)
+
+    const result = simulateCapture(fixture.deep, { ranker: { kwBoost: KW_BOOST } })
+
+    expect(result.types.chapters).toEqual({ status: 'refused', reason: 'pre-filtered-row' })
+    expect(boostView(result)).toEqual({ ...MARKED, chapters: 'refused' })
+    for (const type of TYPES.filter((t) => t !== 'chapters'))
+      expectAsRanked(simulationOf(result, type), fixture.deep, type, ranked(type))
   })
 })

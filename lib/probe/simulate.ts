@@ -424,12 +424,29 @@ function keywordSeatTypes(
   })
 }
 
+// Happenings keep the boost the captured chapter set gave them, on both paths, so a moved set
+// leaves them scored against a set the edit doesn't seat.
+function chapterSetMoved(
+  payload: ProbeCapturePayload,
+  chapters: TypeSimulation | TypeRefusal,
+): boolean {
+  // A refused chapters result has no simulated set, so it can't be shown unmoved.
+  if (chapters.status === 'refused') return true
+  const captured = new Set(
+    payload.pools.chapters.filter((row) => row.selected).map((row) => row.target_id),
+  )
+  const simulated = new Set(chapters.selection.map((seat) => seat.target_id))
+  return simulated.size !== captured.size || [...simulated].some((id) => !captured.has(id))
+}
+
 function unfaithfulReasons(
   payload: ProbeCapturePayload,
   leaves: ReadonlySet<string>,
+  types: SimulationResult['types'],
 ): Partial<Record<RetrievalType, UnfaithfulReason>> {
   const reasons: Partial<Record<RetrievalType, UnfaithfulReason>> = {}
   for (const type of keywordSeatTypes(payload, leaves)) reasons[type] = 'keyword-seats'
+  if (chapterSetMoved(payload, types.chapters)) reasons.happenings = 'chapter-boost'
   return reasons
 }
 
@@ -480,6 +497,6 @@ export function simulateCapture(
   }
   return {
     mode: payload.capture_mode,
-    types: markUnfaithful(types, unfaithfulReasons(payload, leaves)),
+    types: markUnfaithful(types, unfaithfulReasons(payload, leaves, types)),
   }
 }

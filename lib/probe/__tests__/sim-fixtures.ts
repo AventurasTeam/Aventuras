@@ -758,19 +758,120 @@ export async function craftedFixtures(): Promise<SimFixture[]> {
   ])
 }
 
-export async function chapterBoostFixture(): Promise<SimFixture> {
-  const sized = rankPerType(BOOST_CHAPTERS, 'chapters', CRAFTED_BUDGET, {
+// A token short of every chapter: the last one ranked overflows, and one more token seats it.
+function shortOfAll(chapters: readonly Candidate[]): number {
+  const sized = rankPerType(chapters, 'chapters', CRAFTED_BUDGET, {
     params: RANKER_DEFAULTS,
     querySlots: queryStack().slots,
     chapterRanges: BOOST_RANGES,
     countTokens,
   })
-  // A token short of all three: ch_3 overflows, and one more token seats it.
-  const chaptersBudget = sized.traces.reduce((sum, t) => sum + (t.tokensEstimated ?? 0), 0) - 1
+  return sized.traces.reduce((sum, t) => sum + (t.tokensEstimated ?? 0), 0) - 1
+}
+
+export async function chapterBoostFixture(): Promise<SimFixture> {
   return craftedFixture(
     'chapter-boost',
     { chapters: BOOST_CHAPTERS, happenings: BOOST_HAPPENINGS, threads: BOOST_THREADS },
-    { budgets: { chapters: chaptersBudget }, chapterRanges: BOOST_RANGES },
+    { budgets: { chapters: shortOfAll(BOOST_CHAPTERS) }, chapterRanges: BOOST_RANGES },
+  )
+}
+
+const ORDER_SIMS = [
+  [0.9, 0.5, 0.5],
+  [0.5, 0.75, 0.7],
+  [0.4, 0.6, 0.6],
+]
+
+/**
+ * The boost chapters with the third cheaper than the second, so one budget seats it in the
+ * second's place, and with sims a weights edit can reorder.
+ */
+export async function chapterOrderFixture(): Promise<SimFixture> {
+  const chapters = BOOST_CHAPTERS.map((row, i) => ({
+    ...row,
+    sims: ORDER_SIMS[i],
+    renderedText: i === 2 ? 'The siege\nThe bridge fell.\nwar' : row.renderedText,
+  }))
+  return craftedFixture(
+    'chapter-order',
+    { chapters, happenings: BOOST_HAPPENINGS },
+    { budgets: { chapters: shortOfAll(chapters) }, chapterRanges: BOOST_RANGES },
+  )
+}
+
+const TAIL_CHAPTER_PROSE = [
+  'The guild closed the first flood ledger with one line in red ink and no signature.',
+  'Mira learned the second tide table by heart before the archive doors were sealed.',
+  'The third night of the siege took the bridge and the gatehouse into the river.',
+  'Halvard bought passage south with a ledger he would never describe to anyone.',
+  'The tide rose past the second shelf, and the older rolls went up to the gallery.',
+]
+
+const TAIL_HAPPENING_PROSE = [
+  'Mira copied the red line from the flood ledger into her own notebook that night.',
+  'A courier left the west gate at dawn with an empty seal case and no escort.',
+]
+
+// Three equal sims per row, so each chapter blends to its own value under any weights.
+const TAIL_CHAPTER_SIMS = [0.8, 0.75, 0.7, 0.62, 0.55]
+
+const tailVector = (axis: number): Float32Array => {
+  const raw = Array.from({ length: 5 }, (_, j) => (j === axis ? 1 : 0.1 + 0.04 * ((axis + j) % 5)))
+  const norm = Math.hypot(...raw)
+  return Float32Array.from(raw, (x) => x / norm)
+}
+
+const tailChapter = (i: number): Candidate => ({
+  kind: 'chapter',
+  id: `chap_tail_${i}`,
+  displayName: `Chapter ${i + 1}`,
+  chapterNumber: i + 1,
+  renderedText: TAIL_CHAPTER_PROSE[i],
+  sims: [TAIL_CHAPTER_SIMS[i], TAIL_CHAPTER_SIMS[i], TAIL_CHAPTER_SIMS[i]],
+  vector: tailVector(i),
+  chaptersOld: 0,
+  pinSignal: 0,
+  // The weakest chapter alone has a hit: fourth of five at the default kwBoost, so cut by a top-3
+  // pre-filter, and first of five once kwBoost reaches 0.6.
+  keywordHits: i === 4 ? ['tide'] : [],
+  embeddingStale: false,
+})
+
+const tailHappening = (i: number, occurredAtEntryId: string | null): Candidate => ({
+  kind: 'happening',
+  id: `hap_tail_${i}`,
+  displayName: `Happening ${i + 1}`,
+  renderedText: TAIL_HAPPENING_PROSE[i],
+  sims: [0.7 - 0.1 * i, 0.68 - 0.1 * i, 0.66 - 0.1 * i],
+  vector: tailVector(i),
+  chaptersOld: 0,
+  pinSignal: 0,
+  keywordHits: [],
+  embeddingStale: false,
+  commonKnowledge: false,
+  occurredAtEntryId,
+  awarenessIds: [`aw_tail_${i}`],
+})
+
+/**
+ * Five chapters cut at the top three, the tail holding a row a kwBoost edit lifts; happenings
+ * ranked with the chapters' selection.
+ */
+export async function chapterTailFixture(): Promise<SimFixture> {
+  const chapters = [0, 1, 2, 3, 4].map(tailChapter)
+  return craftedFixture(
+    'chapter-tail',
+    {
+      chapters,
+      // Two rows, under the top-3 cut, so no happenings row can be promoted; the first lies in the
+      // top chapter's range and is boosted.
+      happenings: [tailHappening(0, 'e_tail_0'), tailHappening(1, null)],
+    },
+    {
+      params: { ...RANKER_DEFAULTS, preFilterTopN: 3 },
+      chapterRanges: new Map(chapters.map((c, i) => [c.id, new Set([`e_tail_${i}`])])),
+    },
   )
 }
 
