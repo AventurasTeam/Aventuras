@@ -1392,6 +1392,15 @@ describe('captureFailureDetail', () => {
     )
   })
 
+  it("redacts a secret in a failed query's cause", () => {
+    registerProviderSecrets({ apiKey: SECRET })
+    const refused = new Error(`near "${SECRET}": syntax error`)
+
+    expect(captureFailureDetail(new DrizzleQueryError('select 1', [], refused))).toBe(
+      'near "***": syntax error',
+    )
+  })
+
   it('keeps the message of a failed query with no cause', () => {
     expect(captureFailureDetail(new DrizzleQueryError('select 1', ['Mira']))).toBe(
       'Failed query: select 1\nparams: Mira',
