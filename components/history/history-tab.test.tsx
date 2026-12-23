@@ -16,6 +16,7 @@ import {
   type HistoryQuery,
   type HistoryRow,
   type HistoryTable,
+  type ProseContext,
 } from '@/lib/history'
 import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
 import {
@@ -58,6 +59,22 @@ const entryIndex = vi.hoisted(() => ({
   retry: () => {},
 }))
 vi.mock('@/hooks/use-entry-index', () => ({ useEntryIndex: () => entryIndex }))
+
+// Every context the host hands the prose. World's chapter and world-time lookups show in no
+// output, since none of its seven tables holds either field.
+const prose = vi.hoisted(() => ({ contexts: [] as ProseContext[] }))
+vi.mock('@/lib/history', async (importOriginal) => {
+  const actual = await importOriginal<{
+    diffProse: (entry: DiffCacheEntry, context: ProseContext) => string | null
+  }>()
+  return {
+    ...actual,
+    diffProse: (entry: DiffCacheEntry, context: ProseContext) => {
+      prose.contexts.push(context)
+      return actual.diffProse(entry, context)
+    },
+  }
+})
 
 const BRANCH = 'br_1'
 
@@ -684,6 +701,23 @@ describe('HistoryTab change prose', () => {
     expect((await firstRow())?.summary).toBe('Modified Voice')
     await act(async () => walk.resolve(walked({ [VOICE.id]: VOICE_ENTRY })))
     await waitFor(() => expect(view.props?.rows[0]?.summary).toBe(VOICE_PROSE))
+  })
+
+  it('hands the prose lookups that resolve no chapter and no world time', async () => {
+    prose.contexts.length = 0
+    const diffs = createDiffCache({ walk: async () => walked({ [VOICE.id]: VOICE_ENTRY }) })
+    renderTab(
+      loader(() => [own(VOICE)]),
+      'char_aria',
+      'entities',
+      { diffs },
+    )
+    await waitFor(() => expect(view.props?.rows[0]?.summary).toBe(VOICE_PROSE))
+    expect(prose.contexts.length).toBeGreaterThan(0)
+    for (const context of prose.contexts) {
+      expect(context.chapterLabel('chap_3')).toBeNull()
+      expect(context.formatWorldTime(3600)).toBeNull()
+    }
   })
 
   it("shows the prose under a client whose queries go stale at once, as TanStack's default does", async () => {

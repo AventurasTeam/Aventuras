@@ -147,6 +147,9 @@ function changeProse(
     ...target,
     liveName,
     entryLabel,
+    // None of World's and Plot's seven tables holds a chapter or a world time.
+    chapterLabel: () => null,
+    formatWorldTime: () => null,
     onMistyped: (path) => onMistyped({ entry, delta: row.delta, path }),
   })
 }

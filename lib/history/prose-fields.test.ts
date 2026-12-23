@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  chapterIdsOf,
   DIFF_TABLES,
   diffPaths,
   entryIdsOf,
@@ -118,6 +119,13 @@ const NO_WORDING: readonly [DiffTable, string][] = [
   ['entry_assets', 'assetId'],
 ]
 
+// world.md → Change prose, the Kind table's rows for the five Diagnostics tables.
+const DIAGNOSTICS_KIND_TABLE: readonly [DiffTable, string, ProseFieldKind][] = [
+  ['story_entries', 'chapterId', 'chapterRef'],
+  ['story_entries', 'metadata.worldTime', 'worldTime'],
+  ['branch_era_flips', 'atWorldtime', 'worldTime'],
+]
+
 describe('DIFF_TABLES', () => {
   it('lists the four row tables, the three link tables, then the five Diagnostics tables', () => {
     expect(DIFF_TABLES).toEqual([
@@ -139,6 +147,10 @@ describe('DIFF_TABLES', () => {
 
 describe('proseFieldOf', () => {
   it.each(KIND_TABLE)('reads %s %s as %s', (table, path, kind) => {
+    expect(proseFieldOf(table, path)).toBe(kind)
+  })
+
+  it.each(DIAGNOSTICS_KIND_TABLE)('reads %s %s as %s', (table, path, kind) => {
     expect(proseFieldOf(table, path)).toBe(kind)
   })
 
@@ -510,6 +522,53 @@ describe('entryIdsOf', () => {
         old: { state: { faction_id: null } },
         new: { state: { faction_id: 'fac_iron' } },
       }),
+    ).toEqual([])
+  })
+})
+
+describe('chapterIdsOf', () => {
+  it('lists the chapter ids on both sides of a chapter stamp, each once', () => {
+    expect(
+      chapterIdsOf('story_entries', {
+        old: { chapterId: 'chap_2' },
+        new: { chapterId: 'chap_3', content: 'the courier rode north' },
+      }),
+    ).toEqual(['chap_2', 'chap_3'])
+    expect(
+      chapterIdsOf('story_entries', { old: { chapterId: null }, new: { chapterId: 'chap_3' } }),
+    ).toEqual(['chap_3'])
+    expect(
+      chapterIdsOf('story_entries', { old: { chapterId: '' }, new: { chapterId: 'chap_3' } }),
+    ).toEqual(['chap_3'])
+    expect(
+      chapterIdsOf('story_entries', { old: { chapterId: 'chap_3' }, new: { chapterId: 'chap_3' } }),
+    ).toEqual(['chap_3'])
+  })
+
+  it('reads only the paths old names', () => {
+    expect(
+      chapterIdsOf('story_entries', {
+        old: { content: 'the courier rode north' },
+        new: { content: 'the courier turned back', chapterId: 'chap_3' },
+      }),
+    ).toEqual([])
+  })
+
+  it.each<DiffTable>([
+    'entities',
+    'lore',
+    'threads',
+    'happenings',
+    'character_relationships',
+    'happening_involvements',
+    'happening_awareness',
+    'chapters',
+    'translations',
+    'branch_era_flips',
+    'entry_assets',
+  ])('lists nothing for an entry of %s', (table) => {
+    expect(
+      chapterIdsOf(table, { old: { chapterId: 'chap_2' }, new: { chapterId: 'chap_3' } }),
     ).toEqual([])
   })
 })

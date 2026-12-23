@@ -35,6 +35,8 @@ export type ProseFieldKind =
   | 'lastSeen'
   | 'placement'
   | 'collision'
+  | 'chapterRef'
+  | 'worldTime'
 
 /** A diff entry's two sides, as the cache stores them. */
 export type DiffValues = {
@@ -118,6 +120,8 @@ const HAPPENING: Kinds = {
 const STORY_ENTRY: Kinds = {
   content: 'text',
   contentTokens: 'number',
+  chapterId: 'chapterRef',
+  'metadata.worldTime': 'worldTime',
   'metadata.summary': 'text',
   'metadata.model': 'text',
   'metadata.reasoning': 'text',
@@ -153,7 +157,7 @@ const KINDS: Readonly<Record<DiffTable, Kinds>> = {
   story_entries: STORY_ENTRY,
   chapters: CHAPTER,
   translations: { translatedText: 'text' },
-  branch_era_flips: { eraName: 'text' },
+  branch_era_flips: { atWorldtime: 'worldTime', eraName: 'text' },
   entry_assets: { role: 'text', position: 'number' },
 }
 
@@ -272,6 +276,19 @@ export function entryIdsOf(table: DiffTable, entry: DiffValues): string[] {
       const value = valueAt(side, path)
       if (kind === 'entryRef') add(value)
       else if (kind === 'lastSeen' && isJsonObject(value)) add(value.entryId)
+    }
+  }
+  return [...ids]
+}
+
+/** Every chapter id the entry's prose names, either side: its chapter refs, each once. */
+export function chapterIdsOf(table: DiffTable, entry: DiffValues): string[] {
+  const ids = new Set<string>()
+  for (const path of diffPaths(table, entry)) {
+    if (proseFieldOf(table, path) !== 'chapterRef') continue
+    for (const side of [entry.old, entry.new]) {
+      const value = valueAt(side, path)
+      if (typeof value === 'string' && value !== '') ids.add(value)
     }
   }
   return [...ids]

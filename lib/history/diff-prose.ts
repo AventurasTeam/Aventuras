@@ -25,6 +25,10 @@ export type ProseContext = ProseTarget & {
   liveName: (id: string) => string | null
   /** `entry #n` for an entry the branch's index holds, else null. */
   entryLabel: (entryId: string) => string | null
+  /** `Chapter <seq>` or `Chapter <seq> · <title>` on the row's branch; null (or '') when unresolved. */
+  chapterLabel: (chapterId: string) => string | null
+  /** The story calendar's label for `seconds` on the row's branch; null (or '') when none resolves. */
+  formatWorldTime: (seconds: number) => string | null
   /** Hears the first path whose value isn't its field's type; `diffProse` then returns null. */
   onMistyped: (path: string) => void
 }
@@ -331,6 +335,39 @@ function entryRefChange({ path, old, new: next }: At, context: ProseContext): Ch
   return changed(entryText(old, context), entryText(next, context))
 }
 
+// A host lookup's '' is no label, so a side never reads blank.
+const labelOrNull = (label: string | null): string | null => (label === '' ? null : label)
+
+function chapterText(id: string | null | undefined, context: ProseContext): string {
+  if (id == null || id === '') return none()
+  return labelOrNull(context.chapterLabel(id)) ?? t('history:unknownChapter')
+}
+
+function chapterRefChange({ path, old, new: next }: At, context: ProseContext): Change {
+  if (!isNullableString(old) || !isNullableString(next)) return mistypedAt(path)
+  if (sameScalar(old, next)) return SAME
+  return changed(chapterText(old, context), chapterText(next, context))
+}
+
+const isNullableSeconds = (value: unknown): value is number | null | undefined =>
+  value == null || (typeof value === 'number' && value >= 0)
+
+const secondsText = (seconds: number | null | undefined): string =>
+  seconds == null ? none() : t('history:prose.seconds', { count: seconds })
+
+// Compares raw seconds; a coarse calendar that labels two moments alike reads both in seconds.
+function worldTimeChange({ path, old, new: next }: At, context: ProseContext): Change {
+  if (!isNullableSeconds(old) || !isNullableSeconds(next)) return mistypedAt(path)
+  if (sameScalar(old, next)) return SAME
+  const shown = (seconds: number | null | undefined): string =>
+    seconds == null
+      ? none()
+      : (labelOrNull(context.formatWorldTime(seconds)) ?? secondsText(seconds))
+  const before = shown(old)
+  const after = shown(next)
+  return before === after ? changed(secondsText(old), secondsText(next)) : changed(before, after)
+}
+
 type Seen = { readonly entryId: string; readonly locationId: string | null }
 
 function seenOf(value: unknown): Seen | null | undefined {
@@ -461,6 +498,10 @@ function changeOf(kind: ProseFieldKind, at: At, context: ProseContext): Change {
       return placementChange(at, context)
     case 'collision':
       return collisionChange(at, context)
+    case 'chapterRef':
+      return chapterRefChange(at, context)
+    case 'worldTime':
+      return worldTimeChange(at, context)
   }
 }
 

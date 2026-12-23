@@ -10,9 +10,18 @@ const entryOf = (
   names: Record<string, string> = {},
 ): DiffCacheEntry => ({ old, new: next, names })
 
-type Lookups = Pick<ProseContext, 'liveName' | 'entryLabel' | 'onMistyped'>
+type Lookups = Pick<
+  ProseContext,
+  'liveName' | 'entryLabel' | 'chapterLabel' | 'formatWorldTime' | 'onMistyped'
+>
 
-const NO_LOOKUPS: Lookups = { liveName: () => null, entryLabel: () => null, onMistyped: () => {} }
+const NO_LOOKUPS: Lookups = {
+  liveName: () => null,
+  entryLabel: () => null,
+  chapterLabel: () => null,
+  formatWorldTime: () => null,
+  onMistyped: () => {},
+}
 
 const contextOf = (
   table: Exclude<DiffTable, 'character_relationships'>,
@@ -1234,5 +1243,140 @@ describe('diffProse — a value holding placeholder text', () => {
     expect(
       diffProse(entryOf({ tags: ['{{new}} pact'] }, { tags: ['{{New}} Pact'] }), contextOf('lore')),
     ).toBe('Tags: respelled "{{new}} pact" as "{{New}} Pact"')
+  })
+})
+
+// A story entry's whole metadata after the change: the walk picks the column whole.
+const SCENE = { sceneEntities: [], currentLocationId: null, worldTime: 0 }
+
+const calendar =
+  (labels: Readonly<Record<string, string>>) =>
+  (seconds: number): string | null =>
+    lookup(labels)(String(seconds))
+
+describe('diffProse — chapter refs', () => {
+  const STAMPED = contextOf('story_entries', {
+    chapterLabel: lookup({ chap_3: 'Chapter 3', chap_4: 'Chapter 4 · The Gate' }),
+  })
+
+  it("reads a chapter by the host's label, none for a null side", () => {
+    expect(diffProse(entryOf({ chapterId: null }, { chapterId: 'chap_3' }), STAMPED)).toBe(
+      'Chapter: none → Chapter 3',
+    )
+    expect(diffProse(entryOf({ chapterId: 'chap_3' }, { chapterId: 'chap_4' }), STAMPED)).toBe(
+      'Chapter: Chapter 3 → Chapter 4 · The Gate',
+    )
+  })
+
+  it('reads Unknown chapter when the lookup returns null or an empty label', () => {
+    const entry = entryOf({ chapterId: null }, { chapterId: 'chap_3' })
+    expect(diffProse(entry, contextOf('story_entries', { chapterLabel: () => null }))).toBe(
+      'Chapter: none → Unknown chapter',
+    )
+    expect(diffProse(entry, contextOf('story_entries', { chapterLabel: () => '' }))).toBe(
+      'Chapter: none → Unknown chapter',
+    )
+  })
+
+  it('renders nothing for an unchanged chapter', () => {
+    expect(diffProse(entryOf({ chapterId: 'chap_3' }, { chapterId: 'chap_3' }), STAMPED)).toBeNull()
+    expect(diffProse(entryOf({ chapterId: '' }, { chapterId: null }), STAMPED)).toBeNull()
+  })
+
+  it('reports a chapter id that is not a string, on either side', () => {
+    const reported: string[] = []
+    const context = contextOf('story_entries', { onMistyped: (path) => reported.push(path) })
+    expect(diffProse(entryOf({ chapterId: null }, { chapterId: 3 }), context)).toBeNull()
+    expect(diffProse(entryOf({ chapterId: 3 }, { chapterId: 'chap_3' }), context)).toBeNull()
+    expect(reported).toEqual(['chapterId', 'chapterId'])
+  })
+})
+
+describe('diffProse — world time', () => {
+  const CLOCK = calendar({
+    '3600': 'Day 1, 01:00',
+    '7200': 'Day 1, 02:00',
+    '28800': 'Day 1, 08:00',
+    '34200': 'Day 1, 09:30',
+  })
+  const ENTRY = contextOf('story_entries', { formatWorldTime: CLOCK })
+  const FLIP = contextOf('branch_era_flips', { formatWorldTime: CLOCK })
+
+  it("reads each side by the story calendar's label", () => {
+    expect(
+      diffProse(
+        entryOf({ metadata: { worldTime: 28800 } }, { metadata: { ...SCENE, worldTime: 34200 } }),
+        ENTRY,
+      ),
+    ).toBe('World time: Day 1, 08:00 → Day 1, 09:30')
+    expect(
+      diffProse(entryOf({ atWorldtime: 3600 }, { atWorldtime: 7200, eraName: 'The Dawn' }), FLIP),
+    ).toBe('World time: Day 1, 01:00 → Day 1, 02:00')
+  })
+
+  it('reads raw seconds when the lookup returns null or an empty label', () => {
+    const entry = entryOf({ atWorldtime: 3600 }, { atWorldtime: 7200 })
+    expect(diffProse(entry, contextOf('branch_era_flips'))).toBe('World time: 3600s → 7200s')
+    expect(diffProse(entry, contextOf('branch_era_flips', { formatWorldTime: () => '' }))).toBe(
+      'World time: 3600s → 7200s',
+    )
+    const halfLabelled = calendar({ '3600': '', '7200': 'Day 1, 02:00' })
+    expect(diffProse(entry, contextOf('branch_era_flips', { formatWorldTime: halfLabelled }))).toBe(
+      'World time: 3600s → Day 1, 02:00',
+    )
+  })
+
+  it('reads in seconds only the side the calendar has no label for', () => {
+    expect(diffProse(entryOf({ atWorldtime: 3600 }, { atWorldtime: 5400 }), FLIP)).toBe(
+      'World time: Day 1, 01:00 → 5400s',
+    )
+  })
+
+  it('reads both sides in seconds when a coarse calendar labels two moments alike', () => {
+    const coarse = contextOf('branch_era_flips', { formatWorldTime: () => 'Day 1' })
+    expect(diffProse(entryOf({ atWorldtime: 3600 }, { atWorldtime: 7200 }), coarse)).toBe(
+      'World time: 3600s → 7200s',
+    )
+  })
+
+  it('renders nothing for equal seconds, reads none for a null side, and 0 as a moment', () => {
+    expect(
+      diffProse(
+        entryOf({ metadata: { worldTime: 3600 } }, { metadata: { ...SCENE, worldTime: 3600 } }),
+        ENTRY,
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf({ metadata: { worldTime: null } }, { metadata: { ...SCENE, worldTime: 3600 } }),
+        ENTRY,
+      ),
+    ).toBe('World time: none → Day 1, 01:00')
+    expect(
+      diffProse(
+        entryOf({ metadata: { worldTime: 0 } }, { metadata: { ...SCENE, worldTime: 3600 } }),
+        contextOf('story_entries'),
+      ),
+    ).toBe('World time: 0s → 3600s')
+  })
+
+  it('reports a negative world time and one that is not a number', () => {
+    const reported: string[] = []
+    const onMistyped = (path: string) => {
+      reported.push(path)
+    }
+    expect(
+      diffProse(
+        entryOf({ metadata: { worldTime: 3600 } }, { metadata: { ...SCENE, worldTime: -1 } }),
+        contextOf('story_entries', { onMistyped }),
+      ),
+    ).toBeNull()
+    expect(
+      diffProse(
+        entryOf({ atWorldtime: '3600' }, { atWorldtime: 7200 }),
+        contextOf('branch_era_flips', { onMistyped }),
+      ),
+    ).toBeNull()
+    expect(reported).toEqual(['metadata.worldTime', 'atWorldtime'])
   })
 })

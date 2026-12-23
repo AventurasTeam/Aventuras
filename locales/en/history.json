@@ -35,6 +35,7 @@
   "rowLabelWithEntry": "{{op}} {{name}}, {{entry}}",
   "unknownTarget": "Unknown row",
   "unknownEntry": "Unknown entry",
+  "unknownChapter": "Unknown chapter",
   "linkLabel": {
     "character_relationships": "Relationship",
     "happening_involvements": "Involvement",
@@ -142,6 +143,7 @@
     "quantity": "{{name}} {{change}}",
     "lastSeen": "{{entry}} at {{place}}",
     "lastSeenNoPlace": "{{entry}}",
-    "deletedName": "{{name}} (deleted)"
+    "deletedName": "{{name}} (deleted)",
+    "seconds": "{{count}}s"
   }
 }

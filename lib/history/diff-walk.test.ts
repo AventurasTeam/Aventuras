@@ -1349,6 +1349,8 @@ const AWARENESS_PROSE: ProseContext = {
   side: null,
   liveName: () => null,
   entryLabel: () => null,
+  chapterLabel: () => null,
+  formatWorldTime: () => null,
   onMistyped: () => {},
 }
 
