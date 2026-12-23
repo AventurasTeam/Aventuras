@@ -215,11 +215,12 @@ The shapes are canon's
 This contract pins what the code lacks today and what canon leaves
 open.
 
-- **`HttpCall`** (`lib/diagnostics/types.ts:14-31`) gains
-  `bodiesEvicted?: boolean` and `bodyCaptured?: false`. The second is
-  ruling R4: the native streaming branch
-  (`lib/ai/transport/fetch.ts:125-137`) completes a call at its headers
-  with no body, and sets `bodyCaptured: false` so a row can tell "never
+- **`HttpCall`** (`lib/diagnostics/types.ts`) gains
+  `bodiesEvicted?: true` and `bodyCaptured?: false`, and is a union on
+  `state`: only an ended call has an end, a status or an error. The
+  second flag is ruling R4: the native streaming branch of
+  `lib/ai/transport/fetch.ts` completes a call at its headers with no
+  body, and sets `bodyCaptured: false` so a row can tell "never
   captured" from "evicted" and from "empty". Its `durationMs` is then
   time to headers. No other path sets the field: every other branch
   completes with the body or fails the call. Such a row still holds its
@@ -229,21 +230,20 @@ open.
   2026-12-04: the evicted note alone claimed a response body that never
   existed).
 - **A failed call names its error.** Canon's Call log shows an error
-  kind such as `NetworkError` on a failed row, and `failCall` keeps
+  kind such as `TypeError` on a failed row, and `failCall` keeps
   only the message, its secrets redacted (`http-call-sink.ts:131-141`).
   `HttpCall` gains `errorName?: string`, the thrown error's `name` when
-  it has one; the redaction stays. How a timed-out call gets its name is
-  7b.1's open question.
+  it has one; the redaction stays. A call that failed on its expired
+  bound is named `TimeoutError`, read off the caller's signal.
 - **Eviction.** `appendHttpCall` (`http-call-sink.ts:48-74`) drops the
   hard lock on resident actions for canon's three tiers, at a cap of 500. The byte ceiling strips bodies only. Both are canon's and are
   not restated here.
 - **`lastEvictedTurnCallAt: number | null`** joins the store and
   `DiagnosticsReadState` (`lib/diagnostics/core/store.ts:38-47`), and
-  `clearBuffers()` resets it. Canon calls the caveat it drives "exact".
-  It is conservative: a whole-row eviction of a later run's call can
-  raise the mark past the start of an older run that lost nothing. 7b.1
-  corrects the wording in both canon docs; 7b.6 shows the caveat as
-  canon draws it.
+  `clearBuffers()` resets it. The caveat it drives is conservative: a
+  whole-row eviction of a later run's call can raise the mark past the
+  start of an older run that lost nothing. Both canon docs say so; 7b.6
+  shows the caveat as canon draws it.
 - **`TurnCapture`** (`types.ts:40-54`) gains an optional `summary`, a
   `TurnCaptureSummary` with all five variants typed now. 7b.1 writes four:
   the fresh close, the re-run close, the periodic classifier and the
@@ -842,8 +842,8 @@ in code; the Logs tab shows the fields as it shows any.
   failure parsed to `deltas` carries its table and constraint and no
   row.
 - **`constraintViolated` names the kind, then what SQLite names**:
-  `UNIQUE t.a, t.b`, `NOT NULL t.a`, `CHECK name`, `FOREIGN KEY`.
-  Canon's type comment carries the same shape since the canon pass.
+  `UNIQUE t.a, t.b`, `UNIQUE index 'name'` for an expression index,
+  `NOT NULL t.a`, `CHECK name`, `FOREIGN KEY`. Canon's type comment carries the same shape since the canon pass.
 - **Refusals aren't mapped.** Three producers return an `action-layer`
   error as a refusal, not from a database throw
   (`chapter-close-metadata.ts:184`, `close-stackables.ts:115`,
@@ -883,10 +883,14 @@ carries its side of those pairs.
   7b.7 later reads the deep request per branch in the same closure. 7b.1
   doesn't edit this file.
 - **`eslint.config.js`:** 7b.2 drops that exemption (`:371`) and rewords
-  its message; 7b.1 corrects one comment (`:411-413`). Unordered; the
-  second to land rebases.
+  its message; 7b.1 narrows where `no-console` is off in `electron/`
+  (`:411-427`) to `main.ts`, main's emitter and tests, so `electron/**`
+  leaves that list. Unordered; the second to land rebases and keeps the
+  narrowed rule.
 - **`lib/ai/transport/fetch.ts`:** 7b.1 edits the native streaming
-  branch and the three `failCall` sites. It keeps the custom-JSON merge
+  branch and the three `failCall` sites, and adds a failed row for a
+  request that can't be built. In `lib/abort.ts` the first abort's cause
+  now stands, in `boundedSignal` and `linkedAbort` alike. It keeps the custom-JSON merge
   (`rewriteBody`) that runs before the request is built, and the branch
   that reads a refused event stream before handing it on.
 - **`lib/diagnostics/`:** 7b.1 adds its exports and rewrites the cap

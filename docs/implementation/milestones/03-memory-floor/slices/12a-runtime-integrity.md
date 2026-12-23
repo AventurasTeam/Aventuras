@@ -463,9 +463,11 @@ fell out of review and are worth not relearning:
   routing through `logger` can only flatten, so registering ours in
   dev traded a tappable stack for an escaped string.
 
-Still uncovered, filed in
-[`triage.md`](../../../triage.md): the Electron main process, which
-hosts SQLite and the embedder and needs an IPC path to report at all.
+Uncovered here: the Electron main process, which hosts SQLite and the
+embedder. Since
+[Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md)
+its unhandled rejections reach the renderer's log through
+[main's own log](../../../../observability.md#main-process-emit-electron).
 
 **The happenings split is seek support, not a measured win (Task 12).**
 `bench:retrieval` cannot resolve this change at the fixture's documented

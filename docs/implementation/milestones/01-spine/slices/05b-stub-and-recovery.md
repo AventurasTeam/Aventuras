@@ -162,8 +162,8 @@ modal that consumes it shipped later as `CrashRecoveryModalHost`
 - Real LLM provider use through the framework — this slice uses
   the stub; real providers come in later milestones.
 - Recovery modal UI. The spec describes it; `RecoveryReport` is
-  plumbed and logged only. The surface lands with the
-  Diagnostics Hub or its own pass later.
+  plumbed and logged only. The surface shipped later as
+  `CrashRecoveryModalHost`.
 - Per-turn inspector UI, Call log, Logs tab — Diagnostics Hub
   work, separate milestone.
 - Streaming-aware retry / partial-content persistence. V1 loses

@@ -376,11 +376,10 @@ buffer," not "what the run emitted."
   whenever a turn-attributed `HttpCall` is whole-row evicted past the
   500-row cap (reset on `clearBuffers()`) and `earliestRunStartedAt` is
   `run.startedAt` (run-scope) or `min(runs.startedAt)` (turn-scope).
-  Using the eviction watermark avoids false positives on zero-call runs.
-  Under tiered eviction it is conservative, not exact: a run that lost a
-  call always shows the caveat, but a whole-row eviction of a later
-  run's call raises the watermark past an older run that lost nothing,
-  which shows it too. Calls whose bodies were
+  The watermark is conservative, not exact: a run that lost a call
+  always shows the caveat, but a whole-row eviction of a later run's
+  call raises the watermark past any older run, one that made no calls
+  included, which shows it too. Calls whose bodies were
   stripped on byte pressure remain in the list and carry an inline
   eviction note on expand (see
   [Row expansion — tablet+ (Call log)](#row-expansion--tablet-call-log)).
@@ -597,7 +596,8 @@ The status slot adapts per `state`:
   `404`, `503` — not the bucket label). Tone keyed to bucket:
   `2xx` success, `3xx` info, `4xx` warn, `5xx` danger.
 - **Failed (transport)** — `[ERR]` chip, danger tone. No status
-  code (fetch threw before response).
+  code (the request couldn't be built, or the fetch or its body read
+  threw).
 
 **Transition**: in-flight → completed/failed = ~200ms crossfade
 in the status slot. Dot fades out, chip fades in. Duration
@@ -632,8 +632,8 @@ response…` muted line.
   a muted italic note in place of the response body:
   `(response body not captured: streamed responses aren't recorded on mobile)`.
 - **Failed**: request section + `─── Error ───` divider + error
-  section (error message, error kind like `NetworkError` /
-  `TimeoutError`, any partial response chunks if captured).
+  section (error message, and the error kind, `errorName`, when the
+  thrown value had one: `TypeError`, `AbortError`, `TimeoutError`).
 - **Bodies evicted (`bodiesEvicted: true`)**: request/response metadata
   (method, URL, redacted headers, status, duration, error) renders
   normally. Each body slot shows its own muted italic note: in place of

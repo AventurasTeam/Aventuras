@@ -2653,13 +2653,18 @@ type PipelineError =
       phaseName?: string // call-site populated
       subsystem?: 'empty-reply' | 'suggestions-unusable' // a failure the reader gives copy of its own
     }
-  | {
+  | ({
       kind: 'action-layer'
       detail: string // schema/constraint failure on persisted write; the SQLite message
-      tableName?: string // the table SQLite's message names, which may be 'deltas'
-      targetId?: string // the row, only when exactly one prepared row is on that table
-      constraintViolated?: string // the kind, then what SQLite names: 'UNIQUE t.a, t.b' | 'NOT NULL t.a' | 'CHECK name' | 'FOREIGN KEY'
-    }
+    } & (
+      | {
+          tableName: string // the table SQLite's message names, which may be 'deltas'
+          targetId?: string // the row, only when exactly one prepared row is on that table
+          constraintViolated: string // the kind, then what SQLite names: 'UNIQUE t.a, t.b' | 'NOT NULL t.a'
+        }
+      | { constraintViolated: string } // no table named: "UNIQUE index 'name'" | 'CHECK name' | 'FOREIGN KEY'
+      | { tableName?: string } // a refusal, which may name its table, or a message that didn't parse
+    ))
   | { kind: 'orchestrator'; detail: string } // abort-path wrap (catches DeltaReplayError, etc.)
   | ({
       kind: 'config-resolver' // logged as "<failure> for <target> in phase <phaseName>[; model <modelId>]"

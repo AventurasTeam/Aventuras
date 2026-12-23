@@ -180,9 +180,10 @@ convention, and the expectation that subsystems route through
 
 - `pipeline.*` — `phase_failed`, `run_aborted` (error, or debug for a
   cancel; when the failure it reports is a write the database refused,
-  it carries that failure's write fields: `tableName`, `targetId` when
-  one row is named, and `constraintViolated`), `phase_exception`
-  (error, the orchestrator: a phase threw, with `runId`, `errorKind`
+  it carries that failure's write fields: `constraintViolated`,
+  `tableName` when SQLite names one, and `targetId` when one row is
+  named), `phase_exception` (error, the orchestrator: a phase threw, or
+  a delta it emitted was refused or failed, with `runId`, `errorKind`
   and `errorDetail`, plus the same write fields for a refused write,
   per [Fatal error categories](./generation-pipeline.md#fatal-error-categories)),
   `anchor_read_failed` (debug, the orchestrator: a `head-entry` run's
@@ -306,8 +307,9 @@ convention, and the expectation that subsystems route through
   `RECONCILE_EMBED_TIMEOUT_MS` bound, so every namesake went unscored)
 - `retrieval.*` — `embed_failed`, `stale_after_sync`, `timing`, `scores`
 - `provider.*` — `url_redaction_failed`
-  (the URL pass failed to parse a span and checked only its userinfo
-  and query — the path goes unchecked, so it must not fail silently),
+  (the URL pass failed to parse a span and split its userinfo and
+  query off by hand — a short key that split misses reaches the log, so
+  it must not fail silently),
   `narrative_stream_failed` (error: a stream error that fails the turn,
   with its detail and, for a rejection, the status and redacted URL),
   `http_call_buffer_full`, `wizard_assist_failed` and
@@ -366,12 +368,16 @@ convention, and the expectation that subsystems route through
   timing out, a status its caller doesn't treat as an answer, or a
   response that arrived but can't be read — a model card's metadata that
   isn't an object included; with `url` and `status`, or `url` and
-  `error`, the message), and `session_release_failed`,
-  `installed_entry_skipped`, `file_cleanup_failed` and
-  `import_cleanup_failed`, which the native runtime and Electron main
-  both log (main through `mainLog`, per
+  `error`, the message, a timeout's reading `timed out after 15000 ms`),
+  and four warns the native runtime and Electron main both log (main
+  through `mainLog`, per
   [Main-process emit](#main-process-emit-electron), with `dir`, or
-  `file` for a leftover download file, and `error`)
+  `file` for a leftover download file, and `error`):
+  `session_release_failed` (a loaded model's release threw),
+  `installed_entry_skipped` (the installed-models scan couldn't read a
+  folder), `file_cleanup_failed` (a leftover download file couldn't be
+  deleted) and `import_cleanup_failed` (a failed import's folder
+  couldn't be)
 - `translation.*` — `soft_failed` (when that followup lands)
 - `memory.*` — periodic-classifier and chapter-close phase
   emissions, among them the close's kinds
@@ -424,8 +430,9 @@ convention, and the expectation that subsystems route through
   story's tags blob isn't JSON and reads as none, with `storyId`), and
   `ui_language_read_failed` (warn, Electron main,
   `electron/db/service.ts`: the stored UI language couldn't be read
-  before the window opened, with `error`; the window takes the OS
-  languages).
+  before the window opened, with `error`; main's own menus and boot
+  dialog take the OS languages, and the renderer reads the setting for
+  itself).
   `app_settings_insert_failed` (the settings row couldn't be created),
   `app_settings_hydrate_failed` and `settings_reset_failed` (the
   recovery screen's reset threw) are always recorded regardless of the
@@ -873,20 +880,29 @@ type HttpCall = {
   requestBody?: unknown
   source?: string                  // 'provider:<id>', the transport's one source
   actionId?: string                // present when call was made inside a turn
+} & (
+  | { state: 'in_flight' }
+  | ({ state: 'completed' } & HttpCallEnd & HttpCallResponse)
+  | ({ state: 'failed' } & HttpCallEnd & {
+      error: string
+      errorName?: string           // the thrown Error's name ('TypeError', ...); 'TimeoutError' when the call failed on its expired bound, whatever was thrown
+    } & (HttpCallResponse | {}))   // a call that completed and then failed keeps its response
+)                                  // a field a state never has still reads as undefined on an un-narrowed call
 
-  state: 'in_flight' | 'completed' | 'failed'
-
-  endedAt?: number
-  durationMs?: number
-  status?: number | null
-  responseHeaders?: Record<string, string>  // redacted at sink boundary
-  responseBody?: unknown
-  bodiesEvicted?: boolean          // true when requestBody/responseBody were stripped to stay under the byte ceiling
-  streamed?: boolean
-  bodyCaptured?: false             // a streamed response on native, completed at its headers: no responseBody ever, and durationMs is time to headers
-  error?: string
-  errorName?: string               // the thrown Error's name ('TypeError', ...); 'TimeoutError' when the call failed on its expired bound, whatever was thrown
+type HttpCallEnd = {
+  endedAt: number
+  durationMs: number
+  bodiesEvicted?: true             // requestBody/responseBody were stripped to stay under the byte ceiling
 }
+
+type HttpCallResponse = {
+  status: number
+  responseHeaders: Record<string, string>  // redacted at sink boundary
+} & HttpCallBody
+
+type HttpCallBody =
+  | { streamed?: boolean; responseBody?: unknown }
+  | { streamed: true; bodyCaptured: false }  // a streamed response on native, completed at its headers: no responseBody ever, and durationMs is time to headers
 
 httpCallSink.beginCall(args: {
   method: string
@@ -900,10 +916,8 @@ httpCallSink.beginCall(args: {
 httpCallSink.completeCall(id: string, args: {
   status: number
   responseHeaders: Record<string, string>
-  responseBody?: unknown
-  streamed?: boolean
-  bodyCaptured?: false             // written only when given
-}): void
+  source?: string
+} & HttpCallBody): void            // does nothing on a call that already ended
 
 httpCallSink.failCall(id: string, error: unknown): void
 
@@ -1014,11 +1028,12 @@ Capturing it is
   `diagnosticsStore` records
   `lastEvictedTurnCallAt = Math.max(prev ?? 0, victim.startedAt)`
   (reset to `null` by `clearBuffers()`), driving Tab 2's buffer-truth
-  caveat. The caveat is conservative, not exact: it never misses a run
-  that lost a call, but a whole-row eviction of a later run's call
-  raises the mark past an older run that lost nothing, which then shows
-  it too. A body stripped on byte pressure (below) is no whole-row
-  eviction and moves nothing.
+  caveat. The caveat is conservative, not exact: a run that lost a
+  recorded call always shows it, but a whole-row eviction of a later
+  run's call raises the mark past an older run that lost nothing, which
+  then shows it too. A call that was never recorded, because every row
+  was in flight (below), raises nothing. A body stripped on byte
+  pressure (below) is no whole-row eviction and moves nothing.
 
 - **Body-only eviction on byte pressure:** `httpCallSink` estimates each
   row's retained body footprint once on `beginCall` and `completeCall`
@@ -1039,9 +1054,10 @@ Capturing it is
   candidate remains). Row metadata (timestamps, method, URL, redacted
   headers, status, duration, `source`, `actionId`, `error`) stays
   intact up to the 500-row cap, and retained prompts are never truncated.
-- `completeCall` / `failCall` mutate the existing slot in place;
-  state flips to `'completed'` or `'failed'`. Row identity (uuid)
-  stable across the transition, so React keys don't churn.
+- `completeCall` / `failCall` replace the row at its index with a new
+  object, which carries the old one's byte estimate; state flips to
+  `'completed'` or `'failed'`. Row identity (uuid) stable across the
+  transition, so React keys don't churn.
 - Pathological "all 500 concurrent in-flight" → silent skip + a
   `provider.http_call_buffer_full` debug log entry. Essentially
   impossible in practice.
@@ -1148,10 +1164,15 @@ per-turn inspector at
 ```ts
 type TurnCaptureSummary =
   | {
-      kind: 'chapter-close'
+      kind: 'chapter-close' // a fresh close
       chapterId: string
-      sequenceNumber?: number // set in Phase 1 on re-runs; set in Phase 2 on fresh closes
-      rerun?: boolean
+      sequenceNumber?: number // set in Phase 2
+    }
+  | {
+      kind: 'chapter-close' // a re-run: Phase 1 reads the number with the chapter
+      chapterId: string
+      sequenceNumber: number
+      rerun: true
     }
   | {
       kind: 'chapter-summary-regen'
@@ -1181,24 +1202,27 @@ type TurnCapture = {
   targetEntryId?: string           // the entry THIS run produced (per-turn: its reply entry; background runs: undefined). For a per-turn run, === anchorEntryId
   summary?: TurnCaptureSummary     // structured run-summary metadata for Tab 2 ('ch. 3', '#44–47', etc.); UI formats for i18n
   startedAt: number
-  endedAt?: number                 // undefined while in-flight
-  outcome?: 'completed' | 'aborted' | 'failed'
-  outcomeReason?: string           // concise failure/cancel reason (e.g. 'timeout', 'context-window', 'user-cancel')
-  phaseEvents: PhaseEvent[]
-}
+  phaseEvents: readonly PhaseEvent[]
+} & (
+  | {}                             // in flight: none of the fields below
+  | { endedAt: number; outcome: 'completed' }
+  | {
+      endedAt: number
+      outcome: 'aborted' | 'failed'
+      outcomeReason: string        // concise failure/cancel reason (e.g. 'timeout', 'context-window', 'user-cancel')
+    }
+)
 
-type PhaseEvent = {
-  phase: string                    // 'pre' | 'retrieval' | 'narrative' | ...
-  kind: 'enter' | 'exit'
-  at: number
-  durationMs?: number              // present on 'exit' (exitedAt - enteredAt)
-}
+type PhaseEvent =                  // phase: 'pre' | 'retrieval' | 'narrative' | ...
+  | { phase: string; kind: 'enter'; at: number }
+  | { phase: string; kind: 'exit'; at: number; durationMs: number }  // exitedAt - enteredAt
 
 turnCaptureSink.beginTurn(args: { actionId; kind; branchId; anchorEntryId? }): void
 turnCaptureSink.appendPhaseEvent(actionId: string, event: PhaseEvent): void
 turnCaptureSink.recordTargetEntry(actionId: string, entryId: string): void  // per-turn run: sets targetEntryId AND anchorEntryId when the AI entry lands
 turnCaptureSink.recordSummary(actionId: string, summary: TurnCaptureSummary): void
-turnCaptureSink.endTurn(actionId: string, outcome: TurnOutcome, reason?: string): void
+turnCaptureSink.endTurn(actionId: string, outcome: 'completed'): void
+turnCaptureSink.endTurn(actionId: string, outcome: 'aborted' | 'failed', reason: string): void
 ```
 
 #### Anchor attribution
@@ -1517,7 +1541,8 @@ The in-memory-only stance changes the privacy profile materially.
   with no minimum, so nothing else stops a user from configuring it.
   The 3-character key in this file's `does not substring-match`
   header-redaction test stays excluded either way. **A key shorter
-  than 6 characters is not protected by either pass.**
+  than 6 characters is protected only where the URL-aware pass isolates
+  it.**
 
   The URL-aware pass isolates a secret only when it sits in a query
   param or userinfo **and** the parser can cleanly isolate it — both
@@ -1537,7 +1562,10 @@ The in-memory-only stance changes the privacy profile materially.
   outside an `http(s)://` URL's query and userinfo, or JSON-escaped,
   since nothing else is decoded before matching —
   `decodeURIComponent` or `JSON.parse` recovers the raw value from
-  what's stored. A URL **fragment** (`#access_token=…`, the OAuth
+  what's stored. A redacted URL comes back in the parser's form, so a
+  second copy of a key in it is percent-encoded, and missed, when the
+  key holds a character a URL escapes (`<`, `{`, a non-ASCII letter). A
+  URL **fragment** (`#access_token=…`, the OAuth
   implicit-grant shape) isn't structurally parsed at all, though a 6+
   character fragment secret still falls to the substring pass.
 
@@ -1548,7 +1576,9 @@ The in-memory-only stance changes the privacy profile materially.
   ([Main-process emit (Electron)](#main-process-emit-electron)), so
   renderer ingestion scrubs every ingested string field through
   `redactSecretsInText` against the populated secret set before writing
-  to `diagnosticsStore` or renderer DevTools. However, Electron main
+  to `diagnosticsStore` or renderer DevTools. In `config-corrupt` the
+  settings never loaded and no key was registered, so an always-recorded
+  main record drained there is stored as it came. However, Electron main
   mirrors `ALWAYS_RECORDED` rejections directly to Node
   `console.<level>` before crossing IPC, where `knownSecrets` does not
   exist; in practice provider API keys travel only in renderer HTTP
@@ -1593,9 +1623,11 @@ stays on their device. This matches the local data strategy
 
 The ring buffers are bounded arrays (500 log entries, 500 calls and
 100 captures), and every write replaces its buffer with a new array:
-a copy bounded by the cap, with no head-pointer rotation. Zustand
-selector-based subscribers re-render only when their slice changes —
-UI cost scales with what's visible, not buffer churn.
+a copy bounded by the cap, with no head-pointer rotation. A call's
+begin and completion also sum the rows' byte estimates, and a full
+buffer or an exceeded ceiling adds one pass over the rows to order them
+by tier. Zustand selector-based subscribers re-render only when their
+slice changes — UI cost scales with what's visible, not buffer churn.
 
 **Master gate OFF → all sinks no-op at function entry**, except the
 `ALWAYS_RECORDED` kinds' store write (Console mirroring, above). A
@@ -1651,8 +1683,9 @@ oversized request stays inspectable until a subsequent call arrives.
 Electron main owns SQLite (`node:sqlite` + `sqlite-vec`), the local
 ONNX embedder (`transformers.js`), embedder file downloads, and the
 `app://bundle` protocol handler. It cannot write to the renderer's
-Zustand store directly and has no access to `app_settings` or
-`knownSecrets`. Main-process structured logs cross into the renderer's
+Zustand store directly and holds neither the hydrated settings nor
+`knownSecrets`; of `app_settings` it reads the UI language alone, once
+at launch. Main-process structured logs cross into the renderer's
 `diagnosticsStore.logEntries` over `window.native`, keeping gating and
 secret redaction single-sourced in `lib/diagnostics`.
 
@@ -1686,8 +1719,10 @@ export type MainLogRecord = {
   registers `event.sender`, atomically splices its pre-attach buffer,
   and sends every drained record immediately over the same `mainLog`
   channel before returning to the event loop. Live records use the same
-  channel, so drained and live emissions stay strictly FIFO with no
-  `invoke`-Promise race, no duplicates, and no gaps.
+  channel, so drained and live emissions stay strictly FIFO, with no
+  `invoke`-Promise race and no duplicates. A record can still be lost
+  while a page is going away
+  ([Main-process emitter](#main-process-emitter-and-pre-attach-buffer)).
 - **Cross-tsconfig sync guard:** Because `electron/tsconfig.json`
   compiles separately (`rootDir: "."`, no path aliases),
   `electron/native/bridge-sync.test.ts` asserts full-file containment
@@ -1739,14 +1774,19 @@ stack }`, functions/symbols/bigints stringified). Sanitization and
   Router transitions raise `did-navigate-in-page` and keep the
   subscription, while full reloads re-arm the buffer until the new
   renderer re-subscribes). A repeat subscribe from the same window
-  replaces its subscription. Two gaps lose records, both before main
-  can know. Between a reload being asked for and its committed
-  `did-navigate`, a record goes to the old page, and goes with that
-  page's in-memory log. Between a renderer crash and
-  `render-process-gone`, a record raised is lost. Either way the two
-  mirrored kinds still reach Node's console, and a gated record is gone.
-  With no other window subscribed, a record raised after either event
-  reaches the next subscriber exactly once, within the cap.
+  replaces its subscription. Two gaps lose records in a shipped build,
+  both before main can know. Between a reload being asked for and its
+  committed `did-navigate`, a record goes to the old page, and goes with
+  that page's in-memory log. Between a renderer crash and
+  `render-process-gone`, a record raised is lost. In dev there is a
+  third: a reload while Metro is down raises `did-fail-load` and no
+  `did-navigate`, so records go to the error page until a reload
+  succeeds. With no other window subscribed, a record raised after the
+  teardown event reaches the next subscriber exactly once, within the
+  cap. The buffer goes with the process, so a record raised after the
+  last window closes is lost when the app quits. Each time the two
+  mirrored kinds still reach Node's console, and a gated record is
+  gone.
 - **Console mirroring in main:** Only `ALWAYS_RECORDED` kinds
   (`app.unhandled_rejection`, `app.rejection_handled_late`) mirror
   unconditionally to Node `console.<level>`. Gated main logs do not
@@ -1770,6 +1810,16 @@ once at startup in `electron/main.ts`, immediately after
   with renderer numeric ids. Uses the same defensive extraction ladder
   and `'<unreportable rejection reason>'` fallback as
   `lib/boot/rejection-handler.ts`.
+- **What it replaces:** With no handler, Electron's main doesn't throw
+  or exit on an unhandled rejection: it prints an
+  `UnhandledPromiseRejectionWarning` and sets `process.exitCode` to 1.
+  Registering one ends both, so the mirrored record is what Node's
+  console gets. A second instance quits without registering and keeps
+  the default.
+- **Raising one by hand:** `--aventuras-raise-main-rejection` on the
+  command line, in any build, raises one rejection right after the
+  handler registers, before any window exists. Nothing in the UI
+  reaches it.
 - **No `uncaughtException` hook:** Synchronous uncaught throws stay on
   Electron's default fatal error dialog / exit.
 - **IPC boundary:** Catches detached/unawaited promises inside main

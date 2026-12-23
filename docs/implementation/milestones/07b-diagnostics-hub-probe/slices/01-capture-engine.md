@@ -26,8 +26,8 @@
   [Slice 7b.2](./02-probe-capture-simulator.md), unordered
   ([C7](../milestone.md#c7--shared-files)).** 7b.2 drops
   `per-turn-retrieval.ts` from the `appSettingsStore` fence's `ignores`
-  (`:371`) and rewords its message; this slice corrects the comment at
-  `:411-413`. The second to land rebases and keeps the other's edit
+  (`:371`) and rewords its message; this slice narrows the
+  `no-console` override at `:411-427`. The second to land rebases and keeps the other's edit
   (criterion 38).
 - **Shares files with Milestone 7c, unordered
   ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
@@ -54,7 +54,7 @@
     branch; `chapter-close-metadata.ts`, where it lifts the part cut
     into `cutChapterRangeParts` and this slice records after
     `nextSequenceNumber`; and `eslint.config.js`, where it adds one name
-    to a list and this slice edits a comment.
+    to a list and this slice narrows the `no-console` override.
   - `per-turn.ts` with
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md),
     which passes `blockCutOff` into the narrative report's build
@@ -241,7 +241,7 @@ nothing there holds the write it failed on.
 ### A body native never captured (R4)
 
 - `HttpCall` (`lib/diagnostics/types.ts:14-31`) gains
-  `bodiesEvicted?: boolean` and `bodyCaptured?: false`. `completeCall`
+  `bodiesEvicted?: true` and `bodyCaptured?: false`. `completeCall`
   takes `bodyCaptured?: false` and writes it only when given.
 - The native streaming branch (`lib/ai/transport/fetch.ts:125-137`)
   completes at the headers with `bodyCaptured: false`, a refused event
@@ -269,8 +269,9 @@ nothing there holds the write it failed on.
   decides.
 - The capture fetch hands `failCall` only `String(err)` today, at three
   sites (`lib/ai/transport/fetch.ts:158,173,203`), which loses the name
-  before the sink sees it. All three pass the thrown value itself. The
-  row's `error` then holds the message alone (`network down`, not
+  before the sink sees it. All three pass the thrown value itself, or a
+  `TimeoutError` with its message when the call's bound expired
+  ([Developer decisions](#developer-decisions)). The row's `error` then holds the message alone (`network down`, not
   `Error: network down`), with the name in `errorName`;
   `fetch.test.ts:108,173,230` flip with it.
 
@@ -459,8 +460,8 @@ Every `console.warn` in `electron/` becomes a `mainLog.warn` (settled
 - **Importing it is safe at all five.** The emitter imports nothing from
   `electron` at runtime and nothing from these modules, so no import
   cycle forms. `scripts/close-probe-embedder.ts` loads
-  `electron/embedder/service.ts` outside Electron, which the emitter's
-  type-only `electron` import keeps working. Nothing subscribes there, so
+  `electron/embedder/service.ts` outside Electron, which works
+  because the emitter imports nothing from `electron`. Nothing subscribes there, so
   a warning in that script prints nothing.
 - **Before the window.** Only the stored-language read runs then:
   `boot()` makes it (`electron/main.ts:305`) before `createWindow()`
@@ -545,8 +546,8 @@ Every `console.warn` in `electron/` becomes a `mainLog.warn` (settled
   throw after the commit (the readback at `:220-223`, the store patches)
   pass through as they are.
 - **What counts as a prepared write** is C6's: each action's target row
-  and the rows its delete cascades to, not the `deltas` log row, whose id
-  never exists once the transaction rolls back. A failure parsed to
+  and the rows its delete cascades to, not the `deltas` log row, which
+  logs the action rather than being one of its targets. A failure parsed to
   `deltas` carries its table and constraint and no row.
 - **Callers that log the message** stay as they are:
   `lib/actions/row-save/commit-row-save.ts:143-148` and
@@ -617,8 +618,8 @@ Every `console.warn` in `electron/` becomes a `mainLog.warn` (settled
   nothing: the license dataset's 404 (no standard text,
   `model-card.ts:117`), the README's 404 (an empty card, `:136`) and the
   listing's 401 and 404 (no such model, `hf-model.ts:156`).
-- Callers go on throwing `HfStatusError` for any other status
-  (`model-card.ts:64,119,138`): the dialog reads it to tell a rate limit
+- Any other status throws an `HfStatusError`, from the helper and in the
+  caller's words: the dialog reads it to tell a rate limit
   or a refusal from an unreachable source
   (`components/compounds/embedder-download-dialog.tsx:1421`).
 - File downloads already log their failures
@@ -689,9 +690,10 @@ rest:
   fields and a `CallRetryError` mapper to M7.3 now points at this slice
   for the fields and at `toPipelineError` (`lib/pipeline/call-error.ts:15`),
   which ships.
-- `eslint.config.js:411-413`: the comment says Electron main has "no
-  other diagnostic surface". It has `mainLog` now, and keeps `console`
-  for the boot failure and the bundle protocol.
+- `eslint.config.js:411-427`: the comment says Electron main has "no
+  other diagnostic surface". It has `mainLog` now, so `no-console` is
+  off in `electron/` only for `main.ts` (the boot failure and the bundle
+  protocol), the emitter's mirror and tests.
 - `types/native.d.ts`' header names `native-bridge-sync.test.ts`; the
   test is `electron/native/bridge-sync.test.ts`, and it now checks the
   whole file.
@@ -998,7 +1000,7 @@ mutate, run, restore with `cp`; never `git stash`):
     `nextSequenceNumber` stays in the metadata phase, with the part cut
     in 7c.7's `cutChapterRangeParts` and the re-run path still returning
     before it; and `eslint.config.js` keeps 7c.7's added name beside
-    this slice's comment edit. If
+    this slice's narrowed `no-console` override. If
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
     has landed, `per-turn.ts` keeps the `blockCutOff` it passes into the
     narrative report's build (`:459-468`). If
@@ -1010,7 +1012,8 @@ mutate, run, restore with `cp`; never `git stash`):
 38. [Slice 7b.2](./02-probe-capture-simulator.md): `eslint.config.js`
     keeps its edit to the `appSettingsStore` fence, with
     `per-turn-retrieval.ts` out of the `ignores` (`:371`) and the message
-    reworded, beside this slice's edit to the comment at `:411-413`.
+    reworded, beside this slice's narrowed `no-console` override
+    (`:411-427`).
 
 **Docs and gates.**
 
@@ -1117,7 +1120,10 @@ settled during the run; the answers are in
   twice, on different columns, still names it.
 - **Main's emitter also counts a crashed page as undelivered**
   (`isCrashed()`): Electron's `send` to one returns normally.
-- **Two gaps lose main's records**, both before main can know. Between a
+- **Two gaps lose main's records** in a shipped build, both before main
+  can know (a third is dev-only, and quitting drops the buffer: canon's
+  [Main-process emitter](../../../../observability.md#main-process-emitter-and-pre-attach-buffer)
+  has both). Between a
   reload being asked for and its committed `did-navigate`, a record goes
   to the old page. Between a renderer crash and `render-process-gone`, it
   is lost: 84 ms with core dumps off, 33 s while the system wrote
@@ -1128,6 +1134,15 @@ settled during the run; the answers are in
   that state logs an error, not a cancel.
 - **A re-run whose chapter row is gone records no summary**: canon records
   from the row.
+- **The shapes carry their contracts.** `HttpCall`, a capture's end, a
+  phase event and the close's summary are unions, so a row can't hold a
+  field its state doesn't have, and a write error's constraint decides
+  whether it has a table and a row. `completeCall` does nothing on a call
+  that already ended.
+- **The Hugging Face helper maps each answer to its value**, so its
+  `read` sees OK responses only, and a timeout logs as one
+  (`timed out after 15000 ms`); the dialog's own detail line still shows
+  what `fetch` threw.
 
 ### The packaged check (criterion 22)
 
