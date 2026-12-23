@@ -456,21 +456,21 @@ describe('walkTarget', () => {
       targetTable: 'character_relationships',
       key: 'relationships',
       before: { kind: 'friend' },
-      strangers: ['happenings', 'lore', 'threads'],
+      strangers: ['happenings', 'lore', 'threads', 'story_entries'],
       reason: 'no row, head delete or held copy for character_relationships link_ghost',
     },
     {
       targetTable: 'happening_involvements',
       key: 'involvements',
       before: { role: 'witness' },
-      strangers: ['lore', 'threads'],
+      strangers: ['lore', 'threads', 'story_entries'],
       reason: 'no row, head delete or held copy for happening_involvements link_ghost',
     },
     {
       targetTable: 'happening_awareness',
       key: 'awareness',
       before: { source: null },
-      strangers: ['lore', 'threads'],
+      strangers: ['lore', 'threads', 'story_entries'],
       reason: 'no row, head delete or held copy for happening_awareness link_ghost',
     },
   ])(
@@ -896,6 +896,29 @@ describe('walkTarget', () => {
       old: { state: { faction_id: 'fac_old' } },
       new: { state: { ...CHARACTER_STATE, faction_id: 'fac_iron' } },
       names: { fac_old: 'Old Guard', fac_iron: 'Iron Pact' },
+    })
+  })
+
+  it("names an unrequested entry's refs, a deleted faction among them", async () => {
+    await t.db
+      .insert(entities)
+      .values([
+        entity('fac_pact', 'Iron Pact', { kind: 'faction', state: {} }),
+        entity('fac_tide', 'The Tide', { kind: 'faction', state: {} }),
+        entity('char_kael', 'Kael', { state: { ...CHARACTER_STATE, faction_id: 'fac_pact' } }),
+      ])
+    await act('act_1', updateEntity('char_kael', { description: 'A wary ranger.' }))
+    const turned = { ...CHARACTER_STATE, faction_id: 'fac_tide' }
+    await act('act_2', updateEntity('char_kael', { state: turned }))
+    await act('act_3', deleteEntity('fac_pact'))
+    const [asked, unasked] = [await onlyUpdate('act_1'), await onlyUpdate('act_2')]
+
+    const result = await walkTarget(t.db, [asked])
+
+    expect(result.entries.get(unasked.id)).toEqual({
+      old: { state: { faction_id: 'fac_pact' } },
+      new: { state: turned },
+      names: { fac_pact: 'Iron Pact', fac_tide: 'The Tide' },
     })
   })
 
@@ -1501,7 +1524,12 @@ describe('walkTarget — the pair and metadata refs', () => {
     })
   })
 
-  it('records no pair from a seed that names no ends', async () => {
+  it.each([
+    { aId: 'char_kael' },
+    { bId: 'char_mira' },
+    { aId: '', bId: 'char_mira' },
+    { aId: 'char_kael', bId: '' },
+  ])('records no pair from a seed whose ends are %j', async (ends) => {
     await t.db.insert(deltas).values([
       {
         id: 'dl_ghost',
@@ -1529,7 +1557,7 @@ describe('walkTarget — the pair and metadata refs', () => {
         undoPayload: {
           id: 'char_ghost',
           name: 'Ghost',
-          relationships: [{ id: 'rel_ghost', kind: 'rival' }],
+          relationships: [{ id: 'rel_ghost', kind: 'rival', ...ends }],
         },
         createdAt: 1001,
       },
