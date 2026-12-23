@@ -117,10 +117,9 @@ const isStringList = (value: unknown): value is readonly string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string')
 
 /**
- * The stored list equals the list as sent, deduped or as the entries it holds, or read cleaned
- * (`cleanTerm`, blanks dropped, repeats kept) equals one of the last two, so a stored joined entry
- * or legacy spelling is no change. A stored list repeating a term by `normalizeTerm` is restated
- * only when resent verbatim: dropping a duplicate is a change.
+ * Stored equals the sent list raw, deduped or as entries, or once cleaned (`cleanTerm`, blanks
+ * dropped, repeats kept) deduped or entries: a joined entry or legacy spelling is no change. A
+ * stored `normalizeTerm` repeat restates only if resent verbatim: dropping a duplicate is a change.
  */
 export function restatedList(stored: unknown, list: SentList): boolean {
   if ([list.raw, list.deduped, list.entries].some((sent) => sameValue(stored, sent))) return true

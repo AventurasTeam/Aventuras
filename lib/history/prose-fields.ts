@@ -11,10 +11,7 @@ import { HISTORY_LINK_TABLES, type HistoryLinkTable } from './link-rows'
 
 export type DiffTable = HistoryTable | HistoryLinkTable | DiagnosticsTable
 
-/**
- * The twelve delta-logged tables: the four row tables World and Plot History list, their three
- * link tables, then the five they don't list.
- */
+/** The twelve delta-logged tables: four World/Plot row tables, their three links, five unlisted. */
 export const DIFF_TABLES: readonly DiffTable[] = [
   ...HISTORY_TABLES,
   ...HISTORY_LINK_TABLES,
@@ -235,10 +232,7 @@ function lastSeenPlace(side: unknown): unknown {
   return isJsonObject(side) ? side.locationId : undefined
 }
 
-/**
- * Every row id the entry's ref paths hold on either side, then a relationship's two ends;
- * deduplicated, first seen first.
- */
+/** Row ids from either side's ref paths, then a relationship's ends; unique, first seen first. */
 export function refIdsOf(table: DiffTable, entry: DiffValues): string[] {
   const ids = new Set<string>()
   const add = (value: unknown) => {

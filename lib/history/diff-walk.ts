@@ -35,10 +35,7 @@ export type DiffCacheEntry = DiffValues & {
 }
 
 export type WalkResult = {
-  /**
-   * Every update in the chain from the oldest requested on, by id; a retrieval bump only when
-   * requested.
-   */
+  /** Each chain update from the oldest requested on, by id; a retrieval bump only if requested. */
   readonly entries: ReadonlyMap<string, DiffCacheEntry>
   /** Requested ids absent from their chain: pruned after their row loaded. */
   readonly gone: ReadonlySet<string>
@@ -95,8 +92,8 @@ const isDiffTable = (table: string): table is DiffTable =>
 
 type HeldTable = HistoryLinkTable | 'translations'
 
-// The key a parent's delete payload holds its cascaded rows under (delete-cascade.ts →
-// PAYLOAD_KEY), and the tables whose deletes cascade them (entity-cascade.ts, rowCascade).
+// Keys per delete-cascade.ts → PAYLOAD_KEY. Holders are the tables whose deletes cascade the row:
+// entity-cascade.ts, rowCascade, happeningCascade (register-happenings.ts).
 const HELD_BY: Readonly<
   Record<HeldTable, { readonly key: string; readonly holders: readonly DiffTable[] }>
 > = {
@@ -121,8 +118,8 @@ const sameTarget = (delta: Delta, first: Delta): boolean =>
   delta.targetTable === first.targetTable &&
   delta.targetId === first.targetId
 
-// A row a parent's delete cascaded away logs no delete of its own: it lives on in that delete's
-// payload under its cascade key (generation-pipeline.md → Reverse-replay), after its last delta.
+// A cascaded row logs no delete of its own: a parent's delete after its last delta holds it in
+// its payload (generation-pipeline.md → Reverse-replay).
 async function heldCopy(
   db: DbCtx['db'],
   branchId: string,

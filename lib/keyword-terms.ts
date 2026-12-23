@@ -14,9 +14,8 @@ export function cleanTerm(s: string): string {
 }
 
 /**
- * retrieval.md → Keywords schema: the longest term a model may store, measured as stored
- * (`cleanTerm`). A keyword is a name or a short phrase, so a longer one is dropped or refused,
- * never cut; the user's own are unbounded.
+ * retrieval.md → Keywords schema: longest term a model may store, measured by `cleanTerm`. Longer
+ * is dropped or refused, never cut (a keyword is a name or short phrase); user terms are unbounded.
  */
 export const MODEL_TERM_MAX = 120
 

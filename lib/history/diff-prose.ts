@@ -23,10 +23,7 @@ import {
   type ProseFieldKind,
 } from './prose-fields'
 
-/**
- * The table whose labels a clause takes; a relationship row's side is the tab's end, or null where
- * no tab owns it.
- */
+/** Whose labels a clause takes; a relationship row's `side` is the tab's end, null if unowned. */
 export type ProseTarget =
   | { table: 'character_relationships'; side: 'a' | 'b' | null }
   | { table: Exclude<DiffTable, 'character_relationships'>; side: null }
@@ -114,7 +111,6 @@ function viewerName(id: string, entry: DiffCacheEntry, context: ProseContext): s
   return Object.hasOwn(entry.names, id) ? entry.names[id] : null
 }
 
-// Each end's live name, else its walk-time one; an entry with no pair names neither.
 function viewersOf(entry: DiffCacheEntry, context: ProseContext): RelationshipViewers | undefined {
   if (entry.pairIds === undefined) return undefined
   const [aId, bId] = entry.pairIds
@@ -397,13 +393,12 @@ function baseRef(id: string, entry: DiffCacheEntry, context: ProseContext): Base
 
 const SHORT_ID_MIN = 4
 
-// An id past its first `_`, hyphens stripped, in code points.
 function idTail(id: string): string[] {
   const underscore = id.indexOf('_')
   return Array.from((underscore === -1 ? id : id.slice(underscore + 1)).replace(/-/g, ''))
 }
 
-// The shortest 4, 6, 8… code-point prefix that tells every tail apart, else the full ids.
+// No prefix tells identical tails apart, so the full ids show.
 function shortIds(ids: readonly string[]): string[] {
   const tails = ids.map(idTail)
   const longest = Math.max(...tails.map((tail) => tail.length))
@@ -416,10 +411,7 @@ function shortIds(ids: readonly string[]): string[] {
 
 type RefNamer = (id: string) => string
 
-/**
- * The names one clause gives its refs (world.md → Change prose, the ref bullet): ids whose base
- * labels match each append a short id.
- */
+/** world.md → Change prose, the ref bullet: ids whose base labels match each append a short id. */
 function refNamer(
   ids: readonly (string | null | undefined)[],
   entry: DiffCacheEntry,

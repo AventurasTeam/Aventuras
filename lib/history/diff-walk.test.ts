@@ -225,7 +225,6 @@ const loreDelta = (over: Partial<UpdateDelta> = {}): UpdateDelta => ({
   ...over,
 })
 
-// The turn the story-entry cases write to: Kael at the ford, an hour into the story.
 const storyEntry = (metadata: EntryMetadata | null): NewStoryEntry => ({
   id: 'ent_1',
   branchId: 'b1',
@@ -1110,7 +1109,6 @@ describe('walkTarget — the five Diagnostics tables', () => {
   })
 })
 
-// One field's German copy, written once and then retranslated: the update these cases walk.
 async function retranslated(
   targetKind: NewTranslation['targetKind'],
   targetId: string,
@@ -1365,7 +1363,6 @@ describe("walkTarget — an involvement or awareness one of its ends' deletes re
   )
 })
 
-// Words a walked awareness entry with no live names and no entry index.
 const AWARENESS_PROSE: ProseContext = {
   table: 'happening_awareness',
   side: null,

@@ -39,7 +39,6 @@ export function commitMany(
   return next
 }
 
-/** Pasted or typed text split on commas and newlines, each piece trimmed, empty pieces dropped. */
 export function splitIncoming(raw: string): string[] {
   return raw
     .split(/[,\n]+/)

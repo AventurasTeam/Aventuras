@@ -142,7 +142,6 @@ function canonicalPatch(input: MergeContext, merged: Merged): EntityPatch {
     else scalars.retiredReason = null
   }
   const { tags, keywords } = merged.terms
-  // As the union reads the canonical's lists: a legacy spelling alone writes nothing.
   const baseline = mergeBaselineTerms(canonical)
   const state = canonicalStateAfter(input)
   const columns: EntityPatch = {

@@ -2162,9 +2162,8 @@ describe('diffProse — the cut on collision', () => {
     ).toBe('Agenda: removed "…broken keep at dawn", "…broken keep at dusk"')
   })
 
-  // Common prefixes: old banner/red banner 57, either with dusk 43. Positions: added in the new
-  // list's order (old banner 0, dusk 1), then removed (red banner 2). Dusk ties at 43 and takes
-  // old banner, the earlier; red banner would cut it alike.
+  // Common prefixes: old/red banner 57, either with dusk 43. Items run old banner, dusk, red
+  // banner, so dusk's tie takes old banner, the earlier; red banner would cut it alike.
   it('pairs each item of a bucket of three with its nearest partner', () => {
     expect(
       diffProse(

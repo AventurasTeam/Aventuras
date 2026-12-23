@@ -210,9 +210,8 @@ function parentPath(path: string): string {
 }
 
 /**
- * A field path's user-facing name: its nearest labelled ancestor, else the raw path. A
- * relationship row takes the tab's end of the pair as `side`, or null where no tab owns the row,
- * with the ends' names as `viewers`; no other table takes a side.
+ * A field path's name: its nearest labelled ancestor, else the raw path. Only a relationship row
+ * takes `side` (the tab's end, null if no tab owns it); with null, `viewers` names the ends.
  */
 export function fieldPathLabel(table: SidelessTable, path: string): string
 export function fieldPathLabel(
