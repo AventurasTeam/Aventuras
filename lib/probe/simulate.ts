@@ -5,6 +5,7 @@ import type {
   ProbeCapturePayload,
 } from '@/lib/db'
 import {
+  RETRIEVAL_TYPES,
   walkBudget,
   type QueryWeights,
   type RankerParams,
@@ -13,6 +14,7 @@ import {
 } from '@/lib/retrieval'
 
 import { replayType } from './replay'
+import { assertRankerParams, RankerParamsError } from './validate'
 
 /** Overrides merged per leaf over the captured params; an undefined leaf keeps the captured value. */
 export type SimulationEdit = {
@@ -74,6 +76,105 @@ export type TypeRefusal = { status: 'refused'; reason: 'pre-filtered-row' }
 export type SimulationResult = {
   mode: ProbeCapturePayload['capture_mode']
   types: Record<RetrievalType, TypeSimulation | TypeRefusal>
+}
+
+export type SimulationRefusal = 'failed-capture' | 'out-of-range' | 'light-capture-edit'
+
+export class SimulationRefusedError extends Error {
+  readonly refusal: SimulationRefusal
+  /** The offending field's dotted path; null for failed-capture. */
+  readonly field: string | null
+
+  constructor(refusal: SimulationRefusal, field: string | null, message: string) {
+    super(message)
+    this.name = 'SimulationRefusedError'
+    this.refusal = refusal
+    this.field = field
+  }
+}
+
+type RankerEdit = NonNullable<SimulationEdit['ranker']>
+type ScalarLeaf = Exclude<keyof RankerEdit, 'weights' | 'lambda' | 'pinBoost'>
+
+// Records, not lists: a leaf added to QueryWeights or to the edit fails to compile here
+// instead of slipping past the light refusal.
+const WEIGHT_LEAVES: Record<keyof QueryWeights, true> = {
+  action: true,
+  digest: true,
+  summary: true,
+  direct: true,
+}
+const SCALAR_LEAVES: Record<ScalarLeaf, true> = {
+  lambdaDiv: true,
+  kwBoost: true,
+  tauRevive: true,
+  minScoreThreshold: true,
+  chapterBoost: true,
+}
+const leafNames = <K extends string>(leaves: Record<K, true>): K[] => Object.keys(leaves) as K[]
+
+/** Dotted paths under `params` whose edited value differs from the captured one. */
+function editedLeaves(payload: ProbeCapturePayload, edit: SimulationEdit): Set<string> {
+  const edited = new Set<string>()
+  // Absent or equal to the captured value is no edit, so restating a value refuses and marks nothing.
+  const compare = (path: string, value: number | undefined, captured: number): void => {
+    if (value !== undefined && value !== captured) edited.add(path)
+  }
+  const { ranker, retrievalBudgets } = payload.params
+  const over: RankerEdit = edit.ranker ?? {}
+  for (const type of RETRIEVAL_TYPES) {
+    compare(`retrievalBudgets.${type}`, edit.budgets?.[type], retrievalBudgets[type])
+    compare(`ranker.lambda.${type}`, over.lambda?.[type], ranker.lambda[type])
+    compare(`ranker.pinBoost.${type}`, over.pinBoost?.[type], ranker.pinBoost[type])
+  }
+  for (const key of leafNames(WEIGHT_LEAVES))
+    compare(`ranker.weights.${key}`, over.weights?.[key], ranker.weights[key])
+  for (const key of leafNames(SCALAR_LEAVES)) compare(`ranker.${key}`, over[key], ranker[key])
+  return edited
+}
+
+function refuseUnsimulatable(
+  payload: ProbeCapturePayload,
+  leaves: ReadonlySet<string>,
+  ranker: RankerParams,
+  budgets: Readonly<Record<RetrievalType, number>>,
+): void {
+  // A failed pass's pools stop where it failed, so re-ranking them invents a selection.
+  if (payload.failure_reason !== null) {
+    throw new SimulationRefusedError(
+      'failed-capture',
+      null,
+      `a failed capture (${payload.failure_reason}) cannot be simulated`,
+    )
+  }
+  try {
+    assertRankerParams(ranker)
+  } catch (error) {
+    if (!(error instanceof RankerParamsError)) throw error
+    throw new SimulationRefusedError('out-of-range', `ranker.${error.field}`, error.message)
+  }
+  for (const type of RETRIEVAL_TYPES) {
+    const budget = budgets[type]
+    if (!(Number.isFinite(budget) && budget >= 0)) {
+      throw new SimulationRefusedError(
+        'out-of-range',
+        `retrievalBudgets.${type}`,
+        `budget ${type} must be a finite non-negative number, got ${budget}`,
+      )
+    }
+  }
+  if (payload.capture_mode !== 'light') return
+  // Every ranker leaf but the threshold moves MMR's pick order, which needs deep's vectors.
+  const field = [...leaves].find(
+    (leaf) => leaf.startsWith('ranker.') && leaf !== 'ranker.minScoreThreshold',
+  )
+  if (field !== undefined) {
+    throw new SimulationRefusedError(
+      'light-capture-edit',
+      field,
+      `${field} needs a deep capture: a light one stores no vectors for MMR to re-rank with`,
+    )
+  }
 }
 
 type ProvenRow = { row: CaptureCandidate; walkRow: WalkRow }
@@ -287,6 +388,8 @@ export function simulateCapture(
 ): SimulationResult {
   const ranker = mergeParams(payload.params.ranker, edit.ranker)
   const budgets = mergeLeaves<RetrievalType>(payload.params.retrievalBudgets, edit.budgets)
+  const leaves = editedLeaves(payload, edit)
+  refuseUnsimulatable(payload, leaves, ranker, budgets)
   const edited: ProbeCapturePayload = {
     ...payload,
     params: { ...payload.params, ranker, retrievalBudgets: budgets },

@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 import type { CaptureCandidate, ProbeCapturePayload } from '@/lib/db'
 import {
   simulateCapture,
+  SimulationRefusedError,
   type SimulatedSeat,
   type SimulatedValues,
   type SimulationEdit,
+  type SimulationRefusal,
   type SimulationResult,
   type TypeSimulation,
 } from '@/lib/probe'
@@ -341,7 +343,7 @@ describe('an edit answers as the ranker does over the same pool', () => {
     }
   })
 
-  it('leaves a param the capture lacks missing, for the replay to refuse', () => {
+  it('leaves a param the capture lacks missing, for the range check to refuse', () => {
     const { deep } = fixtureNamed('saturated')
     const { direct: _, ...weights } = deep.params.ranker.weights
     const damaged = {
@@ -349,9 +351,9 @@ describe('an edit answers as the ranker does over the same pool', () => {
       params: { ...deep.params, ranker: { ...deep.params.ranker, weights } },
     } as ProbeCapturePayload
 
-    expect(() => simulateCapture(damaged, { ranker: { weights: { direct: 0.25 } } })).toThrow(
-      /weights\.direct/,
-    )
+    const run = () => simulateCapture(damaged, { ranker: { weights: { direct: 0.25 } } })
+    expect(run).toThrow(/weights\.direct/)
+    expect(run).toThrow(SimulationRefusedError)
   })
 })
 
@@ -505,6 +507,358 @@ describe('the deep path', () => {
 
     expect(() => simulateCapture(corrupt, {})).toThrow(
       `replay traced no row for capture lore row ${row.target_id}`,
+    )
+  })
+})
+
+type Refused = { refusal: SimulationRefusal; field: string | null }
+
+const refusalOf = (run: () => unknown): Refused => {
+  try {
+    run()
+  } catch (error) {
+    if (error instanceof SimulationRefusedError)
+      return { refusal: error.refusal, field: error.field }
+    throw error
+  }
+  throw new Error('expected the simulation to be refused')
+}
+
+type LeafEdit = [field: string, edit: (ranker: RankerParams) => SimulationEdit]
+
+// Each edit is built from the captured value it replaces, so none can equal it and read as no edit.
+const LIGHT_REFUSED_EDITS: LeafEdit[] = [
+  ...(['action', 'digest', 'summary', 'direct'] as const).map(
+    (key): LeafEdit => [
+      `ranker.weights.${key}`,
+      (r) => ({ ranker: { weights: { [key]: r.weights[key] + 0.05 } } }),
+    ],
+  ),
+  ...RETRIEVAL_TYPES.map(
+    (type): LeafEdit => [
+      `ranker.lambda.${type}`,
+      (r) => ({ ranker: { lambda: { [type]: r.lambda[type] + 0.01 } } }),
+    ],
+  ),
+  ...RETRIEVAL_TYPES.map(
+    (type): LeafEdit => [
+      `ranker.pinBoost.${type}`,
+      (r) => ({ ranker: { pinBoost: { [type]: r.pinBoost[type] + 0.1 } } }),
+    ],
+  ),
+  ['ranker.lambdaDiv', (r) => ({ ranker: { lambdaDiv: r.lambdaDiv / 2 } })],
+  ['ranker.kwBoost', (r) => ({ ranker: { kwBoost: r.kwBoost + 0.2 } })],
+  ['ranker.tauRevive', (r) => ({ ranker: { tauRevive: r.tauRevive / 2 } })],
+  ['ranker.chapterBoost', (r) => ({ ranker: { chapterBoost: r.chapterBoost + 0.2 } })],
+]
+
+type BadEdit = [label: string, field: string, edit: SimulationEdit]
+
+const OUT_OF_RANGE: BadEdit[] = [
+  [
+    'a minScoreThreshold of 1.5',
+    'ranker.minScoreThreshold',
+    { ranker: { minScoreThreshold: 1.5 } },
+  ],
+  ['a budget of -1', 'retrievalBudgets.entities', { budgets: { entities: -1 } }],
+  [
+    'an infinite budget',
+    'retrievalBudgets.threads',
+    { budgets: { threads: Number.POSITIVE_INFINITY } },
+  ],
+  ['a lambdaDiv of 0', 'ranker.lambdaDiv', { ranker: { lambdaDiv: 0 } }],
+  ['a chapterBoost of 0', 'ranker.chapterBoost', { ranker: { chapterBoost: 0 } }],
+  ['a chapterBoost under 1', 'ranker.chapterBoost', { ranker: { chapterBoost: 0.5 } }],
+  ['a negative lambda', 'ranker.lambda.happenings', { ranker: { lambda: { happenings: -0.1 } } }],
+  ...RETRIEVAL_TYPES.map(
+    (type): BadEdit => [
+      `a NaN ${type} budget`,
+      `retrievalBudgets.${type}`,
+      { budgets: { [type]: Number.NaN } },
+    ],
+  ),
+  ...(['action', 'digest', 'summary', 'direct'] as const).map(
+    (key): BadEdit => [
+      `a NaN ${key} weight`,
+      `ranker.weights.${key}`,
+      { ranker: { weights: { [key]: Number.NaN } } },
+    ],
+  ),
+  ...RETRIEVAL_TYPES.map(
+    (type): BadEdit => [
+      `a NaN ${type} lambda`,
+      `ranker.lambda.${type}`,
+      { ranker: { lambda: { [type]: Number.NaN } } },
+    ],
+  ),
+  ...RETRIEVAL_TYPES.map(
+    (type): BadEdit => [
+      `a NaN ${type} pinBoost`,
+      `ranker.pinBoost.${type}`,
+      { ranker: { pinBoost: { [type]: Number.NaN } } },
+    ],
+  ),
+  ...(['lambdaDiv', 'kwBoost', 'tauRevive', 'minScoreThreshold', 'chapterBoost'] as const).map(
+    (key): BadEdit => [`a NaN ${key}`, `ranker.${key}`, { ranker: { [key]: Number.NaN } }],
+  ),
+]
+
+const withRanker = (
+  payload: ProbeCapturePayload,
+  patch: Partial<RankerParams>,
+): ProbeCapturePayload => ({
+  ...payload,
+  params: { ...payload.params, ranker: { ...payload.params.ranker, ...patch } },
+})
+
+const withBudget = (
+  payload: ProbeCapturePayload,
+  type: RetrievalType,
+  budget: number | null | undefined,
+): ProbeCapturePayload => ({
+  ...payload,
+  params: {
+    ...payload.params,
+    retrievalBudgets: { ...payload.params.retrievalBudgets, [type]: budget as number },
+  },
+})
+
+// A decoded capture is never schema-checked: a field can be missing, or the null JSON stores for NaN.
+const BROKEN_CAPTURES: [
+  label: string,
+  field: string,
+  damage: (payload: ProbeCapturePayload) => ProbeCapturePayload,
+  repair: SimulationEdit,
+][] = [
+  [
+    'no minScoreThreshold',
+    'ranker.minScoreThreshold',
+    (p) => withRanker(p, { minScoreThreshold: undefined as unknown as number }),
+    { ranker: { minScoreThreshold: 0.2 } },
+  ],
+  [
+    'a NaN minScoreThreshold',
+    'ranker.minScoreThreshold',
+    (p) => withRanker(p, { minScoreThreshold: Number.NaN }),
+    { ranker: { minScoreThreshold: 0.2 } },
+  ],
+  [
+    'a null minScoreThreshold',
+    'ranker.minScoreThreshold',
+    (p) => withRanker(p, { minScoreThreshold: null as unknown as number }),
+    { ranker: { minScoreThreshold: 0.2 } },
+  ],
+  [
+    'a null lore budget',
+    'retrievalBudgets.lore',
+    (p) => withBudget(p, 'lore', null),
+    { budgets: { lore: 500 } },
+  ],
+  [
+    'no lore budget',
+    'retrievalBudgets.lore',
+    (p) => withBudget(p, 'lore', undefined),
+    { budgets: { lore: 500 } },
+  ],
+  [
+    'a NaN lore budget',
+    'retrievalBudgets.lore',
+    (p) => withBudget(p, 'lore', Number.NaN),
+    { budgets: { lore: 500 } },
+  ],
+]
+
+describe('simulateCapture — refusals', () => {
+  const fixture = fixtureNamed('pass-boost')
+
+  const failed = (
+    payload: ProbeCapturePayload,
+    reason: NonNullable<ProbeCapturePayload['failure_reason']> = 'call',
+  ): ProbeCapturePayload => ({
+    ...payload,
+    failure_reason: reason,
+    failure_stage: 'query_embed',
+    failure_detail: 'embed timed out after 300000ms',
+  })
+
+  describe.each(MODES)('on a %s capture', (mode) => {
+    it.each(['init', 'call', 'unexpected'] as const)(
+      'refuses a capture that failed with %s, even with no edit',
+      (reason) => {
+        const run = () => simulateCapture(failed(fixture[mode], reason), {})
+        expect(run).toThrow(SimulationRefusedError)
+        expect(run).toThrow(`a failed capture (${reason}) cannot be simulated`)
+        expect(refusalOf(run)).toEqual({ refusal: 'failed-capture', field: null })
+      },
+    )
+
+    it('refuses a failed capture before an out-of-range edit', () => {
+      const run = () =>
+        simulateCapture(failed(fixture[mode]), { ranker: { minScoreThreshold: 1.5 } })
+      expect(refusalOf(run)).toEqual({ refusal: 'failed-capture', field: null })
+    })
+
+    it.each(OUT_OF_RANGE)('refuses %s as out-of-range', (_label, field, edit) => {
+      const run = () => simulateCapture(fixture[mode], edit)
+      expect(run).toThrow(SimulationRefusedError)
+      expect(refusalOf(run)).toEqual({ refusal: 'out-of-range', field })
+    })
+
+    it.each(BROKEN_CAPTURES)(
+      'refuses a capture holding %s under an empty edit',
+      (_label, field, damage) => {
+        const run = () => simulateCapture(damage(fixture[mode]), {})
+        expect(run).toThrow(SimulationRefusedError)
+        expect(refusalOf(run)).toEqual({ refusal: 'out-of-range', field })
+      },
+    )
+
+    it.each(BROKEN_CAPTURES)(
+      'simulates a capture holding %s once the edit supplies the value',
+      (_label, _field, damage, repair) => {
+        expect(() => simulateCapture(damage(fixture[mode]), repair)).not.toThrow()
+      },
+    )
+
+    it('reads a value equal to the captured one as no edit', () => {
+      const { ranker, retrievalBudgets } = fixture[mode].params
+      const restated: SimulationEdit = {
+        budgets: { ...retrievalBudgets },
+        ranker: {
+          weights: { ...ranker.weights },
+          lambda: { ...ranker.lambda },
+          pinBoost: { ...ranker.pinBoost },
+          lambdaDiv: ranker.lambdaDiv,
+          kwBoost: ranker.kwBoost,
+          tauRevive: ranker.tauRevive,
+          minScoreThreshold: ranker.minScoreThreshold,
+          chapterBoost: ranker.chapterBoost,
+        },
+      }
+      expect(simulateCapture(fixture[mode], restated)).toEqual(simulateCapture(fixture[mode], {}))
+    })
+
+    it('reads an explicitly undefined leaf as no edit', () => {
+      const cleared: SimulationEdit = {
+        budgets: { lore: undefined },
+        ranker: {
+          weights: { action: undefined },
+          kwBoost: undefined,
+          minScoreThreshold: undefined,
+        },
+      }
+      expect(simulateCapture(fixture[mode], cleared)).toEqual(simulateCapture(fixture[mode], {}))
+    })
+  })
+
+  it.each(LIGHT_REFUSED_EDITS)('refuses a light capture edit of %s', (field, edit) => {
+    const run = () => simulateCapture(fixture.light, edit(fixture.light.params.ranker))
+    expect(run).toThrow(SimulationRefusedError)
+    expect(refusalOf(run)).toEqual({ refusal: 'light-capture-edit', field })
+  })
+
+  it.each(LIGHT_REFUSED_EDITS)('simulates a deep capture edit of %s', (_field, edit) => {
+    expect(() => simulateCapture(fixture.deep, edit(fixture.deep.params.ranker))).not.toThrow()
+  })
+
+  it('names the error and says why a value or a light edit is refused', () => {
+    const { kwBoost } = fixture.light.params.ranker
+    const range = () => simulateCapture(fixture.light, { ranker: { minScoreThreshold: 1.5 } })
+    const budget = () => simulateCapture(fixture.light, { budgets: { lore: -1 } })
+    const light = () => simulateCapture(fixture.light, { ranker: { kwBoost: kwBoost + 0.2 } })
+
+    expect(thrownBy(range)?.name).toBe('SimulationRefusedError')
+    expect(range).toThrow('ranker param minScoreThreshold must be within [0, 1], got 1.5')
+    expect(budget).toThrow('budget lore must be a finite non-negative number, got -1')
+    expect(light).toThrow(
+      'ranker.kwBoost needs a deep capture: a light one stores no vectors for MMR to re-rank with',
+    )
+  })
+
+  it('checks the range before the light capture rule', () => {
+    const { weights } = fixture.light.params.ranker
+    const action = weights.action + 0.05
+    const badRanker = () =>
+      simulateCapture(fixture.light, {
+        ranker: { weights: { action }, minScoreThreshold: 1.5 },
+      })
+    const badBudget = () =>
+      simulateCapture(fixture.light, {
+        budgets: { lore: -1 },
+        ranker: { weights: { action } },
+      })
+
+    expect(refusalOf(badRanker)).toEqual({
+      refusal: 'out-of-range',
+      field: 'ranker.minScoreThreshold',
+    })
+    expect(refusalOf(badBudget)).toEqual({
+      refusal: 'out-of-range',
+      field: 'retrievalBudgets.lore',
+    })
+  })
+
+  it('reports a bad ranker value before a bad budget', () => {
+    const run = () =>
+      simulateCapture(fixture.deep, {
+        budgets: { chapters: -1 },
+        ranker: { minScoreThreshold: 1.5 },
+      })
+    expect(refusalOf(run)).toEqual({ refusal: 'out-of-range', field: 'ranker.minScoreThreshold' })
+  })
+
+  it('refuses a failed capture before reading its rows', () => {
+    const { light } = fixture
+    const first = light.pools.chapters.find((r) => r.mmr_rank === 0)
+    const unreadable = withRow(light, 'chapters', first?.target_id ?? '', { mmr_score: null })
+
+    expect(() => simulateCapture(unreadable, {})).toThrow(/carries no mmr_score/)
+    expect(refusalOf(() => simulateCapture(failed(unreadable), {}))).toEqual({
+      refusal: 'failed-capture',
+      field: null,
+    })
+  })
+
+  it('lets an error that is not a range error through', () => {
+    const fault = new TypeError('not a range error')
+    const { typeOverhead } = fixture.light.params.ranker
+    const broken = withRanker(fixture.light, {
+      typeOverhead: Object.defineProperty({ ...typeOverhead }, 'lore', {
+        get: () => {
+          throw fault
+        },
+      }),
+    })
+
+    expect(thrownBy(() => simulateCapture(broken, {}))).toBe(fault)
+  })
+
+  it('simulates a light capture edit of budgets and minScoreThreshold', () => {
+    const { ranker, retrievalBudgets } = fixture.light.params
+    const edit: SimulationEdit = {
+      budgets: { entities: retrievalBudgets.entities + 50 },
+      ranker: { minScoreThreshold: ranker.minScoreThreshold + 0.05 },
+    }
+    expect(() => simulateCapture(fixture.light, edit)).not.toThrow()
+  })
+
+  it('refuses a forbidden leaf edited beside the allowed ones', () => {
+    const { ranker, retrievalBudgets } = fixture.light.params
+    const run = () =>
+      simulateCapture(fixture.light, {
+        budgets: { entities: retrievalBudgets.entities + 50 },
+        ranker: {
+          minScoreThreshold: ranker.minScoreThreshold + 0.05,
+          kwBoost: ranker.kwBoost + 0.2,
+        },
+      })
+    expect(refusalOf(run)).toEqual({ refusal: 'light-capture-edit', field: 'ranker.kwBoost' })
+  })
+
+  it('simulates a light capture whose weights equal the captured ones', () => {
+    const weights = { ...fixture.light.params.ranker.weights }
+    expect(simulateCapture(fixture.light, { ranker: { weights } })).toEqual(
+      simulateCapture(fixture.light, {}),
     )
   })
 })

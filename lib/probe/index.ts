@@ -33,12 +33,13 @@ export { replayType } from './replay'
 export type { ReplayOptions } from './replay'
 export { buildCaptureSummary, captureSummarySchema } from './summary'
 export type { CaptureSummary } from './summary'
-export { simulateCapture } from './simulate'
+export { simulateCapture, SimulationRefusedError } from './simulate'
 export type {
   SimulatedRow,
   SimulatedSeat,
   SimulatedValues,
   SimulationEdit,
+  SimulationRefusal,
   SimulationResult,
   TypeRefusal,
   TypeSimulation,
