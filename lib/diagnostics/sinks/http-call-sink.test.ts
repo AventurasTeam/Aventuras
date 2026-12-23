@@ -251,6 +251,64 @@ describe('httpCallSink', () => {
     })
   })
 
+  it('leaves a call that already failed as it is when it completes', () => {
+    const id = begin('failed')
+    httpCallSink.failCall(id, new Error('connection reset'))
+    const failed = rowOf(id)
+
+    httpCallSink.completeCall(id, { status: 200, responseHeaders: {} })
+
+    expect(rowOf(id)).toBe(failed)
+  })
+
+  // Gated by pnpm typecheck, not by the run: each line must stay a type error.
+  it('refuses a call whose fields contradict its state', () => {
+    const request = { id: 'c1', startedAt: 1, method: 'POST', url: 'x', requestHeaders: {} }
+    const end = { endedAt: 2, durationMs: 1 }
+    const response = { status: 200, responseHeaders: {} }
+    const legal: HttpCall[] = [
+      { ...request, state: 'in_flight' },
+      { ...request, ...end, ...response, state: 'completed' },
+      { ...request, ...end, ...response, state: 'completed', streamed: true, bodyCaptured: false },
+      { ...request, ...end, state: 'failed', error: 'reset' },
+      { ...request, ...end, ...response, state: 'failed', error: 'reset', responseBody: 'x' },
+    ]
+    const refused: HttpCall[] = [
+      // @ts-expect-error an in-flight call hasn't ended
+      { ...request, ...end, state: 'in_flight' },
+      // @ts-expect-error nor was it answered
+      { ...request, ...response, state: 'in_flight' },
+      // @ts-expect-error nor an error
+      { ...request, state: 'in_flight', error: 'reset' },
+      // @ts-expect-error and its bodies are never stripped
+      { ...request, state: 'in_flight', bodiesEvicted: true },
+      // @ts-expect-error a completed call has its end
+      { ...request, ...response, state: 'completed' },
+      // @ts-expect-error a completed call has its answer
+      { ...request, ...end, state: 'completed' },
+      // @ts-expect-error a completed call has no error
+      { ...request, ...end, ...response, state: 'completed', error: 'reset' },
+      // @ts-expect-error a failed call says why
+      { ...request, ...end, state: 'failed' },
+      // @ts-expect-error a failed call has its end
+      { ...request, state: 'failed', error: 'reset' },
+      // @ts-expect-error a status comes with its headers
+      { ...request, ...end, state: 'failed', error: 'reset', status: 500 },
+      // @ts-expect-error only a streamed body goes uncaptured
+      { ...request, ...end, ...response, state: 'completed', bodyCaptured: false },
+    ]
+    const streamed = { ...request, ...end, ...response, streamed: true } as const
+    // @ts-expect-error an uncaptured body isn't stored
+    refused.push({ ...streamed, state: 'completed', bodyCaptured: false, responseBody: 'x' })
+    // @ts-expect-error only a streamed body goes uncaptured
+    httpCallSink.completeCall('c1', { ...response, bodyCaptured: false })
+    // @ts-expect-error a call completes with a status
+    httpCallSink.completeCall('c1', { responseHeaders: {} })
+
+    expect(legal).toHaveLength(5)
+    expect(refused).toHaveLength(12)
+  })
+
   it('is a no-op while diagnostics are disabled', () => {
     configureDiagnosticsGate({ isEnabled: () => false, isDebugEnabled: () => false })
     const id = httpCallSink.beginCall({

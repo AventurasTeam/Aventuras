@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { turnCaptureSink } from './turn-capture-sink'
 import { __resetDiagnosticsGate, configureDiagnosticsGate } from '../core/gate'
 import { diagnosticsStore } from '../core/store'
-import type { TurnCaptureSummary } from '../types'
+import type { PhaseEvent, TurnCapture, TurnCaptureSummary } from '../types'
 
 beforeEach(() => __resetDiagnosticsGate())
 afterEach(() => diagnosticsStore.getState().__reset())
@@ -75,6 +75,61 @@ describe('turnCaptureSink', () => {
   })
 })
 
+describe('turnCaptureSink.endTurn', () => {
+  it("keeps no reason of an earlier end on a run that then ends 'completed'", () => {
+    enable()
+    turnCaptureSink.beginTurn({ actionId: 'act_1', kind: 'per-turn', branchId: 'b1' })
+    turnCaptureSink.endTurn('act_1', 'failed', 'unwound')
+    expect(diagnosticsStore.getState().turnCaptures[0].outcomeReason).toBe('unwound')
+
+    turnCaptureSink.endTurn('act_1', 'completed')
+
+    const [t] = diagnosticsStore.getState().turnCaptures
+    expect(t.outcome).toBe('completed')
+    expect(t).not.toHaveProperty('outcomeReason')
+  })
+
+  // Gated by pnpm typecheck, not by the run: each line must stay a type error.
+  it('refuses an end that contradicts its outcome', () => {
+    const open = { actionId: 'a1', kind: 'per-turn', branchId: 'b1', startedAt: 1, phaseEvents: [] }
+    const legal: TurnCapture[] = [
+      open,
+      { ...open, endedAt: 2, outcome: 'completed' },
+      { ...open, endedAt: 2, outcome: 'aborted', outcomeReason: 'user-cancel' },
+    ]
+    const refused: TurnCapture[] = [
+      // @ts-expect-error an open run has no outcome
+      { ...open, outcome: 'completed' },
+      // @ts-expect-error an ended run has one
+      { ...open, endedAt: 2 },
+      // @ts-expect-error a failed run says why
+      { ...open, endedAt: 2, outcome: 'failed' },
+      // @ts-expect-error a completed run has no reason
+      { ...open, endedAt: 2, outcome: 'completed', outcomeReason: 'user-cancel' },
+    ]
+    // @ts-expect-error an aborted run says why
+    turnCaptureSink.endTurn('a1', 'aborted')
+    // @ts-expect-error a completed run has no reason
+    turnCaptureSink.endTurn('a1', 'completed', 'user-cancel')
+
+    expect(legal).toHaveLength(3)
+    expect(refused).toHaveLength(4)
+  })
+})
+
+// Gated by pnpm typecheck, not by the run: each line must stay a type error.
+describe('PhaseEvent', () => {
+  it('has a duration on an exit and none on an enter', () => {
+    const refused: PhaseEvent[] = [
+      // @ts-expect-error an exit is timed
+      { phase: 'pre', kind: 'exit', at: 2 },
+      // @ts-expect-error an enter has nothing to time yet
+      { phase: 'pre', kind: 'enter', at: 1, durationMs: 1 },
+    ]
+    expect(refused).toHaveLength(2)
+  })
+})
+
 describe('turnCaptureSink.recordSummary', () => {
   it("replaces a resident capture's summary whole and touches no other capture", () => {
     enable()
@@ -140,11 +195,29 @@ describe('turnCaptureSink.recordSummary', () => {
   })
 
   // Gated by pnpm typecheck, not by the run: each line must stay a type error.
-  it("requires the fields canon's variants require", () => {
-    // @ts-expect-error a regen always knows its chapter's number
-    const regen: TurnCaptureSummary = { kind: 'chapter-summary-regen', chapterId: 'chap_1' }
-    // @ts-expect-error a pass's summary names both ends of its window
-    const pass: TurnCaptureSummary = { kind: 'periodic-classifier', fromPosition: 4 }
-    expect([regen, pass]).toHaveLength(2)
+  it('refuses a summary missing a field its kind requires', () => {
+    const refused: TurnCaptureSummary[] = [
+      // @ts-expect-error a fresh close names its chapter
+      { kind: 'chapter-close' },
+      // @ts-expect-error a re-run knows its chapter's number
+      { kind: 'chapter-close', chapterId: 'chap_1', rerun: true },
+      // @ts-expect-error a fresh close leaves `rerun` out
+      { kind: 'chapter-close', chapterId: 'chap_1', sequenceNumber: 2, rerun: false },
+      // @ts-expect-error a regen names its chapter
+      { kind: 'chapter-summary-regen', sequenceNumber: 2 },
+      // @ts-expect-error and always knows its number
+      { kind: 'chapter-summary-regen', chapterId: 'chap_1' },
+      // @ts-expect-error a pass names both ends of its window
+      { kind: 'periodic-classifier', fromPosition: 4 },
+      // @ts-expect-error the first one too
+      { kind: 'periodic-classifier', toPosition: 9 },
+      // @ts-expect-error a refresh names its entry
+      { kind: 'suggestion-refresh' },
+      // @ts-expect-error a retry names its row
+      { kind: 'translation-retry', targetTable: 'story_entries' },
+      // @ts-expect-error and its table
+      { kind: 'translation-retry', targetId: 'e9' },
+    ]
+    expect(refused).toHaveLength(10)
   })
 })

@@ -11,7 +11,10 @@ export type LogEntry = {
   actionId?: string
 }
 
-export type HttpCall = {
+/** Fields a variant never has, still readable on a value that isn't narrowed. */
+type Absent<K extends string> = Partial<Record<K, never>>
+
+type HttpCallRequest = {
   id: string
   startedAt: number
   method: string
@@ -20,41 +23,60 @@ export type HttpCall = {
   requestBody?: unknown
   source?: string
   actionId?: string
-  state: 'in_flight' | 'completed' | 'failed'
-  endedAt?: number
-  durationMs?: number
-  status?: number | null
-  responseHeaders?: Record<string, string>
-  responseBody?: unknown
+}
+
+type HttpCallEnd = {
+  endedAt: number
+  durationMs: number
   /** True once byte pressure stripped both bodies; every other field stays. */
-  bodiesEvicted?: boolean
-  streamed?: boolean
-  /** A native stream completed at its headers: no response body; durationMs is time to headers. */
-  bodyCaptured?: false
-  error?: string
+  bodiesEvicted?: true
+}
+
+export type HttpCallBody =
+  | { streamed?: boolean; responseBody?: unknown; bodyCaptured?: never }
+  // A native stream completed at its headers: no response body; durationMs is time to headers.
+  | { streamed: true; responseBody?: never; bodyCaptured: false }
+
+type HttpCallResponse = { status: number; responseHeaders: Record<string, string> } & HttpCallBody
+
+type HttpCallError = {
+  error: string
   /** The thrown `Error`'s `name`; absent when a non-`Error` was thrown. */
   errorName?: string
 }
 
-export type PhaseEvent = {
-  phase: string
-  kind: 'enter' | 'exit'
-  at: number
-  durationMs?: number
-}
+type InFlight = { state: 'in_flight' } & Absent<
+  keyof HttpCallEnd | keyof HttpCallResponse | keyof HttpCallError
+>
+
+type Completed = { state: 'completed' } & HttpCallEnd &
+  HttpCallResponse &
+  Absent<keyof HttpCallError>
+
+// Holds a response when the call completed first and then failed.
+type Failed = { state: 'failed' } & HttpCallEnd &
+  HttpCallError &
+  (HttpCallResponse | Absent<keyof HttpCallResponse>)
+
+export type HttpCall = HttpCallRequest & (InFlight | Completed | Failed)
+
+export type PhaseEvent =
+  | { phase: string; kind: 'enter'; at: number; durationMs?: never }
+  | { phase: string; kind: 'exit'; at: number; durationMs: number }
 
 export type TurnCaptureSummary =
-  | {
-      kind: 'chapter-close'
-      chapterId: string
-      /** Set by the boundary phase on a re-run, by the metadata phase on a fresh close. */
-      sequenceNumber?: number
-      rerun?: boolean
-    }
+  // A fresh close has no number until its metadata phase computes one.
+  | { kind: 'chapter-close'; chapterId: string; sequenceNumber?: number; rerun?: never }
+  | { kind: 'chapter-close'; chapterId: string; sequenceNumber: number; rerun: true }
   | { kind: 'chapter-summary-regen'; chapterId: string; sequenceNumber: number }
   | { kind: 'periodic-classifier'; fromPosition: number; toPosition: number }
   | { kind: 'suggestion-refresh'; targetEntryId: string }
   | { kind: 'translation-retry'; targetTable: string; targetId: string }
+
+type TurnEnd = { endedAt: number } & (
+  | { outcome: 'completed'; outcomeReason?: never }
+  | { outcome: 'aborted' | 'failed'; outcomeReason: string }
+)
 
 export type TurnCapture = {
   actionId: string
@@ -68,8 +90,5 @@ export type TurnCapture = {
   targetEntryId?: string
   summary?: TurnCaptureSummary
   startedAt: number
-  endedAt?: number
-  outcome?: 'completed' | 'aborted' | 'failed'
-  outcomeReason?: string
-  phaseEvents: PhaseEvent[]
-}
+  phaseEvents: readonly PhaseEvent[]
+} & (Absent<keyof TurnEnd> | TurnEnd)

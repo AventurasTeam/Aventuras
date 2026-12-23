@@ -5,6 +5,10 @@ import type { PhaseEvent, TurnCapture, TurnCaptureSummary } from '../types'
 
 const TURN_CAPTURES_CAP = 100
 
+type TurnEndArgs =
+  | [outcome: 'completed', reason?: undefined]
+  | [outcome: 'aborted' | 'failed', reason: string]
+
 function update(actionId: string, fn: (t: TurnCapture) => TurnCapture): void {
   diagnosticsStore.setState((state) => {
     const idx = state.turnCaptures.findIndex((t) => t.actionId === actionId)
@@ -66,12 +70,8 @@ export const turnCaptureSink = {
     update(actionId, (t) => ({ ...t, summary }))
   },
 
-  endTurn(actionId: string, outcome: TurnCapture['outcome'], reason?: string): void {
-    update(actionId, (t) => ({
-      ...t,
-      endedAt: Date.now(),
-      outcome,
-      ...(reason !== undefined ? { outcomeReason: reason } : {}),
-    }))
+  endTurn(actionId: string, ...[outcome, reason]: TurnEndArgs): void {
+    const end = outcome === 'completed' ? { outcome } : { outcome, outcomeReason: reason }
+    update(actionId, ({ outcomeReason: _earlier, ...t }) => ({ ...t, endedAt: Date.now(), ...end }))
   },
 }

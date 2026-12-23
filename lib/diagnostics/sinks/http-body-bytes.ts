@@ -66,7 +66,8 @@ export function stripToCeiling(
     if (total <= ceiling) break
     const row = next[index]
     const bytes = bodyBytesOf(row)
-    if (bytes <= 0 || row.bodiesEvicted === true || row.id === exemptId) continue
+    if (row.state === 'in_flight' || row.bodiesEvicted || bytes <= 0 || row.id === exemptId)
+      continue
     next[index] = { ...row, requestBody: undefined, responseBody: undefined, bodiesEvicted: true }
     total -= bytes
   }
