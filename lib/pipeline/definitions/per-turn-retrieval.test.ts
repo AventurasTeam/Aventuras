@@ -2130,8 +2130,9 @@ describe('retrieval phase — probe capture', () => {
 
 // What the probe's capture list names a capture by (probe.md → What gets captured).
 describe('retrieval phase — what a capture is listed by', () => {
+  // Led by an emoji, two UTF-16 units, so a cut by units can't pass for one by code points.
   const ACTION =
-    'I draw the blade, step over the broken threshold into the flooded hall, and call out for the courier who never came back from the archive the night the tide rose early.'
+    '🌊 I draw the blade, step over the broken threshold into the flooded hall, and call out for the courier who never came back from the archive the night the tide rose early.'
 
   function storeChapter(sequenceNumber: number): StoreChapter {
     return {
@@ -2185,11 +2186,22 @@ describe('retrieval phase — what a capture is listed by', () => {
       expect(payload).toMatchObject({
         action_id: 'act_capture_9',
         entry_number: 12,
-        action_excerpt: ACTION.slice(0, 120),
+        action_excerpt: ACTION.slice(0, 121),
       })
       expect('chapter_id' in payload).toBe(false)
     },
   )
+
+  // The scan surface opens with the action too, so only a short one tells the two apart.
+  it('carries a short action alone, none of the turn before it', async () => {
+    const { db, sqlite, runInTransaction } = await probeDb()
+    await setAppGate(db, true)
+    seedProbeStory({ probe_mode_active: true })
+
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(payloadOf(captureRows(sqlite)[0]).action_excerpt).toBe('I draw the blade.')
+  })
 
   const earlierAction = entry(1, 'user_action', ACTION, meta())
   it.each<[string, StoryEntry[]]>([
