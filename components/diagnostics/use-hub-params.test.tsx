@@ -103,6 +103,7 @@ describe('useHubParams', () => {
     expect(diagnosticsHubStore.selectFromParam).toHaveBeenCalledTimes(1)
     expect(diagnosticsHubStore.refreshSelection).toHaveBeenCalledTimes(1)
   })
+
   it("applies a param, and refreshes, once through StrictMode's effect replay", () => {
     mountHub({ branch: 'br_1' }, true)
     expect(diagnosticsHubStore.selectFromParam).toHaveBeenCalledTimes(1)
