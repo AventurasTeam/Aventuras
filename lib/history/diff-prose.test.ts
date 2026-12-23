@@ -2078,3 +2078,112 @@ describe('diffProse — identical sides', () => {
     ).toBe('Carried: added Unknown row, removed Rope (deleted)')
   })
 })
+
+describe('diffProse — the cut on collision', () => {
+  it('reads a respelled pair whose head cuts match by its diff-centred window, both sides', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { tags: ['the oath sworn beneath the broken keep at Midnight'] },
+          { tags: ['the oath sworn beneath the broken keep at midnight'] },
+        ),
+        contextOf('lore'),
+      ),
+    ).toBe('Tags: respelled "…broken keep at Midnight" as "…broken keep at midnight"')
+  })
+
+  // The difference at 27 is inside the head cut, where a window would start at "beneath".
+  it('still head-cuts a long respelled pair whose head cuts differ', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { tags: ['the oath sworn beneath the Broken keep at midnight'] },
+          { tags: ['the oath sworn beneath the broken keep at midnight'] },
+        ),
+        contextOf('lore'),
+      ),
+    ).toBe(
+      'Tags: respelled "the oath sworn beneath the Broken keep…" as "the oath sworn beneath the broken keep…"',
+    )
+  })
+
+  it('reads an added and a removed term sharing their head by the window at their difference', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { agenda: ['the oath sworn beneath the broken keep at midnight'] } },
+          {
+            state: {
+              standing: 'feared',
+              agenda: ['the oath sworn beneath the broken keep at dawn'],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Agenda: added "…broken keep at dawn", removed "…broken keep at midnight"')
+  })
+
+  // Common prefixes: old banner/red banner 57, either with dusk 43. Positions: added in the new
+  // list's order (old banner 0, dusk 1), then removed (red banner 2). Dusk ties at 43 and takes
+  // old banner, the earlier; red banner would cut it alike.
+  it('pairs each item of a bucket of three with its nearest partner, a tie by position', () => {
+    expect(
+      diffProse(
+        entryOf(
+          {
+            state: {
+              agenda: ['the oath sworn beneath the broken keep at dawn under the red banner'],
+            },
+          },
+          {
+            state: {
+              standing: 'feared',
+              agenda: [
+                'the oath sworn beneath the broken keep at dawn under the old banner',
+                'the oath sworn beneath the broken keep at dusk under the old banner',
+              ],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe(
+      'Agenda: added "…dawn under the old banner", "…broken keep at dusk under the old banner", removed "…dawn under the red banner"',
+    )
+  })
+
+  it('still head-cuts a long term no other item shares a cut with', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { agenda: ['take the pass'] } },
+          {
+            state: {
+              standing: 'feared',
+              agenda: ['the oath sworn beneath the broken keep at midnight'],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe('Agenda: added "the oath sworn beneath the broken keep…", removed "take the pass"')
+    // A long shared prefix is no collision: the two head cuts differ.
+    expect(
+      diffProse(
+        entryOf(
+          { state: { agenda: ['the oath sworn beneath the broken gate'] } },
+          {
+            state: {
+              standing: 'feared',
+              agenda: ['the oath sworn beneath the broken keep at midnight'],
+            },
+          },
+        ),
+        ENTITIES,
+      ),
+    ).toBe(
+      'Agenda: added "the oath sworn beneath the broken keep…", removed "the oath sworn beneath the broken gate"',
+    )
+  })
+})

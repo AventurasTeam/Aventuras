@@ -303,6 +303,44 @@ function listText({ added, removed, respelled }: ListDiff): string {
   return parts.join(separator)
 }
 
+function commonPrefixLength(a: readonly string[], b: readonly string[]): number {
+  let length = 0
+  while (length < a.length && length < b.length && a[length] === b[length]) length++
+  return length
+}
+
+// world.md → Change prose, the term-list bullet: two items whose head cuts would read alike read
+// Long text's window instead, each against its nearest bucket partner.
+function cutTerms({ added, removed, respelled }: ListDiff): ListDiff {
+  const items = [...added, ...removed]
+  const cuts = items.map((item) => cutTerm(item))
+  const chars = items.map((item) => Array.from(item))
+  const shown = items.map((item, at) => {
+    let partner = -1
+    let shared = -1
+    for (let other = 0; other < items.length; other++) {
+      if (other === at || cuts[other] !== cuts[at]) continue
+      const length = commonPrefixLength(chars[at], chars[other])
+      if (length > shared) {
+        shared = length
+        partner = other
+      }
+    }
+    return quoted(partner === -1 ? cuts[at] : cutLongText(item, items[partner])[0])
+  })
+  return {
+    added: shown.slice(0, added.length),
+    removed: shown.slice(added.length),
+    respelled: respelled.map(([before, after]) => {
+      const sides: [string, string] =
+        cutTerm(before) === cutTerm(after)
+          ? cutLongText(before, after)
+          : [cutTerm(before), cutTerm(after)]
+      return [quoted(sides[0]), quoted(sides[1])] as const
+    }),
+  }
+}
+
 function termListChange({ path, old, new: next }: At, context: ProseContext): Change {
   const before = listOf(old)
   const after = listOf(next)
@@ -312,7 +350,7 @@ function termListChange({ path, old, new: next }: At, context: ProseContext): Ch
   const match = termMatchOf(context.table, column, inner.length > 0 ? inner : undefined) ?? 'exact'
   // By display key, the writers' own `cleanTerm`: a spacing or NFD twin is one term here.
   const diff = listDiff(before.map(cleanTerm), after.map(cleanTerm), match)
-  return diff === null ? SAME : listText(mapListDiff(diff, (term) => quoted(cutTerm(term))))
+  return diff === null ? SAME : listText(cutTerms(diff))
 }
 
 const countText = (count: number | null | undefined) => (count == null ? none() : String(count))
