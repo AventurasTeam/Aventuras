@@ -886,6 +886,15 @@ describe('runRetrieval — failure stages', () => {
     })
   }
 
+  const throwing =
+    (fn: (...args: never[]) => unknown) =>
+    (fault: unknown): Partial<RetrievalDeps> => {
+      vi.mocked(fn).mockImplementationOnce(() => {
+        throw fault
+      })
+      return {}
+    }
+
   type StageCase = {
     stage: RetrievalStage
     via: string
@@ -919,12 +928,7 @@ describe('runRetrieval — failure stages', () => {
     {
       stage: 'floor_queries',
       via: 'the name index throwing',
-      arm: (fault) => {
-        vi.mocked(entityNameIndexFrom).mockImplementationOnce(() => {
-          throw fault
-        })
-        return {}
-      },
+      arm: throwing(entityNameIndexFrom),
       floor: false,
       queries: false,
       bundles: [],
@@ -932,12 +936,7 @@ describe('runRetrieval — failure stages', () => {
     {
       stage: 'floor_queries',
       via: 'the floor build throwing',
-      arm: (fault) => {
-        vi.mocked(buildStructuralFloor).mockImplementationOnce(() => {
-          throw fault
-        })
-        return {}
-      },
+      arm: throwing(buildStructuralFloor),
       floor: false,
       queries: false,
       bundles: [],
@@ -945,12 +944,7 @@ describe('runRetrieval — failure stages', () => {
     {
       stage: 'floor_queries',
       via: 'the query stack throwing once the floor is built',
-      arm: (fault) => {
-        vi.mocked(buildQueryStack).mockImplementationOnce(() => {
-          throw fault
-        })
-        return {}
-      },
+      arm: throwing(buildQueryStack),
       floor: true,
       queries: false,
       bundles: [],
@@ -974,12 +968,7 @@ describe('runRetrieval — failure stages', () => {
     {
       stage: 'query_embed',
       via: 'the query vectors failing to distribute',
-      arm: (fault) => {
-        vi.mocked(distributeQueryVectors).mockImplementationOnce(() => {
-          throw fault
-        })
-        return {}
-      },
+      arm: throwing(distributeQueryVectors),
       floor: true,
       queries: true,
       bundles: [],
@@ -1031,12 +1020,7 @@ describe('runRetrieval — failure stages', () => {
     {
       stage: 'rank_chapters',
       via: 'the keyword pre-pass throwing',
-      arm: (fault) => {
-        vi.mocked(buildKeywordInjections).mockImplementationOnce(() => {
-          throw fault
-        })
-        return {}
-      },
+      arm: throwing(buildKeywordInjections),
       floor: true,
       queries: true,
       bundles: [],
@@ -1044,12 +1028,7 @@ describe('runRetrieval — failure stages', () => {
     {
       stage: 'rank_chapters',
       via: 'the chapter ranking throwing',
-      arm: (fault) => {
-        vi.mocked(rankPerType).mockImplementationOnce(() => {
-          throw fault
-        })
-        return {}
-      },
+      arm: throwing(rankPerType),
       floor: true,
       queries: true,
       bundles: [],
@@ -1090,12 +1069,7 @@ describe('runRetrieval — failure stages', () => {
     {
       stage: 'rank_all',
       via: 'the final ranking throwing',
-      arm: (fault) => {
-        vi.mocked(rankAll).mockImplementationOnce(() => {
-          throw fault
-        })
-        return {}
-      },
+      arm: throwing(rankAll),
       floor: true,
       queries: true,
       bundles: ['chapters'],
@@ -1157,25 +1131,11 @@ describe('runRetrieval — failure stages', () => {
     expect(new Set(Object.keys(error.partial.bundles))).toEqual(new Set(bundles))
   })
 
-  it.each<[string, () => void]>([
-    [
-      'the chapter ranking',
-      () => {
-        vi.mocked(rankPerType).mockImplementationOnce(() => {
-          throw new Error('ranker gave up')
-        })
-      },
-    ],
-    [
-      'the final ranking',
-      () => {
-        vi.mocked(rankAll).mockImplementationOnce(() => {
-          throw new Error('ranker gave up')
-        })
-      },
-    ],
+  it.each([
+    ['the chapter ranking', throwing(rankPerType)],
+    ['the final ranking', throwing(rankAll)],
   ])('keeps the keyword matches and the Q4 redundancy when %s throws', async (_what, arm) => {
-    arm()
+    arm(new Error('ranker gave up'))
     const queryAll = makeQueryAll({
       entities: [entityRow('char_a', 'Kara Vex'), entityRow('char_b', 'Mira')],
       lore: [loreRow('lore_far', 'The Aetherium', { keywords: ['aetherium'] })],
