@@ -1100,6 +1100,24 @@ describe('runRetrieval — failure stages', () => {
       queries: true,
       bundles: ['chapters'],
     },
+    {
+      stage: 'rank_all',
+      via: 'the awareness targets failing to read',
+      arm: (fault) => {
+        vi.mocked(rankAll).mockImplementationOnce((...args) => {
+          const ranked = rankAll(...args)
+          const filter = (): never => {
+            throw fault
+          }
+          const selected = Object.assign([...ranked.happenings.selected], { filter })
+          return { ...ranked, happenings: { ...ranked.happenings, selected } }
+        })
+        return {}
+      },
+      floor: true,
+      queries: true,
+      bundles: [...RETRIEVAL_TYPES],
+    },
   ]
 
   // Captures persist these names, and probe.md → Failed captures fixes their order.
@@ -1136,7 +1154,53 @@ describe('runRetrieval — failure stages', () => {
     expect(error.cause).toBe(fault)
     expect(error.partial.floor !== null).toBe(floor)
     expect(error.partial.queries !== null).toBe(queries)
-    expect(Object.keys(error.partial.bundles)).toEqual(bundles)
+    expect(new Set(Object.keys(error.partial.bundles))).toEqual(new Set(bundles))
+  })
+
+  it.each<[string, () => void]>([
+    [
+      'the chapter ranking',
+      () => {
+        vi.mocked(rankPerType).mockImplementationOnce(() => {
+          throw new Error('ranker gave up')
+        })
+      },
+    ],
+    [
+      'the final ranking',
+      () => {
+        vi.mocked(rankAll).mockImplementationOnce(() => {
+          throw new Error('ranker gave up')
+        })
+      },
+    ],
+  ])('keeps the keyword matches and the Q4 redundancy when %s throws', async (_what, arm) => {
+    arm()
+    const queryAll = makeQueryAll({
+      entities: [entityRow('char_a', 'Kara Vex'), entityRow('char_b', 'Mira')],
+      lore: [loreRow('lore_far', 'The Aetherium', { keywords: ['aetherium'] })],
+      knn: [hit('char_a'), hit('char_b')],
+    })
+
+    const { partial } = await faultOf(
+      runRetrieval(
+        deps({ queryAll }),
+        params({
+          keywordRetrieval: {
+            mode: 'inject',
+            budgetShare: 0.5,
+            cascade: false,
+            cascadeMaxDepth: 2,
+          },
+          scanText: 'The aetherium hums below.',
+          query: { emittedQueries: ['House Eldrin'] },
+        }),
+      ),
+    )
+
+    expect(partial.keywordInjections.map((i) => i.row.id)).toEqual(['lore_far'])
+    // The stub answers all three floor-seatable kinds alike, and only char_a is seated.
+    expect(partial.queryRedundancy).toEqual([null, null, null, { ratio: 0.5, k: 6 }])
   })
 
   it('wraps a thrown non-Error as it was thrown', async () => {

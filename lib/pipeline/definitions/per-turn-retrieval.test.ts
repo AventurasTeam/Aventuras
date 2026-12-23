@@ -351,6 +351,7 @@ async function runRetrievalPhase(
   runInTransaction: DbCtx['runInTransaction'] = async () => undefined,
   actionId = 'act_1',
   log: ReturnType<typeof spyLogger> = spyLogger(),
+  branchId = 'b1',
 ): Promise<{
   result: PhaseResult
   events: PhaseEmittedEvent[]
@@ -370,7 +371,7 @@ async function runRetrievalPhase(
       db: phaseDb.db,
       runInTransaction,
       storyId: 's1',
-      branchId: 'b1',
+      branchId,
     }),
   )
   const events: PhaseEmittedEvent[] = []
@@ -446,6 +447,7 @@ const queryStack = (): QueryStack => {
 type CaptureRow = {
   branch_id: string
   target_entry_id: string
+  captured_at: number
   capture_mode: string
   embedding_model_id: string | null
   failure_reason: string | null
@@ -1192,6 +1194,24 @@ describe('retrieval phase — abort', () => {
         staleCount: null,
       },
     })
+  })
+
+  // The bound ends a stall, and a pass that came back isn't one.
+  it('completes a pass that succeeds after the bound expired', async () => {
+    seedOpenStory()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let expired: boolean | undefined
+    runRetrievalMock.mockImplementation(async (deps) => {
+      vi.advanceTimersByTime(300_000)
+      expired = deps.abortSignal?.aborted
+      return OK_OUTCOME
+    })
+
+    const { result, intermediates } = await runRetrievalPhase()
+
+    expect(expired).toBe(true)
+    expect(result).toEqual({ status: 'completed' })
+    expect(intermediates[RETRIEVAL_INTERMEDIATE_KEY]).toBe(OK_OUTCOME)
   })
 
   it('aborts after a pass the cancel landed mid-way through, stashing nothing', async () => {
@@ -2174,6 +2194,31 @@ describe('retrieval phase — probe capture', () => {
     })
     expect(payload.queries.map((q) => q.text)).toEqual(texts)
   })
+
+  // Only the capture turns every expiry into `call`; the log says what the run fails with.
+  it.each<[string, () => RetrievalOutcome, { reason: string; staleCount: number | null }]>([
+    [
+      'the failure arm',
+      () => retrievalFailure({ reason: 'init', detail: 'session lost', staleCount: 4 }, atSync()),
+      { reason: 'init', staleCount: 4 },
+    ],
+    ['the cancelled arm', () => cancelledArm(atSync()), { reason: 'call', staleCount: null }],
+  ])(
+    "logs a timeout from %s with the run's own reason and count",
+    async (_arm, outcome, logged) => {
+      seedOpenStory()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      runRetrievalMock.mockImplementation(async () => {
+        vi.advanceTimersByTime(300_000)
+        return outcome()
+      })
+
+      const { result, log } = await runRetrievalPhase()
+
+      expect(result).toMatchObject({ status: 'failed', error: logged })
+      expect(log.warn.mock.calls).toEqual([['retrieval.embed_failed', logged]])
+    },
+  )
 
   // A stop is no fault (probe.md → Failed captures), whichever signal reported it.
   it('captures nothing for a pass that came back cancelled inside the bound', async () => {
@@ -3777,6 +3822,52 @@ describe('retrieval phase — what a capture is listed by', () => {
     await runRetrievalPhase(undefined, runInTransaction)
 
     expect(payloadOf(captureRows(sqlite)[0]).chapter_number).toBe(expected)
+  })
+
+  it("numbers the open chapter by the run's own branch", async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    sqlite.exec(
+      "INSERT INTO branches (id, story_id, name, created_at) VALUES ('b2', 's1', 'fork', 1)",
+    )
+    setAppGate(true)
+    seedOpenStory({ settings: { probe_mode_active: true } })
+    openOnBranch('b2')
+    hydrateEntries(phaseDb, 'b2', [
+      { ...entry(2, 'user_action', 'I draw the blade.', meta()), branchId: 'b2' },
+    ])
+    chaptersStore.hydrate(
+      'b2',
+      [1, 2, 3].map((n) => ({ ...storeChapter(n), branchId: 'b2' })),
+    )
+
+    await runRetrievalPhase(undefined, runInTransaction, undefined, undefined, 'b2')
+
+    const { row, payload } = onlyCapture(sqlite)
+    expect(row.branch_id).toBe('b2')
+    expect(payload.chapter_number).toBe(4)
+  })
+
+  it("carries the time it was taken and the story's buffer settings", async () => {
+    const { sqlite, runInTransaction } = await probeDb()
+    setAppGate(true)
+    seedProbeStory({
+      probe_mode_active: true,
+      fullChapterInBuffer: true,
+      partialChapterBuffer: 7,
+      protectedBuffer: 3,
+    })
+    vi.useFakeTimers({ toFake: ['Date'], now: 1_700_000_000_123 })
+
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    const { row, payload } = onlyCapture(sqlite)
+    expect(row.captured_at).toBe(1_700_000_000_123)
+    expect(payload.captured_at).toBe(1_700_000_000_123)
+    expect(payload.params).toMatchObject({
+      fullChapterInBuffer: true,
+      partialChapterBuffer: 7,
+      protectedBuffer: 3,
+    })
   })
 
   it("carries the story's whole keywordRetrieval", async () => {

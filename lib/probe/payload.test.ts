@@ -26,6 +26,7 @@ import {
   type Candidate,
   type EntityRow,
   type LoreRow,
+  type RankerParams,
   type RetrievalType,
   type StructuralFloor,
   type ThreadRow,
@@ -1606,9 +1607,9 @@ describe('what a captured candidate was', () => {
     ],
   }
 
-  const rank = (type: RetrievalType) =>
+  const rank = (type: RetrievalType, params: RankerParams = RANKER_DEFAULTS) =>
     rankPerType(POOLS[type], type, 10_000, {
-      params: RANKER_DEFAULTS,
+      params,
       querySlots,
       chapterRanges: new Map(),
       countTokens,
@@ -1682,6 +1683,29 @@ describe('what a captured candidate was', () => {
       entity_kind: false,
       status: false,
       chapter_number: true,
+    })
+  })
+
+  // A cut row loses its text and its cost, never what it was.
+  it.each<[RetrievalType, string, Record<string, string>]>([
+    ['entities', 'en_key', { target_kind: 'entity', entity_kind: 'item', status: 'retired' }],
+    ['threads', 'th_toll', { target_kind: 'thread', status: 'failed' }],
+  ])('records what a pre-filtered %s row was (%s)', (type, id, was) => {
+    const payload = buildCapturePayload({
+      ...identity,
+      params: RANKER_DEFAULTS,
+      settings,
+      outcome: successCapture(
+        retrievalSuccess({
+          queries: queryStack(),
+          bundles: { [type]: rank(type, { ...RANKER_DEFAULTS, preFilterTopN: 1 }) },
+        }),
+      ),
+    })
+
+    expect(payload.pools[type].find((r) => r.target_id === id)).toMatchObject({
+      ...was,
+      drop_reason: 'pre_filtered',
     })
   })
 
