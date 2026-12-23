@@ -155,8 +155,8 @@ describe('sideless relationship labels', () => {
     expect(fieldPathLabel('character_relationships', 'inverseKind', null, viewers)).toBe(
       "Character B's view",
     )
-    expect(fieldPathLabel('character_relationships', 'kind', null)).toBe("Character A's view")
-    expect(fieldPathLabel('character_relationships', 'inverseKind', null)).toBe(
+    expect(fieldPathLabel('character_relationships', 'kind', null, null)).toBe("Character A's view")
+    expect(fieldPathLabel('character_relationships', 'inverseKind', null, null)).toBe(
       "Character B's view",
     )
   })

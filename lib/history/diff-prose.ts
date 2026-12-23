@@ -111,8 +111,8 @@ function viewerName(id: string, entry: DiffCacheEntry, context: ProseContext): s
   return Object.hasOwn(entry.names, id) ? entry.names[id] : null
 }
 
-function viewersOf(entry: DiffCacheEntry, context: ProseContext): RelationshipViewers | undefined {
-  if (entry.pairIds === undefined) return undefined
+function viewersOf(entry: DiffCacheEntry, context: ProseContext): RelationshipViewers | null {
+  if (entry.pairIds === undefined) return null
   const [aId, bId] = entry.pairIds
   return { a: viewerName(aId, entry, context), b: viewerName(bId, entry, context) }
 }

@@ -137,7 +137,7 @@ const namedView = (name: string | null | undefined, fallback: () => string): str
   name != null && name !== '' ? t('history:field.namedView', { name }) : fallback()
 
 // With no tab side, each view is named by the end that holds it.
-function sidelessRelationshipLabels(viewers: RelationshipViewers | undefined): Labels {
+function sidelessRelationshipLabels(viewers: RelationshipViewers | null): Labels {
   return {
     kind: () => namedView(viewers?.a, () => t('history:field.viewA')),
     inverseKind: () => namedView(viewers?.b, () => t('history:field.viewB')),
@@ -235,7 +235,8 @@ function parentPath(path: string): string {
 
 /**
  * A field path's name: its nearest labelled ancestor, else the raw path. Only a relationship row
- * takes `side` (the tab's end, null if no tab owns it); with null, `viewers` names the ends.
+ * takes `side` (the tab's end, null if no tab owns it); with null, `viewers` names the ends, or is
+ * null for an unknown pair.
  */
 export function fieldPathLabel(table: SidelessTable, path: string): string
 export function fieldPathLabel(
@@ -247,13 +248,13 @@ export function fieldPathLabel(
   table: 'character_relationships',
   path: string,
   side: null,
-  viewers?: RelationshipViewers,
+  viewers: RelationshipViewers | null,
 ): string
 export function fieldPathLabel(
   table: DiffTable,
   path: string,
   side?: LinkSide,
-  viewers?: RelationshipViewers,
+  viewers: RelationshipViewers | null = null,
 ): string {
   const labels =
     table === 'character_relationships' && side === null
