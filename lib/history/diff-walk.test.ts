@@ -1484,12 +1484,13 @@ describe('isRetrievalBump', () => {
       createdAt: logPosition,
     })
     await t.db.insert(deltas).values([
+      // One key that isn't the count, as a single-field awareness edit writes. The only row
+      // requested: the others reach the walk's entries by classification alone.
+      update('dl_source', 1, { source: null }),
       // Undo counts run in log order, so the bump sits between two counts.
-      update('dl_meta', 1, { retrievalCount: 0, $machinePin: true }),
-      update('dl_bare', 2, { retrievalCount: 1 }),
-      update('dl_mixed', 3, { retrievalCount: 2, source: null }),
-      // One key that isn't the count, as a single-field awareness edit writes.
-      update('dl_source', 4, { source: null }),
+      update('dl_meta', 2, { retrievalCount: 0, $machinePin: true }),
+      update('dl_bare', 3, { retrievalCount: 1 }),
+      update('dl_mixed', 4, { retrievalCount: 2, source: null }),
       update('dl_decay', 5, { decayResistance: 0.5 }),
       update('dl_empty', 6, {}),
     ])
@@ -1500,10 +1501,10 @@ describe('isRetrievalBump', () => {
       .orderBy(asc(deltas.logPosition))) as Delta[]
 
     expect(written.map((d) => [d.id, isRetrievalBump(d)])).toEqual([
+      ['dl_source', false],
       ['dl_meta', false],
       ['dl_bare', true],
       ['dl_mixed', false],
-      ['dl_source', false],
       ['dl_decay', false],
       ['dl_empty', false],
     ])
@@ -1515,14 +1516,9 @@ describe('isRetrievalBump', () => {
       cursor: null,
     })
     const listed = chunk.rows.map((row) => row.delta.id)
-    expect(listed).toEqual(['dl_meta', 'dl_mixed', 'dl_source', 'dl_decay', 'dl_empty'])
+    expect(listed).toEqual(['dl_source', 'dl_meta', 'dl_mixed', 'dl_decay', 'dl_empty'])
     expect(listed).toEqual(written.filter((d) => !isRetrievalBump(d)).map((d) => d.id))
-    const walked = await walkTarget(
-      t.db,
-      await Promise.all(
-        written.filter((d) => !isRetrievalBump(d)).map((d) => onlyUpdate(d.actionId)),
-      ),
-    )
+    const walked = await walkTarget(t.db, [await onlyUpdate('act_dl_source')])
     expect(new Set(walked.entries.keys())).toEqual(
       new Set(['dl_meta', 'dl_mixed', 'dl_source', 'dl_decay', 'dl_empty']),
     )
