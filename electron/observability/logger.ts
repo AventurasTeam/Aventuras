@@ -23,7 +23,7 @@ const TEARDOWN_EVENTS: readonly TeardownEvent[] = [
 ]
 
 export type MainLogSender = {
-  send(channel: string, record: MainLogRecord): void
+  send(channel: typeof NATIVE_CHANNELS.mainLog, record: MainLogRecord): void
   isDestroyed(): boolean
   isCrashed(): boolean
   on(event: TeardownEvent, listener: () => void): unknown

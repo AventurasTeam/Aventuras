@@ -1,13 +1,13 @@
 import { NATIVE_CHANNELS } from './channels'
 import type { MainLogRecord } from './types'
 
+type Channels = typeof NATIVE_CHANNELS
+type MainLogIpcListener = (event: unknown, record: MainLogRecord) => void
+
 export type MainLogIpc = {
-  on(channel: string, listener: (event: unknown, record: MainLogRecord) => void): unknown
-  removeListener(
-    channel: string,
-    listener: (event: unknown, record: MainLogRecord) => void,
-  ): unknown
-  send(channel: string): void
+  on(channel: Channels['mainLog'], listener: MainLogIpcListener): unknown
+  removeListener(channel: Channels['mainLog'], listener: MainLogIpcListener): unknown
+  send(channel: Channels['subscribeMainLogs' | 'unsubscribeMainLogs']): void
 }
 
 // One unsubscribe tears down the window's whole subscription in main, so only the last
