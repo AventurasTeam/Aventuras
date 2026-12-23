@@ -84,7 +84,7 @@ async function* boundedRetrieval(
 
   // What a capture reads of a pass that can fail before reaching them (probe.md → Failed captures).
   let modelId: string | null = open.settings.embedding_model_id || null
-  let promptBufferTokens = 0
+  let promptBuffer = ''
   let scanText = ''
 
   // Never throws: whatever can is inside writeProbeCapture's try, so no capture replaces the error
@@ -132,7 +132,10 @@ async function* boundedRetrieval(
           protectedBuffer: open.settings.protectedBuffer,
           keywordRetrieval: open.settings.keywordRetrieval,
         },
-        promptBufferTokens,
+        // Lazy, so the writer counts it past its gates and inside its try.
+        get promptBufferTokens() {
+          return countTokens(promptBuffer)
+        },
         scanText,
         outcome: probed,
       },
@@ -210,10 +213,9 @@ async function* boundedRetrieval(
   // mode rule. Priced on the prose alone: the per-turn template wraps entries in
   // bare newlines, so this reads as a lower bound the way the floor's own rows
   // do (probe.md → Structural floor).
-  const promptBuffer = (await readPromptBuffer(ctx.db, branchId, open.settings))
+  promptBuffer = (await readPromptBuffer(ctx.db, branchId, open.settings))
     .map((e) => promptProse(e))
     .join('\n')
-  promptBufferTokens = countTokens(promptBuffer)
 
   // Its own read, not a slice of the buffer above — protectedBuffer can make the prompt window
   // narrower than scanEntries (retrieval.md → Keyword scan surface).

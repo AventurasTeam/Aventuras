@@ -96,6 +96,8 @@ const {
   resolveStorySwapConfigLiveMock,
   readPromptBufferMock,
   readScanEntriesMock,
+  countTokensMock,
+  tokenizer,
 } = vi.hoisted(() => ({
   runRetrievalMock: vi.fn<typeof runRetrieval>(),
   refreshEmbeddingStatusMock: vi.fn(),
@@ -104,6 +106,8 @@ const {
   resolveStorySwapConfigLiveMock: vi.fn<typeof resolveStorySwapConfigLive>(),
   readPromptBufferMock: vi.fn<typeof readPromptBuffer>(),
   readScanEntriesMock: vi.fn<typeof readScanEntries>(),
+  countTokensMock: vi.fn<typeof countTokens>(),
+  tokenizer: { failsOn: null as string | null },
 }))
 
 vi.mock('@/lib/retrieval', async (importOriginal) => {
@@ -111,8 +115,14 @@ vi.mock('@/lib/retrieval', async (importOriginal) => {
   // The real reads, watched: a case makes one reject or stall.
   readPromptBufferMock.mockImplementation(actual.readPromptBuffer as typeof readPromptBuffer)
   readScanEntriesMock.mockImplementation(actual.readScanEntries as typeof readScanEntries)
+  const count = actual.countTokens as typeof countTokens
+  countTokensMock.mockImplementation((text) => {
+    if (text === tokenizer.failsOn) throw new Error('tokenizer gone')
+    return count(text)
+  })
   return {
     ...actual,
+    countTokens: countTokensMock,
     runRetrieval: runRetrievalMock,
     readPromptBuffer: readPromptBufferMock,
     readScanEntries: readScanEntriesMock,
@@ -583,6 +593,8 @@ beforeEach(() => {
   resolveStorySwapConfigLiveMock.mockClear()
   readPromptBufferMock.mockClear()
   readScanEntriesMock.mockClear()
+  countTokensMock.mockClear()
+  tokenizer.failsOn = null
   vi.mocked(listInstalledLocal).mockReset()
   resetAllStores()
   __resetCaptureMode()
@@ -3073,6 +3085,61 @@ describe('retrieval phase — failure captures before the pass', () => {
     expect(result).toEqual(embedderFailure('init', 'embedder not configured: model-not-installed'))
     expect(failing).toHaveBeenCalledTimes(1)
   })
+
+  // seedProbeStory's prompt window, as the capture prices it.
+  const BUFFER = 'The keep stands.\nI draw the blade.'
+
+  // Both gates on is the control: without it a changed window would pass for an uncounted one.
+  it.each([
+    { gates: 'both gates on', appGate: true, storyGate: true, counted: 1 },
+    { gates: 'the story gate off', appGate: true, storyGate: false, counted: 0 },
+    { gates: 'the app gate off', appGate: false, storyGate: true, counted: 0 },
+  ])(
+    'counts the prompt buffer $counted times on a turn with $gates',
+    async ({ appGate, storyGate, counted }) => {
+      const { runInTransaction } = await probeDb()
+      setAppGate(appGate)
+      seedProbeStory({ probe_mode_active: storyGate })
+
+      const { result } = await runRetrievalPhase(undefined, runInTransaction)
+
+      expect(result).toEqual({ status: 'completed' })
+      expect(lastParams().recentProse).toBe(BUFFER)
+      expect(countTokensMock.mock.calls.filter(([text]) => text === BUFFER)).toHaveLength(counted)
+    },
+  )
+
+  it.each<[string, () => void, PhaseResult]>([
+    [
+      'an expiry during a pre-read',
+      () => {
+        readScanEntriesMock.mockImplementationOnce(async () => {
+          vi.advanceTimersByTime(300_000)
+          return []
+        })
+      },
+      embedderFailure('call', TIMED_OUT_DETAIL),
+    ],
+    ['a succeeded pass', () => undefined, { status: 'completed' }],
+  ])(
+    'loses only the capture of %s when the prompt buffer cannot be counted',
+    async (_name, arrange, expected) => {
+      const { sqlite, runInTransaction } = await probeDb()
+      setAppGate(true)
+      seedProbeStory({ probe_mode_active: true })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      arrange()
+      tokenizer.failsOn = BUFFER
+      armDeepCapture()
+
+      const { result } = await runRetrievalPhase(undefined, runInTransaction)
+
+      expect(result).toEqual(expected)
+      expect(countTokensMock).toHaveBeenCalledWith(BUFFER)
+      expect(captureRows(sqlite)).toEqual([])
+      expect(peekCaptureMode()).toBe('deep')
+    },
+  )
 })
 
 // What the probe's capture list names a capture by (probe.md → What gets captured).
