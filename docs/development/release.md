@@ -18,19 +18,14 @@ Managed by [lefthook](https://github.com/evilmartians/lefthook) (`lefthook.yml`)
   just those files. `docs:check` and the migration guard (`check-migrations.ts --guard`) have no
   `glob` and run on every push.
 
-`lint` runs `lint:ts` and `lint:rust`; `lint:fix` runs their `:fix` counterparts. Hooks, CI and
-`scripts/release.js` call the per-language scripts, so a JS-only path never needs the Rust toolchain
-and a release never rewrites Rust code.
+`lint` runs `lint:ts` and `lint:rust`; `lint:fix` runs their `:fix` counterparts. Hooks and CI call
+the per-language scripts, so a JS-only path never needs the Rust toolchain.
 
 `scripts/pm.js` picks the package manager at run time (`detectPackageManager` in
 `scripts/package-manager.js`): `aube` when it did the install (`node_modules/.aube-state` exists)
 and is still on `PATH`, `npm` otherwise. `pm.js` drives Tauri's
-`beforeDevCommand`/`beforeBuildCommand` and the `lint`/`lint:fix` aggregates, and
-`scripts/release.js` uses the same detection for its `format`/`lint:ts:fix` steps, so those work
-unchanged for npm users and route through aube wherever aube did the install. `scripts/release.js`
-always bumps the version with npm directly, so when it hands `format`/`lint:ts:fix` to aube it adds
-`--no-install --frozen-lockfile`, keeping aube from re-resolving the `package-lock.json` npm just
-wrote.
+`beforeDevCommand`/`beforeBuildCommand` and the `lint`/`lint:fix` aggregates, so those work
+unchanged for npm users and route through aube wherever aube did the install.
 
 ## Continuous Integration
 

@@ -18,7 +18,7 @@ import { execFileSync } from 'child_process'
 import path from 'path'
 import { bumpVersion, isValidVersion, compareVersions } from './version.js'
 import { pickReleaseRemote } from './remote.js'
-import { detectPackageManager, commandFor } from './package-manager.js'
+import { commandFor } from './package-manager.js'
 
 const rootDir = process.cwd()
 
@@ -134,7 +134,7 @@ const status = git('status', '--porcelain')
 if (status) {
   fail(
     'The working tree is not clean.',
-    'Commit or stash your changes first — this script commits with `git add .`.',
+    'Commit or stash your changes first — a failed release resets the branch and discards them.',
   )
 }
 
@@ -201,13 +201,8 @@ if (dryRun) {
 // ---------------------------------------------------------------------------
 
 const versionFiles = [
-  { path: path.join(rootDir, 'src-tauri/tauri.conf.json'), type: 'json', key: 'version' },
-  {
-    path: path.join(rootDir, 'src-tauri/Cargo.toml'),
-    type: 'toml',
-    regex: /^version\s*=\s*"(.*)"/m,
-    replace: `version = "${newVersion}"`,
-  },
+  { file: 'src-tauri/tauri.conf.json', pattern: /^( {2}"version": )"[^"]*"/m },
+  { file: 'src-tauri/Cargo.toml', pattern: /^(version = )"[^"]*"/m },
 ]
 
 let tagCreated = false
@@ -224,22 +219,14 @@ try {
   console.log('Updating package.json and package-lock.json...')
   npm(['version', newVersion, '--no-git-tag-version'], { stdio: 'inherit' })
 
-  for (const file of versionFiles) {
-    console.log(`Updating ${path.basename(file.path)}...`)
-    let content = fs.readFileSync(file.path, 'utf8')
-
-    if (file.type === 'json') {
-      const json = JSON.parse(content)
-      json[file.key] = newVersion
-      content = JSON.stringify(json, null, 2) + '\n'
-    } else {
-      if (!file.regex.test(content)) {
-        throw new Error(`No version line found in ${file.path} — the file's format has changed.`)
-      }
-      content = content.replace(file.regex, file.replace)
+  for (const { file, pattern } of versionFiles) {
+    console.log(`Updating ${file}...`)
+    const filePath = path.join(rootDir, file)
+    const content = fs.readFileSync(filePath, 'utf8')
+    if (!pattern.test(content)) {
+      throw new Error(`No version line found in ${file} — the file's format has changed.`)
     }
-
-    fs.writeFileSync(file.path, content)
+    fs.writeFileSync(filePath, content.replace(pattern, `$1"${newVersion}"`))
   }
 
   console.log('Updating Cargo.lock...')
@@ -248,41 +235,14 @@ try {
     stdio: 'inherit',
   })
 
-  // Formatting runs over the whole repo, so it can sweep in files this release did not
-  // touch. Deliberate, but never silent: anything beyond the version files is named below.
-  console.log('Formatting and linting...')
-  const pm = detectPackageManager(rootDir)
-  // npm owns package-lock.json and has just rewritten it; aube must not install or re-resolve.
-  const runArgs = pm === 'aube' ? ['run', '--no-install', '--frozen-lockfile'] : ['run']
-  run(...commandFor(pm, [...runArgs, 'format']), { stdio: 'inherit' })
-  run(...commandFor(pm, [...runArgs, 'lint:ts:fix']), { stdio: 'inherit' })
-
-  const expected = new Set([
+  console.log('Committing...')
+  git(
+    'add',
     'package.json',
     'package-lock.json',
-    'src-tauri/tauri.conf.json',
-    'src-tauri/Cargo.toml',
     'src-tauri/Cargo.lock',
-  ])
-  // `XY <path>`, or `XY <old> -> <new>` for a rename; a path with spaces comes back quoted.
-  const touched = git('status', '--porcelain')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const path = line.slice(3).trim()
-      const renamed = path.split(' -> ')
-      return renamed[renamed.length - 1].replace(/^"|"$/g, '')
-    })
-  const collateral = touched.filter((f) => !expected.has(f))
-  if (collateral.length > 0) {
-    console.log(`\n  note: formatting also changed ${collateral.length} unrelated file(s):`)
-    for (const f of collateral.slice(0, 10)) console.log(`    ${f}`)
-    if (collateral.length > 10) console.log(`    ... and ${collateral.length - 10} more`)
-    console.log('  They are included in the release commit.\n')
-  }
-
-  console.log('Committing...')
-  git('add', '.')
+    ...versionFiles.map(({ file }) => file),
+  )
   git('commit', '-m', `chore: bump version to ${newVersion}`)
 
   console.log(`Tagging ${tag}...`)
