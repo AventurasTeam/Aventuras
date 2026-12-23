@@ -85,6 +85,16 @@ describe('classifyQueryRedundancy', () => {
       q4(1, 1),
       { kind: 'small_corpus', wouldWarn: true, ratio: 1, k: 1, matched: 1 },
     ],
+    [
+      '1e-6 at k 1: the count tolerance is inclusive',
+      q4(1e-6, 1),
+      { kind: 'small_corpus', wouldWarn: false, ratio: 1e-6, k: 1, matched: 0 },
+    ],
+    [
+      '0.6 - 5e-8 at k 10 is ok: the threshold reads the raw ratio, not matched / k',
+      q4(0.6 - 5e-8, 10),
+      { kind: 'ok', ratio: 0.6 - 5e-8, k: 10, matched: 6 },
+    ],
   ])('%s', (_label, query, expected) => {
     expect(classifyQueryRedundancy(query)).toEqual(expected)
   })
@@ -162,6 +172,9 @@ describe('classifyQueryRedundancy', () => {
     )
     expect(classifyQueryRedundancy({ source, redundancy: 0, redundancy_k: null })).toEqual(
       invalid('fixed_slot_metric', 0, null),
+    )
+    expect(classifyQueryRedundancy({ source, redundancy: null, redundancy_k: 0 })).toEqual(
+      invalid('fixed_slot_metric', null, 0),
     )
   })
 })
