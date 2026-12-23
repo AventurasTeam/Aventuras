@@ -241,7 +241,6 @@ export const ListDisabled: Story = {
   },
 }
 
-// A dot in each bucket's tone token, as the Call log's Status range draws them.
 const STATUS_OPTIONS: MultiSelectOption[] = [
   {
     value: '2xx',

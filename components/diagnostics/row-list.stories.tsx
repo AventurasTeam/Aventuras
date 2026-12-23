@@ -187,7 +187,7 @@ const SECTION_ITEMS: readonly SectionItem[] = [
   { kind: 'log', id: 'log-1', label: 'Log 1' },
 ]
 
-/** 7b.6's shape: one list of headings and two row kinds, each kind with its own open row. */
+/** One list of headings and two row kinds, each kind with its own open row. */
 function SectionsHarness() {
   const [openCall, setOpenCall] = useState<string | null>(null)
   const [openLog, setOpenLog] = useState<string | null>(null)

@@ -216,7 +216,7 @@ export const TabletRowHasBothPickers: Story = {
   },
 }
 
-/** Criterion 15, phone (I18): the story row alone, reading "Pick a story" until a pick. */
+/** Criterion 15, phone: the story row alone, reading "Pick a story" until a pick. */
 export const PhoneRowHasNoBranchPicker: Story = {
   globals: PHONE,
   render: marked,

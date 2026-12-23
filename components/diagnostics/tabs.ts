@@ -11,14 +11,20 @@ export type HubTabEntry = {
   storyAnchored: boolean
   /** No props; reads the hub store. Only the active entry's Body mounts. */
   Body: ComponentType
-  /** No props; renders HubTabBadge or nothing, reading stores only (it mounts in a portal too). */
+  /**
+   * No props; renders HubTabBadge or nothing. Reads stores or runs its own query, with no React
+   * context but the query client's: it mounts in a portal too.
+   */
   Badge: ComponentType
   back?: {
     /** Reads the whole state; looks only at the tab's own slot. */
     isPushed: (state: HubState) => boolean
     /** A hub store action that steps the pushed detail back. */
     stepBack: () => void
-    /** The pushed top bar's subtitle, after `Diagnostics · `. */
+    /**
+     * The pushed top bar's subtitle, after `Diagnostics · `. Its text needs `numberOfLines={1}` and
+     * its own `shrink`: without them a long one wraps, or overruns the bar's actions.
+     */
     Subtitle: ComponentType
   }
 }
