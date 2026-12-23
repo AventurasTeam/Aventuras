@@ -15,11 +15,7 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { entitiesStore, generationStore, resetAllStores, undoRedoStore } from '@/lib/stores'
 
 import type { DbCtx, DeltaSource, PipelineAction } from '../types'
-import {
-  SQLITE_FAILURE_MESSAGES,
-  type SqliteFailureKind,
-  type SqliteFailureMessage,
-} from './__tests__/sqlite-failure-messages'
+import { capturedFailure, type CapturedFailure } from './__tests__/sqlite-failure-messages'
 import { deltaActionPort } from './action-port'
 import { applyDeltaAction, applyDeltaActionGroup, settleUserWrites } from './apply-delta-action'
 import {
@@ -608,15 +604,6 @@ describe('the branch write lock (generation-pipeline.md → Branch write lock)',
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>['db']
 
-function capturedFailure(
-  platform: SqliteFailureMessage['platform'],
-  kind: SqliteFailureKind,
-): SqliteFailureMessage {
-  const found = SQLITE_FAILURE_MESSAGES.find((m) => m.platform === platform && m.kind === kind)
-  if (found === undefined) throw new Error(`no ${platform} ${kind} capture`)
-  return found
-}
-
 /** Every transaction rejects with `cause`, as the runtime's binding rejects a refused write. */
 const refusing = (db: DbCtx['db'], cause: unknown): DbCtx => ({
   db,
@@ -881,7 +868,7 @@ const relate = (subjectId: string, objectId: string): PipelineAction => ({
 
 // The captured wrapper and shape around the same failure on a table no capture names.
 function onTable(
-  failure: SqliteFailureMessage,
+  failure: CapturedFailure,
   table: string,
 ): { message: string; constraintViolated: string } {
   const from = `${failure.expected.tableName}.`

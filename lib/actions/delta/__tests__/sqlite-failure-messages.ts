@@ -11,22 +11,25 @@ export type SqliteFailureKind =
   | 'foreign-key'
   | 'unique-expression-index'
 
-export type SqliteFailureMessage = {
-  readonly platform: 'desktop' | 'android'
-  /** e.g. 'Electron 41.2.2, SQLite 3.x.y' or 'expo-sqlite 55.0.16, SQLite 3.x.y'. */
-  readonly runtime: string
-  readonly kind: SqliteFailureKind
+type Platform = 'desktop' | 'android'
+
+export type CapturedFailure = {
   /** The rejection's `message`, verbatim. */
   readonly message: string
   /** What `parseSqliteFailure` must return for it. */
   readonly expected: Readonly<ParsedSqliteFailure>
 }
 
-type Capture = Pick<SqliteFailureMessage, 'message' | 'expected'>
+type SqliteFailureMessage = CapturedFailure & {
+  readonly platform: Platform
+  /** e.g. 'Electron 41.2.2, SQLite 3.x.y' or 'expo-sqlite 55.0.16, SQLite 3.x.y'. */
+  readonly runtime: string
+  readonly kind: SqliteFailureKind
+}
 
 const DESKTOP_RUNTIME = 'Electron 41.2.2, SQLite 3.51.2'
 
-const DESKTOP: Record<SqliteFailureKind, Capture> = {
+const DESKTOP: Record<SqliteFailureKind, CapturedFailure> = {
   'unique-primary-key': {
     message:
       "Error invoking remote method 'db:transaction': Error: UNIQUE constraint failed: entities.branch_id, entities.id",
@@ -63,7 +66,7 @@ const DESKTOP: Record<SqliteFailureKind, Capture> = {
 
 const ANDROID_RUNTIME = 'expo-sqlite 55.0.16, SQLite 3.50.3'
 
-const ANDROID: Record<SqliteFailureKind, Capture> = {
+const ANDROID: Record<SqliteFailureKind, CapturedFailure> = {
   'unique-primary-key': {
     message:
       "Call to function 'NativeStatement.finalizeSync' has been rejected.\n→ Caused by: Error code \u0013: UNIQUE constraint failed: entities.branch_id, entities.id",
@@ -99,11 +102,17 @@ const ANDROID: Record<SqliteFailureKind, Capture> = {
   },
 }
 
-function entriesOf(
-  platform: SqliteFailureMessage['platform'],
-  runtime: string,
-  captures: Record<SqliteFailureKind, Capture>,
-): SqliteFailureMessage[] {
+const CAPTURES: Record<Platform, Record<SqliteFailureKind, CapturedFailure>> = {
+  desktop: DESKTOP,
+  android: ANDROID,
+}
+
+export function capturedFailure(platform: Platform, kind: SqliteFailureKind): CapturedFailure {
+  return CAPTURES[platform][kind]
+}
+
+function entriesOf(platform: Platform, runtime: string): SqliteFailureMessage[] {
+  const captures = CAPTURES[platform]
   return (Object.keys(captures) as SqliteFailureKind[]).map((kind) => ({
     platform,
     runtime,
@@ -113,6 +122,6 @@ function entriesOf(
 }
 
 export const SQLITE_FAILURE_MESSAGES: readonly SqliteFailureMessage[] = [
-  ...entriesOf('desktop', DESKTOP_RUNTIME, DESKTOP),
-  ...entriesOf('android', ANDROID_RUNTIME, ANDROID),
+  ...entriesOf('desktop', DESKTOP_RUNTIME),
+  ...entriesOf('android', ANDROID_RUNTIME),
 ]

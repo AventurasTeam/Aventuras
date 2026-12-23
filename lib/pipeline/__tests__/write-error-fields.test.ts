@@ -1,11 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import {
-  SQLITE_FAILURE_MESSAGES,
-  type SqliteFailureKind,
-  type SqliteFailureMessage,
-} from '@/lib/actions/delta/__tests__/sqlite-failure-messages'
+import { capturedFailure } from '@/lib/actions/delta/__tests__/sqlite-failure-messages'
 import type { GroupOutcome, PipelineAction } from '@/lib/actions/types'
 import { pipelineRuns } from '@/lib/db'
 import { getDiagnosticsSnapshot } from '@/lib/diagnostics'
@@ -27,15 +23,6 @@ const base = { affordance: 'invisible', gateBehavior: 'hard-gate', concurrencyPo
 const WRITE_FIELDS = ['tableName', 'targetId', 'constraintViolated'] as const
 
 type Phase = () => AsyncGenerator<PhaseEmittedEvent, PhaseResult, GroupOutcome | undefined>
-
-function capturedFailure(
-  platform: SqliteFailureMessage['platform'],
-  kind: SqliteFailureKind,
-): SqliteFailureMessage {
-  const found = SQLITE_FAILURE_MESSAGES.find((m) => m.platform === platform && m.kind === kind)
-  if (found === undefined) throw new Error(`no ${platform} ${kind} capture`)
-  return found
-}
 
 const createCharacter = (id: string): PipelineAction => ({
   kind: 'createEntity',
