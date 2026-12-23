@@ -404,3 +404,70 @@ slice-planning gate forces its resolution before that slice is planned.
     `diff-prose-walk.test.ts`, `reporting` twice in `diff-prose.test.ts`,
     and an awareness write is built in both `diff-cache.test.ts` and
     `diff-walk.test.ts` (`lib/history/`).
+
+- **The mouse's Back leaves a pushed detail.** On web the mouse's Back
+  takes the router's own back (`hooks/use-mouse-history-buttons.ts:27`),
+  past the focused screen's master-detail step, so on the Diagnostics
+  Hub it leaves the hub with a tab's detail pushed, where ← and
+  Android's Back step the detail back first (`useMasterDetailBack`).
+  App Settings' phone-width detail does the same today, and the hub
+  pushes a detail at every tier once Slice 7b.7's probe lands. Recorded
+  by Slice 7b.4, as
+  [Milestone 7b → C2](./milestones/07b-diagnostics-hub-probe/milestone.md#c2--the-hubs-shell)
+  asks. **Settled by** sending the mouse's Back through the focused
+  screen's master-detail step, as `useMasterDetailBack` does for
+  Android's.
+
+- **The `Accordion` root animates layout on web too.**
+  `components/ui/accordion.tsx:30` runs its `LinearTransition` on every
+  platform, while `:49` limits the item's to native and
+  [accordion.md:74](../ui/patterns/accordion.md#web-animation) describes
+  the transition for native alone. In a virtual list it squashes the
+  drawn row over its neighbours for about 200 ms on a collapse; outside
+  one nobody has looked. `accordion.md:81` ("applied on web only") also
+  contradicts `:37`. Found in Slice 7b.4 (2026-12-23). **Settled by**
+  limiting the root's transition to native, after a look at the web
+  accordions that have it, and correcting line 81.
+
+- **The latte `Tag` pairs pass contrast, though canon says not.**
+  `docs/ui/patterns/chips.md:189` says catppuccin-latte's `success` and
+  `warning` pairs don't clear 4.5:1. Computed from the theme registry
+  (`lib/themes/core/registry.ts`) they are 4.91:1 and 6.27:1. Found in
+  Slice 7b.4 (2026-12-23). **Settled by** dropping the sentence.
+
+- **The E2E harness keeps its own namespace list.** `NAMESPACES`
+  (`e2e/harness/i18n.ts:18`) is a hand-kept copy of the app's `ns` list
+  (`lib/i18n/i18n.ts`), and nothing checks that they match:
+  `i18n.test.ts` asks for `diagnostics` alone. A locator on a missing
+  namespace looks for the key itself. Found in Slice 7b.4 (2026-12-23).
+  **Settled by** a test comparing the two lists, or one shared list.
+
+- **Phone `sm` Select triggers are under the touch floor.** They are
+  40 px at the default density, under 44 px
+  ([Touch-target floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone),
+  `foundations/spacing.md`): `components/compounds/detail-tabs.tsx:42`,
+  `components/world/world-list-pane.tsx:173`, and the hub's two
+  (`hub-tab-strip.tsx`, `selector-strip.tsx`). Found in Slice 7b.4
+  (2026-12-23). **Settled by** deciding the four together.
+
+- **`reusesAppSettings` could swap its story and branch ids unseen.**
+  Swapping them in its own call (`hooks/story-stack.ts:106`) fails no
+  test: its cases match a branch route through `storyBranches`, never by
+  id, and none matches through Story Settings. By reading, not by a
+  mutation run. Found in Slice 7b.4 (2026-12-23). **Settled by** a case
+  that only the right order passes.
+
+- **Some labels are never spoken on Android.** React Native flattens a
+  `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
+  label is lost: `components/reader/branch-navigator.tsx:443` (the
+  current-branch check) and `components/compounds/entry-card.tsx:484`
+  (the break warning). Read from source, not checked on a device.
+  `provider-model-picker.tsx`'s wrappers have a `testID`, which keeps
+  them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
+  `collapsable={false}` on each, as the hub's chip and badge do.
+
+- **A `Tag`'s × is under the phone floor.** `components/ui/tag.tsx` draws
+  it 20 px with `hitSlop={8}`, 36 px in all, while
+  [chips.md](../ui/patterns/chips.md#tag--pill-labeled-content) says it
+  has the 44 px floor on phone. Found in Slice 7b.4 (2026-12-23).
+  **Settled by** a larger slop, or canon saying what it has.
