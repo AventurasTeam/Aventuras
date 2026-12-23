@@ -1044,10 +1044,12 @@ primitive. Add a `testID` only for these four cases:
 
 `testID`s are added **per flow, as E2E reaches them** — there is no
 repo-wide retrofit. Virtualization is narrow: `@tanstack/react-virtual`
-/ `FlatList` appear only in `searchable-overlay-list.tsx` and App
-Settings' model list (`model-virtual-list.tsx`, above 100 rows). The story
-list is fully in the DOM, and the single-document reader holds its
-whole slice there
+/ `FlatList` appear only in `searchable-overlay-list.tsx`, App
+Settings' model list (`model-virtual-list.tsx`, above 100 rows), the
+Close chapter modal (`close-chapter-modal-view.tsx`) and the
+Diagnostics Hub's row list (`components/diagnostics/row-list.tsx`).
+The story list is fully in the DOM, and the single-document reader
+holds its whole slice there
 ([`reader-composer.md → Loaded-set model`](./ui/screens/reader-composer/reader-composer.md#loaded-set-model)),
 so text and role selectors are safe on both; a spec that reaches a row
 outside the reader's slice jumps to it first.
