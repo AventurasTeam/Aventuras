@@ -98,7 +98,7 @@ if (startBranch !== RELEASE_BRANCH) {
   fail(
     startBranch === 'HEAD'
       ? 'HEAD is detached.'
-      : `Releases are cut from ${RELEASE_BRANCH}, but this is ${startBranch}.`,
+      : `Releases are created from ${RELEASE_BRANCH}, but this is ${startBranch}.`,
     `Check out ${RELEASE_BRANCH}, then retry.`,
   )
 }
