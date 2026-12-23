@@ -26,7 +26,7 @@ import {
 import { isJsonObject } from '@/lib/json-object'
 
 import { HELD_KEY, HOLDING_TABLES, namesOf } from './link-ends'
-import { HISTORY_LINK_TABLES, type HistoryLinkTable } from './link-rows'
+import type { HistoryLinkTable } from './link-rows'
 import { DIFF_TABLES, refIdsOf, type DiffTable, type DiffValues } from './prose-fields'
 
 export type DiffCacheEntry = DiffValues & {
@@ -90,8 +90,20 @@ export const DIFF_TABLE_ROWS: Readonly<Record<DiffTable, ChainSnapshotArgs['row'
 const isDiffTable = (table: string): table is DiffTable =>
   (DIFF_TABLES as readonly string[]).includes(table)
 
-const isLinkTable = (table: DiffTable): table is HistoryLinkTable =>
-  (HISTORY_LINK_TABLES as readonly string[]).includes(table)
+type HeldTable = HistoryLinkTable | 'translations'
+
+// The key a parent's delete payload holds its cascaded rows under (delete-cascade.ts →
+// PAYLOAD_KEY), and the tables whose deletes cascade them (entity-cascade.ts, rowCascade).
+const HELD_BY: Readonly<
+  Record<HeldTable, { readonly key: string; readonly holders: readonly DiffTable[] }>
+> = {
+  character_relationships: { key: HELD_KEY.character_relationships, holders: ['entities'] },
+  happening_involvements: { key: HELD_KEY.happening_involvements, holders: HOLDING_TABLES },
+  happening_awareness: { key: HELD_KEY.happening_awareness, holders: HOLDING_TABLES },
+  translations: { key: 'translations', holders: ['entities', 'lore', 'threads', 'happenings'] },
+}
+
+const isHeldTable = (table: DiffTable): table is HeldTable => Object.hasOwn(HELD_BY, table)
 
 // The collision group is worded as one field, so a write to any of it shows all three after it.
 function pickedKeys(table: DiffTable, keys: readonly string[]): readonly string[] {
@@ -106,17 +118,17 @@ const sameTarget = (delta: Delta, first: Delta): boolean =>
   delta.targetTable === first.targetTable &&
   delta.targetId === first.targetId
 
-// A link row removed with its other end lives on in that end's delete payload, under its cascade
-// key (generation-pipeline.md → Reverse-replay). That delete comes after the row's last delta.
+// A row a parent's delete cascaded away logs no delete of its own: it lives on in that delete's
+// payload under its cascade key (generation-pipeline.md → Reverse-replay), after its last delta.
 async function heldCopy(
   db: DbCtx['db'],
   branchId: string,
-  table: HistoryLinkTable,
+  table: HeldTable,
   targetId: string,
   headPosition: number,
 ): Promise<Record<string, unknown> | null> {
-  const key = HELD_KEY[table]
-  const holders = await db
+  const { key, holders } = HELD_BY[table]
+  const found = await db
     .select({ logPosition: deltas.logPosition, undoPayload: deltas.undoPayload })
     .from(deltas)
     .where(
@@ -124,13 +136,13 @@ async function heldCopy(
         eq(deltas.branchId, branchId),
         gt(deltas.logPosition, headPosition),
         eq(deltas.op, 'delete'),
-        inArray(deltas.targetTable, HOLDING_TABLES),
+        inArray(deltas.targetTable, holders),
         sql`EXISTS (SELECT 1 FROM json_each(${deltas.undoPayload}, ${`$.${key}`}) AS held
           WHERE json_extract(held.value, '$.id') = ${targetId})`,
       ),
     )
-  holders.sort((x, y) => y.logPosition - x.logPosition)
-  for (const holder of holders) {
+  found.sort((x, y) => y.logPosition - x.logPosition)
+  for (const holder of found) {
     const rows = holder.undoPayload?.[key]
     const copy = Array.isArray(rows)
       ? rows.find((row) => isJsonObject(row) && row.id === targetId)
@@ -151,7 +163,7 @@ async function seedOf(
   const head = snapshot.chain.at(-1)
   if (head?.op === 'delete' && head.undoPayload != null) return head.undoPayload
   const held =
-    head !== undefined && isLinkTable(table)
+    head !== undefined && isHeldTable(table)
       ? await heldCopy(db, branchId, table, targetId, head.logPosition)
       : null
   if (held != null) return held

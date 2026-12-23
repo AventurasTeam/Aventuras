@@ -21,6 +21,7 @@ import {
   lore,
   stories,
   storyEntries,
+  threads,
   translations,
   type CharacterState,
   type DbCtx,
@@ -31,6 +32,7 @@ import {
   type NewEntity,
   type NewLore,
   type NewStoryEntry,
+  type NewTranslation,
 } from '@/lib/db'
 import { createTestDb, makeBatchCallback, makeCallback } from '@/lib/db/__tests__/test-db'
 import { resetAllStores } from '@/lib/stores'
@@ -1012,6 +1014,177 @@ describe('walkTarget — the five Diagnostics tables', () => {
     })
     expect(await t.db.select().from(entryAssets)).toEqual([])
     expect((await walkTarget(t.db, [update])).entries.get(update.id)).toEqual(walked)
+  })
+})
+
+// One field's German copy, written once and then retranslated: the update these cases walk.
+async function retranslated(
+  targetKind: NewTranslation['targetKind'],
+  targetId: string,
+  field: string,
+): Promise<UpdateDelta> {
+  await t.db.insert(translations).values({
+    id: 'tr_1',
+    branchId: 'b1',
+    targetKind,
+    targetId,
+    field,
+    language: 'de',
+    translatedText: 'Alt.',
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  await act('act_tr', {
+    kind: 'updateTranslation',
+    source: 'user_edit',
+    payload: { branchId: 'b1', id: 'tr_1', patch: { translatedText: 'Neu.' } },
+  })
+  return onlyUpdate('act_tr')
+}
+
+const RETRANSLATED = {
+  old: { translatedText: 'Alt.' },
+  new: { translatedText: 'Neu.' },
+  names: {},
+}
+
+async function heldTranslationIds(actionId: string): Promise<string[] | undefined> {
+  const [holder] = await deltasOf(actionId)
+  return (holder.undoPayload?.translations as { id: string }[] | undefined)?.map((row) => row.id)
+}
+
+const ghostTranslationUpdate: NewDelta = {
+  id: 'dl_ghost',
+  branchId: 'b1',
+  entryId: null,
+  actionId: 'act_ghost',
+  logPosition: 1000,
+  source: 'user_edit',
+  targetTable: 'translations',
+  targetId: 'tr_ghost',
+  op: 'update',
+  undoPayload: { translatedText: 'Alt.' },
+  createdAt: 1000,
+}
+
+describe("walkTarget — a translation its parent's delete removed", () => {
+  it("seeds an entity's translation from the copy the entity's delete holds", async () => {
+    await t.db.insert(entities).values(entity('char_kael', 'Kael'))
+    const update = await retranslated('entity', 'char_kael', 'description')
+    await act('act_del', deleteEntity('char_kael'))
+    expect(await heldTranslationIds('act_del')).toEqual(['tr_1'])
+    expect(await t.db.select().from(translations)).toEqual([])
+
+    const result = await walkTarget(t.db, [update])
+
+    expect(result.gone.size).toBe(0)
+    expect(result.entries.get(update.id)).toEqual(RETRANSLATED)
+  })
+
+  it("seeds a lore row's translation from the lore delete's copy, in one held-copy read", async () => {
+    await t.db.insert(lore).values(FORD)
+    const update = await retranslated('lore', 'lore_ford', 'body')
+    await act('act_del', {
+      kind: 'deleteLore',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'lore_ford' },
+    })
+    expect(await heldTranslationIds('act_del')).toEqual(['tr_1'])
+    const spied = spiedDb()
+
+    const result = await walkTarget(spied.db, [update])
+
+    expect(result.entries.get(update.id)).toEqual(RETRANSLATED)
+    expect(spied.reads).toEqual({ batch: 1, single: 1 })
+  })
+
+  it("seeds a thread's translation from the thread delete's copy", async () => {
+    await t.db.insert(threads).values({
+      id: 'thr_herd',
+      branchId: 'b1',
+      title: 'Get the herd across',
+      status: 'active',
+      injectionMode: 'auto',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    const update = await retranslated('thread', 'thr_herd', 'title')
+    await act('act_del', {
+      kind: 'deleteThread',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'thr_herd' },
+    })
+    expect(await heldTranslationIds('act_del')).toEqual(['tr_1'])
+
+    const result = await walkTarget(t.db, [update])
+
+    expect(result.entries.get(update.id)).toEqual(RETRANSLATED)
+  })
+
+  it("seeds a happening's translation from the happening delete's copy", async () => {
+    await t.db.insert(happenings).values({
+      id: 'hap_fire',
+      branchId: 'b1',
+      title: 'The keep burns',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    const update = await retranslated('happening', 'hap_fire', 'title')
+    await act('act_del', {
+      kind: 'deleteHappening',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'hap_fire' },
+    })
+    expect(await heldTranslationIds('act_del')).toEqual(['tr_1'])
+
+    const result = await walkTarget(t.db, [update])
+
+    expect(result.entries.get(update.id)).toEqual(RETRANSLATED)
+  })
+
+  it("seeds a relationship's translation from the copy the deleted end's delete holds", async () => {
+    const { relationshipId } = await seedRelationship()
+    const update = await retranslated('character_relationship', relationshipId, 'kind')
+    await act('act_del_mira', deleteEntity('char_mira'))
+    expect(await heldTranslationIds('act_del_mira')).toEqual(['tr_1'])
+
+    const result = await walkTarget(t.db, [update])
+
+    expect(result.entries.get(update.id)).toEqual(RETRANSLATED)
+  })
+
+  it('rejects a translation with no row, no head delete and no holder', async () => {
+    await t.db.insert(deltas).values(ghostTranslationUpdate)
+    const update = await onlyUpdate('act_ghost')
+
+    await expect(walkTarget(t.db, [update])).rejects.toThrow(DiffWalkError)
+    await expect(walkTarget(t.db, [update])).rejects.toThrow(
+      'no row, head delete or held copy for translations tr_ghost',
+    )
+  })
+
+  it('takes no copy from a delete on a table that never cascades translations', async () => {
+    await t.db.insert(deltas).values([
+      ghostTranslationUpdate,
+      {
+        id: 'dl_entry_gone',
+        branchId: 'b1',
+        entryId: null,
+        actionId: 'act_entry_gone',
+        logPosition: 1001,
+        source: 'user_edit',
+        targetTable: 'story_entries',
+        targetId: 'ent_9',
+        op: 'delete',
+        undoPayload: { id: 'ent_9', translations: [{ id: 'tr_ghost', translatedText: 'Neu.' }] },
+        createdAt: 1001,
+      },
+    ])
+    const update = await onlyUpdate('act_ghost')
+
+    await expect(walkTarget(t.db, [update])).rejects.toThrow(
+      'no row, head delete or held copy for translations tr_ghost',
+    )
   })
 })
 
