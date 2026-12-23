@@ -160,7 +160,13 @@ const threadRow = (
 const chapterRow = (
   id: string,
   title: string,
-  o: { summary?: string; theme?: string; keywords?: string[]; stale?: 0 | 1 } = {},
+  o: {
+    summary?: string
+    theme?: string
+    keywords?: string[]
+    stale?: 0 | 1
+    sequence?: number
+  } = {},
 ): Row => [
   id,
   title,
@@ -168,6 +174,7 @@ const chapterRow = (
   o.theme ?? 'betrayal',
   JSON.stringify(o.keywords ?? []),
   o.stale ?? 0,
+  o.sequence ?? 1,
 ]
 
 const awarenessRow = (
@@ -1962,6 +1969,37 @@ describe('runRetrieval — pools', () => {
   // would otherwise render beside a row has to live inside it — a chapter's
   // title is length the type budget never charged for once it sits on a
   // separate `##` line.
+  // The probe captures both beside the scores (probe.md → What gets captured); nothing else on
+  // the candidate carries them, and the ranker reads neither.
+  it("carries a thread's status and a chapter's sequence number on its candidate", async () => {
+    const out = await runRetrieval(
+      deps({
+        queryAll: makeQueryAll({
+          threads: [
+            threadRow('th_1', 'The debt', { status: 'failed' }),
+            threadRow('th_2', 'The toll', { status: 'resolved' }),
+          ],
+          chapters: [
+            chapterRow('ch_1', 'The Long Road', { sequence: 7 }),
+            chapterRow('ch_2', 'The Short Road', { sequence: 4 }),
+          ],
+          knn: [hit('th_1'), hit('th_2'), hit('ch_1'), hit('ch_2')],
+        }),
+      }),
+      params({ sceneEntityIds: [], sceneCharacterIds: [] }),
+    )
+
+    const { bundles } = expectOk(out)
+    expect(bundles.threads.pool).toEqual([
+      expect.objectContaining({ kind: 'thread', id: 'th_1', status: 'failed' }),
+      expect.objectContaining({ kind: 'thread', id: 'th_2', status: 'resolved' }),
+    ])
+    expect(bundles.chapters.pool).toEqual([
+      expect.objectContaining({ kind: 'chapter', id: 'ch_1', chapterNumber: 7 }),
+      expect.objectContaining({ kind: 'chapter', id: 'ch_2', chapterNumber: 4 }),
+    ])
+  })
+
   it('carries the chapter title inside renderedText, ahead of summary and theme', async () => {
     const out = await runRetrieval(
       deps({

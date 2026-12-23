@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ProbeCapturePayload } from '@/lib/db'
+import type { Entity, ProbeCapturePayload, ThreadStatus } from '@/lib/db'
 import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
 import {
   countTokens,
@@ -9,6 +9,7 @@ import {
   runRetrieval,
   type Candidate,
   type DropReason,
+  type MeasuredEntity,
   type QuerySource,
   type RankedType,
   type RankerParams,
@@ -16,6 +17,7 @@ import {
 } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import { queryAllOf } from '@/lib/retrieval/__tests__/query-all'
+import { emptyEntityView } from '@/lib/world'
 
 import {
   captureInput,
@@ -882,5 +884,189 @@ describe('parity — a pass whose rows decay', () => {
 
     for (const type of ['happenings', 'entities', 'threads'] as const)
       expect(replayType(payload, type).traces).toEqual(outcome.bundles[type].traces)
+  })
+})
+
+// The ranker reads none of these, but the candidate types require them, so a replay rebuilds each
+// candidate from its row and a row without its kind's field is a corrupt capture.
+describe('replayType — what a row was', () => {
+  const spec = (n: number) => ({
+    renderedText: PROSE[n],
+    sims: [0.82, 0.74, 0.69],
+    vector: VECTORS[n],
+    chaptersOld: 0,
+    pinSignal: 0,
+    keywordHits: [],
+    embeddingStale: false,
+  })
+  const entity = (
+    n: number,
+    id: string,
+    kind: 'item' | 'faction',
+    status: Entity['status'],
+  ): Candidate => ({
+    ...spec(n),
+    kind: 'entity',
+    id,
+    displayName: `Name of ${id}`,
+    entity: {
+      kind,
+      state: emptyEntityView(kind),
+      name: `Name of ${id}`,
+      description: null,
+      status,
+    } as MeasuredEntity,
+  })
+  const thread = (n: number, id: string, status: ThreadStatus): Candidate => ({
+    ...spec(n),
+    kind: 'thread',
+    id,
+    displayName: id,
+    status,
+  })
+  const chapter = (n: number, id: string, chapterNumber: number): Candidate => ({
+    ...spec(n),
+    kind: 'chapter',
+    id,
+    displayName: id,
+    chapterNumber,
+  })
+
+  const ROWS = {
+    entities: [entity(0, 'en_key', 'item', 'staged'), entity(1, 'en_guild', 'faction', 'retired')],
+    threads: [thread(2, 'th_debt', 'failed'), thread(3, 'th_toll', 'resolved')],
+    chapters: [chapter(4, 'ch_three', 3), chapter(5, 'ch_five', 5)],
+  }
+
+  type Kinded = keyof typeof ROWS
+  type RowField = 'entity_kind' | 'status' | 'chapter_number'
+
+  const stored = async (type: Kinded) => {
+    const prod = rankPerType(ROWS[type], type, 10_000, {
+      params: RANKER_DEFAULTS,
+      querySlots,
+      chapterRanges: new Map(),
+      countTokens,
+    })
+    const payload = await storedPayload({ type, budget: 10_000, params: RANKER_DEFAULTS }, prod)
+    return { prod, payload }
+  }
+
+  // Every row of the type, so a refusal cannot hang on which row the replay meets first.
+  const editRows = (
+    payload: ProbeCapturePayload,
+    type: Kinded,
+    edit: (row: PoolRow) => PoolRow,
+  ): ProbeCapturePayload => ({
+    ...payload,
+    pools: { ...payload.pools, [type]: payload.pools[type].map(edit) },
+  })
+
+  const without = (field: RowField) => (row: PoolRow) => {
+    const copy = { ...row }
+    delete copy[field]
+    return copy
+  }
+
+  const byId = (pool: readonly Candidate[], id: string) => pool.find((c) => c.id === id)
+
+  it("rebuilds an entity from its row's kind and status, ranking it as the pass did", async () => {
+    const { prod, payload } = await stored('entities')
+
+    const replayed = replayType(payload, 'entities')
+
+    expect(byId(replayed.pool, 'en_key')).toMatchObject({ kind: 'entity' })
+    expect(replayed.pool.map((c) => (c.kind === 'entity' ? c.entity : null))).toStrictEqual([
+      {
+        kind: 'item',
+        state: emptyEntityView('item'),
+        name: 'Name of en_key',
+        description: null,
+        status: 'staged',
+      },
+      {
+        kind: 'faction',
+        state: emptyEntityView('faction'),
+        name: 'Name of en_guild',
+        description: null,
+        status: 'retired',
+      },
+    ])
+    expect(replayed.traces).toEqual(prod.traces)
+  })
+
+  it("rebuilds a thread with its row's status, ranking it as the pass did", async () => {
+    const { prod, payload } = await stored('threads')
+
+    const replayed = replayType(payload, 'threads')
+
+    expect(byId(replayed.pool, 'th_debt')).toMatchObject({ kind: 'thread', status: 'failed' })
+    expect(byId(replayed.pool, 'th_toll')).toMatchObject({ kind: 'thread', status: 'resolved' })
+    expect(replayed.traces).toEqual(prod.traces)
+  })
+
+  it("rebuilds a chapter with its row's number, ranking it as the pass did", async () => {
+    const { prod, payload } = await stored('chapters')
+
+    const replayed = replayType(payload, 'chapters')
+
+    expect(byId(replayed.pool, 'ch_three')).toMatchObject({ kind: 'chapter', chapterNumber: 3 })
+    expect(byId(replayed.pool, 'ch_five')).toMatchObject({ kind: 'chapter', chapterNumber: 5 })
+    expect(replayed.traces).toEqual(prod.traces)
+  })
+
+  it.each<[Kinded, RowField, RegExp]>([
+    ['entities', 'entity_kind', /^capture row en_key carries no entity_kind$/],
+    ['entities', 'status', /^capture row en_key carries no entity status$/],
+    ['threads', 'status', /^capture row th_debt carries no thread status$/],
+    ['chapters', 'chapter_number', /^capture row ch_three carries no chapter_number$/],
+  ])('refuses a %s row with no %s', async (type, field, message) => {
+    const { payload } = await stored(type)
+
+    expect(() => replayType(editRows(payload, type, without(field)), type)).toThrow(message)
+  })
+
+  // The two status sets share only `active`, so the other kind's status is a damaged row.
+  it.each<['entities' | 'threads', PoolRow['status'], RegExp]>([
+    ['entities', 'pending', /capture row en_key carries no entity status/],
+    ['threads', 'staged', /capture row th_debt carries no thread status/],
+  ])("refuses a %s row carrying '%s', the other kind's status", async (type, status, message) => {
+    const { payload } = await stored(type)
+    const tampered = editRows(payload, type, (row) => ({ ...row, status }))
+
+    expect(() => replayType(tampered, type)).toThrow(message)
+  })
+
+  // A keyword match stores neither kind nor status, so its placeholder carries fixed ones.
+  it('seats a keyword-matched entity as an active character', async () => {
+    const { payload } = await stored('entities')
+    const seated: ProbeCapturePayload = {
+      ...payload,
+      keyword_injections: [
+        {
+          target_kind: 'entity',
+          target_id: 'en_seat',
+          display_name: 'Seat',
+          terms: ['seat'],
+          tokens_estimated: 1,
+          seated: true,
+          priority: 0,
+        },
+      ],
+    }
+
+    const replayed = replayType(seated, 'entities')
+
+    expect(byId(replayed.pool, 'en_seat')).toBeUndefined()
+    expect(replayed.selected.find((c) => c.id === 'en_seat')).toMatchObject({
+      kind: 'entity',
+      entity: {
+        kind: 'character',
+        state: emptyEntityView('character'),
+        name: 'Seat',
+        description: null,
+        status: 'active',
+      },
+    })
   })
 })

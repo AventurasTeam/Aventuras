@@ -56,10 +56,12 @@ export type {
   Candidate,
   CandidateKind,
   CandidateTrace,
+  ChapterCandidate,
   DropReason,
   EntityCandidate,
   InjectedRow,
   KeywordInjection,
+  LoreCandidate,
   MeasuredEntity,
   PoolFunnel,
   QueryAll,
@@ -71,6 +73,7 @@ export type {
   RankerParams,
   RetrievalType,
   SeatedRow,
+  ThreadCandidate,
 } from './types'
 export { decodeVector } from './decode-vector'
 export { cosine, VectorInvariantError } from './vector'

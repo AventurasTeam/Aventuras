@@ -1,7 +1,9 @@
 import type { QuerySource, RankerParams, RetrievalType } from '@/lib/retrieval'
 
 import type { VecTargetKind } from './embeddings/vec-tables'
+import type { ThreadStatus } from './enums'
 import type { StorySettings } from './stories/story-config-schema'
+import type { Entity } from './types'
 
 /**
  * Why a candidate did not reach the prompt. Owned here because the probe capture
@@ -47,6 +49,13 @@ type CaptureCandidate = {
   target_kind: VecTargetKind
   target_id: string
   display_name: string
+  /**
+   * What the row was at capture time, which no score records; each present exactly on its kinds
+   * (probe.md → What gets captured). Joined live, they would print today's status beside an old turn.
+   */
+  entity_kind?: Entity['kind']
+  status?: Entity['status'] | ThreadStatus
+  chapter_number?: number
   /**
    * The exact string the ranker measured. Null for a pre-filtered row: it can
    * never be seated by the simulator, so its text and token cost are never read.

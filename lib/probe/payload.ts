@@ -20,6 +20,7 @@ import {
   itemLine,
   lines,
   TOKENIZER_IDENTITY,
+  type Candidate,
   type CandidateTrace,
   type EntityRow,
   type KeywordInjection,
@@ -109,14 +110,31 @@ export function actionExcerpt(content: string): string {
   return Array.from(content).slice(0, ACTION_EXCERPT_LENGTH).join('')
 }
 
+const describedBy = (
+  c: Candidate,
+): Pick<CaptureCandidate, 'entity_kind' | 'status' | 'chapter_number'> => {
+  switch (c.kind) {
+    case 'entity':
+      return { entity_kind: c.entity.kind, status: c.entity.status }
+    case 'thread':
+      return { status: c.status }
+    case 'chapter':
+      return { chapter_number: c.chapterNumber }
+    case 'lore':
+    case 'happening':
+      return {}
+  }
+}
+
 const candidateOf = (
   t: CandidateTrace,
   mode: 'light' | 'deep',
-  vector: Float32Array | undefined,
+  candidate: Candidate,
 ): CaptureCandidate => ({
   target_kind: t.kind,
   target_id: t.id,
   display_name: t.displayName,
+  ...describedBy(candidate),
   display_text: t.renderedText,
   sims: [...t.sims],
   sim_blend: t.simBlend,
@@ -134,7 +152,7 @@ const candidateOf = (
   drop_reason: t.dropReason,
   tokens_estimated: t.tokensEstimated,
   embedding_stale: t.embeddingStale,
-  ...(mode === 'deep' && vector ? { vector: [...vector] } : {}),
+  ...(mode === 'deep' ? { vector: [...candidate.vector] } : {}),
 })
 
 const injectionOf = (i: KeywordInjection): CaptureKeywordInjection => ({
@@ -156,7 +174,7 @@ const poolOf = (
   return bundle.pool.map((candidate) => {
     const trace = traceById.get(candidate.id)
     if (trace === undefined) throw new Error(`ranked candidate ${candidate.id} has no trace`)
-    return candidateOf(trace, mode, candidate.vector)
+    return candidateOf(trace, mode, candidate)
   })
 }
 

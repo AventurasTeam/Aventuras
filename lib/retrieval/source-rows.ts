@@ -27,6 +27,7 @@ export type LoadedChapterRow = Stale & {
   summary: string
   theme: string
   keywords: string[]
+  sequenceNumber: number
 }
 
 /**
@@ -80,7 +81,7 @@ const SOURCE_COLUMNS = {
     'resolved_at_entry_id',
     'embedding_stale',
   ],
-  chapter: ['id', 'title', 'summary', 'theme', 'keywords', 'embedding_stale'],
+  chapter: ['id', 'title', 'summary', 'theme', 'keywords', 'embedding_stale', 'sequence_number'],
 } as const satisfies Record<VecTargetKind, readonly string[]>
 
 type Cells<K extends VecTargetKind> = Record<(typeof SOURCE_COLUMNS)[K][number], unknown>
@@ -166,6 +167,7 @@ export async function loadSourceRows(queryAll: QueryAll, branchId: string): Prom
       theme: c.theme as string,
       keywords: parseKeywords(c.keywords),
       embeddingStale: flagged(c.embedding_stale),
+      sequenceNumber: Number(c.sequence_number),
     }
   })
 

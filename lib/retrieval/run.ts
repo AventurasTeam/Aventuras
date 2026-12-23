@@ -910,6 +910,7 @@ function assembleCandidates(
           chaptersOld: threadChaptersOld(r, chapterAges),
           pinSignal: 0,
           keywordHits: [],
+          status: r.status,
         }
       })
     }
@@ -933,6 +934,7 @@ function assembleCandidates(
           chaptersOld: 0,
           pinSignal: 0,
           keywordHits: kwHits(r.keywords),
+          chapterNumber: r.sequenceNumber,
         }
       })
     }

@@ -76,28 +76,7 @@ function sceneMetadata(currentLocationId: string | null, sceneEntities: string[]
 }
 
 function candidate(kind: CandidateKind, id: string, displayName: string): Candidate {
-  if (kind === 'entity')
-    return {
-      kind,
-      id,
-      displayName,
-      renderedText: `${displayName} rendered`,
-      sims: [0, 0, 0],
-      vector: new Float32Array([1, 0, 0]),
-      chaptersOld: 0,
-      pinSignal: 0,
-      keywordHits: [],
-      embeddingStale: false,
-      entity: {
-        kind: 'character',
-        name: displayName,
-        description: null,
-        status: 'active',
-        state: emptyEntityView('character'),
-      },
-    }
-  return {
-    kind,
+  const base = {
     id,
     displayName,
     renderedText: `${displayName} rendered`,
@@ -105,11 +84,30 @@ function candidate(kind: CandidateKind, id: string, displayName: string): Candid
     vector: new Float32Array([1, 0, 0]),
     chaptersOld: 0,
     pinSignal: 0,
-    commonKnowledge: false,
     keywordHits: [],
-    occurredAtEntryId: null,
-    awarenessIds: [],
     embeddingStale: false,
+  }
+  switch (kind) {
+    case 'entity':
+      return {
+        ...base,
+        kind,
+        entity: {
+          kind: 'character',
+          name: displayName,
+          description: null,
+          status: 'active',
+          state: emptyEntityView('character'),
+        },
+      }
+    case 'happening':
+      return { ...base, kind, commonKnowledge: false, occurredAtEntryId: null, awarenessIds: [] }
+    case 'lore':
+      return { ...base, kind }
+    case 'thread':
+      return { ...base, kind, status: 'pending' }
+    case 'chapter':
+      return { ...base, kind, chapterNumber: 1 }
   }
 }
 

@@ -22,6 +22,7 @@ import {
   rankPerType,
   RANKER_DEFAULTS,
   TOKENIZER_IDENTITY,
+  type Candidate,
   type EntityRow,
   type LoreRow,
   type RetrievalType,
@@ -29,7 +30,7 @@ import {
   type ThreadRow,
 } from '@/lib/retrieval'
 import { retrievalPartial, retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
-import { listedAncestorNames } from '@/lib/world'
+import { buildEntityViews, listedAncestorNames } from '@/lib/world'
 
 import {
   failureCapture,
@@ -98,6 +99,7 @@ const chapterCandidate = {
   pinSignal: 0,
   keywordHits: [],
   embeddingStale: false,
+  chapterNumber: 1,
 }
 
 const chapterBundle = () =>
@@ -1546,5 +1548,174 @@ describe('actionExcerpt', () => {
 
     // The emoji is two UTF-16 units, so 120 code points end one unit past 120.
     expect(actionExcerpt(action)).toBe(action.slice(0, 121))
+  })
+})
+
+const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
+
+// What each row was at capture time, which no score says (probe.md → What gets captured).
+describe('what a captured candidate was', () => {
+  const shared = (id: string, renderedText: string) => ({
+    id,
+    displayName: id,
+    renderedText,
+    sims: [0.82, 0.74, 0.69],
+    vector: Float32Array.from([1, 0]),
+    chaptersOld: 0,
+    pinSignal: 0,
+    keywordHits: [],
+    embeddingStale: false,
+  })
+  const entity = (
+    id: string,
+    renderedText: string,
+    kind: 'location' | 'item',
+    status: Entity['status'],
+  ): Candidate => ({
+    ...shared(id, renderedText),
+    kind: 'entity',
+    entity: {
+      ...NO_VIEWS.kinded(id, kind),
+      name: id,
+      description: null,
+      status,
+    },
+  })
+
+  const POOLS: Record<RetrievalType, readonly Candidate[]> = {
+    entities: [
+      entity('en_hollow', 'The Hollow: a sunken vale where the river pools.', 'location', 'staged'),
+      entity('en_key', 'The brass key: it opens the sluice gate.', 'item', 'retired'),
+    ],
+    lore: [
+      {
+        ...shared('lo_accord', 'The Flood Accord\nEvery archive keeps one drowned shelf.'),
+        kind: 'lore',
+      },
+    ],
+    happenings: [
+      {
+        ...shared('hp_bell', 'The bell rang twice before the tide reached the gate.'),
+        kind: 'happening',
+        commonKnowledge: false,
+        occurredAtEntryId: null,
+        awarenessIds: [],
+      },
+    ],
+    threads: [
+      {
+        ...shared('th_debt', 'The debt (resolved)\nPaid in full at the sluice gate.'),
+        kind: 'thread',
+        status: 'resolved',
+      },
+      {
+        ...shared('th_toll', 'The toll (failed)\nNobody came to collect it.'),
+        kind: 'thread',
+        status: 'failed',
+      },
+    ],
+    chapters: [
+      {
+        ...shared('ch_three', 'Chapter Three\nThe archive flooded to the second shelf.\nloss'),
+        kind: 'chapter',
+        chapterNumber: 3,
+      },
+      {
+        ...shared('ch_five', 'Chapter Five\nThe rolls were carried upstairs.\nresolve'),
+        kind: 'chapter',
+        chapterNumber: 5,
+      },
+    ],
+  }
+
+  const rank = (type: RetrievalType) =>
+    rankPerType(POOLS[type], type, 10_000, {
+      params: RANKER_DEFAULTS,
+      querySlots,
+      chapterRanges: new Map(),
+      countTokens,
+    })
+
+  const capture = () =>
+    buildCapturePayload({
+      ...identity,
+      mode: 'light',
+      params: RANKER_DEFAULTS,
+      settings,
+      outcome: successCapture(
+        retrievalSuccess({
+          queries: queryStack(),
+          bundles: {
+            entities: rank('entities'),
+            lore: rank('lore'),
+            happenings: rank('happenings'),
+            threads: rank('threads'),
+            chapters: rank('chapters'),
+          },
+        }),
+      ),
+    })
+
+  const rowOf = (type: RetrievalType, id: string) => {
+    const row = capture().pools[type].find((r) => r.target_id === id)
+    if (row === undefined) throw new Error(`no ${type} row ${id} was captured`)
+    return row
+  }
+
+  // Key presence, not value: an absent field and one set to undefined read the same to toMatchObject.
+  const keysOf = (type: RetrievalType, id: string) => {
+    const row = rowOf(type, id)
+    return {
+      entity_kind: 'entity_kind' in row,
+      status: 'status' in row,
+      chapter_number: 'chapter_number' in row,
+    }
+  }
+
+  it.each([
+    ['en_hollow', 'location', 'staged'],
+    ['en_key', 'item', 'retired'],
+  ])("records an entity row's kind and status (%s)", (id, kind, status) => {
+    expect(rowOf('entities', id)).toMatchObject({ entity_kind: kind, status })
+    expect(keysOf('entities', id)).toEqual({
+      entity_kind: true,
+      status: true,
+      chapter_number: false,
+    })
+  })
+
+  it.each([
+    ['th_debt', 'resolved'],
+    ['th_toll', 'failed'],
+  ])("records a thread row's status alone (%s)", (id, status) => {
+    expect(rowOf('threads', id)).toMatchObject({ status })
+    expect(keysOf('threads', id)).toEqual({
+      entity_kind: false,
+      status: true,
+      chapter_number: false,
+    })
+  })
+
+  it.each([
+    ['ch_three', 3],
+    ['ch_five', 5],
+  ])("records a chapter row's number alone (%s)", (id, number) => {
+    expect(rowOf('chapters', id)).toMatchObject({ chapter_number: number })
+    expect(keysOf('chapters', id)).toEqual({
+      entity_kind: false,
+      status: false,
+      chapter_number: true,
+    })
+  })
+
+  it.each<[RetrievalType, string]>([
+    ['lore', 'lo_accord'],
+    ['happenings', 'hp_bell'],
+  ])('records none of the three on a %s row', (type, id) => {
+    expect(keysOf(type, id)).toEqual({
+      entity_kind: false,
+      status: false,
+      chapter_number: false,
+    })
   })
 })

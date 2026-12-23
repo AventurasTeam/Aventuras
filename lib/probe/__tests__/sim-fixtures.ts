@@ -8,6 +8,7 @@ import {
   threads,
   type ProbeCapturePayload,
   type StorySettings,
+  type ThreadStatus,
 } from '@/lib/db'
 import { makeEntity } from '@/lib/list-modules/__tests__/fixtures'
 import {
@@ -461,9 +462,17 @@ const happening = (
   awarenessIds: [`aw_${spec.id}`],
 })
 
-const thread = (spec: RowSpec): Candidate => ({ ...rowBase(spec), kind: 'thread' })
+const thread = (spec: RowSpec & { status: ThreadStatus }): Candidate => ({
+  ...rowBase(spec),
+  kind: 'thread',
+  status: spec.status,
+})
 
-const chapter = (spec: RowSpec): Candidate => ({ ...rowBase(spec), kind: 'chapter' })
+const chapter = (spec: RowSpec & { chapterNumber: number }): Candidate => ({
+  ...rowBase(spec),
+  kind: 'chapter',
+  chapterNumber: spec.chapterNumber,
+})
 
 const PROSE = [
   'The lantern guild sealed the drowned archive the night the tide came in early.',
@@ -615,6 +624,7 @@ const BOOST_RANGES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 const BOOST_CHAPTERS: readonly Candidate[] = [
   chapter({
     id: 'ch_1',
+    chapterNumber: 1,
     name: 'The flood',
     text: 'The flood\nThe archive took water through the lower gate, and the guild carried the rolls upstairs by lamplight.\nloss',
     sims: [0.8, 0.8, 0.8],
@@ -622,6 +632,7 @@ const BOOST_CHAPTERS: readonly Candidate[] = [
   }),
   chapter({
     id: 'ch_2',
+    chapterNumber: 2,
     name: 'The ledger',
     text: 'The ledger\nMira found the second ledger behind the shelving and read it aloud to the whole guild.\ndiscovery',
     sims: [0.6, 0.6, 0.6],
@@ -629,6 +640,7 @@ const BOOST_CHAPTERS: readonly Candidate[] = [
   }),
   chapter({
     id: 'ch_3',
+    chapterNumber: 3,
     name: 'The siege',
     text: 'The siege\nThe bridge fell on the third night, and the gatehouse went into the river with it.\nwar',
     sims: [0.4, 0.4, 0.4],
@@ -676,6 +688,7 @@ const BOOST_HAPPENINGS: readonly Candidate[] = [
 const BOOST_THREADS: readonly Candidate[] = [
   thread({
     id: 'th_seal',
+    status: 'pending',
     name: 'The empty seal case',
     text: 'The empty seal case (pending)\nNobody has said who emptied it before the courier left.',
     sims: [0.7, 0.6, 0.5],
@@ -684,6 +697,7 @@ const BOOST_THREADS: readonly Candidate[] = [
   }),
   thread({
     id: 'th_door',
+    status: 'resolved',
     name: 'The bolted door',
     text: 'The bolted door (resolved)\nThe apprentices were right about the bolt after all.',
     sims: [0.5, 0.45, 0.4],

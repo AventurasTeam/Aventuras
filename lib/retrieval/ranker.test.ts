@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
+import type { Entity, EntityKind, ThreadStatus } from '@/lib/db'
+import { buildEntityViews } from '@/lib/world'
+
 import { RANKER_DEFAULTS } from './constants'
 import { blendSims, rankAll, rankPerType, walkBudget, type WalkRow } from './ranker'
 import type { Candidate, InjectedRow, KeywordInjection, QuerySlot, RetrievalType } from './types'
@@ -393,6 +396,7 @@ describe('rankAll', () => {
       candidate({
         id: 'ch1',
         kind: 'chapter',
+        chapterNumber: 1,
         sims: [0.9, 0.9, 0.9],
         renderedText: 'x'.repeat(20),
       }),
@@ -429,6 +433,7 @@ describe('rankAll', () => {
       candidate({
         id: 'ch1',
         kind: 'chapter',
+        chapterNumber: 1,
         sims: [0.9, 0.9, 0.9],
         renderedText: 'x'.repeat(20),
       }),
@@ -461,6 +466,7 @@ describe('rankAll', () => {
       candidate({
         id: 'ch1',
         kind: 'chapter',
+        chapterNumber: 1,
         sims: [0.9, 0.9, 0.9],
         renderedText: 'x'.repeat(4000),
       }),
@@ -892,5 +898,59 @@ describe('walkBudget', () => {
 
   it('returns the budget net of the seats when there is nothing to walk', () => {
     expect(walkBudget([], 100, 30, FLOOR)).toEqual({ dropReasons: [], remaining: 70 })
+  })
+})
+
+// The probe captures these beside the scores, and the light simulator re-walks stored scores on the
+// promise that no ranking reads them.
+describe('rankPerType — what a row was', () => {
+  const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
+
+  // Two rows a 25-token budget splits: the first seats, the second can't.
+  const shared = (id: string, n: number) => ({
+    id,
+    displayName: id,
+    renderedText: 'x'.repeat(40 + n * 8),
+    sims: [0.9 - n * 0.15, 0.6, 0.4],
+    vector: v(1, n, 0),
+    chaptersOld: 0,
+    pinSignal: 0,
+    keywordHits: [],
+    embeddingStale: false,
+  })
+  const entity = (n: number, kind: EntityKind, status: Entity['status']): Candidate => ({
+    ...shared(`en_${n}`, n),
+    kind: 'entity',
+    entity: { ...NO_VIEWS.kinded(`en_${n}`, kind), name: `en_${n}`, description: null, status },
+  })
+  const thread = (n: number, status: ThreadStatus): Candidate => ({
+    ...shared(`th_${n}`, n),
+    kind: 'thread',
+    status,
+  })
+  const chapter = (n: number, chapterNumber: number): Candidate => ({
+    ...shared(`ch_${n}`, n),
+    kind: 'chapter',
+    chapterNumber,
+  })
+
+  it.each<[RetrievalType, Candidate[], Candidate[]]>([
+    [
+      'entities',
+      [entity(0, 'character', 'active'), entity(1, 'item', 'active')],
+      [entity(0, 'location', 'staged'), entity(1, 'faction', 'retired')],
+    ],
+    [
+      'threads',
+      [thread(0, 'pending'), thread(1, 'resolved')],
+      [thread(0, 'failed'), thread(1, 'active')],
+    ],
+    ['chapters', [chapter(0, 1), chapter(1, 2)], [chapter(0, 9), chapter(1, 4)]],
+  ])('ranks %s the same whatever their kind, status or number', (type, before, after) => {
+    const rank = (pool: Candidate[]) => rankPerType(pool, type, 25, base)
+
+    expect(rank(after).traces).toEqual(rank(before).traces)
+    expect(rank(after).funnel).toEqual(rank(before).funnel)
+    expect(rank(before).traces.map((t) => t.selected)).toEqual([true, false])
   })
 })
