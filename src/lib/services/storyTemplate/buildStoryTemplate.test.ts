@@ -216,6 +216,26 @@ describe('buildStoryTemplate', () => {
       expect(relationship(template)).toEqual([['Bram', 'acquaintance']])
     })
 
+    // The late change was written over what play had put there, so its text may carry play with it.
+    it('drops a late change to a field play had already changed', () => {
+      const records = [
+        change(4, { before: { description: 'As written' }, after: null }),
+        change(6, {
+          entryId: 'opening',
+          origin: 'manual',
+          before: { description: 'Changed in play' },
+          after: { description: 'Changed in play, then edited' },
+        }),
+      ]
+      const characters = [character('Bram', { description: 'Changed in play, then edited' })]
+      const fromRows = source({ entries, characters, records })
+      const fromCheckpoint = { ...fromRows, checkpoints: [later], marks: [mark] }
+
+      for (const from of [fromRows, fromCheckpoint]) {
+        expect(buildStoryTemplate(from).characters).toMatchObject([{ description: 'As written' }])
+      }
+    })
+
     it("keeps the checkpoint's portrait, and takes the current one where it has none", () => {
       const names = ['Bram', 'Cato']
       const saved = checkpoint({
