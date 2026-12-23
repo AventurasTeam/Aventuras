@@ -306,7 +306,7 @@ function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow
   const ranked: CaptureCandidate[] = []
   for (const row of pool) {
     const at = `capture ${type} row ${row.target_id}`
-    // Every row's flag, not just a ranked one's: the flips and the chapter set both read it.
+    // Every row's flag, not just a ranked one's: the flips read it, and the chapter set reads them.
     if (typeof row.selected !== 'boolean') throw new Error(`${at} carries no selected flag`)
     if (row.mmr_rank !== null) {
       ranked.push(row)
@@ -448,10 +448,7 @@ function simulateDeep(
   )
 }
 
-const SEAT_TYPES = [
-  { type: 'entities', other: 'lore' },
-  { type: 'lore', other: 'entities' },
-] as const
+const SEAT_TYPES = ['entities', 'lore'] as const
 
 /**
  * Seat caps are budget shares and seated rows are unscored, so a budget edit can't say who'd sit
@@ -460,32 +457,24 @@ const SEAT_TYPES = [
 function keywordSeatTypes(
   payload: ProbeCapturePayload,
   leaves: ReadonlySet<EditedLeaf>,
-): ReadonlySet<(typeof SEAT_TYPES)[number]['type']> {
+): ReadonlySet<(typeof SEAT_TYPES)[number]> {
   const { cascade, cascadeMaxDepth } = payload.params.keywordRetrieval
   const crossesTypes = cascade && cascadeMaxDepth >= 2
-  return new Set(
-    SEAT_TYPES.flatMap(({ type, other }) => {
-      if (!leaves.has(`retrievalBudgets.${type}`)) return []
-      if (!payload.keyword_injections.some((row) => TYPE_OF_KIND[row.target_kind] === type))
-        return []
-      return crossesTypes ? [type, other] : [type]
-    }),
+  const edited = SEAT_TYPES.filter(
+    (type) =>
+      leaves.has(`retrievalBudgets.${type}`) &&
+      payload.keyword_injections.some((row) => TYPE_OF_KIND[row.target_kind] === type),
   )
+  return new Set(crossesTypes && edited.length > 0 ? SEAT_TYPES : edited)
 }
 
 // Happenings keep the boost the captured chapter set gave them, on both paths, so a moved set
 // leaves them scored against a set the edit doesn't seat.
-function chapterSetMoved(
-  payload: ProbeCapturePayload,
-  chapters: ComputedType | TypeRefusal,
-): boolean {
+function chapterSetMoved(chapters: ComputedType | TypeRefusal): boolean {
   // A refused chapters result has no simulated set, so it can't be shown unmoved.
   if (chapters.status === 'refused') return true
-  const captured = new Set(
-    payload.pools.chapters.filter((row) => row.selected).map((row) => row.target_id),
-  )
-  const simulated = new Set(chapters.selection.map((seat) => seat.target_id))
-  return simulated.size !== captured.size || [...simulated].some((id) => !captured.has(id))
+  // No keyword seats a chapter, so the rows alone hold the set.
+  return chapters.rows.some((row) => row.selectionFlip !== null)
 }
 
 const faithful = <R extends TypeRefusal>(computed: ComputedType | R) =>
@@ -507,7 +496,7 @@ function markTypes<R extends TypeRefusal>(
   computed: Record<RetrievalType, ComputedType | R>,
 ): SimulatedTypes<R> {
   const seats = keywordSeatTypes(payload, leaves)
-  const moved = chapterSetMoved(payload, computed.chapters)
+  const moved = chapterSetMoved(computed.chapters)
   return {
     entities: markWhen(seats.has('entities'), 'keyword-seats', computed.entities),
     lore: markWhen(seats.has('lore'), 'keyword-seats', computed.lore),
