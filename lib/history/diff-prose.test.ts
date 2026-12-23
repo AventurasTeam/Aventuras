@@ -2341,6 +2341,18 @@ describe('diffProse — namesake refs', () => {
     )
   })
 
+  it('counts only the refs a list clause renders, not the ones it keeps', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { state: { inventory: ['item_a1b2'] } },
+          { state: { ...KAEL_STATE, inventory: ['item_a1b2', 'item_c3d4'] } },
+        ),
+        live(named('Rope', 'item_a1b2', 'item_c3d4')),
+      ),
+    ).toBe('Carried: added Rope')
+  })
+
   it("tells a place's namesake parents apart", () => {
     expect(
       diffProse(
