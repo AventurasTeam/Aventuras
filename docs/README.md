@@ -25,3 +25,8 @@ the `AGENTS.md` their `scope` generates or an `ADR(slug)` comment. New decisions
 - Store each style review on the narration it ran after and read it from the current path, so
   reviews roll back and branch with entries and a failure never replaces guidance.
   [style-reviews-live-on-entries](decisions/2026-12-04-style-reviews-live-on-entries.md)
+
+## build-release: Builds, CI caching, signing, updates, and releases
+
+- Change master only through a squash-merged PR. Create releases only with the Create Release
+  workflow. [releases-run-in-actions](decisions/2026-12-22-releases-run-in-actions.md)

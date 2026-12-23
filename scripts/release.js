@@ -1,11 +1,14 @@
 /**
- * Cut a release: bump every file that carries the version, commit it on `master`, tag it,
+ * Create a release: bump every file that carries the version, commit it on `master`, tag it,
  * and push the branch and tag together. Refuses to run from any other branch.
  *
  * Usage:
  *   npm run release -- <major|minor|patch|prerelease|X.Y.Z> [--dry-run]
  *
  * Note the `--`: without it npm eats the flags before the script sees them.
+ *
+ * ADR(releases-run-in-actions): create-release.yml runs this. GitHub rejects the push from anyone
+ * else, so only `--dry-run` is useful locally.
  *
  * Every precondition, including the ones that need the network, is checked before anything
  * is written; a failure after that point resets the branch to where it started and deletes

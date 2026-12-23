@@ -1,0 +1,76 @@
+name: Create Release
+
+# ADR(releases-run-in-actions): the app behind the `release` environment is the only thing allowed
+# to push to master or create a release tag, so nobody needs a bypass of their own.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'How to bump the version'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - prerelease
+        default: patch
+      version:
+        description: 'Exact version, instead of a bump (X.Y.Z or X.Y.Z-pre.N)'
+        type: string
+        required: false
+      dry-run:
+        description: 'Run the checks and stop before anything is written'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  bump-and-tag:
+    # Installed apps with write access can start workflows too, and a release needs a person.
+    if: ${{ !endsWith(github.actor, '[bot]') && !endsWith(github.triggering_actor, '[bot]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Holds the app's key, and only runs from master.
+    environment: release
+    steps:
+      # A re-run checks out the commit of the original run, so release.js refuses it once master
+      # has moved on.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install npm dependencies
+        uses: ./.github/actions/npm-install
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      # After the install, so dependency install scripts never see the token. A push made with
+      # GITHUB_TOKEN would not start release.yml or pre-release.yml.
+      - name: Create the release app's token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Bump, tag and push
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RELEASE: ${{ inputs.version || inputs.bump }}
+          DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
+          GIT_AUTHOR_NAME: ${{ github.actor }}
+          GIT_AUTHOR_EMAIL: ${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          gh auth setup-git
+          node scripts/release.js "$RELEASE" $DRY_RUN

@@ -220,8 +220,13 @@ behind all three are in [release-evidence.md](release-evidence.md#installs-not-u
 
 ### Creating a New Release
 
-`npm run release -- <patch|minor|major|prerelease|x.y.z> [--dry-run]` (wraps `scripts/release.js`)
-automates version bumps:
+Run the **Create Release** workflow from `master`, on the repository's Actions tab or with
+`gh workflow run create-release.yml -f bump=<patch|minor|major|prerelease>`. For an exact version
+instead of a bump, pass `-f version=<x.y.z>`. Anyone with write access can run it, but not an
+installed app. Nothing else can push to `master` or create a `v*` tag
+([releases-run-in-actions](../decisions/2026-12-22-releases-run-in-actions.md)).
+
+The workflow runs `scripts/release.js`, which:
 
 1. Bumps the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`,
    `Cargo.toml`, and `Cargo.lock`.
@@ -229,12 +234,14 @@ automates version bumps:
 3. Pushes the branch and the tag in one atomic push, so the version on `master` is the version
    released and the tag can never point at a commit `master` lacks.
 
-Note the `--`: without it npm consumes the flags before the script sees them.
+To run the checks and stop, check `dry-run` when starting the workflow, or run
+`npm run release -- <patch|minor|major|prerelease|x.y.z> --dry-run` locally. Note the `--`: without
+it npm consumes the flags before the script sees them.
 
 Every precondition — a clean tree, a version that moves forward, a tag that does not already exist
 locally **or on the remote**, and a remote branch that is an ancestor of the local one — is checked
 before anything is written. A failure after that point resets the branch to where it started and
-deletes the tag. Use `--dry-run` to run the checks and stop.
+deletes the tag.
 
 The tag starts one of two workflows:
 
