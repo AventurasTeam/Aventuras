@@ -11,7 +11,13 @@ import {
   logger,
 } from '@/lib/diagnostics'
 import type { UiLanguage } from '@/lib/i18n'
-import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
+import {
+  appSettingsStore,
+  diagnosticsHubStore,
+  HUB_INITIAL_STATE,
+  rehydrateAppSettings,
+  resetAllStores,
+} from '@/lib/stores'
 
 import { breakTheReRead } from './__tests__/settings-fixtures'
 import { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
@@ -41,6 +47,17 @@ const readDiagnostics = async () => {
     .from(appSettings)
     .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
   return rows[0]?.diagnostics
+}
+
+// A hub left open holds a tab, a narrowed slot and a focus count.
+function populateHub(): void {
+  diagnosticsHubStore.openTab('calls')
+  diagnosticsHubStore.setSlot('calls', (slot) => ({
+    ...slot,
+    search: 'openrouter',
+    actionId: 'act_1',
+  }))
+  diagnosticsHubStore.bumpFocusTick()
 }
 
 describe('diagnostics toggle actions', () => {
@@ -142,5 +159,65 @@ describe('diagnostics toggle actions', () => {
     const r = await resetAppSettings({ db, runInTransaction }, 'en' as UiLanguage)
     expect(r).toEqual({ status: 'ok' })
     expect(appSettingsStore.getAppSettings().defaultProviderId).toBeNull()
+  })
+})
+
+describe('the hub store on a diagnostics write', () => {
+  it('returns to its initial state, beside the buffers, after an off-write', async () => {
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    logger.warn('pipeline.run_aborted')
+    populateHub()
+
+    await setDiagnosticsEnabled(false, { db, runInTransaction })
+
+    expect(diagnosticsHubStore.getHub()).toStrictEqual(HUB_INITIAL_STATE)
+    expect(getDiagnosticsSnapshot().logEntries).toEqual([])
+  })
+
+  it('returns to its initial state after a landed off-write whose re-read fails', async () => {
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    logger.warn('pipeline.run_aborted')
+    populateHub()
+    breakTheReRead(sqlite)
+
+    await expect(setDiagnosticsEnabled(false, { db, runInTransaction })).rejects.toBeInstanceOf(
+      AppSettingsStaleStoreError,
+    )
+
+    expect(diagnosticsHubStore.getHub()).toStrictEqual(HUB_INITIAL_STATE)
+    expect(getDiagnosticsSnapshot().logEntries).toEqual([])
+  })
+
+  it('is left as it was by an on-write', async () => {
+    populateHub()
+    const before = diagnosticsHubStore.getHub()
+
+    await setDiagnosticsEnabled(true, { db, runInTransaction })
+
+    expect(diagnosticsHubStore.getHub()).toBe(before)
+  })
+
+  it('is left as it was by a landed on-write whose re-read fails', async () => {
+    populateHub()
+    const before = diagnosticsHubStore.getHub()
+    breakTheReRead(sqlite)
+
+    await expect(setDiagnosticsEnabled(true, { db, runInTransaction })).rejects.toBeInstanceOf(
+      AppSettingsStaleStoreError,
+    )
+
+    expect(diagnosticsHubStore.getHub()).toBe(before)
+  })
+
+  it('is left as it was by an off-write that saved nothing', async () => {
+    populateHub()
+    const before = diagnosticsHubStore.getHub()
+    await db.run(sql`DELETE FROM app_settings`)
+
+    await expect(setDiagnosticsEnabled(false, { db, runInTransaction })).rejects.toBeInstanceOf(
+      AppSettingsNotSavedError,
+    )
+
+    expect(diagnosticsHubStore.getHub()).toBe(before)
   })
 })

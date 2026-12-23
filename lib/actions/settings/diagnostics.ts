@@ -1,5 +1,6 @@
 import { type AppSettingsDiagnostics, appSettings } from '@/lib/db'
 import { clearBuffers } from '@/lib/diagnostics'
+import { diagnosticsHubStore } from '@/lib/stores'
 
 import { AppSettingsStaleStoreError } from './errors'
 import { jsonMergeObject } from './json-write'
@@ -17,11 +18,18 @@ export async function setDiagnosticsEnabled(value: boolean, ctx: DbCtx): Promise
   try {
     await persist(ctx, { enabled: value })
   } catch (error) {
-    // A stale off-write landed: the buffers go, as off means, though the store still shows on.
-    if (!value && error instanceof AppSettingsStaleStoreError) clearBuffers()
+    // A stale off-write landed: the buffers and the hub's view state go, as off means, though the
+    // store still shows on.
+    if (!value && error instanceof AppSettingsStaleStoreError) {
+      clearBuffers()
+      diagnosticsHubStore.reset()
+    }
     throw error
   }
-  if (!value) clearBuffers()
+  if (!value) {
+    clearBuffers()
+    diagnosticsHubStore.reset()
+  }
 }
 
 export async function setDebugLevelEnabled(value: boolean, ctx: DbCtx): Promise<void> {
