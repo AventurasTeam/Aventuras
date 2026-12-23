@@ -1,0 +1,334 @@
+import { NavigationContext } from '@react-navigation/native'
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import type { ComponentType } from 'react'
+import { View } from 'react-native'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+
+import { Text } from '@/components/ui/text'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { t } from '@/lib/i18n'
+import { escapeRegExp } from '@/lib/regexp'
+import { diagnosticsHubStore, type HubTabId } from '@/lib/stores'
+
+import { HubView } from './hub-view'
+import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from './stories/hub-story-reads'
+import { HubTabBadge } from './tab-badge'
+import { HUB_TABS, type HubTabEntry } from './tabs'
+
+const TABLET = { viewport: { value: 'tablet' } }
+const PHONE = { viewport: { value: 'phone390' } }
+
+const FIXTURE: HubStoryFixture = {
+  stories: [{ id: 'story_tower', currentBranchId: 'br_tower_main' }],
+  branches: [
+    {
+      id: 'br_tower_main',
+      storyId: 'story_tower',
+      name: 'main',
+      parentBranchId: null,
+      forkEntryId: null,
+      createdAt: 1,
+    },
+  ],
+}
+
+const BADGE_COUNTS: Record<HubTabId, number> = { probe: 1, turns: 2, calls: 12, logs: 3, deltas: 7 }
+const STUB_PUSHED = 'stub-pushed'
+const LOADING = 'Loading the story…'
+const PICK_A_STORY = 'Pick a story'
+
+// A plain spy: Storybook restores every fn() before each story, implementation included.
+const stepBackCalls = fn()
+
+function StubSubtitle() {
+  return <Text>Stub detail</Text>
+}
+
+// A stub entry has no slot of its own, so its pushed detail borrows the calls slot's expandedId.
+const STUB_BACK: NonNullable<HubTabEntry['back']> = {
+  isPushed: (state) => state.slots.calls.expandedId === STUB_PUSHED,
+  stepBack: () => {
+    stepBackCalls()
+    diagnosticsHubStore.setSlot('calls', (slot) => ({ ...slot, expandedId: null }))
+  },
+  Subtitle: StubSubtitle,
+}
+
+function pushStubDetail(): void {
+  diagnosticsHubStore.setSlot('calls', (slot) => ({ ...slot, expandedId: STUB_PUSHED }))
+}
+
+function stubBody(id: HubTabId): ComponentType {
+  return function StubBody() {
+    return <Text testID={`stub-body-${id}`}>{`${id} body`}</Text>
+  }
+}
+
+function stubBadge(id: HubTabId): ComponentType {
+  return function StubBadge() {
+    return <HubTabBadge tab={id} count={BADGE_COUNTS[id]} tone="neutral" />
+  }
+}
+
+// The registry's ids, labels and anchoring, with stub bodies and badges; only turns can push.
+const STUB_ENTRIES: readonly HubTabEntry[] = HUB_TABS.map((entry) => ({
+  ...entry,
+  Body: stubBody(entry.id),
+  Badge: stubBadge(entry.id),
+  back: entry.id === 'turns' ? STUB_BACK : undefined,
+}))
+
+// A fresh port per story, so a hold a failed play left open never reaches the next one.
+let reads = createHubStoryReads(FIXTURE)
+
+const meta: Meta<typeof HubView> = {
+  title: 'Compounds/Diagnostics/HubView',
+  component: HubView,
+  parameters: { layout: 'fullscreen' },
+  args: {
+    entries: STUB_ENTRIES,
+    enabled: true,
+    onLeave: fn(),
+    onOpenSettings: fn(),
+    actions: <Text>Stub actions</Text>,
+  },
+  decorators: [
+    (Story) => (
+      <View>
+        <TierMark />
+        <View style={{ height: 720 }}>
+          <Story />
+        </View>
+      </View>
+    ),
+  ],
+  beforeEach: () => {
+    reads = createHubStoryReads(FIXTURE)
+    diagnosticsHubStore.reset()
+    diagnosticsHubStore.__setReads(reads)
+    return () => {
+      diagnosticsHubStore.reset()
+      diagnosticsHubStore.__setReads()
+    }
+  },
+}
+
+export default meta
+type Story = StoryObj<typeof HubView>
+
+const title = () => screen.getByTestId('diagnostics-hub-title')
+const body = () => screen.getByTestId('diagnostics-hub-body')
+const stubBodyOf = (id: HubTabId) => screen.queryByTestId(`stub-body-${id}`)
+const storyRow = () => screen.queryByRole('button', { name: 'Story' })
+const branchPicker = () => screen.queryByRole('button', { name: 'Branch' })
+const tabSelect = () => screen.queryByRole('button', { name: t('diagnostics:tabSelect.label') })
+const backButton = () => screen.getByRole('button', { name: 'Back' })
+const tab = (id: HubTabId) =>
+  screen.getByRole('tab', { name: new RegExp(`^${escapeRegExp(t(`diagnostics:tabs.${id}`))}`) })
+
+/** Criterion 12: the gate off shows canon's master-off state; its link is the Diagnostics tab's. */
+export const MasterOff: Story = {
+  args: { enabled: false },
+  // A detail left pushed takes neither the bar nor Back while the hub is off.
+  beforeEach: pushStubDetail,
+  play: async ({ args }) => {
+    expect(
+      await screen.findByText('Diagnostics is off — turn on the master toggle to enable capture'),
+    ).toBeInTheDocument()
+    expect(title()).toHaveTextContent(/^Diagnostics$/)
+    expect(screen.getByText('Stub actions')).toBeInTheDocument()
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(storyRow()).toBeNull()
+    expect(screen.queryByTestId('diagnostics-hub-body')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Open App Settings · Diagnostics' }))
+    expect(args.onOpenSettings).toHaveBeenCalledTimes(1)
+    expect(args.onOpenSettings).toHaveBeenCalledWith('/settings?tab=diagnostics')
+    expect(args.onLeave).not.toHaveBeenCalled()
+    await userEvent.click(backButton())
+    expect(args.onLeave).toHaveBeenCalledTimes(1)
+    expect(stepBackCalls).not.toHaveBeenCalled()
+  },
+}
+
+/** Criterion 12: five tabs with their badges; no stored tab opens turns, which prompts a pick. */
+export const DesktopStripOpensOnTurns: Story = {
+  play: async () => {
+    await waitForTier('desktop')
+    const tabs = await screen.findAllByRole('tab')
+    expect(tabs).toHaveLength(5)
+    expect(screen.getByText('Stub actions')).toBeInTheDocument()
+    // App chrome: an in-story bar draws a chapter strip.
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    STUB_ENTRIES.forEach((entry, i) => {
+      expect(tabs[i]).toHaveTextContent(entry.label())
+      expect(within(tabs[i]!).getByText(String(BADGE_COUNTS[entry.id]))).toBeInTheDocument()
+    })
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
+    expect(within(body()).getByText(PICK_A_STORY)).toBeInTheDocument()
+    expect(stubBodyOf('turns')).toBeNull()
+    expect(storyRow()).toBeInTheDocument()
+    expect(branchPicker()).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+/** Criterion 12: only the active body mounts, and Call log shows neither the prompt nor the strip. */
+export const OnlyTheActiveBodyMounts: Story = {
+  play: async () => {
+    diagnosticsHubStore.openTab('calls')
+    expect(await screen.findByTestId('stub-body-calls')).toBeInTheDocument()
+    for (const id of ['probe', 'turns', 'logs', 'deltas'] as const) {
+      expect(stubBodyOf(id)).toBeNull()
+    }
+    expect(screen.queryByText(PICK_A_STORY)).toBeNull()
+    expect(storyRow()).toBeNull()
+  },
+}
+
+/** An app-global body mounts whatever the selection is, a held read included. */
+export const AppGlobalBodyMountsWhileResolving: Story = {
+  play: async () => {
+    const release = reads.hold()
+    const picked = diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+    expect(await within(body()).findByText(LOADING)).toBeInTheDocument()
+    diagnosticsHubStore.openTab('logs')
+    expect(await screen.findByTestId('stub-body-logs')).toBeInTheDocument()
+    expect(within(body()).queryByText(LOADING)).toBeNull()
+    expect(diagnosticsHubStore.getHub().selection.status).toBe('resolving')
+    release()
+    await picked
+  },
+}
+
+/** Criterion 12: `resolving` shows the loading line and no body, with an arrival held and without. */
+export const ResolvingShowsTheLoadingLine: Story = {
+  play: async () => {
+    const release = reads.hold()
+    const picked = diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+    expect(await within(body()).findByText(LOADING)).toBeInTheDocument()
+    expect(stubBodyOf('turns')).toBeNull()
+
+    await diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_1' }, HUB_STORY_DB)
+    await waitFor(() => expect(tab('deltas')).toHaveAttribute('aria-selected', 'true'))
+    expect(within(body()).getByText(LOADING)).toBeInTheDocument()
+    expect(stubBodyOf('deltas')).toBeNull()
+
+    release()
+    await picked
+    expect(await screen.findByTestId('stub-body-deltas')).toBeInTheDocument()
+    expect(within(body()).queryByText(LOADING)).toBeNull()
+  },
+}
+
+/** Criterion 12: `none` with an arrival held for the tab mounts its body, with no prompt. */
+export const NoneWithAHeldArrivalMountsTheBody: Story = {
+  play: async () => {
+    await diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_1' }, HUB_STORY_DB)
+    expect(await screen.findByTestId('stub-body-deltas')).toBeInTheDocument()
+    expect(diagnosticsHubStore.getHub().selection).toEqual({ status: 'none' })
+    expect(within(body()).queryByText(PICK_A_STORY)).toBeNull()
+  },
+}
+
+// Another screen has the focus: the hub under it reads no held arrival.
+const COVERED = { isFocused: () => false, addListener: () => () => {} }
+
+/** A covered hub leaves the held arrival to the focused one, so it still prompts for a pick. */
+export const CoveredHubStillPrompts: Story = {
+  decorators: [
+    (Story) => (
+      <NavigationContext.Provider value={COVERED as never}>
+        <Story />
+      </NavigationContext.Provider>
+    ),
+  ],
+  play: async () => {
+    await diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_1' }, HUB_STORY_DB)
+    await waitFor(() => expect(tab('deltas')).toHaveAttribute('aria-selected', 'true'))
+    expect(diagnosticsHubStore.getHub().arrival).toEqual({ tab: 'deltas', actionId: 'act_1' })
+    expect(within(body()).getByText(PICK_A_STORY)).toBeInTheDocument()
+    expect(stubBodyOf('deltas')).toBeNull()
+  },
+}
+
+/** Criterion 12: a `ready` selection mounts the story-anchored body. */
+export const ReadyMountsTheBody: Story = {
+  play: async () => {
+    await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+    expect(await screen.findByTestId('stub-body-turns')).toBeInTheDocument()
+    expect(within(body()).queryByText(PICK_A_STORY)).toBeNull()
+  },
+}
+
+/** Criterion 13: a pushed detail titles the bar and Back steps it back; then Back leaves. */
+export const PushedDetailTitleAndBack: Story = {
+  play: async ({ args }) => {
+    await waitForTier('desktop')
+    expect(title()).toHaveTextContent(/^Diagnostics$/)
+    pushStubDetail()
+    await waitFor(() => expect(title()).toHaveTextContent('Diagnostics · Stub detail'))
+    // Desktop keeps both rows with a detail pushed.
+    expect(screen.getByRole('tablist')).toBeInTheDocument()
+    expect(storyRow()).toBeInTheDocument()
+
+    await userEvent.click(backButton())
+    expect(stepBackCalls).toHaveBeenCalledTimes(1)
+    expect(args.onLeave).not.toHaveBeenCalled()
+    await waitFor(() => expect(title()).toHaveTextContent(/^Diagnostics$/))
+
+    await userEvent.click(backButton())
+    expect(args.onLeave).toHaveBeenCalledTimes(1)
+    expect(stepBackCalls).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** Criterion 13, phone: a pushed detail hides the tab Select and the story row; Back shows both. */
+export const PhonePushedHidesTheRows: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone')
+    expect(tabSelect()).toBeInTheDocument()
+    expect(storyRow()).toBeInTheDocument()
+
+    pushStubDetail()
+    await waitFor(() => expect(tabSelect()).toBeNull())
+    expect(storyRow()).toBeNull()
+    expect(title()).toHaveTextContent('Diagnostics · Stub detail')
+
+    await userEvent.click(backButton())
+    await waitFor(() => expect(tabSelect()).toBeInTheDocument())
+    expect(storyRow()).toBeInTheDocument()
+  },
+}
+
+/** Criterion 13, tablet: both rows stay with a detail pushed. */
+export const TabletPushedKeepsTheRows: Story = {
+  globals: TABLET,
+  play: async () => {
+    await waitForTier('tablet')
+    expect(tabSelect()).toBeInTheDocument()
+    pushStubDetail()
+    await waitFor(() => expect(title()).toHaveTextContent('Diagnostics · Stub detail'))
+    expect(tabSelect()).toBeInTheDocument()
+    expect(storyRow()).toBeInTheDocument()
+  },
+}
+
+/** Criterion 14, phone: the story row shows on story-anchored tabs only, with no branch picker. */
+export const PhoneSelectorRowOnAnchoredTabsOnly: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone')
+    expect(storyRow()).toHaveTextContent(PICK_A_STORY)
+    expect(branchPicker()).toBeNull()
+
+    for (const id of ['calls', 'logs'] as const) {
+      diagnosticsHubStore.openTab(id)
+      expect(await screen.findByTestId(`stub-body-${id}`)).toBeInTheDocument()
+      expect(storyRow()).toBeNull()
+    }
+
+    diagnosticsHubStore.openTab('deltas')
+    await waitFor(() => expect(storyRow()).toBeInTheDocument())
+    expect(branchPicker()).toBeNull()
+  },
+}

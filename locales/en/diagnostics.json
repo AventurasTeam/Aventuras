@@ -27,5 +27,15 @@
     "story": "Story",
     "branch": "Branch",
     "pickStory": "Pick a story"
+  },
+  "hub": {
+    "title": "Diagnostics",
+    "pushedTitlePrefix": "Diagnostics · ",
+    "masterOff": {
+      "title": "Diagnostics is off — turn on the master toggle to enable capture",
+      "link": "Open App Settings · Diagnostics"
+    },
+    "pickStory": "Pick a story",
+    "loading": "Loading the story…"
   }
 }
