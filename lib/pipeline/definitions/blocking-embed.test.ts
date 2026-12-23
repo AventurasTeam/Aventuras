@@ -16,7 +16,12 @@ import {
   resetAllStores,
 } from '@/lib/stores'
 
-import { resolveStoryEmbedder } from './blocking-embed'
+import {
+  EMBED_TIMED_OUT_DETAIL,
+  embedTimeoutFailure,
+  resolveStoryEmbedder,
+  settleResolve,
+} from './blocking-embed'
 import {
   __resetRunTimeEmbeddingProbe,
   configureRunTimeEmbeddingProbe,
@@ -266,5 +271,158 @@ describe('the run-time probe slot', () => {
     expect(__runTimeEmbeddingProbeConfigured()).toBe(true)
     __resetRunTimeEmbeddingProbe()
     expect(__runTimeEmbeddingProbeConfigured()).toBe(false)
+  })
+})
+
+describe('settleResolve', () => {
+  const live = { expired: () => false }
+
+  it('returns the value with the bound unexpired when nothing cancels', async () => {
+    const value = { dim: 384 }
+
+    expect(await settleResolve(async () => value, new AbortController().signal, live)).toEqual({
+      status: 'settled',
+      value,
+      expired: false,
+    })
+  })
+
+  it('reports a bound that expired while the resolve ran', async () => {
+    expect(
+      await settleResolve(async () => 'resolved', new AbortController().signal, {
+        expired: () => true,
+      }),
+    ).toEqual({ status: 'settled', value: 'resolved', expired: true })
+  })
+
+  // The listing and the stored-dims read run on past an expiry, so a read taken before the
+  // resolve would miss the expiry that landed inside it.
+  it('reads the bound once the resolve has settled, not before', async () => {
+    let expired = false
+
+    const settled = await settleResolve(
+      async () => {
+        expired = true
+        return 'resolved'
+      },
+      new AbortController().signal,
+      { expired: () => expired },
+    )
+
+    expect(settled).toEqual({ status: 'settled', value: 'resolved', expired: true })
+  })
+
+  // An expiry that lands after the settle belongs to the caller's next step, not to the resolve.
+  it('reads the bound with no await after the settle', async () => {
+    let expired = false
+
+    const settled = await settleResolve(
+      () => {
+        const resolved = Promise.resolve('resolved')
+        void resolved.then(() =>
+          queueMicrotask(() => {
+            expired = true
+          }),
+        )
+        return resolved
+      },
+      new AbortController().signal,
+      { expired: () => expired },
+    )
+
+    expect(settled).toEqual({ status: 'settled', value: 'resolved', expired: false })
+  })
+
+  it('returns aborted for a cancel that lands during a resolve that then settles, the bound expired too', async () => {
+    const controller = new AbortController()
+
+    const settled = await settleResolve(
+      async () => {
+        controller.abort()
+        return 'resolved'
+      },
+      controller.signal,
+      { expired: () => true },
+    )
+
+    expect(settled).toEqual({ status: 'aborted' })
+  })
+
+  it('returns aborted for a cancel that lands during a resolve that then rejects', async () => {
+    const controller = new AbortController()
+
+    const settled = await settleResolve(
+      async () => {
+        controller.abort()
+        throw new Error('listing failed')
+      },
+      controller.signal,
+      live,
+    )
+
+    expect(settled).toEqual({ status: 'aborted' })
+  })
+
+  it.each([
+    { path: 'settles', rejects: false, expired: false },
+    { path: 'rejects', rejects: true, expired: true },
+  ])(
+    'returns aborted for a cancel during a resolve that $path, bound expired: $expired',
+    async ({ rejects, expired }) => {
+      const controller = new AbortController()
+
+      const settled = await settleResolve(
+        async () => {
+          controller.abort()
+          if (rejects) throw new Error('listing failed')
+          return 'resolved'
+        },
+        controller.signal,
+        { expired: () => expired },
+      )
+
+      expect(settled).toEqual({ status: 'aborted' })
+    },
+  )
+
+  it('rethrows the rejection itself when nothing cancels, the bound expired or not', async () => {
+    const error = new Error('listing failed')
+
+    await expect(
+      settleResolve(
+        async () => {
+          throw error
+        },
+        new AbortController().signal,
+        { expired: () => true },
+      ),
+    ).rejects.toBe(error)
+  })
+
+  it('rethrows a thrown value that is no Error as it was', async () => {
+    await expect(
+      settleResolve(
+        async () => {
+          throw 'bridge gone'
+        },
+        new AbortController().signal,
+        live,
+      ),
+    ).rejects.toBe('bridge gone')
+  })
+})
+
+describe('embedTimeoutFailure', () => {
+  it('fails the run as the embedder call a timeout is', () => {
+    expect(EMBED_TIMED_OUT_DETAIL).toBe('embed timed out after 300000ms')
+    expect(embedTimeoutFailure()).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'embedder',
+        reason: 'call',
+        detail: 'embed timed out after 300000ms',
+        staleCount: null,
+      },
+    })
   })
 })

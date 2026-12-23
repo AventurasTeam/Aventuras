@@ -2330,7 +2330,7 @@ type CallRetryError =
   | ({
       tier: 'provider'
       reason: 'auth' | 'network' | 'timeout' | 'unknown'
-      detail: string // the error's cause chain, or a timeout's `<target>: timeout after <ms>ms`
+      detail: string // the error's cause chain, known secrets redacted, or a timeout's `<target>: timeout after <ms>ms`
     } & (
       | { possibleCapabilityMismatch?: undefined; fromOverride?: undefined }
       | {
@@ -2355,7 +2355,7 @@ type ContextWindowFailure = {
   estimate: number // countTokens over the request as sent
   providerId: string
   modelId: string
-  detail?: string // the provider's message verbatim; provider-detected only
+  detail?: string // the provider's message, known secrets redacted; provider-detected only
 } & (
   | { window: number; windowSource: 'configured' | 'detected' }
   | { window: null; windowSource: 'unknown' } // unknown: only a provider rejection can report it

@@ -9,12 +9,53 @@ import {
 import { runTimeEmbeddingProbe } from './run-time-embedding-probe'
 import type { PhaseFailure } from '../types'
 
+type EmbedderFailure = {
+  status: 'failed'
+  error: Extract<PhaseFailure['error'], { kind: 'embedder' }>
+}
+
 // One bound for a blocking embed: per-turn retrieval's and the close's range embed.
 export const EMBED_TIMEOUT_MS = 300_000
 
 // No usable embedder (unconfigured, or its dim probe failed): one tier, one envelope.
-export function embedderInitFailure(detail: string): PhaseFailure {
+export function embedderInitFailure(detail: string): EmbedderFailure {
   return { status: 'failed', error: { kind: 'embedder', reason: 'init', detail, staleCount: null } }
+}
+
+export const EMBED_TIMED_OUT_DETAIL = `embed timed out after ${EMBED_TIMEOUT_MS}ms`
+
+/** What an expired bound alone fails the run with: a dim probe it cuts off stays an `init`. */
+export function embedTimeoutFailure(): EmbedderFailure {
+  return {
+    status: 'failed',
+    error: { kind: 'embedder', reason: 'call', detail: EMBED_TIMED_OUT_DETAIL, staleCount: null },
+  }
+}
+
+export type SettledResolve<T> =
+  | { status: 'aborted' }
+  | { status: 'settled'; value: T; expired: boolean }
+
+/**
+ * `resolve`'s value and whether the bound had expired when it settled, or `aborted` once `outer`
+ * is cancelled: a cancel outranks whatever the resolve raised or returned. Any other throw passes
+ * through as it was.
+ */
+export async function settleResolve<T>(
+  resolve: () => Promise<T>,
+  outer: AbortSignal,
+  bounded: { expired: () => boolean },
+): Promise<SettledResolve<T>> {
+  let value: T
+  try {
+    value = await resolve()
+  } catch (error) {
+    if (outer.aborted) return { status: 'aborted' }
+    throw error
+  }
+  if (outer.aborted) return { status: 'aborted' }
+  // Read as the resolve settles: a later expiry belongs to the caller's next step.
+  return { status: 'settled', value, expired: bounded.expired() }
 }
 
 /**
@@ -28,7 +69,7 @@ export async function resolveStoryEmbedder(
   signal: AbortSignal,
   actionId: string,
   vectorDims: (storyId: string, modelId: string) => Promise<number[]> = storyVectorDims,
-): Promise<{ config: EmbedderConfig; dim: number } | PhaseFailure> {
+): Promise<{ config: EmbedderConfig; dim: number } | EmbedderFailure> {
   const target = storyEmbeddingTarget(settings)
   const resolution: EmbedderConfigResolution =
     target != null
@@ -54,7 +95,7 @@ async function resolveProviderDim(
   config: Extract<EmbedderConfig, { backend: 'provider' }>,
   signal: AbortSignal,
   actionId: string,
-): Promise<{ config: EmbedderConfig; dim: number } | PhaseFailure> {
+): Promise<{ config: EmbedderConfig; dim: number } | EmbedderFailure> {
   const readDim = embedderReadDim(config)
   if (readDim !== null) return { config, dim: readDim }
 

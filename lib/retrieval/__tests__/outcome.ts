@@ -20,7 +20,7 @@ import {
   type RetrievalType,
 } from '../types'
 
-const perType = <T>(value: (type: RetrievalType) => T): Record<RetrievalType, T> =>
+export const perType = <T>(value: (type: RetrievalType) => T): Record<RetrievalType, T> =>
   Object.fromEntries(RETRIEVAL_TYPES.map((t) => [t, value(t)])) as Record<RetrievalType, T>
 
 // A hand-shaped stack can describe slots no pass emits.
@@ -48,7 +48,6 @@ const traceOf = (c: Candidate, mmrRank: number): CandidateTrace => ({
   pinSignal: c.pinSignal,
   chaptersOld: c.chaptersOld,
   renderedText: c.renderedText,
-  ...(c.kind === 'happening' ? { commonKnowledge: c.commonKnowledge } : {}),
   kwBoostValue: 0,
   chapterBoostApplied: false,
   bypassTriggered: false,
@@ -138,24 +137,25 @@ export function retrievalSuccess(over: RetrievalSuccessOverrides = {}): Retrieva
 }
 
 /**
- * The `ok: false` counterpart to `retrievalSuccess`. `partial` defaults to the
- * all-null shape a sync-stage failure carries — the most restrictive real case
- * — so a fixture that only cares about `failure` doesn't have to fabricate one.
+ * A pass's partial, defaulting to the empty shape of a failure at stage `sync`, the most
+ * restrictive real case: a fixture fills in only what its stage reached.
  */
+export function retrievalPartial(over: Partial<RetrievalPartial> = {}): RetrievalPartial {
+  return {
+    stage: 'sync',
+    queries: null,
+    floor: null,
+    bundles: {},
+    keywordInjections: [],
+    queryRedundancy: [],
+    ...over,
+  }
+}
+
+/** The `ok: false` counterpart to `retrievalSuccess`, its partial from `retrievalPartial`. */
 export function retrievalFailure(
   failure: RetrievalFailure,
   partial: Partial<RetrievalPartial> = {},
 ): Extract<RetrievalOutcome, { ok: false }> {
-  return {
-    ok: false,
-    failure,
-    partial: {
-      queries: null,
-      floor: null,
-      bundles: {},
-      keywordInjections: [],
-      queryRedundancy: [],
-      ...partial,
-    },
-  }
+  return { ok: false, failure, partial: retrievalPartial(partial) }
 }

@@ -157,7 +157,8 @@ Card states:
 - **Unreadable** — "Unreadable: written by an older version of the app",
   or "Unreadable: this capture is damaged" for one that fails to unpack.
   `Delete` is its only action. The first shows from the summary; damage
-  shows once the capture is opened.
+  shows once the capture is opened, or at Simulate for a row the unpack
+  doesn't prove.
 
 ### Empty states
 
@@ -561,13 +562,15 @@ above its table:
   - "This turn had keyword matches. How many of them get a seat depends on
     the budget, and the capture can't recompute that." A budget edit on a
     type with keyword matches; the other of entities and lore too, when
-    keyword cascading was on.
+    keyword cascading was on with a depth of 2 or more.
   - "The edit changes which chapters are selected, and those decide which
     happenings are boosted. This result still uses the captured chapters."
     On Happenings.
 - **Can't simulate** (`✕`) — no result for this type: "The edit brings in
   a row that was cut before ranking, and the capture holds no text or
-  token cost for it. The other types are unaffected."
+  token cost for it. The other types are unaffected." On Chapters the last
+  sentence is "Happenings still uses the captured chapters. The other types
+  are unaffected.", and Happenings shows as approximate for that reason.
 
 ### Nothing here changes the story
 

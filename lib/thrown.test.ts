@@ -35,6 +35,12 @@ describe('messageOf', () => {
   it('spells out a plain object rather than [object Object]', () => {
     expect(messageOf({ code: 'E_GONE' })).toBe('{"code":"E_GONE"}')
   })
+
+  it('returns its own result unchanged, so a message read twice stays the same text', () => {
+    const once = messageOf({ toJSON: () => undefined })
+    expect(once).toBe('[object Object]')
+    expect(messageOf(once)).toBe(once)
+  })
 })
 
 describe('stringifyThrown', () => {

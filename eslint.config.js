@@ -369,7 +369,7 @@ module.exports = defineConfig([
   // Repeats the expo-sqlite path and the base syntax bans, since this entry replaces both.
   {
     files: ['lib/pipeline/definitions/**/*.ts'],
-    ignores: ['lib/pipeline/definitions/per-turn-retrieval.ts', '**/*.test.ts', '**/__tests__/**'],
+    ignores: ['**/*.test.ts', '**/__tests__/**'],
     rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
@@ -380,7 +380,7 @@ module.exports = defineConfig([
               regex: STORES_BARREL,
               importNames: ['appSettingsStore'],
               message:
-                "A phase reads the run's settings from ctx.runSettings: appSettingsStore is live, and mid-run edits would reach a run whose pre-flight never saw them. Only per-turn-retrieval.ts reads it live, for the diagnostics gate.",
+                "A phase reads the run's settings from ctx.runSettings: appSettingsStore is live, and mid-run edits would reach a run whose pre-flight never saw them. The diagnostics gate is read through isDiagnosticsEnabled() from @/lib/diagnostics.",
             },
           ],
         },

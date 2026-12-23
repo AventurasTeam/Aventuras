@@ -2,8 +2,11 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
+import type { Entity, EntityKind, ThreadStatus } from '@/lib/db'
+import { buildEntityViews } from '@/lib/world'
+
 import { RANKER_DEFAULTS } from './constants'
-import { blendSims, rankAll, rankPerType } from './ranker'
+import { blendSims, rankAll, rankPerType, walkBudget, type WalkRow } from './ranker'
 import type { Candidate, InjectedRow, KeywordInjection, QuerySlot, RetrievalType } from './types'
 
 const v = (...xs: number[]): Float32Array => {
@@ -393,6 +396,7 @@ describe('rankAll', () => {
       candidate({
         id: 'ch1',
         kind: 'chapter',
+        chapterNumber: 1,
         sims: [0.9, 0.9, 0.9],
         renderedText: 'x'.repeat(20),
       }),
@@ -429,6 +433,7 @@ describe('rankAll', () => {
       candidate({
         id: 'ch1',
         kind: 'chapter',
+        chapterNumber: 1,
         sims: [0.9, 0.9, 0.9],
         renderedText: 'x'.repeat(20),
       }),
@@ -461,6 +466,7 @@ describe('rankAll', () => {
       candidate({
         id: 'ch1',
         kind: 'chapter',
+        chapterNumber: 1,
         sims: [0.9, 0.9, 0.9],
         renderedText: 'x'.repeat(4000),
       }),
@@ -640,33 +646,6 @@ describe('replay-facing trace fields', () => {
     expect(out.traces[0].chaptersOld).toBe(0)
   })
 
-  it('traces commonKnowledge, which pin_signal 0 cannot be distinguished from', () => {
-    const out = rankPerType(
-      [
-        candidate({ id: 'hap_common', chaptersOld: 2, commonKnowledge: true }),
-        candidate({ id: 'hap_plain', chaptersOld: 2, commonKnowledge: false }),
-      ],
-      'happenings',
-      10_000,
-      base,
-    )
-
-    const byId = new Map(out.traces.map((t) => [t.id, t]))
-    expect(byId.get('hap_common')?.commonKnowledge).toBe(true)
-    expect(byId.get('hap_plain')?.commonKnowledge).toBe(false)
-    // Both carry pin_signal 0, which is exactly why the flag has to be captured.
-    expect(byId.get('hap_common')?.pinSignal).toBe(0)
-    expect(byId.get('hap_plain')?.pinSignal).toBe(0)
-    expect(byId.get('hap_common')?.recencyFactor).toBe(1)
-    expect(byId.get('hap_plain')?.recencyFactor).toBeLessThan(1)
-    expect(byId.get('hap_plain')?.chaptersOld).toBe(2)
-  })
-
-  it('omits commonKnowledge entirely on a kind that has no such field', () => {
-    const out = rankPerType([candidate({ id: 'ent_1', kind: 'entity' })], 'entities', 10_000, base)
-    expect('commonKnowledge' in out.traces[0]).toBe(false)
-  })
-
   it('traces renderedText for kept rows only, and exposes the whole pool', () => {
     const pool = [
       candidate({ id: 'hap_b', vector: v(0, 1, 0), sims: [0.4, 0.4, 0.4] }),
@@ -821,5 +800,143 @@ describe('blendSims pooling', () => {
 
   it('returns 0 when no query produced a vector', () => {
     expect(blendSims([null, null, null], FIXED_SLOTS, weights)).toBe(0)
+  })
+})
+
+describe('walkBudget', () => {
+  const FLOOR = 0.15
+  const row = (mmrScore: number, tokensEstimated: number, bypassTriggered = false): WalkRow => ({
+    mmrScore,
+    bypassTriggered,
+    tokensEstimated,
+  })
+
+  it('seats a bypassed row below the floor and arms the latch for every row after it', () => {
+    const walk = walkBudget([row(0.1, 10, true), row(0.5, 10), row(0.9, 10)], 100, 0, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['not_dropped', 'below_threshold', 'below_threshold'])
+    expect(walk.remaining).toBe(90)
+  })
+
+  it('keeps the exemption for a bypassed row the latch has already reached', () => {
+    const walk = walkBudget([row(0.1, 10), row(0.05, 10, true)], 100, 0, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['below_threshold', 'not_dropped'])
+    expect(walk.remaining).toBe(90)
+  })
+
+  it('drops a later row scoring above the floor once an earlier row armed the latch', () => {
+    const walk = walkBudget([row(0.5, 10), row(0.1, 10), row(0.6, 10)], 100, 0, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['not_dropped', 'below_threshold', 'below_threshold'])
+    expect(walk.remaining).toBe(90)
+  })
+
+  it('seats a row scoring exactly the floor, which arms nothing after it', () => {
+    const walk = walkBudget([row(FLOOR, 10), row(0.2, 10)], 100, 0, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['not_dropped', 'not_dropped'])
+  })
+
+  it('seats a row costing exactly what the budget has left', () => {
+    expect(walkBudget([row(0.9, 60), row(0.8, 40)], 100, 0, FLOOR)).toEqual({
+      dropReasons: ['not_dropped', 'not_dropped'],
+      remaining: 0,
+    })
+  })
+
+  it('tests the floor before the size', () => {
+    expect(walkBudget([row(0.1, 500)], 100, 0, FLOOR).dropReasons).toEqual(['below_threshold'])
+  })
+
+  it('refuses a row larger than the whole budget with budget left, and walks on past it', () => {
+    const walk = walkBudget([row(0.9, 30), row(0.8, 120), row(0.7, 30)], 100, 0, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['not_dropped', 'candidate_too_large', 'not_dropped'])
+    expect(walk.remaining).toBe(40)
+  })
+
+  it('holds a bypassed row to the budget', () => {
+    expect(walkBudget([row(0.1, 200, true)], 100, 0, FLOOR).dropReasons).toEqual([
+      'candidate_too_large',
+    ])
+  })
+
+  it('lets the seats spend the budget before any ranked row', () => {
+    const rows = [row(0.9, 40), row(0.8, 40)]
+
+    expect(walkBudget(rows, 100, 0, FLOOR)).toEqual({
+      dropReasons: ['not_dropped', 'not_dropped'],
+      remaining: 20,
+    })
+    expect(walkBudget(rows, 100, 30, FLOOR)).toEqual({
+      dropReasons: ['not_dropped', 'over_budget'],
+      remaining: 30,
+    })
+  })
+
+  it('refuses every row from a remainder the seats overspent, without clamping it', () => {
+    const walk = walkBudget([row(0.9, 10), row(0.8, 150)], 100, 120, FLOOR)
+
+    expect(walk.dropReasons).toEqual(['over_budget', 'candidate_too_large'])
+    expect(walk.remaining).toBe(-20)
+  })
+
+  it('returns the budget net of the seats when there is nothing to walk', () => {
+    expect(walkBudget([], 100, 30, FLOOR)).toEqual({ dropReasons: [], remaining: 70 })
+  })
+})
+
+// The probe captures these beside the scores, and the light simulator re-walks stored scores on the
+// promise that no ranking reads them.
+describe('rankPerType — what a row was', () => {
+  const NO_VIEWS = buildEntityViews([], { sceneEntities: [], currentLocationId: null })
+
+  // Two rows a 25-token budget splits: the first seats, the second can't.
+  const shared = (id: string, n: number) => ({
+    id,
+    displayName: id,
+    renderedText: 'x'.repeat(40 + n * 8),
+    sims: [0.9 - n * 0.15, 0.6, 0.4],
+    vector: v(1, n, 0),
+    chaptersOld: 0,
+    pinSignal: 0,
+    keywordHits: [],
+    embeddingStale: false,
+  })
+  const entity = (n: number, kind: EntityKind, status: Entity['status']): Candidate => ({
+    ...shared(`en_${n}`, n),
+    kind: 'entity',
+    entity: { ...NO_VIEWS.kinded(`en_${n}`, kind), name: `en_${n}`, description: null, status },
+  })
+  const thread = (n: number, status: ThreadStatus): Candidate => ({
+    ...shared(`th_${n}`, n),
+    kind: 'thread',
+    status,
+  })
+  const chapter = (n: number, chapterNumber: number): Candidate => ({
+    ...shared(`ch_${n}`, n),
+    kind: 'chapter',
+    chapterNumber,
+  })
+
+  it.each<[RetrievalType, Candidate[], Candidate[]]>([
+    [
+      'entities',
+      [entity(0, 'character', 'active'), entity(1, 'item', 'active')],
+      [entity(0, 'location', 'staged'), entity(1, 'faction', 'retired')],
+    ],
+    [
+      'threads',
+      [thread(0, 'pending'), thread(1, 'resolved')],
+      [thread(0, 'failed'), thread(1, 'active')],
+    ],
+    ['chapters', [chapter(0, 1), chapter(1, 2)], [chapter(0, 9), chapter(1, 4)]],
+  ])('ranks %s the same whatever their kind, status or number', (type, before, after) => {
+    const rank = (pool: Candidate[]) => rankPerType(pool, type, 25, base)
+
+    expect(rank(after).traces).toEqual(rank(before).traces)
+    expect(rank(after).funnel).toEqual(rank(before).funnel)
+    expect(rank(before).traces.map((t) => t.selected)).toEqual([true, false])
   })
 })

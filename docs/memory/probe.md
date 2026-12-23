@@ -104,9 +104,15 @@ rethrowing `error.cause` so the orchestrator handles it as
 `orchestrator` rather than routing it to **Switch embedder**
 ([`generation-pipeline.md → Fatal error categories`](../generation-pipeline.md#fatal-error-categories)).
 Pre-pass DB reads (`readSceneSource`, `readPromptBuffer`,
-`readScanEntries`) follow the same capture-then-rethrow path at stage
-`'pre_read'`. If the turn's abort signal fired concurrently (user
-cancel), no capture is written and the phase returns `aborted`.
+`readScanEntries`) and the scan text's build (`buildScanText`) follow
+the same capture-then-rethrow path at stage `'pre_read'`, and so does a
+throw from the embedder resolve (the installed-models listing or the
+stored-dims read) at stage `'resolve'`. Both are `'unexpected'` whatever
+the error's class: a failed read says nothing about the embedder. If the turn's
+abort signal fired concurrently (user cancel), no capture is written and
+the phase returns `aborted`. A cancel that lands while a capture is
+already being written, a good pass's or a failure's, keeps that row, and
+the phase still returns `aborted`.
 
 A failed pass is always captured light, whatever was asked for: it can't
 be simulated, so its vectors would be waste, and the
@@ -130,9 +136,10 @@ Per capture:
     is against the reply's create, never any delta of the action: a first
     submission's action id also covers the user action, which outlives a
     regenerate.
-  - `entry_number` is the user action's position, `action_excerpt` its
-    first 120 characters and `chapter_number` the chapter open at the
-    time. All three are stored, not joined: a failed turn takes its user
+  - `entry_number` is the position of the branch's last entry, the user
+    action the turn answers, `action_excerpt` its first 120 code points,
+    and `chapter_number` the chapter open at the time. The excerpt is
+    empty when that last entry isn't a user action. All three are stored, not joined: a failed turn takes its user
     action with it, and a later turn reuses the number. The excerpt is its
     own field because the first query, which holds the whole action, is
     absent from a capture that failed before the queries were built.
@@ -154,6 +161,8 @@ Per capture:
   does not own — `retrievalBudgets`, `fullChapterInBuffer`,
   `partialChapterBuffer`, `protectedBuffer`, and `keywordRetrieval`
   whole (mode, budget share, scan entries, cascade and its depth).
+  `assertCaptureShape` proves the cascade and its depth: without them the
+  simulator would call a type faithful whose seats an edit can move.
   Embedding the type
   rather than restating its fields is what makes a newly added
   tunable a type error here instead of a silently absent capture
@@ -204,7 +213,8 @@ Per capture:
   - Candidate id (`target_kind`, `target_id`).
   - `display_name` — denormalized name / title at capture time.
     Survives row deletion / edit so the probe stays readable
-    indefinitely.
+    indefinitely. `assertCaptureShape` proves it and both id fields, the
+    kind against the pool it sits in.
   - What the row was at capture time, where the scores don't say it: an
     entity's `entity_kind` and `status`, a thread's `status`, a chapter's
     `chapter_number`. Snapshots for the same reason as the name; joined
@@ -270,12 +280,10 @@ Per capture:
     `target_kind`, `target_id`, and `display_name`, a `source` member of
     `STRUCTURAL_FLOOR_SOURCES`, and finite non-negative `tokens`,
     isolating malformed rows into `decodeCaptures`'s `corrupt` lane.
-  - Adding `source` and `display_name` bumps `CAPTURE_VERSION` by `+1`
+  - `source` and `display_name` joined the payload in capture version 8,
+    the one bump that also carried the [failure taxonomy](#failed-captures),
     under the [one capture format](#two-traps-in-re-walking-the-threshold)
-    rule (if shipped alongside M7.3's failure taxonomy in one release,
-    both share a single bump; if shipped in separate PRs, each merged
-    format change increments `CAPTURE_VERSION` by 1). See
-    [`2026-11-30-probe-structural-floor-source.md`](../explorations/2026-11-30-probe-structural-floor-source.md).
+    rule.
   - The token cost **excludes the `[id]` affixes** the templates add to
     entity rows and to held and loose items on a piggyback turn — whether
     piggyback fires is decided after retrieval, so a capture cannot know
@@ -293,7 +301,13 @@ Per capture:
   ranker, so they have no `sim_blend`, `final_score` or
   `kw_boost_value`, and a capture that filed them as candidates would
   invent scores that never existed. Without this list the probe
-  under-reports what actually reached the prompt.
+  under-reports what actually reached the prompt. A seat charges its
+  type's budget and is listed in the simulated selection, so
+  `assertCaptureShape` proves each entry's `target_kind` (`entity` or
+  `lore`), its string `target_id` and `display_name`, its boolean
+  `seated` and its finite non-negative `tokens_estimated`: with any of
+  them damaged, the simulator would return a plausible selection the pass
+  never made.
 - **Prompt buffer cost.** `prompt_buffer_tokens` — the buffer window
   (mode-dependent rule plus protected-buffer spillover) priced as one
   scalar, not as floor rows: buffered entries carry no retrieval
@@ -314,10 +328,9 @@ Per capture:
 Adds one thing to a light capture: the per-row vector for every
 candidate in the pool.
 
-Candidate vectors alone are sufficient. `λ_div` — the one thing deep
-mode exists for — needs candidate-vs-candidate cosines, and every
-other simulation re-blends the per-row `sims` the capture already
-stores, so a query vector would never be read.
+Candidate vectors alone are sufficient. A replay re-blends the per-row
+`sims` the capture already stores, and MMR needs only
+candidate-vs-candidate cosines, so a query vector would never be read.
 
 Storage cost is 40-80x light mode gzipped — measured at dim 384 and
 dim 768 respectively on the fixture under
@@ -355,9 +368,12 @@ probe_captures {
 ```
 
 **`summary`** holds the capture version, `entry_number`,
-`chapter_number`, `action_excerpt`, the seated count per type, tokens used and budgeted over the five types, the rows
-skipped for budget, and `failure_stage` with `failure_detail`. The writer
-builds it from the payload it is about to store, so the two can't
+`chapter_number`, `action_excerpt`, the seated count per type, tokens
+used and budgeted over the five types, the rows skipped for budget, and
+`failure_stage` with `failure_detail`. The rows skipped for budget are
+the pool rows dropped `over_budget` or `candidate_too_large`, plus each
+keyword match its cap cut that no pool holds. The writer builds the
+summary from the payload it is about to store, so the two can't
 disagree. A list that unpacked its payloads instead would read about
 18 MB of JSON per deep capture to draw one card.
 
@@ -399,8 +415,9 @@ be used sparingly.
 
 ### Capture cost
 
-Capture write is in-transaction with the ranker output, so it adds
-to per-turn latency. Measured, not estimated:
+A capture is written in its own transaction once the ranker has
+emitted its selection ([When a capture is written](#when-a-capture-is-written)),
+so it adds to per-turn latency. Measured, not estimated:
 `bench/probe-capture-cost.test.ts` (`pnpm bench:probe`) builds and
 compresses a capture over the same
 [cost-budget](./retrieval.md#per-turn-cost-budget) fixture the
@@ -423,18 +440,26 @@ same statement in both modes.
 
 **Light mode is cheap; deep mode is not.** ~11 ms against a ~108 ms
 retrieval pass is the price of the default path, and assembly stays
-there because the only tokenization a capture pays for is the three
-query texts and the structural-floor rows — pool rows reuse
-`tokens_estimated` off the trace. The fixture's floor is 4 rows, so
-that stage is not stressed by these numbers; at
+there because the tokenization a capture pays for is the three query
+texts and the structural-floor rows — pool rows reuse `tokens_estimated`
+off the trace. The prompt buffer is counted too, in the payload's build,
+which only a capture being written reaches, inside the writer's `try`. On
+the desktop, with the repo's tokenizer, that costs about 1 ms at 2,100
+tokens and 12 to 15 ms at 25,600 for plain prose; dense Markdown costs
+about four times as much, about 50 ms at 26,500. These sit outside the
+table's numbers, because the bench fixture passes an empty buffer. The
+fixture's floor is 4 rows, so assembly is not stressed by these numbers;
+at
 [`retrieval.md`'s measured ~45-60 µs per row](./retrieval.md#token-estimation)
-a floor in the dozens still leaves assembly under 5 ms.
+a floor in the dozens still leaves assembly under 5 ms, not counting the
+prompt buffer.
 
 Deep mode costs **~340 ms at dim 384 and ~670 ms at dim 768** on the
 same fixture, three to four times the entire retrieval pass, because
 it serializes a vector for every pool row — not just the seated ones —
-as JSON number arrays. It is synchronous, on the JS thread, inside
-the write transaction. Deep mode is per-capture opt-in and reachable
+as JSON number arrays. It is synchronous, on the JS thread, and
+runs before the capture's transaction opens, so the turn waits on
+it. Deep mode is per-capture opt-in and reachable
 only from a developer affordance today, so this bounds the
 simulator's design rather than any shipped path: the levers, if it
 ever needs to be cheaper, are storing vectors only for rows that
@@ -465,6 +490,15 @@ into a pure-function module that both the prod retrieval pass and
 the simulator import. Any divergence between them is a correctness
 bug that produces misleading tuning. This is an implementation note,
 not a UX one — but it determines whether the probe is trustworthy.
+
+`simulateCapture` (`lib/probe/simulate.ts`) is that simulator. Its
+light path fills each budget through `walkBudget`, the walk
+`rankPerType` runs (`lib/retrieval/ranker.ts`), and its deep path is
+`replayType`, which calls `rankPerType` itself. Identity tests hold
+both to the ranker (`lib/probe/simulate.test.ts`): over captures the
+production ranker built, round-tripped through the real write and
+decode, light and deep, an empty edit returns every type faithful with
+the captured selection order, drop reasons, ranks, scores and funnels.
 
 ### Simulatable parameters
 
@@ -536,14 +570,19 @@ The simulator says so per type rather than returning a plausible number:
   `keyword_injections` holds a row of the edited kind, seated or cut. A
   type's seat cap is a share of its budget, and a seated row left the pool
   with no scores to put back. The other of the two types is marked as well
-  when the captured `keywordRetrieval.cascade` is on, since a seated row's
-  text is then searched for the other type's keywords.
+  when the captured cascade can reach a second depth
+  (`keywordRetrieval.cascade` on and `cascadeMaxDepth` at least 2), since
+  a seated row's text is then searched for the other type's keywords. At
+  depth 1 the cascade scans once and nothing crosses types.
 - **`chapter-boost`** — on happenings, whenever the simulated chapter
   selection differs from the captured one: the selected chapters decide
   which happenings are boosted.
 - **`pre-filtered-row`** — a deep edit that lifts a row out of the
   pre-filtered tail. It has no text and no token cost, so that type gets
-  no result at all; the others keep theirs.
+  no result at all; the others keep theirs. When the type is chapters,
+  happenings, unless refused too, are marked `chapter-boost`: with no
+  simulated chapter selection, nothing shows that the captured one still
+  holds.
 
 #### Two traps in re-walking the threshold
 
@@ -576,8 +615,12 @@ Rather than gate each field, `decodeCapture` refuses any payload
 whose `capture_version` is not current. That is safe because the row
 stays listed and deletable: the capture list reads the summary, which
 names the version, and a payload that turns out damaged says so when it
-is opened. `decodeCaptures` routes the same throws into its `corrupt`
-lane. Downstream code may therefore assume every decoded payload is
+is opened. The unpack compares the gzip checksum, which the library
+ignores, so a stored blob that changed by one bit is refused rather than
+read as another capture. `decodeCaptures` routes the same throws into its
+`corrupt` lane. The shape guard proves only what a wrong value would turn
+into a plausible answer, not every field, so a row a writer bug left
+incomplete can still open and then make a simulation throw. Downstream code may therefore assume every decoded payload is
 current, and no consumer carries a version branch.
 
 ### Non-simulatable parameters
@@ -695,26 +738,39 @@ decoupled failure taxonomy (`CaptureFailureReason` in
 - **`failure_reason`** (`'init' | 'call' | 'unexpected' | null`) —
   mirrored on the `probe_captures` row **and** inside the payload so
   `replayType` can refuse a failed capture without the row. `'init'` and
-  `'call'` cover embedder-family faults (config/dim resolution, init,
-  sync/query embed calls, bounded embed timeouts, and
-  `VectorInvariantError`); `'unexpected'` covers any non-embedder fault
-  (SQLite/vec0 error, dead IPC bridge, ranker/assembly bug). A
+  `'call'` cover embedder-family faults (a config or dim the resolve
+  returns as a failure, init, sync/query embed calls, bounded embed
+  timeouts, and `VectorInvariantError`); `'unexpected'` covers any
+  non-embedder fault (SQLite/vec0 error, dead IPC bridge,
+  ranker/assembly bug) and any throw from the resolve. A
   compile-time check in `lib/probe` asserts
   `EmbedderErrorKind extends CaptureFailureReason`.
 - **`failure_stage`** (`CaptureFailureStage | null`, payload-only) —
   deterministic execution stage where the fault occurred, ordered as:
   `resolve` (`resolveStoryEmbedder`), `pre_read` (`readSceneSource`,
-  `readPromptBuffer`, `readScanEntries`), `sync` (`runSyncStage` and
-  `onRowsSynced`), `source_load` (parallel branch reads),
+  `readPromptBuffer`, `readScanEntries`, `buildScanText`), `sync`
+  (`runSyncStage` and `onRowsSynced`, or a throw while composing the embed
+  deps before the pass begins), `source_load` (parallel branch reads),
   `floor_queries` (structural floor + query stack), `query_embed`,
   `knn` (non-happening pools + Q4 redundancy), `rank_chapters` (keyword
   injections + chapter rank), `happenings_pool`, and `rank_all`. The
   last eight (`RetrievalStage`) are tracked monotonically on
   `RetrievalPartial.stage` inside `runRetrievalPass`.
-- **`failure_detail`** (`string | null`, payload-only) — trimmed error
-  message (`error instanceof Error ? error.message : String(error)`),
-  falling back to `'unknown error'` if empty and capped at 1,000
-  characters (truncated with `'…'`).
+- **`failure_detail`** (`string | null`, payload-only) — the error's
+  message (`messageOf`, `lib/thrown.ts`), or its cause's when Drizzle
+  wrapped it, since the wrapper's message is only the SQL it ran, with
+  every registered secret of
+  six or more characters redacted, and a shorter one only as a URL's
+  whole query value or userinfo part (`redactSecretsInText`; see
+  [`observability.md → Privacy`](../observability.md#privacy)), then
+  trimmed, falling back to `'unknown error'` if empty, and capped at
+  1,000 code points (truncated with `'…'`). `captureFailureDetail`
+  (`lib/probe/payload.ts`) builds every one, from a thrown value or from
+  the detail a returned failure carries, and `retrieval.unexpected_failed`
+  logs the same text.
+  Redaction runs first so a key the cap would cut still matches whole:
+  an embed failure's detail is the provider's error text, and a capture
+  is stored and can be exported.
 
 A failed turn is reversed with its user action, so a failed capture's
 `target_entry_id` normally names an entry that is gone. The capture list
@@ -740,17 +796,35 @@ The payload body contains whatever partial state was reached:
   queries, floor, and whatever bundles / keyword injections completed up
   to the failure point.
 
+**A bound that expires before the pass.** One bound
+(`EMBED_TIMEOUT_MS`, 300 s) covers the resolve, the pre-reads and the
+pass, and only the provider's dimension probe and the pass take its
+signal, so the phase reads it as soon as the resolve settles and again
+before the pass. An expiry found there is captured at the stage the
+phase had reached, `resolve` or `pre_read`, with reason `call` and the
+timeout (`embed timed out after 300000ms`) as its detail, and the pass
+never starts. The run returns the resolve's own `init` failure when the
+resolve returned one, as it does when the bound cuts off the probe, and
+otherwise the embedder `call` failure a timeout returns: an embedder
+too slow to answer within the bound reads as unusable to the run, while
+the capture keeps the timeout. A step that throws after the expiry
+keeps its own rule, `unexpected` and rethrown, and a cancel read before
+the capture still writes nothing. A timeout inside the pass is captured
+as `call` too, at the stage the pass had reached, whatever reason the
+run keeps.
+
 An empty pool is not a failure (`failure_reason`, `failure_stage`, and
-`failure_detail` are all `null`). A user cancel never writes a capture;
-`CapturePayloadInput` accepts a probe-owned `CaptureOutcome` union with
-no cancelled arm.
+`failure_detail` are all `null`). A user cancel is never captured as an
+outcome: `CapturePayloadInput` accepts a probe-owned `CaptureOutcome`
+union with no cancelled arm. One that lands while a capture is already
+being written
+[leaves that row](#when-a-capture-is-written).
 
 The three failure fields are required-and-nullable and satisfy an
-**all-null or all-non-null co-occurrence invariant** (introducing
-`failure_stage` and `failure_detail` increments `CAPTURE_VERSION` by
-`+1` from the version active when it merges — `7 → 8` if first or
-combined with M7.5's floor-row fields, or `8 → 9` if merged after
-M7.5). `assertCaptureShape` checks membership in the known reason and
+**all-null or all-non-null co-occurrence invariant**. `failure_stage`
+and `failure_detail` joined the payload in capture version 8, the one
+bump that also carried the structural floor's `display_name` and
+`source`. `assertCaptureShape` checks membership in the known reason and
 stage sets plus the co-occurrence invariant, refusing any payload that
 omits or mixes them rather than backfilling off the row column — the
 payload is the single source `replayType` consults, and a stale column
@@ -767,8 +841,7 @@ showing the reason, stage, verbatim detail, and reached partial state
 ([`memory-probe.md → Failed retrieval capture`](../ui/screens/memory-probe/memory-probe.md#failed-retrieval-capture)).
 Simulation is disabled for every `failure_reason !== null` capture (no
 complete ranking to re-run), and no embedder-remediation CTA is shown
-for `'unexpected'` faults. See
-[`2026-11-28-retrieval-failure-capture-taxonomy.md`](../explorations/2026-11-28-retrieval-failure-capture-taxonomy.md).
+for `'unexpected'` faults.
 
 ### Capture write failure
 
@@ -798,11 +871,12 @@ Landed in [`data-model.md`](../data-model.md):
   are required, joined it with capture version 8, and `payload_size` left.
   That migration recreates the table empty: the version makes every older
   capture unreadable, so there is nothing to carry over.
-- Memory probe's app-level gate is `app_settings.diagnostics.enabled`
-  (boolean inside the existing diagnostics JSON, not promoted to a
-  column — matches the placement pattern of every other debug
-  toggle). Default `false`. This is the same master gate that
-  controls the broader diagnostics layer per
+- Memory probe's app-level gate is the effective diagnostics master gate,
+  `isDiagnosticsEnabled()`: `app_settings.diagnostics.enabled`, or forced
+  on in `__DEV__` builds. The setting itself is a boolean inside the
+  existing diagnostics JSON, not promoted to a column — matches the
+  placement pattern of every other debug toggle. Default `false`. This is
+  the same master gate that controls the broader diagnostics layer per
   [`observability.md → Gating model`](../observability.md#gating-model).
 - New field `stories.settings.probe_mode_active` (boolean inside
   the existing settings JSON). Default `false`.
@@ -822,10 +896,7 @@ delta-logged.
 
 ### v1-internal
 
-- **Simulator math validation.** The shared ranker module needs an
-  integration test that compares prod-pass output against
-  simulator-pass output on a captured state with identical params.
-  Any divergence is a correctness bug.
+None open.
 
 ### Post-v1 / parked-until-signal
 

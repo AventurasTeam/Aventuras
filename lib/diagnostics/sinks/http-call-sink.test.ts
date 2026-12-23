@@ -388,6 +388,63 @@ describe('httpCallSink', () => {
     })
   })
 
+  describe("a response body that quotes the provider's key", () => {
+    const KEY = 'sk-made-up-4f9a2c7e1b'
+    const QUOTED = `{"error":{"message":"Incorrect API key provided: ${KEY}."}}`
+    const HIDDEN = '{"error":{"message":"Incorrect API key provided: ***."}}'
+
+    beforeEach(() => registerProviderSecrets({ apiKey: KEY }))
+
+    function storedBody(status: number, responseBody: unknown): unknown {
+      const id = begin('chat')
+      httpCallSink.completeCall(id, { status, responseHeaders: {}, responseBody })
+      return rowOf(id).responseBody
+    }
+
+    it.each([400, 401, 503])('hides the key in a %i', (status) => {
+      expect(storedBody(status, QUOTED)).toBe(HIDDEN)
+    })
+
+    it.each([200, 399])('stores a %i as it came', (status) => {
+      expect(storedBody(status, QUOTED)).toBe(QUOTED)
+    })
+
+    it('stores a refusal without the key as it came', () => {
+      const refusal =
+        '{"error":{"message":"No model at https://api.example.test/v1/models?after=%7Bx%7D&n=2#top"}}\r\n '
+      expect(storedBody(404, refusal)).toBe(refusal)
+    })
+
+    it("stores a refusal's body that isn't text as it came", () => {
+      const parsed = { error: { message: `Incorrect API key provided: ${KEY}.` } }
+      expect(storedBody(401, parsed)).toEqual(parsed)
+    })
+
+    // The warning is logged from inside the row's own store write.
+    it('keeps both the row and the warning when a URL in a refusal fails to parse', () => {
+      expect(storedBody(400, `bad base http://gateway.example.test:99999/v1?key=${KEY}`)).toBe(
+        'bad base http://gateway.example.test:99999/v1?key=***',
+      )
+
+      const { httpCalls, logEntries } = diagnosticsStore.getState()
+      expect(httpCalls.map((row) => row.state)).toEqual(['completed'])
+      expect(logEntries.map((entry) => entry.kind)).toEqual(['provider.url_redaction_failed'])
+    })
+
+    it('counts the stored text toward the byte ceiling, not the text received', () => {
+      setHttpBodyByteCeiling(estimateBodyBytes(HIDDEN) + 400)
+      try {
+        const older = completed('older', { requestBody: body(400) })
+
+        storedBody(401, QUOTED)
+
+        expect(stripped(older)).toBe(false)
+      } finally {
+        setHttpBodyByteCeiling(HTTP_BODIES_BYTE_CEILING_DESKTOP)
+      }
+    })
+  })
+
   describe('the 500-row cap', () => {
     const bufferFullLogs = () =>
       diagnosticsStore

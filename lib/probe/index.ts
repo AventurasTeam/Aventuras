@@ -4,7 +4,6 @@ export {
   compressPayload,
   decompressPayload,
 } from './compress'
-export type { CompressedPayload } from './compress'
 export {
   __resetCaptureMode,
   armDeepCapture,
@@ -13,8 +12,8 @@ export {
   reserveCaptureMode,
 } from './mode'
 export type { CaptureReservation } from './mode'
-export { buildCapturePayload } from './payload'
-export type { CapturePayloadInput } from './payload'
+export { buildCapturePayload, captureFailureDetail } from './payload'
+export type { CaptureFailure, CaptureOutcome, CapturePayloadInput } from './payload'
 export {
   capturesForStoryQuery,
   clearCapturesForStoryOp,
@@ -23,8 +22,29 @@ export {
   deleteCaptureOp,
 } from './read'
 export type { CorruptCapture, StoredCapture } from './read'
+export {
+  classifyQueryRedundancy,
+  REDUNDANCY_WARN_MIN_K,
+  REDUNDANCY_WARN_THRESHOLD,
+} from './redundancy'
+export type { QueryRedundancyClass, RedundancyInvalidReason } from './redundancy'
 export { replayType } from './replay'
 export type { ReplayOptions } from './replay'
+export { buildCaptureSummary, captureSummarySchema } from './summary'
+export type { CaptureSummary } from './summary'
+export { simulateCapture, SimulationRefusedError } from './simulate'
+export type {
+  EditedLeaf,
+  SimulatedRow,
+  SimulatedSeat,
+  SimulatedValues,
+  SimulationEdit,
+  SimulationRefusal,
+  SimulationResult,
+  TypeRefusal,
+  TypeSimulation,
+  UnfaithfulReason,
+} from './simulate'
 export { CaptureShapeError, RankerParamsError } from './validate'
 export { CAPTURE_CAP, writeProbeCapture } from './writer'
 export type { CaptureWriteDeps, CaptureWriteInput } from './writer'

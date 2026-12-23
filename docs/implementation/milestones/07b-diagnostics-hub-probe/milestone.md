@@ -160,6 +160,33 @@ planning pass with its own audit, which starts from this:
     one; the way that needs none goes, on each of the story's branches,
     from `target_entry_id` to the next reply, then to its create through
     `deltas_chain_idx`.
+  - An edit of several budgets at once, which `Use current budgets`
+    sends, can mark `entities`, `lore` and `happenings` in one result,
+    each with its own reason; and a refused `chapters` marks
+    `happenings` too, so more than one line can show above the tables.
+    One edit can also refuse both, and then the Chapters notice's
+    "Happenings still uses the captured chapters" is wrong: there is no
+    Happenings result.
+  - A run and its capture can name different reasons on purpose: a probe
+    the bound cut off fails the run as `init` and is captured as `call`
+    ([`probe.md → Failed captures`](../../../memory/probe.md#failed-captures)).
+  - Simulating can fail on a capture that opened: a row the writer never
+    produces makes `simulateCapture` throw a plain `Error`, not a
+    `SimulationRefusedError`. The Simulate tab shows the damaged state for
+    it.
+  - A budget lowered below its type's seated keyword rows keeps those
+    seats, so a simulated type can use more tokens than its budget
+    ("17 of 1"). The funnel line's rule that a type never spends over its
+    budget holds for captures alone.
+  - A card's rows skipped for budget include keyword matches no pool holds
+    ([`probe.md → Capture format`](../../../memory/probe.md#capture-format)).
+    The funnel line's count per type follows the same rule, or the two
+    disagree.
+  - The ranker takes any finite weight, and a sum past the float limit
+    scores every row `NaN`. The edit's inputs set the bound.
+  - `captureSummarySchema` throws on a damaged `summary`, and no reader
+    isolates it per row, as `decodeCaptures` does for payloads. The list
+    needs one, or a single bad row blanks it.
   - The cost of a deep capture on a phone is unmeasured: 0.3 to 0.7 s on
     desktop, on the JS thread. 7b.7 measures it on an Android release
     build before the checkbox ships there, and 7b.8 measures opening one,
@@ -671,7 +698,7 @@ Consumers: 7b.7, 7b.8.
 
 - **One format bump.** The failure fields and the floor fields land in
   one PR and raise `CAPTURE_VERSION` once, from 7
-  (`lib/db/probe-capture-types.ts:122`). Canon lets them share a bump
+  (`lib/db/probe-capture-types.ts`). Canon lets them share a bump
   only on that condition. Two tests hard-code the number
   (`e2e/tests/retrieval-q4.spec.ts`, `lib/probe/payload.test.ts`).
   The failure column is free text, so the failure fields need no
@@ -696,25 +723,23 @@ Consumers: 7b.7, 7b.8.
   `failure_stage` and `failure_detail` beside it, all null or all set
   ([`probe.md → Failed captures`](../../../memory/probe.md#failed-captures)).
   The same bump makes `embedding_model_id` nullable in the payload
-  (`probe-capture-types.ts:131`, `lib/probe/payload.ts:38`), since a
+  (`lib/db/probe-capture-types.ts`, `lib/probe/payload.ts`), since a
   story with no embedder set fails before one is known, and lets
   `prompt_buffer_tokens` default to 0 for a failure that precedes the
   buffer read.
 - **Three failure paths, each captured.**
   1. **The resolve.** `resolveStoryEmbedder` returns a failure or throws
-     (`lib/pipeline/definitions/blocking-embed.ts:25-51`), and either
-     ends the phase before the capture closure exists
-     (`per-turn-retrieval.ts:56-67`, `:179`). 7b.2 captures both, by the
-     resolve rule below.
-  2. **A pre-read throw** (`:73-103`) is captured and rethrown: stage
+     (`lib/pipeline/definitions/blocking-embed.ts`), and before 7b.2
+     either ended the phase before the capture closure existed. 7b.2
+     captures both, by the resolve rule below.
+  2. **A pre-read throw** is captured and rethrown: stage
      `pre_read`, reason `unexpected`.
   3. **A fault inside the pass.** `runRetrieval` throws
      `RetrievalFaultError` for anything that isn't a vector invariant,
      carrying the stage the pass reached; the phase captures and
-     rethrows. A timeout inside the pass (`:230-247`) records its stage
-     the same way.
+     rethrows. A timeout inside the pass records its stage the same way.
 - **The resolve rule.** One 300 s bound covers the resolve, the
-  pre-reads and the pass (`per-turn-retrieval.ts:40`). Before the pass:
+  pre-reads and the pass (`EMBED_TIMEOUT_MS`). Before the pass:
   - a failure the resolve **returns**, the bound not expired, is captured
     at stage `resolve` with reason `init`, and returned unchanged;
   - a **throw** from it (the installed-models listing or the stored-dims
@@ -727,26 +752,32 @@ Consumers: 7b.7, 7b.8.
     `init` failure; if the step succeeded, it returns the embedder `call`
     failure a timeout returns, and the pass doesn't start. A step that
     throws follows the throw's rule;
-  - a **cancel** writes no capture and the phase returns `aborted`. An
-    aborted outer signal always wins, the bound expired or not.
+  - a **cancel** read before the capture's write starts writes none, and
+    the phase returns `aborted`. An aborted outer signal always wins, the
+    bound expired or not; one that lands while the row is being written
+    keeps it
+    ([`probe.md → When a capture is written`](../../../memory/probe.md#when-a-capture-is-written)).
 - **Floor rows.** `StructuralFloorRow` gains `display_name` and a
   seven-value `source`, is validated by `assertCaptureShape`, and is
   exported from `lib/db`.
 - **The gate.** `captureProbe` reads `isDiagnosticsEnabled()` where it
-  reads the stored switch (`per-turn-retrieval.ts:183`), and the file
-  loses its exemption from the lint rule that keeps phases off
-  `appSettingsStore` (`eslint.config.js:371`). The unit tests that set
+  reads the stored switch, and the file loses its exemption from the lint
+  rule that keeps phases off `appSettingsStore` (`eslint.config.js`). The unit tests that set
   the gate by writing settings configure the gate thunk instead.
 - **`classifyQueryRedundancy`** lives in `lib/probe/redundancy.ts` and
   returns one of `absent`, `ok`, `small_corpus`, `warn`, `invalid`.
-- **The simulator** is a pure function of a decoded capture and an
-  edit, and returns, per type, the new selection and each row's change
-  against the captured one. It refuses a failed capture, and on a light
-  capture it refuses any edit beyond per-type budgets and
-  `min_score_threshold`
+- **The simulator** (`simulateCapture`) is a pure function of a decoded
+  capture and an edit, and returns, per type, the new selection and each
+  row's change against the captured one. It throws
+  `SimulationRefusedError` for three cases, and its `refusal.reason` names
+  which: `failed-capture`; `out-of-range`, a value the ranker can't take, with
+  its `field`; and `light-capture-edit`, on a light capture any edit
+  beyond per-type budgets and `min_score_threshold`, with its `field`
   ([`probe.md → Simulatable parameters`](../../../memory/probe.md#simulatable-parameters)).
+  A `field` is a path under `params`, such as `ranker.weights.action` or
+  `retrievalBudgets.lore`, so a screen can mark the input.
   The deep path is the existing per-type replay
-  (`lib/probe/replay.ts:63-169`) run over an edited copy. The slice's
+  (`replayType`, `lib/probe/replay.ts`) run over an edited copy. The slice's
   first task is the identity run: an empty edit must reproduce every
   captured trace, in both modes.
 - **Not every edit is faithful, and the engine says so.** For each
@@ -758,22 +789,24 @@ Consumers: 7b.7, 7b.8.
     A type's seat cap is a share of its budget
     (`lib/retrieval/injection.ts:153-159`, `:196-198`), a seated row
     leaves the pool and a cut one stays
-    (`lib/retrieval/ranker.ts:220-224`), and a seated row's scores were
+    (`rankPerType`, `lib/retrieval/ranker.ts`), and a seated row's scores were
     never captured, so the engine can't recompute who sits. The type
-    edited is marked, and the other one too when the captured cascade was
-    on, since a seated row's text is then searched for the other type's
-    keywords (`injection.ts:170-209`). Until 2026-12-22 the capture
-    didn't store the cascade, and both were always marked.
+    edited is marked, and the other one too when the captured cascade
+    could reach a second depth (`cascade` on and `cascadeMaxDepth` at
+    least 2), since a seated row's text is then searched for the other
+    type's keywords (`injection.ts:170-209`); at depth 1 the loop runs
+    once and nothing crosses types (`injection.ts:79-80`). Until
+    2026-12-22 the capture didn't store the cascade, and both were
+    always marked.
   - `chapter-boost`, on `happenings`: whenever the simulated chapter
     selection differs from the captured one, whatever edit caused it, a
     threshold edit on a light capture included. Chapters rank first and
-    decide the happenings' boost (`ranker.ts:300-312`), and the replay
-    rebuilds that boost from a stored flag (`lib/probe/replay.ts:91-97`).
+    decide the happenings' boost (`rankAll`, `ranker.ts`), and the replay
+    rebuilds that boost from a stored flag (`replayType`).
 
   A third case gives no result at all. A deep edit can lift a row the
   capture pre-filtered into the kept set, and such a row stores no
-  text and no token cost, so the replay refuses it
-  (`lib/probe/replay.ts:52-56`). That type's result is then a refusal
+  text and no token cost, so the replay refuses it. That type's result is then a refusal
   naming the reason, `pre-filtered-row`, and the other types' results
   still come back. It needs a pool larger than the pre-filter's cut.
 
@@ -1013,8 +1046,9 @@ docs are written.
   failed dimension probe, a rejected read inside the resolve, a bound
   that expires before the pass, a throw in a pre-read and a fault inside
   the pass each write a capture naming its stage, and the turn fails with
-  the error it fails with today. A cancel writes none. (7b.2: unit tests;
-  the dev route lists the fields.)
+  the error it fails with today. A cancel writes none, unless it lands
+  while a capture is already being written. (7b.2: unit tests; the dev
+  route lists the fields.)
 - **The simulator reproduces a capture, and says when it can't.** An
   empty edit gives back every captured trace, light and deep. On a
   light capture with no keyword injections, a lower budget drops the

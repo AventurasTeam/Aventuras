@@ -79,10 +79,10 @@ export type EmbedderOutcomeKind =
   | EmbedderCancelledError['kind']
 
 /**
- * The FAILURE subset. 'cancelled' is deliberately absent: this type is what a
- * probe capture's failure_reason column stores, and a stop the user asked for is
+ * The FAILURE subset. 'cancelled' is deliberately absent: a stop the user asked for is
  * not a fault to record as one. Cancellation travels as its own arm on
- * `SyncStageResult` / `RetrievalOutcome` instead.
+ * `SyncStageResult` / `RetrievalOutcome` instead. A probe capture keeps its own
+ * reasons, a superset lib/probe checks at compile time.
  */
 export type EmbedderErrorKind = Exclude<EmbedderOutcomeKind, 'cancelled'>
 

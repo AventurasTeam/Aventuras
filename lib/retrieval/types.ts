@@ -1,4 +1,4 @@
-import type { DropReason, Entity, VecTargetKind } from '@/lib/db'
+import type { DropReason, Entity, ThreadStatus, VecTargetKind } from '@/lib/db'
 import type { KindedView } from '@/lib/world'
 
 /** Row kind. Singular, matching VecTargetKind and the probe's target_kind. */
@@ -78,12 +78,21 @@ export type MeasuredEntity = KindedView & {
 
 export type EntityCandidate = CandidateBase & { kind: 'entity'; entity: MeasuredEntity }
 
-export type SimpleCandidate = CandidateBase & {
-  kind: Exclude<CandidateKind, 'happening' | 'entity'>
-}
+export type LoreCandidate = CandidateBase & { kind: 'lore' }
+
+/** `status` is for the probe's capture: the ranker never reads it. */
+export type ThreadCandidate = CandidateBase & { kind: 'thread'; status: ThreadStatus }
+
+/** `chapterNumber`, the closed chapter's sequence number, is for the probe's capture alone. */
+export type ChapterCandidate = CandidateBase & { kind: 'chapter'; chapterNumber: number }
 
 /** One row that reached a type's ranker pool. */
-export type Candidate = HappeningCandidate | EntityCandidate | SimpleCandidate
+export type Candidate =
+  | HappeningCandidate
+  | EntityCandidate
+  | LoreCandidate
+  | ThreadCandidate
+  | ChapterCandidate
 
 /**
  * A row a keyword hit seated directly (retrieval.md → Keyword injection). No vector,
@@ -143,11 +152,6 @@ export type CandidateTrace = {
   chaptersOld: number
   /** Exactly the text the prompt will carry, and the tokenizer's input when the cost is computed rather than replayed from a capture. */
   renderedText: string | null
-  /**
-   * Happenings only. score() forces pinSignal 0 and recencyFactor 1 on these,
-   * which a captured pin_signal of 0 cannot be distinguished from.
-   */
-  commonKnowledge?: boolean
   kwBoostValue: number
   chapterBoostApplied: boolean
   bypassTriggered: boolean

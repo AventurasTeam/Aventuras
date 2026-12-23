@@ -305,7 +305,12 @@ convention, and the expectation that subsystems route through
   pass threw, and the hook tried once more), `description_embed_failed`
   (warn: the description embed call threw or hit its 30 s
   `RECONCILE_EMBED_TIMEOUT_MS` bound, so every namesake went unscored)
-- `retrieval.*` — `embed_failed`, `stale_after_sync`, `timing`, `scores`
+- `retrieval.*` — `embed_failed`, `stale_after_sync`, `timing`, `scores`,
+  `unexpected_failed` (warn: a fault outside the embedder family in the
+  retrieval phase, from the resolve, a pre-read or the pass, with its
+  `stage` and the redacted `detail` the probe capture stores; logged
+  whatever the story's probe switch says, and never once the phase has
+  read a cancel)
 - `provider.*` — `url_redaction_failed`
   (the URL pass failed to parse a span and split its userinfo and
   query off by hand — a short key that split misses reaches the log, so
@@ -1095,9 +1100,17 @@ message through `redactSecretsInText`, so a transport rejection that
 quotes the request URL keeps Google's `?key=` out of the row. It
 stores the error's `name` as `errorName` only when the thrown value is
 an `Error` whose `name` is a string; a thrown string or plain object
-leaves `errorName` out. Body
-redaction is out of scope: provider SDKs don't place keys in bodies. The captured body is the
-body sent, the call's custom JSON merged in
+leaves `errorName` out.
+
+**Bodies.** A refusal can quote the key it was sent, so `completeCall`
+stores the text body of a response with status 400 and up through
+`redactSecretsInText` too. Only the stored copy changes: the SDK reads
+the response as sent. Body redaction stops there. Provider SDKs don't
+place keys in request bodies. A reply under 400 is the model's text, in
+which a key that is also a word (`ollama`) would blank that word; an
+error event inside a 200 stream is part of such a reply and stays as it
+came. The captured request body is the body sent, the call's custom JSON
+merged in
 ([`patterns/model-settings.md → Fields`](./ui/patterns/model-settings.md#fields)),
 so a value the user puts there shows in the capture as typed.
 
@@ -1144,12 +1157,19 @@ everywhere it appears. A value behind a `Bearer `, `Basic ` or
 prefix when that part, trimmed, clears the same floor, since a server
 may echo the token alone in an error, a URL or another header.
 
-**Net effect.** API keys exist in unredacted form only at the
-actual `fetch()` boundary; they never reach the Zustand store,
-never appear in the diagnostics hub, never can leak via
-screenshot/share. The redaction lands with the HTTP wrapper +
-sink in slice 1.4; vitest covers raw, prefixed, query-string, and
-short-key scenarios.
+**Net effect.** A registered key shows as `'***'` in a call row's
+headers, URL and error, in a refused response's body, and in a failure's
+text wherever that goes: log lines, the reader, and what a story saves
+([Privacy](#privacy)). It stays readable in:
+
+- a request body, or a reply under 400, that holds it: custom JSON the
+  user typed it into, or an error event inside a 200 stream;
+- a header that quotes it among other text, as a refusal's
+  `www-authenticate` can, and a response's `set-cookie`;
+- a URL's path, when the user typed it into the endpoint's;
+- the short and encoded forms [Privacy](#privacy) lists.
+
+Any of these can put a key on the hub's screen, and so in a screenshot.
 
 ### `turnCaptureSink`
 
@@ -1588,12 +1608,27 @@ The in-memory-only stance changes the privacy profile materially.
   as everywhere else in this section: in-memory, capped at 500 entries,
   and only visible via the Diagnostics Hub.
 
+- **A provider's error text can quote the key it refused**, and it
+  outlives the call: it is logged, shown, and saved in the story, as a
+  failure entry's `systemFailure.detail`, the classifier's last error, or
+  the state report of a reply whose fallback classifier failed.
+  `describeProviderError` and `recognizeOverflow`
+  (`lib/ai/transport/classify-provider-error.ts`) build that text for
+  every generation and embed call, and pass it through
+  `redactSecretsInText`, with the limits above. What kind of failure it
+  was is read from the raw error. A catalog fetch and `Test` keep a
+  failure's kind and status, and none of its text.
 - Prompt bodies (assembled story context, entity descriptions,
   retrieval results) live in RAM only. Vaporize on app quit.
 - `probe_captures` remains the only diagnostic data that touches
-  disk; payloads are gzipped retrieval-state JSON, not prompts or
-  LLM responses. Sensitivity profile unchanged from memory
-  probe's existing design.
+  disk. A payload is gzipped retrieval-state JSON, which holds story
+  text (the pools' rendered rows, the queries, the scan text with the
+  latest entries' prose) but never an assembled prompt. The `summary`
+  column holds the action's first words uncompressed. A failed
+  capture's `failure_detail`, in both, is error text, a provider's
+  included, redacted as
+  [`probe.md → Failed captures`](./memory/probe.md#failed-captures)
+  says: a key under six characters survives in it outside a URL.
 
 **Outstanding concern** — the future "manual export to JSON file"
 affordance (parked) WILL persist whatever the user chooses to

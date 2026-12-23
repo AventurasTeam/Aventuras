@@ -9,6 +9,7 @@ import {
 } from 'drizzle-orm/sqlite-core'
 
 import type { RerunJournal } from './rerun-journal'
+import type { CaptureFailureReason } from '../probe-capture-types'
 import { branches } from '../stories/stories.table'
 
 export const probeCaptures = sqliteTable(
@@ -19,15 +20,17 @@ export const probeCaptures = sqliteTable(
       .notNull()
       .references(() => branches.id),
     targetEntryId: text('target_entry_id').notNull(),
+    // The run's, as on the reply's create delta: a capture finds its reply by it.
+    actionId: text('action_id').notNull(),
     capturedAt: integer('captured_at').notNull(),
     captureMode: text('capture_mode', { enum: ['light', 'deep'] }).notNull(),
     embeddingModelId: text('embedding_model_id'),
-    failureReason: text('failure_reason'),
-    // Raw gzipped-JSON bytes; the app (de)compresses around this BLOB. Typed as
-    // bytes (not the decoded ProbeCapturePayload) so writers/readers can't skip
-    // the (de)compression boundary.
+    failureReason: text('failure_reason').$type<CaptureFailureReason>(),
+    // No capture list yet (M7b): captureSummarySchema's JSON, so that a list reads no payload.
+    summary: text('summary').notNull(),
+    // Last, so reading other columns never walks it. Gzipped JSON, typed as bytes (not
+    // ProbeCapturePayload) so no reader or writer can skip (de)compression.
     payload: blob('payload').$type<Uint8Array>(),
-    payloadSize: integer('payload_size'),
   },
   (t) => [primaryKey({ columns: [t.branchId, t.id] })],
 )

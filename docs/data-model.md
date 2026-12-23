@@ -337,7 +337,7 @@ erDiagram
         text ui_language "ISO 639-1; defaults to OS locale on first launch"
         integer onboarding_completed_at "set by the onboarding wizard's exit (Finish, Skip, the Step 2 footer link or Step 4's advanced-setup link), never by closing the app mid-wizard; a full settings reset clears it; null = wizard renders as root on next boot"
         integer close_lore_create_cap "app-wide hard cap on create_lore calls per chapter close (0..20, default 3; 0 disables automatic lore creation while keeping update_lore); snapshotted at close start"
-        json diagnostics "debug toggles. Includes enabled boolean (master gate for the diagnostics layer — memory probe captures, the in-memory diagnostics store, console mirroring; off by default) and debug_level_enabled boolean (secondary gate for debug-level log emissions; off by default; meaningful only when enabled is on). Per-story memory probe activation in stories.settings.probe_mode_active is no-op while enabled is off. See docs/observability.md → Gating model"
+        json diagnostics "debug toggles. Includes enabled boolean (master gate for the diagnostics layer — memory probe captures, the in-memory diagnostics store, console mirroring; off by default) and debug_level_enabled boolean (secondary gate for debug-level log emissions; off by default; meaningful only when enabled is on). Per-story memory probe activation in stories.settings.probe_mode_active is no-op while the effective gate, isDiagnosticsEnabled() (enabled, or forced on in a development build), is off. See docs/observability.md → Gating model"
         integer created_at
         integer updated_at "stamped by every settings write"
     }
@@ -1842,7 +1842,7 @@ stories.settings: {
     cascadeMaxDepth: number          // default 2; ignored while cascade is false
   }
   effectiveDim?: number              // Matryoshka effective dim — null = use model native dim, <N> = truncate stored vectors and queries to N. Set at story creation; changes only through an embedder swap or re-index, which drops it when the target can't serve it (see docs/memory/retrieval.md → Edge cases). Provider-only (local model is small enough that truncation isn't worth the quality tail). See docs/memory/retrieval.md → Matryoshka effective dim
-  probe_mode_active: boolean        // per-story activation of the memory probe. No-op while app_settings.diagnostics.enabled is off. Default false. See docs/memory/probe.md and docs/observability.md → Gating model
+  probe_mode_active: boolean        // per-story activation of the memory probe. No-op while the effective diagnostics gate, isDiagnosticsEnabled() (app_settings.diagnostics.enabled, or forced on in a development build), is off. Default false. See docs/memory/probe.md and docs/observability.md → Gating model
 
   // Composer
   composerModesEnabled: boolean     // adventure-only; creative ignores; default true

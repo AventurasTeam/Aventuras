@@ -105,8 +105,7 @@ export default function ProbeCapturesDevRoute() {
         <View key={`${c.branchId}:${c.id}`} className="gap-1 border-t border-border pt-2">
           <View className="flex-row items-center justify-between">
             <Text size="sm">
-              {c.id} · {c.branchId} · {c.captureMode} · {c.payloadSize ?? 0} B
-              {c.failureReason ? ` · FAILED: ${c.failureReason}` : ''}
+              {c.id} · {c.branchId} · {c.captureMode} · {c.storedSize} B
             </Text>
             <View className="flex-row gap-2">
               <Button variant="ghost" onPress={() => setViewingCapture(c)}>
@@ -120,6 +119,12 @@ export default function ProbeCapturesDevRoute() {
               </Button>
             </View>
           </View>
+          {c.payload.failure_reason !== null ? (
+            <Text size="xs" className="text-danger">
+              FAILED: {c.payload.failure_reason} · {c.payload.failure_stage}:{' '}
+              {c.payload.failure_detail}
+            </Text>
+          ) : null}
         </View>
       ))}
       {corrupt.map((c) => (

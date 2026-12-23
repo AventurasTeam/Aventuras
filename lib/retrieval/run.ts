@@ -5,10 +5,12 @@ import {
   vectorsByIdQuery,
   type CharacterState,
   type Entity,
+  type RetrievalStage,
   type VecTargetKind,
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { EmbedderCancelledError, type EmbedderErrorKind } from '@/lib/embedder'
+import { messageOf } from '@/lib/thrown'
 import { countTokens } from '@/lib/tokens'
 import { placeModes, stateOf } from '@/lib/world'
 
@@ -171,6 +173,8 @@ export type QueryRedundancy = { ratio: number; k: number }
  * nothing; a sync-stage failure genuinely reached none of it, hence the nulls.
  */
 export type RetrievalPartial = {
+  /** The boundary the pass last crossed; monotonic. */
+  stage: RetrievalStage
   queries: QueryStack | null
   floor: StructuralFloor | null
   bundles: Partial<Record<RetrievalType, RankedType>>
@@ -180,6 +184,25 @@ export type RetrievalPartial = {
    */
   keywordInjections: readonly KeywordInjection[]
   queryRedundancy: readonly (QueryRedundancy | null)[]
+}
+
+/**
+ * A non-embedder throw from the pass, wrapped so the phase can capture how far it got
+ * (probe.md → When a capture is written). The phase rethrows `cause`, never this: the run
+ * must still fail as the orchestrator fault it is (generation-pipeline.md → Fatal error categories).
+ */
+export class RetrievalFaultError extends Error {
+  readonly partial: RetrievalPartial
+
+  constructor(cause: unknown, partial: RetrievalPartial) {
+    super(`retrieval failed at ${partial.stage}: ${messageOf(cause)}`, { cause })
+    this.name = 'RetrievalFaultError'
+    this.partial = partial
+  }
+
+  get stage(): RetrievalStage {
+    return this.partial.stage
+  }
 }
 
 export type RetrievalOutcome =
@@ -251,6 +274,7 @@ export async function runRetrieval(
   // Threaded rather than returned: the catch below reports progress from a throw at
   // any depth of the pass, which no return value can reach.
   const partial: RetrievalPartial = {
+    stage: 'sync',
     queries: null,
     floor: null,
     bundles: {},
@@ -272,7 +296,7 @@ export async function runRetrieval(
         partial,
       }
     }
-    throw error
+    throw new RetrievalFaultError(error, partial)
   }
 }
 
@@ -309,6 +333,7 @@ async function runRetrievalPass(
     }
   }
 
+  partial.stage = 'source_load'
   // Independent of one another and of the query embed: only the sync above has
   // to precede them. Sequential awaits cost a full IPC round trip each on
   // desktop, where the reads themselves overlap freely.
@@ -320,6 +345,7 @@ async function runRetrievalPass(
       loadExistingVecTables(deps.queryAll, params.dim),
       countStaleHappenings(deps.queryAll, params.branchId),
     ])
+  partial.stage = 'floor_queries'
   const index = entityNameIndexFrom(sourceRows.entities)
   // Around the same location the prompt's map is built from, so a place the map hides stays out
   // of the `always` seat, the pools and keyword injection.
@@ -352,6 +378,7 @@ async function runRetrievalPass(
   // leave populated specs beside a length-0 array that consumers read positionally.
   partial.queryRedundancy = queries.specs.map(() => null)
 
+  partial.stage = 'query_embed'
   const embedStartedAt = performance.now()
   const embed = await embedQueries(deps, params, queries.embedTexts)
   const embedMs = performance.now() - embedStartedAt
@@ -391,6 +418,7 @@ async function runRetrievalPass(
     threads: [],
     chapters: [],
   }
+  partial.stage = 'knn'
   // Wall-clock, not a sum of per-call spans: the kinds and the one to six query
   // vectors inside each now overlap, so summing them would exceed the elapsed
   // time and break RetrievalTimings' disjoint-sub-span contract. Happenings sit
@@ -425,6 +453,7 @@ async function runRetrievalPass(
   })
   partial.queryRedundancy = queryRedundancy
 
+  partial.stage = 'rank_chapters'
   const rankTypeInput = {
     params: RANKER_DEFAULTS,
     querySlots: queries.slots,
@@ -456,6 +485,7 @@ async function runRetrievalPass(
   let rankMs = performance.now() - rankStartedAt
   partial.bundles.chapters = chapters
 
+  partial.stage = 'happenings_pool'
   // Chapter membership has to reach pool CONSTRUCTION, not only scoring
   // (retrieval.md → Chapter-match boost on happenings). A happening outside the
   // KNN cut for every live query is never scored, so a boost applied
@@ -476,6 +506,7 @@ async function runRetrievalPass(
   )
   knnMs += performance.now() - happeningsStartedAt
 
+  partial.stage = 'rank_all'
   rankStartedAt = performance.now()
   const bundles = rankAll(
     {
@@ -881,6 +912,7 @@ function assembleCandidates(
           chaptersOld: threadChaptersOld(r, chapterAges),
           pinSignal: 0,
           keywordHits: [],
+          status: r.status,
         }
       })
     }
@@ -904,6 +936,7 @@ function assembleCandidates(
           chaptersOld: 0,
           pinSignal: 0,
           keywordHits: kwHits(r.keywords),
+          chapterNumber: r.sequenceNumber,
         }
       })
     }
