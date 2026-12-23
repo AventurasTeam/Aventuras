@@ -4,6 +4,15 @@ import { createStore } from 'zustand/vanilla'
 import type { DbCtx } from '@/lib/db'
 
 import {
+  nextSelectionSeq,
+  noteSelection,
+  pickBranchSelection,
+  refreshReadySelection,
+  setHubReads,
+  startBranchSelection,
+  startStorySelection,
+} from './diagnostics-hub-selection'
+import {
   CALL_LOG_SLOT_DEFAULTS,
   LOGS_SLOT_DEFAULTS,
   type CallLogSlot,
@@ -70,6 +79,11 @@ export type HubReads = {
 
 const store = createStore<HubState>()(() => HUB_INITIAL_STATE)
 
+// A failed change restores the last settled selection, so the selection module hears every write.
+store.subscribe((state, prev) => {
+  if (state.selection !== prev.selection) noteSelection(state.selection)
+})
+
 type BadgeReport = { readonly text: string }
 
 // Two hubs can be mounted over this one store, each badge reporting: a release drops its own alone.
@@ -125,22 +139,28 @@ export const diagnosticsHubStore = {
   consumeArrival: (): void => {
     store.setState((state) => (state.arrival === null ? state : { arrival: null }))
   },
+  /** Never rejects; resolves once its read has landed or been dropped. Drops a held arrival. */
+  selectFromParam: (param: HubParam, db: DbCtx['db']): Promise<void> =>
+    param.kind === 'branch'
+      ? startBranchSelection(store, param.branchId, db, 'param')
+      : startStorySelection(store, param.storyId, db, 'param'),
+  /** Never rejects; resolves once its read has landed or been dropped. Drops a held arrival. */
+  pickStory: (storyId: string, db: DbCtx['db']): Promise<void> =>
+    startStorySelection(store, storyId, db, 'pick'),
+  /** Drops a held arrival; a branch outside the ready story's is ignored. */
+  pickBranch: (branchId: string): void => pickBranchSelection(store, branchId),
   /** Never rejects; resolves once its read has landed or been dropped. */
-  selectFromParam: (param: HubParam, db: DbCtx['db']): Promise<void> => Promise.resolve(),
-  /** Never rejects; resolves once its read has landed or been dropped. */
-  pickStory: (storyId: string, db: DbCtx['db']): Promise<void> => Promise.resolve(),
-  pickBranch: (branchId: string): void => {},
-  /** Never rejects; resolves once its read has landed or been dropped. */
-  refreshSelection: (db: DbCtx['db']): Promise<void> => Promise.resolve(),
+  refreshSelection: (db: DbCtx['db']): Promise<void> => refreshReadySelection(store, db),
   bumpFocusTick: (): void => {
     store.setState((state) => ({ focusTick: state.focusTick + 1 }))
   },
   /** Returns the release; HubTabBadge alone calls it. */
   reportBadgeLabel,
   reset: (): void => {
+    nextSelectionSeq()
     badgeReports.clear()
     store.setState(HUB_INITIAL_STATE, true)
   },
   /** Tests and stories only: swaps the reads port; no argument restores the real reads. */
-  __setReads: (reads?: HubReads): void => {},
+  __setReads: (reads?: HubReads): void => setHubReads(reads),
 }
