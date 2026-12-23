@@ -1499,12 +1499,27 @@ describe('simulateCapture — a refused chapters pool', () => {
   })
 
   it('marks happenings chapter-boost when a kwBoost edit refuses chapters', () => {
-    const params = withParams(fixture, { kwBoost: KW_BOOST })
-    const ranked = (type: RetrievalType) => oracleRank(fixture, type, { params })
+    // kwBoost alone leaves the other types as captured: weights move happenings, and budgets show
+    // on the empty pools' funnels.
+    const weights = { action: 0.6 }
+    const budgets = { entities: 500, lore: 600, threads: 700 }
+    const budgetOf: Partial<Record<RetrievalType, number>> = budgets
+    const params = withParams(fixture, {
+      kwBoost: KW_BOOST,
+      weights: { ...fixture.inputs.params.weights, ...weights },
+    })
+    const ranked = (type: RetrievalType) =>
+      oracleRank(fixture, type, { params, budget: budgetOf[type] })
     expect(promotesTail(fixture.deep, 'chapters', ranked('chapters'))).toBe(true)
     expect(promotesTail(fixture.deep, 'happenings', ranked('happenings'))).toBe(false)
+    expect(ranked('happenings').traces).not.toEqual(oracleRank(fixture, 'happenings').traces)
+    for (const type of ['entities', 'lore', 'threads'] as const)
+      expect(ranked(type).funnel).not.toEqual(oracleRank(fixture, type).funnel)
 
-    const result = simulateCapture(fixture.deep, { ranker: { kwBoost: KW_BOOST } })
+    const result = simulateCapture(fixture.deep, {
+      budgets,
+      ranker: { kwBoost: KW_BOOST, weights },
+    })
 
     expect(result.types.chapters).toEqual({ status: 'refused', reason: 'pre-filtered-row' })
     expect(boostView(result)).toEqual({ ...MARKED, chapters: 'refused' })
