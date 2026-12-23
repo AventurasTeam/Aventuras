@@ -1545,8 +1545,8 @@ ran uncompiled, while `Select` and `Accordion` ran compiled.
     `Accordion`'s root runs its `LinearTransition` on web too. With
     that prop removed as a control, no header left its slot, though
     the row below still ran out of step on some frames. Route: web
-    rows draw their own chevron and content too (I26's
-    own-expansion path), and `AccordionTrigger` doesn't change.
+    rows draw their own chevron and content too, and
+    `AccordionTrigger` doesn't change.
 - **The native half.**
   - Not run: the AVDs at hand are phone-width (`medium_phone`,
     1080 px at 420 dpi), and the check needs a tablet-width
@@ -1554,5 +1554,5 @@ ran uncompiled, while `Select` and `Accordion` ran compiled.
 
   Native rows expand with their own chevron and content, drawn as
   the accordion pattern draws them, without the Accordion's
-  `LinearTransition` (I26). The phone Sheet's badge half runs at
+  `LinearTransition`. The phone Sheet's badge half runs at
   the device check.

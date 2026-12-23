@@ -93,7 +93,7 @@ notably [Diagnostics Logs row-expand on tablet+](../screens/diagnostics/diagnost
 
 Inline use renders the JSON content directly within the host row's
 expanded area: no header (the host row supplies the identifier),
-no footer hint, no close affordance (the accordion chevron handles
+no footer hint, no close affordance (the row's chevron handles
 collapse). Copy button stays. Same monospace + indentation + low-fi
 syntax styling as the drawer.
 

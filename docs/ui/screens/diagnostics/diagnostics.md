@@ -525,7 +525,8 @@ buffer.
 The two-pane collapses to list-first push, with the tree's extra level
 handled by progressive push:
 
-- Tab strip falls back to Select per the Group C cardinality cascade.
+- The tab strip falls back to a Select
+  ([Mobile expression](#mobile-expression)).
 - The turn tree fills the viewport; tapping a **turn header** expands
   its runs inline, tapping a **run child** pushes the detail view. A
   collapsed turn header may also push a turn-scope detail.
@@ -560,7 +561,7 @@ handled by progressive push:
   identity), so in-flight rows updating in place don't churn React keys.
 - **Selection lifecycle**: the selected turn or run lives in the tab's
   slot in the hub store (`lib/stores/ui/diagnostics-hub.ts`), beside
-  its outcome filter; the diagnostics store holds the buffers alone.
+  its outcome filter; the diagnostics store holds no view state.
   Cleared on master toggle off and on selected-capture eviction.
 
 ### Tab 3 — Call log
@@ -803,8 +804,8 @@ Call log is app-global, so neither the story selector nor the
 branch picker shows ([Story selector](#story-selector)). Filter row
 follows the
 [Toolbar cross-tier overflow rule](../../patterns/toolbar.md#cross-tier-overflow-rule).
-Tab strip falls back to Select per the Group C cardinality
-cascade.
+The tab strip falls back to a Select
+([Mobile expression](#mobile-expression)).
 
 #### Implementation notes (Call log)
 

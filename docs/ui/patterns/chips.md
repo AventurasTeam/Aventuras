@@ -77,7 +77,7 @@ Used by:
 
 API:
 
-- `selected?: boolean` — when true, inverts to filled (`bg-fg-primary` + `text-bg-base`); when false, outline + muted text. Default false.
+- `selected?: boolean` — when true, a neutral chip inverts to filled (`bg-fg-primary` + `text-bg-base`) and a colour tone fills in its own colour (`tone` below); when false, outline + muted text. Default false.
 - `onPress?: () => void` — optional. Without it, the chip renders as a static visual indicator (no `role`, no hover styling).
 - When `onPress` is present, sets `role="button"` + `aria-pressed={selected}`.
 - `disabled?: boolean` — `opacity-50`, no hover, no press.
@@ -88,7 +88,7 @@ Visual contract:
 - `border-radius: var(--radius-sm)` (4px).
 - `h-control-xs px-row-x-sm`, `text-xs font-medium` (height contract — see [Height](#height) below).
 - Default (unselected): `border border-border-strong text-fg-muted bg-bg-base`.
-- Selected: `bg-fg-primary text-bg-base border-fg-primary`.
+- Neutral, selected: `bg-fg-primary text-bg-base border-fg-primary`.
 - Toned, selected or static: `bg-<tone> border-<tone>`, the label `text-<tone>-fg`. Hover (web, when interactive) dims to `opacity-90`, as a selected neutral chip does.
 - Hover (web, when interactive): `text-fg-primary` on unselected.
 - Focus-visible (web): standard `--focus-ring` slot.

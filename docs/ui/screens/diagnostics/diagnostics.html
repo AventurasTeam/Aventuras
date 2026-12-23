@@ -501,13 +501,13 @@
            Drawn open: the closed trigger shows the active label alone, each open row its label and toned badge. -->
       <div class="tabs-phone">
         <div class="tab-select">
-          <button class="tab-select-trigger">Logs <span class="tsr-caret">▾</span></button>
+          <button class="tab-select-trigger"><span class="tst-label">Logs</span> <span class="tsr-caret">▾</span></button>
           <div class="tab-select-rows">
-            <div class="tab-select-row">Memory probe <span class="tab-count">12</span></div>
-            <div class="tab-select-row count-danger">Per-turn inspector <span class="tab-count">12</span></div>
-            <div class="tab-select-row">Call log <span class="tab-count">87</span></div>
-            <div class="tab-select-row count-danger active">Logs <span class="tab-count">42</span></div>
-            <div class="tab-select-row">Delta log</div>
+            <div class="tab-select-row" data-tab-row="memory-probe">Memory probe <span class="tab-count">12</span></div>
+            <div class="tab-select-row count-danger" data-tab-row="per-turn">Per-turn inspector <span class="tab-count">12</span></div>
+            <div class="tab-select-row" data-tab-row="call-log">Call log <span class="tab-count">87</span></div>
+            <div class="tab-select-row count-danger active" data-tab-row="logs">Logs <span class="tab-count">42</span></div>
+            <div class="tab-select-row" data-tab-row="delta-log">Delta log</div>
           </div>
         </div>
       </div>
@@ -1320,6 +1320,11 @@
       const tab = btn.dataset.tabBtn;
       document.body.dataset.activeTab = tab;
       document.querySelectorAll('[data-tab-btn]').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('[data-tab-row]').forEach(row => {
+        const on = row.dataset.tabRow === tab;
+        row.classList.toggle('active', on);
+        if (on) document.querySelector('.tst-label').textContent = row.firstChild.textContent.trim();
+      });
     });
   });
 </script>

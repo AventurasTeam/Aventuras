@@ -446,9 +446,12 @@ slice-planning gate forces its resolution before that slice is planned.
   40 px at the default density, under 44 px
   ([Touch-target floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone),
   `foundations/spacing.md`): `components/compounds/detail-tabs.tsx:42`,
-  `components/world/world-list-pane.tsx:173`, and the hub's two
-  (`hub-tab-strip.tsx`, `selector-strip.tsx`). Found in Slice 7b.4
-  (2026-12-23). **Settled by** deciding the four together.
+  `components/world/world-list-pane.tsx:173`, the composer's mode
+  Select (`components/reader/composer.tsx:194`), and the hub's
+  `hub-tab-strip.tsx`, `selector-strip.tsx` and `HubBranchPicker`
+  (`components/diagnostics/branch-picker.tsx:8`), whose default is `sm`
+  and which is meant for phone filter rows. Found in Slice 7b.4
+  (2026-12-23). **Settled by** deciding them together.
 
 - **`reusesAppSettings` could swap its story and branch ids unseen.**
   Swapping them in its own call (`hooks/story-stack.ts:106`) fails no
@@ -471,3 +474,29 @@ slice-planning gate forces its resolution before that slice is planned.
   [chips.md](../ui/patterns/chips.md#tag--pill-labeled-content) says it
   has the 44 px floor on phone. Found in Slice 7b.4 (2026-12-23).
   **Settled by** a larger slop, or canon saying what it has.
+
+- **Two docs lines disagree with canon or the code.** Found in Slice
+  7b.4 (2026-12-23). **Settled by** correcting each:
+  - `docs/ui/patterns/README.md:65` cites "the Group C rule", which no
+    canon doc defines; the rule is
+    [Tab-strip overflow rule](../ui/patterns/tabs.md#tab-strip-overflow-rule).
+  - `docs/observability.md:1519` says `Open Diagnostics Hub` is reachable
+    from every screen's top bar, though the hub's own menu omits it
+    (`components/compounds/app-actions-menu.tsx`, `onHub`).
+
+- **An unbadged tab label sits 1 px lower than a badged one.** On
+  desktop a badge makes its tab 2 px taller, and `TabsList` aligns tabs
+  at the bottom (`items-end`, `components/ui/tabs.tsx:18`), so the label
+  centred in the taller tab sits higher: 47 px against 48 px from the
+  top, measured in the hub strip's story. Found in Slice 7b.4
+  (2026-12-23). **Settled by** a common tab height, or leaving it.
+
+- **`color.md` gives the focus ring two offsets.** Its
+  [Focus](../ui/foundations/color.md#focus) recipe says "Offset. None",
+  as the code draws it, while
+  [Non-text contrast](../ui/foundations/color.md#non-text-contrast-wcag-1411)
+  leaves the ring × accent pair out of the audit because of a "positive
+  `outline-offset`", and `focusRing`'s derivation speaks of a "2px offset
+  recipe". Older than Slice 7b.4, which found it (2026-12-23). **Settled
+  by** correcting the two lines, and deciding whether the pair needs an
+  audit now that the ring touches the fill.
