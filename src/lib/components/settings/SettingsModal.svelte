@@ -80,7 +80,7 @@
     const touch = e.changedTouches[0]
     const target = e.target as HTMLElement
     const interactiveSelector =
-      'input, textarea, select, [role="slider"], [role="switch"], button, a'
+      'input, textarea, select, [role="slider"], [role="switch"], button:not([role="radio"]), a'
 
     isInteractiveTouch = !!target.closest(interactiveSelector)
     if (isInteractiveTouch) return
