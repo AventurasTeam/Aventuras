@@ -2417,3 +2417,317 @@ describe('diffProse — namesake refs', () => {
     ).toBe('Faction: none → Iron Pact; Current location: none → Iron Pact')
   })
 })
+
+describe('diffProse — no two sides read alike', () => {
+  // Rendered text as a reader sees it: whitespace runs as one space, composed.
+  const readsAs = (text: string) => text.replace(/\s+/g, ' ').trim().normalize('NFC')
+  const unquoted = (item: string) => item.replace(/^"([\s\S]*)"$/, '$1')
+
+  // `text` cut at each `separator` outside a term's quotes and a ref's `(deleted, #id)`.
+  function splitTop(text: string, separator: string): string[] {
+    const pieces: string[] = []
+    let depth = 0
+    let inQuotes = false
+    let start = 0
+    for (let at = 0; at < text.length; at++) {
+      const char = text[at]
+      if (char === '"') inQuotes = !inQuotes
+      else if (!inQuotes && char === '(') depth++
+      else if (!inQuotes && char === ')') depth--
+      else if (!inQuotes && depth === 0 && text.startsWith(separator, at)) {
+        pieces.push(text.slice(start, at))
+        start = at + separator.length
+        at = start - 1
+      }
+    }
+    pieces.push(text.slice(start))
+    return pieces
+  }
+
+  type ListVerb = 'added' | 'removed' | 'respelled'
+  const LIST_VERBS: readonly ListVerb[] = ['added', 'removed', 'respelled']
+
+  type ClauseRead =
+    | { readonly kind: 'sides'; readonly before: string; readonly after: string }
+    | { readonly kind: 'list'; readonly parts: Readonly<Record<ListVerb, readonly string[]>> }
+
+  // `Label: old → new`, or a list's added, removed and respelled parts; null when it is neither.
+  function readClause(clause: string): ClauseRead | null {
+    const colon = clause.indexOf(': ')
+    if (colon === -1) return null
+    const change = clause.slice(colon + 2)
+    const sides = splitTop(change, ' → ')
+    if (sides.length === 2) return { kind: 'sides', before: sides[0], after: sides[1] }
+    if (sides.length > 2) return null
+    const parts: Record<ListVerb, string[]> = { added: [], removed: [], respelled: [] }
+    let verb: ListVerb | null = null
+    for (const piece of splitTop(change, ', ')) {
+      const opens = LIST_VERBS.find((word) => piece.startsWith(`${word} `))
+      if (opens !== undefined) verb = opens
+      if (verb === null) return null
+      parts[verb].push(opens === undefined ? piece : piece.slice(opens.length + 1))
+    }
+    return { kind: 'list', parts }
+  }
+
+  function expectNoSidesAlike(prose: string, shows: readonly string[]): void {
+    const shown = shows.map(readsAs)
+    for (const clause of splitTop(prose, '; ')) {
+      const read = readClause(clause)
+      expect(read, clause).not.toBeNull()
+      if (read === null) continue
+      if (read.kind === 'sides') {
+        expect(readsAs(read.after), clause).not.toBe(readsAs(read.before))
+        continue
+      }
+      const { added, removed, respelled } = read.parts
+      for (const pair of respelled) {
+        const sides = splitTop(pair, ' as ')
+        expect(sides, clause).toHaveLength(2)
+        expect(readsAs(sides[1]), clause).not.toBe(readsAs(sides[0]))
+      }
+      const removedReads = removed.map(readsAs)
+      for (const item of added) expect(removedReads, clause).not.toContain(readsAs(item))
+      for (const item of removed) expect(shown, clause).not.toContain(readsAs(unquoted(item)))
+    }
+  }
+
+  type CorpusCase = {
+    readonly name: string
+    readonly context: ProseContext
+    readonly entry: DiffCacheEntry
+    /** False when each changed path's two sides read alike, so no clause renders. */
+    readonly renders: boolean
+    /** A term-list case's new list, as display keys. */
+    readonly shows?: readonly string[]
+  }
+
+  const corpusContext = (
+    table: Exclude<DiffTable, 'character_relationships'>,
+    formatWorldTime: (seconds: number) => string | null = () => null,
+  ): ProseContext => ({
+    table,
+    side: null,
+    liveName: lookup({
+      fac_a1b2c3: 'Iron Pact',
+      fac_c3d4e5: 'Iron Pact',
+      loc_q1w2: 'The Old Quarter',
+      loc_e3r4: 'The Old Quarter',
+      loc_t1a2: 'The Tavern',
+      loc_t3b4: 'The Tavern',
+    }),
+    entryLabel: lookup({ ent_40: 'entry #40' }),
+    chapterLabel: () => null,
+    formatWorldTime,
+    onMistyped: () => {},
+  })
+
+  const onEntities = corpusContext('entities')
+  const onLore = corpusContext('lore')
+  // Three agenda items whose first 41 code points match, the last two for 52.
+  const SNOWS = 'take the northern pass before the winter snows close it'
+  const THAW = 'take the northern pass before the winter thaw opens it'
+  const ROAD = 'take the northern pass before the winter thaw opens the road'
+  const traits = (old: string[], next: string[]) =>
+    entryOf({ state: { traits: old } }, { state: { traits: next } })
+  const agenda = (old: string[], next: string[]) =>
+    entryOf({ state: { agenda: old } }, { state: { agenda: next } })
+
+  const CORPUS: CorpusCase[] = [
+    {
+      name: 'free text respaced',
+      context: onEntities,
+      entry: entryOf(
+        { description: 'A wary  ranger,\tonce a\nsoldier.' },
+        { description: 'A wary ranger, once a soldier.' },
+      ),
+      renders: false,
+    },
+    {
+      name: 'free text in NFD form',
+      context: onEntities,
+      entry: entryOf(
+        { description: 'She kept a cafe\u0301 by the ford.' },
+        { description: 'She kept a caf\u00e9 by the ford.' },
+      ),
+      renders: false,
+    },
+    {
+      name: 'long free text in NFD form past the 40th code point',
+      context: onEntities,
+      entry: entryOf(
+        {
+          description:
+            'A wary ranger from the northern marches who once kept a cafe\u0301 by the ford.',
+        },
+        {
+          description:
+            'A wary ranger from the northern marches who once kept a caf\u00e9 by the ford.',
+        },
+      ),
+      renders: false,
+    },
+    {
+      name: 'a translation in NFD form',
+      context: corpusContext('translations'),
+      entry: entryOf(
+        { translatedText: 'Le cafe\u0301 du gue\u0301.' },
+        { translatedText: 'Le caf\u00e9 du gu\u00e9.' },
+      ),
+      renders: false,
+    },
+    {
+      name: 'an exact list respaced',
+      context: onEntities,
+      entry: traits(['former  soldier'], ['former soldier']),
+      renders: false,
+      shows: ['former soldier'],
+    },
+    {
+      name: 'an exact list in NFD form',
+      context: onEntities,
+      entry: traits(['nai\u0308ve'], ['na\u00efve']),
+      renders: false,
+      shows: ['na\u00efve'],
+    },
+    {
+      name: 'a normalized list respaced',
+      context: onLore,
+      entry: entryOf({ tags: ['Iron  Pact'] }, { tags: ['Iron Pact'] }),
+      renders: false,
+      shows: ['Iron Pact'],
+    },
+    {
+      name: 'a normalized list in NFD form',
+      context: onLore,
+      entry: entryOf({ keywords: ['Ame\u0301lie'] }, { keywords: ['Am\u00e9lie'] }),
+      renders: false,
+      shows: ['Am\u00e9lie'],
+    },
+    {
+      name: 'a respacing beside a real add and a real respelling',
+      context: onLore,
+      entry: entryOf({ tags: ['Iron  Pact', 'eldra'] }, { tags: ['Iron Pact', 'Eldra', 'oath'] }),
+      renders: true,
+      shows: ['Iron Pact', 'Eldra', 'oath'],
+    },
+    {
+      name: 'a legacy twin beside its clean spelling',
+      context: onEntities,
+      entry: traits(['former  soldier', 'former soldier'], ['former soldier', 'scarred']),
+      renders: true,
+      shows: ['former soldier', 'scarred'],
+    },
+    {
+      name: 'an NFD twin beside a real remove',
+      context: onEntities,
+      entry: traits(['nai\u0308ve', 'loyal'], ['na\u00efve']),
+      renders: true,
+      shows: ['na\u00efve'],
+    },
+    {
+      name: 'an added and a removed item sharing their first 40 code points',
+      context: onEntities,
+      entry: agenda([SNOWS], [THAW]),
+      renders: true,
+      shows: [THAW],
+    },
+    {
+      name: 'a bucket of three items sharing their first 40 code points',
+      context: onEntities,
+      entry: agenda([SNOWS], [THAW, ROAD]),
+      renders: true,
+      shows: [THAW, ROAD],
+    },
+    {
+      name: 'a respelling past the 40th code point',
+      context: onLore,
+      entry: entryOf(
+        { keywords: ['the oath sworn beneath the broken keep at midnight'] },
+        { keywords: ['the oath sworn beneath the broken keep at Midnight'] },
+      ),
+      renders: true,
+      shows: ['the oath sworn beneath the broken keep at Midnight'],
+    },
+    {
+      name: 'two live namesakes in a row ref',
+      context: onEntities,
+      entry: entryOf(
+        { state: { faction_id: 'fac_a1b2c3' } },
+        { state: { faction_id: 'fac_c3d4e5' } },
+      ),
+      renders: true,
+    },
+    {
+      name: 'a deleted and a live namesake in a row ref',
+      context: onEntities,
+      entry: entryOf(
+        { state: { faction_id: 'fac_old9' } },
+        { state: { faction_id: 'fac_a1b2c3' } },
+        { fac_old9: 'Iron Pact' },
+      ),
+      renders: true,
+    },
+    {
+      name: 'two deleted namesakes in a ref list',
+      context: onEntities,
+      entry: entryOf(
+        { state: { inventory: ['item_rope1a'] } },
+        { state: { inventory: ['item_rope2b'] } },
+        { item_rope1a: 'Rope', item_rope2b: 'Rope' },
+      ),
+      renders: true,
+    },
+    {
+      name: 'two live namesakes as a parent location',
+      context: onEntities,
+      entry: entryOf(
+        { state: { parent_location_id: 'loc_q1w2' } },
+        { state: { parent_location_id: 'loc_e3r4' } },
+      ),
+      renders: true,
+    },
+    {
+      name: 'two unknown collision partners',
+      context: onEntities,
+      entry: entryOf(
+        { nameCollisionPartnerId: 'char_z9y8' },
+        {
+          nameCollisionFlag: 1,
+          nameCollisionPartnerId: 'char_x7w6',
+          nameCollisionReason: 'duplicate',
+        },
+      ),
+      renders: true,
+    },
+    {
+      name: 'two live namesakes as the place last seen',
+      context: onEntities,
+      entry: entryOf(
+        { state: { lastSeenAt: { entryId: 'ent_40', locationId: 'loc_t1a2', worldTime: 5 } } },
+        { state: { lastSeenAt: { entryId: 'ent_40', locationId: 'loc_t3b4', worldTime: 5 } } },
+      ),
+      renders: true,
+    },
+    {
+      name: 'an era flip moved within one coarse calendar label',
+      context: corpusContext('branch_era_flips', () => 'Day 1'),
+      entry: entryOf({ atWorldtime: 3600 }, { atWorldtime: 3601 }),
+      renders: true,
+    },
+    {
+      name: "an entry's world time moved within one coarse calendar label",
+      context: corpusContext('story_entries', () => 'Day 1, morning'),
+      entry: entryOf({ metadata: { worldTime: 3600 } }, { metadata: { worldTime: 3660 } }),
+      renders: true,
+    },
+  ]
+
+  it.each(CORPUS)('$name', ({ context, entry, renders, shows = [] }) => {
+    const mistyped: string[] = []
+    const prose = diffProse(entry, { ...context, onMistyped: (path) => mistyped.push(path) })
+    expect(mistyped).toEqual([])
+    if (prose !== null) expectNoSidesAlike(prose, shows)
+    expect(prose !== null).toBe(renders)
+  })
+})
