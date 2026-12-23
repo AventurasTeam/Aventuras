@@ -291,7 +291,10 @@ const worldWith = (rows: readonly Entity[]): Entity[] => [
   ...new Map([...FLOOR_WORLD, ...rows].map((e) => [e.id, e])).values(),
 ]
 
-const floorOver = (world: readonly Entity[], scene = FLOOR_SCENE) =>
+const floorOver = (
+  world: readonly Entity[],
+  scene: { sceneEntities: string[]; currentLocationId: string | null } = FLOOR_SCENE,
+) =>
   buildStructuralFloor({
     entities: world.map(sourceRow),
     lore: [],
@@ -1168,6 +1171,13 @@ it.each<[string, Entity[], string[], string, StructuralFloorSource]>([
   ['both held and lying here', KEY_LYING_HERE, ['e_scene', 'e_key'], 'e_key', 'held_item'],
   ['held and lying here, off the scene list', KEY_LYING_HERE, ['e_scene'], 'e_key', 'held_item'],
   [
+    'lying somewhere else',
+    [{ ...worldRow('e_lamp'), state: { at_location_id: 'e_quarter', condition: 'guttering' } }],
+    ['e_scene', 'e_lamp'],
+    'e_lamp',
+    'scene_entity',
+  ],
+  [
     'no in-scene holder lists and none lies here',
     KAEL_HOLDING_A_COIN,
     ['e_scene', 'e_coin'],
@@ -1183,6 +1193,17 @@ it.each<[string, Entity[], string[], string, StructuralFloorSource]>([
   expect(seats).toEqual([
     expect.objectContaining({ display_name: worldRowIn(world, id).name, source }),
   ])
+})
+
+// With no current location, an unplaced item's missing location must not match it.
+it('tags an unplaced in-scene item as a scene row when there is no current location', () => {
+  const world = worldWith([
+    { ...worldRow('e_lamp'), state: { at_location_id: null, condition: 'guttering' } },
+  ])
+  const scene = { sceneEntities: ['e_scene', 'e_lamp'], currentLocationId: null }
+  const seats = floorRowsFor(floorOver(world, scene)).filter((r) => r.target_id === 'e_lamp')
+
+  expect(seats).toEqual([expect.objectContaining({ source: 'scene_entity' })])
 })
 
 // An older write can leave one item with two holders, and each in-scene holder's Holds lists it.
