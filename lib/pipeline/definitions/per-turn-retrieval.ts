@@ -48,8 +48,6 @@ type Probed =
   | Omit<Extract<CaptureOutcome, { ok: true }>, 'mode'>
   | Omit<FailedOutcome, 'embeddingModelId'>
 
-type FailUnexpected = (error: unknown, reached: FailedOutcome['reached']) => Promise<void>
-
 export async function* retrievalPhase(
   ctx: PhaseContext,
 ): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
@@ -142,7 +140,10 @@ async function* boundedRetrieval(
   }
 
   // Outside the capture's gates: with only the story's probe off, this is the stage's only record.
-  const failUnexpected: FailUnexpected = async (error, reached) => {
+  const failUnexpected = async (
+    error: unknown,
+    reached: FailedOutcome['reached'],
+  ): Promise<void> => {
     ctx.log.warn('retrieval.unexpected_failed', {
       stage: reached.stage,
       detail: captureFailureDetail(error),
