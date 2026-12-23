@@ -562,7 +562,10 @@ export const ScrollInputHoldsTheCorrection: Story = {
   },
 }
 
-/** A user who scrolls to the top while a correction is owed stays there and sees the new row. */
+/**
+ * A user who scrolls to the top while a correction is owed stays there and sees the new row, and
+ * nothing is owed when they scroll down again.
+ */
 export const ScrollingToTheTopDropsTheOwedCorrection: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -576,6 +579,16 @@ export const ScrollingToTheTopDropsTheOwedCorrection: Story = {
 
     await expect(scroller().scrollTop).toBe(0)
     await expectAtTheTop('new-0')
+
+    await scrollListTo(1600)
+    const liftAgain = touchOn(scroller())
+    addNow(ADD_TOP)
+    await scrollListTo(0)
+    await scrollListTo(800)
+    const before = topRow()
+    liftAgain()
+    await settle()
+    await expectInPlace(before)
   },
 }
 
