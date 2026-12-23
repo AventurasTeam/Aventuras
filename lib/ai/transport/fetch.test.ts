@@ -441,7 +441,7 @@ describe('createFetchWithCapture', () => {
     })
   })
 
-  // What fetch throws on an abort never names a timeout; the caller's signal records the cause.
+  // On an abort fetch throws no error named for a timeout; the caller's signal records the cause.
   describe('when the call is aborted', () => {
     const BOUND_MS = 5
 

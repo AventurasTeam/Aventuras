@@ -29,7 +29,7 @@ export async function hfRequest<T>(
   url: string,
   { read, answers = {}, refusalMessage }: HfRequest<T>,
 ): Promise<T> {
-  // AbortSignal.timeout is a static Hermes has historically lacked, so the timer is built by hand.
+  // A timer by hand: React Native's AbortSignal polyfill has no `timeout` (see lib/abort.ts).
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), HF_REQUEST_TIMEOUT_MS)
   try {

@@ -93,7 +93,7 @@ function rewrittenInit(
   return body === undefined ? init : { ...init, body: JSON.stringify(rewriteBody(body)) }
 }
 
-// The caller's own signal, not the Request's copy, records a timeout; what fetch threw never does.
+// The caller's signal, not the Request's copy, records a timeout; fetch throws no error named so.
 function failureFor(err: unknown, signal: AbortSignal | null | undefined): unknown {
   if (signal?.aborted !== true || abortCauseOf(signal) !== 'timeout') return err
   return Object.assign(new Error(messageOf(err)), { name: 'TimeoutError' })
