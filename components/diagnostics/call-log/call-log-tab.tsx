@@ -221,8 +221,11 @@ export function CallLogTab(): ReactElement {
     () => sortCalls(calls.filter((call) => callMatches(call, slot))),
     [calls, slot],
   )
-  // Ends with its row: a call filtered out would otherwise bring its Sheet back when it shows again.
-  if (phoneExpandedId !== null && !visible.some((call) => call.id === phoneExpandedId)) {
+  // Ends with its row and with the phone tier: either one's return would otherwise reopen the Sheet.
+  if (
+    phoneExpandedId !== null &&
+    (!phone || !visible.some((call) => call.id === phoneExpandedId))
+  ) {
     setPhoneExpandedId(null)
   }
   const emptyState = callEmptyState({

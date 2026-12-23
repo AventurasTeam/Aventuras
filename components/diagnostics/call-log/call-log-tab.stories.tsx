@@ -169,7 +169,7 @@ const expectFocusDone = () => waitFor(() => expect(slotNow().focusId).toBeNull()
 const expectNoDialog = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
 const expectSheet = () => expectShown(() => screen.getByRole('dialog', { name: SHEET_TITLE }))
 
-/** gorhom ignores a close before its opening slide ends, an unmount's included. */
+/** An unmount before the opening slide starts would leave gorhom's sheet on screen. */
 async function sheetAtRest() {
   let top = Number.NaN
   for (let still = 0; still < 10; ) {
@@ -674,6 +674,39 @@ export const PhoneSheetEndsWithItsRow: Story = {
     await expectRows(['call-other', 'call-phone'])
     await pause(REST_MS)
     await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
+
+/** A Sheet closed by the window widening stays shut when it narrows; a press opens one again. */
+export const PhoneSheetEndsWithTheTier: Story = {
+  globals: PHONE,
+  play: async () => {
+    // Storybook's own page can't resize the window.
+    const browser = await import('vitest/browser').catch(() => null)
+    if (browser === null) return
+    const { innerWidth, innerHeight } = window
+    try {
+      await waitForTier('phone', WAIT)
+      beginCall('call-phone')
+      await findRow('call-phone')
+      await userEvent.click(rowTrigger('call-phone'))
+      await expectSheet()
+      await sheetAtRest()
+
+      await browser.page.viewport(1200, innerHeight)
+      await waitForTier('desktop', WAIT)
+      await expectNoDialog()
+      await expect(rowTrigger('call-phone')).toHaveAttribute('aria-expanded', 'false')
+
+      await browser.page.viewport(innerWidth, innerHeight)
+      await waitForTier('phone', WAIT)
+      await pause(REST_MS)
+      await expect(screen.queryByRole('dialog')).toBeNull()
+      await userEvent.click(rowTrigger('call-phone'))
+      await expectSheet()
+    } finally {
+      await browser.page.viewport(innerWidth, innerHeight)
+    }
   },
 }
 
