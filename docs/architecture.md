@@ -1759,8 +1759,9 @@ seeds its state from the first of these that exists:
 3. for a row removed by a parent delete cascade, which logs no delete of
    its own, the copy that parent's delete holds: the latest `op=delete`
    on the branch whose payload holds the row under its cascade key —
-   `entities` or `happenings` under `relationships`, `involvements`, or
-   `awareness` for link tables, and `entities`, `lore`, `threads`, or
+   `entities` under `relationships` for relationships, `entities` or
+   `happenings` under `involvements` for involvements and under
+   `awareness` for awareness, and `entities`, `lore`, `threads`, or
    `happenings` under `translations` for `translations` (a per-table
    holder map in `lib/history/diff-walk.ts`, leaving `link-ends.ts`'s
    `HOLDING_TABLES` scoped to `entities` and `happenings`). It is a
@@ -1835,8 +1836,8 @@ clause using the short ID already present on `old`/`new` (the
 disambiguation adds no `DiffCacheEntry` fields or DB queries; see
 [`world.md → Change prose`](./ui/screens/world/world.md#change-prose)).
 On the write side, term-list producers (`dedupeTerms`; `newTerms`, which
-every keyword add goes through; World UI drafts via `cleanList`; merge
-term unions; the classifier; chapter close; the wizard's finish; and the
+keyword appends go through; World UI drafts via `cleanList`; merge term
+unions; the classifier; chapter close; the wizard's finish; and the
 `.avts` import, through World's create path) normalize stored spellings
 with `cleanTerm(s) = oneLine(s).normalize('NFC')`. `cleanList` drops
 blanks and repeats of one cleaned string, keeping the first;

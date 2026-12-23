@@ -224,11 +224,11 @@ non-canonical's) joins the keyword union, unless the merged row already
 answers to it through its kept name or a keyword in the union; a drop
 of it is sent like any other. Each list keeps the canonical's own entries
 in their stored order, then the other row's remaining additions
-sorted, and a list that comes out equal to the canonical's, cleaned as
-the union cleans it, isn't written. Dropping every term is allowed
-(the entity becomes untagged). Only drops among the chips still
-shown are sent: when the two sides come to agree on a list while
-the dialog is open, its chips go and so do its drops.
+sorted, and a list that comes out equal to the canonical's, cleaned and
+de-duplicated as the union does, isn't written. Dropping every term is
+allowed (the entity becomes untagged). Only drops among the chips still
+shown are sent: when the two sides come to agree on a list while the
+dialog is open, its chips go and so do its drops.
 
 The rename array is sparse: only entities whose name actually
 changed are included, trimmed. Validation: a name must change, both

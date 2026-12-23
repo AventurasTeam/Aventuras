@@ -861,12 +861,11 @@ commit policy.
   without a re-tap.
 - **Comma** — same as Enter, but the comma keystroke is consumed
   (doesn't render in the input).
-- **Blur** — typed text commits if non-empty and non-duplicate.
-  Input clears. Mobile convention across iOS Mail, Apple Notes,
-  iOS Reminders, Material chip-input is overwhelmingly
-  blur-commits; the asymmetric cost (data loss without it vs a
-  junk chip the user can × off with it) makes blur-commits the
-  right default, not a user toggle.
+- **Blur** — typed text commits as Enter does. Input clears. Mobile
+  convention across iOS Mail, Apple Notes, iOS Reminders, Material
+  chip-input is overwhelmingly blur-commits; the asymmetric cost (data
+  loss without it vs a junk chip the user can × off with it) makes
+  blur-commits the right default, not a user toggle.
 - **Paste** containing commas or newlines — split on `[,\n]+`,
   clean each piece as Enter does, push the non-empty non-dupes in
   order; a piece that duplicates an earlier piece of the same paste
