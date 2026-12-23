@@ -18,7 +18,6 @@
     "test:scripts": "vitest run --project scripts",
     "test:all": "vitest run",
     "test:watch": "vitest --project app",
-    "release": "node scripts/release.js",
     "fake-provider": "node scripts/fake-provider.mjs",
     "docs:gen": "node scripts/docs-check.ts --write",
     "docs:check": "node scripts/docs-check.ts",

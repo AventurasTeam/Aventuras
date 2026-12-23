@@ -26,6 +26,11 @@ the `AGENTS.md` their `scope` generates or an `ADR(slug)` comment. New decisions
   reviews roll back and branch with entries and a failure never replaces guidance.
   [style-reviews-live-on-entries](decisions/2026-12-04-style-reviews-live-on-entries.md)
 
+## build-release: Builds, CI caching, signing, updates, and releases
+
+- Create releases only with the Create Release workflow, and let nothing else bypass the
+  repository's rulesets. [releases-run-in-actions](decisions/2026-12-22-releases-run-in-actions.md)
+
 ## ai-providers: AI services, providers, models, and prompt assembly
 
 - Pass the style review to narrator templates as data for the pack to word, and skip the review,
