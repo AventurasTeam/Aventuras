@@ -10,6 +10,7 @@ import {
   happenings,
   lore,
   packFloat32,
+  queryRows,
   sourceHash,
   stories,
   STORY_SETTINGS_DEFAULTS,
@@ -24,6 +25,7 @@ import {
   EmbedderInitError,
   listInstalledLocal,
 } from '@/lib/embedder'
+import { installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
 import type { composeRetrievalEmbedDeps } from '@/lib/embedder-swap'
 import { rehydrateStories, resetAllStores, storiesStore } from '@/lib/stores'
 
@@ -51,6 +53,12 @@ import {
   configureRunTimeEmbeddingProbe,
   type RunTimeEmbeddingProbe,
 } from '../run-time-embedding-probe'
+
+// Resolved deps read through the platform bridge, which a test has none of.
+vi.mock('@/lib/db', async (importOriginal) => {
+  const actual = await importOriginal<{ queryRows: typeof queryRows }>()
+  return { ...actual, queryRows: vi.fn(actual.queryRows) }
+})
 
 const { refreshEmbeddingStatusMock, composeRetrievalEmbedDepsMock } = vi.hoisted(() => ({
   refreshEmbeddingStatusMock: vi.fn(),
@@ -328,6 +336,7 @@ afterEach(() => {
   refreshEmbeddingStatusMock.mockReset()
   composeRetrievalEmbedDepsMock.mockClear()
   vi.mocked(listInstalledLocal).mockReset()
+  vi.mocked(queryRows).mockReset()
   __setCloseEmbedDepsForTest(undefined)
   __setCloseAgentSlots(undefined)
   __resetRunTimeEmbeddingProbe()
@@ -864,6 +873,31 @@ describe('the range embed bound', () => {
       })
     },
   )
+
+  it('completes when the bound expires during a resolve that then succeeds, nothing left to embed', async () => {
+    await seedPair({ h1: { embedded: true }, h2: { embedded: true } })
+    // The model the seeded vectors are stored under, so the resolved deps read the pair back.
+    await fx.ctx.db
+      .update(stories)
+      .set({ settings: { ...STORY_SETTINGS_DEFAULTS, embedding_model_id: MODEL } })
+      .where(eq(stories.id, fx.storyId))
+    await rehydrateStories(fx.ctx.db)
+    vi.mocked(queryRows).mockImplementation(queryAllOn(fx.ctx.db))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const pending: number[] = []
+    vi.mocked(listInstalledLocal).mockImplementationOnce(async () => {
+      pending.push(vi.getTimerCount())
+      vi.advanceTimersByTime(300_000)
+      pending.push(vi.getTimerCount())
+      return [installedModel(MODEL)]
+    })
+    const phase = phaseOf()
+
+    expect(await runStep(phase)).toEqual({ status: 'completed' })
+
+    expect(pending).toEqual([1, 0])
+    expect(closeClustersOf(phase.intermediates)).toEqual([[H1, H2]])
+  })
 
   it('disposes the bound once the embed ends', async () => {
     await seedPair()
