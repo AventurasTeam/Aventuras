@@ -306,7 +306,7 @@ function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow
   const ranked: CaptureCandidate[] = []
   for (const row of pool) {
     const at = `capture ${type} row ${row.target_id}`
-    // Every row's flag, not just a ranked one's: the flips read it, and the chapter set reads them.
+    // Every row's flag, not just a ranked one's: the flips and the chapter-set check rest on it.
     if (typeof row.selected !== 'boolean') throw new Error(`${at} carries no selected flag`)
     if (row.mmr_rank !== null) {
       ranked.push(row)

@@ -95,9 +95,8 @@ export function replayType(
   // guard has to run here too, not only at the read boundary.
   assertRankerParams(payload.params.ranker)
   const budget = payload.params.retrievalBudgets[type]
-  // Decode leaves the budgets unproven, and any caller may retune one: a NaN or
-  // negative value drops every row to over_budget with no error, which reads as
-  // a ranking result.
+  // Decode leaves the budgets unproven, and a caller may retune one: a NaN or negative value drops
+  // every row to over_budget with no error, which reads as a ranking result.
   if (!Number.isFinite(budget) || budget < 0) {
     throw new RankerParamsError(
       `retrievalBudgets.${type}`,
