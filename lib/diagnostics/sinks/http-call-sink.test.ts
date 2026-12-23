@@ -176,15 +176,11 @@ describe('httpCallSink', () => {
   })
 
   it('stores a TypeError with its name in errorName and its message in error', () => {
-    const id = httpCallSink.beginCall({
-      method: 'GET',
-      url: 'https://api.example.test/v1/models',
-      requestHeaders: {},
-    })
+    const id = begin('models')
 
     httpCallSink.failCall(id, new TypeError('network down'))
 
-    expect(diagnosticsStore.getState().httpCalls[0]).toMatchObject({
+    expect(rowOf(id)).toMatchObject({
       state: 'failed',
       error: 'network down',
       errorName: 'TypeError',
@@ -192,18 +188,14 @@ describe('httpCallSink', () => {
   })
 
   it('stores an Error named TimeoutError under that name', () => {
-    const id = httpCallSink.beginCall({
-      method: 'GET',
-      url: 'https://api.example.test/v1/models',
-      requestHeaders: {},
-    })
+    const id = begin('models')
 
     httpCallSink.failCall(
       id,
       Object.assign(new Error('bounded-signal-expired'), { name: 'TimeoutError' }),
     )
 
-    expect(diagnosticsStore.getState().httpCalls[0]).toMatchObject({
+    expect(rowOf(id)).toMatchObject({
       state: 'failed',
       error: 'bounded-signal-expired',
       errorName: 'TimeoutError',
@@ -219,14 +211,7 @@ describe('httpCallSink', () => {
       numericName,
     ]
 
-    for (const error of thrown) {
-      const id = httpCallSink.beginCall({
-        method: 'GET',
-        url: 'https://api.example.test/v1/models',
-        requestHeaders: {},
-      })
-      httpCallSink.failCall(id, error)
-    }
+    for (const error of thrown) httpCallSink.failCall(begin('models'), error)
 
     const rows = diagnosticsStore.getState().httpCalls
     expect(rows.map((row) => row.state)).toEqual(['failed', 'failed', 'failed'])
@@ -236,11 +221,7 @@ describe('httpCallSink', () => {
   it('fails the row for an Error whose message is not a string, rather than throwing', () => {
     const numericMessage = new TypeError('replaced')
     Object.defineProperty(numericMessage, 'message', { value: 7 })
-    const id = httpCallSink.beginCall({
-      method: 'GET',
-      url: 'https://api.example.test/v1/models',
-      requestHeaders: {},
-    })
+    const id = begin('models')
 
     expect(() => httpCallSink.failCall(id, numericMessage)).not.toThrow()
 
@@ -414,6 +395,19 @@ describe('httpCallSink', () => {
         .logEntries.filter((entry) => entry.kind === 'provider.http_call_buffer_full')
         .map((entry) => entry.fields)
 
+    /** Fills the buffer with 100 ended captures of five calls each; the calls' ids. */
+    function fillWithEndedRuns(): string[] {
+      const calls: string[] = []
+      for (let run = 0; run < 100; run += 1) {
+        liveCapture(`act-${run}`)
+        for (let call = 0; call < 5; call += 1) {
+          calls.push(completed(`run-${run}-${call}`, { actionId: `act-${run}` }))
+        }
+        turnCaptureSink.endTurn(`act-${run}`, 'completed')
+      }
+      return calls
+    }
+
     it('evicts tier 1 oldest first, then tier 2, then tier 3, never an in-flight row, and drops a call when every row is in flight', () => {
       endedCapture('act-ended')
       liveCapture('act-live')
@@ -445,14 +439,7 @@ describe('httpCallSink', () => {
     })
 
     it('records a new call when the calls of 100 ended captures hold every row', () => {
-      const runCalls: string[] = []
-      for (let run = 0; run < 100; run += 1) {
-        liveCapture(`act-${run}`)
-        for (let call = 0; call < 5; call += 1) {
-          runCalls.push(completed(`run-${run}-${call}`, { actionId: `act-${run}` }))
-        }
-        turnCaptureSink.endTurn(`act-${run}`, 'completed')
-      }
+      const runCalls = fillWithEndedRuns()
       expect(ids()).toEqual(runCalls)
 
       const fresh = begin('fresh')
@@ -461,13 +448,7 @@ describe('httpCallSink', () => {
     })
 
     it('keeps every call a live close makes one at a time once ended captures hold every row', () => {
-      for (let run = 0; run < 100; run += 1) {
-        liveCapture(`act-${run}`)
-        for (let call = 0; call < 5; call += 1) {
-          completed(`run-${run}-${call}`, { actionId: `act-${run}` })
-        }
-        turnCaptureSink.endTurn(`act-${run}`, 'completed')
-      }
+      fillWithEndedRuns()
       turnCaptureSink.beginTurn({ actionId: 'act-close', kind: 'chapter-close', branchId: 'b1' })
 
       const closeCalls: string[] = []
@@ -830,18 +811,8 @@ describe('httpCallSink', () => {
   })
 
   it('writes bodyCaptured only when completeCall is given it', () => {
-    const uncaptured = httpCallSink.beginCall({
-      method: 'POST',
-      url: 'https://api.example.test/v1/chat',
-      requestHeaders: {},
-      requestBody: '{"stream":true}',
-    })
-    const captured = httpCallSink.beginCall({
-      method: 'POST',
-      url: 'https://api.example.test/v1/chat',
-      requestHeaders: {},
-      requestBody: '{"stream":true}',
-    })
+    const uncaptured = begin('uncaptured', { requestBody: '{"stream":true}' })
+    const captured = begin('captured', { requestBody: '{"stream":true}' })
 
     httpCallSink.completeCall(uncaptured, {
       status: 200,
@@ -856,18 +827,15 @@ describe('httpCallSink', () => {
       streamed: true,
     })
 
-    const rows = diagnosticsStore.getState().httpCalls
-    const uncapturedRow = rows.find((row) => row.id === uncaptured)
-    expect(uncapturedRow).toMatchObject({
+    expect(rowOf(uncaptured)).toMatchObject({
       state: 'completed',
       streamed: true,
       bodyCaptured: false,
       requestBody: '{"stream":true}',
     })
-    expect(uncapturedRow?.responseBody).toBeUndefined()
-    const capturedRow = rows.find((row) => row.id === captured)
-    expect(capturedRow).toMatchObject({ state: 'completed', responseBody: 'data: one\n\n' })
-    expect(capturedRow).not.toHaveProperty('bodyCaptured')
+    expect(rowOf(uncaptured).responseBody).toBeUndefined()
+    expect(rowOf(captured)).toMatchObject({ state: 'completed', responseBody: 'data: one\n\n' })
+    expect(rowOf(captured)).not.toHaveProperty('bodyCaptured')
   })
 
   it('stores an unparseable URL with its registered key redacted, rather than throwing', () => {
@@ -876,14 +844,9 @@ describe('httpCallSink', () => {
       'http://generativelanguage.example.test:99999/v1beta/models?key=AIzaFakeKey0123456789'
     expect(() => new URL(url)).toThrow(TypeError)
 
-    let id = ''
-    expect(() => {
-      id = httpCallSink.beginCall({ method: 'GET', url, requestHeaders: {} })
-    }).not.toThrow()
+    const id = httpCallSink.beginCall({ method: 'GET', url, requestHeaders: {} })
 
-    expect(diagnosticsStore.getState().httpCalls.find((row) => row.id === id)?.url).toBe(
-      'http://generativelanguage.example.test:99999/v1beta/models?key=***',
-    )
+    expect(rowOf(id).url).toBe('http://generativelanguage.example.test:99999/v1beta/models?key=***')
     // Logged: a key the split by hand misses goes unredacted under the substring floor.
     expect(diagnosticsStore.getState().logEntries.map((entry) => entry.kind)).toContain(
       'provider.url_redaction_failed',
