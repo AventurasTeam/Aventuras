@@ -285,6 +285,8 @@ function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow
     }
     if (typeof row.mmr_score !== 'number')
       throw new Error(`${at} is ranked but carries no mmr_score`)
+    if (typeof row.bypass_triggered !== 'boolean')
+      throw new Error(`${at} is ranked but carries no bypass_triggered`)
     if (typeof row.tokens_estimated !== 'number') {
       throw new Error(`${at} is ranked but carries no tokens_estimated`)
     }

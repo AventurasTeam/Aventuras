@@ -539,6 +539,11 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
       /carries no tokens_estimated/,
     ],
     [
+      'a ranked row whose bypass_triggered is absent',
+      () => withRow(payload, 'happenings', atRank(0), { bypass_triggered: undefined }),
+      /carries no bypass_triggered/,
+    ],
+    [
       'a last ranked row that lost both its mmr_rank and its tokens_estimated',
       () =>
         withRow(payload, 'happenings', atRank(last), { mmr_rank: null, tokens_estimated: null }),
