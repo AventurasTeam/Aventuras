@@ -27,6 +27,8 @@ export function boundedSignal(
   // timeout — a late fire would record a clean cancellation as a timeout.
   const relay = () => {
     clearTimeout(timer)
+    // The first abort's cause stands: a later stop doesn't turn an expiry into a stop.
+    if (controller.signal.aborted) return
     if (outer) causes.set(controller.signal, abortCauseOf(outer))
     controller.abort(outer?.reason)
   }

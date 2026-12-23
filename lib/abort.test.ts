@@ -90,6 +90,17 @@ describe('abortCauseOf under an AbortController that drops the reason', () => {
     expect(abortCauseOf(bounded.signal)).toBe('stop')
   })
 
+  // fetch rejects some time after the bound fires, and a stop can land in between.
+  it('keeps an expiry a timeout when the outer stops after it', () => {
+    const outer = new AbortController()
+    const bounded = boundedSignal(outer.signal, 1000)
+    vi.advanceTimersByTime(1000)
+    outer.abort()
+
+    expect(bounded.expired()).toBe(true)
+    expect(abortCauseOf(bounded.signal)).toBe('timeout')
+  })
+
   it('carries an outer expiry through the relay', () => {
     const outer = boundedSignal(undefined, 1000)
     const inner = boundedSignal(outer.signal, 5000)
