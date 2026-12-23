@@ -2657,7 +2657,7 @@ type PipelineError =
       kind: 'action-layer'
       detail: string // schema/constraint failure on persisted write; the SQLite message
       tableName?: string // the table SQLite's message names, which may be 'deltas'
-      targetId?: string // the row, only when exactly one prepared write targets that table
+      targetId?: string // the row, only when exactly one prepared row is on that table
       constraintViolated?: string // the kind, then what SQLite names: 'UNIQUE t.a, t.b' | 'NOT NULL t.a' | 'CHECK name' | 'FOREIGN KEY'
     }
   | { kind: 'orchestrator'; detail: string } // abort-path wrap (catches DeltaReplayError, etc.)
@@ -2811,16 +2811,22 @@ failed write.
   no table; CHECK names its constraint and no table; a foreign-key
   failure names nothing. A message the mapper can't parse leaves all
   three fields out, and `detail` keeps the message.
-- **The row** is set only when exactly one prepared write targets the
-  parsed table. The `deltas` log row isn't a prepared write, since its
-  id never exists once the transaction rolls back.
-- **Where they show.** The fields ride `pipeline.phase_exception`, and
-  `pipeline.run_aborted` when the failure it reports is that error; when
-  the rollback throws, `run_aborted` reports the rollback's own error
-  and carries none. No screen gives them a place of their own: the
+- **The row** is set only when exactly one prepared row is on the
+  parsed table, counting rows, not writes: a group that writes one row
+  twice, on different columns, still names it. The `deltas` log row
+  isn't a prepared write: it logs the action rather than being one of
+  its targets.
+- **Where they show.** The two log entries take the fields only from an
+  `action-layer` error whose `constraintViolated` is set: every failure
+  the mapper parses sets it, and no refusal does. They ride
+  `pipeline.phase_exception`, and `pipeline.run_aborted` when the
+  failure it reports is such an error; when the rollback throws,
+  `run_aborted` reports the rollback's own error and carries none. No
+  screen gives them a place of their own: the
   [Logs tab](./ui/screens/diagnostics/diagnostics.md#tab-4--logs) shows
   them as any entry's fields. An `action-layer` error a producer returns
-  as a refusal, rather than from a database throw, carries none.
+  as a refusal, rather than from a database throw, puts none on either
+  entry, though two such refusals carry a `tableName` of their own.
 
 ---
 

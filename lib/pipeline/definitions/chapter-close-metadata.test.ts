@@ -3,6 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActionOutcome, GroupOutcome, PipelineAction } from '@/lib/actions/types'
 import type { ResolveModelConfig } from '@/lib/ai'
 import type { ModelProfile, OpenRegionRow, ProviderInstance, StoryEntry } from '@/lib/db'
+import {
+  __resetDiagnosticsGate,
+  clearBuffers,
+  configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
+  turnCaptureSink,
+  type TurnCaptureSummary,
+} from '@/lib/diagnostics'
 import { generationStore } from '@/lib/stores'
 
 import { createPhaseDb, type PhaseDb } from './__tests__/phase-db'
@@ -816,5 +824,95 @@ describe('closeMetadataPhase under a re-run', () => {
     expect(result).toEqual({ status: 'completed' })
     expect(requestMock).toHaveBeenCalledOnce()
     expect(groupOf(events)?.actions[0]).toMatchObject({ kind: 'createChapter' })
+  })
+})
+
+describe("closeMetadataPhase's run summary", () => {
+  // What the boundary phase recorded when it parked RANGE.
+  const PARKED: TurnCaptureSummary = { kind: 'chapter-close', chapterId: 'chap_new' }
+  const summary = () =>
+    getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === 'act_close')?.summary
+
+  beforeEach(() => {
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    turnCaptureSink.beginTurn({ actionId: 'act_close', kind: 'chapter-close', branchId: 'b1' })
+    turnCaptureSink.recordSummary('act_close', PARKED)
+  })
+
+  afterEach(() => {
+    clearBuffers()
+    __resetDiagnosticsGate()
+    generationStore.__reset()
+  })
+
+  it("adds the number the chapter's row takes", async () => {
+    insertEntries(ROWS)
+    insertChapter('chap_a', 'b1', 3)
+    callReturns({ status: 'ok', metadata: METADATA })
+
+    const { events, result } = await drain(phaseCtx())
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(createdChapter(events)).toMatchObject({ sequenceNumber: 4 })
+    expect(summary()).toEqual({ kind: 'chapter-close', chapterId: 'chap_new', sequenceNumber: 4 })
+  })
+
+  it('keeps the number when a cancel lands before the group', async () => {
+    insertEntries(ROWS)
+    const controller = new AbortController()
+    callReturns({ status: 'ok', metadata: METADATA }, { beforeReturn: () => controller.abort() })
+
+    const { events, result } = await drain(phaseCtx({ signal: controller.signal }))
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(events).toEqual([])
+    expect(summary()).toEqual({ kind: 'chapter-close', chapterId: 'chap_new', sequenceNumber: 1 })
+  })
+
+  it('keeps the number when the group is refused', async () => {
+    insertEntries(ROWS)
+    callReturns({ status: 'ok', metadata: METADATA })
+
+    const { result } = await drain(phaseCtx(), () => ({
+      status: 'rejected',
+      reason: 'forced refusal',
+    }))
+
+    expect(result).toMatchObject({ status: 'failed', error: { kind: 'action-layer' } })
+    expect(summary()).toEqual({ kind: 'chapter-close', chapterId: 'chap_new', sequenceNumber: 1 })
+  })
+
+  it('leaves the parked summary when the call fails before a number exists', async () => {
+    insertEntries(ROWS)
+    callReturns({
+      status: 'failed',
+      error: { kind: 'provider', reason: 'network', detail: 'connect ECONNREFUSED' },
+    })
+
+    const { result } = await drain(phaseCtx())
+
+    expect(result).toMatchObject({ status: 'failed', error: { kind: 'provider' } })
+    expect(summary()).toEqual(PARKED)
+  })
+
+  it("leaves a re-run's summary as the boundary phase wrote it", async () => {
+    const RERUN: TurnCaptureSummary = {
+      kind: 'chapter-close',
+      chapterId: 'chap_old',
+      sequenceNumber: 1,
+      rerun: true,
+    }
+    generationStore.setPendingRerun('b1', { chapterId: 'chap_old' })
+    turnCaptureSink.recordSummary('act_close', RERUN)
+    insertEntries(
+      ROWS.map((row): Row => (row.position <= 7 ? { ...row, chapterId: 'chap_old' } : row)),
+    )
+
+    const { result } = await drain(
+      phaseCtx({ range: { chapterId: 'chap_old', startEntryId: 'e1', endEntryId: 'e7' } }),
+    )
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(summary()).toEqual(RERUN)
   })
 })

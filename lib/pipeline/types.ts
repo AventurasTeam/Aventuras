@@ -228,6 +228,11 @@ export type Pipeline = {
   phases: readonly PhaseNode[]
   affordance: 'invisible' | 'pill-only' | 'pill-and-banner'
   gateBehavior: 'hard-gate' | 'no-gate'
+  /**
+   * The entry the run's capture groups under: the branch's head narrative entry at run start, or
+   * the entry the run creates (observability.md → Anchor attribution). Absent reads as 'head-entry'.
+   */
+  anchorMode?: 'head-entry' | 'produced-entry'
   /** A head reversal or Cancel ends me and defers me, in this slot, to the branch's next Send. */
   interruptible?: DeferredWorkKind
   /**

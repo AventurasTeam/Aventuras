@@ -34,7 +34,7 @@ import {
   type Happening,
   type StoryEntry,
 } from '@/lib/db'
-import { logger } from '@/lib/diagnostics'
+import { logger, turnCaptureSink } from '@/lib/diagnostics'
 import { generateId, IdBiMap } from '@/lib/ids'
 import { renderTemplate, TEMPLATE_IDS } from '@/lib/prompts'
 import {
@@ -210,6 +210,13 @@ export async function* periodicClassifierPhase(
       await advanceWatermark(ctx, window.coversThrough)
     return { status: 'completed' }
   }
+
+  // The prompt's turns: a truncated window's coversThrough can sit on a system row past them.
+  turnCaptureSink.recordSummary(ctx.actionId, {
+    kind: 'periodic-classifier',
+    fromPosition: window.turns[0]!.position,
+    toPosition: window.turns.at(-1)!.position,
+  })
 
   // classifier.md → Mentioned places: read once, so prompt and reply schema agree.
   const mentionedPlaces = open.settings.classifierMentionedPlaces

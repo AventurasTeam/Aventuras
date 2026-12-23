@@ -601,6 +601,7 @@ export function ensurePerTurnPipelineRegistered(): void {
       phases,
       affordance: 'pill-and-banner',
       gateBehavior: 'hard-gate',
+      anchorMode: 'produced-entry',
       concurrencyPolicy: {
         blockedBy: [PER_TURN_KIND, PERIODIC_CLASSIFIER_KIND, CHAPTER_CLOSE_KIND],
       },

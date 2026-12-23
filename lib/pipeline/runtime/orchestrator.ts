@@ -1,8 +1,14 @@
 import { eq } from 'drizzle-orm'
 
-import type { GroupOutcome, MutationResult } from '@/lib/actions/types'
+import type { DescribedWriteError, GroupOutcome, MutationResult } from '@/lib/actions/types'
 import { pipelineRuns, type DbCtx } from '@/lib/db'
-import { logger, makeLogger, turnCaptureSink, type LogKind } from '@/lib/diagnostics'
+import {
+  isDiagnosticsEnabled,
+  logger,
+  makeLogger,
+  turnCaptureSink,
+  type LogKind,
+} from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 import { generationStore, isBranchHeld, RERUN_HELD, type RunState } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
@@ -15,6 +21,7 @@ import type {
   PhaseFn,
   PhaseNode,
   PhaseResult,
+  Pipeline,
   PipelineError,
   PipelineInputMap,
   PreflightError,
@@ -26,6 +33,7 @@ import {
   applyDeltaAction,
   applyDeltaActionGroupWithOutcomes,
   describeReplayError,
+  describeWriteError,
   holdBranchWriteExclusive,
   releaseBranchWriteExclusive,
   reverseRunGroup,
@@ -33,14 +41,18 @@ import {
 } from './action-port'
 import { checkConcurrencyContract } from './concurrency'
 import { pipelineEventBus } from './event-bus'
+import { readHeadEntryId } from './head-entry'
+import { outcomeReasonOf } from './outcome-reason'
 import { runPreflight, runPreflightSnapshot } from './preflight'
 
 class ActionLayerError extends Error {
   readonly detail: string
-  constructor(detail: string) {
+  readonly write: DescribedWriteError | undefined
+  constructor(detail: string, write?: DescribedWriteError) {
     super(detail)
     this.name = 'ActionLayerError'
     this.detail = detail
+    this.write = write
   }
 }
 
@@ -48,6 +60,21 @@ class ActionRejectedError extends ActionLayerError {
   constructor(reason: string) {
     super(reason)
     this.name = 'ActionRejectedError'
+  }
+}
+
+// A refusal can name a table of its own; only a write the database refused sets constraintViolated.
+function writeFieldsOf(error: PipelineError): {
+  tableName?: string
+  targetId?: string
+  constraintViolated?: string
+} {
+  if (error.kind !== 'action-layer' || error.constraintViolated === undefined) return {}
+  const { tableName, targetId, constraintViolated } = error
+  return {
+    ...(tableName === undefined ? {} : { tableName }),
+    ...(targetId === undefined ? {} : { targetId }),
+    constraintViolated,
   }
 }
 
@@ -162,6 +189,24 @@ function unwindIfRegistered(run: RunState, e: unknown): void {
   if (generationStore.getTxState().runs.has(run.runId)) unwindRun(run, `run threw: ${messageOf(e)}`)
 }
 
+function anchorModeOf(kind: string): NonNullable<Pipeline['anchorMode']> {
+  return getPipeline(kind).anchorMode ?? 'head-entry'
+}
+
+// Fail open: an unread anchor only leaves the run a turn of its own in the inspector.
+async function readHeadAnchor(run: RunState, ctx: RunCtx): Promise<string | undefined> {
+  try {
+    return await readHeadEntryId(ctx.db, run.branchId)
+  } catch (e) {
+    logger.debug(
+      'pipeline.anchor_read_failed',
+      { runId: run.runId, kind: run.kind, error: messageOf(e) },
+      { actionId: run.actionId },
+    )
+    return undefined
+  }
+}
+
 async function beginRun(run: RunState, ctx: RunCtx): Promise<void> {
   try {
     await ctx.db.insert(pipelineRuns).values({
@@ -176,7 +221,16 @@ async function beginRun(run: RunState, ctx: RunCtx): Promise<void> {
     unwindRun(run, `marker insert failed: ${messageOf(e)}`)
     throw e
   }
-  turnCaptureSink.beginTurn({ actionId: run.actionId, kind: run.kind, branchId: run.branchId })
+  const anchorEntryId =
+    anchorModeOf(run.kind) === 'head-entry' && isDiagnosticsEnabled()
+      ? await readHeadAnchor(run, ctx)
+      : undefined
+  turnCaptureSink.beginTurn({
+    actionId: run.actionId,
+    kind: run.kind,
+    branchId: run.branchId,
+    anchorEntryId,
+  })
   pipelineEventBus.emit({
     type: 'run_start',
     runId: run.runId,
@@ -197,7 +251,7 @@ async function dispatchGroup(
       ctx,
     )
   } catch (e) {
-    throw new ActionLayerError(messageOf(e))
+    throw new ActionLayerError(messageOf(e), describeWriteError(e))
   }
 }
 
@@ -222,7 +276,7 @@ async function handleEvent(
     } catch (e) {
       // A throw from the action layer (e.g. a DB constraint) is an action-layer
       // failure, not an orchestrator bug — preserve the kind for diagnostics.
-      throw new ActionLayerError(messageOf(e))
+      throw new ActionLayerError(messageOf(e), describeWriteError(e))
     }
     if (result.status === 'rejected') {
       // A handler marks a rejection 'noop' when the action was well-formed and
@@ -238,7 +292,11 @@ async function handleEvent(
         { actionId: run.actionId },
       )
     }
-    if (event.action.kind === 'createStoryEntry' && event.entryId) {
+    if (
+      event.action.kind === 'createStoryEntry' &&
+      event.entryId &&
+      anchorModeOf(run.kind) === 'produced-entry'
+    ) {
       turnCaptureSink.recordTargetEntry(run.actionId, event.entryId)
     }
   } else if (event.type === 'delta_group_emitted') {
@@ -327,17 +385,20 @@ async function runNode(
   runSettings: PreflightSnapshot,
 ): Promise<PhaseResult> {
   generationStore.setCurrentPhase(run.runId, node.name)
-  turnCaptureSink.appendPhaseEvent(run.actionId, {
-    phase: node.name,
-    kind: 'enter',
-    at: Date.now(),
-  })
+  const enteredAt = Date.now()
+  turnCaptureSink.appendPhaseEvent(run.actionId, { phase: node.name, kind: 'enter', at: enteredAt })
   pipelineEventBus.emit({ type: 'phase_start', runId: run.runId, name: node.name })
   const result =
     'parallel' in node
       ? await runParallelGroup(node.parallel, run, ctx, runSettings)
       : await consumePhase(node.run(phaseContextOf(run, ctx, runSettings)), run, ctx)
-  turnCaptureSink.appendPhaseEvent(run.actionId, { phase: node.name, kind: 'exit', at: Date.now() })
+  const exitedAt = Date.now()
+  turnCaptureSink.appendPhaseEvent(run.actionId, {
+    phase: node.name,
+    kind: 'exit',
+    at: exitedAt,
+    durationMs: exitedAt - enteredAt,
+  })
   generationStore.recordPhaseResult(run.runId, node.name, result)
   pipelineEventBus.emit({ type: 'phase_complete', runId: run.runId, name: node.name, result })
   return result
@@ -524,7 +585,7 @@ async function abortRun(run: RunState, ctx: RunCtx, cause: AbortCause): Promise<
       { runId: run.runId, outcome },
       { actionId: run.actionId },
     )
-  turnCaptureSink.endTurn(run.actionId, outcome, cause.reason)
+  turnCaptureSink.endTurn(run.actionId, outcome, outcomeReasonOf(failure))
   // A cancel is no failure, and the dev client's LogBox toasts every warn and error line.
   logger[failure === undefined ? 'debug' : 'error'](
     'pipeline.run_aborted',
@@ -532,7 +593,13 @@ async function abortRun(run: RunState, ctx: RunCtx, cause: AbortCause): Promise<
       runId: run.runId,
       outcome,
       reason: cause.reason,
-      ...(failure ? { errorKind: failure.kind, errorDetail: pipelineErrorDetail(failure) } : {}),
+      ...(failure
+        ? {
+            errorKind: failure.kind,
+            errorDetail: pipelineErrorDetail(failure),
+            ...writeFieldsOf(failure),
+          }
+        : {}),
     },
     { actionId: run.actionId },
   )
@@ -592,11 +659,16 @@ async function runPhases(
   } catch (e) {
     const error: PipelineError =
       e instanceof ActionLayerError
-        ? { kind: 'action-layer', detail: e.detail }
+        ? { kind: 'action-layer', detail: e.detail, ...e.write }
         : { kind: 'orchestrator', detail: messageOf(e) }
     logger.error(
       'pipeline.phase_exception',
-      { runId: run.runId, errorKind: error.kind, errorDetail: error.detail },
+      {
+        runId: run.runId,
+        errorKind: error.kind,
+        errorDetail: error.detail,
+        ...writeFieldsOf(error),
+      },
       { actionId: run.actionId },
     )
     return { kind: 'aborted', cause: { reason: 'phase-failure', error, threw: true } }

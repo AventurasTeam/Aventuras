@@ -55,3 +55,21 @@ describe('lib/diagnostics lint enforcement', () => {
     ).not.toContain('boundaries/dependencies')
   })
 })
+
+describe('the console fence in electron/', () => {
+  it.each([
+    'electron/__console-fixture.ts',
+    'electron/embedder/__console-fixture.ts',
+    'electron/observability/__console-fixture.ts',
+  ])('flags console.* in %s', async (filePath) => {
+    expect(await ruleIds("console.warn('x')\n", filePath)).toContain('no-console')
+  })
+
+  it.each([
+    'electron/main.ts',
+    'electron/observability/logger.ts',
+    'electron/embedder/__console-fixture.test.ts',
+  ])('allows console.* in %s', async (filePath) => {
+    expect(await ruleIds("console.warn('x')\n", filePath)).not.toContain('no-console')
+  })
+})

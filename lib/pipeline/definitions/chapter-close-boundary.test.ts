@@ -6,6 +6,13 @@ import { z } from 'zod'
 import { getModel } from '@/lib/ai/model'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { STORY_SETTINGS_DEFAULTS, type StoryEntry, type StorySettings } from '@/lib/db'
+import {
+  __resetDiagnosticsGate,
+  clearBuffers,
+  configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
+  turnCaptureSink,
+} from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
 import {
   currentStoryStore,
@@ -196,6 +203,20 @@ function deferPassOnB1(): void {
 
 const pickOn = (branchId: string) => generationStore.getTxState().pendingClose.get(branchId)
 
+// The capture beginRun would open; the phase records under its ctx.actionId.
+function openCapture(): void {
+  configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+  turnCaptureSink.beginTurn({ actionId: 'act_close', kind: 'chapter-close', branchId: 'b1' })
+}
+
+function closeCapture(): void {
+  clearBuffers()
+  __resetDiagnosticsGate()
+}
+
+const summaryOf = (actionId: string) =>
+  getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === actionId)?.summary
+
 async function expectRefused(): Promise<void> {
   const ctx = phaseCtx()
   const { events, result } = await drain(ctx)
@@ -382,6 +403,38 @@ describe('closeBoundaryPhase with no pick', () => {
     const f = await openCloseFixture()
     const ctx = phaseCtx({ db: f.ctx.db, storyId: f.storyId, branchId: f.branchId })
     await expectEndsOn(ctx, { startEntryId: f.entries[0]!.id, endEntryId: f.replyIds.at(-2)! })
+  })
+})
+
+describe("closeBoundaryPhase's run summary on a fresh close", () => {
+  beforeEach(() => {
+    openCapture()
+  })
+  afterEach(() => {
+    closeCapture()
+  })
+
+  it('records the chapter id it parks, the one the range carries', async () => {
+    hydrateEntries(phaseDb, 'b1', FIRST_CHAPTER_OPEN)
+    generationStore.setPendingClose('b1', { endEntryId: 'e5' })
+    const ctx = phaseCtx()
+
+    const { result } = await drain(ctx)
+
+    expect(result).toEqual({ status: 'completed' })
+    const chapterId = closeRangeOf(ctx.intermediates)?.chapterId
+    expect(chapterId).toMatch(/^chap_[0-9a-f-]{36}$/)
+    expect(summaryOf('act_close')).toEqual({ kind: 'chapter-close', chapterId })
+  })
+
+  it('records nothing when it refuses a stale pick', async () => {
+    hydrateEntries(phaseDb, 'b1', FIRST_CHAPTER_OPEN)
+    generationStore.setPendingClose('b1', { endEntryId: 'e99' })
+
+    const { result } = await drain(phaseCtx())
+
+    expect(result).toEqual(refused)
+    expect(summaryOf('act_close')).toBeUndefined()
   })
 })
 
@@ -785,5 +838,68 @@ describe('closeBoundaryPhase under a re-run', () => {
     generationStore.setPendingRerun('b2', { chapterId: 'chap_2' })
 
     await expectEndsOn(phaseCtx(), { startEntryId: 'e6', endEntryId: 'e7' })
+  })
+
+  describe('its run summary', () => {
+    beforeEach(() => {
+      openCapture()
+    })
+    afterEach(() => {
+      closeCapture()
+    })
+
+    it("records the chapter's own number from its row, with rerun", async () => {
+      generationStore.setPendingRerun('b1', { chapterId: 'chap_2' })
+
+      const { result } = await drain(phaseCtx())
+
+      expect(result).toEqual({ status: 'completed' })
+      expect(summaryOf('act_close')).toEqual({
+        kind: 'chapter-close',
+        chapterId: 'chap_2',
+        sequenceNumber: 2,
+        rerun: true,
+      })
+    })
+
+    it('still records a re-run it refuses as not the latest', async () => {
+      generationStore.setPendingRerun('b1', { chapterId: 'chap_1' })
+
+      const { result } = await drain(phaseCtx())
+
+      expect(result).toEqual(rerunRefused('chapter-close: chapter 1 is not the latest; 2 is'))
+      expect(summaryOf('act_close')).toEqual({
+        kind: 'chapter-close',
+        chapterId: 'chap_1',
+        sequenceNumber: 1,
+        rerun: true,
+      })
+    })
+
+    it('still records a re-run of a chapter no close wrote', async () => {
+      phaseDb.sqlite.exec("DELETE FROM deltas WHERE target_id = 'chap_2' AND branch_id = 'b1'")
+      generationStore.setPendingRerun('b1', { chapterId: 'chap_2' })
+
+      const { result } = await drain(phaseCtx())
+
+      expect(result).toEqual(rerunRefused('chapter-close: no close wrote chapter chap_2'))
+      expect(summaryOf('act_close')).toEqual({
+        kind: 'chapter-close',
+        chapterId: 'chap_2',
+        sequenceNumber: 2,
+        rerun: true,
+      })
+    })
+
+    it('records nothing for a chapter the branch no longer holds', async () => {
+      generationStore.setPendingRerun('b1', { chapterId: 'chap_gone' })
+
+      const { result } = await drain(phaseCtx())
+
+      expect(result).toEqual(
+        rerunRefused('chapter-close: no chapter chap_gone to re-run on branch b1'),
+      )
+      expect(summaryOf('act_close')).toBeUndefined()
+    })
   })
 })

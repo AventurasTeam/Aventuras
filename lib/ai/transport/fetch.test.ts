@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
+import { boundedSignal } from '@/lib/abort'
+
 import { createFetchWithCapture } from './fetch'
 import { withLaggingCopy } from '../__tests__/wire-fixtures'
 
@@ -10,6 +12,21 @@ const sink = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/diagnostics', () => ({ httpCallSink: sink }))
+
+/** What the capture handed `failCall` for the call's one failure. */
+function failure(): unknown {
+  expect(sink.failCall).toHaveBeenCalledOnce()
+  expect(sink.failCall.mock.calls[0]?.[0]).toBe('call-1')
+  return sink.failCall.mock.calls[0]?.[1]
+}
+
+function failureError(): Error {
+  const value = failure()
+  if (!(value instanceof Error)) {
+    throw new Error(`failCall was handed ${String(value)}, not an Error`)
+  }
+  return value
+}
 
 describe('createFetchWithCapture', () => {
   beforeEach(() => {
@@ -45,6 +62,7 @@ describe('createFetchWithCapture', () => {
       source: 'unit-test',
       actionId: 'action-1',
     })
+    expect(sink.beginCall).toHaveBeenCalledOnce()
     expect(fetchImpl).toHaveBeenCalledTimes(1)
     expect(sink.completeCall).toHaveBeenCalledWith('call-1', {
       status: 200,
@@ -96,7 +114,7 @@ describe('createFetchWithCapture', () => {
     )
   })
 
-  it('fails call and rethrows when fetch throws', async () => {
+  it('fails the call with the error fetch threw, and rethrows it', async () => {
     const error = new Error('network down')
     const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(error)
     const wrappedFetch = createFetchWithCapture({
@@ -104,8 +122,8 @@ describe('createFetchWithCapture', () => {
       fetchImpl,
     })
 
-    await expect(wrappedFetch('https://example.test/v1/chat')).rejects.toThrow('network down')
-    expect(sink.failCall).toHaveBeenCalledWith('call-1', 'Error: network down')
+    await expect(wrappedFetch('https://example.test/v1/chat')).rejects.toBe(error)
+    expect(failure()).toBe(error)
     expect(sink.completeCall).not.toHaveBeenCalled()
   })
 
@@ -170,8 +188,9 @@ describe('createFetchWithCapture', () => {
     errorStream?.()
 
     await vi.waitFor(() => {
-      expect(sink.failCall).toHaveBeenCalledWith('call-1', 'Error: stream exploded')
+      expect(sink.failCall).toHaveBeenCalled()
     })
+    expect(failure()).toBe(streamError)
   })
   it('captures an event-stream refusal before handing it on, so an abort after it keeps it', async () => {
     const refusal = '{"error":{"code":404,"message":"model gone"}}'
@@ -227,7 +246,7 @@ describe('createFetchWithCapture', () => {
       responseHeaders: { 'content-type': 'text/event-stream', 'x-request-id': 'req-1' },
       streamed: false,
     })
-    expect(sink.failCall).toHaveBeenCalledWith('call-1', 'Error: connection reset')
+    expect(failure()).toBe(readError)
   })
 
   // expo/fetch's FetchResponse.clone() throws 'Not implemented'. These two cover
@@ -269,6 +288,7 @@ describe('createFetchWithCapture', () => {
         status: 200,
         responseHeaders: { 'content-type': 'text/event-stream' },
         streamed: true,
+        bodyCaptured: false,
       })
       expect(sink.failCall).not.toHaveBeenCalled()
       // The point of skipping capture: the SDK still gets a readable stream.
@@ -293,6 +313,7 @@ describe('createFetchWithCapture', () => {
         status: 404,
         responseHeaders: { 'content-type': 'text/event-stream' },
         streamed: true,
+        bodyCaptured: false,
       })
       expect(sink.failCall).not.toHaveBeenCalled()
       expect(await response.text()).toBe('data: {"error":"no such model"}\n\n')
@@ -415,6 +436,263 @@ describe('createFetchWithCapture', () => {
 
       expect(rewriteBody).not.toHaveBeenCalled()
       expect(await sentRequest(fetchImpl).text()).toBe('a=1')
+    })
+  })
+
+  // What fetch throws on an abort never names a timeout; the caller's signal records the cause.
+  describe('when the call is aborted', () => {
+    const BOUND_MS = 5
+
+    /** Never answers; on its request's abort, rejects with what `thrownFor` makes of the signal. */
+    function rejectingOnAbort(thrownFor: (signal: AbortSignal) => unknown): typeof fetch {
+      return (input) =>
+        new Promise<Response>((_resolve, reject) => {
+          if (!(input instanceof Request)) throw new Error('the capture hands its fetch a Request')
+          const { signal } = input
+          if (signal.aborted) reject(thrownFor(signal))
+          else signal.addEventListener('abort', () => reject(thrownFor(signal)), { once: true })
+        })
+    }
+
+    /** One frame, then the AbortError a body read fails with once `signal` aborts. */
+    function streamCutBy(signal: AbortSignal): ReadableStream<Uint8Array> {
+      return new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('data: one\n\n'))
+          signal.addEventListener('abort', () => {
+            controller.error(new DOMException('This operation was aborted', 'AbortError'))
+          })
+        },
+      })
+    }
+
+    const FETCH_ERROR = new Error('Fetch request has been canceled')
+
+    it.each<[string, (signal: AbortSignal) => unknown, unknown, string]>([
+      [
+        'the bare abort reason desktop rejects with',
+        (signal) => signal.reason,
+        'bounded-signal-expired',
+        'bounded-signal-expired',
+      ],
+      [
+        "expo/fetch's FetchError, named Error",
+        () => FETCH_ERROR,
+        FETCH_ERROR,
+        'Fetch request has been canceled',
+      ],
+    ])(
+      'names a call whose bound expired before the headers TimeoutError, given %s',
+      async (_label, thrownFor, thrown, message) => {
+        const bounded = boundedSignal(undefined, BOUND_MS)
+        const wrappedFetch = createFetchWithCapture({
+          source: 'unit-test',
+          fetchImpl: rejectingOnAbort(thrownFor),
+        })
+
+        try {
+          await expect(
+            wrappedFetch('https://example.test/v1/chat', { signal: bounded.signal }),
+          ).rejects.toBe(thrown)
+        } finally {
+          bounded.dispose()
+        }
+
+        const named = failureError()
+        expect(named).not.toBe(thrown)
+        expect(named.name).toBe('TimeoutError')
+        expect(named.message).toBe(message)
+      },
+    )
+
+    it('names a call whose bound expired during the stream read TimeoutError', async () => {
+      const bounded = boundedSignal(undefined, BOUND_MS)
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(
+          new Response(streamCutBy(bounded.signal), {
+            status: 200,
+            headers: { 'content-type': 'text/event-stream' },
+          }),
+        ),
+      })
+
+      try {
+        await wrappedFetch('https://example.test/v1/stream', { signal: bounded.signal })
+        await vi.waitFor(() => {
+          expect(sink.failCall).toHaveBeenCalled()
+        })
+      } finally {
+        bounded.dispose()
+      }
+
+      const named = failureError()
+      expect(named.name).toBe('TimeoutError')
+      expect(named.message).toBe('This operation was aborted')
+      expect(sink.completeCall).not.toHaveBeenCalled()
+    })
+
+    it('names a refusal whose capture read the bound cut TimeoutError, and hands it on', async () => {
+      const bounded = boundedSignal(undefined, BOUND_MS)
+      const refusal = new Response(streamCutBy(bounded.signal), {
+        status: 429,
+        headers: { 'content-type': 'text/event-stream' },
+      })
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(refusal),
+      })
+
+      try {
+        await expect(
+          wrappedFetch('https://example.test/v1/stream', { signal: bounded.signal }),
+        ).resolves.toBe(refusal)
+      } finally {
+        bounded.dispose()
+      }
+
+      expect(sink.completeCall).toHaveBeenCalledWith('call-1', {
+        status: 429,
+        responseHeaders: { 'content-type': 'text/event-stream' },
+        streamed: false,
+      })
+      expect(failureError().name).toBe('TimeoutError')
+    })
+
+    it("hands the sink a caller's stop as fetch threw it", async () => {
+      const run = new AbortController()
+      const bounded = boundedSignal(run.signal, 60_000)
+      const stop = new DOMException('The operation was aborted.', 'AbortError')
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl: rejectingOnAbort(() => stop),
+      })
+
+      const call = wrappedFetch('https://example.test/v1/chat', { signal: bounded.signal })
+      run.abort()
+      try {
+        await expect(call).rejects.toBe(stop)
+      } finally {
+        bounded.dispose()
+      }
+
+      expect(failure()).toBe(stop)
+    })
+  })
+
+  // Unlogged, a bad port or a pasted key's stray character reads only as a network failure.
+  describe('when the Request cannot be built', () => {
+    function settle(call: Promise<Response>): Promise<unknown> {
+      return call.then(
+        () => undefined,
+        (error: unknown) => error,
+      )
+    }
+
+    it('records an unparseable URL as a failed call, and rethrows its error', async () => {
+      const fetchImpl = vi.fn<typeof fetch>()
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl,
+        actionId: 'action-1',
+      })
+
+      const thrown = await settle(
+        wrappedFetch('http://example.test:99999/v1', { method: 'post', body: '{}' }),
+      )
+
+      expect(thrown).toBeInstanceOf(TypeError)
+      expect(sink.beginCall).toHaveBeenCalledExactlyOnceWith({
+        method: 'POST',
+        url: 'http://example.test:99999/v1',
+        requestHeaders: {},
+        source: 'unit-test',
+        actionId: 'action-1',
+      })
+      expect(failure()).toBe(thrown)
+      expect(sink.completeCall).not.toHaveBeenCalled()
+      expect(fetchImpl).not.toHaveBeenCalled()
+    })
+
+    it('records a header value with a newline with no headers, and rethrows its error', async () => {
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl: vi.fn<typeof fetch>(),
+      })
+
+      const thrown = await settle(
+        wrappedFetch('https://example.test/v1/chat', {
+          method: 'POST',
+          headers: { authorization: 'Bearer sk-abc\ndef' },
+          body: '{}',
+        }),
+      )
+
+      expect(thrown).toBeInstanceOf(TypeError)
+      expect(sink.beginCall).toHaveBeenCalledExactlyOnceWith({
+        method: 'POST',
+        url: 'https://example.test/v1/chat',
+        requestHeaders: {},
+        source: 'unit-test',
+      })
+      expect(JSON.stringify(sink.beginCall.mock.calls)).not.toContain('sk-abc')
+      expect(failure()).toBe(thrown)
+    })
+
+    it("takes a Request input's method and URL when its init can't be applied", async () => {
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl: vi.fn<typeof fetch>(),
+      })
+      const input = new Request('https://example.test/v1/models/m1', { method: 'DELETE' })
+
+      const thrown = await settle(wrappedFetch(input, { headers: { 'x-trace': 'a\nb' } }))
+
+      expect(thrown).toBeInstanceOf(TypeError)
+      expect(sink.beginCall).toHaveBeenCalledExactlyOnceWith({
+        method: 'DELETE',
+        url: 'https://example.test/v1/models/m1',
+        requestHeaders: {},
+        source: 'unit-test',
+      })
+      expect(failure()).toBe(thrown)
+    })
+
+    it('records a body rewrite that throws as a failed call, and rethrows its error', async () => {
+      const rewriteError = new Error('rewrite exploded')
+      const fetchImpl = vi.fn<typeof fetch>()
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl,
+        rewriteBody: () => {
+          throw rewriteError
+        },
+      })
+
+      await expect(
+        wrappedFetch('https://example.test/v1/chat', { method: 'POST', body: '{"model":"m"}' }),
+      ).rejects.toBe(rewriteError)
+      expect(sink.beginCall).toHaveBeenCalledExactlyOnceWith({
+        method: 'POST',
+        url: 'https://example.test/v1/chat',
+        requestHeaders: {},
+        source: 'unit-test',
+      })
+      expect(failure()).toBe(rewriteError)
+      expect(fetchImpl).not.toHaveBeenCalled()
+    })
+
+    it('records the build error itself when the signal has already timed out', async () => {
+      const bounded = boundedSignal(undefined, 1)
+      await vi.waitFor(() => expect(bounded.signal.aborted).toBe(true))
+      const wrappedFetch = createFetchWithCapture({ source: 'unit-test' })
+
+      const thrown = await settle(
+        wrappedFetch('http://example.test:99999/v1', { signal: bounded.signal }),
+      )
+
+      expect(thrown).toBeInstanceOf(TypeError)
+      expect(failure()).toBe(thrown)
     })
   })
 })

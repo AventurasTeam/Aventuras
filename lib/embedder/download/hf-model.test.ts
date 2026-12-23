@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+
+import { logger, type Logger } from '@/lib/diagnostics'
 
 import gated from './__fixtures__/hf-api/gated.json'
 import minilmListing from './__fixtures__/hf-api/minilm-listing.json'
@@ -11,6 +13,7 @@ import {
   resolveHfModel,
   type ResolvedHfModel,
 } from './hf-model'
+import { HF_REQUEST_TIMEOUT_MS } from './hf-request'
 
 const MINILM_SHA = minilmListing.sha
 const MINILM_ORIGIN = 'https://huggingface.co/Xenova/all-MiniLM-L6-v2'
@@ -567,5 +570,148 @@ describe('resolveHfModel — what it takes from the listing', () => {
     const model = await resolvedModel(listing)
 
     expect(model.graphs[0].graph.expectedSha256).toBe(upper.toLowerCase())
+  })
+})
+
+// Like a real fetch, an abort on the request's signal errors its body stream.
+function stalledBody(signal: AbortSignal | null | undefined): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(stream) {
+      stream.enqueue(new TextEncoder().encode('{"id":'))
+      signal?.addEventListener('abort', () => stream.error(new Error('aborted')))
+    },
+  })
+}
+
+describe('resolveHfModel — what it logs', () => {
+  const LISTING_URL = 'https://huggingface.co/api/models/acme/x?blobs=true'
+  const UNREADABLE_MESSAGE = 'Hugging Face returned a model listing this app cannot read'
+  let warn: MockInstance<Logger['warn']>
+
+  beforeEach(() => {
+    warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    warn.mockRestore()
+    vi.useRealTimers()
+  })
+
+  function hfFailures(): unknown[] {
+    return warn.mock.calls
+      .filter(([kind]) => kind === 'embedder.hf_request_failed')
+      .map(([, fields]) => fields)
+  }
+
+  it('logs nothing for a listing it resolves', async () => {
+    const result = await resolveHfModel(
+      'acme/x',
+      fetchReturning(() => jsonResponse(minilmListing)),
+    )
+
+    expect(result.ok).toBe(true)
+    expect(hfFailures()).toEqual([])
+  })
+
+  it.each([
+    [500, 'Internal Server Error', 'unreachable'],
+    [429, 'Too Many Requests', 'rate-limited'],
+  ] as const)(
+    'logs a listing answered %i %s with its URL, and still answers %s',
+    async (status, statusText, kind) => {
+      const result = await resolveHfModel(
+        'acme/x',
+        fetchReturning(() => new Response('no', { status, statusText })),
+      )
+
+      expect(result).toEqual({
+        ok: false,
+        failure: { kind, message: `HTTP ${status} ${statusText}` },
+      })
+      expect(hfFailures()).toEqual([{ url: LISTING_URL, status }])
+    },
+  )
+
+  it.each([401, 404])(
+    'logs nothing for a listing answered %i, which reads as not found',
+    async (status) => {
+      const result = await resolveHfModel(
+        'acme/x',
+        fetchReturning(() => jsonResponse({ error: 'Invalid username or password.' }, status)),
+      )
+
+      expect(result).toEqual({ ok: false, failure: { kind: 'not-found' } })
+      expect(hfFailures()).toEqual([])
+    },
+  )
+
+  it('logs a listing request that fails with its message, and still answers unreachable', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+
+    expect(await resolveHfModel('acme/x', fetchImpl)).toEqual({
+      ok: false,
+      failure: { kind: 'unreachable', message: 'Failed to fetch' },
+    })
+    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'Failed to fetch' }])
+  })
+
+  it('logs a fetch that throws synchronously once, leaves no timer and answers unreachable', async () => {
+    vi.useFakeTimers()
+    const fetchImpl = vi.fn<typeof fetch>(() => {
+      throw new TypeError('sync boom')
+    })
+
+    expect(await resolveHfModel('acme/x', fetchImpl)).toEqual({
+      ok: false,
+      failure: { kind: 'unreachable', message: 'sync boom' },
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'sync boom' }])
+  })
+
+  it('logs a listing body it cannot parse with the message it answers', async () => {
+    const result = await resolveHfModel(
+      'acme/x',
+      fetchReturning(() => new Response('not json', { status: 200 })),
+    )
+
+    if (result.ok || result.failure.kind !== 'unreachable') {
+      throw new Error(`expected unreachable, got ${JSON.stringify(result)}`)
+    }
+    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: result.failure.message }])
+  })
+
+  it.each([
+    ['a listing missing its fields', { id: 'acme/x' }],
+    ['a listing naming an id the rule refuses', { ...minilmListing, id: 'a/b/c' }],
+  ])('logs %s as a listing it cannot read', async (_what, body) => {
+    const result = await resolveHfModel(
+      'acme/x',
+      fetchReturning(() => jsonResponse(body)),
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      failure: { kind: 'unreachable', message: UNREADABLE_MESSAGE },
+    })
+    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: UNREADABLE_MESSAGE }])
+  })
+
+  it('logs a listing body that never ends once the timer fires', async () => {
+    vi.useFakeTimers()
+    const fetchImpl = vi.fn<typeof fetch>(
+      async (_url, init) => new Response(stalledBody(init?.signal), { status: 200 }),
+    )
+    let outcome: unknown = 'pending'
+    void resolveHfModel('acme/x', fetchImpl).then((result) => {
+      outcome = result
+    })
+
+    await vi.advanceTimersByTimeAsync(HF_REQUEST_TIMEOUT_MS)
+
+    expect(outcome).toEqual({ ok: false, failure: { kind: 'unreachable', message: 'aborted' } })
+    expect(hfFailures()).toEqual([{ url: LISTING_URL, error: 'aborted' }])
   })
 })

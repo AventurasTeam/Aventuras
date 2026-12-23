@@ -1,5 +1,7 @@
+import { abortCauseOf } from '@/lib/abort'
 import { httpCallSink } from '@/lib/diagnostics'
 import { isJsonObject } from '@/lib/json-object'
+import { messageOf } from '@/lib/thrown'
 
 import { platformFetch } from './platform-fetch'
 
@@ -91,21 +93,58 @@ function rewrittenInit(
   return body === undefined ? init : { ...init, body: JSON.stringify(rewriteBody(body)) }
 }
 
+// The caller's own signal, not the Request's copy, records a timeout; what fetch threw never does.
+function failureFor(err: unknown, signal: AbortSignal | null | undefined): unknown {
+  if (signal?.aborted !== true || abortCauseOf(signal) !== 'timeout') return err
+  return Object.assign(new Error(messageOf(err)), { name: 'TimeoutError' })
+}
+
+type BuiltRequest = {
+  init: RequestInit | undefined
+  request: Request
+  requestBody: string | undefined
+}
+
+async function buildRequest(
+  input: RequestInfo | URL,
+  givenInit: RequestInit | undefined,
+  rewriteBody: FetchWithCaptureOptions['rewriteBody'],
+): Promise<BuiltRequest> {
+  const init = rewrittenInit(input, givenInit, rewriteBody)
+  const request = new Request(input, init)
+  return { init, request, requestBody: await captureRequestBody(request) }
+}
+
 export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof fetch {
   const { fetchImpl } = options
 
   return async (input, givenInit) => {
-    const init = rewrittenInit(input, givenInit, options.rewriteBody)
-    const request = new Request(input, init)
-    const requestBody = await captureRequestBody(request)
     const { actionId } = options
+    const attribution = {
+      source: options.source,
+      ...(actionId !== undefined ? { actionId } : {}),
+    }
+    const { init, request, requestBody } = await buildRequest(
+      input,
+      givenInit,
+      options.rewriteBody,
+    ).catch((err: unknown) => {
+      // No headers: the refused value is usually the key itself.
+      const unbuiltId = httpCallSink.beginCall({
+        method: methodOf(input, givenInit ?? {}),
+        url: input instanceof Request ? input.url : String(input),
+        requestHeaders: {},
+        ...attribution,
+      })
+      httpCallSink.failCall(unbuiltId, err)
+      throw err
+    })
     const id = httpCallSink.beginCall({
       method: request.method,
       url: request.url,
       requestHeaders: headersToRecord(request.headers),
       requestBody,
-      source: options.source,
-      ...(actionId !== undefined ? { actionId } : {}),
+      ...attribution,
     })
 
     try {
@@ -132,6 +171,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
             status: response.status,
             responseHeaders,
             streamed: true,
+            bodyCaptured: false,
           })
           return response
         }
@@ -155,7 +195,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
               responseHeaders,
               streamed: false,
             })
-            httpCallSink.failCall(id, String(err))
+            httpCallSink.failCall(id, failureFor(err, givenInit?.signal))
           }
           return response
         }
@@ -170,7 +210,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
               streamed: true,
             })
           } catch (err) {
-            httpCallSink.failCall(id, String(err))
+            httpCallSink.failCall(id, failureFor(err, givenInit?.signal))
           }
         })()
 
@@ -200,7 +240,7 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
 
       return response
     } catch (err) {
-      httpCallSink.failCall(id, String(err))
+      httpCallSink.failCall(id, failureFor(err, givenInit?.signal))
       throw err
     }
   }

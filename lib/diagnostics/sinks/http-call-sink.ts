@@ -1,10 +1,13 @@
 import { generateId } from '@/lib/ids'
-import { messageOf } from '@/lib/thrown'
+import { messageOf, stringifyThrown } from '@/lib/thrown'
 
+import { bodyBytesOf, estimateBodyBytes, setBodyBytes, stripToCeiling } from './http-body-bytes'
+import { evictionOrder } from './http-call-tiers'
 import {
   redactHeaders,
   redactResponseHeaders,
   redactSecretsInText,
+  redactUnparsedUrl,
   redactUrl,
 } from './http-redaction'
 import { isDiagnosticsEnabled } from '../core/gate'
@@ -12,7 +15,7 @@ import { logger } from '../core/logger'
 import { diagnosticsStore } from '../core/store'
 import type { HttpCall } from '../types'
 
-const HTTP_CALLS_CAP = 200
+const HTTP_CALLS_CAP = 500
 
 type BeginCallArgs = {
   method: string
@@ -29,6 +32,7 @@ type CompleteCallArgs = {
   responseBody?: unknown
   streamed?: boolean
   source?: string
+  bodyCaptured?: false
 }
 
 function snapshotBody(value: unknown): unknown {
@@ -40,35 +44,48 @@ function snapshotBody(value: unknown): unknown {
     try {
       return JSON.parse(JSON.stringify(value)) as unknown
     } catch {
-      return String(value)
+      return stringifyThrown(value)
     }
   }
+}
+
+// The text pass checks only http(s):// spans, so an unparseable URL is redacted by hand first.
+function safeRedactUrl(url: string): string {
+  try {
+    return redactUrl(url)
+  } catch {
+    return redactSecretsInText(redactUnparsedUrl(url))
+  }
+}
+
+function errorNameOf(error: unknown): string | undefined {
+  return error instanceof Error && typeof error.name === 'string' ? error.name : undefined
 }
 
 function appendHttpCall(row: HttpCall): void {
   diagnosticsStore.setState((state) => {
     if (state.httpCalls.length < HTTP_CALLS_CAP) {
-      return { httpCalls: [...state.httpCalls, row] }
+      return { httpCalls: stripToCeiling([...state.httpCalls, row], state.turnCaptures, row.id) }
     }
 
-    const residentActions = new Set(state.turnCaptures.map((capture) => capture.actionId))
-    const evictIdx = state.httpCalls.findIndex(
-      (candidate) =>
-        candidate.state !== 'in_flight' &&
-        (candidate.actionId === undefined || !residentActions.has(candidate.actionId)),
-    )
-
-    if (evictIdx === -1) {
+    const victimIdx = evictionOrder(state.httpCalls, state.turnCaptures).at(0)
+    if (victimIdx === undefined) {
       logger.debug('provider.http_call_buffer_full', { cap: HTTP_CALLS_CAP })
       return {}
     }
 
+    const victim = state.httpCalls[victimIdx]
+    const httpCalls = [
+      ...state.httpCalls.slice(0, victimIdx),
+      ...state.httpCalls.slice(victimIdx + 1),
+      row,
+    ]
     return {
-      httpCalls: [
-        ...state.httpCalls.slice(0, evictIdx),
-        ...state.httpCalls.slice(evictIdx + 1),
-        row,
-      ],
+      httpCalls: stripToCeiling(httpCalls, state.turnCaptures, row.id),
+      // A run started by this time may have lost calls.
+      ...(victim.actionId !== undefined
+        ? { lastEvictedTurnCallAt: Math.max(state.lastEvictedTurnCallAt ?? 0, victim.startedAt) }
+        : {}),
     }
   })
 }
@@ -84,10 +101,13 @@ function finalizeCall(
     const row = state.httpCalls[idx]
     const now = Date.now()
     const nextRow = update(row, row.startedAt, now)
+    // A failed row keeps its request body, so every replacement carries the row's estimate.
+    const completes = nextRow.state === 'completed'
+    const responseBytes = completes ? estimateBodyBytes(nextRow.responseBody) : 0
+    setBodyBytes(nextRow, bodyBytesOf(row) + responseBytes)
 
-    return {
-      httpCalls: [...state.httpCalls.slice(0, idx), nextRow, ...state.httpCalls.slice(idx + 1)],
-    }
+    const httpCalls = [...state.httpCalls.slice(0, idx), nextRow, ...state.httpCalls.slice(idx + 1)]
+    return { httpCalls: completes ? stripToCeiling(httpCalls, state.turnCaptures, id) : httpCalls }
   })
 }
 
@@ -100,7 +120,7 @@ export const httpCallSink = {
       id,
       startedAt: Date.now(),
       method: args.method,
-      url: redactUrl(args.url),
+      url: safeRedactUrl(args.url),
       requestHeaders: redactHeaders(args.requestHeaders),
       ...(args.requestBody !== undefined ? { requestBody: snapshotBody(args.requestBody) } : {}),
       ...(args.source !== undefined ? { source: args.source } : {}),
@@ -108,6 +128,7 @@ export const httpCallSink = {
       state: 'in_flight',
     }
 
+    setBodyBytes(row, estimateBodyBytes(row.requestBody))
     appendHttpCall(row)
     return id
   },
@@ -124,18 +145,21 @@ export const httpCallSink = {
         responseBody: snapshotBody(args.responseBody),
         streamed: args.streamed,
         source: args.source ?? row.source,
+        ...(args.bodyCaptured === false ? { bodyCaptured: false as const } : {}),
       }
     })
   },
 
   failCall(id: string, error: unknown): void {
     finalizeCall(id, (row, startedAt, now) => {
+      const errorName = errorNameOf(error)
       return {
         ...row,
         state: 'failed',
         endedAt: now,
         durationMs: now - startedAt,
         error: redactSecretsInText(messageOf(error)),
+        ...(errorName !== undefined ? { errorName } : {}),
       }
     })
   },

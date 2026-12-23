@@ -4,6 +4,7 @@ import type { GroupOutcome, PipelineAction } from '@/lib/actions/types'
 import { generationWindow, resolveModel, type ResolveModelConfig } from '@/lib/ai'
 import { cutChapterParts } from '@/lib/chapters'
 import { chapters, openRegionSeries, type DbCtx, type OpenRegionRow } from '@/lib/db'
+import { turnCaptureSink } from '@/lib/diagnostics'
 import { generationStore } from '@/lib/stores'
 
 import {
@@ -143,6 +144,12 @@ export async function* closeMetadataPhase(
   if (call.status !== 'ok') return call
 
   const sequenceNumber = await nextSequenceNumber(ctx.db, ctx.branchId)
+  // Before the cancel check and the group, so `ch. N` outlives a later cancel or failure.
+  turnCaptureSink.recordSummary(ctx.actionId, {
+    kind: 'chapter-close',
+    chapterId: range.chapterId,
+    sequenceNumber,
+  })
   const { title, summary, theme, keywords } = call.metadata
   const now = Date.now()
 

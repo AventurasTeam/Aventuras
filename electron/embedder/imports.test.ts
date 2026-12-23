@@ -20,6 +20,7 @@ import { embedderCallHandlers, type RunExclusive } from './handlers'
 import { createImportPicks } from './imports'
 import { __setPipelineFactoryForTest } from './service'
 import type { EmbedderBridge } from './types'
+import { mainLog } from '../observability/logger'
 
 // paths.ts imports electron's app for the default root; every test passes its own.
 vi.mock('electron', () => ({ app: {} }))
@@ -505,17 +506,17 @@ describe('import stage', () => {
     const dir = join(root, DIR_NAME)
     // Only the cleanup fails: the clear before the copy runs while no graph is staged.
     fsHook.failRm = (path) => path === dir && existsSync(join(dir, 'model.onnx'))
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(mainLog, 'warn').mockImplementation(() => {})
 
     await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: false,
       reason: 'disk',
       message: expect.stringContaining('tokenizer_config.json'),
     })
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining(dir),
-      expect.objectContaining({ message: 'EBUSY: resource busy or locked' }),
-    )
+    expect(warn).toHaveBeenCalledWith('embedder.import_cleanup_failed', {
+      dir,
+      error: 'EBUSY: resource busy or locked',
+    })
   })
 
   // The graph's target open is held until the cancel lands, so it lands before the read stream exists.

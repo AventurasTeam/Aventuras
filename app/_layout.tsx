@@ -5,6 +5,7 @@ import { getLocales } from 'expo-localization'
 import { useNavigationContainerRef, useRouter } from 'expo-router'
 import { useEffect, type ReactElement, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
+import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider, useResizeMode } from 'react-native-keyboard-controller'
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context'
@@ -27,10 +28,16 @@ import { useMemoryRunOutcomes } from '@/hooks/use-memory-run-outcomes'
 import { useMouseHistoryButtons } from '@/hooks/use-mouse-history-buttons'
 import { useOpenStoryLifetime } from '@/hooks/use-open-story-lifetime'
 import { appStackOf, type StackContainer } from '@/hooks/use-replace-story-stack'
-import { registerRejectionHandler, setTruncationSetWindowHandler, useBootstrap } from '@/lib/boot'
+import {
+  registerRejectionHandler,
+  setTruncationSetWindowHandler,
+  subscribeMainProcessLogs,
+  useBootstrap,
+} from '@/lib/boot'
 import { queryClient } from '@/lib/cache'
 import { DrizzleStudioDevTools, useDbMigrations } from '@/lib/db'
 import { DensityProvider } from '@/lib/density'
+import { HTTP_BODIES_BYTE_CEILING_NATIVE, setHttpBodyByteCeiling } from '@/lib/diagnostics'
 import { i18n, resolveOsUiLanguage, UiLanguageRebuildRoot } from '@/lib/i18n'
 import '@/lib/polyfills'
 import {
@@ -43,6 +50,9 @@ import { ThemeProvider, useReaderFontScaleRoot } from '@/lib/themes'
 
 // Read here, never in lib/: no module the unit project loads may import expo-localization.
 const OS_UI_LANGUAGE = resolveOsUiLanguage(getLocales().map((locale) => locale.languageTag))
+
+// Here, before boot's first captured call: lib/diagnostics and lib/boot can't import react-native.
+if (Platform.OS !== 'web') setHttpBodyByteCeiling(HTTP_BODIES_BYTE_CEILING_NATIVE)
 
 // `KeyboardProvider` on its own is inert on Android: the library only switches
 // the window into its managed resize mode when a consumer hook asks for it, and
@@ -100,6 +110,9 @@ export default function RootLayout() {
   // on app_settings being hydrated and can run before migrations finish.
   useEffect(() => registerRejectionHandler(), [])
   useEffect(() => registerKeyRepeatGuard(), [])
+  // Above the language rebuild and keyed on leaving loading, so no rebuild or reset resubscribes.
+  const bootLeftLoading = phase !== 'loading'
+  useEffect(() => (bootLeftLoading ? subscribeMainProcessLogs() : undefined), [bootLeftLoading])
   // The truncation toast's `Set window` goes through the focused route's unsaved-edit guard. It
   // settles: the toast calls it with no catch, so a throw would skip the toast's dismiss.
   useEffect(() => {

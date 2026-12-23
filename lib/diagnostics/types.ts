@@ -26,8 +26,14 @@ export type HttpCall = {
   status?: number | null
   responseHeaders?: Record<string, string>
   responseBody?: unknown
+  /** True once byte pressure stripped both bodies; every other field stays. */
+  bodiesEvicted?: boolean
   streamed?: boolean
+  /** A native stream completed at its headers: no response body; durationMs is time to headers. */
+  bodyCaptured?: false
   error?: string
+  /** The thrown `Error`'s `name`; absent when a non-`Error` was thrown. */
+  errorName?: string
 }
 
 export type PhaseEvent = {
@@ -37,15 +43,30 @@ export type PhaseEvent = {
   durationMs?: number
 }
 
+export type TurnCaptureSummary =
+  | {
+      kind: 'chapter-close'
+      chapterId: string
+      /** Set by the boundary phase on a re-run, by the metadata phase on a fresh close. */
+      sequenceNumber?: number
+      rerun?: boolean
+    }
+  | { kind: 'chapter-summary-regen'; chapterId: string; sequenceNumber: number }
+  | { kind: 'periodic-classifier'; fromPosition: number; toPosition: number }
+  | { kind: 'suggestion-refresh'; targetEntryId: string }
+  | { kind: 'translation-retry'; targetTable: string; targetId: string }
+
 export type TurnCapture = {
   actionId: string
-  // Pipeline kind: 'per-turn' | 'chapter-close' | 'periodic-classifier' | 'suggestion-refresh' | 'translation-retry'.
+  // Pipeline kind: 'per-turn' | 'chapter-close' | 'chapter-summary-regen' |
+  // 'periodic-classifier' | 'suggestion-refresh' | 'translation-retry'.
   kind: string
   branchId: string
   // Grouping key — the turn this run is attributed to. Undefined for a per-turn run
   // that never produced an entry.
   anchorEntryId?: string
   targetEntryId?: string
+  summary?: TurnCaptureSummary
   startedAt: number
   endedAt?: number
   outcome?: 'completed' | 'aborted' | 'failed'

@@ -810,8 +810,8 @@ in code; the Logs tab shows the fields as it shows any.
   catch that rethrows a typed error holding the cause and the list of
   prepared targets, each a table and a row id, and keeping the cause's
   message, which callers log. The port gains `describeWriteError(e)`
-  (`lib/pipeline/runtime/action-port.ts:12-58`), on the precedent of
-  `describeReplayError` (`:45`), bound in
+  (`lib/pipeline/runtime/action-port.ts:13-63`), on the precedent of
+  `describeReplayError` (`:46`), bound in
   `lib/actions/delta/action-port.ts`. It answers for that typed error
   and for nothing else, so a handler's throw, or a throw after the
   commit, is never described as a failed write. Nothing is stashed at
@@ -821,8 +821,9 @@ in code; the Logs tab shows the fields as it shows any.
   delta is several statements: the `deltas` row is inserted first, then
   the target row, then any cascade. Naming the action's table would
   blame the wrong one when the log insert fails.
-- **The row id is set only when exactly one prepared write targets the
-  parsed table.** That holds for one delta and for a group alike. A
+- **The row id is set only when exactly one prepared row is on the
+  parsed table**, counting rows, not writes. That holds for one delta
+  and for a group alike. A
   relationship create's id is minted by its handler, so it comes from
   the prepared outcome, never from the action.
 - **Where they show.** On `pipeline.phase_exception` always. On
@@ -837,8 +838,9 @@ in code; the Logs tab shows the fields as it shows any.
   parse leaves all three fields out and keeps the message.
 - **What counts as a prepared write.** The target row of each action
   and the rows a delete cascades to. The `deltas` log row doesn't
-  count: its id never exists after the rollback, so a failure parsed to
-  `deltas` carries its table and constraint and no row.
+  count: it logs the action rather than being one of its targets, so a
+  failure parsed to `deltas` carries its table and constraint and no
+  row.
 - **`constraintViolated` names the kind, then what SQLite names**:
   `UNIQUE t.a, t.b`, `NOT NULL t.a`, `CHECK name`, `FOREIGN KEY`.
   Canon's type comment carries the same shape since the canon pass.
@@ -1000,7 +1002,7 @@ docs are written.
 - **A failed write names what failed.** A UNIQUE and a NOT NULL
   failure each log their table and constraint on desktop and on
   Android; a CHECK failure logs its constraint; a failure with one
-  prepared write on the table logs its row. The fields are on
+  prepared row on the table logs its row. The fields are on
   `pipeline.phase_exception`. (7b.1: unit tests from the captured
   messages.)
 - **A retrieval failure is captured.** A story with no embedder set, a
@@ -1146,7 +1148,7 @@ docs are written.
   - **R3, the write-error mapper.** Attached at the orchestrator's
     catch from a typed error the action layer throws; the fields ride
     two existing log entries; table and constraint from the message;
-    the row only when one prepared write targets the table (C6). Canon:
+    the row only when one prepared row is on the table (C6). Canon:
     `generation-pipeline.md` (Fatal error categories), which said the
     Diagnostics UI renders the fields.
   - **R4, streamed bodies on native.** A streamed call on Android is

@@ -44,6 +44,7 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
+  turnCaptureSink,
 } from '@/lib/diagnostics'
 import {
   characterRelationshipsStore,
@@ -4656,5 +4657,77 @@ describe('periodicClassifierPhase — retried attempts', () => {
       },
     ])
     expect(result).toEqual({ status: 'aborted' })
+  })
+})
+
+describe("periodicClassifierPhase's run summary", () => {
+  const summary = () =>
+    getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === 'a1')?.summary
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    __resetRegistry()
+    __resetClassifierEmbedder()
+    clearBuffers()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    turnCaptureSink.beginTurn({ actionId: 'a1', kind: PERIODIC_CLASSIFIER_KIND, branchId: 'b1' })
+  })
+
+  afterEach(() => {
+    clearBuffers()
+  })
+
+  it("records the window's first and last turn positions", async () => {
+    const h = await ctxWith({ processedThrough: 2, headPosition: 6 })
+    vi.mocked(generateStructured).mockResolvedValue({
+      status: 'ok',
+      recoverable: [],
+      value: extraction(),
+    } as never)
+
+    const { result } = await drain(h.ctx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(summary()).toEqual({ kind: 'periodic-classifier', fromPosition: 3, toPosition: 6 })
+  })
+
+  it('keeps them when the pass fails', async () => {
+    const h = await ctxWith({ processedThrough: 2, headPosition: 6 })
+    vi.mocked(generateStructured).mockResolvedValue({
+      status: 'failed',
+      recoverable: [],
+      error: { tier: 'provider', reason: 'unknown', detail: 'rate limited' },
+    })
+
+    const { result } = await drain(h.ctx)
+
+    expect(result).toMatchObject({ status: 'failed' })
+    expect(summary()).toEqual({ kind: 'periodic-classifier', fromPosition: 3, toPosition: 6 })
+  })
+
+  // classifierWindowMaxEntries defaults to 20: the cut ends on e20, which the prompt never carries.
+  it("takes a truncated window's last turn, not the system row its cut claims", async () => {
+    const h = await ctxWith({ processedThrough: 0, headPosition: 25 })
+    await h.ctx.db.update(storyEntries).set({ kind: 'system' }).where(eq(storyEntries.id, 'e20'))
+    vi.mocked(generateStructured).mockResolvedValue({
+      status: 'ok',
+      recoverable: [],
+      value: extraction(),
+    } as never)
+
+    const { result } = await drain(h.ctx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(summary()).toEqual({ kind: 'periodic-classifier', fromPosition: 1, toPosition: 19 })
+  })
+
+  it('records nothing for an empty window', async () => {
+    const h = await ctxWith({ processedThrough: 3, headPosition: 3 })
+
+    const { result } = await drain(h.ctx)
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(generateStructured).not.toHaveBeenCalled()
+    expect(summary()).toBeUndefined()
   })
 })

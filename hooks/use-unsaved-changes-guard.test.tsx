@@ -42,6 +42,7 @@ function stubBridge() {
       reloadListeners.add(cb)
       return () => reloadListeners.delete(cb)
     }),
+    onMainLog: vi.fn(() => () => {}),
   }
   window.native = bridge
   return {

@@ -22,6 +22,7 @@ import { withKeyLocks } from './key-lock'
 import { rowRefs } from './live-refs'
 import { createdKey, resolveByActionKind, resolveByTable, type HandlerOutcome } from './registry'
 import { entityCascadeKeys, rowLock, type RowLockKey } from './row-locks'
+import { DeltaWriteError, type PreparedTarget } from './write-error'
 
 /** The runner's own refusals; a handler's code passes through beside them. */
 export const DELTA_REJECTION = {
@@ -142,6 +143,27 @@ function emitOutcomePatches(branchId: string, outcome: OkOutcome): void {
     resolveByTable(child.table)?.patcher?.(branchId, child.patch)
 }
 
+// Never the deltas log row: it logs the action rather than being one of its targets.
+function preparedTargets(outcomes: readonly OkOutcome[]): PreparedTarget[] {
+  return outcomes.flatMap((outcome) => [
+    { table: outcome.targetTable, id: outcome.targetId },
+    ...cascadedRows(outcome).map((child) => ({ table: child.table, id: child.patch.id })),
+  ])
+}
+
+// SQLite's message names no row, and the prepared outcomes are locals no caller sees.
+async function runWriteTransaction(
+  ctx: DbCtx,
+  ops: SqlOp[],
+  outcomes: readonly OkOutcome[],
+): Promise<void> {
+  try {
+    await ctx.runInTransaction(ops)
+  } catch (e) {
+    throw new DeltaWriteError(e, preparedTargets(outcomes))
+  }
+}
+
 // A user write can pass the reversal barrier just before it rises; the reversal settles these
 // before it reads the log, or it would restore over the write once its lock frees.
 const userWrites = new Set<Promise<unknown>>()
@@ -206,7 +228,7 @@ async function applyDeltaActionUnlocked(args: Args, ctx: DbCtx): Promise<Mutatio
     ...outcome.ops,
   ]
 
-  await ctx.runInTransaction(ops)
+  await runWriteTransaction(ctx, ops, [outcome])
 
   // A delta-logged write invalidates its branch's redo (data-model.md → Entry mutability &
   // rollback), cleared here so forward writers can't forget. Redo's re-insert bypasses it.
@@ -386,7 +408,11 @@ async function applyDeltaActionGroupUnlocked(
     ...outcome.ops,
   ])
 
-  await ctx.runInTransaction(ops)
+  await runWriteTransaction(
+    ctx,
+    ops,
+    prepared.map(({ outcome }) => outcome),
+  )
   undoRedoStore.clear(branchId)
   for (const { outcome } of prepared) emitOutcomePatches(branchId, outcome)
   return { status: 'ok', outcomes }

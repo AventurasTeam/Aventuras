@@ -15,4 +15,26 @@ describe('lib/diagnostics public-API surface', () => {
     expect(typeof diagnostics.clearBuffers).toBe('function')
     expect(typeof diagnostics.logger).toBe('object')
   })
+
+  it('exposes the log cap and the call-eviction mark', async () => {
+    const diagnostics = await import('@/lib/diagnostics')
+    expect(diagnostics.LOG_ENTRIES_CAP).toBe(500)
+    expect(diagnostics.getDiagnosticsSnapshot().lastEvictedTurnCallAt).toBeNull()
+  })
+
+  it('exposes the retained-body byte ceilings and their setter', async () => {
+    const diagnostics = await import('@/lib/diagnostics')
+    expect(diagnostics.HTTP_BODIES_BYTE_CEILING_DESKTOP).toBe(50 * 1024 * 1024)
+    expect(diagnostics.HTTP_BODIES_BYTE_CEILING_NATIVE).toBe(20 * 1024 * 1024)
+    expect(typeof diagnostics.setHttpBodyByteCeiling).toBe('function')
+  })
+
+  it('exposes the main-process ingest and the subsystem tuple, not the logger internals', async () => {
+    const diagnostics = await import('@/lib/diagnostics')
+    expect(typeof diagnostics.ingestMainLog).toBe('function')
+    expect(diagnostics.LOG_SUBSYSTEMS).toContain('embedder')
+    expect('emit' in diagnostics).toBe(false)
+    expect('isGated' in diagnostics).toBe(false)
+    expect('ALWAYS_RECORDED' in diagnostics).toBe(false)
+  })
 })

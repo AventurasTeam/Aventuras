@@ -376,8 +376,11 @@ buffer," not "what the run emitted."
   whenever a turn-attributed `HttpCall` is whole-row evicted past the
   500-row cap (reset on `clearBuffers()`) and `earliestRunStartedAt` is
   `run.startedAt` (run-scope) or `min(runs.startedAt)` (turn-scope).
-  Using the eviction watermark avoids false positives on zero-call runs
-  and stays exact under tiered eviction. Calls whose bodies were
+  Using the eviction watermark avoids false positives on zero-call runs.
+  Under tiered eviction it is conservative, not exact: a run that lost a
+  call always shows the caveat, but a whole-row eviction of a later
+  run's call raises the watermark past an older run that lost nothing,
+  which shows it too. Calls whose bodies were
   stripped on byte pressure remain in the list and carry an inline
   eviction note on expand (see
   [Row expansion — tablet+ (Call log)](#row-expansion--tablet-call-log)).

@@ -29,6 +29,7 @@ import type {
   EmbedderAttestationRequest,
   EmbedderManifestInput,
 } from './types'
+import { mainLog } from '../observability/logger'
 
 // downloads.ts imports ./paths, which imports electron's app; the writer never reads it.
 vi.mock('electron', () => ({ app: {} }))
@@ -583,7 +584,7 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
     })
     const dir = freshDir()
     writeFileSync(join(dir, 'model.onnx.part'), PAYLOAD)
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(mainLog, 'warn').mockImplementation(() => {})
     fsHook.failPartRm = true
 
     try {
@@ -602,10 +603,10 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
       }
 
       await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining(join(dir, 'model.onnx.part')),
-        expect.objectContaining({ message: 'EBUSY: part held' }),
-      )
+      expect(warn).toHaveBeenCalledWith('embedder.file_cleanup_failed', {
+        file: join(dir, 'model.onnx.part'),
+        error: 'EBUSY: part held',
+      })
     } finally {
       fsHook.failPartRm = false
       warn.mockRestore()

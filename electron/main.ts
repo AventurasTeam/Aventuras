@@ -32,6 +32,12 @@ import { evictPipeline, listInstalled, removeInstalledModel } from './embedder/s
 import type { EmbedderPersistInstallArgs } from './embedder/types'
 import { mainStringsFor, resolveMainLanguage, type MainStrings } from './main-strings'
 import { NATIVE_CHANNELS } from './native/channels'
+import { subscribeMainLogs, unsubscribeMainLogs } from './observability/logger'
+import {
+  MAIN_REJECTION_MESSAGE,
+  MAIN_REJECTION_SWITCH,
+  registerMainRejectionHandler,
+} from './observability/rejection-handler'
 import { appResponseHeaders } from './response-headers'
 
 // Abort handles for in-flight downloads, so a renderer cancel actually stops
@@ -58,6 +64,15 @@ if (isDev) app.setName('aventuras-dev')
 // so it quits before initDb. After setName: dev and an installed build must not block each other.
 const isPrimaryInstance = app.requestSingleInstanceLock()
 if (!isPrimaryInstance) app.quit()
+
+// Before whenReady: a promise detached during boot or the first window's setup reaches the log.
+if (isPrimaryInstance) {
+  registerMainRejectionHandler()
+  // Raises one before any window exists, so a packaged build can show the buffer's drain.
+  if (app.commandLine.hasSwitch(MAIN_REJECTION_SWITCH)) {
+    void Promise.reject(new Error(MAIN_REJECTION_MESSAGE))
+  }
+}
 
 app.on('second-instance', () => {
   const win = BrowserWindow.getAllWindows()[0]
@@ -345,6 +360,8 @@ async function boot(): Promise<void> {
     target.guard.confirmedReload = true
     target.win.webContents.reload()
   })
+  ipcMain.on(NATIVE_CHANNELS.subscribeMainLogs, (event) => subscribeMainLogs(event.sender))
+  ipcMain.on(NATIVE_CHANNELS.unsubscribeMainLogs, (event) => unsubscribeMainLogs(event.sender))
   ipcMain.handle('db:query', (_e, sql: string, params: unknown[], method: DbProxyMethod) =>
     dbQuery(sql, params, method),
   )

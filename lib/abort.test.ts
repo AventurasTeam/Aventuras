@@ -90,6 +90,17 @@ describe('abortCauseOf under an AbortController that drops the reason', () => {
     expect(abortCauseOf(bounded.signal)).toBe('stop')
   })
 
+  // fetch rejects some time after the bound fires, and a stop can land in between.
+  it('keeps an expiry a timeout when the outer stops after it', () => {
+    const outer = new AbortController()
+    const bounded = boundedSignal(outer.signal, 1000)
+    vi.advanceTimersByTime(1000)
+    outer.abort()
+
+    expect(bounded.expired()).toBe(true)
+    expect(abortCauseOf(bounded.signal)).toBe('timeout')
+  })
+
   it('carries an outer expiry through the relay', () => {
     const outer = boundedSignal(undefined, 1000)
     const inner = boundedSignal(outer.signal, 5000)
@@ -98,6 +109,44 @@ describe('abortCauseOf under an AbortController that drops the reason', () => {
     expect(inner.signal.aborted).toBe(true)
     expect(inner.expired()).toBe(false)
     expect(abortCauseOf(inner.signal)).toBe('timeout')
+  })
+
+  it('carries an outer expiry through linkedAbort', () => {
+    const outer = boundedSignal(undefined, 1000)
+    const linked = linkedAbort(outer.signal)
+    vi.advanceTimersByTime(1000)
+
+    expect(linked.signal.aborted).toBe(true)
+    expect(abortCauseOf(linked.signal)).toBe('timeout')
+  })
+
+  it('carries an expiry linkedAbort is handed after it fired', () => {
+    const outer = boundedSignal(undefined, 1000)
+    vi.advanceTimersByTime(1000)
+
+    const linked = linkedAbort(outer.signal)
+
+    expect(linked.signal.aborted).toBe(true)
+    expect(abortCauseOf(linked.signal)).toBe('timeout')
+  })
+
+  it('reads an outer stop through linkedAbort as a stop', () => {
+    const outer = new AbortController()
+    const linked = linkedAbort(outer.signal)
+    outer.abort()
+
+    expect(abortCauseOf(linked.signal)).toBe('stop')
+  })
+
+  // A chunk's failure aborts its siblings; the caller's bound can still expire before dispose.
+  it("keeps linkedAbort's own abort() a stop when the outer expires after it", () => {
+    const outer = boundedSignal(undefined, 1000)
+    const linked = linkedAbort(outer.signal)
+    linked.abort()
+    vi.advanceTimersByTime(1000)
+
+    expect(outer.signal.aborted).toBe(true)
+    expect(abortCauseOf(linked.signal)).toBe('stop')
   })
 })
 

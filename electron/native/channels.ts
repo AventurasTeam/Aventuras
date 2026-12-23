@@ -10,4 +10,7 @@ export const NATIVE_CHANNELS = {
   closeRequested: 'native:close-requested',
   confirmReload: 'native:confirm-reload',
   reloadRequested: 'native:reload-requested',
+  subscribeMainLogs: 'native:subscribe-main-logs',
+  unsubscribeMainLogs: 'native:unsubscribe-main-logs',
+  mainLog: 'native:main-log',
 } as const

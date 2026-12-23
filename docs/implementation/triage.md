@@ -94,3 +94,27 @@ slice-planning gate forces its resolution before that slice is planned.
   check. No spec hits it today. Found at Slice 7.13's harness work
   (2026-12-18). **Settled by** the first spec that drives NanoGPT
   through the mock, answering that route as the provider does. Narrower than stated: until a spec opts into a catalog the route answers 404, as every non-chat path does, so today a NanoGPT `Test` at the mock fails its key check. Held by the 2026-12-20 triage pass, with the settle above as its revisit trigger.
+
+- **`electron/bundle-path.test.ts` leaves a temp folder behind on every
+  run.** Its `beforeAll` (`:13`) makes an `aventuras-bundle-path-*`
+  folder under the system temp directory, and nothing removes it; 627
+  had built up on one machine. Found at Slice 7b.1's review
+  (2026-12-23). **Settled by** an `afterAll` that removes the folder.
+
+- **Four model-card test titles read "answered NaN".** The status table
+  in `lib/embedder/download/model-card.test.ts` titles its cases with
+  `%i` (`:335`), which takes the row's target column, not its status, so
+  the four titles show `NaN` and the two metadata cases share one name.
+  Found at Slice 7b.1's review (2026-12-23). **Settled by** a title
+  that names the status column (`%s` for each column, or `$status`).
+
+- **`redactUrl` can encode a key past the text scrub.** When a query
+  value matches a registered secret, `redactUrl`
+  (`lib/diagnostics/sinks/http-redaction.ts`) rebuilds the whole query,
+  which percent-encodes the other values too. A second value that holds
+  the key among other text then no longer matches the raw substring
+  pass: `?key=private/token&note=prefix-private/token` comes out as
+  `key=***&note=prefix-private%2Ftoken`. It needs a key with characters
+  a query encodes, and that key twice in one URL; nothing in the app
+  builds one. Found at Slice 7b.1's review (2026-12-23). **Settled by**
+  using `redactRawQuery` there, which the unparseable path has.

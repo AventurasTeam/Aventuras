@@ -9,6 +9,12 @@ import { runProviderCall } from '@/lib/ai/transport/provider-call'
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
 import { chapters, deltas, storyEntries, type Delta } from '@/lib/db'
 import {
+  __resetDiagnosticsGate,
+  clearBuffers,
+  configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
+} from '@/lib/diagnostics'
+import {
   appSettingsStore,
   chaptersStore,
   currentStoryStore,
@@ -592,6 +598,61 @@ describe('a close whose group does not land whole', () => {
       [...entriesStore.getEntries(f.branchId).values()].every((e) => e.chapterId === null),
     ).toBe(true)
     expect(chaptersStore.getChapters(f.branchId).size).toBe(0)
+  })
+})
+
+// observability.md → Run summary and outcome reporting: `ch. N` survives a later failure.
+describe("a close's run summary", () => {
+  const summaryOf = (actionId: string) =>
+    getDiagnosticsSnapshot().turnCaptures.find((t) => t.actionId === actionId)?.summary
+
+  beforeEach(() => {
+    clearBuffers()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+  })
+
+  afterEach(() => {
+    clearBuffers()
+    __resetDiagnosticsGate()
+    configureDeltaActionPort(realDeltaActionPort())
+  })
+
+  it('holds the chapter and its number once the close commits', async () => {
+    const run = await runClose(f.replyIds[2]!)
+
+    expect(run.outcome).toBe('completed')
+    const [row] = await chapterRows()
+    expect(summaryOf(run.actionId)).toEqual({
+      kind: 'chapter-close',
+      chapterId: row!.id,
+      sequenceNumber: 1,
+    })
+  })
+
+  it('keeps both when a phase after metadata fails', async () => {
+    // The report phase's single write is the close's only applyDeltaAction call.
+    configureDeltaActionPort({
+      ...realDeltaActionPort(),
+      applyDeltaAction: async (args, ctx) => {
+        if (args.action.kind === 'updateChapter') throw new Error('report write failed')
+        return realDeltaActionPort().applyDeltaAction(args, ctx)
+      },
+    })
+    const writes = recordWrites()
+
+    const run = await runClose(f.replyIds[2]!)
+
+    expect(run.outcome).toBe('failed')
+    expect(run.error).toMatchObject({ kind: 'action-layer', detail: 'report write failed' })
+    const [group] = writes
+    expect(group?.actions[0]).toEqual(['createChapter', expect.any(String), 'chapter_close'])
+    // Reversed with the run: the summary is all that still names the chapter.
+    expect(await chapterRows()).toEqual([])
+    expect(summaryOf(run.actionId)).toEqual({
+      kind: 'chapter-close',
+      chapterId: group!.actions[0]![1],
+      sequenceNumber: 1,
+    })
   })
 })
 

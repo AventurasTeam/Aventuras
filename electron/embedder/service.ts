@@ -7,6 +7,7 @@ import type { RunExclusive } from './handlers'
 import { embeddersRoot, requireListedModelDir } from './paths'
 import { messageOf } from './thrown'
 import type { EmbedderErrorEnvelope, EmbedderInstalledFolder, EmbedderRemoveResult } from './types'
+import { mainLog } from '../observability/logger'
 
 type EmbeddingTensor = { tolist(): number[][]; dims: number[] }
 
@@ -116,7 +117,7 @@ async function settleDisposal(modelDir: string, entry: Promise<FeaturePipeline>)
     await pipe.dispose?.()
   } catch (error) {
     // The remove goes on: POSIX deletes open files; on Windows the delete reports a held one.
-    console.warn(`[embedder] releasing the pipeline for ${modelDir} failed:`, error)
+    mainLog.warn('embedder.session_release_failed', { dir: modelDir, error: messageOf(error) })
   }
 }
 
@@ -544,7 +545,10 @@ export function listInstalled(root: string = embeddersRoot()): EmbedderInstalled
     } catch (error) {
       // Drop only this folder; a remove beside the scan (ENOENT) is no fault worth a trace.
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        console.warn(`[embedder] listing skipped ${entry.name}:`, error)
+        mainLog.warn('embedder.installed_entry_skipped', {
+          dir: entry.name,
+          error: messageOf(error),
+        })
       }
     }
   }

@@ -2,6 +2,7 @@ import { and, desc, eq } from 'drizzle-orm'
 
 import { canEndChapter, closeCandidates, fallbackChapterEnd } from '@/lib/chapters'
 import { chapters, deltas, openRegionSeries } from '@/lib/db'
+import { turnCaptureSink } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 import { generationStore } from '@/lib/stores'
 
@@ -28,7 +29,9 @@ function refuseStalePick(branchId: string, detail: string): PhaseResult {
 }
 
 function parkRange(ctx: PhaseContext, startEntryId: string, endEntryId: string): PhaseResult {
-  setCloseRange(ctx.intermediates, { chapterId: generateId('chap'), startEntryId, endEntryId })
+  const chapterId = generateId('chap')
+  setCloseRange(ctx.intermediates, { chapterId, startEntryId, endEntryId })
+  turnCaptureSink.recordSummary(ctx.actionId, { kind: 'chapter-close', chapterId })
   return { status: 'completed' }
 }
 
@@ -44,6 +47,13 @@ async function parkRerunRange(ctx: PhaseContext, chapterId: string): Promise<Pha
     .where(and(eq(chapters.branchId, ctx.branchId), eq(chapters.id, chapterId)))
   if (!chapter)
     return refuse(`chapter-close: no chapter ${chapterId} to re-run on branch ${ctx.branchId}`)
+  // Before the refusals below, so a refused re-run still names its chapter.
+  turnCaptureSink.recordSummary(ctx.actionId, {
+    kind: 'chapter-close',
+    chapterId,
+    sequenceNumber: chapter.sequenceNumber,
+    rerun: true,
+  })
   const [latest] = await ctx.db
     .select({ sequenceNumber: chapters.sequenceNumber })
     .from(chapters)
