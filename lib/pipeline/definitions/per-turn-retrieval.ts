@@ -79,6 +79,8 @@ async function* boundedRetrieval(
   const { branchId } = ctx
   const { open, entries, entities } = set
   const tail = entries.at(-1)
+  // Taken with the working set: another branch opened mid-turn refills the store.
+  const chapters = chaptersStore.getChapters(branchId)
 
   // Declared early: a pass that fails before reaching these is still captured (probe.md → Failed
   // captures).
@@ -115,7 +117,7 @@ async function* boundedRetrieval(
         entryNumber: tail.position,
         // Q1's guard: any other kind at the tail means this turn has no action of its own.
         userAction: tail.kind === 'user_action' ? tail.content : null,
-        chapterNumber: openChapterNumber([...chaptersStore.getChapters(branchId).values()]),
+        chapterNumber: openChapterNumber([...chapters.values()]),
         capturedAt: Date.now(),
         appGateOn,
         storyGateOn,

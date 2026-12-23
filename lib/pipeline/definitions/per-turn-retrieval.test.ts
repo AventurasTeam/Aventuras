@@ -3742,6 +3742,23 @@ describe('retrieval phase — what a capture is listed by', () => {
     expect(payload.chapter_number).toBe(4)
   })
 
+  // Another branch of the story opens under a running turn and refills the stores.
+  it("numbers the chapter open at the turn's start when another branch opens mid-pass", async () => {
+    const { sqlite, runInTransaction } = await openProbedStory()
+    chaptersStore.hydrate(
+      'b1',
+      [1, 2, 3].map((n) => storeChapter(n)),
+    )
+    runRetrievalMock.mockImplementationOnce(async () => {
+      chaptersStore.hydrate('b2', [])
+      return OK_OUTCOME
+    })
+
+    await runRetrievalPhase(undefined, runInTransaction)
+
+    expect(onlyCapture(sqlite).payload.chapter_number).toBe(4)
+  })
+
   it("carries the time it was taken and the story's buffer settings", async () => {
     const { sqlite, runInTransaction } = await probeDb()
     setAppGate(true)
