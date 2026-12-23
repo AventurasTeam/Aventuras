@@ -46,7 +46,7 @@ function snapshotBody(value: unknown): unknown {
   }
 }
 
-// A provider can quote the key it refused; a reply under 400 is the model's text, kept as it came.
+// A refusal can quote the key; in a reply, a key that is also a word would blank that word.
 function storedResponseBody(status: number, responseBody: unknown): unknown {
   return status >= 400 && typeof responseBody === 'string'
     ? redactSecretsInText(responseBody)

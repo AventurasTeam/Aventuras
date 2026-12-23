@@ -106,7 +106,7 @@ async function failedTurn(respond: (request: RecordedRequest) => Response): Prom
 const loggedDetail = (kind: string, field = 'errorDetail'): unknown =>
   getDiagnosticsSnapshot().logEntries.find((entry) => entry.kind === kind)?.fields?.[field]
 
-/** Everything diagnostics hold (logs, calls, turn captures) and every row the story keeps, as text. */
+/** All diagnostics hold (logs, calls, turn captures) and the entry and branch rows, as text. */
 const heldAndSaved = (): string =>
   JSON.stringify([
     getDiagnosticsSnapshot(),
