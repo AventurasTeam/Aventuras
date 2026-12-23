@@ -96,8 +96,13 @@ export function createScrollOwner({ scroller, indexOf, rowOf, rowAt }: ScrollOwn
     if (restTimer !== null) return
     restTimer = setTimeout(() => {
       restTimer = null
-      if (midGesture()) atRest()
-      else hold()
+      if (midGesture()) {
+        atRest()
+        return
+      }
+      // No render brought this on: rows may have measured since the last one.
+      collect()
+      hold()
     }, REST_MS)
   }
 
@@ -112,22 +117,25 @@ export function createScrollOwner({ scroller, indexOf, rowOf, rowAt }: ScrollOwn
       ownWrite = before
       lastOffset = before
     }
-    if (Math.abs(owed) < 1) return
-    if (midGesture()) {
-      atRest()
-      return
+    if (Math.abs(owed) >= 1) {
+      if (midGesture()) {
+        atRest()
+        return
+      }
+      el.scrollTop = anchoredScrollTop({
+        scrollTop: before,
+        anchorStartBefore: anchor.start - owed,
+        anchorStartAfter: anchor.start,
+      })
+      const after = el.scrollTop
+      if (after !== before) ownWrite = after
+      // A pixel's rounding stays owed; what the list's end refused is given up, or it would land as a
+      // jump once the user scrolls away from the end.
+      const left = owed - (after - before)
+      owed = Math.abs(left) < 1 ? left : 0
     }
-    el.scrollTop = anchoredScrollTop({
-      scrollTop: before,
-      anchorStartBefore: anchor.start - owed,
-      anchorStartAfter: anchor.start,
-    })
-    lastOffset = el.scrollTop
-    if (lastOffset !== before) ownWrite = lastOffset
-    // A pixel's rounding stays owed; what the list's end refused is given up, or it would land as a
-    // jump once the user scrolls away from the end.
-    const left = owed - (lastOffset - before)
-    owed = Math.abs(left) < 1 ? left : 0
+    // Nothing is owed: hold the row at the top now, which a correction or a clamp can have changed.
+    pick()
   }
 
   function endTouch(event: Event): void {

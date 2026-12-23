@@ -147,6 +147,63 @@ describe('createScrollOwner', () => {
     expect(scroller.scrollTop).toBe(150)
   })
 
+  it('holds the row at the top of the view after the browser settled a whole correction', () => {
+    const { scroller, starts, owner, scrollTo } = listOf([0, 100, 400])
+    scroller.scrollHeight = 750
+    scrollTo(350)
+    owner.onRender(KEYS, true)
+    vi.advanceTimersByTime(400)
+
+    // Row b closes at the very end of the list, which the browser clamps to its new end.
+    starts[2] = 140
+    scroller.scrollHeight = 490
+    scroller.scrollTop = 90
+    owner.onRender(KEYS, true)
+    expect(scroller.scrollTop).toBe(90)
+
+    // It opens again, below the top of the view.
+    starts[2] = 400
+    scroller.scrollHeight = 750
+    owner.onRender(KEYS, true)
+    expect(scroller.scrollTop).toBe(90)
+  })
+
+  it('keeps holding the row after a closed one while a finger delays the correction', () => {
+    const { target, lift } = liftableTouch()
+    const { scroller, starts, owner, scrollTo } = listOf([0, 300, 400])
+    owner.holdTouch(target)
+    scrollTo(290)
+    owner.onRender(KEYS, true)
+
+    // Row a closes from 300 to 40, then row b opens by 50.
+    starts[1] = 40
+    starts[2] = 140
+    owner.onRender(KEYS, true)
+    owner.onRender(KEYS, true)
+    starts[2] = 190
+    owner.onRender(KEYS, true)
+    lift()
+    vi.advanceTimersByTime(400)
+
+    expect(scroller.scrollTop).toBe(30)
+  })
+
+  it('counts a shift measured but not rendered when the rest window ends', () => {
+    const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
+    scrollTo(150)
+    owner.onRender(KEYS, true)
+    starts[1] = 130
+    starts[2] = 230
+    owner.onRender(KEYS, true)
+
+    starts[1] = 150
+    starts[2] = 250
+    vi.advanceTimersByTime(400)
+    owner.onRender(KEYS, true)
+
+    expect(scroller.scrollTop).toBe(200)
+  })
+
   it('still owes a shift that a scroll event meets before its render', () => {
     const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
     scrollTo(150)

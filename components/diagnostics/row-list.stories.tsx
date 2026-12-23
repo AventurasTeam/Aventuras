@@ -761,7 +761,7 @@ export const ClosingAFarRowKeepsTheOpenedOneInPlace: Story = {
 async function openRow30(past: number) {
   await screen.findByRole('list', {}, WAIT)
   await scrollListTo(1200)
-  pressNow('Row 30')
+  if (screen.queryByText('Row 30 details') === null) pressNow('Row 30')
   await settle()
   const header = headerTop('demo-row-row-30') - scroller().getBoundingClientRect().top
   scroller().scrollTop += header + past
@@ -779,8 +779,10 @@ async function furthestWhilePressing(label: string, watched: string) {
     requestAnimationFrame(sample)
   }
   requestAnimationFrame(sample)
-  await userEvent.click(screen.getByRole('button', { name: label }))
-  await waitFor(() => expect(screen.queryByText('Row 30 details')).toBeNull(), WAIT)
+  const button = screen.getByRole('button', { name: label })
+  const wasOpen = button.getAttribute('aria-expanded')
+  await userEvent.click(button)
+  await waitFor(() => expect(button).not.toHaveAttribute('aria-expanded', wasOpen), WAIT)
   await settle()
   watching = false
   return { furthest, drift: drift(row) }
@@ -802,6 +804,42 @@ export const OpeningTheNextRowKeepsItsHeaderInPlace: Story = {
     const closing = await furthestWhilePressing('Row 31', 'demo-row-row-31')
     await expect(screen.queryByText('Row 31 details')).toBeNull()
     await expect(closing.furthest).toBeLessThanOrEqual(1)
+  },
+}
+
+/**
+ * After such a press the view has moved up over other rows. Pressing one of those, with the open
+ * row's header in view, holds as any press does.
+ */
+export const PressingARowAboveTheOpenedOneHoldsItsHeader: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    for (const above of [30, 29]) {
+      await openRow30(100)
+      await furthestWhilePressing('Row 31', 'demo-row-row-31')
+      const pressed = await furthestWhilePressing(`Row ${above}`, `demo-row-row-${above}`)
+      await expect(screen.getByText(`Row ${above} details`)).toBeVisible()
+      await expect(pressed.furthest).toBeLessThanOrEqual(1)
+    }
+  },
+}
+
+/** A press that brings the list back to its top leaves it there: the next new row shows. */
+export const InsertAfterAPressThatLandsAtTheTopShows: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    pressNow('Row 1')
+    await settle()
+    await scrollListTo(101)
+    await userEvent.click(screen.getByRole('button', { name: 'Row 2' }))
+    await waitFor(() => expect(scroller().scrollTop).toBe(0), WAIT)
+    await settle()
+
+    pressNow(ADD_TOP)
+    await settle()
+    await expect(scroller().scrollTop).toBe(0)
+    await expectAtTheTop('new-0')
   },
 }
 
