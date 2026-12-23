@@ -3,9 +3,7 @@
  * and push the branch and tag together. Refuses to run from any other branch.
  *
  * Usage:
- *   npm run release -- <major|minor|patch|prerelease|X.Y.Z> [--dry-run]
- *
- * Note the `--`: without it npm eats the flags before the script sees them.
+ *   node scripts/release.js <major|minor|patch|prerelease|X.Y.Z> [--dry-run]
  *
  * ADR(releases-run-in-actions): create-release.yml runs this. GitHub rejects the push from anyone
  * else, so only `--dry-run` is useful locally.
@@ -91,7 +89,7 @@ const { ref: REMOTE, label: REMOTE_LABEL } = pickReleaseRemote(tryGit('remote', 
 if (unknownArgs.length > 0) {
   fail(
     `Unrecognised argument${unknownArgs.length > 1 ? 's' : ''}: ${unknownArgs.join(', ')}`,
-    `Usage: npm run release -- <major|minor|patch|prerelease|X.Y.Z> [${KNOWN_FLAGS.join('] [')}]`,
+    `Usage: node scripts/release.js <major|minor|patch|prerelease|X.Y.Z> [${KNOWN_FLAGS.join('] [')}]`,
   )
 }
 
@@ -101,7 +99,7 @@ const currentVersion = JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version
 if (!inputArg) {
   fail(
     'No version or bump type given.',
-    'Usage: npm run release -- <major|minor|patch|prerelease|X.Y.Z> [--dry-run]',
+    'Usage: node scripts/release.js <major|minor|patch|prerelease|X.Y.Z> [--dry-run]',
   )
 }
 

@@ -235,8 +235,7 @@ The workflow runs `scripts/release.js`, which:
    released and the tag can never point at a commit `master` lacks.
 
 To run the checks and stop, check `dry-run` when starting the workflow, or run
-`npm run release -- <patch|minor|major|prerelease|x.y.z> --dry-run` locally. Note the `--`: without
-it npm consumes the flags before the script sees them.
+`node scripts/release.js <patch|minor|major|prerelease|x.y.z> --dry-run` locally.
 
 Every precondition — a clean tree, a version that moves forward, a tag that does not already exist
 locally **or on the remote**, and a remote branch that is an ancestor of the local one — is checked

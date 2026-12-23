@@ -79,7 +79,6 @@ npx tauri dev
 | `npm test`        | test suite (Vitest)                                                |
 | `npm run lint`    | `lint:ts` (ESLint) and `lint:rust` (rustfmt, Clippy); `:fix` fixes |
 | `npm run format`  | Prettier                                                           |
-| `npm run release` | version bump, tag and push                                         |
 
 Desktop builds are `npx tauri build`; Android and iOS are documented in
 [docs/development/release.md](docs/development/release.md). iOS produces an **unsigned**
