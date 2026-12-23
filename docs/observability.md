@@ -1610,7 +1610,8 @@ The in-memory-only stance changes the privacy profile materially.
 
 - **A provider's error text can quote the key it refused**, and it
   outlives the call: it is logged, shown, and saved in the story, as a
-  failure entry's `systemFailure.detail` or the classifier's last error.
+  failure entry's `systemFailure.detail`, the classifier's last error, or
+  the state report of a reply whose fallback classifier failed.
   `describeProviderError` and `recognizeOverflow`
   (`lib/ai/transport/classify-provider-error.ts`) build that text for
   every generation and embed call, and pass it through

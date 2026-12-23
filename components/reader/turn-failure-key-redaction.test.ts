@@ -10,7 +10,11 @@ import { createTestDb, makeCallback } from '@/lib/db/__tests__/test-db'
 import { __resetHttpCallKnownSecrets, getDiagnosticsSnapshot } from '@/lib/diagnostics'
 import type { PipelineError, RunCtx } from '@/lib/pipeline'
 import { expectRan, resetSingletons } from '@/lib/pipeline/__tests__/harness'
-import { recordingFetch, type RecordedRequest } from '@/lib/pipeline/__tests__/recording-fetch'
+import {
+  recordingFetch,
+  sseReply,
+  type RecordedRequest,
+} from '@/lib/pipeline/__tests__/recording-fetch'
 import { currentStoryStore, entriesStore, hydrateAppSettings, rehydrateStories } from '@/lib/stores'
 
 import { describeTurnFailure, toSystemFailureMeta } from './system-entry-actions'
@@ -106,16 +110,17 @@ async function failedTurn(respond: (request: RecordedRequest) => Response): Prom
 const loggedDetail = (kind: string, field = 'errorDetail'): unknown =>
   getDiagnosticsSnapshot().logEntries.find((entry) => entry.kind === kind)?.fields?.[field]
 
-/** All diagnostics hold (logs, calls, turn captures) and the entry and branch rows, as text. */
+/** All diagnostics hold (logs, calls, turn captures) and the entry, branch and delta rows, as text. */
 const heldAndSaved = (): string =>
   JSON.stringify([
     getDiagnosticsSnapshot(),
     sqlite.prepare('SELECT * FROM story_entries').all(),
     sqlite.prepare('SELECT * FROM branches').all(),
+    sqlite.prepare('SELECT * FROM deltas').all(),
   ])
 
 // observability.md → Net effect.
-describe("what a failed turn leaves behind, when the provider's error quotes the key", () => {
+describe("what a refused call leaves behind, when the provider's error quotes the key", () => {
   beforeEach(async () => {
     resetSingletons()
     __resetHttpCallKnownSecrets()
@@ -191,6 +196,34 @@ describe("what a failed turn leaves behind, when the provider's error quotes the
     expect(loggedDetail('provider.context_window', 'detail')).toBe(detail)
     expect(loggedDetail('pipeline.phase_failed')).toContain(detail)
     expect(savedDetail).toContain(detail)
+    expect(heldAndSaved()).not.toContain(KEY)
+  })
+
+  // The turn stands, so its reply's state report and delta keep the text for good.
+  it("hides it when a completed turn's fallback classifier is refused", async () => {
+    const server = recordingFetch((request) => {
+      if (isEmbed(request)) return embeddings(request)
+      return request.body.stream === true
+        ? sseReply(['The gate swings open.'])
+        : refusal(401, { message: `Incorrect API key provided: ${KEY}.` })
+    })
+    vi.stubGlobal('fetch', server.fetch)
+
+    expect(expectRan(await submitTurn(BRANCH, SUBMISSION, ctx)).outcome).toBe('completed')
+
+    const [reply] = await ctx.db
+      .select()
+      .from(storyEntries)
+      .where(eq(storyEntries.kind, 'ai_reply'))
+    expect(reply?.metadata?.stateReport?.failedFields).toEqual([
+      {
+        field: 'classifier',
+        detail: 'classifier call failed: APICallError: Incorrect API key provided: ***.',
+      },
+    ])
+    expect(loggedDetail('classifier.piggyback_fallback_failed')).toBe(
+      'APICallError: Incorrect API key provided: ***.',
+    )
     expect(heldAndSaved()).not.toContain(KEY)
   })
 })
