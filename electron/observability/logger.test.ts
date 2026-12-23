@@ -472,7 +472,7 @@ describe('mainLog', () => {
 
     it('when the console throws, still delivering the record', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {
-        throw new Error('EPIPE')
+        throw new Error('console unavailable')
       })
       const page = fakeSender()
       subscribeMainLogs(page.sender)

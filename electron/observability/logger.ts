@@ -157,7 +157,7 @@ function mirror(record: MainLogRecord): void {
   try {
     console[record.level](record.kind, record.fields)
   } catch {
-    // A closed stdout must not cost the renderer the record.
+    // A console that throws must not cost the renderer the record; a closed stderr doesn't throw.
   }
 }
 
