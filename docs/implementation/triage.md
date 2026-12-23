@@ -217,8 +217,11 @@ slice-planning gate forces its resolution before that slice is planned.
   both sides.** A place named "Unknown" gives
   `Parent location: Unknown → Unknown` when it becomes, or stops being,
   the parent of an unplaced place; "Top level" and a faction named "none"
-  do the same. Found at Slice 7b.3's review (2026-12-23). **Settled by**
-  a canon ruling on how a placeholder is told from a name.
+  do the same. So does a name that ends in another row's short id: an item
+  named "Silver coin (#a1b2)" added while `item_a1b2`, one of two items
+  named "Silver coin", is removed. Found at Slice 7b.3's review and by
+  CodeRabbit on it (2026-12-23). **Settled by** a canon ruling on how a
+  placeholder or a short id is told from a name.
 
 - **Change prose: a respaced field is dropped beside another clause.** Free
   text compares with its whitespace collapsed, and the field-name summary
