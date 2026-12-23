@@ -37,8 +37,8 @@ only the release app can bypass them:
   history.
 - A second `master` ruleset requires a PR with passing checks and allows only squash merges. It
   needs no approvals, so people merge their own PRs. Only the release app bypasses it.
-- A `v*` tag ruleset restricts creating, updating and deleting tags. Only the release app bypasses
-  it.
+- A tag ruleset restricts creating, updating and deleting the tags of versions released from
+  `master`, currently `v0.7.*`, `v0.8.*` and `v0.9.*`. Only the release app bypasses it.
 - The release app is installed on this repository only, with write access to its contents and
   nothing else.
 - The `release` environment only runs from `master` and has no required reviewers. It holds the

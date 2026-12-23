@@ -218,7 +218,7 @@ behind all three are in [release-evidence.md](release-evidence.md#installs-not-u
 Run the **Create Release** workflow from `master`, on the repository's Actions tab or with
 `gh workflow run create-release.yml -f bump=<patch|minor|major|prerelease>`. For an exact version
 instead of a bump, pass `-f version=<x.y.z>`. Anyone with write access can run it, but not an
-installed app. Nothing else can push to `master` or create a `v*` tag
+installed app. Nothing else can push to `master` or create a release tag
 ([releases-run-in-actions](../decisions/2026-12-22-releases-run-in-actions.md)).
 
 The workflow runs `scripts/release.js`, which:
@@ -284,8 +284,8 @@ into the draft.
 The repository has
 [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
 turned on. They don't lock the `prerelease` flag, so the guard above is still what stops a stable
-release from being flipped to a pre-release. Until a release is published, the `v*` tag ruleset
-keeps anyone but the release app from moving or deleting its tag.
+release from being flipped to a pre-release. Until a release is published, the tag ruleset keeps
+anyone but the release app from moving or deleting its tag.
 
 ### Building Desktop
 
