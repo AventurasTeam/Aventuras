@@ -163,14 +163,14 @@ export function bodyDisplay(body: unknown): BodyDisplay {
 
 function requestBodyOf(call: HttpCall): BodyDisplay {
   if (BODILESS_METHODS.has(call.method.toUpperCase())) return NO_BODY
-  if (call.bodiesEvicted) return { kind: 'note', note: 'evicted-request' }
+  if (call.evictedBodies?.request) return { kind: 'note', note: 'evicted-request' }
   return bodyDisplay(call.requestBody)
 }
 
 // Not captured comes first: that slot never held a body for byte pressure to evict.
 function responseBodyOf(call: HttpCall): BodyDisplay {
   if (call.bodyCaptured === false) return { kind: 'note', note: 'not-captured' }
-  if (call.bodiesEvicted) return { kind: 'note', note: 'evicted-response' }
+  if (call.evictedBodies?.response) return { kind: 'note', note: 'evicted-response' }
   return bodyDisplay(call.responseBody)
 }
 
@@ -212,7 +212,7 @@ function sectionsOf(call: HttpCall): readonly CallSection[] {
             ...(call.errorName === undefined ? {} : { errorName: call.errorName }),
             ...(held ?? {}),
           },
-          body: held === undefined ? NO_BODY : responseBodyOf(call),
+          body: responseBodyOf(call),
         },
       ]
     }

@@ -659,14 +659,15 @@ response…` muted line.
   thrown value had one: `TypeError`, `AbortError`, `TimeoutError`).
 - **Bodies evicted (`bodiesEvicted: true`)**: request/response metadata
   (method, URL, redacted headers, status, duration, error) renders
-  normally. Each body slot shows its own muted italic note: in place of
-  `requestBody`, `(request body evicted to stay under the memory ceiling)`,
-  and in place of `responseBody`,
-  `(response body evicted to stay under the memory ceiling)`. A slot
-  that never held a body keeps its own reading: a `GET` or `HEAD`
-  request carries no body, so its request slot shows none, and a row
-  also marked `bodyCaptured: false` keeps the not-captured note in the
-  response slot.
+  normally. A slot that held nothing gets no eviction note and keeps its
+  own reading: a `GET` or `HEAD` request carries no body, so its slot
+  shows none; an empty or unread response shows none; and a row also
+  marked `bodyCaptured: false` keeps the not-captured note in the
+  response slot. Each slot whose body was held (`evictedBodies`) shows
+  its own muted italic note: in place of `requestBody`,
+  `(request body evicted to stay under the memory ceiling)`, and in
+  place of `responseBody`,
+  `(response body evicted to stay under the memory ceiling)`.
 
 Expand state survives the in-flight → resolved transition per
 the stable-identity contract: if the user expanded while

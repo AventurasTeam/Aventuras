@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createFetchWithCapture } from '@/lib/ai/transport/fetch'
 import {
   __resetDiagnosticsGate,
   clearBuffers,
@@ -43,6 +44,9 @@ const REQUEST: RequestFields = {
   startedAt: 1_000,
 }
 const RESPONSE_HEADERS = { 'content-type': 'application/json' }
+// Which bodies a strip took, as the sink records it.
+const TOOK_REQUEST = { request: true } as const
+const TOOK_RESPONSE = { response: true } as const
 const RESPONSE_BODY = JSON.stringify({ id: 'msg_01', content: [{ type: 'text', text: 'Hi' }] })
 
 // One builder per shape the sink writes: the union keeps a literal from mixing two of them.
@@ -82,11 +86,12 @@ function evicted(id: string, over: Partial<RequestFields> = {}): HttpCall {
     requestBody: undefined,
     responseBody: undefined,
     bodiesEvicted: true,
+    evictedBodies: { request: true, response: true },
   }
 }
 
 function notCaptured(id: string, { evictedToo = false } = {}): HttpCall {
-  return {
+  const row = {
     ...REQUEST,
     id,
     state: 'completed',
@@ -96,8 +101,9 @@ function notCaptured(id: string, { evictedToo = false } = {}): HttpCall {
     responseHeaders: { 'content-type': 'text/event-stream' },
     streamed: true,
     bodyCaptured: false,
-    ...(evictedToo ? { requestBody: undefined, bodiesEvicted: true as const } : {}),
-  }
+  } as const
+  if (!evictedToo) return row
+  return { ...row, requestBody: undefined, bodiesEvicted: true, evictedBodies: TOOK_REQUEST }
 }
 
 function failed(id: string, response?: { status: number; responseBody?: unknown }): HttpCall {
@@ -202,6 +208,7 @@ describe('callMatches', () => {
       status: 200,
       responseHeaders: RESPONSE_HEADERS,
       bodiesEvicted: true,
+      evictedBodies: TOOK_REQUEST,
     }
     expect(callMatches(marked, slot({ search: 'hello mira' }))).toBe(false)
     expect(callMatches(marked, slot({ search: 'v1/messages' }))).toBe(true)
@@ -478,6 +485,23 @@ describe('callSections', () => {
     })
   })
 
+  it('notes only the bodies the strip took', () => {
+    const held = {
+      ...REQUEST,
+      requestBody: undefined,
+      state: 'completed',
+      endedAt: 2_840,
+      durationMs: 1_840,
+      status: 200,
+      responseHeaders: RESPONSE_HEADERS,
+      bodiesEvicted: true,
+    } as const
+    const sent: HttpCall = { ...held, id: 'a', evictedBodies: TOOK_REQUEST }
+    expect(bodies(sent)).toEqual([{ kind: 'note', note: 'evicted-request' }, { kind: 'none' }])
+    const received: HttpCall = { ...held, id: 'b', evictedBodies: TOOK_RESPONSE }
+    expect(bodies(received)).toEqual([{ kind: 'none' }, { kind: 'note', note: 'evicted-response' }])
+  })
+
   it('gives each slot its own note when both marks are set', () => {
     expect(bodies(notCaptured('a', { evictedToo: true }))).toEqual([
       { kind: 'note', note: 'evicted-request' },
@@ -503,6 +527,7 @@ describe('callSections', () => {
       error: 'fetch failed',
       requestBody: undefined,
       bodiesEvicted: true,
+      evictedBodies: TOOK_REQUEST,
     }
     expect(bodies(stripped)).toEqual([{ kind: 'note', note: 'evicted-request' }, { kind: 'none' }])
   })
@@ -532,10 +557,16 @@ describe('callSections', () => {
       status: 400,
       responseHeaders: RESPONSE_HEADERS,
     } as const
-    const stripped: HttpCall = { ...held, id: 'a', requestBody: undefined, bodiesEvicted: true }
-    expect(bodies(stripped)[1]).toEqual({ kind: 'note', note: 'evicted-response' })
-    const uncaptured: HttpCall = { ...held, id: 'b', streamed: true, bodyCaptured: false }
+    const marks = { requestBody: undefined, bodiesEvicted: true } as const
+    const answered: HttpCall = { ...held, ...marks, id: 'a', evictedBodies: TOOK_RESPONSE }
+    expect(bodies(answered)[1]).toEqual({ kind: 'note', note: 'evicted-response' })
+    const unread: HttpCall = { ...held, ...marks, id: 'b', evictedBodies: TOOK_REQUEST }
+    expect(bodies(unread)[1]).toEqual({ kind: 'none' })
+    const uncaptured: HttpCall = { ...held, id: 'c', streamed: true, bodyCaptured: false }
     expect(bodies(uncaptured)[1]).toEqual({ kind: 'note', note: 'not-captured' })
+    // The sink never records a response body here; not-captured wins even over such a record.
+    const claimed: HttpCall = { ...uncaptured, ...marks, evictedBodies: TOOK_RESPONSE }
+    expect(bodies(claimed)[1]).toEqual({ kind: 'note', note: 'not-captured' })
   })
 
   it('omits the error kind when the thrown value had none', () => {
@@ -583,6 +614,35 @@ describe('callSections on a row the sink stripped', () => {
     setHttpBodyByteCeiling(HTTP_BODIES_BYTE_CEILING_DESKTOP)
     clearBuffers()
     __resetDiagnosticsGate()
+  })
+
+  // Both answers leave the response slot with nothing for a strip to take.
+  it.each<[string, HttpCall['state'], () => Response]>([
+    [
+      'a refused event stream whose body could not be read',
+      'failed',
+      () => {
+        const broken = new ReadableStream({
+          start: (controller) => controller.error(new TypeError('network error')),
+        })
+        return new Response(broken, {
+          status: 429,
+          headers: { 'content-type': 'text/event-stream' },
+        })
+      },
+    ],
+    ['a 502 with an empty body', 'completed', () => new Response('', { status: 502 })],
+  ])('claims no evicted response body for %s', async (_label, state, answer) => {
+    const send = createFetchWithCapture({ source: 'unit-test', fetchImpl: async () => answer() })
+    await send(MESSAGES_URL, { method: 'POST', body: JSON.stringify(REQUEST_JSON) })
+    const read = () => bodies(getDiagnosticsSnapshot().httpCalls[0])
+
+    expect(getDiagnosticsSnapshot().httpCalls[0].state).toBe(state)
+    expect(read()).toEqual([{ kind: 'json', data: REQUEST_JSON }, { kind: 'none' }])
+
+    setHttpBodyByteCeiling(1)
+
+    expect(read()).toEqual([{ kind: 'note', note: 'evicted-request' }, { kind: 'none' }])
   })
 
   it('gives each slot its own note when both marks are set', () => {

@@ -897,8 +897,16 @@ type HttpCall = {
 type HttpCallEnd = {
   endedAt: number
   durationMs: number
-  bodiesEvicted?: true             // requestBody/responseBody were stripped to stay under the byte ceiling
-}
+} & (
+  | {}
+  | {
+      bodiesEvicted: true          // requestBody/responseBody were stripped to stay under the byte ceiling
+      evictedBodies: EvictedBodies // the bodies the row held until then
+    }
+)
+
+// At least one: only a row holding bytes is stripped. An empty or absent body wasn't held.
+type EvictedBodies = { request: true; response?: true } | { request?: true; response: true }
 
 type HttpCallResponse = {
   status: number
@@ -1054,10 +1062,13 @@ Capturing it is
   (`state !== 'in_flight'`, `!bodiesEvicted`, retained bytes `> 0`,
   never stripping the newly-added or just-completed row itself) in the
   same Tier 1 → Tier 2 → Tier 3 order and replace each with
-  `{ ...row, requestBody: undefined, responseBody: undefined, bodiesEvicted: true }`
+  `{ ...row, requestBody: undefined, responseBody: undefined, bodiesEvicted: true, evictedBodies }`
   until total retained bytes fit under the ceiling (or no evictable
-  candidate remains). Row metadata (timestamps, method, URL, redacted
-  headers, status, duration, `source`, `actionId`, `error`) stays
+  candidate remains). `evictedBodies` is read off the row before the
+  strip and names each body that had bytes to give back, as the
+  estimate counts them: an empty string or an absent body isn't named,
+  whatever the method or status. Row metadata (timestamps, method, URL,
+  redacted headers, status, duration, `source`, `actionId`, `error`) stays
   intact up to the 500-row cap, and retained prompts are never truncated.
 - `completeCall` / `failCall` replace the row at its index with a new
   object, which carries the old one's byte estimate; state flips to

@@ -45,6 +45,14 @@ export function setBodyBytes(row: HttpCall, bytes: number): void {
   bodyBytes.set(row, bytes)
 }
 
+// Read before the strip: afterwards nothing says which body there was.
+function heldBodies(row: HttpCall): HttpCall['evictedBodies'] {
+  const request = estimateBodyBytes(row.requestBody) > 0
+  const response = estimateBodyBytes(row.responseBody) > 0
+  if (request) return response ? { request, response } : { request }
+  return response ? { response } : undefined
+}
+
 export function bodyByteCeiling(): number {
   return ceiling
 }
@@ -65,11 +73,17 @@ export function stripToCeiling(
   for (const index of evictionOrder(next, captures)) {
     if (total <= ceiling) break
     const row = next[index]
-    const bytes = bodyBytesOf(row)
-    if (row.state === 'in_flight' || row.bodiesEvicted || bytes <= 0 || row.id === exemptId)
-      continue
-    next[index] = { ...row, requestBody: undefined, responseBody: undefined, bodiesEvicted: true }
-    total -= bytes
+    if (row.state === 'in_flight' || row.bodiesEvicted || row.id === exemptId) continue
+    const evictedBodies = heldBodies(row)
+    if (evictedBodies === undefined) continue
+    next[index] = {
+      ...row,
+      requestBody: undefined,
+      responseBody: undefined,
+      bodiesEvicted: true,
+      evictedBodies,
+    }
+    total -= bodyBytesOf(row)
   }
   return next
 }

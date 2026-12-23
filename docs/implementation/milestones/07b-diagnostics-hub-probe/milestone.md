@@ -243,13 +243,17 @@ This contract pins what the code lacks today and what canon leaves
 open.
 
 - **`HttpCall`** (`lib/diagnostics/types.ts`) gains
-  `bodiesEvicted?: true` and `bodyCaptured?: false`, and is a union on
-  `state`: only an ended call has an end, a status or an error. The
-  second flag is ruling R4: the native streaming branch of
-  `lib/ai/transport/fetch.ts` completes a call at its headers with no
-  body, and sets `bodyCaptured: false` so a row can tell "never
-  captured" from "evicted" and from "empty". Its `durationMs` is then
-  time to headers. No other path sets the field: every other branch
+  `bodiesEvicted?: true`, `evictedBodies` and `bodyCaptured?: false`,
+  and is a union on `state`: only an ended call has an end, a status or
+  an error. `evictedBodies` comes with `bodiesEvicted` and only with it,
+  and names each body the row held when the strip took them, at least
+  one; an empty or absent body wasn't held (amended at Slice 7b.4's
+  review, 2026-12-23: the mark alone claimed a response body on rows
+  that never held one). `bodyCaptured` is ruling R4: the native
+  streaming branch of `lib/ai/transport/fetch.ts` completes a call at
+  its headers with no body, and sets `bodyCaptured: false` so a row can
+  tell "never captured" from "evicted" and from "empty". Its
+  `durationMs` is then time to headers. No other path sets the field: every other branch
   completes with the body or fails the call. Such a row still holds its
   request body, so byte pressure can strip it too; a row carrying both
   marks shows each body slot's own note, the evicted one for the request
