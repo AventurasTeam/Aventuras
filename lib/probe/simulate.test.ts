@@ -502,6 +502,15 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
     expect(() => simulateCapture(payload, {})).not.toThrow()
   })
 
+  it('walks a ranked row that cost nothing', () => {
+    const id = atRank(0)
+    const free = withRow(payload, 'happenings', id, { tokens_estimated: 0 })
+
+    const sim = simulationOf(simulateCapture(free, {}), 'happenings')
+
+    expect(sim.selection.map((seat) => seat.target_id)).toContain(id)
+  })
+
   it.each<[string, () => ProbeCapturePayload, RegExp]>([
     [
       'a repeated mmr_rank',
@@ -537,6 +546,16 @@ describe.each(MODES)('a %s capture whose ranked rows are corrupt', (mode) => {
       'a ranked row with no tokens_estimated',
       () => withRow(payload, 'happenings', atRank(0), { tokens_estimated: null }),
       /carries no tokens_estimated/,
+    ],
+    [
+      'a ranked row with negative tokens_estimated',
+      () => withRow(payload, 'happenings', atRank(0), { tokens_estimated: -1 }),
+      /carries tokens_estimated -1, not a finite non-negative cost/,
+    ],
+    [
+      'a ranked row with infinite tokens_estimated',
+      () => withRow(payload, 'happenings', atRank(0), { tokens_estimated: Infinity }),
+      /carries tokens_estimated Infinity, not a finite non-negative cost/,
     ],
     [
       'a ranked row whose bypass_triggered is absent',

@@ -290,6 +290,11 @@ function rankOrder(payload: ProbeCapturePayload, type: RetrievalType): ProvenRow
     if (typeof row.tokens_estimated !== 'number') {
       throw new Error(`${at} is ranked but carries no tokens_estimated`)
     }
+    if (!Number.isFinite(row.tokens_estimated) || row.tokens_estimated < 0) {
+      throw new Error(
+        `${at} carries tokens_estimated ${row.tokens_estimated}, not a finite non-negative cost`,
+      )
+    }
     byRank[rank] = {
       row,
       walkRow: {
