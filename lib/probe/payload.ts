@@ -7,7 +7,6 @@ import {
   type CaptureFailureReason,
   type CaptureKeywordInjection,
   type ProbeCapturePayload,
-  type StorySettings,
   type StructuralFloorRow,
   type StructuralFloorSeat,
 } from '@/lib/db'
@@ -69,7 +68,7 @@ type EmbedderKindsAreReasons = [EmbedderErrorKind] extends [CaptureFailureReason
 const _embedderKindsAreReasons: EmbedderKindsAreReasons = true
 void _embedderKindsAreReasons
 
-export const FAILURE_DETAIL_MAX_LENGTH = 1_000
+const FAILURE_DETAIL_MAX_LENGTH = 1_000
 
 // A failed query's own message is drizzle's, the SQL and its params: SQLite's reason is its cause.
 const messageOfFault = (source: unknown): string =>
@@ -97,13 +96,7 @@ export type CapturePayloadInput = {
   chapterNumber: number
   capturedAt: number
   params: RankerParams
-  settings: {
-    retrievalBudgets: Record<RetrievalType, number>
-    fullChapterInBuffer: boolean
-    partialChapterBuffer: number
-    protectedBuffer: number
-    keywordRetrieval: StorySettings['keywordRetrieval']
-  }
+  settings: Omit<ProbeCapturePayload['params'], 'ranker'>
   /** As the phase composed it: the mode-dependent rule and protected-buffer spillover are its to
    * resolve. Counted in the build, which only a capture being written reaches. */
   promptBuffer: string
