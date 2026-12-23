@@ -325,31 +325,16 @@ describe('httpCallSink', () => {
     expect(diagnosticsStore.getState().httpCalls).toEqual([])
   })
 
-  it('skips redaction and body snapshot work while diagnostics are disabled', () => {
+  it('reads a request body only while diagnostics are enabled', () => {
+    const toJSON = vi.fn(() => ({ role: 'user' }))
     configureDiagnosticsGate({ isEnabled: () => false, isDebugEnabled: () => false })
-    const throwingRequestBody = {
-      toJSON() {
-        throw new Error('snapshot should not run')
-      },
-    }
+    begin('gate-off', { requestBody: { toJSON } })
+    expect(toJSON).not.toHaveBeenCalled()
 
-    let id = ''
-    expect(() => {
-      id = httpCallSink.beginCall({
-        method: 'GET',
-        url: 'http://%',
-        requestHeaders: {},
-        requestBody: throwingRequestBody,
-      })
-    }).not.toThrow()
-
-    expect(() =>
-      httpCallSink.completeCall(id, {
-        status: 200,
-        responseHeaders: {},
-      }),
-    ).not.toThrow()
-    expect(diagnosticsStore.getState().httpCalls).toEqual([])
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    const id = begin('gate-on', { requestBody: { toJSON } })
+    expect(toJSON).toHaveBeenCalled()
+    expect(rowOf(id).requestBody).toEqual({ role: 'user' })
   })
 
   it('redacts headers and URL before writing while preserving set-cookie in response', () => {
@@ -568,6 +553,17 @@ describe('httpCallSink', () => {
       expect(rowOf(fourth).requestBody).toBe(body(800))
     })
 
+    it('strips nothing at exactly the ceiling, and stops once the total is back at it', () => {
+      setHttpBodyByteCeiling(1_000)
+      const first = completed('first', { requestBody: body(400) })
+      const second = completed('second', { requestBody: body(600) })
+      expect([first, second].map(stripped)).toEqual([false, false])
+
+      begin('third', { requestBody: body(400) })
+
+      expect([first, second].map(stripped)).toEqual([true, false])
+    })
+
     it('strips in tier order: a row with no resident capture before an older live run row', () => {
       setHttpBodyByteCeiling(1_000)
       liveCapture('act-live')
@@ -743,6 +739,22 @@ describe('httpCallSink', () => {
       expect(rowOf(refusal)).toMatchObject({ state: 'failed', status: 500, bodiesEvicted: true })
     })
 
+    it('keeps counting both bodies of a call that completed and then failed', () => {
+      setHttpBodyByteCeiling(1_000)
+      const answered = begin('answered', { requestBody: body(400) })
+      httpCallSink.completeCall(answered, {
+        status: 200,
+        responseHeaders: {},
+        responseBody: body(400),
+      })
+      httpCallSink.failCall(answered, new Error('connection reset'))
+      expect(rowOf(answered)).toMatchObject({ requestBody: body(400), responseBody: body(400) })
+
+      begin('next', { requestBody: body(400) })
+
+      expect(stripped(answered)).toBe(true)
+    })
+
     it('leaves lastEvictedTurnCallAt alone when it strips an attributed row', () => {
       setHttpBodyByteCeiling(1_000)
       endedCapture('act-ended')
@@ -872,7 +884,7 @@ describe('httpCallSink', () => {
     expect(diagnosticsStore.getState().httpCalls.find((row) => row.id === id)?.url).toBe(
       'http://generativelanguage.example.test:99999/v1beta/models?key=***',
     )
-    // The substring pass misses a key under its floor, so falling back to it is logged.
+    // Logged: a key the split by hand misses goes unredacted under the substring floor.
     expect(diagnosticsStore.getState().logEntries.map((entry) => entry.kind)).toContain(
       'provider.url_redaction_failed',
     )

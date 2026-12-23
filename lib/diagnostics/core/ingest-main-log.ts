@@ -60,8 +60,9 @@ function scrubValue(value: unknown, ancestors: readonly object[]): unknown {
 }
 
 /**
- * Writes one record from Electron main to the log. A malformed level becomes `error`, a malformed
- * kind `app.main_log_invalid_kind`, and non-record `fields` `{}`.
+ * Writes one record from Electron main to the log. A malformed level becomes `error`, a kind with
+ * no known subsystem (all that's checked) `app.main_log_invalid_kind`, non-record `fields` `{}`,
+ * and a non-finite `emittedAt` now.
  */
 export function ingestMainLog(record: MainLogRecord): void {
   const level = levelOf(record.level)

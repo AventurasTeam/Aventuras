@@ -41,7 +41,7 @@ type HttpCallResponse = { status: number; responseHeaders: Record<string, string
 
 type HttpCallError = {
   error: string
-  /** The thrown `Error`'s `name`; absent when a non-`Error` was thrown. */
+  /** The thrown `Error`'s `name`; `TimeoutError` on a timed-out call, whatever was thrown. */
   errorName?: string
 }
 
@@ -84,8 +84,8 @@ export type TurnCapture = {
   // 'periodic-classifier' | 'suggestion-refresh' | 'translation-retry'.
   kind: string
   branchId: string
-  // Grouping key — the turn this run is attributed to. Undefined for a per-turn run
-  // that never produced an entry.
+  // Grouping key — the turn this run is attributed to. Undefined for a per-turn run that produced
+  // no entry, and for any other whose head read found none or failed.
   anchorEntryId?: string
   targetEntryId?: string
   summary?: TurnCaptureSummary

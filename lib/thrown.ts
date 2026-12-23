@@ -12,7 +12,7 @@ export function stringifyThrown(value: unknown): string {
   }
 }
 
-/** A thrown value's message: an `Error`'s own `message` when it's a string, else the value as text. */
+/** A thrown value's message: an `Error`'s own string `message`, anything else stringified. */
 export function messageOf(error: unknown): string {
   return error instanceof Error && typeof error.message === 'string'
     ? error.message

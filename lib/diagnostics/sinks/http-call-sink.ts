@@ -46,7 +46,7 @@ function snapshotBody(value: unknown): unknown {
   }
 }
 
-// The text pass checks only http(s):// spans, so an unparseable URL is redacted by hand first.
+// By hand first: outside an http(s):// span the text pass misses a short or encoded key.
 function safeRedactUrl(url: string): string {
   try {
     return redactUrl(url)
