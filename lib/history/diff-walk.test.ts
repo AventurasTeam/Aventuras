@@ -38,6 +38,7 @@ import {
 import { createTestDb, makeBatchCallback, makeCallback } from '@/lib/db/__tests__/test-db'
 import { resetAllStores } from '@/lib/stores'
 
+import { diffProse, type ProseContext } from './diff-prose'
 import { DIFF_TABLE_ROWS, DiffWalkError, walkTarget, type UpdateDelta } from './diff-walk'
 import { loadHistoryChunk } from './query'
 
@@ -1336,6 +1337,93 @@ describe("walkTarget — an involvement or awareness one of its ends' deletes re
   )
 })
 
+// Words a walked awareness entry with no live names and no entry index.
+const AWARENESS_PROSE: ProseContext = {
+  table: 'happening_awareness',
+  side: null,
+  liveName: () => null,
+  entryLabel: () => null,
+  onMistyped: () => {},
+}
+
+/** Aria aware of the keep burning, then a close's merge setting the count to 3. */
+async function awarenessAtThree(): Promise<string> {
+  await t.db.insert(entities).values(entity('char_aria', 'Aria'))
+  await t.db.insert(happenings).values({
+    id: 'hap_fire',
+    branchId: 'b1',
+    title: 'The keep burns',
+    createdAt: 1,
+    updatedAt: 1,
+  })
+  const aware = (
+    writer: DeltaSource,
+    fields: { source?: string; retrievalCount?: number },
+  ): PipelineAction => ({
+    kind: 'upsertHappeningAwareness',
+    source: writer,
+    payload: {
+      branchId: 'b1',
+      characterId: 'char_aria',
+      happeningId: 'hap_fire',
+      proseEntryId: null,
+      ...fields,
+    },
+  })
+  await act('act_aware', aware('periodic_classifier', {}))
+  // The source beside the count keeps the merge from reading as a bump.
+  await act('act_merge', aware('chapter_close', { source: 'overheard', retrievalCount: 3 }))
+  return (await only('act_aware')).targetId
+}
+
+const bumpFrom = (awarenessId: string, priorCount: number): PipelineAction => ({
+  kind: 'bumpAwarenessRetrieval',
+  source: 'ai_classifier',
+  payload: { branchId: 'b1', id: awarenessId, priorCount },
+})
+
+describe('walkTarget — retrieval bumps', () => {
+  it('lists a requested bump with the count before and after it, worded as an edit', async () => {
+    const awarenessId = await awarenessAtThree()
+    await act('act_bump', bumpFrom(awarenessId, 3))
+    const bump = await onlyUpdate('act_bump')
+    expect(isRetrievalBump(bump)).toBe(true)
+
+    const result = await walkTarget(t.db, [bump])
+
+    expect(result.gone.size).toBe(0)
+    const entry = result.entries.get(bump.id)
+    expect(entry).toEqual({ old: { retrievalCount: 3 }, new: { retrievalCount: 4 }, names: {} })
+    if (entry === undefined) throw new Error('the walk listed no entry for the requested bump')
+    expect(diffProse(entry, AWARENESS_PROSE)).toBe('Retrieval count: 3 → 4')
+  })
+
+  it('lists the requested bumps only, stepping back through the one between them', async () => {
+    const awarenessId = await awarenessAtThree()
+    await act('act_b1', bumpFrom(awarenessId, 3))
+    await act('act_b2', bumpFrom(awarenessId, 4))
+    await act('act_b3', bumpFrom(awarenessId, 5))
+    const first = await onlyUpdate('act_b1')
+    const between = await onlyUpdate('act_b2')
+    const last = await onlyUpdate('act_b3')
+
+    const result = await walkTarget(t.db, [first, last])
+
+    expect(new Set(result.entries.keys())).toEqual(new Set([first.id, last.id]))
+    expect(result.entries.has(between.id)).toBe(false)
+    expect(result.entries.get(first.id)).toEqual({
+      old: { retrievalCount: 3 },
+      new: { retrievalCount: 4 },
+      names: {},
+    })
+    expect(result.entries.get(last.id)).toEqual({
+      old: { retrievalCount: 5 },
+      new: { retrievalCount: 6 },
+      names: {},
+    })
+  })
+})
+
 describe('DIFF_TABLE_ROWS', () => {
   it("keys each of the twelve tables to that table's row, id and branch columns", () => {
     const names = [
@@ -1430,7 +1518,9 @@ describe('isRetrievalBump', () => {
     expect(listed).toEqual(written.filter((d) => !isRetrievalBump(d)).map((d) => d.id))
     const walked = await walkTarget(
       t.db,
-      await Promise.all(written.map((d) => onlyUpdate(d.actionId))),
+      await Promise.all(
+        written.filter((d) => !isRetrievalBump(d)).map((d) => onlyUpdate(d.actionId)),
+      ),
     )
     expect(new Set(walked.entries.keys())).toEqual(
       new Set(['dl_meta', 'dl_mixed', 'dl_source', 'dl_decay', 'dl_empty']),

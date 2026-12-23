@@ -197,14 +197,16 @@ export async function walkTarget(
   const state: Record<string, unknown> = {
     ...(await seedOf(db, snapshot, targetTable, branchId, targetId)),
   }
+  const asked = new Set(requested.map((delta) => delta.id))
   const stepped = new Map<string, DiffValues>()
   for (let i = snapshot.chain.length - 1; i >= 0; i--) {
     const delta = snapshot.chain[i]
     if (delta.op !== 'update') continue
     const payload = delta.undoPayload ?? {}
     const keys = Object.keys(payload).filter((key) => !isPayloadMetaKey(key))
-    // Stepped through, never listed: a bump is the ranker's bookkeeping, not an edit.
-    if (!isRetrievalBump(delta))
+    // A bump is the ranker's bookkeeping: listed only when asked for, so a long awareness chain
+    // can't fill the cache.
+    if (!isRetrievalBump(delta) || asked.has(delta.id))
       stepped.set(delta.id, {
         old: Object.fromEntries(keys.map((key) => [key, payload[key]])),
         new: Object.fromEntries(pickedKeys(targetTable, keys).map((key) => [key, state[key]])),
