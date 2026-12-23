@@ -62,7 +62,7 @@ const typeOf = (value: unknown): string =>
   value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
 
 // isFinite guards a format change only — JSON flattens NaN/Infinity to null before
-// a capture is ever stored, so no non-finite value can reach here today.
+// a capture is ever stored.
 const requireFiniteOrNull = (field: string, value: unknown): void => {
   if (value !== null && !(typeof value === 'number' && Number.isFinite(value)))
     throw new CaptureShapeError(field, `must be a finite number or null, got ${typeOf(value)}`)

@@ -1965,10 +1965,6 @@ describe('runRetrieval — pools', () => {
     })
   })
 
-  // renderedText is the only string the ranker measures, so anything a block
-  // would otherwise render beside a row has to live inside it — a chapter's
-  // title is length the type budget never charged for once it sits on a
-  // separate `##` line.
   // The probe captures both beside the scores (probe.md → What gets captured); nothing else on
   // the candidate carries them, and the ranker reads neither.
   it("carries a thread's status and a chapter's sequence number on its candidate", async () => {
@@ -2000,6 +1996,10 @@ describe('runRetrieval — pools', () => {
     ])
   })
 
+  // renderedText is the only string the ranker measures, so anything a block
+  // would otherwise render beside a row has to live inside it — a chapter's
+  // title is length the type budget never charged for once it sits on a
+  // separate `##` line.
   it('carries the chapter title inside renderedText, ahead of summary and theme', async () => {
     const out = await runRetrieval(
       deps({

@@ -4,8 +4,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import {
   APP_SETTINGS_DEFAULTS,
-  APP_SETTINGS_SINGLETON_ID,
-  appSettings,
   STORY_SETTINGS_DEFAULTS,
   storyEntries,
   type DbCtx,
@@ -100,6 +98,7 @@ const {
   buildScanTextMock,
   countTokensMock,
   tokenizer,
+  real,
 } = vi.hoisted(() => ({
   runRetrievalMock: vi.fn<typeof runRetrieval>(),
   refreshEmbeddingStatusMock: vi.fn(),
@@ -111,19 +110,28 @@ const {
   buildScanTextMock: vi.fn<typeof buildScanText>(),
   countTokensMock: vi.fn<typeof countTokens>(),
   tokenizer: { failsOn: null as string | null },
+  // Filled by the module mocks below, for beforeEach to put back.
+  real: {} as {
+    composeRetrievalEmbedDeps: typeof composeRetrievalEmbedDeps
+    resolveStorySwapConfigLive: typeof resolveStorySwapConfigLive
+    readPromptBuffer: typeof readPromptBuffer
+    readScanEntries: typeof readScanEntries
+    buildScanText: typeof buildScanText
+    countTokens: typeof countTokens
+  },
 }))
 
 vi.mock('@/lib/retrieval', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   // The real reads, watched: a case makes one reject or stall.
-  readPromptBufferMock.mockImplementation(actual.readPromptBuffer as typeof readPromptBuffer)
-  readScanEntriesMock.mockImplementation(actual.readScanEntries as typeof readScanEntries)
-  buildScanTextMock.mockImplementation(actual.buildScanText as typeof buildScanText)
+  real.readPromptBuffer = actual.readPromptBuffer as typeof readPromptBuffer
+  real.readScanEntries = actual.readScanEntries as typeof readScanEntries
+  real.buildScanText = actual.buildScanText as typeof buildScanText
   const count = actual.countTokens as typeof countTokens
-  countTokensMock.mockImplementation((text) => {
+  real.countTokens = (text) => {
     if (text === tokenizer.failsOn) throw new Error('tokenizer gone')
     return count(text)
-  })
+  }
   return {
     ...actual,
     countTokens: countTokensMock,
@@ -137,12 +145,10 @@ vi.mock('@/lib/retrieval', async (importOriginal) => {
 vi.mock('@/lib/embedder-swap', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   // The real composition, watched: which action id the phase hands it is under test.
-  composeRetrievalEmbedDepsMock.mockImplementation(
-    actual.composeRetrievalEmbedDeps as typeof composeRetrievalEmbedDeps,
-  )
-  resolveStorySwapConfigLiveMock.mockImplementation(
-    actual.resolveStorySwapConfigLive as typeof resolveStorySwapConfigLive,
-  )
+  real.composeRetrievalEmbedDeps =
+    actual.composeRetrievalEmbedDeps as typeof composeRetrievalEmbedDeps
+  real.resolveStorySwapConfigLive =
+    actual.resolveStorySwapConfigLive as typeof resolveStorySwapConfigLive
   return {
     ...actual,
     refreshEmbeddingStatus: refreshEmbeddingStatusMock,
@@ -452,9 +458,6 @@ async function probeDb() {
     INSERT INTO stories (id, title, created_at, updated_at) VALUES ('s1', 'A story', 1, 1);
     INSERT INTO branches (id, story_id, name, created_at) VALUES ('b1', 's1', 'main', 1);
   `)
-  await testDb.db
-    .insert(appSettings)
-    .values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS })
   return testDb
 }
 
@@ -614,13 +617,15 @@ beforeEach(() => {
   vi.restoreAllMocks()
   runRetrievalMock.mockReset().mockResolvedValue(OK_OUTCOME)
   refreshEmbeddingStatusMock.mockReset().mockResolvedValue(undefined)
-  composeRetrievalEmbedDepsMock.mockClear()
+  // Reset, not cleared: a clear keeps a queued mockImplementationOnce, which would leak into the
+  // next case when the one that queued it fails early.
+  composeRetrievalEmbedDepsMock.mockReset().mockImplementation(real.composeRetrievalEmbedDeps)
   storyVectorDimsMock.mockReset().mockResolvedValue([])
-  resolveStorySwapConfigLiveMock.mockClear()
-  readPromptBufferMock.mockClear()
-  readScanEntriesMock.mockClear()
-  buildScanTextMock.mockClear()
-  countTokensMock.mockClear()
+  resolveStorySwapConfigLiveMock.mockReset().mockImplementation(real.resolveStorySwapConfigLive)
+  readPromptBufferMock.mockReset().mockImplementation(real.readPromptBuffer)
+  readScanEntriesMock.mockReset().mockImplementation(real.readScanEntries)
+  buildScanTextMock.mockReset().mockImplementation(real.buildScanText)
+  countTokensMock.mockReset().mockImplementation(real.countTokens)
   tokenizer.failsOn = null
   vi.mocked(listInstalledLocal).mockReset()
   resetAllStores()
@@ -2707,7 +2712,7 @@ describe('retrieval phase — failure captures before the pass', () => {
       failure_detail: TIMED_OUT_DETAIL,
     })
     expect(runRetrievalMock).not.toHaveBeenCalled()
-    // The resolve's own failure returns unlogged, as it does today.
+    // A failure the resolve itself returned goes back unlogged.
     expect(log.warn).not.toHaveBeenCalledWith('retrieval.embed_failed', expect.anything())
   })
 

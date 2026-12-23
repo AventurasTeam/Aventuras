@@ -336,8 +336,8 @@ describe('decodeCaptures', () => {
     expect(result.corrupt).toEqual([{ id: 'pc_bad', branchId: 'br_b', error: expect.any(Error) }])
   })
 
-  // The bump's other half: a capture the previous format wrote stays listed and deletable. The
-  // row is the writer's; only its payload is swapped, so the case outlives any column change.
+  // Refusing an older format is safe only while its row stays listed and deletable. The row is
+  // the writer's; only its payload is swapped, so the case outlives any column change.
   it('lists a version-7 capture as corrupt with its version, and its row deletes', async () => {
     const { sqlite, runInTransaction } = await seededDb()
     await writeProbeCapture({ runInTransaction }, captureInput({ id: 'pc_v7' }))

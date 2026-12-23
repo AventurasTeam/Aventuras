@@ -122,7 +122,7 @@ test.describe('retrieval Q4 — classifier-emitted queries across a turn boundar
       expect(turn1.queries.length).toBe(3)
       turn1TargetEntryId = turn1.target_entry_id
 
-      // The recreated table's two columns, read back on Electron's own SQLite.
+      // Read back here too: the unit tests never run on Electron's own SQLite.
       const row = await latestCaptureRow(app.window, branchId)
       expect(row.actionId).toBe(await createDeltaActionId(app.window, branchId, entryId))
       expect(captureSummarySchema.parse(JSON.parse(row.summary)).action_excerpt).toContain(

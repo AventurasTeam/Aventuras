@@ -858,7 +858,7 @@ describe('buildCapturePayload', () => {
 
   // Late enough that every part is there: an early failure can't tell a dropped part from an
   // unreached one (probe.md → Failed captures).
-  it('carries all a late failure reached: queries, redundancy, floor and injections', () => {
+  it('carries all a late failure reached: queries, redundancy, floor, pools and injections', () => {
     const payload = buildCapturePayload({
       ...identity,
       mode: 'light',
@@ -871,6 +871,7 @@ describe('buildCapturePayload', () => {
           queries: queryStack({ emittedQueries: ['marsh nobility'] }),
           queryRedundancy: [null, null, null, { ratio: 0.25, k: 400 }],
           floor: floorFixture(),
+          bundles: { chapters: chapterBundle() },
           keywordInjections: [
             {
               row: { kind: 'lore', id: 'l1', displayName: 'The Aetherium', renderedText: 'body' },
@@ -891,6 +892,8 @@ describe('buildCapturePayload', () => {
       redundancy_k: 400,
     })
     expect(payload.structural_floor.map((r) => r.target_id)).toContain('e_scene')
+    expect(payload.pools.chapters.map((r) => r.target_id)).toEqual(['ch_1'])
+    expect(payload.funnels.chapters).toMatchObject({ pool_size: 1, selected_count: 1 })
     expect(payload.keyword_injections.map((i) => i.target_id)).toEqual(['l1'])
   })
 
@@ -1532,6 +1535,10 @@ describe('actionExcerpt', () => {
 
   it('returns a shorter action whole', () => {
     expect(actionExcerpt('I draw the blade.')).toBe('I draw the blade.')
+  })
+
+  it('keeps the whitespace an action opens and closes with', () => {
+    expect(actionExcerpt('\n  I draw the blade. \n')).toBe('\n  I draw the blade. \n')
   })
 
   it('keeps an emoji at the 120th code point whole, leaving no lone surrogate', () => {

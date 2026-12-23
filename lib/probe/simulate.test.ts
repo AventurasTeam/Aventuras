@@ -706,8 +706,8 @@ const withoutBudget = (payload: ProbeCapturePayload, type: RetrievalType): Probe
   return { ...payload, params: { ...payload.params, retrievalBudgets } }
 }
 
-// decodeCapture checks the ranker params but not the budgets: only a budget can reach the simulator
-// broken from a stored capture, a threshold only from a payload damaged after decode.
+// Of the params, decodeCapture range-checks the ranker's but not the budgets' values: a stored
+// capture can bring in a broken budget, but a broken threshold only if damaged after decode.
 const BROKEN_CAPTURES: [
   label: string,
   field: string,
