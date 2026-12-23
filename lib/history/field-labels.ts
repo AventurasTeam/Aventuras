@@ -8,6 +8,16 @@ import { HISTORY_LINK_TABLES, type HistoryLinkTable, type LinkSide } from './lin
 export const HISTORY_TABLES = ['entities', 'lore', 'threads', 'happenings'] as const
 export type HistoryTable = (typeof HISTORY_TABLES)[number]
 
+/** The five delta-logged tables World and Plot History don't list; the Diagnostics Hub does. */
+export const DIAGNOSTICS_TABLES = [
+  'story_entries',
+  'chapters',
+  'translations',
+  'branch_era_flips',
+  'entry_assets',
+] as const
+export type DiagnosticsTable = (typeof DIAGNOSTICS_TABLES)[number]
+
 export const HISTORY_OPS = ['create', 'update', 'delete'] as const satisfies readonly Delta['op'][]
 
 type Labels = Readonly<Record<string, () => string>>
@@ -99,6 +109,51 @@ const AWARENESS: Labels = {
   retrievalCount: () => t('history:field.retrievalCount'),
 }
 
+const STORY_ENTRY: Labels = {
+  content: () => t('history:field.content'),
+  contentTokens: () => t('history:field.contentTokens'),
+  chapterId: () => t('history:field.chapter'),
+  metadata: () => t('history:field.metadata'),
+  'metadata.tokens': () => t('history:field.tokens'),
+  'metadata.promptSections': () => t('history:field.promptSections'),
+  'metadata.classifierCall': () => t('history:field.classifierCall'),
+  'metadata.model': () => t('history:field.model'),
+  'metadata.generationTimingMs': () => t('history:field.generationTimingMs'),
+  'metadata.reasoning': () => t('history:field.reasoning'),
+  'metadata.reasoningEstimate': () => t('history:field.reasoningEstimate'),
+  'metadata.cutOff': () => t('history:field.cutOff'),
+  'metadata.injectedHappenings': () => t('history:field.injectedHappenings'),
+  'metadata.leadId': () => t('history:field.lead'),
+  'metadata.summary': () => t('history:field.summary'),
+  'metadata.retrievalQueries': () => t('history:field.retrievalQueries'),
+  'metadata.sceneEntities': () => t('history:field.sceneEntities'),
+  'metadata.currentLocationId': () => t('history:field.currentLocation'),
+  'metadata.worldTime': () => t('history:field.worldTime'),
+  'metadata.stateReport': () => t('history:field.stateReport'),
+  'metadata.nextTurnSuggestions': () => t('history:field.nextTurnSuggestions'),
+  'metadata.systemFailure': () => t('history:field.systemFailure'),
+}
+
+const CHAPTER: Labels = {
+  title: () => t('history:field.title'),
+  summary: () => t('history:field.summary'),
+  theme: () => t('history:field.theme'),
+  keywords: () => t('history:field.keywords'),
+  closeReport: () => t('history:field.closeReport'),
+}
+
+const TRANSLATION: Labels = { translatedText: () => t('history:field.translatedText') }
+
+const ERA_FLIP: Labels = {
+  atWorldtime: () => t('history:field.worldTime'),
+  eraName: () => t('history:field.eraName'),
+}
+
+const ENTRY_ASSET: Labels = {
+  role: () => t('history:field.role'),
+  position: () => t('history:field.position'),
+}
+
 const LABELS: Record<SidelessTable, Labels> = {
   entities: ENTITY,
   lore: LORE,
@@ -106,17 +161,28 @@ const LABELS: Record<SidelessTable, Labels> = {
   happenings: HAPPENING,
   happening_involvements: INVOLVEMENT,
   happening_awareness: AWARENESS,
+  story_entries: STORY_ENTRY,
+  chapters: CHAPTER,
+  translations: TRANSLATION,
+  branch_era_flips: ERA_FLIP,
+  entry_assets: ENTRY_ASSET,
 }
 
 // A relationship's labels depend on the tab's side, so a lookup without one is a bug, not side a.
-function labelsFor(table: HistoryTable | HistoryLinkTable, side?: LinkSide): Labels {
+function labelsFor(
+  table: HistoryTable | HistoryLinkTable | DiagnosticsTable,
+  side?: LinkSide,
+): Labels {
   if (table !== 'character_relationships') return LABELS[table]
   if (side === 'a') return RELATIONSHIP_SIDE_A
   if (side === 'b') return RELATIONSHIP_SIDE_B
   throw new Error('A relationship field label needs the tab side, a or b')
 }
 
-type SidelessTable = HistoryTable | Exclude<HistoryLinkTable, 'character_relationships'>
+type SidelessTable = Exclude<
+  HistoryTable | HistoryLinkTable | DiagnosticsTable,
+  'character_relationships'
+>
 
 /** A link table's columns whose change lists a delta: each labelled one but the retrieval count. */
 export function listedLinkColumns(table: HistoryLinkTable): string[] {
@@ -140,7 +206,7 @@ export function fieldPathLabel(
   side: 'a' | 'b',
 ): string
 export function fieldPathLabel(
-  table: HistoryTable | HistoryLinkTable,
+  table: HistoryTable | HistoryLinkTable | DiagnosticsTable,
   path: string,
   side?: LinkSide,
 ): string {
@@ -159,7 +225,7 @@ export function pathsMatchingLabel(
   side: 'a' | 'b',
 ): string[]
 export function pathsMatchingLabel(
-  table: HistoryTable | HistoryLinkTable,
+  table: HistoryTable | HistoryLinkTable | DiagnosticsTable,
   term: string,
   side?: LinkSide,
 ): string[] {

@@ -2,17 +2,22 @@ import { and, eq, gt, inArray, sql } from 'drizzle-orm'
 
 import { isPayloadMetaKey, undoneColumnOf } from '@/lib/actions'
 import {
+  branchEraFlips,
+  chapters,
   characterRelationships,
   COLLISION_COLUMNS,
   deltas,
   entities,
+  entryAssets,
   happeningAwareness,
   happeningInvolvements,
   happenings,
   isRetrievalBump,
   lore,
   readChainSnapshot,
+  storyEntries,
   threads,
+  translations,
   type ChainSnapshot,
   type ChainSnapshotArgs,
   type DbCtx,
@@ -36,7 +41,7 @@ export type WalkResult = {
   readonly gone: ReadonlySet<string>
 }
 
-/** The walk can't give entries: mixed or unlisted input, or a target with nothing to seed from. */
+/** The walk can't give entries: mixed or unknown input, or a target with nothing to seed from. */
 export class DiffWalkError extends Error {
   constructor(reason: string) {
     super(reason)
@@ -50,7 +55,7 @@ export type UpdateDelta = Delta & { op: 'update' }
 /** Walks one target; every requested delta is on the same branch, table and target. */
 export type DiffWalk = (requested: readonly UpdateDelta[]) => Promise<WalkResult>
 
-/** Each listed table's row and key columns, as the snapshot reads the target row. */
+/** Each of the twelve tables' row and key columns, as the snapshot reads the target row. */
 export const DIFF_TABLE_ROWS: Readonly<Record<DiffTable, ChainSnapshotArgs['row']>> = {
   entities: { table: entities, idCol: entities.id, branchCol: entities.branchId },
   lore: { table: lore, idCol: lore.id, branchCol: lore.branchId },
@@ -71,6 +76,15 @@ export const DIFF_TABLE_ROWS: Readonly<Record<DiffTable, ChainSnapshotArgs['row'
     idCol: happeningAwareness.id,
     branchCol: happeningAwareness.branchId,
   },
+  story_entries: { table: storyEntries, idCol: storyEntries.id, branchCol: storyEntries.branchId },
+  chapters: { table: chapters, idCol: chapters.id, branchCol: chapters.branchId },
+  translations: { table: translations, idCol: translations.id, branchCol: translations.branchId },
+  branch_era_flips: {
+    table: branchEraFlips,
+    idCol: branchEraFlips.id,
+    branchCol: branchEraFlips.branchId,
+  },
+  entry_assets: { table: entryAssets, idCol: entryAssets.id, branchCol: entryAssets.branchId },
 }
 
 const isDiffTable = (table: string): table is DiffTable =>

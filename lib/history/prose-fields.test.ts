@@ -74,6 +74,26 @@ const KIND_TABLE: readonly [DiffTable, string, ProseFieldKind][] = [
   ['happening_awareness', 'decayResistance', 'number'],
   ['happening_awareness', 'retrievalCount', 'number'],
   ['happening_awareness', 'learnedAtEntryId', 'entryRef'],
+  ['story_entries', 'content', 'text'],
+  ['story_entries', 'contentTokens', 'number'],
+  ['story_entries', 'metadata.summary', 'text'],
+  ['story_entries', 'metadata.model', 'text'],
+  ['story_entries', 'metadata.reasoning', 'text'],
+  ['story_entries', 'metadata.generationTimingMs', 'number'],
+  ['story_entries', 'metadata.reasoningEstimate', 'number'],
+  ['story_entries', 'metadata.currentLocationId', 'rowRef'],
+  ['story_entries', 'metadata.leadId', 'rowRef'],
+  ['story_entries', 'metadata.sceneEntities', 'refList'],
+  ['story_entries', 'metadata.injectedHappenings', 'refList'],
+  ['story_entries', 'metadata.retrievalQueries', 'termList'],
+  ['chapters', 'title', 'text'],
+  ['chapters', 'summary', 'text'],
+  ['chapters', 'theme', 'text'],
+  ['chapters', 'keywords', 'termList'],
+  ['translations', 'translatedText', 'text'],
+  ['branch_era_flips', 'eraName', 'text'],
+  ['entry_assets', 'role', 'text'],
+  ['entry_assets', 'position', 'number'],
 ]
 
 const NO_WORDING: readonly [DiffTable, string][] = [
@@ -90,10 +110,16 @@ const NO_WORDING: readonly [DiffTable, string][] = [
   ['happening_involvements', 'kind'],
   ['happening_awareness', 'toString'],
   ['happening_awareness', 'constructor'],
+  ['story_entries', 'kind'],
+  ['story_entries', 'metadata.bogus'],
+  ['chapters', 'sequenceNumber'],
+  ['translations', 'field'],
+  ['branch_era_flips', 'createdAt'],
+  ['entry_assets', 'assetId'],
 ]
 
 describe('DIFF_TABLES', () => {
-  it('lists the four row tables, then the three link tables', () => {
+  it('lists the four row tables, the three link tables, then the five Diagnostics tables', () => {
     expect(DIFF_TABLES).toEqual([
       'entities',
       'lore',
@@ -102,6 +128,11 @@ describe('DIFF_TABLES', () => {
       'character_relationships',
       'happening_involvements',
       'happening_awareness',
+      'story_entries',
+      'chapters',
+      'translations',
+      'branch_era_flips',
+      'entry_assets',
     ])
   })
 })

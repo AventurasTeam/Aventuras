@@ -7,21 +7,30 @@ import { applyDeltaAction } from '@/lib/actions/delta/apply-delta-action'
 import { reverseAndPruneDeltaRows } from '@/lib/actions/delta/reverse-replay'
 import { selectReversalSet } from '@/lib/actions/delta/row-closure'
 import {
+  assets,
+  branchEraFlips,
   branches,
+  chapters,
   dbSchema,
   deltas,
   entities,
+  entryAssets,
   happeningAwareness,
   happenings,
   isRetrievalBump,
   lore,
   stories,
+  storyEntries,
+  translations,
   type CharacterState,
   type DbCtx,
   type Delta,
+  type EntryMetadata,
+  type NewChapter,
   type NewDelta,
   type NewEntity,
   type NewLore,
+  type NewStoryEntry,
 } from '@/lib/db'
 import { createTestDb, makeBatchCallback, makeCallback } from '@/lib/db/__tests__/test-db'
 import { resetAllStores } from '@/lib/stores'
@@ -205,6 +214,41 @@ const loreDelta = (over: Partial<UpdateDelta> = {}): UpdateDelta => ({
   createdAt: 1,
   ...over,
 })
+
+// The turn the story-entry cases write to: Kael at the ford, an hour into the story.
+const storyEntry = (metadata: EntryMetadata | null): NewStoryEntry => ({
+  id: 'ent_1',
+  branchId: 'b1',
+  position: 2,
+  kind: 'ai_reply',
+  content: 'Kael reaches the ford.',
+  contentTokens: 5,
+  chapterId: null,
+  metadata,
+  createdAt: 1,
+})
+
+const updateMetadata = (metadata: Partial<EntryMetadata>): PipelineAction => ({
+  kind: 'updateStoryEntryMetadata',
+  source: 'user_edit',
+  payload: { branchId: 'b1', id: 'ent_1', metadata },
+})
+
+const CHAPTER: NewChapter = {
+  id: 'chap_1',
+  branchId: 'b1',
+  sequenceNumber: 1,
+  title: 'The ford',
+  summary: 'Kael reaches the ford.',
+  theme: 'crossing',
+  keywords: ['ford'],
+  startEntryId: 'ent_1',
+  endEntryId: 'ent_2',
+  tokenCount: 120,
+  closedAt: 1,
+  createdAt: 1,
+  updatedAt: 1,
+}
 
 describe('walkTarget', () => {
   it('gives each of three state updates its payload as old and the state just after it as new', async () => {
@@ -789,7 +833,7 @@ describe('walkTarget', () => {
     expect(spied.reads.batch).toBe(1)
   })
 
-  it('refuses an empty list, mixed targets, a non-update and a table History does not list', async () => {
+  it('refuses an empty list, mixed targets, a non-update and a table outside the twelve', async () => {
     await expect(walkTarget(t.db, [])).rejects.toThrow(DiffWalkError)
     await expect(walkTarget(t.db, [])).rejects.toThrow('mixed targets')
     await expect(
@@ -801,14 +845,178 @@ describe('walkTarget', () => {
     const removal: Delta = { ...loreDelta(), op: 'delete' }
     // @ts-expect-error a non-update is refused by the type, and the walk still checks
     await expect(walkTarget(t.db, [removal])).rejects.toThrow('mixed targets')
-    await expect(walkTarget(t.db, [loreDelta({ targetTable: 'chapters' })])).rejects.toThrow(
-      DiffWalkError,
+    const unregistered = loreDelta({ targetTable: 'stories' })
+    await expect(walkTarget(t.db, [unregistered])).rejects.toThrow(DiffWalkError)
+    await expect(walkTarget(t.db, [unregistered])).rejects.toThrow('no diff for table stories')
+  })
+})
+
+describe('walkTarget — the five Diagnostics tables', () => {
+  it("walks a story entry's metadata update from the live row, then from the entry's delete", async () => {
+    await t.db.insert(storyEntries).values(
+      storyEntry({
+        sceneEntities: [],
+        currentLocationId: null,
+        worldTime: 3600,
+        summary: 'Kael reaches the ford.',
+      }),
     )
+    await act('act_1', updateMetadata({ summary: 'Kael crosses the ford.' }))
+    const update = await onlyUpdate('act_1')
+    const walked = {
+      old: { metadata: { summary: 'Kael reaches the ford.' } },
+      new: {
+        metadata: {
+          sceneEntities: [],
+          currentLocationId: null,
+          worldTime: 3600,
+          summary: 'Kael crosses the ford.',
+        },
+      },
+      names: {},
+    }
+
+    expect((await walkTarget(t.db, [update])).entries.get(update.id)).toEqual(walked)
+
+    await act('act_2', {
+      kind: 'deleteStoryEntry',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'ent_1' },
+    })
+    expect(await t.db.select().from(storyEntries)).toEqual([])
+    expect((await walkTarget(t.db, [update])).entries.get(update.id)).toEqual(walked)
+  })
+
+  // No chapter delete exists: a chapter's removal reverses its close.
+  it("walks a chapter's update from the live row", async () => {
+    await t.db.insert(chapters).values(CHAPTER)
+    await act('act_1', {
+      kind: 'updateChapter',
+      source: 'user_edit',
+      payload: {
+        branchId: 'b1',
+        id: 'chap_1',
+        patch: { title: 'The crossing', keywords: ['ford', 'river'] },
+      },
+    })
+    const update = await onlyUpdate('act_1')
+
+    expect((await walkTarget(t.db, [update])).entries.get(update.id)).toEqual({
+      old: { title: 'The ford', keywords: ['ford'] },
+      new: { title: 'The crossing', keywords: ['ford', 'river'] },
+      names: {},
+    })
+  })
+
+  it("walks a translation's update from the live row, then from its own delete", async () => {
+    await t.db.insert(lore).values(FORD)
+    await t.db.insert(translations).values({
+      id: 'tr_ford',
+      branchId: 'b1',
+      targetKind: 'lore',
+      targetId: 'lore_ford',
+      field: 'body',
+      language: 'de',
+      translatedText: 'Im Sommer seicht.',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await act('act_1', {
+      kind: 'updateTranslation',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'tr_ford', patch: { translatedText: 'Im Frühling reißend.' } },
+    })
+    const update = await onlyUpdate('act_1')
+    const walked = {
+      old: { translatedText: 'Im Sommer seicht.' },
+      new: { translatedText: 'Im Frühling reißend.' },
+      names: {},
+    }
+
+    expect((await walkTarget(t.db, [update])).entries.get(update.id)).toEqual(walked)
+
+    await act('act_2', {
+      kind: 'deleteTranslation',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'tr_ford' },
+    })
+    expect(await t.db.select().from(translations)).toEqual([])
+    expect((await walkTarget(t.db, [update])).entries.get(update.id)).toEqual(walked)
+  })
+
+  it("walks an era flip's update from the live row, then from its own delete", async () => {
+    await t.db.insert(branchEraFlips).values({
+      id: 'flip_ash',
+      branchId: 'b1',
+      atWorldtime: 3600,
+      eraName: 'Age of Ash',
+      createdAt: 1,
+    })
+    await act('act_1', {
+      kind: 'updateBranchEraFlip',
+      source: 'user_edit',
+      payload: {
+        branchId: 'b1',
+        id: 'flip_ash',
+        patch: { atWorldtime: 7200, eraName: 'Age of Iron' },
+      },
+    })
+    const update = await onlyUpdate('act_1')
+    const walked = {
+      old: { atWorldtime: 3600, eraName: 'Age of Ash' },
+      new: { atWorldtime: 7200, eraName: 'Age of Iron' },
+      names: {},
+    }
+
+    expect((await walkTarget(t.db, [update])).entries.get(update.id)).toEqual(walked)
+
+    await act('act_2', {
+      kind: 'deleteBranchEraFlip',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'flip_ash' },
+    })
+    expect(await t.db.select().from(branchEraFlips)).toEqual([])
+    expect((await walkTarget(t.db, [update])).entries.get(update.id)).toEqual(walked)
+  })
+
+  it("walks an entry asset's update from the live row, then from its own delete", async () => {
+    await t.db
+      .insert(assets)
+      .values({ id: 'asset_map', kind: 'image', filePath: '/map.png', createdAt: 1 })
+    await t.db.insert(entryAssets).values({
+      id: 'ea_map',
+      branchId: 'b1',
+      entryId: 'ent_1',
+      assetId: 'asset_map',
+      role: 'header',
+      position: 0,
+    })
+    await act('act_1', {
+      kind: 'updateEntryAsset',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'ea_map', patch: { role: 'inline', position: 1 } },
+    })
+    const update = await onlyUpdate('act_1')
+    const walked = {
+      old: { role: 'header', position: 0 },
+      new: { role: 'inline', position: 1 },
+      names: {},
+    }
+
+    expect((await walkTarget(t.db, [update])).entries.get(update.id)).toEqual(walked)
+
+    await act('act_2', {
+      kind: 'deleteEntryAsset',
+      source: 'user_edit',
+      payload: { branchId: 'b1', id: 'ea_map' },
+    })
+    expect(await t.db.select().from(entryAssets)).toEqual([])
+    expect((await walkTarget(t.db, [update])).entries.get(update.id)).toEqual(walked)
   })
 })
 
 describe('DIFF_TABLE_ROWS', () => {
-  it("keys each listed table to that table's row, id and branch columns", () => {
+  it("keys each of the twelve tables to that table's row, id and branch columns", () => {
     const names = [
       'entities',
       'lore',
@@ -817,6 +1025,11 @@ describe('DIFF_TABLE_ROWS', () => {
       'character_relationships',
       'happening_involvements',
       'happening_awareness',
+      'story_entries',
+      'chapters',
+      'translations',
+      'branch_era_flips',
+      'entry_assets',
     ] as const
     expect(Object.keys(DIFF_TABLE_ROWS).sort()).toEqual([...names].sort())
     for (const name of names) {

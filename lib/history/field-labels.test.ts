@@ -22,6 +22,7 @@ import {
   removalSummaryTerm,
   removalTargetLabel,
   summaryFieldTerms,
+  type DiagnosticsTable,
 } from './field-labels'
 import { HISTORY_LINK_TABLES } from './link-rows'
 
@@ -127,6 +128,58 @@ describe('link-row labels', () => {
         fieldPathLabel('happening_awareness', column),
       ),
     ).toEqual(['Source', 'Decay resistance', 'Learned at', 'Retrieval count'])
+  })
+})
+
+describe('Diagnostics table labels', () => {
+  it.each<[DiagnosticsTable, string, string]>([
+    ['story_entries', 'content', 'Content'],
+    ['story_entries', 'contentTokens', 'Tokens'],
+    ['story_entries', 'chapterId', 'Chapter'],
+    ['story_entries', 'metadata', 'Metadata'],
+    ['story_entries', 'metadata.tokens', 'Token counts'],
+    ['story_entries', 'metadata.promptSections', 'Prompt sections'],
+    ['story_entries', 'metadata.classifierCall', 'Classifier call'],
+    ['story_entries', 'metadata.model', 'Model'],
+    ['story_entries', 'metadata.generationTimingMs', 'Generation time (ms)'],
+    ['story_entries', 'metadata.reasoning', 'Reasoning'],
+    ['story_entries', 'metadata.reasoningEstimate', 'Reasoning tokens'],
+    ['story_entries', 'metadata.cutOff', 'Cut off'],
+    ['story_entries', 'metadata.injectedHappenings', 'Injected happenings'],
+    ['story_entries', 'metadata.leadId', 'Lead'],
+    ['story_entries', 'metadata.summary', 'Summary'],
+    ['story_entries', 'metadata.retrievalQueries', 'Retrieval queries'],
+    ['story_entries', 'metadata.sceneEntities', 'Scene entities'],
+    ['story_entries', 'metadata.currentLocationId', 'Current location'],
+    ['story_entries', 'metadata.worldTime', 'World time'],
+    ['story_entries', 'metadata.stateReport', 'State report'],
+    ['story_entries', 'metadata.nextTurnSuggestions', 'Suggestions'],
+    ['story_entries', 'metadata.systemFailure', 'Failure'],
+    ['chapters', 'title', 'Title'],
+    ['chapters', 'summary', 'Summary'],
+    ['chapters', 'theme', 'Theme'],
+    ['chapters', 'keywords', 'Keywords'],
+    ['chapters', 'closeReport', 'Close report'],
+    ['translations', 'translatedText', 'Translation'],
+    ['branch_era_flips', 'atWorldtime', 'World time'],
+    ['branch_era_flips', 'eraName', 'Era name'],
+    ['entry_assets', 'role', 'Role'],
+    ['entry_assets', 'position', 'Position'],
+  ])('labels %s %s "%s"', (table, path, label) => {
+    expect(fieldPathLabel(table, path)).toBe(label)
+  })
+
+  it('labels a path inside a metadata key by that key, and an unknown key as Metadata', () => {
+    expect(fieldPathLabel('story_entries', 'metadata.stateReport.layer')).toBe('State report')
+    expect(fieldPathLabel('story_entries', 'metadata.bogus')).toBe('Metadata')
+  })
+
+  it("finds the five tables' paths by their labels", () => {
+    expect(pathsMatchingLabel('story_entries', 'time')).toEqual([
+      'metadata.generationTimingMs',
+      'metadata.worldTime',
+    ])
+    expect(pathsMatchingLabel('branch_era_flips', 'era')).toEqual(['eraName'])
   })
 })
 

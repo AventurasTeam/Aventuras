@@ -1,13 +1,25 @@
 import { isJsonObject } from '@/lib/json-object'
 
-import { HISTORY_TABLES, type HistoryTable } from './field-labels'
+import {
+  DIAGNOSTICS_TABLES,
+  HISTORY_TABLES,
+  type DiagnosticsTable,
+  type HistoryTable,
+} from './field-labels'
 import { changedPaths } from './humanize'
 import { HISTORY_LINK_TABLES, type HistoryLinkTable } from './link-rows'
 
-export type DiffTable = HistoryTable | HistoryLinkTable
+export type DiffTable = HistoryTable | HistoryLinkTable | DiagnosticsTable
 
-/** The tables World and Plot History list: the four row tables, then the three link tables. */
-export const DIFF_TABLES: readonly DiffTable[] = [...HISTORY_TABLES, ...HISTORY_LINK_TABLES]
+/**
+ * The twelve delta-logged tables: the four row tables World and Plot History list, their three
+ * link tables, then the five only the Diagnostics Hub lists.
+ */
+export const DIFF_TABLES: readonly DiffTable[] = [
+  ...HISTORY_TABLES,
+  ...HISTORY_LINK_TABLES,
+  ...DIAGNOSTICS_TABLES,
+]
 
 /** A field's wording in world.md → Change prose. */
 export type ProseFieldKind =
@@ -101,6 +113,28 @@ const HAPPENING: Kinds = {
   commonKnowledge: 'flag',
 }
 
+const STORY_ENTRY: Kinds = {
+  content: 'text',
+  contentTokens: 'number',
+  'metadata.summary': 'text',
+  'metadata.model': 'text',
+  'metadata.reasoning': 'text',
+  'metadata.generationTimingMs': 'number',
+  'metadata.reasoningEstimate': 'number',
+  'metadata.currentLocationId': 'rowRef',
+  'metadata.leadId': 'rowRef',
+  'metadata.sceneEntities': 'refList',
+  'metadata.injectedHappenings': 'refList',
+  'metadata.retrievalQueries': 'termList',
+}
+
+const CHAPTER: Kinds = {
+  title: 'text',
+  summary: 'text',
+  theme: 'text',
+  keywords: 'termList',
+}
+
 const KINDS: Readonly<Record<DiffTable, Kinds>> = {
   entities: ENTITY,
   lore: LORE,
@@ -114,6 +148,11 @@ const KINDS: Readonly<Record<DiffTable, Kinds>> = {
     retrievalCount: 'number',
     learnedAtEntryId: 'entryRef',
   },
+  story_entries: STORY_ENTRY,
+  chapters: CHAPTER,
+  translations: { translatedText: 'text' },
+  branch_era_flips: { eraName: 'text' },
+  entry_assets: { role: 'text', position: 'number' },
 }
 
 const PLACE_PARENT = 'state.parent_location_id'

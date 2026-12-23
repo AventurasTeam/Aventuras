@@ -732,6 +732,56 @@ describe('diffProse — term lists', () => {
       ),
     ).toBe('Agenda: added "take the pass"')
   })
+
+  it("reads a story entry's unregistered retrieval queries matched exactly, added and removed", () => {
+    const scene = { sceneEntities: [], currentLocationId: null, worldTime: 3600 }
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { retrievalQueries: ['the ford'] } },
+          { metadata: { ...scene, retrievalQueries: ['the ford', 'the gate'] } },
+        ),
+        contextOf('story_entries'),
+      ),
+    ).toBe('Retrieval queries: added "the gate"')
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { retrievalQueries: ['the ford', 'the gate'] } },
+          { metadata: { ...scene, retrievalQueries: ['the gate'] } },
+        ),
+        contextOf('story_entries'),
+      ),
+    ).toBe('Retrieval queries: removed "the ford"')
+  })
+
+  it('reads a case-only respelling of a retrieval query as an add and a remove', () => {
+    expect(
+      diffProse(
+        entryOf(
+          { metadata: { retrievalQueries: ['The gate'] } },
+          {
+            metadata: {
+              sceneEntities: [],
+              currentLocationId: null,
+              worldTime: 3600,
+              retrievalQueries: ['the gate'],
+            },
+          },
+        ),
+        contextOf('story_entries'),
+      ),
+    ).toBe('Retrieval queries: added "the gate", removed "The gate"')
+  })
+
+  it("respells a chapter's keywords by their registered normalized match", () => {
+    expect(
+      diffProse(
+        entryOf({ keywords: ['the ford'] }, { keywords: ['The Ford'] }),
+        contextOf('chapters'),
+      ),
+    ).toBe('Keywords: respelled "the ford" as "The Ford"')
+  })
 })
 
 describe('diffProse — quantities', () => {

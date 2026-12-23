@@ -264,8 +264,8 @@ function termListChange({ path, old, new: next }: At, context: ProseContext): Ch
   const after = listOf(next)
   if (before === undefined || after === undefined) return mistypedAt(path)
   const [column, ...inner] = path.split('.')
-  const match = termMatchOf(context.table, column, inner.length > 0 ? inner : undefined)
-  if (match === undefined) return UNWORDED
+  // An unregistered list, as metadata.retrievalQueries, matches exactly (world.md → Change prose).
+  const match = termMatchOf(context.table, column, inner.length > 0 ? inner : undefined) ?? 'exact'
   return listParts(before, after, match, (term) => quoted(cutTerm(term)))
 }
 
