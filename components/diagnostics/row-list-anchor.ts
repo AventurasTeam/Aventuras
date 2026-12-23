@@ -19,14 +19,15 @@ export function anchoredScrollTop({
   return Math.max(0, scrollTop + anchorStartAfter - anchorStartBefore)
 }
 
-type AnchorRow = { key: string; start: number }
+type AnchorRow = { key: string; start: number; end: number }
 
 type ScrollOwnerDeps = {
   /** The scrolling element, or null while it isn't drawn: undrawn, it reads and takes no offset. */
   scroller: () => HTMLElement | null
   /** The key's index in the list now, or -1. */
   indexOf: (key: string) => number
-  startOf: (index: number) => number | undefined
+  /** The row at the index as it is measured now, or undefined past either end. */
+  rowOf: (index: number) => AnchorRow | undefined
   /** The row at `offset`: the one whose span holds it. */
   rowAt: (offset: number) => AnchorRow | undefined
 }
@@ -35,8 +36,10 @@ type ScrollOwnerDeps = {
  * The list's one scroll corrector. Scrolled down, it keeps the row at the top of the view where it
  * was through inserts and size changes above it; a correction owed mid-gesture lands at rest.
  */
-export function createScrollOwner({ scroller, indexOf, startOf, rowAt }: ScrollOwnerDeps) {
+export function createScrollOwner({ scroller, indexOf, rowOf, rowAt }: ScrollOwnerDeps) {
   let anchor: AnchorRow | null = null
+  // How far below the anchor row's start the view's top is.
+  let depth = 0
   let owed = 0
   let lastOffset = 0
   let suspended = false
@@ -62,19 +65,30 @@ export function createScrollOwner({ scroller, indexOf, startOf, rowAt }: ScrollO
     lastOffset = el.scrollTop
     anchor = lastOffset <= AT_TOP_PX ? null : (rowAt(lastOffset) ?? null)
     if (anchor === null) owed = 0
+    else depth = lastOffset - anchor.start
   }
 
   /** Moves the anchor's shift since it was last read into what is owed; true if it shifted. */
   function collect(): boolean {
     if (anchor === null) return false
-    const start = startOf(indexOf(anchor.key))
-    if (start === undefined) {
+    const index = indexOf(anchor.key)
+    const row = rowOf(index)
+    if (row === undefined) {
       pick()
       return false
     }
-    const shift = start - anchor.start
+    let held = row
+    let shift = row.start - anchor.start
+    // A tall row closing can end above the view: held by its start, it would take the rows being
+    // read up with it. They hold by the row after it.
+    const next = row.end - row.start <= depth ? rowOf(index + 1) : undefined
+    if (next !== undefined) {
+      held = next
+      shift = next.start - anchor.end
+      depth -= anchor.end - anchor.start
+    }
     owed += shift
-    anchor = { key: anchor.key, start }
+    anchor = held
     return Math.abs(shift) >= 1
   }
 
@@ -175,7 +189,10 @@ export function createScrollOwner({ scroller, indexOf, startOf, rowAt }: ScrollO
      */
     onSizeChange({ index, key }: VirtualItem, delta: number): void {
       if (!scrolledIn.delete(String(key)) || anchor === null) return
-      if (index < indexOf(anchor.key)) anchor = { key: anchor.key, start: anchor.start + delta }
+      const { key: held, start, end } = anchor
+      const at = indexOf(held)
+      if (index > at) return
+      anchor = { key: held, start: index < at ? start + delta : start, end: end + delta }
     },
     /** While suspended a programmatic scroll owns the offset; resuming re-reads the anchor. */
     suspend(value: boolean): void {

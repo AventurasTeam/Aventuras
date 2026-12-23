@@ -757,6 +757,94 @@ export const ClosingAFarRowKeepsTheOpenedOneInPlace: Story = {
   },
 }
 
+/** Opens row 30 and scrolls to `past` px beyond its header's top, at rest. */
+async function openRow30(past: number) {
+  await screen.findByRole('list', {}, WAIT)
+  await scrollListTo(1200)
+  pressNow('Row 30')
+  await settle()
+  const header = headerTop('demo-row-row-30') - scroller().getBoundingClientRect().top
+  scroller().scrollTop += header + past
+  await settle()
+}
+
+/** Presses the row and returns how far the header of `watched` got from its place in any frame. */
+async function furthestWhilePressing(label: string, watched: string) {
+  const row = { testId: watched, top: headerTop(watched) }
+  let furthest = 0
+  let watching = true
+  const sample = () => {
+    if (!watching) return
+    furthest = Math.max(furthest, Math.abs(drift(row)))
+    requestAnimationFrame(sample)
+  }
+  requestAnimationFrame(sample)
+  await userEvent.click(screen.getByRole('button', { name: label }))
+  await waitFor(() => expect(screen.queryByText('Row 30 details')).toBeNull(), WAIT)
+  await settle()
+  watching = false
+  return { furthest, drift: drift(row) }
+}
+
+/**
+ * The open row fills the top of the view, its header scrolled off. Pressing the next row closes it,
+ * and the pressed header stays under the pointer in every frame.
+ */
+export const OpeningTheNextRowKeepsItsHeaderInPlace: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await openRow30(100)
+    const { furthest } = await furthestWhilePressing('Row 31', 'demo-row-row-31')
+    await expect(screen.getByText('Row 31 details')).toBeVisible()
+    await expect(furthest).toBeLessThanOrEqual(1)
+
+    // Closed again without a scroll in between, it still holds.
+    const closing = await furthestWhilePressing('Row 31', 'demo-row-row-31')
+    await expect(screen.queryByText('Row 31 details')).toBeNull()
+    await expect(closing.furthest).toBeLessThanOrEqual(1)
+  },
+}
+
+/** The same for a row further down than the next one. */
+export const OpeningARowFurtherDownKeepsItsHeaderInPlace: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await openRow30(100)
+    const { furthest } = await furthestWhilePressing('Row 33', 'demo-row-row-33')
+    await expect(screen.getByText('Row 33 details')).toBeVisible()
+    await expect(furthest).toBeLessThanOrEqual(1)
+  },
+}
+
+/** With the open row's header in view at the top, that header holds and the rows below move up. */
+export const OpeningARowBelowAVisibleHeaderHoldsThatHeader: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await openRow30(0)
+    const pressed = { testId: 'demo-row-row-32', top: headerTop('demo-row-row-32') }
+    const { furthest } = await furthestWhilePressing('Row 32', 'demo-row-row-30')
+    await expect(furthest).toBeLessThanOrEqual(1)
+    await expect(Math.abs(drift(pressed) + 160)).toBeLessThanOrEqual(1)
+  },
+}
+
+/** Closing the open row from its own header moves neither that header nor the rows above it. */
+export const ClosingTheOpenRowHoldsItsHeader: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await openRow30(0)
+    const atTheTop = await furthestWhilePressing('Row 30', 'demo-row-row-30')
+    await expect(atTheTop.furthest).toBeLessThanOrEqual(1)
+
+    // Two rows above it in view.
+    await openRow30(-82)
+    const above = topRow()
+    const belowOthers = await furthestWhilePressing('Row 30', 'demo-row-row-30')
+    await expect(belowOthers.furthest).toBeLessThanOrEqual(1)
+    await expectReading(above)
+  },
+}
+
 async function expectReading(row: { testId: string; top: number }) {
   await expect(topRow().testId).toBe(row.testId)
   await expectInPlace(row)

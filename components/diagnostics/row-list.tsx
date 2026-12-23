@@ -3,6 +3,7 @@ import {
   measureElement,
   useVirtualizer,
   type Range,
+  type VirtualItem,
   type Virtualizer,
 } from '@tanstack/react-virtual'
 import {
@@ -81,9 +82,13 @@ function rowStyle(start: number): CSSProperties {
 type RowVirtualizer = Virtualizer<HTMLDivElement, Element>
 
 // The cache is rebuilt lazily: reading the total rebuilds it from the latest measurements first.
-function measuredStart(virtualizer: RowVirtualizer, index: number): number | undefined {
+function measuredRow(virtualizer: RowVirtualizer, index: number): VirtualItem | undefined {
   virtualizer.getTotalSize()
-  return virtualizer.measurementsCache[index]?.start
+  return virtualizer.measurementsCache[index]
+}
+
+function anchorRow(row: VirtualItem | undefined) {
+  return row === undefined ? undefined : { key: String(row.key), start: row.start, end: row.end }
 }
 
 // The web stack hides a covered screen with `display: none`, which leaves it no box.
@@ -98,12 +103,11 @@ function measureDrawn(
   virtualizer: RowVirtualizer,
 ): number {
   if (isDrawn(element)) return measureElement(element, entry, virtualizer)
-  virtualizer.getTotalSize()
-  return virtualizer.measurementsCache[virtualizer.indexFromElement(element)]?.size ?? ROW_ESTIMATE
+  return measuredRow(virtualizer, virtualizer.indexFromElement(element))?.size ?? ROW_ESTIMATE
 }
 
 function rowTopInView(scroller: HTMLElement, virtualizer: RowVirtualizer, index: number): boolean {
-  const start = measuredStart(virtualizer, index)
+  const start = measuredRow(virtualizer, index)?.start
   if (start === undefined || scroller.querySelector(`[data-index="${index}"]`) === null) {
     return false
   }
@@ -165,11 +169,8 @@ export function HubRowList<T>({
         const { items: current, keyOf: keyOfItem } = latest.current
         return current.findIndex((item) => keyOfItem(item) === key)
       },
-      startOf: (index) => measuredStart(virtualizer, index),
-      rowAt: (offset) => {
-        const row = virtualizer.getVirtualItemForOffset(offset)
-        return row === undefined ? undefined : { key: String(row.key), start: row.start }
-      },
+      rowOf: (index) => anchorRow(measuredRow(virtualizer, index)),
+      rowAt: (offset) => anchorRow(virtualizer.getVirtualItemForOffset(offset)),
     }),
   )
 

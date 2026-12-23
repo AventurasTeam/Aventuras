@@ -36,14 +36,15 @@ describe('createScrollOwner', () => {
 
   function listOf(starts: number[]) {
     const scroller = { scrollTop: 0, scrollHeight: 10_000, clientHeight: 400 }
+    const rowOf = (index: number) =>
+      KEYS[index] === undefined
+        ? undefined
+        : { key: KEYS[index], start: starts[index]!, end: starts[index + 1] ?? 10_000 }
     const owner = createScrollOwner({
       scroller: () => scroller as HTMLElement,
       indexOf: (key) => KEYS.indexOf(key),
-      startOf: (index) => starts[index],
-      rowAt: (offset) => {
-        const index = starts.findLastIndex((start) => start <= offset)
-        return { key: KEYS[index]!, start: starts[index]! }
-      },
+      rowOf,
+      rowAt: (offset) => rowOf(starts.findLastIndex((start) => start <= offset)),
     })
     const scrollTo = (offset: number) => {
       scroller.scrollTop = offset
@@ -111,6 +112,39 @@ describe('createScrollOwner', () => {
     expect(scroller.scrollTop).toBe(150)
     vi.advanceTimersByTime(200)
     expect(scroller.scrollTop).toBe(180)
+  })
+
+  it('owes nothing for a row growing below the top of the view, whatever is owed already', () => {
+    const { target, lift } = liftableTouch()
+    const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
+    owner.holdTouch(target)
+    scrollTo(150)
+    owner.onRender(KEYS, true)
+
+    starts[1] = 300
+    starts[2] = 400
+    owner.onRender(KEYS, true)
+    scrollTo(350)
+    owner.onRender(KEYS, true)
+    starts[2] = 450
+    owner.onRender(KEYS, true)
+    lift()
+    vi.advanceTimersByTime(400)
+
+    expect(scroller.scrollTop).toBe(550)
+  })
+
+  it('lets the first height of the row a scroll lands on go by, even one ending above the view', () => {
+    const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
+    scrollTo(150)
+    owner.onRender(KEYS, true)
+
+    owner.onSizeChange({ index: 1, key: 'b', start: 100, end: 200, size: 100, lane: 0 }, -60)
+    starts[2] = 140
+    owner.onRender(KEYS, true)
+    vi.advanceTimersByTime(400)
+
+    expect(scroller.scrollTop).toBe(150)
   })
 
   it('still owes a shift that a scroll event meets before its render', () => {
