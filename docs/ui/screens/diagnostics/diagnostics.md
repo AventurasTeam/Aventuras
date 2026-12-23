@@ -26,7 +26,12 @@ per-story content. Tab body owns its own story context.
 
 Hub entry point lives in the **Actions (⚲) menu** as
 `Open Diagnostics Hub`, visible only when the effective master gate is
-on (`app_settings.diagnostics.enabled` or `__DEV__`).
+on (`app_settings.diagnostics.enabled` or `__DEV__`). The entry pops
+back to a hub already on the open story's stack (with no story open,
+to any), and otherwise opens a new one over the current screen, so it
+never asks to leave the story
+([Stack-aware Return](../../principles.md#stack-aware-return)). The
+hub's own menu omits it.
 
 ## Story selector
 
@@ -44,16 +49,26 @@ the selector and don't show it. It sits under the tabs, not above
 them, so a switch between a story-anchored tab and an app-global one
 never moves the tab strip.
 
-When the user opens the hub from an in-story context, the
-selector pre-fills with the current story + branch. When opened
-from out-of-story chrome (App Settings, Story List), the selector
-prompts a pick before the story-anchored tabs render content
-(story-anchored tabs show an inline "Pick a story" empty state
-until a selection is made).
+Opened from an in-story screen, the hub selects that screen's story
+and branch: the reader, World, Plot and Chapter Timeline hand it
+their branch, and Story Settings its story, for which the hub selects
+the current branch, or keeps the branch it already holds for that
+story. Opened from out-of-story chrome (App Settings, Story List),
+the selector keeps the pick it already holds, and prompts only when
+it holds none: the story-anchored tabs show an inline "Pick a story"
+empty state until a story is picked. The pick is hub view state, kept
+while master is on like the tabs' filters
+([Cross-tab nav substrate](#cross-tab-nav-substrate)). A held pick is
+re-read whenever the hub opens: a branch forked since shows, a
+deleted story falls back to "Pick a story", and a deleted branch to
+the story's current branch.
 
-Detail (selector mobile expression, switch confirmation when
-unsaved diagnostic UI state exists, etc.) for the per-tab detail
-passes.
+The picker lists the stories that have a current branch. A switch
+applies at once, with no confirmation, since nothing in the hub is
+unsaved; each story-anchored tab decides what of its own state
+survives one. On phone the strip is a single row, the story's name
+with a tap-to-switch picker
+([Mobile expression](#mobile-expression)).
 
 ## Tab strip
 
@@ -68,8 +83,13 @@ Five tabs, in order:
 | 5   | Delta log          | Story (branch-scoped) | `deltas` (persisted)         | New — see [Tab 5](#tab-5--delta-log) below                    |
 
 Tab strip renders via the
-[Tabs primitive](../../patterns/tabs.md); optional per-tab count
-badges render to the right of each label. Per-tab rules:
+[Tabs primitive](../../patterns/tabs.md), a dropdown Select on tablet
+and phone ([Mobile expression](#mobile-expression)); optional per-tab
+count badges render to the right of each label. A badge is the hub's
+own toned pill, not the primitive's `count`, which has no tone
+([tabs.md → Counts](../../patterns/tabs.md#counts)), and its
+accessible label puts the severity in words (`42, errors present`),
+so severity is never colour alone. Per-tab rules:
 
 - Tab 1 (Memory probe): the selected branch's captures, neutral color.
   A failed capture doesn't tone it: captures persist, so an old failure
@@ -472,7 +492,7 @@ Tab 3 / Tab 4 ambient-signal rule).
 - **No selection (detail pane)**: "Select a turn or run from the list
   to inspect." With the transient `Selected turn aged out.` note when a
   selection was just evicted.
-- **Aged-out arrival** (deep link to evicted capture): per
+- **Aged-out arrival** (an arrival whose capture was evicted): per
   [Cross-tab nav](#cross-tab-nav-per-turn-inspector) above.
 
 Inside detail-pane sections, empty cases are muted inline lines, not
@@ -538,9 +558,10 @@ handled by progressive push:
 - **Cross-cut row identity**: uuid-keyed for Calls / Logs and composite
   `(branchId, delta.id)` for Deltas (same contract as Tab 3 / 4 / 5 row
   identity), so in-flight rows updating in place don't churn React keys.
-- **Selection lifecycle**: stored in the diagnostics store alongside
-  outcome filter + master toggle state. Cleared on master toggle off
-  and on selected-capture eviction.
+- **Selection lifecycle**: the selected turn or run lives in the tab's
+  slot in the hub store (`lib/stores/ui/diagnostics-hub.ts`), beside
+  its outcome filter; the diagnostics store holds the buffers alone.
+  Cleared on master toggle off and on selected-capture eviction.
 
 ### Tab 3 — Call log
 
@@ -1386,43 +1407,68 @@ dependencies.
 
 ## Cross-tab nav substrate
 
-Tabs share an `actionId` deep-link parameter. A tab transition
-that includes an actionId sets this parameter and auto-focuses
-the appropriate row in the destination tab. Optional narrowing
-parameters target a specific row: `focusEntryId` for Tabs 3 and 4
+A tab opens another with an **arrival**: a hub store call
+(`diagnosticsHubStore.arrive`), not a route parameter. The hub's
+route reads only the story it opened on (`branch` or `story`; see
+[Story selector](#story-selector)). An arrival carries an `actionId`
+and, optionally, the row to focus: `focusEntryId` for Tabs 3 and 4
 (driving auto-scroll + auto-expand at the destination — see
 [Tab 4 → Cross-tab nav](#cross-tab-nav-logs) for the worked
 example), and composite `(focusBranchId, focusDeltaId)` for Tab 5
 (driving branch-segment nudge, auto-scroll, and transient highlight
 on the exact `(branchId, id)` copy — see
-[Tab 5 → Cross-tab nav](#cross-tab-nav-delta-log)).
+[Tab 5 → Cross-tab nav](#cross-tab-nav-delta-log)). One form has no
+`actionId`: a user edit's arrival into the per-turn inspector belongs
+to no run, and names the delta by that composite alone.
+
+Into Tabs 3 and 4 an arrival applies at once: the Turn tag, the
+nudges and the focus land in the tab's state in the same update that
+switches the tab. Into Tabs 2 and 5 it is held until the tab's body
+consumes it, and an arrival into the per-turn inspector also moves
+the story selection to the run's or the delta's branch (an aged-out
+run has none, and leaves the selection). A newer arrival replaces an
+unconsumed one, and switching tab or picking a story or branch drops
+it. Only a hub on the focused screen consumes an arrival or acts on a
+row's focus; a hub covered by another screen leaves both for when it
+is focused again.
 
 Per-tab filter and view state (active filter chips, expand state,
-selected row) **persist as long as master is on** — closing the
-hub via back-arrow preserves state, reopening finds it intact.
-State clears on master toggle-off, consistent with the in-memory
-ring-buffer wipe semantics from
+selected row) **persist as long as master is on** — they live in the
+hub store (`lib/stores/ui/diagnostics-hub.ts`), one slot per tab,
+which the master switch's off-write resets. Closing the hub via
+back-arrow preserves state, reopening finds it intact. An open phone
+Sheet is a component's own state, not the slot's, so it never reopens
+with the hub. State clears on master toggle-off, consistent with the
+in-memory ring-buffer wipe semantics from
 [`observability.md → Wipe semantics`](../../../observability.md#wipe-semantics).
 
 ## Empty states
 
 - **Master OFF + deep link to hub** — "Diagnostics is off — turn
   on the master toggle to enable capture" with a link to App
-  Settings · Diagnostics. The hub entry in the Actions menu is
-  hidden when master is off, so this state is reached only via
-  direct route navigation.
-- **Master ON + buffers empty** — per-tab copy ("No turns
-  captured yet — trigger a turn to start" / "No calls yet" / "No
-  log entries yet" / "No delta rows yet"). Memory probe's empty
-  states are in
-  [its own doc](../memory-probe/memory-probe.md#empty-states).
+  Settings · Diagnostics, which follows the entry's stack rule
+  ([Top-bar](#top-bar)): an App Settings on the open story's stack
+  is popped back to, and with one off it a fresh one opens. The hub
+  entry in the Actions menu is hidden when master is off, so this
+  state is reached by direct route navigation, or by turning the
+  switch off in an App Settings above the hub and going back to it.
+- **Master ON + buffers empty** — each tab's own copy, in its Empty
+  states: [Per-turn inspector](#empty-states-per-turn-inspector),
+  [Call log](#empty-states-call-log), [Logs](#empty-states-logs) and
+  [Delta log](#empty-states-delta-log). Memory probe's empty states
+  are in [its own doc](../memory-probe/memory-probe.md#empty-states).
 
 ## Mobile expression
 
-Tab strip via the [Tabs primitive](../../patterns/tabs.md) —
-horizontal strip on tablet+, falls back to Select at phone tier
-per the existing
-[Group C cardinality cascade](../../foundations/mobile/layout.md).
+Tab strip via the [Tabs primitive](../../patterns/tabs.md): a
+horizontal strip on desktop, and a dropdown Select on tablet and
+phone, as the pattern's
+[overflow rule](../../patterns/tabs.md#tab-strip-overflow-rule) has
+it for more than three tabs; five labels with their badges overflow
+a 640 px tablet. The closed trigger shows the active tab's label
+alone. Each open row shows its label and its badge, and on native an
+option's accessible name carries the badge's spoken text after the
+label (`Logs, 42, errors present`), so the badge isn't colour alone.
 
 Each tab body inherits whatever list-pane / two-pane pattern fits
 its shape: per-turn inspector uses two-pane (collapses to

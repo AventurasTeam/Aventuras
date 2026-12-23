@@ -45,6 +45,7 @@
   .vp-stage-meta strong { color: var(--ink); }
   .viewport { container-type: inline-size; background: var(--bg-region); border: 1px solid var(--line); border-radius: 4px; width: 100%; max-width: 1280px; transition: max-width 0.25s ease; overflow: hidden; display: flex; flex-direction: column; flex: 1; min-height: 0; }
   body[data-mode="hub-phone"] .viewport { max-width: 380px; }
+  body[data-mode="hub-tablet"] .viewport { max-width: 768px; }
 
   /* top-bar — app-level chrome */
   .topbar { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--bg-region); }
@@ -72,6 +73,17 @@
   .tab.count-warn .tab-count { background: var(--warn-bg); color: var(--warn); }
   .tab.count-danger .tab-count { background: var(--danger-bg); color: var(--danger); }
   .tab.count-zero .tab-count { color: var(--ink-faint); }
+
+  /* Tab Select (tablet and phone), drawn open: the trigger shows the active label alone, each row its label and toned badge */
+  .tab-select { width: 100%; display: flex; flex-direction: column; gap: 4px; }
+  .tab-select-trigger { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-region); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+  .tab-select-trigger .tsr-caret { color: var(--ink-faint); }
+  .tab-select-rows { border: 1px solid var(--line); border-radius: 3px; background: var(--bg-region); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08); }
+  .tab-select-row { display: flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 13px; color: var(--ink-muted); }
+  .tab-select-row.active { color: var(--ink); font-weight: 500; background: var(--bg-highlight); }
+  .tab-select-row .tab-count { font-size: 11px; color: var(--ink-faint); background: var(--bg); border-radius: 999px; padding: 1px 7px; }
+  .tab-select-row.count-warn .tab-count { background: var(--warn-bg); color: var(--warn); }
+  .tab-select-row.count-danger .tab-count { background: var(--danger-bg); color: var(--danger); }
 
   /* tab-body wrapper */
   .body-wrap { flex: 1; overflow: auto; padding: 0; }
@@ -405,10 +417,11 @@
   body[data-mode="hub-phone"] .toolbar .tb-primary { width: 100%; flex-basis: 100%; }
   body[data-mode="hub-phone"] .topbar { padding: 10px 12px; }
   body[data-mode="hub-phone"] .tabs { padding: 0 12px; }
-  /* simulate Tabs primitive → Select substitution at phone tier */
+  /* Tabs primitive → Select on tablet and phone: five tabs (tabs.md → Tab-strip overflow rule) */
+  body[data-mode="hub-tablet"] .tabs,
   body[data-mode="hub-phone"] .tabs { display: none; }
+  body[data-mode="hub-tablet"] .tabs-phone,
   body[data-mode="hub-phone"] .tabs-phone { display: flex; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--bg-region); }
-  body[data-mode="hub-phone"] .tabs-phone select { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-region); font: inherit; color: var(--ink); }
 
   /* Show-only-in-mode utilities */
   .log-row-arrived-expansion { display: none; }
@@ -452,11 +465,12 @@
     <button class="rb-btn" data-mode-btn="hub-bodies-evicted">Tab 3 · bodies evicted</button>
     <button class="rb-btn" data-mode-btn="hub-not-captured">Tab 3 · not captured (phone)</button>
     <button class="rb-btn" data-mode-btn="hub-all-branches">Tab 5 · All branches</button>
+    <button class="rb-btn" data-mode-btn="hub-tablet">Tablet tier</button>
     <button class="rb-btn" data-mode-btn="hub-phone">Phone tier</button>
     <button class="rb-btn" data-mode-btn="hub-no-story">Story-anchored, no story</button>
     <button class="rb-btn" data-mode-btn="master-off">Master toggle off</button>
   </span>
-  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-bodies-evicted / hub-not-captured. Tab 5 adds hub-all-branches. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
+  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. hub-tablet and hub-phone draw the tab Select, open, on every tab. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-bodies-evicted / hub-not-captured. Tab 5 adds hub-all-branches. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
 </div>
 
 <div class="vp-stage">
@@ -483,15 +497,19 @@
         <div class="tab tab-delta">Delta log</div>
       </div>
 
-      <!-- Tab strip — phone tier (Select substitution per Group C cardinality cascade) -->
+      <!-- Tab strip — tablet and phone tiers: a dropdown Select (tabs.md → Tab-strip overflow rule, five tabs).
+           Drawn open: the closed trigger shows the active label alone, each open row its label and toned badge. -->
       <div class="tabs-phone">
-        <select>
-          <option>Logs (42)</option>
-          <option>Memory probe (12)</option>
-          <option>Per-turn inspector (12)</option>
-          <option>Call log (87)</option>
-          <option>Delta log</option>
-        </select>
+        <div class="tab-select">
+          <button class="tab-select-trigger">Logs <span class="tsr-caret">▾</span></button>
+          <div class="tab-select-rows">
+            <div class="tab-select-row">Memory probe <span class="tab-count">12</span></div>
+            <div class="tab-select-row count-danger">Per-turn inspector <span class="tab-count">12</span></div>
+            <div class="tab-select-row">Call log <span class="tab-count">87</span></div>
+            <div class="tab-select-row count-danger active">Logs <span class="tab-count">42</span></div>
+            <div class="tab-select-row">Delta log</div>
+          </div>
+        </div>
       </div>
 
       <!-- Story selector — under the tab strip, so a tab switch never moves the tabs; only on story-anchored tabs (hidden for the Logs default). Renders in the hub-no-story demo. -->
