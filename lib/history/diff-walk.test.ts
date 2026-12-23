@@ -1531,6 +1531,7 @@ describe('walkTarget — the pair and metadata refs', () => {
       .values([
         entity('char_kael', 'Kael'),
         entity('char_mira', 'Mira'),
+        entity('char_sable', 'Sable'),
         entity('loc_ford', 'The ford', { kind: 'location', state: {} }),
       ])
     await t.db.insert(happenings).values({
@@ -1550,7 +1551,7 @@ describe('walkTarget — the pair and metadata refs', () => {
       updateMetadata({
         sceneEntities: ['char_kael', 'char_mira'],
         currentLocationId: 'loc_ford',
-        leadId: 'char_kael',
+        leadId: 'char_sable',
         injectedHappenings: ['hap_fire'],
       }),
     )
@@ -1578,7 +1579,7 @@ describe('walkTarget — the pair and metadata refs', () => {
           sceneEntities: ['char_kael', 'char_mira'],
           currentLocationId: 'loc_ford',
           worldTime: 3600,
-          leadId: 'char_kael',
+          leadId: 'char_sable',
           injectedHappenings: ['hap_fire'],
         },
       },
@@ -1586,6 +1587,7 @@ describe('walkTarget — the pair and metadata refs', () => {
         hap_fire: 'The keep burns',
         char_kael: 'Kael',
         char_mira: 'Mira',
+        char_sable: 'Sable',
         loc_ford: 'The ford',
       },
     })

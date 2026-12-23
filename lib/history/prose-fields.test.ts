@@ -243,10 +243,14 @@ describe('diffPaths', () => {
   it('keeps the paths beside an expanded metadata where the payload has them', () => {
     expect(
       diffPaths('story_entries', {
-        old: { chapterId: null, metadata: null, $undoKind: 'classifier' },
-        new: { chapterId: 'chap_3', metadata: { worldTime: 0, sceneEntities: [] } },
+        old: { chapterId: null, metadata: null, contentTokens: 5, $undoKind: 'classifier' },
+        new: {
+          chapterId: 'chap_3',
+          metadata: { worldTime: 0, sceneEntities: [] },
+          contentTokens: 7,
+        },
       }),
-    ).toEqual(['chapterId', 'metadata.worldTime', 'metadata.sceneEntities'])
+    ).toEqual(['chapterId', 'metadata.worldTime', 'metadata.sceneEntities', 'contentTokens'])
   })
 
   it('keeps a metadata absent before as one path when its new value has no keys', () => {
@@ -258,10 +262,14 @@ describe('diffPaths', () => {
   it("reads a story entry's metadata gone after as the one path metadata", () => {
     expect(
       diffPaths('story_entries', {
-        old: { chapterId: null, metadata: { summary: 'Kael reaches the ford.', worldTime: 3600 } },
-        new: { chapterId: 'chap_3', metadata: null },
+        old: {
+          chapterId: null,
+          metadata: { summary: 'Kael reaches the ford.', worldTime: 3600 },
+          contentTokens: 5,
+        },
+        new: { chapterId: 'chap_3', metadata: null, contentTokens: 7 },
       }),
-    ).toEqual(['chapterId', 'metadata'])
+    ).toEqual(['chapterId', 'metadata', 'contentTokens'])
   })
 
   it("expands no other table's column absent before", () => {
@@ -389,7 +397,7 @@ describe('refIdsOf', () => {
           metadata: {
             currentLocationId: 'loc_gate',
             sceneEntities: ['char_kael'],
-            leadId: 'char_kael',
+            leadId: 'char_sable',
             injectedHappenings: ['hap_fire'],
           },
         },
@@ -398,12 +406,21 @@ describe('refIdsOf', () => {
             sceneEntities: ['char_kael', 'char_mira'],
             currentLocationId: 'loc_ford',
             worldTime: 3600,
-            leadId: 'char_mira',
+            leadId: 'char_doran',
             injectedHappenings: ['hap_fire', 'hap_flood'],
           },
         },
       }),
-    ).toEqual(['loc_gate', 'loc_ford', 'char_kael', 'char_mira', 'hap_fire', 'hap_flood'])
+    ).toEqual([
+      'loc_gate',
+      'loc_ford',
+      'char_kael',
+      'char_mira',
+      'char_sable',
+      'char_doran',
+      'hap_fire',
+      'hap_flood',
+    ])
   })
 
   it("reads the refs of a story entry's metadata absent before off its new value's keys", () => {
