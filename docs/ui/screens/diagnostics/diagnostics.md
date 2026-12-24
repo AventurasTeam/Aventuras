@@ -59,10 +59,16 @@ it holds none: the story-anchored tabs show an inline "Pick a story"
 empty state until a story is picked. The pick is hub view state, kept
 while master is on like the tabs' filters
 ([Cross-tab nav substrate](#cross-tab-nav-substrate)). A held pick is
-re-read whenever the hub opens: a branch forked since shows, a
+re-read whenever the hub opens or comes back into view, unless a story
+or branch handed to it was just applied: a branch forked since shows, a
 deleted story falls back to "Pick a story", and a deleted branch to
 the story's current branch. A hub opened with master off selects and
 re-reads nothing until master is turned on.
+
+While another story is being read, a story-anchored tab shows
+`Loading the story…` in place of its body. A read that fails, or finds
+no such story or branch, goes back to the earlier pick, or to "Pick a
+story" when there was none.
 
 The picker lists the stories that have a current branch. A switch
 applies at once, with no confirmation, since nothing in the hub is
@@ -75,22 +81,23 @@ with a tap-to-switch picker
 
 Five tabs, in order:
 
-| #   | Tab                | Anchor                | Source                       | Status                                                        |
-| --- | ------------------ | --------------------- | ---------------------------- | ------------------------------------------------------------- |
-| 1   | Memory probe       | Story                 | `probe_captures` (persisted) | Own doc — see [memory probe](../memory-probe/memory-probe.md) |
-| 2   | Per-turn inspector | Story + turn          | `turnCaptures` (in-memory)   | New — see [Tab 2](#tab-2--per-turn-inspector) below           |
-| 3   | Call log           | App-global            | `httpCalls` (in-memory)      | New — see [Tab 3](#tab-3--call-log) below                     |
-| 4   | Logs               | App-global            | `logEntries` (in-memory)     | New — see [Tab 4](#tab-4--logs) below                         |
-| 5   | Delta log          | Story (branch-scoped) | `deltas` (persisted)         | New — see [Tab 5](#tab-5--delta-log) below                    |
+| #   | Tab                | Anchor                | Source                       | Spec                                                 |
+| --- | ------------------ | --------------------- | ---------------------------- | ---------------------------------------------------- |
+| 1   | Memory probe       | Story                 | `probe_captures` (persisted) | [`memory-probe.md`](../memory-probe/memory-probe.md) |
+| 2   | Per-turn inspector | Story + turn          | `turnCaptures` (in-memory)   | [Tab 2](#tab-2--per-turn-inspector)                  |
+| 3   | Call log           | App-global            | `httpCalls` (in-memory)      | [Tab 3](#tab-3--call-log)                            |
+| 4   | Logs               | App-global            | `logEntries` (in-memory)     | [Tab 4](#tab-4--logs)                                |
+| 5   | Delta log          | Story (branch-scoped) | `deltas` (persisted)         | [Tab 5](#tab-5--delta-log)                           |
 
 Tab strip renders via the
 [Tabs primitive](../../patterns/tabs.md), a dropdown Select on tablet
 and phone ([Mobile expression](#mobile-expression)); optional per-tab
 count badges render to the right of each label. A badge is the hub's
 own toned pill, not the primitive's `count`, which has no tone
-([tabs.md → Counts](../../patterns/tabs.md#counts)), and its
-accessible label puts the severity in words (`42, errors present`),
-so severity is never colour alone. Per-tab rules:
+([tabs.md → Counts](../../patterns/tabs.md#counts)); a warning or
+danger pill leads with a glyph (`AlertTriangle`, `AlertCircle`), and its
+accessible label puts the severity in words (`42, errors present`), so
+severity is never colour alone, seen or spoken. Per-tab rules:
 
 - Tab 1 (Memory probe): the selected branch's captures, neutral color.
   A failed capture doesn't tone it: captures persist, so an old failure
@@ -928,7 +935,9 @@ Visual treatment:
   visually. A long kind wraps to a second line rather than clipping.
 - **Fields preview** — `ui-monospace`, `--fg-muted` (except on an
   open row): the `fields` object as one line of JSON, in its own key
-  order, truncated with ellipsis at column width.
+  order, truncated with ellipsis at column width. Past 300 characters
+  its middle is cut, so the row's accessible name holds no whole stack
+  and keeps its end, where a main-process entry names its origin.
 - **ActionId chip** — labeled box, `--info` toned when present,
   `—` placeholder dashed-border when empty. Tap behavior: see
   [Cross-tab nav](#cross-tab-nav-logs).
@@ -1158,9 +1167,6 @@ phone substitution to Select at narrow tiers.
 
 #### Implementation notes (Logs)
 
-Not design decisions, but worth surfacing for the eventual
-scaffolder:
-
 - **Log list needs virtualization** per [`patterns/lists.md`](../../patterns/lists.md)
   — buffer can grow to hundreds of entries during heavy inspection.
 - **Single-open expansion lives in the tab's slot in the hub store**
@@ -1336,8 +1342,11 @@ thread or happening) from the hub is parked-until-signal (see
 Six dimensions composing the [Toolbar pattern](../../patterns/toolbar.md):
 
 ```
-Filter: [filter by name or field path…]   [Source: 3 of 7 ▾]   [Target: 2 of 12 ▾]   [This branch | All branches]   [Time: Last 1h ▾]
+[⌕ Filter by name or field path…   ⓘ]   [Source: 3 of 7 ▾]   [Target: 2 of 12 ▾]   [This branch | All branches]   [Time: Last 1h ▾]
 ```
+
+The search field has no label, as on the
+[Call log](#filters-call-log).
 
 - **Filter** (free-text) — `Toolbar.Search` slot. Substring
   match against target display names and field paths.
@@ -1557,6 +1566,9 @@ in-memory ring-buffer wipe semantics from
   entry in the Actions menu is hidden when master is off, so this
   state is reached by direct route navigation, or by turning the
   switch off in an App Settings above the hub and going back to it.
+- **No story picked, or one still being read** — the shell's own lines,
+  "Pick a story" and `Loading the story…`
+  ([Story selector](#story-selector)).
 - **Master ON + buffers empty** — each tab's own copy, in its Empty
   states: [Per-turn inspector](#empty-states-per-turn-inspector),
   [Call log](#empty-states-call-log), [Logs](#empty-states-logs) and
@@ -1577,8 +1589,9 @@ label (`Logs, 42, errors present`), so the badge isn't colour alone.
 
 Each tab body inherits whatever list-pane / two-pane pattern fits
 its shape: per-turn inspector uses two-pane (collapses to
-list-first on phone per the standard rule); Call log, Logs, and
-Delta log are single-list with row expansion. Memory probe's is in
+list-first on phone per the standard rule); Call log and Logs are
+single lists whose rows expand, and Delta log a single list whose rows
+open the Raw JSON viewer. Memory probe's is in
 [its own doc](../memory-probe/memory-probe.md#mobile-expression).
 
 **A pushed detail hides the hub's own rows on phone.** While the active

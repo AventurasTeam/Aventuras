@@ -86,13 +86,16 @@
   .tab-select-row.count-warn .tab-count { background: var(--warn-bg); color: var(--warn); }
   .tab-select-row.count-danger .tab-count { background: var(--danger-bg); color: var(--danger); }
 
+  /* A warning or danger badge leads with a glyph (AlertTriangle, AlertCircle): severity is never colour alone */
+  .count-warn .tab-count::before { content: "⚠"; margin-right: 4px; }
+  .count-danger .tab-count::before { content: "!"; display: inline-block; box-sizing: border-box; width: 11px; height: 11px; margin-right: 4px; border: 1px solid; border-radius: 50%; font-size: 8px; font-weight: 700; line-height: 9px; text-align: center; vertical-align: 1px; }
+
   /* tab-body wrapper */
   .body-wrap { flex: 1; overflow: auto; padding: 0; }
 
   /* Toolbar-pattern filter row */
   .toolbar { display: flex; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--line-soft); background: var(--bg); flex-wrap: wrap; align-items: center; font-size: 12px; }
   .toolbar .tb-primary { flex: 1; min-width: 220px; display: flex; align-items: center; gap: 6px; }
-  .toolbar .tb-primary-label { font-size: 10px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; }
   .toolbar .tb-primary input { flex: 1; padding: 8px 10px; height: 30px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-region); font: inherit; color: var(--ink); }
   .toolbar .tb-info { color: var(--ink-muted); cursor: pointer; }
   .toolbar .tb-secondary { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -405,6 +408,9 @@
   body[data-mode="hub-no-story"] .body-wrap { display: none; }
   body[data-mode="hub-no-story"] .no-story-pane { display: flex; }
   body[data-mode="hub-no-story"] .ss-picker.placeholder { color: var(--ink-faint); }
+  .ss-none,
+  body[data-mode="hub-no-story"] .ss-picked { display: none; }
+  body[data-mode="hub-no-story"] .ss-none { display: inline; }
   body[data-mode="hub-no-story"] .tab-perturn { color: var(--ink); border-bottom-color: var(--ink); font-weight: 500; }
   body[data-mode="hub-no-story"] .tab-logs { color: var(--ink-muted); border-bottom-color: transparent; font-weight: normal; }
 
@@ -445,6 +451,14 @@
   body[data-mode="hub-phone"] .log-list,
   body[data-mode="hub-phone"] .story-strip { display: none; }
   body[data-mode="hub-phone"] .log-list-phone { display: flex; flex-direction: column; }
+  /* The story strip is the story's picker alone; the branch picker joins the filter row of Tabs 2 and 5 */
+  .phone-branch-picker,
+  body[data-mode="hub-phone"] .story-strip .ss-label,
+  body[data-mode="hub-phone"] .story-strip .ss-branch { display: none; }
+  body[data-mode="hub-phone"] .phone-branch-picker { display: inline-flex; }
+  body[data-mode="hub-phone"] .story-strip { padding: 8px 12px; }
+  /* A delta row keeps its shape on phone, so Tab 5 has no phone list of its own */
+  body[data-mode="hub-phone"] .tab-body-delta-log .log-list { display: flex; }
   body[data-mode="hub-phone"] .toolbar { padding: 8px 12px; }
   body[data-mode="hub-phone"] .toolbar .tb-primary { width: 100%; flex-basis: 100%; }
   body[data-mode="hub-phone"] .topbar { padding: 10px 12px; }
@@ -526,7 +540,7 @@
       <div class="tabs">
         <div class="tab tab-memory">Memory probe <span class="tab-count">12</span></div>
         <div class="tab count-danger tab-perturn">Per-turn inspector <span class="tab-count">12</span></div>
-        <div class="tab tab-calls">Call log <span class="tab-count">87</span></div>
+        <div class="tab count-danger tab-calls">Call log <span class="tab-count">87</span></div>
         <div class="tab active count-danger tab-logs">Logs <span class="tab-count">42</span></div>
         <div class="tab tab-delta">Delta log</div>
       </div>
@@ -539,7 +553,7 @@
           <div class="tab-select-rows">
             <div class="tab-select-row" data-tab-row="memory-probe">Memory probe <span class="tab-count">12</span></div>
             <div class="tab-select-row count-danger" data-tab-row="per-turn">Per-turn inspector <span class="tab-count">12</span></div>
-            <div class="tab-select-row" data-tab-row="call-log">Call log <span class="tab-count">87</span></div>
+            <div class="tab-select-row count-danger" data-tab-row="call-log">Call log <span class="tab-count">87</span></div>
             <div class="tab-select-row count-danger active" data-tab-row="logs">Logs <span class="tab-count">42</span></div>
             <div class="tab-select-row" data-tab-row="delta-log">Delta log</div>
           </div>
@@ -549,9 +563,9 @@
       <!-- Story selector — under the tab strip, so a tab switch never moves the tabs; only on story-anchored tabs (hidden for the Logs default). Renders in the hub-no-story demo. -->
       <div class="story-strip">
         <span class="ss-label">Story</span>
-        <button class="ss-picker placeholder">Pick a story ▾</button>
-        <span class="ss-label" style="margin-left: 16px;">Branch</span>
-        <button class="ss-picker placeholder">— ▾</button>
+        <button class="ss-picker placeholder"><span class="ss-picked">The Tower of Aria</span><span class="ss-none">Pick a story</span> ▾</button>
+        <span class="ss-label ss-branch" style="margin-left: 16px;">Branch</span>
+        <button class="ss-picker placeholder ss-branch"><span class="ss-picked">main</span><span class="ss-none">—</span> ▾</button>
       </div>
 
       <!-- Body wrapper — switches body content per active tab -->
@@ -563,7 +577,7 @@
         <!-- Filter row — Toolbar pattern composition -->
         <div class="toolbar">
           <div class="tb-primary">
-            <input type="text" placeholder="Filter by kind…">
+            <input type="text" placeholder="Filter by kind…" data-focus-hidden-text="delta_">
             <span class="tb-info" title="Searches: Kind">ⓘ</span>
           </div>
           <div class="tb-secondary">
@@ -752,6 +766,7 @@
                 <span class="chip" style="background: var(--ok); border-color: var(--ok); color: #fff;">completed</span>
                 <span class="chip warn active">aborted</span>
                 <span class="chip danger active">failed</span>
+                <button class="ms-trigger phone-branch-picker" title="Branch">main <span class="ms-caret">▾</span></button>
               </div>
               <div class="pt-list-scroll">
 
@@ -1051,7 +1066,7 @@
           <!-- Filter row — Toolbar pattern (Search + State chips + Source MS + Status MS) -->
           <div class="toolbar">
             <div class="tb-primary">
-              <input type="text" placeholder="Filter URL or body…">
+              <input type="text" placeholder="Filter URL or body…" data-focus-hidden-text="embed">
               <span class="tb-info" title="Searches: URL, Request body">ⓘ</span>
             </div>
             <div class="tb-secondary">
@@ -1253,7 +1268,7 @@
 
           <!-- Empty state — the URL / body search hides the arrival's focus call; shown until the search changes -->
           <div class="empty-pane empty-focus-hidden-pane">
-            <p>The URL filter “embed” hides the call you came to see.</p>
+            <p>The URL or body filter “embed” hides the call you came to see.</p>
             <div class="empty-actions">
               <button class="empty-action">Clear URL</button>
             </div>
@@ -1267,8 +1282,8 @@
           <!-- Filter row — Toolbar pattern (Search + Source MS + Target MS + Branch segment + Time Select) -->
           <div class="toolbar">
             <div class="tb-primary">
-              <span class="tb-primary-label">Filter</span>
-              <input type="text" placeholder="filter by name or field path…">
+              <input type="text" placeholder="Filter by name or field path…">
+              <span class="tb-info" title="Searches: Name, Field path">ⓘ</span>
             </div>
             <div class="tb-secondary">
               <button class="ms-trigger"><span class="ms-label">Source:</span> 3 of 7 <span class="ms-caret">▾</span></button>
@@ -1281,6 +1296,7 @@
                 <span class="seg seg-this active">This branch</span>
                 <span class="seg seg-all">All branches</span>
               </span>
+              <button class="ms-trigger phone-branch-picker" title="Branch">main <span class="ms-caret">▾</span></button>
             </div>
             <div class="tb-secondary" style="margin-left: auto;">
               <button class="time-trigger"><span class="tt-label">Time:</span> Last 1h <span class="tt-caret">▾</span></button>
@@ -1453,6 +1469,10 @@
       const mode = btn.dataset.modeBtn;
       document.body.dataset.mode = mode;
       document.querySelectorAll('[data-mode-btn]').forEach(b => b.classList.toggle('active', b === btn));
+      // "Search hides the focus row" shows the text that hides it
+      document.querySelectorAll('[data-focus-hidden-text]').forEach(input => {
+        input.value = mode === 'hub-focus-hidden' ? input.dataset.focusHiddenText : '';
+      });
     });
   });
 
