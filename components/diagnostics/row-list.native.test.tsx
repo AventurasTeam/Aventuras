@@ -489,7 +489,7 @@ describe('the native hub row list', () => {
         keyOf={keyOf}
         renderRow={countRow}
         expandedId={expandedId}
-        // As a tab's: a new one every render.
+        // New every render: the list must not pass that on to its rows.
         onExpandedChange={() => {}}
       />
     )
@@ -724,13 +724,12 @@ describe('the native hub row list', () => {
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 
-  // VirtualizedList freezes while an insert's scroll event is due, and one repeated aim sends none.
+  // VirtualizedList freezes from an insert until a scroll event, and a repeated aim sends none.
   it('never aims at the same place twice running while it looks', () => {
     vi.useFakeTimers()
     flatList.failures = 4
     flatList.undrawn = 99
     renderList({ focusId: 'd', onFocusDone: () => {} })
-    // The rows measured so far end 100 px down: an estimate past that would stop there every time.
     layOut(VIEW_HEIGHT + 100)
     act(() => vi.advanceTimersByTime(50 * 3))
 

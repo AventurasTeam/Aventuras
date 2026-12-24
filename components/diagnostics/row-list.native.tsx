@@ -27,14 +27,14 @@ import { ListRow, type HubRowListProps } from './row-list-shared'
 
 export type { HubRowListProps, RowExpansion } from './row-list-shared'
 
-// Within two collapsed rows of the top, the list follows the newest rows as they arrive.
+// Within about a row and a half of the top, the list follows the newest rows as they arrive.
 const FOLLOW_TOP_DP = 96
 // The threshold's key is left out: Android reads one that is present, null included, as a number.
 const HOLD = { minIndexForVisible: 0 }
 // Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it
-// to the end of those, where it measures the next batch, on this same period.
+// to the end of those. VirtualizedList measures its next batch on the same 50 ms default.
 const FOCUS_RETRY_MS = 50
-// Two viewports either side: the default 21 would mount most of a 500-row buffer.
+// Two viewports either side: the default 21 would mount well over a hundred rows.
 const WINDOW_SIZE = 5
 // FlatList's own count, and one no view shows more collapsed rows than: a longer list can't fit.
 const INITIAL_ROWS = 10
@@ -147,8 +147,8 @@ export function HubRowList<T>({
     latest.current = { items, keyOf, onExpandedChange, onFocusDone, scrollEnd }
   })
   const [cellTops] = useState(createCellTops)
-  // Every other aim stops 1 px short. VirtualizedList freezes its window until each insert's scroll
-  // event has come, and an aim that moves nothing sends none, so the row would never measure.
+  // Every other aim stops 1 px short. VirtualizedList freezes its window from an insert until a
+  // scroll event, and an aim that moves nothing sends none, so the row would never measure.
   const aimShort = useRef(0)
   /** Set while the list looks for the focus row: ends that, reporting it done. */
   const endFocus = useRef<(() => void) | null>(null)
@@ -191,8 +191,8 @@ export function HubRowList<T>({
       }
       const { items: rows, keyOf: keyOfRow, scrollEnd: lowest } = latest.current
       const top = cellTops.get(focusId)
-      // Content ends with the rows measured so far, so an aim past that stops short of the row's
-      // place until more have, or until the last row has.
+      // Content ends with the rows measured so far. An aim past that is final only once the last
+      // row has measured.
       const placed =
         top !== undefined &&
         (top <= lowest || cellTops.get(keyOfRow(rows[rows.length - 1]!)) !== undefined)
