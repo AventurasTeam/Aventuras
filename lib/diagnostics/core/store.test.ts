@@ -1,6 +1,11 @@
-import { beforeEach, describe, expect, expectTypeOf, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
+import { __resetDiagnosticsGate, configureDiagnosticsGate } from './gate'
+import { logger } from './logger'
 import { clearBuffers, diagnosticsStore, getDiagnosticsSnapshot } from './store'
+import { HTTP_BODIES_BYTE_CEILING_DESKTOP, setHttpBodyByteCeiling } from '../sinks/http-body-bytes'
+import { httpCallSink } from '../sinks/http-call-sink'
+import { turnCaptureSink } from '../sinks/turn-capture-sink'
 import type { HttpCall, LogEntry, TurnCapture } from '../types'
 
 beforeEach(() => diagnosticsStore.getState().__reset())
@@ -87,5 +92,162 @@ describe('lastEvictedTurnCallAt', () => {
     diagnosticsStore.setState({ lastEvictedTurnCallAt: 1_234 })
     diagnosticsStore.getState().__reset()
     expect(getDiagnosticsSnapshot().lastEvictedTurnCallAt).toBeNull()
+  })
+})
+
+describe('a subscriber that throws', () => {
+  const unsubscribes: (() => void)[] = []
+  let now = 0
+
+  function subscribe(listener: () => void): () => void {
+    const unsubscribe = diagnosticsStore.subscribe(listener)
+    unsubscribes.push(unsubscribe)
+    return unsubscribe
+  }
+
+  function throwing(message = 'render fault'): () => void {
+    return () => {
+      throw new Error(message)
+    }
+  }
+
+  beforeEach(() => {
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    // The guard's clock outlives a test, so each one starts long after the last fault.
+    now += 60_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    for (const unsubscribe of unsubscribes.splice(0)) unsubscribe()
+    setHttpBodyByteCeiling(HTTP_BODIES_BYTE_CEILING_DESKTOP)
+    vi.restoreAllMocks()
+    __resetDiagnosticsGate()
+  })
+
+  function beginCall(): string {
+    return httpCallSink.beginCall({
+      method: 'POST',
+      url: 'https://example.test/v1/chat',
+      requestHeaders: {},
+      requestBody: 'ask',
+    })
+  }
+
+  it('leaves beginCall returning its id, with the row stored', () => {
+    subscribe(throwing())
+    let id: string | undefined
+    expect(() => {
+      id = beginCall()
+    }).not.toThrow()
+    expect(getDiagnosticsSnapshot().httpCalls).toMatchObject([{ id, state: 'in_flight' }])
+  })
+
+  it('leaves completeCall returning, with the row completed', () => {
+    const id = beginCall()
+    subscribe(throwing())
+    expect(() =>
+      httpCallSink.completeCall(id, { status: 200, responseHeaders: {}, responseBody: 'answer' }),
+    ).not.toThrow()
+    expect(getDiagnosticsSnapshot().httpCalls).toMatchObject([
+      { state: 'completed', status: 200, responseBody: 'answer' },
+    ])
+  })
+
+  it('leaves the capture sink returning, with the turn stored', () => {
+    subscribe(throwing())
+    expect(() => {
+      turnCaptureSink.beginTurn({ actionId: 'a1', kind: 'per-turn', branchId: 'b1' })
+      turnCaptureSink.endTurn('a1', 'completed')
+    }).not.toThrow()
+    expect(getDiagnosticsSnapshot().turnCaptures).toMatchObject([
+      { actionId: 'a1', outcome: 'completed' },
+    ])
+  })
+
+  it('leaves a logger call returning, with the line stored and mirrored', () => {
+    subscribe(throwing())
+    expect(() => logger.warn('provider.retry_succeeded', { attempt: 2 })).not.toThrow()
+    expect(getDiagnosticsSnapshot().logEntries).toMatchObject([
+      { kind: 'provider.retry_succeeded', fields: { attempt: 2 } },
+    ])
+    expect(console.warn).toHaveBeenCalledWith('provider.retry_succeeded', { attempt: 2 })
+  })
+
+  it('leaves a lowered byte ceiling applied', () => {
+    const id = beginCall()
+    httpCallSink.completeCall(id, { status: 200, responseHeaders: {}, responseBody: 'answer' })
+    subscribe(throwing())
+    expect(() => setHttpBodyByteCeiling(1)).not.toThrow()
+    expect(getDiagnosticsSnapshot().httpCalls).toMatchObject([{ bodiesEvicted: true }])
+  })
+
+  it('leaves clearBuffers clearing', () => {
+    diagnosticsStore.setState({ httpCalls: [call], logEntries: [log], turnCaptures: [turn] })
+    subscribe(throwing())
+    expect(() => clearBuffers()).not.toThrow()
+    expect(getDiagnosticsSnapshot()).toEqual({
+      httpCalls: [],
+      logEntries: [],
+      turnCaptures: [],
+      lastEvictedTurnCallAt: null,
+    })
+  })
+
+  it('does not keep the subscribers after it from the write', () => {
+    subscribe(throwing())
+    const seen: number[] = []
+    subscribe(() => seen.push(getDiagnosticsSnapshot().logEntries.length))
+    expect(() => diagnosticsStore.getState().pushLog(log)).not.toThrow()
+    expect(seen).toEqual([1])
+  })
+
+  it('hears the next write, and none after it unsubscribes', () => {
+    const heard = vi.fn(throwing())
+    const unsubscribe = subscribe(heard)
+    expect(() => diagnosticsStore.getState().pushLog(log)).not.toThrow()
+    diagnosticsStore.getState().pushLog(log)
+    unsubscribe()
+    diagnosticsStore.getState().pushLog(log)
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+
+  it('is reported once a burst, which ends after a second with no fault', () => {
+    subscribe(throwing('first'))
+    subscribe(throwing('second'))
+    const push = () => diagnosticsStore.getState().pushLog(log)
+
+    expect(push).not.toThrow()
+    expect(console.error).toHaveBeenCalledTimes(1)
+    expect(console.error).toHaveBeenCalledWith(
+      '[diagnostics] a store subscriber threw and missed an update:',
+      expect.objectContaining({ message: 'first' }),
+    )
+
+    for (let i = 0; i < 3; i++) {
+      now += 999
+      push()
+    }
+    expect(console.error, 'each fault within a second of the last').toHaveBeenCalledTimes(1)
+
+    now += 1_000
+    push()
+    expect(console.error, 'a fault after a quiet second').toHaveBeenCalledTimes(2)
+  })
+
+  it('stays contained when console.error throws', () => {
+    vi.mocked(console.error).mockImplementation(throwing('no console'))
+    subscribe(throwing())
+    expect(() => diagnosticsStore.getState().pushLog(log)).not.toThrow()
+    expect(console.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('is reported once when console.error itself writes to the store', () => {
+    vi.mocked(console.error).mockImplementation(() => diagnosticsStore.getState().pushLog(log))
+    subscribe(throwing())
+    expect(() => diagnosticsStore.getState().pushLog(log)).not.toThrow()
+    expect(console.error).toHaveBeenCalledTimes(1)
+    expect(getDiagnosticsSnapshot().logEntries).toHaveLength(2)
   })
 })

@@ -4,7 +4,7 @@ import type { MainLogRecord } from '@/types/native'
 
 import { __resetDiagnosticsGate, configureDiagnosticsGate } from './gate'
 import { ingestMainLog } from './ingest-main-log'
-import { holdGatedLogs } from './logger'
+import { holdGatedLogs, logger } from './logger'
 import { diagnosticsStore } from './store'
 import { __resetHttpCallKnownSecrets, registerProviderSecrets } from '../sinks/http-redaction'
 
@@ -120,10 +120,9 @@ describe('ingestMainLog', () => {
   it('writes the fallback for a leaf the scrub throws on, and scrubs the rest', () => {
     configureDiagnosticsGate(GATE_ON)
     registerProviderSecrets({ apiKey: SECRET })
-    // The scrub logs a URL it can't parse, so a throwing subscriber makes the scrub itself throw.
-    const unsubscribe = diagnosticsStore.subscribe(() => {
-      unsubscribe()
-      throw new Error('subscriber failed')
+    // The scrub logs a URL it can't parse, so a throwing logger makes the scrub itself throw.
+    vi.spyOn(logger, 'warn').mockImplementationOnce(() => {
+      throw new Error('logger failed')
     })
 
     ingestMainLog(mainRecord({ fields: { first: 'http://[', second: `refused ${SECRET}` } }))

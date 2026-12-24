@@ -1689,6 +1689,13 @@ The developer hasn't ruled on these yet.
   not at all and names at least one body (`lib/diagnostics/types.ts`,
   `lib/diagnostics/sinks/http-body-bytes.ts`), so an evicted `204` or
   refused event stream no longer claims a response body it never had.
+- **A fault in a store subscriber stays out of the code that records**
+  (`lib/diagnostics/core/store.ts`,
+  [Ingress](../../../../observability.md#ingress)). The hub's tabs and
+  badges subscribe to the store, and Zustand runs subscribers inside
+  the write, so React's "Maximum update depth exceeded" came out of
+  7b.1's `beginCall` on the emulator, where it would have failed the
+  request. The store now catches it at each subscriber.
 - **`.gitignore` has an exception for `components/diagnostics/logs/`,**
   which its `logs` rule ignored.
 
@@ -1754,6 +1761,10 @@ checks used synthetic calls pushed through the real `httpCallSink`.
   and `components/diagnostics/hub-tab-strip.test.tsx`.
 - **7b.5 to 7b.7:** slot types added to `HubSlots` have read-only
   arrays, records and maps.
+- **7b.5 to 7b.7:** a tab or badge that throws as the diagnostics store
+  notifies it misses that update, and the call or log line that
+  triggered it goes on. The fault is on the console alone, once a
+  burst, never in the Logs tab.
 - **7b.5 and 7b.6:** `RowDisclosure` draws the open row's raise, tint
   and rule, and sets the open header's text colour through
   `TextClassContext`. A row built on it takes them for free when its

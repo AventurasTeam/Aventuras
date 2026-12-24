@@ -95,6 +95,15 @@ singletons living in the renderer's `diagnosticsStore` module:
 Each sink no-ops at function entry when the master gate is off.
 No middleware. No bus subscription.
 
+A subscriber's fault never reaches the code that records. Zustand runs
+the store's subscribers inside the write, the hub's React ones
+included, so `diagnosticsStore.subscribe`
+(`lib/diagnostics/core/store.ts`) catches what each one throws: the
+write stands, the subscribers after it still hear of it, and the one
+that threw misses that update. The fault goes to `console.error`, not
+`logger`, which writes to the same store. It's reported once a burst: a
+fault within a second of the last one isn't reported.
+
 ### Lifecycle
 
 - **Master toggle on** — sinks active. Ring buffers fill as
