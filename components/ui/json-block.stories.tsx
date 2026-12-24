@@ -152,3 +152,21 @@ export const StringDataStaysJson: Story = {
     expect(screen.getByText('line one', { exact: false }).textContent).toBe('"line one\\nline two"')
   },
 }
+
+/** Several blocks together: a label names a block's button, which still reads Copy. */
+export const CopyLabelNamesItsBlock: Story = {
+  render: () => (
+    <View className="w-96 p-4">
+      <JSONBlock data={{ attempt: 1 }} copyLabel="Copy request" />
+      <JSONBlock data={{ attempt: 2 }} />
+    </View>
+  ),
+  play: async () => {
+    const named = screen.getByRole('button', { name: 'Copy request' })
+    expect(named.textContent).toBe('Copy')
+    expect(screen.getAllByRole('button')).toEqual([
+      named,
+      screen.getByRole('button', { name: 'Copy' }),
+    ])
+  },
+}

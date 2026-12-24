@@ -261,6 +261,17 @@ function chevronTurn(trigger: HTMLElement): number {
   return Math.round((Math.atan2(b, a) * 180) / Math.PI)
 }
 
+/** Every block's Copy in order, each named for the block it copies. */
+async function expectCopies(row: HTMLElement, blocks: [string, RegExp][]): Promise<void> {
+  const copies = within(row).getAllByText(t('common:clipboard.copy'))
+  await expect(copies).toHaveLength(blocks.length)
+  for (const [index, [name, content]] of blocks.entries()) {
+    const button = within(row).getByRole('button', { name })
+    await expect(button).toContainElement(copies[index]!)
+    await expect(button.closest('.absolute')!.nextElementSibling).toHaveTextContent(content)
+  }
+}
+
 async function expectNote(container: HTMLElement, note: string): Promise<void> {
   const text = await within(container).findByText(note, {}, WAIT)
   await expect(text).toBeVisible()
@@ -413,6 +424,12 @@ export const ExpansionShowsRequestAndResponse: Story = {
     await expect(response).toHaveTextContent('"duration": "1.84s"')
     await expect(response).not.toHaveTextContent('durationMs')
     await expect(within(row).getByText(/"text": "Hi there"/)).toBeVisible()
+    await expectCopies(row, [
+      ['Copy request', /"method": "POST"/],
+      ['Copy request body', /"content": "Hello"/],
+      ['Copy response', /"status": 200/],
+      ['Copy response body', /"text": "Hi there"/],
+    ])
   },
 }
 
@@ -426,6 +443,7 @@ export const EventStreamBodyStaysText: Story = {
     await userEvent.click(rowTrigger(row))
     await expect(await within(row).findByText(/^event: message_start/, {}, WAIT)).toBeVisible()
     await expect(within(row).queryByText(/"event: message_start/)).toBeNull()
+    await expect(within(row).getByRole('button', { name: 'Copy response body' })).toBeVisible()
   },
 }
 
@@ -529,10 +547,11 @@ export const GetRequestHasNoBody: Story = {
     await expect(getComputedStyle(url).textOverflow).toBe('ellipsis')
     await userEvent.click(rowTrigger(row, /api\.anthropic\.com\/v1\/models/))
     await expect(await within(row).findByText(/"method": "GET"/, {}, WAIT)).toBeVisible()
-    // Request meta, response meta and response body, each with its own Copy.
-    await expect(
-      within(row).getAllByRole('button', { name: t('common:clipboard.copy') }),
-    ).toHaveLength(3)
+    await expectCopies(row, [
+      ['Copy request', /"method": "GET"/],
+      ['Copy response', /"status": 200/],
+      ['Copy response body', /"data": \[\]/],
+    ])
     await expect(within(row).queryByText(REQUEST_EVICTED)).toBeNull()
   },
 }
@@ -582,6 +601,12 @@ export const FailedWithAStatus: Story = {
     await expect(within(row).getByText(/"status": 400/)).toBeVisible()
     await expect(within(row).getByText(/"errorName": "TypeError"/)).toBeVisible()
     await expect(within(row).getByText(/"invalid_request_error"/)).toBeVisible()
+    await expectCopies(row, [
+      ['Copy request', /"method": "POST"/],
+      ['Copy request body', /"content": "Hello"/],
+      ['Copy error', /"errorName": "TypeError"/],
+      ['Copy response body', /"invalid_request_error"/],
+    ])
   },
 }
 

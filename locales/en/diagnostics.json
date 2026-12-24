@@ -60,7 +60,14 @@
     "expansion": {
       "response": "Response",
       "error": "Error",
-      "waiting": "Waiting for response…"
+      "waiting": "Waiting for response…",
+      "copy": {
+        "request": "Copy request",
+        "requestBody": "Copy request body",
+        "response": "Copy response",
+        "responseBody": "Copy response body",
+        "error": "Copy error"
+      }
     },
     "notes": {
       "evictedRequest": "(request body evicted to stay under the memory ceiling)",
