@@ -336,15 +336,15 @@ describe('sourceOptions', () => {
   })
 
   it('sorts by label ignoring case, then by value', () => {
-    const labels: Record<string, string> = { z: 'Zed', p2: 'Mira', p1: 'mira', a: 'alder' }
-    const calls = ['z', 'p2', 'p1', 'a'].map((id) =>
+    const labels: Record<string, string> = { a: 'Zed', p2: 'Mira', p1: 'mira', z: 'alder' }
+    const calls = ['a', 'p2', 'p1', 'z'].map((id) =>
       completed(id, 200, { source: `provider:${id}` }),
     )
     expect(sourceOptions(calls, (id) => labels[id])).toEqual([
-      { value: 'provider:a', label: 'alder' },
+      { value: 'provider:z', label: 'alder' },
       { value: 'provider:p1', label: 'mira' },
       { value: 'provider:p2', label: 'Mira' },
-      { value: 'provider:z', label: 'Zed' },
+      { value: 'provider:a', label: 'Zed' },
     ])
   })
 })
