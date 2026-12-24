@@ -651,8 +651,7 @@ describe('AppActionsMenu and the hub on the stack', () => {
     })
   })
 
-  // An App Settings Embedding models row opens Story Settings without opening the story: the open
-  // one decides (principles.md → Stack-aware Return).
+  // App Settings' Embedding models rows open another story's Story Settings without opening it.
   describe("on another story's Story Settings", () => {
     const VIEWED: InStoryContext = {
       storyId: 'story_2',

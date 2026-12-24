@@ -160,8 +160,8 @@ test.describe('the Diagnostics Hub over a running story', () => {
     await expect(home.openStory(page, HERO_TITLE)).toBeVisible({ timeout: 20_000 })
   })
 
-  // principles.md → Stack-aware Return: the open story decides, not the one viewed. A push from the
-  // other story's Story Settings would leave that screen under the App Settings Back returns to.
+  // principles.md → Stack-aware Return. Back from App Settings reaching the reader, not the other
+  // story's Story Settings, proves nothing was pushed.
   test("another story's Story Settings returns to the open story's App Settings, adding no screen", async () => {
     test.setTimeout(120_000)
     const page = app.window

@@ -126,8 +126,7 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-// principles.md → Stack-aware Return: a second App Settings or hub opens only off the open story's
-// stack, so going back and forth from another story's Story Settings never piles screens up.
+// principles.md → Stack-aware Return: going back and forth between the two never piles screens up.
 describe("App Settings and the hub, pressed in turn from another story's Story Settings", () => {
   it('stays within four screens with a story open', () => {
     openStory()
