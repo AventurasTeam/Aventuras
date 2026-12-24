@@ -18,6 +18,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string
 const NAMESPACES = [
   'chapters',
   'common',
+  'diagnostics',
   'embedder',
   'history',
   'landing',

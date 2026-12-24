@@ -182,7 +182,10 @@ commits which tokens swap, not the duration.
 
 - **Trigger.** `:focus-visible` semantics — keyboard focus only.
   Mouse-click activations skip the ring.
-- **Ring.** 2px solid `--focus-ring`.
+- **Ring.** 2px solid `--focus-ring`. A control drawn inside a filled
+  tone, such as a filled [Tag](../patterns/chips.md#tag--pill-labeled-content)'s
+  ×, takes the ring in that tone's label colour instead: `--focus-ring`
+  is often the accent itself and vanishes into the fill.
 - **Offset.** None: the ring sits flush against the element's edge.
   A list row, which fills its scroller edge to edge, draws it inset,
   since a scroller clips anything drawn outside it.

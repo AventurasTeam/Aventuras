@@ -1,0 +1,50 @@
+{
+  "tabs": {
+    "probe": "Memory probe",
+    "turns": "Per-turn inspector",
+    "calls": "Call log",
+    "logs": "Logs",
+    "deltas": "Delta log"
+  },
+  "placeholder": {
+    "probe": "The memory probe isn't available yet.",
+    "turns": "The per-turn inspector isn't available yet.",
+    "calls": "The call log isn't available yet.",
+    "logs": "The log list isn't available yet.",
+    "deltas": "The delta log isn't available yet."
+  },
+  "format": {
+    "seconds": "{{value}}s"
+  },
+  "badge": {
+    "withWarnings": "{{count}}, warnings present",
+    "withErrors": "{{count}}, errors present"
+  },
+  "tabSelect": {
+    "label": "Diagnostics tab"
+  },
+  "selector": {
+    "story": "Story",
+    "branch": "Branch",
+    "pickStory": "Pick a story"
+  },
+  "hub": {
+    "title": "Diagnostics",
+    "pushedTitlePrefix": "Diagnostics · ",
+    "masterOff": {
+      "title": "Diagnostics is off — turn on the master toggle to enable capture",
+      "link": "Open App Settings · Diagnostics"
+    },
+    "pickStory": "Pick a story",
+    "loading": "Loading the story…"
+  },
+  "parts": {
+    "actionId": {
+      "label": "Turn {{id}}",
+      "none": "No turn"
+    },
+    "turnTag": {
+      "label": "Turn: {{id}}"
+    }
+  }
+}

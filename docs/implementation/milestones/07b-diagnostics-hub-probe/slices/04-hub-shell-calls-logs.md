@@ -574,9 +574,10 @@ Tabs, and any detail a tab pushes, are state.
   back to gets the new param set on it
   (`hooks/use-surface-navigate.ts:63-68`) and applies it the same way;
   uncleared, the same story's param arriving again would change nothing.
-  A mount with no param runs the mount refresh.
-  `components/diagnostics/use-hub-params.ts` takes the params and the
-  clear as arguments, so a unit test drives it.
+  A mount with no param runs the mount refresh. While the gate is off
+  neither happens; both wait for it to turn on.
+  `components/diagnostics/use-hub-params.ts` takes the params, the
+  clear and the gate as arguments, so a unit test drives it.
 - **The gate.** `useDiagnosticsGate().effectiveEnabled` decides between
   the hub and canon's master-off state; nothing here reads the stored
   switch (C2). A development build is always on, so the master-off
@@ -1516,3 +1517,43 @@ mutate, run, restore with `cp`; never `git stash`):
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._
+
+### First task
+
+The two web checks ran at `949c52b8a` as throwaway stories under
+`components/diagnostics/__check__/`, deleted afterwards. Story files
+sit outside React Compiler, so the second story's row and list both
+ran uncompiled, while `Select` and `Accordion` ran compiled.
+
+- **A badge in a Select row, web.**
+  - Held. A `mode="dropdown"` Select whose `renderRow` drew a
+    component reading a Zustand store showed it in every open
+    option, and the option followed a store change while the
+    listbox stayed open. Options with a `description` stayed a
+    dropdown. Route: the tab Select renders each tab's `Badge` in
+    its rows, as C2 pins it.
+- **The open option's accessible name, web.**
+  - A badge's `aria-label` reached the option's name as
+    testing-library computes it (`Call log 12, errors present`), so
+    the tab strip's plays can query a row by its badge's spoken
+    text.
+- **A row Accordion inside the virtual list, web.**
+  - Failed:
+    `collapse: 92 frames, header off its slot by up to 68.8px (at 7ms header 5.2-11.7px, slot 74-111px, scaleY 0.18), distance to the row below 0px to 107.2px`.
+    Settled heights did re-measure and the open state survived
+    unmounting, but the drawn row left its slot on 9 of 15 watched
+    collapses.
+    `Accordion`'s root runs its `LinearTransition` on web too. With
+    that prop removed as a control, no header left its slot, though
+    the row below still ran out of step on some frames. Route: web
+    rows draw their own chevron and content too, and
+    `AccordionTrigger` doesn't change.
+- **The native half.**
+  - Not run: the AVDs at hand are phone-width (`medium_phone`,
+    1080 px at 420 dpi), and the check needs a tablet-width
+    `FlatList`.
+
+  Native rows expand with their own chevron and content, drawn as
+  the accordion pattern draws them, without the Accordion's
+  `LinearTransition`. The phone Sheet's badge half runs at
+  the device check.

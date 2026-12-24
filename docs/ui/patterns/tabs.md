@@ -140,6 +140,16 @@ The primitive renders the number as-is — consumers format `99+`
 themselves if they want clamping. Disabled-state `opacity-50`
 applies uniformly to label + count.
 
+**A count that carries a severity.** `count` has no tone. A host
+whose count has one leaves `count` unset and renders its own toned
+badge as the trigger's children, after the label in a `<Text>`; the
+badge's accessible label names the severity in words, so it is never
+colour alone. The
+[Diagnostics Hub](../screens/diagnostics/diagnostics.md#tab-strip)
+does, and in its Select substitution the same badge renders in each
+option's row, the option's `description` carrying its spoken text for
+native.
+
 **Cross-primitive parity.** When tab navigation substitutes to the
 Select dropdown branch on narrow tiers, option labels in the open
 Select sheet should preserve the same counts so the user sees

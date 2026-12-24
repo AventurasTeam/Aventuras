@@ -2,14 +2,24 @@ import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-lin
 
 type StackRoute = { key?: string; name: string; params?: object }
 
-const STORY_SETTINGS_ROUTE = 'story-settings/[storyId]'
+export const STORY_SETTINGS_ROUTE = 'story-settings/[storyId]'
 
-// Root-stack route names (app/<name>.tsx) of the in-story surfaces.
-const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
+/** The hub's root-stack route name (app/diagnostics/index.tsx). */
+export const DIAGNOSTICS_HUB_ROUTE = 'diagnostics/index'
+
+export const DIAGNOSTICS_HUB_ROUTE_NAMES: ReadonlySet<string> = new Set([DIAGNOSTICS_HUB_ROUTE])
+
+/** The in-story routes whose own param is their branch. */
+export const BRANCH_ROUTES: ReadonlySet<string> = new Set([
   'reader-composer/[branchId]',
   'world/[branchId]',
   'plot/[branchId]',
   'chapter-timeline/[branchId]',
+])
+
+/** Root-stack route names (app/<name>.tsx) of the in-story surfaces. */
+export const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
+  ...BRANCH_ROUTES,
   STORY_SETTINGS_ROUTE,
 ])
 
@@ -17,7 +27,7 @@ const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
 // not gated), so a pop steps past them to the route below.
 const ABOVE_STORY_ROUTES: ReadonlySet<string> = new Set([
   ...APP_SETTINGS_ROUTE_NAMES,
-  'diagnostics/index',
+  ...DIAGNOSTICS_HUB_ROUTE_NAMES,
 ])
 
 export function isInStoryRoute(name: string): boolean {
@@ -61,17 +71,27 @@ export function storyOnStack(
 }
 
 /**
- * Whether the last App Settings in `routes` sits on the story's stack (popping back stays in the
- * story); true with none.
+ * Whether the last route in `routes` named in `routeNames` sits on the story's stack (popping back
+ * to it stays in the story); true with none.
  */
+export function surfaceOnStoryStack(
+  routes: readonly StackRoute[],
+  routeNames: ReadonlySet<string>,
+  storyId: string,
+  branchId: string,
+  storyBranches: readonly { id: string }[],
+): boolean {
+  const index = routes.findLastIndex((route) => routeNames.has(route.name))
+  return index < 0 || isStoryRoute(routeBelow(routes, index), storyId, branchId, storyBranches)
+}
+
 export function appSettingsOnStoryStack(
   routes: readonly StackRoute[],
   storyId: string,
   branchId: string,
   storyBranches: readonly { id: string }[],
 ): boolean {
-  const index = routes.findLastIndex((route) => APP_SETTINGS_ROUTE_NAMES.has(route.name))
-  return index < 0 || isStoryRoute(routeBelow(routes, index), storyId, branchId, storyBranches)
+  return surfaceOnStoryStack(routes, APP_SETTINGS_ROUTE_NAMES, storyId, branchId, storyBranches)
 }
 
 /**

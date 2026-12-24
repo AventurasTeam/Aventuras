@@ -1,22 +1,63 @@
-import { useRouter } from 'expo-router'
-import { View } from 'react-native'
+import {
+  useNavigation,
+  useRoute,
+  type NavigationProp,
+  type ParamListBase,
+  type RouteProp,
+} from '@react-navigation/native'
+import { useFocusEffect, useRouter } from 'expo-router'
+import { useCallback, useEffect, type ReactElement } from 'react'
 
-import { ScreenShell } from '@/components/shells/screen-shell'
-import { EmptyState } from '@/components/ui/empty-state'
-import { Text } from '@/components/ui/text'
-import { t } from '@/lib/i18n'
+import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
+import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
+import { HubView } from '@/components/diagnostics/hub-view'
+import { HUB_TABS, pushedBackOf } from '@/components/diagnostics/tabs'
+import { useHubParams, type HubRouteParams } from '@/components/diagnostics/use-hub-params'
+import { useAboveStoryNavigate } from '@/hooks/use-above-story-navigate'
+import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
+import { useMasterDetailBack } from '@/hooks/use-master-detail-back'
+import { useOverlaySurface } from '@/hooks/use-overlay-surface'
+import { db } from '@/lib/db'
+import { diagnosticsHubStore, rehydrateStories } from '@/lib/stores'
 
-export default function DiagnosticsHubRoute() {
+export default function DiagnosticsHubRoute(): ReactElement {
   const router = useRouter()
+  const navigation = useNavigation<NavigationProp<ParamListBase>>()
+  // The route's own params, decoded once by the path parser, as App Settings reads its link's.
+  const params = useRoute<RouteProp<Record<string, HubRouteParams | undefined>>>().params ?? {}
+  // `navigation.setParams`, not `router.setParams`: this handle is bound to this route, where the
+  // global router targets whichever one is focused.
+  const clearParams = useCallback(() => {
+    navigation.setParams({ branch: undefined, story: undefined })
+  }, [navigation])
+  const enabled = useDiagnosticsGate().effectiveEnabled
+  useHubParams(params, clearParams, db, enabled)
+
+  useOverlaySurface()
+  // The story picker lists every story with a current branch, on a deep link too.
+  useEffect(() => {
+    void rehydrateStories(db)
+  }, [])
+  useFocusEffect(
+    useCallback(() => {
+      diagnosticsHubStore.bumpFocusTick()
+    }, []),
+  )
+
+  const pushed = diagnosticsHubStore.useHub((state) => pushedBackOf(state, HUB_TABS) != null)
+  useMasterDetailBack(enabled && pushed, () =>
+    pushedBackOf(diagnosticsHubStore.getHub(), HUB_TABS)?.stepBack(),
+  )
+
+  const aboveStory = useAboveStoryNavigate(undefined)
+
   return (
-    <ScreenShell
-      variant="app"
-      title={<Text className="font-semibold">{t('settings:diagnosticsHub.title')}</Text>}
-      onBack={() => router.back()}
-    >
-      <View className="flex-1 items-center justify-center">
-        <EmptyState title={t('settings:diagnosticsHub.comingSoon')} />
-      </View>
-    </ScreenShell>
+    <HubView
+      entries={HUB_TABS}
+      enabled={enabled}
+      onLeave={() => router.back()}
+      onOpenSettings={(href) => aboveStory(href, APP_SETTINGS_ROUTE_NAMES)}
+      actions={<AppActionsMenu beforeLeaveStory={null} />}
+    />
   )
 }

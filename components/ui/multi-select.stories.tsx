@@ -1,14 +1,9 @@
-// MultiSelect stories — Basic · Partial · None · Disabled · DisabledWhileOpen
-// · PerOptionDisabled · NarrowContainer · ThemeMatrix (partial) · ListDisabled.
-// ThemeMatrix is partial per the
-// portal-skip rule in docs/ui/components.md → Storybook story conventions:
-// the open overlay portals to document.body, escaping per-row dataSet
-// scoping. Theme verification for the open branch uses the toolbar global
-// theme switcher (web) or <ThemePicker /> on the dev page (native).
+// ThemeMatrix is partial: the open overlay portals past the per-row dataSet scope; check it with
+// the theme switcher (docs/ui/components.md → Storybook story conventions).
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { expect, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { themes } from '@/lib/themes'
 
@@ -237,5 +232,67 @@ export const ListDisabled: Story = {
     const row = screen.getByRole('checkbox', { name: 'retrieval' })
     expect(row).toHaveAttribute('aria-disabled', 'true')
     expect(row).toHaveAttribute('tabindex', '-1')
+  },
+}
+
+const STATUS_OPTIONS: MultiSelectOption[] = [
+  {
+    value: '2xx',
+    leading: <View testID="leading-2xx" className="size-2 rounded-full bg-success" />,
+  },
+  {
+    value: '4xx',
+    leading: <View testID="leading-4xx" className="size-2 rounded-full bg-warning" />,
+  },
+  {
+    value: '5xx',
+    // Named, as a mark drawn elsewhere can be: the row's name must not take it in.
+    leading: (
+      <View
+        testID="leading-5xx"
+        role="img"
+        aria-label="Server error"
+        className="size-2 rounded-full bg-danger"
+      />
+    ),
+  },
+]
+
+// The row's children run Checkbox, mark, label; the first two are hidden from assistive tech.
+function expectMarkBeforeLabel(value: string) {
+  const row = screen.getByRole('checkbox', { name: value })
+  const mark = within(row).getByTestId(`leading-${value}`).parentElement!
+  const label = within(row).getByText(value)
+  expect(mark).toHaveAttribute('aria-hidden', 'true')
+  expect(mark.previousElementSibling).toHaveAttribute('aria-hidden', 'true')
+  expect(mark.nextElementSibling).toBe(label)
+}
+
+/** An option's leading mark sits before its label in the row; the label alone still names it. */
+export const LeadingMark: Story = {
+  render: () => (
+    <View className="w-72 p-4">
+      <Stateful initial={['2xx', '4xx', '5xx']} options={STATUS_OPTIONS} prefix="Status" />
+    </View>
+  ),
+  play: async () => {
+    // Only the rows draw it, never the trigger.
+    expect(screen.queryByTestId('leading-4xx')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^Status:/ }))
+    await screen.findByRole('checkbox', { name: '4xx' })
+    for (const value of ['2xx', '4xx', '5xx']) expectMarkBeforeLabel(value)
+    expect(screen.getAllByTestId('leading-4xx')).toHaveLength(1)
+  },
+}
+
+// The phone Sheet's rows are the in-sheet list's, which only native presents as a Sheet.
+export const LeadingMarkInSheetList: Story = {
+  render: () => (
+    <View className="w-72 p-4">
+      <MultiSelectList insideSheet options={STATUS_OPTIONS} selected={[]} onChange={() => {}} />
+    </View>
+  ),
+  play: async () => {
+    for (const value of ['2xx', '4xx', '5xx']) expectMarkBeforeLabel(value)
   },
 }

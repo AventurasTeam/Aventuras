@@ -2,18 +2,20 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
+import { IN_STORY_ROUTES } from '@/hooks/story-stack'
+import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
 import {
   appSettingsStore,
   branchesStore,
   chapterOverlaysStore,
+  currentStoryStore,
   generationStore,
   hydrateAppSettings,
   type BranchRow,
   type RunState,
 } from '@/lib/stores'
 
-import { AppActionsMenu } from './app-actions-menu'
+import { AppActionsMenu, diagnosticsHubHref } from './app-actions-menu'
 import type { AppActionsMenuPureProps } from './app-actions-menu-pure'
 import type { InStoryContext } from './go-to-group'
 
@@ -38,7 +40,13 @@ vi.mock('@/hooks/use-is-route-focused', () => ({ useIsRouteFocused: () => true }
 
 // Stubbed for the same reason; each case sets the route the menu renders in.
 const routeName = vi.hoisted(() => ({ current: undefined as string | undefined }))
-vi.mock('@/hooks/use-route-name', () => ({ useRouteName: () => routeName.current }))
+const routeParams = vi.hoisted(() => ({
+  current: undefined as Readonly<Record<string, unknown>> | undefined,
+}))
+vi.mock('@/hooks/use-route-name', () => ({
+  useRouteName: () => routeName.current,
+  useRouteParams: () => routeParams.current,
+}))
 
 // The stack the menu's screen sits in; the real module loads react-native's Flow source too.
 type StackRoute = { key: string; name: string; params?: object }
@@ -57,9 +65,11 @@ const STORY = { storyId: 'story_1', branchId: 'br_1', surface: 'world' as const 
 beforeEach(() => {
   captured.props = null
   routeName.current = undefined
+  routeParams.current = undefined
   stack.routes = []
   router.push.mockReset()
   surfaceNavigate.mockReset()
+  currentStoryStore.__reset()
 })
 afterEach(cleanup)
 
@@ -90,13 +100,13 @@ function branchRow(id: string): BranchRow {
 }
 
 describe('AppActionsMenu navigation', () => {
-  it('GO TO navigates the surface; Diagnostics pushes', () => {
+  it('GO TO and the hub entry both navigate the surface', () => {
     render(<AppActionsMenu story={STORY} beforeLeaveStory={leaveAtOnce} />)
     entry('open-reader')?.onActivate()
     expect(surfaceNavigate).toHaveBeenCalledWith('/reader-composer/br_1')
+    captured.props?.onOpenDiagnosticsHub?.()
+    expect(surfaceNavigate).toHaveBeenLastCalledWith('/diagnostics')
     expect(router.push).not.toHaveBeenCalled()
-    captured.props?.onOpenDiagnosticsHub()
-    expect(router.push).toHaveBeenCalledWith('/diagnostics')
   })
 
   it('routes both through beforeNavigate, and only proceeds when it calls proceed', () => {
@@ -112,13 +122,14 @@ describe('AppActionsMenu navigation', () => {
       />,
     )
     entry('open-reader')?.onActivate()
-    captured.props?.onOpenDiagnosticsHub()
+    captured.props?.onOpenDiagnosticsHub?.()
     expect(beforeNavigate).toHaveBeenCalledTimes(2)
     expect(surfaceNavigate).not.toHaveBeenCalled()
     expect(router.push).not.toHaveBeenCalled()
     held.forEach((p) => p())
     expect(surfaceNavigate).toHaveBeenCalledWith('/reader-composer/br_1')
-    expect(router.push).toHaveBeenCalledWith('/diagnostics')
+    expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics')
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   // principles.md → Affordance loci: the hub opens above the story, so leaving isn't asked.
@@ -136,13 +147,14 @@ describe('AppActionsMenu navigation', () => {
       />,
     )
 
-    captured.props?.onOpenDiagnosticsHub()
+    captured.props?.onOpenDiagnosticsHub?.()
     expect(beforeNavigate).toHaveBeenCalledTimes(1)
-    expect(router.push).not.toHaveBeenCalled()
+    expect(surfaceNavigate).not.toHaveBeenCalled()
 
     held.forEach((proceed) => proceed())
-    expect(router.push).toHaveBeenCalledTimes(1)
-    expect(router.push).toHaveBeenCalledWith('/diagnostics')
+    expect(surfaceNavigate).toHaveBeenCalledTimes(1)
+    expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics')
+    expect(router.push).not.toHaveBeenCalled()
     expect(beforeLeaveStory).not.toHaveBeenCalled()
 
     entry('open-reader')?.onActivate()
@@ -151,12 +163,13 @@ describe('AppActionsMenu navigation', () => {
     expect(beforeLeaveStory).not.toHaveBeenCalled()
   })
 
-  it('omits GO TO off-story, where Diagnostics still pushes', () => {
+  it('omits GO TO off-story, where the hub entry still navigates the surface', () => {
     render(<AppActionsMenu beforeLeaveStory={null} />)
     expect(captured.props).not.toBeNull()
     expect(captured.props?.goTo).toBeUndefined()
-    captured.props?.onOpenDiagnosticsHub()
-    expect(router.push).toHaveBeenCalledWith('/diagnostics')
+    captured.props?.onOpenDiagnosticsHub?.()
+    expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics')
+    expect(router.push).not.toHaveBeenCalled()
   })
 })
 
@@ -401,5 +414,230 @@ describe('AppActionsMenu diagnostics gate', () => {
     ).toEqual({ status: 'ok' })
     render(<AppActionsMenu beforeLeaveStory={null} />)
     expect(captured.props?.diagnosticsEnabled).toBe(true)
+  })
+})
+
+function openStory(storyId: string, branchId: string): void {
+  currentStoryStore.set({
+    storyId,
+    branchId,
+    definition: storyDefinitionSchema.parse({
+      mode: 'adventure',
+      narration: 'second',
+      genre: { label: 'Fantasy', promptBody: '' },
+      tone: { label: 'Wry', promptBody: '' },
+      setting: '',
+      calendarSystemId: 'gregorian',
+      worldTimeOrigin: { year: 0 },
+    }),
+    settings: STORY_SETTINGS_DEFAULTS,
+  })
+}
+
+// C2: the link's param comes from the route; the story prop (br_1, story_1) disagrees on purpose.
+describe('AppActionsMenu hub link', () => {
+  function openHubOn(name: string, params?: Readonly<Record<string, unknown>>) {
+    routeName.current = name
+    routeParams.current = params
+    render(<AppActionsMenu story={STORY} beforeLeaveStory={leaveAtOnce} />)
+    captured.props?.onOpenDiagnosticsHub?.()
+  }
+
+  it.each([
+    'reader-composer/[branchId]',
+    'world/[branchId]',
+    'plot/[branchId]',
+    'chapter-timeline/[branchId]',
+  ])('carries the route branch from %s', (name) => {
+    openHubOn(name, { branchId: 'br_route' })
+    expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics?branch=br_route')
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('carries the route story from Story Settings', () => {
+    openHubOn('story-settings/[storyId]', { storyId: 'story_route' })
+    expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics?story=story_route')
+  })
+
+  it.each(['index', 'settings/index'])('carries nothing from %s', (name) => {
+    routeName.current = name
+    render(<AppActionsMenu beforeLeaveStory={null} />)
+    captured.props?.onOpenDiagnosticsHub?.()
+    expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics')
+  })
+
+  it.each(['world/[branchId]', 'story-settings/[storyId]'])(
+    'never fills a missing param from the story prop on %s',
+    (name) => {
+      openHubOn(name)
+      expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics')
+    },
+  )
+})
+
+describe('diagnosticsHubHref', () => {
+  it('encodes the id', () => {
+    expect(diagnosticsHubHref('world/[branchId]', { branchId: 'br a/b' })).toBe(
+      '/diagnostics?branch=br%20a%2Fb',
+    )
+    expect(diagnosticsHubHref('story-settings/[storyId]', { storyId: 'story?1' })).toBe(
+      '/diagnostics?story=story%3F1',
+    )
+  })
+
+  it('names no row for a repeated, empty or missing id', () => {
+    expect(diagnosticsHubHref('world/[branchId]', { branchId: ['br_1', 'br_2'] })).toBe(
+      '/diagnostics',
+    )
+    expect(diagnosticsHubHref('world/[branchId]', { branchId: '' })).toBe('/diagnostics')
+    expect(diagnosticsHubHref('story-settings/[storyId]', { storyId: ['story_1'] })).toBe(
+      '/diagnostics',
+    )
+    expect(diagnosticsHubHref('story-settings/[storyId]', { storyId: '' })).toBe('/diagnostics')
+    expect(diagnosticsHubHref('story-settings/[storyId]', undefined)).toBe('/diagnostics')
+    expect(diagnosticsHubHref(undefined, { branchId: 'br_1' })).toBe('/diagnostics')
+  })
+
+  it('names the branch from every in-story route that holds one', () => {
+    const branchRoutes = [...IN_STORY_ROUTES].filter((name) => name.endsWith('/[branchId]'))
+    expect(branchRoutes).toContain('world/[branchId]')
+    for (const name of branchRoutes) {
+      expect(diagnosticsHubHref(name, { branchId: 'br_1' }), name).toBe('/diagnostics?branch=br_1')
+    }
+  })
+
+  it('reads only the param its route holds', () => {
+    expect(diagnosticsHubHref('story-settings/[storyId]', { branchId: 'br_1' })).toBe(
+      '/diagnostics',
+    )
+    expect(diagnosticsHubHref('world/[branchId]', { storyId: 'story_1' })).toBe('/diagnostics')
+    expect(diagnosticsHubHref('diagnostics/index', { branchId: 'br_1' })).toBe('/diagnostics')
+  })
+})
+
+describe('AppActionsMenu and the hub on the stack', () => {
+  const HOME: StackRoute = { key: 'home', name: 'index' }
+  const SETTINGS: StackRoute = { key: 'settings', name: 'settings/index' }
+  const HUB: StackRoute = { key: 'hub', name: 'diagnostics/index' }
+  const STORY_SETTINGS: StackRoute = {
+    key: 'story-settings',
+    name: 'story-settings/[storyId]',
+    params: { storyId: 'story_1' },
+  }
+  const READER: StackRoute = {
+    key: 'reader',
+    name: 'reader-composer/[branchId]',
+    params: { branchId: 'br_1' },
+  }
+  const WORLD: StackRoute = { key: 'world', name: 'world/[branchId]', params: { branchId: 'br_1' } }
+  const OTHER_READER: StackRoute = {
+    key: 'other',
+    name: 'reader-composer/[branchId]',
+    params: { branchId: 'br_other' },
+  }
+
+  beforeEach(() => {
+    generationStore.__reset()
+    branchesStore.__reset()
+  })
+
+  // The menu renders on the top route and reads its name and params, as the real hooks would.
+  function renderOn(routes: StackRoute[], story?: InStoryContext) {
+    stack.routes = routes
+    const top = routes.at(-1)
+    routeName.current = top?.name
+    routeParams.current = top?.params as Readonly<Record<string, unknown>> | undefined
+    const beforeLeaveStory = vi.fn((proceed: () => void) => proceed())
+    render(
+      <AppActionsMenu story={story} beforeLeaveStory={story == null ? null : beforeLeaveStory} />,
+    )
+    return beforeLeaveStory
+  }
+
+  describe('Open Diagnostics Hub', () => {
+    it('pops back with no hub in the stack', () => {
+      renderOn([HOME, READER], { ...STORY, surface: 'reader' })
+      captured.props?.onOpenDiagnosticsHub?.()
+      expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics?branch=br_1')
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    it("pops back to a hub on the story's stack", () => {
+      renderOn([HOME, READER, HUB, WORLD], STORY)
+      captured.props?.onOpenDiagnosticsHub?.()
+      expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics?branch=br_1')
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    it('pops back with no story open', () => {
+      renderOn([HOME, HUB, SETTINGS])
+      captured.props?.onOpenDiagnosticsHub?.()
+      expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics')
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    // Popping back to the Library's hub would remove the running story's screens past both guards.
+    it('pushes over a running story when the hub in the stack sits on the Library, asking nothing', () => {
+      generationStore.startRun(inFlightRun())
+      const beforeLeaveStory = renderOn([HOME, HUB, STORY_SETTINGS, READER], {
+        ...STORY,
+        surface: 'reader',
+      })
+      captured.props?.onOpenDiagnosticsHub?.()
+      expect(router.push).toHaveBeenCalledTimes(1)
+      expect(router.push).toHaveBeenCalledWith('/diagnostics?branch=br_1')
+      expect(surfaceNavigate).not.toHaveBeenCalled()
+      expect(beforeLeaveStory).not.toHaveBeenCalled()
+    })
+
+    it("pushes when the hub in the stack sits on another story's screen", () => {
+      renderOn([HOME, OTHER_READER, HUB, READER], { ...STORY, surface: 'reader' })
+      captured.props?.onOpenDiagnosticsHub?.()
+      expect(router.push).toHaveBeenCalledWith('/diagnostics?branch=br_1')
+      expect(surfaceNavigate).not.toHaveBeenCalled()
+    })
+
+    // App Settings has no story prop: the open story decides.
+    it('pushes from App Settings when the hub sits on the Library below the open story', () => {
+      openStory('story_1', 'br_1')
+      renderOn([HOME, HUB, READER, SETTINGS])
+      captured.props?.onOpenDiagnosticsHub?.()
+      expect(router.push).toHaveBeenCalledWith('/diagnostics')
+      expect(surfaceNavigate).not.toHaveBeenCalled()
+    })
+
+    it("pops back from App Settings to a hub on the open story's stack", () => {
+      openStory('story_1', 'br_1')
+      renderOn([HOME, READER, HUB, SETTINGS])
+      captured.props?.onOpenDiagnosticsHub?.()
+      expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics')
+      expect(router.push).not.toHaveBeenCalled()
+    })
+  })
+
+  // actions-menu.md → Curated core: an APP entry self-omits on its own surface.
+  describe('on the hub itself', () => {
+    it('omits the hub entry and offers Open App Settings', () => {
+      renderOn([HOME, READER, HUB])
+      expect(captured.props).not.toBeNull()
+      expect(captured.props?.onOpenDiagnosticsHub).toBeUndefined()
+      expect(captured.props?.onOpenAppSettings).toBeTypeOf('function')
+    })
+
+    it('pushes Open App Settings when the App Settings in the stack sits below the open story', () => {
+      openStory('story_1', 'br_1')
+      renderOn([HOME, SETTINGS, READER, HUB])
+      captured.props?.onOpenAppSettings?.()
+      expect(router.push).toHaveBeenCalledWith('/settings')
+      expect(surfaceNavigate).not.toHaveBeenCalled()
+    })
+
+    it("pops Open App Settings back to an App Settings on the open story's stack", () => {
+      openStory('story_1', 'br_1')
+      renderOn([HOME, READER, SETTINGS, HUB])
+      captured.props?.onOpenAppSettings?.()
+      expect(surfaceNavigate).toHaveBeenCalledWith('/settings')
+      expect(router.push).not.toHaveBeenCalled()
+    })
   })
 })

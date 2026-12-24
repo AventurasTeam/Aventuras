@@ -57,6 +57,25 @@ component reused everywhere; no per-surface variants.
   fails (`lib/clipboard`).
 - Footer hint: `Edit raw — coming later` (disabled placeholder).
 
+**Host slots.** The one component takes three optional slots, at
+every tier, the right drawer and the phone sheet alike. They are
+slots on the shared viewer, not per-surface variants:
+
+- **A title** (`title`) replaces the whole header text: no
+  `Raw JSON ·` prefix and no row name.
+- **One header action** (`headerAction`): a text button in the
+  header, beside the close `×` where there is one. A press closes
+  the viewer, then acts.
+- **No footer hint** (`editHint={false}`), for a record that will
+  never be edited.
+
+The viewers of the Diagnostics Hub's Call log, Logs and Delta log
+rows are titled `HTTP · <method> · <host> · <time>`,
+`Log fields · <kind> · <time>` and `Delta · <op> · <target> · <time>`
+and drop the hint, since a call, a log line and a delta are never
+edited. They carry a header action only where the row's host gives
+one.
+
 **Read-only in v1.** Edit-mode (raw-edit + zod-validate on save) is
 deferred to a follow-up.
 
@@ -74,9 +93,16 @@ notably [Diagnostics Logs row-expand on tablet+](../screens/diagnostics/diagnost
 
 Inline use renders the JSON content directly within the host row's
 expanded area: no header (the host row supplies the identifier),
-no footer hint, no close affordance (the accordion chevron handles
+no footer hint, no close affordance (the row's chevron handles
 collapse). Copy button stays. Same monospace + indentation + low-fi
 syntax styling as the drawer.
+
+A host may also compose a viewer's body from `JSONBlock`s itself
+(`children`), as the Call log's sectioned expansion does; each
+block keeps its own Copy. For content that isn't JSON, such as an
+event-stream body, the block's text form (`text`) shows the string
+verbatim, in the same monospace with the same Copy, never as a
+quoted JSON string. A string passed as `data` is still JSON.
 
 Implementation note: factor the JSON content into a `JSONBlock`
 sub-component (its own file under `components/ui/`) that both the

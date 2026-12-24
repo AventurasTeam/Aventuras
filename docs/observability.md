@@ -1490,7 +1490,11 @@ Because the gate is a pull-getter (above), nothing in
 `lib/diagnostics` observes the flip — the **toggle action** clears
 the buffers as the off-write's side effect (`clearBuffers()`, which
 also resets `lastEvictedTurnCallAt` to `null`), idempotent so writing
-an already-off value is harmless. Keep the action
+an already-off value is harmless. The same write resets the
+Diagnostics Hub's view state (`diagnosticsHubStore.reset()`, in
+`lib/stores`, which `lib/diagnostics` can't import), so the hub's
+tab, filters, expansion, story pick and any held arrival go with the
+buffers; a write that didn't land touches neither. Keep the action
 pure (no `__DEV__` guard inside `setDiagnosticsEnabled` so unit tests
 can exercise buffer clearing directly); in `__DEV__` builds the master
 switch in App Settings · Diagnostics renders checked and locked,

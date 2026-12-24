@@ -8,8 +8,10 @@
 // eslint-disable-next-line no-restricted-syntax
 import type * as StoresIndex from '@/lib/stores'
 import {
+  CALL_LOG_SLOT_DEFAULTS,
   chaptersStore,
   characterRelationshipsStore,
+  diagnosticsHubStore,
   entitiesStore,
   entriesStore,
   eraFlipsStore,
@@ -192,4 +194,13 @@ export function useBranchReadPins(): void {
   // @ts-expect-error a derived getter names its branch
   characterRelationshipsStore.getRelationships('char')
   characterRelationshipsStore.getRelationships('char', 'br')
+}
+
+// The hub's first state is HUB_INITIAL_STATE itself, so a write through a read view would outlive
+// reset(). Never called.
+export function hubReadViewPins(): void {
+  // @ts-expect-error the badge labels are read-only
+  diagnosticsHubStore.getHub().badgeLabels.calls = 'x'
+  // @ts-expect-error the slot record is read-only
+  diagnosticsHubStore.getHub().slots.calls = CALL_LOG_SLOT_DEFAULTS
 }

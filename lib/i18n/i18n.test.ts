@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { i18n, t } from './i18n'
+import { t as harnessT } from '../../e2e/harness/i18n'
 
 describe('lib/i18n', () => {
   it('initializes synchronously with the en common namespace', () => {
@@ -23,9 +24,16 @@ describe('lib/i18n', () => {
     )
     expect(t('reader:send')).toBe('Send')
     expect(t('settings:tabs.diagnostics')).toBe('Diagnostics')
-    expect(t('settings:diagnosticsHub.comingSoon')).toBe('Diagnostics Hub — coming soon')
+    expect(t('diagnostics:hub.title')).toBe('Diagnostics')
     expect(t('storySettings:title')).toBe('Story Settings')
     expect(t('storySettings:tabs.memory')).toBe('Memory')
+  })
+
+  // The harness keeps its own namespace list; a locator on a missing one looks for the key itself.
+  it('registers the diagnostics namespace with the app and the E2E harness', () => {
+    expect(i18n.options.ns).toContain('diagnostics')
+    expect(t('diagnostics:tabs.calls')).toBe('Call log')
+    expect(harnessT('diagnostics:tabs.calls')).toBe('Call log')
   })
 
   it('resolves the onboarding namespace', () => {
@@ -33,8 +41,7 @@ describe('lib/i18n', () => {
     expect(t('onboarding:shell.progress', { step: 3 })).toBe('Step 3 of 4')
   })
 
-  // Before 26.5.4 i18next wrote a value at the first copy of its placeholder's text, which could
-  // sit inside a value it had already written.
+  // Pins i18next 26.5.4+: earlier ones could write a value inside an already-written one.
   it('writes each value at its own placeholder when an earlier value holds that text', () => {
     expect(
       t('history:rowLabelWithEntry', { op: 'update', name: 'Rope {{entry}} x', entry: 'entry_7' }),

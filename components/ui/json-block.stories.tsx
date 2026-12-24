@@ -5,7 +5,7 @@ import { expect, screen, spyOn, userEvent, waitFor } from 'storybook/test'
 import { t } from '@/lib/i18n'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
-import { JSONBlock } from './json-block'
+import { JSONBlock, type JSONBlockProps } from './json-block'
 
 const meta: Meta<typeof JSONBlock> = {
   title: 'Primitives/JSONBlock',
@@ -104,4 +104,51 @@ export const EmptyObject: Story = {
       <JSONBlock data={{}} />
     </View>
   ),
+}
+
+// An event-stream body: not JSON, and its newlines matter.
+const EVENT_STREAM =
+  'event: message_start\ndata: {"type":"message_start"}\n\nevent: ping\ndata: {}\n'
+
+/** The text form shows its string as it is and copies it as it is: no quotes, newlines kept. */
+export const TextFormShowsAndCopiesVerbatim: Story = {
+  render: () => (
+    <View className="w-96 p-4">
+      <JSONBlock text={EVENT_STREAM} />
+      <JSONBlock data={{ attempt: 2 }} />
+    </View>
+  ),
+  beforeEach: () => {
+    toastStore.__reset()
+    const write = spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    return () => write.mockRestore()
+  },
+  play: async () => {
+    const shown = screen.getByText('event: message_start', { exact: false })
+    expect(shown.textContent).toBe(EVENT_STREAM)
+    const style = getComputedStyle(shown)
+    expect(style.whiteSpace).toMatch(/^pre/)
+    expect(style.fontFamily).toBe(getComputedStyle(screen.getByText(/"attempt": 2/)).fontFamily)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Copy' })[0])
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith(EVENT_STREAM))
+
+    // Held by `pnpm typecheck`: a block takes exactly one of the two forms.
+    // @ts-expect-error `data` and `text` are exclusive.
+    const both: JSONBlockProps = { data: 1, text: 'a' }
+    // @ts-expect-error one of the two is required.
+    const neither: JSONBlockProps = {}
+    expect([both, neither]).toHaveLength(2)
+  },
+}
+
+/** A string given as `data` is still JSON: quoted, its newline escaped. */
+export const StringDataStaysJson: Story = {
+  render: () => (
+    <View className="w-96 p-4">
+      <JSONBlock data={'line one\nline two'} />
+    </View>
+  ),
+  play: async () => {
+    expect(screen.getByText('line one', { exact: false }).textContent).toBe('"line one\\nline two"')
+  },
 }

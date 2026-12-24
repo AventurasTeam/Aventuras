@@ -198,6 +198,11 @@ module.exports = {
           from: { height: 'var(--radix-accordion-content-height)' },
           to: { height: '0' },
         },
+        // The in-flight dot's pulse; native runs the same loop in Reanimated.
+        'hub-pulse': {
+          '0%, 100%': { opacity: '0.4', transform: 'scale(1)' },
+          '50%': { opacity: '1', transform: 'scale(1.05)' },
+        },
       },
       animation: {
         'fade-in': 'fade-in 200ms var(--easing-standard)',
@@ -206,6 +211,7 @@ module.exports = {
         'slide-in-from-top': 'slide-in-from-top 250ms var(--easing-standard)',
         'accordion-down': 'accordion-down 200ms var(--easing-standard)',
         'accordion-up': 'accordion-up 200ms var(--easing-standard)',
+        'hub-pulse': 'hub-pulse 1.5s ease-in-out infinite',
       },
     },
   },

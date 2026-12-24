@@ -1,0 +1,121 @@
+import type { ReactElement, ReactNode } from 'react'
+import { View } from 'react-native'
+
+import { settingsTabHref } from '@/components/app-settings/settings-links'
+import { ScreenShell } from '@/components/shells/screen-shell'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Text } from '@/components/ui/text'
+import { useTier } from '@/hooks/use-tier'
+import { t } from '@/lib/i18n'
+import { diagnosticsHubStore } from '@/lib/stores'
+import { cn } from '@/lib/utils'
+
+import { HubTabStrip } from './hub-tab-strip'
+import { HubSelectorStrip } from './selector-strip'
+import { activeTabOf, pushedBackOf, type HubTabEntry } from './tabs'
+import { useHeldArrival } from './use-held-arrival'
+
+type PushedBack = NonNullable<HubTabEntry['back']>
+
+export type HubViewProps = {
+  entries: readonly HubTabEntry[]
+  /** The gate's `effectiveEnabled`; false shows the master-off state. */
+  enabled: boolean
+  onLeave: () => void
+  /** The master-off link, given `settingsTabHref('diagnostics')`. */
+  onOpenSettings: (href: string) => void
+  /** The route's `AppActionsMenu`. */
+  actions?: ReactNode
+}
+
+function HubTitle({ back }: { back: PushedBack | null }) {
+  const Subtitle = back?.Subtitle
+  return (
+    <View testID="diagnostics-hub-title" className="min-w-0 shrink flex-row items-center">
+      <Text className="shrink-0 font-semibold">
+        {Subtitle == null ? t('diagnostics:hub.title') : t('diagnostics:hub.pushedTitlePrefix')}
+      </Text>
+      {Subtitle != null ? <Subtitle /> : null}
+    </View>
+  )
+}
+
+function MasterOff({ onOpenSettings }: { onOpenSettings: (href: string) => void }) {
+  return (
+    <View className="flex-1 items-center justify-center px-6">
+      <EmptyState title={t('diagnostics:hub.masterOff.title')} />
+      <Button
+        variant="secondary"
+        size="sm"
+        onPress={() => onOpenSettings(settingsTabHref('diagnostics'))}
+      >
+        <Text>{t('diagnostics:hub.masterOff.link')}</Text>
+      </Button>
+    </View>
+  )
+}
+
+function LoadingLine() {
+  return (
+    <View className="flex-1 items-center justify-center px-6 py-12">
+      <Text size="sm" variant="muted">
+        {t('diagnostics:hub.loading')}
+      </Text>
+    </View>
+  )
+}
+
+// C2: the shell draws the only loading line and the only "Pick a story"; no tab body draws either.
+function HubBody({ entry }: { entry: HubTabEntry }) {
+  const status = diagnosticsHubStore.useHub((state) => state.selection.status)
+  const held = useHeldArrival(entry.id)
+  const Body = entry.Body
+  if (entry.storyAnchored && status === 'resolving') return <LoadingLine />
+  if (entry.storyAnchored && status === 'none' && held == null) {
+    return <EmptyState title={t('diagnostics:hub.pickStory')} />
+  }
+  return <Body />
+}
+
+/** The hub's screen: top bar, tab strip, story selector and the active tab's body (C2). */
+export function HubView({
+  entries,
+  enabled,
+  onLeave,
+  onOpenSettings,
+  actions,
+}: HubViewProps): ReactElement {
+  const tier = useTier()
+  const activeId = diagnosticsHubStore.useHub(activeTabOf)
+  const pushed = diagnosticsHubStore.useHub((state) => pushedBackOf(state, entries))
+  const back = enabled ? pushed : null
+  const active = entries.find((entry) => entry.id === activeId)
+  // On phone a pushed detail hides the tab picker and the story row, for every tab.
+  const showRows = !(tier === 'phone' && back != null)
+  return (
+    <ScreenShell
+      variant="app"
+      title={<HubTitle back={back} />}
+      onBack={back?.stepBack ?? onLeave}
+      actions={actions}
+    >
+      {enabled ? (
+        <View className="flex-1">
+          {showRows ? (
+            // The Select form is a bordered box: a gap keeps it off the top bar's border.
+            <View className={cn('px-3', tier !== 'desktop' && 'pt-2')}>
+              <HubTabStrip entries={entries} />
+            </View>
+          ) : null}
+          {showRows && active?.storyAnchored === true ? <HubSelectorStrip /> : null}
+          <View testID="diagnostics-hub-body" className="flex-1">
+            {active != null ? <HubBody key={active.id} entry={active} /> : null}
+          </View>
+        </View>
+      ) : (
+        <MasterOff onOpenSettings={onOpenSettings} />
+      )}
+    </ScreenShell>
+  )
+}

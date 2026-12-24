@@ -7,7 +7,8 @@ import { t } from '@/lib/i18n'
 
 type AppActionsMenuPureProps = {
   diagnosticsEnabled: boolean
-  onOpenDiagnosticsHub: () => void
+  /** Given: `APP` lists the hub entry while diagnostics is on; omitted on the hub itself. */
+  onOpenDiagnosticsHub?: () => void
   /** Given: `APP` lists `Open App Settings`; omitted: absent. */
   onOpenAppSettings?: () => void
   /** Screen-contributed "ON THIS SCREEN" group; omitted → zone hidden. */
@@ -48,7 +49,7 @@ export function AppActionsMenuPure({
       label: t('settings:actions.openAppSettings'),
       onActivate: onOpenAppSettings,
     })
-  if (diagnosticsEnabled)
+  if (diagnosticsEnabled && onOpenDiagnosticsHub != null)
     appEntries.push({
       id: 'diagnostics-hub',
       label: t('settings:diagnosticsHub.actionLabel'),

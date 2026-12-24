@@ -25,6 +25,7 @@ import {
   useCloseResultChapter,
   useRerunConfirmChapter,
 } from './ui/chapter-overlays'
+import { diagnosticsHubStore, HUB_INITIAL_STATE } from './ui/diagnostics-hub'
 import { embedderSwapStore } from './ui/embedder-swap'
 import { embeddingStatusStore } from './ui/embedding-status'
 import { installedModelRunsStore } from './ui/installed-model-runs'
@@ -61,6 +62,8 @@ export function resetAllStores(): void {
   installedModelsStore.__reset()
   blockingOverlaysStore.__reset()
   chapterOverlaysStore.__reset()
+  diagnosticsHubStore.reset()
+  diagnosticsHubStore.__setReads()
   listCollapseStore.__reset()
   readerHoldStore.__reset()
   readerRailStore.__reset()
@@ -77,6 +80,7 @@ export {
   chaptersStore,
   characterRelationshipsStore,
   currentStoryStore,
+  diagnosticsHubStore,
   embedderSwapStore,
   embeddingStatusStore,
   entitiesStore,
@@ -86,6 +90,7 @@ export {
   happeningAwarenessStore,
   happeningInvolvementsStore,
   happeningsStore,
+  HUB_INITIAL_STATE,
   hydrateAppSettings,
   installedModelRunsStore,
   installedModelsStore,
@@ -124,6 +129,25 @@ export {
 
 export { openEmbedderSwapDialog } from './ui/embedder-swap'
 export { readerHoldStore, type ReaderHoldToken } from './ui/reader-hold'
+export {
+  CALL_LOG_SLOT_DEFAULTS,
+  CALL_STATES,
+  LOG_LEVELS,
+  LOGS_SLOT_DEFAULTS,
+  STATUS_BUCKETS,
+  statusBucket,
+} from './ui/diagnostics-hub-slots'
+export type { CallLogSlot, CallState, LogsSlot, StatusBucket } from './ui/diagnostics-hub-slots'
+export type {
+  HubArrival,
+  HubParam,
+  HubReads,
+  HubSelection,
+  HubSlots,
+  HubState,
+  HubTabId,
+  PendingArrival,
+} from './ui/diagnostics-hub'
 
 export type {
   AppSettingsSnapshot,

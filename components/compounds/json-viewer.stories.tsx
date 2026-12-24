@@ -1,23 +1,26 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useState, type ComponentProps } from 'react'
+import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
+import { JSONBlock } from '@/components/ui/json-block'
 import { Text } from '@/components/ui/text'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { t } from '@/lib/i18n'
 
-import { JSONViewer } from './json-viewer'
+import { JSONViewer, type JSONViewerProps } from './json-viewer'
 
 // JSONViewer is controlled — open state lives outside it. Stories
 // pair it with a Trigger button that toggles open. The button stays
 // in-frame so the docs reader sees the affordance even before
 // clicking it.
-type Args = ComponentProps<typeof JSONViewer>
 
-function JSONViewerHarness({
-  initialOpen = false,
-  ...args
-}: Omit<Args, 'open' | 'onOpenChange'> & { initialOpen?: boolean }) {
+// Distributes over the props union, so each story keeps its name-or-title and data-or-children pair.
+type WithoutOpenState<P> = P extends unknown ? Omit<P, 'open' | 'onOpenChange'> : never
+type HarnessProps = WithoutOpenState<JSONViewerProps> & { initialOpen?: boolean }
+
+function JSONViewerHarness({ initialOpen = false, ...args }: HarnessProps) {
   const [open, setOpen] = useState(initialOpen)
   return (
     <View className="items-start gap-3 p-6">
@@ -189,5 +192,180 @@ export const CopyButtonInvokesClipboard: Story = {
         configurable: true,
       })
     }
+  },
+}
+
+const CALL_TITLE = 'HTTP · POST · api.example.com · 10:42:07'
+
+// What the props types require besides the pair under test.
+const CONTROLLED = { open: false, onOpenChange: () => {} }
+
+function scrollerAround(node: HTMLElement): HTMLElement {
+  for (let el = node.parentElement; el; el = el.parentElement) {
+    const { overflowY } = getComputedStyle(el)
+    if (overflowY === 'auto' || overflowY === 'scroll') return el
+  }
+  throw new Error('no scroll view around the node')
+}
+
+/** The header row: the element holding the heading that names the dialog. */
+function headerRow(dialog: HTMLElement): HTMLElement {
+  const heading = document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')
+  if (!heading?.parentElement) throw new Error('the dialog is not named by a heading')
+  return heading.parentElement
+}
+
+/** A host title replaces the whole header text: no `Raw JSON ·` prefix. */
+export const TitleReplacesHeader: Story = {
+  render: () => <JSONViewerHarness title={CALL_TITLE} data={{ status: 200 }} initialOpen />,
+  play: async () => {
+    expect(await screen.findByRole('dialog', { name: CALL_TITLE })).toBeVisible()
+    expect(screen.queryByText(t('common:jsonViewer.title'))).toBeNull()
+
+    // Held by `pnpm typecheck`: the header takes exactly one of `name` and `title`.
+    // @ts-expect-error `name` and `title` are exclusive.
+    const both: JSONViewerProps = { ...CONTROLLED, data: 1, name: 'a', title: 'b' }
+    // @ts-expect-error one of the two is required.
+    const neither: JSONViewerProps = { ...CONTROLLED, data: 1 }
+    expect([both, neither]).toHaveLength(2)
+  },
+}
+
+/** A host's own body, composed of blocks that each keep their own Copy. */
+export const ChildrenReplaceBody: Story = {
+  render: () => (
+    <JSONViewerHarness title={CALL_TITLE} initialOpen>
+      <JSONBlock data={{ method: 'POST', url: 'https://api.example.com/v1/messages' }} />
+      <JSONBlock text={'event: message_start\ndata: {}\n'} />
+    </JSONViewerHarness>
+  ),
+  play: async () => {
+    const dialog = await screen.findByRole('dialog', { name: CALL_TITLE })
+    expect(within(dialog).getAllByRole('button', { name: 'Copy' })).toHaveLength(2)
+    const request = within(dialog).getByText(/"method": "POST"/)
+    const stream = within(dialog).getByText('event: message_start', { exact: false })
+    expect(request).toBeVisible()
+    expect(stream).toBeVisible()
+    const scroller = scrollerAround(request)
+    expect(dialog).toContainElement(scroller)
+    expect(scroller).not.toBe(dialog)
+    expect(scroller).toContainElement(stream)
+
+    // Held by `pnpm typecheck`: the body takes exactly one of `data` and `children`.
+    // @ts-expect-error `data` and `children` are exclusive.
+    const both: JSONViewerProps = { ...CONTROLLED, title: 'a', data: 1, children: null }
+    // @ts-expect-error one of the two is required.
+    const neither: JSONViewerProps = { ...CONTROLLED, title: 'a' }
+    expect([both, neither]).toHaveLength(2)
+  },
+}
+
+/** Without the optional slots: close and Copy are the only buttons, the hint sits under the body. */
+export const EditHintByDefault: Story = {
+  render: () => <JSONViewerHarness name="snippet" data={{ alpha: 1 }} initialOpen />,
+  play: async () => {
+    const dialog = await screen.findByRole('dialog', { name: 'Raw JSON · snippet' })
+    expect(within(dialog).getAllByRole('button')).toEqual([
+      within(dialog).getByRole('button', { name: t('common:jsonViewer.close') }),
+      within(dialog).getByRole('button', { name: 'Copy' }),
+    ])
+
+    const hint = within(dialog).getByText(t('common:jsonViewer.editComingLater'))
+    expect(hint).toBeVisible()
+    const footer = scrollerAround(within(dialog).getByText(/"alpha": 1/)).nextElementSibling
+    if (!footer) throw new Error('no footer under the body')
+    expect(footer).toContainElement(hint)
+    expect(parseFloat(getComputedStyle(footer).borderTopWidth)).toBeGreaterThan(0)
+  },
+}
+
+/** A record that will never be edited drops the footer: the hint and its border. */
+export const WithoutEditHint: Story = {
+  render: () => (
+    <JSONViewerHarness name="snippet" data={{ alpha: 1 }} editHint={false} initialOpen />
+  ),
+  play: async () => {
+    const dialog = await screen.findByRole('dialog', { name: 'Raw JSON · snippet' })
+    expect(screen.queryByText(t('common:jsonViewer.editComingLater'))).toBeNull()
+    expect(scrollerAround(within(dialog).getByText(/"alpha": 1/)).nextElementSibling).toBeNull()
+  },
+}
+
+const recordOpenChange = fn()
+const headerActionPress = fn()
+
+function HeaderActionHarness() {
+  const [open, setOpen] = useState(true)
+  return (
+    <View className="items-start gap-3 p-6">
+      <TierMark />
+      <JSONViewer
+        open={open}
+        onOpenChange={(next) => {
+          recordOpenChange(next)
+          setOpen(next)
+        }}
+        title={CALL_TITLE}
+        headerAction={{ label: 'Open in inspector', onPress: headerActionPress }}
+        data={{ status: 200 }}
+      />
+    </View>
+  )
+}
+
+function clearHeaderActionSpies() {
+  recordOpenChange.mockClear()
+  headerActionPress.mockClear()
+}
+
+/** One header action, before the close ×: a press closes the viewer, then acts, once. */
+export const HeaderActionClosesThenActs: Story = {
+  render: () => <HeaderActionHarness />,
+  beforeEach: clearHeaderActionSpies,
+  play: async () => {
+    await waitForTier('desktop')
+    const action = await screen.findByRole('button', { name: 'Open in inspector' })
+    const close = screen.getByRole('button', { name: 'Close raw JSON viewer' })
+    const header = headerRow(screen.getByRole('dialog', { name: CALL_TITLE }))
+    expect(header).toContainElement(action)
+    expect(header).toContainElement(close)
+    expect(action.textContent).toBe('Open in inspector')
+    expect(action.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await userEvent.click(action)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(headerActionPress).toHaveBeenCalledTimes(1)
+    expect(recordOpenChange).toHaveBeenCalledTimes(1)
+    expect(recordOpenChange).toHaveBeenNthCalledWith(1, false)
+    expect(recordOpenChange.mock.invocationCallOrder[0]).toBeLessThan(
+      headerActionPress.mock.invocationCallOrder[0],
+    )
+  },
+}
+
+/** The phone sheet has no close ×, and keeps the header action. */
+export const HeaderActionOnPhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <HeaderActionHarness />,
+  beforeEach: clearHeaderActionSpies,
+  play: async () => {
+    await waitForTier('phone')
+    const action = await screen.findByRole(
+      'button',
+      { name: 'Open in inspector' },
+      { timeout: 3000 },
+    )
+    expect(screen.queryByRole('button', { name: 'Close raw JSON viewer' })).toBeNull()
+    expect(headerRow(screen.getByRole('dialog', { name: CALL_TITLE }))).toContainElement(action)
+
+    await userEvent.click(action)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), {
+      timeout: 3000,
+    })
+    expect(headerActionPress).toHaveBeenCalledTimes(1)
+    expect(recordOpenChange).toHaveBeenNthCalledWith(1, false)
+    expect(recordOpenChange.mock.invocationCallOrder[0]).toBeLessThan(
+      headerActionPress.mock.invocationCallOrder[0],
+    )
   },
 }

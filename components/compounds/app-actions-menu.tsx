@@ -1,18 +1,20 @@
-import { NavigationContext } from '@react-navigation/native'
-import { useRouter } from 'expo-router'
-import { useContext } from 'react'
-
 import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
 import type { ActionGroup } from '@/components/compounds/actions-menu'
 import { AppActionsMenuPure } from '@/components/compounds/app-actions-menu-pure'
 import { buildGoToGroup, type InStoryContext } from '@/components/compounds/go-to-group'
 import { buildStoryToolsGroup } from '@/components/compounds/story-tools-group'
-import { appSettingsOnStoryStack } from '@/hooks/story-stack'
+import {
+  BRANCH_ROUTES,
+  DIAGNOSTICS_HUB_ROUTE,
+  DIAGNOSTICS_HUB_ROUTE_NAMES,
+  STORY_SETTINGS_ROUTE,
+} from '@/hooks/story-stack'
+import { useAboveStoryNavigate } from '@/hooks/use-above-story-navigate'
 import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
-import { useRouteName } from '@/hooks/use-route-name'
+import { useRouteName, useRouteParams } from '@/hooks/use-route-name'
 import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
-import { branchesStore, chapterOverlaysStore } from '@/lib/stores'
+import { chapterOverlaysStore } from '@/lib/stores'
 
 type AppActionsMenuProps = {
   contextual?: ActionGroup
@@ -51,6 +53,30 @@ type AppActionsMenuProps = {
   onOpenChange?: (open: boolean) => void
 }
 
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+/**
+ * The hub link from the route the menu renders on (C2): `?branch=` from a `[branchId]` route,
+ * `?story=` from Story Settings, none elsewhere or without a single non-empty id. Never from the
+ * `story` prop, which is undefined until the story resolves.
+ */
+export function diagnosticsHubHref(
+  routeName: string | undefined,
+  params: Readonly<Record<string, unknown>> | undefined,
+): string {
+  if (routeName != null && BRANCH_ROUTES.has(routeName)) {
+    const branchId = nonEmptyString(params?.branchId)
+    if (branchId != null) return `/diagnostics?branch=${encodeURIComponent(branchId)}`
+  }
+  if (routeName === STORY_SETTINGS_ROUTE) {
+    const storyId = nonEmptyString(params?.storyId)
+    if (storyId != null) return `/diagnostics?story=${encodeURIComponent(storyId)}`
+  }
+  return '/diagnostics'
+}
+
 // Connected variant of AppActionsMenuPure: reads the diagnostics gate via selector
 // (never a snapshot) and owns every route jump this menu triggers.
 export function AppActionsMenu({
@@ -61,37 +87,23 @@ export function AppActionsMenu({
   blocked,
   onOpenChange,
 }: AppActionsMenuProps) {
-  const router = useRouter()
   const surfaceNavigate = useSurfaceNavigate()
-  // useContext, not useNavigation: the latter throws outside a navigator (e.g. Storybook).
-  const navigation = useContext(NavigationContext)
+  const aboveStory = useAboveStoryNavigate(story)
   // Derived, not a prop: a route that forgets to gate its shortcut re-opens the
   // background-screen bug silently, and nothing would fail.
   const hotkeyEnabled = useIsRouteFocused()
   const diagnosticsEnabled = useDiagnosticsGate().effectiveEnabled
   const routeName = useRouteName()
+  const routeParams = useRouteParams()
   // actions-menu.md → Curated core: an `APP` entry self-omits on its own surface.
   const onSettingsSurface = routeName != null && APP_SETTINGS_ROUTE_NAMES.has(routeName)
+  const onHub = routeName === DIAGNOSTICS_HUB_ROUTE
   const jump = (go: () => void) => {
     if (beforeNavigate) beforeNavigate(go)
     else go()
   }
   const navigateGoTo = (path: string) => jump(() => surfaceNavigate(path))
-  // Popping back to an App Settings off the story's stack would leave the story past both guards.
-  const openAppSettings = () => {
-    const routes = navigation?.getState()?.routes ?? []
-    if (
-      story == null ||
-      appSettingsOnStoryStack(
-        routes,
-        story.storyId,
-        story.branchId,
-        branchesStore.getBranches(story.storyId),
-      )
-    )
-      surfaceNavigate('/settings')
-    else router.push('/settings')
-  }
+  const hubHref = diagnosticsHubHref(routeName, routeParams)
   // Not through beforeNavigate: openCloseModal runs the surface's registered guard itself (C7).
   const storyTools =
     story != null && closeChapter != null
@@ -103,8 +115,14 @@ export function AppActionsMenu({
   return (
     <AppActionsMenuPure
       diagnosticsEnabled={diagnosticsEnabled}
-      onOpenDiagnosticsHub={() => jump(() => router.push('/diagnostics'))}
-      onOpenAppSettings={onSettingsSurface ? undefined : () => jump(openAppSettings)}
+      onOpenDiagnosticsHub={
+        onHub ? undefined : () => jump(() => aboveStory(hubHref, DIAGNOSTICS_HUB_ROUTE_NAMES))
+      }
+      onOpenAppSettings={
+        onSettingsSurface
+          ? undefined
+          : () => jump(() => aboveStory('/settings', APP_SETTINGS_ROUTE_NAMES))
+      }
       contextual={contextual}
       goTo={story != null ? buildGoToGroup(story, navigateGoTo) : undefined}
       storyTools={storyTools}

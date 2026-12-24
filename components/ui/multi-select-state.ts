@@ -1,7 +1,11 @@
+import type { ReactNode } from 'react'
+
 export type MultiSelectOption = {
   value: string
   label?: string
   disabled?: boolean
+  /** An element drawn before the label in the option's row (a severity dot); the label names it. */
+  leading?: ReactNode
 }
 
 export type SelectionState =

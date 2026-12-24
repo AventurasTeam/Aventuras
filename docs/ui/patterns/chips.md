@@ -77,17 +77,19 @@ Used by:
 
 API:
 
-- `selected?: boolean` — when true, inverts to filled (`bg-fg-primary` + `text-bg-base`); when false, outline + muted text. Default false.
+- `selected?: boolean` — when true, a neutral chip inverts to filled (`bg-fg-primary` + `text-bg-base`) and a colour tone fills in its own colour (`tone` below); when false, outline + muted text. Default false.
 - `onPress?: () => void` — optional. Without it, the chip renders as a static visual indicator (no `role`, no hover styling).
 - When `onPress` is present, sets `role="button"` + `aria-pressed={selected}`.
 - `disabled?: boolean` — `opacity-50`, no hover, no press.
+- `tone?: 'neutral' | 'success' | 'info' | 'warning' | 'danger'` — default `neutral`, the look described here, in every state. A colour tone fills with its token and its `-fg` pair (`bg-success border-success text-success-fg`, and so on, as [Tag's filled tones](#tag--tone-vocabulary) do) when the chip is `selected` or static (no `onPress`). An unselected interactive chip keeps the default outline in every tone, so a filter row shows on and off before it shows colour. `info` is not a Tag tone; its `--info` and `--info-fg` pair is authored the same way. Severity-coded chips use it: the Diagnostics Hub's State and Level filters, the Call log's status codes and the inspector's outcome chips.
 
 Visual contract:
 
 - `border-radius: var(--radius-sm)` (4px).
 - `h-control-xs px-row-x-sm`, `text-xs font-medium` (height contract — see [Height](#height) below).
 - Default (unselected): `border border-border-strong text-fg-muted bg-bg-base`.
-- Selected: `bg-fg-primary text-bg-base border-fg-primary`.
+- Neutral, selected: `bg-fg-primary text-bg-base border-fg-primary`.
+- Toned, selected or static: `bg-<tone> border-<tone>`, the label `text-<tone>-fg`. Hover (web, when interactive) dims to `opacity-90`, as a selected neutral chip does.
 - Hover (web, when interactive): `text-fg-primary` on unselected.
 - Focus-visible (web): standard `--focus-ring` slot.
 
@@ -170,7 +172,7 @@ Visual contract:
 - `px-2.5 py-0.5`, `text-xs` (no `font-medium`; tags are content, not chrome). **Fixed, not density-scaled** — the `--row-px-*` / `--row-py-*` pair converges on a single step at regular and comfortable (8×8, 10×10), and equal padding on a `rounded-full` shape reads as a square with rounded ends rather than a pill. Tag is excluded from density coupling for the same reason it's excluded from the control-h system: it's content, and the × and a pressable body carry their own touch targets.
 - All tones use the same geometry — only color tokens differ. No tone changes padding or radius.
 - Dashed: `border-dashed`.
-- Removable × button: small `text-fg-faint`, hover `text-fg-primary`, separate Pressable for dedicated touch target.
+- Removable × button: small, a separate Pressable for a dedicated touch target. On `default` and `soft` it is `text-fg-muted`, hover (web) `text-fg-primary`. On a filled tone (`success`, `warning`, `danger`, `accent`, `recently-classified`) it takes the tone's label colour, and press and hover (web) dim it to `opacity-90` with no colour change: muted on a fill is near invisible. Its focus ring (web) takes the label colour there too, per [`color.md → Focus`](../foundations/color.md#focus).
 
 ### Tag — tone vocabulary
 
@@ -201,7 +203,8 @@ uniformly.
 ## Storybook
 
 `Primitives/Chip` — basic / selected toggle / disabled / static
-indicator / 5-option filter row / ThemeMatrix.
+indicator / 5-option filter row / tones (filled when selected or
+static, outlined when off) / ThemeMatrix / tones ThemeMatrix.
 
 `Primitives/Tag` — basic / removable / soft tone / dashed (add) /
 disabled / clickable / mixed-row (multiple tags wrapping with

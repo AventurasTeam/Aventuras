@@ -90,6 +90,10 @@ slice plans when relevant.
   — Fabric merges the region into its parent and TalkBack stays silent;
   give it `collapsable={false}`, keep it mounted before the change, and
   check `nodeLiveRegion` in TalkBack's logcat.
+- [Android flattens a `View` that has only a role and a label](./android-flattens-labelled-views.md)
+  — the label is never spoken; a mark inside a pressable takes
+  `collapsable={false}`, since `accessible` drops it from the
+  pressable's name, and a mark on its own takes `accessible`.
 - [A focused `TextInput` that unmounts hands its focus to another field on Android](./rn-textinput-unmount-keeps-focus.md)
   — RN 0.83 unregisters it before its blur, which then does nothing;
   `patches/react-native.patch` backports the upstream reorder until

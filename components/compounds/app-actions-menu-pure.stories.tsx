@@ -21,7 +21,7 @@ export const DiagnosticsOn: Story = {
     // The ActionsMenu trigger's accessible name includes a shortcut hint on
     // web ("Actions (Ctrl+K)"), so match by regex, not exact string.
     await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
-    const entry = await screen.findByRole('option', { name: 'Diagnostics Hub' })
+    const entry = await screen.findByRole('option', { name: 'Open Diagnostics Hub' })
     await userEvent.click(entry)
     await waitFor(() => expect(args.onOpenDiagnosticsHub).toHaveBeenCalled())
   },
@@ -34,7 +34,7 @@ export const DiagnosticsOff: Story = {
     await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
     // Confirm the overlay actually opened (its search input) before asserting absence.
     await screen.findByPlaceholderText('Search actions…')
-    expect(screen.queryByRole('option', { name: 'Diagnostics Hub' })).toBeNull()
+    expect(screen.queryByRole('option', { name: 'Open Diagnostics Hub' })).toBeNull()
   },
 }
 
@@ -44,7 +44,7 @@ export const OpenAppSettingsAheadOfHub: Story = {
   play: async ({ args }) => {
     await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
     const appSettings = await screen.findByRole('option', { name: 'Open App Settings' })
-    const hub = screen.getByRole('option', { name: 'Diagnostics Hub' })
+    const hub = screen.getByRole('option', { name: 'Open Diagnostics Hub' })
     expect(appSettings.compareDocumentPosition(hub) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
     await userEvent.click(appSettings)
@@ -59,7 +59,7 @@ export const OpenAppSettingsAbsentWithoutHandler: Story = {
   play: async () => {
     await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
     // The hub row proves the overlay rendered its APP group before asserting absence.
-    await screen.findByRole('option', { name: 'Diagnostics Hub' })
+    await screen.findByRole('option', { name: 'Open Diagnostics Hub' })
     expect(screen.queryByRole('option', { name: 'Open App Settings' })).toBeNull()
   },
 }
@@ -70,7 +70,18 @@ export const OpenAppSettingsWithDiagnosticsOff: Story = {
   play: async () => {
     await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
     expect(await screen.findByRole('option', { name: 'Open App Settings' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Diagnostics Hub' })).toBeNull()
+    expect(screen.queryByRole('option', { name: 'Open Diagnostics Hub' })).toBeNull()
+  },
+}
+
+// No hub handler (the hub itself) → the hub entry is absent while Open App Settings stays.
+export const DiagnosticsHubAbsentWithoutHandler: Story = {
+  args: { diagnosticsEnabled: true, onOpenAppSettings: fn() },
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
+    // The App Settings row proves the overlay rendered its APP group before asserting absence.
+    await screen.findByRole('option', { name: 'Open App Settings' })
+    expect(screen.queryByRole('option', { name: 'Open Diagnostics Hub' })).toBeNull()
   },
 }
 

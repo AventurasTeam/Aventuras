@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+import { cleanup, render } from '@testing-library/react'
+import { createElement } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { i18n, t } from '@/lib/i18n'
+import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
+import { HUB_INITIAL_STATE, type HubState, type HubTabId } from '@/lib/stores'
+
+import { activeTabOf, DEFAULT_HUB_TAB, HUB_TABS, pushedBackOf, type HubTabEntry } from './tabs'
+
+// The unit project can't load RN-Web chrome (lessons-learned/unit-project-no-rn-web-chrome.md):
+// stub each module an entry renders through; one replacing a placeholder mocks its body and badge.
+vi.mock('@/components/ui/empty-state', async () => {
+  const { createElement } = await import('react')
+  return {
+    EmptyState: ({ title }: { title: string }) =>
+      createElement('div', { 'data-testid': 'empty-state' }, title),
+  }
+})
+
+afterEach(cleanup)
+
+function entryOf(id: HubTabId): HubTabEntry {
+  const entry = HUB_TABS.find((candidate) => candidate.id === id)
+  if (entry === undefined) throw new Error(`the registry has no ${id} entry`)
+  return entry
+}
+
+function emptyStateTitle({ Body }: HubTabEntry): string | null | undefined {
+  return render(createElement(Body)).queryByTestId('empty-state')?.textContent
+}
+
+function withCopy(key: string, value: string, check: () => void): void {
+  const original = String(i18n.getResource('en', 'diagnostics', key))
+  i18n.addResource('en', 'diagnostics', key, value)
+  try {
+    check()
+  } finally {
+    i18n.addResource('en', 'diagnostics', key, original)
+  }
+}
+
+describe('HUB_TABS', () => {
+  it("lists canon's five tabs in strip order, each once", () => {
+    expect(HUB_TABS.map((entry) => entry.id)).toEqual(['probe', 'turns', 'calls', 'logs', 'deltas'])
+  })
+
+  it('anchors the probe, the inspector and the delta log to the story, and neither app-global tab', () => {
+    expect(Object.fromEntries(HUB_TABS.map((entry) => [entry.id, entry.storyAnchored]))).toEqual({
+      probe: true,
+      turns: true,
+      calls: false,
+      logs: false,
+      deltas: true,
+    })
+  })
+
+  it("labels the tabs with canon's strip names", () => {
+    expect(HUB_TABS.map((entry) => entry.label())).toEqual([
+      'Memory probe',
+      'Per-turn inspector',
+      'Call log',
+      'Logs',
+      'Delta log',
+    ])
+  })
+
+  // A tab without its locale entry would show the raw key as its label.
+  it('labels each tab with its own diagnostics:tabs copy, resolved when called', () => {
+    for (const entry of HUB_TABS) {
+      expect(hasCopy(`diagnostics:tabs.${entry.id}`)).toBe(true)
+      expect(entry.label()).toBe(t(`diagnostics:tabs.${entry.id}`))
+      withCopy(`tabs.${entry.id}`, `relabelled ${entry.id}`, () => {
+        expect(entry.label()).toBe(`relabelled ${entry.id}`)
+      })
+    }
+  })
+
+  it('opens on the inspector while no tab has been chosen', () => {
+    expect(DEFAULT_HUB_TAB).toBe('turns')
+    expect(activeTabOf(HUB_INITIAL_STATE)).toBe('turns')
+  })
+
+  it.each(['probe', 'turns', 'deltas'] as const)(
+    'renders the %s placeholder as its own empty state, with no badge',
+    (id) => {
+      const entry = entryOf(id)
+      expect(hasCopy(`diagnostics:placeholder.${id}`)).toBe(true)
+      expect(emptyStateTitle(entry)).toBe(t(`diagnostics:placeholder.${id}`))
+      cleanup()
+      withCopy(`placeholder.${id}`, `retitled ${id}`, () => {
+        expect(emptyStateTitle(entry)).toBe(`retitled ${id}`)
+      })
+      cleanup()
+      expect(render(createElement(entry.Badge)).container.innerHTML).toBe('')
+    },
+  )
+})
+
+describe('activeTabOf', () => {
+  it('reads the stored tab once one is chosen', () => {
+    expect(activeTabOf({ ...HUB_INITIAL_STATE, activeTab: 'deltas' })).toBe('deltas')
+  })
+})
+
+describe('pushedBackOf', () => {
+  const Stub = () => null
+
+  function stubBack(pushed: boolean) {
+    return {
+      isPushed: vi.fn<(state: HubState) => boolean>(() => pushed),
+      stepBack: vi.fn<() => void>(),
+      Subtitle: Stub,
+    }
+  }
+
+  function stubEntry(id: HubTabId, back?: NonNullable<HubTabEntry['back']>): HubTabEntry {
+    return { id, label: () => id, storyAnchored: false, Body: Stub, Badge: Stub, back }
+  }
+
+  it("returns the active entry's back while it reports a push, handing it the whole state", () => {
+    const back = stubBack(true)
+    const state: HubState = { ...HUB_INITIAL_STATE, activeTab: 'calls' }
+    expect(pushedBackOf(state, [stubEntry('turns'), stubEntry('calls', back)])).toBe(back)
+    expect(back.isPushed).toHaveBeenCalledWith(state)
+  })
+
+  it('is null while the active entry reports no push', () => {
+    const state: HubState = { ...HUB_INITIAL_STATE, activeTab: 'calls' }
+    expect(pushedBackOf(state, [stubEntry('calls', stubBack(false))])).toBeNull()
+  })
+
+  it('is null for an active entry with no back', () => {
+    const state: HubState = { ...HUB_INITIAL_STATE, activeTab: 'calls' }
+    expect(pushedBackOf(state, [stubEntry('calls')])).toBeNull()
+  })
+
+  it('reads the default tab while none is chosen', () => {
+    const back = stubBack(true)
+    expect(pushedBackOf(HUB_INITIAL_STATE, [stubEntry('turns', back)])).toBe(back)
+  })
+
+  it("never asks another tab's entry, even one that would report a push", () => {
+    const other = stubBack(true)
+    const state: HubState = { ...HUB_INITIAL_STATE, activeTab: 'logs' }
+    expect(pushedBackOf(state, [stubEntry('calls', other), stubEntry('logs')])).toBeNull()
+    expect(other.isPushed).not.toHaveBeenCalled()
+  })
+
+  it('is null when the active tab has no entry in the list', () => {
+    const state: HubState = { ...HUB_INITIAL_STATE, activeTab: 'probe' }
+    expect(pushedBackOf(state, [stubEntry('calls', stubBack(true))])).toBeNull()
+  })
+})

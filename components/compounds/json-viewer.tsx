@@ -1,7 +1,8 @@
 import { X } from 'lucide-react-native'
-import { useCallback, useId } from 'react'
+import { useCallback, useId, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 
+import { Button } from '@/components/ui/button'
 import { IconAction } from '@/components/ui/icon-action'
 import { JSONBlock } from '@/components/ui/json-block'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -13,23 +14,59 @@ type JSONViewerProps = {
   /** Controlled open state. Caller owns mount lifecycle. */
   open: boolean
   onOpenChange: (open: boolean) => void
-  /**
-   * Row name shown after `Raw JSON ·` in the header. Truncated with
-   * ellipsis if it overflows the drawer width.
-   */
-  name: string
-  /** Object to pretty-print. Stringified with `JSON.stringify(_, null, 2)`. */
-  data: unknown
   className?: string
-}
+  /** Header text button, ahead of any close ×. A press closes the viewer, then calls `onPress`. */
+  headerAction?: { label: string; onPress: () => void }
+  /** The footer's "edit raw" hint; default true. Off for a record that will never be edited. */
+  editHint?: boolean
+} & (
+  | {
+      /** Row name shown after `Raw JSON ·` in the header, ellipsized if it overflows. */
+      name: string
+      title?: never
+    }
+  | {
+      /** The whole header text, in place of `Raw JSON · <name>`. */
+      title: string
+      name?: never
+    }
+) &
+  (
+    | {
+        /** Object to pretty-print. Stringified with `JSON.stringify(_, null, 2)`. */
+        data: unknown
+        children?: never
+      }
+    | {
+        /** The body in place of the single `JSONBlock`, inside the same scroll view. */
+        children: ReactNode
+        data?: never
+      }
+  )
 
-export function JSONViewer({ open, onOpenChange, name, data, className }: JSONViewerProps) {
+export function JSONViewer({
+  open,
+  onOpenChange,
+  name,
+  title,
+  data,
+  children,
+  headerAction,
+  editHint = true,
+  className,
+}: JSONViewerProps) {
   const tier = useTier()
   const anchor = tier === 'phone' ? 'bottom' : 'right'
   const showCloseButton = anchor !== 'bottom'
 
   const handleClose = useCallback(() => onOpenChange(false), [onOpenChange])
   const headingId = useId()
+
+  // Closed first: the action may take the user elsewhere, and the viewer must not outlive the row.
+  const handleHeaderAction = () => {
+    onOpenChange(false)
+    headerAction?.onPress()
+  }
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange} ariaLabelledBy={headingId}>
@@ -39,16 +76,31 @@ export function JSONViewer({ open, onOpenChange, name, data, className }: JSONVi
       >
         <View className="flex-row items-center gap-3 border-b border-border pb-3">
           <View nativeID={headingId} className="min-w-0 flex-1 flex-row items-baseline gap-1">
-            <Text numberOfLines={1} className="shrink-0 font-semibold">
-              {t('common:jsonViewer.title')}
-            </Text>
-            <Text variant="muted" className="shrink-0">
-              ·
-            </Text>
-            <Text variant="secondary" numberOfLines={1} className="min-w-0 shrink">
-              {name}
-            </Text>
+            {title !== undefined ? (
+              <Text numberOfLines={1} className="min-w-0 shrink font-semibold">
+                {title}
+              </Text>
+            ) : (
+              <>
+                <Text numberOfLines={1} className="shrink-0 font-semibold">
+                  {t('common:jsonViewer.title')}
+                </Text>
+                <Text variant="muted" className="shrink-0">
+                  ·
+                </Text>
+                <Text variant="secondary" numberOfLines={1} className="min-w-0 shrink">
+                  {name}
+                </Text>
+              </>
+            )}
           </View>
+          {headerAction ? (
+            <View className="shrink-0">
+              <Button variant="ghost" size="sm" onPress={handleHeaderAction}>
+                <Text>{headerAction.label}</Text>
+              </Button>
+            </View>
+          ) : null}
           {showCloseButton ? (
             <View className="shrink-0">
               <IconAction icon={X} label={t('common:jsonViewer.close')} onPress={handleClose} />
@@ -57,14 +109,16 @@ export function JSONViewer({ open, onOpenChange, name, data, className }: JSONVi
         </View>
 
         <ScrollView keyboardShouldPersistTaps="handled" className="flex-1">
-          <JSONBlock data={data} />
+          {children !== undefined ? children : <JSONBlock data={data} />}
         </ScrollView>
 
-        <View className="border-t border-border pt-3">
-          <Text size="xs" variant="muted">
-            {t('common:jsonViewer.editComingLater')}
-          </Text>
-        </View>
+        {editHint ? (
+          <View className="border-t border-border pt-3">
+            <Text size="xs" variant="muted">
+              {t('common:jsonViewer.editComingLater')}
+            </Text>
+          </View>
+        ) : null}
       </SheetContent>
     </Sheet>
   )

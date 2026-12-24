@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next'
 
 import chapters from '@/locales/en/chapters.json'
 import common from '@/locales/en/common.json'
+import diagnostics from '@/locales/en/diagnostics.json'
 import embedder from '@/locales/en/embedder.json'
 import history from '@/locales/en/history.json'
 import landing from '@/locales/en/landing.json'
@@ -18,6 +19,7 @@ const resources = {
   en: {
     chapters,
     common,
+    diagnostics,
     embedder,
     history,
     landing,
@@ -44,6 +46,7 @@ void i18n.use(initReactI18next).init({
   ns: [
     'chapters',
     'common',
+    'diagnostics',
     'embedder',
     'history',
     'landing',

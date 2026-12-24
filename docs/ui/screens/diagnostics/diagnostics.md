@@ -26,7 +26,12 @@ per-story content. Tab body owns its own story context.
 
 Hub entry point lives in the **Actions (⚲) menu** as
 `Open Diagnostics Hub`, visible only when the effective master gate is
-on (`app_settings.diagnostics.enabled` or `__DEV__`).
+on (`app_settings.diagnostics.enabled` or `__DEV__`). The entry pops
+back to a hub already on the open story's stack (with no story open,
+to any), and otherwise opens a new one over the current screen, so it
+never asks to leave the story
+([Stack-aware Return](../../principles.md#stack-aware-return)). The
+hub's own menu omits it.
 
 ## Story selector
 
@@ -44,16 +49,27 @@ the selector and don't show it. It sits under the tabs, not above
 them, so a switch between a story-anchored tab and an app-global one
 never moves the tab strip.
 
-When the user opens the hub from an in-story context, the
-selector pre-fills with the current story + branch. When opened
-from out-of-story chrome (App Settings, Story List), the selector
-prompts a pick before the story-anchored tabs render content
-(story-anchored tabs show an inline "Pick a story" empty state
-until a selection is made).
+Opened from an in-story screen, the hub selects that screen's story
+and branch: the reader, World, Plot and Chapter Timeline hand it
+their branch, and Story Settings its story, for which the hub selects
+the current branch, or keeps the branch it already holds for that
+story. Opened from out-of-story chrome (App Settings, Story List),
+the selector keeps the pick it already holds, and prompts only when
+it holds none: the story-anchored tabs show an inline "Pick a story"
+empty state until a story is picked. The pick is hub view state, kept
+while master is on like the tabs' filters
+([Cross-tab nav substrate](#cross-tab-nav-substrate)). A held pick is
+re-read whenever the hub opens: a branch forked since shows, a
+deleted story falls back to "Pick a story", and a deleted branch to
+the story's current branch. A hub opened with master off selects and
+re-reads nothing until master is turned on.
 
-Detail (selector mobile expression, switch confirmation when
-unsaved diagnostic UI state exists, etc.) for the per-tab detail
-passes.
+The picker lists the stories that have a current branch. A switch
+applies at once, with no confirmation, since nothing in the hub is
+unsaved; each story-anchored tab decides what of its own state
+survives one. On phone the strip is a single row, the story's name
+with a tap-to-switch picker
+([Mobile expression](#mobile-expression)).
 
 ## Tab strip
 
@@ -68,8 +84,13 @@ Five tabs, in order:
 | 5   | Delta log          | Story (branch-scoped) | `deltas` (persisted)         | New — see [Tab 5](#tab-5--delta-log) below                    |
 
 Tab strip renders via the
-[Tabs primitive](../../patterns/tabs.md); optional per-tab count
-badges render to the right of each label. Per-tab rules:
+[Tabs primitive](../../patterns/tabs.md), a dropdown Select on tablet
+and phone ([Mobile expression](#mobile-expression)); optional per-tab
+count badges render to the right of each label. A badge is the hub's
+own toned pill, not the primitive's `count`, which has no tone
+([tabs.md → Counts](../../patterns/tabs.md#counts)), and its
+accessible label puts the severity in words (`42, errors present`),
+so severity is never colour alone. Per-tab rules:
 
 - Tab 1 (Memory probe): the selected branch's captures, neutral color.
   A failed capture doesn't tone it: captures persist, so an old failure
@@ -239,9 +260,9 @@ and run-scope** — only the data scope differs:
 4. **Deltas** — cross-cut persisted writes.
 
 Sections render as plain heading rows in section-uppercase tone; the
-only accordion in the pane is the row-level accordion within Calls /
-Logs (`type="single"`, inherited from Tabs 3 / 4). A Deltas row opens
-the Raw JSON viewer, as Tab 5's does.
+only rows in the pane that expand are those of Calls / Logs (one open
+at a time, as on Tabs 3 / 4). A Deltas row opens the Raw JSON viewer,
+as Tab 5's does.
 Section-level collapse is omitted — the gantt is bounded and the three
 cross-cut sections virtualize internally per
 [`patterns/lists.md`](../../patterns/lists.md).
@@ -321,7 +342,7 @@ modifications:
   existing cross-tab nav substrate). On phone: `↗ Open in Call log →` /
   `↗ Open in Logs →` in the Sheet header.
 
-Row-level accordion `type="single"` per section (independent scopes).
+One row open at a time per section (independent scopes).
 Section headers carry counts (`Calls (5)` / `Logs (6)`). No local
 filter chrome — turn-scoped volume is small; the `↗` routes to the
 source tab for filtering. Empty sections render muted lines
@@ -472,7 +493,7 @@ Tab 3 / Tab 4 ambient-signal rule).
 - **No selection (detail pane)**: "Select a turn or run from the list
   to inspect." With the transient `Selected turn aged out.` note when a
   selection was just evicted.
-- **Aged-out arrival** (deep link to evicted capture): per
+- **Aged-out arrival** (an arrival whose capture was evicted): per
   [Cross-tab nav](#cross-tab-nav-per-turn-inspector) above.
 
 Inside detail-pane sections, empty cases are muted inline lines, not
@@ -505,7 +526,8 @@ buffer.
 The two-pane collapses to list-first push, with the tree's extra level
 handled by progressive push:
 
-- Tab strip falls back to Select per the Group C cardinality cascade.
+- The tab strip falls back to a Select
+  ([Mobile expression](#mobile-expression)).
 - The turn tree fills the viewport; tapping a **turn header** expands
   its runs inline, tapping a **run child** pushes the detail view. A
   collapsed turn header may also push a turn-scope detail.
@@ -538,9 +560,10 @@ handled by progressive push:
 - **Cross-cut row identity**: uuid-keyed for Calls / Logs and composite
   `(branchId, delta.id)` for Deltas (same contract as Tab 3 / 4 / 5 row
   identity), so in-flight rows updating in place don't churn React keys.
-- **Selection lifecycle**: stored in the diagnostics store alongside
-  outcome filter + master toggle state. Cleared on master toggle off
-  and on selected-capture eviction.
+- **Selection lifecycle**: the selected turn or run lives in the tab's
+  slot in the hub store (`lib/stores/ui/diagnostics-hub.ts`), beside
+  its outcome filter; the diagnostics store holds no view state.
+  Cleared on master toggle off and on selected-capture eviction.
 
 ### Tab 3 — Call log
 
@@ -581,8 +604,8 @@ Visual treatment:
   `--info` tone when present, dashed-border placeholder when
   empty.
 
-Whole row is the [accordion trigger](../../patterns/accordion.md);
-ActionId chip is a distinct nested tap target.
+The whole row toggles its expansion; ActionId chip is a distinct
+nested tap target.
 
 #### Row state-aware visual (Tab 3)
 
@@ -616,7 +639,7 @@ just updates which predicate matches.
 
 #### Row expansion — tablet+ (Call log)
 
-Single-open accordion. Expanded body renders a
+One row opens at a time. Expanded body renders a
 [`JSONBlock`](../../patterns/data.md#json-content-block--inline-use)
 that adapts per state:
 
@@ -721,24 +744,28 @@ empty state fires naturally.
 
 #### Cross-tab nav (Call log)
 
-Outbound: actionId chip on a row → per-turn inspector for that
-turn (when actionId present and turn capture is still in ring
-buffer).
+Outbound: the actionId chip on any row that has an actionId → the
+per-turn inspector for that turn. A run whose capture has left the
+ring buffer lands on the inspector's aged-out arrival
+([Cross-tab nav](#cross-tab-nav-per-turn-inspector)). A row with no
+actionId shows the dashed empty chip, which isn't a tap target.
 
-Inbound from per-turn inspector clicking a specific HTTP call:
-`actionId=X, focusEntryId=Y_callId` arrival. Nudges per the
-[Tab 4 nudge substrate](#nudge-rule):
+Inbound from the per-turn inspector's `↗` on a specific HTTP call:
+an arrival with actionId X and `focusEntryId` Y, the call's id
+([Cross-tab nav substrate](#cross-tab-nav-substrate)). Nudges per
+the [Tab 4 nudge substrate](#nudge-rule):
 
 - Multi-select chips and dropdowns (State, Source, Status) ADD
   the focus call's values to the selection if missing.
 - URL/body free-text does NOT auto-clear. If it would hide the
   focus call, fall through to the empty-state with `[Clear URL]`
-  button.
+  button ([Empty states](#empty-states-call-log)).
 
-Auto-scroll + auto-expand the focused call. Turn Tag chip
-appended to the filter row's secondary cluster.
+Auto-scroll + auto-expand the focused call; on phone, its Sheet
+opens once. Turn Tag chip appended to the filter row's secondary
+cluster.
 
-Inbound broad (`actionId=X` only): apply filter, preserve other
+Inbound broad (actionId X alone): apply filter, preserve other
 filters, empty-state with clear-buttons if intersection is empty.
 
 #### Count badge (Call log)
@@ -769,7 +796,8 @@ Three flavors, mirroring Tab 4:
 #### State persistence (Call log)
 
 Same as Tab 4: filter + expand state persist as long as master
-is on; clear on master toggle-off.
+is on; clear on master toggle-off. On phone the open Sheet is the
+list's own state and isn't kept: it never reopens with the hub.
 
 #### Mobile expression (Call log)
 
@@ -777,8 +805,8 @@ Call log is app-global, so neither the story selector nor the
 branch picker shows ([Story selector](#story-selector)). Filter row
 follows the
 [Toolbar cross-tier overflow rule](../../patterns/toolbar.md#cross-tier-overflow-rule).
-Tab strip falls back to Select per the Group C cardinality
-cascade.
+The tab strip falls back to a Select
+([Mobile expression](#mobile-expression)).
 
 #### Implementation notes (Call log)
 
@@ -790,8 +818,11 @@ cascade.
 - **Crossfade transition**: simple opacity ease ~200ms on the
   status slot when state field updates.
 - **Virtualization** per [`patterns/lists.md`](../../patterns/lists.md)
-  for the call list; controlled `openItemId` ref for the
-  single-open accordion state.
+  for the call list, through the hub's shared row list
+  (`HubRowList`, `components/diagnostics/row-list.tsx`). The
+  single-open expansion lives in the tab's slot in the hub store
+  (`expandedId`), so a row scrolled out and back, or the hub closed
+  and reopened, keeps it.
 - **Header redaction** is sink-side per
   [`observability.md`](../../../observability.md#header-redaction);
   this surface just renders what it receives.
@@ -830,15 +861,14 @@ Visual treatment:
   `—` placeholder dashed-border when empty. Tap behavior: see
   [Cross-tab nav](#cross-tab-nav-logs).
 
-Whole row is the [accordion trigger](../../patterns/accordion.md) —
-tap anywhere on the row toggles expansion. ActionId chip is a
+A tap anywhere on the row toggles its expansion. ActionId chip is a
 distinct tap target nested inside the row (per the
 [SwitchRow tap-plumbing convention](../../patterns/forms.md#switchrow-pattern):
 inner target takes its own tap, doesn't bubble to the row).
 
 #### Row expansion — tablet+
 
-Single-open accordion (`type="single"`). Opening a row collapses
+One row opens at a time. Opening a row collapses
 any previously expanded row. Reasoning: log inspection is
 per-entry; multi-open creates dense vertical noise on a list that
 may carry hundreds of rows.
@@ -925,13 +955,13 @@ trigger wrap below at `xs`.
 
 #### Cross-tab nav (Logs)
 
-Two arrival shapes coexist via the shared `actionId` deep-link
-param:
+Two arrival shapes, each a hub store call, not a route parameter
+([Cross-tab nav substrate](#cross-tab-nav-substrate)):
 
-| Route                                                                                         | Behavior                                                                                                                                                   |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `actionId=X, focusEntryId=Y` (specific log entry clicked from per-turn inspector)             | Apply actionId filter. Nudge other filters to make Y visible (see [Nudge rule](#nudge-rule)). Auto-scroll to Y; auto-expand the row.                       |
-| `actionId=X` only (broad nav: per-turn inspector overall actionId, or Call log actionId chip) | Apply actionId filter. User's other filters preserved as-is. If intersection is empty: arrived-empty empty-state (see [Empty states](#empty-states-logs)). |
+| Arrival                                                                                   | Behavior                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| actionId X with `focusEntryId` Y (a log entry's `↗` in the per-turn inspector)            | Apply actionId filter. Nudge other filters to make Y visible (see [Nudge rule](#nudge-rule)). Auto-scroll to Y; auto-expand the row, or on phone open its Sheet once. |
+| actionId X alone (broad nav: the per-turn inspector, or its aged-out state's `Open Logs`) | Apply actionId filter. User's other filters preserved as-is. If intersection is empty: arrived-empty empty-state (see [Empty states](#empty-states-logs)).            |
 
 ##### Nudge rule
 
@@ -948,7 +978,7 @@ Splits by filter type:
   decides whether to drop their typed value.
 
 Nudge is silent. The Turn Tag chip's presence (see below) is the
-explicit signal that filter state was modified by the route. Toast
+explicit signal that filter state was modified by the arrival. Toast
 on every nudge would create noise on repeated nav; the chip is
 enough.
 
@@ -1017,7 +1047,9 @@ filters` preserves the Turn chip while resetting the others.
 
 Filter state + single-open expand state **persist as long as
 master is on**. Closing the hub via back-arrow preserves state;
-reopening finds it intact. State clears on master toggle-off
+reopening finds it intact. On phone the open Sheet is the list's own
+state and isn't kept: it never reopens with the hub. State clears on
+master toggle-off
 (consistent with the in-memory ring-buffer wipe semantics from
 [`observability.md → Wipe semantics`](../../../observability.md#wipe-semantics)).
 
@@ -1040,14 +1072,15 @@ scaffolder:
 
 - **Log list needs virtualization** per [`patterns/lists.md`](../../patterns/lists.md)
   — buffer can grow to hundreds of entries during heavy inspection.
-- **Single-open accordion state lives in a controlled `openItemId`
-  ref on the tab body**, not per-AccordionItem state. Virtualized
-  scroll unmounts off-screen rows; per-item state would lose
-  expansion when the user scrolls out and back. Controlled state
-  from above survives the unmount.
-- **Cross-tab nav routing** uses the shared `actionId` deep-link
-  param; `focusEntryId` is an additional optional parameter that
-  drives the auto-focus + auto-expand arrival shape.
+- **Single-open expansion lives in the tab's slot in the hub store**
+  (`expandedId`), not per-row state. Virtualized scroll
+  unmounts off-screen rows; per-item state would lose expansion when
+  the user scrolls out and back. On phone the open Sheet is the
+  list's own state and isn't kept.
+- **Cross-tab arrivals** are a hub store call
+  ([Cross-tab nav substrate](#cross-tab-nav-substrate)), not a route
+  parameter; `focusEntryId` is optional and drives the auto-focus +
+  auto-expand arrival shape.
 
 ### Tab 5 — Delta log
 
@@ -1386,43 +1419,68 @@ dependencies.
 
 ## Cross-tab nav substrate
 
-Tabs share an `actionId` deep-link parameter. A tab transition
-that includes an actionId sets this parameter and auto-focuses
-the appropriate row in the destination tab. Optional narrowing
-parameters target a specific row: `focusEntryId` for Tabs 3 and 4
+A tab opens another with an **arrival**: a hub store call
+(`diagnosticsHubStore.arrive`), not a route parameter. The hub's
+route reads only the story it opened on (`branch` or `story`; see
+[Story selector](#story-selector)). An arrival carries an `actionId`
+and, optionally, the row to focus: `focusEntryId` for Tabs 3 and 4
 (driving auto-scroll + auto-expand at the destination — see
 [Tab 4 → Cross-tab nav](#cross-tab-nav-logs) for the worked
 example), and composite `(focusBranchId, focusDeltaId)` for Tab 5
 (driving branch-segment nudge, auto-scroll, and transient highlight
 on the exact `(branchId, id)` copy — see
-[Tab 5 → Cross-tab nav](#cross-tab-nav-delta-log)).
+[Tab 5 → Cross-tab nav](#cross-tab-nav-delta-log)). One form has no
+`actionId`: a user edit's arrival into the per-turn inspector belongs
+to no run, and names the delta by that composite alone.
+
+Into Tabs 3 and 4 an arrival applies at once: the Turn tag, the
+nudges and the focus land in the tab's state in the same update that
+switches the tab. Into Tabs 2 and 5 it is held until the tab's body
+consumes it, and an arrival into the per-turn inspector also moves
+the story selection to the run's or the delta's branch (an aged-out
+run has none, and leaves the selection). A newer arrival replaces an
+unconsumed one, and switching tab or picking a story or branch drops
+it. Only a hub on the focused screen consumes an arrival or acts on a
+row's focus; a hub covered by another screen leaves both for when it
+is focused again.
 
 Per-tab filter and view state (active filter chips, expand state,
-selected row) **persist as long as master is on** — closing the
-hub via back-arrow preserves state, reopening finds it intact.
-State clears on master toggle-off, consistent with the in-memory
-ring-buffer wipe semantics from
+selected row) **persist as long as master is on** — they live in the
+hub store (`lib/stores/ui/diagnostics-hub.ts`), one slot per tab,
+which the master switch's off-write resets. Closing the hub via
+back-arrow preserves state, reopening finds it intact. An open phone
+Sheet is a component's own state, not the slot's, so it never reopens
+with the hub. State clears on master toggle-off, consistent with the
+in-memory ring-buffer wipe semantics from
 [`observability.md → Wipe semantics`](../../../observability.md#wipe-semantics).
 
 ## Empty states
 
 - **Master OFF + deep link to hub** — "Diagnostics is off — turn
   on the master toggle to enable capture" with a link to App
-  Settings · Diagnostics. The hub entry in the Actions menu is
-  hidden when master is off, so this state is reached only via
-  direct route navigation.
-- **Master ON + buffers empty** — per-tab copy ("No turns
-  captured yet — trigger a turn to start" / "No calls yet" / "No
-  log entries yet" / "No delta rows yet"). Memory probe's empty
-  states are in
-  [its own doc](../memory-probe/memory-probe.md#empty-states).
+  Settings · Diagnostics, which follows the entry's stack rule
+  ([Top-bar](#top-bar)): an App Settings on the open story's stack
+  is popped back to, and with one off it a fresh one opens. The hub
+  entry in the Actions menu is hidden when master is off, so this
+  state is reached by direct route navigation, or by turning the
+  switch off in an App Settings above the hub and going back to it.
+- **Master ON + buffers empty** — each tab's own copy, in its Empty
+  states: [Per-turn inspector](#empty-states-per-turn-inspector),
+  [Call log](#empty-states-call-log), [Logs](#empty-states-logs) and
+  [Delta log](#empty-states-delta-log). Memory probe's empty states
+  are in [its own doc](../memory-probe/memory-probe.md#empty-states).
 
 ## Mobile expression
 
-Tab strip via the [Tabs primitive](../../patterns/tabs.md) —
-horizontal strip on tablet+, falls back to Select at phone tier
-per the existing
-[Group C cardinality cascade](../../foundations/mobile/layout.md).
+Tab strip via the [Tabs primitive](../../patterns/tabs.md): a
+horizontal strip on desktop, and a dropdown Select on tablet and
+phone, as the pattern's
+[overflow rule](../../patterns/tabs.md#tab-strip-overflow-rule) has
+it for more than three tabs; five labels with their badges overflow
+a 640 px tablet. The closed trigger shows the active tab's label
+alone. Each open row shows its label and its badge, and on native an
+option's accessible name carries the badge's spoken text after the
+label (`Logs, 42, errors present`), so the badge isn't colour alone.
 
 Each tab body inherits whatever list-pane / two-pane pattern fits
 its shape: per-turn inspector uses two-pane (collapses to
