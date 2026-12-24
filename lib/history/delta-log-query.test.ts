@@ -312,17 +312,11 @@ describe('the delta log in All branches, on a fork', () => {
   })
 })
 
-describe('the delta log in This branch, on a fork', () => {
-  it('orders by log position where rows share a time', async () => {
-    await seed(FORKED)
-    const read = await pages({ scope: BRANCH, filters: NO_FILTERS, limit: 2 })
-    expect(read.flat().map(key)).toEqual([
-      'br_main:delta_5',
-      'br_main:delta_4',
-      'br_main:delta_3',
-      'br_main:delta_2',
-      'br_main:delta_1',
-    ])
+describe('the delta log in This branch, where a later position has an earlier time', () => {
+  it('orders and pages by log position alone', async () => {
+    await seed([delta(1), delta(2), delta(3, { createdAt: 1500 })])
+    const read = await pages({ scope: BRANCH, filters: NO_FILTERS, limit: 1 })
+    expect(read.flat().map(key)).toEqual(['br_main:delta_3', 'br_main:delta_2', 'br_main:delta_1'])
   })
 })
 
