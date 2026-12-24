@@ -34,6 +34,11 @@ plain markup pass and tell you nothing.
   mutations to scroll rest (quiescent scroll events + no finger
   down), except an explicit jump, which halts the momentum first
   ([`reader-document.md → Entry list`](../../ui/patterns/reader-document.md#entry-list-fully-rendered-flow-layout)).
+- In a virtualized list, let two shifts go uncorrected. A row the
+  user's scroll mounts takes its real height as it comes: deferred, the
+  estimates' errors add up to a jump at rest. And a deferred correction
+  belongs to the rows it pushed: drop it once the user has scrolled up
+  past what arrived or grew (`components/diagnostics/row-list-anchor.ts`).
 
 The reader document's full mechanism is canon:
 [`reader-document.md → Entry list`](../../ui/patterns/reader-document.md#entry-list-fully-rendered-flow-layout).

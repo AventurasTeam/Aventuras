@@ -1696,10 +1696,10 @@ a copy bounded by the cap, with no head-pointer rotation. A call's
 begin and completion also sum the rows' byte estimates, and a full
 buffer or an exceeded ceiling adds one pass over the rows to order them
 by tier. Zustand selector-based subscribers re-render only when their
-slice changes. A write to the slice an open hub tab lists re-renders the
-rows it shows (on web; native rows are memoized). A search typed in the
-Call log also scans the held calls' URLs and request bodies again on
-each write, so that cost grows with the buffer.
+slice changes. A write to the slice an open hub tab lists renders the
+list and the rows that changed, since rows are memoized. A search typed
+in the Call log also scans the held calls' URLs and request bodies
+again on each write, so that cost grows with the buffer.
 
 **Master gate OFF → all sinks no-op at function entry**, except the
 `ALWAYS_RECORDED` kinds' store write (Console mirroring, above). A
