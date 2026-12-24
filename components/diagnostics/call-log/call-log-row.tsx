@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Platform, View } from 'react-native'
 import { FadeIn } from 'react-native-reanimated'
 
@@ -86,6 +86,26 @@ function StatusMark({ call }: { call: HttpCall }): ReactElement {
   )
 }
 
+/** Web's fade, its class dropped once it has run: showing a covered hub again would restart it. */
+function WebFadeIn({ active, children }: { active: boolean; children: ReactNode }): ReactElement {
+  const ref = useRef<View>(null)
+  const [ended, setEnded] = useState(false)
+  const fading = Platform.OS === 'web' && active && !ended
+  useEffect(() => {
+    if (!fading) return undefined
+    // RN-Web's View passes no animation events on, but its ref is the DOM node.
+    const node = ref.current as unknown as HTMLElement
+    const end = () => setEnded(true)
+    node.addEventListener('animationend', end)
+    return () => node.removeEventListener('animationend', end)
+  }, [fading])
+  return (
+    <View ref={ref} className={cn(fading && 'animate-fade-in')}>
+      {children}
+    </View>
+  )
+}
+
 function StatusSlot({ call }: { call: HttpCall }): ReactElement {
   // Fade only on a change seen while mounted: rows mounting as the list scrolls don't flash.
   const [stateAtMount] = useState(call.state)
@@ -93,14 +113,14 @@ function StatusSlot({ call }: { call: HttpCall }): ReactElement {
   return (
     // The chip's height in every state, so a call that completes doesn't grow its row. In px: `ERR`
     // at the widest density outgrows a rem width on native, where a rem is 14.
-    <View className="h-control-xs w-[56px] shrink-0 items-start justify-center">
+    <View className="h-control-xs w-[56px] shrink-0 items-center justify-center">
       <NativeOnlyAnimatedView
         key={call.state}
         entering={fade ? FadeIn.duration(STATUS_FADE_MS) : undefined}
       >
-        <View className={cn(fade && Platform.select({ web: 'animate-fade-in' }))}>
+        <WebFadeIn active={fade}>
           <StatusMark call={call} />
-        </View>
+        </WebFadeIn>
       </NativeOnlyAnimatedView>
     </View>
   )

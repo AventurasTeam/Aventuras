@@ -26,9 +26,9 @@ const PHONE_PRESS_CLASS = cn(
     web: 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
   }),
 )
-// Fixed, and wider than any chip at any density: otherwise the row's flexible cell takes up each
-// chip's difference, and the cells before the chip fall out of line from row to row.
-const CHIP_COLUMN_CLASS = 'w-20 shrink-0 items-end'
+// Fixed, and wider than any chip at any density: the chip or the placeholder stretches to fill it,
+// and the cells before it stay in line from row to row.
+const CHIP_COLUMN_CLASS = 'w-20 shrink-0'
 const EXPANSION_CLASS = 'pb-row-y-md pl-12 pr-row-x-sm'
 
 /** The row's run id; a press arrives in the inspector for that run. */
@@ -102,8 +102,8 @@ export function RowDisclosure({
   content,
 }: DisclosureProps): ReactElement {
   return (
-    <View testID={testID} className="border-b border-border">
-      <View className="flex-row items-center pr-row-x-sm">
+    <View testID={testID} className={cn('border-b border-border', expanded && 'bg-bg-raised')}>
+      <View className="flex-row items-center gap-1 pr-row-x-sm">
         <Pressable
           role="button"
           accessibilityRole="button"

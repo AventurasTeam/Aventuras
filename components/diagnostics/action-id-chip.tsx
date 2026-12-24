@@ -40,7 +40,13 @@ export function ActionIdChip({ actionId, onPress }: ActionIdChipProps): ReactEle
     )
   }
   const label = t('diagnostics:parts.actionId.label', { id: actionId })
-  const chip = <Chip tone="info">{shortActionId(actionId)}</Chip>
+  const chip = (
+    <Chip tone="info">
+      <Text size="xs" className="font-mono">
+        {shortActionId(actionId)}
+      </Text>
+    </Chip>
+  )
   if (onPress === undefined) {
     return (
       <View accessible role="img" accessibilityLabel={label} className="shrink-0">

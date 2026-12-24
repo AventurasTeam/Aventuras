@@ -23,7 +23,7 @@ import { diagnosticsHubStore } from '@/lib/stores'
 
 import { CallLogRow } from './call-log-row'
 import { atTime } from '../stories/at-time'
-import { expectPhoneFrame } from '../stories/row-frame'
+import { box, centre, expectPhoneFrame, spread, surfaceAt } from '../stories/row-frame'
 import { stubNavigation } from '../stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
@@ -220,6 +220,19 @@ const statusChip = (row: HTMLElement, text: string) => within(row).getByText(tex
 
 const fades = (mark: HTMLElement) => mark.closest('.animate-fade-in') !== null
 
+/** Every fade that starts under `row` from now on, as its duration and the state it shows. */
+function watchFades(row: HTMLElement): string[] {
+  const started: string[] = []
+  row.addEventListener('animationstart', ({ animationName, target }) => {
+    if (animationName !== 'fade-in') return
+    const { animationDuration } = getComputedStyle(target as Element)
+    started.push(`${animationDuration} ${(target as Element).textContent}`)
+  })
+  return started
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 400))
+
 const isBefore = (first: Node, second: Node) =>
   Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
 
@@ -257,6 +270,7 @@ export const InFlightRowCompletesInPlace: Story = {
     await expect(fades(stateMark(row, IN_FLIGHT))).toBe(false)
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     const height = trigger.offsetHeight
+    const fadesSeen = watchFades(row)
 
     await userEvent.click(trigger)
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'), WAIT)
@@ -268,8 +282,7 @@ export const InFlightRowCompletesInPlace: Story = {
     completeCall(onlyCallId())
 
     const code = await waitFor(() => stateMark(row, '200'), WAIT)
-    await expect(fades(code)).toBe(true)
-    await expect(getComputedStyle(code.closest('.animate-fade-in')!).animationDuration).toBe('0.2s')
+    await waitFor(() => expect(fadesSeen).toEqual(['0.2s 200']), WAIT)
     await waitFor(() => expect(code).toBeVisible(), WAIT)
     await expect(within(row).queryByLabelText(IN_FLIGHT)).toBeNull()
     await expect(screen.getByTestId(CALL_ROW)).toBe(row)
@@ -286,6 +299,31 @@ export const InFlightRowCompletesInPlace: Story = {
     await userEvent.click(trigger)
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), WAIT)
     await expect(within(row).queryByText(/"status": 200/)).toBeNull()
+  },
+}
+
+/** Covered and shown again, as the hub under a pushed screen: a finished fade stays finished. */
+export const FadeRunsOnceAcrossACover: Story = {
+  beforeEach: () => {
+    beginCall()
+  },
+  play: async () => {
+    const row = await callRow()
+    const fadesSeen = watchFades(row)
+    completeCall(onlyCallId())
+    await waitFor(() => expect(fadesSeen).toEqual(['0.2s 200']), WAIT)
+    await waitFor(() => expect(row.getAnimations({ subtree: true })).toEqual([]), WAIT)
+
+    row.style.display = 'none'
+    await expect(row.offsetHeight).toBe(0)
+    row.style.display = ''
+    await expect(row.offsetHeight).toBeGreaterThan(0)
+    await settle()
+    await expect(fadesSeen).toEqual(['0.2s 200'])
+
+    // The next change still fades.
+    failCall(onlyCallId(), new TypeError('terminated'))
+    await waitFor(() => expect(fadesSeen).toEqual(['0.2s 200', '0.2s ERR']), WAIT)
   },
 }
 
@@ -588,13 +626,16 @@ export const TrailingActionBesideTheTrigger: Story = {
   },
 }
 
-// The chip's font is proportional: these two short ids are far apart in width.
+// Far apart in width in a proportional font.
 const NARROW_ID = 'act_111111aa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 const WIDE_ID = 'act_ddddddaa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
+const DARK_RAISED = 'rgb(24, 25, 27)'
 
-/** A row with no run, one with a narrow chip and one with a wide chip. */
-const seedChipWidths = () => {
-  for (const actionId of [null, NARROW_ID, WIDE_ID]) completeCall(beginCall({ actionId }))
+/** Three runs (none, two ids) over three status marks: a code, `ERR` and the in-flight dot. */
+const seedColumns = () => {
+  completeCall(beginCall({ actionId: null }))
+  failCall(beginCall({ actionId: NARROW_ID }), new TypeError('fetch failed'))
+  beginCall({ actionId: WIDE_ID })
 }
 
 async function expectAlignedColumns(density: string): Promise<HTMLElement[]> {
@@ -603,15 +644,28 @@ async function expectAlignedColumns(density: string): Promise<HTMLElement[]> {
   const chips = ['No turn', `Turn ${NARROW_ID}`, `Turn ${WIDE_ID}`].map((label, index) =>
     within(rows[index]!).getByLabelText(label),
   )
-  const box = (element: HTMLElement) => element.getBoundingClientRect()
-  await expect(box(chips[2]!).width - box(chips[1]!).width).toBeGreaterThan(4)
-  const statuses = rows.map((row) => box(stateMark(row, '200')).left)
-  const durations = rows.map((row) => box(within(row).getByText('1.84s')).right)
-  const chipEnds = chips.map((chip) => box(chip).right)
-  for (const edges of [statuses, durations, chipEnds]) {
-    await expect(Math.max(...edges) - Math.min(...edges)).toBeLessThan(0.5)
+  const ids = [within(rows[1]!).getByText('111111'), within(rows[2]!).getByText('dddddd')]
+  const marks = ['200', 'Failed', IN_FLIGHT].map((label, index) => stateMark(rows[index]!, label))
+  const durations = ['1.84s', '8.42s', '——'].map((text, index) =>
+    within(rows[index]!).getByText(text),
+  )
+  for (const edges of [
+    // Every chip and the placeholder fill one column, the ids under each other.
+    chips.map((chip) => box(chip).left),
+    chips.map((chip) => box(chip).right),
+    ids.map((id) => box(id).left),
+    // The marks differ in width, so only their centres line up.
+    marks.map(centre),
+    durations.map((duration) => box(duration).right),
+    rows.map((row) => box(row).height),
+  ]) {
+    await expect(spread(edges)).toBeLessThan(0.5)
   }
-  // The widest chip fits its column: it doesn't run back over the trigger.
+  await expect(centre(within(chips[0]!).getByText('—'))).toBeCloseTo(centre(chips[0]!), 0)
+  await expect(spread(marks.map((mark) => box(mark).width))).toBeGreaterThan(20)
+  // `ERR`, the widest mark, fits its slot: the row's gap still stands before the duration.
+  await expect(box(durations[1]!).left - box(marks[1]!).right).toBeGreaterThanOrEqual(12)
+  await expect(within(marks[1]!).getByText('ERR').offsetHeight).toBe(16)
   await expect(box(rowTrigger(rows[2]!)).right).toBeLessThanOrEqual(box(chips[2]!).left)
   return chips
 }
@@ -619,7 +673,7 @@ async function expectAlignedColumns(density: string): Promise<HTMLElement[]> {
 /** Status and duration line up down the list, whatever each row's chip measures. */
 export const ColumnsAlignAcrossChips: Story = {
   globals: { density: 'compact' },
-  beforeEach: seedChipWidths,
+  beforeEach: seedColumns,
   play: async () => {
     await expectAlignedColumns('compact')
   },
@@ -631,16 +685,48 @@ export const ColumnsAlignWithATrailingAction: Story = {
   args: {
     trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
   },
-  beforeEach: seedChipWidths,
+  beforeEach: seedColumns,
   play: async () => {
     const chips = await expectAlignedColumns('comfortable')
     const actions = screen.getAllByRole('button', { name: ACTION_LABEL })
     await expect(actions).toHaveLength(3)
     for (const [index, action] of actions.entries()) {
-      await expect(action.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-        chips[index]!.getBoundingClientRect().right,
+      const [actionBox, chipBox] = [box(action), box(chips[index]!)]
+      // Beside the chip on the row's one line, in a space of its own.
+      await expect(actionBox.left - chipBox.right).toBe(4)
+      await expect(Math.abs(actionBox.top + actionBox.bottom - chipBox.top - chipBox.bottom)).toBe(
+        0,
       )
     }
+  },
+}
+
+/** The open row and its body stand on the raised surface; the row under it stays on the canvas. */
+export const OpenRowIsRaised: Story = {
+  globals: { theme: 'default-dark' },
+  beforeEach: () => {
+    completeCall(beginCall())
+    completeCall(beginCall({ url: MODELS_URL }))
+  },
+  play: async () => {
+    const [row, closed] = [rowFor('/v1/messages'), rowFor('/v1/models')]
+    const trigger = rowTrigger(row)
+    const corner = (of: HTMLElement) => surfaceAt(box(of).left + 3, box(of).top + 3)
+    await expect(corner(row)).not.toBe(DARK_RAISED)
+
+    await userEvent.click(trigger)
+    await waitFor(() => expect(corner(row)).toBe(DARK_RAISED), WAIT)
+    const { left, right, top, bottom } = box(row)
+    // Past the trigger, over the chip's side, and in the body's two far corners.
+    await expect(surfaceAt(right - 3, top + 3)).toBe(DARK_RAISED)
+    await expect(surfaceAt(left + 3, bottom - 4)).toBe(DARK_RAISED)
+    await expect(surfaceAt(right - 3, bottom - 4)).toBe(DARK_RAISED)
+    await expect(corner(closed)).not.toBe(DARK_RAISED)
+    // The trigger paints nothing at rest, so its hover and press tints lie over the raised surface.
+    await expect(getComputedStyle(trigger).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+
+    await userEvent.click(trigger)
+    await waitFor(() => expect(corner(row)).not.toBe(DARK_RAISED), WAIT)
   },
 }
 
@@ -704,80 +790,6 @@ export const PhoneRowOpensItsSheet: Story = {
   },
 }
 
-/** A long URL wraps in full, and with no host to read the Sheet's title takes it whole. */
-export const PhoneShowsTheWholeUrl: Story = {
-  globals: { viewport: { value: 'mobile1' } },
-  beforeEach: () => {
-    failCall(beginCall({ url: `${SCHEMELESS_URL}?${'q'.repeat(80)}` }), new TypeError('failed'))
-  },
-  play: async () => {
-    const row = await callRow()
-    const url = within(row).getByText(`${SCHEMELESS_URL}?${'q'.repeat(80)}`)
-    await expect(getComputedStyle(url).textOverflow).not.toBe('ellipsis')
-    await expect(url.scrollWidth).toBeLessThanOrEqual(url.clientWidth)
-    await userEvent.click(rowTrigger(row, /localhost/))
-    await expect(
-      await screen.findByRole(
-        'dialog',
-        { name: `HTTP · POST · ${SCHEMELESS_URL}?${'q'.repeat(80)} · ${CLOCK}` },
-        WAIT,
-      ),
-    ).toBeVisible()
-  },
-}
-
-const underHubNavigation: Story['render'] = (args) => (
-  <NavigationContext.Provider value={hubNavigation.value as never}>
-    <RowsHarness {...args} />
-  </NavigationContext.Provider>
-)
-const settle = () => new Promise((resolve) => setTimeout(resolve, 400))
-
-/** Portaled, the Sheet would paint over a pushed screen: blur closes it, focus leaves it shut. */
-export const PhoneSheetClosesWhenTheRouteBlurs: Story = {
-  globals: { viewport: { value: 'mobile1' } },
-  args: { onExpandedChange: phoneExpanded },
-  beforeEach: () => {
-    hubNavigation.emit('focus')
-    phoneExpanded.mockClear()
-    completeCall(beginCall())
-  },
-  render: underHubNavigation,
-  play: async () => {
-    const row = await callRow()
-    await userEvent.click(rowTrigger(row))
-    await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT)
-
-    hubNavigation.emit('blur')
-    await waitFor(
-      () => expect(screen.queryByRole('dialog', { name: SHEET_TITLE })).toBeNull(),
-      WAIT,
-    )
-    await expect(phoneExpanded).toHaveBeenLastCalledWith(false)
-
-    hubNavigation.emit('focus')
-    await settle()
-    await expect(screen.queryByRole('dialog', { name: SHEET_TITLE })).toBeNull()
-  },
-}
-
-/** Expanded under a covered hub, as an arrival can be: it asks to close and never paints. */
-export const PhoneSheetStaysShutWhileCovered: Story = {
-  globals: { viewport: { value: 'mobile1' } },
-  args: { onExpandedChange: phoneExpanded, heldOpen: true },
-  beforeEach: () => {
-    hubNavigation.emit('blur')
-    phoneExpanded.mockClear()
-    completeCall(beginCall())
-  },
-  render: underHubNavigation,
-  play: async () => {
-    await callRow()
-    await waitFor(() => expect(phoneExpanded).toHaveBeenCalledWith(false), WAIT)
-    await settle()
-    await expect(screen.queryByRole('dialog')).toBeNull()
-  },
-}
 /** A row per run chip over the first line's widest cells: `ERR`, `<0.01s`, a six-letter method. */
 const seedPhoneRows = () => {
   const id = beginCall({ method: 'DELETE', actionId: WIDE_ID })
@@ -848,5 +860,79 @@ export const PhoneUrlTakesOneLine: Story = {
     const url = within(await callRow()).getByText(CHAT_URL)
     await expect(window.innerWidth).toBe(390)
     await expect(url.offsetHeight).toBe(16)
+  },
+}
+
+/** A long URL wraps in full, and with no host to read the Sheet's title takes it whole. */
+export const PhoneShowsTheWholeUrl: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  beforeEach: () => {
+    failCall(beginCall({ url: `${SCHEMELESS_URL}?${'q'.repeat(80)}` }), new TypeError('failed'))
+  },
+  play: async () => {
+    const row = await callRow()
+    const url = within(row).getByText(`${SCHEMELESS_URL}?${'q'.repeat(80)}`)
+    await expect(getComputedStyle(url).textOverflow).not.toBe('ellipsis')
+    await expect(url.scrollWidth).toBeLessThanOrEqual(url.clientWidth)
+    await userEvent.click(rowTrigger(row, /localhost/))
+    await expect(
+      await screen.findByRole(
+        'dialog',
+        { name: `HTTP · POST · ${SCHEMELESS_URL}?${'q'.repeat(80)} · ${CLOCK}` },
+        WAIT,
+      ),
+    ).toBeVisible()
+  },
+}
+
+const underHubNavigation: Story['render'] = (args) => (
+  <NavigationContext.Provider value={hubNavigation.value as never}>
+    <RowsHarness {...args} />
+  </NavigationContext.Provider>
+)
+
+/** Portaled, the Sheet would paint over a pushed screen: blur closes it, focus leaves it shut. */
+export const PhoneSheetClosesWhenTheRouteBlurs: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: { onExpandedChange: phoneExpanded },
+  beforeEach: () => {
+    hubNavigation.emit('focus')
+    phoneExpanded.mockClear()
+    completeCall(beginCall())
+  },
+  render: underHubNavigation,
+  play: async () => {
+    const row = await callRow()
+    await userEvent.click(rowTrigger(row))
+    await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT)
+
+    hubNavigation.emit('blur')
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: SHEET_TITLE })).toBeNull(),
+      WAIT,
+    )
+    await expect(phoneExpanded).toHaveBeenLastCalledWith(false)
+
+    hubNavigation.emit('focus')
+    await settle()
+    await expect(screen.queryByRole('dialog', { name: SHEET_TITLE })).toBeNull()
+  },
+}
+
+/** Expanded under a covered hub, as an arrival can be: it asks to close and never paints. */
+export const PhoneSheetStaysShutWhileCovered: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: { onExpandedChange: phoneExpanded, heldOpen: true },
+  beforeEach: () => {
+    hubNavigation.emit('blur')
+    phoneExpanded.mockClear()
+    completeCall(beginCall())
+  },
+  render: underHubNavigation,
+  play: async () => {
+    await callRow()
+    await waitFor(() => expect(phoneExpanded).toHaveBeenCalledWith(false), WAIT)
+    await settle()
+    await expect(screen.queryByRole('dialog')).toBeNull()
   },
 }

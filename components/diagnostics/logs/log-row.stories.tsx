@@ -20,7 +20,7 @@ import { diagnosticsHubStore } from '@/lib/stores'
 
 import { LogRow } from './log-row'
 import { atTime } from '../stories/at-time'
-import { box, expectPhoneFrame, spread } from '../stories/row-frame'
+import { box, centre, expectPhoneFrame, spread, surfaceAt } from '../stories/row-frame'
 import { stubNavigation } from '../stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
@@ -30,9 +30,10 @@ const LOG_ROW = 'diagnostics-log-row'
 const T0 = new Date(2026, 11, 23, 14, 2, 17).getTime()
 const CLOCK = '14:02:17'
 const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
-// The chip's font is proportional: these two short ids are far apart in width.
+// Far apart in width in a proportional font.
 const NARROW_ID = 'act_111111aa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 const WIDE_ID = 'act_ddddddaa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
+const DARK_RAISED = 'rgb(24, 25, 27)'
 const CHIP_LABEL = `Turn ${ACTION_ID}`
 const NO_TURN = 'No turn'
 const NO_FIELDS = 'No fields recorded for this entry.'
@@ -356,9 +357,9 @@ async function expectAlignedColumns(density: string) {
   const chips = [`Turn ${NARROW_ID}`, NO_TURN, `Turn ${WIDE_ID}`, NO_TURN].map((label, index) =>
     within(rows[index]!).getByLabelText(label),
   )
-  // The cells these columns have to absorb do differ in width.
+  const ids = [within(rows[0]!).getByText('111111'), within(rows[2]!).getByText('dddddd')]
+  // The levels these columns have to absorb do differ in width.
   await expect(spread(levels.map((level) => box(level).width))).toBeGreaterThan(1)
-  await expect(spread(chips.map((chip) => box(chip).width))).toBeGreaterThan(4)
 
   for (const edges of [
     rows.map((row) => box(within(row).getByText(CLOCK)).left),
@@ -366,10 +367,14 @@ async function expectAlignedColumns(density: string) {
     kinds.map((kind) => box(kind).left),
     previews.map((preview) => box(preview).left),
     previews.map((preview) => box(preview).right),
+    // Every chip and the placeholder fill one column, the ids under each other.
+    chips.map((chip) => box(chip).left),
     chips.map((chip) => box(chip).right),
+    ids.map((id) => box(id).left),
   ]) {
     await expect(spread(edges)).toBeLessThan(0.5)
   }
+  await expect(centre(within(chips[1]!).getByText('—'))).toBeCloseTo(centre(chips[1]!), 0)
   await expect(spread(rows.map((row) => box(row).height))).toBeLessThan(0.5)
   for (const [index, row] of rows.entries()) {
     // Each cell fits its column.
@@ -406,7 +411,12 @@ export const ColumnsAlignWithATrailingAction: Story = {
     const actions = screen.getAllByRole('button', { name: ACTION_LABEL })
     await expect(actions).toHaveLength(4)
     for (const [index, action] of actions.entries()) {
-      await expect(box(action).left).toBeGreaterThanOrEqual(box(chips[index]!).right)
+      const [actionBox, chipBox] = [box(action), box(chips[index]!)]
+      // Beside the chip on the row's one line, in a space of its own.
+      await expect(actionBox.left - chipBox.right).toBe(4)
+      await expect(Math.abs(actionBox.top + actionBox.bottom - chipBox.top - chipBox.bottom)).toBe(
+        0,
+      )
     }
   },
 }
@@ -453,6 +463,27 @@ export const TabletExpandsInline: Story = {
     await userEvent.click(triggerOf(row))
     await expect(await within(row).findByText(/"cause": "unknown"/, {}, WAIT)).toBeVisible()
     await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
+
+/** Tablet: the open row and its body stand on the raised surface, the row under it doesn't. */
+export const OpenRowIsRaised: Story = {
+  globals: { viewport: { value: 'tablet' }, theme: 'default-dark' },
+  beforeEach: seedLevels,
+  play: async () => {
+    await waitForTier('tablet', WAIT)
+    const [row, closed] = await logRows(3)
+    const corner = (of: HTMLElement) => surfaceAt(box(of).left + 3, box(of).top + 3)
+    await expect(corner(row!)).not.toBe(DARK_RAISED)
+
+    await userEvent.click(triggerOf(row!))
+    await waitFor(() => expect(corner(row!)).toBe(DARK_RAISED), WAIT)
+    const { left, right, top, bottom } = box(row!)
+    // Past the trigger, over the chip's side, and in the body's two far corners.
+    await expect(surfaceAt(right - 3, top + 3)).toBe(DARK_RAISED)
+    await expect(surfaceAt(left + 3, bottom - 4)).toBe(DARK_RAISED)
+    await expect(surfaceAt(right - 3, bottom - 4)).toBe(DARK_RAISED)
+    await expect(corner(closed!)).not.toBe(DARK_RAISED)
   },
 }
 
