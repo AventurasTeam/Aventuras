@@ -25,9 +25,8 @@ import {
 } from '@/lib/db'
 import { isJsonObject } from '@/lib/json-object'
 
-import type { DiffTable, HistoryTable } from './field-labels'
-import { HELD_KEY, HOLDING_TABLES, namesOf } from './link-ends'
-import type { HistoryLinkTable } from './link-rows'
+import type { DiffTable } from './field-labels'
+import { HELD_BY, namesOf, type HeldTable } from './link-ends'
 import { isDiffTable, refIdsOf, type DiffValues } from './prose-fields'
 
 export type DiffCacheEntry = DiffValues & {
@@ -86,19 +85,6 @@ export const DIFF_TABLE_ROWS: Readonly<Record<DiffTable, ChainSnapshotArgs['row'
     branchCol: branchEraFlips.branchId,
   },
   entry_assets: { table: entryAssets, idCol: entryAssets.id, branchCol: entryAssets.branchId },
-}
-
-type HeldTable = HistoryLinkTable | 'translations'
-
-// Keys per delete-cascade.ts → PAYLOAD_KEY. Holders are the tables whose deletes cascade the row:
-// entity-cascade.ts, rowCascade, happeningCascade (register-happenings.ts).
-const HELD_BY: Readonly<
-  Record<HeldTable, { readonly key: string; readonly holders: readonly HistoryTable[] }>
-> = {
-  character_relationships: { key: HELD_KEY.character_relationships, holders: ['entities'] },
-  happening_involvements: { key: HELD_KEY.happening_involvements, holders: HOLDING_TABLES },
-  happening_awareness: { key: HELD_KEY.happening_awareness, holders: HOLDING_TABLES },
-  translations: { key: 'translations', holders: ['entities', 'lore', 'threads', 'happenings'] },
 }
 
 const isHeldTable = (table: DiffTable): table is HeldTable => Object.hasOwn(HELD_BY, table)

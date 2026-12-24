@@ -97,14 +97,21 @@ export const HISTORY_LINK_WATCH: Readonly<
   threads: watchOf(ENDS.threads),
 }
 
-// Where a delete's payload holds its cascade-removed link rows (delete-cascade.ts → PAYLOAD_KEY).
-export const HELD_KEY: Readonly<Record<HistoryLinkTable, string>> = {
-  character_relationships: 'relationships',
-  happening_involvements: 'involvements',
-  happening_awareness: 'awareness',
-}
+const HOLDING_TABLES = ['entities', 'happenings'] as const
 
-export const HOLDING_TABLES = ['entities', 'happenings'] as const
+/** A table whose rows a parent's delete takes along, logging no delete of their own. */
+export type HeldTable = HistoryLinkTable | 'translations'
+
+// Keys per delete-cascade.ts → PAYLOAD_KEY. Holders are the tables whose deletes cascade the row:
+// entity-cascade.ts, rowCascade, happeningCascade (register-happenings.ts).
+export const HELD_BY: Readonly<
+  Record<HeldTable, { readonly key: string; readonly holders: readonly HistoryTable[] }>
+> = {
+  character_relationships: { key: 'relationships', holders: ['entities'] },
+  happening_involvements: { key: 'involvements', holders: HOLDING_TABLES },
+  happening_awareness: { key: 'awareness', holders: HOLDING_TABLES },
+  translations: { key: 'translations', holders: ['entities', 'lore', 'threads', 'happenings'] },
+}
 
 /**
  * `column IN (ids)`, bound as one JSON array: the union binds every unbounded id list in one
@@ -211,7 +218,7 @@ async function liveRows(
 }
 
 // A link row deleted on its own names both ends in its payload; one a cascade removed rides in
-// the deleting row's payload under HELD_KEY.
+// the deleting row's payload under its HELD_BY key.
 function namingTarget(ends: readonly End[], targetId: string): SQL {
   return or(
     ...ends.map((end) =>
@@ -223,7 +230,7 @@ function namingTarget(ends: readonly End[], targetId: string): SQL {
     ...ends.map((end) =>
       and(
         inArray(deltas.targetTable, HOLDING_TABLES),
-        sql`EXISTS (SELECT 1 FROM json_each(${deltas.undoPayload}, ${`$.${HELD_KEY[end.link.table]}`}) AS held
+        sql`EXISTS (SELECT 1 FROM json_each(${deltas.undoPayload}, ${`$.${HELD_BY[end.link.table].key}`}) AS held
           WHERE json_extract(held.value, ${`$.${end.key}`}) = ${targetId})`,
       ),
     ),
@@ -232,7 +239,7 @@ function namingTarget(ends: readonly End[], targetId: string): SQL {
 
 function heldLinks(payload: Row, ends: readonly End[], targetId: string): LinkEnd[] {
   return HISTORY_LINK_TABLES.flatMap((table) => {
-    const rows = payload[HELD_KEY[table]]
+    const rows = payload[HELD_BY[table].key]
     if (!Array.isArray(rows)) return []
     return rows.flatMap((row) => {
       const link = isJsonObject(row) ? linkOf(table, row, ends, targetId) : null
