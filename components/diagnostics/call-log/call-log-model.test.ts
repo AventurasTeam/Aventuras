@@ -714,24 +714,32 @@ describe('the empty states', () => {
 
   it('picks in order: buffer empty, focus hidden, filters with a tag, filters', () => {
     const tagged = slot({ actionId: 'act_run_1' })
-    expect(callEmptyState({ total: 0, visible: 0, slot: tagged, focusHidden: false })).toBe(
-      'buffer-empty',
-    )
-    expect(callEmptyState({ total: 0, visible: 0, slot: slot(), focusHidden: true })).toBe(
-      'buffer-empty',
-    )
-    expect(callEmptyState({ total: 3, visible: 2, slot: slot(), focusHidden: true })).toBe(
-      'focus-hidden',
-    )
-    expect(callEmptyState({ total: 3, visible: 0, slot: tagged, focusHidden: true })).toBe(
-      'focus-hidden',
-    )
-    expect(callEmptyState({ total: 3, visible: 0, slot: tagged, focusHidden: false })).toBe(
-      'filters-with-tag',
-    )
-    expect(callEmptyState({ total: 3, visible: 0, slot: slot(), focusHidden: false })).toBe(
-      'filters',
-    )
+    const searched = slot({ actionId: 'act_run_1', search: 'nowhere' })
+    expect(callEmptyState({ total: 0, visible: 0, slot: tagged, focusHidden: false })).toEqual({
+      kind: 'buffer-empty',
+    })
+    expect(callEmptyState({ total: 0, visible: 0, slot: slot(), focusHidden: true })).toEqual({
+      kind: 'buffer-empty',
+    })
+    for (const visible of [2, 0]) {
+      expect(callEmptyState({ total: 3, visible, slot: searched, focusHidden: true })).toEqual({
+        kind: 'focus-hidden',
+        search: 'nowhere',
+      })
+    }
+    expect(callEmptyState({ total: 3, visible: 0, slot: tagged, focusHidden: false })).toEqual({
+      kind: 'filters-with-tag',
+      actionId: 'act_run_1',
+      othersAtDefault: true,
+    })
+    expect(callEmptyState({ total: 3, visible: 0, slot: searched, focusHidden: false })).toEqual({
+      kind: 'filters-with-tag',
+      actionId: 'act_run_1',
+      othersAtDefault: false,
+    })
+    expect(callEmptyState({ total: 3, visible: 0, slot: slot(), focusHidden: false })).toEqual({
+      kind: 'filters',
+    })
     expect(callEmptyState({ total: 3, visible: 1, slot: tagged, focusHidden: false })).toBeNull()
   })
 

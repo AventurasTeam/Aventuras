@@ -95,7 +95,11 @@ export function logFieldsDisplay(
   }
 }
 
-export type LogsEmptyState = 'buffer-empty' | 'focus-hidden' | 'filters-with-tag' | 'filters'
+export type LogsEmptyState =
+  | { kind: 'buffer-empty' }
+  | { kind: 'focus-hidden'; search: string }
+  | { kind: 'filters-with-tag'; actionId: string; othersAtDefault: boolean }
+  | { kind: 'filters' }
 
 /** The arrival's focus row is resident and the Kind text alone hides it. */
 export function focusHiddenByKind(entries: readonly LogEntry[], slot: LogsSlot): boolean {
@@ -115,10 +119,15 @@ export function logsEmptyState({
   slot: LogsSlot
   focusHidden: boolean
 }): LogsEmptyState | null {
-  if (total === 0) return 'buffer-empty'
-  if (focusHidden) return 'focus-hidden'
+  if (total === 0) return { kind: 'buffer-empty' }
+  if (focusHidden) return { kind: 'focus-hidden', search: slot.kind }
   if (visible > 0) return null
-  return slot.actionId !== null ? 'filters-with-tag' : 'filters'
+  if (slot.actionId === null) return { kind: 'filters' }
+  return {
+    kind: 'filters-with-tag',
+    actionId: slot.actionId,
+    othersAtDefault: logFiltersAtDefault(slot),
+  }
 }
 
 export function clearLogFilters(slot: LogsSlot, keepTag: boolean): LogsSlot {

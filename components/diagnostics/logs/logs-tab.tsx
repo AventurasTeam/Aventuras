@@ -20,7 +20,6 @@ import {
   clearLogFilters,
   debugChipListed,
   focusHiddenByKind,
-  logFiltersAtDefault,
   logLevelTone,
   logMatches,
   logsEmptyState,
@@ -85,14 +84,14 @@ function LogsToolbar({ slot, debugListed }: { slot: LogsSlot; debugListed: boole
   )
 }
 
-function LogsEmpty({ state, slot }: { state: LogsEmptyState; slot: LogsSlot }): ReactElement {
-  switch (state) {
+function LogsEmpty({ state }: { state: LogsEmptyState }): ReactElement {
+  switch (state.kind) {
     case 'buffer-empty':
       return <FilterEmptyState title={t('diagnostics:logs.empty.buffer')} />
     case 'focus-hidden':
       return (
         <FilterEmptyState
-          title={t('diagnostics:logs.empty.focusHidden', { kind: slot.kind })}
+          title={t('diagnostics:logs.empty.focusHidden', { kind: state.search })}
           actions={[
             {
               label: t('diagnostics:logs.empty.clearKind'),
@@ -117,10 +116,10 @@ function LogsEmpty({ state, slot }: { state: LogsEmptyState; slot: LogsSlot }): 
       return (
         <FilterEmptyState
           title={t('diagnostics:logs.empty.filtersWithTag', {
-            id: shortActionId(slot.actionId ?? ''),
+            id: shortActionId(state.actionId),
           })}
           actions={[
-            ...(logFiltersAtDefault(slot)
+            ...(state.othersAtDefault
               ? []
               : [
                   {
@@ -166,7 +165,7 @@ export function LogsTab(): ReactElement {
     <View className="flex-1 gap-3 pt-3">
       <LogsToolbar slot={slot} debugListed={debugChipListed(debugCapture, entries)} />
       {emptyState !== null ? (
-        <LogsEmpty state={emptyState} slot={slot} />
+        <LogsEmpty state={emptyState} />
       ) : (
         <View className="min-h-0 flex-1">
           <HubRowList

@@ -41,7 +41,11 @@ type OutcomeSection =
 export type CallSection = RequestSection | OutcomeSection
 type CallSections = readonly [RequestSection, OutcomeSection]
 
-export type CallEmptyState = 'buffer-empty' | 'focus-hidden' | 'filters-with-tag' | 'filters'
+export type CallEmptyState =
+  | { kind: 'buffer-empty' }
+  | { kind: 'focus-hidden'; search: string }
+  | { kind: 'filters-with-tag'; actionId: string; othersAtDefault: boolean }
+  | { kind: 'filters' }
 
 const PROVIDER_SOURCE = 'provider:'
 const NO_BODY: PlainBody = { kind: 'none' }
@@ -247,10 +251,15 @@ export function callEmptyState({
   slot: CallLogSlot
   focusHidden: boolean
 }): CallEmptyState | null {
-  if (total === 0) return 'buffer-empty'
-  if (focusHidden) return 'focus-hidden'
+  if (total === 0) return { kind: 'buffer-empty' }
+  if (focusHidden) return { kind: 'focus-hidden', search: slot.search }
   if (visible > 0) return null
-  return slot.actionId === null ? 'filters' : 'filters-with-tag'
+  if (slot.actionId === null) return { kind: 'filters' }
+  return {
+    kind: 'filters-with-tag',
+    actionId: slot.actionId,
+    othersAtDefault: callFiltersAtDefault(slot),
+  }
 }
 
 /** Search, State, Source and Status back to all-on; the open row and the focus stay. */

@@ -338,35 +338,41 @@ describe('focusHiddenByKind', () => {
 
 describe('logsEmptyState', () => {
   const tagged = slot({ actionId: 'act_a' })
+  const searched = slot({ actionId: 'act_a', kind: 'knn' })
 
   it('is buffer-empty with no rows, ahead of everything else', () => {
-    expect(logsEmptyState({ total: 0, visible: 0, slot: tagged, focusHidden: true })).toBe(
-      'buffer-empty',
-    )
+    expect(logsEmptyState({ total: 0, visible: 0, slot: tagged, focusHidden: true })).toEqual({
+      kind: 'buffer-empty',
+    })
   })
 
-  it('names the hidden focus ahead of the filter states, even with rows visible', () => {
-    expect(logsEmptyState({ total: 4, visible: 2, slot: tagged, focusHidden: true })).toBe(
-      'focus-hidden',
-    )
-  })
+  it.each([2, 0])(
+    'names the hidden focus ahead of the filter states, %i rows visible',
+    (visible) => {
+      expect(logsEmptyState({ total: 4, visible, slot: searched, focusHidden: true })).toEqual({
+        kind: 'focus-hidden',
+        search: 'knn',
+      })
+    },
+  )
 
-  it('names the hidden focus ahead of the filter states when nothing shows', () => {
-    expect(logsEmptyState({ total: 4, visible: 0, slot: tagged, focusHidden: true })).toBe(
-      'focus-hidden',
-    )
-  })
-
-  it('is filters-with-tag while a Turn tag is set and nothing shows', () => {
-    expect(logsEmptyState({ total: 4, visible: 0, slot: tagged, focusHidden: false })).toBe(
-      'filters-with-tag',
-    )
+  it('names the tag while one is set and nothing shows, and says whether the rest is off', () => {
+    expect(logsEmptyState({ total: 4, visible: 0, slot: tagged, focusHidden: false })).toEqual({
+      kind: 'filters-with-tag',
+      actionId: 'act_a',
+      othersAtDefault: true,
+    })
+    expect(logsEmptyState({ total: 4, visible: 0, slot: searched, focusHidden: false })).toEqual({
+      kind: 'filters-with-tag',
+      actionId: 'act_a',
+      othersAtDefault: false,
+    })
   })
 
   it('is filters with no tag and nothing shown', () => {
-    expect(logsEmptyState({ total: 4, visible: 0, slot: slot(), focusHidden: false })).toBe(
-      'filters',
-    )
+    expect(logsEmptyState({ total: 4, visible: 0, slot: slot(), focusHidden: false })).toEqual({
+      kind: 'filters',
+    })
   })
 
   it('is null while rows show', () => {

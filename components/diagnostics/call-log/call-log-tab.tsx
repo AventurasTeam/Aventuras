@@ -26,7 +26,6 @@ import { TurnTag } from '../turn-tag'
 import { useListExpansion } from '../use-list-expansion'
 import {
   callEmptyState,
-  callFiltersAtDefault,
   callMatches,
   clearCallFilters,
   focusHiddenBySearch,
@@ -145,14 +144,14 @@ function CallLogToolbar({
   )
 }
 
-function CallLogEmpty({ state, slot }: { state: CallEmptyState; slot: CallLogSlot }): ReactElement {
-  switch (state) {
+function CallLogEmpty({ state }: { state: CallEmptyState }): ReactElement {
+  switch (state.kind) {
     case 'buffer-empty':
       return <FilterEmptyState title={t('diagnostics:calls.empty.buffer')} />
     case 'focus-hidden':
       return (
         <FilterEmptyState
-          title={t('diagnostics:calls.empty.focusHidden', { search: slot.search })}
+          title={t('diagnostics:calls.empty.focusHidden', { search: state.search })}
           actions={[
             {
               label: t('diagnostics:calls.empty.clearUrl'),
@@ -177,10 +176,10 @@ function CallLogEmpty({ state, slot }: { state: CallEmptyState; slot: CallLogSlo
       return (
         <FilterEmptyState
           title={t('diagnostics:calls.empty.filtersWithTag', {
-            id: shortActionId(slot.actionId ?? ''),
+            id: shortActionId(state.actionId),
           })}
           actions={[
-            ...(callFiltersAtDefault(slot)
+            ...(state.othersAtDefault
               ? []
               : [
                   {
@@ -232,7 +231,7 @@ export function CallLogTab(): ReactElement {
     <View className="flex-1 gap-3 pt-3">
       <CallLogToolbar slot={slot} sources={sources} />
       {emptyState !== null ? (
-        <CallLogEmpty state={emptyState} slot={slot} />
+        <CallLogEmpty state={emptyState} />
       ) : (
         <View className="min-h-0 flex-1">
           <HubRowList
