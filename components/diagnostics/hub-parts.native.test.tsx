@@ -3,6 +3,8 @@ import { cleanup, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { TextClassContext } from '@/components/ui/text'
+
 import { ActionIdChip } from './action-id-chip'
 import { PulseDot } from './pulse-dot.native'
 import { HubTabBadge } from './tab-badge'
@@ -124,6 +126,18 @@ describe('PulseDot on native', () => {
     expect(captured.animated?.style).toEqual({ opacity: 0.4 })
     const dot = screen.getByRole('img').querySelector('[data-animated] > div')
     expect(dot?.className.split(' ').sort()).toEqual(['bg-fg-muted', 'rounded-full', sizeClass])
+  })
+
+  it("takes the primary fill on an open row's header, as its text does", () => {
+    render(
+      <TextClassContext.Provider value="text-fg-primary">
+        <PulseDot size="md" accessibilityLabel="Call in flight" />
+      </TextClassContext.Provider>,
+    )
+
+    const dot = screen.getByRole('img').querySelector('[data-animated] > div')
+    expect(dot?.className.split(' ')).toContain('bg-fg-primary')
+    expect(dot?.className.split(' ')).not.toContain('bg-fg-muted')
   })
 
   it('loops there and back every 1.5 s, ease-in-out, without end', () => {

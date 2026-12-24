@@ -120,6 +120,8 @@ type OpenRow = {
   text: { muted?: (() => HTMLElement)[]; secondary?: (() => HTMLElement)[] }
   /** Labels of filled chips, which keep the chip's own colour. */
   filled?: () => HTMLElement[]
+  /** Marks painted in the muted tone, which follow the header as the text does. */
+  marks?: () => HTMLElement[]
 }
 
 /** A closed row paints nothing of its own. Computed: a light page is as white as `bg-raised`. */
@@ -134,17 +136,19 @@ export async function expectUnpainted(row: HTMLElement, trigger: HTMLElement): P
  * Opens a closed row: its header goes on the tint in primary text, a rule across the row under it
  * and the body on the raised surface, with nothing in the header moved.
  */
-export async function expectRowOpens({ row, trigger, colours, text, filled }: OpenRow) {
+export async function expectRowOpens({ row, trigger, colours, text, filled, marks }: OpenRow) {
   const { muted = [], secondary = [] } = text
   const cells = [...muted, ...secondary]
   const chevron = trigger.querySelector('svg')!
   const header = trigger.parentElement!
   const labels = filled ?? (() => [])
+  const paints = () => (marks?.() ?? []).map((mark) => getComputedStyle(mark).backgroundColor)
 
   await expectUnpainted(row, trigger)
   for (const find of muted) await expect(inkOf(find())).toBe(colours.muted)
   for (const find of secondary) await expect(inkOf(find())).toBe(colours.secondary)
   await expect(inkOf(chevron)).toBe(colours.muted)
+  for (const paint of paints()) await expect(paint).toBe(colours.muted)
   const closed = {
     places: cells.map((find) => drawnIn(row, find())),
     labels: labels().map(inkOf),
@@ -156,6 +160,7 @@ export async function expectRowOpens({ row, trigger, colours, text, filled }: Op
 
   for (const find of cells) await expect(inkOf(find())).toBe(colours.primary)
   await expect(inkOf(chevron)).toBe(colours.primary)
+  for (const paint of paints()) await expect(paint).toBe(colours.primary)
   await expect(labels().map(inkOf)).toEqual(closed.labels)
   await expect(cells.map((find) => drawnIn(row, find()))).toEqual(closed.places)
   await expect(box(header).height).toBe(closed.height)

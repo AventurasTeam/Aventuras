@@ -773,6 +773,7 @@ async function expectRowsOpen(colours: typeof OPEN_ROW_LIGHT): Promise<void> {
       colours,
       text: { muted: muted.map(find), secondary: secondary.map(find) },
       filled: () => filled.map((label) => find(label)()),
+      marks: () => within(row).queryAllByLabelText(IN_FLIGHT),
     })
     await expectUnpainted(closedRow, rowTrigger(closedRow, /anthropic/))
     // Closed again, so the next row's body still lands in the window.
