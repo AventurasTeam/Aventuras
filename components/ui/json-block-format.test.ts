@@ -25,6 +25,24 @@ describe('formatJSON', () => {
     expect(formatJSON(circular)).toBe(String(circular))
   })
 
+  // Both overflow the stack or throw in `String` as well, and this runs in render.
+  it.each([
+    ['nested too deep', JSON.parse(`${'['.repeat(50_000)}${']'.repeat(50_000)}`)],
+    [
+      'circular with no prototype',
+      (() => {
+        const bare: Record<string, unknown> = Object.create(null)
+        bare.self = bare
+        return bare
+      })(),
+    ],
+  ])('never throws: data %s reads [object Object]', (_, data: unknown) => {
+    expect(() => JSON.stringify(data)).toThrow()
+    expect(() => String(data)).toThrow()
+
+    expect(formatJSON(data)).toBe('[object Object]')
+  })
+
   it('returns quoted string for a string input', () => {
     expect(formatJSON('hello')).toBe('"hello"')
   })
