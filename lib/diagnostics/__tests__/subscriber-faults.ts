@@ -9,7 +9,8 @@ let allowed = false
 
 /**
  * Fails each test in which a guarded store's subscriber threw. It hears the fault from the guard,
- * so neither a stubbed console nor a burst hides one.
+ * so neither a stubbed console nor a burst hides one. A store imported again after
+ * `vi.resetModules()` isn't heard.
  */
 export function failTestsOnSubscriberFaults(): void {
   __observeSubscriberFaults((error) => {
