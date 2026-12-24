@@ -55,7 +55,7 @@ describe('createScrollOwner', () => {
       scroller.scrollTop = offset
       owner.onScroll()
     }
-    /** Adds a row of `height` at `index`, or takes the row there away, and renders. */
+    /** `insert` adds a row of `height` at `index`, `remove` takes one away by key; both render. */
     const insert = (key: string, index: number, height: number) => {
       keys.splice(index, 0, key)
       starts.splice(index + 1, 0, starts[index]! + height)

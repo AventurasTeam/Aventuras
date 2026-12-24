@@ -11,7 +11,7 @@ import { formatJSON } from './json-block-format'
 
 type JSONBlockProps = (
   | {
-      /** Pretty-printed as JSON, a string quoted and escaped; its `String` when JSON can't hold it. */
+      /** Pretty-printed as JSON, a string quoted and escaped; its `String` if stringify throws. */
       data: unknown
       text?: never
     }

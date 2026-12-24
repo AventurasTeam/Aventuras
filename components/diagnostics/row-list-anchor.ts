@@ -194,9 +194,8 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
       const left = owed - (after - before)
       owed = Math.abs(left) < 1 ? left : 0
     }
-    // A correction or a clamp can have changed which row is at the top. The rows it brought into
-    // view still push the held row as they mount, so it changes hands once they have. After an
-    // unseen move it changes at once, as after any scroll.
+    // A correction or clamp can change the top row. Rows it brings into view push the held one as
+    // they mount, so it changes hands once they have; after an unseen move, at once, as on scroll.
     if (unseen || el.scrollTop <= AT_TOP_PX || mountedDownTo(anchor.key, el)) pick()
   }
 
