@@ -1,10 +1,11 @@
 import { X } from 'lucide-react-native'
 import { useCallback, useId, type ReactNode } from 'react'
-import { ScrollView, View } from 'react-native'
+import { View, type ViewStyle } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { IconAction } from '@/components/ui/icon-action'
 import { JSONBlock } from '@/components/ui/json-block'
+import { ContextScrollView } from '@/components/ui/scroll-component'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
@@ -43,6 +44,9 @@ type JSONViewerProps = {
         data?: never
       }
   )
+
+// A style, not a class: NativeWind never registered gorhom's scroll view.
+const FILL: ViewStyle = { flex: 1 }
 
 export function JSONViewer({
   open,
@@ -108,9 +112,9 @@ export function JSONViewer({
           ) : null}
         </View>
 
-        <ScrollView keyboardShouldPersistTaps="handled" className="flex-1">
+        <ContextScrollView keyboardShouldPersistTaps="handled" style={FILL}>
           {children !== undefined ? children : <JSONBlock data={data} />}
-        </ScrollView>
+        </ContextScrollView>
 
         {editHint ? (
           <View className="border-t border-border pt-3">

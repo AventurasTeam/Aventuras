@@ -35,8 +35,9 @@ export function computeSelectionState(
   for (const option of options) {
     if (selected.has(option.value)) selectedCount++
   }
-  if (selectedCount === 0) return { kind: 'none' }
+  // First, so that no options at all reads `all`: nothing is filtered out.
   if (selectedCount === total) return { kind: 'all' }
+  if (selectedCount === 0) return { kind: 'none' }
   return { kind: 'partial', selectedCount, total }
 }
 

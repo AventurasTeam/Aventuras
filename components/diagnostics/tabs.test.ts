@@ -7,6 +7,10 @@ import { i18n, t } from '@/lib/i18n'
 import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
 import { HUB_INITIAL_STATE, type HubState, type HubTabId } from '@/lib/stores'
 
+import { CallLogBadge } from './call-log/call-log-badge'
+import { CallLogTab } from './call-log/call-log-tab'
+import { LogsBadge } from './logs/logs-badge'
+import { LogsTab } from './logs/logs-tab'
 import { activeTabOf, DEFAULT_HUB_TAB, HUB_TABS, pushedBackOf, type HubTabEntry } from './tabs'
 
 // The unit project can't load RN-Web chrome (lessons-learned/unit-project-no-rn-web-chrome.md):
@@ -18,6 +22,10 @@ vi.mock('@/components/ui/empty-state', async () => {
       createElement('div', { 'data-testid': 'empty-state' }, title),
   }
 })
+vi.mock('./call-log/call-log-tab', () => ({ CallLogTab: () => null }))
+vi.mock('./call-log/call-log-badge', () => ({ CallLogBadge: () => null }))
+vi.mock('./logs/logs-tab', () => ({ LogsTab: () => null }))
+vi.mock('./logs/logs-badge', () => ({ LogsBadge: () => null }))
 
 afterEach(cleanup)
 
@@ -151,5 +159,23 @@ describe('pushedBackOf', () => {
   it('is null when the active tab has no entry in the list', () => {
     const state: HubState = { ...HUB_INITIAL_STATE, activeTab: 'probe' }
     expect(pushedBackOf(state, [stubEntry('calls', stubBack(true))])).toBeNull()
+  })
+})
+
+describe('the Call log entry', () => {
+  it('mounts the Call log tab and its badge, app-global', () => {
+    const calls = entryOf('calls')
+    expect(calls.Body).toBe(CallLogTab)
+    expect(calls.Badge).toBe(CallLogBadge)
+    expect(calls.storyAnchored).toBe(false)
+  })
+})
+
+describe('the Logs entry', () => {
+  it('mounts the Logs tab and its badge, app-global', () => {
+    const logs = entryOf('logs')
+    expect(logs.Body).toBe(LogsTab)
+    expect(logs.Badge).toBe(LogsBadge)
+    expect(logs.storyAnchored).toBe(false)
   })
 })

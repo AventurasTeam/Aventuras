@@ -107,7 +107,7 @@ export const PickingAStorySelectsItsCurrentBranch: Story = {
     expect(story).toHaveTextContent('Pick a story')
     expect(story).toHaveClass('h-control-sm')
     expect(branchTrigger()).toHaveAttribute('aria-disabled', 'true')
-    expect(branchTrigger().textContent).toBe('')
+    expect(branchTrigger().textContent).toBe('—')
     expect(branchTrigger()).toHaveClass('h-control-sm')
     expect(screen.getByText('Story')).toBeVisible()
     expect(screen.getByText('Branch')).toBeVisible()
@@ -191,7 +191,7 @@ export const HeldReadKeepsTheSelectionResolving: Story = {
     })
     await waitFor(() => expect(storyTrigger()).toHaveTextContent('The Tower of Aria'))
     expect(branchTrigger()).toHaveAttribute('aria-disabled', 'true')
-    expect(branchTrigger().textContent).toBe('')
+    expect(branchTrigger().textContent).toBe('—')
 
     release()
     await picked

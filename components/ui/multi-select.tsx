@@ -298,8 +298,8 @@ function Overlay({
       <Pressable
         accessibilityRole="button"
         onPress={onClearAll}
-        disabled={disabled || state.kind === 'none'}
-        className={cn('h-control-xs justify-center px-2', state.kind === 'none' && 'opacity-50')}
+        disabled={disabled || selected.size === 0}
+        className={cn('h-control-xs justify-center px-2', selected.size === 0 && 'opacity-50')}
       >
         <Text size="xs" className="text-fg-primary">
           {t('common:multiSelect.clearAll')}

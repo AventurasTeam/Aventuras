@@ -25,12 +25,14 @@ type HttpCallRequest = {
   actionId?: string
 }
 
-type HttpCallEnd = {
-  endedAt: number
-  durationMs: number
-  /** True once byte pressure stripped both bodies; every other field stays. */
-  bodiesEvicted?: true
-}
+/** At least one, since a strip only takes a row holding bytes. */
+type EvictedBodies = { request: true; response?: true } | { request?: true; response: true }
+
+type HttpCallEnd = { endedAt: number; durationMs: number } & (
+  | { bodiesEvicted?: never; evictedBodies?: never }
+  // Byte pressure stripped both bodies; `evictedBodies` names those the row held until then.
+  | { bodiesEvicted: true; evictedBodies: EvictedBodies }
+)
 
 export type HttpCallBody =
   | { streamed?: boolean; responseBody?: unknown; bodyCaptured?: never }

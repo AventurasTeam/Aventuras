@@ -1516,8 +1516,6 @@ mutate, run, restore with `cp`; never `git stash`):
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
-
 ### First task
 
 The two web checks ran at `949c52b8a` as throwaway stories under
@@ -1555,5 +1553,301 @@ ran uncompiled, while `Select` and `Accordion` ran compiled.
 
   Native rows expand with their own chevron and content, drawn as
   the accordion pattern draws them, without the Accordion's
-  `LinearTransition`. The phone Sheet's badge half runs at
-  the device check.
+  `LinearTransition`. The phone Sheet's badge half held at
+  [the device check](#the-device-check-criterion-31).
+
+### Developer decisions
+
+- **Two stacked pull requests (D1),** split at planning's fallback
+  boundary: the shell, the row list and the primitives below, with
+  Call log and Logs still placeholders; the two tabs, their rows and
+  the E2E specs above. The Size bullet's boundary would have left
+  `HubRowList`, `TurnTag`, `ActionIdChip` and `JSONViewer`'s `title`
+  and `headerAction`, which 7b.5 imports, out of the lower one. The
+  lower one has 70 non-doc files and the upper one 62 on top of it.
+  Planning's estimate of about 70 for the whole slice was low.
+- **The `debug` Level chip (D2)** is listed while debug-level capture
+  is on or the buffer holds a `debug` entry; unlisted, the tab keeps
+  `debug`'s selection. Entries captured earlier outlive the toggle,
+  and under canon's old rule, which listed the chip by the toggle
+  alone, they couldn't be hidden. Canon's sentence changed with it.
+- **The hub's Sheets drop the viewer's edit hint (D3).** `JSONViewer`
+  gained `editHint?: boolean`, `true` by default; the Call log and
+  Logs Sheets pass `false`, since a call or a log line is never
+  edited.
+- **The pushed title is canon's `Diagnostics · <Subtitle>` (D4)**, not
+  App Settings' phone breadcrumb. The arrow and Android's Back step
+  the detail back.
+
+### Provisional choices
+
+The developer hasn't ruled on these yet.
+
+- **`HubRowList` on web absorbs a mid-scroll first measurement.** A
+  row that the user's scroll mounts takes its real height without a
+  correction, as does a closed row measuring again after it
+  unmounted. Inserts and later size changes above the view are still
+  corrected, at rest if the user is scrolling. The alternative,
+  correcting these first measurements too, moved the view 440 px once
+  the user stopped in a measured case, against about 8 px a row while
+  moving.
+- **A closed top row hands the anchor on.** When the row at the top of
+  the view closes and no longer reaches the top, the row after it is
+  held, so the header just pressed stays. The alternative, always
+  holding the top row by its start, moved that header from 61 px to
+  -259 px.
+- **A filled `Tag`'s × and its focus ring take the tone's label
+  colour,** since the muted × and `--focus-ring` vanish into the fill
+  ([Focus](../../../../ui/foundations/color.md#focus)). Alternatives:
+  draw the Turn tag in the `default` tone, against canon's `accent`;
+  keep the `--focus-ring` ring.
+- **On tablet and desktop an open row is raised,** its header tinted
+  with all its text in the primary colour, and a rule runs between
+  header and body
+  ([Open row](../../../../ui/screens/diagnostics/diagnostics.md#open-row-call-log-and-logs)).
+  Muted and secondary text fall under `color.md`'s floors on that tint
+  in four themes. Alternatives: the raised background alone, which
+  `default-light` barely shows; the rule alone.
+- **The search fields have no drawn label,** only their placeholder
+  and info button, since Toolbar's Search has no label slot. On
+  Android the placeholder is a hint and the field has no
+  `content-desc`; TalkBack wasn't tried. Alternative: a label slot on
+  Toolbar.
+- **A `MultiSelect` with no options reads `all`,** since nothing is
+  filtered out; the Call log's Source shows it until a call with a
+  source arrives. Alternative: hide Source until then.
+- **On native, a list with an open row holds its place** instead of
+  following new rows at the top, which would unmount the row and its
+  Sheet. Alternative: the tab hosts the phone Sheet outside the list,
+  which changes the row contract 7b.6 embeds.
+- **A diagnostics-store subscriber's fault never reaches the code that
+  records;** it is reported on the console, once a burst
+  (`lib/diagnostics/core/store.ts`,
+  [Ingress](../../../../observability.md#ingress)). Zustand runs
+  subscribers inside the write, so React's "Maximum update depth
+  exceeded" from the hub came out of 7b.1's `beginCall` on the
+  emulator, where it would have failed the request. Alternative: a
+  triage entry, with the hazard left in.
+
+### What differs from the brief
+
+- **`ActionIdChip` is a pressable around a static chip (I1).** A Chip
+  with `onPress` announces itself as a toggle, and under the tone
+  rule an unselected pressable chip stays outlined, so it would show
+  no info colour. The chip is a `Pressable` with role `button` and
+  the full id in its label, around a static info `Chip`. The empty
+  form is its own dashed box reading `—`, never pressable; Chip
+  gained no dashed prop.
+- **Neutral is today's chip in every state (I2).** The four colour
+  tones fill when selected or static and are outlined when unselected
+  and pressable. The brief's "a static one fills" applies to the
+  colour tones only, so every static chip shipped before looks as it
+  did.
+- **`JSONBlock` gained a text form (I3).** `text` beside `data`, shown
+  verbatim in the same monospace with the same Copy. A string passed
+  as `data` is JSON-quoted with its newlines escaped, which the brief
+  forbids for an event-stream body. A body string that parses to an
+  object or an array shows as `data`, any other as `text`.
+- **`JSONViewer`'s props are a union (I4):** `name` or `title`, and
+  `data` or `children`, so neither is a dummy. Existing consumers
+  compile unchanged.
+- **`shortActionId` keeps six characters after `act_` (I5)**, with no
+  prefix shown. With 500 ids resident, four hex characters collide
+  about 85% of the time and six about 0.7%. Canon's `tr_a3kf`
+  examples predate `act_` ids.
+- **`Clear other filters` shows only while another filter is off its
+  default (I9);** otherwise the tagged empty state offers
+  `Clear actionId` alone, since the other button would do nothing.
+- **`HubState`'s `slots` and `badgeLabels` are typed read-only,**
+  against the listing above
+  ([Read-view immutability](../../../../code-conventions.md#read-view-immutability)).
+- **The store reads through a port (I21).**
+  `diagnosticsHubStore.__setReads(reads?)` swaps the three branch
+  reads, and restores the real ones with no argument.
+  `createHubStoryReads(fixture)` and `HUB_STORY_DB`
+  (`components/diagnostics/stories/hub-story-reads.ts`) give stories a
+  fixture-backed port with `hold()`, since no story has a database.
+- **The async actions return a promise that never rejects (I22).**
+  `arrive`, `selectFromParam`, `pickStory` and `refreshSelection`
+  resolve once their read lands or is dropped, so tests await the
+  settle; UI callers `void` it. The brief's "returns nothing" is read
+  as "no result".
+- **`statusBucket` lives in the store's slot module (I23),**
+  `lib/stores/ui/diagnostics-hub-slots.ts`, for `arrive`'s nudge, and
+  `components/diagnostics/format.ts` re-exports it: a `lib/` store
+  can't import `components/`.
+- **Each component's plays live in its own stories file (I24)**
+  (`hub-tab-strip`, `hub-parts`, `row-list`, `call-log-row`,
+  `log-row`), so each shipped its test before its tab existed. The tab
+  stories keep the tab-level plays the criteria name.
+- **The registry's unit tests mock every body and badge module it
+  imports (I25)**, `tabs.test.ts` and `hub-tab-strip.test.tsx`, since
+  the unit project can't import RN components.
+- **The rows draw canon's leading chevron (I26)** on tablet and
+  desktop, with their own expansion on web and native and no
+  `Accordion`, since the first task's web check failed.
+  `AccordionTrigger` doesn't change.
+- **`Clear URL` and `Clear Kind` keep the arrival's focus (I27).** They
+  clear the text, and the row is then scrolled to and expanded, or its
+  Sheet opened; typing in the field still drops the focus. The brief's
+  "the focus clears … when the search changes" would drop the very
+  row the user cleared the search to see.
+- **[Slice 7b.1](./01-capture-engine.md)'s sink records which bodies
+  an eviction took.** `evictedBodies` comes with `bodiesEvicted` or
+  not at all and names at least one body (`lib/diagnostics/types.ts`,
+  `lib/diagnostics/sinks/http-body-bytes.ts`), so an evicted `204` or
+  refused event stream no longer claims a response body it never had.
+- **`.gitignore` has an exception for `components/diagnostics/logs/`,**
+  which its `logs` rule ignored.
+
+### The device check (criterion 31)
+
+2026-12-24, the slot AVD `Aventuras_Slot_1` (Android 16), the debug
+dev client, phone width, after streamed turns in The Veilstone Courier
+against the slot's mock LLM. The list, arrival, open-Sheet and tablet
+checks used synthetic calls pushed through the real `httpCallSink`.
+The tablet tier is the same AVD at `wm density 200`.
+
+- **The narrative call.** Its row's duration was named
+  `time to headers`. Its Sheet, titled
+  `HTTP · POST · localhost:4319 · 04:08:28`, read `0.23s (to headers)`
+  and
+  `(response body not captured: streamed responses aren't recorded on mobile)`.
+- **The tab Select.** Its open rows drew each badge beside its label
+  once in view (its Sheet is too short for all five, below), so a
+  badge in a native portal's row renders (the first task's native
+  half). The options' `content-desc`: `Memory probe`,
+  `Per-turn inspector`, `Call log, 2`, `Logs, 4, warnings present`,
+  `Delta log`.
+- **A full prompt in a phone Sheet (M2):** no stall on the narrative
+  call's Sheet. A body of hundreds of kilobytes wasn't tried.
+- **Found and fixed.** A phone Sheet's long body didn't scroll by
+  touch
+  ([plain `ScrollView` in a Sheet](../../../lessons-learned/plain-scrollview-in-sheet.md)).
+  A focus arrival stopped short of its row in a run of more than about
+  60 rows; it now lands at any distance. On the emulator's dev bundle
+  500 rows took about 9 s and 188 rows 4.0 s, neither timed again
+  after the last fix to how an arrival lands. An open Sheet vanished
+  when arriving calls pushed its row out of `FlatList`'s window. Later
+  rounds fixed, on native, arrivals and holds in a list shorter than
+  the screen, the row's place after an arrival, and React's
+  update-depth error under a steady stream of calls.
+- **Not run.** A `debug` log row (debug capture is off in the seed); a
+  real `DELETE` call (no code sends one); a fling up over rows never
+  drawn (the list had drawn every row above); TalkBack (names were
+  read from UI dumps); a release build or a physical phone.
+- **Left as it is.** All but the first are filed in
+  [triage](../../../triage.md#inbox).
+  - On a native tablet, pressing a row below an open one whose header
+    is off screen moves the pressed header by the closing body's height
+    (4,729 px, measured before the native hold landed). A native scroll
+    owner like web's `row-list-anchor.ts` would fix it.
+  - The tab Select's phone Sheet is too short for five options. "Delta
+    log" is below the fold at the default density, and at comfortable
+    density "Logs" and its badge are too, even as the active tab.
+  - Several rows landing in one frame can leave a native list longer
+    than the screen blank until the user scrolls.
+  - The top bar clips the "g" in "Diagnostics" and "App Settings".
+  - `DELETE` and `OPTIONS` take two lines on the phone call row.
+
+### The desktop check
+
+2026-12-24, the Electron dev app against the mock LLM: every tab
+state, filter and key path held, and a hub covered by App Settings
+came back to its tab, open row and scroll place.
+
+- **Found and fixed,** all in the web `HubRowList`: rows missing for a
+  moment on coming back from a covering screen, or until the next
+  scroll when it was covered mid-scroll; a new body drawn over the rows
+  below for a frame; a gap for a frame on closing.
+- **Left as it is.** An open row that grows without a press, as when
+  its call completes, overlaps the row below for one frame. A list that
+  gets its first rows while covered is empty for one frame on return.
+
+### Monitor outcomes
+
+- **Rows added above, web (M1):** held. One owner,
+  `components/diagnostics/row-list-anchor.ts`, keeps the anchor row in
+  view through inserts and size changes above it, with TanStack's own
+  size-change correction off.
+- **The first task's checks (M3):** in [First task](#first-task)
+  above.
+- **The review cap (M4):** 110 non-doc files against `origin/main` at
+  `45965d157`, over CodeRabbit's 100. Some files are in both pull
+  requests.
+
+### For later slices
+
+- **7b.5:** its delta-log viewer passes `editHint={false}` (its slice
+  names only `title` and `headerAction`), and its stories drive the
+  hub store through `createHubStoryReads` and `HUB_STORY_DB`.
+- **7b.5:** its
+  [open question on a deep focus](./05-delta-log.md#open-questions): a
+  native focus lands at any distance (188 rows in 4.0 s on the dev
+  bundle, before the last fix to how it lands). `onFocusDone` doesn't
+  prove the row was reached: the row leaving the list ends a focus too,
+  as a drag or opening another row does on native, and web gives up
+  after 120 frames.
+- **7b.5:** its delta viewer takes `sheetAction` in the drawer as well
+  as the phone Sheet, so the one-line title gives way to the button at
+  every tier. Check that it fits, or let it wrap.
+- **7b.5 and 7b.6:** on an aged-out run, 7b.5's row shows the note and
+  sends no arrival, as canon's
+  [Row tap behavior](../../../../ui/screens/diagnostics/diagnostics.md#row-tap-behavior)
+  and
+  [Delta log nav](../../../../ui/screens/diagnostics/diagnostics.md#cross-tab-nav-delta-log)
+  have it. Only the
+  [inspector's inbound sentence](../../../../ui/screens/diagnostics/diagnostics.md#cross-tab-nav-per-turn-inspector),
+  which expects an aged-out arrival from that chip too, is wrong, and
+  7b.6 corrects it.
+- **7b.5 to 7b.7:** a slice that replaces a registry entry adds its
+  body's and badge's mocks to `components/diagnostics/tabs.test.ts`
+  and `components/diagnostics/hub-tab-strip.test.tsx`. One that
+  replaces a placeholder also drops its id (`probe`, `turns` or
+  `deltas`) from the `it.each` in `tabs.test.ts`.
+- **7b.5 to 7b.7:** slot types added to `HubSlots` have read-only
+  arrays, records and maps.
+- **7b.5 to 7b.7:** a tab or badge that throws as the diagnostics store
+  notifies it misses that update, and the call or log line that
+  triggered it goes on. The fault is on the console alone, once a
+  burst, never in the Logs tab. So never log or record from an effect
+  that depends on this store: React resets its nested-update counter
+  when it throws, the guard swallows that throw, and a loop of log
+  lines or of calls that finish no longer stops by itself (54 writes
+  without the guard; still going at 3,000 with it). One that only
+  begins calls ends at 501, once the buffer is full of calls in flight.
+- **7b.6:** `CallLogRow` and `LogRow` already draw the open row's
+  raise, tint, rule and primary header text, through `RowDisclosure`.
+  Another row type built on it takes them for free when its muted and
+  secondary cells are `RowText`.
+- **7b.6 and 7b.7:** `useHeldArrival`'s return type is
+  `Extract<PendingArrival, { tab }>`, so a member a slice adds to
+  `PendingArrival` (7b.7's probe arrival) types its tab's held arrival
+  with no change to the hook.
+- **7b.6 and 7b.7:** a pushed `Subtitle` needs `numberOfLines={1}` and
+  its own `shrink` to truncate.
+- **7b.6:** a `ready` arrival and the selection may stop naming the
+  same branch: an in-place inspector move does no read, so a later
+  `refreshSelection` can move the selection off a deleted branch.
+- **7b.6:** with a `sheetAction`, the phone Sheet's one-line title gets
+  about 103 px of the 288 it needs at 320 px wide, so the host and
+  time are cut. Wrap the title or shorten the label.
+- **7b.6:** an embedded row's pane needs a minimum width: at 360 px
+  with a trailing action, a log row's kind column is 0 px.
+- **7b.6:** a host that holds its own expansion (no `expandedId`) gets
+  a jump at rest on web (320 px measured): open a row, scroll until it
+  unmounts, open another so the first closes, scroll back. On native
+  it gets no hold either, since the list doesn't know a row is open:
+  on a phone, arriving rows can unmount the open row, so its Sheet
+  vanishes and later reopens by itself.
+- **7b.6:** once it sends arrivals into the Call log and Logs: on
+  phone, typing in the search ends the arrival (`focusId`) but leaves
+  its row in the slot's `expandedId`, so the row is open after the
+  window widens. Clear both in the two tabs' search handlers.
+- **7b.6:** `HubRowList`'s native rows are memoized, and skip a render
+  only while `renderRow` and their item keep their identity. The pane
+  ticks `now` every 200 ms, so a `renderRow` that captures it
+  re-renders every mounted row, an open Sheet included.
+- **7b.6:** on web, `HubRowList` can't hold a pressed header once the
+  scroll offset reaches zero, near the list's start (61 px to 41 px,
+  still in view).

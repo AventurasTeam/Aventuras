@@ -1,6 +1,8 @@
 import {
   defaultRangeExtractor,
   measureElement,
+  observeElementOffset,
+  observeElementRect,
   useVirtualizer,
   type Range,
   type VirtualItem,
@@ -141,6 +143,30 @@ export function HubRowList<T>({
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_ESTIMATE,
+    // An undrawn list reads 0 for both: it keeps the size and the offset it had, so its rows are
+    // there in the first frame it's back.
+    observeElementRect: (instance, onRect) => {
+      let covered = false
+      return observeElementRect(instance, (rect) => {
+        const element = instance.scrollElement
+        const uncovered = covered
+        covered = element === null || !isDrawn(element)
+        if (element === null || covered) return
+        owner.onResize()
+        // No event tells of a scroll the cover hid.
+        if (uncovered) instance.scrollOffset = element.scrollTop
+        onRect(rect)
+        // Flushed, as TanStack does while scrolling: a plain render comes after the paint.
+        if (uncovered) instance.options.onChange(instance, true)
+      })
+    },
+    observeElementOffset: (instance, onOffset) =>
+      observeElementOffset(instance, (_offset, isScrolling) => {
+        const element = instance.scrollElement
+        const drawn = element !== null && isDrawn(element)
+        // Read now: the scroll's end repeats the offset of its last event, which can be that 0.
+        onOffset(drawn ? element.scrollTop : (instance.scrollOffset ?? 0), isScrolling)
+      }),
     measureElement: (element, entry, instance) => {
       const row = measuredRow(instance, instance.indexFromElement(element))
       // An undrawn row reports height 0: it keeps the height it had.
@@ -202,6 +228,17 @@ export function HubRowList<T>({
     renderedRows.current = allRows
     owner.onRender(rows.map((row) => String(row.key)))
   })
+
+  // React renders an observer's new height after the paint, so rows in view measure in the commit.
+  useLayoutEffect(() => {
+    const { range, elementsCache, options } = virtualizer
+    if (range === null) return
+    for (const { index, key } of virtualizer.getVirtualItems()) {
+      const element = elementsCache.get(key)
+      if (element === undefined || index < range.startIndex || index > range.endIndex) continue
+      virtualizer.resizeItem(index, options.measureElement(element, undefined, virtualizer))
+    }
+  }, [expandedId, renderRow, routeFocused, virtualizer])
 
   // A scrollbar drag can end outside the scroller.
   useEffect(() => {

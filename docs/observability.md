@@ -95,6 +95,15 @@ singletons living in the renderer's `diagnosticsStore` module:
 Each sink no-ops at function entry when the master gate is off.
 No middleware. No bus subscription.
 
+A subscriber's fault never reaches the code that records. Zustand runs
+the store's subscribers inside the write, the hub's React ones
+included, so `diagnosticsStore.subscribe`
+(`lib/diagnostics/core/store.ts`) catches what each one throws: the
+write stands, the subscribers after it still hear of it, and the one
+that threw misses that update. The fault goes to `console.error`, not
+`logger`, which writes to the same store. It's reported once a burst: a
+fault within a second of the last one isn't reported.
+
 ### Lifecycle
 
 - **Master toggle on** — sinks active. Ring buffers fill as
@@ -138,35 +147,38 @@ type LogEntry = {
 ### Kind namespace
 
 `<subsystem>.<event_name>`, snake_case. The subsystem half is a
-**closed union** that lives in one source-of-truth file
-(`types/diagnostics.ts` or equivalent):
+**closed union** derived from one tuple in one source-of-truth file,
+`lib/diagnostics/kinds.ts`:
 
 ```ts
-type LogSubsystem =
-  | 'pipeline'
-  | 'action_layer'
-  | 'classifier'
-  | 'retrieval'
-  | 'provider'
-  | 'embedder'
-  | 'translation'
-  | 'memory'
-  | 'bootstrap'
-  | 'calendar'
-  | 'app'
-  | 'reader'
-  | 'history'
+export const LOG_SUBSYSTEMS = [
+  'pipeline',
+  'action_layer',
+  'classifier',
+  'retrieval',
+  'provider',
+  'embedder',
+  'translation',
+  'memory',
+  'bootstrap',
+  'calendar',
+  'app',
+  'reader',
+  'history',
+] as const
 
-type LogKind = `${LogSubsystem}.${string}`
+export type LogSubsystem = (typeof LOG_SUBSYSTEMS)[number]
+
+export type LogKind = `${LogSubsystem}.${string}`
 ```
 
 The template-literal type rejects any `kind` whose prefix isn't a
 known subsystem at compile time. A runtime regex check
 (`/^[a-z][a-z0-9_]*$/` against the event-name half) catches
 snake_case drift in dev builds with a `console.warn`. Adding a
-new subsystem extends the union; the Logs tab UI iterates the
-same union directly to render subsystem filter chips, so
-additions propagate to the UI without manual wiring.
+new subsystem extends the tuple. The Logs tab's Subsystem filter
+iterates `LOG_SUBSYSTEMS` itself, in its order, so additions
+propagate to the UI without manual wiring.
 
 Typed `fields` per kind (full per-kind schema enforcement) is
 heavier than v1 needs. Fields stays `Record<string, unknown>`.
@@ -897,8 +909,16 @@ type HttpCall = {
 type HttpCallEnd = {
   endedAt: number
   durationMs: number
-  bodiesEvicted?: true             // requestBody/responseBody were stripped to stay under the byte ceiling
-}
+} & (
+  | {}
+  | {
+      bodiesEvicted: true          // requestBody/responseBody were stripped to stay under the byte ceiling
+      evictedBodies: EvictedBodies // the bodies the row held until then
+    }
+)
+
+// At least one: only a row holding bytes is stripped. An empty or absent body wasn't held.
+type EvictedBodies = { request: true; response?: true } | { request?: true; response: true }
 
 type HttpCallResponse = {
   status: number
@@ -1054,10 +1074,13 @@ Capturing it is
   (`state !== 'in_flight'`, `!bodiesEvicted`, retained bytes `> 0`,
   never stripping the newly-added or just-completed row itself) in the
   same Tier 1 → Tier 2 → Tier 3 order and replace each with
-  `{ ...row, requestBody: undefined, responseBody: undefined, bodiesEvicted: true }`
+  `{ ...row, requestBody: undefined, responseBody: undefined, bodiesEvicted: true, evictedBodies }`
   until total retained bytes fit under the ceiling (or no evictable
-  candidate remains). Row metadata (timestamps, method, URL, redacted
-  headers, status, duration, `source`, `actionId`, `error`) stays
+  candidate remains). `evictedBodies` is read off the row before the
+  strip and names each body that had bytes to give back, as the
+  estimate counts them: an empty string or an absent body isn't named,
+  whatever the method or status. Row metadata (timestamps, method, URL,
+  redacted headers, status, duration, `source`, `actionId`, `error`) stays
   intact up to the 500-row cap, and retained prompts are never truncated.
 - `completeCall` / `failCall` replace the row at its index with a new
   object, which carries the old one's byte estimate; state flips to
@@ -1685,6 +1708,12 @@ retained-body byte ceiling):
 | `turnCaptures` | 100                                       | ~10 KB (phase events + summary) | **~1 MiB**                               |
 | `logEntries`   | 500                                       | ~1 KB (level + kind + fields)   | **~0.5 MiB**                             |
 | **Total**      |                                           |                                 | **~52 MiB** desktop / **~22 MiB** mobile |
+
+The total leaves out what the Call log derives from resident bodies
+and keeps per row: a lowercased copy of the URL and request body of
+each row a search has read, and the parsed JSON bodies of each row
+that has been opened. Neither counts toward the byte ceiling, and
+each is released with its row object.
 
 Under long-context workloads (e.g. 200K context windows or multi-part
 chapter closes at `CLOSE_TASK_STEP_BUDGET = 64`), individual request

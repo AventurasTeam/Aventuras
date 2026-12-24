@@ -135,6 +135,10 @@ export const MasterOff: Story = {
     expect(
       await screen.findByText('Diagnostics is off — turn on the master toggle to enable capture'),
     ).toBeInTheDocument()
+    // As close as a filtered-out list's sentence and buttons.
+    const sentence = screen.getByText(/^Diagnostics is off/).getBoundingClientRect()
+    const link = screen.getByRole('button', { name: 'Open App Settings · Diagnostics' })
+    expect(link.getBoundingClientRect().top - sentence.bottom).toBe(16)
     expect(title()).toHaveTextContent(/^Diagnostics$/)
     expect(screen.getByText('Stub actions')).toBeInTheDocument()
     expect(screen.queryByRole('tablist')).toBeNull()

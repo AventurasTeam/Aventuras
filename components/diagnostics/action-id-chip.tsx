@@ -7,11 +7,10 @@ import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-import { shortActionId } from './format'
+import { EMPTY_MARK, shortActionId } from './format'
+import { RowText } from './row-text'
 
 type ActionIdChipProps = { actionId?: string; onPress?: () => void }
-
-const EMPTY_MARK = '—'
 
 const PRESS_CLASS = cn(
   'shrink-0 rounded-sm active:opacity-90',
@@ -35,14 +34,18 @@ export function ActionIdChip({ actionId, onPress }: ActionIdChipProps): ReactEle
         accessibilityLabel={t('diagnostics:parts.actionId.none')}
         className="h-control-xs shrink-0 flex-row items-center justify-center rounded-sm border border-dashed border-border-strong px-row-x-sm"
       >
-        <Text size="xs" variant="muted">
-          {EMPTY_MARK}
-        </Text>
+        <RowText variant="muted">{EMPTY_MARK}</RowText>
       </View>
     )
   }
   const label = t('diagnostics:parts.actionId.label', { id: actionId })
-  const chip = <Chip tone="info">{shortActionId(actionId)}</Chip>
+  const chip = (
+    <Chip tone="info">
+      <Text size="xs" className="font-mono">
+        {shortActionId(actionId)}
+      </Text>
+    </Chip>
+  )
   if (onPress === undefined) {
     return (
       <View accessible role="img" accessibilityLabel={label} className="shrink-0">

@@ -1,14 +1,18 @@
 import { expect, test, type ConsoleMessage, type Page } from '@playwright/test'
 
 import { queryApp } from '../harness/db'
+import { t } from '../harness/i18n'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { reloadFromMain } from '../harness/reload'
-import { createSeededUserDataDir, removeUserDataDir } from '../harness/seed'
+import { createSeededUserDataDir, enableDiagnostics, removeUserDataDir } from '../harness/seed'
+import { chrome } from '../locators/chrome'
+import { diagnostics } from '../locators/diagnostics'
 import { home } from '../locators/home'
 
 const FIRST_LOAD = 'raised in main on the first load'
 const AFTER_RELOAD = 'raised in main after the reload'
 const LAST = 'raised in main last'
+const IN_THE_HUB = 'raised in main for the hub'
 
 type Mirror = { type: string; kind: unknown; fields: Record<string, unknown> }
 
@@ -123,5 +127,47 @@ test.describe("Electron main's log in the renderer", () => {
       .poll(() => rendererMirrors.find(raisedWith(LAST)), { timeout: 15_000 })
       .toBeDefined()
     expect(rendererMirrors.filter(raisedWith(AFTER_RELOAD))).toHaveLength(1)
+  })
+})
+
+// observability.md → Renderer ingestion and boot subscription.
+test.describe("Electron main's log in the Diagnostics Hub", () => {
+  let app: LaunchedApp
+  let userDataDir: string
+  const rendererMirrors: Mirror[] = []
+
+  test.beforeAll(async () => {
+    const seeded = createSeededUserDataDir()
+    userDataDir = seeded.userDataDir
+    enableDiagnostics(seeded.dbPath)
+    app = await launchApp({ userDataDir, cleanupUserData: true })
+    app.window.on('console', collectInto(rendererMirrors))
+  })
+
+  test.afterAll(async () => {
+    await app?.close()
+    removeUserDataDir(userDataDir)
+  })
+
+  test("the Logs tab lists a rejection raised in main, with no turn and main's process", async () => {
+    const page = app.window
+    await expectLibraryOpen(page)
+    await rejectInMain(app, IN_THE_HUB)
+    // The renderer's mirror is the proof the drain reached its log before the hub reads it.
+    await expect
+      .poll(() => rendererMirrors.find(raisedWith(IN_THE_HUB)), { timeout: 15_000 })
+      .toMatchObject({ fields: { process: 'main' } })
+
+    await chrome.actionsTrigger(page).click()
+    await chrome.diagnosticsHubRow(page).click()
+    await page.waitForURL(/\/diagnostics/)
+    await diagnostics.tab(page, 'logs').click()
+    const row = diagnostics.logRow(page, 'app.unhandled_rejection').filter({ hasText: IN_THE_HUB })
+    await expect(row).toBeVisible()
+    await expect(
+      row.getByLabel(t('diagnostics:parts.actionId.none'), { exact: true }),
+    ).toBeVisible()
+    // The preview is clipped to one line on screen, not in its text.
+    await expect(row).toContainText('"process":"main"')
   })
 })

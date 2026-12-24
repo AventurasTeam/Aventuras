@@ -1,0 +1,141 @@
+import type { ChipTone } from '@/components/ui/chip' // type-only: safe under the unit project
+import { LOG_SUBSYSTEMS, type LogEntry, type LogLevel, type LogSubsystem } from '@/lib/diagnostics'
+import { LOGS_SLOT_DEFAULTS, type LogsSlot } from '@/lib/stores'
+
+import type { HubBadgeTone } from '../tab-badge' // type-only: safe under the unit project
+
+const LEVEL_TONE: Record<LogLevel, ChipTone> = {
+  warn: 'warning',
+  error: 'danger',
+  debug: 'neutral',
+}
+
+export function logLevelTone(level: LogLevel): ChipTone {
+  return LEVEL_TONE[level]
+}
+
+export function kindParts(kind: string): { subsystem: string; event: string } {
+  const dot = kind.indexOf('.')
+  return dot === -1
+    ? { subsystem: '', event: kind }
+    : { subsystem: kind.slice(0, dot), event: kind.slice(dot + 1) }
+}
+
+function kindMatches(entry: LogEntry, kind: string): boolean {
+  return entry.kind.toLowerCase().includes(kind.toLowerCase())
+}
+
+/** Reads the live row. No filter enforces a minimum selection: an empty one hides every row. */
+export function logMatches(entry: LogEntry, slot: LogsSlot): boolean {
+  const subsystems: readonly string[] = slot.subsystems
+  return (
+    kindMatches(entry, slot.kind) &&
+    slot.levels.includes(entry.level) &&
+    subsystems.includes(kindParts(entry.kind).subsystem) &&
+    (slot.actionId === null || entry.actionId === slot.actionId)
+  )
+}
+
+// Ties break by buffer index: the buffer is in arrival order, so the later arrival comes first.
+export function sortLogs(entries: readonly LogEntry[]): readonly LogEntry[] {
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => b.entry.emittedAt - a.entry.emittedAt || b.index - a.index)
+    .map(({ entry }) => entry)
+}
+
+export function logsBadgeOf(entries: readonly LogEntry[]): { count: number; tone: HubBadgeTone } {
+  const tone: HubBadgeTone = entries.some((entry) => entry.level === 'error')
+    ? 'danger'
+    : entries.some((entry) => entry.level === 'warn')
+      ? 'warning'
+      : 'neutral'
+  return { count: entries.length, tone }
+}
+
+export function subsystemOptions(): readonly LogSubsystem[] {
+  return LOG_SUBSYSTEMS
+}
+
+/** Debug rows captured earlier outlive the toggle, so the chip stays while one is resident. */
+export function debugChipListed(debugCapture: boolean, entries: readonly LogEntry[]): boolean {
+  return debugCapture || entries.some((entry) => entry.level === 'debug')
+}
+
+// A null prototype or a non-callable own `toString` makes `String` itself throw.
+function stringOf(fields: Readonly<Record<string, unknown>>): string {
+  try {
+    return String(fields)
+  } catch {
+    return '[object Object]'
+  }
+}
+
+/** One line in the fields' own order; `String` when JSON can't hold them (a bigint, a cycle). */
+export function fieldsPreview(fields: Readonly<Record<string, unknown>>): string {
+  try {
+    return JSON.stringify(fields)
+  } catch {
+    return stringOf(fields)
+  }
+}
+
+export function logFieldsDisplay(
+  fields: Readonly<Record<string, unknown>>,
+): { kind: 'json'; data: Readonly<Record<string, unknown>> } | { kind: 'text'; text: string } {
+  try {
+    JSON.stringify(fields)
+    return { kind: 'json', data: fields }
+  } catch {
+    return { kind: 'text', text: stringOf(fields) }
+  }
+}
+
+export type LogsEmptyState = 'buffer-empty' | 'focus-hidden' | 'filters-with-tag' | 'filters'
+
+/** The arrival's focus row is resident and the Kind text alone hides it. */
+export function focusHiddenByKind(entries: readonly LogEntry[], slot: LogsSlot): boolean {
+  if (slot.focusId === null) return false
+  const focus = entries.find((entry) => entry.id === slot.focusId)
+  return focus !== undefined && !kindMatches(focus, slot.kind)
+}
+
+export function logsEmptyState({
+  total,
+  visible,
+  slot,
+  focusHidden,
+}: {
+  total: number
+  visible: number
+  slot: LogsSlot
+  focusHidden: boolean
+}): LogsEmptyState | null {
+  if (total === 0) return 'buffer-empty'
+  if (focusHidden) return 'focus-hidden'
+  if (visible > 0) return null
+  return slot.actionId !== null ? 'filters-with-tag' : 'filters'
+}
+
+export function clearLogFilters(slot: LogsSlot, keepTag: boolean): LogsSlot {
+  return {
+    ...slot,
+    kind: LOGS_SLOT_DEFAULTS.kind,
+    levels: LOGS_SLOT_DEFAULTS.levels,
+    subsystems: LOGS_SLOT_DEFAULTS.subsystems,
+    actionId: keepTag ? slot.actionId : null,
+  }
+}
+
+function sameMembers<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && b.every((value) => a.includes(value))
+}
+
+/** Kind, Level and Subsystem at their defaults; the Turn tag aside. */
+export function logFiltersAtDefault(slot: LogsSlot): boolean {
+  return (
+    slot.kind === LOGS_SLOT_DEFAULTS.kind &&
+    sameMembers(slot.levels, LOGS_SLOT_DEFAULTS.levels) &&
+    sameMembers(slot.subsystems, LOGS_SLOT_DEFAULTS.subsystems)
+  )
+}

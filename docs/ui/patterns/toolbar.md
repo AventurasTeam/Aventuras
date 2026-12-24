@@ -149,6 +149,16 @@ items-center gap-2`, density-aware. Single-select vs multi-select
 semantics are host concern; the [Chip primitive](./chips.md#chip--square-toggleable)
 supports both via `selected` boolean.
 
+It may also hold the filters that belong with the chips: a muted
+group label, [MultiSelect](./multi-select.md) triggers and a
+removable [Tag](./chips.md#tag--pill-labeled-content), as the
+Diagnostics Hub's Call log and Logs do
+([diagnostics.md → Filters (Call log)](../screens/diagnostics/diagnostics.md#filters-call-log)).
+Everything inside wraps together onto the narrow tiers' second row;
+a child outside the three slots renders on a line of its own there.
+A Tag keeps its own pill height, outside the
+[height contract](#height-contract--primary-input-vs-secondary-chrome-cluster).
+
 Props: `className?` only.
 
 ### `<Toolbar.Sort>`

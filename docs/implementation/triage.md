@@ -145,15 +145,13 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** an `error` listener on main's `process.stdout` and
   `process.stderr`, after checking that it keeps the dialog away.
 
-- **Six older lines in `observability.md` don't match the code.** Found
+- **Five older lines in `observability.md` don't match the code.** Found
   at Slice 7b.1's review (2026-12-23). **Settled by** correcting each:
   - Substrate says captures cross-reference call and log ids and evict
     FIFO; "No explicit cross-slice linking" and Eviction say otherwise.
   - "Why not event-bus-driven" names `httpCallSink.record(...)`, which
     doesn't exist.
   - Ingress says `turnCaptureSink` holds classifier output.
-  - Kind namespace puts the union in `types/diagnostics.ts`; it lives in
-    `lib/diagnostics/kinds.ts`.
   - Store ownership names `lib/stores/domain/app-settings`; the path is
     `lib/stores/app-settings`.
   - Gating model and Performance budget call the `ALWAYS_RECORDED`
@@ -480,8 +478,10 @@ slice-planning gate forces its resolution before that slice is planned.
   - `docs/ui/patterns/README.md:65` cites "the Group C rule", which no
     canon doc defines; the rule is
     [Tab-strip overflow rule](../ui/patterns/tabs.md#tab-strip-overflow-rule).
-  - `docs/observability.md:1519` says `Open Diagnostics Hub` is reachable
-    from every screen's top bar, though the hub's own menu omits it
+  - `docs/observability.md` →
+    [UI placement](../observability.md#ui-placement) says
+    `Open Diagnostics Hub` is reachable from every screen's top bar,
+    though the hub's own menu omits it
     (`components/compounds/app-actions-menu.tsx`, `onHub`).
 
 - **An unbadged tab label sits 1 px lower than a badged one.** On
@@ -509,3 +509,193 @@ slice-planning gate forces its resolution before that slice is planned.
   control take the ring in the tone's label colour, as a filled `Tag`'s ×
   does. Older than Slice 7b.4, which found it (2026-12-23). **Settled by**
   the same ring per severity.
+
+- **A stale off-write leaves capture and the hub running.** When turning
+  diagnostics off commits but the settings re-read fails
+  (`AppSettingsStaleStoreError`), `setDiagnosticsEnabled`
+  (`lib/actions/settings/diagnostics.ts`) clears the buffers and resets
+  the hub while the store, and so the live gate, still reads on. Capture
+  goes on and a hub link can pick a story again. A later settings write
+  whose re-read succeeds turns the gate off with no second wipe, so
+  turning diagnostics back on shows what was captured and picked in
+  between. The toast asks for a restart, which clears both. Found at
+  Slice 7b.4's review (2026-12-24). **Settled by** wiping both whenever
+  the live gate goes from on to off, which replaces the rule that the
+  off-write wipes
+  ([Wipe semantics](../observability.md#wipe-semantics)), or by ruling
+  the restart enough.
+
+- **A bottom Sheet unmounted as it opens stays on screen.** When its host
+  unmounts before the opening slide has started, in the first tens of
+  milliseconds, the Sheet is left up; `components/ui/sheet.tsx` dismisses
+  nothing on unmount, so this holds for every consumer. In the hub it
+  takes a row leaving the list right after the tap that opened its Sheet.
+  Timed on web at Slice 7b.4's review, where a close 100 to 400 ms into
+  the slide worked; native not tried. Found in Slice 7b.4 (2026-12-24).
+  **Settled by** `sheet.tsx` taking down a modal that unmounts before it
+  has animated.
+
+- **A web popover can end flush against the window's edge.**
+  `PopoverContent` (`components/ui/popover.tsx`) has no collision
+  padding, Radix's default is 0, and the web `Content` of
+  `@rn-primitives/popover` passes no `collisionPadding` on, so a caller
+  can't add one. Found in Slice 7b.4 (2026-12-24). **Settled by** getting
+  a padding through to Radix, or a margin of our own.
+
+- **`JSONBlock` keeps a column clear for Copy at every width.** `pr-16`
+  on its text (64 px on web) stops every line short of the button, which
+  covers only the first ones; in a phone Sheet that is a sizeable share
+  of the width. Found in Slice 7b.4 (2026-12-24). **Settled by** giving
+  the button a line of its own, or leaving it.
+
+- **A `MultiSelect` with no options still opens.** Its trigger reads
+  `all`, and a press opens a small popover (a Sheet on phone) holding
+  `Select all` and `Clear all`, both disabled, and no rows. The Call
+  log's Source filter does this until a call with a source is in the
+  buffer. Found in Slice 7b.4 (2026-12-24). **Settled by** not opening
+  it, or a line saying there is nothing to pick.
+
+- **`color.md`'s list-row hover doesn't show in `default-light`.** Its
+  [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
+  transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas.
+  The `MultiSelect` option rows (`components/ui/multi-select.tsx`)
+  follow it on `--bg-overlay`, also `#ffffff`, so their hover changes
+  nothing, while `ListRow` and the hub rows hover with `--tint-hover`.
+  Found in Slice 7b.4 (2026-12-24). **Settled by** a recipe that names
+  `--tint-hover`, and the option rows moving to it.
+
+- **Muted text on a pressed row falls below its floor.** Under
+  `--tint-press` over the canvas, `--fg-muted` is under `color.md`'s 3:1
+  floor in default-dark, parchment, tokyo-night, cyberpunk and aventuras
+  (2.60 at the lowest), and `--fg-secondary` under 4.5:1 in
+  catppuccin-latte (4.08), on every canvas row that presses with that
+  tint; `color.md`
+  [defers the pressed state](../ui/foundations/color.md#active--pressed-state).
+  Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
+  primary text while pressed, or ruling a press too brief for the floors.
+
+- **The diagnostics wireframe and drawings differ from the app in small
+  ways.** Found at Slice 7b.4's review (2026-12-24). **Settled by**
+  correcting each:
+  - [Row state-aware visual](../ui/screens/diagnostics/diagnostics.md#row-state-aware-visual-tab-3)
+    says the in-flight dot fades out as the chip fades in; only the new
+    mark fades in (`StatusSlot`,
+    `components/diagnostics/call-log/call-log-row.tsx`).
+  - The wireframe's tablet tier draws the search beside the filters in
+    the Call log, Logs and Delta log toolbars at 768 px, where canon puts
+    the search on its own row below 1024 px
+    ([Cross-tier overflow rule](../ui/patterns/toolbar.md#cross-tier-overflow-rule)).
+  - The
+    [Two-pane shape](../ui/screens/diagnostics/diagnostics.md#two-pane-shape-per-turn-inspector)
+    drawing has a lowercase `warn`; a log row shows `WARN`.
+  - Canon and the wireframe draw run ids as `tr_a3kf`; the app shows the
+    six characters after `act_` (`shortActionId`,
+    `components/diagnostics/format.ts`).
+  - The wireframe's master-off and no-story panes word their text
+    differently from the app's strings (`diagnostics:hub` in
+    `locales/en/diagnostics.json`).
+
+- **The tab Select's phone Sheet is too short for five options.**
+  `autoSheetSize` (`components/ui/select.tsx`) picks `short`, 33% of the
+  screen, for up to six options with no groups. On the Diagnostics Hub
+  "Delta log" is below the fold at the default density, and at
+  comfortable density "Logs" and its badge are too, even as the active
+  tab. Nothing hints at more rows, though the list scrolls to them. Found
+  at Slice 7b.4's Android check (2026-12-24). **Settled by** sizing the
+  Sheet by its rows' height, or the hub passing `sheetSize`.
+
+- **A top bar title's "g" is cut off on Android.** "Diagnostics" and
+  "App Settings" lose the bottom of the descender. The shared bar sets
+  `!leading-none` on its title (`components/shells/screen-shell.tsx`),
+  the likely cause, not tested. Found at Slice 7b.4's Android check
+  (2026-12-24). **Settled by** a line height with room for the descender.
+
+- **`DELETE` and `OPTIONS` take two lines on the phone call row.** The
+  method cell is too narrow for them (`w-11`,
+  `components/diagnostics/call-log/call-log-row.tsx`): the row's first
+  line doubles in height, and `OPTIONS` breaks before its `S`. No code
+  sends either today. Found at Slice 7b.4's Android check (2026-12-24).
+  **Settled by** a wider cell or a one-line cap, once a call uses one.
+
+- **The model picker's provider list may not scroll by touch on phone.**
+  `ProviderInlinePicker`
+  (`components/compounds/provider-model-picker.tsx:385`) scrolls its
+  180 px panel with React Native's plain `ScrollView`, inside the
+  picker's phone Sheet, where such a view may never get the drag
+  ([the lesson](lessons-learned/plain-scrollview-in-sheet.md)). Read from
+  source, not tried. Found in Slice 7b.4 (2026-12-24). **Settled by** a
+  try with a list taller than the panel, and `ContextScrollView` if it
+  sticks.
+
+- **`Toolbar` has three small faults.** All in
+  `components/compounds/toolbar.tsx`, so on the screens that use it.
+  Found at Slice 7b.4's Android and desktop checks (2026-12-24).
+  **Settled by** each one's own fix:
+  - `Toolbar.Search` names its input by the placeholder alone. On web
+    that is its accessible name, kept once text is typed; on Android the
+    placeholder is only a hint, with no `content-desc`. TalkBack wasn't
+    tried. The fix: an accessibility label on the input, after a TalkBack
+    listen.
+  - The search's ⓘ button shows no keyboard focus on web: it has
+    `outline-none` and no ring (`ScopeHelpTrigger`). The fix: the shared
+    focus ring.
+  - Coming back to a covered screen on desktop, a wide toolbar paints its
+    two-line layout for a frame or more, then jumps to one line. The
+    covered screen is `display: none`, so the likely cause, read from the
+    code, is `onLayout` reporting width 0, which reads as narrow. An
+    entity list pane pins `narrow` and is spared. The fix: ignore a width
+    of 0.
+
+- **The native `HubRowList` has two scroll faults.** Both in
+  `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
+  Android check and review (2026-12-24). **Settled by** each one's own
+  fix:
+  - It can show blank rows until the user scrolls. It takes several rows
+    landing in one frame in a list longer than the screen:
+    `VirtualizedList` holds its render window until a scroll event has
+    come for each insert, and Android merges them. Seen at about 50
+    inserts a second. The fix: a small scroll after a burst, as the focus
+    search makes, or one in `VirtualizedList`.
+  - An arrival still looking for its row pulls the list back from a mouse
+    wheel or a TalkBack scroll until it lands. A drag ends the search
+    (`onScrollBeginDrag`), and neither of those scrolls sends a
+    begin-drag. Read from source, not tried on a device. The fix: end the
+    search on any scroll the list didn't make.
+
+- **A call's response headers include ones the app set.** On desktop
+  Electron main puts the app's own `content-security-policy` and four
+  `access-control-*` headers on every response
+  (`appResponseHeaders`, `electron/response-headers.ts`), dropping the
+  provider's own `access-control-*`, before the renderer reads them. An
+  open row in the Call log lists them as the provider's, which can
+  mislead someone debugging one. Found at Slice 7b.4's desktop check
+  (2026-12-24). **Settled by** leaving them out of the capture on
+  desktop, or a note beside the headers.
+
+- **App Settings' Actions menu can be empty.** With diagnostics off the
+  menu has no entry there: it leaves out `Open App Settings` on its own
+  screen, and the hub's entry is gated
+  (`components/compounds/app-actions-menu-pure.tsx`). It opens on "No
+  actions match." with nothing typed. Found at Slice 7b.4's desktop check
+  (2026-12-24). **Settled by** another line for a menu with no entries,
+  or no trigger.
+
+- **A long log kind breaks inside a word.** In the Logs row's fixed kind
+  column (`KIND_COLUMN_CLASS`, `components/diagnostics/logs/log-row.tsx`)
+  the second line starts wherever the width ends:
+  `classifier.suggestions_parse_fa` / `iled`. Canon asks for the wrap and
+  doesn't say where it falls. Found at Slice 7b.4's desktop check
+  (2026-12-24). **Settled by** a break opportunity after each `.` and
+  `_`.
+
+- **A delta-patched store's subscriber may be able to throw.**
+  [A store sync that fails after a committed reversal](../parked.md#a-store-sync-that-fails-after-a-committed-reversal-leaves-stores-stale)
+  is parked as unreachable because no patched store has such a
+  subscriber. Those stores have React subscribers through `useStore`
+  (`lib/stores/factory/working-set-store.ts:76`), and React's
+  "Maximum update depth exceeded" can come out of the `setState` that
+  notifies one, as it did from the diagnostics store, so what the entry
+  waits for looks met. Inferred from the shared mechanism, not
+  reproduced. Found in Slice 7b.4 (2026-12-24). **Settled by** taking the
+  parked entry up: its resync, or a guard on the subscribers as
+  `lib/diagnostics/core/store.ts` has.

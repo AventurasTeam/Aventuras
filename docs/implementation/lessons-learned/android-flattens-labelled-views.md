@@ -7,8 +7,10 @@ into its parent, so the native node that would carry the label never
 exists. It is the same flattening that
 [silences a live region](./android-flattens-live-regions.md).
 
-Read in React Native 0.83's source at Slice 7b.4, not yet checked on a
-device.
+Read in React Native 0.83's source at Slice 7b.4. On an Android 16
+emulator, `uiautomator` then showed the fixed marks in their rows' names
+(`…, POST, Failed, …`; `…, POST, In flight, …`). TalkBack itself wasn't
+tried.
 
 ## Why
 

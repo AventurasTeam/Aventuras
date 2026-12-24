@@ -1047,7 +1047,9 @@ repo-wide retrofit. Virtualization is narrow: `@tanstack/react-virtual`
 / `FlatList` appear only in `searchable-overlay-list.tsx`, App
 Settings' model list (`model-virtual-list.tsx`, above 100 rows), the
 Close chapter modal (`close-chapter-modal-view.tsx`) and the
-Diagnostics Hub's row list (`components/diagnostics/row-list.tsx`).
+Diagnostics Hub's row list (`components/diagnostics/row-list.tsx`),
+whose rows carry `testID="diagnostics-call-row"` and
+`"diagnostics-log-row"`.
 The story list is fully in the DOM, and the single-document reader
 holds its whole slice there
 ([`reader-composer.md → Loaded-set model`](./ui/screens/reader-composer/reader-composer.md#loaded-set-model)),

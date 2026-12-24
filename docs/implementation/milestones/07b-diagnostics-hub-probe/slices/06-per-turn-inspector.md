@@ -705,7 +705,9 @@ task's files and its unordered pair with Milestone 7c on
   - Cross-tab nav: an entry's place in the log and the span rule, in
     place of "latest anchor entry ≤ the edit's `log_position`"; the
     dead-end state for a user edit with no turn; the arrival's additive
-    outcome nudge.
+    outcome nudge; a Delta log chip whose run has aged out sends no
+    arrival, so the inbound sentence keeps the aged-out state for the
+    Call log's and Logs' chips.
   - Implementation notes: the gantt is percentage-positioned `View`s
     re-rendered by one 200 ms interval, with Reanimated for the pulse
     only; the Deltas query's span is the rule's.

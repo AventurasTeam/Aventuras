@@ -3484,8 +3484,8 @@ right default for the assumed common case.
 The [MultiSelect pattern](./ui/patterns/multi-select.md) ships v1
 without an inline search input inside its overlay. Today's first
 consumer ([Diagnostics Logs Subsystem filter](./ui/screens/diagnostics/diagnostics.md#filters--toolbar-composition))
-runs against ~8 options — well below the threshold where
-typing-to-filter earns its weight.
+runs against 13 options, two short of the ~15 where typing-to-filter
+earns its weight.
 
 A `searchable: true` opt-in prop would compose
 [`SearchableOverlayList`](./ui/patterns/searchable-overlay-list.md)

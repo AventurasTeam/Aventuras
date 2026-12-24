@@ -1,13 +1,14 @@
 import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 
 import { HubRowList, type RowExpansion } from './row-list'
+import { stubNavigation } from './stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -114,6 +115,18 @@ function Harness({
     setAdded(added + 1)
     setRows((current) => [...current.slice(0, index), row, ...current.slice(index)].slice(0, cap))
   }
+  // Kept between renders, as the tabs' are: a press reaches the list as `expandedId` alone.
+  const renderRow = useCallback(
+    (row: DemoRow, expansion: RowExpansion | undefined) => (
+      <DemoRowView
+        row={row}
+        expansion={expansion}
+        rowHeight={rowHeight}
+        detailsHeight={detailsHeight}
+      />
+    ),
+    [rowHeight, detailsHeight],
+  )
   return (
     <View className="gap-2 p-4">
       <View className="flex-row flex-wrap gap-2">
@@ -153,14 +166,7 @@ function Harness({
         <HubRowList
           items={rows}
           keyOf={(row) => row.id}
-          renderRow={(row, expansion) => (
-            <DemoRowView
-              row={row}
-              expansion={expansion}
-              rowHeight={rowHeight}
-              detailsHeight={detailsHeight}
-            />
-          )}
+          renderRow={renderRow}
           {...(singleOpen ? { expandedId, onExpandedChange: setExpandedId } : {})}
           focusId={focusId}
           onFocusDone={() => {
@@ -215,31 +221,7 @@ function SectionsHarness() {
   )
 }
 
-/** Just the slice useIsRouteFocused reads, with focus driven from a play. */
-function stubNavigation() {
-  const listeners = new Map<string, Set<() => void>>()
-  let focused = false
-  return {
-    value: {
-      isFocused: () => focused,
-      addListener: (event: string, listener: () => void) => {
-        const set = listeners.get(event) ?? new Set<() => void>()
-        set.add(listener)
-        listeners.set(event, set)
-        return () => set.delete(listener)
-      },
-    },
-    reset(next: boolean) {
-      focused = next
-    },
-    emit(event: 'focus' | 'blur') {
-      focused = event === 'focus'
-      listeners.get(event)?.forEach((listener) => listener())
-    },
-  }
-}
-
-const coveredHub = stubNavigation()
+const coveredHub = stubNavigation(false)
 
 const meta: Meta<typeof Harness> = {
   title: 'Compounds/Diagnostics/HubRowList',
@@ -292,6 +274,38 @@ function touchOn(target: Element) {
     changedTouches: [touch],
   })
   return () => fireEvent.touchEnd(target, { changedTouches: [touch] })
+}
+
+/**
+ * Resolves in the next frame's last step before its paint: observers run in the order they were
+ * made, so the list's have had their turn, and what they left for a later task isn't painted.
+ */
+function beforePaint(): Promise<void> {
+  return new Promise((resolve) => {
+    const observer = new ResizeObserver(() => {
+      observer.disconnect()
+      resolve()
+    })
+    observer.observe(document.body)
+  })
+}
+
+/** The rows in view fill it from edge to edge, each starting where the one above it ends. */
+function expectViewFilled() {
+  const box = scroller().getBoundingClientRect()
+  const rects = screen
+    .queryAllByTestId(/^demo-row-/)
+    .map((el) => ({ id: el.getAttribute('data-testid'), rect: el.getBoundingClientRect() }))
+    .filter(({ rect }) => rect.bottom > box.top + 1 && rect.top < box.bottom - 1)
+    .sort((a, b) => a.rect.top - b.rect.top)
+  expect(rects).not.toHaveLength(0)
+  expect(rects[0]!.rect.top).toBeLessThanOrEqual(box.top + 1)
+  expect(rects.at(-1)!.rect.bottom).toBeGreaterThanOrEqual(box.bottom - 1)
+  const broken = rects.slice(1).flatMap(({ id, rect }, index) => {
+    const gap = rect.top - rects[index]!.rect.bottom
+    return Math.abs(gap) > 1 ? [`${id}: ${gap} px from the row above`] : []
+  })
+  expect(broken).toEqual([])
 }
 
 async function expectAtTheTop(id: string) {
@@ -860,6 +874,49 @@ export const OpeningTheNextRowKeepsItsHeaderInPlace: Story = {
   },
 }
 
+/** Presses each row in turn and checks the first frame painted after each press. */
+async function expectNoBrokenPaint(presses: readonly string[]) {
+  for (const label of presses) {
+    pressNow(label)
+    await beforePaint()
+    expectViewFilled()
+    await settle()
+  }
+}
+
+/** Opening, closing and changing the open row each paint whole, at the top and far down. */
+export const APressPaintsEveryRowInPlace: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await expectNoBrokenPaint(['Row 2', 'Row 2', 'Row 1', 'Row 4', 'Row 0', 'Row 0'])
+    await scrollListTo(1600)
+    await expectNoBrokenPaint(['Row 41', 'Row 41', 'Row 40', 'Row 43', 'Row 41', 'Row 41'])
+    // The open row's header off-screen, its details in view.
+    await openRow30(100)
+    await expectNoBrokenPaint(['Row 32'])
+  },
+}
+
+/** The same where the host holds the open rows, so the list isn't told which changed. */
+export const AHostsPressPaintsEveryRowInPlace: Story = {
+  args: { count: 0 },
+  render: () => <SectionsHarness />,
+  play: async () => {
+    await screen.findByRole('button', { name: 'Call 0' }, WAIT)
+    for (const label of ['Call 0', 'Log 0', 'Call 0']) {
+      pressNow(label)
+      await beforePaint()
+      const rects = ['call-0', 'call-1', 'log-0', 'log-1'].map((id) =>
+        rowEl(id)!.getBoundingClientRect(),
+      )
+      await expect(rects[1]!.top - rects[0]!.bottom).toBeCloseTo(0, 0)
+      await expect(rects[3]!.top - rects[2]!.bottom).toBeCloseTo(0, 0)
+      await settle()
+    }
+  },
+}
+
 /** After such a press, pressing a row above the open one (its header in view) holds too. */
 export const PressingARowAboveTheOpenedOneHoldsItsHeader: Story = {
   args: { count: 200, singleOpen: true },
@@ -981,7 +1038,7 @@ async function expectReading(row: { testId: string; top: number }) {
   await expectInPlace(row)
 }
 
-/** Uncovers the list and checks every frame drawing rows; the first has none, they mount in it. */
+/** Uncovers the list and checks every frame drawing rows. */
 async function expectReadingFromTheFirstRows(row: { testId: string; top: number }) {
   pressNow(COVER)
   let drawn = 0
@@ -992,6 +1049,247 @@ async function expectReadingFromTheFirstRows(row: { testId: string; top: number 
     await expectReading(row)
   }
   await expect(drawn).toBeGreaterThan(5)
+}
+
+/** Hides the list as the web stack does, around it and without rendering it; returns the undo. */
+function coverAround() {
+  const screenEl = scroller().parentElement!
+  screenEl.style.display = 'none'
+  return () => {
+    screenEl.style.display = ''
+  }
+}
+
+/** The first frame painted after the cover lifts already has the rows, at their places. */
+export const UncoveredListPaintsItsRowsAtOnce: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    for (const offset of [0, 1600]) {
+      await scrollListTo(offset)
+      const read = topRow()
+      const uncover = coverAround()
+      await settle()
+      uncover()
+      await beforePaint()
+      expectViewFilled()
+      await expectReading(read)
+    }
+  },
+}
+
+/** Rows added above under the cover are paid for in that frame too, without a render of the list. */
+export const InsertsWhileCoveredArePaintedInPlaceAtOnce: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    const read = topRow()
+    const uncover = coverAround()
+    await settle()
+    pressNow(ADD_TOP)
+    pressNow(ADD_AT_3)
+    await settle()
+    uncover()
+    await beforePaint()
+    expectViewFilled()
+    await expectReading(read)
+    await settle()
+    await expectReading(read)
+  },
+}
+
+/** More than the list mounts ahead: the render that comes with the route's focus is in time. */
+export const ManyInsertsWhileCoveredArePaintedInPlaceAtOnce: Story = {
+  ...UnfocusedRouteNeitherScrollsNorReports,
+  args: { count: 200, singleOpen: true },
+  beforeEach: () => {
+    coveredHub.reset(true)
+  },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    const read = topRow()
+    const uncover = coverAround()
+    coveredHub.emit('blur')
+    await settle()
+    for (let added = 0; added < 30; added += 1) pressNow(ADD_TOP)
+    await settle()
+    uncover()
+    coveredHub.emit('focus')
+    await beforePaint()
+    expectViewFilled()
+    await expectReading(read)
+    await settle()
+    await expectReading(read)
+
+    // At the top the new rows show: they mounted without a box, so at the estimated height.
+    await scrollListTo(0)
+    const uncoverTop = coverAround()
+    coveredHub.emit('blur')
+    await settle()
+    for (let added = 0; added < 3; added += 1) pressNow(ADD_TOP)
+    await settle()
+    uncoverTop()
+    coveredHub.emit('focus')
+    await beforePaint()
+    expectViewFilled()
+    await expect(topRow().testId).toBe('demo-row-new-32')
+  },
+}
+
+/** Covers the list mid-scroll, from a task as a press does: the scroll's next event is due. */
+async function coverMidScroll() {
+  scroller().scrollTo({ top: 7000, behavior: 'smooth' })
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  return coverAround()
+}
+
+/** The first frame back shows the rows of the list's offset, and so does the list at rest. */
+async function expectWholeOnReturn(uncover: () => void) {
+  uncover()
+  await beforePaint()
+  expectViewFilled()
+  const read = topRow()
+  await settle()
+  expectViewFilled()
+  await expectReading(read)
+}
+
+/** Covered during a smooth scroll, which moves once more: its event reads 0 from a hidden list. */
+export const AListCoveredMidScrollComesBackWhole: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    for (let round = 0; round < 3; round += 1) {
+      const uncover = await coverMidScroll()
+      await settle()
+      await expectWholeOnReturn(uncover)
+    }
+  },
+}
+
+/** The same with a new row under the cover: the rows where the scroll ended hold their place. */
+export const AnInsertCoveredMidScrollKeepsThePlace: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    const uncover = await coverMidScroll()
+    await frames(2)
+    pressNow(ADD_TOP)
+    await settle()
+    uncover()
+    // Where the scroll ended, before the new row counts: 41 px to a row.
+    const ended = scroller().scrollTop
+    await beforePaint()
+    expectViewFilled()
+    const index = Math.floor((ended + 1) / 41)
+    const read = {
+      testId: `demo-row-row-${index}`,
+      top: scroller().getBoundingClientRect().top + index * 41 - ended,
+    }
+    await expectReading(read)
+    await settle()
+    expectViewFilled()
+    await expectReading(read)
+  },
+}
+
+/** A jump further than the list mounts ahead, back before the scroll counts as ended and after. */
+export const AJumpCoveredBeforeItsEventComesBackWhole: Story = {
+  // Rows of the estimated height, so that their first measurement moves nothing.
+  args: { count: 200, singleOpen: true, rowHeight: 43 },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    for (const [offset, covered] of [
+      [5000, 3],
+      [2000, 30],
+    ] as const) {
+      const mounted = screen.getAllByTestId(/^demo-row-/)
+      scroller().scrollTop = offset
+      const uncover = coverAround()
+      await frames(covered)
+      // The hidden list doesn't swap them for the rows of offset 0, which would drop their state.
+      expect(mounted.filter((row) => !row.isConnected)).toHaveLength(0)
+      await expectWholeOnReturn(uncover)
+      await expect(scroller().scrollTop).toBe(offset)
+    }
+  },
+}
+
+/** Covered while still scrolling, it isn't left so: the rows it lands on measure as they mount. */
+export const AListCoveredWhileScrollingComesToRest: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    scroller().scrollTop = 1000
+    await frames(2)
+    scroller().scrollTop = 5000
+    const uncover = coverAround()
+    await settle()
+    await expectWholeOnReturn(uncover)
+  },
+}
+
+/** The scroll's end falls between the return and its frame: the render it asks for is too late. */
+export const AScrollEndingOnTheReturnComesBackWhole: Story = {
+  args: { count: 200, singleOpen: true, rowHeight: 43 },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    const timers = spyOn(window, 'setTimeout')
+    try {
+      scroller().scrollTop = 5000
+      const uncover = coverAround()
+      await frames(3)
+      const ends = timers.mock.calls.filter(([, delay]) => delay === 150)
+      expect(ends).not.toHaveLength(0)
+      await expectWholeOnReturn(() => {
+        uncover()
+        // In the frame itself, so that no task comes before its paint.
+        for (const [end] of ends) (end as () => void)()
+      })
+    } finally {
+      timers.mockRestore()
+    }
+  },
+}
+
+/** A hidden jump up onto unmeasured rows, with an insert paid for on the same return. */
+export const AnInsertAndAHiddenJumpUpKeepThePlace: Story = {
+  args: {
+    count: 300,
+    singleOpen: true,
+    initialFocusId: 'row-150',
+    onFocusDone: fn(),
+    // 1 px off the estimate per row: the first frame may show that, but not the sum of it after.
+    rowHeight: 42,
+  },
+  play: async ({ args }) => {
+    await waitFor(() => expect(args.onFocusDone).toHaveBeenCalledTimes(1), WAIT)
+    await settle()
+    scroller().scrollTop -= 2600
+    const uncover = coverAround()
+    await frames(2)
+    pressNow(ADD_TOP)
+    await frames(2)
+    await expectWholeOnReturn(uncover)
+  },
+}
+
+/** Rows gone under the cover leave the list shorter than its offset: it comes back at its end. */
+export const RowsLeavingUnderTheCoverComeBackAtTheEnd: Story = {
+  // Rows of the estimated height, so that their first measurement moves nothing.
+  args: { count: 60, singleOpen: true, rowHeight: 43 },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(scroller().scrollHeight - scroller().clientHeight)
+    const uncover = coverAround()
+    await settle()
+    for (let removed = 0; removed < 4; removed += 1) pressNow(REMOVE_LAST_10)
+    await settle()
+    await expectWholeOnReturn(uncover)
+    await expect(rowEl('row-19')).toBeVisible()
+  },
 }
 
 /** Covered (no size at all), then shown: the reader's place holds, also after scrolling up. */

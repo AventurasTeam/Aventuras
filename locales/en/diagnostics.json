@@ -46,5 +46,85 @@
     "turnTag": {
       "label": "Turn: {{id}}"
     }
+  },
+  "calls": {
+    "status": {
+      "inFlight": "In flight",
+      "failed": "Failed",
+      "err": "ERR"
+    },
+    "timeToHeaders": "time to headers",
+    "timeToHeadersLabel": "{{duration}}, time to headers",
+    "durationToHeaders": "{{duration}} (to headers)",
+    "sheetTitle": "HTTP · {{method}} · {{host}} · {{time}}",
+    "expansion": {
+      "response": "Response",
+      "error": "Error",
+      "waiting": "Waiting for response…"
+    },
+    "notes": {
+      "evictedRequest": "(request body evicted to stay under the memory ceiling)",
+      "evictedResponse": "(response body evicted to stay under the memory ceiling)",
+      "notCaptured": "(response body not captured: streamed responses aren't recorded on mobile)"
+    },
+    "search": {
+      "placeholder": "Filter URL or body…",
+      "scopeUrl": "URL",
+      "scopeBody": "Request body"
+    },
+    "filter": {
+      "state": "State",
+      "states": {
+        "in_flight": "in-flight",
+        "completed": "completed",
+        "failed": "failed"
+      },
+      "source": "Source",
+      "status": "Status"
+    },
+    "empty": {
+      "buffer": "No HTTP calls captured yet — trigger a turn or wait for a background call.",
+      "filters": "No calls match your filters",
+      "filtersWithTag": "No calls match your filters for Turn {{id}}",
+      "focusHidden": "The URL filter “{{search}}” hides the call you came to see.",
+      "clearFilters": "Clear filters",
+      "clearOtherFilters": "Clear other filters",
+      "clearActionId": "Clear actionId",
+      "clearUrl": "Clear URL"
+    }
+  },
+  "logs": {
+    "search": {
+      "placeholder": "Filter by kind…",
+      "scopeKind": "Kind"
+    },
+    "filter": {
+      "level": "Level",
+      "levels": {
+        "warn": "warn",
+        "error": "error",
+        "debug": "debug"
+      },
+      "subsystem": "Subsystem"
+    },
+    "empty": {
+      "buffer": "No log entries captured yet — trigger a turn or wait for a background event to populate the log.",
+      "filters": "No entries match your filters",
+      "filtersWithTag": "No entries match your filters for Turn {{id}}",
+      "focusHidden": "The Kind filter “{{kind}}” hides the entry you came to see.",
+      "clearFilters": "Clear filters",
+      "clearOtherFilters": "Clear other filters",
+      "clearActionId": "Clear actionId",
+      "clearKind": "Clear Kind"
+    },
+    "row": {
+      "levels": {
+        "warn": "WARN",
+        "error": "ERROR",
+        "debug": "DEBUG"
+      }
+    },
+    "emptyFields": "No fields recorded for this entry.",
+    "sheetTitle": "Log fields · {{kind}} · {{time}}"
   }
 }

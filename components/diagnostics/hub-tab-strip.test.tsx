@@ -19,6 +19,11 @@ vi.mock('@/components/ui/select', () => ({
 vi.mock('@/components/ui/tabs', () => ({}))
 vi.mock('@/components/ui/text', () => ({}))
 vi.mock('@/components/ui/empty-state', () => ({}))
+// The strip imports the registry, which loads each tab's body and badge.
+vi.mock('./call-log/call-log-tab', () => ({ CallLogTab: () => null }))
+vi.mock('./call-log/call-log-badge', () => ({ CallLogBadge: () => null }))
+vi.mock('./logs/logs-tab', () => ({ LogsTab: () => null }))
+vi.mock('./logs/logs-badge', () => ({ LogsBadge: () => null }))
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'tablet' }))
 
 afterEach(() => {

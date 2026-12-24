@@ -253,6 +253,22 @@ describe('httpCallSink', () => {
       { ...request, ...end, ...response, state: 'completed', streamed: true, bodyCaptured: false },
       { ...request, ...end, state: 'failed', error: 'reset' },
       { ...request, ...end, ...response, state: 'failed', error: 'reset', responseBody: 'x' },
+      {
+        ...request,
+        ...end,
+        ...response,
+        state: 'completed',
+        bodiesEvicted: true,
+        evictedBodies: { response: true },
+      },
+      {
+        ...request,
+        ...end,
+        state: 'failed',
+        error: 'reset',
+        bodiesEvicted: true,
+        evictedBodies: { request: true },
+      },
     ]
     const refused: HttpCall[] = [
       // @ts-expect-error an in-flight call hasn't ended
@@ -262,7 +278,7 @@ describe('httpCallSink', () => {
       // @ts-expect-error an in-flight call has no error
       { ...request, state: 'in_flight', error: 'reset' },
       // @ts-expect-error an in-flight call's bodies are never stripped
-      { ...request, state: 'in_flight', bodiesEvicted: true },
+      { ...request, state: 'in_flight', bodiesEvicted: true, evictedBodies: { request: true } },
       // @ts-expect-error a completed call has its end
       { ...request, ...response, state: 'completed' },
       // @ts-expect-error a completed call has its answer
@@ -277,7 +293,14 @@ describe('httpCallSink', () => {
       { ...request, ...end, state: 'failed', error: 'reset', status: 500 },
       // @ts-expect-error only a streamed body goes uncaptured
       { ...request, ...end, ...response, state: 'completed', bodyCaptured: false },
+      // @ts-expect-error a strip says what it took
+      { ...request, ...end, ...response, state: 'completed', bodiesEvicted: true },
+      // @ts-expect-error only a stripped row names bodies
+      { ...request, ...end, ...response, state: 'completed', evictedBodies: { request: true } },
     ]
+    const marked = { ...request, ...end, ...response, state: 'completed' } as const
+    // @ts-expect-error a strip takes at least one body
+    refused.push({ ...marked, bodiesEvicted: true, evictedBodies: {} })
     const streamed = { ...request, ...end, ...response, streamed: true } as const
     // @ts-expect-error an uncaptured body isn't stored
     refused.push({ ...streamed, state: 'completed', bodyCaptured: false, responseBody: 'x' })
@@ -286,8 +309,8 @@ describe('httpCallSink', () => {
     // @ts-expect-error a call completes with a status
     httpCallSink.completeCall('c1', { responseHeaders: {} })
 
-    expect(legal).toHaveLength(5)
-    expect(refused).toHaveLength(12)
+    expect(legal).toHaveLength(7)
+    expect(refused).toHaveLength(15)
   })
 
   it('is a no-op while diagnostics are disabled', () => {
@@ -643,6 +666,7 @@ describe('httpCallSink', () => {
         requestBody: undefined,
         responseBody: undefined,
         bodiesEvicted: true,
+        evictedBodies: { request: true, response: true },
       })
     })
 
@@ -725,6 +749,52 @@ describe('httpCallSink', () => {
 
       setHttpBodyByteCeiling(100)
       expect([older, newer].map(stripped)).toEqual([true, true])
+    })
+
+    // One row per combination a strip can find: the two slots, and what counts as held.
+    function rowsOfEveryHolding(): string[] {
+      const answered = (name: string, extra: CallExtra, responseBody: unknown): string => {
+        const id = begin(name, extra)
+        httpCallSink.completeCall(id, { status: 200, responseHeaders: {}, responseBody })
+        return id
+      }
+      const unanswered = begin('unanswered', { requestBody: body(40) })
+      httpCallSink.failCall(unanswered, new Error('connection reset'))
+      return [
+        answered('both', { requestBody: body(40) }, body(40)),
+        answered('empty-reply', { requestBody: body(40) }, ''),
+        answered('no-reply-body', { requestBody: body(40) }, undefined),
+        answered('no-request-body', {}, body(40)),
+        answered('empty-request', { requestBody: '' }, { ok: true }),
+        unanswered,
+      ]
+    }
+
+    const HELD = [
+      { request: true, response: true },
+      { request: true },
+      { request: true },
+      { response: true },
+      { response: true },
+      { request: true },
+    ]
+
+    it('records which bodies each row held, when the ceiling is lowered', () => {
+      const rows = rowsOfEveryHolding()
+
+      setHttpBodyByteCeiling(1)
+
+      expect(rows.map((id) => rowOf(id).evictedBodies)).toStrictEqual(HELD)
+    })
+
+    it('records which bodies each row held, when an arriving call forces the strip', () => {
+      setHttpBodyByteCeiling(1_000)
+      const rows = rowsOfEveryHolding()
+      expect(rows.map(stripped)).toEqual([false, false, false, false, false, false])
+
+      begin('next', { requestBody: body(1_000) })
+
+      expect(rows.map((id) => rowOf(id).evictedBodies)).toStrictEqual(HELD)
     })
 
     it('counts only the rows held after clearBuffers()', () => {

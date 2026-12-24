@@ -54,7 +54,7 @@ threads / happenings / …`).
   better.)
 
 Diagnostics Logs is the prototypical case: `LogSubsystem` is an
-open-ended union (~8 today, grows with new subsystems), values
+open-ended union (13 today, grows with new subsystems), values
 are visually equivalent (no severity coloring), default is all-on.
 
 ## Trigger
@@ -69,15 +69,16 @@ Caret on the right.
 
 `<state>` auto-computes from the selection vs the option set:
 
-- `all` — every option selected.
-- `none` — zero options selected.
+- `all` — every option selected. An empty option list also reads `all`:
+  nothing is filtered out.
+- `none` — zero of one or more options selected.
 - `N of M` — partial selection (e.g., `4 of 8`).
 
 The label prefix is the dimension name (`Subsystem`, `Source`,
 `State`). Kept short to honor the trigger's compact width.
 
 **The primitive is policy-neutral on selection state.** The
-primitive renders `none` when the selection is empty; it does not
+primitive renders `none` when none of its options is selected; it does not
 enforce a minimum selection. Consumers wanting "at least one
 selected" enforce it at the host (disabling the last checkbox in
 the overlay; intercepting the toggle). Consumers wanting visual
@@ -122,7 +123,7 @@ Two text-link buttons, both rendered always, **disabled-when-moot**:
 
 The disabled-when-moot rule doubles as state visualization:
 both buttons enabled = mixed selection state; one enabled = at
-an extreme.
+an extreme; neither = no options.
 
 Other affordances considered and ruled out for v1:
 
@@ -181,9 +182,9 @@ Hosts wanting a sort apply it before passing the options.
   inside the overlay (composing
   [`SearchableOverlayList`](./searchable-overlay-list.md) in
   `searchPlacement: 'within'` mode). Skipped in v1 — current Logs
-  Subsystem has ~8 options, well below the threshold where search
-  earns its weight. Re-evaluate when the first consumer crosses
-  ~15 options or surfaces a long enum (see
+  Subsystem has 13 options, just below the ~15 where search earns
+  its weight. Re-evaluate when the first consumer crosses that or
+  surfaces a long enum (see
   [`parked.md`](../../parked.md)).
 - **Indeterminate master Checkbox.** Considered as the Select-all
   / Clear-all alternative; punted as a Checkbox-primitive extension
@@ -259,6 +260,6 @@ Props (sketch):
 ## Storybook
 
 `Primitives/MultiSelect` — basic (all-selected default), partial
-selection (`N of M`), none-selected, disabled control, per-option
+selection (`N of M`), none-selected, no options, disabled control, per-option
 disabled row, narrow-container phone variant, ThemeMatrix, an
 option's leading mark.

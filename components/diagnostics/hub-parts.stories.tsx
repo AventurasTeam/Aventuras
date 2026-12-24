@@ -98,6 +98,7 @@ export const PressableActionIdChip: Story = {
     const short = within(chip).getByText(SHORT_ID)
     await expect(short).toBeVisible()
     await expect(short.parentElement).toHaveClass('bg-info')
+    await expect(getComputedStyle(short).fontFamily).toMatch(/monospace/)
     await userEvent.click(chip)
     await expect(pressChip).toHaveBeenCalledTimes(1)
   },
