@@ -201,6 +201,7 @@ describe('callMatches', () => {
   it('searches the URL alone on a row whose bodies were evicted', () => {
     const marked: HttpCall = {
       ...REQUEST,
+      requestBody: undefined,
       id: 'a',
       state: 'completed',
       endedAt: 2_840,

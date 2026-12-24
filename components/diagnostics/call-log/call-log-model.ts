@@ -74,7 +74,7 @@ function searchTextOf(call: HttpCall): SearchText {
   if (cached !== undefined) return cached
   const text = {
     url: call.url.toLowerCase(),
-    body: call.bodiesEvicted ? '' : textOf(call.requestBody).toLowerCase(),
+    body: textOf(call.requestBody).toLowerCase(),
   }
   searchTexts.set(call, text)
   return text
