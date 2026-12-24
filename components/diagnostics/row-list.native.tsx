@@ -258,9 +258,9 @@ export function HubRowList<T>({
         }}
         ListFooterComponent={footer === undefined ? null : <>{footer}</>}
         keyboardShouldPersistTaps="handled"
-        // Absent while the rows fit: each insert it anchors freezes VirtualizedList's window until
-        // a scroll event, and a list that can't scroll sends none.
-        maintainVisibleContentPosition={scrolls ? scrollAnchor(holding) : undefined}
+        // Each insert it anchors freezes VirtualizedList's window until a scroll event. A list that
+        // can't scroll sends none, nor does one detached under another screen.
+        maintainVisibleContentPosition={scrolls && routeFocused ? scrollAnchor(holding) : undefined}
         windowSize={WINDOW_SIZE}
         initialNumToRender={hasFit ? INITIAL_ROWS_SHORT : INITIAL_ROWS}
         onLayout={(event) => setViewHeight(event.nativeEvent.layout.height)}

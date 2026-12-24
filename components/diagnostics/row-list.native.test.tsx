@@ -426,6 +426,21 @@ describe('the native hub row list', () => {
     },
   )
 
+  // A covered screen's list is detached: inserts would move its render window, and the scroll event
+  // that brings it back never comes.
+  it('anchors nothing while another screen covers it, and does again once that is gone', () => {
+    const navigation = stubNavigation(true)
+    renderList({ expandedId: 'b', onExpandedChange: vi.fn() }, navigation)
+    layOut()
+    expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+
+    navigation.emit('blur')
+    expect(scrollAnchor()).toBeUndefined()
+
+    navigation.emit('focus')
+    expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+  })
+
   // An insert pushes the last row past the render window until its next update; the first rows are
   // always rendered.
   it('keeps every row of a list that has fit rendered', () => {
