@@ -1564,7 +1564,7 @@ ran uncompiled, while `Select` and `Accordion` ran compiled.
   the E2E specs above. The Size bullet's boundary would have left
   `HubRowList`, `TurnTag`, `ActionIdChip` and `JSONViewer`'s `title`
   and `headerAction`, which 7b.5 imports, out of the lower one. The
-  lower one has 70 non-doc files and the upper one 59 on top of it.
+  lower one has 70 non-doc files and the upper one 62 on top of it.
   Planning's estimate of about 70 for the whole slice was low.
 - **The `debug` Level chip (D2)** is listed while debug-level capture
   is on or the buffer holds a `debug` entry; unlisted, the tab keeps
@@ -1749,6 +1749,20 @@ The tablet tier is the same AVD at `wm density 200`.
     than the screen blank until the user scrolls.
   - The top bar clips the "g" in "Diagnostics" and "App Settings".
   - `DELETE` and `OPTIONS` take two lines on the phone call row.
+
+### The desktop check
+
+2026-12-24, the Electron dev app against the mock LLM: every tab
+state, filter and key path held, and a hub covered by App Settings
+came back to its tab, open row and scroll place.
+
+- **Found and fixed,** all in the web `HubRowList`: rows missing for a
+  moment on coming back from a covering screen, or until the next
+  scroll when it was covered mid-scroll; a new body drawn over the rows
+  below for a frame; a gap for a frame on closing.
+- **Left as it is.** An open row that grows without a press, as when
+  its call completes, overlaps the row below for one frame. A list that
+  gets its first rows while covered is empty for one frame on return.
 
 ### Monitor outcomes
 
