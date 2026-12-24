@@ -5,7 +5,7 @@ import { JSONViewer } from '@/components/compounds/json-viewer'
 import { JSONBlock } from '@/components/ui/json-block'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
-import type { LogEntry, LogLevel } from '@/lib/diagnostics'
+import type { LogEntry, LogKind, LogLevel } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -54,7 +54,7 @@ function KindText({
   numberOfLines,
   className,
 }: {
-  kind: string
+  kind: LogKind
   numberOfLines?: number
   className?: string
 }): ReactElement {
@@ -65,11 +65,9 @@ function KindText({
       numberOfLines={numberOfLines}
       className={cn('font-mono font-normal', className)}
     >
-      {subsystem !== '' ? (
-        <RowText variant="muted" className="font-mono font-normal">
-          {`${subsystem}.`}
-        </RowText>
-      ) : null}
+      <RowText variant="muted" className="font-mono font-normal">
+        {`${subsystem}.`}
+      </RowText>
       <Text size="xs" className="font-mono font-normal text-fg-primary">
         {event}
       </Text>

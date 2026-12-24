@@ -1,5 +1,12 @@
 import type { ChipTone } from '@/components/ui/chip' // type-only: safe under the unit project
-import { LOG_SUBSYSTEMS, type LogEntry, type LogLevel, type LogSubsystem } from '@/lib/diagnostics'
+import {
+  LOG_SUBSYSTEMS,
+  subsystemOf,
+  type LogEntry,
+  type LogKind,
+  type LogLevel,
+  type LogSubsystem,
+} from '@/lib/diagnostics'
 import { LOGS_SLOT_DEFAULTS, type LogsSlot } from '@/lib/stores'
 
 import type { HubBadgeTone } from '../tab-badge' // type-only: safe under the unit project
@@ -14,11 +21,9 @@ export function logLevelTone(level: LogLevel): ChipTone {
   return LEVEL_TONE[level]
 }
 
-export function kindParts(kind: string): { subsystem: string; event: string } {
-  const dot = kind.indexOf('.')
-  return dot === -1
-    ? { subsystem: '', event: kind }
-    : { subsystem: kind.slice(0, dot), event: kind.slice(dot + 1) }
+export function kindParts(kind: LogKind): { subsystem: LogSubsystem; event: string } {
+  const subsystem = subsystemOf(kind)
+  return { subsystem, event: kind.slice(subsystem.length + 1) }
 }
 
 function kindMatches(entry: LogEntry, kind: string): boolean {
@@ -27,11 +32,10 @@ function kindMatches(entry: LogEntry, kind: string): boolean {
 
 /** Reads the live row. No filter enforces a minimum selection: an empty one hides every row. */
 export function logMatches(entry: LogEntry, slot: LogsSlot): boolean {
-  const subsystems: readonly string[] = slot.subsystems
   return (
     kindMatches(entry, slot.kind) &&
     slot.levels.includes(entry.level) &&
-    subsystems.includes(kindParts(entry.kind).subsystem) &&
+    slot.subsystems.includes(subsystemOf(entry.kind)) &&
     (slot.actionId === null || entry.actionId === slot.actionId)
   )
 }

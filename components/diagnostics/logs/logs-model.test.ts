@@ -209,10 +209,6 @@ describe('kindParts', () => {
     })
     expect(kindParts('app.main.nested')).toEqual({ subsystem: 'app', event: 'main.nested' })
   })
-
-  it('reads a kind with no dot as all event', () => {
-    expect(kindParts('orphan')).toEqual({ subsystem: '', event: 'orphan' })
-  })
 })
 
 describe('fieldsPreview', () => {
