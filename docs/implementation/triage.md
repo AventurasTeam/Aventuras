@@ -739,3 +739,19 @@ slice-planning gate forces its resolution before that slice is planned.
     `components/diagnostics/tab-model.ts` and again in
     `lib/actions/story-entries/scene-fields.ts` and
     `components/compounds/scene-edit-form.tsx`.
+
+- **`Cancel & leave` can come up when nothing is left.**
+  `useStoryLeaveGuard` (`hooks/use-story-leave-guard.ts`, `popLeaves`)
+  judges a pop by the one screen below it, past App Settings and the hub.
+  With another story's Story Settings there, a busy story's screen asks on
+  every pop, though its own reader is lower in the stack and still there
+  after it, and confirming cancels the turn for nothing. Seen in the
+  desktop app on 2026-12-24, after Slice 7b.4's review: the reader with a
+  turn running, the hub, App Settings, another story's Story Settings,
+  then the running story's Story Settings opened by the call the embedder
+  switch's `Resume` makes, and `Open Diagnostics Hub`. The Actions menu
+  alone no longer builds that stack. By reading, `Resume` still does, on
+  a switch that fails while the other story's settings are up; the story
+  can't be busy until that switch ends, so it takes a chapter close
+  started there afterwards. **Settled by** judging a pop by where it
+  lands, or by whether a screen of the story stays on the stack.
