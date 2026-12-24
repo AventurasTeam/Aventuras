@@ -11,7 +11,6 @@ import {
   type DiffCacheEntry,
   type DiffOutcome,
   type DiffWalk,
-  type HistoryRow,
   type UpdateDelta,
 } from '@/lib/history'
 
@@ -36,8 +35,6 @@ const voiceUpdate = (branchId: string, id: string): UpdateDelta => ({
   createdAt: 0,
 })
 
-const own = (delta: Delta): HistoryRow => ({ delta, via: { kind: 'own' } })
-
 const voiceEntry = (voice: string): DiffCacheEntry => ({
   old: { state: { voice: 'low' } },
   new: { state: { voice } },
@@ -59,13 +56,13 @@ type Outcomes = ReadonlyMap<string, DiffOutcome>
 
 function renderOutcomes(
   loader: DiffLoader,
-  rows: readonly HistoryRow[],
+  deltas: readonly Delta[],
   // Runs in a sibling's layout effect: after the hook's render commits, before its effects.
   beforeEffects: () => void = () => {},
 ) {
   // `returned` holds every map the hook handed out, so a flash between two checks shows.
   const seen: { current: Outcomes | null; returned: Outcomes[] } = { current: null, returned: [] }
-  function Probe({ shown }: { shown: readonly HistoryRow[] }) {
+  function Probe({ shown }: { shown: readonly Delta[] }) {
     seen.current = useDiffOutcomes(shown)
     seen.returned.push(seen.current)
     return null
@@ -75,7 +72,7 @@ function renderOutcomes(
     return null
   }
   const client = createQueryClient()
-  const tree = (shown: readonly HistoryRow[]) => (
+  const tree = (shown: readonly Delta[]) => (
     <QueryClientProvider client={client}>
       <DiffLoaderProvider value={loader}>
         <Probe shown={shown} />
@@ -83,8 +80,8 @@ function renderOutcomes(
       </DiffLoaderProvider>
     </QueryClientProvider>
   )
-  const view = render(tree(rows))
-  return { seen, setRows: (next: readonly HistoryRow[]) => view.rerender(tree(next)) }
+  const view = render(tree(deltas))
+  return { seen, setDeltas: (next: readonly Delta[]) => view.rerender(tree(next)) }
 }
 
 afterEach(cleanup)
@@ -98,8 +95,10 @@ describe('useDiffOutcomes', () => {
     const cache = createDiffCache({ walk })
     const d1 = voiceUpdate(B1, 'd1')
     await cache.populate(d1)
-    const { seen } = renderOutcomes(cache, [own(d1)], () => cache.evictBranch(B1))
-    await waitFor(() => expect(seen.current?.get('d1')).toEqual({ kind: 'entry', entry: HOARSE }))
+    const { seen } = renderOutcomes(cache, [d1], () => cache.evictBranch(B1))
+    await waitFor(() =>
+      expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: HOARSE }),
+    )
     expect(walk).toHaveBeenCalledTimes(2)
   })
 
@@ -108,9 +107,11 @@ describe('useDiffOutcomes', () => {
     const populate = vi.fn<DiffLoader['populate']>(async () => ({ kind: 'entry', entry: HOARSE }))
     const isCurrent = (_branchId: string, entry: DiffCacheEntry) => entry === HOARSE
     const { seen } = renderOutcomes({ peek, populate, isCurrent, onEvict: () => () => {} }, [
-      own(voiceUpdate(B1, 'd1')),
+      voiceUpdate(B1, 'd1'),
     ])
-    await waitFor(() => expect(seen.current?.get('d1')).toEqual({ kind: 'entry', entry: HOARSE }))
+    await waitFor(() =>
+      expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: HOARSE }),
+    )
     expect(populate).toHaveBeenCalledTimes(1)
   })
 
@@ -119,11 +120,11 @@ describe('useDiffOutcomes', () => {
     const d1 = voiceUpdate(B1, 'd1')
     await cache.populate(d1)
     const populate = vi.spyOn(cache, 'populate')
-    const { seen } = renderOutcomes(cache, [own(d1)])
-    expect(seen.current?.get('d1')).toEqual({ kind: 'entry', entry: GRAVELLY })
+    const { seen } = renderOutcomes(cache, [d1])
+    expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY })
     await settle()
     expect(populate).not.toHaveBeenCalled()
-    expect(seen.current?.get('d1')).toEqual({ kind: 'entry', entry: GRAVELLY })
+    expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY })
   })
 
   it("keys each row on its own delta's branch, so an eviction re-reads that branch's rows", async () => {
@@ -137,17 +138,19 @@ describe('useDiffOutcomes', () => {
     const d2 = voiceUpdate(B2, 'd2')
     await cache.populate(d1)
     await cache.populate(d2)
-    const { seen } = renderOutcomes(cache, [own(d1), own(d2)])
+    const { seen } = renderOutcomes(cache, [d1, d2])
     await settle()
-    expect(seen.current?.get('d2')).toEqual({ kind: 'entry', entry: GRAVELLY })
+    expect(seen.current?.get('br_2:d2')).toEqual({ kind: 'entry', entry: GRAVELLY })
 
     const populate = vi.spyOn(cache, 'populate')
     act(() => cache.evictBranch(B2))
-    await waitFor(() => expect(seen.current?.get('d2')).toEqual({ kind: 'entry', entry: HOARSE }))
+    await waitFor(() =>
+      expect(seen.current?.get('br_2:d2')).toEqual({ kind: 'entry', entry: HOARSE }),
+    )
     await settle()
     expect(walk).toHaveBeenCalledTimes(3)
     expect(populate.mock.calls.map(([delta]) => delta.id)).toEqual(['d2'])
-    expect(seen.current?.get('d1')).toEqual({ kind: 'entry', entry: GRAVELLY })
+    expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY })
   })
 
   it('keeps a re-read entry equal to the one it replaced, reading nothing when the rows change', async () => {
@@ -155,11 +158,15 @@ describe('useDiffOutcomes', () => {
     const walk = vi.fn<DiffWalk>(async () => walked({ d1: voiceEntry('gravelly') }))
     const cache = createDiffCache({ walk })
     const d1 = voiceUpdate(B1, 'd1')
-    const { seen, setRows } = renderOutcomes(cache, [own(d1)])
-    await waitFor(() => expect(seen.current?.get('d1')).toEqual({ kind: 'entry', entry: GRAVELLY }))
+    const { seen, setDeltas } = renderOutcomes(cache, [d1])
+    await waitFor(() =>
+      expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY }),
+    )
     act(() => cache.evictBranch(B1))
     await waitFor(() => expect(walk).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(seen.current?.get('d1')).toEqual({ kind: 'entry', entry: GRAVELLY }))
+    await waitFor(() =>
+      expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY }),
+    )
     await settle()
 
     // Slow, so a needless re-read would render the summary before it lands.
@@ -169,13 +176,13 @@ describe('useDiffOutcomes', () => {
       return read(delta)
     })
     const before = seen.returned.length
-    setRows([own(d1)])
+    setDeltas([d1])
     await settle()
     expect(populate).not.toHaveBeenCalled()
     expect(walk).toHaveBeenCalledTimes(2)
     expect(seen.returned.length).toBeGreaterThan(before)
     for (const outcomes of seen.returned.slice(before))
-      expect(outcomes.get('d1')).toEqual({ kind: 'entry', entry: GRAVELLY })
+      expect(outcomes.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY })
   })
 
   it('walks nothing again for an entry the LRU dropped when the rows change', async () => {
@@ -183,11 +190,13 @@ describe('useDiffOutcomes', () => {
     const walk = vi.fn<DiffWalk>(async () => walked({ d1: GRAVELLY, d0: HOARSE }))
     const cache = createDiffCache({ walk, capacity: 1 })
     const d1 = voiceUpdate(B1, 'd1')
-    const { seen, setRows } = renderOutcomes(cache, [own(d1)])
-    await waitFor(() => expect(seen.current?.get('d1')).toEqual({ kind: 'entry', entry: GRAVELLY }))
+    const { seen, setDeltas } = renderOutcomes(cache, [d1])
+    await waitFor(() =>
+      expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY }),
+    )
     expect(cache.peek(B1, 'd1')).toBeUndefined()
 
-    setRows([own(d1)])
+    setDeltas([d1])
     await settle()
     expect(walk).toHaveBeenCalledTimes(1)
   })
@@ -210,11 +219,28 @@ describe('useDiffOutcomes', () => {
         return outcome
       },
     }
-    const { seen } = renderOutcomes(loader, [own(voiceUpdate(B1, 'd1'))])
-    await waitFor(() => expect(seen.current?.get('d1')).toEqual({ kind: 'entry', entry: HOARSE }))
-    expect(seen.returned.map((outcomes) => outcomes.get('d1'))).not.toContainEqual({
+    const { seen } = renderOutcomes(loader, [voiceUpdate(B1, 'd1')])
+    await waitFor(() =>
+      expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: HOARSE }),
+    )
+    expect(seen.returned.map((outcomes) => outcomes.get('br_1:d1'))).not.toContainEqual({
       kind: 'entry',
       entry: GRAVELLY,
     })
+  })
+
+  it("holds a fork's copy of a delta apart from the delta it copies", async () => {
+    const walk = vi.fn<DiffWalk>(async ([delta]) =>
+      walked({ d1: delta.branchId === B1 ? GRAVELLY : HOARSE }),
+    )
+    const d1 = voiceUpdate(B1, 'd1')
+    const copy: UpdateDelta = { ...d1, branchId: B2 }
+    const { seen } = renderOutcomes(createDiffCache({ walk }), [d1, copy])
+    await waitFor(() =>
+      expect(Object.fromEntries(seen.current ?? [])).toEqual({
+        'br_1:d1': { kind: 'entry', entry: GRAVELLY },
+        'br_2:d1': { kind: 'entry', entry: HOARSE },
+      }),
+    )
   })
 })

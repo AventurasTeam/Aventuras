@@ -6,6 +6,7 @@ import type { Delta } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { formatEntryRef } from '@/lib/entry-refs'
 import {
+  deltaRowKey,
   diffProse,
   entryIdsOf,
   humanizeDelta,
@@ -113,7 +114,7 @@ function refIdsOfRows(
 ): string[] {
   const ids = new Set<string>()
   for (const row of rows) {
-    const outcome = outcomes.get(row.delta.id)
+    const outcome = outcomes.get(deltaRowKey(row.delta))
     const target = proseTarget(row, targetTable)
     if (outcome?.kind !== 'entry' || target == null) continue
     for (const id of refIdsOf(target.table, outcome.entry)) ids.add(id)
@@ -199,7 +200,8 @@ function HistoryTabForTarget({ branchId, targetTable, targetId, onOpenEntry }: H
   )
   const storeNames = useStoreNames(branchId, otherIds)
   useOtherEndChanges(storeNames, otherIds, search !== '', otherEndChanged)
-  const outcomes = useDiffOutcomes(chunks.rows)
+  const loaded = useMemo(() => chunks.rows.map((row) => row.delta), [chunks.rows])
+  const outcomes = useDiffOutcomes(loaded)
   const refIds = useMemo(
     () => refIdsOfRows(chunks.rows, outcomes, targetTable),
     [chunks.rows, outcomes, targetTable],
@@ -230,7 +232,8 @@ function HistoryTabForTarget({ branchId, targetTable, targetId, onOpenEntry }: H
         entryLabel,
         nowMs,
       })
-      const prose = changeProse(historyRow, outcomes.get(historyRow.delta.id), targetTable, lookups)
+      const outcome = outcomes.get(deltaRowKey(historyRow.delta))
+      const prose = changeProse(historyRow, outcome, targetTable, lookups)
       return prose == null ? view : { ...view, summary: prose }
     })
     return { rows: shown, mistyped: found }

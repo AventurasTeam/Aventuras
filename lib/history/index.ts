@@ -17,6 +17,7 @@ export type {
   CloseReviewStopped,
   CloseReviewTarget,
 } from './close-review-types'
+export { deltaRowKey } from './delta-key'
 export {
   createDiffCache,
   DIFF_CACHE_CAPACITY,
