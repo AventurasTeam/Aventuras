@@ -5,6 +5,7 @@ import { settingsTabHref } from '@/components/app-settings/settings-links'
 import { ScreenShell } from '@/components/shells/screen-shell'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Text } from '@/components/ui/text'
+import type { AboveStoryHref } from '@/hooks/use-above-story-navigate'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
 import { diagnosticsHubStore } from '@/lib/stores'
@@ -24,7 +25,7 @@ export type HubViewProps = {
   enabled: boolean
   onLeave: () => void
   /** The master-off link, given `settingsTabHref('diagnostics')`. */
-  onOpenSettings: (href: string) => void
+  onOpenSettings: (href: AboveStoryHref<'/settings'>) => void
   /** The route's `AppActionsMenu`. */
   actions?: ReactNode
 }
@@ -41,7 +42,7 @@ function HubTitle({ back }: { back: PushedBack | null }) {
   )
 }
 
-function MasterOff({ onOpenSettings }: { onOpenSettings: (href: string) => void }) {
+function MasterOff({ onOpenSettings }: Pick<HubViewProps, 'onOpenSettings'>) {
   return (
     <View className="flex-1 justify-center">
       <FilterEmptyState

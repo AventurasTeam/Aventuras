@@ -2,14 +2,12 @@
 import { NavigationContext } from '@react-navigation/native'
 import { cleanup, renderHook } from '@testing-library/react'
 import type { ComponentProps, ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assertType, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
 import { STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
 import { branchesStore, currentStoryStore, type BranchRow } from '@/lib/stores'
 
-import { DIAGNOSTICS_HUB_ROUTE_NAMES } from './story-stack'
-import { useAboveStoryNavigate } from './use-above-story-navigate'
+import { useAboveStoryNavigate, type AboveStoryHref } from './use-above-story-navigate'
 
 // Stubbed: the real package reaches react-native's Flow source, which the unit bundler can't parse.
 vi.mock('@react-navigation/native', async () => {
@@ -109,17 +107,14 @@ describe('useAboveStoryNavigate', () => {
   // The master-off link on a hub over the reader.
   it("pops back to an App Settings on the open story's stack", () => {
     openStory('story_1', 'br_1')
-    navigateFrom([LIBRARY, READER, APP_SETTINGS, HUB])(SETTINGS_LINK, APP_SETTINGS_ROUTE_NAMES)
+    navigateFrom([LIBRARY, READER, APP_SETTINGS, HUB])(SETTINGS_LINK)
     expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
     expect(router.push).not.toHaveBeenCalled()
   })
 
   it("pops back to an App Settings on the open story's Story Settings", () => {
     openStory('story_1', 'br_1')
-    navigateFrom([LIBRARY, STORY_SETTINGS, APP_SETTINGS, HUB])(
-      SETTINGS_LINK,
-      APP_SETTINGS_ROUTE_NAMES,
-    )
+    navigateFrom([LIBRARY, STORY_SETTINGS, APP_SETTINGS, HUB])(SETTINGS_LINK)
     expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
     expect(router.push).not.toHaveBeenCalled()
   })
@@ -127,23 +122,28 @@ describe('useAboveStoryNavigate', () => {
   // Popping to the Library's App Settings would remove the story's screens past both guards.
   it('pushes over an App Settings that sits below the open story', () => {
     openStory('story_1', 'br_1')
-    navigateFrom([LIBRARY, APP_SETTINGS, STORY_SETTINGS, READER, HUB])(
-      SETTINGS_LINK,
-      APP_SETTINGS_ROUTE_NAMES,
-    )
+    navigateFrom([LIBRARY, APP_SETTINGS, STORY_SETTINGS, READER, HUB])(SETTINGS_LINK)
     expect(router.push).toHaveBeenCalledWith(SETTINGS_LINK)
     expect(surfaceNavigate).not.toHaveBeenCalled()
   })
 
   it('looks for the surface it is given, not another on the story', () => {
     openStory('story_1', 'br_1')
-    navigateFrom([LIBRARY, HUB, READER, APP_SETTINGS])('/diagnostics', DIAGNOSTICS_HUB_ROUTE_NAMES)
+    navigateFrom([LIBRARY, HUB, READER, APP_SETTINGS])('/diagnostics')
     expect(router.push).toHaveBeenCalledWith('/diagnostics')
     expect(surfaceNavigate).not.toHaveBeenCalled()
   })
 
+  it('finds the surface of a link that carries a query', () => {
+    openStory('story_1', 'br_1')
+    const navigate = navigateFrom([LIBRARY, HUB, READER, APP_SETTINGS])
+    navigate('/diagnostics?branch=br_1')
+    expect(router.push).toHaveBeenCalledWith('/diagnostics?branch=br_1')
+    expect(surfaceNavigate).not.toHaveBeenCalled()
+  })
+
   it('pops back with no story open, having nothing to leave', () => {
-    navigateFrom([LIBRARY, HUB, APP_SETTINGS])('/diagnostics', DIAGNOSTICS_HUB_ROUTE_NAMES)
+    navigateFrom([LIBRARY, HUB, APP_SETTINGS])('/diagnostics')
     expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics')
     expect(router.push).not.toHaveBeenCalled()
   })
@@ -152,7 +152,6 @@ describe('useAboveStoryNavigate', () => {
     openStory('story_2', 'br_9')
     navigateFrom([LIBRARY, READER, APP_SETTINGS, HUB], { storyId: 'story_1', branchId: 'br_1' })(
       SETTINGS_LINK,
-      APP_SETTINGS_ROUTE_NAMES,
     )
     expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
     expect(router.push).not.toHaveBeenCalled()
@@ -164,7 +163,7 @@ describe('useAboveStoryNavigate', () => {
     navigateFrom([LIBRARY, FORK_READER, APP_SETTINGS, HUB], {
       storyId: 'story_1',
       branchId: 'br_1',
-    })(SETTINGS_LINK, APP_SETTINGS_ROUTE_NAMES)
+    })(SETTINGS_LINK)
     expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
     expect(router.push).not.toHaveBeenCalled()
   })
@@ -172,12 +171,12 @@ describe('useAboveStoryNavigate', () => {
   it("counts the open story's other branches from the branches store", () => {
     openStory('story_1', 'br_1')
     const navigate = navigateFrom([LIBRARY, FORK_READER, HUB, APP_SETTINGS])
-    navigate('/diagnostics', DIAGNOSTICS_HUB_ROUTE_NAMES)
+    navigate('/diagnostics')
     expect(router.push).toHaveBeenCalledWith('/diagnostics')
 
     router.push.mockReset()
     branchesStore.hydrate('story_1', [branchRow('br_1'), branchRow('br_2')])
-    navigate('/diagnostics', DIAGNOSTICS_HUB_ROUTE_NAMES)
+    navigate('/diagnostics')
     expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics')
     expect(router.push).not.toHaveBeenCalled()
   })
@@ -185,7 +184,7 @@ describe('useAboveStoryNavigate', () => {
   it('reads the open story at the press, not at the render', () => {
     const navigate = navigateFrom([LIBRARY, APP_SETTINGS, READER])
     openStory('story_1', 'br_1')
-    navigate(SETTINGS_LINK, APP_SETTINGS_ROUTE_NAMES)
+    navigate(SETTINGS_LINK)
     expect(router.push).toHaveBeenCalledWith(SETTINGS_LINK)
     expect(surfaceNavigate).not.toHaveBeenCalled()
   })
@@ -195,7 +194,7 @@ describe('useAboveStoryNavigate', () => {
     const routes = [LIBRARY, READER, APP_SETTINGS]
     const navigate = navigateFrom(routes)
     routes.splice(1, 2, APP_SETTINGS, READER)
-    navigate(SETTINGS_LINK, APP_SETTINGS_ROUTE_NAMES)
+    navigate(SETTINGS_LINK)
     expect(router.push).toHaveBeenCalledWith(SETTINGS_LINK)
     expect(surfaceNavigate).not.toHaveBeenCalled()
   })
@@ -203,8 +202,20 @@ describe('useAboveStoryNavigate', () => {
   // Storybook: no stack to read, and the surface navigate pushes there itself.
   it('surface-navigates with no navigator', () => {
     openStory('story_1', 'br_1')
-    navigateFrom(null)(SETTINGS_LINK, APP_SETTINGS_ROUTE_NAMES)
+    navigateFrom(null)(SETTINGS_LINK)
     expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
     expect(router.push).not.toHaveBeenCalled()
+  })
+})
+
+// Pinned at typecheck: an unused @ts-expect-error fails `tsc`, so a loosened link fails the build.
+describe('AboveStoryHref', () => {
+  it('is a link to App Settings or the hub, or to the one it names', () => {
+    assertType<AboveStoryHref>('/settings?tab=diagnostics')
+    assertType<AboveStoryHref>('/diagnostics')
+    // @ts-expect-error — a story's screen isn't a surface above it.
+    assertType<AboveStoryHref>('/reader-composer/br_1')
+    // @ts-expect-error — the hub's link where an App Settings one is wanted.
+    assertType<AboveStoryHref<'/settings'>>('/diagnostics')
   })
 })
