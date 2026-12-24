@@ -91,7 +91,7 @@
       "buffer": "No HTTP calls captured yet — trigger a turn or wait for a background call.",
       "filters": "No calls match your filters",
       "filtersWithTag": "No calls match your filters for Turn {{id}}",
-      "focusHidden": "The URL filter “{{search}}” hides the call you came to see.",
+      "focusHidden": "The URL or body filter “{{search}}” hides the call you came to see.",
       "clearFilters": "Clear filters",
       "clearOtherFilters": "Clear other filters",
       "clearActionId": "Clear actionId",

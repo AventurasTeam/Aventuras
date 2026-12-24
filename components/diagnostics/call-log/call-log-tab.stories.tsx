@@ -37,7 +37,7 @@ const REOPEN_HUB = 'Close and reopen the hub'
 
 const WAITING = 'Waiting for response…'
 const NO_MATCH = 'No calls match your filters'
-const FOCUS_HIDDEN = 'The URL filter “anthropic” hides the call you came to see.'
+const FOCUS_HIDDEN = 'The URL or body filter “anthropic” hides the call you came to see.'
 const SHEET_TITLE = 'HTTP · GET · api.example.com · 14:02:17'
 // Taller than the frame once expanded.
 const TALL_BODY = JSON.stringify({
