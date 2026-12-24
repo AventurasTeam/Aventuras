@@ -947,7 +947,8 @@ over `httpCalls`, newest `startedAt` first.
   focus.
 - **An arrival's focus.** Scrolled into view and, on tablet and desktop,
   expanded; on phone its Sheet opens once. The focus clears once
-  scrolled to, or when the search changes.
+  scrolled to, or when the user types in the search, which also closes
+  the row the arrival opened.
 - **The Turn tag.** `TurnTag`: a removable `accent` Tag reading
   `Turn: <short id> ×`, in the secondary cluster; × calls `onClear`,
   which clears the slot's `actionId` and keeps every nudged value
@@ -1595,19 +1596,26 @@ ran uncompiled, while `Select` and `Accordion` ran compiled.
 
 The developer hasn't ruled on these yet.
 
-- **`HubRowList` on web absorbs a mid-scroll first measurement.** A
-  row that the user's scroll mounts takes its real height without a
-  correction, as does a closed row measuring again after it
-  unmounted. Inserts and later size changes above the view are still
-  corrected, at rest if the user is scrolling. The alternative,
-  correcting these first measurements too, moved the view 440 px once
+- **`HubRowList` on web corrects for no row the scroll mounts.** Any
+  row that the user's scroll mounts takes its height without a
+  correction, whether it was never measured or was resized while
+  unmounted. Inserts, and size changes of rows already mounted, are
+  still corrected above the view, at rest if the user is scrolling. The
+  alternative, correcting for those rows too, moved the view 440 px once
   the user stopped in a measured case, against about 8 px a row while
   moving.
+- **A correction owed on web belongs to the rows it pushed,** so
+  scrolling up past what arrived or grew drops it. Alternative: pay it
+  whole at rest, which moves rows that nothing had pushed.
 - **A closed top row hands the anchor on.** When the row at the top of
   the view closes and no longer reaches the top, the row after it is
-  held, so the header just pressed stays. The alternative, always
+  held if it was in view, so the header just pressed stays; otherwise
+  the closed row's own header comes to the top. The alternative, always
   holding the top row by its start, moved that header from 61 px to
   -259 px.
+- **A top row that leaves the list hands it on too.** When a filter
+  hides the row at the top of the view on web, the next row still listed
+  is held. Alternative: hold nothing.
 - **A filled `Tag`'s × and its focus ring take the tone's label
   colour,** since the muted × and `--focus-ring` vanish into the fill
   ([Focus](../../../../ui/foundations/color.md#focus)). Alternatives:
@@ -1693,15 +1701,17 @@ The developer hasn't ruled on these yet.
   `log-row`), so each shipped its test before its tab existed. The tab
   stories keep the tab-level plays the criteria name.
 - **The registry's unit tests mock every body and badge module it
-  imports (I25)**, `tabs.test.ts` and `hub-tab-strip.test.tsx`, since
-  the unit project can't import RN components.
+  imports (I25)**, `tabs.test.ts`, `hub-tab-strip.test.tsx` and
+  `hub-route.test.tsx`, since the unit project can't import RN
+  components.
 - **The rows draw canon's leading chevron (I26)** on tablet and
   desktop, with their own expansion on web and native and no
   `Accordion`, since the first task's web check failed.
   `AccordionTrigger` doesn't change.
 - **`Clear URL` and `Clear Kind` keep the arrival's focus (I27).** They
-  clear the text, and the row is then scrolled to and expanded, or its
-  Sheet opened; typing in the field still drops the focus. The brief's
+  clear the text and add the row's own values back to the other filters,
+  and the row is then scrolled to and expanded, or its Sheet opened;
+  typing in the field still drops the focus. The brief's
   "the focus clears … when the search changes" would drop the very
   row the user cleared the search to see.
 - **[Slice 7b.1](./01-capture-engine.md)'s sink records which bodies
@@ -1746,10 +1756,19 @@ The tablet tier is the same AVD at `wm density 200`.
   update-depth error under a steady stream of calls. The phone call
   row's method cell grows with its text, so `DELETE` and `OPTIONS` keep
   to one line.
+- **TalkBack,** run on the same AVD at the review. A call row reads
+  `13:12:45, POST, 200, 0.00s, <url>`, a failed one `Failed` in place of
+  the code; a log row its time, level and kind; a State chip
+  `selected, in-flight`; an open tab option
+  `selected, Call log, 9, errors present`; the run chip `Turn act_…`.
+  The closed tab Select reads `Diagnostics tab, Combo Box`, never the
+  active tab
+  ([roadmap](../../../roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
+  The search fields weren't heard.
 - **Not run.** A `debug` log row (debug capture is off in the seed); a
   real `DELETE` call (no code sends one); a fling up over rows never
-  drawn (the list had drawn every row above); TalkBack (names were
-  read from UI dumps); a release build or a physical phone.
+  drawn (the list had drawn every row above); a release build or a
+  physical phone.
 - **Left as it is.** All are filed in [triage](../../../triage.md#inbox).
   - On a native tablet, pressing a row below an open one whose header
     is off screen moves the pressed header by the closing body's height
@@ -1772,8 +1791,8 @@ came back to its tab, open row and scroll place.
   moment on coming back from a covering screen, or until the next
   scroll when it was covered mid-scroll; a new body drawn over the rows
   below for a frame; a gap for a frame on closing.
-- **Left as it is.** An open row that grows without a press, as when
-  its call completes, overlaps the row below for one frame. A list that
+- **Left as it is.** An open row that grows by its own state, with no
+  render of the list, overlaps the row below for one frame. A list that
   gets its first rows while covered is empty for one frame on return.
 
 ### Monitor outcomes
@@ -1798,8 +1817,8 @@ came back to its tab, open row and scroll place.
   native focus lands at any distance (188 rows in 4.0 s on the dev
   bundle, before the last fix to how it lands). `onFocusDone` doesn't
   prove the row was reached: the row leaving the list ends a focus too,
-  as a drag or opening another row does on native, and web gives up
-  after 120 frames.
+  and so does the user's own scroll (on native, a drag), or opening
+  another row on native. Web gives up after 120 frames.
 - **7b.5:** its delta viewer takes `sheetAction` in the drawer as well
   as the phone Sheet, so the title, two lines at most, gives way to the
   button at every tier. Check that the time still shows.
@@ -1859,16 +1878,11 @@ came back to its tab, open row and scroll place.
 - **7b.6:** an embedded row's pane needs a minimum width: at 360 px
   with a trailing action, a log row's kind column is 0 px.
 - **7b.6:** a host that holds its own expansion (no `expandedId`) gets
-  a jump at rest on web (320 px measured): open a row, scroll until it
-  unmounts, open another so the first closes, scroll back. On native
-  it gets no hold either, since the list doesn't know a row is open:
-  on a phone, arriving rows can unmount the open row, so its Sheet
-  vanishes and later reopens by itself.
-- **7b.6:** once it sends arrivals into the Call log and Logs: on
-  phone, typing in the search ends the arrival (`focusId`) but leaves
-  its row in the slot's `expandedId`, so the row is open after the
-  window widens. Clear both in the two tabs' search handlers.
-- **7b.6:** `HubRowList`'s native rows are memoized, and skip a render
+  no hold on native, since the list doesn't know a row is open: on a
+  phone, arriving rows can unmount the open row, so its Sheet vanishes
+  and later reopens by itself
+  ([7b.6 → Open questions](./06-per-turn-inspector.md#open-questions)).
+- **7b.6:** `HubRowList`'s rows are memoized, and skip a render
   only while `renderRow` and their item keep their identity. The pane
   ticks `now` every 200 ms, so a `renderRow` that captures it
   re-renders every mounted row, an open Sheet included.
