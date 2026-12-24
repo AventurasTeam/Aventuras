@@ -497,8 +497,8 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
 - **One hub per story stack.** The hub entry pops back to a hub in the
   stack only when that hub sits on the story's stack, and pushes one over
   the current screen otherwise: Slice 7.15's rule for
-  `Open App Settings`. The story is the menu's `story` prop, else the
-  open story in the stores; with none open it pops back. The same rule
+  `Open App Settings`. The story is the open one in the stores, never
+  the menu's `story` prop; with none open it pops back. The same rule
   covers App Settings' hub entry, the hub's own `Open App Settings` and
   the master-off state's link. `surfaceOnStoryStack`
   (`hooks/story-stack.ts`) takes the route names, which

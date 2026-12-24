@@ -732,9 +732,9 @@ Tabs, and any detail a tab pushes, are state.
   stack would remove a busy story's screens past both leave guards, as
   from Library → hub → App Settings → a story row on its Embedding
   models tab → that story's reader, with a turn running.
-  - **Which story.** The menu's `story` prop where the surface has one,
-    as today; else the open story, from `currentStoryStore` with its
-    branches from `branchesStore`. With no open story there is nothing
+  - **Which story.** The open story, from `currentStoryStore` with its
+    branches from `branchesStore`, never the menu's `story` prop
+    ([R19](#developer-decisions)). With no open story there is nothing
     to leave, and the entry pops back.
   - **The same rule covers the surfaces with no `story` prop**: the hub
     entry on App Settings, `Open App Settings` on the hub, and the
@@ -1598,6 +1598,22 @@ ran uncompiled, while `Select` and `Accordion` ran compiled.
 - **The pushed title is canon's `Diagnostics · <Subtitle>` (D4)**, not
   App Settings' phone breadcrumb. The arrow and Android's Back step
   the detail back.
+- **The Actions menu follows the open story (R19, 2026-12-24).** The
+  brief and C2 took the menu's `story` prop first. App Settings'
+  Embedding models rows show another story's Story Settings without
+  opening that story, and from there `Open App Settings` and
+  `Open Diagnostics Hub`, pressed in turn, added a screen a press: ten
+  deep after six. `useAboveStoryNavigate` now takes no story and reads
+  the open one, as canon already said, and the stack never passes four. So
+  `Open App Settings` on that screen pops back and closes it, once its
+  unsaved-changes guard has asked. The `story` prop still builds `GO TO`
+  and `STORY TOOLS`.
+- **React Native's `VirtualizedList` stays patched (R20, 2026-12-24)**
+  (`patches/@react-native__virtualized-lists.patch`), with one upstream
+  fix backported and one change of ours, so that the native list's
+  render window stays with the rows in view. What the React Native
+  upgrade does with it is in [followups](../../../../followups.md#ux).
+  The alternative was to file the faults and wait for the upgrade.
 
 ### Provisional choices
 
@@ -1652,12 +1668,6 @@ The developer hasn't ruled on these yet.
   the top no new rows show until that row closes. Alternative: the tab
   hosts the phone Sheet outside the list, which changes the row contract
   7b.6 embeds.
-- **React Native's `VirtualizedList` is patched**
-  (`patches/@react-native__virtualized-lists.patch`), with one upstream
-  fix backported and one change of ours, so that the native list's
-  render window stays with the rows in view. What the React Native
-  upgrade does with it is in [followups](../../../../followups.md#ux).
-  Alternative: file the faults and wait for the upgrade.
 - **A store subscriber's fault never reaches the code that writes,** on
   the diagnostics store and the hub's alike; it is reported on the
   console, once a burst (`lib/diagnostics/core/guard-subscribers.ts`,
