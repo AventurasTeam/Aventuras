@@ -478,8 +478,10 @@ slice-planning gate forces its resolution before that slice is planned.
   - `docs/ui/patterns/README.md:65` cites "the Group C rule", which no
     canon doc defines; the rule is
     [Tab-strip overflow rule](../ui/patterns/tabs.md#tab-strip-overflow-rule).
-  - `docs/observability.md:1519` says `Open Diagnostics Hub` is reachable
-    from every screen's top bar, though the hub's own menu omits it
+  - `docs/observability.md` →
+    [UI placement](../observability.md#ui-placement) says
+    `Open Diagnostics Hub` is reachable from every screen's top bar,
+    though the hub's own menu omits it
     (`components/compounds/app-actions-menu.tsx`, `onHub`).
 
 - **An unbadged tab label sits 1 px lower than a badged one.** On
@@ -561,3 +563,31 @@ slice-planning gate forces its resolution before that slice is planned.
   nothing, while `ListRow` and the hub rows hover with `--tint-hover`.
   Found in Slice 7b.4 (2026-12-24). **Settled by** a recipe that names
   `--tint-hover`, and the option rows moving to it.
+
+- **Muted text on a pressed row falls below its floor.** Under
+  `--tint-press` over the canvas, `--fg-muted` is under `color.md`'s 3:1
+  floor in default-dark, parchment, tokyo-night, cyberpunk and aventuras
+  (2.60 at the lowest), and `--fg-secondary` under 4.5:1 in
+  catppuccin-latte (4.08), on every canvas row that presses with that
+  tint; `color.md`
+  [defers the pressed state](../ui/foundations/color.md#active--pressed-state).
+  Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
+  primary text while pressed, or ruling a press too brief for the floors.
+
+- **The diagnostics wireframe and drawings differ from the app in small
+  ways.** Found at Slice 7b.4's review (2026-12-24). **Settled by**
+  correcting each:
+  - [Row state-aware visual](../ui/screens/diagnostics/diagnostics.md#row-state-aware-visual-tab-3)
+    says the in-flight dot fades out as the chip fades in; only the new
+    mark fades in (`StatusSlot`,
+    `components/diagnostics/call-log/call-log-row.tsx`).
+  - The wireframe's tablet tier draws the Call log and Logs filter rows
+    on one line at 768 px, where canon puts the search on its own row
+    below 1024 px
+    ([Cross-tier overflow rule](../ui/patterns/toolbar.md#cross-tier-overflow-rule)).
+  - The
+    [Two-pane shape](../ui/screens/diagnostics/diagnostics.md#two-pane-shape-per-turn-inspector)
+    drawing has a lowercase `warn`; a log row shows `WARN`.
+  - Canon and the wireframe draw run ids as `tr_a3kf`; the app shows the
+    six characters after `act_` (`shortActionId`,
+    `components/diagnostics/format.ts`).
