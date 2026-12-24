@@ -159,80 +159,97 @@ describe('diagnosticsHubStore', () => {
   })
 })
 
+/** A released label goes in a microtask, so that the report replacing it is the only write. */
+async function release(...releases: (() => void)[]): Promise<void> {
+  for (const run of releases) run()
+  await Promise.resolve()
+}
+
 describe('badge labels', () => {
-  it("shows a tab's newest live report, and the earlier one's once the newest is released", () => {
+  it("shows a tab's newest live report, and the earlier one's once the newest is released", async () => {
     report('calls', '3')
     const releaseNewest = report('calls', '5, errors present')
     expect(hub().badgeLabels).toStrictEqual({ calls: '5, errors present' })
 
-    releaseNewest()
+    await release(releaseNewest)
 
     expect(hub().badgeLabels).toStrictEqual({ calls: '3' })
   })
 
-  it('keeps the newest report when an earlier one is released, and drops the tab with none left', () => {
+  it('keeps the newest report when an earlier one is released, and drops the tab with none left', async () => {
     const releaseEarlier = report('calls', '3')
     const releaseNewest = report('calls', '5, errors present')
 
-    releaseEarlier()
+    await release(releaseEarlier)
     expect(hub().badgeLabels).toStrictEqual({ calls: '5, errors present' })
 
-    releaseNewest()
+    await release(releaseNewest)
     expect(hub().badgeLabels).toStrictEqual({})
   })
 
-  it('drops nothing more for a release run twice', () => {
+  it('drops nothing more for a release run twice', async () => {
     report('calls', '3')
-    const release = report('calls', '4')
+    const releaseNewest = report('calls', '4')
 
-    release()
-    release()
+    await release(releaseNewest, releaseNewest)
 
     expect(hub().badgeLabels).toStrictEqual({ calls: '3' })
   })
 
-  it("keeps each tab's reports to itself", () => {
+  it("keeps each tab's reports to itself", async () => {
     const releaseCalls = report('calls', '3')
     report('logs', '7, warnings present')
 
-    releaseCalls()
+    await release(releaseCalls)
 
     expect(hub().badgeLabels).toStrictEqual({ logs: '7, warnings present' })
   })
 
-  it('leaves the state as it was for a report repeating the label shown', () => {
+  it('leaves the state as it was for a report repeating the label shown', async () => {
     report('calls', '3')
     const before = hub()
 
     const releaseRepeat = report('calls', '3')
     expect(hub()).toBe(before)
 
-    releaseRepeat()
+    await release(releaseRepeat)
     expect(hub()).toBe(before)
   })
 
   // Two hubs over one store normally report the same text.
-  it('keeps the label while the later of two equal reports is live', () => {
+  it('keeps the label while the later of two equal reports is live', async () => {
     const releaseEarlier = report('calls', '3')
     const releaseLater = report('calls', '3')
 
-    releaseEarlier()
+    await release(releaseEarlier)
     expect(hub().badgeLabels).toStrictEqual({ calls: '3' })
 
-    releaseLater()
+    await release(releaseLater)
     expect(hub().badgeLabels).toStrictEqual({})
   })
 
-  it('forgets every report on reset(), and a release from before it leaves a later report', () => {
+  // A badge whose text changes releases its report and makes the next in one go.
+  it.each([1, 2])('changes a label in one update with %i hubs reporting it', async (hubs) => {
+    const releases = Array.from({ length: hubs }, () => report('calls', '3'))
+    const updates = recordUpdates()
+
+    const settled = release(...releases)
+    for (let i = 0; i < hubs; i++) report('calls', '4')
+    await settled
+
+    expect(updates.map((state) => state.badgeLabels)).toStrictEqual([{ calls: '4' }])
+  })
+
+  it('forgets every report on reset(), and a release from before it leaves a later report', async () => {
     const releaseOld = report('calls', '3')
 
     diagnosticsHubStore.reset()
     expect(hub().badgeLabels).toStrictEqual({})
 
     const releaseNew = report('calls', '9')
-    releaseOld()
+    await release(releaseOld)
     expect(hub().badgeLabels).toStrictEqual({ calls: '9' })
-    releaseNew()
+    await release(releaseNew)
     expect(hub().badgeLabels).toStrictEqual({})
   })
 })

@@ -111,12 +111,10 @@ function reportBadgeLabel(tab: HubTabId, text: string): () => void {
   badgeReports.set(tab, [...(badgeReports.get(tab) ?? []), report])
   publishBadgeLabel(tab)
   return () => {
-    const reports = badgeReports.get(tab)
-    if (reports === undefined || !reports.includes(report)) return
-    const rest = reports.filter((held) => held !== report)
-    if (rest.length === 0) badgeReports.delete(tab)
-    else badgeReports.set(tab, rest)
-    publishBadgeLabel(tab)
+    const live = (badgeReports.get(tab) ?? []).filter((held) => held !== report)
+    badgeReports.set(tab, live)
+    // Later, so a badge that releases one text to report the next writes once.
+    queueMicrotask(() => publishBadgeLabel(tab))
   }
 }
 
@@ -160,7 +158,7 @@ export const diagnosticsHubStore = {
   bumpFocusTick: (): void => {
     store.setState((state) => ({ focusTick: state.focusTick + 1 }))
   },
-  /** Returns the release; HubTabBadge alone calls it. */
+  /** Returns the release. */
   reportBadgeLabel,
   reset: (): void => {
     nextSelectionSeq()
