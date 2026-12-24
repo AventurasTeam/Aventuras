@@ -845,6 +845,7 @@ Four flavors, mirroring Tab 4:
   expanded (on phone, its Sheet opens); typing in the field drops the
   focus instead.
 
+All four render below the filter row, in place of the call list.
 Every filter starts all-on; `Clear filters` and `Clear other
 filters` return to that.
 
@@ -1121,8 +1122,8 @@ Four flavors:
   (on phone, its Sheet opens); typing in the field drops the focus
   instead.
 
-The last three render below the filter row, replacing the log list
-area. Every filter starts all-on. `Clear filters` resets Level /
+All four render below the filter row, replacing the log list area.
+Every filter starts all-on. `Clear filters` resets Level /
 Subsystem / Kind to their defaults; `Clear actionId` removes the Turn
 Tag chip; `Clear other filters` preserves the Turn chip while
 resetting the others.

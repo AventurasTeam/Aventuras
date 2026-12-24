@@ -407,7 +407,7 @@
 
   /* Mode-specific visibility for log-list contents */
   body[data-mode="hub-empty"] .log-list,
-  body[data-mode="hub-empty"] .toolbar { display: none; }
+  body[data-mode="hub-empty"] .tab-body-delta-log .toolbar { display: none; }
   body[data-mode="hub-empty"] .empty-buffer-pane { display: block; }
 
   body[data-mode="hub-no-match"] .log-list { display: none; }
@@ -498,7 +498,7 @@
     <button class="rb-btn" data-mode-btn="hub-no-story">Story-anchored, no story</button>
     <button class="rb-btn" data-mode-btn="master-off">Master toggle off</button>
   </span>
-  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. hub-tablet and hub-phone draw the tab Select, open, on every tab. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-bodies-evicted / hub-not-captured. Tab 3 and Tab 4 add hub-focus-hidden. Tab 5 adds hub-all-branches. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
+  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. hub-tablet and hub-phone draw the tab Select, open, on every tab. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-no-match / hub-empty / hub-bodies-evicted / hub-not-captured. Tab 3 and Tab 4 add hub-focus-hidden. Tab 5 adds hub-all-branches. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
 </div>
 
 <div class="vp-stage">
@@ -1204,6 +1204,19 @@
               <span class="crp-duration">0.71s</span>
               <span class="crp-action empty">—</span>
               <span class="crp-url">https://api.openai.com/v1/embeddings</span>
+            </div>
+          </div>
+
+          <!-- Empty state — buffer empty -->
+          <div class="empty-pane empty-buffer-pane">
+            <p>No HTTP calls captured yet — trigger a turn or wait for a background call.</p>
+          </div>
+
+          <!-- Empty state — filters hide all (non-actionId variant) -->
+          <div class="empty-pane empty-no-match-pane">
+            <p>No calls match your filters</p>
+            <div class="empty-actions">
+              <button class="empty-action">Clear filters</button>
             </div>
           </div>
 
