@@ -256,7 +256,9 @@ export const ChildrenReplaceBody: Story = {
     const both: JSONViewerProps = { ...CONTROLLED, title: 'a', data: 1, children: null }
     // @ts-expect-error one of the two is required.
     const neither: JSONViewerProps = { ...CONTROLLED, title: 'a' }
-    expect([both, neither]).toHaveLength(2)
+    // @ts-expect-error an undefined body would leave the viewer empty.
+    const empty: JSONViewerProps = { ...CONTROLLED, title: 'a', children: undefined }
+    expect([both, neither, empty]).toHaveLength(3)
   },
 }
 
@@ -299,6 +301,9 @@ function HeaderActionHarness() {
   return (
     <View className="items-start gap-3 p-6">
       <TierMark />
+      <Button onPress={() => setOpen(true)}>
+        <Text>Reopen</Text>
+      </Button>
       <JSONViewer
         open={open}
         onOpenChange={(next) => {
@@ -367,5 +372,145 @@ export const HeaderActionOnPhone: Story = {
     expect(recordOpenChange.mock.invocationCallOrder[0]).toBeLessThan(
       headerActionPress.mock.invocationCallOrder[0],
     )
+  },
+}
+
+const phoneAction = () =>
+  screen.findByRole('button', { name: 'Open in inspector' }, { timeout: 5000 })
+const viewerGone = () =>
+  waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), { timeout: 5000 })
+
+/** The closing phone Sheet keeps its button, focused: only an opening's first press acts. */
+export const HeaderActionRunsOncePerOpening: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <HeaderActionHarness />,
+  beforeEach: clearHeaderActionSpies,
+  play: async () => {
+    await waitForTier('phone')
+    const action = await phoneAction()
+    action.focus()
+    await userEvent.keyboard('{Enter}{Enter}{Enter}')
+    await viewerGone()
+    expect(headerActionPress).toHaveBeenCalledTimes(1)
+    expect(recordOpenChange.mock.calls).toEqual([[false]])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reopen' }))
+    await userEvent.dblClick(await phoneAction())
+    await viewerGone()
+    expect(headerActionPress).toHaveBeenCalledTimes(2)
+    expect(recordOpenChange.mock.calls).toEqual([[false], [false]])
+  },
+}
+
+const LOG_TITLE = 'Log fields · provider.reply_cut_off · 10:42:07'
+// As long as the app's longest kinds, 48 characters.
+const LONG_LOG_TITLE = 'Log fields · action_layer.regenerate_follow_up_sweep_rejected · 10:42:07'
+
+/** How many lines the text runs to, any a clamp has cut included. */
+function lineCount(element: HTMLElement): number {
+  const range = document.createRange()
+  range.selectNodeContents(element)
+  return new Set(Array.from(range.getClientRects(), ({ top }) => Math.round(top))).size
+}
+
+async function findTitle(title: string): Promise<HTMLElement> {
+  const dialog = await screen.findByRole('dialog', { name: title }, { timeout: 5000 })
+  return within(dialog).getByText(title)
+}
+
+/** The header's controls follow the title in their order, on its centre line and in the header. */
+function expectControlsBeside(text: HTMLElement, controls: string[]) {
+  const centreOf = ({ top, bottom }: DOMRect) => (top + bottom) / 2
+  const header = headerRow(screen.getByRole('dialog'))
+  let left = text.getBoundingClientRect()
+  for (const name of controls) {
+    const control = within(header).getByRole('button', { name }).getBoundingClientRect()
+    expect(control.left).toBeGreaterThanOrEqual(left.right)
+    expect(Math.abs(centreOf(control) - centreOf(text.getBoundingClientRect()))).toBeLessThan(1)
+    left = control
+  }
+  expect(left.right).toBeLessThanOrEqual(header.getBoundingClientRect().right)
+}
+
+async function expectWholeOnTwoLines(title: string, controls: string[] = []) {
+  const text = await findTitle(title)
+  expect(lineCount(text)).toBe(2)
+  expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight)
+  expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth)
+  expectControlsBeside(text, controls)
+}
+
+/** A title too long for one line of a phone wraps, so what it ends with still shows. */
+export const TitleWrapsOnPhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <JSONViewerHarness title={LOG_TITLE} data={{ a: 1 }} initialOpen />,
+  play: async () => {
+    await expectWholeOnTwoLines(LOG_TITLE)
+  },
+}
+
+/** A kind too long for the rest of its line breaks inside, so the time keeps the second line. */
+export const LongKindBreaksInTheTitle: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  render: () => <JSONViewerHarness title={LONG_LOG_TITLE} data={{ a: 1 }} initialOpen />,
+  play: async () => {
+    await expectWholeOnTwoLines(LONG_LOG_TITLE)
+  },
+}
+
+/** The same on the narrowest phone, 320 px. */
+export const LongKindOnTheNarrowestPhone: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => <JSONViewerHarness title={LONG_LOG_TITLE} data={{ a: 1 }} initialOpen />,
+  play: async () => {
+    await expectWholeOnTwoLines(LONG_LOG_TITLE)
+  },
+}
+
+const HEADER_ACTION = { label: 'Open in inspector', onPress: () => {} }
+
+export const TitleWrapsBesideAPhoneAction: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  render: () => (
+    <JSONViewerHarness title={LOG_TITLE} headerAction={HEADER_ACTION} data={{ a: 1 }} initialOpen />
+  ),
+  play: async () => {
+    await expectWholeOnTwoLines(LOG_TITLE, [HEADER_ACTION.label])
+  },
+}
+
+/** Two lines are the most a title takes, however little the action leaves it. */
+export const OverlongTitleStopsAtTwoLines: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => (
+    <JSONViewerHarness
+      title={LONG_LOG_TITLE}
+      headerAction={HEADER_ACTION}
+      data={{ a: 1 }}
+      initialOpen
+    />
+  ),
+  play: async () => {
+    const text = await findTitle(LONG_LOG_TITLE)
+    const lines = lineCount(text)
+    expect(lines).toBeGreaterThan(2)
+    expect(Math.round((text.clientHeight / text.scrollHeight) * lines)).toBe(2)
+    expectControlsBeside(text, [HEADER_ACTION.label])
+  },
+}
+
+export const TitleWrapsInTheDrawer: Story = {
+  render: () => (
+    <JSONViewerHarness title={LOG_TITLE} headerAction={HEADER_ACTION} data={{ a: 1 }} initialOpen />
+  ),
+  play: async () => {
+    await expectWholeOnTwoLines(LOG_TITLE, [HEADER_ACTION.label, t('common:jsonViewer.close')])
+  },
+}
+
+export const LongKindInTheDrawer: Story = {
+  render: () => <JSONViewerHarness title={LONG_LOG_TITLE} data={{ a: 1 }} initialOpen />,
+  play: async () => {
+    await expectWholeOnTwoLines(LONG_LOG_TITLE, [t('common:jsonViewer.close')])
   },
 }
