@@ -154,10 +154,11 @@ export function HubRowList<T>({
   const [contentHeight, setContentHeight] = useState(0)
   const laidOut = viewHeight !== null
   const scrolls = laidOut && contentHeight > viewHeight
-  // Always rendered from then on: with nothing anchored, an insert pushes the last row past the render
-  // window until its next update, and an open row's Sheet would go and come back.
+  // Once it has, its first rows are always rendered: with nothing anchored, an insert pushes the last
+  // row past the render window until its next update, and an open row's Sheet would go and come back.
   const [hasFit, setHasFit] = useState(false)
-  if (!hasFit && laidOut && contentHeight > 0 && !scrolls) setHasFit(true)
+  const fits = laidOut && contentHeight > 0 && !scrolls
+  if (!hasFit && fits) setHasFit(true)
   const scrollEnd = laidOut ? Math.max(0, contentHeight - viewHeight) : 0
   const latest = useRef({ items, keyOf, onExpandedChange, onFocusDone, scrollEnd })
   useLayoutEffect(() => {
@@ -207,22 +208,32 @@ export function HubRowList<T>({
         end()
         return
       }
+      const { items: rows, keyOf: keyOfRow, scrollEnd: lowest } = latest.current
       const top = cellTops.get(focusId)
-      if (top === undefined) {
-        listRef.current?.scrollToIndex({
-          index,
-          viewPosition: 0,
-          viewOffset: aimShort.current,
-          animated: false,
-        })
-        aimShort.current = 1 - aimShort.current
-      } else {
+      // The content ends with the rows measured so far, so an aim past that stops short of the row's
+      // place until more have, or until the last row has.
+      const placed =
+        top !== undefined &&
+        (top <= lowest || cellTops.get(keyOfRow(rows[rows.length - 1]!)) !== undefined)
+      if (placed) {
         listRef.current?.scrollToOffset({ offset: top, animated: false })
         // The rows above may still be settling after the first aim.
         if (!first) {
           end()
           return
         }
+      } else {
+        if (top === undefined) {
+          listRef.current?.scrollToIndex({
+            index,
+            viewPosition: 0,
+            viewOffset: aimShort.current,
+            animated: false,
+          })
+        } else {
+          listRef.current?.scrollToOffset({ offset: lowest - aimShort.current, animated: false })
+        }
+        aimShort.current = 1 - aimShort.current
       }
       first = false
       timer = setTimeout(attempt, FOCUS_RETRY_MS)

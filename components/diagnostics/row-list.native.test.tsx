@@ -60,6 +60,8 @@ const flatList = vi.hoisted(() => ({
   // How many of the next aims that don't fail land before the row there has drawn.
   undrawn: 0,
   cellLayouts: new Map<string, (event: LayoutEvent) => void>(),
+  // The tops FlatList's own cell handler heard, which it measures its rows by.
+  heardTops: [] as [key: string, top: number][],
 }))
 const platform = vi.hoisted(() => ({ OS: 'android' }))
 const ROW_HEIGHT = 50
@@ -128,7 +130,14 @@ vi.mock('react-native', async (importOriginal) => {
             const cellProps =
               props.CellRendererComponent === undefined
                 ? {}
-                : { cellKey: key, item, index, onLayout: () => {}, testID: key }
+                : {
+                    cellKey: key,
+                    item,
+                    index,
+                    onLayout: (event: LayoutEvent) =>
+                      flatList.heardTops.push([key, event.nativeEvent.layout.y]),
+                    testID: key,
+                  }
             return (
               <Cell key={key} {...cellProps}>
                 {props.renderItem({ item, index })}
@@ -208,6 +217,7 @@ beforeEach(() => {
   flatList.failures = 0
   flatList.undrawn = 0
   flatList.cellLayouts.clear()
+  flatList.heardTops = []
   platform.OS = 'android'
   seen.clear()
 })
@@ -398,7 +408,7 @@ describe('the native hub row list', () => {
 
   // An insert pushes the last row past the render window until its next update; the first rows are
   // always rendered.
-  it('keeps every row of a list that has fit rendered, and no more of a long one than FlatList', () => {
+  it('keeps every row of a list that has fit rendered', () => {
     renderList()
     act(() => captured().onLayout?.({ nativeEvent: { layout: { y: 0, height: VIEW_HEIGHT } } }))
     expect(captured().initialNumToRender).toBe(10)
@@ -528,6 +538,34 @@ describe('the native hub row list', () => {
     expect(captured().keyboardShouldPersistTaps).toBe('handled')
     expect(captured().keyExtractor('c')).toBe('c')
     expect(screen.getByText('Load older')).toBeTruthy()
+  })
+
+  it("passes a cell's layout on, for FlatList to measure its rows by", () => {
+    renderList()
+    layOutCell('b', 50)
+
+    expect(flatList.heardTops).toEqual([['b', 50]])
+  })
+
+  it("answers a row's press with the newest handler, though the row has not rendered again", () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    const keyOf = (item: string) => item
+    const list = (onExpandedChange: (id: string | null) => void) => (
+      <HubRowList
+        items={ITEMS}
+        keyOf={keyOf}
+        renderRow={renderRow}
+        expandedId={null}
+        onExpandedChange={onExpandedChange}
+      />
+    )
+    const { rerender } = render(list(first))
+    rerender(list(second))
+
+    seen.get('b')?.onExpandedChange(true)
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledWith('b')
   })
 
   it('reports a focus no row has done at once, before any layout', () => {
@@ -693,6 +731,70 @@ describe('the native hub row list', () => {
       act(() => vi.advanceTimersByTime(20))
     }
 
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+  })
+
+  // The end of the content is the end of the rows measured so far: an aim past it stops short.
+  it('waits for the rows below to measure, so the row can reach the top', () => {
+    vi.useFakeTimers()
+    const onFocusDone = vi.fn()
+    renderList({ focusId: 'b', onFocusDone })
+    layOutCell('b', 90)
+    layOut(VIEW_HEIGHT + 60)
+    flatList.scrollToOffset.mockClear()
+
+    act(() => vi.advanceTimersByTime(50 * 3))
+    // Never twice at one place, as with a row not measured yet.
+    expect(flatList.scrollToOffset.mock.calls.map(([params]) => params.offset)).toEqual([
+      59, 60, 59,
+    ])
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    act(() => captured().onContentSizeChange?.(400, VIEW_HEIGHT + 90))
+    act(() => vi.advanceTimersByTime(50))
+    expect(flatList.scrollToOffset).toHaveBeenLastCalledWith({ offset: 90, animated: false })
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a row near the end as close to the top as it goes, once the last row has measured', () => {
+    vi.useFakeTimers()
+    const onFocusDone = vi.fn()
+    renderList({ focusId: 'c', onFocusDone })
+    layOutCell('c', 100)
+    layOut(VIEW_HEIGHT + 60)
+    act(() => vi.advanceTimersByTime(50 * 3))
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    layOutCell('d', 150)
+    act(() => vi.advanceTimersByTime(50))
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['rows landing above', ['new', ...ITEMS], 'd'],
+    ['the last row leaving', ['new', 'a', 'b', 'c'], 'c'],
+  ])('knows the last row through %s', (_, items, last) => {
+    vi.useFakeTimers()
+    const onFocusDone = vi.fn()
+    const list = (rows: readonly string[]) => (
+      <HubRowList
+        items={rows}
+        keyOf={(item) => item}
+        renderRow={renderRow}
+        focusId="b"
+        onFocusDone={onFocusDone}
+      />
+    )
+    const { rerender } = render(list(ITEMS))
+    layOutCell('b', 90)
+    layOut(VIEW_HEIGHT + 60)
+
+    rerender(list(items))
+    act(() => vi.advanceTimersByTime(50 * 3))
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    layOutCell(last, 200)
+    act(() => vi.advanceTimersByTime(50))
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 
