@@ -102,7 +102,11 @@ function useStandOffTop<T>(
     if (!held || dragging.current || offset.current > 0) return
     listRef.current?.scrollToOffset({ offset: 1, animated: false })
   }, [held, listRef])
-  useEffect(step, [step])
+  useEffect(() => {
+    // Android sends no end-drag for a drag it cancels, so one from before the hold doesn't count.
+    dragging.current = false
+    step()
+  }, [step])
   return {
     onScroll: (event) => {
       offset.current = event.nativeEvent.contentOffset.y

@@ -565,6 +565,26 @@ describe('the native hub row list', () => {
       expect(flatList.scrollToOffset).toHaveBeenCalledTimes(2)
     })
 
+    // Android sends no end-drag for a drag it cancels.
+    it('steps off for a hold that begins after a drag the system cancelled', () => {
+      const list = (expandedId: string | null) => (
+        <HubRowList
+          items={ITEMS}
+          keyOf={(item) => item}
+          renderRow={renderRow}
+          expandedId={expandedId}
+          onExpandedChange={() => {}}
+        />
+      )
+      const { rerender } = render(list(null))
+      layOut()
+      act(() => captured().onScrollBeginDrag?.())
+
+      rerender(list('b'))
+
+      expect(flatList.scrollToOffset.mock.calls).toEqual([OFF_THE_TOP])
+    })
+
     it('leaves a list that follows at the top', () => {
       renderList({ expandedId: null, onExpandedChange: vi.fn() })
       layOut()
