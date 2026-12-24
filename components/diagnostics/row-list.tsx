@@ -1,6 +1,7 @@
 import {
   defaultRangeExtractor,
   measureElement,
+  observeElementRect,
   useVirtualizer,
   type Range,
   type VirtualItem,
@@ -141,6 +142,13 @@ export function HubRowList<T>({
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_ESTIMATE,
+    // An undrawn list keeps the size it had, so its rows are there in the first frame it's back.
+    observeElementRect: (instance, onRect) =>
+      observeElementRect(instance, (rect) => {
+        if (instance.scrollElement === null || !isDrawn(instance.scrollElement)) return
+        onRect(rect)
+        owner.onResize()
+      }),
     measureElement: (element, entry, instance) => {
       const row = measuredRow(instance, instance.indexFromElement(element))
       // An undrawn row reports height 0: it keeps the height it had.

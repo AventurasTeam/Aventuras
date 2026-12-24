@@ -271,6 +271,38 @@ function touchOn(target: Element) {
   return () => fireEvent.touchEnd(target, { changedTouches: [touch] })
 }
 
+/**
+ * Resolves in the next frame's last step before its paint: observers run in the order they were
+ * made, so the list's have had their turn, and what they left for a later task isn't painted.
+ */
+function beforePaint(): Promise<void> {
+  return new Promise((resolve) => {
+    const observer = new ResizeObserver(() => {
+      observer.disconnect()
+      resolve()
+    })
+    observer.observe(document.body)
+  })
+}
+
+/** The rows in view fill it from edge to edge, each starting where the one above it ends. */
+function expectViewFilled() {
+  const box = scroller().getBoundingClientRect()
+  const rects = screen
+    .queryAllByTestId(/^demo-row-/)
+    .map((el) => ({ id: el.getAttribute('data-testid'), rect: el.getBoundingClientRect() }))
+    .filter(({ rect }) => rect.bottom > box.top + 1 && rect.top < box.bottom - 1)
+    .sort((a, b) => a.rect.top - b.rect.top)
+  expect(rects).not.toHaveLength(0)
+  expect(rects[0]!.rect.top).toBeLessThanOrEqual(box.top + 1)
+  expect(rects.at(-1)!.rect.bottom).toBeGreaterThanOrEqual(box.bottom - 1)
+  const broken = rects.slice(1).flatMap(({ id, rect }, index) => {
+    const gap = rect.top - rects[index]!.rect.bottom
+    return Math.abs(gap) > 1 ? [`${id}: ${gap} px from the row above`] : []
+  })
+  expect(broken).toEqual([])
+}
+
 async function expectAtTheTop(id: string) {
   await waitFor(() => {
     const offset = headerTop(`demo-row-${id}`) - scroller().getBoundingClientRect().top
@@ -958,7 +990,7 @@ async function expectReading(row: { testId: string; top: number }) {
   await expectInPlace(row)
 }
 
-/** Uncovers the list and checks every frame drawing rows; the first has none, they mount in it. */
+/** Uncovers the list and checks every frame drawing rows. */
 async function expectReadingFromTheFirstRows(row: { testId: string; top: number }) {
   pressNow(COVER)
   let drawn = 0
@@ -969,6 +1001,80 @@ async function expectReadingFromTheFirstRows(row: { testId: string; top: number 
     await expectReading(row)
   }
   await expect(drawn).toBeGreaterThan(5)
+}
+
+/** Hides the list as the web stack does, around it and without rendering it; returns the undo. */
+function coverAround() {
+  const screenEl = scroller().parentElement!
+  screenEl.style.display = 'none'
+  return () => {
+    screenEl.style.display = ''
+  }
+}
+
+/** The first frame painted after the cover lifts already has the rows, at their places. */
+export const UncoveredListPaintsItsRowsAtOnce: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    for (const offset of [0, 1600]) {
+      await scrollListTo(offset)
+      const read = topRow()
+      const uncover = coverAround()
+      await settle()
+      uncover()
+      await beforePaint()
+      expectViewFilled()
+      await expectReading(read)
+    }
+  },
+}
+
+/** Rows added above under the cover are paid for in that frame too, without a render of the list. */
+export const InsertsWhileCoveredArePaintedInPlaceAtOnce: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    const read = topRow()
+    const uncover = coverAround()
+    await settle()
+    pressNow(ADD_TOP)
+    pressNow(ADD_AT_3)
+    await settle()
+    uncover()
+    await beforePaint()
+    expectViewFilled()
+    await expectReading(read)
+    await settle()
+    await expectReading(read)
+  },
+}
+
+/** More than the list mounts ahead: the render that comes with the route's focus is in time. */
+export const ManyInsertsWhileCoveredArePaintedInPlaceAtOnce: Story = {
+  ...UnfocusedRouteNeitherScrollsNorReports,
+  args: { count: 200, singleOpen: true },
+  beforeEach: () => {
+    coveredHub.reset(true)
+  },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    const read = topRow()
+    const uncover = coverAround()
+    coveredHub.emit('blur')
+    await settle()
+    for (let added = 0; added < 30; added += 1) pressNow(ADD_TOP)
+    await settle()
+    uncover()
+    coveredHub.emit('focus')
+    await beforePaint()
+    expectViewFilled()
+    await expectReading(read)
+    await settle()
+    await expectReading(read)
+  },
 }
 
 /** Covered (no size at all), then shown: the reader's place holds, also after scrolling up. */

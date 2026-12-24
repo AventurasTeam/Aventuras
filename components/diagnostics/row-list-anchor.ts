@@ -186,6 +186,10 @@ export function createScrollOwner({
       mounted = new Set(keys)
       hold()
     },
+    /** Drawn again or resized: pays what a cover held back, as no render has to follow. */
+    onResize(): void {
+      hold()
+    },
     onScroll(): void {
       const el = scroller()
       if (el === null) return
