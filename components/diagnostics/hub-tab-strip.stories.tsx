@@ -72,13 +72,31 @@ function withBadge(id: keyof typeof BADGES): RegExp {
   return new RegExp(`^${escapeRegExp(label(id))}\\s+${escapeRegExp(BADGES[id])}$`)
 }
 
+const glyphIn = (badge: HTMLElement) => badge.querySelector('svg')
+
+/** The shapes a glyph draws, its colour aside. */
+const shapesOf = (glyph: SVGElement) =>
+  Array.from(glyph.querySelectorAll('path, line, circle'), (shape) =>
+    ['d', 'cx', 'x1', 'y1', 'y2'].map((name) => shape.getAttribute(name)).join(),
+  )
+
+/** A row's or trigger's own badge, its glyph there only for the tones that carry a severity. */
+function badgeIn(host: HTMLElement, id: keyof typeof BADGES): HTMLElement {
+  const badge = within(host).getByRole('img', { name: BADGES[id] })
+  expect(glyphIn(badge) !== null).toBe(id !== 'turns')
+  return badge
+}
+
 /** Each badged tab's open row shows its badge, once the popover has faded in. */
 async function expectRowBadges(): Promise<void> {
+  const heights = new Set<number>()
   for (const id of BADGED) {
     const row = await screen.findByRole('option', { name: withBadge(id) })
-    const badge = within(row).getByRole('img', { name: BADGES[id] })
+    const badge = badgeIn(row, id)
     await waitFor(() => expect(badge).toBeVisible())
+    heights.add(row.getBoundingClientRect().height)
   }
+  expect([...heights]).toHaveLength(1)
 }
 
 const exactly = (text: string) => new RegExp(`^${escapeRegExp(text)}$`)
@@ -98,8 +116,15 @@ export const DesktopStrip: Story = {
     expect(screen.getByRole('tab', { name: label('deltas') })).toBeInTheDocument()
     for (const id of BADGED) {
       const tab = screen.getByRole('tab', { name: withBadge(id) })
-      expect(within(tab).getByRole('img', { name: BADGES[id] })).toBeVisible()
+      expect(badgeIn(tab, id)).toBeVisible()
     }
+    // A glyph moves neither the strip's height nor the labels' line.
+    const labelTops = BADGED.map((id) => screen.getByText(label(id)).getBoundingClientRect().top)
+    expect(new Set(labelTops).size).toBe(1)
+    const pillHeights = BADGED.map(
+      (id) => screen.getByRole('img', { name: BADGES[id] }).getBoundingClientRect().height,
+    )
+    expect(new Set(pillHeights).size).toBe(1)
     // No tab chosen yet: the registry's default is the selected one.
     expect(screen.getByRole('tab', { name: withBadge('turns') })).toHaveAttribute(
       'aria-selected',
@@ -188,7 +213,7 @@ export const PhoneSelect: Story = {
   },
 }
 
-/** Severity is never colour alone (text names the tone, Tag colours the pill); zero still draws. */
+/** Severity is never colour alone: a glyph shows it, the label says it. Zero still draws. */
 export const BadgeLabelsPerTone: Story = {
   render: () => (
     <View className="flex-row gap-3">
@@ -208,6 +233,19 @@ export const BadgeLabelsPerTone: Story = {
     expect(screen.getByRole('img', { name: '0' })).toHaveTextContent(/^0$/)
     expect(screen.getByText('0')).toBeVisible()
     expect(screen.getByText('0').parentElement).toHaveClass('bg-bg-base', 'border-border-strong')
+
+    for (const name of ['1234', '0']) expect(glyphIn(screen.getByRole('img', { name }))).toBeNull()
+    const warning = glyphIn(screen.getByRole('img', { name: '7, warnings present' }))!
+    const danger = glyphIn(screen.getByRole('img', { name: '42, errors present' }))!
+    expect(shapesOf(warning)).not.toEqual(shapesOf(danger))
+    for (const [glyph, count] of [
+      [warning, '7'],
+      [danger, '42'],
+    ] as const) {
+      expect(glyph).toHaveAttribute('aria-hidden', 'true')
+      const ink = getComputedStyle(glyph.querySelector('path, line, circle')!).stroke
+      expect(ink).toBe(getComputedStyle(screen.getByText(count)).color)
+    }
   },
 }
 
