@@ -168,7 +168,7 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
       ownWrite = before
       lastOffset = before
     }
-    // A scroll under a cover sent no event the list could read.
+    // Moved with no event read: a scroll under a cover, or a clamp with nothing owed.
     const unseen = before !== lastOffset
     if (Math.abs(owed) >= 1) {
       if (midGesture()) {
@@ -190,7 +190,7 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
     }
     // A correction or a clamp can have changed which row is at the top. The rows it brought into
     // view still push the held row as they mount, so it changes hands once they have. After an
-    // unseen scroll it changes at once, as after any other.
+    // unseen move it changes at once, as after any scroll.
     if (unseen || el.scrollTop <= AT_TOP_PX || mountedDownTo(anchor.key, el)) pick()
   }
 
@@ -229,7 +229,7 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
       measure()
       hold()
     },
-    /** Drawn again or resized: pays what a cover held back, as no render has to follow. */
+    /** Drawn again or resized: pays what a cover held back, ahead of the render that follows. */
     onResize(): void {
       hold()
     },

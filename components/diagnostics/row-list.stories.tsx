@@ -1,6 +1,8 @@
 import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useCallback, useState } from 'react'
+// @ts-expect-error react-dom ships no types here and @types/react-dom is not installed
+import { createPortal } from 'react-dom'
 import { Pressable, View } from 'react-native'
 import { expect, fireEvent, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
@@ -238,6 +240,41 @@ function SectionsHarness() {
           )
         }}
       />
+    </View>
+  )
+}
+
+const PORTAL_TARGET = 'portal-target'
+
+/** Each row has a text field, and row 40 content of its own outside the list, as a popover is. */
+function FieldsHarness() {
+  const [rows, setRows] = useState(() => makeRows(200))
+  return (
+    <View className="gap-2 p-4">
+      <Button
+        variant="secondary"
+        size="sm"
+        onPress={() =>
+          setRows((current) => [{ id: `new-${current.length}`, label: '' }, ...current])
+        }
+      >
+        <Text>{ADD_TOP}</Text>
+      </Button>
+      <View className="h-96">
+        <HubRowList
+          items={rows}
+          keyOf={(row) => row.id}
+          renderRow={(row) => (
+            <View testID={`demo-row-${row.id}`} style={{ height: 41 }}>
+              <Pressable role="button" aria-label={row.id} style={{ height: 20 }} />
+              <input aria-label={`Field of ${row.id}`} style={{ height: 20 }} />
+              {row.id === 'row-40'
+                ? createPortal(<div data-testid={PORTAL_TARGET} tabIndex={-1} />, document.body)
+                : null}
+            </View>
+          )}
+        />
+      </View>
     </View>
   )
 }
@@ -649,10 +686,12 @@ export const ScrollInputHoldsTheCorrection: Story = {
     const before = topRow()
     const list = scroller()
     const header = within(screen.getByTestId(before.testId)).getByRole('button')
+    const keys = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']
     const inputs = [
       () => fireEvent.wheel(list, { deltaY: 1 }),
-      () => fireEvent.keyDown(header, { key: 'ArrowDown' }),
       () => fireEvent.scroll(list),
+      ...keys.map((key) => () => fireEvent.keyDown(header, { key })),
+      () => fireEvent.keyDown(list, { key: ' ' }),
     ]
     for (const input of inputs) {
       input()
@@ -690,6 +729,30 @@ export const ScrollInputHoldsTheCorrection: Story = {
     fireEvent.keyDown(screen.getByTestId(before.testId), { key: ' ' })
     pressNow(ADD_TOP)
     await expectInPlace(before)
+  },
+}
+
+/** What a row shows outside the list, and what is typed in a row, scroll nothing. */
+export const InputElsewhereHoldsNothingBack: Story = {
+  args: { count: 0 },
+  render: () => <FieldsHarness />,
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    const before = topRow()
+    const outside = await screen.findByTestId(PORTAL_TARGET, {}, WAIT)
+    const inputs = [
+      () => fireEvent.wheel(outside, { deltaY: 1 }),
+      () => fireEvent.keyDown(outside, { key: 'ArrowDown' }),
+      () => fireEvent.touchMove(outside),
+      () => touchOn(outside),
+      () => fireEvent.keyDown(screen.getByLabelText('Field of row-41'), { key: 'ArrowDown' }),
+    ]
+    for (const input of inputs) {
+      input()
+      pressNow(ADD_TOP)
+      await expectInPlace(before)
+    }
   },
 }
 
@@ -811,7 +874,7 @@ export const ARowAtTheEstimateGrowingMidScrollIsCorrected: Story = {
 
 /**
  * An insert during a scroll up over unmeasured rows is corrected by exactly what it pushed, even
- * after scrolling on. No measured span holds a scroll of its own.
+ * after scrolling on.
  */
 export const InsertDuringALongScrollUpIsCorrectedInFull: Story = {
   args: { count: 300, singleOpen: true, initialFocusId: 'row-250', onFocusDone: fn() },
@@ -1141,7 +1204,7 @@ export const AHostsPressPaintsEveryRowInPlace: Story = {
   },
 }
 
-/** After such a press, pressing a row above the open one (its header in view) holds too. */
+/** After opening the next row, pressing one above it (its header in view) holds that header too. */
 export const PressingARowAboveTheOpenedOneHoldsItsHeader: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -1217,7 +1280,7 @@ export const InsertAfterAPressThatLandsAtTheTopShows: Story = {
   },
 }
 
-/** The same for a row further down than the next one. */
+/** With the open row's header off-screen, opening one further down than the next holds it too. */
 export const OpeningARowFurtherDownKeepsItsHeaderInPlace: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -1302,7 +1365,7 @@ export const UncoveredListPaintsItsRowsAtOnce: Story = {
   },
 }
 
-/** Rows added above under the cover are paid for in that frame too, without a render of the list. */
+/** Rows added above under the cover are paid for in that frame too. */
 export const InsertsWhileCoveredArePaintedInPlaceAtOnce: Story = {
   args: { count: 200, singleOpen: true },
   play: async () => {
@@ -1323,7 +1386,10 @@ export const InsertsWhileCoveredArePaintedInPlaceAtOnce: Story = {
   },
 }
 
-/** More than the list mounts ahead: the render that comes with the route's focus is in time. */
+/**
+ * More than the list mounts ahead; at the top, the route's focus also measures the rows that
+ * mounted without a box.
+ */
 export const ManyInsertsWhileCoveredArePaintedInPlaceAtOnce: Story = {
   ...UnfocusedRouteNeitherScrollsNorReports,
   args: { count: 200, singleOpen: true },
@@ -1335,12 +1401,11 @@ export const ManyInsertsWhileCoveredArePaintedInPlaceAtOnce: Story = {
     await scrollListTo(1600)
     const read = topRow()
     const uncover = coverAround()
-    coveredHub.emit('blur')
     await settle()
     for (let added = 0; added < 30; added += 1) pressNow(ADD_TOP)
     await settle()
+    // With no route event, whose own render would come in time.
     uncover()
-    coveredHub.emit('focus')
     await beforePaint()
     expectViewFilled()
     await expectReading(read)
@@ -1618,6 +1683,13 @@ export const FocusedRowStaysMounted: Story = {
     await waitFor(() => expect(rowEl('row-4')).toBeNull(), WAIT)
     await expect(rowEl('row-3')).not.toBeNull()
     await expect(document.activeElement).toBe(button)
+
+    // A window losing focus blurs the row for nothing else.
+    fireEvent.focusOut(button, { relatedTarget: null })
+    await frames(2)
+    await expect(rowEl('row-3')).not.toBeNull()
+    screen.getByRole('button', { name: ADD_TOP }).focus()
+    await waitFor(() => expect(rowEl('row-3')).toBeNull(), WAIT)
   },
 }
 

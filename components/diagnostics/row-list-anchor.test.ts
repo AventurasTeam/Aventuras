@@ -748,6 +748,60 @@ describe('createScrollOwner', () => {
     expect(settles()).toBe(180)
   })
 
+  it('still owes what comes after the last row leaves from under a finger', () => {
+    const { target, lift } = liftableTouch()
+    const { scroller, owner, scrollTo, insert, remove } = listOf([0, 100, 200])
+    owner.onRender(['a'])
+    owner.holdTouch(target)
+    scrollTo(250)
+    owner.onRender(KEYS)
+    insert('new-0', 0, 30)
+    remove('c')
+    insert('new-1', 0, 30)
+    lift()
+    vi.advanceTimersByTime(400)
+
+    expect(scroller.scrollTop).toBe(310)
+  })
+
+  it("takes the browser's clamp for no scroll of the user's", () => {
+    const { scroller, starts, owner, scrollTo } = listOf([0, 300, 400])
+    scrollTo(350)
+    owner.onRender(KEYS)
+    vi.advanceTimersByTime(400)
+
+    starts[1] = 100
+    starts[2] = 200
+    scroller.scrollHeight = 550
+    scroller.scrollTop = 150
+    owner.onRender(KEYS)
+    owner.onScroll()
+    starts[1] = 130
+    starts[2] = 230
+    scroller.scrollHeight = 10_000
+    owner.onRender(KEYS)
+
+    expect(scroller.scrollTop).toBe(180)
+  })
+
+  it('leaves the offset alone while suspended, and owes nothing for that time', () => {
+    const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
+    scrollTo(150)
+    owner.onRender(KEYS)
+    vi.advanceTimersByTime(400)
+    owner.onRender(KEYS)
+    owner.suspend(true)
+    starts[1] = 130
+    starts[2] = 230
+    owner.onRender(KEYS)
+    expect(scroller.scrollTop).toBe(150)
+
+    scroller.scrollTop = 235
+    owner.suspend(false)
+    owner.onRender(KEYS)
+    expect(scroller.scrollTop).toBe(235)
+  })
+
   it('forgives nothing when resumed without having been suspended', () => {
     const { scroller, starts, track, owner, scrollTo } = listOf([0, 100, 200])
     scrollTo(150)
@@ -787,5 +841,24 @@ describe('createScrollOwner', () => {
     owner.onRender(KEYS)
 
     expect(scroller.scrollTop).toBe(180)
+  })
+
+  it('carries over the part of a pixel the scroller rounds away', () => {
+    const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
+    let offset = 0
+    Object.defineProperty(scroller, 'scrollTop', {
+      get: () => offset,
+      set: (next: number) => void (offset = Math.floor(next)),
+    })
+    scrollTo(150)
+    owner.onRender(KEYS)
+    vi.advanceTimersByTime(400)
+    for (const start of [130.6, 161.2]) {
+      starts[1] = start
+      starts[2] = start + 100
+      owner.onRender(KEYS)
+    }
+
+    expect(offset).toBe(211)
   })
 })
