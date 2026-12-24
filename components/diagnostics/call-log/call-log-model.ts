@@ -7,44 +7,44 @@ import type { HubBadgeTone } from '../tab-badge' // type-only: safe under the un
 
 export type SourceOption = { value: string; label: string }
 
-export type BodyDisplay =
-  | { kind: 'none' }
-  | { kind: 'json'; data: unknown }
-  | { kind: 'text'; text: string }
-  | { kind: 'note'; note: 'evicted-request' | 'evicted-response' | 'not-captured' }
+type PlainBody = { kind: 'none' } | { kind: 'json'; data: unknown } | { kind: 'text'; text: string }
 
-export type CallSection =
-  | {
-      kind: 'request'
-      meta: { method: string; url: string; headers: Readonly<Record<string, string>> }
-      body: BodyDisplay
-    }
+type RequestBody = PlainBody | { kind: 'note'; note: 'evicted-request' }
+type ResponseBody = PlainBody | { kind: 'note'; note: 'evicted-response' | 'not-captured' }
+
+export type BodyDisplay = RequestBody | ResponseBody
+
+type HeaderFields = Readonly<Record<string, string>>
+
+type RequestSection = {
+  kind: 'request'
+  meta: { method: string; url: string; headers: HeaderFields }
+  body: RequestBody
+}
+
+type OutcomeSection =
   | { kind: 'waiting' }
   | {
       kind: 'response'
-      meta: {
-        status: number
-        headers: Readonly<Record<string, string>>
-        durationMs: number
-        toHeaders: boolean
-      }
-      body: BodyDisplay
+      meta: { status: number; headers: HeaderFields; durationMs: number; toHeaders: boolean }
+      body: ResponseBody
     }
   | {
       kind: 'error'
-      meta: {
-        error: string
-        errorName?: string
-        status?: number
-        headers?: Readonly<Record<string, string>>
-      }
-      body: BodyDisplay
+      meta: { error: string; errorName?: string } & (
+        | { status: number; headers: HeaderFields }
+        | { status?: never; headers?: never }
+      )
+      body: ResponseBody
     }
+
+export type CallSection = RequestSection | OutcomeSection
+type CallSections = readonly [RequestSection, OutcomeSection]
 
 export type CallEmptyState = 'buffer-empty' | 'focus-hidden' | 'filters-with-tag' | 'filters'
 
 const PROVIDER_SOURCE = 'provider:'
-const NO_BODY: BodyDisplay = { kind: 'none' }
+const NO_BODY: PlainBody = { kind: 'none' }
 // Their request slot never held a body, so it shows none whatever the marks say.
 const BODILESS_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD'])
 
@@ -53,7 +53,7 @@ type SearchText = { url: string; body: string }
 // Keyed by the row object: a row the sink replaces (completed, stripped) is read afresh, and a
 // large body is lowercased or parsed once per row, not on every live append.
 const searchTexts = new WeakMap<HttpCall, SearchText>()
-const sectionsByCall = new WeakMap<HttpCall, readonly CallSection[]>()
+const sectionsByCall = new WeakMap<HttpCall, CallSections>()
 
 function textOf(value: unknown): string {
   if (value === undefined) return ''
@@ -156,7 +156,7 @@ function parsedStructure(text: string): object | undefined {
 }
 
 /** Bodies are text: one holding a JSON object or array shows as it, any other as its text. */
-export function bodyDisplay(body: unknown): BodyDisplay {
+export function bodyDisplay(body: unknown): PlainBody {
   // An empty response (a 204, a redirect) has nothing to show or copy.
   if (body === undefined || body === '') return NO_BODY
   if (typeof body !== 'string') return { kind: 'json', data: body }
@@ -164,21 +164,21 @@ export function bodyDisplay(body: unknown): BodyDisplay {
   return data === undefined ? { kind: 'text', text: body } : { kind: 'json', data }
 }
 
-function requestBodyOf(call: HttpCall): BodyDisplay {
+function requestBodyOf(call: HttpCall): RequestBody {
   if (BODILESS_METHODS.has(call.method.toUpperCase())) return NO_BODY
   if (call.evictedBodies?.request) return { kind: 'note', note: 'evicted-request' }
   return bodyDisplay(call.requestBody)
 }
 
 // Not captured comes first: that slot never held a body for byte pressure to evict.
-function responseBodyOf(call: HttpCall): BodyDisplay {
+function responseBodyOf(call: HttpCall): ResponseBody {
   if (call.bodyCaptured === false) return { kind: 'note', note: 'not-captured' }
   if (call.evictedBodies?.response) return { kind: 'note', note: 'evicted-response' }
   return bodyDisplay(call.responseBody)
 }
 
-function sectionsOf(call: HttpCall): readonly CallSection[] {
-  const request: CallSection = {
+function sectionsOf(call: HttpCall): CallSections {
+  const request: RequestSection = {
     kind: 'request',
     meta: { method: call.method, url: call.url, headers: call.requestHeaders },
     body: requestBodyOf(call),
@@ -203,9 +203,7 @@ function sectionsOf(call: HttpCall): readonly CallSection[] {
     case 'failed': {
       // A refused event stream whose read failed completed first, so it still holds its response.
       const held =
-        call.status === undefined || call.responseHeaders === undefined
-          ? undefined
-          : { status: call.status, headers: call.responseHeaders }
+        call.status === undefined ? {} : { status: call.status, headers: call.responseHeaders }
       return [
         request,
         {
@@ -213,7 +211,7 @@ function sectionsOf(call: HttpCall): readonly CallSection[] {
           meta: {
             error: call.error,
             ...(call.errorName === undefined ? {} : { errorName: call.errorName }),
-            ...(held ?? {}),
+            ...held,
           },
           body: responseBodyOf(call),
         },
@@ -223,7 +221,7 @@ function sectionsOf(call: HttpCall): readonly CallSection[] {
 }
 
 /** The expansion's sections, built once per row object: the same object gives the same array. */
-export function callSections(call: HttpCall): readonly CallSection[] {
+export function callSections(call: HttpCall): CallSections {
   const cached = sectionsByCall.get(call)
   if (cached !== undefined) return cached
   const sections = sectionsOf(call)
