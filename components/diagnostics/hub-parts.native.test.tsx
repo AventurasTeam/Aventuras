@@ -75,6 +75,8 @@ vi.mock('react-native-reanimated', async () => {
 })
 vi.mock('@/lib/density', () => ({ useDensity: () => ({ resolved: 'compact' }) }))
 // Stubbed: these ship JSX the unit bundler can't load.
+vi.mock('lucide-react-native', () => ({ AlertCircle: null, AlertTriangle: null }))
+vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('@/components/ui/chip', () => ({
   Chip: ({ children }: { children: ReactNode }) => children,
 }))
