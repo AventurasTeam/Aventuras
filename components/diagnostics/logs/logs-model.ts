@@ -62,12 +62,21 @@ export function debugChipListed(debugCapture: boolean, entries: readonly LogEntr
   return debugCapture || entries.some((entry) => entry.level === 'debug')
 }
 
+// A null prototype or a non-callable own `toString` makes `String` itself throw.
+function stringOf(fields: Readonly<Record<string, unknown>>): string {
+  try {
+    return String(fields)
+  } catch {
+    return '[object Object]'
+  }
+}
+
 /** One line in the fields' own order; `String` when JSON can't hold them (a bigint, a cycle). */
 export function fieldsPreview(fields: Readonly<Record<string, unknown>>): string {
   try {
     return JSON.stringify(fields)
   } catch {
-    return String(fields)
+    return stringOf(fields)
   }
 }
 
@@ -78,7 +87,7 @@ export function logFieldsDisplay(
     JSON.stringify(fields)
     return { kind: 'json', data: fields }
   } catch {
-    return { kind: 'text', text: String(fields) }
+    return { kind: 'text', text: stringOf(fields) }
   }
 }
 

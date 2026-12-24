@@ -238,6 +238,19 @@ describe('fieldsPreview', () => {
     fields.self = fields
     expect(fieldsPreview(fields)).toBe('[object Object]')
   })
+
+  it('survives a cycle whose own toString is not callable', () => {
+    const fields: Record<string, unknown> = { toString: 'label' }
+    fields.self = fields
+    expect(fieldsPreview(fields)).toBe('[object Object]')
+  })
+
+  it('survives a null-prototype object holding a bigint', () => {
+    const fields: Record<string, unknown> = Object.assign(Object.create(null), {
+      tokens: BigInt(12),
+    })
+    expect(fieldsPreview(fields)).toBe('[object Object]')
+  })
 })
 
 describe('logFieldsDisplay', () => {
@@ -259,6 +272,19 @@ describe('logFieldsDisplay', () => {
     })
     const fields: Record<string, unknown> = {}
     fields.self = fields
+    expect(logFieldsDisplay(fields)).toEqual({ kind: 'text', text: '[object Object]' })
+  })
+
+  it('gives text for a cycle whose own toString is not callable', () => {
+    const fields: Record<string, unknown> = { toString: 'label' }
+    fields.self = fields
+    expect(logFieldsDisplay(fields)).toEqual({ kind: 'text', text: '[object Object]' })
+  })
+
+  it('gives text for a null-prototype object holding a bigint', () => {
+    const fields: Record<string, unknown> = Object.assign(Object.create(null), {
+      tokens: BigInt(1),
+    })
     expect(logFieldsDisplay(fields)).toEqual({ kind: 'text', text: '[object Object]' })
   })
 })
