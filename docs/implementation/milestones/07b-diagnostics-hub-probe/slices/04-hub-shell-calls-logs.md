@@ -1611,9 +1611,10 @@ The developer hasn't ruled on these yet.
   the user stopped in a measured case, against about 8 px a row while
   moving.
 - **A correction owed on web belongs to the rows it pushed,** so
-  scrolling up among what arrived or grew drops it, while scrolling on
-  down keeps it. Alternative: always pay it whole at rest, which throws a
-  reader who stopped among the new rows back down past them.
+  scrolling up among rows that just arrived, or past one that grew, drops
+  it. Any other scroll, and a finger held still, keeps it. Alternative:
+  always pay it whole at rest, which throws a reader who stopped among
+  the new rows back down past them.
 - **A closed top row hands the anchor on.** When the row at the top of
   the view closes and no longer reaches the top, the row after it is
   held if it was in view, so the header just pressed stays; otherwise

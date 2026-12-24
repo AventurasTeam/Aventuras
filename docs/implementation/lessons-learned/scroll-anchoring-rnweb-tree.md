@@ -38,8 +38,8 @@ plain markup pass and tell you nothing.
   user's scroll mounts takes its real height as it comes: deferred, the
   estimates' errors add up to a jump at rest. And a deferred correction
   belongs to the rows it pushed: drop it once the user has scrolled up
-  among what arrived or grew, and only on a scroll up, since on the way
-  down new content fills the view by itself
+  among rows that arrived or past one that grew. Not on the way down, nor
+  inside the grown row: there the new content came to the user
   (`components/diagnostics/row-list-anchor.ts`).
 
 The reader document's full mechanism is canon:
