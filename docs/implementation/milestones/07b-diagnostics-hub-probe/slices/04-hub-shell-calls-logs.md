@@ -1892,7 +1892,9 @@ came back to its tab, open row and scroll place.
 - **7b.6:** a host that holds its own expansion (no `expandedId`) gets
   no hold on native, since the list doesn't know a row is open: on a
   phone, arriving rows can unmount the open row, so its Sheet vanishes
-  and later reopens by itself
+  and later reopens by itself. On web, a row that closed while unmounted
+  comes back at its open height and the view jumps (row 10 to row 43 with
+  a 2,000 px body)
   ([7b.6 → Open questions](./06-per-turn-inspector.md#open-questions)).
 - **7b.6:** `HubRowList`'s rows are memoized, and skip a render
   only while `renderRow` and their item keep their identity. The pane

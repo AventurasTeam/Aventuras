@@ -633,6 +633,17 @@ slice-planning gate forces its resolution before that slice is planned.
     offsets are negative. Read from source; iOS is deferred. The fix:
     step on Android alone, whose rounding it works around.
 
+- **The web `HubRowList` can lose its place in two rare ways.** Both in
+  `components/diagnostics/row-list-anchor.ts`, within one scroll with no
+  150 ms pause. Found at Slice 7b.4's review (2026-12-24), in Chromium.
+  **Settled by** each one's own fix, or leaving it:
+  - Rows arrive above, a row in view closes, and the reader scrolls down
+    past it and slightly up: the list ended about five rows short, once
+    in two runs. The close, which isn't owed, is still counted against
+    what is.
+  - A row is opened and closed and the reader scrolls up: the list lands
+    26 px off.
+
 - **A call's response headers include ones the app set.** On desktop
   Electron main puts the app's own `content-security-policy` and four
   `access-control-*` headers on every response
