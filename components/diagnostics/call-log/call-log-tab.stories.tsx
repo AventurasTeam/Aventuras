@@ -201,6 +201,9 @@ export const BufferEmpty: Story = {
   play: async () => {
     await expectText('No HTTP calls captured yet — trigger a turn or wait for a background call.')
     await expect(searchField()).toBeVisible()
+    // No source yet, so none is filtered out.
+    await expect(button('Source: all')).toBeVisible()
+    await expect(button('Status: all')).toBeVisible()
     await expect(queryButton('Clear filters')).toBeNull()
 
     beginCall('call-001')

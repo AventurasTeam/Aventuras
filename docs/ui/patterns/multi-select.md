@@ -69,8 +69,9 @@ Caret on the right.
 
 `<state>` auto-computes from the selection vs the option set:
 
-- `all` — every option selected.
-- `none` — zero options selected.
+- `all` — every option selected. An empty option list also reads `all`:
+  nothing is filtered out.
+- `none` — zero of one or more options selected.
 - `N of M` — partial selection (e.g., `4 of 8`).
 
 The label prefix is the dimension name (`Subsystem`, `Source`,
@@ -259,6 +260,6 @@ Props (sketch):
 ## Storybook
 
 `Primitives/MultiSelect` — basic (all-selected default), partial
-selection (`N of M`), none-selected, disabled control, per-option
+selection (`N of M`), none-selected, no options, disabled control, per-option
 disabled row, narrow-container phone variant, ThemeMatrix, an
 option's leading mark.

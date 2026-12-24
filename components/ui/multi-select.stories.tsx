@@ -79,6 +79,21 @@ export const None: Story = {
   ),
 }
 
+/** No options: nothing is filtered out, and neither bulk action has anything to change. */
+export const NoOptions: Story = {
+  render: () => (
+    <View className="w-72 p-4">
+      <Stateful initial={[]} options={[]} />
+    </View>
+  ),
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Subsystem: all' }))
+    expect(await screen.findByRole('button', { name: 'Select all' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Clear all' })).toBeDisabled()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  },
+}
+
 export const Disabled: Story = {
   render: () => (
     <View className="w-72 p-4">

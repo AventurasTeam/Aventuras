@@ -48,6 +48,10 @@ describe('computeSelectionState', () => {
     expect(computeSelectionState(new Set(), OPTIONS)).toEqual({ kind: 'none' })
   })
 
+  it('returns "all" when there are no options, since nothing is filtered out', () => {
+    expect(computeSelectionState(new Set(), [])).toEqual({ kind: 'all' })
+  })
+
   it('returns partial counts otherwise', () => {
     const selected = new Set(['classifier', 'retrieval'])
     expect(computeSelectionState(selected, OPTIONS)).toEqual({
