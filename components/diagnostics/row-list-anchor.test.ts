@@ -621,22 +621,32 @@ describe('createScrollOwner', () => {
       expect(rest()).toBe(125)
     })
 
-    it('brings the header back of a row closed from inside, though rows came above it', () => {
-      const { target, lift } = liftableTouch()
-      const { scroller, starts, owner, scrollTo, insert } = listOf(
-        [0, 100, 3100, 3200],
-        [...'abcd'],
-      )
-      owner.onRender([...'abcd'])
-      owner.holdTouch(target)
-      scrollTo(1500)
-      insert('new', 0, 60)
-      for (const index of [3, 4]) starts[index]! -= 2900
-      owner.onRender(['new', ...'abcd'])
-      lift()
-      vi.advanceTimersByTime(400)
-      expect(scroller.scrollTop).toBe(160)
-    })
+    it.each([
+      ['', 0],
+      [' and it grew below the reader', 500],
+    ])(
+      'brings the header of a row closed from inside back, though rows came above it%s',
+      (_, grown) => {
+        const { target, lift } = liftableTouch()
+        const { scroller, starts, owner, scrollTo, insert } = listOf(
+          [0, 100, 3100, 3200],
+          [...'abcd'],
+        )
+        const growB = (height: number) => {
+          for (const index of [3, 4]) starts[index]! += height
+          owner.onRender(['new', ...'abcd'])
+        }
+        owner.onRender([...'abcd'])
+        owner.holdTouch(target)
+        scrollTo(1500)
+        insert('new', 0, 60)
+        growB(grown)
+        growB(-2900 - grown)
+        lift()
+        vi.advanceTimersByTime(400)
+        expect(scroller.scrollTop).toBe(160)
+      },
+    )
 
     it('owes a row above a late one only what came above both', () => {
       const { insert, scrollTo, rest } = heldOnD()

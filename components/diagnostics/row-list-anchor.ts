@@ -86,10 +86,10 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
     return push
   }
 
-  /** Whether the row itself grew since nothing was owed. */
-  function hasGrown({ key, start, end }: ListRow): boolean {
+  /** How much the row itself grew since nothing was owed. */
+  function growthOf({ key, start, end }: ListRow): number {
     const before = unpushed.find((row) => row.key === key)
-    return before !== undefined && end - start - (before.end - before.start) >= 1
+    return before === undefined ? 0 : end - start - (before.end - before.start)
   }
 
   /** Pushes count from here, as nothing is owed; mid-gesture, a row that came in it stays new. */
@@ -144,8 +144,9 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
     const next = rows()[index + 1]
     const height = before.end - before.start
     const endsAbove = held.end - held.start <= depth
+    const grown = growthOf(before)
     // Its own growth, still owed, put the reader in it: shrinking, it gives the rows below back.
-    if (endsAbove && next !== undefined && hasGrown(before)) {
+    if (endsAbove && next !== undefined && grown >= 1 && owed >= grown) {
       owed += next.start - before.end
       pick()
       return true
