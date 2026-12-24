@@ -28,7 +28,7 @@ import { isJsonObject } from '@/lib/json-object'
 import type { DiffTable, HistoryTable } from './field-labels'
 import { HELD_KEY, HOLDING_TABLES, namesOf } from './link-ends'
 import type { HistoryLinkTable } from './link-rows'
-import { DIFF_TABLES, refIdsOf, type DiffValues } from './prose-fields'
+import { isDiffTable, refIdsOf, type DiffValues } from './prose-fields'
 
 export type DiffCacheEntry = DiffValues & {
   /** Ref names at walk time (stored row, else latest delete payload); one map all entries share. */
@@ -87,9 +87,6 @@ export const DIFF_TABLE_ROWS: Readonly<Record<DiffTable, ChainSnapshotArgs['row'
   },
   entry_assets: { table: entryAssets, idCol: entryAssets.id, branchCol: entryAssets.branchId },
 }
-
-const isDiffTable = (table: string): table is DiffTable =>
-  (DIFF_TABLES as readonly string[]).includes(table)
 
 type HeldTable = HistoryLinkTable | 'translations'
 

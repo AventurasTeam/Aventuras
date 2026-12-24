@@ -36,6 +36,7 @@ export type {
   DeltaLogTarget,
   DeltaLogTextMatch,
 } from './delta-log-query'
+export { deltaTableLabel } from './delta-target-names'
 export {
   createDiffCache,
   DIFF_CACHE_CAPACITY,
@@ -52,6 +53,6 @@ export type { HistoryRowView } from './humanize'
 export { HISTORY_LINK_WATCH, memoizedLinkEndScan } from './link-ends'
 export type { HistoryLinkWatch, ScanLinkEnds } from './link-ends'
 export type { HistoryLinkTable, HistoryRow, HistoryVia, LinkSide } from './link-rows'
-export { chapterIdsOf, DIFF_TABLES, entryIdsOf, refIdsOf } from './prose-fields'
+export { chapterIdsOf, DIFF_TABLES, entryIdsOf, isDiffTable, refIdsOf } from './prose-fields'
 export { HISTORY_CHUNK_SIZE, loadHistoryChunk } from './query'
 export type { HistoryChunk, HistoryOp, HistoryQuery, HistorySort } from './query'

@@ -36,6 +36,7 @@
   "unknownTarget": "Unknown row",
   "unknownEntry": "Unknown entry",
   "unknownChapter": "Unknown chapter",
+  "chapterTitled": "{{chapter}} · {{title}}",
   "linkLabel": {
     "character_relationships": "Relationship",
     "happening_involvements": "Involvement",
@@ -43,6 +44,18 @@
     "links": "Links"
   },
   "link": { "target": "{{label}} · {{name}}" },
+  "table": {
+    "entities": "Entity",
+    "lore": "Lore",
+    "threads": "Thread",
+    "happenings": "Happening",
+    "story_entries": "Entry",
+    "chapters": "Chapter",
+    "translations": "Translation",
+    "branch_era_flips": "Era flip",
+    "entry_assets": "Asset"
+  },
+  "target": { "pair": "{{a}} ↔ {{b}}", "withQualifier": "{{name}} ({{qualifier}})" },
   "summary": {
     "created": "Created",
     "deleted": "Deleted",
