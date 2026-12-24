@@ -97,8 +97,10 @@ are 7b.4's. Where this summary and canon differ, canon wins.
   whose names are binding, with
   [The cross-tab arrival](./04-hub-shell-calls-logs.md#the-cross-tab-arrival-c2),
   [The route](./04-hub-shell-calls-logs.md#the-route-c2) (what the
-  shell shows before a body mounts) and
-  [The row list](./04-hub-shell-calls-logs.md#the-row-list)
+  shell shows before a body mounts),
+  [The row list](./04-hub-shell-calls-logs.md#the-row-list) and
+  [For later slices](./04-hub-shell-calls-logs.md#for-later-slices), its
+  notes for this slice
 - [milestone.md → C7](../milestone.md#c7--shared-files) (the
   `lib/history/` and Migrations bullets) and
   [C8](../milestone.md#c8--canon)
@@ -494,14 +496,16 @@ type DeltaRowView = {
   entry: { label: string; open: (() => void) | null } | null // null: no anchor label
 }
 
-function DeltaLogHubRow(props: {
-  view: DeltaRowView
-  expanded: boolean // its Raw JSON viewer is open
-  onExpandedChange: (expanded: boolean) => void
-  showActionChip: boolean // C2
-  trailingAction?: ReactNode // C2: end of the footer line (the inspector's ↗)
-  sheetAction?: { label: string; onPress: () => void } // C2: the same action in the viewer's header
-}): ReactElement
+function DeltaLogHubRow(
+  props: {
+    view: DeltaRowView
+    expanded: boolean // its Raw JSON viewer is open
+    onExpandedChange: (expanded: boolean) => void
+    showActionChip: boolean // C2
+    // C2, 7b.4's `RowActionProps`, both or neither: `trailingAction`, an element at the end of the
+    // footer line (the inspector's ↗), and `sheetAction`, the same action in the viewer's header.
+  } & RowActionProps,
+): ReactElement
 ```
 
 - **`useDeltaRowViews`** groups the deltas by branch, loads each
@@ -1076,13 +1080,18 @@ restore with `cp`; never `git stash`):
   sorts a whole story per page with an index, planning weighs a
   per-branch merge in memory against the sort; canon's ordering holds
   either way.
-- **The list's footer and a deep focus.** `HubRowList` takes
+- **The list's footer and a deep focus (closed).** `HubRowList` takes
   `Load older` as its `footer` and scrolls a one-shot focus into view
   (7b.4's row list). The delta log's focus can sit hundreds of rows
-  down, past what 7b.4's tabs need; on native, `FlatList`'s scroll to a
-  row of unmeasured height can miss. Planning checks the list's focus
-  handles that before the arrival relies on it, and raises it with
-  7b.4's list if not.
+  down, where `FlatList`'s own scroll to a row of unmeasured height can
+  miss; the list as built lands it at any distance on native. How long
+  that takes, and what `onFocusDone` doesn't prove, are in
+  [7b.4's notes](./04-hub-shell-calls-logs.md#for-later-slices).
+- **A newer arrival lost to `consumeArrival()`.** This body consumes
+  after its focus read and the load, so an arrival that replaced the
+  held one meanwhile is dropped unseen. The gap and its option are in
+  [7b.6's open questions](./06-per-turn-inspector.md#open-questions);
+  this slice meets it first.
 - **A cancelled dismiss, on one path.** The hub has one way in, the
   Actions menu's entry (`components/compounds/app-actions-menu.tsx:106`),
   which runs the surface's own unsaved guard first, so the screen the hub

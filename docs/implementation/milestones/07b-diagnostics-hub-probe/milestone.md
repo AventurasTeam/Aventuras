@@ -409,6 +409,8 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   story from a branch, or the story's current branch from a story.
   Without a param the selector keeps its stored pick, or prompts when
   there is none; canon says it always prompts, and 7b.4 corrects that.
+  The hub re-reads a stored pick each time its route gains focus, at
+  mount and on every return, unless a param was applied for that visit.
   Story-anchored tabs read the selection from the hub store and nowhere
   else.
 - **The hub's focus is a store value.** The route's own focus effect
@@ -481,7 +483,11 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   shared formatters in `components/diagnostics/format.ts`. Its row
   list, `HubRowList`, is generic over its items and leaves expansion to
   the host when no expanded id is passed: the inspector keeps a Calls
-  row and a Logs row open at once in one list. 7b.5 exports the delta
+  row and a Logs row open at once in one list. The list then doesn't
+  know those rows are open, so it neither keeps them mounted nor holds
+  their place
+  ([7b.6 → Open questions](./slices/06-per-turn-inspector.md#open-questions)).
+  7b.5 exports the delta
   log's row host the same way (C4). 7b.6 embeds all three and restyles
   none.
 - **The hub's own Actions menu.** The hub mounts the Actions menu as
@@ -494,8 +500,9 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   `Open App Settings`. The story is the menu's `story` prop, else the
   open story in the stores; with none open it pops back. The same rule
   covers App Settings' hub entry, the hub's own `Open App Settings` and
-  the master-off state's link. `appSettingsOnStoryStack`
-  (`hooks/story-stack.ts:67-75`) is generalised to take the route names.
+  the master-off state's link. `surfaceOnStoryStack`
+  (`hooks/story-stack.ts`) takes the route names, which
+  `useAboveStoryNavigate` derives from the link.
 - **Gate.** The hub reads Milestone 7's `useDiagnosticsGate()` for its
   master-off state and nothing reads the stored switch directly. The
   master-off state's link to App Settings · Diagnostics is built with
