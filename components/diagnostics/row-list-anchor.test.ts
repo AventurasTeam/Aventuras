@@ -621,6 +621,23 @@ describe('createScrollOwner', () => {
       expect(rest()).toBe(125)
     })
 
+    it('brings the header back of a row closed from inside, though rows came above it', () => {
+      const { target, lift } = liftableTouch()
+      const { scroller, starts, owner, scrollTo, insert } = listOf(
+        [0, 100, 3100, 3200],
+        [...'abcd'],
+      )
+      owner.onRender([...'abcd'])
+      owner.holdTouch(target)
+      scrollTo(1500)
+      insert('new', 0, 60)
+      for (const index of [3, 4]) starts[index]! -= 2900
+      owner.onRender(['new', ...'abcd'])
+      lift()
+      vi.advanceTimersByTime(400)
+      expect(scroller.scrollTop).toBe(160)
+    })
+
     it('owes a row above a late one only what came above both', () => {
       const { insert, scrollTo, rest } = heldOnD()
       insert('new', 0, 60)
@@ -629,25 +646,43 @@ describe('createScrollOwner', () => {
       expect(rest()).toBe(230)
     })
 
-    it('owes what a row took by closing, though it opened in the same gesture', () => {
+    /** A finger down over 20 rows of 100, row b of which changes height by `growB`. */
+    function heldOverRows() {
       const keys = [...'abcdefghijklmnopqrst']
       const starts = keys.map((_, index) => index * 100)
       const { scroller, owner, scrollTo } = listOf(starts, keys)
       const { target, lift } = liftableTouch()
+      owner.onRender(keys)
+      owner.holdTouch(target)
       const growB = (height: number) => {
         for (let index = 2; index < starts.length; index += 1) starts[index]! += height
         owner.onRender(keys)
       }
-      owner.onRender(keys)
-      owner.holdTouch(target)
+      const rest = () => {
+        lift()
+        vi.advanceTimersByTime(400)
+        return scroller.scrollTop
+      }
+      return { scrollTo, growB, rest }
+    }
+
+    it('owes what a row took by closing, though it opened in the same gesture', () => {
+      const { scrollTo, growB, rest } = heldOverRows()
       scrollTo(150)
       growB(900)
       scrollTo(1350)
       growB(-900)
       scrollTo(1330)
-      lift()
-      vi.advanceTimersByTime(400)
-      expect(scroller.scrollTop).toBe(430)
+      expect(rest()).toBe(430)
+    })
+
+    it('owes nothing once a row that grew above closes again, and keeps the rows read', () => {
+      const { scrollTo, growB, rest } = heldOverRows()
+      scrollTo(550)
+      growB(3000)
+      scrollTo(560)
+      growB(-3000)
+      expect(rest()).toBe(560)
     })
 
     it('takes up nothing it dropped on the way back down', () => {

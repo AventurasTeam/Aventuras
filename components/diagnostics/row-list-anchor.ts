@@ -86,6 +86,12 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
     return push
   }
 
+  /** Whether the row itself grew since nothing was owed. */
+  function hasGrown({ key, start, end }: ListRow): boolean {
+    const before = unpushed.find((row) => row.key === key)
+    return before !== undefined && end - start - (before.end - before.start) >= 1
+  }
+
   /** Pushes count from here, as nothing is owed; mid-gesture, a row that came in it stays new. */
   function countPushesFromHere(inGesture: boolean): void {
     const known = new Set(unpushed.map((row) => row.key))
@@ -136,10 +142,17 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
     let held = rows()[index]!
     let shift = held.start - before.start
     const next = rows()[index + 1]
+    const height = before.end - before.start
+    const endsAbove = held.end - held.start <= depth
+    // Its own growth, still owed, put the reader in it: shrinking, it gives the rows below back.
+    if (endsAbove && next !== undefined && hasGrown(before)) {
+      owed += next.start - before.end
+      pick()
+      return true
+    }
     // A tall row closing can end above the view: held by its start, it would take the rows being
     // read up with it. The row after it holds instead, if it was in view.
-    const height = before.end - before.start
-    if (held.end - held.start <= depth && next !== undefined && height - depth < viewHeight) {
+    if (endsAbove && next !== undefined && height - depth < viewHeight) {
       held = next
       shift = next.start - before.end
       depth -= height
