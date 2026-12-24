@@ -698,4 +698,45 @@ describe('createScrollOwner', () => {
     vi.advanceTimersByTime(400)
     expect(scroller.scrollTop).toBe(530)
   })
+
+  it('forgives nothing when resumed without having been suspended', () => {
+    const { scroller, starts, track, owner, scrollTo } = listOf([0, 100, 200])
+    scrollTo(150)
+    owner.onRender(KEYS)
+    vi.advanceTimersByTime(400)
+    starts[1] = 130
+    starts[2] = 230
+    track.settled = false
+    owner.onRender(KEYS)
+    owner.suspend(false)
+    track.settled = true
+    owner.onRender(KEYS)
+
+    expect(scroller.scrollTop).toBe(180)
+  })
+
+  it("tells the user's own scroll from the time it is suspended", () => {
+    const { owner } = listOf([0, 100, 200])
+    owner.markInput()
+    for (const input of [owner.markInput, owner.holdScrollbar]) {
+      owner.suspend(true)
+      expect(owner.isTakenOver()).toBe(false)
+      input()
+      expect(owner.isTakenOver()).toBe(true)
+      owner.suspend(false)
+    }
+  })
+
+  it("takes a suspended scroll for no scroll of the user's", () => {
+    const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
+    owner.suspend(true)
+    scrollTo(150)
+    owner.suspend(false)
+    owner.onRender(KEYS)
+    starts[1] = 130
+    starts[2] = 230
+    owner.onRender(KEYS)
+
+    expect(scroller.scrollTop).toBe(180)
+  })
 })

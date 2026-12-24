@@ -21,6 +21,8 @@ const REMOVE_FOCUS_ROW = 'Remove the focus row'
 const REMOVE_LAST_10 = 'Remove the last 10 rows'
 const HIDE_THIRDS = 'Hide every third row'
 const GROW_ROWS = 'Make every row taller'
+const SEEK_ROW_20 = 'Look for row 20'
+const DROP_FOCUS = 'Drop the focus'
 const COVER = 'Cover or uncover the list'
 const NO_EXPANSION = 'No expansion from the list'
 const FOOTER = 'Load older'
@@ -165,6 +167,12 @@ function Harness({
         </Button>
         <Button variant="secondary" size="sm" onPress={() => setHeight(height + 20)}>
           <Text>{GROW_ROWS}</Text>
+        </Button>
+        <Button variant="secondary" size="sm" onPress={() => setFocusId('row-20')}>
+          <Text>{SEEK_ROW_20}</Text>
+        </Button>
+        <Button variant="secondary" size="sm" onPress={() => setFocusId(null)}>
+          <Text>{DROP_FOCUS}</Text>
         </Button>
         <Button variant="secondary" size="sm" onPress={() => setCovered((current) => !current)}>
           <Text>{COVER}</Text>
@@ -464,6 +472,77 @@ export const UnreachableFocusGivesUp: Story = {
     await expect(args.onFocusDone).not.toHaveBeenCalled()
     await frames(120)
     await expect(args.onFocusDone).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** Scroll input ends the search for the row, reported done; a tap scrolls nothing. */
+export const ScrollInputEndsTheSearch: Story = {
+  args: { count: 50, onFocusDone: fn(), collapsed: true },
+  play: async ({ args }) => {
+    await screen.findByRole('button', { name: SEEK_ROW_20 }, WAIT)
+    const list = scroller()
+    const inputs = [
+      () => fireEvent.wheel(list, { deltaY: 1 }),
+      () => fireEvent.keyDown(list, { key: 'PageDown' }),
+      () => fireEvent.touchMove(list),
+      () => {
+        fireEvent.pointerDown(list, { button: 0 })
+        fireEvent.pointerUp(list)
+      },
+    ]
+    for (const [index, input] of inputs.entries()) {
+      pressNow(SEEK_ROW_20)
+      touchOn(list)()
+      await frames(20)
+      await expect(args.onFocusDone).toHaveBeenCalledTimes(index)
+      input()
+      await frames(2)
+      await expect(args.onFocusDone).toHaveBeenCalledTimes(index + 1)
+    }
+  },
+}
+
+/** The arrival's own scroll isn't the user's: what comes right after is corrected at once. */
+export const AnInsertRightAfterAnArrivalHoldsItsRow: Story = {
+  args: { count: 300, singleOpen: true, initialFocusId: 'row-250', onFocusDone: fn() },
+  play: async ({ args }) => {
+    const done = args.onFocusDone as ReturnType<typeof fn>
+    while (done.mock.calls.length === 0) await frames(1)
+    const row = { testId: 'demo-row-row-250', top: headerTop('demo-row-row-250') }
+    await expect(Math.abs(row.top - scroller().getBoundingClientRect().top)).toBeLessThanOrEqual(1)
+    for (let added = 1; added <= 3; added += 1) {
+      pressNow(ADD_TOP)
+      await expectInPlace(row)
+      await frames(1)
+      await expectInPlace(row)
+    }
+
+    // Nothing pulls the list back to the row it reached.
+    scroller().scrollTop -= 200
+    await frames(3)
+    const read = topRow()
+    pressNow(ADD_TOP)
+    await settle()
+    await expectInPlace(read)
+  },
+}
+
+/** A focus dropped before its row is reached leaves the list holding its rows again. */
+export const ADroppedFocusLeavesTheListHolding: Story = {
+  args: { count: 200, singleOpen: true, onFocusDone: fn(), collapsed: true },
+  play: async ({ args }) => {
+    await screen.findByRole('button', { name: SEEK_ROW_20 }, WAIT)
+    pressNow(SEEK_ROW_20)
+    await frames(5)
+    pressNow(DROP_FOCUS)
+    // Given its height, as by a window made larger.
+    scroller().parentElement!.style.height = '384px'
+    await waitFor(() => expect(topRow()).toBeDefined(), WAIT)
+    await scrollListTo(1700)
+    const read = topRow()
+    pressNow(ADD_TOP)
+    await expectInPlace(read)
+    await expect(args.onFocusDone).not.toHaveBeenCalled()
   },
 }
 

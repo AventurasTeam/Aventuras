@@ -34,7 +34,6 @@ const OVERSCAN = 6
 // About two seconds: a focus that can't be reached still ends.
 const FOCUS_MAX_FRAMES = 120
 const FOCUS_STABLE_FRAMES = 2
-const FOCUS_REISSUE_FRAMES = 15
 // The engine's anchoring skips RN-Web trees, and a second corrector would fight this one.
 const SCROLLER_STYLE: CSSProperties = { overflowAnchor: 'none' }
 
@@ -245,21 +244,21 @@ export function HubRowList<T>({
     owner.suspend(true)
     let frame = 0
     let stable = 0
-    let target = -1
     let handle = 0
     const step = () => {
       const scrollerEl = scrollRef.current
       const index = indexOfFocus()
-      if (scrollerEl === null || index < 0 || frame >= FOCUS_MAX_FRAMES) {
+      const ended = index < 0 || owner.isTakenOver() || frame >= FOCUS_MAX_FRAMES
+      if (scrollerEl === null || ended) {
         finish()
         return
       }
-      // A row inserted above moves the target's index; an unmeasured target may need a re-aim.
-      if (index !== target || (stable === 0 && frame % FOCUS_REISSUE_FRAMES === 0)) {
-        target = index
-        virtualizer.scrollToIndex(index, { align: 'start' })
-      }
-      stable = rowTopInView(scrollerEl, virtualizer, index) ? stable + 1 : 0
+      // Aimed anew each frame, as rows above land or take their heights. TanStack's own scroll to
+      // an index would go on for seconds after the row is reached, against the user.
+      const aim = virtualizer.getOffsetForIndex(index, 'start')?.[0] ?? scrollerEl.scrollTop
+      const moved = Math.abs(scrollerEl.scrollTop - aim) >= 1
+      if (moved) scrollerEl.scrollTop = aim
+      stable = !moved && rowTopInView(scrollerEl, virtualizer, index) ? stable + 1 : 0
       if (stable >= FOCUS_STABLE_FRAMES) {
         finish()
         return
@@ -303,6 +302,9 @@ export function HubRowList<T>({
       }}
       onTouchStart={(event) => {
         if (fromScroller(event)) owner.holdTouch(event.target)
+      }}
+      onTouchMove={(event) => {
+        if (fromScroller(event)) owner.markInput()
       }}
       onKeyDown={onKeyDown}
       // A press on the scroller itself, not on a row, is a press on its scrollbar.

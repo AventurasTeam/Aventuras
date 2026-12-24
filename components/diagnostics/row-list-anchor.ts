@@ -50,6 +50,7 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
   let lastOffset = 0
   let viewHeight = 0
   let suspended = false
+  let takenOver = false
   const touched = new Set<EventTarget>()
   let scrollbarHeld = false
   let lastInputAt = Number.NEGATIVE_INFINITY
@@ -234,14 +235,14 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
       if (el === null) return
       const own = ownWrite !== null && Math.abs(el.scrollTop - ownWrite) < 1
       ownWrite = null
-      if (own) return
+      if (own || suspended) return
       lastScrollAt = performance.now()
-      if (suspended) return
       collect()
       pick()
     },
     markInput(): void {
       lastInputAt = performance.now()
+      takenOver = true
     },
     /** The touch's end is heard on `target`: once its row unmounts, it no longer bubbles here. */
     holdTouch(target: EventTarget): void {
@@ -251,6 +252,7 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
     },
     holdScrollbar(): void {
       scrollbarHeld = true
+      takenOver = true
     },
     releaseScrollbar(): void {
       if (!scrollbarHeld) return
@@ -272,10 +274,15 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
     },
     /** While suspended a programmatic scroll owns the offset; resuming re-reads the anchor. */
     suspend(value: boolean): void {
+      // Resuming twice would forgive what was owed since the first.
+      if (value === suspended) return
       suspended = value
+      takenOver = false
       owed = 0
       if (!value) pick()
     },
+    /** Whether the user has scrolled, or taken the scrollbar, since the list was suspended. */
+    isTakenOver: () => takenOver,
     dispose(): void {
       if (restTimer !== null) clearTimeout(restTimer)
       restTimer = null
