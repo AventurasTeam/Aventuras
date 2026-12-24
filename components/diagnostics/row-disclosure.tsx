@@ -74,7 +74,9 @@ function RowChevron({ expanded }: { expanded: boolean }): ReactElement {
       className={cn(
         'w-6 shrink-0 items-center',
         expanded ? 'rotate-0' : '-rotate-90',
-        Platform.select({ web: 'transition-transform duration-fast' }),
+        Platform.select({
+          web: 'transition-transform duration-fast motion-reduce:transition-none',
+        }),
       )}
     >
       <Icon as={ChevronDown} size="sm" className={cn(!expanded && 'text-fg-muted')} />

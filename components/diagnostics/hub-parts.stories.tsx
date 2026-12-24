@@ -7,6 +7,7 @@ import { t } from '@/lib/i18n'
 
 import { ActionIdChip } from './action-id-chip'
 import { PulseDot } from './pulse-dot'
+import { RowDisclosure } from './row-disclosure'
 import { TurnTag } from './turn-tag'
 
 const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
@@ -24,9 +25,12 @@ const meta: Meta<typeof ActionIdChip> = {
 export default meta
 type Story = StoryObj<typeof ActionIdChip>
 
-/** The `animation-name`s the stylesheets give `element` under `prefers-reduced-motion: reduce`. */
-function reducedMotionAnimations(element: Element): string[] {
-  const names: string[] = []
+/** What the stylesheets give `element` for a property under `prefers-reduced-motion: reduce`. */
+function underReducedMotion(
+  element: Element,
+  property: 'animationName' | 'transitionProperty',
+): string[] {
+  const values: string[] = []
   const walk = (rules: CSSRuleList, reduced: boolean) => {
     for (const rule of Array.from(rules)) {
       if (rule instanceof CSSMediaRule) {
@@ -35,12 +39,12 @@ function reducedMotionAnimations(element: Element): string[] {
           reduced || rule.conditionText.includes('prefers-reduced-motion: reduce'),
         )
       } else if (reduced && rule instanceof CSSStyleRule && element.matches(rule.selectorText)) {
-        names.push(rule.style.animationName)
+        values.push(rule.style[property])
       }
     }
   }
   for (const sheet of Array.from(document.styleSheets)) walk(sheet.cssRules, false)
-  return names
+  return values
 }
 
 function pulseKeyframes(element: Element) {
@@ -79,8 +83,27 @@ export const PulseDotSizes: Story = {
         { computedOffset: 0.5, opacity: '1', transform: 'scale(1.05)' },
         { computedOffset: 1, opacity: '0.4', transform: 'scale(1)' },
       ])
-      await expect(reducedMotionAnimations(dot)).toContain('none')
+      await expect(underReducedMotion(dot, 'animationName')).toContain('none')
     }
+  },
+}
+
+/** The chevron turns over a moment, and at once under reduced motion. */
+export const RowChevronUnderReducedMotion: Story = {
+  render: () => (
+    <RowDisclosure
+      testID="row"
+      expanded={false}
+      onExpandedChange={() => {}}
+      cells={null}
+      beside={null}
+      content={null}
+    />
+  ),
+  play: async () => {
+    const column = screen.getByTestId('row').querySelector('svg')!.parentElement!
+    await expect(getComputedStyle(column).transitionProperty).toBe('transform')
+    await expect(underReducedMotion(column, 'transitionProperty')).toContain('none')
   },
 }
 
