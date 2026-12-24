@@ -6,6 +6,12 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import {
+  __resetDiagnosticsGate,
+  clearBuffers,
+  configureDiagnosticsGate,
+  httpCallSink,
+} from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { escapeRegExp } from '@/lib/regexp'
 import { diagnosticsHubStore, type HubTabId } from '@/lib/stores'
@@ -402,5 +408,52 @@ export const PhoneSelectorRowOnAnchoredTabsOnly: Story = {
     diagnosticsHubStore.openTab('deltas')
     await waitFor(() => expect(storyRow()).toBeInTheDocument())
     expect(branchPicker()).toBeNull()
+  },
+}
+
+// CI runs plays several times slower than local.
+const WAIT = { timeout: 5000 }
+const ARRIVAL_TURN = 'act_fa400001'
+
+function resetCapture(): void {
+  clearBuffers()
+  __resetDiagnosticsGate()
+}
+
+/** An arrival opens the tab, so the body mounts with its focus held: far down, landed on, open. */
+export const ArrivalOpensTheCallLogOnItsRow: Story = {
+  args: { entries: HUB_TABS },
+  beforeEach: () => {
+    resetCapture()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+    return resetCapture
+  },
+  play: async () => {
+    const ids = Array.from({ length: 60 }, (_, i) =>
+      httpCallSink.beginCall({
+        method: 'GET',
+        url: `https://api.example.com/v1/call-${String(i).padStart(3, '0')}`,
+        requestHeaders: {},
+        source: 'provider:p1',
+        actionId: ARRIVAL_TURN,
+      }),
+    )
+    expect(await within(body()).findByText(PICK_A_STORY, undefined, WAIT)).toBeInTheDocument()
+    expect(screen.queryByTestId('diagnostics-call-row')).toBeNull()
+
+    const arrival = { tab: 'calls', actionId: ARRIVAL_TURN, focusEntryId: ids[20] } as const
+    await diagnosticsHubStore.arrive(arrival, HUB_STORY_DB)
+    await waitFor(() => {
+      const row = screen
+        .getAllByTestId('diagnostics-call-row')
+        .find((el) => el.textContent?.includes('call-020'))
+      expect(within(row!).getByText(t('diagnostics:calls.expansion.waiting'))).toBeVisible()
+      const scroller = screen.getByRole('list').parentElement!
+      expect(scroller.scrollTop).toBeGreaterThan(0)
+      const gap = row!.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      expect(Math.abs(gap)).toBeLessThanOrEqual(1)
+    }, WAIT)
+    expect(screen.getAllByText(t('diagnostics:calls.expansion.waiting'))).toHaveLength(1)
+    await waitFor(() => expect(diagnosticsHubStore.getHub().slots.calls.focusId).toBeNull(), WAIT)
   },
 }
