@@ -186,6 +186,10 @@
   /* bodyCaptured: false — the duration is time to headers, muted italic */
   .call-row .cr-duration.to-headers { font-style: italic; color: var(--ink-faint); }
   .call-expansion { display: none; }
+  /* One JSONBlock each, with its own Copy */
+  .call-expansion .jb-block { position: relative; min-height: 26px; padding-right: 64px; margin: 4px 0; }
+  .call-expansion .jb-block .jb-copy { top: 0; right: 0; }
+  .call-expansion .jb-block pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .call-expansion .jb-section { font-family: ui-monospace, monospace; font-size: 11px; color: var(--ink-muted); margin: 6px 0 2px; }
   .call-expansion .jb-note { font-size: 11px; font-style: italic; color: var(--ink-muted); margin: 2px 0 4px; }
   body[data-mode="hub-bodies-evicted"] .call-row-evicted .cr-chevron,
@@ -377,7 +381,6 @@
   /* Empty / message panes */
   .empty-pane { padding: 50px 20px; text-align: center; color: var(--ink-muted); }
   .empty-pane p { margin: 0 0 12px; font-style: italic; font-size: 13px; }
-  .empty-pane .empty-sub { font-size: 11px; font-style: normal; color: var(--ink-faint); margin: 0 0 14px; }
   .empty-pane .empty-actions { display: flex; gap: 8px; justify-content: center; }
   .empty-pane .empty-action { padding: 5px 12px; border: 1px solid var(--ink); border-radius: 3px; background: var(--bg-region); color: var(--ink); cursor: pointer; font-size: 12px; }
   .empty-pane .empty-action:hover { background: var(--ink); color: #fff; }
@@ -409,6 +412,9 @@
   body[data-mode="hub-empty"] .log-list,
   body[data-mode="hub-empty"] .tab-body-delta-log .toolbar { display: none; }
   body[data-mode="hub-empty"] .empty-buffer-pane { display: block; }
+  .ms-source-all,
+  body[data-mode="hub-empty"] .ms-source-some { display: none; }
+  body[data-mode="hub-empty"] .ms-source-all { display: inline; }
 
   body[data-mode="hub-no-match"] .log-list { display: none; }
   body[data-mode="hub-no-match"] .empty-no-match-pane { display: block; }
@@ -498,7 +504,7 @@
     <button class="rb-btn" data-mode-btn="hub-no-story">Story-anchored, no story</button>
     <button class="rb-btn" data-mode-btn="master-off">Master toggle off</button>
   </span>
-  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. hub-tablet and hub-phone draw the tab Select, open, on every tab. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-no-match / hub-empty / hub-bodies-evicted / hub-not-captured. Tab 3 and Tab 4 add hub-focus-hidden. Tab 5 adds hub-all-branches. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
+  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. hub-tablet and hub-phone draw the tab Select, open, on every tab. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-no-match / hub-empty / hub-bodies-evicted / hub-not-captured / hub-phone. Tab 3 and Tab 4 add hub-focus-hidden. Tab 5 adds hub-all-branches. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
 </div>
 
 <div class="vp-stage">
@@ -569,7 +575,7 @@
           <div class="tb-secondary">
             <button class="ms-trigger"><span class="ms-label">Subsystem:</span> 4 of 13 <span class="ms-caret">▾</span></button>
           </div>
-          <!-- Cross-tab arrived: Turn Tag chip (shown only in hub-arrived mode) -->
+          <!-- Cross-tab arrived: Turn Tag chip (shown in hub-arrived and hub-focus-hidden) -->
           <span class="tag turn-tag-chip">Turn: tr_a3kf <span class="tag-x">×</span></span>
         </div>
 
@@ -714,13 +720,12 @@
 
         <!-- Empty state — buffer empty -->
         <div class="empty-pane empty-buffer-pane">
-          <p>No log entries captured yet.</p>
-          <p class="empty-sub">Trigger a turn or wait for a background event to populate the log.</p>
+          <p>No log entries captured yet — trigger a turn or wait for a background event to populate the log.</p>
         </div>
 
         <!-- Empty state — filters hide all (non-actionId variant) -->
         <div class="empty-pane empty-no-match-pane">
-          <p>No entries match your filters.</p>
+          <p>No entries match your filters</p>
           <div class="empty-actions">
             <button class="empty-action">Clear filters</button>
           </div>
@@ -728,7 +733,7 @@
 
         <!-- Empty state — the Kind text hides the arrival's focus entry; shown until the text changes -->
         <div class="empty-pane empty-focus-hidden-pane">
-          <p>The entry you arrived at is hidden by the Kind filter “delta_”.</p>
+          <p>The Kind filter “delta_” hides the entry you came to see.</p>
           <div class="empty-actions">
             <button class="empty-action">Clear Kind</button>
           </div>
@@ -1056,7 +1061,8 @@
               <span class="chip danger active">failed</span>
             </div>
             <div class="tb-secondary">
-              <button class="ms-trigger"><span class="ms-label">Source:</span> 3 of 8 <span class="ms-caret">▾</span></button>
+              <!-- With no calls there are no sources to filter out, so an empty buffer reads `all` -->
+              <button class="ms-trigger"><span class="ms-label">Source:</span> <span class="ms-source-some">3 of 8</span><span class="ms-source-all">all</span> <span class="ms-caret">▾</span></button>
             </div>
             <div class="tb-secondary">
               <button class="ms-trigger"><span class="ms-label">Status:</span> 4 of 5 <span class="ms-caret">▾</span></button>
@@ -1097,13 +1103,27 @@
               <span class="cr-action">tr_a3kf</span>
             </div>
             <div class="json-block call-expansion call-row-streamed-expansion">
-              <button class="jb-copy">📋 Copy</button>
-              <div class="jb-section">POST openrouter.ai/api/v1/chat/completions</div>
-              <pre>{ "authorization": "***", "content-type": "application/json" }
-{ "model": "…", "stream": true, "messages": [ … ] }</pre>
+              <div class="jb-block">
+                <button class="jb-copy">📋 Copy</button>
+                <pre>{
+  "method": "POST",
+  "url": "https://openrouter.ai/api/v1/chat/completions",
+  "headers": { "authorization": "***", "content-type": "application/json" }
+}</pre>
+              </div>
+              <div class="jb-block">
+                <button class="jb-copy">📋 Copy</button>
+                <pre>{ "model": "…", "stream": true, "messages": [ … ] }</pre>
+              </div>
               <div class="jb-section">─── Response ───</div>
-              <pre>200 · 0.42s (to headers)
-{ "content-type": "text/event-stream" }</pre>
+              <div class="jb-block">
+                <button class="jb-copy">📋 Copy</button>
+                <pre>{
+  "status": 200,
+  "headers": { "content-type": "text/event-stream" },
+  "duration": "0.42s (to headers)"
+}</pre>
+              </div>
               <div class="jb-note">(response body not captured: streamed responses aren't recorded on mobile)</div>
             </div>
             <!-- hub-bodies-evicted: both bodies stripped on byte pressure; metadata stays, each slot shows its own note. -->
@@ -1117,13 +1137,24 @@
               <span class="cr-action">tr_a3kf</span>
             </div>
             <div class="json-block call-expansion call-row-evicted-expansion">
-              <button class="jb-copy">📋 Copy</button>
-              <div class="jb-section">POST api.anthropic.com/v1/messages</div>
-              <pre>{ "x-api-key": "***", "content-type": "application/json" }</pre>
+              <div class="jb-block">
+                <button class="jb-copy">📋 Copy</button>
+                <pre>{
+  "method": "POST",
+  "url": "https://api.anthropic.com/v1/messages",
+  "headers": { "x-api-key": "***", "content-type": "application/json" }
+}</pre>
+              </div>
               <div class="jb-note">(request body evicted to stay under the memory ceiling)</div>
               <div class="jb-section">─── Response ───</div>
-              <pre>503 · 12.3s
-{ "content-type": "application/json" }</pre>
+              <div class="jb-block">
+                <button class="jb-copy">📋 Copy</button>
+                <pre>{
+  "status": 503,
+  "headers": { "content-type": "application/json" },
+  "duration": "12.3s"
+}</pre>
+              </div>
               <div class="jb-note">(response body evicted to stay under the memory ceiling)</div>
             </div>
             <div class="call-row">
@@ -1222,7 +1253,7 @@
 
           <!-- Empty state — the URL / body search hides the arrival's focus call; shown until the search changes -->
           <div class="empty-pane empty-focus-hidden-pane">
-            <p>The call you arrived at is hidden by the search “embed”.</p>
+            <p>The URL filter “embed” hides the call you came to see.</p>
             <div class="empty-actions">
               <button class="empty-action">Clear URL</button>
             </div>

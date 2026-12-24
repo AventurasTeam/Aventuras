@@ -643,9 +643,10 @@ contract below. No list re-sort, no React-key churn.
 
 Per-row state (expand, hover) is keyed on the call's uuid, not
 on its rendering state. Filter predicates evaluate against the
-live row's current state (not a snapshot) — a completing
-in-flight call doesn't pop in/out of a State-filtered view; it
-just updates which predicate matches.
+live row's current state (not a snapshot), so a call that completes
+can leave a filtered list, or join it: it goes once the State or
+Status filter hides what it has become. On phone a row that leaves
+takes its open Sheet with it.
 
 #### Row expansion — tablet+ (Call log)
 
@@ -760,7 +761,7 @@ Four dimensions composing the [Toolbar pattern](../../patterns/toolbar.md):
   Inside the overlay, each row carries a small leading
   severity-color dot so the bucket-tone is visible when the
   overlay is open. A row with no status (in flight, or failed
-  before a response) passes this filter; State governs it.
+  without one) passes this filter; State governs it.
 
 Desktop (≥ 1024px) renders as one horizontal row:
 
