@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { eq, inArray } from 'drizzle-orm'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -232,6 +233,27 @@ describe('badge labels', () => {
     expect(hub().badgeLabels).toStrictEqual({ calls: '9' })
     releaseNew()
     expect(hub().badgeLabels).toStrictEqual({})
+  })
+})
+
+describe('a component that updates the store as it renders', () => {
+  // Past the 50 nested updates React allows.
+  const REPORTS = 80
+
+  it("keeps React's update-depth error from the badge's report", () => {
+    const printed = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    expect(() =>
+      renderHook(() => {
+        const count = Number(diagnosticsHubStore.useHub((state) => state.badgeLabels.calls) ?? '0')
+        useEffect(() => (count < REPORTS ? report('calls', String(count + 1)) : undefined), [count])
+      }),
+    ).not.toThrow()
+
+    expect(printed).toHaveBeenCalledWith(
+      '[diagnostics] a store subscriber threw and missed an update:',
+      expect.objectContaining({ message: expect.stringContaining('Maximum update depth') }),
+    )
   })
 })
 

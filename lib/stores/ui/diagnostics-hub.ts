@@ -2,6 +2,7 @@ import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 
 import type { DbCtx } from '@/lib/db'
+import { guardSubscribers } from '@/lib/diagnostics'
 
 import { applyArrival } from './diagnostics-hub-arrival'
 import {
@@ -79,6 +80,10 @@ export type HubReads = {
 }
 
 const store = createStore<HubState>()(() => HUB_INITIAL_STATE)
+
+// Zustand runs subscribers inside the write: a throw would come out of whatever wrote, and out of
+// an effect it unmounts the app.
+guardSubscribers(store)
 
 // A failed change restores the last settled selection, so the selection module hears every write.
 store.subscribe((state, prev) => {

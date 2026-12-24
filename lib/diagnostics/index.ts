@@ -15,6 +15,7 @@ export {
 } from './sinks/http-body-bytes'
 export { holdGatedLogs, logger, makeLogger } from './core/logger'
 export { ingestMainLog } from './core/ingest-main-log'
+export { guardSubscribers } from './core/guard-subscribers'
 export type { Logger } from './core/logger'
 export {
   clearBuffers,
