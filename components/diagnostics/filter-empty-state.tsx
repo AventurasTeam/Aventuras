@@ -7,7 +7,7 @@ import { Text } from '@/components/ui/text'
 
 export type FilterEmptyAction = { label: string; onPress: () => void }
 
-/** A hub sentence over the buttons that act on it: what clears a list's filters, or a link. */
+/** A sentence over the buttons that act on it. */
 export function FilterEmptyState({
   title,
   actions = [],

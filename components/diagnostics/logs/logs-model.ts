@@ -1,4 +1,4 @@
-import type { ChipTone } from '@/components/ui/chip' // type-only: safe under the unit project
+import type { ChipTone } from '@/components/ui/chip'
 import {
   LOG_SUBSYSTEMS,
   subsystemOf,
@@ -9,7 +9,7 @@ import {
 } from '@/lib/diagnostics'
 import { LOGS_SLOT_DEFAULTS, type LogsSlot } from '@/lib/stores'
 
-import type { HubBadgeTone } from '../tab-badge' // type-only: safe under the unit project
+import type { HubBadgeTone } from '../tab-badge'
 
 const LEVEL_TONE: Record<LogLevel, ChipTone> = {
   warn: 'warning',
@@ -30,7 +30,7 @@ function kindMatches(entry: LogEntry, kind: string): boolean {
   return entry.kind.toLowerCase().includes(kind.trim().toLowerCase())
 }
 
-/** Reads the live row. No filter enforces a minimum selection: an empty one hides every row. */
+/** No filter enforces a minimum selection: an empty one hides every row. */
 export function logMatches(entry: LogEntry, slot: LogsSlot): boolean {
   return (
     kindMatches(entry, slot.kind) &&
