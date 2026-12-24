@@ -140,6 +140,7 @@ function Harness({
     },
     [height, detailsHeight, onRowRender],
   )
+  const expansion = singleOpen ? { expandedId, onExpandedChange: setExpandedId } : {}
   return (
     <View className="gap-2 p-4">
       <View className="flex-row flex-wrap gap-2">
@@ -207,7 +208,7 @@ function Harness({
           items={rows}
           keyOf={(row) => row.id}
           renderRow={renderRow}
-          {...(singleOpen ? { expandedId, onExpandedChange: setExpandedId } : {})}
+          {...expansion}
           focusId={focusId}
           onFocusDone={() => {
             onFocusDone?.()

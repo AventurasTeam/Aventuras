@@ -2,24 +2,32 @@ import { memo, type ReactNode } from 'react'
 
 export type RowExpansion = { expanded: boolean; onExpandedChange: (expanded: boolean) => void }
 
+/** With both, the list holds one open row (null: none) and gives rows state. */
+export type ExpansionProps =
+  | { expandedId: string | null; onExpandedChange: (id: string | null) => void }
+  | { expandedId?: never; onExpandedChange?: never }
+
+export type FocusProps =
+  | {
+      /**
+       * One-shot: scrolled into view, then `onFocusDone`; done at once when no item has this key,
+       * though not before the list's route is focused. The user's own scroll ends it too, before
+       * the row is reached. On native, opening another row does as well, and after a drag
+       * `onExpandedChange(null)` takes back an expansion that `onFocusDone` made.
+       */
+      focusId: string | null
+      onFocusDone: () => void
+    }
+  | { focusId?: never; onFocusDone?: never }
+
 export type HubRowListProps<T> = {
   items: readonly T[]
   keyOf: (item: T) => string
   renderRow: (item: T, expansion: RowExpansion | undefined) => ReactNode
-  /** With `onExpandedChange`, the list holds one open row (null: none) and gives rows state. */
-  expandedId?: string | null
-  onExpandedChange?: (id: string | null) => void
-  /**
-   * One-shot: scrolled into view, then `onFocusDone`; done at once when no item has this key,
-   * though not before the list's route is focused. The user's own scroll ends it too, before the
-   * row is reached. On native, opening another row does as well, and after a drag
-   * `onExpandedChange(null)` takes back an expansion that `onFocusDone` made.
-   */
-  focusId?: string | null
-  onFocusDone?: () => void
   /** Rendered after the last row, inside the scroll. */
   footer?: ReactNode
-}
+} & ExpansionProps &
+  FocusProps
 
 /** Undefined unless the list holds single-open; closing a row that isn't open does nothing. */
 export function rowExpansion(
