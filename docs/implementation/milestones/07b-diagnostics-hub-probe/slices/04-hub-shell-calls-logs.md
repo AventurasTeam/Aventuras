@@ -1867,9 +1867,11 @@ came back to its tab, open row and scroll place.
   lines or of calls that finish no longer stops by itself (54 writes
   without the guard; still going at 3,000 with it). One that only
   begins calls ends at 501, once the buffer is full of calls in flight.
-  The hub store has the same guard, so an effect that keeps writing the
-  slot it depends on never stops by itself either (inferred). Both test
-  setups fail a test in which the guard caught a fault
+  The hub store has the same guard: a layout effect that writes the slot
+  it depends on never stops, nor do two components that write in turn (54
+  and 108 writes without the guard; 1.37 million in 6 s with it). Both
+  test setups fail a test in which the guard caught a fault, and stop such
+  a loop
   ([Testing discipline](../../../../code-conventions.md#testing-discipline)).
 - **7b.6:** `CallLogRow` and `LogRow` already draw the open row's
   raise, tint, rule and primary header text, through `RowDisclosure`.

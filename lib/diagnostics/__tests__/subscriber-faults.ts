@@ -2,6 +2,8 @@ import { afterEach } from 'vitest'
 
 import { __observeSubscriberFaults } from '../core/guard-subscribers'
 
+const LOOP_FAULTS = 10
+
 let faults: unknown[] = []
 let allowed = false
 
@@ -10,7 +12,11 @@ let allowed = false
  * so neither a stubbed console nor a burst hides one.
  */
 export function failTestsOnSubscriberFaults(): void {
-  __observeSubscriberFaults((error) => faults.push(error))
+  __observeSubscriberFaults((error) => {
+    faults.push(error)
+    // Past the guard: React's stop for an update loop is a throw, and a swallowed one never ends.
+    if (!allowed && faults.length > LOOP_FAULTS) throw error
+  })
   afterEach(() => {
     const unexpected = allowed ? [] : faults
     faults = []

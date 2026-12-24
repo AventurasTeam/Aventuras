@@ -52,4 +52,12 @@ describe('the check in the test setup', () => {
     write()
   })
   it.fails('takes the allowance back after one test', write)
+
+  let looped = 0
+  it.fails('fails a test whose subscriber loops', () => {
+    for (; looped < 1000; looped += 1) write()
+  })
+  it('stopped that loop by letting the fault through after ten', () => {
+    expect(looped).toBe(10)
+  })
 })
