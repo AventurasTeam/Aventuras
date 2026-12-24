@@ -205,6 +205,24 @@ function textLines(element: Element): number {
   return tops.size
 }
 
+/** Under a larger font size, as Android scales text and no column, a cell still takes one line. */
+export async function expectOneLineAtFontScale(
+  scale: number,
+  cells: HTMLElement[],
+  end: HTMLElement,
+): Promise<void> {
+  for (const cell of cells) {
+    const { fontSize, lineHeight } = getComputedStyle(cell)
+    cell.style.fontSize = `${parseFloat(fontSize) * scale}px`
+    cell.style.lineHeight = `${parseFloat(lineHeight) * scale}px`
+  }
+  for (const [index, cell] of cells.entries()) {
+    await expect(textLines(cell)).toBe(1)
+    await expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth)
+    await expect(box(cell).right).toBeLessThanOrEqual(box(cells[index + 1] ?? end).left)
+  }
+}
+
 type PhoneFrame = {
   row: HTMLElement
   press: HTMLElement

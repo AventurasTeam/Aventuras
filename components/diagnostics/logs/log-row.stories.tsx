@@ -23,6 +23,7 @@ import { atTime } from '../stories/at-time'
 import {
   box,
   expectCentredInChip,
+  expectOneLineAtFontScale,
   expectPhoneFrame,
   expectRowOpens,
   expectUnpainted,
@@ -450,6 +451,19 @@ export const NarrowPaneShrinksTheKind: Story = {
       await expect(trigger.scrollWidth).toBeLessThanOrEqual(trigger.clientWidth)
       await expect(box(row).width).toBe(460)
     }
+  },
+}
+
+/** At Android's larger font sizes the clock widens its column instead of breaking in two. */
+export const LargeTextKeepsTheClockWhole: Story = {
+  beforeEach: seedLevels,
+  play: async () => {
+    const row = await firstRow()
+    await expectOneLineAtFontScale(
+      1.3,
+      [within(row).getByText(CLOCK)],
+      within(row).getByText('WARN').parentElement!,
+    )
   },
 }
 

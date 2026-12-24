@@ -12,8 +12,9 @@ import { cn } from '@/lib/utils'
 
 import { ActionIdChip } from './action-id-chip'
 
-// `HH:MM:SS` and no wider: a call's first line on a 320 px phone has no room to spare.
-export const TIME_CLASS = 'w-[60px] shrink-0 font-mono font-normal'
+// `HH:MM:SS` and no wider: a call's first line on a 320 px phone has no room to spare. A minimum,
+// as Android's font size grows the text and not the column.
+export const TIME_CLASS = 'min-w-[60px] shrink-0 font-mono font-normal'
 // Inset rings: the list a row sits in clips an outside one.
 const TRIGGER_CLASS = cn(
   'min-w-0 flex-1 flex-row items-center gap-3 rounded-sm px-row-x-sm py-row-y-sm active:bg-tint-press',

@@ -169,14 +169,14 @@ function WideCallRow({
           <RowText variant="muted" className={TIME_CLASS}>
             {formatClock(call.startedAt)}
           </RowText>
-          <RowText variant="secondary" className={cn(METHOD_CLASS, 'w-12')}>
+          <RowText variant="secondary" className={cn(METHOD_CLASS, 'min-w-12')}>
             {call.method}
           </RowText>
           <Text numberOfLines={1} className={URL_CLASS}>
             {hostAndPath(call.url)}
           </Text>
           <StatusSlot call={call} />
-          <DurationCell call={call} width="w-14" />
+          <DurationCell call={call} width="min-w-14" />
         </>
       }
       beside={
@@ -209,11 +209,11 @@ function PhoneCallRow({
           <RowText variant="muted" className={TIME_CLASS}>
             {formatClock(call.startedAt)}
           </RowText>
-          <RowText variant="secondary" className={cn(METHOD_CLASS, 'w-11')}>
+          <RowText variant="secondary" className={cn(METHOD_CLASS, 'min-w-11')}>
             {call.method}
           </RowText>
           <StatusSlot call={call} />
-          <DurationCell call={call} width="w-12" />
+          <DurationCell call={call} width="min-w-12" />
         </>
       }
       secondLine={<Text className="font-mono text-xs font-normal text-fg-primary">{call.url}</Text>}

@@ -27,6 +27,7 @@ import {
   box,
   centre,
   expectCentredInChip,
+  expectOneLineAtFontScale,
   expectPhoneFrame,
   expectRowOpens,
   expectUnpainted,
@@ -928,6 +929,36 @@ export const PhoneRowFrameComfortable: Story = {
   beforeEach: seedPhoneRows,
   play: async () => {
     await expectPhoneRows('comfortable')
+  },
+}
+
+const ANDROID_LARGE_TEXT = 1.3
+
+/** The widest cells at a larger font size: none breaks a clock, a method or a duration in two. */
+export const LargeTextKeepsCellsOnOneLine: Story = {
+  beforeEach: seedPhoneRows,
+  play: async () => {
+    const [failed] = await screen.findAllByTestId(CALL_ROW, {}, WAIT)
+    const cell = (text: string) => within(failed!).getByText(text)
+    const chip = within(failed!).getByRole('button', { name: `Turn ${WIDE_ID}` })
+    const url = cell('api.anthropic.com/v1/messages')
+    await expectOneLineAtFontScale(ANDROID_LARGE_TEXT, [cell(CLOCK), cell('DELETE')], url)
+    await expectOneLineAtFontScale(ANDROID_LARGE_TEXT, [cell('<0.01s')], chip)
+  },
+}
+
+/** The same on a 390 px phone, where the line still ends short of the chip. */
+export const LargeTextOnPhone: Story = {
+  globals: { viewport: { value: 'phone390' }, density: 'regular' },
+  beforeEach: seedPhoneRows,
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'regular'), WAIT)
+    const [failed] = await screen.findAllByTestId(CALL_ROW, {}, WAIT)
+    const cell = (text: string) => within(failed!).getByText(text)
+    const chip = within(failed!).getByRole('button', { name: `Turn ${WIDE_ID}` })
+    const status = stateMark(failed!, 'Failed')
+    await expectOneLineAtFontScale(ANDROID_LARGE_TEXT, [cell(CLOCK), cell('DELETE')], status)
+    await expectOneLineAtFontScale(ANDROID_LARGE_TEXT, [cell('<0.01s')], chip)
   },
 }
 
