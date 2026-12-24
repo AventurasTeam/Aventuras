@@ -55,6 +55,7 @@ const flatList = vi.hoisted(() => ({
   // How many of the next aims that don't fail land before the row there has drawn.
   undrawn: 0,
 }))
+const platform = vi.hoisted(() => ({ OS: 'android' }))
 
 // The list's own behaviour is under test, not FlatList's: a stand-in captures its props, fails
 // scrollToIndex synchronously as VirtualizedList does, reports the row an aim brings into view, and
@@ -63,6 +64,13 @@ vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<Record<string, unknown>>()
   return {
     ...rn,
+    Platform: {
+      ...(rn.Platform as object),
+      get OS() {
+        return platform.OS
+      },
+    },
+    PixelRatio: { getPixelSizeForLayoutSize: (dp: number) => Math.round(dp * 2.625) },
     FlatList: (props: CapturedProps & { ref?: Ref<unknown> }) => {
       flatList.props = props
       useImperativeHandle(props.ref, () => ({
@@ -158,6 +166,7 @@ beforeEach(() => {
   flatList.scrollToOffset.mockReset()
   flatList.failures = 0
   flatList.undrawn = 0
+  platform.OS = 'android'
   seen.clear()
 })
 
@@ -179,7 +188,8 @@ function openRows(): string[] {
   return captured().data.filter((key) => seen.get(key)?.expanded)
 }
 
-const FOLLOWS_THE_TOP = { minIndexForVisible: 0, autoscrollToTopThreshold: 96 }
+// 96 dp at a density of 2.625: Android compares the threshold with physical pixels.
+const FOLLOWS_THE_TOP = { minIndexForVisible: 0, autoscrollToTopThreshold: 252 }
 // The key is absent, not undefined: Android reads a present one as a number.
 const HOLDS_ITS_PLACE = { minIndexForVisible: 0 }
 
@@ -319,6 +329,14 @@ describe('the native hub row list', () => {
     renderList({ expandedId, onExpandedChange: vi.fn() })
 
     expect(scrollAnchor()).toStrictEqual(anchor)
+  })
+
+  it('hands iOS the threshold in points', () => {
+    platform.OS = 'ios'
+    renderList()
+    layOut()
+
+    expect(scrollAnchor()).toStrictEqual({ minIndexForVisible: 0, autoscrollToTopThreshold: 96 })
   })
 
   // Android takes a spacer as its anchor when the view starts exactly on the row under it.

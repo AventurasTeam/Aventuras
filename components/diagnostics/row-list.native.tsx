@@ -9,6 +9,8 @@ import {
 } from 'react'
 import {
   FlatList,
+  PixelRatio,
+  Platform,
   StyleSheet,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -21,7 +23,7 @@ import { rowExpansion, type HubRowListProps } from './row-list-shared'
 export type { HubRowListProps, RowExpansion } from './row-list-shared'
 
 // Within two collapsed rows of the top, the list follows the newest rows as they arrive.
-const FOLLOW_TOP = { minIndexForVisible: 0, autoscrollToTopThreshold: 96 }
+const FOLLOW_TOP_DP = 96
 // The threshold's key is left out: Android reads one that is present, null included, as a number.
 const HOLD = { minIndexForVisible: 0 }
 // Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it to
@@ -31,6 +33,15 @@ const FOCUS_RETRY_MS = 50
 const WINDOW_SIZE = 5
 
 const styles = StyleSheet.create({ list: { flex: 1 } })
+
+/** The option that keeps the rows in view through inserts above; near the top, unless held, it follows. */
+function scrollAnchor(holding: boolean) {
+  if (holding) return HOLD
+  // Android compares it with physical pixels, iOS with points.
+  const autoscrollToTopThreshold =
+    Platform.OS === 'android' ? PixelRatio.getPixelSizeForLayoutSize(FOLLOW_TOP_DP) : FOLLOW_TOP_DP
+  return { minIndexForVisible: 0, autoscrollToTopThreshold }
+}
 
 /**
  * Keeps a held list just off its top. Exactly at the edge of its first row, Android's rounding can
@@ -165,7 +176,7 @@ export function HubRowList<T>({
       )}
       ListFooterComponent={footer === undefined ? null : <>{footer}</>}
       keyboardShouldPersistTaps="handled"
-      maintainVisibleContentPosition={holding ? HOLD : FOLLOW_TOP}
+      maintainVisibleContentPosition={scrollAnchor(holding)}
       windowSize={WINDOW_SIZE}
       onLayout={() => setLaidOut(true)}
       onScroll={standOffTop.onScroll}
