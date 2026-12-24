@@ -7,11 +7,9 @@ import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-import { shortActionId } from './format'
+import { EMPTY_MARK, shortActionId } from './format'
 
 type ActionIdChipProps = { actionId?: string; onPress?: () => void }
-
-const EMPTY_MARK = '—'
 
 const PRESS_CLASS = cn(
   'shrink-0 rounded-sm active:opacity-90',

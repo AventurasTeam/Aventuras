@@ -2,6 +2,9 @@ import { t } from '@/lib/i18n'
 
 export { statusBucket } from '@/lib/stores'
 
+/** Stands where a run or a branch would, when there is none. */
+export const EMPTY_MARK = '—'
+
 const ACTION_ID_PREFIX = 'act_'
 // Six hex characters: with 500 run ids resident, four would likely collide.
 const SHORT_ACTION_ID_LENGTH = 6

@@ -3,7 +3,6 @@ import { View } from 'react-native'
 
 import { settingsTabHref } from '@/components/app-settings/settings-links'
 import { ScreenShell } from '@/components/shells/screen-shell'
-import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
@@ -11,6 +10,7 @@ import { t } from '@/lib/i18n'
 import { diagnosticsHubStore } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
+import { FilterEmptyState } from './filter-empty-state'
 import { HubTabStrip } from './hub-tab-strip'
 import { HubSelectorStrip } from './selector-strip'
 import { activeTabOf, pushedBackOf, type HubTabEntry } from './tabs'
@@ -43,15 +43,16 @@ function HubTitle({ back }: { back: PushedBack | null }) {
 
 function MasterOff({ onOpenSettings }: { onOpenSettings: (href: string) => void }) {
   return (
-    <View className="flex-1 items-center justify-center px-6">
-      <EmptyState title={t('diagnostics:hub.masterOff.title')} />
-      <Button
-        variant="secondary"
-        size="sm"
-        onPress={() => onOpenSettings(settingsTabHref('diagnostics'))}
-      >
-        <Text>{t('diagnostics:hub.masterOff.link')}</Text>
-      </Button>
+    <View className="flex-1 justify-center">
+      <FilterEmptyState
+        title={t('diagnostics:hub.masterOff.title')}
+        actions={[
+          {
+            label: t('diagnostics:hub.masterOff.link'),
+            onPress: () => onOpenSettings(settingsTabHref('diagnostics')),
+          },
+        ]}
+      />
     </View>
   )
 }
