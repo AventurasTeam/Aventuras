@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
 import { createElement } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assertType, describe, expect, it, vi } from 'vitest'
 
 import { i18n, t } from '@/lib/i18n'
 import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
@@ -11,6 +11,7 @@ import { CallLogBadge } from './call-log/call-log-badge'
 import { CallLogTab } from './call-log/call-log-tab'
 import { LogsBadge } from './logs/logs-badge'
 import { LogsTab } from './logs/logs-tab'
+import type { placeholderEntry } from './placeholder-tab'
 import { activeTabOf, DEFAULT_HUB_TAB, HUB_TABS, pushedBackOf, type HubTabEntry } from './tabs'
 
 // The unit project can't load RN-Web chrome (lessons-learned/unit-project-no-rn-web-chrome.md):
@@ -104,6 +105,18 @@ describe('HUB_TABS', () => {
       expect(render(createElement(entry.Badge)).container.innerHTML).toBe('')
     },
   )
+})
+
+// Pinned at typecheck: an unused @ts-expect-error fails `tsc`, so a loosened id fails the build.
+describe('placeholderEntry', () => {
+  it('takes only a tab with placeholder copy, so a built one can give its copy up', () => {
+    type PlaceholderId = Parameters<typeof placeholderEntry>[0]
+    assertType<PlaceholderId>('turns')
+    // @ts-expect-error — the Call log is built.
+    assertType<PlaceholderId>('calls')
+    // @ts-expect-error — so is Logs.
+    assertType<PlaceholderId>('logs')
+  })
 })
 
 describe('activeTabOf', () => {

@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 
+import { t } from '@/lib/i18n'
 import type { HubState, HubTabId } from '@/lib/stores'
 
 import { CallLogBadge } from './call-log/call-log-badge'
@@ -36,13 +37,25 @@ export type HubTabEntry = {
 /** The tab the hub opens on while none has been chosen. */
 export const DEFAULT_HUB_TAB: HubTabId = 'turns'
 
-// Canon's strip order. A real tab replaces its placeholder here and edits no shell file; its label
-// is its `diagnostics:tabs.<id>` copy.
+// Canon's strip order. A real tab replaces its placeholder here, deletes that `placeholder` copy
+// and edits no shell file; its label is its `diagnostics:tabs.<id>` copy.
 export const HUB_TABS: readonly HubTabEntry[] = [
   placeholderEntry('probe', true),
   placeholderEntry('turns', true),
-  { ...placeholderEntry('calls', false), Body: CallLogTab, Badge: CallLogBadge },
-  { ...placeholderEntry('logs', false), Body: LogsTab, Badge: LogsBadge },
+  {
+    id: 'calls',
+    label: () => t('diagnostics:tabs.calls'),
+    storyAnchored: false,
+    Body: CallLogTab,
+    Badge: CallLogBadge,
+  },
+  {
+    id: 'logs',
+    label: () => t('diagnostics:tabs.logs'),
+    storyAnchored: false,
+    Body: LogsTab,
+    Badge: LogsBadge,
+  },
   placeholderEntry('deltas', true),
 ]
 
