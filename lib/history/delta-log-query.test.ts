@@ -450,6 +450,20 @@ describe('countDeltaLogThrough', () => {
     },
   )
 
+  it('counts by log position in This branch where a later one has an earlier time', async () => {
+    await seed([delta(1), delta(2), delta(3, { createdAt: 1500 })])
+    const counted: number[] = []
+    for (const row of (await pages({ scope: BRANCH, filters: NO_FILTERS })).flat())
+      counted.push(
+        await countDeltaLogThrough(db, {
+          scope: BRANCH,
+          filters: NO_FILTERS,
+          through: cursorOf(row),
+        }),
+      )
+    expect(counted).toEqual([1, 2, 3])
+  })
+
   it('counts the rows that pass the filters alone, whether or not the row itself does', async () => {
     await seed([...LOG, ...copied(LOG)])
     // Threads sit at positions 10, 9, 7 and 4; row 5 is an awareness row.
