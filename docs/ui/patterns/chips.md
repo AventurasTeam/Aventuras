@@ -42,6 +42,9 @@ Used by:
   models / Agents (Assignments) rows when the row's provider /
   profile reference is dangling per the
   [deletion-semantics design](../../data-model.md#app-settings-storage).
+- [Diagnostics Hub · Logs tab — Level filter chips](../screens/diagnostics/diagnostics.md#filters--toolbar-composition) —
+  three severity-coded Chips (`warn` warning, `error` danger, `debug`
+  neutral) in the Toolbar.FilterChips slot.
 - [Diagnostics Hub · Logs tab — Turn Tag chip](../screens/diagnostics/diagnostics.md#turn-tag-chip) —
   accent-toned removable Tag (`Turn: tr_a3kf ×`) surfacing the
   cross-tab-arrived `actionId` filter. First consumer of the
@@ -57,6 +60,9 @@ Used by:
   accent-toned removable Turn Tag chip on cross-tab arrival.
   Same shape as the Logs/Call log Tag chip; no State chips on
   Delta log (no severity dimension).
+- [Diagnostics Hub rows](../screens/diagnostics/diagnostics.md#row-state-aware-visual-tab-3) —
+  static toned Chips: a call's status (its code in the bucket's tone,
+  or `ERR`), a log's level, and the info-toned run id.
 - [Diagnostics Hub · Per-turn inspector — Outcome filter chips](../screens/diagnostics/diagnostics.md#list-pane-filter-per-turn-inspector) —
   three severity-coded Chips (`completed` success, `aborted` warn,
   `failed` danger) in the list pane's filter row. First consumer

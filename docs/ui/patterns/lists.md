@@ -23,6 +23,10 @@ Used by:
   History; empty list-pane state)
 - [Wizard · step 3 lore list](../screens/wizard/wizard.md#initial-lore--list-with-inline-editor)
   (lists pattern — long scroll, virtualization conditional)
+- [Diagnostics Hub · Call log tab](../screens/diagnostics/diagnostics.md#tab-3--call-log)
+  and [Logs tab](../screens/diagnostics/diagnostics.md#tab-4--logs)
+  (virtual list over a capped buffer; no-results state, with clear
+  buttons)
 - [Diagnostics Hub · Delta log tab](../screens/diagnostics/diagnostics.md#tab-5--delta-log)
   (cursor-walking history pattern + virtualization on the
   `deltas` table query)
@@ -53,6 +57,9 @@ Where it applies in v1:
   — OpenRouter 340+ entries
 - Model picker dropdowns app-wide — popover-rendered, virtualized
   in flight
+- Diagnostics Hub · [Call log](../screens/diagnostics/diagnostics.md#implementation-notes-call-log)
+  and [Logs](../screens/diagnostics/diagnostics.md#implementation-notes-logs)
+  — in-memory buffers, up to 500 rows each
 - Future Vault catalogs
 
 ### Load-older — log-shaped, unbounded lists
@@ -237,7 +244,10 @@ Contract:
   leaving.
 - **No CTA inside the placeholder.** Same rule as the empty
   state — the affordance to fix it (clear search / flip filter)
-  is the toolbar itself.
+  is the toolbar itself. The Diagnostics Hub's Call log, Logs, Delta
+  log and Per-turn inspector are the exception: their filter empty
+  states carry the buttons that clear the filters
+  ([Empty states](../screens/diagnostics/diagnostics.md#empty-states-call-log)).
 - **Single-line copy by default.** Surfaces with bigger empty
   bodies (table tabs, list-pane bodies) can lift it to a centered
   paragraph if visual balance demands; surfaces where the input

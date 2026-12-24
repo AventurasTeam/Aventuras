@@ -62,7 +62,8 @@ every tier, the right drawer and the phone sheet alike. They are
 slots on the shared viewer, not per-surface variants:
 
 - **A title** (`title`) replaces the whole header text: no
-  `Raw JSON ·` prefix and no row name.
+  `Raw JSON ·` prefix and no row name. It wraps to two lines at most,
+  and may break after a `.`, `_` or `/`.
 - **One header action** (`headerAction`): a text button in the
   header, beside the close `×` where there is one. A press closes
   the viewer, then acts.
@@ -99,10 +100,11 @@ syntax styling as the drawer.
 
 A host may also compose a viewer's body from `JSONBlock`s itself
 (`children`), as the Call log's sectioned expansion does; each
-block keeps its own Copy. For content that isn't JSON, such as an
-event-stream body, the block's text form (`text`) shows the string
-verbatim, in the same monospace with the same Copy, never as a
-quoted JSON string. A string passed as `data` is still JSON.
+block keeps its own Copy, named for its block (`copyLabel`). For
+content that isn't JSON, such as an event-stream body, the block's
+text form (`text`) shows the string verbatim, in the same monospace
+with the same Copy, never as a quoted JSON string. A string passed as
+`data` is still JSON.
 
 Implementation note: factor the JSON content into a `JSONBlock`
 sub-component (its own file under `components/ui/`) that both the
