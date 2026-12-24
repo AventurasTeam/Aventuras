@@ -95,6 +95,18 @@ describe('lastEvictedTurnCallAt', () => {
   })
 })
 
+describe('a subscriber', () => {
+  it('hears the state before the write as well as the one after', () => {
+    const seen: [now: number, before: number][] = []
+    const unsubscribe = diagnosticsStore.subscribe((state, previous) =>
+      seen.push([state.logEntries.length, previous.logEntries.length]),
+    )
+    diagnosticsStore.getState().pushLog(log)
+    unsubscribe()
+    expect(seen).toEqual([[1, 0]])
+  })
+})
+
 describe('a subscriber that throws', () => {
   const unsubscribes: (() => void)[] = []
   let now = 0

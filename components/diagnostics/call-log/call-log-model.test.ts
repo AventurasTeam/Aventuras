@@ -683,6 +683,16 @@ describe('the empty states', () => {
     ).toBe(false)
   })
 
+  it('lets a focus row that matches through, whatever other rows the search hides', () => {
+    const other = completed('a', 200, { url: 'https://api.anthropic.com/v1/models' })
+    expect(
+      focusHiddenBySearch(
+        [other, completed('b', 200)],
+        slot({ focusId: 'b', search: 'v1/messages' }),
+      ),
+    ).toBe(false)
+  })
+
   it('picks in order: buffer empty, focus hidden, filters with a tag, filters', () => {
     const tagged = slot({ actionId: 'act_run_1' })
     expect(callEmptyState({ total: 0, visible: 0, slot: tagged, focusHidden: false })).toBe(

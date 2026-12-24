@@ -778,6 +778,7 @@ describe('the native hub row list', () => {
 
     layOutCell('d', 150)
     act(() => vi.advanceTimersByTime(50))
+    expect(flatList.scrollToOffset).toHaveBeenLastCalledWith({ offset: 100, animated: false })
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 

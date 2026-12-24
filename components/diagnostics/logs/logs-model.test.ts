@@ -290,6 +290,11 @@ describe('focusHiddenByKind', () => {
     ).toBe(true)
   })
 
+  it('is false for a focus row that matches, whatever other rows the Kind text hides', () => {
+    const other = entry({ kind: 'provider.reply_cut_off' })
+    expect(focusHiddenByKind([other, focus], slot({ kind: 'knn', focusId: focus.id }))).toBe(false)
+  })
+
   it('reads the Kind alone, not the other filters', () => {
     expect(
       focusHiddenByKind([focus], slot({ kind: 'knn', levels: ['warn'], focusId: focus.id })),
