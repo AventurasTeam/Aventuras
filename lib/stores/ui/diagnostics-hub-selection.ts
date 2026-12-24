@@ -20,7 +20,10 @@ export type HubStoreApi = Pick<StoreApi<HubState>, 'getState' | 'setState'>
 export type SelectionReadStep = 'param' | 'pick' | 'refresh' | 'arrival'
 
 /** What a change adds to the write that ends it; the inspector arrival's resolution rides here. */
-export type EndWrite = (ended: 'ready' | 'restored', state: HubState) => Partial<HubState>
+export type EndWrite = (
+  ended: 'ready' | 'restored',
+  state: HubState,
+) => Partial<Pick<HubState, 'arrival'>>
 
 type RequestedIds = { storyId: string } | { branchId: string }
 type SettledSelection = Extract<HubSelection, { status: 'none' | 'ready' }>

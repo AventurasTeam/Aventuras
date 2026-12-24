@@ -1496,15 +1496,19 @@ describe('arrive', () => {
       })
     })
 
-    it("targets a user edit's focusBranchId", async () => {
+    it.each<[string, { actionId?: undefined }]>([
+      ['with no actionId', {}],
+      ['with an undefined one', { actionId: undefined }],
+    ])("targets a user edit's focusBranchId, %s", async (_, run) => {
       await diagnosticsHubStore.arrive(
-        { tab: 'turns', focusBranchId: 'br_b2', focusDeltaId: 'd_1' },
+        { tab: 'turns', ...run, focusBranchId: 'br_b2', focusDeltaId: 'd_1' },
         db,
       )
 
       expect(shape(selection())).toStrictEqual(ready('s2', 'br_b2', ['br_b2']))
       expect(hub().arrival).toStrictEqual({
         tab: 'turns',
+        ...run,
         focusBranchId: 'br_b2',
         focusDeltaId: 'd_1',
         targetBranchId: 'br_b2',

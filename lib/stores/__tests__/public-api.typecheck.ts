@@ -21,6 +21,9 @@ import {
   loreStore,
   threadsStore,
   translationsStore,
+  type HubArrival,
+  type HubSelection,
+  type PendingArrival,
 } from '@/lib/stores'
 
 type PublicApi = typeof StoresIndex
@@ -203,4 +206,28 @@ export function hubReadViewPins(): void {
   diagnosticsHubStore.getHub().badgeLabels.calls = 'x'
   // @ts-expect-error the slot record is read-only
   diagnosticsHubStore.getHub().slots.calls = CALL_LOG_SLOT_DEFAULTS
+}
+
+function accepts<T>(_value: T): void {}
+
+// Each form the hub's unions rule out, beside one they allow. Never called.
+export function hubUnionPins(): void {
+  const focus = { focusBranchId: 'br', focusDeltaId: 'd' }
+  // @ts-expect-error a delta arrival carries both focus fields or neither
+  accepts<HubArrival>({ tab: 'deltas', actionId: 'act', focusBranchId: 'br' })
+  accepts<HubArrival>({ tab: 'deltas', actionId: 'act', ...focus })
+  // @ts-expect-error an inspector arrival names a run or an edit, never both
+  accepts<HubArrival>({ tab: 'turns', actionId: 'act', ...focus })
+  accepts<HubArrival>({ tab: 'turns', ...focus })
+
+  const run = { tab: 'turns', actionId: 'act' } as const
+  // @ts-expect-error only an aged-out arrival can lack its target
+  accepts<PendingArrival>({ ...run, targetBranchId: null, resolution: 'ready' })
+  accepts<PendingArrival>({ ...run, targetBranchId: null, resolution: 'aged-out' })
+
+  // @ts-expect-error a resolving selection knows one id
+  accepts<HubSelection>({ status: 'resolving', storyId: 's', branchId: 'br' })
+  // @ts-expect-error and always one
+  accepts<HubSelection>({ status: 'resolving', storyId: null, branchId: null })
+  accepts<HubSelection>({ status: 'resolving', storyId: 's', branchId: null })
 }
