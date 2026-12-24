@@ -37,7 +37,7 @@ const HOLD = { minIndexForVisible: 0 }
 const FOCUS_RETRY_MS = 50
 // Two viewports either side: the default 21 would mount most of a 500-row buffer.
 const WINDOW_SIZE = 5
-// FlatList's own count, and one no view shows more collapsed rows than.
+// FlatList's own count, and one no view shows more collapsed rows than: a longer list can't fit.
 const INITIAL_ROWS = 10
 const INITIAL_ROWS_SHORT = 40
 
@@ -157,7 +157,7 @@ export function HubRowList<T>({
   // Once it has, its first rows are always rendered: with nothing anchored, an insert pushes the last
   // row past the render window until its next update, and an open row's Sheet would go and come back.
   const [hasFit, setHasFit] = useState(false)
-  const fits = laidOut && contentHeight > 0 && !scrolls
+  const fits = laidOut && contentHeight > 0 && !scrolls && items.length <= INITIAL_ROWS_SHORT
   if (!hasFit && fits) setHasFit(true)
   const scrollEnd = laidOut ? Math.max(0, contentHeight - viewHeight) : 0
   const latest = useRef({ items, keyOf, onExpandedChange, onFocusDone, scrollEnd })

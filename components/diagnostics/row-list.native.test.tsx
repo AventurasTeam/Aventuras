@@ -422,6 +422,17 @@ describe('the native hub row list', () => {
     expect(captured().initialNumToRender).toBe(40)
   })
 
+  // The first ten rows of any list fit a tall enough view.
+  it.each([
+    [40, 40],
+    [41, 10],
+  ])('reads %i rows whose first batch fits as rendering %i', (count, rendered) => {
+    renderList({ items: Array.from({ length: count }, (_, index) => `row ${index}`) })
+    layOut(VIEW_HEIGHT)
+
+    expect(captured().initialNumToRender).toBe(rendered)
+  })
+
   it('hands iOS the threshold in points', () => {
     platform.OS = 'ios'
     renderList()
