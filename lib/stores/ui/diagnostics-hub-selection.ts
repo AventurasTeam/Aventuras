@@ -175,6 +175,9 @@ async function rereadInPlace(
   try {
     const branches = await port.readStoryBranches(db, storyId)
     if (superseded(seq)) return
+    if (movedFrom !== branchId && !hasBranch(branches, branchId)) {
+      logger.warn('app.hub_selection_not_found', { step, branchId })
+    }
     const kept = [branchId, movedFrom].find((id) => hasBranch(branches, id))
     if (kept !== undefined) {
       api.setState({ selection: { status: 'ready', storyId, branchId: kept, branches } })

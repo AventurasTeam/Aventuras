@@ -546,6 +546,20 @@ describe('the selection', () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_not_found', fields)
   })
 
+  it("warns of a param's branch the ready story lost since, and goes back to the pick", async () => {
+    await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+    await db.delete(branches).where(eq(branches.id, 'br_fork'))
+    const warn = vi.spyOn(logger, 'warn')
+
+    await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_fork' }, db)
+
+    expect(selection()).toMatchObject({ status: 'ready', branchId: 'br_main' })
+    expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_not_found', {
+      step: 'param',
+      branchId: 'br_fork',
+    })
+  })
+
   it('warns of nothing for a param that resolves', async () => {
     const warn = vi.spyOn(logger, 'warn')
 
