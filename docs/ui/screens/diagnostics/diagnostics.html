@@ -15,6 +15,7 @@
     --bg-region: #fff;
     --bg-highlight: #eef;
     --bg-raised: #f3f3f3;
+    --bg-open-head: #e4e4e4;
     --warn: #c94;
     --warn-bg: #fdf3e3;
     --danger: #c66;
@@ -93,6 +94,7 @@
   .toolbar .tb-primary { flex: 1; min-width: 220px; display: flex; align-items: center; gap: 6px; }
   .toolbar .tb-primary-label { font-size: 10px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; }
   .toolbar .tb-primary input { flex: 1; padding: 8px 10px; height: 30px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-region); font: inherit; color: var(--ink); }
+  .toolbar .tb-info { color: var(--ink-muted); cursor: pointer; }
   .toolbar .tb-secondary { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .toolbar .tb-secondary-label { font-size: 10px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; align-self: center; }
 
@@ -150,6 +152,20 @@
   .log-row-phone .lrp-kind { grid-column: 1 / -1; grid-row: 2; font-family: ui-monospace, monospace; font-size: 12px; color: var(--ink); }
   .log-row-phone .lrp-kind .kind-sub { color: var(--ink-muted); }
 
+  /* Phone-tier call row: the run chip at the first line's right end, the URL across the whole row under it */
+  .call-row-phone { display: grid; grid-template-columns: auto auto auto auto 1fr auto; column-gap: 8px; row-gap: 2px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; }
+  .call-row-phone:hover { background: var(--bg-highlight); }
+  .call-row-phone .crp-time, .call-row-phone .crp-duration { font-family: ui-monospace, monospace; color: var(--ink-muted); font-size: 11px; }
+  .call-row-phone .crp-method { font-family: ui-monospace, monospace; font-size: 11px; color: var(--ink); font-weight: 600; }
+  .call-row-phone .crp-status { font-family: ui-monospace, monospace; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 3px; border: 1px solid; min-width: 24px; text-align: center; }
+  .call-row-phone .crp-status.s-2xx { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+  .call-row-phone .crp-status.s-4xx { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+  .call-row-phone .crp-status.s-5xx, .call-row-phone .crp-status.s-err { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+  .call-row-phone .crp-pulse { width: 14px; height: 14px; border-radius: 50%; background: var(--ink-muted); animation: cr-pulse 1.5s ease-in-out infinite; justify-self: center; }
+  .call-row-phone .crp-action { grid-column: 6; grid-row: 1; font-family: ui-monospace, monospace; font-size: 10px; padding: 1px 6px; border: 1px solid var(--info); border-radius: 3px; background: var(--info-bg); color: var(--info); }
+  .call-row-phone .crp-action.empty { border: 1px dashed var(--line-soft); background: transparent; color: var(--ink-faint); }
+  .call-row-phone .crp-url { grid-column: 1 / -1; grid-row: 2; font-family: ui-monospace, monospace; font-size: 11px; color: var(--ink); overflow-wrap: anywhere; }
+
   /* Tab 3 (Call log) row — 7-column grid: chevron, time, method, URL, status slot, duration, actionId */
   .call-row { display: grid; grid-template-columns: 24px 80px 50px 1fr 70px 70px 90px; align-items: center; gap: 12px; padding: 8px 20px; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; }
   .call-row:hover { background: var(--bg-highlight); }
@@ -172,8 +188,6 @@
   .call-expansion { display: none; }
   .call-expansion .jb-section { font-family: ui-monospace, monospace; font-size: 11px; color: var(--ink-muted); margin: 6px 0 2px; }
   .call-expansion .jb-note { font-size: 11px; font-style: italic; color: var(--ink-muted); margin: 2px 0 4px; }
-  body[data-mode="hub-bodies-evicted"] .call-row-evicted,
-  body[data-mode="hub-not-captured"] .call-row-streamed { background: var(--bg-raised); }
   body[data-mode="hub-bodies-evicted"] .call-row-evicted .cr-chevron,
   body[data-mode="hub-not-captured"] .call-row-streamed .cr-chevron { transform: rotate(0deg); color: var(--ink-muted); }
   body[data-mode="hub-bodies-evicted"] .call-row-evicted-expansion,
@@ -399,15 +413,27 @@
   body[data-mode="hub-no-match"] .log-list { display: none; }
   body[data-mode="hub-no-match"] .empty-no-match-pane { display: block; }
 
+  /* The search (Call log) or the Kind text (Logs) hides an arrival's focus row: the list gives way until the text changes */
+  body[data-mode="hub-focus-hidden"] .tab-body-logs .log-list,
+  body[data-mode="hub-focus-hidden"] .tab-body-call-log .log-list { display: none; }
+  body[data-mode="hub-focus-hidden"] .turn-tag-chip { display: inline-flex; }
+  body[data-mode="hub-focus-hidden"] .empty-focus-hidden-pane { display: block; }
+
   body[data-mode="hub-arrived"] .turn-tag-chip { display: inline-flex; }
-  body[data-mode="hub-arrived"] .log-row-arrived { background: var(--bg-raised); }
   body[data-mode="hub-arrived"] .log-row-arrived .lr-chevron { transform: rotate(0deg); color: var(--ink-muted); }
   body[data-mode="hub-arrived"] .log-row-arrived-expansion { display: block; }
   body[data-mode="hub-arrived"] .chip-level-warn-nudged { background: var(--warn); border-color: var(--warn); color: #fff; }
 
-  body[data-mode="hub-expanded"] .log-row-target { background: var(--bg-raised); }
   body[data-mode="hub-expanded"] .log-row-target .lr-chevron { transform: rotate(0deg); color: var(--ink-muted); }
   body[data-mode="hub-expanded"] .log-row-target-expansion { display: block; }
+
+  /* Open row (tablet and desktop): the header tinted over the raised body, a rule between them, all
+     header text in --ink. Filled chips have colours of their own; phone rows get none of this. */
+  body[data-mode="hub-expanded"] .log-row-target,
+  body[data-mode="hub-arrived"] .log-row-arrived,
+  body[data-mode="hub-bodies-evicted"] .call-row-evicted,
+  body[data-mode="hub-not-captured"] .call-row-streamed { --ink-muted: var(--ink); --ink-faint: var(--ink); background: var(--bg-open-head); border-bottom-color: transparent; }
+  .log-row-target-expansion, .log-row-arrived-expansion, .call-expansion { border-top: 1px solid var(--line); }
 
   /* Phone tier */
   body[data-mode="hub-phone"] .log-list,
@@ -428,6 +454,7 @@
   .log-row-target-expansion { display: none; }
   .empty-buffer-pane { display: none; }
   .empty-no-match-pane { display: none; }
+  .empty-focus-hidden-pane { display: none; }
   .turn-tag-chip { display: none; }
   .log-list-phone { display: none; }
   .tabs-phone { display: none; }
@@ -458,6 +485,7 @@
     <button class="rb-btn" data-mode-btn="hub-expanded">Row expanded</button>
     <button class="rb-btn" data-mode-btn="hub-arrived">Cross-tab arrived</button>
     <button class="rb-btn" data-mode-btn="hub-no-match">Filter hides all</button>
+    <button class="rb-btn" data-mode-btn="hub-focus-hidden">Search hides the focus row</button>
     <button class="rb-btn" data-mode-btn="hub-empty">Buffer empty</button>
     <button class="rb-btn" data-mode-btn="hub-no-selection">Tab 2 · no turn picked</button>
     <button class="rb-btn" data-mode-btn="hub-aged-out">Tab 2 · aged-out arrival</button>
@@ -470,7 +498,7 @@
     <button class="rb-btn" data-mode-btn="hub-no-story">Story-anchored, no story</button>
     <button class="rb-btn" data-mode-btn="master-off">Master toggle off</button>
   </span>
-  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. hub-tablet and hub-phone draw the tab Select, open, on every tab. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-bodies-evicted / hub-not-captured. Tab 5 adds hub-all-branches. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
+  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. hub-tablet and hub-phone draw the tab Select, open, on every tab. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-bodies-evicted / hub-not-captured. Tab 3 and Tab 4 add hub-focus-hidden. Tab 5 adds hub-all-branches. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
 </div>
 
 <div class="vp-stage">
@@ -529,8 +557,8 @@
         <!-- Filter row — Toolbar pattern composition -->
         <div class="toolbar">
           <div class="tb-primary">
-            <span class="tb-primary-label">Kind</span>
-            <input type="text" placeholder="filter by kind…">
+            <input type="text" placeholder="Filter by kind…">
+            <span class="tb-info" title="Searches: Kind">ⓘ</span>
           </div>
           <div class="tb-secondary">
             <span class="tb-secondary-label">Level</span>
@@ -539,7 +567,7 @@
             <span class="chip">debug</span>
           </div>
           <div class="tb-secondary">
-            <button class="ms-trigger"><span class="ms-label">Subsystem:</span> 4 of 8 <span class="ms-caret">▾</span></button>
+            <button class="ms-trigger"><span class="ms-label">Subsystem:</span> 4 of 13 <span class="ms-caret">▾</span></button>
           </div>
           <!-- Cross-tab arrived: Turn Tag chip (shown only in hub-arrived mode) -->
           <span class="tag turn-tag-chip">Turn: tr_a3kf <span class="tag-x">×</span></span>
@@ -553,7 +581,7 @@
             <span class="lr-time">14:02:18</span>
             <span class="lr-level warn">warn</span>
             <span class="lr-kind"><span class="kind-sub">classifier.</span>delta_clamped</span>
-            <span class="lr-fields">{ originalDelta: -1800, finalDelta: 0, entryId: "e_…ka4" }</span>
+            <span class="lr-fields">{"originalDelta":-1800,"finalDelta":0,"entryId":"e_…ka4"}</span>
             <span class="lr-action" title="Open per-turn inspector">tr_a3kf</span>
           </div>
           <!-- Inline expanded JSON block (gated by hub-expanded mode) -->
@@ -574,7 +602,7 @@
             <span class="lr-time">14:02:17</span>
             <span class="lr-level warn">warn</span>
             <span class="lr-kind"><span class="kind-sub">provider.</span>reply_cut_off</span>
-            <span class="lr-fields">{ cause: "unknown", outputTokens: 2048, outcome: "marked" }</span>
+            <span class="lr-fields">{"cause":"unknown","outputTokens":2048,"outcome":"marked"}</span>
             <span class="lr-action" title="Open per-turn inspector">tr_a3kf</span>
           </div>
           <div class="json-block log-row-arrived-expansion">
@@ -592,7 +620,7 @@
             <span class="lr-time">14:02:16</span>
             <span class="lr-level error">error</span>
             <span class="lr-kind"><span class="kind-sub">retrieval.</span>knn_error</span>
-            <span class="lr-fields">{ reason: "vec0_index_corrupt", typeFilter: "happening" }</span>
+            <span class="lr-fields">{"reason":"vec0_index_corrupt","typeFilter":"happening"}</span>
             <span class="lr-action" title="Open per-turn inspector">tr_a3kf</span>
           </div>
           <div class="log-row">
@@ -600,7 +628,7 @@
             <span class="lr-time">13:58:04</span>
             <span class="lr-level warn">warn</span>
             <span class="lr-kind"><span class="kind-sub">retrieval.</span>row_skipped_stale</span>
-            <span class="lr-fields">{ rowId: "ent_…9z2", typeFilter: "entity" }</span>
+            <span class="lr-fields">{"rowId":"ent_…9z2","typeFilter":"entity"}</span>
             <span class="lr-action" title="Open per-turn inspector">tr_92mp</span>
           </div>
           <div class="log-row">
@@ -608,7 +636,7 @@
             <span class="lr-time">13:58:04</span>
             <span class="lr-level warn">warn</span>
             <span class="lr-kind"><span class="kind-sub">retrieval.</span>row_skipped_stale</span>
-            <span class="lr-fields">{ rowId: "ent_…1f7", typeFilter: "entity" }</span>
+            <span class="lr-fields">{"rowId":"ent_…1f7","typeFilter":"entity"}</span>
             <span class="lr-action" title="Open per-turn inspector">tr_92mp</span>
           </div>
           <div class="log-row">
@@ -616,7 +644,7 @@
             <span class="lr-time">13:51:12</span>
             <span class="lr-level warn">warn</span>
             <span class="lr-kind"><span class="kind-sub">embedder.</span>staleness_detected</span>
-            <span class="lr-fields">{ rowId: "ent_…1f7", expectedHash: "sha1:…b3" }</span>
+            <span class="lr-fields">{"rowId":"ent_…1f7","expectedHash":"sha1:…b3"}</span>
             <span class="lr-action empty">—</span>
           </div>
           <!-- A main-process record: no actionId, origin in its fields (observability.md → Renderer ingestion) -->
@@ -625,7 +653,7 @@
             <span class="lr-time">13:50:41</span>
             <span class="lr-level error">error</span>
             <span class="lr-kind"><span class="kind-sub">app.</span>unhandled_rejection</span>
-            <span class="lr-fields">{ id: "main:3", error: "EPIPE: broken pipe", process: "main" }</span>
+            <span class="lr-fields">{"id":"main:3","error":"EPIPE: broken pipe","process":"main"}</span>
             <span class="lr-action empty">—</span>
           </div>
           <div class="log-row">
@@ -633,7 +661,7 @@
             <span class="lr-time">13:48:09</span>
             <span class="lr-level warn">warn</span>
             <span class="lr-kind"><span class="kind-sub">provider.</span>rate_limited</span>
-            <span class="lr-fields">{ retryAfterMs: 8000, source: "provider:anthropic-main" }</span>
+            <span class="lr-fields">{"retryAfterMs":8000,"source":"provider:anthropic-main"}</span>
             <span class="lr-action empty">—</span>
           </div>
         </div>
@@ -695,6 +723,14 @@
           <p>No entries match your filters.</p>
           <div class="empty-actions">
             <button class="empty-action">Clear filters</button>
+          </div>
+        </div>
+
+        <!-- Empty state — the Kind text hides the arrival's focus entry; shown until the text changes -->
+        <div class="empty-pane empty-focus-hidden-pane">
+          <p>The entry you arrived at is hidden by the Kind filter “delta_”.</p>
+          <div class="empty-actions">
+            <button class="empty-action">Clear Kind</button>
           </div>
         </div>
 
@@ -1010,8 +1046,8 @@
           <!-- Filter row — Toolbar pattern (Search + State chips + Source MS + Status MS) -->
           <div class="toolbar">
             <div class="tb-primary">
-              <span class="tb-primary-label">URL / body</span>
-              <input type="text" placeholder="filter URL or body…">
+              <input type="text" placeholder="Filter URL or body…">
+              <span class="tb-info" title="Searches: URL, Request body">ⓘ</span>
             </div>
             <div class="tb-secondary">
               <span class="tb-secondary-label">State</span>
@@ -1025,6 +1061,8 @@
             <div class="tb-secondary">
               <button class="ms-trigger"><span class="ms-label">Status:</span> 4 of 5 <span class="ms-caret">▾</span></button>
             </div>
+            <!-- Cross-tab arrived: Turn Tag chip (shown in hub-arrived and hub-focus-hidden) -->
+            <span class="tag turn-tag-chip">Turn: tr_a3kf <span class="tag-x">×</span></span>
           </div>
 
           <!-- Call list — examples of each row state -->
@@ -1114,6 +1152,66 @@
               <span class="cr-status s-2xx">200</span>
               <span class="cr-duration">0.71s</span>
               <span class="cr-action empty">—</span>
+            </div>
+          </div>
+
+          <!-- Phone-tier call list (two-line rows) -->
+          <div class="log-list-phone">
+            <div class="call-row-phone">
+              <span class="crp-time">14:02:18</span>
+              <span class="crp-method">POST</span>
+              <span class="crp-pulse" title="in-flight"></span>
+              <span class="crp-duration">——</span>
+              <span class="crp-action">tr_a3kf</span>
+              <span class="crp-url">https://api.anthropic.com/v1/messages</span>
+            </div>
+            <div class="call-row-phone">
+              <span class="crp-time">14:02:17</span>
+              <span class="crp-method">POST</span>
+              <span class="crp-status s-2xx">200</span>
+              <span class="crp-duration">1.84s</span>
+              <span class="crp-action">tr_a3kf</span>
+              <span class="crp-url">https://api.anthropic.com/v1/messages</span>
+            </div>
+            <div class="call-row-phone">
+              <span class="crp-time">14:02:16</span>
+              <span class="crp-method">POST</span>
+              <span class="crp-status s-5xx">503</span>
+              <span class="crp-duration">12.3s</span>
+              <span class="crp-action">tr_a3kf</span>
+              <span class="crp-url">https://api.anthropic.com/v1/messages</span>
+            </div>
+            <div class="call-row-phone">
+              <span class="crp-time">14:01:58</span>
+              <span class="crp-method">POST</span>
+              <span class="crp-status s-err">ERR</span>
+              <span class="crp-duration">8.42s</span>
+              <span class="crp-action">tr_92mp</span>
+              <span class="crp-url">https://api.anthropic.com/v1/messages</span>
+            </div>
+            <div class="call-row-phone">
+              <span class="crp-time">13:58:04</span>
+              <span class="crp-method">GET</span>
+              <span class="crp-status s-4xx">404</span>
+              <span class="crp-duration">0.34s</span>
+              <span class="crp-action empty">—</span>
+              <span class="crp-url">https://api.anthropic.com/v1/messages/embed</span>
+            </div>
+            <div class="call-row-phone">
+              <span class="crp-time">13:51:12</span>
+              <span class="crp-method">POST</span>
+              <span class="crp-status s-2xx">200</span>
+              <span class="crp-duration">0.71s</span>
+              <span class="crp-action empty">—</span>
+              <span class="crp-url">https://api.openai.com/v1/embeddings</span>
+            </div>
+          </div>
+
+          <!-- Empty state — the URL / body search hides the arrival's focus call; shown until the search changes -->
+          <div class="empty-pane empty-focus-hidden-pane">
+            <p>The call you arrived at is hidden by the search “embed”.</p>
+            <div class="empty-actions">
+              <button class="empty-action">Clear URL</button>
             </div>
           </div>
 

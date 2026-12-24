@@ -99,7 +99,7 @@ so severity is never colour alone. Per-tab rules:
   by `branchId`), max-severity color over the outcome ladder
   (`failed` → danger, else `aborted` → warn, else neutral).
 - Tab 3 (Call log): unfiltered buffer count, max severity color
-  (5xx/transport-failed → danger, 4xx → warn, else neutral).
+  (any failed call or 5xx → danger, 4xx → warn, else neutral).
 - Tab 4 (Logs): unfiltered buffer count, max severity color
   (error → danger, warn → warn, debug-only → neutral).
 - Tab 5 (Delta log): scope-respecting count (branch-toggle aware),
@@ -572,7 +572,7 @@ reverse-chronological by `startedAt`.
 
 #### Row shape — desktop and tablet (Call log)
 
-Six-column grid: chevron, time, method, URL, status slot,
+Seven-column grid: chevron, time, method, URL, status slot,
 duration, actionId chip.
 
 ```
@@ -586,9 +586,11 @@ Visual treatment:
 
 - **Chevron** — left edge, 24px column. Rotates -90° collapsed →
   0° expanded per [`patterns/accordion.md → Chevron direction`](../../patterns/accordion.md#chevron-direction).
-- **Time** — `ui-monospace`, `--fg-muted`, formatted `HH:MM:SS`.
+  Muted while the row is closed.
+- **Time** — `ui-monospace`, formatted `HH:MM:SS`. `--fg-muted`,
+  except on an [open row](#open-row-call-log-and-logs).
 - **Method** — short label (`GET`, `POST`, `PUT`, etc.),
-  monospace, ~50px column.
+  monospace, ~50px column. `--fg-secondary`, except on an open row.
 - **URL** — host + path. `ui-monospace`, truncates with ellipsis
   at column width. A key in a query parameter or userinfo is
   redacted, as Google's catalog fetch and `Test` carry one; path
@@ -596,16 +598,20 @@ Visual treatment:
   ([`observability.md → Privacy`](../../../observability.md#privacy)).
 - **Status slot** — focal state-aware visual. See
   [Row state-aware visual](#row-state-aware-visual-tab-3) below.
-- **Duration** — `1.84s` or `——` for in-flight. Right-aligned. On a
-  row whose body wasn't captured (`bodyCaptured: false`) it is the time
-  to headers, muted italic, named `time to headers` on hover and to a
-  screen reader.
+- **Duration** — `1.84s` or `——` for in-flight. Right-aligned,
+  `--fg-secondary` (`——` muted). On a row whose body wasn't captured
+  (`bodyCaptured: false`) it is the time to headers, muted italic,
+  named `time to headers` on hover and to a screen reader. An
+  [open row](#open-row-call-log-and-logs) draws each of these in
+  `--fg-primary`.
 - **ActionId chip** — same treatment as Tab 4: labeled box with
   `--info` tone when present, dashed-border placeholder when
   empty.
 
-The whole row toggles its expansion; ActionId chip is a distinct
-nested tap target.
+A press anywhere from the chevron to the duration toggles the row's
+expansion. The ActionId chip, and any trailing action a host adds
+(the per-turn inspector's `↗`), sit beside that trigger in the same
+row, never inside it, so no control nests in another.
 
 #### Row state-aware visual (Tab 3)
 
@@ -617,10 +623,14 @@ The status slot adapts per `state`:
   position, different visual. Duration column shows `——`.
 - **Completed** — solid chip with specific status code (`200`,
   `404`, `503` — not the bucket label). Tone keyed to bucket:
-  `2xx` success, `3xx` info, `4xx` warn, `5xx` danger.
-- **Failed (transport)** — `[ERR]` chip, danger tone. No status
-  code (the request couldn't be built, or the fetch or its body read
-  threw).
+  `2xx` success, `3xx` info, `4xx` warn, `5xx` danger; `1xx` is
+  neutral and outlined.
+- **Failed** — `[ERR]` chip, danger tone, whether or not the call
+  holds a status. Most failed calls hold none (the request couldn't
+  be built, or the fetch or its body read threw). A refused event
+  stream whose body couldn't be read holds its status and headers:
+  its slot still reads `[ERR]`, and its status puts it in that bucket
+  for the Status filter.
 
 **Transition**: in-flight → completed/failed = ~200ms crossfade
 in the status slot. Dot fades out, chip fades in. Duration
@@ -639,9 +649,9 @@ just updates which predicate matches.
 
 #### Row expansion — tablet+ (Call log)
 
-One row opens at a time. Expanded body renders a
-[`JSONBlock`](../../patterns/data.md#json-content-block--inline-use)
-that adapts per state:
+One row opens at a time. The expanded body renders
+[`JSONBlock`](../../patterns/data.md#json-content-block--inline-use)s,
+each with its own Copy, that adapt per state:
 
 - **In-flight**: request section only (method, URL, headers with
   redaction, request body). Response section reads `Waiting for
@@ -656,7 +666,9 @@ response…` muted line.
   `(response body not captured: streamed responses aren't recorded on mobile)`.
 - **Failed**: request section + `─── Error ───` divider + error
   section (error message, and the error kind, `errorName`, when the
-  thrown value had one: `TypeError`, `AbortError`, `TimeoutError`).
+  thrown value had one: `TypeError`, `AbortError`, `TimeoutError`),
+  then the status and redacted response headers when the call holds
+  them, and any response body it captured, by the body rules below.
 - **Bodies evicted (`bodiesEvicted: true`)**: request/response metadata
   (method, URL, redacted headers, status, duration, error) renders
   normally. A slot that held nothing gets no eviction note and keeps its
@@ -674,6 +686,20 @@ the stable-identity contract: if the user expanded while
 in-flight, response/error data appears inline on resolution
 without collapsing.
 
+##### Open row (Call log and Logs)
+
+Tablet and desktop, on both tabs. The open row and its body sit on
+`--bg-raised`, the header line adds the `--tint-hover` tint, and a
+`--border` rule runs between header and body across the row's width.
+All of the open header's text is `--fg-primary`: the time, the
+chevron, the method, the duration and its `——`, a kind's prefix, the
+fields preview, the dashed empty chip's `—` and an outlined chip's
+label (`1xx`, `DEBUG`), since muted and secondary text fall below
+[`color.md`'s floors](../../foundations/color.md#text-on-background)
+on that tint in some themes. Filled chips keep their own colour. A
+closed row keeps its muted and secondary text. Phone rows get none
+of this: the Sheet stands in for the body.
+
 ##### Header redaction
 
 Redacted headers per [`observability.md → Header redaction`](../../../observability.md#header-redaction)
@@ -689,16 +715,22 @@ Two-line shape, no chevron. Whole row tappable; tap opens the
 tablet+ inline body.
 
 ```
-14:02:18  POST  [200]   1.84s   tr_a3kf
-api.anthropic.com/v1/messages
-─────────────────────────────────────────────
-14:02:17  POST  [○]     ——      tr_a3kf
-api.anthropic.com/v1/messages
+14:02:18  POST  [200]   1.84s               tr_a3kf
+https://api.anthropic.com/v1/messages
+───────────────────────────────────────────────────
+14:02:17  POST  [○]     ——                  tr_a3kf
+https://api.anthropic.com/v1/messages
 ```
 
-Top line: time, method, status slot, duration, actionId chip.
-Bottom line: URL (full, no truncate). A not-captured row's duration is
-muted as on desktop: time to headers, named `time to headers`.
+Top line: time, method, status slot, duration, and the actionId chip
+at the row's right end. Bottom line: URL (full, scheme and query
+included, no truncate), spanning the whole row under the chip. A
+not-captured row's duration is muted as on desktop: time to headers,
+named `time to headers`.
+
+The whole row presses, both lines. The chip is a control of its own
+at the first line's end: a tap on it goes to the inspector, and one
+on the dashed empty chip opens the row.
 
 Sheet header for the opened entry: `HTTP · <method> · <URL host>
 · <time>` (e.g., `HTTP · POST · api.anthropic.com · 14:02:17`).
@@ -727,16 +759,25 @@ Four dimensions composing the [Toolbar pattern](../../patterns/toolbar.md):
   MultiSelect to keep the chrome cluster manageable on phone.
   Inside the overlay, each row carries a small leading
   severity-color dot so the bucket-tone is visible when the
-  overlay is open.
+  overlay is open. A row with no status (in flight, or failed
+  before a response) passes this filter; State governs it.
 
 Desktop (≥ 1024px) renders as one horizontal row:
 
 ```
-URL: [filter URL or body………]   State [in-flight][completed][failed]   [Source: 3 of 8 ▾]   [Status: 4 of 5 ▾]
+[⌕ Filter URL or body…   ⓘ]   State [in-flight][completed][failed]   [Source: 3 of 8 ▾]   [Status: 4 of 5 ▾]
 ```
+
+The search field carries its placeholder and the ⓘ button that lists
+what it searches
+([`Toolbar.Search`](../../patterns/toolbar.md#toolbarsearch)), and no
+label.
 
 Phone / narrow tablet (< 1024px) follows the
 [Toolbar cross-tier overflow rule](../../patterns/toolbar.md#cross-tier-overflow-rule).
+The State chips, both MultiSelects and the Turn tag sit in
+`Toolbar.FilterChips`, so they wrap together onto the row below the
+search.
 
 **No min-selection enforcement**: Source / State / Status filters
 allow 0 selected. User toggling to clear-all-then-pick-one is a
@@ -774,7 +815,8 @@ filters, empty-state with clear-buttons if intersection is empty.
 Unfiltered `httpCalls` buffer total, always rendered. Color by
 max severity present:
 
-- Any failed (transport) OR any completed 5xx → danger.
+- Any failed call, with or without a status, OR any completed 5xx →
+  danger.
 - Any completed 4xx → warn.
 - Else (in-flight, completed 2xx/3xx only) → neutral.
 
@@ -783,7 +825,7 @@ severity ladder mapped to HTTP outcome instead of log level.
 
 #### Empty states (Call log)
 
-Three flavors, mirroring Tab 4:
+Four flavors, mirroring Tab 4:
 
 - **Buffer empty** (master on, no calls captured yet): "No HTTP
   calls captured yet — trigger a turn or wait for a background
@@ -792,7 +834,19 @@ Three flavors, mirroring Tab 4:
   · `[Clear filters]`."
 - **Filters hide all, actionId arrival**: "No calls match your
   filters for Turn `tr_a3kf` · `[Clear other filters]`
-  `[Clear actionId]`."
+  `[Clear actionId]`." `Clear other filters` shows only while
+  another filter is off its default; otherwise `Clear actionId`
+  stands alone.
+- **The search hides the arrival's focus call** (the
+  [nudge rule](#nudge-rule) leaves the URL/body text as typed): a
+  line that names the search, with `[Clear URL]`, shown in place of
+  the list until the search changes. `Clear URL` clears the text and
+  keeps the arrival's focus, so the call is then scrolled to and
+  expanded (on phone, its Sheet opens); typing in the field drops the
+  focus instead.
+
+Every filter starts all-on; `Clear filters` and `Clear other
+filters` return to that.
 
 #### State persistence (Call log)
 
@@ -824,6 +878,12 @@ The tab strip falls back to a Select
   single-open expansion lives in the tab's slot in the hub store
   (`expandedId`), so a row scrolled out and back, or the hub closed
   and reopened, keeps it.
+- **Rows added above don't move the rows in view.** At the top of the
+  list (on native, within 96 px of it) a new row shows. Scrolled
+  down, the row in view keeps its place: on web one owner restores
+  the anchor row's offset after an insert or a size change above it,
+  never mid-gesture and never through the engine's scroll anchoring;
+  on native `FlatList`'s `maintainVisibleContentPosition` holds it.
 - **Header redaction** is sink-side per
   [`observability.md`](../../../observability.md#header-redaction);
   this surface just renders what it receives.
@@ -839,47 +899,52 @@ Six-column grid: chevron, time, level, kind, fields-preview,
 actionId chip.
 
 ```
-[▸] 14:02:18  warn  classifier.delta_clamped  { originalDelta: -1800, … }  tr_a3kf
-[▾] 14:02:17  warn  provider.reply_cut_off    { cause: "unknown", … }          tr_a3kf
+[▸] 14:02:18  WARN   classifier.delta_clamped  {"originalDelta":-1800,"finalDelta":0,…     tr_a3kf
+[▾] 14:02:17  WARN   provider.reply_cut_off    {"cause":"unknown","outputTokens":2048,…    tr_a3kf
     └─ expanded JSON block (see below)
-[▸] 14:02:16  error retrieval.knn_error       { reason: "vec0_index_corrupt", … }  tr_a3kf
+[▸] 14:02:16  ERROR  retrieval.knn_error       {"reason":"vec0_index_corrupt",…            tr_a3kf
 ```
 
 Visual treatment:
 
 - **Chevron** — left edge, 24px column. Rotates -90° collapsed →
   0° expanded per [`patterns/accordion.md → Chevron direction`](../../patterns/accordion.md#chevron-direction).
-- **Time** — `ui-monospace`, `--fg-muted`, formatted `HH:MM:SS`.
+  Muted while the row is closed.
+- **Time** — `ui-monospace`, formatted `HH:MM:SS`. `--fg-muted`,
+  except on an [open row](#open-row-call-log-and-logs).
 - **Level** — uppercase short tag (`WARN`, `ERROR`, `DEBUG`), tone
   per severity. `warn` → `--warn`; `error` → `--danger`; `debug` →
   neutral.
 - **Kind** — `ui-monospace`. Sub-namespace prefix (`classifier.`)
-  renders muted; suffix (`delta_clamped`) renders at `--fg-primary`.
-  Conveys the namespace/event split visually.
-- **Fields preview** — `ui-monospace`, `--fg-muted`, truncates
-  with ellipsis at column width.
+  renders muted, except on an open row; suffix (`delta_clamped`)
+  renders at `--fg-primary`. Conveys the namespace/event split
+  visually. A long kind wraps to a second line rather than clipping.
+- **Fields preview** — `ui-monospace`, `--fg-muted` (except on an
+  open row): the `fields` object as one line of JSON, in its own key
+  order, truncated with ellipsis at column width.
 - **ActionId chip** — labeled box, `--info` toned when present,
   `—` placeholder dashed-border when empty. Tap behavior: see
   [Cross-tab nav](#cross-tab-nav-logs).
 
-A tap anywhere on the row toggles its expansion. ActionId chip is a
-distinct tap target nested inside the row (per the
-[SwitchRow tap-plumbing convention](../../patterns/forms.md#switchrow-pattern):
-inner target takes its own tap, doesn't bubble to the row).
+A tap anywhere from the chevron to the fields preview toggles the
+row's expansion. The ActionId chip sits beside that trigger in the
+same row, not nested in it, as in
+[Tab 3](#row-shape--desktop-and-tablet-call-log).
 
 #### Row expansion — tablet+
 
 One row opens at a time. Opening a row collapses
 any previously expanded row. Reasoning: log inspection is
 per-entry; multi-open creates dense vertical noise on a list that
-may carry hundreds of rows.
+may carry hundreds of rows. The open row looks as
+[on the Call log](#open-row-call-log-and-logs).
 
 Expanded body renders a `JSONBlock` containing the full `fields`
 JSON:
 
 ```
 ┌────────────────────────────────────────────────────┐
-│ [▾] 14:02:17  warn  …                              │
+│ [▾] 14:02:17  WARN  …                              │
 ├────────────────────────────────────────────────────┤
 │                                          [📋 Copy] │
 │ {                                                  │
@@ -908,17 +973,19 @@ Two-line row, no chevron. Whole row tappable; tap opens the
 (bottom, tall ~95%).
 
 ```
-14:02:18  warn                                       tr_a3kf
+14:02:18  WARN                                       tr_a3kf
 classifier.delta_clamped
 ─────────────────────────────────────────────────────────────
-14:02:17  warn                                       tr_a3kf
+14:02:17  WARN                                       tr_a3kf
 provider.reply_cut_off
 ```
 
-Top line: time, level, actionId chip (right-aligned). Bottom line:
-kind (full, no truncation). Fields preview is dropped on phone —
-users tap to see the full payload in the Sheet, not a teaser in
-the row.
+Top line: time, level, and the actionId chip at the row's right end.
+Bottom line: kind (full, no truncation), spanning the whole row under
+the chip. The row and the chip press as on the
+[Call log's phone row](#row-shape--phone-call-log). Fields preview is
+dropped on phone — users tap to see the full payload in the Sheet,
+not a teaser in the row.
 
 Sheet header for the opened entry: `Log fields · <kind> · <time>`
 (e.g., `Log fields · classifier.delta_clamped · 14:02:17`).
@@ -934,12 +1001,15 @@ Three filter dimensions slot in:
 - **Level** (multi-select chips: `warn`, `error`, `debug`) —
   fills `Toolbar.FilterChips`. Each chip uses the severity-coded
   [Chip primitive](../../patterns/chips.md) — warn-tone, danger-tone,
-  neutral respectively. `debug` chip listed only when
-  `debug_level_enabled` is on.
+  neutral respectively. The `debug` chip is listed while
+  `debug_level_enabled` is on or the buffer holds a `debug` entry,
+  so it shows exactly when it can filter something: entries captured
+  earlier outlive the toggle. Unlisted, `debug` keeps whatever
+  selection the tab holds.
 - **Subsystem** (multi-select against the
   [`LogSubsystem` union](../../../observability.md#kind-namespace)) —
   renders as a [MultiSelect](../../patterns/multi-select.md) trigger
-  (`Subsystem: 4 of 8 ▾`) in the secondary chrome cluster. Replaces
+  (`Subsystem: 4 of 13 ▾`) in the secondary chrome cluster. Replaces
   the chip-row treatment from the prior surface inventory: as the
   union grows, the trigger stays constant-width, the overlay
   scrolls.
@@ -947,8 +1017,11 @@ Three filter dimensions slot in:
 Desktop (≥ 1024px) renders as one horizontal row:
 
 ```
-Kind: [filter by kind………]   Level [warn][error][debug]   [Subsystem: 4 of 8 ▾]
+[⌕ Filter by kind…   ⓘ]   Level [warn][error][debug]   [Subsystem: 4 of 13 ▾]
 ```
+
+The search field has no label, as on the
+[Call log](#filters-call-log).
 
 Phone / narrow tablet (< 1024px) follows Toolbar's cross-tier
 overflow rule: Kind on its own row at `md`, Level chips + Subsystem
@@ -989,7 +1062,7 @@ A [Tag](../../patterns/chips.md#tag--pill-labeled-content), accent-toned,
 appended to the secondary chrome cluster of the filter row:
 
 ```
-… Level [warn][error][debug]   [Subsystem: 4 of 8 ▾]   [Turn: tr_a3kf ×]
+… Level [warn][error][debug]   [Subsystem: 4 of 13 ▾]   [Turn: tr_a3kf ×]
 ```
 
 Uses the user-facing term "Turn" — the schema's internal `actionId`
@@ -1028,7 +1101,7 @@ high-severity entry exists but is currently hidden by filters.
 
 #### Empty states (Logs)
 
-Three flavors:
+Four flavors:
 
 - **Buffer empty** (master on, no logs captured yet): "No log
   entries captured yet — trigger a turn or wait for a background
@@ -1037,12 +1110,22 @@ Three flavors:
   · `[Clear filters]`."
 - **Filters hide all, actionId arrival**: "No entries match your
   filters for Turn `tr_a3kf` · `[Clear other filters]`
-  `[Clear actionId]`."
+  `[Clear actionId]`." `Clear other filters` shows only while
+  another filter is off its default; otherwise `Clear actionId`
+  stands alone.
+- **The Kind text hides the arrival's focus entry** (the
+  [nudge rule](#nudge-rule) leaves the text as typed): a line that
+  names the Kind text, with `[Clear Kind]`, shown in place of the
+  list until the text changes. `Clear Kind` clears the text and keeps
+  the arrival's focus, so the entry is then scrolled to and expanded
+  (on phone, its Sheet opens); typing in the field drops the focus
+  instead.
 
-The last two render below the filter row, replacing the log list
-area. `Clear filters` resets Level / Subsystem / Kind to their
-defaults; `Clear actionId` removes the Turn Tag chip; `Clear other
-filters` preserves the Turn chip while resetting the others.
+The last three render below the filter row, replacing the log list
+area. Every filter starts all-on. `Clear filters` resets Level /
+Subsystem / Kind to their defaults; `Clear actionId` removes the Turn
+Tag chip; `Clear other filters` preserves the Turn chip while
+resetting the others.
 
 #### State persistence
 
@@ -1082,6 +1165,8 @@ scaffolder:
   ([Cross-tab nav substrate](#cross-tab-nav-substrate)), not a route
   parameter; `focusEntryId` is optional and drives the auto-focus +
   auto-expand arrival shape.
+- **Rows added above don't move the rows in view**, as in
+  [Tab 3](#implementation-notes-call-log).
 
 ### Tab 5 — Delta log
 
