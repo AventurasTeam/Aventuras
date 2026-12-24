@@ -817,12 +817,18 @@ type HubRowListProps<T> = {
   items: readonly T[]
   keyOf: (item: T) => string // 7b.5's keys are `branchId:id`
   renderRow: (item: T, expansion: RowExpansion | undefined) => ReactNode
-  expandedId?: string | null // with onExpandedChange: the list holds single-open
-  onExpandedChange?: (id: string | null) => void
-  focusId?: string | null // one-shot
-  onFocusDone?: () => void
   footer?: ReactNode // 7b.5's `Load older`
-}
+} & ExpansionProps &
+  FocusProps
+
+// Each pair both or neither. With the first, the list holds single-open.
+type ExpansionProps =
+  | { expandedId: string | null; onExpandedChange: (id: string | null) => void }
+  | { expandedId?: never; onExpandedChange?: never }
+
+type FocusProps =
+  | { focusId: string | null; onFocusDone: () => void } // one-shot
+  | { focusId?: never; onFocusDone?: never }
 ```
 
 - `@tanstack/react-virtual` with measured rows on web, `FlatList` on
@@ -1638,8 +1644,11 @@ The developer hasn't ruled on these yet.
   source arrives. Alternative: hide Source until then.
 - **On native, a list with an open row holds its place** instead of
   following new rows at the top, which would unmount the row and its
-  Sheet. Alternative: the tab hosts the phone Sheet outside the list,
-  which changes the row contract 7b.6 embeds.
+  Sheet. It holds for any open row, also one off screen or, on tablet,
+  one kept from an earlier visit, though no Sheet is at stake there: at
+  the top no new rows show until that row closes. Alternative: the tab
+  hosts the phone Sheet outside the list, which changes the row contract
+  7b.6 embeds.
 - **A store subscriber's fault never reaches the code that writes,** on
   the diagnostics store and the hub's alike; it is reported on the
   console, once a burst (`lib/diagnostics/core/guard-subscribers.ts`,
@@ -1749,13 +1758,14 @@ The tablet tier is the same AVD at `wm density 200`.
   A focus arrival stopped short of its row in a run of more than about
   60 rows; it now lands at any distance. On the emulator's dev bundle
   500 rows took about 9 s and 188 rows 4.0 s, neither timed again
-  after the last fix to how an arrival lands. An open Sheet vanished
+  after the later fixes to how an arrival lands. An open Sheet vanished
   when arriving calls pushed its row out of `FlatList`'s window. Later
   rounds fixed, on native, arrivals and holds in a list shorter than
   the screen, the row's place after an arrival, and React's
-  update-depth error under a steady stream of calls. The phone call
-  row's method cell grows with its text, so `DELETE` and `OPTIONS` keep
-  to one line.
+  update-depth error under a steady stream of calls. The review then
+  fixed a covered hub coming back blank and the soft keyboard covering
+  the last rows. The phone call row's method cell grows with its text, so
+  `DELETE` and `OPTIONS` keep to one line.
 - **TalkBack,** run on the same AVD at the review. A call row reads
   `13:12:45, POST, 200, 0.00s, <url>`, a failed one `Failed` in place of
   the code; a log row its time, level and kind; a State chip
@@ -1777,9 +1787,9 @@ The tablet tier is the same AVD at `wm density 200`.
   - The tab Select's phone Sheet is too short for five options. "Delta
     log" is below the fold at the default density, and at comfortable
     density "Logs" and its badge are too, even as the active tab.
-  - Several rows landing in one frame can leave a native list longer
-    than the screen blank until the user scrolls.
   - The top bar clips the "g" in "Diagnostics" and "App Settings".
+  - A native list can go blank at the 500-row cap, or when several rows
+    land in one frame.
 
 ### The desktop check
 

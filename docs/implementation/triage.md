@@ -612,12 +612,15 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
   Android check and review (2026-12-24). **Settled by** each one's own
   fix:
-  - It can show blank rows until the user scrolls. It takes several rows
-    landing in one frame in a list longer than the screen:
-    `VirtualizedList` holds its render window until a scroll event has
-    come for each insert, and Android merges them. Seen at about 50
-    inserts a second. The fix: a small scroll after a burst, as the focus
-    search makes, or one in `VirtualizedList`.
+  - It can show blank rows until the user scrolls, since
+    `VirtualizedList` loses track of which row was first. It takes a full
+    buffer (500 rows) that gains rows, then a filter tap, a return from a
+    covering screen or, on a phone, an open row, whose Sheet then
+    vanishes and comes back; or several rows landing in one frame. The
+    fix: React Native's own cap on `pendingScrollUpdateCount`, 5cb65244d
+    (RN 0.88.2), and a refresh of `firstVisibleItemKey` at an equal item
+    count, which upstream lacks; its a0a458582 (on main) leaves a full
+    buffer blank instead.
   - An arrival still looking for its row pulls the list back from a mouse
     wheel or a TalkBack scroll until it lands. A drag ends the search
     (`onScrollBeginDrag`), and neither of those scrolls sends a
