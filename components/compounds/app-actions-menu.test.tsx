@@ -101,6 +101,7 @@ function branchRow(id: string): BranchRow {
 
 describe('AppActionsMenu navigation', () => {
   it('GO TO and the hub entry both navigate the surface', () => {
+    openStory('story_1', 'br_1')
     render(<AppActionsMenu story={STORY} beforeLeaveStory={leaveAtOnce} />)
     entry('open-reader')?.onActivate()
     expect(surfaceNavigate).toHaveBeenCalledWith('/reader-composer/br_1')
@@ -110,6 +111,7 @@ describe('AppActionsMenu navigation', () => {
   })
 
   it('routes both through beforeNavigate, and only proceeds when it calls proceed', () => {
+    openStory('story_1', 'br_1')
     const held: (() => void)[] = []
     const beforeNavigate = vi.fn((proceed: () => void) => {
       held.push(proceed)
@@ -134,6 +136,7 @@ describe('AppActionsMenu navigation', () => {
 
   // principles.md → Affordance loci: the hub opens above the story, so leaving isn't asked.
   it('runs the hub entry and its GO TO jump through beforeNavigate alone, never beforeLeaveStory', () => {
+    openStory('story_1', 'br_1')
     const held: (() => void)[] = []
     const beforeNavigate = vi.fn((proceed: () => void) => {
       held.push(proceed)
@@ -200,6 +203,7 @@ describe('AppActionsMenu Open App Settings', () => {
   // Only the unsaved-changes guard runs (principles.md → Affordance loci), and the navigate pops
   // back to an App Settings already in the stack (principles.md → Stack-aware Return).
   it('runs beforeNavigate first, and surface-navigates to /settings only once it proceeds', () => {
+    openStory('story_1', 'br_1')
     routeName.current = 'world/[branchId]'
     const held: (() => void)[] = []
     const beforeNavigate = vi.fn((proceed: () => void) => {
@@ -246,6 +250,7 @@ describe('AppActionsMenu Open App Settings and the stack', () => {
   beforeEach(() => {
     generationStore.__reset()
     branchesStore.__reset()
+    openStory('story_1', 'br_1')
   })
 
   function openAppSettingsFrom(routes: StackRoute[], surface: InStoryContext['surface']) {
@@ -434,9 +439,11 @@ function openStory(storyId: string, branchId: string): void {
   })
 }
 
-// C2: the link's param comes from the route; the story prop (br_1, story_1) disagrees on purpose.
+// C2: the link's param comes from the route; the story prop and the open story (br_1, story_1)
+// disagree on purpose.
 describe('AppActionsMenu hub link', () => {
   function openHubOn(name: string, params?: Readonly<Record<string, unknown>>) {
+    openStory('story_1', 'br_1')
     routeName.current = name
     routeParams.current = params
     render(<AppActionsMenu story={STORY} beforeLeaveStory={leaveAtOnce} />)
@@ -556,6 +563,7 @@ describe('AppActionsMenu and the hub on the stack', () => {
 
   describe('Open Diagnostics Hub', () => {
     it('surface-navigates with no hub in the stack', () => {
+      openStory('story_1', 'br_1')
       renderOn([HOME, READER], { ...STORY, surface: 'reader' })
       captured.props?.onOpenDiagnosticsHub?.()
       expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics?branch=br_1')
@@ -563,6 +571,7 @@ describe('AppActionsMenu and the hub on the stack', () => {
     })
 
     it("pops back to a hub on the story's stack", () => {
+      openStory('story_1', 'br_1')
       renderOn([HOME, READER, HUB, WORLD], STORY)
       captured.props?.onOpenDiagnosticsHub?.()
       expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics?branch=br_1')
@@ -578,6 +587,7 @@ describe('AppActionsMenu and the hub on the stack', () => {
 
     // Popping back to the Library's hub would remove the running story's screens past both guards.
     it('pushes over a running story when the hub in the stack sits on the Library, asking nothing', () => {
+      openStory('story_1', 'br_1')
       generationStore.startRun(inFlightRun())
       const beforeLeaveStory = renderOn([HOME, HUB, STORY_SETTINGS, READER], {
         ...STORY,
@@ -591,13 +601,13 @@ describe('AppActionsMenu and the hub on the stack', () => {
     })
 
     it("pushes when the hub in the stack sits on another story's screen", () => {
+      openStory('story_1', 'br_1')
       renderOn([HOME, OTHER_READER, HUB, READER], { ...STORY, surface: 'reader' })
       captured.props?.onOpenDiagnosticsHub?.()
       expect(router.push).toHaveBeenCalledWith('/diagnostics?branch=br_1')
       expect(surfaceNavigate).not.toHaveBeenCalled()
     })
 
-    // App Settings has no story prop: the open story decides.
     it('pushes from App Settings when the hub sits on the Library below the open story', () => {
       openStory('story_1', 'br_1')
       renderOn([HOME, HUB, READER, SETTINGS])
@@ -637,6 +647,60 @@ describe('AppActionsMenu and the hub on the stack', () => {
       renderOn([HOME, READER, SETTINGS, HUB])
       captured.props?.onOpenAppSettings?.()
       expect(surfaceNavigate).toHaveBeenCalledWith('/settings')
+      expect(router.push).not.toHaveBeenCalled()
+    })
+  })
+
+  // An App Settings Embedding models row opens Story Settings without opening the story: the open
+  // one decides (principles.md → Stack-aware Return).
+  describe("on another story's Story Settings", () => {
+    const VIEWED: InStoryContext = {
+      storyId: 'story_2',
+      branchId: 'br_9',
+      surface: 'story-settings',
+    }
+    const VIEWED_SETTINGS: StackRoute = {
+      key: 'viewed',
+      name: 'story-settings/[storyId]',
+      params: { storyId: 'story_2' },
+    }
+
+    it("pops Open App Settings back to the open story's, once the unsaved-changes guard proceeds", () => {
+      openStory('story_1', 'br_1')
+      stack.routes = [HOME, READER, SETTINGS, VIEWED_SETTINGS]
+      routeName.current = VIEWED_SETTINGS.name
+      const held: (() => void)[] = []
+      render(
+        <AppActionsMenu
+          story={VIEWED}
+          beforeNavigate={(proceed) => held.push(proceed)}
+          beforeLeaveStory={leaveAtOnce}
+        />,
+      )
+      captured.props?.onOpenAppSettings?.()
+      expect(held).toHaveLength(1)
+      expect(surfaceNavigate).not.toHaveBeenCalled()
+      expect(router.push).not.toHaveBeenCalled()
+
+      held[0]()
+      expect(surfaceNavigate).toHaveBeenCalledTimes(1)
+      expect(surfaceNavigate).toHaveBeenCalledWith('/settings')
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    it("pops the hub entry back to the open story's hub, handing it the viewed story", () => {
+      openStory('story_1', 'br_1')
+      renderOn([HOME, READER, HUB, SETTINGS, VIEWED_SETTINGS], VIEWED)
+      captured.props?.onOpenDiagnosticsHub?.()
+      expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics?story=story_2')
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    it('pops back with no story open', () => {
+      renderOn([HOME, HUB, SETTINGS, VIEWED_SETTINGS], VIEWED)
+      captured.props?.onOpenAppSettings?.()
+      captured.props?.onOpenDiagnosticsHub?.()
+      expect(surfaceNavigate.mock.calls).toEqual([['/settings'], ['/diagnostics?story=story_2']])
       expect(router.push).not.toHaveBeenCalled()
     })
   })

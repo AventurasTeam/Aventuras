@@ -80,7 +80,7 @@ export function AppActionsMenu({
   onOpenChange,
 }: AppActionsMenuProps) {
   const surfaceNavigate = useSurfaceNavigate()
-  const aboveStory = useAboveStoryNavigate(story)
+  const aboveStory = useAboveStoryNavigate()
   // Derived, not a prop: a route that forgets to gate its shortcut re-opens the
   // background-screen bug silently, and nothing would fail.
   const hotkeyEnabled = useIsRouteFocused()
