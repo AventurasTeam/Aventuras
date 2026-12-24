@@ -48,7 +48,7 @@ export default function DiagnosticsHubRoute(): ReactElement {
     pushedBackOf(diagnosticsHubStore.getHub(), HUB_TABS)?.stepBack(),
   )
 
-  const openAboveStory = useAboveStoryNavigate(undefined)
+  const openAboveStory = useAboveStoryNavigate()
 
   return (
     <HubView

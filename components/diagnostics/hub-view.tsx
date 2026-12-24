@@ -4,6 +4,7 @@ import { Platform, View } from 'react-native'
 import { settingsTabHref } from '@/components/app-settings/settings-links'
 import { ScreenShell } from '@/components/shells/screen-shell'
 import { EmptyState } from '@/components/ui/empty-state'
+import { KeyboardInsetColumn } from '@/components/ui/keyboard-inset-column'
 import { Text } from '@/components/ui/text'
 import type { AboveStoryHref } from '@/hooks/use-above-story-navigate'
 import { useTier } from '@/hooks/use-tier'
@@ -122,9 +123,12 @@ export function HubView({
             </View>
           ) : null}
           {showRows && active?.storyAnchored === true ? <HubSelectorStrip /> : null}
-          <View testID="diagnostics-hub-body" className="flex-1" {...panel}>
-            {active != null ? <HubBody key={active.id} entry={active} /> : null}
-          </View>
+          {/* A tab's search field brings up the soft keyboard, which would cover its last rows. */}
+          <KeyboardInsetColumn className="min-h-0">
+            <View testID="diagnostics-hub-body" className="flex-1" {...panel}>
+              {active != null ? <HubBody key={active.id} entry={active} /> : null}
+            </View>
+          </KeyboardInsetColumn>
         </View>
       ) : (
         <MasterOff onOpenSettings={onOpenSettings} />

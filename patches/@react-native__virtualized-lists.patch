@@ -1,0 +1,53 @@
+diff --git a/Lists/VirtualizedList.js b/Lists/VirtualizedList.js
+index 66e6fd5e1da8400bf97917e41768b30a894068e8..b01f796ae6b7dded73b315e2c9af3c5a7e251894 100644
+--- a/Lists/VirtualizedList.js
++++ b/Lists/VirtualizedList.js
+@@ -708,18 +708,22 @@ class VirtualizedList extends StateSafePureComponent<
+     // first and last could be stale (e.g. if a new, shorter items props is passed in), so we make
+     // sure we're rendering a reasonable range here.
+     const itemCount = newProps.getItemCount(newProps.data);
+-    if (itemCount === prevState.renderMask.numCells()) {
+-      return prevState;
+-    }
+-
+-    let maintainVisibleContentPositionAdjustment: ?number = null;
+     const prevFirstVisibleItemKey = prevState.firstVisibleItemKey;
+     const minIndexForVisible =
+       newProps.maintainVisibleContentPosition?.minIndexForVisible ?? 0;
+     const newFirstVisibleItemKey =
+-      newProps.getItemCount(newProps.data) > minIndexForVisible
++      itemCount > minIndexForVisible
+         ? VirtualizedList._getItemKey(newProps, minIndexForVisible)
+         : null;
++    if (itemCount === prevState.renderMask.numCells()) {
++      // Not in upstream: the key follows the data here too, or the next change
++      // of count shifts the window by every row that came at an equal count.
++      return newFirstVisibleItemKey === prevFirstVisibleItemKey
++        ? prevState
++        : {...prevState, firstVisibleItemKey: newFirstVisibleItemKey};
++    }
++
++    let maintainVisibleContentPositionAdjustment: ?number = null;
+     if (
+       newProps.maintainVisibleContentPosition != null &&
+       prevFirstVisibleItemKey != null &&
+@@ -763,7 +767,7 @@ class VirtualizedList extends StateSafePureComponent<
+       firstVisibleItemKey: newFirstVisibleItemKey,
+       pendingScrollUpdateCount:
+         maintainVisibleContentPositionAdjustment != null
+-          ? prevState.pendingScrollUpdateCount + 1
++          ? 1
+           : prevState.pendingScrollUpdateCount,
+     };
+   }
+@@ -1746,9 +1750,7 @@ class VirtualizedList extends StateSafePureComponent<
+       zoomScale,
+     };
+     if (this.state.pendingScrollUpdateCount > 0) {
+-      this.setState<'pendingScrollUpdateCount'>(state => ({
+-        pendingScrollUpdateCount: state.pendingScrollUpdateCount - 1,
+-      }));
++      this.setState<'pendingScrollUpdateCount'>({pendingScrollUpdateCount: 0});
+     }
+     this._updateViewableItems(this.props, this.state.cellsAroundViewport);
+     if (!this.props) {

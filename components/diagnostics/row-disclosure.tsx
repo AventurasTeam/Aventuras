@@ -92,7 +92,7 @@ function RowChevron({ expanded }: { expanded: boolean }): ReactElement {
   )
 }
 
-export type DisclosureProps = {
+type DisclosureProps = {
   testID: string
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void

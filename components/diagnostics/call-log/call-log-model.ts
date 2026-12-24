@@ -1,9 +1,11 @@
 import type { ChipTone } from '@/components/ui/chip'
+import { formatJSON } from '@/components/ui/json-block-format'
 import type { HttpCall } from '@/lib/diagnostics'
 import { CALL_LOG_SLOT_DEFAULTS, type CallLogSlot, type StatusBucket } from '@/lib/stores'
 
 import { statusBucket } from '../format'
 import type { HubBadgeTone } from '../tab-badge'
+import { newestFirst, sameMembers } from '../tab-model'
 
 export type SourceOption = { value: string; label: string }
 
@@ -41,12 +43,6 @@ type OutcomeSection =
 export type CallSection = RequestSection | OutcomeSection
 type CallSections = readonly [RequestSection, OutcomeSection]
 
-export type CallEmptyState =
-  | { kind: 'buffer-empty' }
-  | { kind: 'focus-hidden'; search: string; focus: HttpCall }
-  | { kind: 'filters-with-tag'; actionId: string; othersAtDefault: boolean }
-  | { kind: 'filters' }
-
 const PROVIDER_SOURCE = 'provider:'
 const NO_BODY: PlainBody = { kind: 'none' }
 
@@ -57,27 +53,12 @@ type SearchText = { url: string; body: string }
 const searchTexts = new WeakMap<HttpCall, SearchText>()
 const sectionsByCall = new WeakMap<HttpCall, CallSections>()
 
-function textOf(value: unknown): string {
-  if (value === undefined) return ''
-  if (typeof value === 'string') return value
-  try {
-    return JSON.stringify(value) ?? ''
-  } catch {
-    try {
-      return String(value)
-    } catch {
-      return ''
-    }
-  }
-}
-
 function searchTextOf(call: HttpCall): SearchText {
   const cached = searchTexts.get(call)
   if (cached !== undefined) return cached
-  const text = {
-    url: call.url.toLowerCase(),
-    body: textOf(call.requestBody).toLowerCase(),
-  }
+  const { url, requestBody } = call
+  const body = typeof requestBody === 'string' ? requestBody : formatJSON(requestBody, 0)
+  const text = { url: url.toLowerCase(), body: body.toLowerCase() }
   searchTexts.set(call, text)
   return text
 }
@@ -101,12 +82,8 @@ export function callMatches(call: HttpCall, slot: CallLogSlot): boolean {
   return matchesSearch(call, slot.search)
 }
 
-// Newest `startedAt` first; a tie goes to the call that arrived later.
 export function sortCalls(calls: readonly HttpCall[]): readonly HttpCall[] {
-  return calls
-    .map((call, index) => ({ call, index }))
-    .sort((a, b) => b.call.startedAt - a.call.startedAt || b.index - a.index)
-    .map(({ call }) => call)
+  return newestFirst(calls, (call) => call.startedAt)
 }
 
 function sourceLabel(source: string, providerName: (providerId: string) => string | undefined) {
@@ -135,17 +112,21 @@ export function sourceOptions(
     .sort(byLabel)
 }
 
-/** The unfiltered count, toned by the worst outcome in the buffer. */
-export function callLogBadgeOf(calls: readonly HttpCall[]): { count: number; tone: HubBadgeTone } {
+function worstTone(calls: readonly HttpCall[]): HubBadgeTone {
   let tone: HubBadgeTone = 'neutral'
   for (const call of calls) {
-    if (call.state === 'failed') return { count: calls.length, tone: 'danger' }
+    if (call.state === 'failed') return 'danger'
     if (call.state !== 'completed') continue
     const bucket = statusBucket(call.status)
-    if (bucket === '5xx') return { count: calls.length, tone: 'danger' }
+    if (bucket === '5xx') return 'danger'
     if (bucket === '4xx') tone = 'warning'
   }
-  return { count: calls.length, tone }
+  return tone
+}
+
+/** The unfiltered count, toned by the worst outcome in the buffer. */
+export function callLogBadgeOf(calls: readonly HttpCall[]): { count: number; tone: HubBadgeTone } {
+  return { count: calls.length, tone: worstTone(calls) }
 }
 
 function parsedStructure(text: string): object | undefined {
@@ -239,30 +220,6 @@ export function focusHiddenBySearch(
   return calls.find((call) => call.id === slot.focusId && !matchesSearch(call, slot.search))
 }
 
-export function callEmptyState({
-  total,
-  visible,
-  slot,
-  hiddenFocus,
-}: {
-  total: number
-  visible: number
-  slot: CallLogSlot
-  hiddenFocus: HttpCall | undefined
-}): CallEmptyState | null {
-  if (total === 0) return { kind: 'buffer-empty' }
-  if (hiddenFocus !== undefined) {
-    return { kind: 'focus-hidden', search: slot.search, focus: hiddenFocus }
-  }
-  if (visible > 0) return null
-  if (slot.actionId === null) return { kind: 'filters' }
-  return {
-    kind: 'filters-with-tag',
-    actionId: slot.actionId,
-    othersAtDefault: callFiltersAtDefault(slot),
-  }
-}
-
 /** Search, State, Source and Status back to all-on; the open row and the focus stay. */
 export function clearCallFilters(slot: CallLogSlot, keepTag: boolean): CallLogSlot {
   return {
@@ -273,12 +230,6 @@ export function clearCallFilters(slot: CallLogSlot, keepTag: boolean): CallLogSl
     buckets: CALL_LOG_SLOT_DEFAULTS.buckets,
     actionId: keepTag ? slot.actionId : null,
   }
-}
-
-function sameMembers<V>(a: readonly V[], b: readonly V[]): boolean {
-  const left = new Set(a)
-  const right = new Set(b)
-  return left.size === right.size && [...left].every((value) => right.has(value))
 }
 
 /** Every filter but the Turn tag at its default. */

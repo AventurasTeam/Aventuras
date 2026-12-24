@@ -208,10 +208,14 @@ function scrollerAround(node: HTMLElement): HTMLElement {
   throw new Error('no scroll view around the node')
 }
 
-/** The header row: the element holding the heading that names the dialog. */
+/** The header row: the element holding the heading, which a host title names the dialog without. */
 function headerRow(dialog: HTMLElement): HTMLElement {
-  const heading = document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')
-  if (!heading?.parentElement) throw new Error('the dialog is not named by a heading')
+  const title = dialog.getAttribute('aria-label')
+  const heading =
+    title === null
+      ? document.getElementById(dialog.getAttribute('aria-labelledby') ?? '')
+      : within(dialog).getByText(title).parentElement
+  if (!heading?.parentElement) throw new Error('the dialog has no heading')
   return heading.parentElement
 }
 
@@ -446,6 +450,8 @@ export const TitleWrapsOnPhone: Story = {
   render: () => <JSONViewerHarness title={LOG_TITLE} data={{ a: 1 }} initialOpen />,
   play: async () => {
     await expectWholeOnTwoLines(LOG_TITLE)
+    // From the text, Chromium's own name has a space at each break, which no query here sees.
+    await expect(screen.getByRole('dialog')).toHaveAttribute('aria-label', LOG_TITLE)
   },
 }
 

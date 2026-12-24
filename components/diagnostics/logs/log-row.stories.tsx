@@ -20,14 +20,16 @@ import { diagnosticsHubStore } from '@/lib/stores'
 
 import { LogRow } from './log-row'
 import type { RowActionProps } from '../row-disclosure'
-import { atTime } from '../stories/at-time'
+import { atTime, T0 } from '../stories/at-time'
 import {
   box,
+  chevronTurn,
   expectCentredInChip,
   expectOneLineAtFontScale,
   expectPhoneFrame,
   expectRowOpens,
   expectUnpainted,
+  isBefore,
   OPEN_ROW_DARK,
   OPEN_ROW_LIGHT,
   spread,
@@ -37,8 +39,6 @@ import { stubNavigation } from '../stories/stub-navigation'
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
 const LOG_ROW = 'diagnostics-log-row'
-// Local time, so the clock text is a literal in every zone.
-const T0 = new Date(2026, 11, 23, 14, 2, 17).getTime()
 const CLOCK = '14:02:17'
 const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 // Far apart in width in a proportional font.
@@ -161,17 +161,6 @@ function triggerOf(row: HTMLElement): HTMLElement {
 
 /** The kind's own text node, both halves. */
 const kindOf = (row: HTMLElement, event: string) => within(row).getByText(event).parentElement!
-
-const isBefore = (first: Node, second: Node) =>
-  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
-
-/** Degrees the chevron's column is turned. */
-function chevronTurn(trigger: HTMLElement): number {
-  const column = trigger.querySelector('svg')?.parentElement
-  if (column == null) throw new Error('No chevron')
-  const { a, b } = new DOMMatrix(getComputedStyle(column).transform)
-  return Math.round((Math.atan2(b, a) * 180) / Math.PI)
-}
 
 /** Time, level, kind and preview in that order; the level in its tone, the kind's prefix muted. */
 export const RowsPerLevel: Story = {
@@ -330,7 +319,7 @@ function seedCounted(): void {
   serialisations = 0
 }
 
-/** The expansion's serialisability check runs for an open row alone. */
+/** The expansion serialises the fields for an open row alone. */
 export const ClosedRowStringifiesForItsPreviewAlone: Story = {
   beforeEach: seedCounted,
   play: async () => {

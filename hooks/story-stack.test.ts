@@ -22,6 +22,10 @@ const OPEN = { storyId: 'story_1', branchId: 'br_1', storyBranches: [{ id: 'br_1
 
 // A press from the app root, such as the truncation toast's `Set window`.
 describe('reusesAppSettings', () => {
+  it('takes no hub on the story for an App Settings', () => {
+    expect(reusesAppSettings([LIBRARY, APP_SETTINGS, READER, HUB], 3, OPEN)).toBe(false)
+  })
+
   it('pushes over a story whose stack sits above an App Settings opened from the Library', () => {
     const routes = [LIBRARY, APP_SETTINGS, STORY_SETTINGS, READER]
     expect(reusesAppSettings(routes, 3, OPEN)).toBe(false)

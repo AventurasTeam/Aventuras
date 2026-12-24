@@ -67,6 +67,18 @@ export const t: Translate = (key, options) => {
   return cached(key, options)
 }
 
+/**
+ * `t` for a control's name. A key the locale lacks resolves to itself, so a locator built on it
+ * would time out reading as a product bug; it throws here instead, naming the key.
+ */
+export function knownCopy(key: string, options?: Record<string, unknown>): string {
+  const text = t(key, options)
+  if (text === key || text === key.slice(key.indexOf(':') + 1)) {
+    throw new Error(`${key} is not in locales/en: no control carries that name`)
+  }
+  return text
+}
+
 export { escapeRegExp }
 
 // `{{n, number}}` groups digits, so a number slot's sentinel is found as the app formats it.

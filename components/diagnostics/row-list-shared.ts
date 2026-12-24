@@ -1,24 +1,33 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 
 export type RowExpansion = { expanded: boolean; onExpandedChange: (expanded: boolean) => void }
+
+/** With both, the list holds one open row (null: none) and gives rows state. */
+export type ExpansionProps =
+  | { expandedId: string | null; onExpandedChange: (id: string | null) => void }
+  | { expandedId?: never; onExpandedChange?: never }
+
+export type FocusProps =
+  | {
+      /**
+       * One-shot: scrolled into view, then `onFocusDone`; done at once when no item has this key,
+       * though not before the list's route is focused. The user's own scroll ends it too, before
+       * the row is reached. On native, opening another row does as well, and after a drag
+       * `onExpandedChange(null)` takes back an expansion that `onFocusDone` made.
+       */
+      focusId: string | null
+      onFocusDone: () => void
+    }
+  | { focusId?: never; onFocusDone?: never }
 
 export type HubRowListProps<T> = {
   items: readonly T[]
   keyOf: (item: T) => string
   renderRow: (item: T, expansion: RowExpansion | undefined) => ReactNode
-  /** With `onExpandedChange`, the list holds one open row (null: none) and gives rows state. */
-  expandedId?: string | null
-  onExpandedChange?: (id: string | null) => void
-  /**
-   * One-shot: scrolled into view, then `onFocusDone`; done at once when no item has this key. On
-   * native, opening another row or a drag before the row is reached ends it too; after a drag,
-   * `onExpandedChange(null)` takes back an expansion that `onFocusDone` made.
-   */
-  focusId?: string | null
-  onFocusDone?: () => void
   /** Rendered after the last row, inside the scroll. */
   footer?: ReactNode
-}
+} & ExpansionProps &
+  FocusProps
 
 /** Undefined unless the list holds single-open; closing a row that isn't open does nothing. */
 export function rowExpansion(
@@ -35,3 +44,24 @@ export function rowExpansion(
     },
   }
 }
+
+type ListRowProps<T> = {
+  rowKey: string
+  item: T
+  /** Undefined unless the list holds single-open. */
+  expanded: boolean | undefined
+  onExpandedChange: (id: string | null) => void
+  renderRow: HubRowListProps<T>['renderRow']
+}
+
+/** Memoized: the list renders every mounted row per insert, and an open row's body is costly. */
+export const ListRow = memo(function ListRow<T>({
+  rowKey,
+  item,
+  expanded,
+  onExpandedChange,
+  renderRow,
+}: ListRowProps<T>) {
+  const expandedId = expanded === undefined ? undefined : expanded ? rowKey : null
+  return renderRow(item, rowExpansion(rowKey, expandedId, onExpandedChange))
+}) as <T>(props: ListRowProps<T>) => ReactNode

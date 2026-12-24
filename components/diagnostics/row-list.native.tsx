@@ -1,6 +1,5 @@
 import {
   createContext,
-  memo,
   useCallback,
   useContext,
   useEffect,
@@ -24,18 +23,18 @@ import {
 
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 
-import { rowExpansion, type HubRowListProps } from './row-list-shared'
+import { ListRow, type HubRowListProps } from './row-list-shared'
 
 export type { HubRowListProps, RowExpansion } from './row-list-shared'
 
-// Within two collapsed rows of the top, the list follows the newest rows as they arrive.
+// Within about a row and a half of the top, the list follows the newest rows as they arrive.
 const FOLLOW_TOP_DP = 96
 // The threshold's key is left out: Android reads one that is present, null included, as a number.
 const HOLD = { minIndexForVisible: 0 }
 // Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it
-// to the end of those, where it measures the next batch, on this same period.
+// to the end of those. VirtualizedList measures its next batch on the same 50 ms default.
 const FOCUS_RETRY_MS = 50
-// Two viewports either side: the default 21 would mount most of a 500-row buffer.
+// Two viewports either side: the default 21 would mount well over a hundred rows.
 const WINDOW_SIZE = 5
 // FlatList's own count, and one no view shows more collapsed rows than: a longer list can't fit.
 const INITIAL_ROWS = 10
@@ -86,27 +85,6 @@ function MeasuredCell<T>({
   return <View {...cell} onLayout={report} />
 }
 
-type ListRowProps<T> = {
-  rowKey: string
-  item: T
-  /** Undefined unless the list holds single-open. */
-  expanded: boolean | undefined
-  onExpandedChange: (id: string | null) => void
-  renderRow: HubRowListProps<T>['renderRow']
-}
-
-/** Memoized: FlatList renders every mounted cell per insert, and an open row's Sheet is costly. */
-const ListRow = memo(function ListRow<T>({
-  rowKey,
-  item,
-  expanded,
-  onExpandedChange,
-  renderRow,
-}: ListRowProps<T>) {
-  const expandedId = expanded === undefined ? undefined : expanded ? rowKey : null
-  return <>{renderRow(item, rowExpansion(rowKey, expandedId, onExpandedChange))}</>
-}) as <T>(props: ListRowProps<T>) => ReactElement
-
 /**
  * Keeps a held list just off its top. Exactly at the edge of its first row, Android's rounding can
  * anchor to the spacer a burst of inserts leaves above it, which never moves: the view goes blank.
@@ -124,7 +102,11 @@ function useStandOffTop<T>(
     if (!held || dragging.current || offset.current > 0) return
     listRef.current?.scrollToOffset({ offset: 1, animated: false })
   }, [held, listRef])
-  useEffect(step, [step])
+  useEffect(() => {
+    // Android sends no end-drag for a drag it cancels, so one from before the hold doesn't count.
+    dragging.current = false
+    step()
+  }, [step])
   return {
     onScroll: (event) => {
       offset.current = event.nativeEvent.contentOffset.y
@@ -165,8 +147,8 @@ export function HubRowList<T>({
     latest.current = { items, keyOf, onExpandedChange, onFocusDone, scrollEnd }
   })
   const [cellTops] = useState(createCellTops)
-  // Every other aim stops 1 px short. VirtualizedList freezes its window until each insert's scroll
-  // event has come, and an aim that moves nothing sends none, so the row would never measure.
+  // Every other aim stops 1 px short. VirtualizedList freezes its window from an insert until a
+  // scroll event, and an aim that moves nothing sends none, so the row would never measure.
   const aimShort = useRef(0)
   /** Set while the list looks for the focus row: ends that, reporting it done. */
   const endFocus = useRef<(() => void) | null>(null)
@@ -209,8 +191,8 @@ export function HubRowList<T>({
       }
       const { items: rows, keyOf: keyOfRow, scrollEnd: lowest } = latest.current
       const top = cellTops.get(focusId)
-      // Content ends with the rows measured so far, so an aim past that stops short of the row's
-      // place until more have, or until the last row has.
+      // Content ends with the rows measured so far. An aim past that is final only once the last
+      // row has measured.
       const placed =
         top !== undefined &&
         (top <= lowest || cellTops.get(keyOfRow(rows[rows.length - 1]!)) !== undefined)
@@ -280,9 +262,9 @@ export function HubRowList<T>({
         }}
         ListFooterComponent={footer === undefined ? null : <>{footer}</>}
         keyboardShouldPersistTaps="handled"
-        // Absent while the rows fit: each insert it anchors freezes VirtualizedList's window until
-        // a scroll event, and a list that can't scroll sends none.
-        maintainVisibleContentPosition={scrolls ? scrollAnchor(holding) : undefined}
+        // Each insert it anchors freezes VirtualizedList's window until a scroll event. A list that
+        // can't scroll sends none, nor does one detached under another screen.
+        maintainVisibleContentPosition={scrolls && routeFocused ? scrollAnchor(holding) : undefined}
         windowSize={WINDOW_SIZE}
         initialNumToRender={hasFit ? INITIAL_ROWS_SHORT : INITIAL_ROWS}
         onLayout={(event) => setViewHeight(event.nativeEvent.layout.height)}
@@ -290,11 +272,11 @@ export function HubRowList<T>({
         onScroll={standOffTop.onScroll}
         onScrollBeginDrag={onScrollBeginDrag}
         onScrollEndDrag={() => standOffTop.onDrag(false)}
-        // Jump towards the estimate so the list renders cells there; the focus effect retries.
-        onScrollToIndexFailed={({ index, averageItemLength }) => {
-          const estimate = Math.min(index * averageItemLength, latest.current.scrollEnd)
+        // The row is below the last measured one, where the content ends. An estimate from the
+        // average height can stop so far above it that no more rows render.
+        onScrollToIndexFailed={() => {
           listRef.current?.scrollToOffset({
-            offset: estimate - aimShort.current,
+            offset: latest.current.scrollEnd - aimShort.current,
             animated: false,
           })
         }}

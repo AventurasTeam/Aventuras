@@ -732,9 +732,9 @@ Tabs, and any detail a tab pushes, are state.
   stack would remove a busy story's screens past both leave guards, as
   from Library → hub → App Settings → a story row on its Embedding
   models tab → that story's reader, with a turn running.
-  - **Which story.** The menu's `story` prop where the surface has one,
-    as today; else the open story, from `currentStoryStore` with its
-    branches from `branchesStore`. With no open story there is nothing
+  - **Which story.** The open story, from `currentStoryStore` with its
+    branches from `branchesStore`, never the menu's `story` prop
+    ([R19](#developer-decisions)). With no open story there is nothing
     to leave, and the entry pops back.
   - **The same rule covers the surfaces with no `story` prop**: the hub
     entry on App Settings, `Open App Settings` on the hub, and the
@@ -817,12 +817,18 @@ type HubRowListProps<T> = {
   items: readonly T[]
   keyOf: (item: T) => string // 7b.5's keys are `branchId:id`
   renderRow: (item: T, expansion: RowExpansion | undefined) => ReactNode
-  expandedId?: string | null // with onExpandedChange: the list holds single-open
-  onExpandedChange?: (id: string | null) => void
-  focusId?: string | null // one-shot
-  onFocusDone?: () => void
   footer?: ReactNode // 7b.5's `Load older`
-}
+} & ExpansionProps &
+  FocusProps
+
+// Each pair both or neither. With the first, the list holds single-open.
+type ExpansionProps =
+  | { expandedId: string | null; onExpandedChange: (id: string | null) => void }
+  | { expandedId?: never; onExpandedChange?: never }
+
+type FocusProps =
+  | { focusId: string | null; onFocusDone: () => void } // one-shot
+  | { focusId?: never; onFocusDone?: never }
 ```
 
 - `@tanstack/react-virtual` with measured rows on web, `FlatList` on
@@ -947,7 +953,8 @@ over `httpCalls`, newest `startedAt` first.
   focus.
 - **An arrival's focus.** Scrolled into view and, on tablet and desktop,
   expanded; on phone its Sheet opens once. The focus clears once
-  scrolled to, or when the search changes.
+  scrolled to, or when the user types in the search, which also closes
+  the row the arrival opened.
 - **The Turn tag.** `TurnTag`: a removable `accent` Tag reading
   `Turn: <short id> ×`, in the secondary cluster; × calls `onClear`,
   which clears the slot's `actionId` and keeps every nudged value
@@ -1344,9 +1351,9 @@ with `pnpm vitest run --project storybook <file>`.
 
 **Logs.**
 
-25. `components/diagnostics/logs/logs-model.test.ts`: the predicates,
-    the badge's tones, and Subsystem's options equal to `LOG_SUBSYSTEMS`
-    in its order.
+25. `components/diagnostics/logs/logs-model.test.ts`: the predicates and
+    the badge's tones. `logs-tab.stories.tsx`: Subsystem's options equal
+    to `LOG_SUBSYSTEMS` in its order.
 26. `components/diagnostics/logs/logs-tab.stories.tsx` plays: rows per
     level with the kind split; a main-process row shows the empty chip
     and `"process":"main"` in its preview and expansion; empty fields
@@ -1577,7 +1584,8 @@ ran uncompiled, while `Select` and `Accordion` ran compiled.
   `HubRowList`, `TurnTag`, `ActionIdChip` and `JSONViewer`'s `title`
   and `headerAction`, which 7b.5 imports, out of the lower one. The
   lower one has 70 non-doc files and the upper one 62 on top of it.
-  Planning's estimate of about 70 for the whole slice was low.
+  Planning's estimate of about 70 for the whole slice was low. The slice
+  review's fixes outgrew the upper one and came as two more on top.
 - **The `debug` Level chip (D2)** is listed while debug-level capture
   is on or the buffer holds a `debug` entry; unlisted, the tab keeps
   `debug`'s selection. Entries captured earlier outlive the toggle,
@@ -1590,24 +1598,49 @@ ran uncompiled, while `Select` and `Accordion` ran compiled.
 - **The pushed title is canon's `Diagnostics · <Subtitle>` (D4)**, not
   App Settings' phone breadcrumb. The arrow and Android's Back step
   the detail back.
+- **The Actions menu follows the open story (R19, 2026-12-24).** The
+  brief and C2 took the menu's `story` prop first. App Settings'
+  Embedding models rows show another story's Story Settings without
+  opening that story, and from there `Open App Settings` and
+  `Open Diagnostics Hub`, pressed in turn, added a screen a press: ten
+  deep after six. `useAboveStoryNavigate` now takes no story and reads
+  the open one, as canon already said, and the stack never passes four. So
+  `Open App Settings` on that screen pops back and closes it, once its
+  unsaved-changes guard has asked. The `story` prop still builds `GO TO`
+  and `STORY TOOLS`.
+- **React Native's `VirtualizedList` stays patched (R20, 2026-12-24)**
+  (`patches/@react-native__virtualized-lists.patch`), with one upstream
+  fix backported and one change of ours, so that the native list's
+  render window stays with the rows in view. What the React Native
+  upgrade does with it is in [followups](../../../../followups.md#ux).
+  The alternative was to file the faults and wait for the upgrade.
 
 ### Provisional choices
 
 The developer hasn't ruled on these yet.
 
-- **`HubRowList` on web absorbs a mid-scroll first measurement.** A
-  row that the user's scroll mounts takes its real height without a
-  correction, as does a closed row measuring again after it
-  unmounted. Inserts and later size changes above the view are still
-  corrected, at rest if the user is scrolling. The alternative,
-  correcting these first measurements too, moved the view 440 px once
+- **`HubRowList` on web corrects for no row the scroll mounts.** Any
+  row that the user's scroll mounts takes its height without a
+  correction, whether it was never measured or was resized while
+  unmounted. Inserts, and size changes of rows already mounted, are
+  still corrected above the view, at rest if the user is scrolling. The
+  alternative, correcting for those rows too, moved the view 440 px once
   the user stopped in a measured case, against about 8 px a row while
   moving.
+- **A correction owed on web belongs to the rows it pushed,** so
+  scrolling up among rows that just arrived, or past one that grew, drops
+  it. Any other scroll, and a finger held still, keeps it. Alternative:
+  always pay it whole at rest, which throws a reader who stopped among
+  the new rows back down past them.
 - **A closed top row hands the anchor on.** When the row at the top of
   the view closes and no longer reaches the top, the row after it is
-  held, so the header just pressed stays. The alternative, always
+  held if it was in view, so the header just pressed stays; otherwise
+  the closed row's own header comes to the top. The alternative, always
   holding the top row by its start, moved that header from 61 px to
   -259 px.
+- **A top row that leaves the list hands it on too.** When a filter
+  hides the row at the top of the view on web, the next row still listed
+  is held. Alternative: hold nothing.
 - **A filled `Tag`'s × and its focus ring take the tone's label
   colour,** since the muted × and `--focus-ring` vanish into the fill
   ([Focus](../../../../ui/foundations/color.md#focus)). Alternatives:
@@ -1630,8 +1663,11 @@ The developer hasn't ruled on these yet.
   source arrives. Alternative: hide Source until then.
 - **On native, a list with an open row holds its place** instead of
   following new rows at the top, which would unmount the row and its
-  Sheet. Alternative: the tab hosts the phone Sheet outside the list,
-  which changes the row contract 7b.6 embeds.
+  Sheet. It holds for any open row, also one off screen or, on tablet,
+  one kept from an earlier visit, though no Sheet is at stake there: at
+  the top no new rows show until that row closes. Alternative: the tab
+  hosts the phone Sheet outside the list, which changes the row contract
+  7b.6 embeds.
 - **A store subscriber's fault never reaches the code that writes,** on
   the diagnostics store and the hub's alike; it is reported on the
   console, once a burst (`lib/diagnostics/core/guard-subscribers.ts`,
@@ -1693,15 +1729,17 @@ The developer hasn't ruled on these yet.
   `log-row`), so each shipped its test before its tab existed. The tab
   stories keep the tab-level plays the criteria name.
 - **The registry's unit tests mock every body and badge module it
-  imports (I25)**, `tabs.test.ts` and `hub-tab-strip.test.tsx`, since
-  the unit project can't import RN components.
+  imports (I25)**, `tabs.test.ts`, `hub-tab-strip.test.tsx` and
+  `hub-route.test.tsx`, since the unit project can't import RN
+  components.
 - **The rows draw canon's leading chevron (I26)** on tablet and
   desktop, with their own expansion on web and native and no
   `Accordion`, since the first task's web check failed.
   `AccordionTrigger` doesn't change.
 - **`Clear URL` and `Clear Kind` keep the arrival's focus (I27).** They
-  clear the text, and the row is then scrolled to and expanded, or its
-  Sheet opened; typing in the field still drops the focus. The brief's
+  clear the text and add the row's own values back to the other filters,
+  and the row is then scrolled to and expanded, or its Sheet opened;
+  typing in the field still drops the focus. The brief's
   "the focus clears … when the search changes" would drop the very
   row the user cleared the search to see.
 - **[Slice 7b.1](./01-capture-engine.md)'s sink records which bodies
@@ -1739,17 +1777,31 @@ The tablet tier is the same AVD at `wm density 200`.
   A focus arrival stopped short of its row in a run of more than about
   60 rows; it now lands at any distance. On the emulator's dev bundle
   500 rows took about 9 s and 188 rows 4.0 s, neither timed again
-  after the last fix to how an arrival lands. An open Sheet vanished
+  after the later fixes to how an arrival lands. An open Sheet vanished
   when arriving calls pushed its row out of `FlatList`'s window. Later
   rounds fixed, on native, arrivals and holds in a list shorter than
   the screen, the row's place after an arrival, and React's
-  update-depth error under a steady stream of calls. The phone call
-  row's method cell grows with its text, so `DELETE` and `OPTIONS` keep
-  to one line.
+  update-depth error under a steady stream of calls. The review then
+  fixed a full buffer going blank, or losing its open Sheet, when a
+  filter changed; several rows landing in one frame leaving a long list
+  blank; a covered hub coming back blank; and the soft keyboard covering
+  the last rows. All but the last rest on
+  `patches/@react-native__virtualized-lists.patch`. The phone call row's
+  method cell grows with its text, so `DELETE` and `OPTIONS` keep to one
+  line.
+- **TalkBack,** run on the same AVD at the review. A call row reads
+  `13:12:45, POST, 200, 0.00s, <url>`, a failed one `Failed` in place of
+  the code; a log row its time, level and kind; a State chip
+  `selected, in-flight`; an open tab option
+  `selected, Call log, 9, errors present`; the run chip `Turn act_…`.
+  The closed tab Select reads `Diagnostics tab, Combo Box`, never the
+  active tab
+  ([roadmap](../../../roadmap.md#m9--storybook--per-surface-visual-polish--ship-gate)).
+  The search fields weren't heard.
 - **Not run.** A `debug` log row (debug capture is off in the seed); a
   real `DELETE` call (no code sends one); a fling up over rows never
-  drawn (the list had drawn every row above); TalkBack (names were
-  read from UI dumps); a release build or a physical phone.
+  drawn (the list had drawn every row above); a release build or a
+  physical phone.
 - **Left as it is.** All are filed in [triage](../../../triage.md#inbox).
   - On a native tablet, pressing a row below an open one whose header
     is off screen moves the pressed header by the closing body's height
@@ -1758,8 +1810,6 @@ The tablet tier is the same AVD at `wm density 200`.
   - The tab Select's phone Sheet is too short for five options. "Delta
     log" is below the fold at the default density, and at comfortable
     density "Logs" and its badge are too, even as the active tab.
-  - Several rows landing in one frame can leave a native list longer
-    than the screen blank until the user scrolls.
   - The top bar clips the "g" in "Diagnostics" and "App Settings".
 
 ### The desktop check
@@ -1772,8 +1822,8 @@ came back to its tab, open row and scroll place.
   moment on coming back from a covering screen, or until the next
   scroll when it was covered mid-scroll; a new body drawn over the rows
   below for a frame; a gap for a frame on closing.
-- **Left as it is.** An open row that grows without a press, as when
-  its call completes, overlaps the row below for one frame. A list that
+- **Left as it is.** An open row that grows by its own state, with no
+  render of the list, overlaps the row below for one frame. A list that
   gets its first rows while covered is empty for one frame on return.
 
 ### Monitor outcomes
@@ -1798,17 +1848,17 @@ came back to its tab, open row and scroll place.
   native focus lands at any distance (188 rows in 4.0 s on the dev
   bundle, before the last fix to how it lands). `onFocusDone` doesn't
   prove the row was reached: the row leaving the list ends a focus too,
-  as a drag or opening another row does on native, and web gives up
-  after 120 frames.
+  and so does the user's own scroll (on native, a drag), or opening
+  another row on native. Web gives up after 120 frames.
 - **7b.5:** its delta viewer takes `sheetAction` in the drawer as well
   as the phone Sheet, so the title, two lines at most, gives way to the
   button at every tier. Check that the time still shows.
 - **7b.5:** its search has no drawn label either: `Toolbar.Search` has no
   slot for one, and Tab 5's drawing shows none, as Tabs 3 and 4
   ([Provisional choices](#provisional-choices)).
-- **7b.5:** its empty states would be the third copy of `sameMembers`,
-  the empty-state type and the function that picks one
-  (`call-log/call-log-model.ts`, `logs/logs-model.ts`): share them.
+- **7b.5:** its empty states use `emptyStateOf`, `TabEmptyState` and
+  `sameMembers` (`components/diagnostics/tab-model.ts`), and its tab
+  stories the helpers in `components/diagnostics/stories/tab-plays.tsx`.
 - **7b.5 and 7b.6:** on an aged-out run, 7b.5's row shows the note and
   sends no arrival, as canon's
   [Row tap behavior](../../../../ui/screens/diagnostics/diagnostics.md#row-tap-behavior)
@@ -1836,9 +1886,11 @@ came back to its tab, open row and scroll place.
   lines or of calls that finish no longer stops by itself (54 writes
   without the guard; still going at 3,000 with it). One that only
   begins calls ends at 501, once the buffer is full of calls in flight.
-  The hub store has the same guard, so an effect that keeps writing the
-  slot it depends on never stops by itself either (inferred). Both test
-  setups fail a test in which the guard caught a fault
+  The hub store has the same guard: a layout effect that writes the slot
+  it depends on never stops, nor do two components that write in turn (54
+  and 108 writes without the guard; 1.37 million in 6 s with it). Both
+  test setups fail a test in which the guard caught a fault, and stop such
+  a loop
   ([Testing discipline](../../../../code-conventions.md#testing-discipline)).
 - **7b.6:** `CallLogRow` and `LogRow` already draw the open row's
   raise, tint, rule and primary header text, through `RowDisclosure`.
@@ -1859,22 +1911,23 @@ came back to its tab, open row and scroll place.
 - **7b.6:** an embedded row's pane needs a minimum width: at 360 px
   with a trailing action, a log row's kind column is 0 px.
 - **7b.6:** a host that holds its own expansion (no `expandedId`) gets
-  a jump at rest on web (320 px measured): open a row, scroll until it
-  unmounts, open another so the first closes, scroll back. On native
-  it gets no hold either, since the list doesn't know a row is open:
-  on a phone, arriving rows can unmount the open row, so its Sheet
-  vanishes and later reopens by itself.
-- **7b.6:** once it sends arrivals into the Call log and Logs: on
-  phone, typing in the search ends the arrival (`focusId`) but leaves
-  its row in the slot's `expandedId`, so the row is open after the
-  window widens. Clear both in the two tabs' search handlers.
-- **7b.6:** `HubRowList`'s native rows are memoized, and skip a render
+  no hold on native, since the list doesn't know a row is open: on a
+  phone, arriving rows can unmount the open row, so its Sheet vanishes
+  and later reopens by itself. On web, a row that closed while unmounted
+  comes back at its open height and the view jumps (row 10 to row 43 with
+  a 2,000 px body)
+  ([7b.6 → Open questions](./06-per-turn-inspector.md#open-questions)).
+- **7b.6:** `HubRowList`'s rows are memoized, and skip a render
   only while `renderRow` and their item keep their identity. The pane
   ticks `now` every 200 ms, so a `renderRow` that captures it
   re-renders every mounted row, an open Sheet included.
 - **7b.6:** on web, `HubRowList` can't hold a pressed header once the
   scroll offset reaches zero, near the list's start (61 px to 41 px,
   still in view).
+- **7b.6:** on web, a row landing in the middle of the list during a
+  scroll can leave a correction unpaid once the reader has scrolled up
+  past it in the same gesture (found in a simulation). The hub's two tabs
+  insert at the top; the pane's sections don't.
 - **7b.6:** pressing a run chip drops keyboard focus to the page, since
   the chip's tab unmounts, and an arrival opens its row without moving
   focus to it.

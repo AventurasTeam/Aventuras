@@ -9,6 +9,7 @@ import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { useRouteName, useRouteParams } from '@/hooks/use-route-name'
 import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
+import { singleParam, type RouteParam } from '@/lib/route-param'
 import { chapterOverlaysStore } from '@/lib/stores'
 
 type AppActionsMenuProps = {
@@ -48,10 +49,6 @@ type AppActionsMenuProps = {
   onOpenChange?: (open: boolean) => void
 }
 
-function nonEmptyString(value: unknown): string | undefined {
-  return typeof value === 'string' && value !== '' ? value : undefined
-}
-
 /**
  * The hub link from the route the menu renders on (C2): `?branch=` from a `[branchId]` route,
  * `?story=` from Story Settings, none elsewhere or without a single non-empty id. Never from the
@@ -59,14 +56,14 @@ function nonEmptyString(value: unknown): string | undefined {
  */
 export function diagnosticsHubHref(
   routeName: string | undefined,
-  params: Readonly<Record<string, unknown>> | undefined,
+  params: Readonly<Record<string, RouteParam>> | undefined,
 ): AboveStoryHref<'/diagnostics'> {
   if (routeName != null && BRANCH_ROUTES.has(routeName)) {
-    const branchId = nonEmptyString(params?.branchId)
+    const branchId = singleParam(params?.branchId)
     if (branchId != null) return `/diagnostics?branch=${encodeURIComponent(branchId)}`
   }
   if (routeName === STORY_SETTINGS_ROUTE) {
-    const storyId = nonEmptyString(params?.storyId)
+    const storyId = singleParam(params?.storyId)
     if (storyId != null) return `/diagnostics?story=${encodeURIComponent(storyId)}`
   }
   return '/diagnostics'
@@ -83,7 +80,7 @@ export function AppActionsMenu({
   onOpenChange,
 }: AppActionsMenuProps) {
   const surfaceNavigate = useSurfaceNavigate()
-  const aboveStory = useAboveStoryNavigate(story)
+  const aboveStory = useAboveStoryNavigate()
   // Derived, not a prop: a route that forgets to gate its shortcut re-opens the
   // background-screen bug silently, and nothing would fail.
   const hotkeyEnabled = useIsRouteFocused()

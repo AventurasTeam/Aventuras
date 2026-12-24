@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import type { OnboardingProviderType } from '@/lib/actions'
 
-import { escapeRegExp, t } from '../harness/i18n'
+import { escapeRegExp, knownCopy } from '../harness/i18n'
 
 // The wizard's controls, resolved through the `onboarding` namespace and App Settings' type names
 // (docs/testing.md → Selector strategy, Tier 2); one table, so a renamed key changes once.
@@ -18,16 +18,6 @@ const COPY = {
   unreachable: 'onboarding:providerConfig.unreachable',
   retry: 'onboarding:providerConfig.retry',
 } as const
-
-// A key the locale lacks resolves to itself, so a locator built on it would time out reading as a
-// product bug; it fails here instead, naming the key.
-function knownCopy(key: string, options?: Record<string, unknown>): string {
-  const text = t(key, options)
-  if (text === key || text === key.slice(key.indexOf(':') + 1)) {
-    throw new Error(`${key} is not in locales/en: no control carries that name`)
-  }
-  return text
-}
 
 const button = (page: Page, key: string): Locator =>
   page.getByRole('button', { name: knownCopy(key), exact: true })

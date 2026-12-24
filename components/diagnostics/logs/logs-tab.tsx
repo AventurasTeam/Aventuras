@@ -5,7 +5,7 @@ import { Toolbar } from '@/components/compounds/toolbar'
 import { Chip } from '@/components/ui/chip'
 import { MultiSelect } from '@/components/ui/multi-select'
 import { Text } from '@/components/ui/text'
-import { useDiagnosticsStore, type LogEntry } from '@/lib/diagnostics'
+import { LOG_SUBSYSTEMS, useDiagnosticsStore, type LogEntry } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import {
   appSettingsStore,
@@ -19,7 +19,7 @@ import {
 import { FilterEmptyState } from '../filter-empty-state'
 import { shortActionId } from '../format'
 import { HubRowList } from '../row-list'
-import { toggled } from '../toggled'
+import { emptyStateOf, toggled, type TabEmptyState } from '../tab-model'
 import { TurnTag } from '../turn-tag'
 import { useListExpansion } from '../use-list-expansion'
 import { LogRow } from './log-row'
@@ -27,12 +27,10 @@ import {
   clearLogFilters,
   debugChipListed,
   focusHiddenByKind,
+  logFiltersAtDefault,
   logLevelTone,
   logMatches,
-  logsEmptyState,
   sortLogs,
-  subsystemOptions,
-  type LogsEmptyState,
 } from './logs-model'
 
 const NO_EXPANSION_CHANGE = (): void => {}
@@ -44,7 +42,6 @@ function setLogs(update: (slot: LogsSlot) => LogsSlot): void {
 
 function LogsToolbar({ slot, debugListed }: { slot: LogsSlot; debugListed: boolean }) {
   const levels = LOG_LEVELS.filter((level) => level !== 'debug' || debugListed)
-  const subsystems = subsystemOptions()
   return (
     <Toolbar className="px-3">
       <Toolbar.Search
@@ -77,12 +74,12 @@ function LogsToolbar({ slot, debugListed }: { slot: LogsSlot; debugListed: boole
         </View>
         <MultiSelect
           prefix={t('diagnostics:logs.filter.subsystem')}
-          options={subsystems.map((value) => ({ value }))}
+          options={LOG_SUBSYSTEMS.map((value) => ({ value }))}
           selected={slot.subsystems}
           onChange={(next) =>
             setLogs((current) => ({
               ...current,
-              subsystems: subsystems.filter((value) => next.includes(value)),
+              subsystems: LOG_SUBSYSTEMS.filter((value) => next.includes(value)),
             }))
           }
         />
@@ -97,7 +94,7 @@ function LogsToolbar({ slot, debugListed }: { slot: LogsSlot; debugListed: boole
   )
 }
 
-function LogsEmpty({ state }: { state: LogsEmptyState }): ReactElement {
+function LogsEmpty({ state }: { state: TabEmptyState<LogEntry> }): ReactElement {
   switch (state.kind) {
     case 'buffer-empty':
       return <FilterEmptyState title={t('diagnostics:logs.empty.buffer')} />
@@ -168,11 +165,13 @@ export function LogsTab(): ReactElement {
     slot,
     setSlot: setLogs,
   })
-  const emptyState = logsEmptyState({
+  const emptyState = emptyStateOf({
     total: entries.length,
     visible: visible.length,
-    slot,
     hiddenFocus: focusHiddenByKind(entries, slot),
+    search: slot.kind,
+    actionId: slot.actionId,
+    othersAtDefault: logFiltersAtDefault(slot),
   })
 
   return (

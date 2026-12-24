@@ -8,17 +8,7 @@ import type { DensitySetting } from '@/lib/density'
 import type { CuratedAccentSlot, ThemeNameKey } from '@/lib/themes'
 
 import { storySettings } from './story-settings'
-import { copyPattern, escapeRegExp, t } from '../harness/i18n'
-
-// A key the locale lacks resolves to itself, so a locator built on it would time out reading as a
-// product bug; the provider card's and the add step's keys fail here instead.
-function knownCopy(key: string, options?: Record<string, unknown>): string {
-  const text = t(key, options)
-  if (text === key || text === key.slice(key.indexOf(':') + 1)) {
-    throw new Error(`${key} is not in locales/en: no control carries that name`)
-  }
-  return text
-}
+import { copyPattern, escapeRegExp, knownCopy, t } from '../harness/i18n'
 
 // Keyed so a state the badge gains fails the typecheck here.
 const BADGE_STATES = {

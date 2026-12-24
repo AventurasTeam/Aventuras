@@ -52,4 +52,15 @@ describe('the check in the test setup', () => {
     write()
   })
   it.fails('takes the allowance back after one test', write)
+
+  it('stops a loop by letting its fault through after ten', () => {
+    let looped = 0
+    expect(() => {
+      for (; looped < 1000; looped += 1) write()
+    }).toThrow('render fault')
+    // The ten the guard caught would fail this test too.
+    allowSubscriberFaults()
+
+    expect(looped).toBe(10)
+  })
 })

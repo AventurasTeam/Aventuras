@@ -42,6 +42,11 @@ const STORY_SETTINGS: StackRoute = {
   name: 'story-settings/[storyId]',
   params: { storyId: 'story_1' },
 }
+const OTHER_STORY_SETTINGS: StackRoute = {
+  key: 'other-story-settings',
+  name: 'story-settings/[storyId]',
+  params: { storyId: 'story_2' },
+}
 
 const SETTINGS_LINK = '/settings?tab=diagnostics'
 
@@ -84,12 +89,9 @@ function onStack(routes: readonly StackRoute[]) {
   }
 }
 
-function navigateFrom(
-  routes: readonly StackRoute[] | null,
-  story?: { storyId: string; branchId: string },
-) {
+function navigateFrom(routes: readonly StackRoute[] | null) {
   const { result } = renderHook(
-    () => useAboveStoryNavigate(story),
+    () => useAboveStoryNavigate(),
     routes == null ? undefined : { wrapper: onStack(routes) },
   )
   return result.current
@@ -148,24 +150,26 @@ describe('useAboveStoryNavigate', () => {
     expect(router.push).not.toHaveBeenCalled()
   })
 
-  it('takes the given story over the open one', () => {
-    openStory('story_2', 'br_9')
-    navigateFrom([LIBRARY, READER, APP_SETTINGS, HUB], { storyId: 'story_1', branchId: 'br_1' })(
-      SETTINGS_LINK,
-    )
+  // App Settings' Embedding models rows open another story's Story Settings without opening it.
+  it("pops back from another story's Story Settings to an App Settings on the open story's stack", () => {
+    openStory('story_1', 'br_1')
+    navigateFrom([LIBRARY, READER, APP_SETTINGS, OTHER_STORY_SETTINGS])(SETTINGS_LINK)
     expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
     expect(router.push).not.toHaveBeenCalled()
   })
 
-  it("counts the given story's branches, not the open one's", () => {
-    openStory('story_2', 'br_9')
-    branchesStore.hydrate('story_1', [branchRow('br_1'), branchRow('br_2')])
-    navigateFrom([LIBRARY, FORK_READER, APP_SETTINGS, HUB], {
-      storyId: 'story_1',
-      branchId: 'br_1',
-    })(SETTINGS_LINK)
+  it("pops back from a story's Story Settings with no story open", () => {
+    navigateFrom([LIBRARY, APP_SETTINGS, OTHER_STORY_SETTINGS])(SETTINGS_LINK)
     expect(surfaceNavigate).toHaveBeenCalledWith(SETTINGS_LINK)
     expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it("pushes over an App Settings on another story's stack, whose branches are the ones loaded", () => {
+    openStory('story_2', 'br_9')
+    branchesStore.hydrate('story_1', [branchRow('br_1'), branchRow('br_2')])
+    navigateFrom([LIBRARY, FORK_READER, APP_SETTINGS, OTHER_STORY_SETTINGS])(SETTINGS_LINK)
+    expect(router.push).toHaveBeenCalledWith(SETTINGS_LINK)
+    expect(surfaceNavigate).not.toHaveBeenCalled()
   })
 
   it("counts the open story's other branches from the branches store", () => {

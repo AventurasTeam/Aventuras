@@ -499,8 +499,9 @@ convention, and the expectation that subsystems route through
   selection threw, with `step` (`param`, `pick`, `refresh` or
   `arrival`), the `storyId` or `branchId` asked for, both on a re-read
   in place, and `error`) and `hub_selection_not_found` (warn, the same
-  file: a param, pick or arrival found no story or branch, with `step`
-  and the id; the earlier selection stays). `row_signals_read_failed`
+  file: a param, pick or arrival named a story or branch that isn't
+  there, with `step` and the id; the earlier selection stays. One naming
+  what is already selected only refreshes it, and logs nothing). `row_signals_read_failed`
   (`hooks/use-row-signals.ts`, a bounded-read failure),
   `entry_index_read_failed` (`hooks/use-entry-index.ts`, same shape),
   `chapter_progress_read_failed` (`hooks/use-chapter-progress.ts`, same
@@ -1696,10 +1697,10 @@ a copy bounded by the cap, with no head-pointer rotation. A call's
 begin and completion also sum the rows' byte estimates, and a full
 buffer or an exceeded ceiling adds one pass over the rows to order them
 by tier. Zustand selector-based subscribers re-render only when their
-slice changes. A write to the slice an open hub tab lists re-renders the
-rows it shows (on web; native rows are memoized). A search typed in the
-Call log also scans the held calls' URLs and request bodies again on
-each write, so that cost grows with the buffer.
+slice changes. A write to the slice an open hub tab lists renders the
+list and the rows that changed, since rows are memoized. A search typed
+in the Call log also scans the held calls' URLs and request bodies
+again on each write, so that cost grows with the buffer.
 
 **Master gate OFF → all sinks no-op at function entry**, except the
 `ALWAYS_RECORDED` kinds' store write (Console mirroring, above). A

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Text } from '@/components/ui/text'
 
-export type FilterEmptyAction = { label: string; onPress: () => void }
+type FilterEmptyAction = { label: string; onPress: () => void }
 
 /** A sentence over the buttons that act on it. */
 export function FilterEmptyState({

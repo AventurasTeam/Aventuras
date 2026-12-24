@@ -8,6 +8,7 @@ import type { DbCtx } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { diagnosticsHubStore, type HubTabId } from '@/lib/stores'
 
+import { stubNavigation } from './stories/stub-navigation'
 import { useHeldArrival } from './use-held-arrival'
 
 // The real package reaches react-native's Flow source; each hub's navigation comes via context.
@@ -16,29 +17,7 @@ vi.mock('@react-navigation/native', async () => {
   return { NavigationContext: createContext<unknown>(undefined) }
 })
 
-type Listener = () => void
 type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
-
-// Only the slice useIsRouteFocused reads; cast at the Provider, which wants a full NavigationProp.
-function stubNavigation(initiallyFocused: boolean) {
-  const listeners = new Map<string, Set<Listener>>()
-  let focused = initiallyFocused
-  return {
-    isFocused: () => focused,
-    addListener: (event: string, cb: Listener) => {
-      const set = listeners.get(event) ?? new Set<Listener>()
-      set.add(cb)
-      listeners.set(event, set)
-      return () => {
-        set.delete(cb)
-      }
-    },
-    setFocused(next: boolean) {
-      focused = next
-      act(() => listeners.get(next ? 'focus' : 'blur')?.forEach((cb) => cb()))
-    },
-  }
-}
 
 type StubNavigation = ReturnType<typeof stubNavigation>
 
@@ -58,7 +37,7 @@ function Hub({
 }) {
   if (navigation === undefined) return <Reader tab={tab} testId={testId} />
   return (
-    <NavigationContext.Provider value={navigation as unknown as NavigationValue}>
+    <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
       <Reader tab={tab} testId={testId} />
     </NavigationContext.Provider>
   )
@@ -109,8 +88,10 @@ describe('useHeldArrival', () => {
       </>,
     )
     await holdDeltaArrival()
-    upper.setFocused(false)
-    lower.setFocused(true)
+    act(() => {
+      upper.emit('blur')
+      lower.emit('focus')
+    })
     expect(heldIn('upper')).toBeNull()
     expect(heldIn('lower')).toEqual(DELTA_ARRIVAL)
   })

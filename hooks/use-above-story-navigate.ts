@@ -19,28 +19,26 @@ type AboveStoryPath = keyof typeof ROUTE_NAMES
 export type AboveStoryHref<P extends AboveStoryPath = AboveStoryPath> = P | `${P}?${string}`
 
 /**
- * Opens App Settings or the hub: pops back if on `story`'s stack (default: the open one) or with no
- * story, else pushes: popping off-stack skips leave guards (principles.md → Stack-aware Return).
+ * Opens App Settings or the hub: pops back to one on the open story's stack, or to any with no story
+ * open, else pushes: popping off-stack skips leave guards (principles.md → Stack-aware Return).
  */
-export function useAboveStoryNavigate(
-  story: { storyId: string; branchId: string } | undefined,
-): (href: AboveStoryHref) => void {
+export function useAboveStoryNavigate(): (href: AboveStoryHref) => void {
   // useContext, not useNavigation: the latter throws outside a navigator (e.g. Storybook).
   const navigation = useContext(NavigationContext)
   const router = useRouter()
   const surfaceNavigate = useSurfaceNavigate()
   return (href) => {
     const [path] = href.split('?') as [AboveStoryPath]
-    const scope = story ?? currentStoryStore.getCurrentStory()
+    const open = currentStoryStore.getCurrentStory()
     const routes = navigation?.getState()?.routes ?? []
     if (
-      scope == null ||
+      open == null ||
       surfaceOnStoryStack(
         routes,
         ROUTE_NAMES[path],
-        scope.storyId,
-        scope.branchId,
-        branchesStore.getBranches(scope.storyId),
+        open.storyId,
+        open.branchId,
+        branchesStore.getBranches(open.storyId),
       )
     ) {
       surfaceNavigate(href)

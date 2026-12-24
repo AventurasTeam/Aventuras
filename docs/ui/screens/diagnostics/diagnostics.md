@@ -659,7 +659,10 @@ takes its open Sheet with it.
 
 One row opens at a time. The expanded body renders
 [`JSONBlock`](../../patterns/data.md#json-content-block--inline-use)s,
-each with its own Copy, that adapt per state:
+each with its own Copy, that adapt per state. A body holding a JSON
+object or array shows as parsed, so a repeated key or an integer past
+2^53 reads as `JSON.parse` gives it, in Copy too; any other body shows
+as its text.
 
 - **In-flight**: request section only (method, URL, headers with
   redaction, request body). Response section reads `Waiting for
@@ -748,8 +751,11 @@ Sheet header for the opened entry: `HTTP · <method> · <URL host>
 Four dimensions composing the [Toolbar pattern](../../patterns/toolbar.md):
 
 - **URL/body** (free-text) — `Toolbar.Search` slot. Substring
-  match against URL string + request body content (matches URL only on
-  rows with `bodiesEvicted: true`).
+  match against URL string + request body content, ignoring case and
+  the spaces around the text (matches URL only on rows with
+  `bodiesEvicted: true`). The body is matched as sent, and quotes or
+  backslashes typed plainly also match their escaped form; text copied
+  with an open body's line breaks and spacing doesn't match.
 - **State** (multi-select chips: `in-flight`, `completed`,
   `failed`) — fills `Toolbar.FilterChips`. Each chip uses the
   severity-coded [Chip primitive](../../patterns/chips.md):
@@ -848,10 +854,12 @@ Four flavors, mirroring Tab 4:
 - **The search hides the arrival's focus call** (the
   [nudge rule](#nudge-rule) leaves the URL/body text as typed): a
   line that names the search, with `[Clear URL]`, shown in place of
-  the list until the search changes. `Clear URL` clears the text and
-  keeps the arrival's focus, so the call is then scrolled to and
-  expanded (on phone, its Sheet opens); typing in the field drops the
-  focus instead.
+  the list until the search changes. `Clear URL` clears the text, adds
+  the call's own State, Source and Status back where a filter changed
+  since hides it, and keeps the arrival's focus and the Turn tag as it
+  is, so the call is then scrolled to and expanded (on phone, its Sheet
+  opens); typing in the field drops the focus instead, and closes the
+  row the arrival opened.
 
 All four render below the filter row, in place of the call list.
 Every filter starts all-on; `Clear filters` and `Clear other
@@ -1012,8 +1020,9 @@ Disambiguates which entry the Sheet is for.
 The filter row composes the [Toolbar pattern](../../patterns/toolbar.md).
 Three filter dimensions slot in:
 
-- **Kind** (free-text substring match against `kind`) — fills the
-  `Toolbar.Search` slot. Primary input at `md` height.
+- **Kind** (free-text substring match against `kind`, ignoring case and
+  the spaces around the text) — fills the `Toolbar.Search` slot. Primary
+  input at `md` height.
 - **Level** (multi-select chips: `warn`, `error`, `debug`) —
   fills `Toolbar.FilterChips`. Each chip uses the severity-coded
   [Chip primitive](../../patterns/chips.md) — warn-tone, danger-tone,
@@ -1132,10 +1141,12 @@ Four flavors:
 - **The Kind text hides the arrival's focus entry** (the
   [nudge rule](#nudge-rule) leaves the text as typed): a line that
   names the Kind text, with `[Clear Kind]`, shown in place of the
-  list until the text changes. `Clear Kind` clears the text and keeps
-  the arrival's focus, so the entry is then scrolled to and expanded
-  (on phone, its Sheet opens); typing in the field drops the focus
-  instead.
+  list until the text changes. `Clear Kind` clears the text, adds the
+  entry's own Level and Subsystem back where a filter changed since
+  hides it, and keeps the arrival's focus and the Turn tag as it is, so
+  the entry is then scrolled to and expanded (on phone, its Sheet
+  opens); typing in the field drops the focus instead, and closes the
+  row the arrival opened.
 
 All four render below the filter row, replacing the log list area.
 Every filter starts all-on. `Clear filters` resets Level /

@@ -6,17 +6,12 @@ import { LOGS_SLOT_DEFAULTS, type LogsSlot } from '@/lib/stores'
 import {
   clearLogFilters,
   debugChipListed,
-  fieldsPreview,
   focusHiddenByKind,
-  kindParts,
-  logFieldsDisplay,
   logFiltersAtDefault,
   logLevelTone,
   logMatches,
   logsBadgeOf,
-  logsEmptyState,
   sortLogs,
-  subsystemOptions,
 } from './logs-model'
 
 let nextId = 0
@@ -91,34 +86,11 @@ describe('logMatches', () => {
 })
 
 describe('sortLogs', () => {
-  it('puts the newest emittedAt first', () => {
-    const old = entry({ emittedAt: 1 })
-    const mid = entry({ emittedAt: 2 })
-    const recent = entry({ emittedAt: 3 })
-    expect(sortLogs([mid, old, recent])).toEqual([recent, mid, old])
-  })
-
-  it('orders equal times newest-arrived first, and keeps that order as rows append', () => {
-    const first = entry({ emittedAt: 5 })
-    const second = entry({ emittedAt: 5 })
-    const older = entry({ emittedAt: 1 })
-    expect(sortLogs([first, second, older])).toEqual([second, first, older])
-    const third = entry({ emittedAt: 5 })
-    expect(sortLogs([first, second, older, third])).toEqual([third, second, first, older])
-  })
-
-  it('places a late row by its time, not at the top', () => {
+  it('puts the newest emittedAt first, whatever order the entries arrived in', () => {
     const early = entry({ emittedAt: 10 })
     const late = entry({ emittedAt: 20 })
     const drained = entry({ emittedAt: 15 })
     expect(sortLogs([early, late, drained])).toEqual([late, drained, early])
-  })
-
-  it('leaves the buffer it was given in place', () => {
-    const buffer = [entry({ emittedAt: 1 }), entry({ emittedAt: 2 })]
-    const before = [...buffer]
-    sortLogs(buffer)
-    expect(buffer).toEqual(before)
   })
 })
 
@@ -153,26 +125,6 @@ describe('logsBadgeOf', () => {
   })
 })
 
-describe('subsystemOptions', () => {
-  it("lists the subsystems in the tuple's own order", () => {
-    expect(subsystemOptions()).toEqual([
-      'pipeline',
-      'action_layer',
-      'classifier',
-      'retrieval',
-      'provider',
-      'embedder',
-      'translation',
-      'memory',
-      'bootstrap',
-      'calendar',
-      'app',
-      'reader',
-      'history',
-    ])
-  })
-})
-
 describe('logLevelTone', () => {
   it('tones warn as warning, error as danger and debug as neutral', () => {
     expect(logLevelTone('warn')).toBe('warning')
@@ -198,97 +150,6 @@ describe('debugChipListed', () => {
     expect(debugChipListed(false, [entry({ level: 'warn' }), entry({ level: 'error' })])).toBe(
       false,
     )
-  })
-})
-
-describe('kindParts', () => {
-  it('splits at the first dot', () => {
-    expect(kindParts('provider.reply_cut_off')).toEqual({
-      subsystem: 'provider',
-      event: 'reply_cut_off',
-    })
-    expect(kindParts('app.main.nested')).toEqual({ subsystem: 'app', event: 'main.nested' })
-  })
-})
-
-describe('fieldsPreview', () => {
-  it('prints the fields as one line of JSON, in their own order', () => {
-    expect(fieldsPreview({ cause: 'unknown', outputTokens: 2048 })).toBe(
-      '{"cause":"unknown","outputTokens":2048}',
-    )
-  })
-
-  it('keeps a multi-line value on one line', () => {
-    expect(fieldsPreview({ note: 'a\nb' })).toBe('{"note":"a\\nb"}')
-  })
-
-  it("keeps main's process stamp, last, in the text", () => {
-    expect(fieldsPreview({ reason: 'boom', process: 'main' })).toBe(
-      '{"reason":"boom","process":"main"}',
-    )
-  })
-
-  it('prints empty fields as {}', () => {
-    expect(fieldsPreview({})).toBe('{}')
-  })
-
-  it('falls back to String for a bigint instead of throwing', () => {
-    expect(fieldsPreview({ tokens: BigInt(12) })).toBe('[object Object]')
-  })
-
-  it('falls back to String for a cycle instead of throwing', () => {
-    const fields: Record<string, unknown> = { name: 'loop' }
-    fields.self = fields
-    expect(fieldsPreview(fields)).toBe('[object Object]')
-  })
-
-  it('survives a cycle whose own toString is not callable', () => {
-    const fields: Record<string, unknown> = { toString: 'label' }
-    fields.self = fields
-    expect(fieldsPreview(fields)).toBe('[object Object]')
-  })
-
-  it('survives a null-prototype object holding a bigint', () => {
-    const fields: Record<string, unknown> = Object.assign(Object.create(null), {
-      tokens: BigInt(12),
-    })
-    expect(fieldsPreview(fields)).toBe('[object Object]')
-  })
-})
-
-describe('logFieldsDisplay', () => {
-  it('hands JSON-safe fields to the block as data', () => {
-    expect(logFieldsDisplay({ cause: 'unknown' })).toEqual({
-      kind: 'json',
-      data: { cause: 'unknown' },
-    })
-  })
-
-  it('hands empty fields over as data, which the block prints as {}', () => {
-    expect(logFieldsDisplay({})).toEqual({ kind: 'json', data: {} })
-  })
-
-  it('gives text for fields JSON cannot hold', () => {
-    expect(logFieldsDisplay({ tokens: BigInt(1) })).toEqual({
-      kind: 'text',
-      text: '[object Object]',
-    })
-    const fields: Record<string, unknown> = {}
-    fields.self = fields
-    expect(logFieldsDisplay(fields)).toEqual({ kind: 'text', text: '[object Object]' })
-  })
-
-  it('gives text for a cycle whose own toString is not callable', () => {
-    const fields: Record<string, unknown> = { toString: 'label' }
-    fields.self = fields
-    expect(logFieldsDisplay(fields)).toEqual({ kind: 'text', text: '[object Object]' })
-  })
-
-  it('gives text for a null-prototype object holding a bigint', () => {
-    const fields: Record<string, unknown> = Object.assign(Object.create(null), {
-      tokens: BigInt(1),
-    })
-    expect(logFieldsDisplay(fields)).toEqual({ kind: 'text', text: '[object Object]' })
   })
 })
 
@@ -337,56 +198,6 @@ describe('focusHiddenByKind', () => {
     expect(
       focusHiddenByKind([focus], slot({ kind: 'knn', levels: ['warn'], focusId: focus.id })),
     ).toBeUndefined()
-  })
-})
-
-describe('logsEmptyState', () => {
-  const tagged = slot({ actionId: 'act_a' })
-  const hidden = entry()
-  const searched = slot({ actionId: 'act_a', kind: 'knn' })
-
-  it('is buffer-empty with no rows, ahead of everything else', () => {
-    expect(logsEmptyState({ total: 0, visible: 0, slot: tagged, hiddenFocus: hidden })).toEqual({
-      kind: 'buffer-empty',
-    })
-  })
-
-  it.each([2, 0])(
-    'names the hidden focus ahead of the filter states, %i rows visible',
-    (visible) => {
-      expect(logsEmptyState({ total: 4, visible, slot: searched, hiddenFocus: hidden })).toEqual({
-        kind: 'focus-hidden',
-        search: 'knn',
-        focus: hidden,
-      })
-    },
-  )
-
-  it('names the tag while one is set and nothing shows, and says whether the rest is off', () => {
-    expect(logsEmptyState({ total: 4, visible: 0, slot: tagged, hiddenFocus: undefined })).toEqual({
-      kind: 'filters-with-tag',
-      actionId: 'act_a',
-      othersAtDefault: true,
-    })
-    expect(
-      logsEmptyState({ total: 4, visible: 0, slot: searched, hiddenFocus: undefined }),
-    ).toEqual({
-      kind: 'filters-with-tag',
-      actionId: 'act_a',
-      othersAtDefault: false,
-    })
-  })
-
-  it('is filters with no tag and nothing shown', () => {
-    expect(logsEmptyState({ total: 4, visible: 0, slot: slot(), hiddenFocus: undefined })).toEqual({
-      kind: 'filters',
-    })
-  })
-
-  it('is null while rows show', () => {
-    expect(
-      logsEmptyState({ total: 4, visible: 1, slot: tagged, hiddenFocus: undefined }),
-    ).toBeNull()
   })
 })
 

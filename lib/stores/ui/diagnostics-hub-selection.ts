@@ -17,17 +17,16 @@ import { storiesStore } from '../stories/stories'
 export type HubStoreApi = Pick<StoreApi<HubState>, 'getState' | 'setState'>
 
 /** Names the change whose read failed or found nothing, in the log. */
-export type SelectionReadStep = 'param' | 'pick' | 'refresh' | 'arrival'
+type SelectionReadStep = 'param' | 'pick' | 'refresh' | 'arrival'
 
 /** What a change adds to the write that ends it; the inspector arrival's resolution rides here. */
-export type EndWrite = (
-  ended: 'ready' | 'restored',
-  state: HubState,
-) => Partial<Pick<HubState, 'arrival'>>
+type EndWrite = (ended: 'ready' | 'restored', state: HubState) => Partial<Pick<HubState, 'arrival'>>
 
 type RequestedIds = { storyId: string } | { branchId: string }
 type SettledSelection = Extract<HubSelection, { status: 'none' | 'ready' }>
 type ReadySelection = Extract<HubSelection, { status: 'ready' }>
+/** `movedFrom` is the pick a param's move in place left: kept when the param's branch is gone. */
+type InPlacePick = { storyId: string; branchId: string; movedFrom?: string }
 
 const NONE: SettledSelection = { status: 'none' }
 const NO_EXTRA: EndWrite = () => ({})
@@ -40,6 +39,7 @@ export const REAL_HUB_READS: HubReads = {
 
 let reads: HubReads = REAL_HUB_READS
 let selectionSeq = 0
+// The last `none` or `ready` selection written (`none` after reset); a failed change restores it.
 let settled: SettledSelection = NONE
 
 export function activeHubReads(): HubReads {
@@ -61,11 +61,6 @@ export function currentSelectionSeq(): number {
   return selectionSeq
 }
 
-/** Last `none` or `ready` selection written (`none` after reset); a failed change restores it. */
-export function lastSettledSelection(): SettledSelection {
-  return settled
-}
-
 /** The store's subscription hands over every selection written. */
 export function noteSelection(selection: HubSelection): void {
   if (selection.status !== 'resolving') settled = selection
@@ -80,8 +75,7 @@ function superseded(seq: number): boolean {
 }
 
 function restore(api: HubStoreApi, extra: EndWrite): void {
-  const selection = lastSettledSelection()
-  api.setState((state) => ({ selection, ...extra('restored', state) }))
+  api.setState((state) => ({ selection: settled, ...extra('restored', state) }))
 }
 
 // A param or pick falls back to the earlier selection: the log alone says it came to nothing.
@@ -170,20 +164,20 @@ async function resolveStorySelection(
   }
 }
 
-/** `movedFrom` is the pick a param's move in place left: kept when the param's branch is gone. */
 async function rereadInPlace(
   api: HubStoreApi,
   seq: number,
-  storyId: string,
-  branchId: string,
+  { storyId, branchId, movedFrom = branchId }: InPlacePick,
   db: DbCtx['db'],
   step: SelectionReadStep,
-  movedFrom: string = branchId,
 ): Promise<void> {
   const port = activeHubReads()
   try {
     const branches = await port.readStoryBranches(db, storyId)
     if (superseded(seq)) return
+    if (movedFrom !== branchId && !hasBranch(branches, branchId)) {
+      logger.warn('app.hub_selection_not_found', { step, branchId })
+    }
     const kept = [branchId, movedFrom].find((id) => hasBranch(branches, id))
     if (kept !== undefined) {
       api.setState({ selection: { status: 'ready', storyId, branchId: kept, branches } })
@@ -214,7 +208,8 @@ export function startBranchSelection(
   const { selection } = api.getState()
   if (selection.status === 'ready' && hasBranch(selection.branches, branchId)) {
     api.setState({ selection: { ...selection, branchId }, arrival: null })
-    return rereadInPlace(api, seq, selection.storyId, branchId, db, step, selection.branchId)
+    const pick = { storyId: selection.storyId, branchId, movedFrom: selection.branchId }
+    return rereadInPlace(api, seq, pick, db, step)
   }
   api.setState({ selection: { status: 'resolving', storyId: null, branchId }, arrival: null })
   return resolveBranchSelection(api, seq, branchId, db, step)
@@ -231,7 +226,7 @@ export function startStorySelection(
   const { selection } = api.getState()
   if (selection.status === 'ready' && selection.storyId === storyId) {
     api.setState((state) => (state.arrival === null ? state : { arrival: null }))
-    return rereadInPlace(api, seq, storyId, selection.branchId, db, step)
+    return rereadInPlace(api, seq, selection, db, step)
   }
   api.setState({ selection: { status: 'resolving', storyId, branchId: null }, arrival: null })
   return resolveStorySelection(api, seq, storyId, db, step)
@@ -250,5 +245,5 @@ export function refreshReadySelection(api: HubStoreApi, db: DbCtx['db']): Promis
   const { selection } = api.getState()
   if (selection.status !== 'ready') return Promise.resolve()
   const seq = nextSelectionSeq()
-  return rereadInPlace(api, seq, selection.storyId, selection.branchId, db, 'refresh')
+  return rereadInPlace(api, seq, selection, db, 'refresh')
 }

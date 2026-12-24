@@ -438,11 +438,8 @@ slice-planning gate forces its resolution before that slice is planned.
   (`lib/i18n/i18n.ts`), and nothing checks that they match:
   `i18n.test.ts` asks for `diagnostics` alone. A locator on a missing
   namespace looks for the key itself, unless it goes through
-  `knownCopy`, which throws for one and is written out in three locator
-  files (`diagnostics.ts`, `onboarding.ts` and `settings.ts` in
-  `e2e/locators/`). Found in Slice 7b.4 (2026-12-23). **Settled by** a
-  test comparing the two lists, or one shared list, and one `knownCopy`
-  beside `t` in the harness.
+  `knownCopy`, which throws for one. Found in Slice 7b.4 (2026-12-23).
+  **Settled by** a test comparing the two lists, or one shared list.
 
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
@@ -612,12 +609,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
   Android check and review (2026-12-24). **Settled by** each one's own
   fix:
-  - It can show blank rows until the user scrolls. It takes several rows
-    landing in one frame in a list longer than the screen:
-    `VirtualizedList` holds its render window until a scroll event has
-    come for each insert, and Android merges them. Seen at about 50
-    inserts a second. The fix: a small scroll after a burst, as the focus
-    search makes, or one in `VirtualizedList`.
   - An arrival still looking for its row pulls the list back from a mouse
     wheel or a TalkBack scroll until it lands. A drag ends the search
     (`onScrollBeginDrag`), and neither of those scrolls sends a
@@ -628,10 +619,34 @@ slice-planning gate forces its resolution before that slice is planned.
     closing body's height: 4,729 px on the emulator before an open row
     held the list, and with that hold still from 460 to −1000 dp in a
     model. The fix: one scroll owner, as web's `row-list-anchor.ts` is.
+  - Many rows landing in one commit outrun a full buffer's list: on the
+    emulator an open phone Sheet was lost from 25 rows on, and a reader
+    scrolled down slipped by about 220 dp at 20. Rows 50 ms apart held.
+    The fix: hand the list a burst in parts.
   - On iOS, the step that keeps a held list off its top
     (`useStandOffTop`) would cut a bounce short, since an overscroll's
     offsets are negative. Read from source; iOS is deferred. The fix:
     step on Android alone, whose rounding it works around.
+
+- **The web `HubRowList` can lose its place in two rare ways.** Both in
+  `components/diagnostics/row-list-anchor.ts`, within one scroll with no
+  150 ms pause. Found at Slice 7b.4's review (2026-12-24), in Chromium.
+  **Settled by** each one's own fix, or leaving it:
+  - Rows arrive above, a row in view closes, and the reader scrolls down
+    past it and slightly up: the list ended about five rows short, once
+    in two runs. The close, which isn't owed, is still counted against
+    what is.
+  - A row is opened and closed and the reader scrolls up: the list lands
+    26 px off.
+
+- **A phone call row's duration slides under its run chip at very large
+  text.** With Android's font size at 1.8 on a 360 px phone, or 1.5 at
+  320 px, the first line's cells (`PhoneCallRow`,
+  `components/diagnostics/call-log/call-log-row.tsx`) grow under the chip
+  that lies over the line's end. Simulated in Chromium; at 1.3 on the
+  emulator nothing comes near it. The Sheet still shows the duration.
+  Found at Slice 7b.4's review (2026-12-24). **Settled by** a second line
+  for the chip, or a cap on how far these cells grow.
 
 - **A call's response headers include ones the app set.** On desktop
   Electron main puts the app's own `content-security-policy` and four
@@ -700,7 +715,7 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-24). **Settled by** the full date in the expansion and the
   Sheet, or in a tooltip on the time.
 
-- **The hub's selection has three rare gaps.** All in
+- **The hub's selection has two rare gaps.** Both in
   `lib/stores/ui/diagnostics-hub-selection.ts` and
   `components/diagnostics/use-hub-params.ts`. Found at Slice 7b.4's
   review (2026-12-24), by reading. **Settled by** each one's own fix, or
@@ -712,6 +727,31 @@ slice-planning gate forces its resolution before that slice is planned.
     reopened is replaced by the refresh, which no longer knows the
     earlier pick: if the param's branch is gone, the selection falls to
     the story's current branch.
-  - An in-place param whose branch turns out deleted falls back to the
-    earlier pick with no log line, where the other cases log
-    `app.hub_selection_not_found`.
+
+- **Two small helpers are copied around.** Found at Slice 7b.4's review
+  (2026-12-24). **Settled by** one shared copy of each:
+  - `stubNavigation`, which drives a route's focus in a test, is in
+    `components/diagnostics/stories/stub-navigation.ts` and again in
+    `hooks/use-is-route-focused.test.tsx`,
+    `components/compounds/row-detail-frame.stories.tsx` and
+    `components/diagnostics/row-list.native.test.tsx`.
+  - `sameMembers`, which compares two selections in any order, is in
+    `components/diagnostics/tab-model.ts` and again in
+    `lib/actions/story-entries/scene-fields.ts` and
+    `components/compounds/scene-edit-form.tsx`.
+
+- **`Cancel & leave` can come up when nothing is left.**
+  `useStoryLeaveGuard` (`hooks/use-story-leave-guard.ts`, `popLeaves`)
+  judges a pop by the one screen below it, past App Settings and the hub.
+  With another story's Story Settings there, a busy story's screen asks on
+  every pop, though its own reader is lower in the stack and still there
+  after it, and confirming cancels the turn for nothing. Seen in the
+  desktop app on 2026-12-24, after Slice 7b.4's review: the reader with a
+  turn running, the hub, App Settings, another story's Story Settings,
+  then the running story's Story Settings opened by the call the embedder
+  switch's `Resume` makes, and `Open Diagnostics Hub`. The Actions menu
+  alone no longer builds that stack. By reading, `Resume` still does, on
+  a switch that fails while the other story's settings are up; the story
+  can't be busy until that switch ends, so it takes a chapter close
+  started there afterwards. **Settled by** judging a pop by where it
+  lands, or by whether a screen of the story stays on the stack.

@@ -804,7 +804,8 @@ own.
   carries a `label`. Raised 2026-08-13. The Diagnostics Hub's closed tab
   Select says "Diagnostics tab" while it shows "Call log", so voice
   control by the visible text fails too; `MultiSelect`'s trigger names
-  both (`Source: 3 of 8`). Added at Slice 7b.4's review (2026-12-24).
+  both (`Source: 3 of 8`). Heard with TalkBack at Slice 7b.4's review
+  (2026-12-24): the tab Select reads "Diagnostics tab, Combo Box".
 - **M9.2 — Select's radio groups don't follow the keyboard on web.**
   `components/ui/select.tsx` builds its segment and radio-row branches on
   `@rn-primitives/radio-group`, whose web side relies on Radix's roving

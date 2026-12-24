@@ -10,6 +10,17 @@ export function centre(element: Element): number {
   return left + width / 2
 }
 
+export const isBefore = (first: Node, second: Node) =>
+  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+/** Degrees the chevron's column is turned. */
+export function chevronTurn(trigger: HTMLElement): number {
+  const column = trigger.querySelector('svg')?.parentElement
+  if (column == null) throw new Error('No chevron')
+  const { a, b } = new DOMMatrix(getComputedStyle(column).transform)
+  return Math.round((Math.atan2(b, a) * 180) / Math.PI)
+}
+
 /** A chip's text, centred and clear of the chip's own `inset`: its border and padding, in px. */
 export async function expectCentredInChip(
   text: HTMLElement,
@@ -124,11 +135,28 @@ type OpenRow = {
   marks?: () => HTMLElement[]
 }
 
+/**
+ * Moves the browser's own pointer off the rows. It stays where another file's play left it, and a
+ * row that moves under it takes the hover tint.
+ */
+async function parkPointer(): Promise<void> {
+  // Only Vitest can move it.
+  const browser = await import('vitest/browser').catch(() => null)
+  if (browser === null) return
+  const corner = document.createElement('div')
+  corner.style.cssText = 'position: fixed; right: 0; bottom: 0; width: 2px; height: 2px'
+  document.body.append(corner)
+  await browser.userEvent.hover(corner)
+  corner.remove()
+}
+
 /** A closed row paints nothing of its own. Computed: a light page is as white as `bg-raised`. */
 export async function expectUnpainted(row: HTMLElement, trigger: HTMLElement): Promise<void> {
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await parkPointer()
   for (const layer of [row, trigger.parentElement!, trigger]) {
-    await expect(getComputedStyle(layer).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    // The hover tint fades out.
+    await waitFor(() => expect(getComputedStyle(layer).backgroundColor).toBe('rgba(0, 0, 0, 0)'))
   }
 }
 

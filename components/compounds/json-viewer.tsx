@@ -50,7 +50,7 @@ type JSONViewerProps = {
 const FILL: ViewStyle = { flex: 1 }
 
 // Lets a long kind or host break after a separator: whole, it takes a line of its own and pushes
-// the time past the second. `<wbr>` on web, as it stays out of the text and the dialog's name.
+// the time past the second. `<wbr>` on web, as it stays out of the text.
 function breakable(title: string): ReactNode {
   const parts = title.split(/(?<=[._/])/)
   if (Platform.OS !== 'web') return parts.join('\u200B')
@@ -80,6 +80,11 @@ export function JSONViewer({
   const handleClose = useCallback(() => onOpenChange(false), [onOpenChange])
   const claimHeaderAction = useOncePerOpening(open)
   const headingId = useId()
+  // Chromium reads a space into a name at each `<wbr>`, so a title names the dialog itself.
+  const accessibleName =
+    title !== undefined && Platform.OS === 'web'
+      ? { ariaLabel: title }
+      : { ariaLabelledBy: headingId }
 
   // Closed first: the action may take the user elsewhere, and the viewer must not outlive the row.
   const handleHeaderAction = () => {
@@ -89,7 +94,7 @@ export function JSONViewer({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} ariaLabelledBy={headingId}>
+    <Sheet open={open} onOpenChange={onOpenChange} {...accessibleName}>
       <SheetContent
         {...(anchor === 'right' ? { anchor } : { anchor, size: 'tall' as const })}
         className={className}

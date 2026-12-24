@@ -3,9 +3,16 @@ import { View } from 'react-native'
 
 import { JSONViewer } from '@/components/compounds/json-viewer'
 import { JSONBlock } from '@/components/ui/json-block'
+import { formatJSON } from '@/components/ui/json-block-format'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
-import type { LogEntry, LogKind, LogLevel } from '@/lib/diagnostics'
+import {
+  eventNameOf,
+  subsystemOf,
+  type LogEntry,
+  type LogKind,
+  type LogLevel,
+} from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -19,7 +26,7 @@ import {
   type RowActionProps,
 } from '../row-disclosure'
 import { RowChip, RowText } from '../row-text'
-import { fieldsPreview, kindParts, logFieldsDisplay, logLevelTone } from './logs-model'
+import { logLevelTone } from './logs-model'
 
 export type LogRowProps = {
   entry: LogEntry
@@ -58,7 +65,6 @@ function KindText({
   numberOfLines?: number
   className?: string
 }): ReactElement {
-  const { subsystem, event } = kindParts(kind)
   return (
     <Text
       size="xs"
@@ -66,24 +72,19 @@ function KindText({
       className={cn('font-mono font-normal', className)}
     >
       <RowText variant="muted" className="font-mono font-normal">
-        {`${subsystem}.`}
+        {`${subsystemOf(kind)}.`}
       </RowText>
       <Text size="xs" className="font-mono font-normal text-fg-primary">
-        {event}
+        {eventNameOf(kind)}
       </Text>
     </Text>
   )
 }
 
 function LogFields({ fields }: { fields: Readonly<Record<string, unknown>> }): ReactElement {
-  const display = useMemo(() => logFieldsDisplay(fields), [fields])
   return (
     <View className="gap-1">
-      {display.kind === 'json' ? (
-        <JSONBlock data={display.data} />
-      ) : (
-        <JSONBlock text={display.text} />
-      )}
+      <JSONBlock data={fields} />
       {Object.keys(fields).length === 0 ? (
         <Text size="xs" variant="muted">
           {t('diagnostics:logs.emptyFields')}
@@ -94,7 +95,7 @@ function LogFields({ fields }: { fields: Readonly<Record<string, unknown>> }): R
 }
 
 function LogCells({ entry }: { entry: LogEntry }): ReactElement {
-  const preview = useMemo(() => cappedPreview(fieldsPreview(entry.fields)), [entry.fields])
+  const preview = useMemo(() => cappedPreview(formatJSON(entry.fields, 0)), [entry.fields])
   return (
     <>
       <RowText variant="muted" className={TIME_CLASS}>

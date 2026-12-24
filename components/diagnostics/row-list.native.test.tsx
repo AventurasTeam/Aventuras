@@ -13,7 +13,7 @@ import {
 } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { HubRowListProps, RowExpansion } from './row-list-shared'
+import type { ExpansionProps, FocusProps, HubRowListProps, RowExpansion } from './row-list-shared'
 import { HubRowList } from './row-list.native'
 import { useListExpansion } from './use-list-expansion'
 
@@ -180,7 +180,9 @@ function stubNavigation(initiallyFocused: boolean) {
 }
 
 function renderList(
-  props: Partial<HubRowListProps<string>> = {},
+  props: Partial<Pick<HubRowListProps<string>, 'items' | 'footer'>> &
+    ExpansionProps &
+    FocusProps = {},
   navigation?: ReturnType<typeof stubNavigation>,
 ) {
   const list = <HubRowList items={ITEMS} keyOf={(item) => item} renderRow={renderRow} {...props} />
@@ -424,6 +426,21 @@ describe('the native hub row list', () => {
     },
   )
 
+  // A covered screen's list is detached: inserts would move its render window, and the scroll event
+  // that brings it back never comes.
+  it('anchors nothing while another screen covers it, and does again once that is gone', () => {
+    const navigation = stubNavigation(true)
+    renderList({ expandedId: 'b', onExpandedChange: vi.fn() }, navigation)
+    layOut()
+    expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+
+    navigation.emit('blur')
+    expect(scrollAnchor()).toBeUndefined()
+
+    navigation.emit('focus')
+    expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+  })
+
   // An insert pushes the last row past the render window until its next update; the first rows are
   // always rendered.
   it('keeps every row of a list that has fit rendered', () => {
@@ -472,7 +489,7 @@ describe('the native hub row list', () => {
         keyOf={keyOf}
         renderRow={countRow}
         expandedId={expandedId}
-        // As a tab's: a new one every render.
+        // New every render: the list must not pass that on to its rows.
         onExpandedChange={() => {}}
       />
     )
@@ -546,6 +563,26 @@ describe('the native hub row list', () => {
 
       act(() => captured().onScrollEndDrag?.())
       expect(flatList.scrollToOffset).toHaveBeenCalledTimes(2)
+    })
+
+    // Android sends no end-drag for a drag it cancels.
+    it('steps off for a hold that begins after a drag the system cancelled', () => {
+      const list = (expandedId: string | null) => (
+        <HubRowList
+          items={ITEMS}
+          keyOf={(item) => item}
+          renderRow={renderRow}
+          expandedId={expandedId}
+          onExpandedChange={() => {}}
+        />
+      )
+      const { rerender } = render(list(null))
+      layOut()
+      act(() => captured().onScrollBeginDrag?.())
+
+      rerender(list('b'))
+
+      expect(flatList.scrollToOffset.mock.calls).toEqual([OFF_THE_TOP])
     })
 
     it('leaves a list that follows at the top', () => {
@@ -646,14 +683,15 @@ describe('the native hub row list', () => {
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 
-  it('retries a scroll past the measured cells as they measure', () => {
+  it('goes to the end of the measured rows for one past them, and again as more measure', () => {
     vi.useFakeTimers()
     flatList.failures = 2
     const onFocusDone = vi.fn()
     renderList({ focusId: 'd', onFocusDone })
-    layOut()
+    // Three rows of the average height come to less than the rows measured so far.
+    layOut(VIEW_HEIGHT + 400)
 
-    expect(flatList.scrollToOffset).toHaveBeenLastCalledWith({ offset: 150, animated: false })
+    expect(flatList.scrollToOffset).toHaveBeenLastCalledWith({ offset: 400, animated: false })
     expect(onFocusDone).not.toHaveBeenCalled()
 
     act(() => vi.advanceTimersByTime(50))
@@ -686,13 +724,12 @@ describe('the native hub row list', () => {
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 
-  // VirtualizedList freezes while an insert's scroll event is due, and one repeated aim sends none.
+  // VirtualizedList freezes from an insert until a scroll event, and a repeated aim sends none.
   it('never aims at the same place twice running while it looks', () => {
     vi.useFakeTimers()
     flatList.failures = 4
     flatList.undrawn = 99
     renderList({ focusId: 'd', onFocusDone: () => {} })
-    // The rows measured so far end 100 px down: an estimate past that would stop there every time.
     layOut(VIEW_HEIGHT + 100)
     act(() => vi.advanceTimersByTime(50 * 3))
 

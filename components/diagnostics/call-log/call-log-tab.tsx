@@ -23,18 +23,17 @@ import { cn } from '@/lib/utils'
 import { FilterEmptyState } from '../filter-empty-state'
 import { shortActionId } from '../format'
 import { HubRowList } from '../row-list'
-import { toggled } from '../toggled'
+import { emptyStateOf, toggled, type TabEmptyState } from '../tab-model'
 import { TurnTag } from '../turn-tag'
 import { useListExpansion } from '../use-list-expansion'
 import {
-  callEmptyState,
+  callFiltersAtDefault,
   callMatches,
   clearCallFilters,
   focusHiddenBySearch,
   sortCalls,
   sourceOptions,
   statusBucketTone,
-  type CallEmptyState,
   type SourceOption,
 } from './call-log-model'
 import { CallLogRow } from './call-log-row'
@@ -152,7 +151,7 @@ function CallLogToolbar({
   )
 }
 
-function CallLogEmpty({ state }: { state: CallEmptyState }): ReactElement {
+function CallLogEmpty({ state }: { state: TabEmptyState<HttpCall> }): ReactElement {
   switch (state.kind) {
     case 'buffer-empty':
       return <FilterEmptyState title={t('diagnostics:calls.empty.buffer')} />
@@ -229,11 +228,13 @@ export function CallLogTab(): ReactElement {
     slot,
     setSlot: setCalls,
   })
-  const emptyState = callEmptyState({
+  const emptyState = emptyStateOf({
     total: calls.length,
     visible: visible.length,
-    slot,
     hiddenFocus: focusHiddenBySearch(calls, slot),
+    search: slot.search,
+    actionId: slot.actionId,
+    othersAtDefault: callFiltersAtDefault(slot),
   })
 
   return (

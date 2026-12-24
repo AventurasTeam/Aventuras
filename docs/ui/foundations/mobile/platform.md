@@ -162,16 +162,16 @@ the like), which claim it too and drop it as they unmount
 ([lessons-learned](../../../implementation/lessons-learned/keyboard-resize-mode-must-be-claimed.md#how-to-apply)).
 
 **`KeyboardInsetColumn`** (`components/ui/`) wraps a screen whose
-control sits at its bottom edge: the reader's composer, the save
-bar of Settings, World, Plot and the chapter timeline, and
-onboarding's footer. On native it pads its bottom by the keyboard's
-height, read from the provider's shared values
+control sits at its bottom edge: the reader's composer, the save bar of
+Settings, World, Plot and the chapter timeline, and onboarding's footer.
+It also wraps the Diagnostics Hub's tab body, whose last rows the
+keyboard of its search field would cover. On native it pads its bottom
+by the keyboard's height, read from the provider's shared values
 (`useKeyboardContext().reanimated`), less the bottom safe area the
-screen shell already pads. Padding, not translation: the column
-holds `flex-1`, so the control rides above the keyboard and the
-content above it compresses, keeping its top edge. Web and Electron
-have no soft keyboard, and the column is a plain `flex-1` view
-there.
+screen shell already pads. Padding, not translation: the column holds
+`flex-1`, so the control rides above the keyboard and the content above
+it compresses, keeping its top edge. Web and Electron have no soft
+keyboard, and the column is a plain `flex-1` view there.
 
 **Not `KeyboardAvoidingView`.** Under the claimed mode, React
 Native's `KeyboardAvoidingView` with `behavior="height"` corrects a

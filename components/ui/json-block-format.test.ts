@@ -7,6 +7,12 @@ describe('formatJSON', () => {
     expect(formatJSON({ a: 1, b: 'two' })).toBe('{\n  "a": 1,\n  "b": "two"\n}')
   })
 
+  it('prints one line with no indent, a multi-line value included', () => {
+    expect(formatJSON({ cause: 'unknown', note: 'a\nb' }, 0)).toBe(
+      '{"cause":"unknown","note":"a\\nb"}',
+    )
+  })
+
   it('handles arrays', () => {
     expect(formatJSON([1, 2, 3])).toBe('[\n  1,\n  2,\n  3\n]')
   })

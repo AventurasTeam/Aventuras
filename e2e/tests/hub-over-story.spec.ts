@@ -23,6 +23,8 @@ import { appSettings } from '../locators/settings'
 const HERO_TITLE = 'The Veilstone Courier'
 const ACTION = 'E2E-HUB-U1 I hold the lantern up to the gate.'
 const REPLY = 'E2E-HUB-R1 the gate swings inward on wet hinges.'
+// Its lead is seeded stale, so App Settings' Embedding models tab lists it.
+const OTHER_STORY = 'story_active2'
 // Every chat call's URL ends here; the launch's catalog refresh asks `/models` instead.
 const CHAT_PATH = '/chat/completions'
 
@@ -154,6 +156,36 @@ test.describe('the Diagnostics Hub over a running story', () => {
     await expect(reader.composer(page)).toBeVisible()
     await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
 
+    await chrome.back(page).click()
+    await expect(home.openStory(page, HERO_TITLE)).toBeVisible({ timeout: 20_000 })
+  })
+
+  // principles.md → Stack-aware Return. Back from App Settings reaching the reader, not the other
+  // story's Story Settings, proves nothing was pushed.
+  test("another story's Story Settings returns to the open story's App Settings, adding no screen", async () => {
+    test.setTimeout(120_000)
+    const page = app.window
+    await home.openStory(page, HERO_TITLE).click()
+    await expect(reader.composer(page)).toBeVisible({ timeout: 20_000 })
+    await chrome.actionsTrigger(page).click()
+    await chrome.openAppSettingsRow(page).click()
+    await page.waitForURL(/\/settings/)
+    await appSettings.embeddingModelsTab(page).click()
+    await appSettings.storyStatusOpenSettings(page, OTHER_STORY).click()
+    await page.waitForURL(new RegExp(`/story-settings/${OTHER_STORY}`))
+
+    await chrome.actionsTrigger(page).click()
+    await chrome.openAppSettingsRow(page).click()
+    await page.waitForURL(/\/settings/)
+    await chrome.actionsTrigger(page).click()
+    await chrome.diagnosticsHubRow(page).click()
+    await page.waitForURL(/\/diagnostics/)
+
+    await chrome.back(page).click()
+    await page.waitForURL(/\/settings/)
+    await chrome.back(page).click()
+    await page.waitForURL(/\/reader-composer\//)
+    await expect(reader.composer(page)).toBeVisible()
     await chrome.back(page).click()
     await expect(home.openStory(page, HERO_TITLE)).toBeVisible({ timeout: 20_000 })
   })
