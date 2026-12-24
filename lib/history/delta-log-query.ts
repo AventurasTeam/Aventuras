@@ -1,4 +1,19 @@
-import { and, asc, desc, eq, gt, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  lt,
+  lte,
+  not,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm'
 
 import { deltas, type DbCtx, type Delta } from '@/lib/db'
 
@@ -148,4 +163,86 @@ export async function loadDeltaLogPage(
   const page = rows.slice(0, limit)
   const last = page.at(-1)
   return { rows: page, next: rows.length > limit && last != null ? cursorOf(last) : null }
+}
+
+/** One delta by its key. With `text`, null also for a row it hides. */
+export async function readDeltaRow(
+  db: DbCtx['db'],
+  branchId: string,
+  id: string,
+  text?: DeltaLogTextMatch | null,
+): Promise<Delta | null> {
+  const shown = text == null ? undefined : textCondition(text)
+  if (shown === null) return null
+  const [row] = await db
+    .select()
+    .from(deltas)
+    .where(and(eq(deltas.branchId, branchId), eq(deltas.id, id), shown))
+    .limit(1)
+  return row ?? null
+}
+
+async function countWhere(db: DbCtx['db'], where: SQL | undefined): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(deltas).where(where)
+  return row.n
+}
+
+/** Every delta in the scope, copies included, whatever the filters. */
+export async function countDeltaLog(db: DbCtx['db'], scope: DeltaLogScope): Promise<number> {
+  const inScope = scopeCondition(scope)
+  return inScope == null ? 0 : countWhere(db, inScope)
+}
+
+// The rows down to `cursor`, itself included. `not` is exact: none of the four columns is nullable.
+function downTo(scope: DeltaLogScope, cursor: DeltaLogCursor): SQL {
+  return scope.kind === 'branch'
+    ? gte(deltas.logPosition, cursor.logPosition)
+    : not(after(scope, cursor))
+}
+
+/** How many rows a filtered read must take, from the top, to reach down to `through`. */
+export async function countDeltaLogThrough(
+  db: DbCtx['db'],
+  {
+    scope,
+    filters,
+    through,
+  }: { scope: DeltaLogScope; filters: DeltaLogFilters; through: DeltaLogCursor },
+): Promise<number> {
+  const where = matching(scope, filters)
+  return where == null ? 0 : countWhere(db, and(...where, downTo(scope, through)))
+}
+
+/**
+ * The branch's deltas under `actionIds`, and with `userEdits` its user edits in that span, newest
+ * first and unpaged. Bounds are log positions, both inclusive; `to: null` runs to the branch's head.
+ */
+export async function readTurnDeltas(
+  db: DbCtx['db'],
+  {
+    branchId,
+    actionIds,
+    userEdits,
+  }: {
+    branchId: string
+    actionIds: readonly string[]
+    userEdits: { from: number; to: number | null } | null
+  },
+): Promise<Delta[]> {
+  const wanted = or(
+    actionIds.length === 0 ? undefined : inArray(deltas.actionId, [...actionIds]),
+    userEdits == null
+      ? undefined
+      : and(
+          eq(deltas.source, 'user_edit'),
+          gte(deltas.logPosition, userEdits.from),
+          userEdits.to == null ? undefined : lte(deltas.logPosition, userEdits.to),
+        ),
+  )
+  if (wanted === undefined) return []
+  return db
+    .select()
+    .from(deltas)
+    .where(and(eq(deltas.branchId, branchId), wanted))
+    .orderBy(desc(deltas.logPosition))
 }

@@ -1,10 +1,18 @@
+import type { DatabaseSync } from 'node:sqlite'
+
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { branches, deltas, stories, type DbCtx, type Delta, type NewDelta } from '@/lib/db'
+import { plannedQueries } from '@/lib/db/__tests__/query-plans'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 
 import {
+  countDeltaLog,
+  countDeltaLogThrough,
+  cursorOf,
   loadDeltaLogPage,
+  readDeltaRow,
+  readTurnDeltas,
   type DeltaLogCursor,
   type DeltaLogFilters,
   type DeltaLogPage,
@@ -33,6 +41,7 @@ const NO_FILTERS: DeltaLogFilters = {
 const NO_TEXT: DeltaLogTextMatch = { tables: [], targets: [], paths: {} }
 
 let db: Db
+let sqlite: DatabaseSync
 
 function delta(logPosition: number, over: Partial<NewDelta> = {}): NewDelta {
   return {
@@ -160,6 +169,7 @@ const SCOPES: readonly {
 beforeEach(async () => {
   const test = await createTestDb()
   db = test.db
+  sqlite = test.sqlite
   await db.insert(stories).values([
     { id: 's1', title: 'T', createdAt: 1, updatedAt: 1 },
     { id: 's2', title: 'Another', createdAt: 1, updatedAt: 1 },
@@ -360,5 +370,282 @@ describe('a target the text matches', () => {
 
   it('finds nothing under another table', async () => {
     expect(await found({ branchId: MAIN, table: 'lore', id: 'thr_pact' })).toEqual([])
+  })
+})
+
+describe('readDeltaRow', () => {
+  beforeEach(async () => {
+    // The fork's rewind rewrote its copy of row 4.
+    const fork = copied(LOG).map((row) =>
+      row.id === 'delta_4' ? { ...row, undoPayload: { title: 'Broken Pact' } } : row,
+    )
+    await seed([...LOG, ...fork])
+  })
+
+  it("reads the given branch's copy", async () => {
+    expect(await readDeltaRow(db, MAIN, 'delta_4')).toMatchObject({
+      branchId: 'br_main',
+      undoPayload: { title: 'Iron Pact' },
+    })
+    expect(await readDeltaRow(db, FORK, 'delta_4')).toMatchObject({
+      branchId: 'br_fork',
+      undoPayload: { title: 'Broken Pact' },
+    })
+  })
+
+  it('is null for a row its branch lacks', async () => {
+    expect(await readDeltaRow(db, MAIN, 'delta_999')).toBeNull()
+    expect(await readDeltaRow(db, OTHER, 'delta_4')).toBeNull()
+  })
+
+  it('is null for a row the text hides, under the condition the page read uses', async () => {
+    const text: DeltaLogTextMatch = {
+      ...NO_TEXT,
+      targets: [{ branchId: FORK, table: 'threads', id: 'thr_pact' }],
+    }
+    expect(await readDeltaRow(db, FORK, 'delta_4', text)).toMatchObject({ id: 'delta_4' })
+    expect(await readDeltaRow(db, FORK, 'delta_9', text)).toBeNull()
+    expect(await readDeltaRow(db, MAIN, 'delta_4', text)).toBeNull()
+    expect(await readDeltaRow(db, FORK, 'delta_4', NO_TEXT)).toBeNull()
+    expect(await readDeltaRow(db, FORK, 'delta_4', null)).toMatchObject({ id: 'delta_4' })
+  })
+})
+
+describe('countDeltaLog', () => {
+  it("counts one branch, or every branch's rows with the copies", async () => {
+    await seed(FORKED)
+    expect(await countDeltaLog(db, BRANCH)).toBe(5)
+    expect(await countDeltaLog(db, { kind: 'branch', branchId: FORK })).toBe(4)
+    expect(await countDeltaLog(db, STORY)).toBe(9)
+  })
+
+  it('is 0 for a story with no branches', async () => {
+    await seed(FORKED)
+    expect(await countDeltaLog(db, { kind: 'story', branchIds: [] })).toBe(0)
+  })
+})
+
+describe('countDeltaLogThrough', () => {
+  const through = (branchId: string, logPosition: number): DeltaLogCursor => ({
+    createdAt: logPosition * 1000,
+    logPosition,
+    branchId,
+    id: `delta_${logPosition}`,
+  })
+
+  it.each<[string, DeltaLogScope, number[]]>([
+    ['This branch', BRANCH, [1, 2, 3, 4, 5]],
+    ['All branches', STORY, [1, 2, 3, 4, 5, 6, 7, 8, 9]],
+  ])(
+    'counts from the top down to a row, itself included, in the order of %s',
+    async (_name, scope, counts) => {
+      await seed(FORKED)
+      const rows = (await pages({ scope, filters: NO_FILTERS })).flat()
+      const counted: number[] = []
+      for (const row of rows)
+        counted.push(
+          await countDeltaLogThrough(db, { scope, filters: NO_FILTERS, through: cursorOf(row) }),
+        )
+      expect(counted).toEqual(counts)
+    },
+  )
+
+  it('counts the rows that pass the filters alone, whether or not the row itself does', async () => {
+    await seed([...LOG, ...copied(LOG)])
+    // Threads sit at positions 10, 9, 7 and 4; row 5 is an awareness row.
+    const filters: DeltaLogFilters = { ...NO_FILTERS, tables: ['threads'] }
+    const count = (scope: DeltaLogScope, to: DeltaLogCursor) =>
+      countDeltaLogThrough(db, { scope, filters, through: to })
+    expect(await count(BRANCH, through(MAIN, 4))).toBe(4)
+    expect(await count(BRANCH, through(MAIN, 5))).toBe(3)
+    expect(await count(STORY, through(FORK, 4))).toBe(7)
+    expect(await count(STORY, through(MAIN, 4))).toBe(8)
+    expect(await count(STORY, through(MAIN, 5))).toBe(6)
+  })
+
+  it('is 0 when no row can pass', async () => {
+    await seed(FORKED)
+    const filters: DeltaLogFilters = { ...NO_FILTERS, sources: [] }
+    const counted = await countDeltaLogThrough(db, {
+      scope: STORY,
+      filters,
+      through: through(MAIN, 1),
+    })
+    expect(counted).toBe(0)
+  })
+})
+
+describe('readTurnDeltas', () => {
+  // The turn's two runs wrote rows 1 and 6; row 4 is another run's, inside the edits' span.
+  const TURN: readonly NewDelta[] = [
+    delta(1, { actionId: 'act_turn' }),
+    delta(2, { source: 'user_edit' }),
+    delta(3, { source: 'user_edit' }),
+    delta(4, { source: 'periodic_classifier' }),
+    delta(5, { source: 'user_edit' }),
+    delta(6, { actionId: 'act_fold' }),
+    delta(7, { source: 'user_edit' }),
+  ]
+  type TurnQuery = Omit<Parameters<typeof readTurnDeltas>[1], 'branchId'>
+
+  beforeEach(async () => {
+    await seed([...TURN, ...copied(TURN)])
+  })
+
+  it.each<[string, TurnQuery, string[]]>([
+    [
+      "the actions' rows",
+      { actionIds: ['act_turn', 'act_fold'], userEdits: null },
+      ['br_main:delta_6', 'br_main:delta_1'],
+    ],
+    [
+      'the user edits of the span too, both bounds included',
+      { actionIds: ['act_turn', 'act_fold'], userEdits: { from: 3, to: 5 } },
+      ['br_main:delta_6', 'br_main:delta_5', 'br_main:delta_3', 'br_main:delta_1'],
+    ],
+    [
+      "the user edits up to the branch's head",
+      { actionIds: ['act_turn'], userEdits: { from: 3, to: null } },
+      ['br_main:delta_7', 'br_main:delta_5', 'br_main:delta_3', 'br_main:delta_1'],
+    ],
+    [
+      'an edit both its action and the span name, once',
+      { actionIds: ['act_3'], userEdits: { from: 3, to: 5 } },
+      ['br_main:delta_5', 'br_main:delta_3'],
+    ],
+    [
+      "the span's edits with no action",
+      { actionIds: [], userEdits: { from: 3, to: 5 } },
+      ['br_main:delta_5', 'br_main:delta_3'],
+    ],
+  ])('returns %s, newest first and on its branch alone', async (_name, query, expected) => {
+    expect((await readTurnDeltas(db, { branchId: MAIN, ...query })).map(key)).toEqual(expected)
+  })
+
+  it('orders by log position where a later one has an earlier time', async () => {
+    await seed([
+      delta(8, { actionId: 'act_late' }),
+      delta(9, { actionId: 'act_late', createdAt: 500 }),
+    ])
+    const rows = await readTurnDeltas(db, {
+      branchId: MAIN,
+      actionIds: ['act_late'],
+      userEdits: null,
+    })
+    expect(rows.map(key)).toEqual(['br_main:delta_9', 'br_main:delta_8'])
+  })
+
+  it("returns all of a long action's rows", async () => {
+    await seed(Array.from({ length: 60 }, (_, i) => delta(8 + i, { actionId: 'act_close' })))
+    const rows = await readTurnDeltas(db, {
+      branchId: MAIN,
+      actionIds: ['act_close'],
+      userEdits: null,
+    })
+    expect(rows).toHaveLength(60)
+  })
+
+  it('reads nothing with no action and no span', async () => {
+    const select = vi.spyOn(db, 'select')
+    expect(await readTurnDeltas(db, { branchId: MAIN, actionIds: [], userEdits: null })).toEqual([])
+    expect(select).not.toHaveBeenCalled()
+  })
+})
+
+describe('the query plans', () => {
+  type PlannedRead = { name: string; run: (planned: Db) => Promise<unknown> }
+
+  const CURSOR: DeltaLogCursor = {
+    createdAt: 40_000,
+    logPosition: 40,
+    branchId: MAIN,
+    id: 'delta_40',
+  }
+  const TEXT: DeltaLogTextMatch = {
+    tables: ['lore'],
+    targets: [{ branchId: MAIN, table: 'threads', id: 'thr_pact' }],
+    paths: { threads: ['title'] },
+  }
+  const FILTERS: readonly [string, Partial<DeltaLogFilters>][] = [
+    ['no filter', {}],
+    ['a source', { sources: ['user_edit'] }],
+    ['a table', { tables: ['threads'] }],
+    ['a time', { since: 1_000 }],
+    ['an action id', { actionId: 'act_close' }],
+    ['a text', { text: TEXT }],
+  ]
+  const PAGED: PlannedRead[] = SCOPES.flatMap(({ name, scope }) =>
+    FILTERS.flatMap(([filter, over]): PlannedRead[] => {
+      const filters = { ...NO_FILTERS, ...over }
+      return [
+        {
+          name: `${name}, ${filter}: the first page`,
+          run: (planned) => loadDeltaLogPage(planned, { scope, filters, cursor: null }),
+        },
+        {
+          name: `${name}, ${filter}: a later page`,
+          run: (planned) => loadDeltaLogPage(planned, { scope, filters, cursor: CURSOR }),
+        },
+        {
+          name: `${name}, ${filter}: the count down to a row`,
+          run: (planned) => countDeltaLogThrough(planned, { scope, filters, through: CURSOR }),
+        },
+      ]
+    }),
+  )
+  const COUNTS: PlannedRead[] = SCOPES.map(({ name, scope }) => ({
+    name: `${name}: the count`,
+    run: (planned) => countDeltaLog(planned, scope),
+  }))
+  const turn = (query: Omit<Parameters<typeof readTurnDeltas>[1], 'branchId'>) => (planned: Db) =>
+    readTurnDeltas(planned, { branchId: MAIN, ...query })
+  const READS: PlannedRead[] = [
+    ...PAGED,
+    ...COUNTS,
+    { name: 'a row', run: (planned) => readDeltaRow(planned, MAIN, 'delta_4') },
+    { name: 'a row under a text', run: (planned) => readDeltaRow(planned, MAIN, 'delta_4', TEXT) },
+    {
+      name: "a turn's actions",
+      run: turn({ actionIds: ['act_1', 'act_2', 'act_3'], userEdits: null }),
+    },
+    {
+      name: "a turn's actions and its edits",
+      run: turn({ actionIds: ['act_1'], userEdits: { from: 3, to: 5 } }),
+    },
+    {
+      name: "a turn's actions and its edits to the head",
+      run: turn({ actionIds: ['act_1'], userEdits: { from: 3, to: null } }),
+    },
+    { name: "a turn's edits", run: turn({ actionIds: [], userEdits: { from: 3, to: 5 } }) },
+  ]
+
+  it('are made without statistics, as in the app, which never runs ANALYZE', () => {
+    const tables = sqlite
+      .prepare("SELECT name FROM sqlite_schema WHERE name LIKE 'sqlite_stat%'")
+      .all()
+    expect(tables).toEqual([])
+  })
+
+  it('show a scan when a read names no branch', async () => {
+    const [query] = await plannedQueries(sqlite, async (planned) => planned.select().from(deltas))
+    expect(query.sql).toContain('from "deltas"')
+    expect(query.params).toEqual([])
+    expect(query.plan).toEqual(['SCAN deltas'])
+  })
+
+  it("give a query's bound params", async () => {
+    const [query] = await plannedQueries(sqlite, (planned) =>
+      readDeltaRow(planned, MAIN, 'delta_4'),
+    )
+    // The last one is the row limit.
+    expect(query.params).toEqual(['br_main', 'delta_4', 1])
+  })
+
+  it.each(READS)('never scan the table for $name', async ({ run }) => {
+    const queries = await plannedQueries(sqlite, run)
+    expect(queries).toHaveLength(1)
+    const { plan } = queries[0]
+    expect(plan.filter((line) => line.startsWith('SCAN deltas'))).toEqual([])
+    expect(plan.some((line) => line.startsWith('SEARCH deltas'))).toBe(true)
   })
 })

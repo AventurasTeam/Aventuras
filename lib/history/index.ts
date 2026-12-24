@@ -18,7 +18,15 @@ export type {
   CloseReviewTarget,
 } from './close-review-types'
 export { deltaRowKey } from './delta-key'
-export { cursorOf, DELTA_LOG_PAGE_SIZE, loadDeltaLogPage } from './delta-log-query'
+export {
+  countDeltaLog,
+  countDeltaLogThrough,
+  cursorOf,
+  DELTA_LOG_PAGE_SIZE,
+  loadDeltaLogPage,
+  readDeltaRow,
+  readTurnDeltas,
+} from './delta-log-query'
 export type {
   DeltaLogCursor,
   DeltaLogFilters,
