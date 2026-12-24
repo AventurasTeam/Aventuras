@@ -161,6 +161,12 @@ describe('callMatches', () => {
     expect(callMatches(completed('a', 200), slot({ search: '"content":"hello mira"' }))).toBe(true)
   })
 
+  it('ignores the spaces around the search text, and passes every call for spaces alone', () => {
+    expect(callMatches(completed('a', 200), slot({ search: ' hello mira ' }))).toBe(true)
+    expect(callMatches(completed('a', 200), slot({ search: '   ' }))).toBe(true)
+    expect(callMatches(completed('a', 200), slot({ search: 'hello  mira' }))).toBe(false)
+  })
+
   it('falls back to the string form, then to nothing, for a body JSON cannot take', () => {
     const big = completed('a', 200, { requestBody: BigInt('9007199254740993') })
     expect(callMatches(big, slot({ search: '9007199254740993' }))).toBe(true)
@@ -678,6 +684,8 @@ describe('the empty states', () => {
     expect(focusHiddenBySearch(calls, slot({ focusId: 'gone', search: 'nowhere' }))).toBe(false)
     expect(focusHiddenBySearch(calls, slot({ focusId: null, search: 'nowhere' }))).toBe(false)
     expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: '' }))).toBe(false)
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: '  ' }))).toBe(false)
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: ' messages ' }))).toBe(false)
     // Another filter hiding the row is not the search's doing.
     expect(
       focusHiddenBySearch(calls, slot({ focusId: 'b', search: 'messages', buckets: ['2xx'] })),
@@ -743,6 +751,8 @@ describe('the empty states', () => {
   it('knows when every filter but the tag is at its default', () => {
     expect(callFiltersAtDefault(slot({ actionId: 'act_run_1' }))).toBe(true)
     expect(callFiltersAtDefault(slot({ search: 'x' }))).toBe(false)
+    // Spaces alone filter nothing.
+    expect(callFiltersAtDefault(slot({ search: '  ' }))).toBe(true)
     expect(callFiltersAtDefault(slot({ states: ['completed', 'failed'] }))).toBe(false)
     expect(callFiltersAtDefault(slot({ hiddenSources: ['provider:openai'] }))).toBe(false)
     expect(callFiltersAtDefault(slot({ buckets: ['2xx', '3xx', '4xx', '5xx'] }))).toBe(false)

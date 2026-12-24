@@ -55,6 +55,13 @@ describe('logMatches', () => {
     ).toBe(true)
   })
 
+  it('ignores the spaces around the Kind text, and passes every row for spaces alone', () => {
+    const row = entry({ kind: 'provider.reply_cut_off' })
+    expect(logMatches(row, slot({ kind: ' reply_cut ' }))).toBe(true)
+    expect(logMatches(row, slot({ kind: '   ' }))).toBe(true)
+    expect(logMatches(row, slot({ kind: 'reply cut' }))).toBe(false)
+  })
+
   it('hides a level the slot does not show', () => {
     expect(logMatches(entry({ level: 'warn' }), slot({ levels: ['error'] }))).toBe(false)
     expect(logMatches(entry({ level: 'error' }), slot({ levels: ['error'] }))).toBe(true)
@@ -300,6 +307,11 @@ describe('focusHiddenByKind', () => {
     expect(focusHiddenByKind([focus], slot({ kind: 'provider', focusId: focus.id }))).toBe(true)
   })
 
+  it('is false for Kind text that matches but for the spaces around it, or is all spaces', () => {
+    expect(focusHiddenByKind([focus], slot({ kind: ' knn ', focusId: focus.id }))).toBe(false)
+    expect(focusHiddenByKind([focus], slot({ kind: '  ', focusId: focus.id }))).toBe(false)
+  })
+
   it('is false once the focus row has left the buffer', () => {
     expect(focusHiddenByKind([], slot({ kind: 'provider', focusId: focus.id }))).toBe(false)
   })
@@ -411,6 +423,10 @@ describe('logFiltersAtDefault', () => {
     expect(logFiltersAtDefault(slot())).toBe(true)
     expect(logFiltersAtDefault(slot({ actionId: 'act_a' }))).toBe(true)
     expect(logFiltersAtDefault(slot({ levels: ['debug', 'warn', 'error'] }))).toBe(true)
+  })
+
+  it('holds with a Kind of spaces alone, which filters nothing', () => {
+    expect(logFiltersAtDefault(slot({ kind: '  ' }))).toBe(true)
   })
 
   it('fails with Kind text, a level hidden, or a subsystem hidden', () => {

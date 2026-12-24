@@ -301,8 +301,9 @@ export const KindLevelAndSubsystemFilter: Story = {
     const all = ['retrieval.knn_error', 'provider.reply_cut_off', 'pipeline.phase_timing']
     await expectRows(all)
 
-    await userEvent.type(kindField(), 'Y_CUT')
+    await userEvent.type(kindField(), ' Y_CUT ')
     await expectRows(['provider.reply_cut_off'])
+    await expect(kindField()).toHaveValue(' Y_CUT ')
     await userEvent.clear(kindField())
     await expectRows(all)
 

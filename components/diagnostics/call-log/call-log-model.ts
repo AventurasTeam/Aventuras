@@ -81,8 +81,8 @@ function searchTextOf(call: HttpCall): SearchText {
 }
 
 function matchesSearch(call: HttpCall, search: string): boolean {
-  if (search === '') return true
-  const needle = search.toLowerCase()
+  const needle = search.trim().toLowerCase()
+  if (needle === '') return true
   const text = searchTextOf(call)
   return text.url.includes(needle) || text.body.includes(needle)
 }
@@ -230,7 +230,7 @@ export function callSections(call: HttpCall): readonly CallSection[] {
 
 /** The arrival's focus row is resident and the search, by itself, hides it. */
 export function focusHiddenBySearch(calls: readonly HttpCall[], slot: CallLogSlot): boolean {
-  if (slot.focusId === null || slot.search === '') return false
+  if (slot.focusId === null) return false
   const focus = calls.find((call) => call.id === slot.focusId)
   return focus !== undefined && !matchesSearch(focus, slot.search)
 }
@@ -273,7 +273,7 @@ function sameMembers<V>(a: readonly V[], b: readonly V[]): boolean {
 /** Every filter but the Turn tag at its default. */
 export function callFiltersAtDefault(slot: CallLogSlot): boolean {
   return (
-    slot.search === CALL_LOG_SLOT_DEFAULTS.search &&
+    slot.search.trim() === CALL_LOG_SLOT_DEFAULTS.search &&
     sameMembers(slot.states, CALL_LOG_SLOT_DEFAULTS.states) &&
     slot.hiddenSources.length === 0 &&
     sameMembers(slot.buckets, CALL_LOG_SLOT_DEFAULTS.buckets)

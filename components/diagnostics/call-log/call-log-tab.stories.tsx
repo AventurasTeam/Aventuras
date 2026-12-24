@@ -377,11 +377,11 @@ export const FiltersHideAllWithTurn: Story = {
     await expect(searchField()).toHaveValue('')
     await expect(screen.getByText('Turn: a1b2c3')).toBeVisible()
 
-    await userEvent.type(searchField(), 'zzz')
+    await userEvent.type(searchField(), ' zzz ')
     await userEvent.click(await findButton('Clear actionId'))
     await expectText(NO_MATCH)
     await expect(screen.queryByText('Turn: a1b2c3')).toBeNull()
-    await expect(searchField()).toHaveValue('zzz')
+    await expect(searchField()).toHaveValue(' zzz ')
     await userEvent.click(button('Clear filters'))
     await expectRows(['call-other', 'call-tagged'])
   },

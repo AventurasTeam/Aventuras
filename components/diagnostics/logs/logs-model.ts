@@ -22,7 +22,7 @@ export function kindParts(kind: string): { subsystem: string; event: string } {
 }
 
 function kindMatches(entry: LogEntry, kind: string): boolean {
-  return entry.kind.toLowerCase().includes(kind.toLowerCase())
+  return entry.kind.toLowerCase().includes(kind.trim().toLowerCase())
 }
 
 /** Reads the live row. No filter enforces a minimum selection: an empty one hides every row. */
@@ -134,7 +134,7 @@ function sameMembers<T>(a: readonly T[], b: readonly T[]): boolean {
 /** Kind, Level and Subsystem at their defaults; the Turn tag aside. */
 export function logFiltersAtDefault(slot: LogsSlot): boolean {
   return (
-    slot.kind === LOGS_SLOT_DEFAULTS.kind &&
+    slot.kind.trim() === LOGS_SLOT_DEFAULTS.kind &&
     sameMembers(slot.levels, LOGS_SLOT_DEFAULTS.levels) &&
     sameMembers(slot.subsystems, LOGS_SLOT_DEFAULTS.subsystems)
   )
