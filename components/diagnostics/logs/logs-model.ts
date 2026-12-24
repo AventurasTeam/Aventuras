@@ -1,14 +1,9 @@
 import type { ChipTone } from '@/components/ui/chip'
-import {
-  LOG_SUBSYSTEMS,
-  subsystemOf,
-  type LogEntry,
-  type LogLevel,
-  type LogSubsystem,
-} from '@/lib/diagnostics'
+import { subsystemOf, type LogEntry, type LogLevel } from '@/lib/diagnostics'
 import { LOGS_SLOT_DEFAULTS, type LogsSlot } from '@/lib/stores'
 
 import type { HubBadgeTone } from '../tab-badge'
+import { newestFirst, sameMembers } from '../tab-model'
 
 const LEVEL_TONE: Record<LogLevel, ChipTone> = {
   warn: 'warning',
@@ -34,37 +29,24 @@ export function logMatches(entry: LogEntry, slot: LogsSlot): boolean {
   )
 }
 
-// Ties break by buffer index: the buffer is in arrival order, so the later arrival comes first.
 export function sortLogs(entries: readonly LogEntry[]): readonly LogEntry[] {
-  return entries
-    .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => b.entry.emittedAt - a.entry.emittedAt || b.index - a.index)
-    .map(({ entry }) => entry)
+  return newestFirst(entries, (entry) => entry.emittedAt)
+}
+
+function worstTone(entries: readonly LogEntry[]): HubBadgeTone {
+  if (entries.some((entry) => entry.level === 'error')) return 'danger'
+  if (entries.some((entry) => entry.level === 'warn')) return 'warning'
+  return 'neutral'
 }
 
 export function logsBadgeOf(entries: readonly LogEntry[]): { count: number; tone: HubBadgeTone } {
-  const tone: HubBadgeTone = entries.some((entry) => entry.level === 'error')
-    ? 'danger'
-    : entries.some((entry) => entry.level === 'warn')
-      ? 'warning'
-      : 'neutral'
-  return { count: entries.length, tone }
-}
-
-export function subsystemOptions(): readonly LogSubsystem[] {
-  return LOG_SUBSYSTEMS
+  return { count: entries.length, tone: worstTone(entries) }
 }
 
 /** Debug rows captured earlier outlive the toggle, so the chip stays while one is resident. */
 export function debugChipListed(debugCapture: boolean, entries: readonly LogEntry[]): boolean {
   return debugCapture || entries.some((entry) => entry.level === 'debug')
 }
-
-export type LogsEmptyState =
-  | { kind: 'buffer-empty' }
-  | { kind: 'focus-hidden'; search: string; focus: LogEntry }
-  | { kind: 'filters-with-tag'; actionId: string; othersAtDefault: boolean }
-  | { kind: 'filters' }
 
 /** The arrival's focus row, when it is resident and the Kind text, by itself, hides it. */
 export function focusHiddenByKind(
@@ -75,30 +57,6 @@ export function focusHiddenByKind(
   return entries.find((entry) => entry.id === slot.focusId && !kindMatches(entry, slot.kind))
 }
 
-export function logsEmptyState({
-  total,
-  visible,
-  slot,
-  hiddenFocus,
-}: {
-  total: number
-  visible: number
-  slot: LogsSlot
-  hiddenFocus: LogEntry | undefined
-}): LogsEmptyState | null {
-  if (total === 0) return { kind: 'buffer-empty' }
-  if (hiddenFocus !== undefined) {
-    return { kind: 'focus-hidden', search: slot.kind, focus: hiddenFocus }
-  }
-  if (visible > 0) return null
-  if (slot.actionId === null) return { kind: 'filters' }
-  return {
-    kind: 'filters-with-tag',
-    actionId: slot.actionId,
-    othersAtDefault: logFiltersAtDefault(slot),
-  }
-}
-
 export function clearLogFilters(slot: LogsSlot, keepTag: boolean): LogsSlot {
   return {
     ...slot,
@@ -107,10 +65,6 @@ export function clearLogFilters(slot: LogsSlot, keepTag: boolean): LogsSlot {
     subsystems: LOGS_SLOT_DEFAULTS.subsystems,
     actionId: keepTag ? slot.actionId : null,
   }
-}
-
-function sameMembers<T>(a: readonly T[], b: readonly T[]): boolean {
-  return a.length === b.length && b.every((value) => a.includes(value))
 }
 
 /** Kind, Level and Subsystem at their defaults; the Turn tag aside. */

@@ -70,7 +70,7 @@ export const CALL_LOG_SLOT_DEFAULTS: CallLogSlot = {
 export const LOGS_SLOT_DEFAULTS: LogsSlot = {
   kind: '',
   levels: LOG_LEVELS,
-  subsystems: [...LOG_SUBSYSTEMS],
+  subsystems: LOG_SUBSYSTEMS,
   actionId: null,
   expandedId: null,
   focusId: null,

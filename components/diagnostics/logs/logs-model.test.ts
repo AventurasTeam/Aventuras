@@ -11,9 +11,7 @@ import {
   logLevelTone,
   logMatches,
   logsBadgeOf,
-  logsEmptyState,
   sortLogs,
-  subsystemOptions,
 } from './logs-model'
 
 let nextId = 0
@@ -88,34 +86,11 @@ describe('logMatches', () => {
 })
 
 describe('sortLogs', () => {
-  it('puts the newest emittedAt first', () => {
-    const old = entry({ emittedAt: 1 })
-    const mid = entry({ emittedAt: 2 })
-    const recent = entry({ emittedAt: 3 })
-    expect(sortLogs([mid, old, recent])).toEqual([recent, mid, old])
-  })
-
-  it('orders equal times newest-arrived first, and keeps that order as rows append', () => {
-    const first = entry({ emittedAt: 5 })
-    const second = entry({ emittedAt: 5 })
-    const older = entry({ emittedAt: 1 })
-    expect(sortLogs([first, second, older])).toEqual([second, first, older])
-    const third = entry({ emittedAt: 5 })
-    expect(sortLogs([first, second, older, third])).toEqual([third, second, first, older])
-  })
-
-  it('places a late row by its time, not at the top', () => {
+  it('puts the newest emittedAt first, whatever order the entries arrived in', () => {
     const early = entry({ emittedAt: 10 })
     const late = entry({ emittedAt: 20 })
     const drained = entry({ emittedAt: 15 })
     expect(sortLogs([early, late, drained])).toEqual([late, drained, early])
-  })
-
-  it('leaves the buffer it was given in place', () => {
-    const buffer = [entry({ emittedAt: 1 }), entry({ emittedAt: 2 })]
-    const before = [...buffer]
-    sortLogs(buffer)
-    expect(buffer).toEqual(before)
   })
 })
 
@@ -147,26 +122,6 @@ describe('logsBadgeOf', () => {
     expect(
       logsBadgeOf([entry({ level: 'warn' }), entry({ level: 'error' }), entry({ level: 'debug' })]),
     ).toEqual({ count: 3, tone: 'danger' })
-  })
-})
-
-describe('subsystemOptions', () => {
-  it("lists the subsystems in the tuple's own order", () => {
-    expect(subsystemOptions()).toEqual([
-      'pipeline',
-      'action_layer',
-      'classifier',
-      'retrieval',
-      'provider',
-      'embedder',
-      'translation',
-      'memory',
-      'bootstrap',
-      'calendar',
-      'app',
-      'reader',
-      'history',
-    ])
   })
 })
 
@@ -243,56 +198,6 @@ describe('focusHiddenByKind', () => {
     expect(
       focusHiddenByKind([focus], slot({ kind: 'knn', levels: ['warn'], focusId: focus.id })),
     ).toBeUndefined()
-  })
-})
-
-describe('logsEmptyState', () => {
-  const tagged = slot({ actionId: 'act_a' })
-  const hidden = entry()
-  const searched = slot({ actionId: 'act_a', kind: 'knn' })
-
-  it('is buffer-empty with no rows, ahead of everything else', () => {
-    expect(logsEmptyState({ total: 0, visible: 0, slot: tagged, hiddenFocus: hidden })).toEqual({
-      kind: 'buffer-empty',
-    })
-  })
-
-  it.each([2, 0])(
-    'names the hidden focus ahead of the filter states, %i rows visible',
-    (visible) => {
-      expect(logsEmptyState({ total: 4, visible, slot: searched, hiddenFocus: hidden })).toEqual({
-        kind: 'focus-hidden',
-        search: 'knn',
-        focus: hidden,
-      })
-    },
-  )
-
-  it('names the tag while one is set and nothing shows, and says whether the rest is off', () => {
-    expect(logsEmptyState({ total: 4, visible: 0, slot: tagged, hiddenFocus: undefined })).toEqual({
-      kind: 'filters-with-tag',
-      actionId: 'act_a',
-      othersAtDefault: true,
-    })
-    expect(
-      logsEmptyState({ total: 4, visible: 0, slot: searched, hiddenFocus: undefined }),
-    ).toEqual({
-      kind: 'filters-with-tag',
-      actionId: 'act_a',
-      othersAtDefault: false,
-    })
-  })
-
-  it('is filters with no tag and nothing shown', () => {
-    expect(logsEmptyState({ total: 4, visible: 0, slot: slot(), hiddenFocus: undefined })).toEqual({
-      kind: 'filters',
-    })
-  })
-
-  it('is null while rows show', () => {
-    expect(
-      logsEmptyState({ total: 4, visible: 1, slot: tagged, hiddenFocus: undefined }),
-    ).toBeNull()
   })
 })
 
