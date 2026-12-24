@@ -22,6 +22,7 @@ import {
   logger,
   turnCaptureSink,
 } from '@/lib/diagnostics'
+import { allowSubscriberFaults } from '@/lib/diagnostics/__tests__/subscriber-faults'
 import {
   CALL_LOG_SLOT_DEFAULTS,
   currentStoryStore,
@@ -241,6 +242,7 @@ describe('a component that updates the store as it renders', () => {
   const REPORTS = 80
 
   it("keeps React's update-depth error from the badge's report", () => {
+    allowSubscriberFaults()
     const printed = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     expect(() =>

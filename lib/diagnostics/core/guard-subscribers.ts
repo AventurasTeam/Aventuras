@@ -3,9 +3,19 @@ import type { StoreApi } from 'zustand/vanilla'
 // A burst is a run of faults with less than this between each and the last.
 const FAULT_BURST_GAP_MS = 1_000
 
+type FaultObserver = (error: unknown) => void
+
+let observeFault: FaultObserver | undefined
+
+/** Tests only: hears every fault of every guarded store, those a burst keeps off the console too. */
+export function __observeSubscriberFaults(observer: FaultObserver): void {
+  observeFault = observer
+}
+
 function createFaultReporter(): (error: unknown) => void {
   let lastFaultAt = -Infinity
   return (error) => {
+    observeFault?.(error)
     const now = performance.now()
     const inBurst = now - lastFaultAt < FAULT_BURST_GAP_MS
     // Set before the report: a console that writes to the store then can't report again.
