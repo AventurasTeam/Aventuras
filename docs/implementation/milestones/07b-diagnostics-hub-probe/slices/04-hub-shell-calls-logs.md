@@ -1584,7 +1584,8 @@ ran uncompiled, while `Select` and `Accordion` ran compiled.
   `HubRowList`, `TurnTag`, `ActionIdChip` and `JSONViewer`'s `title`
   and `headerAction`, which 7b.5 imports, out of the lower one. The
   lower one has 70 non-doc files and the upper one 62 on top of it.
-  Planning's estimate of about 70 for the whole slice was low.
+  Planning's estimate of about 70 for the whole slice was low. The slice
+  review's fixes outgrew the upper one and came as two more on top.
 - **The `debug` Level chip (D2)** is listed while debug-level capture
   is on or the buffer holds a `debug` entry; unlisted, the tab keeps
   `debug`'s selection. Entries captured earlier outlive the toggle,
