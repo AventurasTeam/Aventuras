@@ -150,6 +150,37 @@ describe('createScrollOwner', () => {
     expect(list.scroller.scrollTop).toBe(180)
   })
 
+  it('holds the row a scroll landed on that no event told of', () => {
+    const list = listOf([0, 100, 200])
+    list.owner.onRender(KEYS)
+    list.scroller.scrollTop = 150
+    list.owner.onResize()
+
+    list.starts[1] = 130
+    list.starts[2] = 230
+    list.owner.onRender(KEYS)
+
+    expect(list.scroller.scrollTop).toBe(180)
+  })
+
+  it('still owes a shift that such a scroll meets before its render', () => {
+    const list = listOf([0, 100, 200])
+    list.scrollTo(150)
+    list.owner.onRender(KEYS)
+    vi.advanceTimersByTime(1000)
+    list.starts[1] = 130
+    list.starts[2] = 230
+    list.track.settled = false
+    list.scroller.scrollTop = 250
+    list.owner.onResize()
+    expect(list.scroller.scrollTop).toBe(250)
+
+    list.track.settled = true
+    list.owner.onRender(KEYS)
+
+    expect(list.scroller.scrollTop).toBe(280)
+  })
+
   it('owes nothing for a row growing below the top of the view, whatever is owed already', () => {
     const { target, lift } = liftableTouch()
     const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])

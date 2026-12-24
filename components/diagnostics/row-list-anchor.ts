@@ -189,6 +189,11 @@ export function createScrollOwner({
     /** Drawn again or resized: pays what a cover held back, as no render has to follow. */
     onResize(): void {
       hold()
+      const el = scroller()
+      if (el === null || el.scrollTop === lastOffset) return
+      // A cover hid this scroll's event: it picks its row now, as any scroll does.
+      collect()
+      pick()
     },
     onScroll(): void {
       const el = scroller()

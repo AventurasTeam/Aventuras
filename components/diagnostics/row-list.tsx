@@ -1,6 +1,7 @@
 import {
   defaultRangeExtractor,
   measureElement,
+  observeElementOffset,
   observeElementRect,
   useVirtualizer,
   type Range,
@@ -19,6 +20,8 @@ import {
   type ReactElement,
   type SyntheticEvent,
 } from 'react'
+// @ts-expect-error react-dom ships no types here and @types/react-dom is not installed
+import { flushSync } from 'react-dom'
 
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 
@@ -142,12 +145,29 @@ export function HubRowList<T>({
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_ESTIMATE,
-    // An undrawn list keeps the size it had, so its rows are there in the first frame it's back.
-    observeElementRect: (instance, onRect) =>
-      observeElementRect(instance, (rect) => {
-        if (instance.scrollElement === null || !isDrawn(instance.scrollElement)) return
-        onRect(rect)
+    // An undrawn list reads 0 for both: it keeps the size and the offset it had, so its rows are
+    // there in the first frame it's back.
+    observeElementRect: (instance, onRect) => {
+      let covered = false
+      return observeElementRect(instance, (rect) => {
+        const element = instance.scrollElement
+        const uncovered = covered
+        covered = element === null || !isDrawn(element)
+        if (element === null || covered) return
         owner.onResize()
+        if (uncovered) {
+          // No event tells of a scroll the cover hid, and a plain render comes after the paint.
+          instance.scrollOffset = element.scrollTop
+          flushSync(() => onRect(rect))
+        } else onRect(rect)
+      })
+    },
+    observeElementOffset: (instance, onOffset) =>
+      observeElementOffset(instance, (_offset, isScrolling) => {
+        const element = instance.scrollElement
+        const drawn = element !== null && isDrawn(element)
+        // Read now: the scroll's end repeats the offset of its last event, which can be that 0.
+        onOffset(drawn ? element.scrollTop : (instance.scrollOffset ?? 0), isScrolling)
       }),
     measureElement: (element, entry, instance) => {
       const row = measuredRow(instance, instance.indexFromElement(element))

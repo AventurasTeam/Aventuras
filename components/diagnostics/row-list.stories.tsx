@@ -1138,6 +1138,101 @@ export const ManyInsertsWhileCoveredArePaintedInPlaceAtOnce: Story = {
   },
 }
 
+/** Covers the list mid-scroll, from a task as a press does: the scroll's next event is due. */
+async function coverMidScroll() {
+  scroller().scrollTo({ top: 7000, behavior: 'smooth' })
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  return coverAround()
+}
+
+/** The first frame back shows the rows of the list's offset, and so does the list at rest. */
+async function expectWholeOnReturn(uncover: () => void) {
+  uncover()
+  await beforePaint()
+  expectViewFilled()
+  const read = topRow()
+  await settle()
+  expectViewFilled()
+  await expectReading(read)
+}
+
+/** Covered during a smooth scroll, which moves once more: its event reads 0 from a hidden list. */
+export const AListCoveredMidScrollComesBackWhole: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    for (let round = 0; round < 3; round += 1) {
+      const uncover = await coverMidScroll()
+      await settle()
+      await expectWholeOnReturn(uncover)
+    }
+  },
+}
+
+/** The same with a new row under the cover: the rows where the scroll ended hold their place. */
+export const AnInsertCoveredMidScrollKeepsThePlace: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    const uncover = await coverMidScroll()
+    await frames(2)
+    pressNow(ADD_TOP)
+    await settle()
+    uncover()
+    // Where the scroll ended, before the new row counts: 41 px to a row.
+    const ended = scroller().scrollTop
+    await beforePaint()
+    expectViewFilled()
+    const index = Math.floor((ended + 1) / 41)
+    const read = {
+      testId: `demo-row-row-${index}`,
+      top: scroller().getBoundingClientRect().top + index * 41 - ended,
+    }
+    await expectReading(read)
+    await settle()
+    expectViewFilled()
+    await expectReading(read)
+  },
+}
+
+/** A jump further than the list mounts ahead, back before the scroll counts as ended and after. */
+export const AJumpCoveredBeforeItsEventComesBackWhole: Story = {
+  // Rows of the estimated height, so that their first measurement moves nothing.
+  args: { count: 200, singleOpen: true, rowHeight: 43 },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    for (const [offset, covered] of [
+      [5000, 3],
+      [2000, 30],
+    ] as const) {
+      const mounted = screen.getAllByTestId(/^demo-row-/)
+      scroller().scrollTop = offset
+      const uncover = coverAround()
+      await frames(covered)
+      // The hidden list doesn't swap them for the rows of offset 0, which would drop their state.
+      expect(mounted.filter((row) => !row.isConnected)).toHaveLength(0)
+      await expectWholeOnReturn(uncover)
+      await expect(scroller().scrollTop).toBe(offset)
+    }
+  },
+}
+
+/** Rows gone under the cover leave the list shorter than its offset: it comes back at its end. */
+export const RowsLeavingUnderTheCoverComeBackAtTheEnd: Story = {
+  // Rows of the estimated height, so that their first measurement moves nothing.
+  args: { count: 60, singleOpen: true, rowHeight: 43 },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(scroller().scrollHeight - scroller().clientHeight)
+    const uncover = coverAround()
+    await settle()
+    for (let removed = 0; removed < 4; removed += 1) pressNow(REMOVE_LAST_10)
+    await settle()
+    await expectWholeOnReturn(uncover)
+    await expect(rowEl('row-19')).toBeVisible()
+  },
+}
+
 /** Covered (no size at all), then shown: the reader's place holds, also after scrolling up. */
 export const UncoveredListKeepsThePlace: Story = {
   args: { count: 200, singleOpen: true },
