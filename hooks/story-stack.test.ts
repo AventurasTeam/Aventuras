@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
 
 import {
-  appSettingsOnStoryStack,
   DIAGNOSTICS_HUB_ROUTE,
   DIAGNOSTICS_HUB_ROUTE_NAMES,
   reusesAppSettings,
@@ -16,6 +15,7 @@ const APP_SETTINGS = { name: 'settings/index' }
 const HUB = { name: 'diagnostics/index' }
 const READER = { name: 'reader-composer/[branchId]', params: { branchId: 'br_1' } }
 const STORY_SETTINGS = { name: 'story-settings/[storyId]', params: { storyId: 'story_1' } }
+const FORK_READER = { name: 'reader-composer/[branchId]', params: { branchId: 'br_2' } }
 const OTHER_READER = { name: 'reader-composer/[branchId]', params: { branchId: 'br_other' } }
 
 const OPEN = { storyId: 'story_1', branchId: 'br_1', storyBranches: [{ id: 'br_1' }] }
@@ -41,6 +41,20 @@ describe('reusesAppSettings', () => {
     expect(reusesAppSettings(routes, 3, OPEN)).toBe(true)
   })
 
+  // Story and branch ids are both strings, so typecheck wouldn't catch them swapped.
+  it("knows the story's screens by its own id and its branch's, with no storyBranches held", () => {
+    const open = { ...OPEN, storyBranches: [] }
+    expect(reusesAppSettings([LIBRARY, STORY_SETTINGS, APP_SETTINGS, HUB], 3, open)).toBe(true)
+    expect(reusesAppSettings([LIBRARY, READER, APP_SETTINGS, HUB], 3, open)).toBe(true)
+  })
+
+  it("counts the story's other branches through storyBranches", () => {
+    const routes = [LIBRARY, FORK_READER, APP_SETTINGS, READER]
+    expect(reusesAppSettings(routes, 3, OPEN)).toBe(false)
+    const storyBranches = [{ id: 'br_1' }, { id: 'br_2' }]
+    expect(reusesAppSettings(routes, 3, { ...OPEN, storyBranches })).toBe(true)
+  })
+
   it("pushes past an App Settings on another story's stack", () => {
     const routes = [LIBRARY, OTHER_READER, APP_SETTINGS, READER]
     expect(reusesAppSettings(routes, 3, OPEN)).toBe(false)
@@ -54,8 +68,6 @@ describe('reusesAppSettings', () => {
     expect(reusesAppSettings([LIBRARY, APP_SETTINGS, HUB], 2, null)).toBe(false)
   })
 })
-
-const FORK_READER = { name: 'reader-composer/[branchId]', params: { branchId: 'br_2' } }
 
 // Each surface checked against the other: the helper must look for the names it is given only.
 const SURFACES = [
@@ -116,27 +128,6 @@ describe.each(SURFACES)('surfaceOnStoryStack over $label', ({ names, surface, ot
   it('lets the last one decide', () => {
     expect(onStory([LIBRARY, surface, READER, surface])).toBe(true)
     expect(onStory([LIBRARY, READER, surface, OTHER_READER, surface])).toBe(false)
-  })
-})
-
-describe('appSettingsOnStoryStack', () => {
-  it('is surfaceOnStoryStack over the App Settings route names', () => {
-    const onStory = (routes: readonly { name: string; params?: object }[]) =>
-      appSettingsOnStoryStack(routes, OPEN.storyId, OPEN.branchId, OPEN.storyBranches)
-    expect(onStory([LIBRARY, READER, APP_SETTINGS])).toBe(true)
-    expect(onStory([LIBRARY, APP_SETTINGS, READER])).toBe(false)
-    expect(onStory([LIBRARY, HUB, READER])).toBe(true)
-  })
-
-  // Story and branch ids are both strings, so typecheck wouldn't catch them swapped.
-  it('forwards the story, the branch and its branches', () => {
-    const onStory = (
-      routes: readonly { name: string; params?: object }[],
-      storyBranches: readonly { id: string }[] = [],
-    ) => appSettingsOnStoryStack(routes, OPEN.storyId, OPEN.branchId, storyBranches)
-    expect(onStory([LIBRARY, STORY_SETTINGS, APP_SETTINGS])).toBe(true)
-    expect(onStory([LIBRARY, READER, APP_SETTINGS])).toBe(true)
-    expect(onStory([LIBRARY, FORK_READER, APP_SETTINGS], [{ id: 'br_2' }])).toBe(true)
   })
 })
 

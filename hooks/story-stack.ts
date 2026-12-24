@@ -85,15 +85,6 @@ export function surfaceOnStoryStack(
   return index < 0 || isStoryRoute(routeBelow(routes, index), storyId, branchId, storyBranches)
 }
 
-export function appSettingsOnStoryStack(
-  routes: readonly StackRoute[],
-  storyId: string,
-  branchId: string,
-  storyBranches: readonly { id: string }[],
-): boolean {
-  return surfaceOnStoryStack(routes, APP_SETTINGS_ROUTE_NAMES, storyId, branchId, storyBranches)
-}
-
 /**
  * Whether a press from the app root opens App Settings by reusing one on the stack: the focused
  * one, in place, or the last one while it sits on the open story's stack. Otherwise it pushes:
@@ -108,5 +99,11 @@ export function reusesAppSettings(
     route != null && APP_SETTINGS_ROUTE_NAMES.has(route.name)
   if (isAppSettings(routes[focusedIndex])) return true
   if (open == null || !routes.some(isAppSettings)) return false
-  return appSettingsOnStoryStack(routes, open.storyId, open.branchId, open.storyBranches)
+  return surfaceOnStoryStack(
+    routes,
+    APP_SETTINGS_ROUTE_NAMES,
+    open.storyId,
+    open.branchId,
+    open.storyBranches,
+  )
 }
