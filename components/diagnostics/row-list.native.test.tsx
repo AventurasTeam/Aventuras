@@ -4,6 +4,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import {
   Fragment,
   useImperativeHandle,
+  useState,
   type ComponentProps,
   type ReactElement,
   type ReactNode,
@@ -13,6 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { HubRowListProps, RowExpansion } from './row-list-shared'
 import { HubRowList } from './row-list.native'
+import { useListExpansion } from './use-list-expansion'
+
+vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'phone' }))
 
 // The real package reaches react-native's Flow source, which the unit project can't parse.
 vi.mock('@react-navigation/native', async () => {
@@ -35,6 +39,8 @@ type CapturedProps = {
   maintainVisibleContentPosition?: { minIndexForVisible: number; autoscrollToTopThreshold?: number }
   ListFooterComponent?: ReactNode
   onLayout?: () => void
+  onScrollBeginDrag?: () => void
+  onViewableItemsChanged?: (info: { viewableItems: { key: string }[] }) => void
   onScrollToIndexFailed?: (info: ScrollToIndexFailure) => void
 }
 
@@ -44,10 +50,13 @@ const flatList = vi.hoisted(() => ({
   scrollToOffset: vi.fn(),
   // How many of the next scrollToIndex calls fail, as FlatList's do past the measured cells.
   failures: 0,
+  // How many of the next aims that don't fail land before the row there has drawn.
+  undrawn: 0,
 }))
 
 // The list's own behaviour is under test, not FlatList's: a stand-in captures its props, fails
-// scrollToIndex synchronously as VirtualizedList does, and renders every row.
+// scrollToIndex synchronously as VirtualizedList does, reports the row an aim brings into view, and
+// renders every row.
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<Record<string, unknown>>()
   return {
@@ -57,7 +66,16 @@ vi.mock('react-native', async (importOriginal) => {
       useImperativeHandle(props.ref, () => ({
         scrollToIndex: (params: { index: number }) => {
           flatList.scrollToIndex(params)
-          if (flatList.failures === 0) return
+          if (flatList.failures === 0) {
+            if (flatList.undrawn > 0) {
+              flatList.undrawn -= 1
+              return
+            }
+            const key = props.keyExtractor(props.data[params.index]!)
+            // Later, as the scroll event that carries it is.
+            setTimeout(() => props.onViewableItemsChanged?.({ viewableItems: [{ key }] }), 16)
+            return
+          }
           flatList.failures -= 1
           props.onScrollToIndexFailed?.({
             index: params.index,
@@ -137,12 +155,53 @@ beforeEach(() => {
   flatList.scrollToIndex.mockReset()
   flatList.scrollToOffset.mockReset()
   flatList.failures = 0
+  flatList.undrawn = 0
   seen.clear()
 })
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+})
+
+type Slot = { expandedId: string | null; focusId: string | null }
+
+/** A tab's list over its slot, as Call log and Logs wire it. */
+function HubTab({ items }: { items: readonly string[] }) {
+  const [slot, setSlot] = useState<Slot>({ expandedId: 'd', focusId: 'd' })
+  const expansion = useListExpansion({ items, keyOf: (item) => item, slot, setSlot })
+  return <HubRowList items={items} keyOf={(item) => item} renderRow={renderRow} {...expansion} />
+}
+
+function openRows(): string[] {
+  return [...seen].filter(([, expansion]) => expansion?.expanded).map(([key]) => key)
+}
+
+describe('an arrival on phone', () => {
+  it("opens the row's Sheet once the list has landed on it", () => {
+    vi.useFakeTimers()
+    flatList.failures = 30
+    render(<HubTab items={ITEMS} />)
+    layOut()
+    act(() => vi.advanceTimersByTime(50 * 30))
+    expect(openRows()).toEqual([])
+
+    act(() => vi.advanceTimersByTime(50))
+
+    expect(openRows()).toEqual(['d'])
+  })
+
+  it('opens no Sheet after a drag while the list looks for the row', () => {
+    vi.useFakeTimers()
+    flatList.failures = 30
+    render(<HubTab items={ITEMS} />)
+    layOut()
+
+    act(() => captured().onScrollBeginDrag?.())
+    act(() => vi.advanceTimersByTime(5000))
+
+    expect(openRows()).toEqual([])
+  })
 })
 
 describe('the native hub row list', () => {
@@ -267,17 +326,173 @@ describe('the native hub row list', () => {
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 
-  it('reports the focus done after its last retry, so it never sticks', () => {
+  // The buffers hold 500 rows, and a try takes FlatList a handful of rows further.
+  it('goes on for as long as the row takes to measure, then reports it done once', () => {
+    vi.useFakeTimers()
+    flatList.failures = 200
+    const onFocusDone = vi.fn()
+    renderList({ focusId: 'd', onFocusDone })
+    layOut()
+
+    act(() => vi.advanceTimersByTime(50 * 200))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(201)
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(1000))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(202)
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+  })
+
+  // Inserts shift the measured rows' indexes, so an aim at one off screen can land at an average.
+  it('aims until the row itself is in view, not just until an aim stops failing', () => {
+    vi.useFakeTimers()
+    flatList.undrawn = 3
+    const onFocusDone = vi.fn()
+    renderList({ focusId: 'c', onFocusDone })
+    layOut()
+
+    act(() => vi.advanceTimersByTime(50 * 3))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(4)
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(50))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(5)
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('aims once more when a row landed above since the last aim', () => {
+    vi.useFakeTimers()
+    const onFocusDone = vi.fn()
+    const list = (items: readonly string[]) => (
+      <HubRowList
+        items={items}
+        keyOf={(item) => item}
+        renderRow={renderRow}
+        focusId="c"
+        onFocusDone={onFocusDone}
+      />
+    )
+    const { rerender } = render(list(ITEMS))
+    layOut()
+
+    rerender(list(['new', ...ITEMS]))
+    act(() => vi.advanceTimersByTime(50))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
+    expect(flatList.scrollToIndex).toHaveBeenLastCalledWith({
+      index: 3,
+      viewPosition: 0,
+      animated: false,
+    })
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(50))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(3)
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('aims twice even at a row already in view', () => {
+    vi.useFakeTimers()
+    const onFocusDone = vi.fn()
+    renderList({ focusId: 'b', onFocusDone })
+    act(() => captured().onViewableItemsChanged?.({ viewableItems: [{ key: 'b' }] }))
+    layOut()
+
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(1)
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    act(() => vi.advanceTimersByTime(50))
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends the focus when the user drags, with no row left to open', () => {
+    vi.useFakeTimers()
+    flatList.failures = 99
+    const calls: string[] = []
+    renderList({
+      focusId: 'd',
+      onFocusDone: () => calls.push('done'),
+      expandedId: null,
+      onExpandedChange: (id) => calls.push(`open ${id}`),
+    })
+    layOut()
+    act(() => vi.advanceTimersByTime(50))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
+
+    act(() => captured().onScrollBeginDrag?.())
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(calls).toEqual(['done', 'open null'])
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves the open row alone on a drag once the focus has ended', () => {
+    vi.useFakeTimers()
+    const onFocusDone = vi.fn()
+    const onExpandedChange = vi.fn()
+    renderList({ focusId: 'c', onFocusDone, expandedId: 'c', onExpandedChange })
+    layOut()
+    act(() => vi.advanceTimersByTime(50))
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+
+    act(() => captured().onScrollBeginDrag?.())
+
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+    expect(onExpandedChange).not.toHaveBeenCalled()
+  })
+
+  it('ends the focus when the user opens another row, which stays the open one', () => {
+    vi.useFakeTimers()
+    flatList.failures = 99
+    const calls: string[] = []
+    renderList({
+      focusId: 'd',
+      onFocusDone: () => calls.push('done'),
+      expandedId: null,
+      onExpandedChange: (id) => calls.push(`open ${id}`),
+    })
+    layOut()
+
+    act(() => seen.get('b')?.onExpandedChange(true))
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(calls).toEqual(['done', 'open b'])
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops looking when the screen loses focus, and looks again when it returns', () => {
+    vi.useFakeTimers()
+    flatList.failures = 99
+    const navigation = stubNavigation(true)
+    const onFocusDone = vi.fn()
+    renderList({ focusId: 'd', onFocusDone }, navigation)
+    layOut()
+    act(() => vi.advanceTimersByTime(50))
+
+    navigation.emit('blur')
+    act(() => vi.advanceTimersByTime(1000))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
+    act(() => captured().onScrollBeginDrag?.())
+    expect(onFocusDone).not.toHaveBeenCalled()
+
+    flatList.failures = 0
+    navigation.emit('focus')
+    act(() => vi.advanceTimersByTime(50))
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(4)
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops looking when it unmounts', () => {
     vi.useFakeTimers()
     flatList.failures = 99
     const onFocusDone = vi.fn()
     renderList({ focusId: 'd', onFocusDone })
     layOut()
 
-    act(() => vi.advanceTimersByTime(50 * 10))
+    cleanup()
+    vi.advanceTimersByTime(1000)
 
-    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(11)
-    expect(onFocusDone).toHaveBeenCalledTimes(1)
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(1)
+    expect(onFocusDone).not.toHaveBeenCalled()
   })
 
   it.each([

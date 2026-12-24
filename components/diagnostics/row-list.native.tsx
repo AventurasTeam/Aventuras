@@ -9,8 +9,8 @@ export type { HubRowListProps, RowExpansion } from './row-list-shared'
 
 // Within two collapsed rows of the top, the list follows the newest rows as they arrive.
 const FOLLOW_TOP_PX = 96
-// Rows vary in height, so a target past the measured cells fails until they measure.
-const FOCUS_RETRIES = 10
+// Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it to
+// the end of those, where it measures the next batch, on this same period.
 const FOCUS_RETRY_MS = 50
 // Two viewports either side: the default 21 would mount most of a 500-row buffer.
 const WINDOW_SIZE = 5
@@ -37,45 +37,65 @@ export function HubRowList<T>({
   })
   // Set by onScrollToIndexFailed, which FlatList calls synchronously from inside scrollToIndex.
   const scrollFailed = useRef(false)
+  const keysInView = useRef<ReadonlySet<string>>(new Set())
+  /** Set while the list looks for the focus row: ends that, reporting it done. */
+  const endFocus = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     if (focusId == null || !routeFocused) return
     const indexOfFocus = () =>
       latest.current.items.findIndex((item) => latest.current.keyOf(item) === focusId)
-    const done = () => latest.current.onFocusDone?.()
     if (indexOfFocus() < 0) {
-      done()
+      latest.current.onFocusDone?.()
       return
     }
     if (!laidOut) return
-    let attempts = 0
-    let landed = false
-    let timer: ReturnType<typeof setTimeout> | null = null
+    let aimedIndex: number | null = null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = () => {
+      clearTimeout(timer)
+      endFocus.current = null
+    }
+    const end = () => {
+      stop()
+      latest.current.onFocusDone?.()
+    }
+    endFocus.current = end
     const attempt = () => {
-      timer = null
       const index = indexOfFocus()
       if (index < 0) {
-        done()
+        end()
         return
       }
       scrollFailed.current = false
       listRef.current?.scrollToIndex({ index, viewPosition: 0, animated: false })
-      // Below the highest measured cell, a target not measured itself lands at an averaged offset
-      // and doesn't fail: a second aim corrects it once the cells there have measured.
-      const settled = landed && !scrollFailed.current
-      if (settled || attempts >= FOCUS_RETRIES) {
-        done()
+      // An aim at a row not measured at its index lands at an average, unreported: only a second
+      // one at that index, with the row in view, is exact.
+      if (index === aimedIndex && !scrollFailed.current && keysInView.current.has(focusId)) {
+        end()
         return
       }
-      landed = !scrollFailed.current
-      attempts += 1
+      aimedIndex = scrollFailed.current ? null : index
       timer = setTimeout(attempt, FOCUS_RETRY_MS)
     }
     attempt()
-    return () => {
-      if (timer !== null) clearTimeout(timer)
-    }
+    return stop
   }, [focusId, routeFocused, laidOut])
+
+  // Opening a row while the list looks for another is the user's choice: the arrival gives way.
+  const changeExpanded =
+    onExpandedChange === undefined
+      ? undefined
+      : (id: string | null) => {
+          if (id !== null) endFocus.current?.()
+          onExpandedChange(id)
+        }
+  const onScrollBeginDrag = () => {
+    if (endFocus.current === null) return
+    endFocus.current()
+    // `onFocusDone` opens the row, and one never reached would show its Sheet when it next mounts.
+    onExpandedChange?.(null)
+  }
 
   return (
     <FlatList
@@ -85,7 +105,7 @@ export function HubRowList<T>({
       keyExtractor={keyOf}
       extraData={expandedId}
       renderItem={({ item }) => (
-        <>{renderRow(item, rowExpansion(keyOf(item), expandedId, onExpandedChange))}</>
+        <>{renderRow(item, rowExpansion(keyOf(item), expandedId, changeExpanded))}</>
       )}
       ListFooterComponent={footer === undefined ? null : <>{footer}</>}
       keyboardShouldPersistTaps="handled"
@@ -95,6 +115,10 @@ export function HubRowList<T>({
       }}
       windowSize={WINDOW_SIZE}
       onLayout={() => setLaidOut(true)}
+      onScrollBeginDrag={onScrollBeginDrag}
+      onViewableItemsChanged={({ viewableItems }) => {
+        keysInView.current = new Set(viewableItems.map((token) => token.key))
+      }}
       // Jump to the estimate so the list renders cells there; the focus effect retries.
       onScrollToIndexFailed={({ index, averageItemLength }) => {
         scrollFailed.current = true

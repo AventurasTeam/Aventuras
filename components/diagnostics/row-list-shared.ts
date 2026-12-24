@@ -9,7 +9,10 @@ export type HubRowListProps<T> = {
   /** With `onExpandedChange`, the list holds one open row (null: none) and gives rows state. */
   expandedId?: string | null
   onExpandedChange?: (id: string | null) => void
-  /** One-shot: scrolled into view, then `onFocusDone`; done at once when no item has this key. */
+  /**
+   * One-shot: scrolled into view, then `onFocusDone`; done at once when no item has this key. On
+   * native a drag before the row is reached ends it too, with `onExpandedChange(null)` after.
+   */
   focusId?: string | null
   onFocusDone?: () => void
   /** Rendered after the last row, inside the scroll. */
