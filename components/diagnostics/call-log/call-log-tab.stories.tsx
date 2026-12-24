@@ -217,7 +217,13 @@ export const FilterRowTones: Story = {
   play: async () => {
     beginCall('call-001')
     await findRow('call-001')
-    await expect(screen.getByText('State')).toBeVisible()
+    const states = screen.getByRole('group', { name: 'State' })
+    await expect(within(states).getByText('State')).toBeVisible()
+    await expect(
+      within(states)
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['in-flight', 'completed', 'failed'])
     await expect(button('in-flight')).toHaveClass('bg-fg-primary')
     await expect(button('completed')).toHaveClass('bg-success')
     await expect(button('failed')).toHaveClass('bg-danger')

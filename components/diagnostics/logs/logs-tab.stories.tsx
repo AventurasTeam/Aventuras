@@ -202,7 +202,13 @@ export const DebugChipListedWithCapture: Story = {
   play: async () => {
     seed('warn', 'provider.reply_cut_off')
     await findRow('reply_cut_off')
-    await expect(screen.getByText('Level')).toHaveClass('text-fg-muted')
+    const levels = screen.getByRole('group', { name: 'Level' })
+    await expect(within(levels).getByText('Level')).toHaveClass('text-fg-muted')
+    await expect(
+      within(levels)
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['warn', 'error', 'debug'])
     await expect(button('warn')).toHaveClass('bg-warning')
     await expect(button('error')).toHaveClass('bg-danger')
     await expect(button('debug')).toHaveClass('bg-fg-primary')

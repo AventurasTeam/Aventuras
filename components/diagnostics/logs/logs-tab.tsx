@@ -53,21 +53,27 @@ function LogsToolbar({ slot, debugListed }: { slot: LogsSlot; debugListed: boole
         scope={[t('diagnostics:logs.search.scopeKind')]}
       />
       <Toolbar.FilterChips>
-        <Text size="xs" variant="muted">
-          {t('diagnostics:logs.filter.level')}
-        </Text>
-        {levels.map((level) => (
-          <Chip
-            key={level}
-            tone={logLevelTone(level)}
-            selected={slot.levels.includes(level)}
-            onPress={() =>
-              setLogs((current) => ({ ...current, levels: toggled(current.levels, level) }))
-            }
-          >
-            {t(`diagnostics:logs.filter.levels.${level}`)}
-          </Chip>
-        ))}
+        <View
+          role="group"
+          aria-label={t('diagnostics:logs.filter.level')}
+          className="shrink flex-row flex-wrap items-center gap-2"
+        >
+          <Text size="xs" variant="muted">
+            {t('diagnostics:logs.filter.level')}
+          </Text>
+          {levels.map((level) => (
+            <Chip
+              key={level}
+              tone={logLevelTone(level)}
+              selected={slot.levels.includes(level)}
+              onPress={() =>
+                setLogs((current) => ({ ...current, levels: toggled(current.levels, level) }))
+              }
+            >
+              {t(`diagnostics:logs.filter.levels.${level}`)}
+            </Chip>
+          ))}
+        </View>
         <MultiSelect
           prefix={t('diagnostics:logs.filter.subsystem')}
           options={subsystems.map((value) => ({ value }))}

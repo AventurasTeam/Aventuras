@@ -98,21 +98,27 @@ function CallLogToolbar({
         scope={[t('diagnostics:calls.search.scopeUrl'), t('diagnostics:calls.search.scopeBody')]}
       />
       <Toolbar.FilterChips>
-        <Text size="xs" variant="muted">
-          {t('diagnostics:calls.filter.state')}
-        </Text>
-        {CALL_STATES.map((state) => (
-          <Chip
-            key={state}
-            tone={STATE_TONE[state]}
-            selected={slot.states.includes(state)}
-            onPress={() =>
-              setCalls((current) => ({ ...current, states: toggled(current.states, state) }))
-            }
-          >
-            {t(`diagnostics:calls.filter.states.${state}`)}
-          </Chip>
-        ))}
+        <View
+          role="group"
+          aria-label={t('diagnostics:calls.filter.state')}
+          className="shrink flex-row flex-wrap items-center gap-2"
+        >
+          <Text size="xs" variant="muted">
+            {t('diagnostics:calls.filter.state')}
+          </Text>
+          {CALL_STATES.map((state) => (
+            <Chip
+              key={state}
+              tone={STATE_TONE[state]}
+              selected={slot.states.includes(state)}
+              onPress={() =>
+                setCalls((current) => ({ ...current, states: toggled(current.states, state) }))
+              }
+            >
+              {t(`diagnostics:calls.filter.states.${state}`)}
+            </Chip>
+          ))}
+        </View>
         <MultiSelect
           prefix={t('diagnostics:calls.filter.source')}
           options={sources}
