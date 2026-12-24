@@ -591,6 +591,9 @@ slice-planning gate forces its resolution before that slice is planned.
   - Canon and the wireframe draw run ids as `tr_a3kf`; the app shows the
     six characters after `act_` (`shortActionId`,
     `components/diagnostics/format.ts`).
+  - The wireframe's master-off and no-story panes word their text
+    differently from the app's strings (`diagnostics:hub` in
+    `locales/en/diagnostics.json`).
 
 - **The tab Select's phone Sheet is too short for five options.**
   `autoSheetSize` (`components/ui/select.tsx`) picks `short`, 33% of the

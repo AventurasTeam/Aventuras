@@ -1770,9 +1770,10 @@ The tablet tier is the same AVD at `wm density 200`.
 - **7b.5:** its
   [open question on a deep focus](./05-delta-log.md#open-questions): a
   native focus lands at any distance (188 rows in 4.0 s on the dev
-  bundle, before the last fix to how it lands). `onFocusDone` doesn't prove the row was reached: the row
-  leaving the list ends a focus too, as a drag or opening another row
-  does on native, and web gives up after 120 frames.
+  bundle, before the last fix to how it lands). `onFocusDone` doesn't
+  prove the row was reached: the row leaving the list ends a focus too,
+  as a drag or opening another row does on native, and web gives up
+  after 120 frames.
 - **7b.5:** its delta viewer takes `sheetAction` in the drawer as well
   as the phone Sheet, so the one-line title gives way to the button at
   every tier. Check that it fits, or let it wrap.
@@ -1825,6 +1826,10 @@ The tablet tier is the same AVD at `wm density 200`.
   it gets no hold either, since the list doesn't know a row is open:
   on a phone, arriving rows can unmount the open row, so its Sheet
   vanishes and later reopens by itself.
+- **7b.6:** once it sends arrivals into the Call log and Logs: on
+  phone, typing in the search ends the arrival (`focusId`) but leaves
+  its row in the slot's `expandedId`, so the row is open after the
+  window widens. Clear both in the two tabs' search handlers.
 - **7b.6:** `HubRowList`'s native rows are memoized, and skip a render
   only while `renderRow` and their item keep their identity. The pane
   ticks `now` every 200 ms, so a `renderRow` that captures it
