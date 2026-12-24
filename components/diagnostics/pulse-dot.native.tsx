@@ -9,15 +9,13 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 
-import { cn } from '@/lib/utils'
+import { usePulseDotClass, type PulseDotProps } from './pulse-dot-shared'
 
-type PulseDotProps = { size: 'sm' | 'md'; accessibilityLabel: string }
-
-const SIZE_CLASS: Record<PulseDotProps['size'], string> = { sm: 'size-2', md: 'size-[15px]' }
 // Half of the 1.5 s loop: down, then back up as the repeat reverses.
 const HALF_CYCLE_MS = 750
 
 export function PulseDot({ size, accessibilityLabel }: PulseDotProps): ReactElement {
+  const dotClass = usePulseDotClass(size)
   // Starts at full: under reduce motion Reanimated holds an endless reversed repeat at its start.
   const progress = useSharedValue(1)
   useEffect(() => {
@@ -42,7 +40,7 @@ export function PulseDot({ size, accessibilityLabel }: PulseDotProps): ReactElem
       className="shrink-0"
     >
       <Animated.View style={pulse}>
-        <View className={cn('rounded-full bg-fg-muted', SIZE_CLASS[size])} />
+        <View className={dotClass} />
       </Animated.View>
     </View>
   )

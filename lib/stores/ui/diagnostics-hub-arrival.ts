@@ -31,7 +31,8 @@ function arriveInInspector(
   arrival: TurnsArrival,
   db: DbCtx['db'],
 ): Promise<void> {
-  const target = 'actionId' in arrival ? captureBranchOf(arrival.actionId) : arrival.focusBranchId
+  const target =
+    arrival.actionId !== undefined ? captureBranchOf(arrival.actionId) : arrival.focusBranchId
   if (target === null) {
     api.setState({
       activeTab: 'turns',

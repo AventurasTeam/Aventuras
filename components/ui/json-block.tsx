@@ -11,7 +11,7 @@ import { formatJSON } from './json-block-format'
 
 type JSONBlockProps = (
   | {
-      /** Pretty-printed as JSON, a string quoted and escaped; `String(data)` on circular refs. */
+      /** Pretty-printed as JSON, a string quoted and escaped; its `String` when JSON can't hold it. */
       data: unknown
       text?: never
     }
@@ -21,16 +21,23 @@ type JSONBlockProps = (
       data?: never
     }
 ) & {
+  /** The Copy button's accessible name, for a block among others; has to contain its `Copy`. */
+  copyLabel?: string
   className?: string
 }
 
-export function JSONBlock({ data, text, className }: JSONBlockProps) {
+export function JSONBlock({ data, text, copyLabel, className }: JSONBlockProps) {
   const formatted = useMemo(() => text ?? formatJSON(data), [data, text])
 
   return (
     <View className={cn('relative', className)}>
       <View className="absolute right-0 top-3 z-10">
-        <Button variant="secondary" size="sm" onPress={() => void copyText(formatted)}>
+        <Button
+          variant="secondary"
+          size="sm"
+          accessibilityLabel={copyLabel}
+          onPress={() => void copyText(formatted)}
+        >
           <Text>{t('common:clipboard.copy')}</Text>
         </Button>
       </View>

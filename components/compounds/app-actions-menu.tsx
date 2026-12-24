@@ -3,13 +3,8 @@ import type { ActionGroup } from '@/components/compounds/actions-menu'
 import { AppActionsMenuPure } from '@/components/compounds/app-actions-menu-pure'
 import { buildGoToGroup, type InStoryContext } from '@/components/compounds/go-to-group'
 import { buildStoryToolsGroup } from '@/components/compounds/story-tools-group'
-import {
-  BRANCH_ROUTES,
-  DIAGNOSTICS_HUB_ROUTE,
-  DIAGNOSTICS_HUB_ROUTE_NAMES,
-  STORY_SETTINGS_ROUTE,
-} from '@/hooks/story-stack'
-import { useAboveStoryNavigate } from '@/hooks/use-above-story-navigate'
+import { BRANCH_ROUTES, DIAGNOSTICS_HUB_ROUTE, STORY_SETTINGS_ROUTE } from '@/hooks/story-stack'
+import { useAboveStoryNavigate, type AboveStoryHref } from '@/hooks/use-above-story-navigate'
 import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { useRouteName, useRouteParams } from '@/hooks/use-route-name'
@@ -65,7 +60,7 @@ function nonEmptyString(value: unknown): string | undefined {
 export function diagnosticsHubHref(
   routeName: string | undefined,
   params: Readonly<Record<string, unknown>> | undefined,
-): string {
+): AboveStoryHref<'/diagnostics'> {
   if (routeName != null && BRANCH_ROUTES.has(routeName)) {
     const branchId = nonEmptyString(params?.branchId)
     if (branchId != null) return `/diagnostics?branch=${encodeURIComponent(branchId)}`
@@ -115,14 +110,8 @@ export function AppActionsMenu({
   return (
     <AppActionsMenuPure
       diagnosticsEnabled={diagnosticsEnabled}
-      onOpenDiagnosticsHub={
-        onHub ? undefined : () => jump(() => aboveStory(hubHref, DIAGNOSTICS_HUB_ROUTE_NAMES))
-      }
-      onOpenAppSettings={
-        onSettingsSurface
-          ? undefined
-          : () => jump(() => aboveStory('/settings', APP_SETTINGS_ROUTE_NAMES))
-      }
+      onOpenDiagnosticsHub={onHub ? undefined : () => jump(() => aboveStory(hubHref))}
+      onOpenAppSettings={onSettingsSurface ? undefined : () => jump(() => aboveStory('/settings'))}
       contextual={contextual}
       goTo={story != null ? buildGoToGroup(story, navigateGoTo) : undefined}
       storyTools={storyTools}

@@ -1,8 +1,15 @@
-import type { ChipTone } from '@/components/ui/chip' // type-only: safe under the unit project
-import { LOG_SUBSYSTEMS, type LogEntry, type LogLevel, type LogSubsystem } from '@/lib/diagnostics'
+import type { ChipTone } from '@/components/ui/chip'
+import {
+  LOG_SUBSYSTEMS,
+  subsystemOf,
+  type LogEntry,
+  type LogKind,
+  type LogLevel,
+  type LogSubsystem,
+} from '@/lib/diagnostics'
 import { LOGS_SLOT_DEFAULTS, type LogsSlot } from '@/lib/stores'
 
-import type { HubBadgeTone } from '../tab-badge' // type-only: safe under the unit project
+import type { HubBadgeTone } from '../tab-badge'
 
 const LEVEL_TONE: Record<LogLevel, ChipTone> = {
   warn: 'warning',
@@ -14,24 +21,21 @@ export function logLevelTone(level: LogLevel): ChipTone {
   return LEVEL_TONE[level]
 }
 
-export function kindParts(kind: string): { subsystem: string; event: string } {
-  const dot = kind.indexOf('.')
-  return dot === -1
-    ? { subsystem: '', event: kind }
-    : { subsystem: kind.slice(0, dot), event: kind.slice(dot + 1) }
+export function kindParts(kind: LogKind): { subsystem: LogSubsystem; event: string } {
+  const subsystem = subsystemOf(kind)
+  return { subsystem, event: kind.slice(subsystem.length + 1) }
 }
 
 function kindMatches(entry: LogEntry, kind: string): boolean {
-  return entry.kind.toLowerCase().includes(kind.toLowerCase())
+  return entry.kind.toLowerCase().includes(kind.trim().toLowerCase())
 }
 
-/** Reads the live row. No filter enforces a minimum selection: an empty one hides every row. */
+/** No filter enforces a minimum selection: an empty one hides every row. */
 export function logMatches(entry: LogEntry, slot: LogsSlot): boolean {
-  const subsystems: readonly string[] = slot.subsystems
   return (
     kindMatches(entry, slot.kind) &&
     slot.levels.includes(entry.level) &&
-    subsystems.includes(kindParts(entry.kind).subsystem) &&
+    slot.subsystems.includes(subsystemOf(entry.kind)) &&
     (slot.actionId === null || entry.actionId === slot.actionId)
   )
 }
@@ -91,30 +95,43 @@ export function logFieldsDisplay(
   }
 }
 
-export type LogsEmptyState = 'buffer-empty' | 'focus-hidden' | 'filters-with-tag' | 'filters'
+export type LogsEmptyState =
+  | { kind: 'buffer-empty' }
+  | { kind: 'focus-hidden'; search: string; focus: LogEntry }
+  | { kind: 'filters-with-tag'; actionId: string; othersAtDefault: boolean }
+  | { kind: 'filters' }
 
-/** The arrival's focus row is resident and the Kind text alone hides it. */
-export function focusHiddenByKind(entries: readonly LogEntry[], slot: LogsSlot): boolean {
-  if (slot.focusId === null) return false
-  const focus = entries.find((entry) => entry.id === slot.focusId)
-  return focus !== undefined && !kindMatches(focus, slot.kind)
+/** The arrival's focus row, when it is resident and the Kind text, by itself, hides it. */
+export function focusHiddenByKind(
+  entries: readonly LogEntry[],
+  slot: LogsSlot,
+): LogEntry | undefined {
+  if (slot.focusId === null) return undefined
+  return entries.find((entry) => entry.id === slot.focusId && !kindMatches(entry, slot.kind))
 }
 
 export function logsEmptyState({
   total,
   visible,
   slot,
-  focusHidden,
+  hiddenFocus,
 }: {
   total: number
   visible: number
   slot: LogsSlot
-  focusHidden: boolean
+  hiddenFocus: LogEntry | undefined
 }): LogsEmptyState | null {
-  if (total === 0) return 'buffer-empty'
-  if (focusHidden) return 'focus-hidden'
+  if (total === 0) return { kind: 'buffer-empty' }
+  if (hiddenFocus !== undefined) {
+    return { kind: 'focus-hidden', search: slot.kind, focus: hiddenFocus }
+  }
   if (visible > 0) return null
-  return slot.actionId !== null ? 'filters-with-tag' : 'filters'
+  if (slot.actionId === null) return { kind: 'filters' }
+  return {
+    kind: 'filters-with-tag',
+    actionId: slot.actionId,
+    othersAtDefault: logFiltersAtDefault(slot),
+  }
 }
 
 export function clearLogFilters(slot: LogsSlot, keepTag: boolean): LogsSlot {
@@ -134,7 +151,7 @@ function sameMembers<T>(a: readonly T[], b: readonly T[]): boolean {
 /** Kind, Level and Subsystem at their defaults; the Turn tag aside. */
 export function logFiltersAtDefault(slot: LogsSlot): boolean {
   return (
-    slot.kind === LOGS_SLOT_DEFAULTS.kind &&
+    slot.kind.trim() === LOGS_SLOT_DEFAULTS.kind &&
     sameMembers(slot.levels, LOGS_SLOT_DEFAULTS.levels) &&
     sameMembers(slot.subsystems, LOGS_SLOT_DEFAULTS.subsystems)
   )

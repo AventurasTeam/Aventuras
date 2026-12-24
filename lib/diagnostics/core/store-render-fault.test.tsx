@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { __resetDiagnosticsGate, configureDiagnosticsGate } from './gate'
 import { clearBuffers, getDiagnosticsSnapshot, useDiagnosticsStore } from './store'
+import { allowSubscriberFaults } from '../__tests__/subscriber-faults'
 import { httpCallSink } from '../sinks/http-call-sink'
 
 function beginCall(): string {
@@ -25,6 +26,7 @@ function WritesAsItRenders() {
 
 describe('useDiagnosticsStore under a render fault', () => {
   beforeEach(() => {
+    allowSubscriberFaults()
     ids.length = 0
     clearBuffers()
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })

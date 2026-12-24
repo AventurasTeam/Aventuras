@@ -8,6 +8,11 @@ import type { ScrollComponent } from '@/components/ui/scroll-component'
 
 import { JSONViewer } from './json-viewer'
 
+// This project resolves react-native to RN Web, so the native branch needs its platform pinned.
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<{ Platform: object }>()
+  return { ...rn, Platform: { ...rn.Platform, OS: 'android' } }
+})
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'phone' }))
 // Stubbed: each ships JSX or native code the unit bundler can't load, and none is under test.
 vi.mock('lucide-react-native', () => ({ X: null }))
@@ -56,5 +61,14 @@ describe("the viewer's body in a phone Sheet", () => {
     // gorhom's scroll view takes no className, so the size has to come as a style.
     expect(scroll.dataset.flex).toBe('1')
     expect(scroll.dataset.persistTaps).toBe('handled')
+  })
+})
+
+describe("the viewer's title on Android", () => {
+  // Android has no `<wbr>`: a zero-width space is the one break it takes inside a word.
+  it('may break after each separator of a kind or a host', () => {
+    render(<JSONViewer open onOpenChange={() => {}} title="Log · app.a_b · 10:42" data={1} />)
+
+    expect(screen.getByText(/^Log/).textContent).toBe('Log · app.\u200Ba_\u200Bb · 10:42')
   })
 })

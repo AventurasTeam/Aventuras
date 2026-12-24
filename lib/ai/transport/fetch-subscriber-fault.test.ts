@@ -6,6 +6,7 @@ import {
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
 } from '@/lib/diagnostics'
+import { allowSubscriberFaults } from '@/lib/diagnostics/__tests__/subscriber-faults'
 import { diagnosticsStore } from '@/lib/diagnostics/core/store'
 
 import { createFetchWithCapture } from './fetch'
@@ -43,6 +44,7 @@ describe('a diagnostics subscriber that throws', () => {
   }
 
   beforeEach(() => {
+    allowSubscriberFaults()
     clearBuffers()
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
     vi.spyOn(console, 'error').mockImplementation(() => {})

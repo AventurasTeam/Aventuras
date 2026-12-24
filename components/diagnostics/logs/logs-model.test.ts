@@ -55,6 +55,13 @@ describe('logMatches', () => {
     ).toBe(true)
   })
 
+  it('ignores the spaces around the Kind text, and passes every row for spaces alone', () => {
+    const row = entry({ kind: 'provider.reply_cut_off' })
+    expect(logMatches(row, slot({ kind: ' reply_cut ' }))).toBe(true)
+    expect(logMatches(row, slot({ kind: '   ' }))).toBe(true)
+    expect(logMatches(row, slot({ kind: 'reply cut' }))).toBe(false)
+  })
+
   it('hides a level the slot does not show', () => {
     expect(logMatches(entry({ level: 'warn' }), slot({ levels: ['error'] }))).toBe(false)
     expect(logMatches(entry({ level: 'error' }), slot({ levels: ['error'] }))).toBe(true)
@@ -202,10 +209,6 @@ describe('kindParts', () => {
     })
     expect(kindParts('app.main.nested')).toEqual({ subsystem: 'app', event: 'main.nested' })
   })
-
-  it('reads a kind with no dot as all event', () => {
-    expect(kindParts('orphan')).toEqual({ subsystem: '', event: 'orphan' })
-  })
 })
 
 describe('fieldsPreview', () => {
@@ -292,77 +295,98 @@ describe('logFieldsDisplay', () => {
 describe('focusHiddenByKind', () => {
   const focus = entry({ kind: 'retrieval.knn_error', level: 'error' })
 
-  it('is false with no focus', () => {
-    expect(focusHiddenByKind([focus], slot({ kind: 'provider' }))).toBe(false)
+  it('is undefined with no focus', () => {
+    expect(focusHiddenByKind([focus], slot({ kind: 'provider' }))).toBeUndefined()
   })
 
-  it('is true while the Kind text hides the resident focus row', () => {
-    expect(focusHiddenByKind([focus], slot({ kind: 'provider', focusId: focus.id }))).toBe(true)
+  it('gives the resident focus row while the Kind text hides it', () => {
+    expect(focusHiddenByKind([focus], slot({ kind: 'provider', focusId: focus.id }))).toBe(focus)
   })
 
-  it('is false once the focus row has left the buffer', () => {
-    expect(focusHiddenByKind([], slot({ kind: 'provider', focusId: focus.id }))).toBe(false)
+  it('is undefined for Kind text that matches but for the spaces around it, or is all spaces', () => {
+    expect(focusHiddenByKind([focus], slot({ kind: ' knn ', focusId: focus.id }))).toBeUndefined()
+    expect(focusHiddenByKind([focus], slot({ kind: '  ', focusId: focus.id }))).toBeUndefined()
   })
 
-  it('is false once the focus row has left, even while other rows remain', () => {
+  it('is undefined once the focus row has left the buffer', () => {
+    expect(focusHiddenByKind([], slot({ kind: 'provider', focusId: focus.id }))).toBeUndefined()
+  })
+
+  it('is undefined once the focus row has left, even while other rows remain', () => {
     const other = entry({ kind: 'retrieval.knn_other' })
-    expect(focusHiddenByKind([other], slot({ kind: 'provider', focusId: focus.id }))).toBe(false)
+    expect(
+      focusHiddenByKind([other], slot({ kind: 'provider', focusId: focus.id })),
+    ).toBeUndefined()
   })
 
   it('finds the focus row by its id, not by its position in the buffer', () => {
     const matching = entry({ kind: 'provider.reply_cut_off' })
     expect(
       focusHiddenByKind([matching, focus], slot({ kind: 'provider', focusId: focus.id })),
-    ).toBe(true)
+    ).toBe(focus)
   })
 
-  it('is false for a focus row that matches, whatever other rows the Kind text hides', () => {
+  it('is undefined for a focus row that matches, whatever other rows the Kind text hides', () => {
     const other = entry({ kind: 'provider.reply_cut_off' })
-    expect(focusHiddenByKind([other, focus], slot({ kind: 'knn', focusId: focus.id }))).toBe(false)
+    expect(
+      focusHiddenByKind([other, focus], slot({ kind: 'knn', focusId: focus.id })),
+    ).toBeUndefined()
   })
 
   it('reads the Kind alone, not the other filters', () => {
     expect(
       focusHiddenByKind([focus], slot({ kind: 'knn', levels: ['warn'], focusId: focus.id })),
-    ).toBe(false)
+    ).toBeUndefined()
   })
 })
 
 describe('logsEmptyState', () => {
   const tagged = slot({ actionId: 'act_a' })
+  const hidden = entry()
+  const searched = slot({ actionId: 'act_a', kind: 'knn' })
 
   it('is buffer-empty with no rows, ahead of everything else', () => {
-    expect(logsEmptyState({ total: 0, visible: 0, slot: tagged, focusHidden: true })).toBe(
-      'buffer-empty',
-    )
+    expect(logsEmptyState({ total: 0, visible: 0, slot: tagged, hiddenFocus: hidden })).toEqual({
+      kind: 'buffer-empty',
+    })
   })
 
-  it('names the hidden focus ahead of the filter states, even with rows visible', () => {
-    expect(logsEmptyState({ total: 4, visible: 2, slot: tagged, focusHidden: true })).toBe(
-      'focus-hidden',
-    )
-  })
+  it.each([2, 0])(
+    'names the hidden focus ahead of the filter states, %i rows visible',
+    (visible) => {
+      expect(logsEmptyState({ total: 4, visible, slot: searched, hiddenFocus: hidden })).toEqual({
+        kind: 'focus-hidden',
+        search: 'knn',
+        focus: hidden,
+      })
+    },
+  )
 
-  it('names the hidden focus ahead of the filter states when nothing shows', () => {
-    expect(logsEmptyState({ total: 4, visible: 0, slot: tagged, focusHidden: true })).toBe(
-      'focus-hidden',
-    )
-  })
-
-  it('is filters-with-tag while a Turn tag is set and nothing shows', () => {
-    expect(logsEmptyState({ total: 4, visible: 0, slot: tagged, focusHidden: false })).toBe(
-      'filters-with-tag',
-    )
+  it('names the tag while one is set and nothing shows, and says whether the rest is off', () => {
+    expect(logsEmptyState({ total: 4, visible: 0, slot: tagged, hiddenFocus: undefined })).toEqual({
+      kind: 'filters-with-tag',
+      actionId: 'act_a',
+      othersAtDefault: true,
+    })
+    expect(
+      logsEmptyState({ total: 4, visible: 0, slot: searched, hiddenFocus: undefined }),
+    ).toEqual({
+      kind: 'filters-with-tag',
+      actionId: 'act_a',
+      othersAtDefault: false,
+    })
   })
 
   it('is filters with no tag and nothing shown', () => {
-    expect(logsEmptyState({ total: 4, visible: 0, slot: slot(), focusHidden: false })).toBe(
-      'filters',
-    )
+    expect(logsEmptyState({ total: 4, visible: 0, slot: slot(), hiddenFocus: undefined })).toEqual({
+      kind: 'filters',
+    })
   })
 
   it('is null while rows show', () => {
-    expect(logsEmptyState({ total: 4, visible: 1, slot: tagged, focusHidden: false })).toBeNull()
+    expect(
+      logsEmptyState({ total: 4, visible: 1, slot: tagged, hiddenFocus: undefined }),
+    ).toBeNull()
   })
 })
 
@@ -411,6 +435,10 @@ describe('logFiltersAtDefault', () => {
     expect(logFiltersAtDefault(slot())).toBe(true)
     expect(logFiltersAtDefault(slot({ actionId: 'act_a' }))).toBe(true)
     expect(logFiltersAtDefault(slot({ levels: ['debug', 'warn', 'error'] }))).toBe(true)
+  })
+
+  it('holds with a Kind of spaces alone, which filters nothing', () => {
+    expect(logFiltersAtDefault(slot({ kind: '  ' }))).toBe(true)
   })
 
   it('fails with Kind text, a level hidden, or a subsystem hidden', () => {

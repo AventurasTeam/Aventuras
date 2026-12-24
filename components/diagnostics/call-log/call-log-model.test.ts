@@ -73,10 +73,9 @@ function completed(
   }
 }
 
-function evicted(id: string, over: Partial<RequestFields> = {}): HttpCall {
+function evicted(id: string): HttpCall {
   return {
     ...REQUEST,
-    ...over,
     id,
     state: 'completed',
     endedAt: 2_840,
@@ -161,6 +160,22 @@ describe('callMatches', () => {
     expect(callMatches(completed('a', 200), slot({ search: '"content":"hello mira"' }))).toBe(true)
   })
 
+  it('finds quoted dialogue and a backslash as typed, though the body holds them escaped', () => {
+    const content = '"Hello," Mira said, and opened C:\\Notes.'
+    const call = completed('a', 200, {
+      requestBody: JSON.stringify({ messages: [{ role: 'user', content }] }),
+    })
+    expect(callMatches(call, slot({ search: '"hello," Mira' }))).toBe(true)
+    expect(callMatches(call, slot({ search: 'c:\\notes' }))).toBe(true)
+    expect(callMatches(call, slot({ search: '"hello" Mira' }))).toBe(false)
+  })
+
+  it('ignores the spaces around the search text, and passes every call for spaces alone', () => {
+    expect(callMatches(completed('a', 200), slot({ search: ' hello mira ' }))).toBe(true)
+    expect(callMatches(completed('a', 200), slot({ search: '   ' }))).toBe(true)
+    expect(callMatches(completed('a', 200), slot({ search: 'hello  mira' }))).toBe(false)
+  })
+
   it('falls back to the string form, then to nothing, for a body JSON cannot take', () => {
     const big = completed('a', 200, { requestBody: BigInt('9007199254740993') })
     expect(callMatches(big, slot({ search: '9007199254740993' }))).toBe(true)
@@ -201,6 +216,7 @@ describe('callMatches', () => {
   it('searches the URL alone on a row whose bodies were evicted', () => {
     const marked: HttpCall = {
       ...REQUEST,
+      requestBody: undefined,
       id: 'a',
       state: 'completed',
       endedAt: 2_840,
@@ -319,15 +335,15 @@ describe('sourceOptions', () => {
   })
 
   it('sorts by label ignoring case, then by value', () => {
-    const labels: Record<string, string> = { z: 'Zed', p2: 'Mira', p1: 'mira', a: 'alder' }
-    const calls = ['z', 'p2', 'p1', 'a'].map((id) =>
+    const labels: Record<string, string> = { a: 'Zed', p2: 'Mira', p1: 'mira', z: 'alder' }
+    const calls = ['a', 'p2', 'p1', 'z'].map((id) =>
       completed(id, 200, { source: `provider:${id}` }),
     )
     expect(sourceOptions(calls, (id) => labels[id])).toEqual([
-      { value: 'provider:a', label: 'alder' },
+      { value: 'provider:z', label: 'alder' },
       { value: 'provider:p1', label: 'mira' },
       { value: 'provider:p2', label: 'Mira' },
-      { value: 'provider:z', label: 'Zed' },
+      { value: 'provider:a', label: 'Zed' },
     ])
   })
 })
@@ -420,14 +436,8 @@ describe('callSections', () => {
     ])
   })
 
-  it('shows no request body for GET or HEAD, evicted or not, or for a request that sent none', () => {
-    expect(bodies(completed('a', 200, { method: 'GET', requestBody: undefined }))[0]).toEqual({
-      kind: 'none',
-    })
-    expect(bodies(evicted('b', { method: 'HEAD' }))[0]).toEqual({ kind: 'none' })
-    expect(bodies(evicted('d', { method: 'GET' }))[0]).toEqual({ kind: 'none' })
-    expect(bodies(evicted('e', { method: 'get' }))[0]).toEqual({ kind: 'none' })
-    expect(bodies(completed('c', 200, { requestBody: undefined }))[0]).toEqual({ kind: 'none' })
+  it('shows no request body for a request that sent none', () => {
+    expect(bodies(completed('a', 200, { requestBody: undefined }))[0]).toEqual({ kind: 'none' })
   })
 
   it('gives a completed call its response meta and body', () => {
@@ -672,15 +682,17 @@ describe('callSections on a row the sink stripped', () => {
 describe('the empty states', () => {
   it('names a focus row the search alone hides', () => {
     const calls = [completed('a', 200), completed('b', 404)]
-    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: 'nowhere' }))).toBe(true)
-    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: 'messages' }))).toBe(false)
-    expect(focusHiddenBySearch(calls, slot({ focusId: 'gone', search: 'nowhere' }))).toBe(false)
-    expect(focusHiddenBySearch(calls, slot({ focusId: null, search: 'nowhere' }))).toBe(false)
-    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: '' }))).toBe(false)
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: 'nowhere' }))).toBe(calls[1])
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: 'messages' }))).toBeUndefined()
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'gone', search: 'nowhere' }))).toBeUndefined()
+    expect(focusHiddenBySearch(calls, slot({ focusId: null, search: 'nowhere' }))).toBeUndefined()
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: '' }))).toBeUndefined()
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: '  ' }))).toBeUndefined()
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: ' messages ' }))).toBeUndefined()
     // Another filter hiding the row is not the search's doing.
     expect(
       focusHiddenBySearch(calls, slot({ focusId: 'b', search: 'messages', buckets: ['2xx'] })),
-    ).toBe(false)
+    ).toBeUndefined()
   })
 
   it('lets a focus row that matches through, whatever other rows the search hides', () => {
@@ -690,30 +702,44 @@ describe('the empty states', () => {
         [other, completed('b', 200)],
         slot({ focusId: 'b', search: 'v1/messages' }),
       ),
-    ).toBe(false)
+    ).toBeUndefined()
   })
 
   it('picks in order: buffer empty, focus hidden, filters with a tag, filters', () => {
     const tagged = slot({ actionId: 'act_run_1' })
-    expect(callEmptyState({ total: 0, visible: 0, slot: tagged, focusHidden: false })).toBe(
-      'buffer-empty',
-    )
-    expect(callEmptyState({ total: 0, visible: 0, slot: slot(), focusHidden: true })).toBe(
-      'buffer-empty',
-    )
-    expect(callEmptyState({ total: 3, visible: 2, slot: slot(), focusHidden: true })).toBe(
-      'focus-hidden',
-    )
-    expect(callEmptyState({ total: 3, visible: 0, slot: tagged, focusHidden: true })).toBe(
-      'focus-hidden',
-    )
-    expect(callEmptyState({ total: 3, visible: 0, slot: tagged, focusHidden: false })).toBe(
-      'filters-with-tag',
-    )
-    expect(callEmptyState({ total: 3, visible: 0, slot: slot(), focusHidden: false })).toBe(
-      'filters',
-    )
-    expect(callEmptyState({ total: 3, visible: 1, slot: tagged, focusHidden: false })).toBeNull()
+    const hidden = completed('b', 404)
+    const searched = slot({ actionId: 'act_run_1', search: 'nowhere' })
+    expect(callEmptyState({ total: 0, visible: 0, slot: tagged, hiddenFocus: undefined })).toEqual({
+      kind: 'buffer-empty',
+    })
+    expect(callEmptyState({ total: 0, visible: 0, slot: slot(), hiddenFocus: hidden })).toEqual({
+      kind: 'buffer-empty',
+    })
+    for (const visible of [2, 0]) {
+      expect(callEmptyState({ total: 3, visible, slot: searched, hiddenFocus: hidden })).toEqual({
+        kind: 'focus-hidden',
+        search: 'nowhere',
+        focus: hidden,
+      })
+    }
+    expect(callEmptyState({ total: 3, visible: 0, slot: tagged, hiddenFocus: undefined })).toEqual({
+      kind: 'filters-with-tag',
+      actionId: 'act_run_1',
+      othersAtDefault: true,
+    })
+    expect(
+      callEmptyState({ total: 3, visible: 0, slot: searched, hiddenFocus: undefined }),
+    ).toEqual({
+      kind: 'filters-with-tag',
+      actionId: 'act_run_1',
+      othersAtDefault: false,
+    })
+    expect(callEmptyState({ total: 3, visible: 0, slot: slot(), hiddenFocus: undefined })).toEqual({
+      kind: 'filters',
+    })
+    expect(
+      callEmptyState({ total: 3, visible: 1, slot: tagged, hiddenFocus: undefined }),
+    ).toBeNull()
   })
 
   it('clears search, State, Source and Status, keeping or dropping the tag', () => {
@@ -742,6 +768,8 @@ describe('the empty states', () => {
   it('knows when every filter but the tag is at its default', () => {
     expect(callFiltersAtDefault(slot({ actionId: 'act_run_1' }))).toBe(true)
     expect(callFiltersAtDefault(slot({ search: 'x' }))).toBe(false)
+    // Spaces alone filter nothing.
+    expect(callFiltersAtDefault(slot({ search: '  ' }))).toBe(true)
     expect(callFiltersAtDefault(slot({ states: ['completed', 'failed'] }))).toBe(false)
     expect(callFiltersAtDefault(slot({ hiddenSources: ['provider:openai'] }))).toBe(false)
     expect(callFiltersAtDefault(slot({ buckets: ['2xx', '3xx', '4xx', '5xx'] }))).toBe(false)

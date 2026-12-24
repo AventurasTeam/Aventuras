@@ -555,7 +555,7 @@ describe('AppActionsMenu and the hub on the stack', () => {
   }
 
   describe('Open Diagnostics Hub', () => {
-    it('pops back with no hub in the stack', () => {
+    it('surface-navigates with no hub in the stack', () => {
       renderOn([HOME, READER], { ...STORY, surface: 'reader' })
       captured.props?.onOpenDiagnosticsHub?.()
       expect(surfaceNavigate).toHaveBeenCalledWith('/diagnostics?branch=br_1')

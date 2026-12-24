@@ -12,8 +12,9 @@ import { cn } from '@/lib/utils'
 
 import { ActionIdChip } from './action-id-chip'
 
-// `HH:MM:SS` and no wider: a call's first line on a 320 px phone has no room to spare.
-export const TIME_CLASS = 'w-[60px] shrink-0 font-mono font-normal'
+// `HH:MM:SS` and no wider: a call's first line on a 320 px phone has no room to spare. A minimum,
+// as Android's font size grows the text and not the column.
+export const TIME_CLASS = 'min-w-[60px] shrink-0 font-mono font-normal'
 // Inset rings: the list a row sits in clips an outside one.
 const TRIGGER_CLASS = cn(
   'min-w-0 flex-1 flex-row items-center gap-3 rounded-sm px-row-x-sm py-row-y-sm active:bg-tint-press',
@@ -32,15 +33,22 @@ const PHONE_PRESS_CLASS = cn(
 const CHIP_COLUMN_CLASS = 'w-20 shrink-0'
 const EXPANSION_CLASS = 'border-t border-border pb-row-y-md pl-12 pr-row-x-sm'
 
+/** A host's own action on a row, drawn per tier: a row that offers it at all offers both forms. */
+export type RowActionProps =
+  | {
+      /** Beside the trigger on tablet and desktop. An element: bare text crashes on native. */
+      trailingAction: ReactElement
+      /** In the phone Sheet's header; a press closes the Sheet first. */
+      sheetAction: { label: string; onPress: () => void }
+    }
+  | { trailingAction?: undefined; sheetAction?: undefined }
+
 function RowActionChip({ actionId }: { actionId?: string }): ReactElement {
+  if (actionId === undefined) return <ActionIdChip />
   return (
     <ActionIdChip
       actionId={actionId}
-      onPress={
-        actionId === undefined
-          ? undefined
-          : () => void diagnosticsHubStore.arrive({ tab: 'turns', actionId }, db)
-      }
+      onPress={() => void diagnosticsHubStore.arrive({ tab: 'turns', actionId }, db)}
     />
   )
 }
@@ -53,7 +61,7 @@ export function RowControls({
 }: {
   actionId?: string
   showActionChip: boolean
-  trailingAction?: ReactNode
+  trailingAction?: ReactElement
 }): ReactElement | null {
   if (!showActionChip && trailingAction === undefined) return null
   return (
@@ -74,7 +82,9 @@ function RowChevron({ expanded }: { expanded: boolean }): ReactElement {
       className={cn(
         'w-6 shrink-0 items-center',
         expanded ? 'rotate-0' : '-rotate-90',
-        Platform.select({ web: 'transition-transform duration-fast' }),
+        Platform.select({
+          web: 'transition-transform duration-fast motion-reduce:transition-none',
+        }),
       )}
     >
       <Icon as={ChevronDown} size="sm" className={cn(!expanded && 'text-fg-muted')} />

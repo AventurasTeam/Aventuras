@@ -7,7 +7,14 @@ import { MultiSelect } from '@/components/ui/multi-select'
 import { Text } from '@/components/ui/text'
 import { useDiagnosticsStore, type LogEntry } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
-import { appSettingsStore, diagnosticsHubStore, LOG_LEVELS, type LogsSlot } from '@/lib/stores'
+import {
+  appSettingsStore,
+  diagnosticsHubStore,
+  LOG_LEVELS,
+  withEntryShown,
+  withoutPendingFocus,
+  type LogsSlot,
+} from '@/lib/stores'
 
 import { FilterEmptyState } from '../filter-empty-state'
 import { shortActionId } from '../format'
@@ -20,7 +27,6 @@ import {
   clearLogFilters,
   debugChipListed,
   focusHiddenByKind,
-  logFiltersAtDefault,
   logLevelTone,
   logMatches,
   logsEmptyState,
@@ -43,26 +49,32 @@ function LogsToolbar({ slot, debugListed }: { slot: LogsSlot; debugListed: boole
     <Toolbar className="px-3">
       <Toolbar.Search
         value={slot.kind}
-        onChange={(kind) => setLogs((current) => ({ ...current, kind, focusId: null }))}
+        onChange={(kind) => setLogs((current) => ({ ...withoutPendingFocus(current), kind }))}
         placeholder={t('diagnostics:logs.search.placeholder')}
         scope={[t('diagnostics:logs.search.scopeKind')]}
       />
       <Toolbar.FilterChips>
-        <Text size="xs" variant="muted">
-          {t('diagnostics:logs.filter.level')}
-        </Text>
-        {levels.map((level) => (
-          <Chip
-            key={level}
-            tone={logLevelTone(level)}
-            selected={slot.levels.includes(level)}
-            onPress={() =>
-              setLogs((current) => ({ ...current, levels: toggled(current.levels, level) }))
-            }
-          >
-            {t(`diagnostics:logs.filter.levels.${level}`)}
-          </Chip>
-        ))}
+        <View
+          role="group"
+          aria-label={t('diagnostics:logs.filter.level')}
+          className="shrink flex-row flex-wrap items-center gap-2"
+        >
+          <Text size="xs" variant="muted">
+            {t('diagnostics:logs.filter.level')}
+          </Text>
+          {levels.map((level) => (
+            <Chip
+              key={level}
+              tone={logLevelTone(level)}
+              selected={slot.levels.includes(level)}
+              onPress={() =>
+                setLogs((current) => ({ ...current, levels: toggled(current.levels, level) }))
+              }
+            >
+              {t(`diagnostics:logs.filter.levels.${level}`)}
+            </Chip>
+          ))}
+        </View>
         <MultiSelect
           prefix={t('diagnostics:logs.filter.subsystem')}
           options={subsystems.map((value) => ({ value }))}
@@ -85,18 +97,19 @@ function LogsToolbar({ slot, debugListed }: { slot: LogsSlot; debugListed: boole
   )
 }
 
-function LogsEmpty({ state, slot }: { state: LogsEmptyState; slot: LogsSlot }): ReactElement {
-  switch (state) {
+function LogsEmpty({ state }: { state: LogsEmptyState }): ReactElement {
+  switch (state.kind) {
     case 'buffer-empty':
       return <FilterEmptyState title={t('diagnostics:logs.empty.buffer')} />
     case 'focus-hidden':
       return (
         <FilterEmptyState
-          title={t('diagnostics:logs.empty.focusHidden', { kind: slot.kind })}
+          title={t('diagnostics:logs.empty.focusHidden', { kind: state.search })}
           actions={[
             {
               label: t('diagnostics:logs.empty.clearKind'),
-              onPress: () => setLogs((current) => ({ ...current, kind: '' })),
+              onPress: () =>
+                setLogs((current) => ({ ...withEntryShown(current, state.focus), kind: '' })),
             },
           ]}
         />
@@ -117,10 +130,10 @@ function LogsEmpty({ state, slot }: { state: LogsEmptyState; slot: LogsSlot }): 
       return (
         <FilterEmptyState
           title={t('diagnostics:logs.empty.filtersWithTag', {
-            id: shortActionId(slot.actionId ?? ''),
+            id: shortActionId(state.actionId),
           })}
           actions={[
-            ...(logFiltersAtDefault(slot)
+            ...(state.othersAtDefault
               ? []
               : [
                   {
@@ -159,14 +172,14 @@ export function LogsTab(): ReactElement {
     total: entries.length,
     visible: visible.length,
     slot,
-    focusHidden: focusHiddenByKind(entries, slot),
+    hiddenFocus: focusHiddenByKind(entries, slot),
   })
 
   return (
     <View className="flex-1 gap-3 pt-3">
       <LogsToolbar slot={slot} debugListed={debugChipListed(debugCapture, entries)} />
       {emptyState !== null ? (
-        <LogsEmpty state={emptyState} slot={slot} />
+        <LogsEmpty state={emptyState} />
       ) : (
         <View className="min-h-0 flex-1">
           <HubRowList

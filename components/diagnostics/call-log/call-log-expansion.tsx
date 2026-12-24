@@ -22,14 +22,14 @@ function noteText(note: BodyNote): string {
   }
 }
 
-function Body({ body }: { body: BodyDisplay }): ReactElement | null {
+function Body({ body, copyLabel }: { body: BodyDisplay; copyLabel: string }): ReactElement | null {
   switch (body.kind) {
     case 'none':
       return null
     case 'json':
-      return <JSONBlock data={body.data} />
+      return <JSONBlock data={body.data} copyLabel={copyLabel} />
     case 'text':
-      return <JSONBlock text={body.text} />
+      return <JSONBlock text={body.text} copyLabel={copyLabel} />
     case 'note':
       return (
         <Text size="xs" variant="muted" className="py-2 italic">
@@ -57,8 +57,11 @@ function Section({ section }: { section: CallSection }): ReactElement {
     case 'request':
       return (
         <View>
-          <JSONBlock data={section.meta} />
-          <Body body={section.body} />
+          <JSONBlock
+            data={section.meta}
+            copyLabel={t('diagnostics:calls.expansion.copy.request')}
+          />
+          <Body body={section.body} copyLabel={t('diagnostics:calls.expansion.copy.requestBody')} />
         </View>
       )
     case 'waiting':
@@ -84,8 +87,12 @@ function Section({ section }: { section: CallSection }): ReactElement {
                 ? t('diagnostics:calls.durationToHeaders', { duration })
                 : duration,
             }}
+            copyLabel={t('diagnostics:calls.expansion.copy.response')}
           />
-          <Body body={section.body} />
+          <Body
+            body={section.body}
+            copyLabel={t('diagnostics:calls.expansion.copy.responseBody')}
+          />
         </View>
       )
     }
@@ -93,14 +100,16 @@ function Section({ section }: { section: CallSection }): ReactElement {
       return (
         <View>
           <Divider label={t('diagnostics:calls.expansion.error')} />
-          <JSONBlock data={section.meta} />
-          <Body body={section.body} />
+          <JSONBlock data={section.meta} copyLabel={t('diagnostics:calls.expansion.copy.error')} />
+          <Body
+            body={section.body}
+            copyLabel={t('diagnostics:calls.expansion.copy.responseBody')}
+          />
         </View>
       )
   }
 }
 
-/** A call's request, then its response, wait or error, each block with its own Copy. */
 export function CallLogExpansion({ call }: { call: HttpCall }): ReactElement {
   return (
     <View className="gap-1">

@@ -1,16 +1,23 @@
-import { useMemo, type ReactElement, type ReactNode } from 'react'
+import { useMemo, type ReactElement } from 'react'
 import { View } from 'react-native'
 
 import { JSONViewer } from '@/components/compounds/json-viewer'
 import { JSONBlock } from '@/components/ui/json-block'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
-import type { LogEntry, LogLevel } from '@/lib/diagnostics'
+import type { LogEntry, LogKind, LogLevel } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import { formatClock } from '../format'
-import { PhoneRow, RowControls, RowDisclosure, TIME_CLASS, useRowSheet } from '../row-disclosure'
+import {
+  PhoneRow,
+  RowControls,
+  RowDisclosure,
+  TIME_CLASS,
+  useRowSheet,
+  type RowActionProps,
+} from '../row-disclosure'
 import { RowChip, RowText } from '../row-text'
 import { fieldsPreview, kindParts, logFieldsDisplay, logLevelTone } from './logs-model'
 
@@ -20,18 +27,23 @@ export type LogRowProps = {
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   showActionChip: boolean
-  /** Beside the trigger on tablet and desktop; on phone the same action is `sheetAction`. */
-  trailingAction?: ReactNode
-  /** One header action in the phone Sheet; a press closes the Sheet first. */
-  sheetAction?: { label: string; onPress: () => void }
-}
+} & RowActionProps
 
 const LOG_ROW_TEST_ID = 'diagnostics-log-row'
 // Fixed, and wider than any level's chip at any density, so the kinds start in line.
 const LEVEL_COLUMN_CLASS = 'w-20 shrink-0 items-start'
 // One width, so the previews start in line; two lines hold the longest kind within the row's
-// height. It alone gives way in a narrow pane, by the same amount in every row.
+// height. Of the fixed columns it alone gives way, by the same amount in every row.
 const KIND_COLUMN_CLASS = 'w-56 min-w-0 shrink'
+// Past what a desktop line draws, so the row's name takes in no whole stack. Cut in the middle: a
+// main-process entry tells its origin in its last field.
+const PREVIEW_HEAD = 240
+const PREVIEW_TAIL = 60
+
+function cappedPreview(preview: string): string {
+  if (preview.length <= PREVIEW_HEAD + PREVIEW_TAIL) return preview
+  return `${preview.slice(0, PREVIEW_HEAD)}…${preview.slice(-PREVIEW_TAIL)}`
+}
 
 function LevelChip({ level }: { level: LogLevel }): ReactElement {
   return <RowChip tone={logLevelTone(level)}>{t(`diagnostics:logs.row.levels.${level}`)}</RowChip>
@@ -42,7 +54,7 @@ function KindText({
   numberOfLines,
   className,
 }: {
-  kind: string
+  kind: LogKind
   numberOfLines?: number
   className?: string
 }): ReactElement {
@@ -53,11 +65,9 @@ function KindText({
       numberOfLines={numberOfLines}
       className={cn('font-mono font-normal', className)}
     >
-      {subsystem !== '' ? (
-        <RowText variant="muted" className="font-mono font-normal">
-          {`${subsystem}.`}
-        </RowText>
-      ) : null}
+      <RowText variant="muted" className="font-mono font-normal">
+        {`${subsystem}.`}
+      </RowText>
       <Text size="xs" className="font-mono font-normal text-fg-primary">
         {event}
       </Text>
@@ -65,7 +75,7 @@ function KindText({
   )
 }
 
-function LogFields({ fields }: { fields: Record<string, unknown> }): ReactElement {
+function LogFields({ fields }: { fields: Readonly<Record<string, unknown>> }): ReactElement {
   const display = useMemo(() => logFieldsDisplay(fields), [fields])
   return (
     <View className="gap-1">
@@ -84,7 +94,7 @@ function LogFields({ fields }: { fields: Record<string, unknown> }): ReactElemen
 }
 
 function LogCells({ entry }: { entry: LogEntry }): ReactElement {
-  const preview = useMemo(() => fieldsPreview(entry.fields), [entry.fields])
+  const preview = useMemo(() => cappedPreview(fieldsPreview(entry.fields)), [entry.fields])
   return (
     <>
       <RowText variant="muted" className={TIME_CLASS}>

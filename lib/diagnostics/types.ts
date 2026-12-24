@@ -31,7 +31,7 @@ type EvictedBodies = { request: true; response?: true } | { request?: true; resp
 type HttpCallEnd = { endedAt: number; durationMs: number } & (
   | { bodiesEvicted?: never; evictedBodies?: never }
   // Byte pressure stripped both bodies; `evictedBodies` names those the row held until then.
-  | { bodiesEvicted: true; evictedBodies: EvictedBodies }
+  | ({ bodiesEvicted: true; evictedBodies: EvictedBodies } & Absent<'requestBody' | 'responseBody'>)
 )
 
 export type HttpCallBody =

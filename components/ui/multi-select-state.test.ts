@@ -17,6 +17,13 @@ const OPTIONS: MultiSelectOption[] = [
   { value: 'embedder' },
 ]
 
+it('takes an element as an option leading mark, never text', () => {
+  // Held by `pnpm typecheck`: text outside a Text crashes on native.
+  // @ts-expect-error a string is no element.
+  const option: MultiSelectOption = { value: 'classifier', leading: '!' }
+  expect(option.value).toBe('classifier')
+})
+
 describe('normalizeSelection', () => {
   it('coerces an array to a Set', () => {
     const result = normalizeSelection(['classifier', 'retrieval'], OPTIONS)

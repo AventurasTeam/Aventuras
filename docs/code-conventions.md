@@ -309,6 +309,12 @@ as it ships. A test that calls a component as a plain function fails once
 the component is compiled; call it inside `renderHook`
 ([compiler-hoisted handlers](./implementation/lessons-learned/compiler-hoists-capture-free-handlers.md)).
 
+**A guarded store's subscriber fault fails its test.** The guard
+([Ingress](./observability.md#ingress)) hides a throwing or looping
+component from the code that writes, so the unit and Storybook setups
+fail a test in which it caught a fault. A test that throws on purpose
+calls `allowSubscriberFaults()`.
+
 **Give `beforeEach` a block body.** Vitest treats a **callable**
 return value from `beforeEach` as a teardown callback and invokes it
 after each test. A concise arrow hides one: `mockReset` / `mockClear`

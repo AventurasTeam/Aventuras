@@ -262,7 +262,9 @@ second.
   the tab's held arrival, null in a hub that isn't focused (The
   cross-tab arrival).
 - **The rows**, with their props `expanded`, `onExpandedChange`,
-  `showActionChip`, `trailingAction` and `sheetAction`: `CallLogRow`
+  `showActionChip`, `trailingAction` and `sheetAction` (the last two are
+  `RowActionProps`, `components/diagnostics/row-disclosure.tsx`: both or
+  neither): `CallLogRow`
   (`components/diagnostics/call-log/call-log-row.tsx`) and `LogRow`
   (`components/diagnostics/logs/log-row.tsx`) (Tab 3, Tab 4). 7b.5's
   row host takes the same three C2 props under these names.
@@ -312,7 +314,8 @@ type HubTabId = 'probe' | 'turns' | 'calls' | 'logs' | 'deltas'
 
 type HubSelection =
   | { status: 'none' }
-  | { status: 'resolving'; storyId: string | null; branchId: string | null }
+  | { status: 'resolving'; storyId: string; branchId: null }
+  | { status: 'resolving'; storyId: null; branchId: string }
   | { status: 'ready'; storyId: string; branchId: string; branches: readonly BranchRow[] }
 
 type HubState = {
@@ -395,10 +398,12 @@ type HubState = {
   - A param naming the selected story or one of its branches moves the
     selection in place, with a branch re-read; any other goes through
     `resolving`. A param that resolves to nothing (a deleted branch, a
-    story with no current branch) keeps the stored pick.
+    story with no current branch) keeps the stored pick and logs
+    `app.hub_selection_not_found`.
 - **Without a param** the hub keeps its stored pick, or shows "Pick a
   story" when there is none; canon's "always prompts" is corrected
-  (Canon below). A mount without one calls `refreshSelection(db)`,
+  (Canon below). Each time the route gains focus without one, at mount
+  and on every return, it calls `refreshSelection(db)`,
   which refreshes a ready selection in place: its
   branches are re-read (a fork made in the reader since), a deleted
   story falls to `none`, a deleted branch to the story's current branch.
@@ -428,17 +433,19 @@ replaces an unconsumed one.
 ```ts
 type HubArrival =
   | { tab: 'calls' | 'logs'; actionId: string; focusEntryId?: string }
-  | { tab: 'deltas'; actionId: string }
+  | { tab: 'deltas'; actionId: string; focusBranchId?: never; focusDeltaId?: never }
   | { tab: 'deltas'; actionId: string; focusBranchId: string; focusDeltaId: string }
-  | { tab: 'turns'; actionId: string }
-  | { tab: 'turns'; focusBranchId: string; focusDeltaId: string } // a user edit: no run
+  | { tab: 'turns'; actionId: string; focusBranchId?: never; focusDeltaId?: never }
+  | { tab: 'turns'; actionId?: never; focusBranchId: string; focusDeltaId: string } // a user edit: no run
 
 type PendingArrival =
   | Extract<HubArrival, { tab: 'deltas' }>
-  | (Extract<HubArrival, { tab: 'turns' }> & {
-      targetBranchId: string | null
-      resolution: 'resolving' | 'ready' | 'aged-out'
-    })
+  | (Extract<HubArrival, { tab: 'turns' }> &
+      (
+        | { targetBranchId: string; resolution: 'resolving' | 'ready' }
+        // No resident capture (a null target), or a branch whose story can't be read.
+        | { targetBranchId: string | null; resolution: 'aged-out' }
+      ))
 ```
 
 The delta forms carry both focus fields or neither. 7b.7 adds a
@@ -574,7 +581,7 @@ Tabs, and any detail a tab pushes, are state.
   back to gets the new param set on it
   (`hooks/use-surface-navigate.ts:63-68`) and applies it the same way;
   uncleared, the same story's param arriving again would change nothing.
-  A mount with no param runs the mount refresh. While the gate is off
+  Gaining focus with no param runs the refresh. While the gate is off
   neither happens; both wait for it to turn on.
   `components/diagnostics/use-hub-params.ts` takes the params, the
   clear and the gate as arguments, so a unit test drives it.
@@ -668,7 +675,8 @@ Tabs, and any detail a tab pushes, are state.
   - **Its accessible label** is the count, and for a non-neutral tone
     the tone's meaning after it, from the `diagnostics` namespace: `42`
     when neutral, else `42` followed by `warnings present` or
-    `errors present`. Severity is never colour alone.
+    `errors present`. A non-neutral pill also leads with a decorative
+    glyph, so severity is never colour alone.
   - **It reports that label** with `reportBadgeLabel(tab, text)`, again
     when it changes, and releases the report on unmount, so the Select's
     descriptions follow whichever badge is mounted. In the Select form a
@@ -733,13 +741,13 @@ Tabs, and any detail a tab pushes, are state.
     master-off state's link. The shipped check skips itself with no
     `story` prop (`:84`), so mounting the menu on the hub as it stands
     would open the hole for `Open App Settings` too.
-  - **One helper, one hook.** `appSettingsOnStoryStack`
-    (`hooks/story-stack.ts:67-75`) is generalised to take the route
-    names it looks for; `reusesAppSettings` (`:82-92`), its other
-    caller, keeps its behaviour, which pushes with no open story and so
-    can't stand in for the rule. The decision and the navigation live in
-    one hook (the plan names it) that the menu's two entries and the
-    route's master-off link share.
+  - **One helper, one hook.** `surfaceOnStoryStack`
+    (`hooks/story-stack.ts`) takes the route names it looks for;
+    `reusesAppSettings`, its other caller, keeps its behaviour, which
+    pushes with no open story and so can't stand in for the rule. The
+    decision and the navigation live in one hook,
+    `useAboveStoryNavigate`, which derives the names from the link and
+    which the menu's two entries and the route's master-off link share.
   - The entry still runs inside `beforeNavigate`, never
     `beforeLeaveStory`.
 - **Absent on the hub.** On `diagnostics/index` the menu omits
@@ -771,7 +779,7 @@ edited (Canon below).
   codes (`success`, `info`, `warning`, `danger`), and 7b.6's outcome
   chips (`success`, `warning`, `danger`).
 - **A leading mark on MultiSelect options.** `MultiSelectOption`
-  (`components/ui/multi-select-state.ts:1-5`) gains `leading?: ReactNode`,
+  (`components/ui/multi-select-state.ts`) gains `leading?: ReactElement`,
   rendered before the row's label, for the Status range's severity dots.
   The primitive stays policy-neutral.
 - **JSONViewer slots.** `JSONViewer`
@@ -877,9 +885,13 @@ over `httpCalls`, newest `startedAt` first.
     expanded: boolean // inline on tablet and desktop; the Sheet on phone
     onExpandedChange: (expanded: boolean) => void
     showActionChip: boolean // C2
-    trailingAction?: ReactNode // C2: the inspector's ↗, beside the row on tablet and desktop
-    sheetAction?: { label: string; onPress: () => void } // C2: the same action in the phone Sheet's header
-  }
+  } & RowActionProps
+
+  // C2, both or neither: the inspector's ↗ beside the row on tablet and desktop, and the same
+  // action in the phone Sheet's header.
+  type RowActionProps =
+    | { trailingAction: ReactElement; sheetAction: { label: string; onPress: () => void } }
+    | { trailingAction?: undefined; sheetAction?: undefined }
   ```
 
   The Call log host keeps `expanded` in its slot on tablet and desktop
@@ -1620,9 +1632,9 @@ The developer hasn't ruled on these yet.
   following new rows at the top, which would unmount the row and its
   Sheet. Alternative: the tab hosts the phone Sheet outside the list,
   which changes the row contract 7b.6 embeds.
-- **A diagnostics-store subscriber's fault never reaches the code that
-  records;** it is reported on the console, once a burst
-  (`lib/diagnostics/core/store.ts`,
+- **A store subscriber's fault never reaches the code that writes,** on
+  the diagnostics store and the hub's alike; it is reported on the
+  console, once a burst (`lib/diagnostics/core/guard-subscribers.ts`,
   [Ingress](../../../../observability.md#ingress)). Zustand runs
   subscribers inside the write, so React's "Maximum update depth
   exceeded" from the hub came out of 7b.1's `beginCall` on the
@@ -1731,13 +1743,14 @@ The tablet tier is the same AVD at `wm density 200`.
   when arriving calls pushed its row out of `FlatList`'s window. Later
   rounds fixed, on native, arrivals and holds in a list shorter than
   the screen, the row's place after an arrival, and React's
-  update-depth error under a steady stream of calls.
+  update-depth error under a steady stream of calls. The phone call
+  row's method cell grows with its text, so `DELETE` and `OPTIONS` keep
+  to one line.
 - **Not run.** A `debug` log row (debug capture is off in the seed); a
   real `DELETE` call (no code sends one); a fling up over rows never
   drawn (the list had drawn every row above); TalkBack (names were
   read from UI dumps); a release build or a physical phone.
-- **Left as it is.** All but the first are filed in
-  [triage](../../../triage.md#inbox).
+- **Left as it is.** All are filed in [triage](../../../triage.md#inbox).
   - On a native tablet, pressing a row below an open one whose header
     is off screen moves the pressed header by the closing body's height
     (4,729 px, measured before the native hold landed). A native scroll
@@ -1748,7 +1761,6 @@ The tablet tier is the same AVD at `wm density 200`.
   - Several rows landing in one frame can leave a native list longer
     than the screen blank until the user scrolls.
   - The top bar clips the "g" in "Diagnostics" and "App Settings".
-  - `DELETE` and `OPTIONS` take two lines on the phone call row.
 
 ### The desktop check
 
@@ -1789,8 +1801,14 @@ came back to its tab, open row and scroll place.
   as a drag or opening another row does on native, and web gives up
   after 120 frames.
 - **7b.5:** its delta viewer takes `sheetAction` in the drawer as well
-  as the phone Sheet, so the one-line title gives way to the button at
-  every tier. Check that it fits, or let it wrap.
+  as the phone Sheet, so the title, two lines at most, gives way to the
+  button at every tier. Check that the time still shows.
+- **7b.5:** its search has no drawn label either: `Toolbar.Search` has no
+  slot for one, and Tab 5's drawing shows none, as Tabs 3 and 4
+  ([Provisional choices](#provisional-choices)).
+- **7b.5:** its empty states would be the third copy of `sameMembers`,
+  the empty-state type and the function that picks one
+  (`call-log/call-log-model.ts`, `logs/logs-model.ts`): share them.
 - **7b.5 and 7b.6:** on an aged-out run, 7b.5's row shows the note and
   sends no arrival, as canon's
   [Row tap behavior](../../../../ui/screens/diagnostics/diagnostics.md#row-tap-behavior)
@@ -1801,10 +1819,12 @@ came back to its tab, open row and scroll place.
   which expects an aged-out arrival from that chip too, is wrong, and
   7b.6 corrects it.
 - **7b.5 to 7b.7:** a slice that replaces a registry entry adds its
-  body's and badge's mocks to `components/diagnostics/tabs.test.ts`
-  and `components/diagnostics/hub-tab-strip.test.tsx`. One that
+  body's and badge's mocks to `tabs.test.ts`, `hub-tab-strip.test.tsx`
+  and `hub-route.test.tsx` (`components/diagnostics/`). One that
   replaces a placeholder also drops its id (`probe`, `turns` or
-  `deltas`) from the `it.each` in `tabs.test.ts`.
+  `deltas`) from the `it.each` in `tabs.test.ts`, deletes its
+  `placeholder.<id>` string, and updates the `placeholderEntry` type
+  test there if it names that id (`turns` does).
 - **7b.5 to 7b.7:** slot types added to `HubSlots` have read-only
   arrays, records and maps.
 - **7b.5 to 7b.7:** a tab or badge that throws as the diagnostics store
@@ -1816,6 +1836,10 @@ came back to its tab, open row and scroll place.
   lines or of calls that finish no longer stops by itself (54 writes
   without the guard; still going at 3,000 with it). One that only
   begins calls ends at 501, once the buffer is full of calls in flight.
+  The hub store has the same guard, so an effect that keeps writing the
+  slot it depends on never stops by itself either (inferred). Both test
+  setups fail a test in which the guard caught a fault
+  ([Testing discipline](../../../../code-conventions.md#testing-discipline)).
 - **7b.6:** `CallLogRow` and `LogRow` already draw the open row's
   raise, tint, rule and primary header text, through `RowDisclosure`.
   Another row type built on it takes them for free when its muted and
@@ -1829,9 +1853,9 @@ came back to its tab, open row and scroll place.
 - **7b.6:** a `ready` arrival and the selection may stop naming the
   same branch: an in-place inspector move does no read, so a later
   `refreshSelection` can move the selection off a deleted branch.
-- **7b.6:** with a `sheetAction`, the phone Sheet's one-line title gets
-  about 103 px of the 288 it needs at 320 px wide, so the host and
-  time are cut. Wrap the title or shorten the label.
+- **7b.6:** the phone Sheet's title wraps to two lines, but a long kind
+  still loses its time beside a `sheetAction`'s button. Shorten the
+  label.
 - **7b.6:** an embedded row's pane needs a minimum width: at 360 px
   with a trailing action, a log row's kind column is 0 px.
 - **7b.6:** a host that holds its own expansion (no `expandedId`) gets
@@ -1851,3 +1875,12 @@ came back to its tab, open row and scroll place.
 - **7b.6:** on web, `HubRowList` can't hold a pressed header once the
   scroll offset reaches zero, near the list's start (61 px to 41 px,
   still in view).
+- **7b.6:** pressing a run chip drops keyboard focus to the page, since
+  the chip's tab unmounts, and an arrival opens its row without moving
+  focus to it.
+- **7b.7:** the reader's probe action opens `/diagnostics` with no
+  `branch` or `story` param: applying one drops a held arrival.
+- **7b.7:** changing `DEFAULT_HUB_TAB` turns red two cases in
+  `tabs.test.ts`, the hardware-back case in `hub-route.test.tsx`, and
+  the seven plays in `hub-view.stories.tsx` that open on the default
+  tab, `DesktopStripOpensOnTurns` first.

@@ -203,6 +203,30 @@ export const HeldReadKeepsTheSelectionResolving: Story = {
   },
 }
 
+/** Two holds at once: a read waits for both releases, in either order; the next one isn't held. */
+export const TwoHoldsBothHoldARead: Story = {
+  render: () => <View />,
+  play: async () => {
+    const answered = fn()
+    for (const last of [0, 1]) {
+      const port = createHubStoryReads(FIXTURE)
+      const releases = [port.hold(), port.hold()]
+      answered.mockClear()
+      const read = port.readBranchStoryId(HUB_STORY_DB, 'br_tower_fork').then(answered)
+
+      releases[1 - last]!()
+      // As above: a read let go early would have answered by the next timer.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(answered).not.toHaveBeenCalled()
+
+      releases[last]!()
+      await read
+      expect(answered).toHaveBeenCalledWith('story_tower')
+      expect(await port.readBranchStoryId(HUB_STORY_DB, 'br_harbor_main')).toBe('story_harbor')
+    }
+  },
+}
+
 /** Tablet keeps both labelled pickers. */
 export const TabletRowHasBothPickers: Story = {
   globals: { viewport: { value: 'tablet' } },
@@ -241,25 +265,28 @@ export const ConnectedListsStoriesWithACurrentBranch: Story = {
   },
   play: async () => {
     const read = spyOn(reads, 'readStoryBranches')
-    // Hydrated after the mount, as on a deep link; id order differs from title order.
+    // Hydrated after the mount, as on a deep link; id order differs from title order, and decides
+    // between two stories of one title.
     await rehydrateStories(
       storiesRead([
         { id: 'story_tower', title: 'The Tower of Aria', currentBranchId: 'br_tower_main' },
         { id: 'story_draft', title: 'An Unfinished Draft', currentBranchId: null },
+        { id: 'story_harbor_2', title: 'Harbor Lights', currentBranchId: 'br_harbor_2' },
         { id: 'story_harbor', title: 'Harbor Lights', currentBranchId: 'br_harbor_main' },
         { id: 'story_zephyr', title: 'Amber Coast', currentBranchId: 'br_zephyr_main' },
       ]),
     )
 
     await userEvent.click(storyTrigger())
-    expect(await optionNames()).toEqual(['Amber Coast', 'Harbor Lights', 'The Tower of Aria'])
+    const titles = ['Amber Coast', 'Harbor Lights', 'Harbor Lights', 'The Tower of Aria']
+    expect(await optionNames()).toEqual(titles)
 
-    await userEvent.click(screen.getByRole('option', { name: 'The Tower of Aria' }))
+    await userEvent.click(screen.getAllByRole('option', { name: 'Harbor Lights' })[0]!)
     await waitFor(() =>
       expect(diagnosticsHubStore.getHub().selection).toMatchObject({
         status: 'ready',
-        storyId: 'story_tower',
-        branchId: 'br_tower_main',
+        storyId: 'story_harbor',
+        branchId: 'br_harbor_main',
       }),
     )
     expect(read.mock.calls[0]?.[0]).toBe(db)

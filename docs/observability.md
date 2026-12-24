@@ -95,14 +95,15 @@ singletons living in the renderer's `diagnosticsStore` module:
 Each sink no-ops at function entry when the master gate is off.
 No middleware. No bus subscription.
 
-A subscriber's fault never reaches the code that records. Zustand runs
-the store's subscribers inside the write, the hub's React ones
-included, so `diagnosticsStore.subscribe`
-(`lib/diagnostics/core/store.ts`) catches what each one throws: the
-write stands, the subscribers after it still hear of it, and the one
-that threw misses that update. The fault goes to `console.error`, not
-`logger`, which writes to the same store. It's reported once a burst: a
-fault within a second of the last one isn't reported.
+A subscriber's fault never reaches the code that writes. Zustand runs
+a store's subscribers inside the write, the hub's React ones included,
+so `guardSubscribers` (`lib/diagnostics/core/guard-subscribers.ts`)
+catches what each one throws, for `diagnosticsStore` and the hub's
+view-state store alike: the write stands, the subscribers after it
+still hear of it, and the one that threw misses that update. The fault
+goes to `console.error`, not `logger`, which writes to a guarded store.
+It's reported once a burst, per store: a fault within a second of that
+store's last one isn't reported.
 
 ### Lifecycle
 
@@ -493,7 +494,13 @@ convention, and the expectation that subsystems route through
   mounted in time or its row gone after a refresh, with `cause`
   (`section`, `row` or `anchor`), `providerId` and, for `edit=window`,
   `modelId`; a landing a newer one replaced, or one the tab's hiding
-  ended, logs nothing). `row_signals_read_failed`
+  ended, logs nothing). `hub_selection_read_failed` (warn,
+  `lib/stores/ui/diagnostics-hub-selection.ts`: a read of the hub's
+  selection threw, with `step` (`param`, `pick`, `refresh` or
+  `arrival`), the `storyId` or `branchId` asked for, both on a re-read
+  in place, and `error`) and `hub_selection_not_found` (warn, the same
+  file: a param, pick or arrival found no story or branch, with `step`
+  and the id; the earlier selection stays). `row_signals_read_failed`
   (`hooks/use-row-signals.ts`, a bounded-read failure),
   `entry_index_read_failed` (`hooks/use-entry-index.ts`, same shape),
   `chapter_progress_read_failed` (`hooks/use-chapter-progress.ts`, same
@@ -1689,7 +1696,10 @@ a copy bounded by the cap, with no head-pointer rotation. A call's
 begin and completion also sum the rows' byte estimates, and a full
 buffer or an exceeded ceiling adds one pass over the rows to order them
 by tier. Zustand selector-based subscribers re-render only when their
-slice changes — UI cost scales with what's visible, not buffer churn.
+slice changes. A write to the slice an open hub tab lists re-renders the
+rows it shows (on web; native rows are memoized). A search typed in the
+Call log also scans the held calls' URLs and request bodies again on
+each write, so that cost grows with the buffer.
 
 **Master gate OFF → all sinks no-op at function entry**, except the
 `ALWAYS_RECORDED` kinds' store write (Console mirroring, above). A

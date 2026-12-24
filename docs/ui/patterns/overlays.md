@@ -238,7 +238,7 @@ Primitive-layer additions on top of that contract:
   slow device, still reaches the row, and so does a keyboard's Enter
   on the row that holds focus. So a row that runs an action once per
   opening also takes `useOncePerOpening`'s claim, as `OverflowMenu`,
-  `ActionsMenu` and Add provider do.
+  `ActionsMenu`, Add provider and the JSON viewer's header action do.
 
 **Token consumption.** Surface tokens (`--bg-overlay`,
 `--border-strong`, scrim) and radius tokens (`--radius-lg` on the

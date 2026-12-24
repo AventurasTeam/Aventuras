@@ -12,6 +12,8 @@ import {
   CALL_STATES,
   diagnosticsHubStore,
   STATUS_BUCKETS,
+  withCallShown,
+  withoutPendingFocus,
   type CallLogSlot,
   type CallState,
   type StatusBucket,
@@ -26,7 +28,6 @@ import { TurnTag } from '../turn-tag'
 import { useListExpansion } from '../use-list-expansion'
 import {
   callEmptyState,
-  callFiltersAtDefault,
   callMatches,
   clearCallFilters,
   focusHiddenBySearch,
@@ -93,26 +94,32 @@ function CallLogToolbar({
     <Toolbar className="px-3">
       <Toolbar.Search
         value={slot.search}
-        onChange={(search) => setCalls((current) => ({ ...current, search, focusId: null }))}
+        onChange={(search) => setCalls((current) => ({ ...withoutPendingFocus(current), search }))}
         placeholder={t('diagnostics:calls.search.placeholder')}
         scope={[t('diagnostics:calls.search.scopeUrl'), t('diagnostics:calls.search.scopeBody')]}
       />
       <Toolbar.FilterChips>
-        <Text size="xs" variant="muted">
-          {t('diagnostics:calls.filter.state')}
-        </Text>
-        {CALL_STATES.map((state) => (
-          <Chip
-            key={state}
-            tone={STATE_TONE[state]}
-            selected={slot.states.includes(state)}
-            onPress={() =>
-              setCalls((current) => ({ ...current, states: toggled(current.states, state) }))
-            }
-          >
-            {t(`diagnostics:calls.filter.states.${state}`)}
-          </Chip>
-        ))}
+        <View
+          role="group"
+          aria-label={t('diagnostics:calls.filter.state')}
+          className="shrink flex-row flex-wrap items-center gap-2"
+        >
+          <Text size="xs" variant="muted">
+            {t('diagnostics:calls.filter.state')}
+          </Text>
+          {CALL_STATES.map((state) => (
+            <Chip
+              key={state}
+              tone={STATE_TONE[state]}
+              selected={slot.states.includes(state)}
+              onPress={() =>
+                setCalls((current) => ({ ...current, states: toggled(current.states, state) }))
+              }
+            >
+              {t(`diagnostics:calls.filter.states.${state}`)}
+            </Chip>
+          ))}
+        </View>
         <MultiSelect
           prefix={t('diagnostics:calls.filter.source')}
           options={sources}
@@ -145,18 +152,19 @@ function CallLogToolbar({
   )
 }
 
-function CallLogEmpty({ state, slot }: { state: CallEmptyState; slot: CallLogSlot }): ReactElement {
-  switch (state) {
+function CallLogEmpty({ state }: { state: CallEmptyState }): ReactElement {
+  switch (state.kind) {
     case 'buffer-empty':
       return <FilterEmptyState title={t('diagnostics:calls.empty.buffer')} />
     case 'focus-hidden':
       return (
         <FilterEmptyState
-          title={t('diagnostics:calls.empty.focusHidden', { search: slot.search })}
+          title={t('diagnostics:calls.empty.focusHidden', { search: state.search })}
           actions={[
             {
               label: t('diagnostics:calls.empty.clearUrl'),
-              onPress: () => setCalls((current) => ({ ...current, search: '' })),
+              onPress: () =>
+                setCalls((current) => ({ ...withCallShown(current, state.focus), search: '' })),
             },
           ]}
         />
@@ -177,10 +185,10 @@ function CallLogEmpty({ state, slot }: { state: CallEmptyState; slot: CallLogSlo
       return (
         <FilterEmptyState
           title={t('diagnostics:calls.empty.filtersWithTag', {
-            id: shortActionId(slot.actionId ?? ''),
+            id: shortActionId(state.actionId),
           })}
           actions={[
-            ...(callFiltersAtDefault(slot)
+            ...(state.othersAtDefault
               ? []
               : [
                   {
@@ -225,14 +233,14 @@ export function CallLogTab(): ReactElement {
     total: calls.length,
     visible: visible.length,
     slot,
-    focusHidden: focusHiddenBySearch(calls, slot),
+    hiddenFocus: focusHiddenBySearch(calls, slot),
   })
 
   return (
     <View className="flex-1 gap-3 pt-3">
       <CallLogToolbar slot={slot} sources={sources} />
       {emptyState !== null ? (
-        <CallLogEmpty state={emptyState} slot={slot} />
+        <CallLogEmpty state={emptyState} />
       ) : (
         <View className="min-h-0 flex-1">
           <HubRowList

@@ -37,7 +37,7 @@ const REOPEN_HUB = 'Close and reopen the hub'
 
 const WAITING = 'Waiting for response…'
 const NO_MATCH = 'No calls match your filters'
-const FOCUS_HIDDEN = 'The URL filter “anthropic” hides the call you came to see.'
+const FOCUS_HIDDEN = 'The URL or body filter “anthropic” hides the call you came to see.'
 const SHEET_TITLE = 'HTTP · GET · api.example.com · 14:02:17'
 // Taller than the frame once expanded.
 const TALL_BODY = JSON.stringify({
@@ -217,7 +217,13 @@ export const FilterRowTones: Story = {
   play: async () => {
     beginCall('call-001')
     await findRow('call-001')
-    await expect(screen.getByText('State')).toBeVisible()
+    const states = screen.getByRole('group', { name: 'State' })
+    await expect(within(states).getByText('State')).toBeVisible()
+    await expect(
+      within(states)
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['in-flight', 'completed', 'failed'])
     await expect(button('in-flight')).toHaveClass('bg-fg-primary')
     await expect(button('completed')).toHaveClass('bg-success')
     await expect(button('failed')).toHaveClass('bg-danger')
@@ -377,11 +383,11 @@ export const FiltersHideAllWithTurn: Story = {
     await expect(searchField()).toHaveValue('')
     await expect(screen.getByText('Turn: a1b2c3')).toBeVisible()
 
-    await userEvent.type(searchField(), 'zzz')
+    await userEvent.type(searchField(), ' zzz ')
     await userEvent.click(await findButton('Clear actionId'))
     await expectText(NO_MATCH)
     await expect(screen.queryByText('Turn: a1b2c3')).toBeNull()
-    await expect(searchField()).toHaveValue('zzz')
+    await expect(searchField()).toHaveValue(' zzz ')
     await userEvent.click(button('Clear filters'))
     await expectRows(['call-other', 'call-tagged'])
   },
@@ -416,6 +422,61 @@ export const FocusHiddenBySearch: Story = {
   },
 }
 
+/** `Clear URL` lands the arrival though filters changed since hide its call too. */
+export const ClearUrlShowsAFocusOtherFiltersHide: Story = {
+  play: async () => {
+    const id = beginCall('call-focus', { actionId: 'act_f00d0001' })
+    completeCall(id, 200)
+    beginCall('call-other', { actionId: 'act_f00d0001', source: 'provider:p2' })
+    await expectRows(['call-other', 'call-focus'])
+    await userEvent.type(searchField(), 'anthropic')
+    await arriveCalls('act_f00d0001', id)
+    await expectText(FOCUS_HIDDEN)
+    await userEvent.click(button('completed'))
+    await userEvent.click(button('failed'))
+    await openMenu('Source: all', 'provider:p1')
+    await userEvent.click(option('provider:p1'))
+    await closeMenu()
+    await openMenu('Status: all', '2xx')
+    await userEvent.click(option('2xx'))
+    await userEvent.click(option('5xx'))
+    await closeMenu()
+    await expect(button('Status: 3 of 5')).toBeVisible()
+
+    await userEvent.click(button('Clear URL'))
+    await expectRows(['call-other', 'call-focus'])
+    await expectFocusDone()
+    await expect(within(callRow('call-focus')).getByText(/"status": 200/)).toBeVisible()
+    // Its own values are back; what else the user hid stays hidden.
+    await expectPressed('completed', true)
+    await expectPressed('failed', false)
+    await expect(button('Source: all')).toBeVisible()
+    await expect(button('Status: 4 of 5')).toBeVisible()
+    await expect(screen.getByText('Turn: f00d00')).toBeVisible()
+  },
+}
+
+/** Phone, no other row to show: the Sheet opens at `Clear URL`, and a removed tag stays removed. */
+export const PhoneClearUrlOpensTheOnlyRowsSheet: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const id = beginCall('call-phone', { actionId: 'act_9a9a9a01' })
+    await findRow('call-phone')
+    await userEvent.type(searchField(), 'anthropic')
+    await arriveCalls('act_9a9a9a01', id)
+    await expectText(FOCUS_HIDDEN)
+    await userEvent.click(button('in-flight'))
+    await userEvent.click(button('Remove'))
+    await expect(slotNow().actionId).toBeNull()
+
+    await userEvent.click(button('Clear URL'))
+    await expectSheet()
+    await expectFocusDone()
+    await expect(slotNow().actionId).toBeNull()
+  },
+}
+
 /** Typing in the search drops the focus, so the focus-hidden state gives way. */
 export const TypingInTheSearchDropsTheFocus: Story = {
   play: async () => {
@@ -427,6 +488,8 @@ export const TypingInTheSearchDropsTheFocus: Story = {
     await userEvent.type(searchField(), 'x')
     await expectText('No calls match your filters for Turn f00d00')
     await expect(slotNow().focusId).toBeNull()
+    // The row the arrival opened closes with it.
+    await expect(slotNow().expandedId).toBeNull()
   },
 }
 
@@ -506,6 +569,23 @@ export const OneRowOpenKeptAcrossAReopen: Story = {
     await userEvent.click(rowTrigger('call-002'))
     await waitFor(() => expect(screen.queryByText(WAITING)).toBeNull(), WAIT)
     await expect(slotNow().expandedId).toBeNull()
+  },
+}
+
+/** A row open while its call is in flight keeps its element, open, and shows the response. */
+export const AnOpenRowStaysOpenAsItsCallCompletes: Story = {
+  play: async () => {
+    const id = beginCall('call-live')
+    await findRow('call-live')
+    await userEvent.click(rowTrigger('call-live'))
+    await waitFor(() => expect(within(callRow('call-live')).getByText(WAITING)).toBeVisible(), WAIT)
+    const row = callRow('call-live')
+
+    completeCall(id, 200)
+    await expectShown(() => within(callRow('call-live')).getByText(/"status": 200/))
+    await expect(callRow('call-live')).toBe(row)
+    await expect(rowTrigger('call-live')).toHaveAttribute('aria-expanded', 'true')
+    await expect(screen.queryByText(WAITING)).toBeNull()
   },
 }
 

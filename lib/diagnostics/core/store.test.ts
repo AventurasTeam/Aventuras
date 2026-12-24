@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'v
 import { __resetDiagnosticsGate, configureDiagnosticsGate } from './gate'
 import { logger } from './logger'
 import { clearBuffers, diagnosticsStore, getDiagnosticsSnapshot } from './store'
+import { allowSubscriberFaults } from '../__tests__/subscriber-faults'
 import { HTTP_BODIES_BYTE_CEILING_DESKTOP, setHttpBodyByteCeiling } from '../sinks/http-body-bytes'
 import { httpCallSink } from '../sinks/http-call-sink'
 import { turnCaptureSink } from '../sinks/turn-capture-sink'
@@ -124,6 +125,7 @@ describe('a subscriber that throws', () => {
   }
 
   beforeEach(() => {
+    allowSubscriberFaults()
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
     // The guard's clock outlives a test, so each one starts long after the last fault.
     now += 60_000

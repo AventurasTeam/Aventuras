@@ -117,7 +117,9 @@ from, is written with no delta at all
   [Primitives this slice extends](./04-hub-shell-calls-logs.md#primitives-this-slice-extends)
   (Chip's tone), and the exported rows in
   [Tab 3, Call log](./04-hub-shell-calls-logs.md#tab-3-call-log) and
-  [Tab 4, Logs](./04-hub-shell-calls-logs.md#tab-4-logs);
+  [Tab 4, Logs](./04-hub-shell-calls-logs.md#tab-4-logs), and
+  [For later slices](./04-hub-shell-calls-logs.md#for-later-slices), its
+  notes for this slice;
   [7b.5 → The query layer](./05-delta-log.md#the-query-layer-c4),
   [Refresh: a hook other reads join](./05-delta-log.md#refresh-a-hook-other-reads-join-c4)
   and
@@ -707,7 +709,8 @@ task's files and its unordered pair with Milestone 7c on
     dead-end state for a user edit with no turn; the arrival's additive
     outcome nudge; a Delta log chip whose run has aged out sends no
     arrival, so the inbound sentence keeps the aged-out state for the
-    Call log's and Logs' chips.
+    Call log's and Logs' chips and for the
+    [open capture's action chip](../../../../ui/screens/memory-probe/memory-probe.md#header-strip).
   - Implementation notes: the gantt is percentage-positioned `View`s
     re-rendered by one 200 ms interval, with Reanimated for the pulse
     only; the Deltas query's span is the rule's.
@@ -1064,6 +1067,23 @@ mutate, run, restore with `cp`; never `git stash`):
   burst of rows may jitter on Android. The device check (criterion 21)
   decides; the fallback is to hold inserts while scrolled away from the
   top and show them on return to it.
+- **Open rows the list doesn't know of.** The pane leaves `expandedId`
+  unset so that a Calls row and a Logs row stay open at once
+  ([The detail pane](#the-detail-pane)). On native `HubRowList` holds its
+  place at the top only for the row `expandedId` or `focusId` names, so
+  arriving rows can push an open row out of the window and unmount it,
+  its phone Sheet with it; on web the row isn't kept mounted either
+  ([7b.4 → For later slices](./04-hub-shell-calls-logs.md#for-later-slices)).
+  Default: a `HubRowList` prop that names every open key, each treated
+  as `expandedId` is. Planning settles it. Found at Slice 7b.4's review
+  (2026-12-24).
+- **A newer arrival lost to `consumeArrival()`.** It drops whatever
+  arrival is held, not the one the caller applied. This body consumes
+  after async reads, as 7b.5's does, so an arrival that replaced the
+  first meanwhile is dropped unseen. Probed at Slice 7b.4's review
+  (2026-12-24). Option: `consumeArrival(held)`, which does nothing once
+  `held` is no longer the current one; the signature is in 7b.4's,
+  7b.5's and this doc.
 - **The Logs caveat reads index 0 as the oldest entry.** Scope: in and
   canon
   ([Buffer-truth indication](../../../../ui/screens/diagnostics/diagnostics.md#buffer-truth-indication-on-cross-cut-sections-per-turn-inspector))

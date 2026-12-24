@@ -7,6 +7,7 @@ import {
   EVENT_NAME_REGEX,
   eventNameOf,
   LOG_SUBSYSTEMS,
+  subsystemOf,
   type LogKind,
   type LogSubsystem,
 } from './kinds'
@@ -16,6 +17,15 @@ describe('kinds', () => {
     expect(eventNameOf('pipeline.phase_failed')).toBe('phase_failed')
     expect(eventNameOf('provider.retry_succeeded')).toBe('retry_succeeded')
     expect(eventNameOf('nodot')).toBe('')
+  })
+
+  it('extracts the subsystem half before the first dot', () => {
+    expect(LOG_SUBSYSTEMS.map((subsystem) => subsystemOf(`${subsystem}.event`))).toEqual(
+      LOG_SUBSYSTEMS,
+    )
+    expect(subsystemOf('app.main.event')).toBe('app')
+    // @ts-expect-error a string that may name no known subsystem
+    subsystemOf('nodot' as string)
   })
 
   it('matches snake_case event names and rejects others', () => {

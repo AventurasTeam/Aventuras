@@ -195,6 +195,7 @@ movement. Mixing them confuses the affordance class.
 | Concern                                         | Scratch | Lucide name     |
 | ----------------------------------------------- | ------- | --------------- |
 | Warning / caution                               | `⚠`     | `AlertTriangle` |
+| Error / failure                                 | (none)  | `AlertCircle`   |
 | Confirm / success                               | `✓`     | `Check`         |
 | Close / cancel / dismiss (distinct from delete) | `×`     | `X`             |
 | Lead character indicator                        | `⭐`    | `Star`          |

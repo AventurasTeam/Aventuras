@@ -1,7 +1,7 @@
 import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { ExternalLink } from 'lucide-react-native'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -19,10 +19,12 @@ import { t } from '@/lib/i18n'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { LogRow } from './log-row'
+import type { RowActionProps } from '../row-disclosure'
 import { atTime } from '../stories/at-time'
 import {
   box,
   expectCentredInChip,
+  expectOneLineAtFontScale,
   expectPhoneFrame,
   expectRowOpens,
   expectUnpainted,
@@ -54,8 +56,7 @@ const LONG_KIND = `action_layer.${LONG_EVENT}` as const
 
 type HarnessProps = {
   showActionChip?: boolean
-  trailingAction?: ReactNode
-  sheetAction?: { label: string; onPress: () => void }
+  rowAction?: RowActionProps
   onExpandedChange?: (expanded: boolean) => void
   /** A host that keeps every row open, whatever a row reports. */
   heldOpen?: boolean
@@ -65,8 +66,7 @@ type HarnessProps = {
 
 function RowsHarness({
   showActionChip = true,
-  trailingAction,
-  sheetAction,
+  rowAction,
   onExpandedChange,
   heldOpen = false,
   paneWidth,
@@ -86,8 +86,7 @@ function RowsHarness({
             if (!heldOpen) setOpenId(expanded ? entry.id : null)
           }}
           showActionChip={showActionChip}
-          trailingAction={trailingAction}
-          sheetAction={sheetAction}
+          {...rowAction}
         />
       ))}
     </View>
@@ -98,6 +97,10 @@ const hubNavigation = stubNavigation(true)
 const trailingPress = fn()
 const sheetPress = fn()
 const expandedSpy = fn()
+const ROW_ACTION: RowActionProps = {
+  trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
+  sheetAction: { label: ACTION_LABEL, onPress: sheetPress },
+}
 
 const meta: Meta<typeof RowsHarness> = {
   title: 'Compounds/Diagnostics/LogRow',
@@ -250,6 +253,35 @@ export const MainProcessRow: Story = {
   },
 }
 
+/** A stack stays out of the row's name but for its ends, main's stamp included. */
+export const LongFieldsAreCutInTheRow: Story = {
+  beforeEach: () => {
+    const frames = Array.from(
+      { length: 12 },
+      (_, i) => `    at step${i} (/app/dist/main.js:${i}:15)`,
+    )
+    ingestMainLog({
+      level: 'error',
+      kind: 'app.unhandled_rejection',
+      fields: { error: ['Error: boom', ...frames].join('\n'), id: 'main:0' },
+      emittedAt: T0,
+    })
+  },
+  play: async () => {
+    const row = await firstRow()
+    const preview = within(row).getByText(/^\{"error":"Error: boom/)
+    await expect(preview.textContent!.length).toBeLessThanOrEqual(301)
+    await expect(preview).toHaveTextContent(/….*"id":"main:0","process":"main"\}$/)
+    await expect(triggerOf(row)).toHaveAccessibleName(
+      `${CLOCK} ERROR app.unhandled_rejection ${preview.textContent!.replace(/\s+/g, ' ')}`,
+    )
+
+    await userEvent.click(triggerOf(row))
+    const json = await within(row).findByText(/"process": "main"/, {}, WAIT)
+    for (const step of ['step0 ', 'step6 ', 'step11 ']) await expect(json).toHaveTextContent(step)
+  },
+}
+
 /** Empty fields still expand: `{}` and a muted line. */
 export const EmptyFields: Story = {
   beforeEach: () => {
@@ -327,11 +359,9 @@ export const ChipArrivesIntoTheInspector: Story = {
   },
 }
 
-const trailing = <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />
-
 /** With no chip and a trailing action, the action is the trigger's sibling, never inside it. */
 export const TrailingActionBesideTheTrigger: Story = {
-  args: { showActionChip: false, trailingAction: trailing },
+  args: { showActionChip: false, rowAction: ROW_ACTION },
   beforeEach: () => {
     trailingPress.mockClear()
     seedLevels()
@@ -346,6 +376,14 @@ export const TrailingActionBesideTheTrigger: Story = {
     await expect(screen.queryByLabelText(NO_TURN)).toBeNull()
     // No chip, no column held for one.
     await expect(box(action).left - box(trigger).right).toBeLessThan(8)
+
+    // Held by `pnpm typecheck`: an action given for one tier alone would be missing on the other.
+    // @ts-expect-error no form for the phone Sheet.
+    const wideAlone: RowActionProps = { trailingAction: ROW_ACTION.trailingAction! }
+    // @ts-expect-error no form for tablet and desktop.
+    const phoneAlone: RowActionProps = { sheetAction: ROW_ACTION.sheetAction! }
+    await expect([wideAlone, phoneAlone]).toHaveLength(2)
+
     await userEvent.click(action)
     await expect(trailingPress).toHaveBeenCalledTimes(1)
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
@@ -415,7 +453,7 @@ export const ColumnsAlignAcrossRows: Story = {
 /** The same at the widest density, with a trailing action after the chip's column. */
 export const ColumnsAlignWithATrailingAction: Story = {
   globals: { density: 'comfortable' },
-  args: { trailingAction: trailing },
+  args: { rowAction: ROW_ACTION },
   beforeEach: seedColumns,
   play: async () => {
     const chips = await expectAlignedColumns('comfortable', 13)
@@ -450,6 +488,19 @@ export const NarrowPaneShrinksTheKind: Story = {
       await expect(trigger.scrollWidth).toBeLessThanOrEqual(trigger.clientWidth)
       await expect(box(row).width).toBe(460)
     }
+  },
+}
+
+/** At Android's larger font sizes the clock widens its column instead of breaking in two. */
+export const LargeTextKeepsTheClockWhole: Story = {
+  beforeEach: seedLevels,
+  play: async () => {
+    const row = await firstRow()
+    await expectOneLineAtFontScale(
+      1.3,
+      [within(row).getByText(CLOCK)],
+      within(row).getByText('WARN').parentElement!,
+    )
   },
 }
 
@@ -529,7 +580,7 @@ const PHONE = { viewport: { value: 'mobile1' } }
 /** Phone: two lines, no chevron, no preview, the kind whole across the row, all of it the press. */
 export const PhoneRowShape: Story = {
   globals: { ...PHONE, density: 'comfortable' },
-  args: { trailingAction: trailing },
+  args: { rowAction: ROW_ACTION },
   beforeEach: seedColumns,
   play: async () => {
     await waitForTier('phone', WAIT)
@@ -595,7 +646,7 @@ export const PhoneRowWithNoChip: Story = {
 export const PhoneSheet: Story = {
   globals: PHONE,
   args: {
-    sheetAction: { label: ACTION_LABEL, onPress: sheetPress },
+    rowAction: ROW_ACTION,
     onExpandedChange: expandedSpy,
   },
   beforeEach: () => {

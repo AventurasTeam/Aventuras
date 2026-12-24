@@ -8,7 +8,6 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useEffect, type ReactElement } from 'react'
 
-import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { HubView } from '@/components/diagnostics/hub-view'
 import { HUB_TABS, pushedBackOf } from '@/components/diagnostics/tabs'
@@ -49,14 +48,14 @@ export default function DiagnosticsHubRoute(): ReactElement {
     pushedBackOf(diagnosticsHubStore.getHub(), HUB_TABS)?.stepBack(),
   )
 
-  const aboveStory = useAboveStoryNavigate(undefined)
+  const openAboveStory = useAboveStoryNavigate(undefined)
 
   return (
     <HubView
       entries={HUB_TABS}
       enabled={enabled}
       onLeave={() => router.back()}
-      onOpenSettings={(href) => aboveStory(href, APP_SETTINGS_ROUTE_NAMES)}
+      onOpenSettings={openAboveStory}
       actions={<AppActionsMenu beforeLeaveStory={null} />}
     />
   )

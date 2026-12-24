@@ -1,7 +1,7 @@
 import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { ExternalLink } from 'lucide-react-native'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -22,11 +22,13 @@ import { t } from '@/lib/i18n'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { CallLogRow } from './call-log-row'
+import type { RowActionProps } from '../row-disclosure'
 import { atTime } from '../stories/at-time'
 import {
   box,
   centre,
   expectCentredInChip,
+  expectOneLineAtFontScale,
   expectPhoneFrame,
   expectRowOpens,
   expectUnpainted,
@@ -135,8 +137,7 @@ function onlyCallId(): string {
 
 type HarnessProps = {
   showActionChip?: boolean
-  trailingAction?: ReactNode
-  sheetAction?: { label: string; onPress: () => void }
+  rowAction?: RowActionProps
   onExpandedChange?: (expanded: boolean) => void
   /** A host that keeps every row open, whatever a row reports. */
   heldOpen?: boolean
@@ -145,8 +146,7 @@ type HarnessProps = {
 /** Every call in the buffer, each row with its own open state, reading the live row. */
 function RowsHarness({
   showActionChip = true,
-  trailingAction,
-  sheetAction,
+  rowAction,
   onExpandedChange,
   heldOpen = false,
 }: HarnessProps) {
@@ -171,8 +171,7 @@ function RowsHarness({
           expanded={heldOpen || open.has(call.id)}
           onExpandedChange={(expanded) => toggle(call.id, expanded)}
           showActionChip={showActionChip}
-          trailingAction={trailingAction}
-          sheetAction={sheetAction}
+          {...rowAction}
         />
       ))}
     </View>
@@ -183,6 +182,10 @@ const hubNavigation = stubNavigation(true)
 const trailingPress = fn()
 const sheetPress = fn()
 const phoneExpanded = fn()
+const ROW_ACTION: RowActionProps = {
+  trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
+  sheetAction: { label: ACTION_LABEL, onPress: sheetPress },
+}
 
 const meta: Meta<typeof RowsHarness> = {
   title: 'Compounds/Diagnostics/CallLogRow',
@@ -259,6 +262,17 @@ function chevronTurn(trigger: HTMLElement): number {
   if (column == null) throw new Error('No chevron')
   const { a, b } = new DOMMatrix(getComputedStyle(column).transform)
   return Math.round((Math.atan2(b, a) * 180) / Math.PI)
+}
+
+/** Every block's Copy in order, each named for the block it copies. */
+async function expectCopies(row: HTMLElement, blocks: [string, RegExp][]): Promise<void> {
+  const copies = within(row).getAllByText(t('common:clipboard.copy'))
+  await expect(copies).toHaveLength(blocks.length)
+  for (const [index, [name, content]] of blocks.entries()) {
+    const button = within(row).getByRole('button', { name })
+    await expect(button).toContainElement(copies[index]!)
+    await expect(button.closest('.absolute')!.nextElementSibling).toHaveTextContent(content)
+  }
 }
 
 async function expectNote(container: HTMLElement, note: string): Promise<void> {
@@ -413,6 +427,12 @@ export const ExpansionShowsRequestAndResponse: Story = {
     await expect(response).toHaveTextContent('"duration": "1.84s"')
     await expect(response).not.toHaveTextContent('durationMs')
     await expect(within(row).getByText(/"text": "Hi there"/)).toBeVisible()
+    await expectCopies(row, [
+      ['Copy request', /"method": "POST"/],
+      ['Copy request body', /"content": "Hello"/],
+      ['Copy response', /"status": 200/],
+      ['Copy response body', /"text": "Hi there"/],
+    ])
   },
 }
 
@@ -426,6 +446,7 @@ export const EventStreamBodyStaysText: Story = {
     await userEvent.click(rowTrigger(row))
     await expect(await within(row).findByText(/^event: message_start/, {}, WAIT)).toBeVisible()
     await expect(within(row).queryByText(/"event: message_start/)).toBeNull()
+    await expect(within(row).getByRole('button', { name: 'Copy response body' })).toBeVisible()
   },
 }
 
@@ -529,10 +550,11 @@ export const GetRequestHasNoBody: Story = {
     await expect(getComputedStyle(url).textOverflow).toBe('ellipsis')
     await userEvent.click(rowTrigger(row, /api\.anthropic\.com\/v1\/models/))
     await expect(await within(row).findByText(/"method": "GET"/, {}, WAIT)).toBeVisible()
-    // Request meta, response meta and response body, each with its own Copy.
-    await expect(
-      within(row).getAllByRole('button', { name: t('common:clipboard.copy') }),
-    ).toHaveLength(3)
+    await expectCopies(row, [
+      ['Copy request', /"method": "GET"/],
+      ['Copy response', /"status": 200/],
+      ['Copy response body', /"data": \[\]/],
+    ])
     await expect(within(row).queryByText(REQUEST_EVICTED)).toBeNull()
   },
 }
@@ -582,6 +604,12 @@ export const FailedWithAStatus: Story = {
     await expect(within(row).getByText(/"status": 400/)).toBeVisible()
     await expect(within(row).getByText(/"errorName": "TypeError"/)).toBeVisible()
     await expect(within(row).getByText(/"invalid_request_error"/)).toBeVisible()
+    await expectCopies(row, [
+      ['Copy request', /"method": "POST"/],
+      ['Copy request body', /"content": "Hello"/],
+      ['Copy error', /"errorName": "TypeError"/],
+      ['Copy response body', /"invalid_request_error"/],
+    ])
   },
 }
 
@@ -623,7 +651,7 @@ export const NoActionIdShowsTheEmptyChip: Story = {
 export const TrailingActionBesideTheTrigger: Story = {
   args: {
     showActionChip: false,
-    trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
+    rowAction: ROW_ACTION,
   },
   beforeEach: () => {
     trailingPress.mockClear()
@@ -707,7 +735,7 @@ export const ColumnsAlignAcrossChips: Story = {
 export const ColumnsAlignWithATrailingAction: Story = {
   globals: { density: 'comfortable' },
   args: {
-    trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
+    rowAction: ROW_ACTION,
   },
   beforeEach: seedColumns,
   play: async () => {
@@ -748,6 +776,7 @@ async function expectRowsOpen(colours: typeof OPEN_ROW_LIGHT): Promise<void> {
       colours,
       text: { muted: muted.map(find), secondary: secondary.map(find) },
       filled: () => filled.map((label) => find(label)()),
+      marks: () => within(row).queryAllByLabelText(IN_FLIGHT),
     })
     await expectUnpainted(closedRow, rowTrigger(closedRow, /anthropic/))
     // Closed again, so the next row's body still lands in the window.
@@ -801,8 +830,7 @@ export const TabletExpandsInline: Story = {
 export const PhoneRowOpensItsSheet: Story = {
   globals: { viewport: { value: 'mobile1' } },
   args: {
-    trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
-    sheetAction: { label: ACTION_LABEL, onPress: sheetPress },
+    rowAction: ROW_ACTION,
     onExpandedChange: phoneExpanded,
   },
   beforeEach: () => {
@@ -902,6 +930,36 @@ export const PhoneRowFrameComfortable: Story = {
   beforeEach: seedPhoneRows,
   play: async () => {
     await expectPhoneRows('comfortable')
+  },
+}
+
+const ANDROID_LARGE_TEXT = 1.3
+
+/** The widest cells at a larger font size: none breaks a clock, a method or a duration in two. */
+export const LargeTextKeepsCellsOnOneLine: Story = {
+  beforeEach: seedPhoneRows,
+  play: async () => {
+    const [failed] = await screen.findAllByTestId(CALL_ROW, {}, WAIT)
+    const cell = (text: string) => within(failed!).getByText(text)
+    const chip = within(failed!).getByRole('button', { name: `Turn ${WIDE_ID}` })
+    const url = cell('api.anthropic.com/v1/messages')
+    await expectOneLineAtFontScale(ANDROID_LARGE_TEXT, [cell(CLOCK), cell('DELETE')], url)
+    await expectOneLineAtFontScale(ANDROID_LARGE_TEXT, [cell('<0.01s')], chip)
+  },
+}
+
+/** The same on a 390 px phone, where the line still ends short of the chip. */
+export const LargeTextOnPhone: Story = {
+  globals: { viewport: { value: 'phone390' }, density: 'regular' },
+  beforeEach: seedPhoneRows,
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'regular'), WAIT)
+    const [failed] = await screen.findAllByTestId(CALL_ROW, {}, WAIT)
+    const cell = (text: string) => within(failed!).getByText(text)
+    const chip = within(failed!).getByRole('button', { name: `Turn ${WIDE_ID}` })
+    const status = stateMark(failed!, 'Failed')
+    await expectOneLineAtFontScale(ANDROID_LARGE_TEXT, [cell(CLOCK), cell('DELETE')], status)
+    await expectOneLineAtFontScale(ANDROID_LARGE_TEXT, [cell('<0.01s')], chip)
   },
 }
 

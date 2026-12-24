@@ -1,17 +1,18 @@
-import type { ReactElement, ReactNode } from 'react'
-import { View } from 'react-native'
+import { useId, type ReactElement, type ReactNode } from 'react'
+import { Platform, View } from 'react-native'
 
 import { settingsTabHref } from '@/components/app-settings/settings-links'
 import { ScreenShell } from '@/components/shells/screen-shell'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Text } from '@/components/ui/text'
+import type { AboveStoryHref } from '@/hooks/use-above-story-navigate'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
 import { diagnosticsHubStore } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
 import { FilterEmptyState } from './filter-empty-state'
-import { HubTabStrip } from './hub-tab-strip'
+import { hubTabElementId, HubTabStrip } from './hub-tab-strip'
 import { HubSelectorStrip } from './selector-strip'
 import { activeTabOf, pushedBackOf, type HubTabEntry } from './tabs'
 import { useHeldArrival } from './use-held-arrival'
@@ -24,7 +25,7 @@ export type HubViewProps = {
   enabled: boolean
   onLeave: () => void
   /** The master-off link, given `settingsTabHref('diagnostics')`. */
-  onOpenSettings: (href: string) => void
+  onOpenSettings: (href: AboveStoryHref<'/settings'>) => void
   /** The route's `AppActionsMenu`. */
   actions?: ReactNode
 }
@@ -41,7 +42,7 @@ function HubTitle({ back }: { back: PushedBack | null }) {
   )
 }
 
-function MasterOff({ onOpenSettings }: { onOpenSettings: (href: string) => void }) {
+function MasterOff({ onOpenSettings }: Pick<HubViewProps, 'onOpenSettings'>) {
   return (
     <View className="flex-1 justify-center">
       <FilterEmptyState
@@ -88,12 +89,23 @@ export function HubView({
   actions,
 }: HubViewProps): ReactElement {
   const tier = useTier()
+  // Per hub: a second one can be mounted beneath this one.
+  const panelId = useId()
   const activeId = diagnosticsHubStore.useHub(activeTabOf)
   const pushed = diagnosticsHubStore.useHub((state) => pushedBackOf(state, entries))
   const back = enabled ? pushed : null
   const active = entries.find((entry) => entry.id === activeId)
   // On phone a pushed detail hides the tab picker and the story row, for every tab.
   const showRows = !(tier === 'phone' && back != null)
+  // Not `TabsContent`, whose `Tabs` root would have to come and go with the tier, remounting the body.
+  const panel =
+    Platform.OS === 'web' && tier === 'desktop'
+      ? ({
+          role: 'tabpanel',
+          id: panelId,
+          'aria-labelledby': hubTabElementId(panelId, activeId),
+        } as const)
+      : undefined
   return (
     <ScreenShell
       variant="app"
@@ -106,11 +118,11 @@ export function HubView({
           {showRows ? (
             // The Select form is a bordered box: a gap keeps it off the top bar's border.
             <View className={cn('px-3', tier !== 'desktop' && 'pt-2')}>
-              <HubTabStrip entries={entries} />
+              <HubTabStrip entries={entries} panelId={panelId} />
             </View>
           ) : null}
           {showRows && active?.storyAnchored === true ? <HubSelectorStrip /> : null}
-          <View testID="diagnostics-hub-body" className="flex-1">
+          <View testID="diagnostics-hub-body" className="flex-1" {...panel}>
             {active != null ? <HubBody key={active.id} entry={active} /> : null}
           </View>
         </View>

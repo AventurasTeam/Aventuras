@@ -2,6 +2,7 @@ import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 
 import type { DbCtx } from '@/lib/db'
+import { guardSubscribers } from '@/lib/diagnostics'
 
 import { applyArrival } from './diagnostics-hub-arrival'
 import {
@@ -23,28 +24,30 @@ import type { BranchRow } from '../branches/branches'
 
 export type HubTabId = 'probe' | 'turns' | 'calls' | 'logs' | 'deltas'
 
-/** A ready selection carries the branches it resolved with; `resolving` has one read in flight. */
+/** A ready selection carries the branches it resolved with; `resolving` holds the id asked for. */
 export type HubSelection =
   | { status: 'none' }
-  | { status: 'resolving'; storyId: string | null; branchId: string | null }
+  | { status: 'resolving'; storyId: string; branchId: null }
+  | { status: 'resolving'; storyId: null; branchId: string }
   | { status: 'ready'; storyId: string; branchId: string; branches: readonly BranchRow[] }
 
 /** Delta forms carry both focus fields or neither; the inspector's user-edit form has no run. */
 export type HubArrival =
   | { tab: 'calls' | 'logs'; actionId: string; focusEntryId?: string }
-  | { tab: 'deltas'; actionId: string }
+  | { tab: 'deltas'; actionId: string; focusBranchId?: never; focusDeltaId?: never }
   | { tab: 'deltas'; actionId: string; focusBranchId: string; focusDeltaId: string }
-  | { tab: 'turns'; actionId: string }
-  | { tab: 'turns'; focusBranchId: string; focusDeltaId: string }
+  | { tab: 'turns'; actionId: string; focusBranchId?: never; focusDeltaId?: never }
+  | { tab: 'turns'; actionId?: never; focusBranchId: string; focusDeltaId: string }
 
 /** An arrival held for its tab's body; Call log and Logs apply theirs in `arrive` itself. */
 export type PendingArrival =
   | Extract<HubArrival, { tab: 'deltas' }>
-  | (Extract<HubArrival, { tab: 'turns' }> & {
-      targetBranchId: string | null
-      /** `aged-out`: no resident capture, or a branch whose story can't be read. */
-      resolution: 'resolving' | 'ready' | 'aged-out'
-    })
+  | (Extract<HubArrival, { tab: 'turns' }> &
+      (
+        | { targetBranchId: string; resolution: 'resolving' | 'ready' }
+        // No resident capture (a null target), or a branch whose story can't be read.
+        | { targetBranchId: string | null; resolution: 'aged-out' }
+      ))
 
 export type HubSlots = { calls: CallLogSlot; logs: LogsSlot }
 
@@ -80,6 +83,10 @@ export type HubReads = {
 
 const store = createStore<HubState>()(() => HUB_INITIAL_STATE)
 
+// Zustand runs subscribers inside the write: a throw would come out of whatever wrote, and out of
+// an effect it unmounts the app.
+guardSubscribers(store)
+
 // A failed change restores the last settled selection, so the selection module hears every write.
 store.subscribe((state, prev) => {
   if (state.selection !== prev.selection) noteSelection(state.selection)
@@ -106,12 +113,10 @@ function reportBadgeLabel(tab: HubTabId, text: string): () => void {
   badgeReports.set(tab, [...(badgeReports.get(tab) ?? []), report])
   publishBadgeLabel(tab)
   return () => {
-    const reports = badgeReports.get(tab)
-    if (reports === undefined || !reports.includes(report)) return
-    const rest = reports.filter((held) => held !== report)
-    if (rest.length === 0) badgeReports.delete(tab)
-    else badgeReports.set(tab, rest)
-    publishBadgeLabel(tab)
+    const live = (badgeReports.get(tab) ?? []).filter((held) => held !== report)
+    badgeReports.set(tab, live)
+    // Later, so a badge that releases one text to report the next writes once.
+    queueMicrotask(() => publishBadgeLabel(tab))
   }
 }
 
@@ -155,7 +160,7 @@ export const diagnosticsHubStore = {
   bumpFocusTick: (): void => {
     store.setState((state) => ({ focusTick: state.focusTick + 1 }))
   },
-  /** Returns the release; HubTabBadge alone calls it. */
+  /** Returns the release. */
   reportBadgeLabel,
   reset: (): void => {
     nextSelectionSeq()

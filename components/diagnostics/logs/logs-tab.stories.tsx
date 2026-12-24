@@ -202,7 +202,13 @@ export const DebugChipListedWithCapture: Story = {
   play: async () => {
     seed('warn', 'provider.reply_cut_off')
     await findRow('reply_cut_off')
-    await expect(screen.getByText('Level')).toHaveClass('text-fg-muted')
+    const levels = screen.getByRole('group', { name: 'Level' })
+    await expect(within(levels).getByText('Level')).toHaveClass('text-fg-muted')
+    await expect(
+      within(levels)
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['warn', 'error', 'debug'])
     await expect(button('warn')).toHaveClass('bg-warning')
     await expect(button('error')).toHaveClass('bg-danger')
     await expect(button('debug')).toHaveClass('bg-fg-primary')
@@ -301,8 +307,9 @@ export const KindLevelAndSubsystemFilter: Story = {
     const all = ['retrieval.knn_error', 'provider.reply_cut_off', 'pipeline.phase_timing']
     await expectRows(all)
 
-    await userEvent.type(kindField(), 'Y_CUT')
+    await userEvent.type(kindField(), ' Y_CUT ')
     await expectRows(['provider.reply_cut_off'])
+    await expect(kindField()).toHaveValue(' Y_CUT ')
     await userEvent.clear(kindField())
     await expectRows(all)
 
@@ -443,6 +450,60 @@ export const FocusHiddenByKind: Story = {
   },
 }
 
+/** `Clear Kind` lands the arrival though filters changed since hide its entry too. */
+export const ClearKindShowsAFocusOtherFiltersHide: Story = {
+  beforeEach: () => setDebugCapture(true),
+  play: async () => {
+    const id = seed('error', 'retrieval.knn_error', {
+      fields: { cause: 'unknown' },
+      actionId: 'act_f00d0001',
+    })
+    seed('warn', 'provider.reply_cut_off', { actionId: 'act_f00d0001' })
+    await expectRows(['provider.reply_cut_off', 'retrieval.knn_error'])
+    await userEvent.type(kindField(), 'provider')
+    await arriveLogs('act_f00d0001', id)
+    await expectText(FOCUS_HIDDEN)
+    await userEvent.click(button('error'))
+    await userEvent.click(button('debug'))
+    await openSubsystems('Subsystem: all')
+    await userEvent.click(option('retrieval'))
+    await userEvent.click(option('embedder'))
+    await closeMenu()
+    await expect(button('Subsystem: 11 of 13')).toBeVisible()
+
+    await userEvent.click(button('Clear Kind'))
+    await expectRows(['provider.reply_cut_off', 'retrieval.knn_error'])
+    await expectFocusDone()
+    await expect(within(logRow('knn_error')).getByText(/"cause": "unknown"/)).toBeVisible()
+    // Its own values are back; what else the user hid stays hidden.
+    await expectPressed('error', true)
+    await expectPressed('debug', false)
+    await expect(button('Subsystem: 12 of 13')).toBeVisible()
+    await expect(screen.getByText('Turn: f00d00')).toBeVisible()
+  },
+}
+
+/** Phone, no other row to show: the Sheet opens at `Clear Kind`, and a removed tag stays removed. */
+export const PhoneClearKindOpensTheOnlyRowsSheet: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const id = seed('warn', 'provider.reply_cut_off', { actionId: 'act_9a9a9a01' })
+    await findRow('reply_cut_off')
+    await userEvent.type(kindField(), 'knn')
+    await arriveLogs('act_9a9a9a01', id)
+    await expectText('The Kind filter “knn” hides the entry you came to see.')
+    await userEvent.click(button('warn'))
+    await userEvent.click(button('Remove'))
+    await expect(slotNow().actionId).toBeNull()
+
+    await userEvent.click(button('Clear Kind'))
+    await expectSheet()
+    await expectFocusDone()
+    await expect(slotNow().actionId).toBeNull()
+  },
+}
+
 /** Typing in the Kind drops the focus, so the focus-hidden state gives way. */
 export const TypingInKindDropsTheFocus: Story = {
   play: async () => {
@@ -454,6 +515,8 @@ export const TypingInKindDropsTheFocus: Story = {
     await userEvent.type(kindField(), 'x')
     await expectText('No entries match your filters for Turn f00d00')
     await expect(slotNow().focusId).toBeNull()
+    // The row the arrival opened closes with it.
+    await expect(slotNow().expandedId).toBeNull()
   },
 }
 

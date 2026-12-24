@@ -15,6 +15,7 @@ export {
 } from './sinks/http-body-bytes'
 export { holdGatedLogs, logger, makeLogger } from './core/logger'
 export { ingestMainLog } from './core/ingest-main-log'
+export { guardSubscribers } from './core/guard-subscribers'
 export type { Logger } from './core/logger'
 export {
   clearBuffers,
@@ -31,7 +32,7 @@ export {
 } from './core/gate'
 export { turnCaptureSink } from './sinks/turn-capture-sink'
 export { startStallMeter } from './stall-meter'
-export { LOG_SUBSYSTEMS } from './kinds'
+export { LOG_SUBSYSTEMS, subsystemOf } from './kinds'
 export type { LogKind, LogSubsystem } from './kinds'
 export type {
   HttpCall,

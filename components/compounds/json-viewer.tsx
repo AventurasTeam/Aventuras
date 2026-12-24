@@ -1,6 +1,6 @@
 import { X } from 'lucide-react-native'
-import { useCallback, useId, type ReactNode } from 'react'
-import { View, type ViewStyle } from 'react-native'
+import { Fragment, useCallback, useId, type ReactNode } from 'react'
+import { Platform, View, type ViewStyle } from 'react-native'
 
 import { Button } from '@/components/ui/button'
 import { IconAction } from '@/components/ui/icon-action'
@@ -8,6 +8,7 @@ import { JSONBlock } from '@/components/ui/json-block'
 import { ContextScrollView } from '@/components/ui/scroll-component'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Text } from '@/components/ui/text'
+import { useOncePerOpening } from '@/hooks/use-once-per-opening'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
 
@@ -27,7 +28,7 @@ type JSONViewerProps = {
       title?: never
     }
   | {
-      /** The whole header text, in place of `Raw JSON · <name>`. */
+      /** The whole header text, in place of `Raw JSON · <name>`; wraps to a second line. */
       title: string
       name?: never
     }
@@ -40,13 +41,26 @@ type JSONViewerProps = {
       }
     | {
         /** The body in place of the single `JSONBlock`, inside the same scroll view. */
-        children: ReactNode
+        children: Exclude<ReactNode, undefined>
         data?: never
       }
   )
 
 // A style, not a class: NativeWind never registered gorhom's scroll view.
 const FILL: ViewStyle = { flex: 1 }
+
+// Lets a long kind or host break after a separator: whole, it takes a line of its own and pushes
+// the time past the second. `<wbr>` on web, as it stays out of the text and the dialog's name.
+function breakable(title: string): ReactNode {
+  const parts = title.split(/(?<=[._/])/)
+  if (Platform.OS !== 'web') return parts.join('\u200B')
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 ? <wbr /> : null}
+      {part}
+    </Fragment>
+  ))
+}
 
 export function JSONViewer({
   open,
@@ -64,10 +78,12 @@ export function JSONViewer({
   const showCloseButton = anchor !== 'bottom'
 
   const handleClose = useCallback(() => onOpenChange(false), [onOpenChange])
+  const claimHeaderAction = useOncePerOpening(open)
   const headingId = useId()
 
   // Closed first: the action may take the user elsewhere, and the viewer must not outlive the row.
   const handleHeaderAction = () => {
+    if (!claimHeaderAction()) return
     onOpenChange(false)
     headerAction?.onPress()
   }
@@ -81,8 +97,8 @@ export function JSONViewer({
         <View className="flex-row items-center gap-3 border-b border-border pb-3">
           <View nativeID={headingId} className="min-w-0 flex-1 flex-row items-baseline gap-1">
             {title !== undefined ? (
-              <Text numberOfLines={1} className="min-w-0 shrink font-semibold">
-                {title}
+              <Text numberOfLines={2} className="min-w-0 shrink font-semibold">
+                {breakable(title)}
               </Text>
             ) : (
               <>

@@ -10,7 +10,9 @@ import { cn } from '@/lib/utils'
 import { EMPTY_MARK, shortActionId } from './format'
 import { RowText } from './row-text'
 
-type ActionIdChipProps = { actionId?: string; onPress?: () => void }
+type ActionIdChipProps =
+  | { actionId: string; onPress?: () => void }
+  | { actionId?: undefined; onPress?: never }
 
 const PRESS_CLASS = cn(
   'shrink-0 rounded-sm active:opacity-90',

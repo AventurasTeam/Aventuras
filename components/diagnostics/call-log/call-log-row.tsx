@@ -14,7 +14,14 @@ import { cn } from '@/lib/utils'
 
 import { formatClock, formatDuration, statusBucket } from '../format'
 import { PulseDot } from '../pulse-dot'
-import { PhoneRow, RowControls, RowDisclosure, TIME_CLASS, useRowSheet } from '../row-disclosure'
+import {
+  PhoneRow,
+  RowControls,
+  RowDisclosure,
+  TIME_CLASS,
+  useRowSheet,
+  type RowActionProps,
+} from '../row-disclosure'
 import { RowChip, RowText } from '../row-text'
 import { CallLogExpansion } from './call-log-expansion'
 import { statusBucketTone } from './call-log-model'
@@ -25,11 +32,7 @@ export type CallLogRowProps = {
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   showActionChip: boolean
-  /** Beside the trigger on tablet and desktop; on phone the same action is `sheetAction`. */
-  trailingAction?: ReactNode
-  /** One header action in the phone Sheet; a press closes the Sheet first. */
-  sheetAction?: { label: string; onPress: () => void }
-}
+} & RowActionProps
 
 const CALL_ROW_TEST_ID = 'diagnostics-call-row'
 const IN_FLIGHT_DURATION = '——'
@@ -169,14 +172,14 @@ function WideCallRow({
           <RowText variant="muted" className={TIME_CLASS}>
             {formatClock(call.startedAt)}
           </RowText>
-          <RowText variant="secondary" className={cn(METHOD_CLASS, 'w-12')}>
+          <RowText variant="secondary" className={cn(METHOD_CLASS, 'min-w-12')}>
             {call.method}
           </RowText>
           <Text numberOfLines={1} className={URL_CLASS}>
             {hostAndPath(call.url)}
           </Text>
           <StatusSlot call={call} />
-          <DurationCell call={call} width="w-14" />
+          <DurationCell call={call} width="min-w-14" />
         </>
       }
       beside={
@@ -209,11 +212,11 @@ function PhoneCallRow({
           <RowText variant="muted" className={TIME_CLASS}>
             {formatClock(call.startedAt)}
           </RowText>
-          <RowText variant="secondary" className={cn(METHOD_CLASS, 'w-11')}>
+          <RowText variant="secondary" className={cn(METHOD_CLASS, 'min-w-11')}>
             {call.method}
           </RowText>
           <StatusSlot call={call} />
-          <DurationCell call={call} width="w-12" />
+          <DurationCell call={call} width="min-w-12" />
         </>
       }
       secondLine={<Text className="font-mono text-xs font-normal text-fg-primary">{call.url}</Text>}

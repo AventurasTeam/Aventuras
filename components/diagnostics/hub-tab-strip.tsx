@@ -6,7 +6,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { t } from '@/lib/i18n'
-import { diagnosticsHubStore } from '@/lib/stores'
+import { diagnosticsHubStore, type HubTabId } from '@/lib/stores'
 
 import { activeTabOf, type HubTabEntry } from './tabs'
 
@@ -32,38 +32,22 @@ function TabRow({ entry, selected }: { entry: HubTabEntry; selected: boolean }) 
   )
 }
 
-/** Strip on desktop, dropdown Select below it (tabs.md → Tab-strip overflow rule). */
-export function HubTabStrip({ entries }: { entries: readonly HubTabEntry[] }): ReactElement {
-  const tier = useTier()
-  const active = diagnosticsHubStore.useHub(activeTabOf)
+type TabFormProps = {
+  entries: readonly HubTabEntry[]
+  active: HubTabId
+  onOpen: (value: string) => void
+}
+
+// Its own component: the labels change with every captured call, and only this form reads them.
+function TabSelect({ entries, active, onOpen }: TabFormProps) {
   const badgeLabels = diagnosticsHubStore.useHub((state) => state.badgeLabels)
-
-  const open = (value: string) => {
-    const entry = entries.find((candidate) => candidate.id === value)
-    if (entry !== undefined) diagnosticsHubStore.openTab(entry.id)
-  }
-
-  if (tier === 'desktop') {
-    return (
-      <Tabs value={active} onValueChange={open}>
-        <TabsList>
-          {entries.map((entry) => (
-            <TabsTrigger key={entry.id} value={entry.id}>
-              <TabLabel entry={entry} />
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-    )
-  }
-
   return (
     <Select
       mode="dropdown"
       size="sm"
       label={t('diagnostics:tabSelect.label')}
       value={active}
-      onValueChange={open}
+      onValueChange={onOpen}
       // A native option speaks its label and then its description; the badge's text rides there.
       options={entries.map((entry) => ({
         value: entry.id,
@@ -75,5 +59,46 @@ export function HubTabStrip({ entries }: { entries: readonly HubTabEntry[] }): R
         return entry !== undefined ? <TabRow entry={entry} selected={selected} /> : null
       }}
     />
+  )
+}
+
+/** The id of a tab in the strip form, which names the panel. */
+export function hubTabElementId(panelId: string, tab: HubTabId): string {
+  return `${panelId}-${tab}`
+}
+
+/** Strip on desktop, dropdown Select below it (tabs.md → Tab-strip overflow rule). */
+export function HubTabStrip({
+  entries,
+  panelId,
+}: {
+  entries: readonly HubTabEntry[]
+  /** The element the strip form's tabs control: one panel, showing whichever is active. */
+  panelId: string
+}): ReactElement {
+  const tier = useTier()
+  const active = diagnosticsHubStore.useHub(activeTabOf)
+
+  const open = (value: string) => {
+    const entry = entries.find((candidate) => candidate.id === value)
+    if (entry !== undefined) diagnosticsHubStore.openTab(entry.id)
+  }
+
+  if (tier !== 'desktop') return <TabSelect entries={entries} active={active} onOpen={open} />
+  return (
+    <Tabs value={active} onValueChange={open}>
+      <TabsList>
+        {entries.map((entry) => (
+          <TabsTrigger
+            key={entry.id}
+            value={entry.id}
+            id={hubTabElementId(panelId, entry.id)}
+            aria-controls={panelId}
+          >
+            <TabLabel entry={entry} />
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   )
 }

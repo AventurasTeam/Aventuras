@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { eq, inArray } from 'drizzle-orm'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -21,6 +22,7 @@ import {
   logger,
   turnCaptureSink,
 } from '@/lib/diagnostics'
+import { allowSubscriberFaults } from '@/lib/diagnostics/__tests__/subscriber-faults'
 import {
   CALL_LOG_SLOT_DEFAULTS,
   currentStoryStore,
@@ -60,14 +62,17 @@ function report(tab: 'calls' | 'logs', text: string): () => void {
 
 describe('diagnosticsHubStore', () => {
   it('starts with no tab, no selection, no arrival, default slots and focusTick 0', () => {
-    expect(hub()).toStrictEqual({
+    const { slots, ...rest } = hub()
+    expect(rest).toStrictEqual({
       activeTab: null,
       selection: { status: 'none' },
       arrival: null,
-      slots: { calls: CALL_LOG_SLOT_DEFAULTS, logs: LOGS_SLOT_DEFAULTS },
       focusTick: 0,
       badgeLabels: {},
     })
+    // By key, so another tab's slot can join them.
+    expect(slots.calls).toStrictEqual(CALL_LOG_SLOT_DEFAULTS)
+    expect(slots.logs).toStrictEqual(LOGS_SLOT_DEFAULTS)
   })
 
   it('defaults every filter to all-on, with no text, tag, expansion or focus', () => {
@@ -157,81 +162,120 @@ describe('diagnosticsHubStore', () => {
   })
 })
 
+/** A released label goes in a microtask, so that the report replacing it is the only write. */
+async function release(...releases: (() => void)[]): Promise<void> {
+  for (const run of releases) run()
+  await Promise.resolve()
+}
+
 describe('badge labels', () => {
-  it("shows a tab's newest live report, and the earlier one's once the newest is released", () => {
+  it("shows a tab's newest live report, and the earlier one's once the newest is released", async () => {
     report('calls', '3')
     const releaseNewest = report('calls', '5, errors present')
     expect(hub().badgeLabels).toStrictEqual({ calls: '5, errors present' })
 
-    releaseNewest()
+    await release(releaseNewest)
 
     expect(hub().badgeLabels).toStrictEqual({ calls: '3' })
   })
 
-  it('keeps the newest report when an earlier one is released, and drops the tab with none left', () => {
+  it('keeps the newest report when an earlier one is released, and drops the tab with none left', async () => {
     const releaseEarlier = report('calls', '3')
     const releaseNewest = report('calls', '5, errors present')
 
-    releaseEarlier()
+    await release(releaseEarlier)
     expect(hub().badgeLabels).toStrictEqual({ calls: '5, errors present' })
 
-    releaseNewest()
+    await release(releaseNewest)
     expect(hub().badgeLabels).toStrictEqual({})
   })
 
-  it('drops nothing more for a release run twice', () => {
+  it('drops nothing more for a release run twice', async () => {
     report('calls', '3')
-    const release = report('calls', '4')
+    const releaseNewest = report('calls', '4')
 
-    release()
-    release()
+    await release(releaseNewest, releaseNewest)
 
     expect(hub().badgeLabels).toStrictEqual({ calls: '3' })
   })
 
-  it("keeps each tab's reports to itself", () => {
+  it("keeps each tab's reports to itself", async () => {
     const releaseCalls = report('calls', '3')
     report('logs', '7, warnings present')
 
-    releaseCalls()
+    await release(releaseCalls)
 
     expect(hub().badgeLabels).toStrictEqual({ logs: '7, warnings present' })
   })
 
-  it('leaves the state as it was for a report repeating the label shown', () => {
+  it('leaves the state as it was for a report repeating the label shown', async () => {
     report('calls', '3')
     const before = hub()
 
     const releaseRepeat = report('calls', '3')
     expect(hub()).toBe(before)
 
-    releaseRepeat()
+    await release(releaseRepeat)
     expect(hub()).toBe(before)
   })
 
   // Two hubs over one store normally report the same text.
-  it('keeps the label while the later of two equal reports is live', () => {
+  it('keeps the label while the later of two equal reports is live', async () => {
     const releaseEarlier = report('calls', '3')
     const releaseLater = report('calls', '3')
 
-    releaseEarlier()
+    await release(releaseEarlier)
     expect(hub().badgeLabels).toStrictEqual({ calls: '3' })
 
-    releaseLater()
+    await release(releaseLater)
     expect(hub().badgeLabels).toStrictEqual({})
   })
 
-  it('forgets every report on reset(), and a release from before it leaves a later report', () => {
+  // A badge whose text changes releases its report and makes the next in one go.
+  it.each([1, 2])('changes a label in one update with %i hubs reporting it', async (hubs) => {
+    const releases = Array.from({ length: hubs }, () => report('calls', '3'))
+    const updates = recordUpdates()
+
+    const settled = release(...releases)
+    for (let i = 0; i < hubs; i++) report('calls', '4')
+    await settled
+
+    expect(updates.map((state) => state.badgeLabels)).toStrictEqual([{ calls: '4' }])
+  })
+
+  it('forgets every report on reset(), and a release from before it leaves a later report', async () => {
     const releaseOld = report('calls', '3')
 
     diagnosticsHubStore.reset()
     expect(hub().badgeLabels).toStrictEqual({})
 
     const releaseNew = report('calls', '9')
-    releaseOld()
+    await release(releaseOld)
     expect(hub().badgeLabels).toStrictEqual({ calls: '9' })
-    releaseNew()
+    await release(releaseNew)
     expect(hub().badgeLabels).toStrictEqual({})
+  })
+})
+
+describe('a component that updates the store as it renders', () => {
+  // Past the 50 nested updates React allows.
+  const REPORTS = 80
+
+  it("keeps React's update-depth error from the badge's report", () => {
+    allowSubscriberFaults()
+    const printed = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    expect(() =>
+      renderHook(() => {
+        const count = Number(diagnosticsHubStore.useHub((state) => state.badgeLabels.calls) ?? '0')
+        useEffect(() => (count < REPORTS ? report('calls', String(count + 1)) : undefined), [count])
+      }),
+    ).not.toThrow()
+
+    expect(printed).toHaveBeenCalledWith(
+      '[diagnostics] a store subscriber threw and missed an update:',
+      expect.objectContaining({ message: expect.stringContaining('Maximum update depth') }),
+    )
   })
 })
 
@@ -464,6 +508,51 @@ describe('the selection', () => {
     expect(selection()).toBe(picked)
     await diagnosticsHubStore.selectFromParam({ kind: 'story', storyId: 's_gone' }, db)
     expect(selection()).toBe(picked)
+  })
+
+  it.each<[string, (db: TestDb) => Promise<void>, Record<string, string>]>([
+    [
+      'a branch param with no story',
+      (db) => diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_gone' }, db),
+      { step: 'param', branchId: 'br_gone' },
+    ],
+    [
+      "a branch param its story's rows lack",
+      (db) => {
+        openStory('s2', 'br_ghost')
+        return diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_ghost' }, db)
+      },
+      { step: 'param', branchId: 'br_ghost' },
+    ],
+    [
+      'a story param with no branch',
+      (db) => diagnosticsHubStore.selectFromParam({ kind: 'story', storyId: 's3' }, db),
+      { step: 'param', storyId: 's3' },
+    ],
+    [
+      'a story pick whose rows lack its current branch',
+      async (db) => {
+        await db.delete(branches).where(eq(branches.id, 'br_b2'))
+        await diagnosticsHubStore.pickStory('s2', db)
+      },
+      { step: 'pick', storyId: 's2' },
+    ],
+  ])('warns of %s, naming what was asked for', async (_, change, fields) => {
+    const warn = vi.spyOn(logger, 'warn')
+
+    await change(db)
+
+    expect(selection()).toStrictEqual({ status: 'none' })
+    expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_not_found', fields)
+  })
+
+  it('warns of nothing for a param that resolves', async () => {
+    const warn = vi.spyOn(logger, 'warn')
+
+    await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+
+    expect(selection().status).toBe('ready')
+    expect(warn).not.toHaveBeenCalled()
   })
 
   it('returns to none for a param that resolves to nothing with no pick', async () => {
@@ -739,6 +828,7 @@ describe('the selection order', () => {
   )
 
   it('leaves a later resolving change to its own read when a superseded one throws', async () => {
+    const warn = vi.spyOn(logger, 'warn')
     const heldFirst = holdRead('readBranchStoryId', 'br_fork')
     const heldSecond = holdRead('readStoryBranches', 's2')
     const first = diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_fork' }, db)
@@ -749,6 +839,11 @@ describe('the selection order', () => {
     heldFirst.reject(new Error('disk gone'))
     await first
     expect(selection()).toBe(resolving)
+    expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
+      step: 'param',
+      branchId: 'br_fork',
+      error: 'disk gone',
+    })
 
     heldSecond.resolve()
     await second
@@ -803,12 +898,12 @@ describe('the selection order', () => {
     ['openTab', () => diagnosticsHubStore.openTab('calls')],
     ['consumeArrival', () => diagnosticsHubStore.consumeArrival()],
     ['an ignored pickBranch', () => diagnosticsHubStore.pickBranch('br_main')],
-  ])('lets a read land past %s, which advances nothing', async (_, act) => {
+  ])('lets a read land past %s, which advances nothing', async (_, change) => {
     const held = holdRead('readBranchStoryId', 'br_fork')
     const first = diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_fork' }, db)
     const resolving = selection()
 
-    act()
+    change()
     expect(selection()).toBe(resolving)
 
     held.resolve()
@@ -832,6 +927,7 @@ describe('the selection order', () => {
     expect(selection()).toBe(picked)
     expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
       step: 'param',
+      branchId: 'br_b2',
       error: 'disk gone',
     })
   })
@@ -846,6 +942,7 @@ describe('the selection order', () => {
     expect(selection()).toBe(picked)
     expect(warn).toHaveBeenLastCalledWith('app.hub_selection_read_failed', {
       step: 'pick',
+      storyId: 's2',
       error: 'disk gone',
     })
 
@@ -853,6 +950,8 @@ describe('the selection order', () => {
     expect(selection()).toBe(picked)
     expect(warn).toHaveBeenLastCalledWith('app.hub_selection_read_failed', {
       step: 'refresh',
+      storyId: 's1',
+      branchId: 'br_main',
       error: 'disk gone',
     })
   })
@@ -867,6 +966,8 @@ describe('the selection order', () => {
     expect(shape(selection())).toStrictEqual(ready('s1', 'br_fork', ['br_main', 'br_fork']))
     expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
       step: 'param',
+      storyId: 's1',
+      branchId: 'br_fork',
       error: 'disk gone',
     })
   })
@@ -1079,6 +1180,19 @@ describe('arrive', () => {
   })
 
   it.each(['calls', 'logs'] as const)(
+    'closes the row an arrival into %s opened when a broad one replaces it before it lands',
+    (tab) => {
+      const row = { expandedId: 'row_1', focusId: 'row_1' }
+      if (tab === 'calls') diagnosticsHubStore.setSlot('calls', (slot) => ({ ...slot, ...row }))
+      else diagnosticsHubStore.setSlot('logs', (slot) => ({ ...slot, ...row }))
+
+      void diagnosticsHubStore.arrive({ tab, actionId: 'act_2' }, db)
+
+      expect(hub().slots[tab]).toMatchObject({ actionId: 'act_2', expandedId: null, focusId: null })
+    },
+  )
+
+  it.each(['calls', 'logs'] as const)(
     'drops an arrival held for another tab and applies the %s one in one update',
     async (tab) => {
       await diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_1' }, db)
@@ -1179,6 +1293,16 @@ describe('arrive', () => {
       expect(hub().arrival).toBe(arrival)
     })
 
+    it('is kept by refreshSelection when the selected story is gone', async () => {
+      await db.delete(branches).where(eq(branches.storyId, 's1'))
+      await db.delete(stories).where(eq(stories.id, 's1'))
+
+      await diagnosticsHubStore.refreshSelection(db)
+
+      expect(selection()).toStrictEqual({ status: 'none' })
+      expect(hub().arrival).toBe(held)
+    })
+
     it('is kept by refreshSelection when its read fails', async () => {
       const before = selection()
       const warn = vi.spyOn(logger, 'warn')
@@ -1188,6 +1312,8 @@ describe('arrive', () => {
 
       expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
         step: 'refresh',
+        storyId: 's1',
+        branchId: 'br_main',
         error: 'disk gone',
       })
       expect(selection()).toBe(before)
@@ -1315,6 +1441,7 @@ describe('arrive', () => {
     it('restores the earlier selection and gives aged-out for a branch whose story is gone', async () => {
       captureRun('act_run', 'br_gone')
       const before = selection()
+      const warn = vi.spyOn(logger, 'warn')
       const updates = recordUpdates()
 
       const pending = diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db)
@@ -1329,6 +1456,10 @@ describe('arrive', () => {
         resolution: 'aged-out',
       })
       expect(updates).toHaveLength(2)
+      expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_not_found', {
+        step: 'arrival',
+        branchId: 'br_gone',
+      })
     })
 
     it("restores the earlier selection and gives aged-out for a branch its story's rows lack", async () => {
@@ -1373,19 +1504,24 @@ describe('arrive', () => {
       expect(updates).toHaveLength(2)
       expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
         step: 'arrival',
+        branchId: 'br_b2',
         error: 'disk gone',
       })
     })
 
-    it("targets a user edit's focusBranchId", async () => {
+    it.each<[string, { actionId?: undefined }]>([
+      ['with no actionId', {}],
+      ['with an undefined one', { actionId: undefined }],
+    ])("targets a user edit's focusBranchId, %s", async (_, run) => {
       await diagnosticsHubStore.arrive(
-        { tab: 'turns', focusBranchId: 'br_b2', focusDeltaId: 'd_1' },
+        { tab: 'turns', ...run, focusBranchId: 'br_b2', focusDeltaId: 'd_1' },
         db,
       )
 
       expect(shape(selection())).toStrictEqual(ready('s2', 'br_b2', ['br_b2']))
       expect(hub().arrival).toStrictEqual({
         tab: 'turns',
+        ...run,
         focusBranchId: 'br_b2',
         focusDeltaId: 'd_1',
         targetBranchId: 'br_b2',
