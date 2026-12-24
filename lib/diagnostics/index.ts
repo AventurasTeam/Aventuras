@@ -32,7 +32,7 @@ export {
 } from './core/gate'
 export { turnCaptureSink } from './sinks/turn-capture-sink'
 export { startStallMeter } from './stall-meter'
-export { LOG_SUBSYSTEMS, subsystemOf } from './kinds'
+export { eventNameOf, LOG_SUBSYSTEMS, subsystemOf } from './kinds'
 export type { LogKind, LogSubsystem } from './kinds'
 export type {
   HttpCall,

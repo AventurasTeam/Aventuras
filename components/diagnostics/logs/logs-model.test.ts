@@ -6,10 +6,7 @@ import { LOGS_SLOT_DEFAULTS, type LogsSlot } from '@/lib/stores'
 import {
   clearLogFilters,
   debugChipListed,
-  fieldsPreview,
   focusHiddenByKind,
-  kindParts,
-  logFieldsDisplay,
   logFiltersAtDefault,
   logLevelTone,
   logMatches,
@@ -198,97 +195,6 @@ describe('debugChipListed', () => {
     expect(debugChipListed(false, [entry({ level: 'warn' }), entry({ level: 'error' })])).toBe(
       false,
     )
-  })
-})
-
-describe('kindParts', () => {
-  it('splits at the first dot', () => {
-    expect(kindParts('provider.reply_cut_off')).toEqual({
-      subsystem: 'provider',
-      event: 'reply_cut_off',
-    })
-    expect(kindParts('app.main.nested')).toEqual({ subsystem: 'app', event: 'main.nested' })
-  })
-})
-
-describe('fieldsPreview', () => {
-  it('prints the fields as one line of JSON, in their own order', () => {
-    expect(fieldsPreview({ cause: 'unknown', outputTokens: 2048 })).toBe(
-      '{"cause":"unknown","outputTokens":2048}',
-    )
-  })
-
-  it('keeps a multi-line value on one line', () => {
-    expect(fieldsPreview({ note: 'a\nb' })).toBe('{"note":"a\\nb"}')
-  })
-
-  it("keeps main's process stamp, last, in the text", () => {
-    expect(fieldsPreview({ reason: 'boom', process: 'main' })).toBe(
-      '{"reason":"boom","process":"main"}',
-    )
-  })
-
-  it('prints empty fields as {}', () => {
-    expect(fieldsPreview({})).toBe('{}')
-  })
-
-  it('falls back to String for a bigint instead of throwing', () => {
-    expect(fieldsPreview({ tokens: BigInt(12) })).toBe('[object Object]')
-  })
-
-  it('falls back to String for a cycle instead of throwing', () => {
-    const fields: Record<string, unknown> = { name: 'loop' }
-    fields.self = fields
-    expect(fieldsPreview(fields)).toBe('[object Object]')
-  })
-
-  it('survives a cycle whose own toString is not callable', () => {
-    const fields: Record<string, unknown> = { toString: 'label' }
-    fields.self = fields
-    expect(fieldsPreview(fields)).toBe('[object Object]')
-  })
-
-  it('survives a null-prototype object holding a bigint', () => {
-    const fields: Record<string, unknown> = Object.assign(Object.create(null), {
-      tokens: BigInt(12),
-    })
-    expect(fieldsPreview(fields)).toBe('[object Object]')
-  })
-})
-
-describe('logFieldsDisplay', () => {
-  it('hands JSON-safe fields to the block as data', () => {
-    expect(logFieldsDisplay({ cause: 'unknown' })).toEqual({
-      kind: 'json',
-      data: { cause: 'unknown' },
-    })
-  })
-
-  it('hands empty fields over as data, which the block prints as {}', () => {
-    expect(logFieldsDisplay({})).toEqual({ kind: 'json', data: {} })
-  })
-
-  it('gives text for fields JSON cannot hold', () => {
-    expect(logFieldsDisplay({ tokens: BigInt(1) })).toEqual({
-      kind: 'text',
-      text: '[object Object]',
-    })
-    const fields: Record<string, unknown> = {}
-    fields.self = fields
-    expect(logFieldsDisplay(fields)).toEqual({ kind: 'text', text: '[object Object]' })
-  })
-
-  it('gives text for a cycle whose own toString is not callable', () => {
-    const fields: Record<string, unknown> = { toString: 'label' }
-    fields.self = fields
-    expect(logFieldsDisplay(fields)).toEqual({ kind: 'text', text: '[object Object]' })
-  })
-
-  it('gives text for a null-prototype object holding a bigint', () => {
-    const fields: Record<string, unknown> = Object.assign(Object.create(null), {
-      tokens: BigInt(1),
-    })
-    expect(logFieldsDisplay(fields)).toEqual({ kind: 'text', text: '[object Object]' })
   })
 })
 

@@ -3,7 +3,6 @@ import {
   LOG_SUBSYSTEMS,
   subsystemOf,
   type LogEntry,
-  type LogKind,
   type LogLevel,
   type LogSubsystem,
 } from '@/lib/diagnostics'
@@ -19,11 +18,6 @@ const LEVEL_TONE: Record<LogLevel, ChipTone> = {
 
 export function logLevelTone(level: LogLevel): ChipTone {
   return LEVEL_TONE[level]
-}
-
-export function kindParts(kind: LogKind): { subsystem: LogSubsystem; event: string } {
-  const subsystem = subsystemOf(kind)
-  return { subsystem, event: kind.slice(subsystem.length + 1) }
 }
 
 function kindMatches(entry: LogEntry, kind: string): boolean {
@@ -64,35 +58,6 @@ export function subsystemOptions(): readonly LogSubsystem[] {
 /** Debug rows captured earlier outlive the toggle, so the chip stays while one is resident. */
 export function debugChipListed(debugCapture: boolean, entries: readonly LogEntry[]): boolean {
   return debugCapture || entries.some((entry) => entry.level === 'debug')
-}
-
-// A null prototype or a non-callable own `toString` makes `String` itself throw.
-function stringOf(fields: Readonly<Record<string, unknown>>): string {
-  try {
-    return String(fields)
-  } catch {
-    return '[object Object]'
-  }
-}
-
-/** One line in the fields' own order; `String` when JSON can't hold them (a bigint, a cycle). */
-export function fieldsPreview(fields: Readonly<Record<string, unknown>>): string {
-  try {
-    return JSON.stringify(fields)
-  } catch {
-    return stringOf(fields)
-  }
-}
-
-export function logFieldsDisplay(
-  fields: Readonly<Record<string, unknown>>,
-): { kind: 'json'; data: Readonly<Record<string, unknown>> } | { kind: 'text'; text: string } {
-  try {
-    JSON.stringify(fields)
-    return { kind: 'json', data: fields }
-  } catch {
-    return { kind: 'text', text: stringOf(fields) }
-  }
 }
 
 export type LogsEmptyState =

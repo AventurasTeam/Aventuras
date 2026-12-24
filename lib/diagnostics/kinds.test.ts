@@ -15,7 +15,7 @@ import {
 describe('kinds', () => {
   it('extracts the event-name half after the first dot', () => {
     expect(eventNameOf('pipeline.phase_failed')).toBe('phase_failed')
-    expect(eventNameOf('provider.retry_succeeded')).toBe('retry_succeeded')
+    expect(eventNameOf('app.main.event')).toBe('main.event')
     expect(eventNameOf('nodot')).toBe('')
   })
 
