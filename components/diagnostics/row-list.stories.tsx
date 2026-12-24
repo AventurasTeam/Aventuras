@@ -2,7 +2,7 @@ import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useCallback, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, fn, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
@@ -1214,6 +1214,65 @@ export const AJumpCoveredBeforeItsEventComesBackWhole: Story = {
       await expectWholeOnReturn(uncover)
       await expect(scroller().scrollTop).toBe(offset)
     }
+  },
+}
+
+/** Covered while still scrolling, it isn't left so: the rows it lands on measure as they mount. */
+export const AListCoveredWhileScrollingComesToRest: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    scroller().scrollTop = 1000
+    await frames(2)
+    scroller().scrollTop = 5000
+    const uncover = coverAround()
+    await settle()
+    await expectWholeOnReturn(uncover)
+  },
+}
+
+/** The scroll's end falls between the return and its frame: the render it asks for is too late. */
+export const AScrollEndingOnTheReturnComesBackWhole: Story = {
+  args: { count: 200, singleOpen: true, rowHeight: 43 },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    const timers = spyOn(window, 'setTimeout')
+    try {
+      scroller().scrollTop = 5000
+      const uncover = coverAround()
+      await frames(3)
+      const ends = timers.mock.calls.filter(([, delay]) => delay === 150)
+      expect(ends).not.toHaveLength(0)
+      await expectWholeOnReturn(() => {
+        uncover()
+        // In the frame itself, so that no task comes before its paint.
+        for (const [end] of ends) (end as () => void)()
+      })
+    } finally {
+      timers.mockRestore()
+    }
+  },
+}
+
+/** A hidden jump up onto unmeasured rows, with an insert paid for on the same return. */
+export const AnInsertAndAHiddenJumpUpKeepThePlace: Story = {
+  args: {
+    count: 300,
+    singleOpen: true,
+    initialFocusId: 'row-150',
+    onFocusDone: fn(),
+    // 1 px off the estimate per row: the first frame may show that, but not the sum of it after.
+    rowHeight: 42,
+  },
+  play: async ({ args }) => {
+    await waitFor(() => expect(args.onFocusDone).toHaveBeenCalledTimes(1), WAIT)
+    await settle()
+    scroller().scrollTop -= 2600
+    const uncover = coverAround()
+    await frames(2)
+    pressNow(ADD_TOP)
+    await frames(2)
+    await expectWholeOnReturn(uncover)
   },
 }
 

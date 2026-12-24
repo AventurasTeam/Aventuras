@@ -181,6 +181,45 @@ describe('createScrollOwner', () => {
     expect(list.scroller.scrollTop).toBe(280)
   })
 
+  it('holds the row such a scroll landed on after paying for an insert as well', () => {
+    const list = listOf([0, 100, 400])
+    list.unmeasured.add('a')
+    list.scrollTo(450)
+    list.owner.onRender(KEYS)
+    vi.advanceTimersByTime(1000)
+    list.track.drawn = false
+    list.starts.splice(0, 3, 30, 130, 430)
+    list.owner.onRender(KEYS)
+    list.scroller.scrollTop = 50
+    list.track.drawn = true
+    list.owner.onResize()
+    expect(list.scroller.scrollTop).toBe(80)
+
+    // Row a, now at the top of the view, takes its height: what is below it moves.
+    list.starts.splice(0, 3, 30, 160, 460)
+    list.owner.onRender(KEYS)
+
+    expect(list.scroller.scrollTop).toBe(80)
+  })
+
+  it('keeps holding the row after a closed one through a resize while rows above it measure', () => {
+    const { scroller, starts, unmeasured, owner, scrollTo } = listOf([0, 100, 400])
+    unmeasured.add('a')
+    scrollTo(350)
+    owner.onRender(KEYS)
+    vi.advanceTimersByTime(1000)
+    starts[2] = 140
+    owner.onRender(KEYS)
+    expect(scroller.scrollTop).toBe(90)
+
+    owner.onResize()
+    starts[1] = 130
+    starts[2] = 170
+    owner.onRender(KEYS)
+
+    expect(scroller.scrollTop).toBe(120)
+  })
+
   it('owes nothing for a row growing below the top of the view, whatever is owed already', () => {
     const { target, lift } = liftableTouch()
     const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])

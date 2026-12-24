@@ -117,7 +117,9 @@ export function createScrollOwner({
 
   function hold(): void {
     const el = scroller()
-    if (el === null || anchor === null || suspended || !settled()) return
+    if (el === null || suspended || !settled()) return
+    // Nothing is held at the top, which a scroll under a cover can have left.
+    if (anchor === null) return pick()
     const before = el.scrollTop
     const clamped = before < lastOffset && before >= el.scrollHeight - el.clientHeight - 1
     // Rows shrinking above can make the browser clamp the offset: that part is already corrected.
@@ -126,6 +128,8 @@ export function createScrollOwner({
       ownWrite = before
       lastOffset = before
     }
+    // A scroll under a cover sent no event the list could read.
+    const unseen = before !== lastOffset
     if (Math.abs(owed) >= 1) {
       if (midGesture()) {
         atRest()
@@ -145,8 +149,9 @@ export function createScrollOwner({
       owed = Math.abs(left) < 1 ? left : 0
     }
     // A correction or a clamp can have changed which row is at the top. The rows it brought into
-    // view still push the held row as they measure, so it changes hands once they have.
-    if (el.scrollTop <= AT_TOP_PX || measuredDownTo(anchor.key, el)) pick()
+    // view still push the held row as they measure, so it changes hands once they have. After an
+    // unseen scroll it changes at once, as after any other.
+    if (unseen || el.scrollTop <= AT_TOP_PX || measuredDownTo(anchor.key, el)) pick()
   }
 
   /** Whether every row in view above `key` has its real height. */
@@ -189,11 +194,6 @@ export function createScrollOwner({
     /** Drawn again or resized: pays what a cover held back, as no render has to follow. */
     onResize(): void {
       hold()
-      const el = scroller()
-      if (el === null || el.scrollTop === lastOffset) return
-      // A cover hid this scroll's event: it picks its row now, as any scroll does.
-      collect()
-      pick()
     },
     onScroll(): void {
       const el = scroller()

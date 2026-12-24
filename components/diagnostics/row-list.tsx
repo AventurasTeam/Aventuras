@@ -20,8 +20,6 @@ import {
   type ReactElement,
   type SyntheticEvent,
 } from 'react'
-// @ts-expect-error react-dom ships no types here and @types/react-dom is not installed
-import { flushSync } from 'react-dom'
 
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 
@@ -155,11 +153,11 @@ export function HubRowList<T>({
         covered = element === null || !isDrawn(element)
         if (element === null || covered) return
         owner.onResize()
-        if (uncovered) {
-          // No event tells of a scroll the cover hid, and a plain render comes after the paint.
-          instance.scrollOffset = element.scrollTop
-          flushSync(() => onRect(rect))
-        } else onRect(rect)
+        // No event tells of a scroll the cover hid.
+        if (uncovered) instance.scrollOffset = element.scrollTop
+        onRect(rect)
+        // Flushed, as TanStack does while scrolling: a plain render comes after the paint.
+        if (uncovered) instance.options.onChange(instance, true)
       })
     },
     observeElementOffset: (instance, onOffset) =>
