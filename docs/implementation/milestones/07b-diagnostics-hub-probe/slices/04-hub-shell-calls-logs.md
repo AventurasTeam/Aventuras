@@ -1725,9 +1725,9 @@ The tablet tier is the same AVD at `wm density 200`.
   touch
   ([plain `ScrollView` in a Sheet](../../../lessons-learned/plain-scrollview-in-sheet.md)).
   A focus arrival stopped short of its row in a run of more than about
-  60 rows; it now lands at any distance. 500 rows took about 9 s on
-  the emulator's dev bundle, timed before the later fixes, and 188
-  rows were timed again after them at 4.0 s. An open Sheet vanished
+  60 rows; it now lands at any distance. On the emulator's dev bundle
+  500 rows took about 9 s and 188 rows 4.0 s, neither timed again
+  after the last fix to how an arrival lands. An open Sheet vanished
   when arriving calls pushed its row out of `FlatList`'s window. Later
   rounds fixed, on native, arrivals and holds in a list shorter than
   the screen, the row's place after an arrival, and React's
@@ -1770,7 +1770,7 @@ The tablet tier is the same AVD at `wm density 200`.
 - **7b.5:** its
   [open question on a deep focus](./05-delta-log.md#open-questions): a
   native focus lands at any distance (188 rows in 4.0 s on the dev
-  bundle). `onFocusDone` doesn't prove the row was reached: the row
+  bundle, before the last fix to how it lands). `onFocusDone` doesn't prove the row was reached: the row
   leaving the list ends a focus too, as a drag or opening another row
   does on native, and web gives up after 120 frames.
 - **7b.5:** its delta viewer takes `sheetAction` in the drawer as well
@@ -1783,7 +1783,8 @@ The tablet tier is the same AVD at `wm density 200`.
   [Delta log nav](../../../../ui/screens/diagnostics/diagnostics.md#cross-tab-nav-delta-log)
   have it. Only the
   [inspector's inbound sentence](../../../../ui/screens/diagnostics/diagnostics.md#cross-tab-nav-per-turn-inspector),
-  which expects an aged-out arrival from that chip too, is wrong.
+  which expects an aged-out arrival from that chip too, is wrong, and
+  7b.6 corrects it.
 - **7b.5 to 7b.7:** a slice that replaces a registry entry adds its
   body's and badge's mocks to `components/diagnostics/tabs.test.ts`
   and `components/diagnostics/hub-tab-strip.test.tsx`. One that
@@ -1796,9 +1797,10 @@ The tablet tier is the same AVD at `wm density 200`.
   triggered it goes on. The fault is on the console alone, once a
   burst, never in the Logs tab. So never log or record from an effect
   that depends on this store: React resets its nested-update counter
-  when it throws, the guard swallows that throw, and such a loop no
-  longer stops by itself (54 writes without the guard; still going at
-  3,000 with it).
+  when it throws, the guard swallows that throw, and a loop of log
+  lines or of calls that finish no longer stops by itself (54 writes
+  without the guard; still going at 3,000 with it). One that only
+  begins calls ends at 501, once the buffer is full of calls in flight.
 - **7b.6:** `CallLogRow` and `LogRow` already draw the open row's
   raise, tint, rule and primary header text, through `RowDisclosure`.
   Another row type built on it takes them for free when its muted and

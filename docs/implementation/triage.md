@@ -520,8 +520,8 @@ slice-planning gate forces its resolution before that slice is planned.
   turning diagnostics back on shows what was captured and picked in
   between. The toast asks for a restart, which clears both. Found at
   Slice 7b.4's review (2026-12-24). **Settled by** wiping both whenever
-  the live gate goes from on to off, which replaces Slice 7.10's rule
-  that the off-write wipes
+  the live gate goes from on to off, which replaces the rule that the
+  off-write wipes
   ([Wipe semantics](../observability.md#wipe-semantics)), or by ruling
   the restart enough.
 
@@ -581,9 +581,9 @@ slice-planning gate forces its resolution before that slice is planned.
     says the in-flight dot fades out as the chip fades in; only the new
     mark fades in (`StatusSlot`,
     `components/diagnostics/call-log/call-log-row.tsx`).
-  - The wireframe's tablet tier draws the Call log and Logs filter rows
-    on one line at 768 px, where canon puts the search on its own row
-    below 1024 px
+  - The wireframe's tablet tier draws the search beside the filters in
+    the Call log, Logs and Delta log toolbars at 768 px, where canon puts
+    the search on its own row below 1024 px
     ([Cross-tier overflow rule](../ui/patterns/toolbar.md#cross-tier-overflow-rule)).
   - The
     [Two-pane shape](../ui/screens/diagnostics/diagnostics.md#two-pane-shape-per-turn-inspector)
@@ -624,22 +624,66 @@ slice-planning gate forces its resolution before that slice is planned.
   try with a list taller than the panel, and `ContextScrollView` if it
   sticks.
 
-- **Toolbar's Search has no label of its own.** `Toolbar.Search`
-  (`components/compounds/toolbar.tsx`) names its input by the placeholder
-  alone. On web that is its accessible name, kept once text is typed; on
-  Android the placeholder is only a hint, with no `content-desc`.
-  TalkBack wasn't tried. Found at Slice 7b.4's Android check
-  (2026-12-24). **Settled by** an accessibility label on the input, after
-  a TalkBack listen.
+- **`Toolbar` has three small faults.** All in
+  `components/compounds/toolbar.tsx`, so on the screens that use it.
+  Found at Slice 7b.4's Android and desktop checks (2026-12-24).
+  **Settled by** each one's own fix:
+  - `Toolbar.Search` names its input by the placeholder alone. On web
+    that is its accessible name, kept once text is typed; on Android the
+    placeholder is only a hint, with no `content-desc`. TalkBack wasn't
+    tried. The fix: an accessibility label on the input, after a TalkBack
+    listen.
+  - The search's ⓘ button shows no keyboard focus on web: it has
+    `outline-none` and no ring (`ScopeHelpTrigger`). The fix: the shared
+    focus ring.
+  - Coming back to a covered screen on desktop, a wide toolbar paints its
+    two-line layout for a frame or more, then jumps to one line. The
+    covered screen is `display: none`, so the likely cause, read from the
+    code, is `onLayout` reporting width 0, which reads as narrow. An
+    entity list pane pins `narrow` and is spared. The fix: ignore a width
+    of 0.
 
-- **A native `HubRowList` can show blank rows until the user scrolls.**
-  It takes several rows landing in one frame in a list longer than the
-  screen: `VirtualizedList` holds its render window until a scroll event
-  has come for each insert, and Android merges them
-  (`components/diagnostics/row-list.native.tsx`). Seen at about 50
-  inserts a second. Found at Slice 7b.4's Android check (2026-12-24).
-  **Settled by** a small scroll after a burst, as the focus search makes,
-  or a fix in `VirtualizedList`.
+- **The native `HubRowList` has two scroll faults.** Both in
+  `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
+  Android check and review (2026-12-24). **Settled by** each one's own
+  fix:
+  - It can show blank rows until the user scrolls. It takes several rows
+    landing in one frame in a list longer than the screen:
+    `VirtualizedList` holds its render window until a scroll event has
+    come for each insert, and Android merges them. Seen at about 50
+    inserts a second. The fix: a small scroll after a burst, as the focus
+    search makes, or one in `VirtualizedList`.
+  - An arrival still looking for its row pulls the list back from a mouse
+    wheel or a TalkBack scroll until it lands. A drag ends the search
+    (`onScrollBeginDrag`), and neither of those scrolls sends a
+    begin-drag. Read from source, not tried on a device. The fix: end the
+    search on any scroll the list didn't make.
+
+- **A call's response headers include ones the app set.** On desktop
+  Electron main puts the app's own `content-security-policy` and four
+  `access-control-*` headers on every response
+  (`appResponseHeaders`, `electron/response-headers.ts`), dropping the
+  provider's own `access-control-*`, before the renderer reads them. An
+  open row in the Call log lists them as the provider's, which can
+  mislead someone debugging one. Found at Slice 7b.4's desktop check
+  (2026-12-24). **Settled by** leaving them out of the capture on
+  desktop, or a note beside the headers.
+
+- **App Settings' Actions menu can be empty.** With diagnostics off the
+  menu has no entry there: it leaves out `Open App Settings` on its own
+  screen, and the hub's entry is gated
+  (`components/compounds/app-actions-menu-pure.tsx`). It opens on "No
+  actions match." with nothing typed. Found at Slice 7b.4's desktop check
+  (2026-12-24). **Settled by** another line for a menu with no entries,
+  or no trigger.
+
+- **A long log kind breaks inside a word.** In the Logs row's fixed kind
+  column (`KIND_COLUMN_CLASS`, `components/diagnostics/logs/log-row.tsx`)
+  the second line starts wherever the width ends:
+  `classifier.suggestions_parse_fa` / `iled`. Canon asks for the wrap and
+  doesn't say where it falls. Found at Slice 7b.4's desktop check
+  (2026-12-24). **Settled by** a break opportunity after each `.` and
+  `_`.
 
 - **A delta-patched store's subscriber may be able to throw.**
   [A store sync that fails after a committed reversal](../parked.md#a-store-sync-that-fails-after-a-committed-reversal-leaves-stores-stale)
