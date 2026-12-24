@@ -78,7 +78,7 @@ The label prefix is the dimension name (`Subsystem`, `Source`,
 `State`). Kept short to honor the trigger's compact width.
 
 **The primitive is policy-neutral on selection state.** The
-primitive renders `none` when the selection is empty; it does not
+primitive renders `none` when none of its options is selected; it does not
 enforce a minimum selection. Consumers wanting "at least one
 selected" enforce it at the host (disabling the last checkbox in
 the overlay; intercepting the toggle). Consumers wanting visual
@@ -123,7 +123,7 @@ Two text-link buttons, both rendered always, **disabled-when-moot**:
 
 The disabled-when-moot rule doubles as state visualization:
 both buttons enabled = mixed selection state; one enabled = at
-an extreme.
+an extreme; neither = no options.
 
 Other affordances considered and ruled out for v1:
 
