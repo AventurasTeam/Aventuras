@@ -1,6 +1,8 @@
 import {
+  createContext,
   memo,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -13,6 +15,9 @@ import {
   PixelRatio,
   Platform,
   StyleSheet,
+  View,
+  type CellRendererProps,
+  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native'
@@ -32,6 +37,9 @@ const HOLD = { minIndexForVisible: 0 }
 const FOCUS_RETRY_MS = 50
 // Two viewports either side: the default 21 would mount most of a 500-row buffer.
 const WINDOW_SIZE = 5
+// FlatList's own count, and one no view shows more collapsed rows than.
+const INITIAL_ROWS = 10
+const INITIAL_ROWS_SHORT = 40
 
 const styles = StyleSheet.create({ list: { flex: 1 } })
 
@@ -42,6 +50,40 @@ function scrollAnchor(holding: boolean) {
   const autoscrollToTopThreshold =
     Platform.OS === 'android' ? PixelRatio.getPixelSizeForLayoutSize(FOLLOW_TOP_DP) : FOLLOW_TOP_DP
   return { minIndexForVisible: 0, autoscrollToTopThreshold }
+}
+
+type CellTops = {
+  get: (key: string) => number | undefined
+  set: (key: string, top: number) => void
+  drop: (key: string) => void
+}
+
+function createCellTops(): CellTops {
+  const tops = new Map<string, number>()
+  return {
+    get: (key) => tops.get(key),
+    set: (key, top) => void tops.set(key, top),
+    drop: (key) => void tops.delete(key),
+  }
+}
+
+const CellTopsContext = createContext<CellTops | null>(null)
+
+/** FlatList's own cell, which also says where it sits while it's mounted. */
+function MeasuredCell<T>({
+  cellKey,
+  index: _index,
+  item: _item,
+  onLayout,
+  ...cell
+}: CellRendererProps<T>): ReactElement {
+  const cellTops = useContext(CellTopsContext)
+  useLayoutEffect(() => () => cellTops?.drop(cellKey), [cellTops, cellKey])
+  const report = (event: LayoutChangeEvent) => {
+    cellTops?.set(cellKey, event.nativeEvent.layout.y)
+    onLayout?.(event)
+  }
+  return <View {...cell} onLayout={report} />
 }
 
 type ListRowProps<T> = {
@@ -108,14 +150,23 @@ export function HubRowList<T>({
 }: HubRowListProps<T>): ReactElement {
   const listRef = useRef<FlatList<T>>(null)
   const routeFocused = useIsRouteFocused()
-  const [laidOut, setLaidOut] = useState(false)
-  const latest = useRef({ items, keyOf, onExpandedChange, onFocusDone })
+  const [viewHeight, setViewHeight] = useState<number | null>(null)
+  const [contentHeight, setContentHeight] = useState(0)
+  const laidOut = viewHeight !== null
+  const scrolls = laidOut && contentHeight > viewHeight
+  // Always rendered from then on: with nothing anchored, an insert pushes the last row past the render
+  // window until its next update, and an open row's Sheet would go and come back.
+  const [hasFit, setHasFit] = useState(false)
+  if (!hasFit && laidOut && contentHeight > 0 && !scrolls) setHasFit(true)
+  const scrollEnd = laidOut ? Math.max(0, contentHeight - viewHeight) : 0
+  const latest = useRef({ items, keyOf, onExpandedChange, onFocusDone, scrollEnd })
   useLayoutEffect(() => {
-    latest.current = { items, keyOf, onExpandedChange, onFocusDone }
+    latest.current = { items, keyOf, onExpandedChange, onFocusDone, scrollEnd }
   })
-  // Set by onScrollToIndexFailed, which FlatList calls synchronously from inside scrollToIndex.
-  const scrollFailed = useRef(false)
-  const keysInView = useRef<ReadonlySet<string>>(new Set())
+  const [cellTops] = useState(createCellTops)
+  // Every other aim stops 1 px short. VirtualizedList freezes its window until each insert's scroll
+  // event has come, and an aim that moves nothing sends none, so the row would never measure.
+  const aimShort = useRef(0)
   /** Set while the list looks for the focus row: ends that, reporting it done. */
   const endFocus = useRef<(() => void) | null>(null)
 
@@ -127,7 +178,7 @@ export function HubRowList<T>({
   })
 
   // Ahead of the focus effect, whose first aim has to win.
-  const standOffTop = useStandOffTop(listRef, holding && laidOut)
+  const standOffTop = useStandOffTop(listRef, holding && scrolls)
 
   useEffect(() => {
     if (focusId == null || !routeFocused) return
@@ -138,7 +189,8 @@ export function HubRowList<T>({
       return
     }
     if (!laidOut) return
-    let aimedIndex: number | null = null
+    let first = true
+    aimShort.current = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const stop = () => {
       clearTimeout(timer)
@@ -155,20 +207,29 @@ export function HubRowList<T>({
         end()
         return
       }
-      scrollFailed.current = false
-      listRef.current?.scrollToIndex({ index, viewPosition: 0, animated: false })
-      // An aim at a row not measured at its index lands at an average, unreported: only a second
-      // one at that index, with the row in view, is exact.
-      if (index === aimedIndex && !scrollFailed.current && keysInView.current.has(focusId)) {
-        end()
-        return
+      const top = cellTops.get(focusId)
+      if (top === undefined) {
+        listRef.current?.scrollToIndex({
+          index,
+          viewPosition: 0,
+          viewOffset: aimShort.current,
+          animated: false,
+        })
+        aimShort.current = 1 - aimShort.current
+      } else {
+        listRef.current?.scrollToOffset({ offset: top, animated: false })
+        // The rows above may still be settling after the first aim.
+        if (!first) {
+          end()
+          return
+        }
       }
-      aimedIndex = scrollFailed.current ? null : index
+      first = false
       timer = setTimeout(attempt, FOCUS_RETRY_MS)
     }
     attempt()
     return stop
-  }, [focusId, routeFocused, laidOut])
+  }, [focusId, routeFocused, laidOut, cellTops])
 
   // Stable, so a row re-renders for its own changes alone.
   const changeExpanded = useCallback((id: string | null) => {
@@ -187,40 +248,47 @@ export function HubRowList<T>({
   }
 
   return (
-    <FlatList
-      ref={listRef}
-      style={styles.list}
-      data={items}
-      keyExtractor={keyOf}
-      extraData={expandedId}
-      renderItem={({ item }) => {
-        const key = keyOf(item)
-        return (
-          <ListRow
-            rowKey={key}
-            item={item}
-            expanded={singleOpen ? key === expandedId : undefined}
-            onExpandedChange={changeExpanded}
-            renderRow={renderRow}
-          />
-        )
-      }}
-      ListFooterComponent={footer === undefined ? null : <>{footer}</>}
-      keyboardShouldPersistTaps="handled"
-      maintainVisibleContentPosition={scrollAnchor(holding)}
-      windowSize={WINDOW_SIZE}
-      onLayout={() => setLaidOut(true)}
-      onScroll={standOffTop.onScroll}
-      onScrollBeginDrag={onScrollBeginDrag}
-      onScrollEndDrag={() => standOffTop.onDrag(false)}
-      onViewableItemsChanged={({ viewableItems }) => {
-        keysInView.current = new Set(viewableItems.map((token) => token.key))
-      }}
-      // Jump to the estimate so the list renders cells there; the focus effect retries.
-      onScrollToIndexFailed={({ index, averageItemLength }) => {
-        scrollFailed.current = true
-        listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false })
-      }}
-    />
+    <CellTopsContext.Provider value={cellTops}>
+      <FlatList
+        ref={listRef}
+        style={styles.list}
+        data={items}
+        keyExtractor={keyOf}
+        extraData={expandedId}
+        CellRendererComponent={MeasuredCell}
+        renderItem={({ item }) => {
+          const key = keyOf(item)
+          return (
+            <ListRow
+              rowKey={key}
+              item={item}
+              expanded={singleOpen ? key === expandedId : undefined}
+              onExpandedChange={changeExpanded}
+              renderRow={renderRow}
+            />
+          )
+        }}
+        ListFooterComponent={footer === undefined ? null : <>{footer}</>}
+        keyboardShouldPersistTaps="handled"
+        // Absent while the rows fit: each insert it anchors freezes VirtualizedList's window until a
+        // scroll event, and a list that can't scroll sends none.
+        maintainVisibleContentPosition={scrolls ? scrollAnchor(holding) : undefined}
+        windowSize={WINDOW_SIZE}
+        initialNumToRender={hasFit ? INITIAL_ROWS_SHORT : INITIAL_ROWS}
+        onLayout={(event) => setViewHeight(event.nativeEvent.layout.height)}
+        onContentSizeChange={(_, height) => setContentHeight(height)}
+        onScroll={standOffTop.onScroll}
+        onScrollBeginDrag={onScrollBeginDrag}
+        onScrollEndDrag={() => standOffTop.onDrag(false)}
+        // Jump towards the estimate so the list renders cells there; the focus effect retries.
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          const estimate = Math.min(index * averageItemLength, latest.current.scrollEnd)
+          listRef.current?.scrollToOffset({
+            offset: estimate - aimShort.current,
+            animated: false,
+          })
+        }}
+      />
+    </CellTopsContext.Provider>
   )
 }
