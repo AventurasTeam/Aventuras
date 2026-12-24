@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
 import { Icon } from '@/components/ui/icon'
+import { POINTER_EVENTS_BOX_NONE, POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { db } from '@/lib/db'
 import { diagnosticsHubStore } from '@/lib/stores'
@@ -10,6 +11,8 @@ import { cn } from '@/lib/utils'
 
 import { ActionIdChip } from './action-id-chip'
 
+// `HH:MM:SS` and no wider: a call's first line on a 320 px phone has no room to spare.
+export const TIME_CLASS = 'w-[60px] shrink-0 font-mono text-xs font-normal text-fg-muted'
 // Inset rings: the list a row sits in clips an outside one.
 const TRIGGER_CLASS = cn(
   'min-w-0 flex-1 flex-row items-center gap-3 rounded-sm px-row-x-sm py-row-y-sm active:bg-tint-press',
@@ -17,8 +20,8 @@ const TRIGGER_CLASS = cn(
     web: 'cursor-pointer outline-none transition-colors hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
   }),
 )
-export const PHONE_PRESS_CLASS = cn(
-  'min-w-0 flex-1 gap-1 py-row-y-sm pl-row-x-sm active:bg-tint-press',
+const PHONE_PRESS_CLASS = cn(
+  'gap-1 px-row-x-sm py-row-y-sm active:bg-tint-press',
   Platform.select({
     web: 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
   }),
@@ -29,7 +32,7 @@ const CHIP_COLUMN_CLASS = 'w-20 shrink-0 items-end'
 const EXPANSION_CLASS = 'pb-row-y-md pl-12 pr-row-x-sm'
 
 /** The row's run id; a press arrives in the inspector for that run. */
-export function RowActionChip({ actionId }: { actionId?: string }): ReactElement {
+function RowActionChip({ actionId }: { actionId?: string }): ReactElement {
   return (
     <ActionIdChip
       actionId={actionId}
@@ -80,6 +83,7 @@ function RowChevron({ expanded }: { expanded: boolean }): ReactElement {
 }
 
 export type DisclosureProps = {
+  testID: string
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   /** The trigger's cells, after the chevron. */
@@ -88,7 +92,9 @@ export type DisclosureProps = {
   content: ReactNode
 }
 
+/** The tablet and desktop row: its trigger, the controls beside it and the body it opens. */
 export function RowDisclosure({
+  testID,
   expanded,
   onExpandedChange,
   cells,
@@ -96,7 +102,7 @@ export function RowDisclosure({
   content,
 }: DisclosureProps): ReactElement {
   return (
-    <>
+    <View testID={testID} className="border-b border-border">
       <View className="flex-row items-center pr-row-x-sm">
         <Pressable
           role="button"
@@ -112,7 +118,53 @@ export function RowDisclosure({
         {beside}
       </View>
       {expanded ? <View className={EXPANSION_CLASS}>{content}</View> : null}
-    </>
+    </View>
+  )
+}
+
+/**
+ * The phone's two-line row, all of it the press. The chip lies over the first line's end as the
+ * press's sibling, so that line's cells have to end short of it.
+ */
+export function PhoneRow({
+  testID,
+  onPress,
+  firstLine,
+  secondLine,
+  actionId,
+  showActionChip,
+  sheet,
+}: {
+  testID: string
+  onPress: () => void
+  firstLine: ReactNode
+  secondLine: ReactNode
+  actionId?: string
+  showActionChip: boolean
+  sheet: ReactNode
+}): ReactElement {
+  return (
+    <View testID={testID} className="border-b border-border">
+      <Pressable
+        role="button"
+        accessibilityRole="button"
+        onPress={onPress}
+        className={PHONE_PRESS_CLASS}
+      >
+        <View className="flex-row items-center gap-1">{firstLine}</View>
+        {secondLine}
+      </Pressable>
+      {showActionChip ? (
+        <View
+          className="absolute right-0 top-0 pr-row-x-sm pt-row-y-sm"
+          // The placeholder is no control: a tap on it goes through to the row.
+          style={actionId === undefined ? POINTER_EVENTS_NONE : POINTER_EVENTS_BOX_NONE}
+        >
+          <RowActionChip actionId={actionId} />
+        </View>
+      ) : null}
+      {sheet}
+    </View>
   )
 }
 

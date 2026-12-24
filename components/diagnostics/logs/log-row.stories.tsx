@@ -20,6 +20,7 @@ import { diagnosticsHubStore } from '@/lib/stores'
 
 import { LogRow } from './log-row'
 import { atTime } from '../stories/at-time'
+import { box, expectPhoneFrame, spread } from '../stories/row-frame'
 import { stubNavigation } from '../stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
@@ -150,8 +151,6 @@ function triggerOf(row: HTMLElement): HTMLElement {
 /** The kind's own text node, both halves. */
 const kindOf = (row: HTMLElement, event: string) => within(row).getByText(event).parentElement!
 
-const box = (element: Element) => element.getBoundingClientRect()
-
 const isBefore = (first: Node, second: Node) =>
   Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
 
@@ -162,8 +161,6 @@ function chevronTurn(trigger: HTMLElement): number {
   const { a, b } = new DOMMatrix(getComputedStyle(column).transform)
   return Math.round((Math.atan2(b, a) * 180) / Math.PI)
 }
-
-const spread = (values: number[]) => Math.max(...values) - Math.min(...values)
 
 /** Time, level, kind and preview in that order; the level in its tone, the kind's prefix muted. */
 export const RowsPerLevel: Story = {
@@ -461,7 +458,7 @@ export const TabletExpandsInline: Story = {
 
 const PHONE = { viewport: { value: 'mobile1' } }
 
-/** Phone: two lines, no chevron, no preview, the kind whole and the chip beside the press. */
+/** Phone: two lines, no chevron, no preview, the kind whole across the row, all of it the press. */
 export const PhoneRowShape: Story = {
   globals: { ...PHONE, density: 'comfortable' },
   args: { trailingAction: trailing },
@@ -480,18 +477,26 @@ export const PhoneRowShape: Story = {
     // The inspector's action is in the Sheet's header alone.
     await expect(screen.queryByRole('button', { name: ACTION_LABEL })).toBeNull()
 
-    const chip = within(row).getByRole('button', { name: `Turn ${NARROW_ID}` })
-    await expect(press.contains(chip)).toBe(false)
-    const time = within(row).getByText(CLOCK)
-    const level = within(row).getByText('WARN').parentElement!
-    const kind = kindOf(row, 'reply_cut_off')
-    await expect(box(kind).top).toBeGreaterThanOrEqual(box(level).bottom)
-    await expect(box(level).left).toBeGreaterThanOrEqual(box(time).right)
-    // The top line clears the chip, which sits on it at the row's right edge.
-    await expect(box(level).right).toBeLessThanOrEqual(box(chip).left)
-    await expect(box(chip).top).toBeLessThan(box(level).bottom)
-    await expect(box(row).right - box(chip).right).toBeLessThanOrEqual(12)
-    await expect(box(row).right).toBeLessThanOrEqual(window.innerWidth)
+    await expectPhoneFrame({
+      row,
+      press,
+      cells: [within(row).getByText(CLOCK), within(row).getByText('WARN').parentElement!],
+      secondLine: kindOf(row, 'reply_cut_off'),
+      chip: within(row).getByRole('button', { name: `Turn ${NARROW_ID}` }),
+      chipPresses: true,
+    })
+    const noRun = rows[1]!
+    const empty = within(noRun).getByLabelText(NO_TURN)
+    await expect(empty).toHaveTextContent('—')
+    await expect(getComputedStyle(empty).borderTopStyle).toBe('dashed')
+    await expectPhoneFrame({
+      row: noRun,
+      press: triggerOf(noRun),
+      cells: [within(noRun).getByText(CLOCK), within(noRun).getByText('ERROR').parentElement!],
+      secondLine: kindOf(noRun, 'uncaught_error'),
+      chip: empty,
+      chipPresses: false,
+    })
 
     const long = kindOf(rows[3]!, LONG_EVENT)
     await expect(long).toHaveTextContent(LONG_KIND)

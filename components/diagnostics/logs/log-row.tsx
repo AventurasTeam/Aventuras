@@ -1,5 +1,5 @@
 import { useMemo, type ReactElement, type ReactNode } from 'react'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 
 import { JSONViewer } from '@/components/compounds/json-viewer'
 import { Chip } from '@/components/ui/chip'
@@ -11,13 +11,7 @@ import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import { formatClock } from '../format'
-import {
-  PHONE_PRESS_CLASS,
-  RowActionChip,
-  RowControls,
-  RowDisclosure,
-  useRowSheet,
-} from '../row-disclosure'
+import { PhoneRow, RowControls, RowDisclosure, TIME_CLASS, useRowSheet } from '../row-disclosure'
 import { fieldsPreview, kindParts, logFieldsDisplay, logLevelTone } from './logs-model'
 
 export type LogRowProps = {
@@ -33,7 +27,6 @@ export type LogRowProps = {
 }
 
 const LOG_ROW_TEST_ID = 'diagnostics-log-row'
-const TIME_CLASS = 'w-16 shrink-0 font-mono text-xs font-normal text-fg-muted'
 // Fixed, and wider than any level's chip at any density, so the kinds start in line.
 const LEVEL_COLUMN_CLASS = 'w-20 shrink-0 items-start'
 // One width, so the previews start in line; two lines hold the longest kind within the row's
@@ -119,21 +112,20 @@ function WideLogRow({
   trailingAction,
 }: LogRowProps): ReactElement {
   return (
-    <View testID={LOG_ROW_TEST_ID} className="border-b border-border">
-      <RowDisclosure
-        expanded={expanded}
-        onExpandedChange={onExpandedChange}
-        cells={<LogCells entry={entry} />}
-        beside={
-          <RowControls
-            actionId={entry.actionId}
-            showActionChip={showActionChip}
-            trailingAction={trailingAction}
-          />
-        }
-        content={<LogFields fields={entry.fields} />}
-      />
-    </View>
+    <RowDisclosure
+      testID={LOG_ROW_TEST_ID}
+      expanded={expanded}
+      onExpandedChange={onExpandedChange}
+      cells={<LogCells entry={entry} />}
+      beside={
+        <RowControls
+          actionId={entry.actionId}
+          showActionChip={showActionChip}
+          trailingAction={trailingAction}
+        />
+      }
+      content={<LogFields fields={entry.fields} />}
+    />
   )
 }
 
@@ -147,39 +139,32 @@ function PhoneLogRow({
   const sheet = useRowSheet(expanded, onExpandedChange)
   const time = formatClock(entry.emittedAt)
   return (
-    <View
+    <PhoneRow
       testID={LOG_ROW_TEST_ID}
-      className="flex-row items-start gap-2 border-b border-border pr-row-x-sm"
-    >
-      <Pressable
-        role="button"
-        accessibilityRole="button"
-        onPress={() => onExpandedChange(true)}
-        className={PHONE_PRESS_CLASS}
-      >
-        <View className="flex-row items-center gap-2">
+      onPress={() => onExpandedChange(true)}
+      firstLine={
+        <>
           <Text className={TIME_CLASS}>{time}</Text>
           <LevelChip level={entry.level} />
-        </View>
-        <KindText kind={entry.kind} />
-      </Pressable>
-      {showActionChip ? (
-        <View className="shrink-0 pt-row-y-sm">
-          <RowActionChip actionId={entry.actionId} />
-        </View>
-      ) : null}
-      {sheet.mounted ? (
-        <JSONViewer
-          open={sheet.open}
-          onOpenChange={onExpandedChange}
-          title={t('diagnostics:logs.sheetTitle', { kind: entry.kind, time })}
-          editHint={false}
-          headerAction={sheetAction}
-        >
-          <LogFields fields={entry.fields} />
-        </JSONViewer>
-      ) : null}
-    </View>
+        </>
+      }
+      secondLine={<KindText kind={entry.kind} />}
+      actionId={entry.actionId}
+      showActionChip={showActionChip}
+      sheet={
+        sheet.mounted ? (
+          <JSONViewer
+            open={sheet.open}
+            onOpenChange={onExpandedChange}
+            title={t('diagnostics:logs.sheetTitle', { kind: entry.kind, time })}
+            editHint={false}
+            headerAction={sheetAction}
+          >
+            <LogFields fields={entry.fields} />
+          </JSONViewer>
+        ) : null
+      }
+    />
   )
 }
 

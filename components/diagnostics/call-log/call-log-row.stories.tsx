@@ -23,6 +23,7 @@ import { diagnosticsHubStore } from '@/lib/stores'
 
 import { CallLogRow } from './call-log-row'
 import { atTime } from '../stories/at-time'
+import { expectPhoneFrame } from '../stories/row-frame'
 import { stubNavigation } from '../stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
@@ -33,6 +34,7 @@ const T0 = new Date(2026, 11, 23, 14, 2, 17).getTime()
 const CLOCK = '14:02:17'
 const MESSAGES_URL = 'https://api.anthropic.com/v1/messages'
 const MODELS_URL = 'https://api.anthropic.com/v1/models?limit=1000'
+const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions'
 const SCHEMELESS_URL = 'localhost:1234/v1/chat/completions'
 const STORY_KEY = 'sk-ant-story-0123456789abcdef'
 const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
@@ -774,5 +776,77 @@ export const PhoneSheetStaysShutWhileCovered: Story = {
     await waitFor(() => expect(phoneExpanded).toHaveBeenCalledWith(false), WAIT)
     await settle()
     await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
+/** A row per run chip over the first line's widest cells: `ERR`, `<0.01s`, a six-letter method. */
+const seedPhoneRows = () => {
+  const id = beginCall({ method: 'DELETE', actionId: WIDE_ID })
+  atTime(T0 + 5, () => httpCallSink.failCall(id, new TypeError('fetch failed')))
+  completeCall(beginCall({ actionId: null }))
+}
+
+async function expectPhoneRows(density: string): Promise<void> {
+  await waitFor(() => expect(document.body).toHaveAttribute('data-density', density), WAIT)
+  await expect(window.innerWidth).toBe(320)
+  const [failed, noRun] = await screen.findAllByTestId(CALL_ROW, {}, WAIT)
+  await expectPhoneFrame({
+    row: failed!,
+    press: rowTrigger(failed!),
+    cells: [
+      within(failed!).getByText(CLOCK),
+      within(failed!).getByText('DELETE'),
+      stateMark(failed!, 'Failed'),
+      within(failed!).getByText('<0.01s'),
+    ],
+    secondLine: within(failed!).getByText(MESSAGES_URL),
+    chip: within(failed!).getByRole('button', { name: `Turn ${WIDE_ID}` }),
+    chipPresses: true,
+  })
+  const empty = within(noRun!).getByLabelText('No turn')
+  await expect(empty).toHaveTextContent('—')
+  await expect(getComputedStyle(empty).borderTopStyle).toBe('dashed')
+  await expectPhoneFrame({
+    row: noRun!,
+    press: rowTrigger(noRun!),
+    cells: [
+      within(noRun!).getByText(CLOCK),
+      within(noRun!).getByText('POST'),
+      stateMark(noRun!, '200'),
+      within(noRun!).getByText('1.84s'),
+    ],
+    secondLine: within(noRun!).getByText(MESSAGES_URL),
+    chip: empty,
+    chipPresses: false,
+  })
+}
+
+/** Phone, 320 px: the whole row presses, the URL spans it and the first line clears the chip. */
+export const PhoneRowFrame: Story = {
+  globals: { viewport: { value: 'mobile1' }, density: 'compact' },
+  beforeEach: seedPhoneRows,
+  play: async () => {
+    await expectPhoneRows('compact')
+  },
+}
+
+/** The same with the widest chip and padding. */
+export const PhoneRowFrameComfortable: Story = {
+  globals: { viewport: { value: 'mobile1' }, density: 'comfortable' },
+  beforeEach: seedPhoneRows,
+  play: async () => {
+    await expectPhoneRows('comfortable')
+  },
+}
+
+/** A provider's usual endpoint, scheme included, stays on one line of a 390 px phone. */
+export const PhoneUrlTakesOneLine: Story = {
+  globals: { viewport: { value: 'phone390' } },
+  beforeEach: () => {
+    completeCall(beginCall({ url: CHAT_URL }))
+  },
+  play: async () => {
+    const url = within(await callRow()).getByText(CHAT_URL)
+    await expect(window.innerWidth).toBe(390)
+    await expect(url.offsetHeight).toBe(16)
   },
 }

@@ -1,5 +1,5 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
-import { Platform, Pressable, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { FadeIn } from 'react-native-reanimated'
 
 import { JSONViewer } from '@/components/compounds/json-viewer'
@@ -14,13 +14,7 @@ import { cn } from '@/lib/utils'
 
 import { formatClock, formatDuration, statusBucket } from '../format'
 import { PulseDot } from '../pulse-dot'
-import {
-  PHONE_PRESS_CLASS,
-  RowActionChip,
-  RowControls,
-  RowDisclosure,
-  useRowSheet,
-} from '../row-disclosure'
+import { PhoneRow, RowControls, RowDisclosure, TIME_CLASS, useRowSheet } from '../row-disclosure'
 import { CallLogExpansion } from './call-log-expansion'
 import { statusBucketTone } from './call-log-model'
 
@@ -40,8 +34,7 @@ const CALL_ROW_TEST_ID = 'diagnostics-call-row'
 const IN_FLIGHT_DURATION = '——'
 const STATUS_FADE_MS = 200
 
-const TIME_CLASS = 'w-16 shrink-0 font-mono text-xs font-normal text-fg-muted'
-const METHOD_CLASS = 'w-12 shrink-0 font-mono text-xs font-normal text-fg-secondary'
+const METHOD_CLASS = 'shrink-0 font-mono text-xs font-normal text-fg-secondary'
 const URL_CLASS = 'min-w-0 flex-1 font-mono text-xs font-normal text-fg-primary'
 const DURATION_CLASS = 'shrink-0 text-right font-mono text-xs font-normal'
 
@@ -98,8 +91,9 @@ function StatusSlot({ call }: { call: HttpCall }): ReactElement {
   const [stateAtMount] = useState(call.state)
   const fade = call.state !== stateAtMount
   return (
-    // The chip's height in every state, so a call that completes doesn't grow its row.
-    <View className="h-control-xs w-12 shrink-0 items-start justify-center">
+    // The chip's height in every state, so a call that completes doesn't grow its row. In px: `ERR`
+    // at the widest density outgrows a rem width on native, where a rem is 14.
+    <View className="h-control-xs w-[56px] shrink-0 items-start justify-center">
       <NativeOnlyAnimatedView
         key={call.state}
         entering={fade ? FadeIn.duration(STATUS_FADE_MS) : undefined}
@@ -149,31 +143,30 @@ function WideCallRow({
   trailingAction,
 }: CallLogRowProps): ReactElement {
   return (
-    <View testID={CALL_ROW_TEST_ID} className="border-b border-border">
-      <RowDisclosure
-        expanded={expanded}
-        onExpandedChange={onExpandedChange}
-        cells={
-          <>
-            <Text className={TIME_CLASS}>{formatClock(call.startedAt)}</Text>
-            <Text className={METHOD_CLASS}>{call.method}</Text>
-            <Text numberOfLines={1} className={URL_CLASS}>
-              {hostAndPath(call.url)}
-            </Text>
-            <StatusSlot call={call} />
-            <DurationCell call={call} width="w-14" />
-          </>
-        }
-        beside={
-          <RowControls
-            actionId={call.actionId}
-            showActionChip={showActionChip}
-            trailingAction={trailingAction}
-          />
-        }
-        content={<CallLogExpansion call={call} />}
-      />
-    </View>
+    <RowDisclosure
+      testID={CALL_ROW_TEST_ID}
+      expanded={expanded}
+      onExpandedChange={onExpandedChange}
+      cells={
+        <>
+          <Text className={TIME_CLASS}>{formatClock(call.startedAt)}</Text>
+          <Text className={cn(METHOD_CLASS, 'w-12')}>{call.method}</Text>
+          <Text numberOfLines={1} className={URL_CLASS}>
+            {hostAndPath(call.url)}
+          </Text>
+          <StatusSlot call={call} />
+          <DurationCell call={call} width="w-14" />
+        </>
+      }
+      beside={
+        <RowControls
+          actionId={call.actionId}
+          showActionChip={showActionChip}
+          trailingAction={trailingAction}
+        />
+      }
+      content={<CallLogExpansion call={call} />}
+    />
   )
 }
 
@@ -186,46 +179,39 @@ function PhoneCallRow({
 }: CallLogRowProps): ReactElement {
   const sheet = useRowSheet(expanded, onExpandedChange)
   return (
-    <View
+    <PhoneRow
       testID={CALL_ROW_TEST_ID}
-      className="flex-row items-start gap-2 border-b border-border pr-row-x-sm"
-    >
-      <Pressable
-        role="button"
-        accessibilityRole="button"
-        onPress={() => onExpandedChange(true)}
-        className={PHONE_PRESS_CLASS}
-      >
-        {/* Sized to clear the chip on the narrowest phone, 320 px. */}
-        <View className="flex-row items-center gap-2">
+      onPress={() => onExpandedChange(true)}
+      firstLine={
+        <>
+          {/* Sized to clear the chip on the narrowest phone, 320 px, at the widest density. */}
           <Text className={TIME_CLASS}>{formatClock(call.startedAt)}</Text>
-          <Text className={METHOD_CLASS}>{call.method}</Text>
+          <Text className={cn(METHOD_CLASS, 'w-11')}>{call.method}</Text>
           <StatusSlot call={call} />
           <DurationCell call={call} width="w-12" />
-        </View>
-        <Text className="font-mono text-xs font-normal text-fg-primary">{call.url}</Text>
-      </Pressable>
-      {showActionChip ? (
-        <View className="shrink-0 pt-row-y-sm">
-          <RowActionChip actionId={call.actionId} />
-        </View>
-      ) : null}
-      {sheet.mounted ? (
-        <JSONViewer
-          open={sheet.open}
-          onOpenChange={onExpandedChange}
-          title={t('diagnostics:calls.sheetTitle', {
-            method: call.method,
-            host: parsedUrl(call.url)?.host ?? call.url,
-            time: formatClock(call.startedAt),
-          })}
-          editHint={false}
-          headerAction={sheetAction}
-        >
-          <CallLogExpansion call={call} />
-        </JSONViewer>
-      ) : null}
-    </View>
+        </>
+      }
+      secondLine={<Text className="font-mono text-xs font-normal text-fg-primary">{call.url}</Text>}
+      actionId={call.actionId}
+      showActionChip={showActionChip}
+      sheet={
+        sheet.mounted ? (
+          <JSONViewer
+            open={sheet.open}
+            onOpenChange={onExpandedChange}
+            title={t('diagnostics:calls.sheetTitle', {
+              method: call.method,
+              host: parsedUrl(call.url)?.host ?? call.url,
+              time: formatClock(call.startedAt),
+            })}
+            editHint={false}
+            headerAction={sheetAction}
+          >
+            <CallLogExpansion call={call} />
+          </JSONViewer>
+        ) : null
+      }
+    />
   )
 }
 
