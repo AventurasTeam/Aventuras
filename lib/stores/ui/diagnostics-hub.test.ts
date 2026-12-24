@@ -62,14 +62,17 @@ function report(tab: 'calls' | 'logs', text: string): () => void {
 
 describe('diagnosticsHubStore', () => {
   it('starts with no tab, no selection, no arrival, default slots and focusTick 0', () => {
-    expect(hub()).toStrictEqual({
+    const { slots, ...rest } = hub()
+    expect(rest).toStrictEqual({
       activeTab: null,
       selection: { status: 'none' },
       arrival: null,
-      slots: { calls: CALL_LOG_SLOT_DEFAULTS, logs: LOGS_SLOT_DEFAULTS },
       focusTick: 0,
       badgeLabels: {},
     })
+    // By key, so another tab's slot can join them.
+    expect(slots.calls).toStrictEqual(CALL_LOG_SLOT_DEFAULTS)
+    expect(slots.logs).toStrictEqual(LOGS_SLOT_DEFAULTS)
   })
 
   it('defaults every filter to all-on, with no text, tag, expansion or focus', () => {
@@ -895,12 +898,12 @@ describe('the selection order', () => {
     ['openTab', () => diagnosticsHubStore.openTab('calls')],
     ['consumeArrival', () => diagnosticsHubStore.consumeArrival()],
     ['an ignored pickBranch', () => diagnosticsHubStore.pickBranch('br_main')],
-  ])('lets a read land past %s, which advances nothing', async (_, act) => {
+  ])('lets a read land past %s, which advances nothing', async (_, change) => {
     const held = holdRead('readBranchStoryId', 'br_fork')
     const first = diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_fork' }, db)
     const resolving = selection()
 
-    act()
+    change()
     expect(selection()).toBe(resolving)
 
     held.resolve()
@@ -1275,6 +1278,16 @@ describe('arrive', () => {
 
       expect(shape(selection())).toStrictEqual(ready('s1', 'br_main', ['br_main']))
       expect(hub().arrival).toBe(arrival)
+    })
+
+    it('is kept by refreshSelection when the selected story is gone', async () => {
+      await db.delete(branches).where(eq(branches.storyId, 's1'))
+      await db.delete(stories).where(eq(stories.id, 's1'))
+
+      await diagnosticsHubStore.refreshSelection(db)
+
+      expect(selection()).toStrictEqual({ status: 'none' })
+      expect(hub().arrival).toBe(held)
     })
 
     it('is kept by refreshSelection when its read fails', async () => {
