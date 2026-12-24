@@ -177,6 +177,40 @@ export const DesktopStripOpensOnTurns: Story = {
   },
 }
 
+/** Desktop: the body is the active tab's panel, controlled by every tab, one per mounted hub. */
+export const DesktopBodyIsTheTabPanel: Story = {
+  render: (args) => (
+    <View className="flex-1">
+      <HubView {...args} />
+      <HubView {...args} />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('desktop')
+    const panels = await screen.findAllByRole('tabpanel')
+    expect(panels).toEqual(screen.getAllByTestId('diagnostics-hub-body'))
+    const strips = screen.getAllByRole('tablist')
+    expect(panels).toHaveLength(2)
+    expect(panels[0]!.id).not.toBe(panels[1]!.id)
+
+    const expectNamedBy = (id: HubTabId) => {
+      panels.forEach((panel, i) => {
+        const tabs = within(strips[i]!).getAllByRole('tab')
+        expect(new Set(tabs.map((el) => el.id)).size).toBe(tabs.length)
+        for (const el of tabs) expect(el.getAttribute('aria-controls')).toBe(panel.id)
+        const active = tabs[STUB_ENTRIES.findIndex((entry) => entry.id === id)]!
+        expect(panel.getAttribute('aria-labelledby')).toBe(active.id)
+        expect(document.getElementById(active.id)).toBe(active)
+        expect(panel).toHaveAccessibleName(`${t(`diagnostics:tabs.${id}`)} ${BADGE_COUNTS[id]}`)
+      })
+    }
+    expectNamedBy('turns')
+    diagnosticsHubStore.openTab('logs')
+    await waitFor(() => expect(screen.getAllByTestId('stub-body-logs')).toHaveLength(2))
+    expectNamedBy('logs')
+  },
+}
+
 /** Criterion 12: only the active body mounts; Call log shows neither the prompt nor the strip. */
 export const OnlyTheActiveBodyMounts: Story = {
   play: async () => {
@@ -294,6 +328,8 @@ export const PhonePushedHidesTheRows: Story = {
     await waitForTier('phone')
     expect(tabSelect()).toBeInTheDocument()
     expect(storyRow()).toBeInTheDocument()
+    // No tab here to name a panel.
+    expect(screen.queryByRole('tabpanel')).toBeNull()
 
     pushStubDetail()
     await waitFor(() => expect(tabSelect()).toBeNull())
@@ -341,6 +377,7 @@ export const TabletPushedKeepsTheRows: Story = {
   play: async () => {
     await waitForTier('tablet')
     expect(tabSelect()).toBeInTheDocument()
+    expect(screen.queryByRole('tabpanel')).toBeNull()
     pushStubDetail()
     await waitFor(() => expect(title()).toHaveTextContent('Diagnostics · Stub detail'))
     expect(tabSelect()).toBeInTheDocument()

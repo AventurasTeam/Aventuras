@@ -106,7 +106,7 @@ export const DesktopStrip: Story = {
   render: () => (
     <View>
       <TierMark />
-      <HubTabStrip entries={ENTRIES} />
+      <HubTabStrip entries={ENTRIES} panelId="panel" />
     </View>
   ),
   play: async () => {
@@ -158,7 +158,7 @@ export const TabletSelect: Story = {
   render: () => (
     <View>
       <TierMark />
-      <HubTabStrip entries={ENTRIES} />
+      <HubTabStrip entries={ENTRIES} panelId="panel" />
     </View>
   ),
   play: async () => {
@@ -198,7 +198,7 @@ export const PhoneSelect: Story = {
   render: () => (
     <View>
       <TierMark />
-      <HubTabStrip entries={ENTRIES} />
+      <HubTabStrip entries={ENTRIES} panelId="panel" />
     </View>
   ),
   play: async () => {
