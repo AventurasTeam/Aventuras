@@ -339,6 +339,36 @@ describe('the native hub row list', () => {
     expect(scrollAnchor()).toStrictEqual({ minIndexForVisible: 0, autoscrollToTopThreshold: 96 })
   })
 
+  it('renders only the new row when one lands above, and only the two an opening changes', () => {
+    const rendered: string[] = []
+    const countRow = (item: string): ReactNode => {
+      rendered.push(item)
+      return null
+    }
+    const keyOf = (item: string) => item
+    const list = (items: readonly string[], expandedId: string) => (
+      <HubRowList
+        items={items}
+        keyOf={keyOf}
+        renderRow={countRow}
+        expandedId={expandedId}
+        // As a tab's: a new one every render.
+        onExpandedChange={() => {}}
+      />
+    )
+    const { rerender } = render(list(ITEMS, 'b'))
+    layOut()
+    expect(rendered).toEqual(['a', 'b', 'c', 'd'])
+
+    rendered.length = 0
+    rerender(list(['new', ...ITEMS], 'b'))
+    expect(rendered).toEqual(['new'])
+
+    rendered.length = 0
+    rerender(list(['new', ...ITEMS], 'c'))
+    expect(rendered).toEqual(['b', 'c'])
+  })
+
   // Android takes a spacer as its anchor when the view starts exactly on the row under it.
   describe('holding at the top', () => {
     const scrollTo = (y: number) =>

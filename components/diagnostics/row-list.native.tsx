@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -42,6 +43,27 @@ function scrollAnchor(holding: boolean) {
     Platform.OS === 'android' ? PixelRatio.getPixelSizeForLayoutSize(FOLLOW_TOP_DP) : FOLLOW_TOP_DP
   return { minIndexForVisible: 0, autoscrollToTopThreshold }
 }
+
+type ListRowProps<T> = {
+  rowKey: string
+  item: T
+  /** Undefined unless the list holds single-open. */
+  expanded: boolean | undefined
+  onExpandedChange: (id: string | null) => void
+  renderRow: HubRowListProps<T>['renderRow']
+}
+
+/** Memoized: FlatList renders every mounted cell on each insert, and an open row's Sheet is costly. */
+const ListRow = memo(function ListRow<T>({
+  rowKey,
+  item,
+  expanded,
+  onExpandedChange,
+  renderRow,
+}: ListRowProps<T>) {
+  const expandedId = expanded === undefined ? undefined : expanded ? rowKey : null
+  return <>{renderRow(item, rowExpansion(rowKey, expandedId, onExpandedChange))}</>
+}) as <T>(props: ListRowProps<T>) => ReactElement
 
 /**
  * Keeps a held list just off its top. Exactly at the edge of its first row, Android's rounding can
@@ -87,9 +109,9 @@ export function HubRowList<T>({
   const listRef = useRef<FlatList<T>>(null)
   const routeFocused = useIsRouteFocused()
   const [laidOut, setLaidOut] = useState(false)
-  const latest = useRef({ items, keyOf, onFocusDone })
+  const latest = useRef({ items, keyOf, onExpandedChange, onFocusDone })
   useLayoutEffect(() => {
-    latest.current = { items, keyOf, onFocusDone }
+    latest.current = { items, keyOf, onExpandedChange, onFocusDone }
   })
   // Set by onScrollToIndexFailed, which FlatList calls synchronously from inside scrollToIndex.
   const scrollFailed = useRef(false)
@@ -148,14 +170,13 @@ export function HubRowList<T>({
     return stop
   }, [focusId, routeFocused, laidOut])
 
-  // Opening a row while the list looks for another is the user's choice: the arrival gives way.
-  const changeExpanded =
-    onExpandedChange === undefined
-      ? undefined
-      : (id: string | null) => {
-          if (id !== null) endFocus.current?.()
-          onExpandedChange(id)
-        }
+  // Stable, so a row re-renders for its own changes alone.
+  const changeExpanded = useCallback((id: string | null) => {
+    // Opening a row while the list looks for another is the user's choice: the arrival gives way.
+    if (id !== null) endFocus.current?.()
+    latest.current.onExpandedChange?.(id)
+  }, [])
+  const singleOpen = expandedId !== undefined && onExpandedChange !== undefined
   const onScrollBeginDrag = () => {
     standOffTop.onDrag(true)
     if (endFocus.current === null) return
@@ -171,9 +192,18 @@ export function HubRowList<T>({
       data={items}
       keyExtractor={keyOf}
       extraData={expandedId}
-      renderItem={({ item }) => (
-        <>{renderRow(item, rowExpansion(keyOf(item), expandedId, changeExpanded))}</>
-      )}
+      renderItem={({ item }) => {
+        const key = keyOf(item)
+        return (
+          <ListRow
+            rowKey={key}
+            item={item}
+            expanded={singleOpen ? key === expandedId : undefined}
+            onExpandedChange={changeExpanded}
+            renderRow={renderRow}
+          />
+        )
+      }}
       ListFooterComponent={footer === undefined ? null : <>{footer}</>}
       keyboardShouldPersistTaps="handled"
       maintainVisibleContentPosition={scrollAnchor(holding)}
