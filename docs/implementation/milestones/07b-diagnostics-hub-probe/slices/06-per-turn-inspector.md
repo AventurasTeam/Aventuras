@@ -1062,11 +1062,12 @@ mutate, run, restore with `cp`; never `git stash`):
   the rest are accepted. As read above, none is one line.
 
 - **Scroll anchoring on native.** `maintainVisibleContentPosition` on
-  React Native 0.83 is the assumption `HubRowList` rests on; a later
-  release fixed holding position through rapid updates, so a close's
-  burst of rows may jitter on Android. The device check (criterion 21)
-  decides; the fallback is to hold inserts while scrolled away from the
-  top and show them on return to it.
+  React Native 0.83 is the assumption `HubRowList` rests on. The later
+  fix for holding position through rapid updates is backported
+  (`patches/@react-native__virtualized-lists.patch`), so whether a
+  close's burst of rows still jitters on Android is for the device check
+  (criterion 21); the fallback is to hold inserts while scrolled away
+  from the top and show them on return to it.
 - **Open rows the list doesn't know of.** The pane leaves `expandedId`
   unset so that a Calls row and a Logs row stay open at once
   ([The detail pane](#the-detail-pane)). On native `HubRowList` holds its

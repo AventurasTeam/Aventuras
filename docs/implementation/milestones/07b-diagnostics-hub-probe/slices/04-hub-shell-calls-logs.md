@@ -1652,6 +1652,12 @@ The developer hasn't ruled on these yet.
   the top no new rows show until that row closes. Alternative: the tab
   hosts the phone Sheet outside the list, which changes the row contract
   7b.6 embeds.
+- **React Native's `VirtualizedList` is patched**
+  (`patches/@react-native__virtualized-lists.patch`), with one upstream
+  fix backported and one change of ours, so that the native list's
+  render window stays with the rows in view. What the React Native
+  upgrade does with it is in [followups](../../../../followups.md#ux).
+  Alternative: file the faults and wait for the upgrade.
 - **A store subscriber's fault never reaches the code that writes,** on
   the diagnostics store and the hub's alike; it is reported on the
   console, once a burst (`lib/diagnostics/core/guard-subscribers.ts`,
@@ -1766,9 +1772,13 @@ The tablet tier is the same AVD at `wm density 200`.
   rounds fixed, on native, arrivals and holds in a list shorter than
   the screen, the row's place after an arrival, and React's
   update-depth error under a steady stream of calls. The review then
-  fixed a covered hub coming back blank and the soft keyboard covering
-  the last rows. The phone call row's method cell grows with its text, so
-  `DELETE` and `OPTIONS` keep to one line.
+  fixed a full buffer going blank, or losing its open Sheet, when a
+  filter changed; several rows landing in one frame leaving a long list
+  blank; a covered hub coming back blank; and the soft keyboard covering
+  the last rows. All but the last rest on
+  `patches/@react-native__virtualized-lists.patch`. The phone call row's
+  method cell grows with its text, so `DELETE` and `OPTIONS` keep to one
+  line.
 - **TalkBack,** run on the same AVD at the review. A call row reads
   `13:12:45, POST, 200, 0.00s, <url>`, a failed one `Failed` in place of
   the code; a log row its time, level and kind; a State chip
@@ -1791,8 +1801,6 @@ The tablet tier is the same AVD at `wm density 200`.
     log" is below the fold at the default density, and at comfortable
     density "Logs" and its badge are too, even as the active tab.
   - The top bar clips the "g" in "Diagnostics" and "App Settings".
-  - A native list can go blank at the 500-row cap, or when several rows
-    land in one frame.
 
 ### The desktop check
 

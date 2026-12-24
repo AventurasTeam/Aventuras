@@ -1,0 +1,407 @@
+// @vitest-environment jsdom
+import { NavigationContext } from '@react-navigation/native'
+import { act, cleanup, render } from '@testing-library/react'
+import {
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+  type Ref,
+} from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { HubRowList } from './row-list.native'
+
+// HubRowList over the installed VirtualizedList, whose patch (patches/) keeps its render window
+// with the rows in view. Only Android shows a fault there, and CI never runs that.
+
+const VIEW_HEIGHT = 900
+const ROW_HEIGHT = 60
+const OPEN_HEIGHT = 300
+const CAP = 500
+const FRAME_MS = 16
+
+type Box = { element: Element; top: number; height: number }
+type LayoutEvent = { nativeEvent: { layout: Record<'x' | 'y' | 'width' | 'height', number> } }
+
+const native = vi.hoisted(() => ({
+  offset: 0,
+  /** False under another screen: the list is detached, so nothing anchors or reports a scroll. */
+  attached: true,
+  boxes: [] as { element: Element; top: number; height: number }[],
+  layoutHandlers: new WeakMap<Element, (event: LayoutEvent) => void>(),
+  scrollTo: (_y: number): void => {},
+}))
+
+function measure(content: Element): Box[] {
+  let top = 0
+  return Array.from(content.children, (element) => {
+    const sized = element.querySelector('[data-row]') ?? element
+    // A spacer's estimate can come out negative, which lays out as nothing.
+    const box = { element, top, height: Math.max(0, Number(sized.getAttribute('data-height'))) }
+    top += box.height
+    return box
+  })
+}
+
+const contentHeight = () => native.boxes.reduce((sum, box) => sum + box.height, 0)
+
+const layoutEvent = (y: number, height: number): LayoutEvent => ({
+  nativeEvent: { layout: { x: 0, y, width: 400, height } },
+})
+
+function NativeView({
+  style,
+  onLayout,
+  children,
+}: {
+  style?: { height?: number }
+  onLayout?: (event: LayoutEvent) => void
+  children?: ReactNode
+}) {
+  return (
+    <div
+      data-height={style?.height ?? 0}
+      ref={(element) => {
+        if (element !== null && onLayout) native.layoutHandlers.set(element, onLayout)
+      }}
+    >
+      {children}
+    </div>
+  )
+}
+
+type ScrollViewProps = {
+  ref?: Ref<unknown>
+  children?: ReactNode
+  maintainVisibleContentPosition?: { autoscrollToTopThreshold?: number }
+  onLayout: (event: LayoutEvent) => void
+  onContentSizeChange: (width: number, height: number) => void
+  onScroll: (event: object) => void
+}
+
+/**
+ * Android's, as MaintainVisibleScrollPositionHelper has it: the offset follows the view that was
+ * first in sight before a commit. Events come a frame later, however many scrolls as one.
+ */
+function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
+  const content = useRef<HTMLDivElement>(null)
+  const latest = useRef(props)
+  const anchored = useRef(false)
+  const sent = useRef({ contentHeight: -1, places: new Map<Element, string>() })
+  const scrolled = useRef(false)
+  const rising = useRef(false)
+  const frame = useRef<ReturnType<typeof setTimeout>>(undefined)
+
+  const moveTo = (y: number) => {
+    const to = Math.min(Math.max(0, y), Math.max(0, contentHeight() - VIEW_HEIGHT))
+    if (to !== native.offset) scrolled.current = true
+    native.offset = to
+    frame.current ??= setTimeout(sendEvents, FRAME_MS)
+  }
+  const sendEvents = () => {
+    frame.current = undefined
+    for (const { element, top, height } of native.boxes) {
+      const place = `${top}:${height}`
+      if (sent.current.places.get(element) === place) continue
+      sent.current.places.set(element, place)
+      native.layoutHandlers.get(element)?.(layoutEvent(top, height))
+    }
+    if (sent.current.contentHeight < 0) latest.current.onLayout(layoutEvent(0, VIEW_HEIGHT))
+    if (sent.current.contentHeight !== contentHeight()) {
+      sent.current.contentHeight = contentHeight()
+      latest.current.onContentSizeChange(400, contentHeight())
+    }
+    if (rising.current) {
+      moveTo(native.offset - 100)
+      rising.current = native.offset > 0
+    }
+    if (!scrolled.current || !native.attached) return
+    scrolled.current = false
+    latest.current.onScroll({
+      timeStamp: Date.now(),
+      nativeEvent: {
+        contentOffset: { x: 0, y: native.offset },
+        contentSize: { width: 400, height: contentHeight() },
+        layoutMeasurement: { width: 400, height: VIEW_HEIGHT },
+        zoomScale: 1,
+      },
+    })
+  }
+
+  useImperativeHandle(ref, () => ({ scrollTo: ({ y }: { y: number }) => moveTo(y) }))
+  useLayoutEffect(() => {
+    latest.current = props
+    native.scrollTo = moveTo
+    const from = native.offset
+    const held = native.boxes.find(({ top, height }) => top + height > from)
+    native.boxes = measure(content.current!)
+    const anchor = props.maintainVisibleContentPosition
+    const heldNow =
+      native.attached && anchored.current && anchor !== undefined
+        ? native.boxes.find(({ element }) => element === held?.element)
+        : undefined
+    const shift = held && heldNow ? heldNow.top - held.top : 0
+    moveTo(from + shift)
+    if (shift !== 0 && from <= (anchor?.autoscrollToTopThreshold ?? -1)) rising.current = true
+    anchored.current = anchor !== undefined
+  })
+  useLayoutEffect(() => () => clearTimeout(frame.current), [])
+  return <div ref={content}>{children}</div>
+}
+
+type ListComponent = ComponentType<Record<string, unknown>>
+type ModuleExports = Record<string, unknown>
+
+/** Compiled by the preset Metro uses: the unit bundler can't parse React Native's Flow source. */
+async function loadVirtualizedList(reactNative: ModuleExports): Promise<ListComponent> {
+  const { transformSync } = await import('@babel/core')
+  const { readFileSync } = await import('node:fs')
+  const { createRequire } = await import('node:module')
+  const path = await import('node:path')
+  const requireHere = createRequire(import.meta.url)
+  const preset = createRequire(requireHere.resolve('babel-preset-expo')).resolve(
+    '@react-native/babel-preset',
+  )
+  const loaded = new Map<string, { exports: ModuleExports }>()
+  const load = (filename: string): ModuleExports => {
+    const known = loaded.get(filename)
+    if (known !== undefined) return known.exports
+    const module = { exports: {} }
+    loaded.set(filename, module)
+    const compiled = transformSync(readFileSync(filename, 'utf8'), {
+      filename,
+      babelrc: false,
+      configFile: false,
+      presets: [preset],
+    })
+    const requireFrom = (id: string): unknown => {
+      if (id === 'react-native') return reactNative
+      if (id.endsWith('/ReactNativeFeatureFlags')) return new Proxy({}, { get: () => () => false })
+      if (!id.startsWith('.')) return requireHere(id)
+      return load(path.resolve(path.dirname(filename), id.endsWith('.js') ? id : `${id}.js`))
+    }
+    new Function('require', 'module', 'exports', '__DEV__', compiled!.code!)(
+      requireFrom,
+      module,
+      module.exports,
+      false,
+    )
+    return module.exports
+  }
+  const root = path.dirname(requireHere.resolve('@react-native/virtualized-lists/package.json'))
+  return load(path.join(root, 'Lists/VirtualizedList.js')).default as ListComponent
+}
+
+vi.mock('react-native', async () => {
+  const Platform = { OS: 'android' }
+  const StyleSheet = {
+    create: (styles: object) => styles,
+    flatten: (style: unknown) => style,
+    compose: (first: unknown, second: unknown) => second ?? first,
+  }
+  const VirtualizedList = await loadVirtualizedList({
+    I18nManager: { isRTL: false },
+    Platform,
+    ScrollView: NativeScrollView,
+    StyleSheet,
+    View: NativeView,
+  })
+  return {
+    Platform,
+    PixelRatio: { getPixelSizeForLayoutSize: (dp: number) => dp },
+    StyleSheet,
+    View: NativeView,
+    FlatList: (props: object) => (
+      <VirtualizedList
+        {...props}
+        getItem={(data: readonly unknown[], index: number) => data[index]}
+        getItemCount={(data: readonly unknown[]) => data.length}
+      />
+    ),
+  }
+})
+// The real package reaches react-native's Flow source.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
+
+type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
+
+const settle = (ms = 1000) => act(() => vi.advanceTimersByTime(ms))
+
+/** A list of `count` rows, newest first, in a buffer that drops its oldest past the cap. */
+function mountList(count: number, expandedId: string | null = null) {
+  let made = 0
+  const make = (rows: number) => Array.from({ length: rows }, () => `row ${++made}`).reverse()
+  let items = make(count)
+  let covered = false
+  const listeners = new Map<string, () => void>()
+  const navigation = {
+    isFocused: () => !covered,
+    addListener: (event: string, listener: () => void) => {
+      listeners.set(event, listener)
+      return () => listeners.delete(event)
+    },
+  }
+  const list = () => (
+    <NavigationContext.Provider value={navigation as unknown as NavigationValue}>
+      <HubRowList
+        items={items}
+        keyOf={(row) => row}
+        renderRow={(row, expansion) => (
+          <span data-row={row} data-height={expansion?.expanded ? OPEN_HEIGHT : ROW_HEIGHT} />
+        )}
+        expandedId={expandedId}
+        onExpandedChange={() => {}}
+      />
+    </NavigationContext.Provider>
+  )
+  const { rerender } = render(list())
+  settle()
+  return {
+    filter(keep: (row: string, index: number) => boolean) {
+      items = items.filter(keep)
+      rerender(list())
+    },
+    arrive(rows = 1) {
+      items = [...make(rows), ...items].slice(0, CAP)
+      rerender(list())
+    },
+    /** A row lands and the one at `index` goes, as the call buffer's eviction order can have it. */
+    arriveEvicting(index: number) {
+      items = [...make(1), ...items.filter((_, at) => at !== index)]
+      rerender(list())
+    },
+    cover(next: boolean) {
+      covered = next
+      native.attached = !next
+      act(() => listeners.get(next ? 'blur' : 'focus')?.())
+    },
+  }
+}
+
+function scrollTo(y: number) {
+  act(() => native.scrollTo(y))
+  settle()
+}
+
+const rowElement = (row: string) => document.querySelector(`[data-row="${row}"]`)
+
+/** How much of the view no row covers. */
+function blankHeight(): number {
+  const bottom = native.offset + VIEW_HEIGHT
+  const covered = native.boxes
+    .filter(({ element }) => element.querySelector('[data-row]') !== null)
+    .map(({ top, height }) => Math.min(bottom, top + height) - Math.max(native.offset, top))
+  return VIEW_HEIGHT - covered.reduce((sum, height) => sum + Math.max(0, height), 0)
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  native.offset = 0
+  native.attached = true
+  native.boxes = []
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+describe("the native hub row list's render window", () => {
+  // The buffer's count stays the same from its cap on, so only the first row's key tells of these.
+  const ARRIVALS = 61
+  const arriveOneByOne = (list: ReturnType<typeof mountList>) => {
+    for (let index = 0; index < ARRIVALS; index += 1) {
+      list.arrive()
+      settle(100)
+    }
+  }
+  const everyOther = (_row: string, index: number) => index % 2 === 1
+
+  it.each([0, 600])('stays on the rows in view, %i down a full buffer, as a filter turns', (y) => {
+    const list = mountList(CAP)
+    arriveOneByOne(list)
+    scrollTo(y)
+    expect(blankHeight()).toBe(0)
+
+    list.filter(everyOther)
+    settle()
+
+    expect(native.offset).toBe(y)
+    expect(blankHeight()).toBe(0)
+  })
+
+  it('keeps an open row mounted, in a full buffer, as a filter turns', () => {
+    const open = `row ${CAP - 2}`
+    const list = mountList(CAP, open)
+    arriveOneByOne(list)
+    const mounted = rowElement(open)
+    expect(mounted).not.toBeNull()
+
+    list.filter((row, index) => row === open || everyOther(row, index))
+    expect(rowElement(open)).toBe(mounted)
+    settle()
+
+    expect(rowElement(open)).toBe(mounted)
+  })
+
+  // Neither case scrolls the list: the end holds the offset, and nothing moves the row held.
+  it('stays on the rows in view at the end of a full buffer, as rows land', () => {
+    const list = mountList(CAP)
+    for (let y = 0; y < CAP * ROW_HEIGHT; y += 600) scrollTo(y)
+
+    arriveOneByOne(list)
+
+    expect(blankHeight()).toBe(0)
+  })
+
+  it('stays on the rows in view as each new row takes the place of one above them', () => {
+    const list = mountList(CAP)
+    for (let y = 0; y <= 200 * ROW_HEIGHT; y += 600) scrollTo(y)
+
+    for (let index = 0; index < ARRIVALS; index += 1) {
+      list.arriveEvicting(100)
+      settle(100)
+    }
+
+    expect(blankHeight()).toBe(0)
+  })
+
+  // Android sends one scroll event for all the scrolls in a frame.
+  it('follows a scroll made after several rows land in one frame', () => {
+    const list = mountList(200)
+    for (const y of [900, 1800, 2700]) scrollTo(y)
+    for (let index = 0; index < 5; index += 1) list.arrive()
+    settle()
+    expect(native.offset).toBe(2700 + 5 * ROW_HEIGHT)
+
+    scrollTo(600)
+
+    expect(blankHeight()).toBe(0)
+  })
+
+  it.each([
+    ['a filling', 200, 0],
+    ['a filling', 200, 600],
+    ['a full', CAP, 0],
+    ['a full', CAP, 600],
+  ])(
+    'stays on the rows in view while another screen covers %s buffer (%i), %i down',
+    (_, count, y) => {
+      const list = mountList(count)
+      scrollTo(y)
+
+      list.cover(true)
+      arriveOneByOne(list)
+      list.cover(false)
+      settle()
+
+      expect(blankHeight()).toBe(0)
+    },
+  )
+})
