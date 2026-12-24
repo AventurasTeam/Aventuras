@@ -38,7 +38,9 @@ plain markup pass and tell you nothing.
   user's scroll mounts takes its real height as it comes: deferred, the
   estimates' errors add up to a jump at rest. And a deferred correction
   belongs to the rows it pushed: drop it once the user has scrolled up
-  past what arrived or grew (`components/diagnostics/row-list-anchor.ts`).
+  among what arrived or grew, and only on a scroll up, since on the way
+  down new content fills the view by itself
+  (`components/diagnostics/row-list-anchor.ts`).
 
 The reader document's full mechanism is canon:
 [`reader-document.md → Entry list`](../../ui/patterns/reader-document.md#entry-list-fully-rendered-flow-layout).

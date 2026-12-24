@@ -1611,8 +1611,9 @@ The developer hasn't ruled on these yet.
   the user stopped in a measured case, against about 8 px a row while
   moving.
 - **A correction owed on web belongs to the rows it pushed,** so
-  scrolling up past what arrived or grew drops it. Alternative: pay it
-  whole at rest, which moves rows that nothing had pushed.
+  scrolling up among what arrived or grew drops it, while scrolling on
+  down keeps it. Alternative: always pay it whole at rest, which throws a
+  reader who stopped among the new rows back down past them.
 - **A closed top row hands the anchor on.** When the row at the top of
   the view closes and no longer reaches the top, the row after it is
   held if it was in view, so the header just pressed stays; otherwise
@@ -1899,6 +1900,10 @@ came back to its tab, open row and scroll place.
 - **7b.6:** on web, `HubRowList` can't hold a pressed header once the
   scroll offset reaches zero, near the list's start (61 px to 41 px,
   still in view).
+- **7b.6:** on web, a row landing in the middle of the list during a
+  scroll can leave a correction unpaid once the reader has scrolled up
+  past it in the same gesture (found in a simulation). The hub's two tabs
+  insert at the top; the pane's sections don't.
 - **7b.6:** pressing a run chip drops keyboard focus to the page, since
   the chip's tab unmounts, and an arrival opens its row without moving
   focus to it.
