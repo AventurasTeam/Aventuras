@@ -591,3 +591,64 @@ slice-planning gate forces its resolution before that slice is planned.
   - Canon and the wireframe draw run ids as `tr_a3kf`; the app shows the
     six characters after `act_` (`shortActionId`,
     `components/diagnostics/format.ts`).
+
+- **The tab Select's phone Sheet is too short for five options.**
+  `autoSheetSize` (`components/ui/select.tsx`) picks `short`, 33% of the
+  screen, for up to six options with no groups. On the Diagnostics Hub
+  "Delta log" is below the fold at the default density, and at
+  comfortable density "Logs" and its badge are too, even as the active
+  tab. Nothing hints at more rows, though the list scrolls to them. Found
+  at Slice 7b.4's Android check (2026-12-24). **Settled by** sizing the
+  Sheet by its rows' height, or the hub passing `sheetSize`.
+
+- **A top bar title's "g" is cut off on Android.** "Diagnostics" and
+  "App Settings" lose the bottom of the descender. The shared bar sets
+  `!leading-none` on its title (`components/shells/screen-shell.tsx`),
+  the likely cause, not tested. Found at Slice 7b.4's Android check
+  (2026-12-24). **Settled by** a line height with room for the descender.
+
+- **`DELETE` and `OPTIONS` take two lines on the phone call row.** The
+  method cell is too narrow for them (`w-11`,
+  `components/diagnostics/call-log/call-log-row.tsx`): the row's first
+  line doubles in height, and `OPTIONS` breaks before its `S`. No code
+  sends either today. Found at Slice 7b.4's Android check (2026-12-24).
+  **Settled by** a wider cell or a one-line cap, once a call uses one.
+
+- **The model picker's provider list may not scroll by touch on phone.**
+  `ProviderInlinePicker`
+  (`components/compounds/provider-model-picker.tsx:385`) scrolls its
+  180 px panel with React Native's plain `ScrollView`, inside the
+  picker's phone Sheet, where such a view may never get the drag
+  ([the lesson](lessons-learned/plain-scrollview-in-sheet.md)). Read from
+  source, not tried. Found in Slice 7b.4 (2026-12-24). **Settled by** a
+  try with a list taller than the panel, and `ContextScrollView` if it
+  sticks.
+
+- **Toolbar's Search has no label of its own.** `Toolbar.Search`
+  (`components/compounds/toolbar.tsx`) names its input by the placeholder
+  alone. On web that is its accessible name, kept once text is typed; on
+  Android the placeholder is only a hint, with no `content-desc`.
+  TalkBack wasn't tried. Found at Slice 7b.4's Android check
+  (2026-12-24). **Settled by** an accessibility label on the input, after
+  a TalkBack listen.
+
+- **A native `HubRowList` can show blank rows until the user scrolls.**
+  It takes several rows landing in one frame in a list longer than the
+  screen: `VirtualizedList` holds its render window until a scroll event
+  has come for each insert, and Android merges them
+  (`components/diagnostics/row-list.native.tsx`). Seen at about 50
+  inserts a second. Found at Slice 7b.4's Android check (2026-12-24).
+  **Settled by** a small scroll after a burst, as the focus search makes,
+  or a fix in `VirtualizedList`.
+
+- **A delta-patched store's subscriber may be able to throw.**
+  [A store sync that fails after a committed reversal](../parked.md#a-store-sync-that-fails-after-a-committed-reversal-leaves-stores-stale)
+  is parked as unreachable because no patched store has such a
+  subscriber. Those stores have React subscribers through `useStore`
+  (`lib/stores/factory/working-set-store.ts:76`), and React's
+  "Maximum update depth exceeded" can come out of the `setState` that
+  notifies one, as it did from the diagnostics store, so what the entry
+  waits for looks met. Inferred from the shared mechanism, not
+  reproduced. Found in Slice 7b.4 (2026-12-24). **Settled by** taking the
+  parked entry up: its resync, or a guard on the subscribers as
+  `lib/diagnostics/core/store.ts` has.
