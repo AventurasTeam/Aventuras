@@ -1,4 +1,5 @@
 import type { ChipTone } from '@/components/ui/chip'
+import { formatJSON } from '@/components/ui/json-block-format'
 import type { HttpCall } from '@/lib/diagnostics'
 import { CALL_LOG_SLOT_DEFAULTS, type CallLogSlot, type StatusBucket } from '@/lib/stores'
 
@@ -52,27 +53,12 @@ type SearchText = { url: string; body: string }
 const searchTexts = new WeakMap<HttpCall, SearchText>()
 const sectionsByCall = new WeakMap<HttpCall, CallSections>()
 
-function textOf(value: unknown): string {
-  if (value === undefined) return ''
-  if (typeof value === 'string') return value
-  try {
-    return JSON.stringify(value) ?? ''
-  } catch {
-    try {
-      return String(value)
-    } catch {
-      return ''
-    }
-  }
-}
-
 function searchTextOf(call: HttpCall): SearchText {
   const cached = searchTexts.get(call)
   if (cached !== undefined) return cached
-  const text = {
-    url: call.url.toLowerCase(),
-    body: textOf(call.requestBody).toLowerCase(),
-  }
+  const { url, requestBody } = call
+  const body = typeof requestBody === 'string' ? requestBody : formatJSON(requestBody, 0)
+  const text = { url: url.toLowerCase(), body: body.toLowerCase() }
   searchTexts.set(call, text)
   return text
 }

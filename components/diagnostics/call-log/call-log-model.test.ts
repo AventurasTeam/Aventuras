@@ -175,7 +175,7 @@ describe('callMatches', () => {
     expect(callMatches(completed('a', 200), slot({ search: 'hello  mira' }))).toBe(false)
   })
 
-  it('falls back to the string form, then to nothing, for a body JSON cannot take', () => {
+  it('falls back to the string form, and never throws, for a body JSON cannot take', () => {
     const big = completed('a', 200, { requestBody: BigInt('9007199254740993') })
     expect(callMatches(big, slot({ search: '9007199254740993' }))).toBe(true)
 
