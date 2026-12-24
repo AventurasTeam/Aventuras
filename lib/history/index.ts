@@ -37,6 +37,8 @@ export type {
   DeltaLogTextMatch,
 } from './delta-log-query'
 export { deltaTableLabel } from './delta-target-names'
+export { loadDeltaNameMap } from './delta-target-rows'
+export type { DeltaNameMap, DeltaTargetRef } from './delta-target-rows'
 export {
   createDiffCache,
   DIFF_CACHE_CAPACITY,
