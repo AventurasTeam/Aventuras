@@ -1,0 +1,613 @@
+import { NavigationContext } from '@react-navigation/native'
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { ExternalLink } from 'lucide-react-native'
+import { useState, type ReactNode } from 'react'
+import { View } from 'react-native'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+
+import { IconAction } from '@/components/ui/icon-action'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import {
+  __resetDiagnosticsGate,
+  clearBuffers,
+  configureDiagnosticsGate,
+  ingestMainLog,
+  logger,
+  useDiagnosticsStore,
+} from '@/lib/diagnostics'
+import { t } from '@/lib/i18n'
+import { diagnosticsHubStore } from '@/lib/stores'
+
+import { LogRow } from './log-row'
+import { atTime } from '../stories/at-time'
+import { stubNavigation } from '../stories/stub-navigation'
+
+// CI runs plays several times slower than local; every wait uses this.
+const WAIT = { timeout: 5000 }
+const LOG_ROW = 'diagnostics-log-row'
+// Local time, so the clock text is a literal in every zone.
+const T0 = new Date(2026, 11, 23, 14, 2, 17).getTime()
+const CLOCK = '14:02:17'
+const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
+// The chip's font is proportional: these two short ids are far apart in width.
+const NARROW_ID = 'act_111111aa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
+const WIDE_ID = 'act_ddddddaa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
+const CHIP_LABEL = `Turn ${ACTION_ID}`
+const NO_TURN = 'No turn'
+const NO_FIELDS = 'No fields recorded for this entry.'
+const ACTION_LABEL = 'Open in inspector'
+const WARN_PREVIEW = '{"cause":"unknown","outputTokens":2048}'
+const SHEET_TITLE = `Log fields · provider.reply_cut_off · ${CLOCK}`
+// As long as the app's longest kinds, 48 characters.
+const LONG_EVENT = 'regenerate_follow_up_sweep_rejected'
+const LONG_KIND = `action_layer.${LONG_EVENT}` as const
+
+type HarnessProps = {
+  showActionChip?: boolean
+  trailingAction?: ReactNode
+  sheetAction?: { label: string; onPress: () => void }
+  onExpandedChange?: (expanded: boolean) => void
+  /** A host that keeps every row open, whatever a row reports. */
+  heldOpen?: boolean
+  /** A pane narrower than the window, as a host that embeds the rows gives them. */
+  paneWidth?: number
+}
+
+/** Every entry in buffer order, one open row at a time. */
+function RowsHarness({
+  showActionChip = true,
+  trailingAction,
+  sheetAction,
+  onExpandedChange,
+  heldOpen = false,
+  paneWidth,
+}: HarnessProps) {
+  const entries = useDiagnosticsStore((state) => state.logEntries)
+  const [openId, setOpenId] = useState<string | null>(null)
+  return (
+    <View className="py-4" style={{ width: paneWidth }}>
+      <TierMark />
+      {entries.map((entry) => (
+        <LogRow
+          key={entry.id}
+          entry={entry}
+          expanded={heldOpen || openId === entry.id}
+          onExpandedChange={(expanded) => {
+            onExpandedChange?.(expanded)
+            if (!heldOpen) setOpenId(expanded ? entry.id : null)
+          }}
+          showActionChip={showActionChip}
+          trailingAction={trailingAction}
+          sheetAction={sheetAction}
+        />
+      ))}
+    </View>
+  )
+}
+
+const hubNavigation = stubNavigation(true)
+const trailingPress = fn()
+const sheetPress = fn()
+const expandedSpy = fn()
+
+const meta: Meta<typeof RowsHarness> = {
+  title: 'Compounds/Diagnostics/LogRow',
+  component: RowsHarness,
+  parameters: { layout: 'fullscreen' },
+  beforeEach: () => {
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
+    clearBuffers()
+    return () => {
+      clearBuffers()
+      diagnosticsHubStore.reset()
+      diagnosticsHubStore.__setReads()
+      __resetDiagnosticsGate()
+    }
+  },
+}
+
+export default meta
+type Story = StoryObj<typeof RowsHarness>
+
+function seedLevels(): void {
+  atTime(T0, () => {
+    logger.warn(
+      'provider.reply_cut_off',
+      { cause: 'unknown', outputTokens: 2048 },
+      { actionId: ACTION_ID },
+    )
+    logger.error('retrieval.knn_error', { reason: 'vec0_index_corrupt' })
+    logger.debug('pipeline.phase_timing', { phase: 'retrieval', ms: 42 })
+  })
+}
+
+/** Every level, with and without a run, and the longest kind over a preview far too long to fit. */
+function seedColumns(): void {
+  atTime(T0, () => {
+    logger.warn('provider.reply_cut_off', { cause: 'unknown' }, { actionId: NARROW_ID })
+    logger.error('app.uncaught_error', { reason: 'boom' })
+    logger.debug('pipeline.phase_timing', { phase: 'retrieval' }, { actionId: WIDE_ID })
+    logger.warn(LONG_KIND, { detail: 'x'.repeat(400) })
+  })
+}
+
+async function logRows(count: number): Promise<HTMLElement[]> {
+  return waitFor(() => {
+    const rows = screen.getAllByTestId(LOG_ROW)
+    expect(rows).toHaveLength(count)
+    return rows
+  }, WAIT)
+}
+
+async function firstRow(): Promise<HTMLElement> {
+  return (await screen.findAllByTestId(LOG_ROW, {}, WAIT))[0]!
+}
+
+function triggerOf(row: HTMLElement): HTMLElement {
+  return within(row).getByRole('button', { name: new RegExp(CLOCK) })
+}
+
+/** The kind's own text node, both halves. */
+const kindOf = (row: HTMLElement, event: string) => within(row).getByText(event).parentElement!
+
+const box = (element: Element) => element.getBoundingClientRect()
+
+const isBefore = (first: Node, second: Node) =>
+  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+/** Degrees the chevron's column is turned. */
+function chevronTurn(trigger: HTMLElement): number {
+  const column = trigger.querySelector('svg')?.parentElement
+  if (column == null) throw new Error('No chevron')
+  const { a, b } = new DOMMatrix(getComputedStyle(column).transform)
+  return Math.round((Math.atan2(b, a) * 180) / Math.PI)
+}
+
+const spread = (values: number[]) => Math.max(...values) - Math.min(...values)
+
+/** Time, level, kind and preview in that order; the level in its tone, the kind's prefix muted. */
+export const RowsPerLevel: Story = {
+  globals: { theme: 'default-light' },
+  beforeEach: seedLevels,
+  play: async () => {
+    const [warn, error, debug] = await logRows(3)
+
+    await expect(triggerOf(warn!)).toHaveAccessibleName(
+      `${CLOCK} WARN provider.reply_cut_off ${WARN_PREVIEW}`,
+    )
+    await expect(within(warn!).getByText(CLOCK)).toHaveClass('text-fg-muted')
+    await expect(within(warn!).getByText('WARN').parentElement).toHaveClass('bg-warning')
+    await expect(within(warn!).getByText('provider.')).toHaveClass('text-fg-muted')
+    await expect(within(warn!).getByText('reply_cut_off')).toHaveClass('text-fg-primary')
+    const preview = within(warn!).getByText(WARN_PREVIEW)
+    await expect(preview).toHaveClass('text-fg-muted')
+    await expect(getComputedStyle(preview).textOverflow).toBe('ellipsis')
+    const chip = within(warn!).getByRole('button', { name: CHIP_LABEL })
+    await expect(chip).toHaveTextContent('3f9a2c')
+    // The level is a label, not a filter: the trigger and the run chip are the row's only presses.
+    await expect(within(warn!).getAllByRole('button')).toEqual([triggerOf(warn!), chip])
+
+    await expect(within(error!).getByText('ERROR').parentElement).toHaveClass('bg-danger')
+    await expect(within(error!).getByText('retrieval.')).toHaveClass('text-fg-muted')
+
+    // Neutral is the outlined chip: no status fill.
+    await expect(within(debug!).getByText('DEBUG').parentElement).toHaveClass('bg-bg-base')
+  },
+}
+
+/** The trigger, preview included, opens the fields' JSON below the row and closes it again. */
+export const ExpandsItsFields: Story = {
+  beforeEach: seedLevels,
+  play: async () => {
+    const row = await firstRow()
+    const trigger = triggerOf(row)
+    await expect(isBefore(trigger.querySelector('svg')!, within(row).getByText(CLOCK))).toBe(true)
+    await expect(chevronTurn(trigger)).toBe(-90)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(within(row).queryByText(/"cause": "unknown"/)).toBeNull()
+
+    await userEvent.click(within(row).getByText(WARN_PREVIEW))
+    const json = await within(row).findByText(/"cause": "unknown"/, {}, WAIT)
+    await expect(json).toBeVisible()
+    await expect(json).toHaveTextContent('"outputTokens": 2048')
+    await expect(box(json).top).toBeGreaterThanOrEqual(box(trigger).bottom)
+    await expect(
+      within(row).getByRole('button', { name: t('common:clipboard.copy') }),
+    ).toBeVisible()
+    await expect(within(row).queryByText(NO_FIELDS)).toBeNull()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+    await userEvent.click(trigger)
+    await waitFor(() => expect(within(row).queryByText(/"cause": "unknown"/)).toBeNull(), WAIT)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  },
+}
+
+/** A main-process row: the dashed empty chip, not pressable, and main's stamp in the text. */
+export const MainProcessRow: Story = {
+  beforeEach: () => {
+    ingestMainLog({
+      level: 'error',
+      kind: 'app.unhandled_rejection',
+      fields: { reason: 'boom' },
+      emittedAt: T0,
+    })
+  },
+  play: async () => {
+    const row = await firstRow()
+    const empty = within(row).getByLabelText(NO_TURN)
+    await expect(empty).toBeVisible()
+    await expect(triggerOf(row).contains(empty)).toBe(false)
+    await expect(within(row).getAllByRole('button')).toEqual([triggerOf(row)])
+    await expect(within(row).getByText('{"reason":"boom","process":"main"}')).toBeVisible()
+    await userEvent.click(triggerOf(row))
+    await expect(await within(row).findByText(/"process": "main"/, {}, WAIT)).toBeVisible()
+  },
+}
+
+/** Empty fields still expand: `{}` and a muted line. */
+export const EmptyFields: Story = {
+  beforeEach: () => {
+    atTime(T0, () => logger.warn('pipeline.phase_skipped'))
+  },
+  play: async () => {
+    const row = await firstRow()
+    await expect(within(row).getAllByText('{}')).toHaveLength(1)
+    await expect(within(row).queryByText(NO_FIELDS)).toBeNull()
+    await userEvent.click(triggerOf(row))
+    const line = await within(row).findByText(NO_FIELDS, {}, WAIT)
+    await expect(line).toBeVisible()
+    await expect(line).toHaveClass('text-fg-muted')
+    await expect(within(row).getAllByText('{}')).toHaveLength(2)
+  },
+}
+
+/** A cycle in the fields renders as text instead of taking the list down. */
+export const UnserialisableFieldsRender: Story = {
+  beforeEach: () => {
+    const fields: Record<string, unknown> = { name: 'loop' }
+    fields.self = fields
+    atTime(T0, () => logger.warn('memory.cycle_probe', fields))
+  },
+  play: async () => {
+    const row = await firstRow()
+    await expect(within(row).getByText('[object Object]')).toBeVisible()
+    await userEvent.click(triggerOf(row))
+    await waitFor(() => expect(within(row).getAllByText('[object Object]')).toHaveLength(2), WAIT)
+  },
+}
+
+let serialisations = 0
+/** Fields that count how often anything stringifies them, from the moment they're logged. */
+function seedCounted(): void {
+  atTime(T0, () =>
+    logger.warn('memory.count_probe', {
+      probe: {
+        toJSON: () => {
+          serialisations += 1
+          return 'counted'
+        },
+      },
+    }),
+  )
+  serialisations = 0
+}
+
+/** The expansion's serialisability check runs for an open row alone. */
+export const ClosedRowStringifiesForItsPreviewAlone: Story = {
+  beforeEach: seedCounted,
+  play: async () => {
+    const row = await firstRow()
+    await expect(within(row).getByText('{"probe":"counted"}')).toBeVisible()
+    await expect(serialisations).toBe(1)
+    await userEvent.click(triggerOf(row))
+    await expect(await within(row).findByText(/"probe": "counted"/, {}, WAIT)).toBeVisible()
+  },
+}
+
+/** The chip, beside the trigger, opens the inspector for its turn and leaves the row shut. */
+export const ChipArrivesIntoTheInspector: Story = {
+  beforeEach: seedLevels,
+  play: async () => {
+    const row = await firstRow()
+    const chip = within(row).getByRole('button', { name: CHIP_LABEL })
+    await expect(triggerOf(row).contains(chip)).toBe(false)
+    await userEvent.click(chip)
+    await waitFor(() => expect(diagnosticsHubStore.getHub().activeTab).toBe('turns'), WAIT)
+    await expect(diagnosticsHubStore.getHub().arrival).toMatchObject({
+      tab: 'turns',
+      actionId: ACTION_ID,
+    })
+    await expect(triggerOf(row)).toHaveAttribute('aria-expanded', 'false')
+  },
+}
+
+const trailing = <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />
+
+/** With no chip and a trailing action, the action is the trigger's sibling, never inside it. */
+export const TrailingActionBesideTheTrigger: Story = {
+  args: { showActionChip: false, trailingAction: trailing },
+  beforeEach: () => {
+    trailingPress.mockClear()
+    seedLevels()
+  },
+  play: async () => {
+    const row = await firstRow()
+    const trigger = triggerOf(row)
+    const action = within(row).getByRole('button', { name: ACTION_LABEL })
+    await expect(trigger.contains(action)).toBe(false)
+    await expect(action.contains(trigger)).toBe(false)
+    await expect(within(row).queryByLabelText(CHIP_LABEL)).toBeNull()
+    await expect(screen.queryByLabelText(NO_TURN)).toBeNull()
+    // No chip, no column held for one.
+    await expect(box(action).left - box(trigger).right).toBeLessThan(8)
+    await userEvent.click(action)
+    await expect(trailingPress).toHaveBeenCalledTimes(1)
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  },
+}
+
+async function expectAlignedColumns(density: string) {
+  await waitFor(() => expect(document.body).toHaveAttribute('data-density', density), WAIT)
+  const rows = await logRows(4)
+  const events = ['reply_cut_off', 'uncaught_error', 'phase_timing', LONG_EVENT]
+  const levels = ['WARN', 'ERROR', 'DEBUG', 'WARN'].map(
+    (level, index) => within(rows[index]!).getByText(level).parentElement!,
+  )
+  const kinds = rows.map((row, index) => kindOf(row, events[index]!))
+  const previews = rows.map((row) => within(row).getByText(/^\{"/))
+  const chips = [`Turn ${NARROW_ID}`, NO_TURN, `Turn ${WIDE_ID}`, NO_TURN].map((label, index) =>
+    within(rows[index]!).getByLabelText(label),
+  )
+  // The cells these columns have to absorb do differ in width.
+  await expect(spread(levels.map((level) => box(level).width))).toBeGreaterThan(1)
+  await expect(spread(chips.map((chip) => box(chip).width))).toBeGreaterThan(4)
+
+  for (const edges of [
+    rows.map((row) => box(within(row).getByText(CLOCK)).left),
+    levels.map((level) => box(level).left),
+    kinds.map((kind) => box(kind).left),
+    previews.map((preview) => box(preview).left),
+    previews.map((preview) => box(preview).right),
+    chips.map((chip) => box(chip).right),
+  ]) {
+    await expect(spread(edges)).toBeLessThan(0.5)
+  }
+  await expect(spread(rows.map((row) => box(row).height))).toBeLessThan(0.5)
+  for (const [index, row] of rows.entries()) {
+    // Each cell fits its column.
+    await expect(box(levels[index]!).right).toBeLessThanOrEqual(box(kinds[index]!).left)
+    await expect(box(triggerOf(row)).right).toBeLessThanOrEqual(box(chips[index]!).left)
+  }
+
+  // The longest kind wraps and reads whole, at no cost in height; its preview is the one cut.
+  const long = kinds[3]!
+  await expect(long).toHaveTextContent(LONG_KIND)
+  await expect(long.scrollHeight).toBeLessThanOrEqual(long.clientHeight)
+  await expect(long.scrollWidth).toBeLessThanOrEqual(long.clientWidth)
+  await expect(box(long).height).toBeGreaterThan(box(kinds[0]!).height)
+  await expect(previews[3]!.scrollWidth).toBeGreaterThan(previews[3]!.clientWidth)
+  return chips
+}
+
+/** Columns line up and rows keep one height, whatever level, kind and chip each row has. */
+export const ColumnsAlignAcrossRows: Story = {
+  globals: { density: 'compact' },
+  beforeEach: seedColumns,
+  play: async () => {
+    await expectAlignedColumns('compact')
+  },
+}
+
+/** The same at the widest density, with a trailing action after the chip's column. */
+export const ColumnsAlignWithATrailingAction: Story = {
+  globals: { density: 'comfortable' },
+  args: { trailingAction: trailing },
+  beforeEach: seedColumns,
+  play: async () => {
+    const chips = await expectAlignedColumns('comfortable')
+    const actions = screen.getAllByRole('button', { name: ACTION_LABEL })
+    await expect(actions).toHaveLength(4)
+    for (const [index, action] of actions.entries()) {
+      await expect(box(action).left).toBeGreaterThanOrEqual(box(chips[index]!).right)
+    }
+  },
+}
+
+/** In a pane too narrow for every column the kind gives way, equally in every row. */
+export const NarrowPaneShrinksTheKind: Story = {
+  globals: { density: 'compact' },
+  args: { paneWidth: 460 },
+  beforeEach: seedColumns,
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'), WAIT)
+    const rows = await logRows(4)
+    const events = ['reply_cut_off', 'uncaught_error', 'phase_timing', LONG_EVENT]
+    const kinds = rows.map((row, index) => kindOf(row, events[index]!))
+    await expect(spread(kinds.map((kind) => box(kind).left))).toBeLessThan(0.5)
+    await expect(spread(kinds.map((kind) => box(kind).width))).toBeLessThan(0.5)
+    for (const [index, row] of rows.entries()) {
+      const trigger = triggerOf(row)
+      await expect(box(kinds[index]!).right).toBeLessThanOrEqual(box(trigger).right)
+      await expect(trigger.scrollWidth).toBeLessThanOrEqual(trigger.clientWidth)
+      await expect(box(row).width).toBe(460)
+    }
+  },
+}
+
+/** A ring drawn outside the row would be clipped by the list it sits in. */
+export const FocusRingIsInset: Story = {
+  beforeEach: seedLevels,
+  play: async () => {
+    const trigger = triggerOf(await firstRow())
+    await userEvent.tab()
+    await expect(trigger).toHaveFocus()
+    await waitFor(() => expect(getComputedStyle(trigger).boxShadow).toContain('inset'), WAIT)
+  },
+}
+
+/** Tablet keeps the inline expansion; no Sheet opens. */
+export const TabletExpandsInline: Story = {
+  globals: { viewport: { value: 'tablet' } },
+  beforeEach: seedLevels,
+  play: async () => {
+    await waitForTier('tablet', WAIT)
+    const row = await firstRow()
+    await userEvent.click(triggerOf(row))
+    await expect(await within(row).findByText(/"cause": "unknown"/, {}, WAIT)).toBeVisible()
+    await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
+
+const PHONE = { viewport: { value: 'mobile1' } }
+
+/** Phone: two lines, no chevron, no preview, the kind whole and the chip beside the press. */
+export const PhoneRowShape: Story = {
+  globals: { ...PHONE, density: 'comfortable' },
+  args: { trailingAction: trailing },
+  beforeEach: seedColumns,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await expect(window.innerWidth).toBe(320)
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'comfortable'), WAIT)
+    const rows = await logRows(4)
+    const row = rows[0]!
+    const press = triggerOf(row)
+    await expect(press).not.toHaveAttribute('aria-expanded')
+    await expect(press.querySelector('svg')).toBeNull()
+    await expect(press).toHaveAccessibleName(`${CLOCK} WARN provider.reply_cut_off`)
+    await expect(screen.queryByText(/^\{"/)).toBeNull()
+    // The inspector's action is in the Sheet's header alone.
+    await expect(screen.queryByRole('button', { name: ACTION_LABEL })).toBeNull()
+
+    const chip = within(row).getByRole('button', { name: `Turn ${NARROW_ID}` })
+    await expect(press.contains(chip)).toBe(false)
+    const time = within(row).getByText(CLOCK)
+    const level = within(row).getByText('WARN').parentElement!
+    const kind = kindOf(row, 'reply_cut_off')
+    await expect(box(kind).top).toBeGreaterThanOrEqual(box(level).bottom)
+    await expect(box(level).left).toBeGreaterThanOrEqual(box(time).right)
+    // The top line clears the chip, which sits on it at the row's right edge.
+    await expect(box(level).right).toBeLessThanOrEqual(box(chip).left)
+    await expect(box(chip).top).toBeLessThan(box(level).bottom)
+    await expect(box(row).right - box(chip).right).toBeLessThanOrEqual(12)
+    await expect(box(row).right).toBeLessThanOrEqual(window.innerWidth)
+
+    const long = kindOf(rows[3]!, LONG_EVENT)
+    await expect(long).toHaveTextContent(LONG_KIND)
+    await expect(getComputedStyle(long).textOverflow).not.toBe('ellipsis')
+    await expect(long.scrollWidth).toBeLessThanOrEqual(long.clientWidth)
+    await expect(long.scrollHeight).toBeLessThanOrEqual(long.clientHeight)
+
+    await userEvent.tab()
+    await expect(press).toHaveFocus()
+    await waitFor(() => expect(getComputedStyle(press).boxShadow).toContain('inset'), WAIT)
+  },
+}
+
+/** A host that already names the turn draws no chip on phone either. */
+export const PhoneRowWithNoChip: Story = {
+  globals: PHONE,
+  args: { showActionChip: false },
+  beforeEach: seedLevels,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const [warn, error] = await logRows(3)
+    await expect(within(warn!).getAllByRole('button')).toEqual([triggerOf(warn!)])
+    await expect(within(error!).queryByLabelText(NO_TURN)).toBeNull()
+  },
+}
+
+/** A press opens the Sheet under its own title; its header action closes it first. */
+export const PhoneSheet: Story = {
+  globals: PHONE,
+  args: {
+    sheetAction: { label: ACTION_LABEL, onPress: sheetPress },
+    onExpandedChange: expandedSpy,
+  },
+  beforeEach: () => {
+    sheetPress.mockClear()
+    expandedSpy.mockClear()
+    seedLevels()
+  },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const row = await firstRow()
+    await expect(screen.queryByRole('dialog')).toBeNull()
+
+    await userEvent.click(triggerOf(row))
+    const sheet = await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT)
+    const json = await within(sheet).findByText(/"cause": "unknown"/, {}, WAIT)
+    await expect(json).toBeVisible()
+    await expect(json).toHaveTextContent('"outputTokens": 2048')
+    await expect(within(sheet).queryByText(t('common:jsonViewer.editComingLater'))).toBeNull()
+
+    await userEvent.click(within(sheet).getByRole('button', { name: ACTION_LABEL }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
+    await expect(sheetPress).toHaveBeenCalledTimes(1)
+    await expect(expandedSpy).toHaveBeenLastCalledWith(false)
+  },
+}
+
+/** A phone row never opened builds no Sheet body and no preview. */
+export const ClosedPhoneRowStringifiesNothing: Story = {
+  globals: PHONE,
+  beforeEach: seedCounted,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const row = await firstRow()
+    await expect(within(row).getByText('count_probe')).toBeVisible()
+    await expect(serialisations).toBe(0)
+  },
+}
+
+const underHubNavigation: Story['render'] = (args) => (
+  <NavigationContext.Provider value={hubNavigation.value as never}>
+    <RowsHarness {...args} />
+  </NavigationContext.Provider>
+)
+const settle = () => new Promise((resolve) => setTimeout(resolve, 400))
+
+/** Portaled, the Sheet would paint over a pushed screen: blur closes it, focus leaves it shut. */
+export const PhoneSheetClosesWhenTheRouteBlurs: Story = {
+  globals: PHONE,
+  args: { onExpandedChange: expandedSpy },
+  beforeEach: () => {
+    hubNavigation.emit('focus')
+    expandedSpy.mockClear()
+    seedLevels()
+  },
+  render: underHubNavigation,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await userEvent.click(triggerOf(await firstRow()))
+    await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT)
+
+    hubNavigation.emit('blur')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
+    await expect(expandedSpy).toHaveBeenLastCalledWith(false)
+
+    hubNavigation.emit('focus')
+    await settle()
+    await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
+
+/** Expanded under a covered hub, as an arrival can be: it asks to close and never paints. */
+export const PhoneSheetStaysShutWhileCovered: Story = {
+  globals: PHONE,
+  args: { onExpandedChange: expandedSpy, heldOpen: true },
+  beforeEach: () => {
+    hubNavigation.emit('blur')
+    expandedSpy.mockClear()
+    atTime(T0, () => logger.warn('provider.reply_cut_off'))
+  },
+  render: underHubNavigation,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await firstRow()
+    await waitFor(() => expect(expandedSpy).toHaveBeenCalledWith(false), WAIT)
+    await settle()
+    await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}

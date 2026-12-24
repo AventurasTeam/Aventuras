@@ -92,5 +92,16 @@
       "clearActionId": "Clear actionId",
       "clearUrl": "Clear URL"
     }
+  },
+  "logs": {
+    "row": {
+      "levels": {
+        "warn": "WARN",
+        "error": "ERROR",
+        "debug": "DEBUG"
+      }
+    },
+    "emptyFields": "No fields recorded for this entry.",
+    "sheetTitle": "Log fields · {{kind}} · {{time}}"
   }
 }
