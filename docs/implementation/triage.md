@@ -437,26 +437,12 @@ slice-planning gate forces its resolution before that slice is planned.
   (`e2e/harness/i18n.ts:18`) is a hand-kept copy of the app's `ns` list
   (`lib/i18n/i18n.ts`), and nothing checks that they match:
   `i18n.test.ts` asks for `diagnostics` alone. A locator on a missing
-  namespace looks for the key itself. Found in Slice 7b.4 (2026-12-23).
-  **Settled by** a test comparing the two lists, or one shared list.
-
-- **Phone `sm` Select triggers are under the touch floor.** They are
-  40 px at the default density, under 44 px
-  ([Touch-target floor](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone),
-  `foundations/spacing.md`): `components/compounds/detail-tabs.tsx:42`,
-  `components/world/world-list-pane.tsx:173`, the composer's mode
-  Select (`components/reader/composer.tsx:194`), and the hub's
-  `hub-tab-strip.tsx`, `selector-strip.tsx` and `HubBranchPicker`
-  (`components/diagnostics/branch-picker.tsx:8`), whose default is `sm`
-  and which is meant for phone filter rows. Found in Slice 7b.4
-  (2026-12-23). **Settled by** deciding them together.
-
-- **`reusesAppSettings` could swap its story and branch ids unseen.**
-  Swapping them in its own call (`hooks/story-stack.ts:106`) fails no
-  test: its cases match a branch route through `storyBranches`, never by
-  id, and none matches through Story Settings. By reading, not by a
-  mutation run. Found in Slice 7b.4 (2026-12-23). **Settled by** a case
-  that only the right order passes.
+  namespace looks for the key itself, unless it goes through
+  `knownCopy`, which throws for one and is written out in three locator
+  files (`diagnostics.ts`, `onboarding.ts` and `settings.ts` in
+  `e2e/locators/`). Found in Slice 7b.4 (2026-12-23). **Settled by** a
+  test comparing the two lists, or one shared list, and one `knownCopy`
+  beside `t` in the harness.
 
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
@@ -466,12 +452,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `provider-model-picker.tsx`'s wrappers have a `testID`, which keeps
   them. Found in Slice 7b.4 (2026-12-23). **Settled by** `accessible` or
   `collapsable={false}` on each, as the hub's chip and badge do.
-
-- **A `Tag`'s × is under the phone floor.** `components/ui/tag.tsx` draws
-  it 20 px with `hitSlop={8}`, 36 px in all, while
-  [chips.md](../ui/patterns/chips.md#tag--pill-labeled-content) says it
-  has the 44 px floor on phone. Found in Slice 7b.4 (2026-12-23).
-  **Settled by** a larger slop, or canon saying what it has.
 
 - **Two docs lines disagree with canon or the code.** Found in Slice
   7b.4 (2026-12-23). **Settled by** correcting each:
@@ -490,16 +470,6 @@ slice-planning gate forces its resolution before that slice is planned.
   centred in the taller tab sits higher: 47 px against 48 px from the
   top, measured in the hub strip's story. Found in Slice 7b.4
   (2026-12-23). **Settled by** a common tab height, or leaving it.
-
-- **`color.md` gives the focus ring two offsets.** Its
-  [Focus](../ui/foundations/color.md#focus) recipe says "Offset. None",
-  as the code draws it, while
-  [Non-text contrast](../ui/foundations/color.md#non-text-contrast-wcag-1411)
-  leaves the ring × accent pair out of the audit because of a "positive
-  `outline-offset`", and `focusRing`'s derivation speaks of a "2px offset
-  recipe". Older than Slice 7b.4, which found it (2026-12-23). **Settled
-  by** correcting the two lines, and deciding whether the pair needs an
-  audit now that the ring touches the fill.
 
 - **A toast's buttons show no keyboard focus.** Its action and its
   dismiss × (`components/ui/toast.tsx:157`, `:174`) sit inside a filled
@@ -525,16 +495,6 @@ slice-planning gate forces its resolution before that slice is planned.
   ([Wipe semantics](../observability.md#wipe-semantics)), or by ruling
   the restart enough.
 
-- **A bottom Sheet unmounted as it opens stays on screen.** When its host
-  unmounts before the opening slide has started, in the first tens of
-  milliseconds, the Sheet is left up; `components/ui/sheet.tsx` dismisses
-  nothing on unmount, so this holds for every consumer. In the hub it
-  takes a row leaving the list right after the tap that opened its Sheet.
-  Timed on web at Slice 7b.4's review, where a close 100 to 400 ms into
-  the slide worked; native not tried. Found in Slice 7b.4 (2026-12-24).
-  **Settled by** `sheet.tsx` taking down a modal that unmounts before it
-  has animated.
-
 - **A web popover can end flush against the window's edge.**
   `PopoverContent` (`components/ui/popover.tsx`) has no collision
   padding, Radix's default is 0, and the web `Content` of
@@ -545,15 +505,19 @@ slice-planning gate forces its resolution before that slice is planned.
 - **`JSONBlock` keeps a column clear for Copy at every width.** `pr-16`
   on its text (64 px on web) stops every line short of the button, which
   covers only the first ones; in a phone Sheet that is a sizeable share
-  of the width. Found in Slice 7b.4 (2026-12-24). **Settled by** giving
-  the button a line of its own, or leaving it.
+  of the width. Inside the JSON viewer on web the button also sits flush
+  with the scroller's edge, which clips the right 2 px of its focus
+  ring. Found in Slice 7b.4 and its review (2026-12-24). **Settled by**
+  giving the button a line of its own, off the edge, or leaving it.
 
 - **A `MultiSelect` with no options still opens.** Its trigger reads
   `all`, and a press opens a small popover (a Sheet on phone) holding
   `Select all` and `Clear all`, both disabled, and no rows. The Call
   log's Source filter does this until a call with a source is in the
-  buffer. Found in Slice 7b.4 (2026-12-24). **Settled by** not opening
-  it, or a line saying there is nothing to pick.
+  buffer. The hub's Story picker, a `Select`, opens an empty list the
+  same way while no story has a current branch. Found in Slice 7b.4
+  (2026-12-24). **Settled by** not opening either, or a line saying
+  there is nothing to pick.
 
 - **`color.md`'s list-row hover doesn't show in `default-light`.** Its
   [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
@@ -569,7 +533,8 @@ slice-planning gate forces its resolution before that slice is planned.
   floor in default-dark, parchment, tokyo-night, cyberpunk and aventuras
   (2.60 at the lowest), and `--fg-secondary` under 4.5:1 in
   catppuccin-latte (4.08), on every canvas row that presses with that
-  tint; `color.md`
+  tint. An open hub row's header, its text primary, reads 4.19 there
+  while pressed. `color.md`
   [defers the pressed state](../ui/foundations/color.md#active--pressed-state).
   Found in Slice 7b.4 (2026-12-24). **Settled by** a lighter press tint,
   primary text while pressed, or ruling a press too brief for the floors.
@@ -590,7 +555,11 @@ slice-planning gate forces its resolution before that slice is planned.
     drawing has a lowercase `warn`; a log row shows `WARN`.
   - Canon and the wireframe draw run ids as `tr_a3kf`; the app shows the
     six characters after `act_` (`shortActionId`,
-    `components/diagnostics/format.ts`).
+    `components/diagnostics/format.ts`). So do
+    [`chips.md`](../ui/patterns/chips.md)'s Used by, the two capture
+    headers in
+    [`memory-probe.md`](../ui/screens/memory-probe/memory-probe.md) and
+    its wireframe.
   - The wireframe's master-off and no-story panes word their text
     differently from the app's strings (`diagnostics:hub` in
     `locales/en/diagnostics.json`).
@@ -609,13 +578,6 @@ slice-planning gate forces its resolution before that slice is planned.
   `!leading-none` on its title (`components/shells/screen-shell.tsx`),
   the likely cause, not tested. Found at Slice 7b.4's Android check
   (2026-12-24). **Settled by** a line height with room for the descender.
-
-- **`DELETE` and `OPTIONS` take two lines on the phone call row.** The
-  method cell is too narrow for them (`w-11`,
-  `components/diagnostics/call-log/call-log-row.tsx`): the row's first
-  line doubles in height, and `OPTIONS` breaks before its `S`. No code
-  sends either today. Found at Slice 7b.4's Android check (2026-12-24).
-  **Settled by** a wider cell or a one-line cap, once a call uses one.
 
 - **The model picker's provider list may not scroll by touch on phone.**
   `ProviderInlinePicker`
@@ -646,7 +608,7 @@ slice-planning gate forces its resolution before that slice is planned.
     entity list pane pins `narrow` and is spared. The fix: ignore a width
     of 0.
 
-- **The native `HubRowList` has two scroll faults.** Both in
+- **The native `HubRowList` has scroll faults.** All in
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
   Android check and review (2026-12-24). **Settled by** each one's own
   fix:
@@ -661,6 +623,15 @@ slice-planning gate forces its resolution before that slice is planned.
     (`onScrollBeginDrag`), and neither of those scrolls sends a
     begin-drag. Read from source, not tried on a device. The fix: end the
     search on any scroll the list didn't make.
+  - On a tablet, pressing a row below an open one whose header is off
+    screen closes that row and throws the pressed header up by the
+    closing body's height: 4,729 px on the emulator before an open row
+    held the list, and with that hold still from 460 to −1000 dp in a
+    model. The fix: one scroll owner, as web's `row-list-anchor.ts` is.
+  - On iOS, the step that keeps a held list off its top
+    (`useStandOffTop`) would cut a bounce short, since an overscroll's
+    offsets are negative. Read from source; iOS is deferred. The fix:
+    step on Android alone, whose rounding it works around.
 
 - **A call's response headers include ones the app set.** On desktop
   Electron main puts the app's own `content-security-policy` and four
@@ -671,14 +642,6 @@ slice-planning gate forces its resolution before that slice is planned.
   mislead someone debugging one. Found at Slice 7b.4's desktop check
   (2026-12-24). **Settled by** leaving them out of the capture on
   desktop, or a note beside the headers.
-
-- **App Settings' Actions menu can be empty.** With diagnostics off the
-  menu has no entry there: it leaves out `Open App Settings` on its own
-  screen, and the hub's entry is gated
-  (`components/compounds/app-actions-menu-pure.tsx`). It opens on "No
-  actions match." with nothing typed. Found at Slice 7b.4's desktop check
-  (2026-12-24). **Settled by** another line for a menu with no entries,
-  or no trigger.
 
 - **A long log kind breaks inside a word.** In the Logs row's fixed kind
   column (`KIND_COLUMN_CLASS`, `components/diagnostics/logs/log-row.tsx`)
@@ -697,5 +660,58 @@ slice-planning gate forces its resolution before that slice is planned.
   notifies one, as it did from the diagnostics store, so what the entry
   waits for looks met. Inferred from the shared mechanism, not
   reproduced. Found in Slice 7b.4 (2026-12-24). **Settled by** taking the
-  parked entry up: its resync, or a guard on the subscribers as
-  `lib/diagnostics/core/store.ts` has.
+  parked entry up: its resync, or `guardSubscribers`
+  (`lib/diagnostics/core/guard-subscribers.ts`) on those stores.
+
+- **An emptied list isn't announced.** When a search or a filter hides
+  every row, the line that says so has no live region, so a screen
+  reader hears nothing unless it reads on. Every list screen shares it:
+  `ModuleList`, the story list, the History tabs, the Providers model
+  list, `EmptyState` and the hub's `FilterEmptyState`. Found at Slice
+  7b.4's review (2026-12-24), by reading. **Settled by** one
+  always-mounted status region per list whose text changes
+  ([the lesson](lessons-learned/android-flattens-live-regions.md)).
+
+- **A filled chip's label dips under 4.5:1 while hovered or pressed.** A
+  pressable `Chip` that is filled dims whole to 90%
+  (`components/ui/chip.tsx`), as
+  [chips.md](../ui/patterns/chips.md#chip--square-toggleable) asks. Over
+  the canvas that takes the label below `color.md`'s floor: `success` in
+  default-light (4.19), parchment (4.08) and catppuccin-latte (4.15),
+  `warning` in default-light and parchment (4.22), and `danger` in
+  default-light (4.32), fallen-down (4.35) and aventuras (4.21). Computed
+  from the theme registry at Slice 7b.4's review (2026-12-24). **Settled
+  by** a hover and press that leave the label alone, or ruling both too
+  brief for the floor.
+
+- **A provider embedder's reply opens as one very tall text.** The AI SDK
+  asks for `encoding_format: float`, and `JSONBlock` prints each number
+  on a line of its own, so a reply for up to 96 texts
+  (`MAX_EMBED_BATCH_ROWS`, `lib/ai/embedding.ts`) is one text node of 0.4
+  to 2.4 million px. Opening one of 3.1 MB in the Call log took 785 ms in
+  desktop Chromium; Android wasn't tried. Found at Slice 7b.4's review
+  (2026-12-24). **Settled by** printing an array of numbers on one line,
+  or capping what a block draws while Copy keeps the whole.
+
+- **Call log and Logs show no date.** Rows from different days, or from
+  the hour a clock change repeats, read the same `HH:MM:SS`, which canon
+  asks for, and neither the expansion nor the Sheet says the day. It
+  takes an app left open past midnight. Found at Slice 7b.4's review
+  (2026-12-24). **Settled by** the full date in the expansion and the
+  Sheet, or in a tooltip on the time.
+
+- **The hub's selection has three rare gaps.** All in
+  `lib/stores/ui/diagnostics-hub-selection.ts` and
+  `components/diagnostics/use-hub-params.ts`. Found at Slice 7b.4's
+  review (2026-12-24), by reading. **Settled by** each one's own fix, or
+  leaving it:
+  - A `branch` or `story` param that finds nothing restores the held pick
+    without re-reading it, so a branch forked since doesn't show until the
+    hub next regains focus. Only a deep link can name a missing one.
+  - A param's in-place read still running when the hub is left and
+    reopened is replaced by the refresh, which no longer knows the
+    earlier pick: if the param's branch is gone, the selection falls to
+    the story's current branch.
+  - An in-place param whose branch turns out deleted falls back to the
+    earlier pick with no log line, where the other cases log
+    `app.hub_selection_not_found`.

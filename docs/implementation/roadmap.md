@@ -587,11 +587,11 @@ each names.
   out of scope. Since Slice 7.15 the menu's `beforeLeaveStory` prop and
   each in-story route's `guardLeave` stay wired for it, and no entry
   calls them (2026-12-14). App Settings, canon's named case, passes
-  `beforeLeaveStory={null}` (`app/settings/index.tsx:113`), so the kept
+  `beforeLeaveStory={null}` (`app/settings/index.tsx`), so the kept
   wiring doesn't reach that case at all. Until it's built, App Settings
-  with diagnostics off opens an empty Actions menu: `Open App Settings`
-  is absent on its own surface and the hub entry with the gate off,
-  where
+  with diagnostics off opens an empty Actions menu, on "No actions
+  match." with nothing typed: `Open App Settings` is absent on its own
+  surface and the hub entry with the gate off, where
   [actions-menu.md → Surface coverage](../ui/patterns/actions-menu.md#surface-coverage)
   has `Return to Library` as that menu's one entry. **Settled by**
   routing it to a milestone, or removing the prop until the entry is
@@ -801,7 +801,10 @@ own.
   `role='button'`, so a `patches/` one-liner deleting that destructure
   would let a caller-supplied `role="combobox"` through — nobody has
   applied or tested it. Applies to every `dropdown`-mode `Select` that
-  carries a `label`. Raised 2026-08-13.
+  carries a `label`. Raised 2026-08-13. The Diagnostics Hub's closed tab
+  Select says "Diagnostics tab" while it shows "Call log", so voice
+  control by the visible text fails too; `MultiSelect`'s trigger names
+  both (`Source: 3 of 8`). Added at Slice 7b.4's review (2026-12-24).
 - **M9.2 — Select's radio groups don't follow the keyboard on web.**
   `components/ui/select.tsx` builds its segment and radio-row branches on
   `@rn-primitives/radio-group`, whose web side relies on Radix's roving
@@ -840,22 +843,31 @@ own.
   wants, so one roving-focus hook would serve all three. `docs/ui` has
   no keyboard rule for an in-flow listbox; the pass writes one. Routed
   from triage 2026-11-21, raised in 5.10's PR 2 review.
-- **M9.2 — Focus-ring canon drift.** (2026-10-09)
-  [`color.md → Focus`](../ui/foundations/color.md#focus) (lines 163-164) asks for a 2px
-  ring with a 2px offset; none of the `focus-visible:ring-2` usages under
-  `components/` has an offset (no `ring-offset` anywhere). `Region`,
-  `EntityLink` and `StatusRow` in
-  `components/world/overview/overview-parts.tsx` have no focus ring at
-  all. Raised in 4.5b's review, 2026-10-09. Wider, verified the same day:
-  27 `focus-visible:ring-2` sites, none offset; 7 more use shadcn's 3px
-  half-alpha ring (switch, checkbox, select, step frame, picker field,
-  input); 2 use `ring-inset`; and `ListRow`, which canon names, has no
-  focus style. The three overview parts carry no `outline-none`, so they
-  likely show the browser's default outline: off-token rather than absent
-  (not checked in a browser). The design call: keep the outset offset,
-  which a scroll or `overflow-hidden` container clips (probably why
-  `ring-inset` exists), or amend canon to an un-offset ring, then unify
-  the 3px variants. Routed from triage 2026-10-09.
+- **M9.2 — Focus-ring canon drift.** Routed from triage 2026-10-09,
+  corrected 2026-12-24.
+  [`color.md → Focus`](../ui/foundations/color.md#focus) draws a 2px
+  solid ring with no offset, inset on a list row, and no usage under
+  `components/` has an offset. What still differs:
+  - Two other lines of `color.md` keep the offset it once had:
+    [Non-text contrast](../ui/foundations/color.md#non-text-contrast-wcag-1411)
+    leaves the ring × accent pair out of the audit because of a
+    "positive `outline-offset`", and `focusRing`'s derivation speaks of a
+    "2px offset recipe". Correct both, and decide whether the pair needs
+    an audit now that the ring touches the fill. Found in Slice 7b.4
+    (2026-12-23).
+  - `Region`, `EntityLink` and `StatusRow` in
+    `components/world/overview/overview-parts.tsx` have no focus ring.
+    They carry no `outline-none`, so they likely show the browser's
+    default outline: off-token rather than absent (not checked in a
+    browser). Raised in 4.5b's review, 2026-10-09.
+  - The form controls use shadcn's 3px half-alpha ring (switch,
+    checkbox, `Select`'s segment and radio rows, step frame, picker
+    field, input, textarea, tag input). Unify them with the recipe.
+  - On a Diagnostics Hub row that is open, the ring sits on the header's
+    `--tint-hover` over `--bg-raised` and falls under the 3:1 floor:
+    2.76:1 in default-dark, and hovered 2.18:1 there and 2.89:1 in
+    catppuccin-latte. Computed from the theme registry at Slice 7b.4's
+    review (2026-12-24).
 - **M9.2 — `ImporterMenu` is a Popover on phone.** (2026-09-11)
   [`world.md → Mobile expression`](../ui/screens/world/world.md#mobile-expression)
   wants a short Sheet on phone but it's a Popover at every size. The
@@ -1165,7 +1177,11 @@ own.
   density setting; and `Select`'s `sm` and `xs` triggers sit under the floor on
   phone today (World and Plot category selects, the composer's mode
   select, the detail tabs, the rail category select, the toolbar sort at
-  36 px).
+  36 px). The Diagnostics Hub adds three `sm` ones in
+  `components/diagnostics/`: the tab Select (`hub-tab-strip.tsx`), the
+  story Select (`selector-strip.tsx`) and `HubBranchPicker`'s default
+  size (`branch-picker.tsx`), which is meant for phone filter rows.
+  Found in Slice 7b.4 (2026-12-23).
 - **M9.5 — `Select`'s radio rows, segment and `md` trigger have no phone-tier
   touch floor.** `components/ui/select.tsx` (the `RadioBranch` items,
   around `:654-675`) carry no `min-h-touch`; at compact a single-line
@@ -1277,9 +1293,9 @@ own.
   whose `zIndex` 60 is what makes these popovers visible inside
   dialogs. Found at Slice 7.8's review (2026-12-07). **Settled by**
   sizing against the keyboard, or closing it as the phone sheet does. Routed from the triage inbox (2026-12-20) beside the tablet popover pass above. Of the two settles, closing the keyboard detaches the popover: the dialog's keyboard frame grows back as the keyboard hides, moving the trigger after it was measured, so sizing against the keyboard is the safe one. `SearchableOverlayList`'s tablet popovers likely share it.
-- **M9.5 — A bottom `Sheet` closed while it is still presenting can
-  stay mounted.** Probed in the Storybook browser runner on 2026-09-23.
-  After a normal close the primitive's content leaves the DOM about
+- **M9.5 — A bottom `Sheet` closed or unmounted while it is still
+  presenting can stay mounted.** Probed in the Storybook browser runner
+  on 2026-09-23. After a normal close the primitive's content leaves the DOM about
   690 ms later, when gorhom's dismiss animation ends. (A close sent
   before gorhom finished presenting was dropped, and one sent before it
   mounted blocked the next open; since 2026-10-09 the primitive holds
@@ -1294,6 +1310,14 @@ own.
   `aria-expanded` meanwhile. Check a narrow Electron window and Android
   first — a menu sheet left on screen after picking an item would be
   user-visible. Raised 2026-09-22 by Slice 4.3; probed 2026-09-23.
+  A host that unmounts before the opening slide has started, in the
+  first tens of milliseconds, leaves the Sheet up too: `sheet.tsx`
+  dismisses nothing on unmount, so this holds for every consumer. In the
+  Diagnostics Hub it takes a row leaving the list right after the tap
+  that opened its Sheet. Timed on web, where a close 100 to 400 ms into
+  the slide worked; native not tried. Found in Slice 7b.4 (2026-12-24).
+  **Settled by** `sheet.tsx` taking down a modal that unmounts before it
+  has animated.
 - **M9.5 — Native tablet pickers render every row unvirtualized.**
   `SearchableOverlayList` sends its dialog shape to the inline native
   list off phone (`RowList variant={isPhone ? 'sheet' : 'inline'}`), a
