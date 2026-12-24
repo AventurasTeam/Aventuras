@@ -509,6 +509,23 @@ export const OneRowOpenKeptAcrossAReopen: Story = {
   },
 }
 
+/** A row open while its call is in flight keeps its element, open, and shows the response. */
+export const AnOpenRowStaysOpenAsItsCallCompletes: Story = {
+  play: async () => {
+    const id = beginCall('call-live')
+    await findRow('call-live')
+    await userEvent.click(rowTrigger('call-live'))
+    await waitFor(() => expect(within(callRow('call-live')).getByText(WAITING)).toBeVisible(), WAIT)
+    const row = callRow('call-live')
+
+    completeCall(id, 200)
+    await expectShown(() => within(callRow('call-live')).getByText(/"status": 200/))
+    await expect(callRow('call-live')).toBe(row)
+    await expect(rowTrigger('call-live')).toHaveAttribute('aria-expanded', 'true')
+    await expect(screen.queryByText(WAITING)).toBeNull()
+  },
+}
+
 /** Web: a call landing on top while the list is scrolled down leaves the row in view in place. */
 export const InsertAboveKeepsTheVisibleRow: Story = {
   play: async () => {
