@@ -272,11 +272,11 @@ export function HubRowList<T>({
         onScroll={standOffTop.onScroll}
         onScrollBeginDrag={onScrollBeginDrag}
         onScrollEndDrag={() => standOffTop.onDrag(false)}
-        // Jump towards the estimate so the list renders cells there; the focus effect retries.
-        onScrollToIndexFailed={({ index, averageItemLength }) => {
-          const estimate = Math.min(index * averageItemLength, latest.current.scrollEnd)
+        // The row is below the last measured one, where the content ends. An estimate from the
+        // average height can stop so far above it that no more rows render.
+        onScrollToIndexFailed={() => {
           listRef.current?.scrollToOffset({
-            offset: estimate - aimShort.current,
+            offset: latest.current.scrollEnd - aimShort.current,
             animated: false,
           })
         }}

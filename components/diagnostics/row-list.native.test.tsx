@@ -683,14 +683,15 @@ describe('the native hub row list', () => {
     expect(onFocusDone).toHaveBeenCalledTimes(1)
   })
 
-  it('retries a scroll past the measured cells as they measure', () => {
+  it('goes to the end of the measured rows for one past them, and again as more measure', () => {
     vi.useFakeTimers()
     flatList.failures = 2
     const onFocusDone = vi.fn()
     renderList({ focusId: 'd', onFocusDone })
-    layOut()
+    // Three rows of the average height come to less than the rows measured so far.
+    layOut(VIEW_HEIGHT + 400)
 
-    expect(flatList.scrollToOffset).toHaveBeenLastCalledWith({ offset: 150, animated: false })
+    expect(flatList.scrollToOffset).toHaveBeenLastCalledWith({ offset: 400, animated: false })
     expect(onFocusDone).not.toHaveBeenCalled()
 
     act(() => vi.advanceTimersByTime(50))
