@@ -612,6 +612,21 @@ describe('the native hub row list', () => {
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)
   })
 
+  // Tablet's slot opens the row as the arrival applies, before the list has looked for it.
+  it('leaves a row that was open from the start open when the user drags', () => {
+    vi.useFakeTimers()
+    flatList.failures = 99
+    const onFocusDone = vi.fn()
+    const onExpandedChange = vi.fn()
+    renderList({ focusId: 'd', onFocusDone, expandedId: 'd', onExpandedChange })
+    layOut()
+
+    act(() => captured().onScrollBeginDrag?.())
+
+    expect(onFocusDone).toHaveBeenCalledTimes(1)
+    expect(onExpandedChange).not.toHaveBeenCalled()
+  })
+
   it('leaves the open row alone on a drag once the focus has ended', () => {
     vi.useFakeTimers()
     const onFocusDone = vi.fn()

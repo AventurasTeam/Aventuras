@@ -181,8 +181,9 @@ export function HubRowList<T>({
     standOffTop.onDrag(true)
     if (endFocus.current === null) return
     endFocus.current()
-    // `onFocusDone` opens the row, and one never reached would show its Sheet when it next mounts.
-    onExpandedChange?.(null)
+    // On phone `onFocusDone` opens the row, and one never reached would show its Sheet when it next
+    // mounts. A row already open from the arrival, as on tablet, stays so.
+    if (expandedId !== focusId) onExpandedChange?.(null)
   }
 
   return (
