@@ -18,6 +18,16 @@ export type {
   CloseReviewTarget,
 } from './close-review-types'
 export { deltaRowKey } from './delta-key'
+export { cursorOf, DELTA_LOG_PAGE_SIZE, loadDeltaLogPage } from './delta-log-query'
+export type {
+  DeltaLogCursor,
+  DeltaLogFilters,
+  DeltaLogPage,
+  DeltaLogQuery,
+  DeltaLogScope,
+  DeltaLogTarget,
+  DeltaLogTextMatch,
+} from './delta-log-query'
 export {
   createDiffCache,
   DIFF_CACHE_CAPACITY,
