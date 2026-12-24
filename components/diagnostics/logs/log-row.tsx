@@ -32,6 +32,15 @@ const LEVEL_COLUMN_CLASS = 'w-20 shrink-0 items-start'
 // One width, so the previews start in line; two lines hold the longest kind within the row's
 // height. It alone gives way in a narrow pane, by the same amount in every row.
 const KIND_COLUMN_CLASS = 'w-56 min-w-0 shrink'
+// Past what a desktop line draws, so the row's name takes in no whole stack. Cut in the middle: a
+// main-process entry tells its origin in its last field.
+const PREVIEW_HEAD = 240
+const PREVIEW_TAIL = 60
+
+function cappedPreview(preview: string): string {
+  if (preview.length <= PREVIEW_HEAD + PREVIEW_TAIL) return preview
+  return `${preview.slice(0, PREVIEW_HEAD)}…${preview.slice(-PREVIEW_TAIL)}`
+}
 
 function LevelChip({ level }: { level: LogLevel }): ReactElement {
   return <RowChip tone={logLevelTone(level)}>{t(`diagnostics:logs.row.levels.${level}`)}</RowChip>
@@ -84,7 +93,7 @@ function LogFields({ fields }: { fields: Record<string, unknown> }): ReactElemen
 }
 
 function LogCells({ entry }: { entry: LogEntry }): ReactElement {
-  const preview = useMemo(() => fieldsPreview(entry.fields), [entry.fields])
+  const preview = useMemo(() => cappedPreview(fieldsPreview(entry.fields)), [entry.fields])
   return (
     <>
       <RowText variant="muted" className={TIME_CLASS}>

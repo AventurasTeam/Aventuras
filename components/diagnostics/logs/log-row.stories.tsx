@@ -251,6 +251,35 @@ export const MainProcessRow: Story = {
   },
 }
 
+/** A stack stays out of the row's name but for its ends, main's stamp included. */
+export const LongFieldsAreCutInTheRow: Story = {
+  beforeEach: () => {
+    const frames = Array.from(
+      { length: 12 },
+      (_, i) => `    at step${i} (/app/dist/main.js:${i}:15)`,
+    )
+    ingestMainLog({
+      level: 'error',
+      kind: 'app.unhandled_rejection',
+      fields: { error: ['Error: boom', ...frames].join('\n'), id: 'main:0' },
+      emittedAt: T0,
+    })
+  },
+  play: async () => {
+    const row = await firstRow()
+    const preview = within(row).getByText(/^\{"error":"Error: boom/)
+    await expect(preview.textContent!.length).toBeLessThanOrEqual(301)
+    await expect(preview).toHaveTextContent(/….*"id":"main:0","process":"main"\}$/)
+    await expect(triggerOf(row)).toHaveAccessibleName(
+      `${CLOCK} ERROR app.unhandled_rejection ${preview.textContent!.replace(/\s+/g, ' ')}`,
+    )
+
+    await userEvent.click(triggerOf(row))
+    const json = await within(row).findByText(/"process": "main"/, {}, WAIT)
+    for (const step of ['step0 ', 'step6 ', 'step11 ']) await expect(json).toHaveTextContent(step)
+  },
+}
+
 /** Empty fields still expand: `{}` and a muted line. */
 export const EmptyFields: Story = {
   beforeEach: () => {
