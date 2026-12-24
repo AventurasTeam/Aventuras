@@ -217,6 +217,9 @@ slice plans when relevant.
   — a reopen during the slide-out leaves the Sheet open in React over
   nothing, and gorhom's `onDismiss` is the closing render's; the
   primitive holds the reopen, and gorhom callbacks read state by ref.
+- [A plain `ScrollView` in a fixed-detent Sheet doesn't scroll by touch on Android](./plain-scrollview-in-sheet.md)
+  — the Sheet's own pan takes every drag, while a wheel and web scroll
+  fine; use `ContextScrollView`, sized with `style`.
 - [`LayoutAnimationConfig skipExiting` doesn't reach the Accordion](./layoutanimationconfig-skipexiting-gap.md)
   — it does not suppress `AccordionContent`'s `FadeOutUp` when the
   whole list swaps. The collapse fade never showed on native, so the
