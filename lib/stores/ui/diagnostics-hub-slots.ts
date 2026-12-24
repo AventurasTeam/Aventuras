@@ -1,14 +1,15 @@
 import {
   LOG_SUBSYSTEMS,
+  subsystemOf,
   type HttpCall,
   type LogEntry,
   type LogLevel,
   type LogSubsystem,
 } from '@/lib/diagnostics'
 
-export type StatusBucket = '1xx' | '2xx' | '3xx' | '4xx' | '5xx'
+export const STATUS_BUCKETS = ['1xx', '2xx', '3xx', '4xx', '5xx'] as const
 
-export const STATUS_BUCKETS: readonly StatusBucket[] = ['1xx', '2xx', '3xx', '4xx', '5xx']
+export type StatusBucket = (typeof STATUS_BUCKETS)[number]
 
 /** The status's hundreds bucket for 100-599; null for undefined or anything outside. */
 export function statusBucket(status: number | undefined): StatusBucket | null {
@@ -18,9 +19,19 @@ export function statusBucket(status: number | undefined): StatusBucket | null {
 
 export type CallState = HttpCall['state']
 
-export const CALL_STATES: readonly CallState[] = ['in_flight', 'completed', 'failed']
+// A record, so a member left out fails to compile: rows holding it would hide under every filter.
+// Its key order is the chips' order.
+export const CALL_STATES = Object.keys({
+  in_flight: true,
+  completed: true,
+  failed: true,
+} satisfies Record<CallState, true>) as readonly CallState[]
 
-export const LOG_LEVELS: readonly LogLevel[] = ['warn', 'error', 'debug']
+export const LOG_LEVELS = Object.keys({
+  warn: true,
+  error: true,
+  debug: true,
+} satisfies Record<LogLevel, true>) as readonly LogLevel[]
 
 export type CallLogSlot = {
   search: string
@@ -31,7 +42,7 @@ export type CallLogSlot = {
   buckets: readonly StatusBucket[]
   /** The Turn tag. */
   actionId: string | null
-  /** Tablet and desktop only: the phone host keeps its open Sheet in its own state. */
+  /** Unread on phone, where an arrival still sets it until the list reports its focus done. */
   expandedId: string | null
   /** One-shot, from an arrival. */
   focusId: string | null
@@ -73,18 +84,7 @@ function withoutValue<T>(values: readonly T[], value: T): readonly T[] {
   return values.includes(value) ? values.filter((held) => held !== value) : values
 }
 
-const SUBSYSTEMS: ReadonlySet<string> = new Set(LOG_SUBSYSTEMS)
-
-function isLogSubsystem(value: string): value is LogSubsystem {
-  return SUBSYSTEMS.has(value)
-}
-
-function subsystemOf(kind: string): LogSubsystem | null {
-  const prefix = kind.slice(0, Math.max(kind.indexOf('.'), 0))
-  return isLogSubsystem(prefix) ? prefix : null
-}
-
-/** Adds the focus row's values to each selection lacking them; never removes; text untouched. */
+/** Replaces the Turn tag, adds the focus row's values to selections lacking them; text stays. */
 export function nudgeCallLog(
   slot: CallLogSlot,
   actionId: string,
@@ -106,14 +106,13 @@ export function nudgeCallLog(
   }
 }
 
-/** Adds the focus row's level and subsystem to each selection lacking them; Kind text untouched. */
+/** Replaces the Turn tag, adds the focus row's values to selections lacking them; text stays. */
 export function nudgeLogs(slot: LogsSlot, actionId: string, focus: LogEntry | undefined): LogsSlot {
   if (focus === undefined) return { ...slot, actionId, focusId: null }
-  const subsystem = subsystemOf(focus.kind)
   return {
     ...slot,
     levels: withValue(slot.levels, focus.level),
-    subsystems: subsystem === null ? slot.subsystems : withValue(slot.subsystems, subsystem),
+    subsystems: withValue(slot.subsystems, subsystemOf(focus.kind)),
     actionId,
     expandedId: focus.id,
     focusId: focus.id,
