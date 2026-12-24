@@ -8,6 +8,7 @@ import { Platform, Pressable, View, type ViewStyle } from 'react-native'
 import { ScrollView } from 'react-native-gesture-handler'
 
 import { Checkbox } from '@/components/ui/checkbox'
+import { useChipHitSlop } from '@/components/ui/hit-slop'
 import { Icon } from '@/components/ui/icon'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ContextScrollView } from '@/components/ui/scroll-component'
@@ -65,6 +66,7 @@ export function MultiSelect({
   const [open, setOpen] = useState(false)
   const labelId = useId()
   const tier = useTier()
+  const hitSlop = useChipHitSlop()
   const usesSheet = Platform.OS !== 'web' && tier === 'phone'
 
   const normalized = useMemo(() => normalizeSelection(selected, options), [selected, options])
@@ -135,6 +137,7 @@ export function MultiSelect({
           accessibilityState={{ expanded: open, disabled: !!disabled }}
           disabled={disabled}
           onPress={() => setOpen(true)}
+          hitSlop={hitSlop}
           {...webTitle}
           className={triggerClass}
         >
@@ -156,6 +159,7 @@ export function MultiSelect({
           accessibilityRole="button"
           accessibilityLabel={`${prefix}: ${stateLabel}`}
           accessibilityState={{ expanded: open, disabled: !!disabled }}
+          hitSlop={hitSlop}
           {...webTitle}
           className={triggerClass}
         >
