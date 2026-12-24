@@ -16,12 +16,13 @@ import { storiesStore } from '../stories/stories'
 
 export type HubStoreApi = Pick<StoreApi<HubState>, 'getState' | 'setState'>
 
-/** Names the change whose read failed, in `app.hub_selection_read_failed`. */
+/** Names the change whose read failed or found nothing, in the log. */
 export type SelectionReadStep = 'param' | 'pick' | 'refresh' | 'arrival'
 
 /** What a change adds to the write that ends it; the inspector arrival's resolution rides here. */
 export type EndWrite = (ended: 'ready' | 'restored', state: HubState) => Partial<HubState>
 
+type RequestedIds = { storyId: string } | { branchId: string }
 type SettledSelection = Extract<HubSelection, { status: 'none' | 'ready' }>
 type ReadySelection = Extract<HubSelection, { status: 'ready' }>
 
@@ -38,7 +39,6 @@ let reads: HubReads = REAL_HUB_READS
 let selectionSeq = 0
 let settled: SettledSelection = NONE
 
-/** The port in use: REAL_HUB_READS unless setHubReads swapped it. */
 export function activeHubReads(): HubReads {
   return reads
 }
@@ -81,14 +81,26 @@ function restore(api: HubStoreApi, extra: EndWrite): void {
   api.setState((state) => ({ selection, ...extra('restored', state) }))
 }
 
+// A param or pick falls back to the earlier selection: the log alone says it came to nothing.
+function foundNothing(
+  api: HubStoreApi,
+  step: SelectionReadStep,
+  requested: RequestedIds,
+  extra: EndWrite,
+): void {
+  logger.warn('app.hub_selection_not_found', { step, ...requested })
+  restore(api, extra)
+}
+
 function readFailed(
   api: HubStoreApi,
   seq: number,
   step: SelectionReadStep,
+  requested: RequestedIds,
   error: unknown,
   extra: EndWrite,
 ): void {
-  logger.warn('app.hub_selection_read_failed', { step, error: messageOf(error) })
+  logger.warn('app.hub_selection_read_failed', { step, ...requested, error: messageOf(error) })
   if (!superseded(seq)) restore(api, extra)
 }
 
@@ -111,19 +123,19 @@ export async function resolveBranchSelection(
       open?.branchId === branchId ? open.storyId : await port.readBranchStoryId(db, branchId)
     if (superseded(seq)) return
     if (storyId === null) {
-      restore(api, extra)
+      foundNothing(api, step, { branchId }, extra)
       return
     }
     const branches = await port.readStoryBranches(db, storyId)
     if (superseded(seq)) return
     if (!hasBranch(branches, branchId)) {
-      restore(api, extra)
+      foundNothing(api, step, { branchId }, extra)
       return
     }
     const next: ReadySelection = { status: 'ready', storyId, branchId, branches }
     api.setState((state) => ({ selection: next, ...extra('ready', state) }))
   } catch (error) {
-    readFailed(api, seq, step, error, extra)
+    readFailed(api, seq, step, { branchId }, error, extra)
   }
 }
 
@@ -140,18 +152,18 @@ async function resolveStorySelection(
     const branchId = row?.currentBranchId ?? (await port.readStoryCurrentBranchId(db, storyId))
     if (superseded(seq)) return
     if (branchId === null) {
-      restore(api, NO_EXTRA)
+      foundNothing(api, step, { storyId }, NO_EXTRA)
       return
     }
     const branches = await port.readStoryBranches(db, storyId)
     if (superseded(seq)) return
     if (!hasBranch(branches, branchId)) {
-      restore(api, NO_EXTRA)
+      foundNothing(api, step, { storyId }, NO_EXTRA)
       return
     }
     api.setState({ selection: { status: 'ready', storyId, branchId, branches } })
   } catch (error) {
-    readFailed(api, seq, step, error, NO_EXTRA)
+    readFailed(api, seq, step, { storyId }, error, NO_EXTRA)
   }
 }
 
@@ -184,7 +196,7 @@ async function rereadInPlace(
           : NONE,
     })
   } catch (error) {
-    readFailed(api, seq, step, error, NO_EXTRA)
+    readFailed(api, seq, step, { storyId, branchId }, error, NO_EXTRA)
   }
 }
 

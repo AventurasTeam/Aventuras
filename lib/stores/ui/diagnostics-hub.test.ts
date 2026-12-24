@@ -507,6 +507,51 @@ describe('the selection', () => {
     expect(selection()).toBe(picked)
   })
 
+  it.each<[string, (db: TestDb) => Promise<void>, Record<string, string>]>([
+    [
+      'a branch param with no story',
+      (db) => diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_gone' }, db),
+      { step: 'param', branchId: 'br_gone' },
+    ],
+    [
+      "a branch param its story's rows lack",
+      (db) => {
+        openStory('s2', 'br_ghost')
+        return diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_ghost' }, db)
+      },
+      { step: 'param', branchId: 'br_ghost' },
+    ],
+    [
+      'a story param with no branch',
+      (db) => diagnosticsHubStore.selectFromParam({ kind: 'story', storyId: 's3' }, db),
+      { step: 'param', storyId: 's3' },
+    ],
+    [
+      'a story pick whose rows lack its current branch',
+      async (db) => {
+        await db.delete(branches).where(eq(branches.id, 'br_b2'))
+        await diagnosticsHubStore.pickStory('s2', db)
+      },
+      { step: 'pick', storyId: 's2' },
+    ],
+  ])('warns of %s, naming what was asked for', async (_, change, fields) => {
+    const warn = vi.spyOn(logger, 'warn')
+
+    await change(db)
+
+    expect(selection()).toStrictEqual({ status: 'none' })
+    expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_not_found', fields)
+  })
+
+  it('warns of nothing for a param that resolves', async () => {
+    const warn = vi.spyOn(logger, 'warn')
+
+    await diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_main' }, db)
+
+    expect(selection().status).toBe('ready')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('returns to none for a param that resolves to nothing with no pick', async () => {
     const pending = diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_gone' }, db)
     expect(selection().status).toBe('resolving')
@@ -780,6 +825,7 @@ describe('the selection order', () => {
   )
 
   it('leaves a later resolving change to its own read when a superseded one throws', async () => {
+    const warn = vi.spyOn(logger, 'warn')
     const heldFirst = holdRead('readBranchStoryId', 'br_fork')
     const heldSecond = holdRead('readStoryBranches', 's2')
     const first = diagnosticsHubStore.selectFromParam({ kind: 'branch', branchId: 'br_fork' }, db)
@@ -790,6 +836,11 @@ describe('the selection order', () => {
     heldFirst.reject(new Error('disk gone'))
     await first
     expect(selection()).toBe(resolving)
+    expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
+      step: 'param',
+      branchId: 'br_fork',
+      error: 'disk gone',
+    })
 
     heldSecond.resolve()
     await second
@@ -873,6 +924,7 @@ describe('the selection order', () => {
     expect(selection()).toBe(picked)
     expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
       step: 'param',
+      branchId: 'br_b2',
       error: 'disk gone',
     })
   })
@@ -887,6 +939,7 @@ describe('the selection order', () => {
     expect(selection()).toBe(picked)
     expect(warn).toHaveBeenLastCalledWith('app.hub_selection_read_failed', {
       step: 'pick',
+      storyId: 's2',
       error: 'disk gone',
     })
 
@@ -894,6 +947,8 @@ describe('the selection order', () => {
     expect(selection()).toBe(picked)
     expect(warn).toHaveBeenLastCalledWith('app.hub_selection_read_failed', {
       step: 'refresh',
+      storyId: 's1',
+      branchId: 'br_main',
       error: 'disk gone',
     })
   })
@@ -908,6 +963,8 @@ describe('the selection order', () => {
     expect(shape(selection())).toStrictEqual(ready('s1', 'br_fork', ['br_main', 'br_fork']))
     expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
       step: 'param',
+      storyId: 's1',
+      branchId: 'br_fork',
       error: 'disk gone',
     })
   })
@@ -1229,6 +1286,8 @@ describe('arrive', () => {
 
       expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
         step: 'refresh',
+        storyId: 's1',
+        branchId: 'br_main',
         error: 'disk gone',
       })
       expect(selection()).toBe(before)
@@ -1356,6 +1415,7 @@ describe('arrive', () => {
     it('restores the earlier selection and gives aged-out for a branch whose story is gone', async () => {
       captureRun('act_run', 'br_gone')
       const before = selection()
+      const warn = vi.spyOn(logger, 'warn')
       const updates = recordUpdates()
 
       const pending = diagnosticsHubStore.arrive({ tab: 'turns', actionId: 'act_run' }, db)
@@ -1370,6 +1430,10 @@ describe('arrive', () => {
         resolution: 'aged-out',
       })
       expect(updates).toHaveLength(2)
+      expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_not_found', {
+        step: 'arrival',
+        branchId: 'br_gone',
+      })
     })
 
     it("restores the earlier selection and gives aged-out for a branch its story's rows lack", async () => {
@@ -1414,6 +1478,7 @@ describe('arrive', () => {
       expect(updates).toHaveLength(2)
       expect(warn).toHaveBeenCalledExactlyOnceWith('app.hub_selection_read_failed', {
         step: 'arrival',
+        branchId: 'br_b2',
         error: 'disk gone',
       })
     })
