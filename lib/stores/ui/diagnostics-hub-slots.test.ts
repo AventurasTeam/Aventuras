@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { withoutPendingFocus } from './use-list-expansion'
+import { withoutPendingFocus } from './diagnostics-hub-slots'
 
 describe('withoutPendingFocus', () => {
   it('drops a pending focus with the row its arrival opened, and nothing else', () => {

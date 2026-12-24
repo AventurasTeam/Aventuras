@@ -1180,6 +1180,19 @@ describe('arrive', () => {
   })
 
   it.each(['calls', 'logs'] as const)(
+    'closes the row an arrival into %s opened when a broad one replaces it before it lands',
+    (tab) => {
+      const row = { expandedId: 'row_1', focusId: 'row_1' }
+      if (tab === 'calls') diagnosticsHubStore.setSlot('calls', (slot) => ({ ...slot, ...row }))
+      else diagnosticsHubStore.setSlot('logs', (slot) => ({ ...slot, ...row }))
+
+      void diagnosticsHubStore.arrive({ tab, actionId: 'act_2' }, db)
+
+      expect(hub().slots[tab]).toMatchObject({ actionId: 'act_2', expandedId: null, focusId: null })
+    },
+  )
+
+  it.each(['calls', 'logs'] as const)(
     'drops an arrival held for another tab and applies the %s one in one update',
     async (tab) => {
       await diagnosticsHubStore.arrive({ tab: 'deltas', actionId: 'act_1' }, db)

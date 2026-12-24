@@ -12,6 +12,7 @@ import {
   diagnosticsHubStore,
   LOG_LEVELS,
   withEntryShown,
+  withoutPendingFocus,
   type LogsSlot,
 } from '@/lib/stores'
 
@@ -20,7 +21,7 @@ import { shortActionId } from '../format'
 import { HubRowList } from '../row-list'
 import { toggled } from '../toggled'
 import { TurnTag } from '../turn-tag'
-import { useListExpansion, withoutPendingFocus } from '../use-list-expansion'
+import { useListExpansion } from '../use-list-expansion'
 import { LogRow } from './log-row'
 import {
   clearLogFilters,

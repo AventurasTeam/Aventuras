@@ -13,6 +13,7 @@ import {
   diagnosticsHubStore,
   STATUS_BUCKETS,
   withCallShown,
+  withoutPendingFocus,
   type CallLogSlot,
   type CallState,
   type StatusBucket,
@@ -24,7 +25,7 @@ import { shortActionId } from '../format'
 import { HubRowList } from '../row-list'
 import { toggled } from '../toggled'
 import { TurnTag } from '../turn-tag'
-import { useListExpansion, withoutPendingFocus } from '../use-list-expansion'
+import { useListExpansion } from '../use-list-expansion'
 import {
   callEmptyState,
   callMatches,

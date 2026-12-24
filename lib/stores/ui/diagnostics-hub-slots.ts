@@ -84,6 +84,15 @@ function withoutValue<T>(values: readonly T[], value: T): readonly T[] {
   return values.includes(value) ? values.filter((held) => held !== value) : values
 }
 
+/** The slot without the arrival still to land in it, nor the row that arrival opened. */
+export function withoutPendingFocus<
+  S extends { expandedId: string | null; focusId: string | null },
+>(slot: S): S {
+  if (slot.focusId === null) return slot
+  const expandedId = slot.expandedId === slot.focusId ? null : slot.expandedId
+  return { ...slot, focusId: null, expandedId }
+}
+
 /** The call's own values added to the selections lacking them; the text and the tag stay. */
 export function withCallShown(slot: CallLogSlot, call: HttpCall): CallLogSlot {
   const bucket = statusBucket(call.status)
@@ -113,12 +122,12 @@ export function nudgeCallLog(
   actionId: string,
   focus: HttpCall | undefined,
 ): CallLogSlot {
-  if (focus === undefined) return { ...slot, actionId, focusId: null }
+  if (focus === undefined) return { ...withoutPendingFocus(slot), actionId }
   return { ...withCallShown(slot, focus), actionId, expandedId: focus.id, focusId: focus.id }
 }
 
 /** Replaces the Turn tag, adds the focus row's values to selections lacking them; text stays. */
 export function nudgeLogs(slot: LogsSlot, actionId: string, focus: LogEntry | undefined): LogsSlot {
-  if (focus === undefined) return { ...slot, actionId, focusId: null }
+  if (focus === undefined) return { ...withoutPendingFocus(slot), actionId }
   return { ...withEntryShown(slot, focus), actionId, expandedId: focus.id, focusId: focus.id }
 }
