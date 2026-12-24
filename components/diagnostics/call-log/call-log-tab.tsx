@@ -1,11 +1,10 @@
-import { useMemo, useState, type ReactElement } from 'react'
+import { useMemo, type ReactElement } from 'react'
 import { View } from 'react-native'
 
 import { Toolbar } from '@/components/compounds/toolbar'
 import { Chip, type ChipTone } from '@/components/ui/chip'
 import { MultiSelect } from '@/components/ui/multi-select'
 import { Text } from '@/components/ui/text'
-import { useTier } from '@/hooks/use-tier'
 import { useDiagnosticsStore, type HttpCall } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import {
@@ -22,7 +21,9 @@ import { cn } from '@/lib/utils'
 import { FilterEmptyState } from '../filter-empty-state'
 import { shortActionId } from '../format'
 import { HubRowList } from '../row-list'
+import { toggled } from '../toggled'
 import { TurnTag } from '../turn-tag'
+import { useListExpansion } from '../use-list-expansion'
 import {
   callEmptyState,
   callFiltersAtDefault,
@@ -56,10 +57,6 @@ const callIdOf = (call: HttpCall): string => call.id
 
 function setCalls(update: (slot: CallLogSlot) => CallLogSlot): void {
   diagnosticsHubStore.setSlot('calls', update)
-}
-
-function toggled<T>(list: readonly T[], value: T): readonly T[] {
-  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
 }
 
 /** The slot stores what is hidden, so a source first seen later shows; one since gone stays hidden. */
@@ -205,9 +202,6 @@ export function CallLogTab(): ReactElement {
   const calls = useDiagnosticsStore((state) => state.httpCalls)
   const slot = diagnosticsHubStore.useHub((state) => state.slots.calls)
   const providers = appSettingsStore.useAppSettings((settings) => settings.providers)
-  const phone = useTier() === 'phone'
-  // A Sheet must not reopen with the hub, so the phone tier's expansion stays out of the slot.
-  const [phoneExpandedId, setPhoneExpandedId] = useState<string | null>(null)
 
   const sources = useMemo(
     () =>
@@ -221,28 +215,18 @@ export function CallLogTab(): ReactElement {
     () => sortCalls(calls.filter((call) => callMatches(call, slot))),
     [calls, slot],
   )
-  // Ends with its row and with the phone tier: either one's return would otherwise reopen the Sheet.
-  if (
-    phoneExpandedId !== null &&
-    (!phone || !visible.some((call) => call.id === phoneExpandedId))
-  ) {
-    setPhoneExpandedId(null)
-  }
+  const expansion = useListExpansion({
+    items: visible,
+    keyOf: callIdOf,
+    slot,
+    setSlot: setCalls,
+  })
   const emptyState = callEmptyState({
     total: calls.length,
     visible: visible.length,
     slot,
     focusHidden: focusHiddenBySearch(calls, slot),
   })
-
-  const onExpandedChange = (id: string | null) => {
-    if (phone) setPhoneExpandedId(id)
-    else setCalls((current) => ({ ...current, expandedId: id }))
-  }
-  const onFocusDone = () => {
-    if (phone) setPhoneExpandedId(slot.focusId)
-    setCalls((current) => ({ ...current, focusId: null }))
-  }
 
   return (
     <View className="flex-1 gap-3 pt-3">
@@ -254,18 +238,15 @@ export function CallLogTab(): ReactElement {
           <HubRowList
             items={visible}
             keyOf={callIdOf}
-            renderRow={(call, expansion) => (
+            renderRow={(call, row) => (
               <CallLogRow
                 call={call}
-                expanded={expansion?.expanded ?? false}
-                onExpandedChange={expansion?.onExpandedChange ?? NO_EXPANSION_CHANGE}
+                expanded={row?.expanded ?? false}
+                onExpandedChange={row?.onExpandedChange ?? NO_EXPANSION_CHANGE}
                 showActionChip
               />
             )}
-            expandedId={phone ? phoneExpandedId : slot.expandedId}
-            onExpandedChange={onExpandedChange}
-            focusId={slot.focusId}
-            onFocusDone={onFocusDone}
+            {...expansion}
           />
         </View>
       )}
