@@ -36,6 +36,7 @@ export type {
   DeltaLogTarget,
   DeltaLogTextMatch,
 } from './delta-log-query'
+export { matchDeltaLogText } from './delta-log-text'
 export { deltaTableLabel } from './delta-target-names'
 export { loadDeltaNameMap } from './delta-target-rows'
 export type { DeltaNameMap, DeltaTargetRef } from './delta-target-rows'
