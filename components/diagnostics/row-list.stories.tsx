@@ -340,9 +340,12 @@ const expectInPlace = (row: { testId: string; top: number }) =>
 /** Presses the button and renders before returning, so a check right after sees that commit. */
 const pressNow = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
+// RN Web's responder reads the first changed touch, so each touch event must carry one.
+const touchPoint = (target: Element) =>
+  new Touch({ identifier: 0, target, clientX: 10, clientY: 10 })
+
 function touchOn(target: Element) {
-  // RN Web's responder reads the first changed touch, so the event must carry one.
-  const touch = new Touch({ identifier: 0, target, clientX: 10, clientY: 10 })
+  const touch = touchPoint(target)
   fireEvent.touchStart(target, {
     touches: [touch],
     targetTouches: [touch],
@@ -350,6 +353,9 @@ function touchOn(target: Element) {
   })
   return () => fireEvent.touchEnd(target, { changedTouches: [touch] })
 }
+
+const touchMoveOn = (target: Element) =>
+  fireEvent.touchMove(target, { changedTouches: [touchPoint(target)] })
 
 /**
  * Resolves in the next frame's last step before its paint: observers run in the order they were
@@ -538,7 +544,7 @@ export const ScrollInputEndsTheSearch: Story = {
     const inputs = [
       () => fireEvent.wheel(list, { deltaY: 1 }),
       () => fireEvent.keyDown(list, { key: 'PageDown' }),
-      () => fireEvent.touchMove(list),
+      () => touchMoveOn(list),
       () => {
         fireEvent.pointerDown(list, { button: 0 })
         fireEvent.pointerUp(list)
@@ -761,7 +767,7 @@ export const InputElsewhereHoldsNothingBack: Story = {
     const inputs = [
       () => fireEvent.wheel(outside, { deltaY: 1 }),
       () => fireEvent.keyDown(outside, { key: 'ArrowDown' }),
-      () => fireEvent.touchMove(outside),
+      () => touchMoveOn(outside),
       () => touchOn(outside),
       () => fireEvent.keyDown(screen.getByLabelText('Field of row-41'), { key: 'ArrowDown' }),
     ]
