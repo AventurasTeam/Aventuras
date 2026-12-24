@@ -21,6 +21,7 @@ import { CallLogBadge } from './call-log-badge'
 import { CallLogTab } from './call-log-tab'
 import { atTime } from '../stories/at-time'
 import { HUB_STORY_DB } from '../stories/hub-story-reads'
+import { sheetAtRest } from '../stories/sheet-at-rest'
 import { stubNavigation } from '../stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
@@ -168,17 +169,6 @@ const expectPressed = (name: string, pressed: boolean) =>
 const expectFocusDone = () => waitFor(() => expect(slotNow().focusId).toBeNull(), WAIT)
 const expectNoDialog = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
 const expectSheet = () => expectShown(() => screen.getByRole('dialog', { name: SHEET_TITLE }))
-
-/** An unmount before the opening slide starts would leave gorhom's sheet on screen. */
-async function sheetAtRest() {
-  let top = Number.NaN
-  for (let still = 0; still < 10; ) {
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-    const next = screen.getByRole('dialog').getBoundingClientRect().top
-    still = next === top && next < window.innerHeight / 2 ? still + 1 : 0
-    top = next
-  }
-}
 
 const option = (name: string) => screen.getByRole('checkbox', { name })
 

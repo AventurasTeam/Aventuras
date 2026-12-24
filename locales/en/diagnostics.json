@@ -94,6 +94,29 @@
     }
   },
   "logs": {
+    "search": {
+      "placeholder": "Filter by kind…",
+      "scopeKind": "Kind"
+    },
+    "filter": {
+      "level": "Level",
+      "levels": {
+        "warn": "warn",
+        "error": "error",
+        "debug": "debug"
+      },
+      "subsystem": "Subsystem"
+    },
+    "empty": {
+      "buffer": "No log entries captured yet — trigger a turn or wait for a background event to populate the log.",
+      "filters": "No entries match your filters",
+      "filtersWithTag": "No entries match your filters for Turn {{id}}",
+      "focusHidden": "The Kind filter “{{kind}}” hides the entry you came to see.",
+      "clearFilters": "Clear filters",
+      "clearOtherFilters": "Clear other filters",
+      "clearActionId": "Clear actionId",
+      "clearKind": "Clear Kind"
+    },
     "row": {
       "levels": {
         "warn": "WARN",
