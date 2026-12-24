@@ -507,3 +507,57 @@ slice-planning gate forces its resolution before that slice is planned.
   control take the ring in the tone's label colour, as a filled `Tag`'s ×
   does. Older than Slice 7b.4, which found it (2026-12-23). **Settled by**
   the same ring per severity.
+
+- **A stale off-write leaves capture and the hub running.** When turning
+  diagnostics off commits but the settings re-read fails
+  (`AppSettingsStaleStoreError`), `setDiagnosticsEnabled`
+  (`lib/actions/settings/diagnostics.ts`) clears the buffers and resets
+  the hub while the store, and so the live gate, still reads on. Capture
+  goes on and a hub link can pick a story again. A later settings write
+  whose re-read succeeds turns the gate off with no second wipe, so
+  turning diagnostics back on shows what was captured and picked in
+  between. The toast asks for a restart, which clears both. Found at
+  Slice 7b.4's review (2026-12-24). **Settled by** wiping both whenever
+  the live gate goes from on to off, which replaces Slice 7.10's rule
+  that the off-write wipes
+  ([Wipe semantics](../observability.md#wipe-semantics)), or by ruling
+  the restart enough.
+
+- **A bottom Sheet unmounted as it opens stays on screen.** When its host
+  unmounts before the opening slide has started, in the first tens of
+  milliseconds, the Sheet is left up; `components/ui/sheet.tsx` dismisses
+  nothing on unmount, so this holds for every consumer. In the hub it
+  takes a row leaving the list right after the tap that opened its Sheet.
+  Timed on web at Slice 7b.4's review, where a close 100 to 400 ms into
+  the slide worked; native not tried. Found in Slice 7b.4 (2026-12-24).
+  **Settled by** `sheet.tsx` taking down a modal that unmounts before it
+  has animated.
+
+- **A web popover can end flush against the window's edge.**
+  `PopoverContent` (`components/ui/popover.tsx`) has no collision
+  padding, Radix's default is 0, and the web `Content` of
+  `@rn-primitives/popover` passes no `collisionPadding` on, so a caller
+  can't add one. Found in Slice 7b.4 (2026-12-24). **Settled by** getting
+  a padding through to Radix, or a margin of our own.
+
+- **`JSONBlock` keeps a column clear for Copy at every width.** `pr-16`
+  on its text (64 px on web) stops every line short of the button, which
+  covers only the first ones; in a phone Sheet that is a sizeable share
+  of the width. Found in Slice 7b.4 (2026-12-24). **Settled by** giving
+  the button a line of its own, or leaving it.
+
+- **A `MultiSelect` with no options still opens.** Its trigger reads
+  `all`, and a press opens a small popover (a Sheet on phone) holding
+  `Select all` and `Clear all`, both disabled, and no rows. The Call
+  log's Source filter does this until a call with a source is in the
+  buffer. Found in Slice 7b.4 (2026-12-24). **Settled by** not opening
+  it, or a line saying there is nothing to pick.
+
+- **`color.md`'s list-row hover doesn't show in `default-light`.** Its
+  [Hover](../ui/foundations/color.md#hover) recipe takes a list row from
+  transparent to `--bg-raised`, `#ffffff` there on a `#fdfdfd` canvas.
+  The `MultiSelect` option rows (`components/ui/multi-select.tsx`)
+  follow it on `--bg-overlay`, also `#ffffff`, so their hover changes
+  nothing, while `ListRow` and the hub rows hover with `--tint-hover`.
+  Found in Slice 7b.4 (2026-12-24). **Settled by** a recipe that names
+  `--tint-hover`, and the option rows moving to it.
