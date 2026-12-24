@@ -612,12 +612,42 @@ describe('createScrollOwner', () => {
       expect(rest()).toBe(40)
     })
 
+    it('owes nothing to a row that came in the gesture, though it was read before the next', () => {
+      const { insert, scrollTo, rest } = heldOnD()
+      for (const key of ['new-0', 'new-1', 'new-2']) insert(key, 0, 60)
+      scrollTo(130)
+      insert('new-3', 0, 60)
+      scrollTo(125)
+      expect(rest()).toBe(125)
+    })
+
     it('owes a row above a late one only what came above both', () => {
       const { insert, scrollTo, rest } = heldOnD()
       insert('new', 0, 60)
       insert('late', 3, 40)
       scrollTo(170)
       expect(rest()).toBe(230)
+    })
+
+    it('owes what a row took by closing, though it opened in the same gesture', () => {
+      const keys = [...'abcdefghijklmnopqrst']
+      const starts = keys.map((_, index) => index * 100)
+      const { scroller, owner, scrollTo } = listOf(starts, keys)
+      const { target, lift } = liftableTouch()
+      const growB = (height: number) => {
+        for (let index = 2; index < starts.length; index += 1) starts[index]! += height
+        owner.onRender(keys)
+      }
+      owner.onRender(keys)
+      owner.holdTouch(target)
+      scrollTo(150)
+      growB(900)
+      scrollTo(1350)
+      growB(-900)
+      scrollTo(1330)
+      lift()
+      vi.advanceTimersByTime(400)
+      expect(scroller.scrollTop).toBe(430)
     })
 
     it('takes up nothing it dropped on the way back down', () => {
@@ -629,12 +659,20 @@ describe('createScrollOwner', () => {
       expect(rest()).toBe(520)
     })
 
-    it('owes nothing inside a row that grew above', () => {
+    it('owes all of it inside a row that grew above, as the growth put the reader there', () => {
       const { starts, owner, scrollTo, mounted, rest } = heldOnD()
       for (const index of [2, 3, 4]) starts[index]! += 500
       owner.onRender(mounted)
       scrollTo(340)
-      expect(rest()).toBe(340)
+      expect(rest()).toBe(840)
+    })
+
+    it('owes nothing past a row that grew above', () => {
+      const { starts, owner, scrollTo, mounted, rest } = heldOnD()
+      for (const index of [2, 3, 4]) starts[index]! += 500
+      owner.onRender(mounted)
+      scrollTo(50)
+      expect(rest()).toBe(50)
     })
 
     it('owes all of it on a scroll down, though a row that grew above fills the view', () => {
@@ -650,6 +688,19 @@ describe('createScrollOwner', () => {
       for (const key of ['new-0', 'new-1', 'new-2', 'new-3']) insert(key, 0, 100)
       scrollTo(360)
       expect(rest()).toBe(760)
+    })
+
+    it('owes no height that went by in the top row itself', () => {
+      const { starts, owner, insert, scrollTo, mounted, rest } = heldOnD()
+      insert('new', 0, 60)
+      owner.onRender(mounted)
+      scrollTo(240)
+      owner.onRender(['a', ...mounted])
+      owner.onMeasure({ index: 1, key: 'a' }, -20)
+      for (const index of [2, 3, 4, 5]) starts[index]! -= 20
+      owner.onRender(['a', ...mounted])
+      scrollTo(130)
+      expect(rest()).toBe(190)
     })
 
     it('owes no height that went by', () => {

@@ -202,6 +202,15 @@ export function HubRowList<T>({
     virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false
   }, [virtualizer])
 
+  // A row that closes while a filter hides it isn't there to measure, so it would come back with
+  // its open height.
+  const closedAway = useRef(new Set<string>())
+  useLayoutEffect(() => {
+    if (expandedId == null) return
+    const keys = closedAway.current
+    return () => void keys.add(expandedId)
+  }, [expandedId])
+
   const rows = virtualizer.getVirtualItems()
   const totalSize = virtualizer.getTotalSize()
   const allRows = virtualizer.measurementsCache
@@ -209,6 +218,12 @@ export function HubRowList<T>({
     latest.current = { items, keyOf, onExpandedChange, onFocusDone }
     // The virtualizer rebuilds this list on any new height, so a stale one means a render to come.
     renderedRows.current = allRows
+    for (const key of closedAway.current) {
+      const index = items.findIndex((item) => keyOf(item) === key)
+      if (index < 0) continue
+      closedAway.current.delete(key)
+      if (!rows.some((row) => row.key === key)) virtualizer.resizeItem(index, ROW_ESTIMATE)
+    }
     owner.onRender(
       rows.map((row) => row.key),
       kept,

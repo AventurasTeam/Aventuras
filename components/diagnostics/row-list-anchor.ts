@@ -44,7 +44,7 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
   // How far below the anchor row's start the view's top is: negative for a row further down.
   let depth = 0
   let owed = 0
-  // The rows as they were with nothing owed, before the gesture, and the heights let go by since.
+  // The rows as they were when nothing was owed, and the heights let go by since.
   let unpushed: readonly ListRow[] = []
   const wentBy = new Map<RowKey, number>()
   let lastOffset = 0
@@ -70,21 +70,26 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
 
   const indexOf = (key: RowKey) => rows().findIndex((row) => row.key === key)
 
-  /** How far the row was pushed in this gesture. One that came in it counts as not pushed. */
-  function pushOf({ key, start }: ListRow): number {
+  /**
+   * How far what lies below the row was pushed since nothing was owed. Measured at the row's end,
+   * so growth inside it counts: that put the reader there. A row that came since counts as not
+   * pushed.
+   */
+  function pushOf({ key, end }: ListRow): number {
     const before = unpushed.find((row) => row.key === key)
     if (before === undefined) return 0
-    let push = start - before.start
+    let push = end - before.end
     for (const row of rows()) {
-      if (row.key === key) break
       push -= wentBy.get(row.key) ?? 0
+      if (row.key === key) break
     }
     return push
   }
 
-  /** What pushes a row is counted from here: nothing is owed yet. */
-  function countPushesFromHere(): void {
-    unpushed = rows()
+  /** Pushes count from here, as nothing is owed; mid-gesture, a row that came in it stays new. */
+  function countPushesFromHere(inGesture: boolean): void {
+    const known = new Set(unpushed.map((row) => row.key))
+    unpushed = inGesture ? rows().filter((row) => known.has(row.key)) : rows()
     wentBy.clear()
   }
 
@@ -99,13 +104,13 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
     anchor = lastOffset <= AT_TOP_PX ? null : (rowAt(lastOffset + 1) ?? null)
     if (anchor === null) owed = 0
     else depth = lastOffset - anchor.start
-    // A debt is owed to the rows it pushed: scrolled up among what came or grew, it's dropped.
+    // A debt is owed to the rows it pushed: scrolled up past them, among what came, it's dropped.
     // On the way down what fills the view came there by itself, so the reader is taken back.
     if (wentUp && anchor !== null && anchor.key !== held && Math.abs(owed) >= 1) {
       const push = pushOf(anchor)
       if (Math.abs(push) < Math.abs(owed)) owed = push
     }
-    if (Math.abs(owed) < 1 && !midGesture()) countPushesFromHere()
+    if (Math.abs(owed) < 1) countPushesFromHere(midGesture())
   }
 
   /** The first row below `gone` that is still in the list, placed as `gone` was last read. */
@@ -289,7 +294,7 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
       takenOver = false
       owed = 0
       if (value) return
-      countPushesFromHere()
+      countPushesFromHere(false)
       pick()
     },
     /** Whether the user has scrolled, or taken the scrollbar, since the list was suspended. */

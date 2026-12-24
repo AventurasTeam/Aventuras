@@ -22,6 +22,7 @@ const EXPAND_FIRST = 'Expand row 0'
 const REMOVE_FOCUS_ROW = 'Remove the focus row'
 const REMOVE_LAST_10 = 'Remove the last 10 rows'
 const HIDE_THIRDS = 'Hide every third row'
+const SHOW_ALL = 'Show every row'
 const GROW_ROWS = 'Make every row taller'
 const SEEK_ROW_20 = 'Look for row 20'
 const DROP_FOCUS = 'Drop the focus'
@@ -173,6 +174,9 @@ function Harness({
           onPress={() => setRows((current) => current.filter((_, index) => index % 3 !== 0))}
         >
           <Text>{HIDE_THIRDS}</Text>
+        </Button>
+        <Button variant="secondary" size="sm" onPress={() => setRows(makeRows(count))}>
+          <Text>{SHOW_ALL}</Text>
         </Button>
         <Button variant="secondary" size="sm" onPress={() => setHeight(height + 20)}>
           <Text>{GROW_ROWS}</Text>
@@ -1061,6 +1065,30 @@ export const AJumpPaintsItsRowsInPlace: Story = {
       await beforePaint()
       expectViewFilled()
       await settle()
+    }
+  },
+}
+
+/** A row that closed while a filter hid it comes back closed: its open height must go too. */
+export const ARowClosedWhileHiddenComesBackAtItsHeight: Story = {
+  args: { count: 200, singleOpen: true, detailsHeight: 2000 },
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Row 3' }, WAIT))
+    pressNow(HIDE_THIRDS)
+    // Real presses, which move the focus: the list keeps a focused row mounted, so it would measure.
+    await userEvent.click(await screen.findByRole('button', { name: 'Row 4' }, WAIT))
+    await userEvent.click(screen.getByRole('button', { name: 'Row 4' }))
+    await scrollListTo(3000)
+    pressNow(SHOW_ALL)
+    await settle()
+
+    const topIndex = () => Number(topRow().testId.replace('demo-row-row-', ''))
+    let read = topIndex()
+    while (scroller().scrollTop > 60) {
+      scroller().scrollTop -= 60
+      await frames(1)
+      await expect(topIndex()).toBeLessThanOrEqual(read)
+      read = topIndex()
     }
   },
 }
