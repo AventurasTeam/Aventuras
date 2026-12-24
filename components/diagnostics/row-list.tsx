@@ -24,7 +24,7 @@ import {
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 
 import { createScrollOwner } from './row-list-anchor'
-import { rowExpansion, type HubRowListProps } from './row-list-shared'
+import { ListRow, type HubRowListProps } from './row-list-shared'
 
 export type { HubRowListProps, RowExpansion } from './row-list-shared'
 
@@ -127,7 +127,7 @@ export function HubRowList<T>({
   'use no memo'
   const scrollRef = useRef<HTMLDivElement>(null)
   const routeFocused = useIsRouteFocused()
-  const latest = useRef({ items, keyOf, onFocusDone })
+  const latest = useRef({ items, keyOf, onExpandedChange, onFocusDone })
   const renderedRows = useRef<readonly VirtualItem[] | null>(null)
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
   // The last row to close stays mounted too: unmounted at once, it would keep its open height.
@@ -206,7 +206,7 @@ export function HubRowList<T>({
   const totalSize = virtualizer.getTotalSize()
   const allRows = virtualizer.measurementsCache
   useLayoutEffect(() => {
-    latest.current = { items, keyOf, onFocusDone }
+    latest.current = { items, keyOf, onExpandedChange, onFocusDone }
     // The virtualizer rebuilds this list on any new height, so a stale one means a render to come.
     renderedRows.current = allRows
     owner.onRender(
@@ -273,6 +273,13 @@ export function HubRowList<T>({
     }
   }, [focusId, routeFocused, owner, virtualizer])
 
+  // Stable, so a row renders for its own changes alone.
+  const changeExpanded = useCallback(
+    (id: string | null) => latest.current.onExpandedChange?.(id),
+    [],
+  )
+  const singleOpen = expandedId !== undefined && onExpandedChange !== undefined
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!fromScroller(event) || isEditable(event.target)) return
     const onScroller = event.target === event.currentTarget
@@ -318,6 +325,7 @@ export function HubRowList<T>({
       <div role="list" style={trackStyle(totalSize)}>
         {rows.map((row) => {
           const item = items[row.index]!
+          const key = keyOf(item)
           return (
             <div
               key={row.key}
@@ -328,7 +336,13 @@ export function HubRowList<T>({
               aria-posinset={row.index + 1}
               style={rowStyle(row.start)}
             >
-              {renderRow(item, rowExpansion(keyOf(item), expandedId, onExpandedChange))}
+              <ListRow
+                rowKey={key}
+                item={item}
+                expanded={singleOpen ? key === expandedId : undefined}
+                onExpandedChange={changeExpanded}
+                renderRow={renderRow}
+              />
             </div>
           )
         })}

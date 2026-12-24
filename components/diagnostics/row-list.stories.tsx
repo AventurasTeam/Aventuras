@@ -25,6 +25,7 @@ const HIDE_THIRDS = 'Hide every third row'
 const GROW_ROWS = 'Make every row taller'
 const SEEK_ROW_20 = 'Look for row 20'
 const DROP_FOCUS = 'Drop the focus'
+const RENAME_ROW_1 = 'Rename row 1'
 const COVER = 'Cover or uncover the list'
 const NO_EXPANSION = 'No expansion from the list'
 const FOOTER = 'Load older'
@@ -91,6 +92,7 @@ type HarnessProps = {
   singleOpen?: boolean
   initialFocusId?: string | null
   onFocusDone?: () => void
+  onRowRender?: (id: string) => void
   withFooter?: boolean
   /** The most rows kept: an insert past it drops the last, as the capture buffers do. */
   cap?: number
@@ -105,6 +107,7 @@ function Harness({
   singleOpen = false,
   initialFocusId = null,
   onFocusDone,
+  onRowRender,
   withFooter = false,
   cap = Number.POSITIVE_INFINITY,
   collapsed = false,
@@ -124,15 +127,18 @@ function Harness({
   }
   // Kept between renders, as the tabs' are: a press reaches the list as `expandedId` alone.
   const renderRow = useCallback(
-    (row: DemoRow, expansion: RowExpansion | undefined) => (
-      <DemoRowView
-        row={row}
-        expansion={expansion}
-        rowHeight={height}
-        detailsHeight={detailsHeight}
-      />
-    ),
-    [height, detailsHeight],
+    (row: DemoRow, expansion: RowExpansion | undefined) => {
+      onRowRender?.(row.id)
+      return (
+        <DemoRowView
+          row={row}
+          expansion={expansion}
+          rowHeight={height}
+          detailsHeight={detailsHeight}
+        />
+      )
+    },
+    [height, detailsHeight, onRowRender],
   )
   return (
     <View className="gap-2 p-4">
@@ -169,6 +175,17 @@ function Harness({
         </Button>
         <Button variant="secondary" size="sm" onPress={() => setHeight(height + 20)}>
           <Text>{GROW_ROWS}</Text>
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={() =>
+            setRows((current) =>
+              current.map((row) => (row.id === 'row-1' ? { ...row, label: 'Renamed' } : row)),
+            )
+          }
+        >
+          <Text>{RENAME_ROW_1}</Text>
         </Button>
         <Button variant="secondary" size="sm" onPress={() => setFocusId('row-20')}>
           <Text>{SEEK_ROW_20}</Text>
@@ -1670,6 +1687,36 @@ export const ExpandedRowStaysMounted: Story = {
     await scrollListTo(5000)
     await waitFor(() => expect(rowEl('row-1')).toBeNull(), WAIT)
     await expect(rowEl('row-0')).not.toBeNull()
+  },
+}
+
+/** A row renders for its own changes alone: not for an insert, nor another row's press or change. */
+export const ARowRendersForItsOwnChangesAlone: Story = {
+  args: { count: 200, singleOpen: true, onRowRender: fn() },
+  play: async ({ args }) => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    pressNow('Row 2')
+    await settle()
+    const rendered = args.onRowRender as ReturnType<typeof fn>
+    const renderedBy = async (press: () => void) => {
+      rendered.mockClear()
+      press()
+      await settle()
+      return rendered.mock.calls.map(([id]) => id)
+    }
+
+    await expect(await renderedBy(() => pressNow(ADD_TOP))).toEqual(['new-0'])
+    await expect(await renderedBy(() => pressNow(RENAME_ROW_1))).toEqual(['row-1'])
+    await expect(screen.getByRole('button', { name: 'Renamed' })).toBeVisible()
+    await expect(await renderedBy(() => pressNow('Row 3'))).toEqual(['row-2', 'row-3'])
+    await expect(screen.queryByText('Row 2 details')).toBeNull()
+    expectViewFilled()
+
+    // Every row, the open one's details included, follows what draws them.
+    const height = rowEl('row-3')!.getBoundingClientRect().height
+    await expect(await renderedBy(() => pressNow(GROW_ROWS))).toContain('row-3')
+    await expect(rowEl('row-3')!.getBoundingClientRect().height).toBe(height + 20)
+    expectViewFilled()
   },
 }
 

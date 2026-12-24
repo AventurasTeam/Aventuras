@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 
 export type RowExpansion = { expanded: boolean; onExpandedChange: (expanded: boolean) => void }
 
@@ -36,3 +36,24 @@ export function rowExpansion(
     },
   }
 }
+
+type ListRowProps<T> = {
+  rowKey: string
+  item: T
+  /** Undefined unless the list holds single-open. */
+  expanded: boolean | undefined
+  onExpandedChange: (id: string | null) => void
+  renderRow: HubRowListProps<T>['renderRow']
+}
+
+/** Memoized: the list renders every mounted row per insert, and an open row's body is costly. */
+export const ListRow = memo(function ListRow<T>({
+  rowKey,
+  item,
+  expanded,
+  onExpandedChange,
+  renderRow,
+}: ListRowProps<T>) {
+  const expandedId = expanded === undefined ? undefined : expanded ? rowKey : null
+  return renderRow(item, rowExpansion(rowKey, expandedId, onExpandedChange))
+}) as <T>(props: ListRowProps<T>) => ReactNode
