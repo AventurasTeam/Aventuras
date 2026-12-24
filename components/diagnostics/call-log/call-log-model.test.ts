@@ -73,10 +73,9 @@ function completed(
   }
 }
 
-function evicted(id: string, over: Partial<RequestFields> = {}): HttpCall {
+function evicted(id: string): HttpCall {
   return {
     ...REQUEST,
-    ...over,
     id,
     state: 'completed',
     endedAt: 2_840,
@@ -437,14 +436,8 @@ describe('callSections', () => {
     ])
   })
 
-  it('shows no request body for GET or HEAD, evicted or not, or for a request that sent none', () => {
-    expect(bodies(completed('a', 200, { method: 'GET', requestBody: undefined }))[0]).toEqual({
-      kind: 'none',
-    })
-    expect(bodies(evicted('b', { method: 'HEAD' }))[0]).toEqual({ kind: 'none' })
-    expect(bodies(evicted('d', { method: 'GET' }))[0]).toEqual({ kind: 'none' })
-    expect(bodies(evicted('e', { method: 'get' }))[0]).toEqual({ kind: 'none' })
-    expect(bodies(completed('c', 200, { requestBody: undefined }))[0]).toEqual({ kind: 'none' })
+  it('shows no request body for a request that sent none', () => {
+    expect(bodies(completed('a', 200, { requestBody: undefined }))[0]).toEqual({ kind: 'none' })
   })
 
   it('gives a completed call its response meta and body', () => {

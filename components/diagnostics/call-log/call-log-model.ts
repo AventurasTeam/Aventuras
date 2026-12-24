@@ -1,9 +1,9 @@
-import type { ChipTone } from '@/components/ui/chip' // type-only: safe under the unit project
+import type { ChipTone } from '@/components/ui/chip'
 import type { HttpCall } from '@/lib/diagnostics'
 import { CALL_LOG_SLOT_DEFAULTS, type CallLogSlot, type StatusBucket } from '@/lib/stores'
 
 import { statusBucket } from '../format'
-import type { HubBadgeTone } from '../tab-badge' // type-only: safe under the unit project
+import type { HubBadgeTone } from '../tab-badge'
 
 export type SourceOption = { value: string; label: string }
 
@@ -49,8 +49,6 @@ export type CallEmptyState =
 
 const PROVIDER_SOURCE = 'provider:'
 const NO_BODY: PlainBody = { kind: 'none' }
-// Their request slot never held a body, so it shows none whatever the marks say.
-const BODILESS_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD'])
 
 type SearchText = { url: string; body: string }
 
@@ -169,12 +167,11 @@ export function bodyDisplay(body: unknown): PlainBody {
 }
 
 function requestBodyOf(call: HttpCall): RequestBody {
-  if (BODILESS_METHODS.has(call.method.toUpperCase())) return NO_BODY
   if (call.evictedBodies?.request) return { kind: 'note', note: 'evicted-request' }
   return bodyDisplay(call.requestBody)
 }
 
-// Not captured comes first: that slot never held a body for byte pressure to evict.
+// Not captured comes first as a guard: the sink marks no such slot evicted.
 function responseBodyOf(call: HttpCall): ResponseBody {
   if (call.bodyCaptured === false) return { kind: 'note', note: 'not-captured' }
   if (call.evictedBodies?.response) return { kind: 'note', note: 'evicted-response' }
