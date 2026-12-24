@@ -1,25 +1,26 @@
-import { ChevronDown } from 'lucide-react-native'
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 import { FadeIn } from 'react-native-reanimated'
 
 import { JSONViewer } from '@/components/compounds/json-viewer'
 import { Chip, type ChipTone } from '@/components/ui/chip'
-import { Icon } from '@/components/ui/icon'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Text } from '@/components/ui/text'
-import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { useTier } from '@/hooks/use-tier'
-import { db } from '@/lib/db'
 import type { HttpCall } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
-import { diagnosticsHubStore } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
-import { ActionIdChip } from '../action-id-chip'
 import { formatClock, formatDuration, statusBucket } from '../format'
 import { PulseDot } from '../pulse-dot'
+import {
+  PHONE_PRESS_CLASS,
+  RowActionChip,
+  RowControls,
+  RowDisclosure,
+  useRowSheet,
+} from '../row-disclosure'
 import { CallLogExpansion } from './call-log-expansion'
 import { statusBucketTone } from './call-log-model'
 
@@ -39,27 +40,10 @@ const CALL_ROW_TEST_ID = 'diagnostics-call-row'
 const IN_FLIGHT_DURATION = '——'
 const STATUS_FADE_MS = 200
 
-// Inset rings: the list a row sits in clips an outside one.
-const TRIGGER_CLASS = cn(
-  'min-w-0 flex-1 flex-row items-center gap-3 rounded-sm px-row-x-sm py-row-y-sm active:bg-tint-press',
-  Platform.select({
-    web: 'cursor-pointer outline-none transition-colors hover:bg-tint-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
-  }),
-)
-const PHONE_PRESS_CLASS = cn(
-  'min-w-0 flex-1 gap-1 py-row-y-sm pl-row-x-sm active:bg-tint-press',
-  Platform.select({
-    web: 'cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring',
-  }),
-)
 const TIME_CLASS = 'w-16 shrink-0 font-mono text-xs font-normal text-fg-muted'
 const METHOD_CLASS = 'w-12 shrink-0 font-mono text-xs font-normal text-fg-secondary'
 const URL_CLASS = 'min-w-0 flex-1 font-mono text-xs font-normal text-fg-primary'
 const DURATION_CLASS = 'shrink-0 text-right font-mono text-xs font-normal'
-// Fixed, and wider than any chip at any density: the URL column would take up each chip's difference
-// and the columns before it would shift from row to row.
-const CHIP_COLUMN_CLASS = 'w-20 shrink-0 items-end'
-const EXPANSION_CLASS = 'pb-row-y-md pl-12 pr-row-x-sm'
 
 /** Null with no host to read: a URL typed without its scheme can parse with an empty one. */
 function parsedUrl(url: string): URL | null {
@@ -157,90 +141,6 @@ function DurationCell({ call, width }: { call: HttpCall; width: string }): React
   )
 }
 
-function CallActionChip({ call }: { call: HttpCall }): ReactElement {
-  const actionId = call.actionId
-  return (
-    <ActionIdChip
-      actionId={actionId}
-      onPress={
-        actionId === undefined
-          ? undefined
-          : () => void diagnosticsHubStore.arrive({ tab: 'turns', actionId }, db)
-      }
-    />
-  )
-}
-
-/** Controls that sit beside the trigger, never inside it. */
-function RowControls({
-  call,
-  showActionChip,
-  trailingAction,
-}: Pick<CallLogRowProps, 'call' | 'showActionChip' | 'trailingAction'>): ReactElement | null {
-  if (!showActionChip && trailingAction === undefined) return null
-  return (
-    <View className="shrink-0 flex-row items-center gap-1">
-      {showActionChip ? (
-        <View className={CHIP_COLUMN_CLASS}>
-          <CallActionChip call={call} />
-        </View>
-      ) : null}
-      {trailingAction}
-    </View>
-  )
-}
-
-function RowChevron({ expanded }: { expanded: boolean }): ReactElement {
-  return (
-    <View
-      className={cn(
-        'w-6 shrink-0 items-center',
-        expanded ? 'rotate-0' : '-rotate-90',
-        Platform.select({ web: 'transition-transform duration-fast' }),
-      )}
-    >
-      <Icon as={ChevronDown} size="sm" className="text-fg-muted" />
-    </View>
-  )
-}
-
-type DisclosureProps = {
-  expanded: boolean
-  onExpandedChange: (expanded: boolean) => void
-  /** The trigger's cells, after the chevron. */
-  cells: ReactNode
-  beside: ReactNode
-  content: ReactNode
-}
-
-function RowDisclosure({
-  expanded,
-  onExpandedChange,
-  cells,
-  beside,
-  content,
-}: DisclosureProps): ReactElement {
-  return (
-    <>
-      <View className="flex-row items-center pr-row-x-sm">
-        <Pressable
-          role="button"
-          accessibilityRole="button"
-          aria-expanded={expanded}
-          accessibilityState={{ expanded }}
-          onPress={() => onExpandedChange(!expanded)}
-          className={TRIGGER_CLASS}
-        >
-          <RowChevron expanded={expanded} />
-          {cells}
-        </Pressable>
-        {beside}
-      </View>
-      {expanded ? <View className={EXPANSION_CLASS}>{content}</View> : null}
-    </>
-  )
-}
-
 function WideCallRow({
   call,
   expanded,
@@ -266,7 +166,7 @@ function WideCallRow({
         }
         beside={
           <RowControls
-            call={call}
+            actionId={call.actionId}
             showActionChip={showActionChip}
             trailingAction={trailingAction}
           />
@@ -284,14 +184,7 @@ function PhoneCallRow({
   showActionChip,
   sheetAction,
 }: CallLogRowProps): ReactElement {
-  const focused = useIsRouteFocused()
-  // Mounted from the first open on, so a close still animates out; a row never opened has none.
-  const [viewerMounted, setViewerMounted] = useState(expanded)
-  if (expanded && !viewerMounted) setViewerMounted(true)
-  // lessons-learned/portaled-overlay-outlives-screen-focus.md: a covered hub's Sheet closes.
-  useEffect(() => {
-    if (expanded && !focused) onExpandedChange(false)
-  }, [expanded, focused, onExpandedChange])
+  const sheet = useRowSheet(expanded, onExpandedChange)
   return (
     <View
       testID={CALL_ROW_TEST_ID}
@@ -314,12 +207,12 @@ function PhoneCallRow({
       </Pressable>
       {showActionChip ? (
         <View className="shrink-0 pt-row-y-sm">
-          <CallActionChip call={call} />
+          <RowActionChip actionId={call.actionId} />
         </View>
       ) : null}
-      {viewerMounted ? (
+      {sheet.mounted ? (
         <JSONViewer
-          open={expanded && focused}
+          open={sheet.open}
           onOpenChange={onExpandedChange}
           title={t('diagnostics:calls.sheetTitle', {
             method: call.method,
