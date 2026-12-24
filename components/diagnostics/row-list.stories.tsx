@@ -1,6 +1,6 @@
 import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -115,6 +115,18 @@ function Harness({
     setAdded(added + 1)
     setRows((current) => [...current.slice(0, index), row, ...current.slice(index)].slice(0, cap))
   }
+  // Kept between renders, as the tabs' are: a press reaches the list as `expandedId` alone.
+  const renderRow = useCallback(
+    (row: DemoRow, expansion: RowExpansion | undefined) => (
+      <DemoRowView
+        row={row}
+        expansion={expansion}
+        rowHeight={rowHeight}
+        detailsHeight={detailsHeight}
+      />
+    ),
+    [rowHeight, detailsHeight],
+  )
   return (
     <View className="gap-2 p-4">
       <View className="flex-row flex-wrap gap-2">
@@ -154,14 +166,7 @@ function Harness({
         <HubRowList
           items={rows}
           keyOf={(row) => row.id}
-          renderRow={(row, expansion) => (
-            <DemoRowView
-              row={row}
-              expansion={expansion}
-              rowHeight={rowHeight}
-              detailsHeight={detailsHeight}
-            />
-          )}
+          renderRow={renderRow}
           {...(singleOpen ? { expandedId, onExpandedChange: setExpandedId } : {})}
           focusId={focusId}
           onFocusDone={() => {
@@ -869,6 +874,49 @@ export const OpeningTheNextRowKeepsItsHeaderInPlace: Story = {
   },
 }
 
+/** Presses each row in turn and checks the first frame painted after each press. */
+async function expectNoBrokenPaint(presses: readonly string[]) {
+  for (const label of presses) {
+    pressNow(label)
+    await beforePaint()
+    expectViewFilled()
+    await settle()
+  }
+}
+
+/** Opening, closing and changing the open row each paint whole, at the top and far down. */
+export const APressPaintsEveryRowInPlace: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await expectNoBrokenPaint(['Row 2', 'Row 2', 'Row 1', 'Row 4', 'Row 0', 'Row 0'])
+    await scrollListTo(1600)
+    await expectNoBrokenPaint(['Row 41', 'Row 41', 'Row 40', 'Row 43', 'Row 41', 'Row 41'])
+    // The open row's header off-screen, its details in view.
+    await openRow30(100)
+    await expectNoBrokenPaint(['Row 32'])
+  },
+}
+
+/** The same where the host holds the open rows, so the list isn't told which changed. */
+export const AHostsPressPaintsEveryRowInPlace: Story = {
+  args: { count: 0 },
+  render: () => <SectionsHarness />,
+  play: async () => {
+    await screen.findByRole('button', { name: 'Call 0' }, WAIT)
+    for (const label of ['Call 0', 'Log 0', 'Call 0']) {
+      pressNow(label)
+      await beforePaint()
+      const rects = ['call-0', 'call-1', 'log-0', 'log-1'].map((id) =>
+        rowEl(id)!.getBoundingClientRect(),
+      )
+      await expect(rects[1]!.top - rects[0]!.bottom).toBeCloseTo(0, 0)
+      await expect(rects[3]!.top - rects[2]!.bottom).toBeCloseTo(0, 0)
+      await settle()
+    }
+  },
+}
+
 /** After such a press, pressing a row above the open one (its header in view) holds too. */
 export const PressingARowAboveTheOpenedOneHoldsItsHeader: Story = {
   args: { count: 200, singleOpen: true },
@@ -1074,6 +1122,19 @@ export const ManyInsertsWhileCoveredArePaintedInPlaceAtOnce: Story = {
     await expectReading(read)
     await settle()
     await expectReading(read)
+
+    // At the top the new rows show: they mounted without a box, so at the estimated height.
+    await scrollListTo(0)
+    const uncoverTop = coverAround()
+    coveredHub.emit('blur')
+    await settle()
+    for (let added = 0; added < 3; added += 1) pressNow(ADD_TOP)
+    await settle()
+    uncoverTop()
+    coveredHub.emit('focus')
+    await beforePaint()
+    expectViewFilled()
+    await expect(topRow().testId).toBe('demo-row-new-32')
   },
 }
 

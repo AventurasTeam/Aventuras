@@ -211,6 +211,17 @@ export function HubRowList<T>({
     owner.onRender(rows.map((row) => String(row.key)))
   })
 
+  // React renders an observer's new height after the paint, so rows in view measure in the commit.
+  useLayoutEffect(() => {
+    const { range, elementsCache, options } = virtualizer
+    if (range === null) return
+    for (const { index, key } of virtualizer.getVirtualItems()) {
+      const element = elementsCache.get(key)
+      if (element === undefined || index < range.startIndex || index > range.endIndex) continue
+      virtualizer.resizeItem(index, options.measureElement(element, undefined, virtualizer))
+    }
+  }, [expandedId, renderRow, routeFocused, virtualizer])
+
   // A scrollbar drag can end outside the scroller.
   useEffect(() => {
     const release = () => owner.releaseScrollbar()
