@@ -1351,9 +1351,9 @@ with `pnpm vitest run --project storybook <file>`.
 
 **Logs.**
 
-25. `components/diagnostics/logs/logs-model.test.ts`: the predicates,
-    the badge's tones, and Subsystem's options equal to `LOG_SUBSYSTEMS`
-    in its order.
+25. `components/diagnostics/logs/logs-model.test.ts`: the predicates and
+    the badge's tones. `logs-tab.stories.tsx`: Subsystem's options equal
+    to `LOG_SUBSYSTEMS` in its order.
 26. `components/diagnostics/logs/logs-tab.stories.tsx` plays: rows per
     level with the kind split; a main-process row shows the empty chip
     and `"process":"main"` in its preview and expansion; empty fields
@@ -1835,9 +1835,9 @@ came back to its tab, open row and scroll place.
 - **7b.5:** its search has no drawn label either: `Toolbar.Search` has no
   slot for one, and Tab 5's drawing shows none, as Tabs 3 and 4
   ([Provisional choices](#provisional-choices)).
-- **7b.5:** its empty states would be the third copy of `sameMembers`,
-  the empty-state type and the function that picks one
-  (`call-log/call-log-model.ts`, `logs/logs-model.ts`): share them.
+- **7b.5:** its empty states use `emptyStateOf`, `TabEmptyState` and
+  `sameMembers` (`components/diagnostics/tab-model.ts`), and its tab
+  stories the helpers in `components/diagnostics/stories/tab-plays.tsx`.
 - **7b.5 and 7b.6:** on an aged-out run, 7b.5's row shows the note and
   sends no arrival, as canon's
   [Row tap behavior](../../../../ui/screens/diagnostics/diagnostics.md#row-tap-behavior)

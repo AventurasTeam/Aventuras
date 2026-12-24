@@ -438,11 +438,8 @@ slice-planning gate forces its resolution before that slice is planned.
   (`lib/i18n/i18n.ts`), and nothing checks that they match:
   `i18n.test.ts` asks for `diagnostics` alone. A locator on a missing
   namespace looks for the key itself, unless it goes through
-  `knownCopy`, which throws for one and is written out in three locator
-  files (`diagnostics.ts`, `onboarding.ts` and `settings.ts` in
-  `e2e/locators/`). Found in Slice 7b.4 (2026-12-23). **Settled by** a
-  test comparing the two lists, or one shared list, and one `knownCopy`
-  beside `t` in the harness.
+  `knownCopy`, which throws for one. Found in Slice 7b.4 (2026-12-23).
+  **Settled by** a test comparing the two lists, or one shared list.
 
 - **Some labels are never spoken on Android.** React Native flattens a
   `View` that has only a role and a label (`ViewShadowNode.cpp`), so the
@@ -703,7 +700,7 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-24). **Settled by** the full date in the expansion and the
   Sheet, or in a tooltip on the time.
 
-- **The hub's selection has three rare gaps.** All in
+- **The hub's selection has two rare gaps.** Both in
   `lib/stores/ui/diagnostics-hub-selection.ts` and
   `components/diagnostics/use-hub-params.ts`. Found at Slice 7b.4's
   review (2026-12-24), by reading. **Settled by** each one's own fix, or
@@ -715,6 +712,15 @@ slice-planning gate forces its resolution before that slice is planned.
     reopened is replaced by the refresh, which no longer knows the
     earlier pick: if the param's branch is gone, the selection falls to
     the story's current branch.
-  - An in-place param whose branch turns out deleted falls back to the
-    earlier pick with no log line, where the other cases log
-    `app.hub_selection_not_found`.
+
+- **Two small helpers are copied around.** Found at Slice 7b.4's review
+  (2026-12-24). **Settled by** one shared copy of each:
+  - `stubNavigation`, which drives a route's focus in a test, is in
+    `components/diagnostics/stories/stub-navigation.ts` and again in
+    `hooks/use-is-route-focused.test.tsx`,
+    `components/compounds/row-detail-frame.stories.tsx` and
+    `components/diagnostics/row-list.native.test.tsx`.
+  - `sameMembers`, which compares two selections in any order, is in
+    `components/diagnostics/tab-model.ts` and again in
+    `lib/actions/story-entries/scene-fields.ts` and
+    `components/compounds/scene-edit-form.tsx`.
