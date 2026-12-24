@@ -68,7 +68,8 @@ function linkPathLabel(via: LinkVia, path: string): string {
     : fieldPathLabel(via.table, path)
 }
 
-function opSummary(delta: Delta, labelOf: (path: string) => string): string {
+/** `Created`, `Deleted`, or `Modified` with each changed field's label once, in payload order. */
+export function opSummary(delta: Delta, labelOf: (path: string) => string): string {
   if (delta.op === 'create') return t('history:summary.created')
   if (delta.op === 'delete') return t('history:summary.deleted')
   const labels = [...new Set(changedPaths(delta).map(labelOf))]
