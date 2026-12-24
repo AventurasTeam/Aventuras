@@ -1,5 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
-import { FlatList, StyleSheet } from 'react-native'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type RefObject,
+} from 'react'
+import {
+  FlatList,
+  StyleSheet,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native'
 
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 
@@ -8,7 +21,9 @@ import { rowExpansion, type HubRowListProps } from './row-list-shared'
 export type { HubRowListProps, RowExpansion } from './row-list-shared'
 
 // Within two collapsed rows of the top, the list follows the newest rows as they arrive.
-const FOLLOW_TOP_PX = 96
+const FOLLOW_TOP = { minIndexForVisible: 0, autoscrollToTopThreshold: 96 }
+// The threshold's key is left out: Android reads one that is present, null included, as a number.
+const HOLD = { minIndexForVisible: 0 }
 // Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it to
 // the end of those, where it measures the next batch, on this same period.
 const FOCUS_RETRY_MS = 50
@@ -16,6 +31,36 @@ const FOCUS_RETRY_MS = 50
 const WINDOW_SIZE = 5
 
 const styles = StyleSheet.create({ list: { flex: 1 } })
+
+/**
+ * Keeps a held list just off its top. Exactly at the edge of its first row, Android's rounding can
+ * anchor to the spacer a burst of inserts leaves above it, which never moves: the view goes blank.
+ */
+function useStandOffTop<T>(
+  listRef: RefObject<FlatList<T> | null>,
+  held: boolean,
+): {
+  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void
+  onDrag: (dragging: boolean) => void
+} {
+  const offset = useRef(0)
+  const dragging = useRef(false)
+  const step = useCallback(() => {
+    if (!held || dragging.current || offset.current > 0) return
+    listRef.current?.scrollToOffset({ offset: 1, animated: false })
+  }, [held, listRef])
+  useEffect(step, [step])
+  return {
+    onScroll: (event) => {
+      offset.current = event.nativeEvent.contentOffset.y
+      step()
+    },
+    onDrag: (next) => {
+      dragging.current = next
+      step()
+    },
+  }
+}
 
 /** Fills its parent, which gives it a bounded height. Rows keep their place for inserts above. */
 export function HubRowList<T>({
@@ -40,6 +85,16 @@ export function HubRowList<T>({
   const keysInView = useRef<ReadonlySet<string>>(new Set())
   /** Set while the list looks for the focus row: ends that, reporting it done. */
   const endFocus = useRef<(() => void) | null>(null)
+
+  // FlatList unmounts a row that newer ones push out of its window, and a phone's Sheet goes with it,
+  // so the list stays by the open row, and by the one an arrival is about to open.
+  const holding = items.some((item) => {
+    const key = keyOf(item)
+    return key === expandedId || key === focusId
+  })
+
+  // Ahead of the focus effect, whose first aim has to win.
+  const standOffTop = useStandOffTop(listRef, holding && laidOut)
 
   useEffect(() => {
     if (focusId == null || !routeFocused) return
@@ -91,6 +146,7 @@ export function HubRowList<T>({
           onExpandedChange(id)
         }
   const onScrollBeginDrag = () => {
+    standOffTop.onDrag(true)
     if (endFocus.current === null) return
     endFocus.current()
     // `onFocusDone` opens the row, and one never reached would show its Sheet when it next mounts.
@@ -109,13 +165,12 @@ export function HubRowList<T>({
       )}
       ListFooterComponent={footer === undefined ? null : <>{footer}</>}
       keyboardShouldPersistTaps="handled"
-      maintainVisibleContentPosition={{
-        minIndexForVisible: 0,
-        autoscrollToTopThreshold: FOLLOW_TOP_PX,
-      }}
+      maintainVisibleContentPosition={holding ? HOLD : FOLLOW_TOP}
       windowSize={WINDOW_SIZE}
       onLayout={() => setLaidOut(true)}
+      onScroll={standOffTop.onScroll}
       onScrollBeginDrag={onScrollBeginDrag}
+      onScrollEndDrag={() => standOffTop.onDrag(false)}
       onViewableItemsChanged={({ viewableItems }) => {
         keysInView.current = new Set(viewableItems.map((token) => token.key))
       }}

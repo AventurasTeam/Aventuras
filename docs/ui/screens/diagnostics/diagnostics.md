@@ -885,6 +885,11 @@ The tab strip falls back to a Select
   the anchor row's offset after an insert or a size change above it,
   never mid-gesture and never through the engine's scroll anchoring;
   on native `FlatList`'s `maintainVisibleContentPosition` holds it.
+  On native an open row, or one an arrival is still scrolling to, holds
+  the list at the top too: following would push the row out of the
+  window and unmount its Sheet. It follows again once no row is open
+  and the list is back at the top. Web follows at the top with a row
+  open, since that row stays mounted.
 - **Header redaction** is sink-side per
   [`observability.md`](../../../observability.md#header-redaction);
   this surface just renders what it receives.

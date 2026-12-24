@@ -39,7 +39,9 @@ type CapturedProps = {
   maintainVisibleContentPosition?: { minIndexForVisible: number; autoscrollToTopThreshold?: number }
   ListFooterComponent?: ReactNode
   onLayout?: () => void
+  onScroll?: (event: { nativeEvent: { contentOffset: { y: number } } }) => void
   onScrollBeginDrag?: () => void
+  onScrollEndDrag?: () => void
   onViewableItemsChanged?: (info: { viewableItems: { key: string }[] }) => void
   onScrollToIndexFailed?: (info: ScrollToIndexFailure) => void
 }
@@ -174,7 +176,15 @@ function HubTab({ items }: { items: readonly string[] }) {
 }
 
 function openRows(): string[] {
-  return [...seen].filter(([, expansion]) => expansion?.expanded).map(([key]) => key)
+  return captured().data.filter((key) => seen.get(key)?.expanded)
+}
+
+const FOLLOWS_THE_TOP = { minIndexForVisible: 0, autoscrollToTopThreshold: 96 }
+// The key is absent, not undefined: Android reads a present one as a number.
+const HOLDS_ITS_PLACE = { minIndexForVisible: 0 }
+
+function scrollAnchor() {
+  return captured().maintainVisibleContentPosition
 }
 
 describe('an arrival on phone', () => {
@@ -201,6 +211,67 @@ describe('an arrival on phone', () => {
     act(() => vi.advanceTimersByTime(5000))
 
     expect(openRows()).toEqual([])
+  })
+})
+
+describe('an open row on phone', () => {
+  function landedTab() {
+    vi.useFakeTimers()
+    const view = render(<HubTab items={ITEMS} />)
+    layOut()
+    act(() => vi.advanceTimersByTime(50))
+    return view
+  }
+
+  it('holds the list from the arrival on, through the rows that come in above', () => {
+    vi.useFakeTimers()
+    flatList.failures = 3
+    const { rerender } = render(<HubTab items={ITEMS} />)
+    layOut()
+    expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+    act(() => vi.advanceTimersByTime(50 * 4))
+    expect(openRows()).toEqual(['d'])
+    expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+
+    const aims = flatList.scrollToIndex.mock.calls.length
+    rerender(<HubTab items={['new 2', 'new 1', ...ITEMS]} />)
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(openRows()).toEqual(['d'])
+    expect(scrollAnchor()).toStrictEqual(HOLDS_ITS_PLACE)
+    expect(flatList.scrollToIndex).toHaveBeenCalledTimes(aims)
+  })
+
+  it('lets the list follow again once its Sheet closes', () => {
+    landedTab()
+
+    act(() => seen.get('d')?.onExpandedChange(false))
+
+    expect(openRows()).toEqual([])
+    expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+  })
+
+  it('ends with a row that leaves the list, for good, and the list follows again', () => {
+    const { rerender } = landedTab()
+
+    rerender(<HubTab items={['a', 'b', 'c']} />)
+    expect(openRows()).toEqual([])
+    expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+
+    rerender(<HubTab items={ITEMS} />)
+    expect(openRows()).toEqual([])
+    expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
+  })
+
+  it('leaves the list following after a drag ends the search', () => {
+    vi.useFakeTimers()
+    flatList.failures = 30
+    render(<HubTab items={ITEMS} />)
+    layOut()
+
+    act(() => captured().onScrollBeginDrag?.())
+
+    expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
   })
 })
 
@@ -239,13 +310,81 @@ describe('the native hub row list', () => {
     ])
   })
 
+  it.each([
+    ['an open row in the list', 'b', HOLDS_ITS_PLACE],
+    // Tablet's slot keeps the id of a row a filter hides or the buffer dropped.
+    ['an open row the list does not have', 'zz', FOLLOWS_THE_TOP],
+    ['no open row', null, FOLLOWS_THE_TOP],
+  ])('with %s, holds or follows the top', (_, expandedId, anchor) => {
+    renderList({ expandedId, onExpandedChange: vi.fn() })
+
+    expect(scrollAnchor()).toStrictEqual(anchor)
+  })
+
+  // Android takes a spacer as its anchor when the view starts exactly on the row under it.
+  describe('holding at the top', () => {
+    const scrollTo = (y: number) =>
+      act(() => captured().onScroll?.({ nativeEvent: { contentOffset: { y } } }))
+    const OFF_THE_TOP = [{ offset: 1, animated: false }]
+
+    it('stands just off the top from the hold on, once laid out', () => {
+      renderList({ expandedId: 'b', onExpandedChange: vi.fn() })
+      expect(flatList.scrollToOffset).not.toHaveBeenCalled()
+
+      layOut()
+      expect(flatList.scrollToOffset.mock.calls).toEqual([OFF_THE_TOP])
+    })
+
+    it('stays where a scrolled list is', () => {
+      const list = (expandedId: string | null) => (
+        <HubRowList
+          items={ITEMS}
+          keyOf={(item) => item}
+          renderRow={renderRow}
+          expandedId={expandedId}
+          onExpandedChange={() => {}}
+        />
+      )
+      const { rerender } = render(list(null))
+      layOut()
+      scrollTo(300)
+
+      rerender(list('b'))
+
+      expect(flatList.scrollToOffset).not.toHaveBeenCalled()
+    })
+
+    it('steps off again when a scroll settles at the top, but never under a drag', () => {
+      renderList({ expandedId: 'b', onExpandedChange: vi.fn() })
+      layOut()
+      flatList.scrollToOffset.mockClear()
+
+      scrollTo(40)
+      scrollTo(0)
+      expect(flatList.scrollToOffset.mock.calls).toEqual([OFF_THE_TOP])
+
+      act(() => captured().onScrollBeginDrag?.())
+      scrollTo(0)
+      expect(flatList.scrollToOffset).toHaveBeenCalledTimes(1)
+
+      act(() => captured().onScrollEndDrag?.())
+      expect(flatList.scrollToOffset).toHaveBeenCalledTimes(2)
+    })
+
+    it('leaves a list that follows at the top', () => {
+      renderList({ expandedId: null, onExpandedChange: vi.fn() })
+      layOut()
+      scrollTo(40)
+      scrollTo(0)
+
+      expect(flatList.scrollToOffset).not.toHaveBeenCalled()
+    })
+  })
+
   it('keeps the rows in view through inserts above and measures every row itself', () => {
     renderList({ footer: <span>Load older</span> })
 
-    expect(captured().maintainVisibleContentPosition).toEqual({
-      minIndexForVisible: 0,
-      autoscrollToTopThreshold: 96,
-    })
+    expect(scrollAnchor()).toStrictEqual(FOLLOWS_THE_TOP)
     expect(captured().getItemLayout).toBeUndefined()
     expect(captured().keyboardShouldPersistTaps).toBe('handled')
     expect(captured().keyExtractor('c')).toBe('c')
