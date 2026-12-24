@@ -628,6 +628,10 @@ slice-planning gate forces its resolution before that slice is planned.
     closing body's height: 4,729 px on the emulator before an open row
     held the list, and with that hold still from 460 to −1000 dp in a
     model. The fix: one scroll owner, as web's `row-list-anchor.ts` is.
+  - Many rows landing in one commit outrun a full buffer's list: on the
+    emulator an open phone Sheet was lost from 25 rows on, and a reader
+    scrolled down slipped by about 220 dp at 20. Rows 50 ms apart held.
+    The fix: hand the list a burst in parts.
   - On iOS, the step that keeps a held list off its top
     (`useStandOffTop`) would cut a bounce short, since an overscroll's
     offsets are negative. Read from source; iOS is deferred. The fix:
