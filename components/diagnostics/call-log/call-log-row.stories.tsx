@@ -29,6 +29,7 @@ import {
   expectCentredInChip,
   expectPhoneFrame,
   expectRowOpens,
+  expectUnpainted,
   OPEN_ROW_DARK,
   OPEN_ROW_LIGHT,
   spread,
@@ -736,24 +737,29 @@ const seedOpenRows = () => {
 
 async function expectRowsOpen(colours: typeof OPEN_ROW_LIGHT): Promise<void> {
   await waitFor(() => expect(screen.getAllByTestId(CALL_ROW)).toHaveLength(4), WAIT)
+  const closedRow = rowFor('/v1/closed')
   const opens = async (path: string, muted: string[], secondary: string[], filled: string[]) => {
     const row = rowFor(path)
+    const trigger = rowTrigger(row, /anthropic/)
     const find = (label: string) => () => within(row).getByText(label)
     await expectRowOpens({
       row,
-      trigger: rowTrigger(row, /anthropic/),
+      trigger,
       colours,
       text: { muted: muted.map(find), secondary: secondary.map(find) },
       filled: () => filled.map((label) => find(label)()),
     })
+    await expectUnpainted(closedRow, rowTrigger(closedRow, /anthropic/))
     // Closed again, so the next row's body still lands in the window.
-    await userEvent.click(rowTrigger(row, /anthropic/))
+    await userEvent.click(trigger)
+    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), WAIT)
+    await expectUnpainted(row, trigger)
   }
   await opens('/v1/continue', [CLOCK, '100', '—'], ['POST', '1.84s'], [])
   await opens('/v1/pending', [CLOCK, '——'], ['POST'], ['3f9a2c'])
   await opens('/v1/streamed', [CLOCK, '0.42s'], ['POST'], ['200', '3f9a2c'])
 
-  const closed = within(rowFor('/v1/closed'))
+  const closed = within(closedRow)
   await expect(getComputedStyle(closed.getByText(CLOCK)).color).toBe(colours.muted)
   await expect(getComputedStyle(closed.getByText('—')).color).toBe(colours.muted)
   await expect(getComputedStyle(closed.getByText('1.84s')).color).toBe(colours.secondary)

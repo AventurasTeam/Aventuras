@@ -25,6 +25,7 @@ import {
   expectCentredInChip,
   expectPhoneFrame,
   expectRowOpens,
+  expectUnpainted,
   OPEN_ROW_DARK,
   OPEN_ROW_LIGHT,
   spread,
@@ -478,7 +479,7 @@ export const TabletExpandsInline: Story = {
 }
 
 async function expectRowsOpen(colours: typeof OPEN_ROW_LIGHT): Promise<void> {
-  const [warn, , debug] = await logRows(3)
+  const [warn, error, debug] = await logRows(3)
   const find = (row: HTMLElement, text: string) => () => within(row).getByText(text)
   await expectRowOpens({
     row: warn!,
@@ -498,7 +499,9 @@ async function expectRowsOpen(colours: typeof OPEN_ROW_LIGHT): Promise<void> {
       ),
     },
   })
+  await expectUnpainted(error!, triggerOf(error!))
   // One row opens at a time: the first is closed again.
+  await expectUnpainted(warn!, triggerOf(warn!))
   for (const text of [CLOCK, 'provider.', WARN_PREVIEW]) {
     await expect(getComputedStyle(find(warn!, text)()).color).toBe(colours.muted)
   }

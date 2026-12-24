@@ -122,6 +122,14 @@ type OpenRow = {
   filled?: () => HTMLElement[]
 }
 
+/** A closed row paints nothing of its own. Computed: a light page is as white as `bg-raised`. */
+export async function expectUnpainted(row: HTMLElement, trigger: HTMLElement): Promise<void> {
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  for (const layer of [row, trigger.parentElement!, trigger]) {
+    await expect(getComputedStyle(layer).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+  }
+}
+
 /**
  * Opens a closed row: its header goes on the tint in primary text, a rule across the row under it
  * and the body on the raised surface, with nothing in the header moved.
@@ -133,6 +141,7 @@ export async function expectRowOpens({ row, trigger, colours, text, filled }: Op
   const header = trigger.parentElement!
   const labels = filled ?? (() => [])
 
+  await expectUnpainted(row, trigger)
   for (const find of muted) await expect(inkOf(find())).toBe(colours.muted)
   for (const find of secondary) await expect(inkOf(find())).toBe(colours.secondary)
   await expect(inkOf(chevron)).toBe(colours.muted)
@@ -174,6 +183,8 @@ export async function expectRowOpens({ row, trigger, colours, text, filled }: Op
     await expectPainted(left + 3, top + 3, colour)
   }
   trigger.style.backgroundColor = ''
+  // Read before the transition is back, or the trigger fades out of the colour just taken away.
+  await expect(getComputedStyle(trigger).backgroundColor).toBe('rgba(0, 0, 0, 0)')
   trigger.style.transition = ''
 }
 
@@ -226,6 +237,7 @@ export async function expectPhoneFrame({
   await expect(missed).toEqual([])
 
   const inset = box(cells[0]!).left - rowBox.left
+  await expect(inset).toBeLessThanOrEqual(12)
   await expect(box(secondLine).left - rowBox.left).toBeCloseTo(inset, 0)
   await expect(rowBox.right - box(secondLine).right).toBeCloseTo(inset, 0)
   await expect(rowBox.right - chipBox.right).toBeCloseTo(inset, 0)
@@ -234,6 +246,7 @@ export async function expectPhoneFrame({
     const next = cells[index + 1]
     await expect(box(cell).right).toBeLessThanOrEqual(next ? box(next).left : chipBox.left)
     await expect(textLines(cell)).toBeLessThanOrEqual(1)
+    await expect(box(cell).bottom).toBeLessThanOrEqual(box(secondLine).top)
   }
   const firstLine = box(cells[0]!)
   const midLine = firstLine.top + firstLine.height / 2
