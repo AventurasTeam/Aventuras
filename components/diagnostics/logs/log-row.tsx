@@ -2,7 +2,6 @@ import { useMemo, type ReactElement, type ReactNode } from 'react'
 import { View } from 'react-native'
 
 import { JSONViewer } from '@/components/compounds/json-viewer'
-import { Chip } from '@/components/ui/chip'
 import { JSONBlock } from '@/components/ui/json-block'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
@@ -12,6 +11,7 @@ import { cn } from '@/lib/utils'
 
 import { formatClock } from '../format'
 import { PhoneRow, RowControls, RowDisclosure, TIME_CLASS, useRowSheet } from '../row-disclosure'
+import { RowChip, RowText } from '../row-text'
 import { fieldsPreview, kindParts, logFieldsDisplay, logLevelTone } from './logs-model'
 
 export type LogRowProps = {
@@ -34,7 +34,7 @@ const LEVEL_COLUMN_CLASS = 'w-20 shrink-0 items-start'
 const KIND_COLUMN_CLASS = 'w-56 min-w-0 shrink'
 
 function LevelChip({ level }: { level: LogLevel }): ReactElement {
-  return <Chip tone={logLevelTone(level)}>{t(`diagnostics:logs.row.levels.${level}`)}</Chip>
+  return <RowChip tone={logLevelTone(level)}>{t(`diagnostics:logs.row.levels.${level}`)}</RowChip>
 }
 
 function KindText({
@@ -54,9 +54,9 @@ function KindText({
       className={cn('font-mono font-normal', className)}
     >
       {subsystem !== '' ? (
-        <Text size="xs" variant="muted" className="font-mono font-normal">
+        <RowText variant="muted" className="font-mono font-normal">
           {`${subsystem}.`}
-        </Text>
+        </RowText>
       ) : null}
       <Text size="xs" className="font-mono font-normal text-fg-primary">
         {event}
@@ -87,19 +87,16 @@ function LogCells({ entry }: { entry: LogEntry }): ReactElement {
   const preview = useMemo(() => fieldsPreview(entry.fields), [entry.fields])
   return (
     <>
-      <Text className={TIME_CLASS}>{formatClock(entry.emittedAt)}</Text>
+      <RowText variant="muted" className={TIME_CLASS}>
+        {formatClock(entry.emittedAt)}
+      </RowText>
       <View className={LEVEL_COLUMN_CLASS}>
         <LevelChip level={entry.level} />
       </View>
       <KindText kind={entry.kind} numberOfLines={2} className={KIND_COLUMN_CLASS} />
-      <Text
-        size="xs"
-        variant="muted"
-        numberOfLines={1}
-        className="min-w-0 flex-1 font-mono font-normal"
-      >
+      <RowText variant="muted" numberOfLines={1} className="min-w-0 flex-1 font-mono font-normal">
         {preview}
-      </Text>
+      </RowText>
     </>
   )
 }
@@ -144,7 +141,9 @@ function PhoneLogRow({
       onPress={() => onExpandedChange(true)}
       firstLine={
         <>
-          <Text className={TIME_CLASS}>{time}</Text>
+          <RowText variant="muted" className={TIME_CLASS}>
+            {time}
+          </RowText>
           <LevelChip level={entry.level} />
         </>
       }

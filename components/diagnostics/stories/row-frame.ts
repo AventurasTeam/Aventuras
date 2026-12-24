@@ -1,4 +1,4 @@
-import { expect } from 'storybook/test'
+import { expect, userEvent, waitFor } from 'storybook/test'
 
 // Play helpers over what a row draws, shared by the two rows' stories.
 
@@ -21,13 +21,160 @@ export async function expectCentredInChip(
   await expect(box(chip).right - box(text).right).toBeGreaterThanOrEqual(inset)
 }
 
-/** The colour painted at a point: the nearest filled background behind what a press there hits. */
-export function surfaceAt(x: number, y: number): string {
-  for (let at = document.elementFromPoint(x, y); at !== null; at = at.parentElement) {
-    const { backgroundColor } = getComputedStyle(at)
-    if (backgroundColor !== 'rgba(0, 0, 0, 0)') return backgroundColor
+type OpenRowColours = {
+  header: string
+  hovered: string
+  pressed: string
+  body: string
+  rule: string
+  primary: string
+  secondary: string
+  muted: string
+}
+
+export const OPEN_ROW_LIGHT: OpenRowColours = {
+  header: '#e2e2e2',
+  hovered: '#c8c8c8',
+  pressed: '#b7b7b7',
+  body: '#ffffff',
+  rule: 'rgb(228, 228, 231)',
+  primary: 'rgb(10, 10, 10)',
+  secondary: 'rgb(82, 82, 82)',
+  muted: 'rgb(113, 113, 122)',
+}
+
+export const OPEN_ROW_DARK: OpenRowColours = {
+  header: '#2a2b2c',
+  hovered: '#3a3b3c',
+  pressed: '#464748',
+  body: '#18191b',
+  rule: 'rgb(39, 39, 42)',
+  primary: 'rgb(245, 245, 245)',
+  secondary: 'rgb(161, 161, 170)',
+  muted: 'rgb(113, 113, 122)',
+}
+
+/** How far the colour painted at a point is from `hex`, over every background from the page up. */
+function paintGap(x: number, y: number, hex: string): number {
+  const hit = document.elementFromPoint(x, y)
+  if (hit === null) throw new Error(`Nothing is drawn at ${x},${y}`)
+  const layers: string[] = []
+  for (let at: Element | null = hit; at !== null; at = at.parentElement) {
+    layers.unshift(getComputedStyle(at).backgroundColor)
   }
-  return 'none'
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const paint = canvas.getContext('2d')
+  if (paint === null) throw new Error('No canvas')
+  for (const layer of ['white', ...layers]) {
+    paint.fillStyle = layer
+    paint.fillRect(0, 0, 1, 1)
+  }
+  const painted = paint.getImageData(0, 0, 1, 1).data
+  const channels = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+  return Math.max(...channels.map((channel, index) => Math.abs(channel - painted[index]!)))
+}
+
+/** Within what a canvas loses rounding each translucent layer to eight bits. */
+const expectPainted = (x: number, y: number, hex: string) =>
+  expect(paintGap(x, y, hex)).toBeLessThanOrEqual(2)
+
+/** The background the stylesheets give `element` under a pointer state no play can bring about. */
+function backgroundUnder(element: Element, state: ':hover' | ':active'): string {
+  const found: string[] = []
+  const walk = (rules: CSSRuleList) => {
+    for (const rule of Array.from(rules)) {
+      if (rule instanceof CSSStyleRule) {
+        if (
+          rule.selectorText.endsWith(state) &&
+          element.matches(rule.selectorText.slice(0, -state.length)) &&
+          rule.style.backgroundColor !== ''
+        ) {
+          found.push(rule.style.backgroundColor)
+        }
+      } else if (rule instanceof CSSGroupingRule) walk(rule.cssRules)
+    }
+  }
+  for (const sheet of Array.from(document.styleSheets)) walk(sheet.cssRules)
+  return found.at(-1) ?? 'transparent'
+}
+
+const inkOf = (element: Element) =>
+  element instanceof SVGElement
+    ? getComputedStyle(element.querySelector('path')!).stroke
+    : getComputedStyle(element).color
+
+/** Where a cell's text is drawn, from its row's corner, and in what type. */
+function drawnIn(row: HTMLElement, element: Element): string {
+  const { left, top, width, height } = box(element)
+  const { fontFamily, fontSize, fontStyle, fontWeight } = getComputedStyle(element)
+  const place = [left - box(row).left, top - box(row).top, width, height]
+  return `${place.map((at) => at.toFixed(1)).join()} ${fontSize} ${fontWeight} ${fontStyle} ${fontFamily}`
+}
+
+type OpenRow = {
+  row: HTMLElement
+  trigger: HTMLElement
+  colours: OpenRowColours
+  /** Text on the header's own surface, found anew each time, by the tone it has while closed. */
+  text: { muted?: (() => HTMLElement)[]; secondary?: (() => HTMLElement)[] }
+  /** Labels of filled chips, which keep the chip's own colour. */
+  filled?: () => HTMLElement[]
+}
+
+/**
+ * Opens a closed row: its header goes on the tint in primary text, a rule across the row under it
+ * and the body on the raised surface, with nothing in the header moved.
+ */
+export async function expectRowOpens({ row, trigger, colours, text, filled }: OpenRow) {
+  const { muted = [], secondary = [] } = text
+  const cells = [...muted, ...secondary]
+  const chevron = trigger.querySelector('svg')!
+  const header = trigger.parentElement!
+  const labels = filled ?? (() => [])
+
+  for (const find of muted) await expect(inkOf(find())).toBe(colours.muted)
+  for (const find of secondary) await expect(inkOf(find())).toBe(colours.secondary)
+  await expect(inkOf(chevron)).toBe(colours.muted)
+  const closed = {
+    places: cells.map((find) => drawnIn(row, find())),
+    labels: labels().map(inkOf),
+    height: box(header).height,
+  }
+
+  await userEvent.click(trigger)
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'), { timeout: 5000 })
+
+  for (const find of cells) await expect(inkOf(find())).toBe(colours.primary)
+  await expect(inkOf(chevron)).toBe(colours.primary)
+  await expect(labels().map(inkOf)).toEqual(closed.labels)
+  await expect(cells.map((find) => drawnIn(row, find()))).toEqual(closed.places)
+  await expect(box(header).height).toBe(closed.height)
+
+  const { left, right, bottom, top } = box(row)
+  const line = box(header).bottom
+  await expectPainted(left + 3, top + 3, colours.header)
+  // Past the trigger, at the chip's side.
+  await expectPainted(right - 3, top + 3, colours.header)
+  for (const y of [line + 3, bottom - 4]) {
+    await expectPainted(left + 3, y, colours.body)
+    await expectPainted(right - 3, y, colours.body)
+  }
+  const body = header.nextElementSibling!
+  await expect([box(body).left, box(body).right, box(body).top]).toEqual([left, right, line])
+  await expect(getComputedStyle(body).borderTopWidth).toBe('1px')
+  await expect(getComputedStyle(body).borderTopColor).toBe(colours.rule)
+
+  trigger.style.transition = 'none'
+  for (const [state, colour] of [
+    [':hover', colours.hovered],
+    [':active', colours.pressed],
+  ] as const) {
+    trigger.style.backgroundColor = backgroundUnder(trigger, state)
+    await expectPainted(left + 3, top + 3, colour)
+  }
+  trigger.style.backgroundColor = ''
+  trigger.style.transition = ''
 }
 
 /** How many lines an element's text takes; a cell too narrow for its text breaks it mid-word. */

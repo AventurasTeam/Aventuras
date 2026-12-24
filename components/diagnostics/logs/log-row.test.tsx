@@ -15,9 +15,13 @@ vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('@/components/ui/chip', () => ({
   Chip: ({ children }: { children: ReactNode }) => children,
 }))
-vi.mock('@/components/ui/text', () => ({
-  Text: ({ children }: { children: ReactNode }) => children,
-}))
+vi.mock('@/components/ui/text', async () => {
+  const { createContext } = await import('react')
+  return {
+    Text: ({ children }: { children: ReactNode }) => children,
+    TextClassContext: createContext<string | undefined>(undefined),
+  }
+})
 vi.mock('@/components/ui/json-block', () => ({ JSONBlock: () => null }))
 vi.mock('@/components/compounds/json-viewer', () => ({
   JSONViewer: ({ open }: { open: boolean }) => <div data-testid="viewer" data-open={open} />,

@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
 import { Icon } from '@/components/ui/icon'
+import { TextClassContext } from '@/components/ui/text'
 import { POINTER_EVENTS_BOX_NONE, POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { db } from '@/lib/db'
@@ -12,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { ActionIdChip } from './action-id-chip'
 
 // `HH:MM:SS` and no wider: a call's first line on a 320 px phone has no room to spare.
-export const TIME_CLASS = 'w-[60px] shrink-0 font-mono text-xs font-normal text-fg-muted'
+export const TIME_CLASS = 'w-[60px] shrink-0 font-mono font-normal'
 // Inset rings: the list a row sits in clips an outside one.
 const TRIGGER_CLASS = cn(
   'min-w-0 flex-1 flex-row items-center gap-3 rounded-sm px-row-x-sm py-row-y-sm active:bg-tint-press',
@@ -29,7 +30,7 @@ const PHONE_PRESS_CLASS = cn(
 // Fixed, and wider than any chip at any density: the chip or the placeholder stretches to fill it,
 // and the cells before it stay in line from row to row.
 const CHIP_COLUMN_CLASS = 'w-20 shrink-0'
-const EXPANSION_CLASS = 'pb-row-y-md pl-12 pr-row-x-sm'
+const EXPANSION_CLASS = 'border-t border-border pb-row-y-md pl-12 pr-row-x-sm'
 
 /** The row's run id; a press arrives in the inspector for that run. */
 function RowActionChip({ actionId }: { actionId?: string }): ReactElement {
@@ -77,7 +78,7 @@ function RowChevron({ expanded }: { expanded: boolean }): ReactElement {
         Platform.select({ web: 'transition-transform duration-fast' }),
       )}
     >
-      <Icon as={ChevronDown} size="sm" className="text-fg-muted" />
+      <Icon as={ChevronDown} size="sm" className={cn(!expanded && 'text-fg-muted')} />
     </View>
   )
 }
@@ -103,20 +104,24 @@ export function RowDisclosure({
 }: DisclosureProps): ReactElement {
   return (
     <View testID={testID} className={cn('border-b border-border', expanded && 'bg-bg-raised')}>
-      <View className="flex-row items-center gap-1 pr-row-x-sm">
-        <Pressable
-          role="button"
-          accessibilityRole="button"
-          aria-expanded={expanded}
-          accessibilityState={{ expanded }}
-          onPress={() => onExpandedChange(!expanded)}
-          className={TRIGGER_CLASS}
+      <TextClassContext.Provider value={expanded ? 'text-fg-primary' : undefined}>
+        <View
+          className={cn('flex-row items-center gap-1 pr-row-x-sm', expanded && 'bg-tint-hover')}
         >
-          <RowChevron expanded={expanded} />
-          {cells}
-        </Pressable>
-        {beside}
-      </View>
+          <Pressable
+            role="button"
+            accessibilityRole="button"
+            aria-expanded={expanded}
+            accessibilityState={{ expanded }}
+            onPress={() => onExpandedChange(!expanded)}
+            className={TRIGGER_CLASS}
+          >
+            <RowChevron expanded={expanded} />
+            {cells}
+          </Pressable>
+          {beside}
+        </View>
+      </TextClassContext.Provider>
       {expanded ? <View className={EXPANSION_CLASS}>{content}</View> : null}
     </View>
   )

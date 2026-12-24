@@ -28,8 +28,10 @@ import {
   centre,
   expectCentredInChip,
   expectPhoneFrame,
+  expectRowOpens,
+  OPEN_ROW_DARK,
+  OPEN_ROW_LIGHT,
   spread,
-  surfaceAt,
 } from '../stories/row-frame'
 import { stubNavigation } from '../stories/stub-navigation'
 
@@ -646,7 +648,6 @@ export const TrailingActionBesideTheTrigger: Story = {
 // Far apart in width in a proportional font.
 const NARROW_ID = 'act_111111aa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 const WIDE_ID = 'act_ddddddaa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
-const DARK_RAISED = 'rgb(24, 25, 27)'
 
 /** Three runs (none, two ids) over three status marks: a code, `ERR` and the in-flight dot. */
 const seedColumns = () => {
@@ -723,32 +724,55 @@ export const ColumnsAlignWithATrailingAction: Story = {
   },
 }
 
-/** The open row and its body stand on the raised surface; the row under it stays on the canvas. */
-export const OpenRowIsRaised: Story = {
-  globals: { theme: 'default-dark' },
-  beforeEach: () => {
-    completeCall(beginCall())
-    completeCall(beginCall({ url: MODELS_URL }))
-  },
+/** An outlined code with no run, a call in flight, a time to headers, and one left closed. */
+const seedOpenRows = () => {
+  const at = (path: string, actionId?: null) =>
+    beginCall({ url: `https://api.anthropic.com${path}`, actionId })
+  completeCall(at('/v1/continue', null), { status: 100, responseBody: '' })
+  at('/v1/pending')
+  completeStreamed(at('/v1/streamed'))
+  completeCall(at('/v1/closed', null))
+}
+
+async function expectRowsOpen(colours: typeof OPEN_ROW_LIGHT): Promise<void> {
+  await waitFor(() => expect(screen.getAllByTestId(CALL_ROW)).toHaveLength(4), WAIT)
+  const opens = async (path: string, muted: string[], secondary: string[], filled: string[]) => {
+    const row = rowFor(path)
+    const find = (label: string) => () => within(row).getByText(label)
+    await expectRowOpens({
+      row,
+      trigger: rowTrigger(row, /anthropic/),
+      colours,
+      text: { muted: muted.map(find), secondary: secondary.map(find) },
+      filled: () => filled.map((label) => find(label)()),
+    })
+    // Closed again, so the next row's body still lands in the window.
+    await userEvent.click(rowTrigger(row, /anthropic/))
+  }
+  await opens('/v1/continue', [CLOCK, '100', '—'], ['POST', '1.84s'], [])
+  await opens('/v1/pending', [CLOCK, '——'], ['POST'], ['3f9a2c'])
+  await opens('/v1/streamed', [CLOCK, '0.42s'], ['POST'], ['200', '3f9a2c'])
+
+  const closed = within(rowFor('/v1/closed'))
+  await expect(getComputedStyle(closed.getByText(CLOCK)).color).toBe(colours.muted)
+  await expect(getComputedStyle(closed.getByText('—')).color).toBe(colours.muted)
+  await expect(getComputedStyle(closed.getByText('1.84s')).color).toBe(colours.secondary)
+}
+
+/** Open: a tinted header in primary text, a rule, a raised body; the row under it as it was. */
+export const OpenRowInLight: Story = {
+  globals: { theme: 'default-light' },
+  beforeEach: seedOpenRows,
   play: async () => {
-    const [row, closed] = [rowFor('/v1/messages'), rowFor('/v1/models')]
-    const trigger = rowTrigger(row)
-    const corner = (of: HTMLElement) => surfaceAt(box(of).left + 3, box(of).top + 3)
-    await expect(corner(row)).not.toBe(DARK_RAISED)
+    await expectRowsOpen(OPEN_ROW_LIGHT)
+  },
+}
 
-    await userEvent.click(trigger)
-    await waitFor(() => expect(corner(row)).toBe(DARK_RAISED), WAIT)
-    const { left, right, top, bottom } = box(row)
-    // Past the trigger, over the chip's side, and in the body's two far corners.
-    await expect(surfaceAt(right - 3, top + 3)).toBe(DARK_RAISED)
-    await expect(surfaceAt(left + 3, bottom - 4)).toBe(DARK_RAISED)
-    await expect(surfaceAt(right - 3, bottom - 4)).toBe(DARK_RAISED)
-    await expect(corner(closed)).not.toBe(DARK_RAISED)
-    // The trigger paints nothing at rest, so its hover and press tints lie over the raised surface.
-    await expect(getComputedStyle(trigger).backgroundColor).toBe('rgba(0, 0, 0, 0)')
-
-    await userEvent.click(trigger)
-    await waitFor(() => expect(corner(row)).not.toBe(DARK_RAISED), WAIT)
+export const OpenRowInDark: Story = {
+  globals: { theme: 'default-dark' },
+  beforeEach: seedOpenRows,
+  play: async () => {
+    await expectRowsOpen(OPEN_ROW_DARK)
   },
 }
 
@@ -799,6 +823,9 @@ export const PhoneRowOpensItsSheet: Story = {
     await userEvent.click(trigger)
     const sheet = await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT)
     await expect(await within(sheet).findByText('Response', {}, WAIT)).toBeVisible()
+    // The Sheet stands in for the body, so the row under it takes no open header.
+    await expect(within(row).getByText(CLOCK)).toHaveClass('text-fg-muted')
+    await expect(row.outerHTML).not.toMatch(/[" ]bg-(tint-hover|bg-raised)/)
     await expect(within(sheet).getByText(/"status": 200/)).toBeVisible()
     await expect(within(sheet).queryByText(t('common:jsonViewer.editComingLater'))).toBeNull()
 

@@ -3,7 +3,7 @@ import { Platform, View } from 'react-native'
 import { FadeIn } from 'react-native-reanimated'
 
 import { JSONViewer } from '@/components/compounds/json-viewer'
-import { Chip, type ChipTone } from '@/components/ui/chip'
+import type { ChipTone } from '@/components/ui/chip'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Text } from '@/components/ui/text'
@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils'
 import { formatClock, formatDuration, statusBucket } from '../format'
 import { PulseDot } from '../pulse-dot'
 import { PhoneRow, RowControls, RowDisclosure, TIME_CLASS, useRowSheet } from '../row-disclosure'
+import { RowChip, RowText } from '../row-text'
 import { CallLogExpansion } from './call-log-expansion'
 import { statusBucketTone } from './call-log-model'
 
@@ -34,9 +35,9 @@ const CALL_ROW_TEST_ID = 'diagnostics-call-row'
 const IN_FLIGHT_DURATION = '——'
 const STATUS_FADE_MS = 200
 
-const METHOD_CLASS = 'shrink-0 font-mono text-xs font-normal text-fg-secondary'
+const METHOD_CLASS = 'shrink-0 font-mono font-normal'
 const URL_CLASS = 'min-w-0 flex-1 font-mono text-xs font-normal text-fg-primary'
-const DURATION_CLASS = 'shrink-0 text-right font-mono text-xs font-normal'
+const DURATION_CLASS = 'shrink-0 text-right font-mono font-normal'
 
 /** Null with no host to read: a URL typed without its scheme can parse with an empty one. */
 function parsedUrl(url: string): URL | null {
@@ -74,14 +75,14 @@ function StatusMark({ call }: { call: HttpCall }): ReactElement {
         role="img"
         accessibilityLabel={t('diagnostics:calls.status.failed')}
       >
-        <Chip tone="danger">{t('diagnostics:calls.status.err')}</Chip>
+        <RowChip tone="danger">{t('diagnostics:calls.status.err')}</RowChip>
       </View>
     )
   }
   const code = String(call.status)
   return (
     <View collapsable={false} role="img" accessibilityLabel={code}>
-      <Chip tone={codeTone(call.status)}>{code}</Chip>
+      <RowChip tone={codeTone(call.status)}>{code}</RowChip>
     </View>
   )
 }
@@ -129,9 +130,9 @@ function StatusSlot({ call }: { call: HttpCall }): ReactElement {
 function DurationCell({ call, width }: { call: HttpCall; width: string }): ReactElement {
   if (call.state === 'in_flight') {
     return (
-      <Text aria-hidden className={cn(DURATION_CLASS, width, 'text-fg-muted')}>
+      <RowText variant="muted" aria-hidden className={cn(DURATION_CLASS, width)}>
         {IN_FLIGHT_DURATION}
-      </Text>
+      </RowText>
     )
   }
   const duration = formatDuration(call.durationMs)
@@ -139,18 +140,15 @@ function DurationCell({ call, width }: { call: HttpCall; width: string }): React
   const toHeaders = call.state === 'completed' && call.bodyCaptured === false
   return (
     <ReasonTooltip reason={toHeaders ? t('diagnostics:calls.timeToHeaders') : undefined}>
-      <Text
+      <RowText
+        variant={toHeaders ? 'muted' : 'secondary'}
         accessibilityLabel={
           toHeaders ? t('diagnostics:calls.timeToHeadersLabel', { duration }) : undefined
         }
-        className={cn(
-          DURATION_CLASS,
-          width,
-          toHeaders ? 'italic text-fg-muted' : 'text-fg-secondary',
-        )}
+        className={cn(DURATION_CLASS, width, toHeaders && 'italic')}
       >
         {duration}
-      </Text>
+      </RowText>
     </ReasonTooltip>
   )
 }
@@ -169,8 +167,12 @@ function WideCallRow({
       onExpandedChange={onExpandedChange}
       cells={
         <>
-          <Text className={TIME_CLASS}>{formatClock(call.startedAt)}</Text>
-          <Text className={cn(METHOD_CLASS, 'w-12')}>{call.method}</Text>
+          <RowText variant="muted" className={TIME_CLASS}>
+            {formatClock(call.startedAt)}
+          </RowText>
+          <RowText variant="secondary" className={cn(METHOD_CLASS, 'w-12')}>
+            {call.method}
+          </RowText>
           <Text numberOfLines={1} className={URL_CLASS}>
             {hostAndPath(call.url)}
           </Text>
@@ -205,8 +207,12 @@ function PhoneCallRow({
       firstLine={
         <>
           {/* Sized to clear the chip on the narrowest phone, 320 px, at the widest density. */}
-          <Text className={TIME_CLASS}>{formatClock(call.startedAt)}</Text>
-          <Text className={cn(METHOD_CLASS, 'w-11')}>{call.method}</Text>
+          <RowText variant="muted" className={TIME_CLASS}>
+            {formatClock(call.startedAt)}
+          </RowText>
+          <RowText variant="secondary" className={cn(METHOD_CLASS, 'w-11')}>
+            {call.method}
+          </RowText>
           <StatusSlot call={call} />
           <DurationCell call={call} width="w-12" />
         </>

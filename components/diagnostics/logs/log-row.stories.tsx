@@ -20,7 +20,15 @@ import { diagnosticsHubStore } from '@/lib/stores'
 
 import { LogRow } from './log-row'
 import { atTime } from '../stories/at-time'
-import { box, expectCentredInChip, expectPhoneFrame, spread, surfaceAt } from '../stories/row-frame'
+import {
+  box,
+  expectCentredInChip,
+  expectPhoneFrame,
+  expectRowOpens,
+  OPEN_ROW_DARK,
+  OPEN_ROW_LIGHT,
+  spread,
+} from '../stories/row-frame'
 import { stubNavigation } from '../stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
@@ -33,7 +41,6 @@ const ACTION_ID = 'act_3f9a2c11-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 // Far apart in width in a proportional font.
 const NARROW_ID = 'act_111111aa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
 const WIDE_ID = 'act_ddddddaa-5b7e-4c2d-9a8e-1f2b3c4d5e6f'
-const DARK_RAISED = 'rgb(24, 25, 27)'
 const CHIP_LABEL = `Turn ${ACTION_ID}`
 const NO_TURN = 'No turn'
 const NO_FIELDS = 'No fields recorded for this entry.'
@@ -470,24 +477,49 @@ export const TabletExpandsInline: Story = {
   },
 }
 
-/** Tablet: the open row and its body stand on the raised surface, the row under it doesn't. */
-export const OpenRowIsRaised: Story = {
+async function expectRowsOpen(colours: typeof OPEN_ROW_LIGHT): Promise<void> {
+  const [warn, , debug] = await logRows(3)
+  const find = (row: HTMLElement, text: string) => () => within(row).getByText(text)
+  await expectRowOpens({
+    row: warn!,
+    trigger: triggerOf(warn!),
+    colours,
+    text: { muted: [CLOCK, 'provider.', WARN_PREVIEW].map((text) => find(warn!, text)) },
+    filled: () => ['WARN', '3f9a2c'].map((text) => find(warn!, text)()),
+  })
+  // An outlined level and no run: both labels stand on the row's own colours.
+  await expectRowOpens({
+    row: debug!,
+    trigger: triggerOf(debug!),
+    colours,
+    text: {
+      muted: [CLOCK, 'DEBUG', 'pipeline.', '{"phase":"retrieval","ms":42}', '—'].map((text) =>
+        find(debug!, text),
+      ),
+    },
+  })
+  // One row opens at a time: the first is closed again.
+  for (const text of [CLOCK, 'provider.', WARN_PREVIEW]) {
+    await expect(getComputedStyle(find(warn!, text)()).color).toBe(colours.muted)
+  }
+}
+
+/** Open: a tinted header in primary text, a rule, a raised body; a closed row as it was. */
+export const OpenRowInLight: Story = {
+  globals: { theme: 'default-light' },
+  beforeEach: seedLevels,
+  play: async () => {
+    await expectRowsOpen(OPEN_ROW_LIGHT)
+  },
+}
+
+/** The same on tablet, in the dark. */
+export const OpenRowInDarkOnTablet: Story = {
   globals: { viewport: { value: 'tablet' }, theme: 'default-dark' },
   beforeEach: seedLevels,
   play: async () => {
     await waitForTier('tablet', WAIT)
-    const [row, closed] = await logRows(3)
-    const corner = (of: HTMLElement) => surfaceAt(box(of).left + 3, box(of).top + 3)
-    await expect(corner(row!)).not.toBe(DARK_RAISED)
-
-    await userEvent.click(triggerOf(row!))
-    await waitFor(() => expect(corner(row!)).toBe(DARK_RAISED), WAIT)
-    const { left, right, top, bottom } = box(row!)
-    // Past the trigger, over the chip's side, and in the body's two far corners.
-    await expect(surfaceAt(right - 3, top + 3)).toBe(DARK_RAISED)
-    await expect(surfaceAt(left + 3, bottom - 4)).toBe(DARK_RAISED)
-    await expect(surfaceAt(right - 3, bottom - 4)).toBe(DARK_RAISED)
-    await expect(corner(closed!)).not.toBe(DARK_RAISED)
+    await expectRowsOpen(OPEN_ROW_DARK)
   },
 }
 
@@ -578,6 +610,9 @@ export const PhoneSheet: Story = {
     await userEvent.click(triggerOf(row))
     const sheet = await screen.findByRole('dialog', { name: SHEET_TITLE }, WAIT)
     const json = await within(sheet).findByText(/"cause": "unknown"/, {}, WAIT)
+    // The Sheet stands in for the body, so the row under it takes no open header.
+    await expect(within(row).getByText(CLOCK)).toHaveClass('text-fg-muted')
+    await expect(row.outerHTML).not.toMatch(/[" ]bg-(tint-hover|bg-raised)/)
     await expect(json).toBeVisible()
     await expect(json).toHaveTextContent('"outputTokens": 2048')
     await expect(within(sheet).queryByText(t('common:jsonViewer.editComingLater'))).toBeNull()

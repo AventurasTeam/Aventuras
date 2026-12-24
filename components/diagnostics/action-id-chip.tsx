@@ -8,6 +8,7 @@ import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import { EMPTY_MARK, shortActionId } from './format'
+import { RowText } from './row-text'
 
 type ActionIdChipProps = { actionId?: string; onPress?: () => void }
 
@@ -33,9 +34,7 @@ export function ActionIdChip({ actionId, onPress }: ActionIdChipProps): ReactEle
         accessibilityLabel={t('diagnostics:parts.actionId.none')}
         className="h-control-xs shrink-0 flex-row items-center justify-center rounded-sm border border-dashed border-border-strong px-row-x-sm"
       >
-        <Text size="xs" variant="muted">
-          {EMPTY_MARK}
-        </Text>
+        <RowText variant="muted">{EMPTY_MARK}</RowText>
       </View>
     )
   }
