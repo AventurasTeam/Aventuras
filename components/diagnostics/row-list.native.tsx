@@ -1,6 +1,5 @@
 import {
   createContext,
-  memo,
   useCallback,
   useContext,
   useEffect,
@@ -24,7 +23,7 @@ import {
 
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 
-import { rowExpansion, type HubRowListProps } from './row-list-shared'
+import { ListRow, type HubRowListProps } from './row-list-shared'
 
 export type { HubRowListProps, RowExpansion } from './row-list-shared'
 
@@ -85,27 +84,6 @@ function MeasuredCell<T>({
   }
   return <View {...cell} onLayout={report} />
 }
-
-type ListRowProps<T> = {
-  rowKey: string
-  item: T
-  /** Undefined unless the list holds single-open. */
-  expanded: boolean | undefined
-  onExpandedChange: (id: string | null) => void
-  renderRow: HubRowListProps<T>['renderRow']
-}
-
-/** Memoized: FlatList renders every mounted cell per insert, and an open row's Sheet is costly. */
-const ListRow = memo(function ListRow<T>({
-  rowKey,
-  item,
-  expanded,
-  onExpandedChange,
-  renderRow,
-}: ListRowProps<T>) {
-  const expandedId = expanded === undefined ? undefined : expanded ? rowKey : null
-  return <>{renderRow(item, rowExpansion(rowKey, expandedId, onExpandedChange))}</>
-}) as <T>(props: ListRowProps<T>) => ReactElement
 
 /**
  * Keeps a held list just off its top. Exactly at the edge of its first row, Android's rounding can

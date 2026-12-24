@@ -13,7 +13,7 @@ import {
 } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { HubRowListProps, RowExpansion } from './row-list-shared'
+import type { ExpansionProps, FocusProps, HubRowListProps, RowExpansion } from './row-list-shared'
 import { HubRowList } from './row-list.native'
 import { useListExpansion } from './use-list-expansion'
 
@@ -180,7 +180,9 @@ function stubNavigation(initiallyFocused: boolean) {
 }
 
 function renderList(
-  props: Partial<HubRowListProps<string>> = {},
+  props: Partial<Pick<HubRowListProps<string>, 'items' | 'footer'>> &
+    ExpansionProps &
+    FocusProps = {},
   navigation?: ReturnType<typeof stubNavigation>,
 ) {
   const list = <HubRowList items={ITEMS} keyOf={(item) => item} renderRow={renderRow} {...props} />
