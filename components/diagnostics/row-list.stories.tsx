@@ -824,6 +824,27 @@ export const TouchOutlivingItsRowStillEnds: Story = {
   },
 }
 
+/** Rows that fill the view while the reader scrolls on down don't keep them there. */
+export const ScrollingDownUnderNewRowsKeepsTheRowsRead: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(200)
+    const read = topRow()
+    const lift = touchOn(scroller())
+    for (let added = 0; added < 10; added += 1) {
+      pressNow(ADD_TOP)
+      await frames(1)
+    }
+    await expect(topRow().testId).toMatch(/^demo-row-new-/)
+    scroller().scrollTop += 10
+    await frames(3)
+    lift()
+    await settle()
+    await expectInPlace({ ...read, top: read.top - 10 })
+  },
+}
+
 /** Scrolled up among rows that just came, the list stays there; the next one is held as usual. */
 export const ScrollingUpAmongNewRowsStaysThere: Story = {
   args: { count: 200, singleOpen: true },
@@ -835,7 +856,7 @@ export const ScrollingUpAmongNewRowsStaysThere: Story = {
       pressNow(ADD_TOP)
       await frames(1)
     }
-    scroller().scrollTop += 10
+    scroller().scrollTop -= 10
     await frames(3)
     const read = topRow()
     await expect(read.testId).toMatch(/^demo-row-new-/)

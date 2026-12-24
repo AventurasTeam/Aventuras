@@ -608,8 +608,8 @@ describe('createScrollOwner', () => {
       scrollTo(70)
       insert('new-2', 0, 60)
       insert('new-3', 0, 60)
-      scrollTo(130)
-      expect(rest()).toBe(130)
+      scrollTo(40)
+      expect(rest()).toBe(40)
     })
 
     it('owes a row above a late one only what came above both', () => {
@@ -633,8 +633,23 @@ describe('createScrollOwner', () => {
       const { starts, owner, scrollTo, mounted, rest } = heldOnD()
       for (const index of [2, 3, 4]) starts[index]! += 500
       owner.onRender(mounted)
-      scrollTo(400)
-      expect(rest()).toBe(400)
+      scrollTo(340)
+      expect(rest()).toBe(340)
+    })
+
+    it('owes all of it on a scroll down, though a row that grew above fills the view', () => {
+      const { starts, owner, scrollTo, mounted, rest } = heldOnD()
+      for (const index of [2, 3, 4]) starts[index]! += 500
+      owner.onRender(mounted)
+      scrollTo(360)
+      expect(rest()).toBe(860)
+    })
+
+    it('owes all of it on a scroll down, though the rows that came fill the view', () => {
+      const { insert, scrollTo, rest } = heldOnD()
+      for (const key of ['new-0', 'new-1', 'new-2', 'new-3']) insert(key, 0, 100)
+      scrollTo(360)
+      expect(rest()).toBe(760)
     })
 
     it('owes no height that went by', () => {
@@ -649,6 +664,34 @@ describe('createScrollOwner', () => {
       scrollTo(230)
       expect(rest()).toBe(290)
     })
+  })
+
+  it('owes the rows that landed while it was suspended what comes after', () => {
+    const { scroller, owner, insert, scrollTo } = listOf([0, 100, 200])
+    const { target, lift } = liftableTouch()
+    owner.onRender(KEYS)
+    owner.holdTouch(target)
+    owner.suspend(true)
+    insert('new-0', 0, 60)
+    insert('new-1', 0, 60)
+    scroller.scrollTop = 100
+    owner.suspend(false)
+    insert('new-2', 0, 60)
+    scrollTo(90)
+    lift()
+    vi.advanceTimersByTime(400)
+
+    expect(scroller.scrollTop).toBe(150)
+  })
+
+  it('holds the row at the top, not the last sliver of the one above it', () => {
+    const { scroller, owner, insert, scrollTo } = listOf([0, 100, 200])
+    owner.onRender(KEYS)
+    scrollTo(199.6)
+    vi.advanceTimersByTime(400)
+    insert('late', 2, 40)
+
+    expect(scroller.scrollTop).toBeCloseTo(239.6)
   })
 
   it('waits for no row below the view before it holds the one at the top again', () => {

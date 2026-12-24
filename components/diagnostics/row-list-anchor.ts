@@ -44,7 +44,7 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
   // How far below the anchor row's start the view's top is: negative for a row further down.
   let depth = 0
   let owed = 0
-  // The rows as the gesture found them, with nothing owed, and the heights let go by since.
+  // The rows as they were with nothing owed, before the gesture, and the heights let go by since.
   let unpushed: readonly ListRow[] = []
   const wentBy = new Map<RowKey, number>()
   let lastOffset = 0
@@ -82,24 +82,30 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
     return push
   }
 
+  /** What pushes a row is counted from here: nothing is owed yet. */
+  function countPushesFromHere(): void {
+    unpushed = rows()
+    wentBy.clear()
+  }
+
   function pick(): void {
     const el = scroller()
     if (el === null) return
     const held = anchor?.key
+    const wentUp = el.scrollTop < lastOffset
     lastOffset = el.scrollTop
     viewHeight = el.clientHeight
-    anchor = lastOffset <= AT_TOP_PX ? null : (rowAt(lastOffset) ?? null)
+    // A pixel down: the last sliver of a row isn't the row being read.
+    anchor = lastOffset <= AT_TOP_PX ? null : (rowAt(lastOffset + 1) ?? null)
     if (anchor === null) owed = 0
     else depth = lastOffset - anchor.start
-    // A debt is owed to the rows it pushed: scrolled up past what came or grew, it's dropped.
-    if (anchor !== null && anchor.key !== held && Math.abs(owed) >= 1) {
+    // A debt is owed to the rows it pushed: scrolled up among what came or grew, it's dropped.
+    // On the way down what fills the view came there by itself, so the reader is taken back.
+    if (wentUp && anchor !== null && anchor.key !== held && Math.abs(owed) >= 1) {
       const push = pushOf(anchor)
       if (Math.abs(push) < Math.abs(owed)) owed = push
     }
-    if (Math.abs(owed) < 1 && !midGesture()) {
-      unpushed = rows()
-      wentBy.clear()
-    }
+    if (Math.abs(owed) < 1 && !midGesture()) countPushesFromHere()
   }
 
   /** The first row below `gone` that is still in the list, placed as `gone` was last read. */
@@ -283,7 +289,9 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
       suspended = value
       takenOver = false
       owed = 0
-      if (!value) pick()
+      if (value) return
+      countPushesFromHere()
+      pick()
     },
     /** Whether the user has scrolled, or taken the scrollbar, since the list was suspended. */
     isTakenOver: () => takenOver,
