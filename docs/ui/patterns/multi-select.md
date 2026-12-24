@@ -54,7 +54,7 @@ threads / happenings / …`).
   better.)
 
 Diagnostics Logs is the prototypical case: `LogSubsystem` is an
-open-ended union (~8 today, grows with new subsystems), values
+open-ended union (13 today, grows with new subsystems), values
 are visually equivalent (no severity coloring), default is all-on.
 
 ## Trigger
@@ -182,9 +182,9 @@ Hosts wanting a sort apply it before passing the options.
   inside the overlay (composing
   [`SearchableOverlayList`](./searchable-overlay-list.md) in
   `searchPlacement: 'within'` mode). Skipped in v1 — current Logs
-  Subsystem has ~8 options, well below the threshold where search
-  earns its weight. Re-evaluate when the first consumer crosses
-  ~15 options or surfaces a long enum (see
+  Subsystem has 13 options, just below the ~15 where search earns
+  its weight. Re-evaluate when the first consumer crosses that or
+  surfaces a long enum (see
   [`parked.md`](../../parked.md)).
 - **Indeterminate master Checkbox.** Considered as the Select-all
   / Clear-all alternative; punted as a Checkbox-primitive extension
