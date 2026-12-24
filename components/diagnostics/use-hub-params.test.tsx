@@ -207,11 +207,12 @@ describe('useHubParams', () => {
 describe('useHubParams on a hub that stays mounted under another screen', () => {
   function mountOnStack(params: HubRouteParams = {}, enabled = true) {
     const navigation = stubNavigation(true)
+    const initialProps: HubProps = { current: params, enabled }
     const { rerender } = renderHook(
       ({ current, enabled: on = true }: HubProps) =>
         useHubParams(current, clearParams, HUB_STORY_DB, on),
       {
-        initialProps: { current: params, enabled },
+        initialProps,
         wrapper: ({ children }: { children: ReactNode }) => (
           <NavigationContext.Provider value={navigation.value as unknown as NavigationValue}>
             {children}
