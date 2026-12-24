@@ -136,7 +136,6 @@ const expectAtTheTop = (text: string) =>
 
 const kindField = () => screen.getByPlaceholderText('Filter by kind…')
 
-/** The search field's bordered box. */
 function kindBox(): DOMRect {
   for (let node = kindField().parentElement; node != null; node = node.parentElement) {
     if (getComputedStyle(node).borderTopWidth !== '0px') return node.getBoundingClientRect()

@@ -130,8 +130,7 @@ test.describe("Electron main's log in the renderer", () => {
   })
 })
 
-// observability.md → Renderer ingestion: with the gate on, main's records are ordinary Logs rows,
-// with no turn and main's process in their fields.
+// observability.md → Renderer ingestion and boot subscription.
 test.describe("Electron main's log in the Diagnostics Hub", () => {
   let app: LaunchedApp
   let userDataDir: string

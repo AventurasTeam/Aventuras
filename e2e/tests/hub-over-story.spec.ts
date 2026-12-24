@@ -18,10 +18,8 @@ import { home } from '../locators/home'
 import { reader } from '../locators/reader'
 import { appSettings } from '../locators/settings'
 
-// principles.md → Stack-aware Return and Affordance loci: the hub opens above the story, so the
-// reader's Actions menu reaches it mid-turn with no dialog, its Call log follows the held
-// narrative call live, and Back returns to the reader. The mock holds the narrative stream open,
-// so the turn is provably in flight.
+// principles.md → Stack-aware Return and Affordance loci: mid-turn the hub opens above the story
+// with no dialog. The mock holds the narrative stream open, so the turn is provably in flight.
 const HERO_TITLE = 'The Veilstone Courier'
 const ACTION = 'E2E-HUB-U1 I hold the lantern up to the gate.'
 const REPLY = 'E2E-HUB-R1 the gate swings inward on wet hinges.'
@@ -125,9 +123,8 @@ test.describe('the Diagnostics Hub over a running story', () => {
     await expect(home.openStory(page, HERO_TITLE)).toBeVisible({ timeout: 20_000 })
   })
 
-  // principles.md → Stack-aware Return: the hub sits on the open story's stack, so the entry from
-  // App Settings pops back to it. The store is global, so a second hub would show Call log active
-  // too; only Back reaching the reader, not App Settings, proves it is the same hub.
+  // principles.md → Stack-aware Return. The store is global, so a second hub would show Call log
+  // active too: only Back reaching the reader, not App Settings, proves it is the same hub.
   test("the hub's own menu has no hub entry, and App Settings then the hub entry return to the same hub", async () => {
     test.setTimeout(120_000)
     const page = app.window

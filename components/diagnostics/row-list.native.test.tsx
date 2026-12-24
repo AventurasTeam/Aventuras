@@ -71,9 +71,8 @@ function layOutCell(key: string, y: number) {
   flatList.cellLayouts.get(key)?.({ nativeEvent: { layout: { y, height: ROW_HEIGHT } } })
 }
 
-// The list's own behaviour is under test, not FlatList's: a stand-in captures its props, fails
-// scrollToIndex synchronously as VirtualizedList does, lays out the row an aim brings into view, and
-// renders every row. Like a list with a scroll update pending, it reports no viewable items.
+// Stands in for FlatList: scrollToIndex fails synchronously, as VirtualizedList's does, and no
+// viewable items are reported, as with a scroll update pending.
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<Record<string, unknown>>()
   return {

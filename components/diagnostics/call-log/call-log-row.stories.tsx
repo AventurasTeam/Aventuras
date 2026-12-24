@@ -232,7 +232,7 @@ const fades = (mark: HTMLElement) => mark.closest('.animate-fade-in') !== null
 
 const ONE_FADE = ['start 0.2s 200', 'end 0.2s 200']
 
-/** The fades under `row` from now on: each start with its duration, each end with the time it ran. */
+/** Fades under `row` from now on: each start with its duration, each end with the time it ran. */
 function watchFades(row: HTMLElement): string[] {
   const seen: string[] = []
   const note = (what: string, { target }: Event) =>
@@ -566,7 +566,7 @@ export const FailedInTransport: Story = {
   },
 }
 
-/** A refused event stream: failed with a status, so its slot reads ERR and its section the status. */
+/** A refused event stream: failed with a status; its slot reads ERR, its section the status. */
 export const FailedWithAStatus: Story = {
   beforeEach: () => {
     const id = beginCall()

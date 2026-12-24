@@ -32,8 +32,8 @@ export type { HubRowListProps, RowExpansion } from './row-list-shared'
 const FOLLOW_TOP_DP = 96
 // The threshold's key is left out: Android reads one that is present, null included, as a number.
 const HOLD = { minIndexForVisible: 0 }
-// Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it to
-// the end of those, where it measures the next batch, on this same period.
+// Rows vary in height, so FlatList can't scroll past the cells it has measured. Each try takes it
+// to the end of those, where it measures the next batch, on this same period.
 const FOCUS_RETRY_MS = 50
 // Two viewports either side: the default 21 would mount most of a 500-row buffer.
 const WINDOW_SIZE = 5
@@ -43,7 +43,7 @@ const INITIAL_ROWS_SHORT = 40
 
 const styles = StyleSheet.create({ list: { flex: 1 } })
 
-/** The option that keeps the rows in view through inserts above; near the top, unless held, it follows. */
+/** Keeps the rows in view through inserts above; near the top, unless held, the list follows. */
 function scrollAnchor(holding: boolean) {
   if (holding) return HOLD
   // Android compares it with physical pixels, iOS with points.
@@ -95,7 +95,7 @@ type ListRowProps<T> = {
   renderRow: HubRowListProps<T>['renderRow']
 }
 
-/** Memoized: FlatList renders every mounted cell on each insert, and an open row's Sheet is costly. */
+/** Memoized: FlatList renders every mounted cell per insert, and an open row's Sheet is costly. */
 const ListRow = memo(function ListRow<T>({
   rowKey,
   item,
@@ -154,8 +154,8 @@ export function HubRowList<T>({
   const [contentHeight, setContentHeight] = useState(0)
   const laidOut = viewHeight !== null
   const scrolls = laidOut && contentHeight > viewHeight
-  // Once it has, its first rows are always rendered: with nothing anchored, an insert pushes the last
-  // row past the render window until its next update, and an open row's Sheet would go and come back.
+  // Once it fits, its first rows stay rendered: unanchored, an insert pushes the last row past the
+  // render window until its next update, so an open row's Sheet would go and come back.
   const [hasFit, setHasFit] = useState(false)
   const fits = laidOut && contentHeight > 0 && !scrolls && items.length <= INITIAL_ROWS_SHORT
   if (!hasFit && fits) setHasFit(true)
@@ -171,7 +171,7 @@ export function HubRowList<T>({
   /** Set while the list looks for the focus row: ends that, reporting it done. */
   const endFocus = useRef<(() => void) | null>(null)
 
-  // FlatList unmounts a row that newer ones push out of its window, and a phone's Sheet goes with it,
+  // FlatList unmounts a row that newer ones push out of its window, taking a phone's Sheet with it,
   // so the list stays by the open row, and by the one an arrival is about to open.
   const holding = items.some((item) => {
     const key = keyOf(item)
@@ -209,7 +209,7 @@ export function HubRowList<T>({
       }
       const { items: rows, keyOf: keyOfRow, scrollEnd: lowest } = latest.current
       const top = cellTops.get(focusId)
-      // The content ends with the rows measured so far, so an aim past that stops short of the row's
+      // Content ends with the rows measured so far, so an aim past that stops short of the row's
       // place until more have, or until the last row has.
       const placed =
         top !== undefined &&
@@ -280,8 +280,8 @@ export function HubRowList<T>({
         }}
         ListFooterComponent={footer === undefined ? null : <>{footer}</>}
         keyboardShouldPersistTaps="handled"
-        // Absent while the rows fit: each insert it anchors freezes VirtualizedList's window until a
-        // scroll event, and a list that can't scroll sends none.
+        // Absent while the rows fit: each insert it anchors freezes VirtualizedList's window until
+        // a scroll event, and a list that can't scroll sends none.
         maintainVisibleContentPosition={scrolls ? scrollAnchor(holding) : undefined}
         windowSize={WINDOW_SIZE}
         initialNumToRender={hasFit ? INITIAL_ROWS_SHORT : INITIAL_ROWS}

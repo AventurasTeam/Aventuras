@@ -60,9 +60,8 @@ function codeTone(status: number): ChipTone {
 }
 
 /**
- * The row's one element named by its state. A failed call reads ERR whatever status it holds.
- * `collapsable={false}`, never `accessible`: Fabric keeps the label, and the press it sits in reads
- * it (lessons-learned/android-flattens-labelled-views.md).
+ * A failed call reads ERR whatever its status. `collapsable={false}`, never `accessible`, so the
+ * press around it reads the label (lessons-learned/android-flattens-labelled-views.md).
  */
 function StatusMark({ call }: { call: HttpCall }): ReactElement {
   if (call.state === 'in_flight') {

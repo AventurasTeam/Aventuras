@@ -32,7 +32,6 @@ const PHONE_PRESS_CLASS = cn(
 const CHIP_COLUMN_CLASS = 'w-20 shrink-0'
 const EXPANSION_CLASS = 'border-t border-border pb-row-y-md pl-12 pr-row-x-sm'
 
-/** The row's run id; a press arrives in the inspector for that run. */
 function RowActionChip({ actionId }: { actionId?: string }): ReactElement {
   return (
     <ActionIdChip

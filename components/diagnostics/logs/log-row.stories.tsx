@@ -63,7 +63,6 @@ type HarnessProps = {
   paneWidth?: number
 }
 
-/** Every entry in buffer order, one open row at a time. */
 function RowsHarness({
   showActionChip = true,
   trailingAction,
@@ -516,7 +515,6 @@ export const OpenRowInLight: Story = {
   },
 }
 
-/** The same on tablet, in the dark. */
 export const OpenRowInDarkOnTablet: Story = {
   globals: { viewport: { value: 'tablet' }, theme: 'default-dark' },
   beforeEach: seedLevels,
