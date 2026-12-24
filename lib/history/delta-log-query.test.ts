@@ -312,6 +312,39 @@ describe('the delta log in All branches, on a fork', () => {
   })
 })
 
+describe('the delta log in This branch, on a fork', () => {
+  it('orders by log position where rows share a time', async () => {
+    await seed(FORKED)
+    const read = await pages({ scope: BRANCH, filters: NO_FILTERS, limit: 2 })
+    expect(read.flat().map(key)).toEqual([
+      'br_main:delta_5',
+      'br_main:delta_4',
+      'br_main:delta_3',
+      'br_main:delta_2',
+      'br_main:delta_1',
+    ])
+  })
+})
+
+describe('the delta log in All branches, where main wrote a position after the fork did', () => {
+  it('pages past both rows at that position, the later one first', async () => {
+    const shared = [delta(1)]
+    await seed([
+      ...shared,
+      ...copied(shared),
+      delta(2, { id: 'delta_f2', branchId: FORK, createdAt: 3000 }),
+      delta(2, { id: 'delta_m2', createdAt: 5000 }),
+    ])
+    const read = await pages({ scope: STORY, filters: NO_FILTERS, limit: 1 })
+    expect(read.flat().map(key)).toEqual([
+      'br_main:delta_m2',
+      'br_fork:delta_f2',
+      'br_fork:delta_1',
+      'br_main:delta_1',
+    ])
+  })
+})
+
 describe('a target the text matches', () => {
   const found = async (target: DeltaLogTextMatch['targets'][number]): Promise<string[]> => {
     const filters = { ...NO_FILTERS, text: { ...NO_TEXT, targets: [target] } }
