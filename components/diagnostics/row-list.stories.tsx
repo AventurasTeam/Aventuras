@@ -19,6 +19,8 @@ const ADD_AT_3 = 'Add a row at index 3'
 const EXPAND_FIRST = 'Expand row 0'
 const REMOVE_FOCUS_ROW = 'Remove the focus row'
 const REMOVE_LAST_10 = 'Remove the last 10 rows'
+const HIDE_THIRDS = 'Hide every third row'
+const GROW_ROWS = 'Make every row taller'
 const COVER = 'Cover or uncover the list'
 const NO_EXPANSION = 'No expansion from the list'
 const FOOTER = 'Load older'
@@ -102,7 +104,7 @@ function Harness({
   withFooter = false,
   cap = Number.POSITIVE_INFINITY,
   collapsed = false,
-  rowHeight,
+  rowHeight = 40,
   detailsHeight,
 }: HarnessProps) {
   const [rows, setRows] = useState(() => makeRows(count))
@@ -110,6 +112,7 @@ function Harness({
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [focusId, setFocusId] = useState<string | null>(initialFocusId)
   const [covered, setCovered] = useState(false)
+  const [height, setHeight] = useState(rowHeight)
   const insertAt = (index: number) => {
     const row = { id: `new-${added}`, label: `New ${added}` }
     setAdded(added + 1)
@@ -121,11 +124,11 @@ function Harness({
       <DemoRowView
         row={row}
         expansion={expansion}
-        rowHeight={rowHeight}
+        rowHeight={height}
         detailsHeight={detailsHeight}
       />
     ),
-    [rowHeight, detailsHeight],
+    [height, detailsHeight],
   )
   return (
     <View className="gap-2 p-4">
@@ -152,6 +155,16 @@ function Harness({
           onPress={() => setRows((current) => current.slice(0, -10))}
         >
           <Text>{REMOVE_LAST_10}</Text>
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={() => setRows((current) => current.filter((_, index) => index % 3 !== 0))}
+        >
+          <Text>{HIDE_THIRDS}</Text>
+        </Button>
+        <Button variant="secondary" size="sm" onPress={() => setHeight(height + 20)}>
+          <Text>{GROW_ROWS}</Text>
         </Button>
         <Button variant="secondary" size="sm" onPress={() => setCovered((current) => !current)}>
           <Text>{COVER}</Text>
@@ -638,6 +651,30 @@ export const TouchOutlivingItsRowStillEnds: Story = {
   },
 }
 
+/** Scrolled up among rows that just came, the list stays there; the next one is held as usual. */
+export const ScrollingUpAmongNewRowsStaysThere: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(200)
+    const lift = touchOn(scroller())
+    for (let added = 0; added < 10; added += 1) {
+      pressNow(ADD_TOP)
+      await frames(1)
+    }
+    scroller().scrollTop += 10
+    await frames(3)
+    const read = topRow()
+    await expect(read.testId).toMatch(/^demo-row-new-/)
+    lift()
+    await settle()
+    await expectInPlace(read)
+
+    pressNow(ADD_TOP)
+    await expectInPlace(read)
+  },
+}
+
 /** Unmeasured rows take real heights while scrolling up; the difference mustn't jump at rest. */
 export const ScrollingUpOverUnmeasuredRowsRestsInPlace: Story = {
   args: { count: 300, singleOpen: true, initialFocusId: 'row-250', onFocusDone: fn() },
@@ -776,9 +813,10 @@ export const RowsLeavingBelowOweNothing: Story = {
   },
 }
 
-/** Two presses in one frame close the far tall row unmeasured: no jump at rest on scrolling up. */
-export const ARowClosedUnmeasuredOwesNothingLater: Story = {
-  args: { count: 200, singleOpen: true },
+/** Two presses in one frame unmount the far open row as it closes: it leaves no height behind. */
+export const AFarRowClosedInPassingLeavesNoHeight: Story = {
+  // 44 px with a row's border: the estimate, so the list's height is exact.
+  args: { count: 200, singleOpen: true, rowHeight: 43 },
   play: async () => {
     await screen.findByTestId('demo-row-row-0', {}, WAIT)
     pressNow(EXPAND_FIRST)
@@ -788,18 +826,68 @@ export const ARowClosedUnmeasuredOwesNothingLater: Story = {
     pressNow('Row 26')
     await settle()
     await expect(rowEl('row-0')).toBeNull()
+    await expect(scroller().scrollHeight).toBe(200 * 44 + 160)
+  },
+}
+
+/** Rows resized while unmounted take their new heights on scrolling up: no jump at rest. */
+export const RowsResizedWhileUnmountedOweNothingLater: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    // Measured on the way down.
+    for (let step = 0; step < 40; step += 1) {
+      scroller().scrollTop += 60
+      await frames(1)
+    }
+    await settle()
+    pressNow(GROW_ROWS)
+    await settle()
     const height = scroller().scrollHeight
 
-    for (let step = 0; step < 14; step += 1) {
+    for (let step = 0; step < 30; step += 1) {
       scroller().scrollTop -= 60
       await frames(1)
     }
     await frames(3)
-    // It came into range and measured without its 320 px of details.
-    await expect(scroller().scrollHeight).toBeLessThan(height - 300)
+    await expect(scroller().scrollHeight).toBeGreaterThan(height + 300)
     const before = topRow()
     await settle()
     await expectInPlace(before)
+  },
+}
+
+/** Rows taller than the estimate don't overlap in the frame a jump lands on them. */
+export const AJumpPaintsItsRowsInPlace: Story = {
+  args: { count: 200, singleOpen: true, rowHeight: 60 },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    for (const offset of [5000, 2000]) {
+      scroller().scrollTop = offset
+      await beforePaint()
+      expectViewFilled()
+      await settle()
+    }
+  },
+}
+
+/** With the row at the top hidden, the next one stays where it was. */
+export const HidingTheTopRowHoldsTheNext: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await screen.findByTestId('demo-row-row-0', {}, WAIT)
+    await scrollListTo(1600)
+    scroller().scrollTop +=
+      headerTop('demo-row-row-42') - scroller().getBoundingClientRect().top + 10
+    await settle()
+    await expect(topRow().testId).toBe('demo-row-row-42')
+    const next = { testId: 'demo-row-row-43', top: headerTop('demo-row-row-43') }
+    pressNow(HIDE_THIRDS)
+    await beforePaint()
+    await expect(rowEl('row-42')).toBeNull()
+    await expectInPlace(next)
+    await settle()
+    await expectInPlace(next)
   },
 }
 
@@ -871,6 +959,41 @@ export const OpeningTheNextRowKeepsItsHeaderInPlace: Story = {
     const closing = await furthestWhilePressing('Row 31', 'demo-row-row-31')
     await expect(screen.queryByText('Row 31 details')).toBeNull()
     await expect(closing.furthest).toBeLessThanOrEqual(1)
+  },
+}
+
+/** Closed by its focused header from inside a body that fills the view, the header comes back. */
+export const ClosingFromInsideATallBodyShowsItsHeader: Story = {
+  args: { count: 200, singleOpen: true, detailsHeight: 1500 },
+  play: async () => {
+    for (const past of [100, 1000]) {
+      await openRow30(past)
+      await expect(topRow().testId).toBe('demo-row-row-30')
+      pressNow('Row 30')
+      await beforePaint()
+      await expect(screen.queryByText('Row 30 details')).toBeNull()
+      await expectAtTheTop('row-30')
+      await settle()
+      expectViewFilled()
+      await expectAtTheTop('row-30')
+    }
+  },
+}
+
+/** Closed and opened again before a frame, from inside its body: its details cover no row. */
+export const ReopeningInOneFrameCoversNoRow: Story = {
+  args: { count: 200, singleOpen: true, detailsHeight: 900 },
+  play: async () => {
+    await openRow30(650)
+    const read = topRow()
+    pressNow('Row 30')
+    pressNow('Row 30')
+    await beforePaint()
+    expectViewFilled()
+    await settle()
+    expectViewFilled()
+    await expect(screen.getByText('Row 30 details')).toBeInTheDocument()
+    await expectInPlace(read)
   },
 }
 
