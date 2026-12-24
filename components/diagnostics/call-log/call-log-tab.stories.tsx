@@ -637,6 +637,7 @@ export const PhoneFocusOpensItsSheetOnce: Story = {
     await arriveCalls('act_9a9a9a01', id)
     await expectSheet()
     await expectFocusDone()
+    await expect(slotNow().expandedId).toBeNull()
 
     await userEvent.keyboard('{Escape}')
     await expectNoDialog()

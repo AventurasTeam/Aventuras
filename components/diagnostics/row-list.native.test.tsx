@@ -17,7 +17,8 @@ import type { HubRowListProps, RowExpansion } from './row-list-shared'
 import { HubRowList } from './row-list.native'
 import { useListExpansion } from './use-list-expansion'
 
-vi.mock('@/hooks/use-tier', () => ({ useTier: () => 'phone' }))
+const tier = vi.hoisted(() => ({ current: 'phone' }))
+vi.mock('@/hooks/use-tier', () => ({ useTier: () => tier.current }))
 
 // The real package reaches react-native's Flow source, which the unit project can't parse.
 vi.mock('@react-navigation/native', async () => {
@@ -219,6 +220,7 @@ beforeEach(() => {
   flatList.cellLayouts.clear()
   flatList.heardTops = []
   platform.OS = 'android'
+  tier.current = 'phone'
   seen.clear()
 })
 
@@ -271,6 +273,23 @@ describe('an arrival on phone', () => {
 
     act(() => captured().onScrollBeginDrag?.())
     act(() => vi.advanceTimersByTime(5000))
+
+    expect(openRows()).toEqual([])
+  })
+
+  it.each([
+    ['closes', 0, () => seen.get('d')?.onExpandedChange(false)],
+    ['never opened, for a drag', 99, () => captured().onScrollBeginDrag?.()],
+  ])('leaves no row open for a wider tier once its Sheet %s', (_, failures, end) => {
+    vi.useFakeTimers()
+    flatList.failures = failures
+    const { rerender } = render(<HubTab items={ITEMS} />)
+    layOut()
+    act(() => vi.advanceTimersByTime(50))
+
+    act(end)
+    tier.current = 'desktop'
+    rerender(<HubTab items={ITEMS} />)
 
     expect(openRows()).toEqual([])
   })

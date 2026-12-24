@@ -38,7 +38,12 @@ export function useListExpansion<T, S extends ExpansionSlot>({
     focusId: slot.focusId,
     onFocusDone: () => {
       if (phone) setPhoneExpandedId(slot.focusId)
-      setSlot((current) => ({ ...current, focusId: null }))
+      // The arrival also opened its row in the slot, which on phone is the Sheet's to show.
+      setSlot((current) => ({
+        ...current,
+        focusId: null,
+        expandedId: phone ? null : current.expandedId,
+      }))
     },
   }
 }
