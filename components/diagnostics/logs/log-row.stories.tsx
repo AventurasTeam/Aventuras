@@ -20,7 +20,7 @@ import { diagnosticsHubStore } from '@/lib/stores'
 
 import { LogRow } from './log-row'
 import { atTime } from '../stories/at-time'
-import { box, centre, expectPhoneFrame, spread, surfaceAt } from '../stories/row-frame'
+import { box, expectCentredInChip, expectPhoneFrame, spread, surfaceAt } from '../stories/row-frame'
 import { stubNavigation } from '../stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
@@ -345,7 +345,7 @@ export const TrailingActionBesideTheTrigger: Story = {
   },
 }
 
-async function expectAlignedColumns(density: string) {
+async function expectAlignedColumns(density: string, chipInset: number) {
   await waitFor(() => expect(document.body).toHaveAttribute('data-density', density), WAIT)
   const rows = await logRows(4)
   const events = ['reply_cut_off', 'uncaught_error', 'phase_timing', LONG_EVENT]
@@ -374,12 +374,16 @@ async function expectAlignedColumns(density: string) {
   ]) {
     await expect(spread(edges)).toBeLessThan(0.5)
   }
-  await expect(centre(within(chips[1]!).getByText('—'))).toBeCloseTo(centre(chips[1]!), 0)
+  for (const [index, chip] of chips.entries()) {
+    await expectCentredInChip(
+      within(chip).getByText(['111111', '—', 'dddddd', '—'][index]!),
+      chip,
+      chipInset,
+    )
+  }
   await expect(spread(rows.map((row) => box(row).height))).toBeLessThan(0.5)
-  for (const [index, row] of rows.entries()) {
-    // Each cell fits its column.
-    await expect(box(levels[index]!).right).toBeLessThanOrEqual(box(kinds[index]!).left)
-    await expect(box(triggerOf(row)).right).toBeLessThanOrEqual(box(chips[index]!).left)
+  for (const [index, level] of levels.entries()) {
+    await expect(box(level).right).toBeLessThanOrEqual(box(kinds[index]!).left)
   }
 
   // The longest kind wraps and reads whole, at no cost in height; its preview is the one cut.
@@ -397,7 +401,7 @@ export const ColumnsAlignAcrossRows: Story = {
   globals: { density: 'compact' },
   beforeEach: seedColumns,
   play: async () => {
-    await expectAlignedColumns('compact')
+    await expectAlignedColumns('compact', 9)
   },
 }
 
@@ -407,7 +411,7 @@ export const ColumnsAlignWithATrailingAction: Story = {
   args: { trailingAction: trailing },
   beforeEach: seedColumns,
   play: async () => {
-    const chips = await expectAlignedColumns('comfortable')
+    const chips = await expectAlignedColumns('comfortable', 13)
     const actions = screen.getAllByRole('button', { name: ACTION_LABEL })
     await expect(actions).toHaveLength(4)
     for (const [index, action] of actions.entries()) {

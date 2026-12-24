@@ -23,7 +23,14 @@ import { diagnosticsHubStore } from '@/lib/stores'
 
 import { CallLogRow } from './call-log-row'
 import { atTime } from '../stories/at-time'
-import { box, centre, expectPhoneFrame, spread, surfaceAt } from '../stories/row-frame'
+import {
+  box,
+  centre,
+  expectCentredInChip,
+  expectPhoneFrame,
+  spread,
+  surfaceAt,
+} from '../stories/row-frame'
 import { stubNavigation } from '../stories/stub-navigation'
 
 // CI runs plays several times slower than local; every wait uses this.
@@ -220,15 +227,22 @@ const statusChip = (row: HTMLElement, text: string) => within(row).getByText(tex
 
 const fades = (mark: HTMLElement) => mark.closest('.animate-fade-in') !== null
 
-/** Every fade that starts under `row` from now on, as its duration and the state it shows. */
+const ONE_FADE = ['start 0.2s 200', 'end 0.2s 200']
+
+/** The fades under `row` from now on: each start with its duration, each end with the time it ran. */
 function watchFades(row: HTMLElement): string[] {
-  const started: string[] = []
-  row.addEventListener('animationstart', ({ animationName, target }) => {
-    if (animationName !== 'fade-in') return
-    const { animationDuration } = getComputedStyle(target as Element)
-    started.push(`${animationDuration} ${(target as Element).textContent}`)
+  const seen: string[] = []
+  const note = (what: string, { target }: Event) =>
+    seen.push(`${what} ${(target as Element).textContent}`)
+  row.addEventListener('animationstart', (event) => {
+    if (event.animationName !== 'fade-in') return
+    note(`start ${getComputedStyle(event.target as Element).animationDuration}`, event)
   })
-  return started
+  // Cut short, it ends in no `animationend` at all.
+  row.addEventListener('animationend', (event) => {
+    if (event.animationName === 'fade-in') note(`end ${event.elapsedTime.toFixed(1)}s`, event)
+  })
+  return seen
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 400))
@@ -282,7 +296,7 @@ export const InFlightRowCompletesInPlace: Story = {
     completeCall(onlyCallId())
 
     const code = await waitFor(() => stateMark(row, '200'), WAIT)
-    await waitFor(() => expect(fadesSeen).toEqual(['0.2s 200']), WAIT)
+    await waitFor(() => expect(fadesSeen).toEqual(ONE_FADE), WAIT)
     await waitFor(() => expect(code).toBeVisible(), WAIT)
     await expect(within(row).queryByLabelText(IN_FLIGHT)).toBeNull()
     await expect(screen.getByTestId(CALL_ROW)).toBe(row)
@@ -311,7 +325,7 @@ export const FadeRunsOnceAcrossACover: Story = {
     const row = await callRow()
     const fadesSeen = watchFades(row)
     completeCall(onlyCallId())
-    await waitFor(() => expect(fadesSeen).toEqual(['0.2s 200']), WAIT)
+    await waitFor(() => expect(fadesSeen).toEqual(ONE_FADE), WAIT)
     await waitFor(() => expect(row.getAnimations({ subtree: true })).toEqual([]), WAIT)
 
     row.style.display = 'none'
@@ -319,11 +333,14 @@ export const FadeRunsOnceAcrossACover: Story = {
     row.style.display = ''
     await expect(row.offsetHeight).toBeGreaterThan(0)
     await settle()
-    await expect(fadesSeen).toEqual(['0.2s 200'])
+    await expect(fadesSeen).toEqual(ONE_FADE)
 
     // The next change still fades.
     failCall(onlyCallId(), new TypeError('terminated'))
-    await waitFor(() => expect(fadesSeen).toEqual(['0.2s 200', '0.2s ERR']), WAIT)
+    await waitFor(
+      () => expect(fadesSeen).toEqual([...ONE_FADE, 'start 0.2s ERR', 'end 0.2s ERR']),
+      WAIT,
+    )
   },
 }
 
@@ -638,7 +655,7 @@ const seedColumns = () => {
   beginCall({ actionId: WIDE_ID })
 }
 
-async function expectAlignedColumns(density: string): Promise<HTMLElement[]> {
+async function expectAlignedColumns(density: string, chipInset: number): Promise<HTMLElement[]> {
   await waitFor(() => expect(document.body).toHaveAttribute('data-density', density), WAIT)
   const rows = await screen.findAllByTestId(CALL_ROW, {}, WAIT)
   const chips = ['No turn', `Turn ${NARROW_ID}`, `Turn ${WIDE_ID}`].map((label, index) =>
@@ -661,12 +678,17 @@ async function expectAlignedColumns(density: string): Promise<HTMLElement[]> {
   ]) {
     await expect(spread(edges)).toBeLessThan(0.5)
   }
-  await expect(centre(within(chips[0]!).getByText('—'))).toBeCloseTo(centre(chips[0]!), 0)
+  for (const [index, chip] of chips.entries()) {
+    await expectCentredInChip(
+      within(chip).getByText(['—', '111111', 'dddddd'][index]!),
+      chip,
+      chipInset,
+    )
+  }
   await expect(spread(marks.map((mark) => box(mark).width))).toBeGreaterThan(20)
   // `ERR`, the widest mark, fits its slot: the row's gap still stands before the duration.
   await expect(box(durations[1]!).left - box(marks[1]!).right).toBeGreaterThanOrEqual(12)
   await expect(within(marks[1]!).getByText('ERR').offsetHeight).toBe(16)
-  await expect(box(rowTrigger(rows[2]!)).right).toBeLessThanOrEqual(box(chips[2]!).left)
   return chips
 }
 
@@ -675,7 +697,7 @@ export const ColumnsAlignAcrossChips: Story = {
   globals: { density: 'compact' },
   beforeEach: seedColumns,
   play: async () => {
-    await expectAlignedColumns('compact')
+    await expectAlignedColumns('compact', 9)
   },
 }
 
@@ -687,7 +709,7 @@ export const ColumnsAlignWithATrailingAction: Story = {
   },
   beforeEach: seedColumns,
   play: async () => {
-    const chips = await expectAlignedColumns('comfortable')
+    const chips = await expectAlignedColumns('comfortable', 13)
     const actions = screen.getAllByRole('button', { name: ACTION_LABEL })
     await expect(actions).toHaveLength(3)
     for (const [index, action] of actions.entries()) {

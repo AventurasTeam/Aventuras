@@ -10,6 +10,17 @@ export function centre(element: Element): number {
   return left + width / 2
 }
 
+/** A chip's text, centred and clear of the chip's own `inset`: its border and padding, in px. */
+export async function expectCentredInChip(
+  text: HTMLElement,
+  chip: HTMLElement,
+  inset: number,
+): Promise<void> {
+  await expect(Math.abs(centre(text) - centre(chip))).toBeLessThan(0.5)
+  await expect(box(text).left - box(chip).left).toBeGreaterThanOrEqual(inset)
+  await expect(box(chip).right - box(text).right).toBeGreaterThanOrEqual(inset)
+}
+
 /** The colour painted at a point: the nearest filled background behind what a press there hits. */
 export function surfaceAt(x: number, y: number): string {
   for (let at = document.elementFromPoint(x, y); at !== null; at = at.parentElement) {
