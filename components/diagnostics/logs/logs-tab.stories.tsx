@@ -1,41 +1,47 @@
 import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useState } from 'react'
-import { View } from 'react-native'
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test'
 
-import { Button } from '@/components/ui/button'
-import { Text } from '@/components/ui/text'
-import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { waitForTier } from '@/hooks/tier-probe'
 import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
 import {
-  __resetDiagnosticsGate,
-  clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
   logger,
   type LogKind,
   type LogLevel,
 } from '@/lib/diagnostics'
-import { appSettingsStore, diagnosticsHubStore, hydrateAppSettings } from '@/lib/stores'
+import { diagnosticsHubStore, hydrateAppSettings } from '@/lib/stores'
 
 import { LogsBadge } from './logs-badge'
 import { LogsTab } from './logs-tab'
-import { atTime } from '../stories/at-time'
+import { atTime, T0 } from '../stories/at-time'
 import { HUB_STORY_DB } from '../stories/hub-story-reads'
 import { sheetAtRest } from '../stories/sheet-at-rest'
 import { stubNavigation } from '../stories/stub-navigation'
+import {
+  button,
+  closeMenu,
+  expectAtTheTop,
+  expectNoDialog,
+  expectPressed,
+  expectShown,
+  expectText,
+  findButton,
+  openMenu,
+  option,
+  pause,
+  PHONE,
+  queryButton,
+  REOPEN_HUB,
+  Reopenable,
+  resetHub,
+  REST_MS,
+  TabFrame,
+  WAIT,
+} from '../stories/tab-plays'
 
-// CI runs plays several times slower than local; every wait uses this.
-const WAIT = { timeout: 5000 }
-// Past the list's 150 ms rest window, with room for CI's slower clock.
-const REST_MS = 400
-const FRAME_STYLE = { height: 520 } as const
-const PHONE = { viewport: { value: 'mobile1' } }
 const LOG_ROW = 'diagnostics-log-row'
-// Local time, so the clock text is a literal in every zone.
-const T0 = new Date(2026, 11, 23, 14, 2, 17).getTime()
-const REOPEN_HUB = 'Close and reopen the hub'
 
 const BUFFER_EMPTY =
   'No log entries captured yet — trigger a turn or wait for a background event to populate the log.'
@@ -45,32 +51,10 @@ const SHEET_TITLE = 'Log fields · provider.reply_cut_off · 14:02:17'
 
 function Harness() {
   return (
-    <View className="bg-bg-base" style={FRAME_STYLE}>
-      <TierMark />
+    <TabFrame>
       <LogsTab />
-    </View>
+    </TabFrame>
   )
-}
-
-/** The tab unmounts and mounts again, as it does when the hub is left and opened anew. */
-function ReopenableHarness() {
-  const [opening, setOpening] = useState(0)
-  return (
-    <View>
-      <Button onPress={() => setOpening(opening + 1)}>
-        <Text>{REOPEN_HUB}</Text>
-      </Button>
-      <Harness key={opening} />
-    </View>
-  )
-}
-
-function resetAll() {
-  clearBuffers()
-  diagnosticsHubStore.reset()
-  diagnosticsHubStore.__setReads()
-  __resetDiagnosticsGate()
-  appSettingsStore.__reset()
 }
 
 const coveredHub = stubNavigation(false)
@@ -120,20 +104,6 @@ const shownKind = (row: HTMLElement) => /[a-z_]+\.[a-z_]+/.exec(row.textContent 
 const expectRows = (kinds: string[]) =>
   waitFor(() => expect(logRows().map(shownKind)).toEqual(kinds), WAIT)
 
-function listScroller(): HTMLElement {
-  const track = screen.getByRole('list')
-  if (track.parentElement === null) throw new Error('The list has no scroller')
-  return track.parentElement
-}
-
-/** At the top of the view, scrolled there. */
-const expectAtTheTop = (text: string) =>
-  waitFor(() => {
-    const row = logRow(text).getBoundingClientRect()
-    expect(Math.abs(row.top - listScroller().getBoundingClientRect().top)).toBeLessThanOrEqual(1)
-    expect(listScroller().scrollTop).toBeGreaterThan(0)
-  }, WAIT)
-
 const kindField = () => screen.getByPlaceholderText('Filter by kind…')
 
 function kindBox(): DOMRect {
@@ -143,40 +113,17 @@ function kindBox(): DOMRect {
   throw new Error('the Kind field has no bordered box')
 }
 
-const button = (name: string) => screen.getByRole('button', { name })
-const findButton = (name: string) => screen.findByRole('button', { name }, WAIT)
-const queryButton = (name: string) => screen.queryByRole('button', { name })
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-/** Overlays fade in, so a found one may not be visible yet. */
-const expectShown = (find: () => HTMLElement) => waitFor(() => expect(find()).toBeVisible(), WAIT)
-const expectText = (text: string) => expectShown(() => screen.getByText(text))
-const expectPressed = (name: string, pressed: boolean) =>
-  waitFor(() => expect(button(name)).toHaveAttribute('aria-pressed', String(pressed)), WAIT)
 const expectFocusDone = () => waitFor(() => expect(slotNow().focusId).toBeNull(), WAIT)
-const expectNoDialog = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
 const expectSheet = () => expectShown(() => screen.getByRole('dialog', { name: SHEET_TITLE }))
-
-const option = (name: string) => screen.getByRole('checkbox', { name })
-
-async function openSubsystems(trigger: string) {
-  await userEvent.click(button(trigger))
-  await expectShown(() => option('pipeline'))
-}
-
-async function closeMenu() {
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull(), WAIT)
-}
 
 const meta: Meta<typeof Harness> = {
   title: 'Compounds/Diagnostics/LogsTab',
   component: Harness,
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
-    resetAll()
+    resetHub()
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
-    return resetAll
+    return resetHub
   },
 }
 
@@ -325,7 +272,7 @@ export const KindLevelAndSubsystemFilter: Story = {
       await expectRows(all)
     }
 
-    await openSubsystems('Subsystem: all')
+    await openMenu('Subsystem: all', 'pipeline')
     await expect(screen.getAllByRole('checkbox').map((row) => row.textContent)).toEqual([
       'pipeline',
       'action_layer',
@@ -367,7 +314,7 @@ export const FiltersHideAllClearFilters: Story = {
     await expect(queryButton('Clear other filters')).toBeNull()
     await expect(kindField()).toBeVisible()
     await userEvent.type(kindField(), 'zzz')
-    await openSubsystems('Subsystem: all')
+    await openMenu('Subsystem: all', 'pipeline')
     await userEvent.click(button('Clear all'))
     await closeMenu()
     await expect(button('Subsystem: none')).toBeVisible()
@@ -442,7 +389,7 @@ export const FocusHiddenByKind: Story = {
     await userEvent.click(button('Clear Kind'))
     await findRow('{"index":10}')
     await expectFocusDone()
-    await expectAtTheTop('{"index":10}')
+    await expectAtTheTop(() => logRow('{"index":10}'))
     await expect(within(logRow('{"index":10}')).getByText(/"index": 10/)).toBeVisible()
     await expect(kindField()).toHaveValue('')
     await expect(screen.getByText('Turn: f00d00')).toBeVisible()
@@ -465,7 +412,7 @@ export const ClearKindShowsAFocusOtherFiltersHide: Story = {
     await expectText(FOCUS_HIDDEN)
     await userEvent.click(button('error'))
     await userEvent.click(button('debug'))
-    await openSubsystems('Subsystem: all')
+    await openMenu('Subsystem: all', 'pipeline')
     await userEvent.click(option('retrieval'))
     await userEvent.click(option('embedder'))
     await closeMenu()
@@ -571,7 +518,7 @@ export const ArrivalScrollsTheFocusRowIntoViewExpanded: Story = {
 
     await arriveLogs('act_fa400001', ids[20])
     await expectFocusDone()
-    await expectAtTheTop('{"index":20}')
+    await expectAtTheTop(() => logRow('{"index":20}'))
     const row = logRow('{"index":20}')
     await expect(within(row).getByText(/"index": 20/)).toBeVisible()
     await expect(screen.getAllByText(/"index": \d/)).toHaveLength(1)
@@ -581,7 +528,11 @@ export const ArrivalScrollsTheFocusRowIntoViewExpanded: Story = {
 
 /** One row open at a time, kept in the slot with the filters: all there when the hub reopens. */
 export const OneRowOpenKeptAcrossAReopen: Story = {
-  render: () => <ReopenableHarness />,
+  render: () => (
+    <Reopenable>
+      <Harness />
+    </Reopenable>
+  ),
   play: async () => {
     const first = seed('warn', 'provider.reply_cut_off', { fields: { cause: 'first' } })
     const second = seed('warn', 'provider.retry_scheduled', { fields: { cause: 'second' } })
@@ -641,7 +592,11 @@ export const AnAppendLeavesOtherRowsFieldsAlone: Story = {
 /** Phone: a press opens the row's Sheet, never the slot's open row, and a reopen shows none. */
 export const PhoneSheetStaysOutOfTheSlot: Story = {
   globals: PHONE,
-  render: () => <ReopenableHarness />,
+  render: () => (
+    <Reopenable>
+      <Harness />
+    </Reopenable>
+  ),
   play: async () => {
     await waitForTier('phone', WAIT)
     seed('warn', 'provider.reply_cut_off', { fields: { cause: 'unknown' } })

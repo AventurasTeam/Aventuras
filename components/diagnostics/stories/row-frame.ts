@@ -10,6 +10,17 @@ export function centre(element: Element): number {
   return left + width / 2
 }
 
+export const isBefore = (first: Node, second: Node) =>
+  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+/** Degrees the chevron's column is turned. */
+export function chevronTurn(trigger: HTMLElement): number {
+  const column = trigger.querySelector('svg')?.parentElement
+  if (column == null) throw new Error('No chevron')
+  const { a, b } = new DOMMatrix(getComputedStyle(column).transform)
+  return Math.round((Math.atan2(b, a) * 180) / Math.PI)
+}
+
 /** A chip's text, centred and clear of the chip's own `inset`: its border and padding, in px. */
 export async function expectCentredInChip(
   text: HTMLElement,

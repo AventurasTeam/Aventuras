@@ -1,39 +1,47 @@
 import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useState } from 'react'
-import { View } from 'react-native'
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test'
 
-import { Button } from '@/components/ui/button'
-import { Text } from '@/components/ui/text'
-import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { waitForTier } from '@/hooks/tier-probe'
 import { APP_SETTINGS_DEFAULTS, type ProviderInstance } from '@/lib/db'
 import {
-  __resetDiagnosticsGate,
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
   httpCallSink,
 } from '@/lib/diagnostics'
-import { appSettingsStore, diagnosticsHubStore, hydrateAppSettings } from '@/lib/stores'
+import { diagnosticsHubStore, hydrateAppSettings } from '@/lib/stores'
 
 import { CallLogBadge } from './call-log-badge'
 import { CallLogTab } from './call-log-tab'
-import { atTime } from '../stories/at-time'
+import { atTime, T0 } from '../stories/at-time'
 import { HUB_STORY_DB } from '../stories/hub-story-reads'
 import { sheetAtRest } from '../stories/sheet-at-rest'
 import { stubNavigation } from '../stories/stub-navigation'
+import {
+  button,
+  closeMenu,
+  expectAtTheTop,
+  expectNoDialog,
+  expectPressed,
+  expectShown,
+  expectText,
+  findButton,
+  listScroller,
+  openMenu,
+  option,
+  pause,
+  PHONE,
+  queryButton,
+  REOPEN_HUB,
+  Reopenable,
+  resetHub,
+  REST_MS,
+  TabFrame,
+  WAIT,
+} from '../stories/tab-plays'
 
-// CI runs plays several times slower than local; every wait uses this.
-const WAIT = { timeout: 5000 }
-// Past the list's 150 ms rest window, with room for CI's slower clock.
-const REST_MS = 400
-const FRAME_STYLE = { height: 520 } as const
-const PHONE = { viewport: { value: 'mobile1' } }
 const CALL_ROW = 'diagnostics-call-row'
-// Local time, so the clock text is a literal in every zone.
-const T0 = new Date(2026, 11, 23, 14, 2, 17).getTime()
-const REOPEN_HUB = 'Close and reopen the hub'
 
 const WAITING = 'Waiting for response…'
 const NO_MATCH = 'No calls match your filters'
@@ -55,32 +63,10 @@ const LOCAL_PROVIDER: ProviderInstance = {
 
 function Harness() {
   return (
-    <View className="bg-bg-base" style={FRAME_STYLE}>
-      <TierMark />
+    <TabFrame>
       <CallLogTab />
-    </View>
+    </TabFrame>
   )
-}
-
-/** The tab unmounts and mounts again, as it does when the hub is left and opened anew. */
-function ReopenableHarness() {
-  const [opening, setOpening] = useState(0)
-  return (
-    <View>
-      <Button onPress={() => setOpening(opening + 1)}>
-        <Text>{REOPEN_HUB}</Text>
-      </Button>
-      <Harness key={opening} />
-    </View>
-  )
-}
-
-function resetAll() {
-  clearBuffers()
-  diagnosticsHubStore.reset()
-  diagnosticsHubStore.__setReads()
-  __resetDiagnosticsGate()
-  appSettingsStore.__reset()
 }
 
 const coveredHub = stubNavigation(false)
@@ -141,55 +127,18 @@ const shownPath = (row: HTMLElement) =>
 const expectRows = (paths: string[]) =>
   waitFor(() => expect(callRows().map(shownPath)).toEqual(paths), WAIT)
 
-function listScroller(): HTMLElement {
-  const track = screen.getByRole('list')
-  if (track.parentElement === null) throw new Error('The list has no scroller')
-  return track.parentElement
-}
-
-/** At the top of the view, scrolled there. */
-const expectAtTheTop = (path: string) =>
-  waitFor(() => {
-    const row = callRow(path).getBoundingClientRect()
-    expect(Math.abs(row.top - listScroller().getBoundingClientRect().top)).toBeLessThanOrEqual(1)
-    expect(listScroller().scrollTop).toBeGreaterThan(0)
-  }, WAIT)
-
 const searchField = () => screen.getByPlaceholderText('Filter URL or body…')
-const button = (name: string) => screen.getByRole('button', { name })
-const findButton = (name: string) => screen.findByRole('button', { name }, WAIT)
-const queryButton = (name: string) => screen.queryByRole('button', { name })
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-/** Overlays fade in, so a found one may not be visible yet. */
-const expectShown = (find: () => HTMLElement) => waitFor(() => expect(find()).toBeVisible(), WAIT)
-const expectText = (text: string) => expectShown(() => screen.getByText(text))
-const expectPressed = (name: string, pressed: boolean) =>
-  waitFor(() => expect(button(name)).toHaveAttribute('aria-pressed', String(pressed)), WAIT)
 const expectFocusDone = () => waitFor(() => expect(slotNow().focusId).toBeNull(), WAIT)
-const expectNoDialog = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT)
 const expectSheet = () => expectShown(() => screen.getByRole('dialog', { name: SHEET_TITLE }))
-
-const option = (name: string) => screen.getByRole('checkbox', { name })
-
-async function openMenu(trigger: string, firstOption: string) {
-  await userEvent.click(button(trigger))
-  await expectShown(() => option(firstOption))
-}
-
-async function closeMenu() {
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull(), WAIT)
-}
 
 const meta: Meta<typeof Harness> = {
   title: 'Compounds/Diagnostics/CallLogTab',
   component: Harness,
   parameters: { layout: 'fullscreen' },
   beforeEach: () => {
-    resetAll()
+    resetHub()
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
-    return resetAll
+    return resetHub
   },
 }
 
@@ -414,7 +363,7 @@ export const FocusHiddenBySearch: Story = {
     await userEvent.click(button('Clear URL'))
     await findRow('call-010')
     await expectFocusDone()
-    await expectAtTheTop('call-010')
+    await expectAtTheTop(() => callRow('call-010'))
     await expect(within(callRow('call-010')).getByText(WAITING)).toBeVisible()
     await expect(searchField()).toHaveValue('')
     await expect(screen.getByText('Turn: f00d00')).toBeVisible()
@@ -536,7 +485,7 @@ export const ArrivalScrollsTheFocusRowIntoViewExpanded: Story = {
 
     await arriveCalls('act_fa400001', ids[20])
     await expectFocusDone()
-    await expectAtTheTop('call-020')
+    await expectAtTheTop(() => callRow('call-020'))
     await expect(within(callRow('call-020')).getByText(WAITING)).toBeVisible()
     await expect(screen.getAllByText(WAITING)).toHaveLength(1)
     await expect(
@@ -547,7 +496,11 @@ export const ArrivalScrollsTheFocusRowIntoViewExpanded: Story = {
 
 /** One row open at a time, kept in the slot: still open when the hub is opened again. */
 export const OneRowOpenKeptAcrossAReopen: Story = {
-  render: () => <ReopenableHarness />,
+  render: () => (
+    <Reopenable>
+      <Harness />
+    </Reopenable>
+  ),
   play: async () => {
     const first = beginCall('call-001')
     const second = beginCall('call-002')
@@ -688,7 +641,11 @@ export const ABodyIsParsedOnceAndOnlyWhenOpen: Story = {
 /** Phone: a press opens the row's Sheet, never the slot's open row, and a reopen shows none. */
 export const PhoneSheetStaysOutOfTheSlot: Story = {
   globals: PHONE,
-  render: () => <ReopenableHarness />,
+  render: () => (
+    <Reopenable>
+      <Harness />
+    </Reopenable>
+  ),
   play: async () => {
     await waitForTier('phone', WAIT)
     beginCall('call-phone')

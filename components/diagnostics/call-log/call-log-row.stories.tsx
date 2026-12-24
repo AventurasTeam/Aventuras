@@ -23,15 +23,17 @@ import { diagnosticsHubStore } from '@/lib/stores'
 
 import { CallLogRow } from './call-log-row'
 import type { RowActionProps } from '../row-disclosure'
-import { atTime } from '../stories/at-time'
+import { atTime, T0 } from '../stories/at-time'
 import {
   box,
   centre,
+  chevronTurn,
   expectCentredInChip,
   expectOneLineAtFontScale,
   expectPhoneFrame,
   expectRowOpens,
   expectUnpainted,
+  isBefore,
   OPEN_ROW_DARK,
   OPEN_ROW_LIGHT,
   spread,
@@ -41,8 +43,6 @@ import { stubNavigation } from '../stories/stub-navigation'
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
 const CALL_ROW = 'diagnostics-call-row'
-// Local time, so the clock text is a literal in every zone.
-const T0 = new Date(2026, 11, 23, 14, 2, 17).getTime()
 const CLOCK = '14:02:17'
 const MESSAGES_URL = 'https://api.anthropic.com/v1/messages'
 const MODELS_URL = 'https://api.anthropic.com/v1/models?limit=1000'
@@ -252,17 +252,6 @@ function watchFades(row: HTMLElement): string[] {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 400))
-
-const isBefore = (first: Node, second: Node) =>
-  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
-
-/** Degrees the chevron's column is turned. */
-function chevronTurn(trigger: HTMLElement): number {
-  const column = trigger.querySelector('svg')?.parentElement
-  if (column == null) throw new Error('No chevron')
-  const { a, b } = new DOMMatrix(getComputedStyle(column).transform)
-  return Math.round((Math.atan2(b, a) * 180) / Math.PI)
-}
 
 /** Every block's Copy in order, each named for the block it copies. */
 async function expectCopies(row: HTMLElement, blocks: [string, RegExp][]): Promise<void> {
