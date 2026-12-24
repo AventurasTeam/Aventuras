@@ -240,6 +240,13 @@ describe('fieldPathsMatching', () => {
     ])
   })
 
+  it('matches a raw path as the schema writes its case', () => {
+    expect(fieldPathsMatching('story_entries', 'generationTiming')).toEqual([
+      'metadata.generationTimingMs',
+    ])
+    expect(fieldPathsMatching('translations', 'translatedText')).toEqual(['translatedText'])
+  })
+
   it("reads a relationship's sideless labels, not a tab's", () => {
     expect(fieldPathsMatching('character_relationships', "a's view")).toEqual(['kind'])
     expect(fieldPathsMatching('character_relationships', 'Character B')).toEqual(['inverseKind'])

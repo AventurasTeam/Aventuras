@@ -62,6 +62,48 @@ describe('matchDeltaLogText', () => {
       paths: { happening_awareness: ['decayResistance'] },
     })
   })
+
+  it.each([
+    ['ntity', 'entities'],
+    ['ore', 'lore'],
+    ['hread', 'threads'],
+    ['appenin', 'happenings'],
+    ['elationshi', 'character_relationships'],
+    ['nvolvemen', 'happening_involvements'],
+    ['warenes', 'happening_awareness'],
+    ['ntry', 'story_entries'],
+    ['hapter', 'chapters'],
+    ['ranslatio', 'translations'],
+    ['ra fl', 'branch_era_flips'],
+    ['sset', 'entry_assets'],
+  ] as const)(
+    'takes the table whose word holds "%s" whole, for each of the twelve',
+    (text, table) => {
+      expect(matchDeltaLogText(text, new Map())?.tables).toEqual([table])
+    },
+  )
+
+  it('gives a Diagnostics-only table its paths', () => {
+    expect(matchDeltaLogText('generationTiming', new Map())).toEqual({
+      tables: [],
+      targets: [],
+      paths: { story_entries: ['metadata.generationTimingMs'] },
+    })
+    expect(matchDeltaLogText('translatedText', new Map())).toEqual({
+      tables: [],
+      targets: [],
+      paths: { translations: ['translatedText'] },
+    })
+  })
+
+  it('finds a name whose stored spacing and line breaks differ from the typed text', () => {
+    const spaced = new Map<string, DeltaNameMap>([
+      ['b1', [{ table: 'lore', id: 'lore_iron', name: 'Lore · Iron\n  Pact' }]],
+    ])
+    expect(matchDeltaLogText('iron pact', spaced)?.targets).toEqual([
+      { branchId: 'b1', table: 'lore', id: 'lore_iron' },
+    ])
+  })
 })
 
 describe('the free text through the page read', () => {
