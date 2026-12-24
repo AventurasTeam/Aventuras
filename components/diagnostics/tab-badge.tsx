@@ -25,7 +25,7 @@ const TONE_GLYPH: Readonly<
 }
 
 /** The count, then the tone's meaning when it isn't neutral: severity is never colour alone. */
-export function hubBadgeLabel(count: number, tone: HubBadgeTone): string {
+function hubBadgeLabel(count: number, tone: HubBadgeTone): string {
   if (tone === 'warning') return t('diagnostics:badge.withWarnings', { count })
   if (tone === 'danger') return t('diagnostics:badge.withErrors', { count })
   return String(count)
