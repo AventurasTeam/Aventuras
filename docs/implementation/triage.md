@@ -644,6 +644,15 @@ slice-planning gate forces its resolution before that slice is planned.
   - A row is opened and closed and the reader scrolls up: the list lands
     26 px off.
 
+- **A phone call row's duration slides under its run chip at very large
+  text.** With Android's font size at 1.8 on a 360 px phone, or 1.5 at
+  320 px, the first line's cells (`PhoneCallRow`,
+  `components/diagnostics/call-log/call-log-row.tsx`) grow under the chip
+  that lies over the line's end. Simulated in Chromium; at 1.3 on the
+  emulator nothing comes near it. The Sheet still shows the duration.
+  Found at Slice 7b.4's review (2026-12-24). **Settled by** a second line
+  for the chip, or a cap on how far these cells grow.
+
 - **A call's response headers include ones the app set.** On desktop
   Electron main puts the app's own `content-security-policy` and four
   `access-control-*` headers on every response
