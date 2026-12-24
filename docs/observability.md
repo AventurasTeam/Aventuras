@@ -138,35 +138,38 @@ type LogEntry = {
 ### Kind namespace
 
 `<subsystem>.<event_name>`, snake_case. The subsystem half is a
-**closed union** that lives in one source-of-truth file
-(`types/diagnostics.ts` or equivalent):
+**closed union** derived from one tuple in one source-of-truth file,
+`lib/diagnostics/kinds.ts`:
 
 ```ts
-type LogSubsystem =
-  | 'pipeline'
-  | 'action_layer'
-  | 'classifier'
-  | 'retrieval'
-  | 'provider'
-  | 'embedder'
-  | 'translation'
-  | 'memory'
-  | 'bootstrap'
-  | 'calendar'
-  | 'app'
-  | 'reader'
-  | 'history'
+export const LOG_SUBSYSTEMS = [
+  'pipeline',
+  'action_layer',
+  'classifier',
+  'retrieval',
+  'provider',
+  'embedder',
+  'translation',
+  'memory',
+  'bootstrap',
+  'calendar',
+  'app',
+  'reader',
+  'history',
+] as const
 
-type LogKind = `${LogSubsystem}.${string}`
+export type LogSubsystem = (typeof LOG_SUBSYSTEMS)[number]
+
+export type LogKind = `${LogSubsystem}.${string}`
 ```
 
 The template-literal type rejects any `kind` whose prefix isn't a
 known subsystem at compile time. A runtime regex check
 (`/^[a-z][a-z0-9_]*$/` against the event-name half) catches
 snake_case drift in dev builds with a `console.warn`. Adding a
-new subsystem extends the union; the Logs tab UI iterates the
-same union directly to render subsystem filter chips, so
-additions propagate to the UI without manual wiring.
+new subsystem extends the tuple. The Logs tab's Subsystem filter
+iterates `LOG_SUBSYSTEMS` itself, in its order, so additions
+propagate to the UI without manual wiring.
 
 Typed `fields` per kind (full per-kind schema enforcement) is
 heavier than v1 needs. Fields stays `Record<string, unknown>`.
@@ -1696,6 +1699,12 @@ retained-body byte ceiling):
 | `turnCaptures` | 100                                       | ~10 KB (phase events + summary) | **~1 MiB**                               |
 | `logEntries`   | 500                                       | ~1 KB (level + kind + fields)   | **~0.5 MiB**                             |
 | **Total**      |                                           |                                 | **~52 MiB** desktop / **~22 MiB** mobile |
+
+The total leaves out what the Call log derives from resident bodies
+and keeps per row: a lowercased copy of the URL and request body of
+each row a search has read, and the parsed JSON bodies of each row
+that has been opened. Neither counts toward the byte ceiling, and
+each is released with its row object.
 
 Under long-context workloads (e.g. 200K context windows or multi-part
 chapter closes at `CLOSE_TASK_STEP_BUDGET = 64`), individual request

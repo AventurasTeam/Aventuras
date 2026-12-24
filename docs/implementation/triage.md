@@ -145,15 +145,13 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** an `error` listener on main's `process.stdout` and
   `process.stderr`, after checking that it keeps the dialog away.
 
-- **Six older lines in `observability.md` don't match the code.** Found
+- **Five older lines in `observability.md` don't match the code.** Found
   at Slice 7b.1's review (2026-12-23). **Settled by** correcting each:
   - Substrate says captures cross-reference call and log ids and evict
     FIFO; "No explicit cross-slice linking" and Eviction say otherwise.
   - "Why not event-bus-driven" names `httpCallSink.record(...)`, which
     doesn't exist.
   - Ingress says `turnCaptureSink` holds classifier output.
-  - Kind namespace puts the union in `types/diagnostics.ts`; it lives in
-    `lib/diagnostics/kinds.ts`.
   - Store ownership names `lib/stores/domain/app-settings`; the path is
     `lib/stores/app-settings`.
   - Gating model and Performance budget call the `ALWAYS_RECORDED`
