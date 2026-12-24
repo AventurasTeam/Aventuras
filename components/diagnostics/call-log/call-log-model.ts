@@ -96,7 +96,7 @@ export function callMatches(call: HttpCall, slot: CallLogSlot): boolean {
   return matchesSearch(call, slot.search)
 }
 
-// The buffer index breaks a tie, so rows started in one millisecond never swap as calls complete.
+// Newest `startedAt` first; a tie goes to the call that arrived later.
 export function sortCalls(calls: readonly HttpCall[]): readonly HttpCall[] {
   return calls
     .map((call, index) => ({ call, index }))

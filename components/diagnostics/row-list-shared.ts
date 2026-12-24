@@ -11,8 +11,8 @@ export type HubRowListProps<T> = {
   onExpandedChange?: (id: string | null) => void
   /**
    * One-shot: scrolled into view, then `onFocusDone`; done at once when no item has this key. On
-   * native a drag before the row is reached ends it too, then `onExpandedChange(null)` takes back
-   * an expansion that `onFocusDone` made.
+   * native, opening another row or a drag before the row is reached ends it too; after a drag,
+   * `onExpandedChange(null)` takes back an expansion that `onFocusDone` made.
    */
   focusId?: string | null
   onFocusDone?: () => void

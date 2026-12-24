@@ -57,7 +57,7 @@ export function subsystemOptions(): readonly LogSubsystem[] {
   return LOG_SUBSYSTEMS
 }
 
-/** A resident debug row stays hideable while the chip is listed, even after capture is off. */
+/** Debug rows captured earlier outlive the toggle, so the chip stays while one is resident. */
 export function debugChipListed(debugCapture: boolean, entries: readonly LogEntry[]): boolean {
   return debugCapture || entries.some((entry) => entry.level === 'debug')
 }

@@ -191,7 +191,6 @@ export function HubRowList<T>({
     }
     if (!laidOut) return
     let first = true
-    aimShort.current = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const stop = () => {
       clearTimeout(timer)
