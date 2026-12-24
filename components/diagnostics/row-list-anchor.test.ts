@@ -88,9 +88,12 @@ describe('createScrollOwner', () => {
 
   function liftableTouch() {
     const target = new EventTarget()
-    const lift = () =>
-      target.dispatchEvent(Object.assign(new Event('touchend'), { targetTouches: [] }))
-    return { target, lift }
+    const end = (type: 'touchend' | 'touchcancel', left: number, from: EventTarget = target) => {
+      const event = Object.assign(new Event(type), { targetTouches: Array(left).fill({}) })
+      if (from !== target) Object.defineProperty(event, 'target', { value: from })
+      target.dispatchEvent(event)
+    }
+    return { target, end, lift: () => end('touchend', 0) }
   }
 
   it('writes nothing until 150 ms after a scroll event', () => {
@@ -113,7 +116,10 @@ describe('createScrollOwner', () => {
 
   it('writes nothing until 150 ms after the finger lifts', () => {
     const { target, lift } = liftableTouch()
-    const { scroller } = owedDuring(({ owner }) => owner.holdTouch(target))
+    const { scroller } = owedDuring(({ owner, scrollTo }) => {
+      owner.holdTouch(target)
+      scrollTo(150)
+    })
 
     vi.advanceTimersByTime(1000)
     lift()
@@ -136,7 +142,10 @@ describe('createScrollOwner', () => {
 
   it('writes nothing on a resize until the finger has been up for 150 ms', () => {
     const { target, lift } = liftableTouch()
-    const { scroller, owner } = owedDuring(({ owner: list }) => list.holdTouch(target))
+    const { scroller, owner } = owedDuring((list) => {
+      list.owner.holdTouch(target)
+      list.scrollTo(150)
+    })
 
     owner.onResize()
     vi.advanceTimersByTime(1000)
@@ -697,6 +706,46 @@ describe('createScrollOwner', () => {
     scrollTo(470)
     vi.advanceTimersByTime(400)
     expect(scroller.scrollTop).toBe(530)
+  })
+
+  it('pays at once after a tap that scrolled nothing', () => {
+    const { target, lift } = liftableTouch()
+    const { scroller, starts, owner, scrollTo } = listOf([0, 100, 200])
+    scrollTo(150)
+    owner.onRender(KEYS)
+    vi.advanceTimersByTime(1000)
+    owner.holdTouch(target)
+    lift()
+
+    starts[1] = 130
+    starts[2] = 230
+    owner.onRender(KEYS)
+
+    expect(scroller.scrollTop).toBe(180)
+  })
+
+  it('waits for the last finger, whichever of its events and targets end first', () => {
+    const first = liftableTouch()
+    const second = liftableTouch()
+    const { scroller } = owedDuring(({ owner }) => {
+      owner.holdTouch(first.target)
+      owner.holdTouch(second.target)
+    })
+    const settles = () => {
+      vi.advanceTimersByTime(400)
+      return scroller.scrollTop
+    }
+
+    second.lift()
+    expect(settles()).toBe(150)
+    // Another finger's end, on an element inside this one's.
+    first.end('touchend', 0, new EventTarget())
+    expect(settles()).toBe(150)
+    // One of two on the same element.
+    first.end('touchend', 1)
+    expect(settles()).toBe(150)
+    first.end('touchcancel', 0)
+    expect(settles()).toBe(180)
   })
 
   it('forgives nothing when resumed without having been suspended', () => {

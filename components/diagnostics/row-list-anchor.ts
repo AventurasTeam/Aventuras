@@ -55,6 +55,7 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
   let scrollbarHeld = false
   let lastInputAt = Number.NEGATIVE_INFINITY
   let lastScrollAt = Number.NEGATIVE_INFINITY
+  let touchedAt = 0
   let ownWrite: number | null = null
   let restTimer: ReturnType<typeof setTimeout> | null = null
   let mounted: ReadonlySet<RowKey> = new Set()
@@ -204,11 +205,13 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
 
   function endTouch(event: Event): void {
     const { currentTarget: target, targetTouches } = event as TouchEvent
-    if (target === null || targetTouches.length > 0) return
+    // Another finger's, on an element inside this one's, bubbles through here too.
+    if (target === null || event.target !== target || targetTouches.length > 0) return
     touched.delete(target)
     target.removeEventListener('touchend', endTouch)
     target.removeEventListener('touchcancel', endTouch)
-    lastInputAt = performance.now()
+    // A tap scrolled nothing, so what it presses is corrected at once.
+    if (lastScrollAt >= touchedAt) lastInputAt = performance.now()
     atRest()
   }
 
@@ -246,6 +249,7 @@ export function createScrollOwner({ scroller, rows, rowAt, settled, measure }: S
     },
     /** The touch's end is heard on `target`: once its row unmounts, it no longer bubbles here. */
     holdTouch(target: EventTarget): void {
+      touchedAt = performance.now()
       touched.add(target)
       target.addEventListener('touchend', endTouch)
       target.addEventListener('touchcancel', endTouch)

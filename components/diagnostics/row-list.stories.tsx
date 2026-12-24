@@ -662,12 +662,19 @@ export const ScrollInputHoldsTheCorrection: Story = {
       await settle()
     }
 
-    fireEvent.pointerDown(list)
+    for (const release of [fireEvent.pointerUp, fireEvent.pointerCancel]) {
+      fireEvent.pointerDown(list, { button: 0 })
+      pressNow(ADD_TOP)
+      await settle()
+      await expect(drift(before)).toBeGreaterThan(30)
+      release(document.body)
+      await waitFor(() => expectInPlace(before), WAIT)
+      await settle()
+    }
+    // A right-click on the scrollbar holds nothing.
+    fireEvent.pointerDown(list, { button: 2 })
     pressNow(ADD_TOP)
-    await settle()
-    await expect(drift(before)).toBeGreaterThan(30)
-    fireEvent.pointerUp(document.body)
-    await waitFor(() => expectInPlace(before), WAIT)
+    await expectInPlace(before)
     await settle()
 
     // Row 0 growing mid-scroll is owed as an insert is.
@@ -1006,7 +1013,7 @@ async function openRow30(past: number) {
 }
 
 /** Presses the row and returns how far the header of `watched` got from its place in any frame. */
-async function furthestWhilePressing(label: string, watched: string) {
+async function furthestWhilePressing(label: string, watched: string, press = userEvent.click) {
   const row = { testId: watched, top: headerTop(watched) }
   let furthest = 0
   let watching = true
@@ -1018,7 +1025,7 @@ async function furthestWhilePressing(label: string, watched: string) {
   requestAnimationFrame(sample)
   const button = screen.getByRole('button', { name: label })
   const wasOpen = button.getAttribute('aria-expanded')
-  await userEvent.click(button)
+  await press(button)
   await waitFor(() => expect(button).not.toHaveAttribute('aria-expanded', wasOpen), WAIT)
   await settle()
   watching = false
@@ -1038,6 +1045,21 @@ export const OpeningTheNextRowKeepsItsHeaderInPlace: Story = {
     const closing = await furthestWhilePressing('Row 31', 'demo-row-row-31')
     await expect(screen.queryByText('Row 31 details')).toBeNull()
     await expect(closing.furthest).toBeLessThanOrEqual(1)
+  },
+}
+
+/** The same by a finger, whose tap scrolled nothing. */
+export const TappingTheNextRowKeepsItsHeaderInPlace: Story = {
+  args: { count: 200, singleOpen: true },
+  play: async () => {
+    await openRow30(100)
+    const tap = async (button: Element) => {
+      touchOn(button)()
+      fireEvent.click(button)
+    }
+    const { furthest } = await furthestWhilePressing('Row 31', 'demo-row-row-31', tap)
+    await expect(screen.getByText('Row 31 details')).toBeVisible()
+    await expect(furthest).toBeLessThanOrEqual(1)
   },
 }
 

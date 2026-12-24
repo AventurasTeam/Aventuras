@@ -307,9 +307,10 @@ export function HubRowList<T>({
         if (fromScroller(event)) owner.markInput()
       }}
       onKeyDown={onKeyDown}
-      // A press on the scroller itself, not on a row, is a press on its scrollbar.
+      // A press on the scroller itself, not on a row, is on its scrollbar; or on the blank space
+      // under a short list, where nothing is held.
       onPointerDown={(event) => {
-        if (event.target === event.currentTarget) owner.holdScrollbar()
+        if (event.button === 0 && event.target === event.currentTarget) owner.holdScrollbar()
       }}
       onFocus={onFocus}
       onBlur={onBlur}
