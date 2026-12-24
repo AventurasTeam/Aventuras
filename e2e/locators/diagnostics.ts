@@ -1,18 +1,8 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { escapeRegExp, t } from '../harness/i18n'
+import { escapeRegExp, knownCopy } from '../harness/i18n'
 
 type HubTab = 'probe' | 'turns' | 'calls' | 'logs' | 'deltas'
-
-// A key the locale lacks resolves to itself, so a locator built on it would time out reading as a
-// product bug; a hub key renamed in locales/en fails here instead.
-function knownCopy(key: string): string {
-  const text = t(key)
-  if (text === key || text === key.slice(key.indexOf(':') + 1)) {
-    throw new Error(`${key} is not in locales/en: no hub control carries that name`)
-  }
-  return text
-}
 
 // A Select trigger is named by its label, not its value, and rn-primitives' web trigger may
 // surface as either role.
