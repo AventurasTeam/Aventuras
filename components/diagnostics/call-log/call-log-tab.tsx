@@ -24,7 +24,7 @@ import { shortActionId } from '../format'
 import { HubRowList } from '../row-list'
 import { toggled } from '../toggled'
 import { TurnTag } from '../turn-tag'
-import { useListExpansion } from '../use-list-expansion'
+import { useListExpansion, withoutPendingFocus } from '../use-list-expansion'
 import {
   callEmptyState,
   callMatches,
@@ -93,7 +93,7 @@ function CallLogToolbar({
     <Toolbar className="px-3">
       <Toolbar.Search
         value={slot.search}
-        onChange={(search) => setCalls((current) => ({ ...current, search, focusId: null }))}
+        onChange={(search) => setCalls((current) => ({ ...withoutPendingFocus(current), search }))}
         placeholder={t('diagnostics:calls.search.placeholder')}
         scope={[t('diagnostics:calls.search.scopeUrl'), t('diagnostics:calls.search.scopeBody')]}
       />

@@ -20,7 +20,7 @@ import { shortActionId } from '../format'
 import { HubRowList } from '../row-list'
 import { toggled } from '../toggled'
 import { TurnTag } from '../turn-tag'
-import { useListExpansion } from '../use-list-expansion'
+import { useListExpansion, withoutPendingFocus } from '../use-list-expansion'
 import { LogRow } from './log-row'
 import {
   clearLogFilters,
@@ -48,7 +48,7 @@ function LogsToolbar({ slot, debugListed }: { slot: LogsSlot; debugListed: boole
     <Toolbar className="px-3">
       <Toolbar.Search
         value={slot.kind}
-        onChange={(kind) => setLogs((current) => ({ ...current, kind, focusId: null }))}
+        onChange={(kind) => setLogs((current) => ({ ...withoutPendingFocus(current), kind }))}
         placeholder={t('diagnostics:logs.search.placeholder')}
         scope={[t('diagnostics:logs.search.scopeKind')]}
       />

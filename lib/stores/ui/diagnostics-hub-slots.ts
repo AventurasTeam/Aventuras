@@ -42,7 +42,7 @@ export type CallLogSlot = {
   buckets: readonly StatusBucket[]
   /** The Turn tag. */
   actionId: string | null
-  /** Unread on phone, where an arrival still sets it until the list reports its focus done. */
+  /** Unread on phone, where an arrival still sets it until its focus is done or dropped. */
   expandedId: string | null
   /** One-shot, from an arrival. */
   focusId: string | null

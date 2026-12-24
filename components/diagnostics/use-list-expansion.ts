@@ -4,6 +4,13 @@ import { useTier } from '@/hooks/use-tier'
 
 type ExpansionSlot = { expandedId: string | null; focusId: string | null }
 
+/** The slot without the arrival still to land in it, nor the row that arrival opened. */
+export function withoutPendingFocus<S extends ExpansionSlot>(slot: S): S {
+  if (slot.focusId === null) return slot
+  const expandedId = slot.expandedId === slot.focusId ? null : slot.expandedId
+  return { ...slot, focusId: null, expandedId }
+}
+
 /**
  * A hub tab's open row and arrival focus, as `HubRowList`'s props. Tablet and desktop keep the open
  * row in the tab's slot; a phone's Sheet is the tab's own, so it never reopens with the hub.

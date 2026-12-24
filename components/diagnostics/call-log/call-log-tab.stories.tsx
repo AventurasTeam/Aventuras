@@ -482,6 +482,8 @@ export const TypingInTheSearchDropsTheFocus: Story = {
     await userEvent.type(searchField(), 'x')
     await expectText('No calls match your filters for Turn f00d00')
     await expect(slotNow().focusId).toBeNull()
+    // The row the arrival opened closes with it.
+    await expect(slotNow().expandedId).toBeNull()
   },
 }
 

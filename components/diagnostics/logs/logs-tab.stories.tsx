@@ -509,6 +509,8 @@ export const TypingInKindDropsTheFocus: Story = {
     await userEvent.type(kindField(), 'x')
     await expectText('No entries match your filters for Turn f00d00')
     await expect(slotNow().focusId).toBeNull()
+    // The row the arrival opened closes with it.
+    await expect(slotNow().expandedId).toBeNull()
   },
 }
 
