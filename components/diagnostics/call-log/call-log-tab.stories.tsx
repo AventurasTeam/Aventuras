@@ -416,6 +416,61 @@ export const FocusHiddenBySearch: Story = {
   },
 }
 
+/** `Clear URL` lands the arrival though filters changed since hide its call too. */
+export const ClearUrlShowsAFocusOtherFiltersHide: Story = {
+  play: async () => {
+    const id = beginCall('call-focus', { actionId: 'act_f00d0001' })
+    completeCall(id, 200)
+    beginCall('call-other', { actionId: 'act_f00d0001', source: 'provider:p2' })
+    await expectRows(['call-other', 'call-focus'])
+    await userEvent.type(searchField(), 'anthropic')
+    await arriveCalls('act_f00d0001', id)
+    await expectText(FOCUS_HIDDEN)
+    await userEvent.click(button('completed'))
+    await userEvent.click(button('failed'))
+    await openMenu('Source: all', 'provider:p1')
+    await userEvent.click(option('provider:p1'))
+    await closeMenu()
+    await openMenu('Status: all', '2xx')
+    await userEvent.click(option('2xx'))
+    await userEvent.click(option('5xx'))
+    await closeMenu()
+    await expect(button('Status: 3 of 5')).toBeVisible()
+
+    await userEvent.click(button('Clear URL'))
+    await expectRows(['call-other', 'call-focus'])
+    await expectFocusDone()
+    await expect(within(callRow('call-focus')).getByText(/"status": 200/)).toBeVisible()
+    // Its own values are back; what else the user hid stays hidden.
+    await expectPressed('completed', true)
+    await expectPressed('failed', false)
+    await expect(button('Source: all')).toBeVisible()
+    await expect(button('Status: 4 of 5')).toBeVisible()
+    await expect(screen.getByText('Turn: f00d00')).toBeVisible()
+  },
+}
+
+/** Phone, no other row to show: the Sheet opens at `Clear URL`, and a removed tag stays removed. */
+export const PhoneClearUrlOpensTheOnlyRowsSheet: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const id = beginCall('call-phone', { actionId: 'act_9a9a9a01' })
+    await findRow('call-phone')
+    await userEvent.type(searchField(), 'anthropic')
+    await arriveCalls('act_9a9a9a01', id)
+    await expectText(FOCUS_HIDDEN)
+    await userEvent.click(button('in-flight'))
+    await userEvent.click(button('Remove'))
+    await expect(slotNow().actionId).toBeNull()
+
+    await userEvent.click(button('Clear URL'))
+    await expectSheet()
+    await expectFocusDone()
+    await expect(slotNow().actionId).toBeNull()
+  },
+}
+
 /** Typing in the search drops the focus, so the focus-hidden state gives way. */
 export const TypingInTheSearchDropsTheFocus: Story = {
   play: async () => {

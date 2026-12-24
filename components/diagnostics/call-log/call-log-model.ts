@@ -43,7 +43,7 @@ type CallSections = readonly [RequestSection, OutcomeSection]
 
 export type CallEmptyState =
   | { kind: 'buffer-empty' }
-  | { kind: 'focus-hidden'; search: string }
+  | { kind: 'focus-hidden'; search: string; focus: HttpCall }
   | { kind: 'filters-with-tag'; actionId: string; othersAtDefault: boolean }
   | { kind: 'filters' }
 
@@ -233,26 +233,30 @@ export function callSections(call: HttpCall): CallSections {
   return sections
 }
 
-/** The arrival's focus row is resident and the search, by itself, hides it. */
-export function focusHiddenBySearch(calls: readonly HttpCall[], slot: CallLogSlot): boolean {
-  if (slot.focusId === null) return false
-  const focus = calls.find((call) => call.id === slot.focusId)
-  return focus !== undefined && !matchesSearch(focus, slot.search)
+/** The arrival's focus row, when it is resident and the search, by itself, hides it. */
+export function focusHiddenBySearch(
+  calls: readonly HttpCall[],
+  slot: CallLogSlot,
+): HttpCall | undefined {
+  if (slot.focusId === null) return undefined
+  return calls.find((call) => call.id === slot.focusId && !matchesSearch(call, slot.search))
 }
 
 export function callEmptyState({
   total,
   visible,
   slot,
-  focusHidden,
+  hiddenFocus,
 }: {
   total: number
   visible: number
   slot: CallLogSlot
-  focusHidden: boolean
+  hiddenFocus: HttpCall | undefined
 }): CallEmptyState | null {
   if (total === 0) return { kind: 'buffer-empty' }
-  if (focusHidden) return { kind: 'focus-hidden', search: slot.search }
+  if (hiddenFocus !== undefined) {
+    return { kind: 'focus-hidden', search: slot.search, focus: hiddenFocus }
+  }
   if (visible > 0) return null
   if (slot.actionId === null) return { kind: 'filters' }
   return {

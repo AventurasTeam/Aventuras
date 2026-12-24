@@ -97,30 +97,34 @@ export function logFieldsDisplay(
 
 export type LogsEmptyState =
   | { kind: 'buffer-empty' }
-  | { kind: 'focus-hidden'; search: string }
+  | { kind: 'focus-hidden'; search: string; focus: LogEntry }
   | { kind: 'filters-with-tag'; actionId: string; othersAtDefault: boolean }
   | { kind: 'filters' }
 
-/** The arrival's focus row is resident and the Kind text alone hides it. */
-export function focusHiddenByKind(entries: readonly LogEntry[], slot: LogsSlot): boolean {
-  if (slot.focusId === null) return false
-  const focus = entries.find((entry) => entry.id === slot.focusId)
-  return focus !== undefined && !kindMatches(focus, slot.kind)
+/** The arrival's focus row, when it is resident and the Kind text, by itself, hides it. */
+export function focusHiddenByKind(
+  entries: readonly LogEntry[],
+  slot: LogsSlot,
+): LogEntry | undefined {
+  if (slot.focusId === null) return undefined
+  return entries.find((entry) => entry.id === slot.focusId && !kindMatches(entry, slot.kind))
 }
 
 export function logsEmptyState({
   total,
   visible,
   slot,
-  focusHidden,
+  hiddenFocus,
 }: {
   total: number
   visible: number
   slot: LogsSlot
-  focusHidden: boolean
+  hiddenFocus: LogEntry | undefined
 }): LogsEmptyState | null {
   if (total === 0) return { kind: 'buffer-empty' }
-  if (focusHidden) return { kind: 'focus-hidden', search: slot.kind }
+  if (hiddenFocus !== undefined) {
+    return { kind: 'focus-hidden', search: slot.kind, focus: hiddenFocus }
+  }
   if (visible > 0) return null
   if (slot.actionId === null) return { kind: 'filters' }
   return {

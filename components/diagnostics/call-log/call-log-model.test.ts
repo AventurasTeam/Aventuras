@@ -689,17 +689,17 @@ describe('callSections on a row the sink stripped', () => {
 describe('the empty states', () => {
   it('names a focus row the search alone hides', () => {
     const calls = [completed('a', 200), completed('b', 404)]
-    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: 'nowhere' }))).toBe(true)
-    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: 'messages' }))).toBe(false)
-    expect(focusHiddenBySearch(calls, slot({ focusId: 'gone', search: 'nowhere' }))).toBe(false)
-    expect(focusHiddenBySearch(calls, slot({ focusId: null, search: 'nowhere' }))).toBe(false)
-    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: '' }))).toBe(false)
-    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: '  ' }))).toBe(false)
-    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: ' messages ' }))).toBe(false)
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: 'nowhere' }))).toBe(calls[1])
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: 'messages' }))).toBeUndefined()
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'gone', search: 'nowhere' }))).toBeUndefined()
+    expect(focusHiddenBySearch(calls, slot({ focusId: null, search: 'nowhere' }))).toBeUndefined()
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: '' }))).toBeUndefined()
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: '  ' }))).toBeUndefined()
+    expect(focusHiddenBySearch(calls, slot({ focusId: 'b', search: ' messages ' }))).toBeUndefined()
     // Another filter hiding the row is not the search's doing.
     expect(
       focusHiddenBySearch(calls, slot({ focusId: 'b', search: 'messages', buckets: ['2xx'] })),
-    ).toBe(false)
+    ).toBeUndefined()
   })
 
   it('lets a focus row that matches through, whatever other rows the search hides', () => {
@@ -709,38 +709,44 @@ describe('the empty states', () => {
         [other, completed('b', 200)],
         slot({ focusId: 'b', search: 'v1/messages' }),
       ),
-    ).toBe(false)
+    ).toBeUndefined()
   })
 
   it('picks in order: buffer empty, focus hidden, filters with a tag, filters', () => {
     const tagged = slot({ actionId: 'act_run_1' })
+    const hidden = completed('b', 404)
     const searched = slot({ actionId: 'act_run_1', search: 'nowhere' })
-    expect(callEmptyState({ total: 0, visible: 0, slot: tagged, focusHidden: false })).toEqual({
+    expect(callEmptyState({ total: 0, visible: 0, slot: tagged, hiddenFocus: undefined })).toEqual({
       kind: 'buffer-empty',
     })
-    expect(callEmptyState({ total: 0, visible: 0, slot: slot(), focusHidden: true })).toEqual({
+    expect(callEmptyState({ total: 0, visible: 0, slot: slot(), hiddenFocus: hidden })).toEqual({
       kind: 'buffer-empty',
     })
     for (const visible of [2, 0]) {
-      expect(callEmptyState({ total: 3, visible, slot: searched, focusHidden: true })).toEqual({
+      expect(callEmptyState({ total: 3, visible, slot: searched, hiddenFocus: hidden })).toEqual({
         kind: 'focus-hidden',
         search: 'nowhere',
+        focus: hidden,
       })
     }
-    expect(callEmptyState({ total: 3, visible: 0, slot: tagged, focusHidden: false })).toEqual({
+    expect(callEmptyState({ total: 3, visible: 0, slot: tagged, hiddenFocus: undefined })).toEqual({
       kind: 'filters-with-tag',
       actionId: 'act_run_1',
       othersAtDefault: true,
     })
-    expect(callEmptyState({ total: 3, visible: 0, slot: searched, focusHidden: false })).toEqual({
+    expect(
+      callEmptyState({ total: 3, visible: 0, slot: searched, hiddenFocus: undefined }),
+    ).toEqual({
       kind: 'filters-with-tag',
       actionId: 'act_run_1',
       othersAtDefault: false,
     })
-    expect(callEmptyState({ total: 3, visible: 0, slot: slot(), focusHidden: false })).toEqual({
+    expect(callEmptyState({ total: 3, visible: 0, slot: slot(), hiddenFocus: undefined })).toEqual({
       kind: 'filters',
     })
-    expect(callEmptyState({ total: 3, visible: 1, slot: tagged, focusHidden: false })).toBeNull()
+    expect(
+      callEmptyState({ total: 3, visible: 1, slot: tagged, hiddenFocus: undefined }),
+    ).toBeNull()
   })
 
   it('clears search, State, Source and Status, keeping or dropping the tag', () => {

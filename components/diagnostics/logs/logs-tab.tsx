@@ -7,7 +7,13 @@ import { MultiSelect } from '@/components/ui/multi-select'
 import { Text } from '@/components/ui/text'
 import { useDiagnosticsStore, type LogEntry } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
-import { appSettingsStore, diagnosticsHubStore, LOG_LEVELS, type LogsSlot } from '@/lib/stores'
+import {
+  appSettingsStore,
+  diagnosticsHubStore,
+  LOG_LEVELS,
+  withEntryShown,
+  type LogsSlot,
+} from '@/lib/stores'
 
 import { FilterEmptyState } from '../filter-empty-state'
 import { shortActionId } from '../format'
@@ -95,7 +101,8 @@ function LogsEmpty({ state }: { state: LogsEmptyState }): ReactElement {
           actions={[
             {
               label: t('diagnostics:logs.empty.clearKind'),
-              onPress: () => setLogs((current) => ({ ...current, kind: '' })),
+              onPress: () =>
+                setLogs((current) => ({ ...withEntryShown(current, state.focus), kind: '' })),
             },
           ]}
         />
@@ -158,7 +165,7 @@ export function LogsTab(): ReactElement {
     total: entries.length,
     visible: visible.length,
     slot,
-    focusHidden: focusHiddenByKind(entries, slot),
+    hiddenFocus: focusHiddenByKind(entries, slot),
   })
 
   return (

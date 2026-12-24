@@ -136,6 +136,8 @@ export {
   LOGS_SLOT_DEFAULTS,
   STATUS_BUCKETS,
   statusBucket,
+  withCallShown,
+  withEntryShown,
 } from './ui/diagnostics-hub-slots'
 export type { CallLogSlot, CallState, LogsSlot, StatusBucket } from './ui/diagnostics-hub-slots'
 export type {

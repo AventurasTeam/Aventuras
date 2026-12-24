@@ -12,6 +12,7 @@ import {
   CALL_STATES,
   diagnosticsHubStore,
   STATUS_BUCKETS,
+  withCallShown,
   type CallLogSlot,
   type CallState,
   type StatusBucket,
@@ -155,7 +156,8 @@ function CallLogEmpty({ state }: { state: CallEmptyState }): ReactElement {
           actions={[
             {
               label: t('diagnostics:calls.empty.clearUrl'),
-              onPress: () => setCalls((current) => ({ ...current, search: '' })),
+              onPress: () =>
+                setCalls((current) => ({ ...withCallShown(current, state.focus), search: '' })),
             },
           ]}
         />
@@ -224,7 +226,7 @@ export function CallLogTab(): ReactElement {
     total: calls.length,
     visible: visible.length,
     slot,
-    focusHidden: focusHiddenBySearch(calls, slot),
+    hiddenFocus: focusHiddenBySearch(calls, slot),
   })
 
   return (

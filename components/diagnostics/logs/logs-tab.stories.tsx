@@ -444,6 +444,60 @@ export const FocusHiddenByKind: Story = {
   },
 }
 
+/** `Clear Kind` lands the arrival though filters changed since hide its entry too. */
+export const ClearKindShowsAFocusOtherFiltersHide: Story = {
+  beforeEach: () => setDebugCapture(true),
+  play: async () => {
+    const id = seed('error', 'retrieval.knn_error', {
+      fields: { cause: 'unknown' },
+      actionId: 'act_f00d0001',
+    })
+    seed('warn', 'provider.reply_cut_off', { actionId: 'act_f00d0001' })
+    await expectRows(['provider.reply_cut_off', 'retrieval.knn_error'])
+    await userEvent.type(kindField(), 'provider')
+    await arriveLogs('act_f00d0001', id)
+    await expectText(FOCUS_HIDDEN)
+    await userEvent.click(button('error'))
+    await userEvent.click(button('debug'))
+    await openSubsystems('Subsystem: all')
+    await userEvent.click(option('retrieval'))
+    await userEvent.click(option('embedder'))
+    await closeMenu()
+    await expect(button('Subsystem: 11 of 13')).toBeVisible()
+
+    await userEvent.click(button('Clear Kind'))
+    await expectRows(['provider.reply_cut_off', 'retrieval.knn_error'])
+    await expectFocusDone()
+    await expect(within(logRow('knn_error')).getByText(/"cause": "unknown"/)).toBeVisible()
+    // Its own values are back; what else the user hid stays hidden.
+    await expectPressed('error', true)
+    await expectPressed('debug', false)
+    await expect(button('Subsystem: 12 of 13')).toBeVisible()
+    await expect(screen.getByText('Turn: f00d00')).toBeVisible()
+  },
+}
+
+/** Phone, no other row to show: the Sheet opens at `Clear Kind`, and a removed tag stays removed. */
+export const PhoneClearKindOpensTheOnlyRowsSheet: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const id = seed('warn', 'provider.reply_cut_off', { actionId: 'act_9a9a9a01' })
+    await findRow('reply_cut_off')
+    await userEvent.type(kindField(), 'knn')
+    await arriveLogs('act_9a9a9a01', id)
+    await expectText('The Kind filter “knn” hides the entry you came to see.')
+    await userEvent.click(button('warn'))
+    await userEvent.click(button('Remove'))
+    await expect(slotNow().actionId).toBeNull()
+
+    await userEvent.click(button('Clear Kind'))
+    await expectSheet()
+    await expectFocusDone()
+    await expect(slotNow().actionId).toBeNull()
+  },
+}
+
 /** Typing in the Kind drops the focus, so the focus-hidden state gives way. */
 export const TypingInKindDropsTheFocus: Story = {
   play: async () => {

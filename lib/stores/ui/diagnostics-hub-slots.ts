@@ -84,6 +84,29 @@ function withoutValue<T>(values: readonly T[], value: T): readonly T[] {
   return values.includes(value) ? values.filter((held) => held !== value) : values
 }
 
+/** The call's own values added to the selections lacking them; the text and the tag stay. */
+export function withCallShown(slot: CallLogSlot, call: HttpCall): CallLogSlot {
+  const bucket = statusBucket(call.status)
+  return {
+    ...slot,
+    states: withValue(slot.states, call.state),
+    hiddenSources:
+      call.source === undefined
+        ? slot.hiddenSources
+        : withoutValue(slot.hiddenSources, call.source),
+    buckets: bucket === null ? slot.buckets : withValue(slot.buckets, bucket),
+  }
+}
+
+/** The entry's own values added to the selections lacking them; the text and the tag stay. */
+export function withEntryShown(slot: LogsSlot, entry: LogEntry): LogsSlot {
+  return {
+    ...slot,
+    levels: withValue(slot.levels, entry.level),
+    subsystems: withValue(slot.subsystems, subsystemOf(entry.kind)),
+  }
+}
+
 /** Replaces the Turn tag, adds the focus row's values to selections lacking them; text stays. */
 export function nudgeCallLog(
   slot: CallLogSlot,
@@ -91,30 +114,11 @@ export function nudgeCallLog(
   focus: HttpCall | undefined,
 ): CallLogSlot {
   if (focus === undefined) return { ...slot, actionId, focusId: null }
-  const bucket = statusBucket(focus.status)
-  return {
-    ...slot,
-    states: withValue(slot.states, focus.state),
-    hiddenSources:
-      focus.source === undefined
-        ? slot.hiddenSources
-        : withoutValue(slot.hiddenSources, focus.source),
-    buckets: bucket === null ? slot.buckets : withValue(slot.buckets, bucket),
-    actionId,
-    expandedId: focus.id,
-    focusId: focus.id,
-  }
+  return { ...withCallShown(slot, focus), actionId, expandedId: focus.id, focusId: focus.id }
 }
 
 /** Replaces the Turn tag, adds the focus row's values to selections lacking them; text stays. */
 export function nudgeLogs(slot: LogsSlot, actionId: string, focus: LogEntry | undefined): LogsSlot {
   if (focus === undefined) return { ...slot, actionId, focusId: null }
-  return {
-    ...slot,
-    levels: withValue(slot.levels, focus.level),
-    subsystems: withValue(slot.subsystems, subsystemOf(focus.kind)),
-    actionId,
-    expandedId: focus.id,
-    focusId: focus.id,
-  }
+  return { ...withEntryShown(slot, focus), actionId, expandedId: focus.id, focusId: focus.id }
 }
