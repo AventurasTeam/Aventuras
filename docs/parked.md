@@ -3507,7 +3507,7 @@ preemptively pollutes the simple overlay shape.
 #### Diagnostics cross-tab arrived state — visual-pulse on nudged chips
 
 The [Logs cross-tab arrived state](./ui/screens/diagnostics/diagnostics.md#nudge-rule)
-silently nudges multi-select filter values when a route-driven
+silently nudges multi-select filter values when an arrival's
 `focusEntryId` would otherwise be hidden. The Turn Tag chip's
 presence is the explicit indicator that filter state was modified;
 the chip changes themselves are silent.

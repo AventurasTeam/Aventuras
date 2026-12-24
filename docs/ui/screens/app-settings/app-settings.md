@@ -1439,7 +1439,8 @@ When the effective master gate is off:
 - Memory probe captures stop writing across every story.
 - The Diagnostics Hub entry in the Actions menu is hidden.
 - The three in-memory ring buffers (`turnCaptures`, `httpCalls`,
-  `logEntries`) wipe immediately on explicit toggle-off.
+  `logEntries`) wipe immediately on explicit toggle-off, and the
+  Diagnostics Hub's tab, filters and picked story reset.
 
 When the effective master gate is on (stored flag on, or `__DEV__`):
 
@@ -1451,7 +1452,8 @@ When the effective master gate is on (stored flag on, or `__DEV__`):
 - The Diagnostics Hub entry appears in the Actions menu.
 
 Persisted `probe_captures` are NOT wiped on toggle-off (memory
-probe's existing rule); only the in-memory buffers vaporize.
+probe's existing rule); only the in-memory buffers and the hub's view
+state go.
 
 ### Include debug-level emissions
 
