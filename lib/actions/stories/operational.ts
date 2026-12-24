@@ -1,5 +1,4 @@
-import { eq, getTableColumns, sql, type SQL } from 'drizzle-orm'
-import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
+import { eq, getTableColumns, sql } from 'drizzle-orm'
 
 import {
   branchEraFlips,
@@ -11,6 +10,7 @@ import {
   happeningInvolvements,
   happenings,
   lore,
+  readableJson,
   storyDefinitionSchema,
   storySettingsSchema,
   stories,
@@ -135,14 +135,6 @@ export type ReadBranchResult =
   | { status: 'no-story' }
   | { status: 'failed'; kind: OpenFailureKind }
   | { status: 'cancelled' }
-
-// json_valid first: the column's JSON mapper throws on a malformed blob before the schema checks
-// below can badge it; NULL fails them as corrupt.
-function readableJson(column: AnySQLiteColumn): SQL<unknown> {
-  return sql`CASE WHEN json_valid(${column}) THEN ${column} END`.mapWith((text: string): unknown =>
-    JSON.parse(text),
-  )
-}
 
 // The read half every branch load shares: it fills no store. A parse failure badges the story; a
 // DB error throws.

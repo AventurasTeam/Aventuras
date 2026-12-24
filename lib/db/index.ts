@@ -263,6 +263,7 @@ export type {
   WizardSession,
 } from './types'
 export { BIND_CHUNK, chunked, rowsPerInsert } from './bind-limit'
+export { readableJson } from './readable-json'
 export { runInTransaction } from './runtime/transaction'
 export { execRaw, listTableNames, queryRows } from './runtime/exec'
 export { rowQuery } from './types'
