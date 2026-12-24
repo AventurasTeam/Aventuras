@@ -41,9 +41,9 @@ describe('createScrollOwner', () => {
         ? undefined
         : { key: keys[index], start: starts[index]!, end: starts[index + 1] ?? 10_000 }
     const unmeasured = new Set<string>()
-    const track = { settled: true }
+    const track = { settled: true, drawn: true }
     const owner = createScrollOwner({
-      scroller: () => scroller as HTMLElement,
+      scroller: () => (track.drawn ? (scroller as HTMLElement) : null),
       indexOf: (key) => keys.indexOf(key),
       rowOf,
       rowAt: (offset) => rowOf(starts.findLastIndex((start) => start <= offset)),
@@ -116,6 +116,38 @@ describe('createScrollOwner', () => {
     expect(scroller.scrollTop).toBe(150)
     vi.advanceTimersByTime(200)
     expect(scroller.scrollTop).toBe(180)
+  })
+
+  it('writes nothing on a resize until the finger has been up for 150 ms', () => {
+    const { target, lift } = liftableTouch()
+    const { scroller, owner } = owedDuring(({ owner: list }) => list.holdTouch(target))
+
+    owner.onResize()
+    vi.advanceTimersByTime(1000)
+    expect(scroller.scrollTop).toBe(150)
+    lift()
+    vi.advanceTimersByTime(140)
+    owner.onResize()
+    expect(scroller.scrollTop).toBe(150)
+    vi.advanceTimersByTime(200)
+    expect(scroller.scrollTop).toBe(180)
+  })
+
+  it('pays on a resize what fell due while the list was not drawn', () => {
+    const list = listOf([0, 100, 200])
+    list.scrollTo(150)
+    list.owner.onRender(KEYS)
+    vi.advanceTimersByTime(1000)
+    list.track.drawn = false
+    list.starts[1] = 130
+    list.starts[2] = 230
+    list.owner.onRender(KEYS)
+    expect(list.scroller.scrollTop).toBe(150)
+
+    list.track.drawn = true
+    list.owner.onResize()
+
+    expect(list.scroller.scrollTop).toBe(180)
   })
 
   it('owes nothing for a row growing below the top of the view, whatever is owed already', () => {
