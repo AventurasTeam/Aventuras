@@ -248,7 +248,7 @@ describe('httpCallSink', () => {
     const end = { endedAt: 2, durationMs: 1 }
     const response = { status: 200, responseHeaders: {} }
     const legal: HttpCall[] = [
-      { ...request, state: 'in_flight' },
+      { ...request, state: 'in_flight', requestBody: 'x' },
       { ...request, ...end, ...response, state: 'completed' },
       { ...request, ...end, ...response, state: 'completed', streamed: true, bodyCaptured: false },
       { ...request, ...end, state: 'failed', error: 'reset' },
@@ -301,6 +301,12 @@ describe('httpCallSink', () => {
     const marked = { ...request, ...end, ...response, state: 'completed' } as const
     // @ts-expect-error a strip takes at least one body
     refused.push({ ...marked, bodiesEvicted: true, evictedBodies: {} })
+    const stripped = { ...marked, bodiesEvicted: true, evictedBodies: { request: true } } as const
+    legal.push({ ...stripped, requestBody: undefined, responseBody: undefined })
+    // @ts-expect-error a stripped row holds no request body
+    refused.push({ ...stripped, requestBody: 'x' })
+    // @ts-expect-error nor a response body
+    refused.push({ ...stripped, responseBody: 'x' })
     const streamed = { ...request, ...end, ...response, streamed: true } as const
     // @ts-expect-error an uncaptured body isn't stored
     refused.push({ ...streamed, state: 'completed', bodyCaptured: false, responseBody: 'x' })
@@ -309,8 +315,8 @@ describe('httpCallSink', () => {
     // @ts-expect-error a call completes with a status
     httpCallSink.completeCall('c1', { responseHeaders: {} })
 
-    expect(legal).toHaveLength(7)
-    expect(refused).toHaveLength(15)
+    expect(legal).toHaveLength(8)
+    expect(refused).toHaveLength(17)
   })
 
   it('is a no-op while diagnostics are disabled', () => {
