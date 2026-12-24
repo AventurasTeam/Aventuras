@@ -1,6 +1,6 @@
 import { expect, userEvent, waitFor } from 'storybook/test'
 
-// Play helpers over what a row draws, shared by the two rows' stories.
+// Play helpers over what a row draws.
 
 export const box = (element: Element) => element.getBoundingClientRect()
 export const spread = (values: number[]) => Math.max(...values) - Math.min(...values)

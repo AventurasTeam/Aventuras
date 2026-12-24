@@ -20,7 +20,6 @@ type ChipColors = { container: string; label: string }
 
 const OUTLINE: ChipColors = { container: 'border-border-strong bg-bg-base', label: 'text-fg-muted' }
 
-// Each colour tone is its token with its `-fg` pair, as Tag's filled tones; neutral inverts.
 const FILLED: Readonly<Record<ChipTone, ChipColors>> = {
   neutral: { container: 'border-fg-primary bg-fg-primary', label: 'text-bg-base' },
   success: { container: 'border-success bg-success', label: 'text-success-fg' },
@@ -55,7 +54,6 @@ export function Chip({
 }: ChipProps) {
   const hitSlop = useChipHitSlop()
   const interactive = onPress != null
-  // A static colour chip is a status, so it shows its colour; a static neutral one stays outlined.
   const filled = selected || (tone !== 'neutral' && !interactive)
   const colors = filled ? FILLED[tone] : OUTLINE
   const baseClass = cn(

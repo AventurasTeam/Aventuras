@@ -1,7 +1,7 @@
 import { NavigationContext } from '@react-navigation/native'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { ExternalLink } from 'lucide-react-native'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -22,6 +22,7 @@ import { t } from '@/lib/i18n'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { CallLogRow } from './call-log-row'
+import type { RowActionProps } from '../row-disclosure'
 import { atTime } from '../stories/at-time'
 import {
   box,
@@ -136,8 +137,7 @@ function onlyCallId(): string {
 
 type HarnessProps = {
   showActionChip?: boolean
-  trailingAction?: ReactNode
-  sheetAction?: { label: string; onPress: () => void }
+  rowAction?: RowActionProps
   onExpandedChange?: (expanded: boolean) => void
   /** A host that keeps every row open, whatever a row reports. */
   heldOpen?: boolean
@@ -146,8 +146,7 @@ type HarnessProps = {
 /** Every call in the buffer, each row with its own open state, reading the live row. */
 function RowsHarness({
   showActionChip = true,
-  trailingAction,
-  sheetAction,
+  rowAction,
   onExpandedChange,
   heldOpen = false,
 }: HarnessProps) {
@@ -172,8 +171,7 @@ function RowsHarness({
           expanded={heldOpen || open.has(call.id)}
           onExpandedChange={(expanded) => toggle(call.id, expanded)}
           showActionChip={showActionChip}
-          trailingAction={trailingAction}
-          sheetAction={sheetAction}
+          {...rowAction}
         />
       ))}
     </View>
@@ -184,6 +182,10 @@ const hubNavigation = stubNavigation(true)
 const trailingPress = fn()
 const sheetPress = fn()
 const phoneExpanded = fn()
+const ROW_ACTION: RowActionProps = {
+  trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
+  sheetAction: { label: ACTION_LABEL, onPress: sheetPress },
+}
 
 const meta: Meta<typeof RowsHarness> = {
   title: 'Compounds/Diagnostics/CallLogRow',
@@ -649,7 +651,7 @@ export const NoActionIdShowsTheEmptyChip: Story = {
 export const TrailingActionBesideTheTrigger: Story = {
   args: {
     showActionChip: false,
-    trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
+    rowAction: ROW_ACTION,
   },
   beforeEach: () => {
     trailingPress.mockClear()
@@ -733,7 +735,7 @@ export const ColumnsAlignAcrossChips: Story = {
 export const ColumnsAlignWithATrailingAction: Story = {
   globals: { density: 'comfortable' },
   args: {
-    trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
+    rowAction: ROW_ACTION,
   },
   beforeEach: seedColumns,
   play: async () => {
@@ -828,8 +830,7 @@ export const TabletExpandsInline: Story = {
 export const PhoneRowOpensItsSheet: Story = {
   globals: { viewport: { value: 'mobile1' } },
   args: {
-    trailingAction: <IconAction icon={ExternalLink} label={ACTION_LABEL} onPress={trailingPress} />,
-    sheetAction: { label: ACTION_LABEL, onPress: sheetPress },
+    rowAction: ROW_ACTION,
     onExpandedChange: phoneExpanded,
   },
   beforeEach: () => {

@@ -33,15 +33,22 @@ const PHONE_PRESS_CLASS = cn(
 const CHIP_COLUMN_CLASS = 'w-20 shrink-0'
 const EXPANSION_CLASS = 'border-t border-border pb-row-y-md pl-12 pr-row-x-sm'
 
+/** A host's own action on a row, drawn per tier: a row that offers it at all offers both forms. */
+export type RowActionProps =
+  | {
+      /** Beside the trigger on tablet and desktop. An element: bare text crashes on native. */
+      trailingAction: ReactElement
+      /** In the phone Sheet's header; a press closes the Sheet first. */
+      sheetAction: { label: string; onPress: () => void }
+    }
+  | { trailingAction?: undefined; sheetAction?: undefined }
+
 function RowActionChip({ actionId }: { actionId?: string }): ReactElement {
+  if (actionId === undefined) return <ActionIdChip />
   return (
     <ActionIdChip
       actionId={actionId}
-      onPress={
-        actionId === undefined
-          ? undefined
-          : () => void diagnosticsHubStore.arrive({ tab: 'turns', actionId }, db)
-      }
+      onPress={() => void diagnosticsHubStore.arrive({ tab: 'turns', actionId }, db)}
     />
   )
 }
@@ -54,7 +61,7 @@ export function RowControls({
 }: {
   actionId?: string
   showActionChip: boolean
-  trailingAction?: ReactNode
+  trailingAction?: ReactElement
 }): ReactElement | null {
   if (!showActionChip && trailingAction === undefined) return null
   return (

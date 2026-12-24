@@ -14,7 +14,14 @@ import { cn } from '@/lib/utils'
 
 import { formatClock, formatDuration, statusBucket } from '../format'
 import { PulseDot } from '../pulse-dot'
-import { PhoneRow, RowControls, RowDisclosure, TIME_CLASS, useRowSheet } from '../row-disclosure'
+import {
+  PhoneRow,
+  RowControls,
+  RowDisclosure,
+  TIME_CLASS,
+  useRowSheet,
+  type RowActionProps,
+} from '../row-disclosure'
 import { RowChip, RowText } from '../row-text'
 import { CallLogExpansion } from './call-log-expansion'
 import { statusBucketTone } from './call-log-model'
@@ -25,11 +32,7 @@ export type CallLogRowProps = {
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   showActionChip: boolean
-  /** Beside the trigger on tablet and desktop; on phone the same action is `sheetAction`. */
-  trailingAction?: ReactNode
-  /** One header action in the phone Sheet; a press closes the Sheet first. */
-  sheetAction?: { label: string; onPress: () => void }
-}
+} & RowActionProps
 
 const CALL_ROW_TEST_ID = 'diagnostics-call-row'
 const IN_FLIGHT_DURATION = '——'

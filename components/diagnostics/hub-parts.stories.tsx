@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import type { ComponentProps } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -139,18 +140,13 @@ export const StaticActionIdChip: Story = {
   },
 }
 
-const pressEmpty = fn()
-
-/** Without an id: the dashed placeholder, never pressable, even with `onPress` given. */
+/** Without an id: the dashed placeholder, never pressable. */
 export const EmptyActionIdChip: Story = {
   // Compact and regular give the neighbouring padding token the same pixels as Chip's.
   globals: { density: 'comfortable' },
-  beforeEach: () => {
-    pressEmpty.mockClear()
-  },
   render: () => (
     <View className="flex-row items-center gap-2">
-      <ActionIdChip onPress={pressEmpty} />
+      <ActionIdChip />
       {/* The geometry the placeholder has to match. */}
       <Chip tone="info">{SHORT_ID}</Chip>
     </View>
@@ -166,8 +162,11 @@ export const EmptyActionIdChip: Story = {
     for (const property of ['paddingLeft', 'borderTopWidth', 'borderTopLeftRadius'] as const) {
       await expect(getComputedStyle(box)[property]).toBe(getComputedStyle(chip)[property])
     }
-    await userEvent.click(box)
-    await expect(pressEmpty).not.toHaveBeenCalled()
+
+    // Held by `pnpm typecheck`: the placeholder would drop a press silently.
+    // @ts-expect-error `onPress` needs an `actionId`.
+    const pressable: ComponentProps<typeof ActionIdChip> = { onPress: () => {} }
+    await expect(pressable.actionId).toBeUndefined()
   },
 }
 
