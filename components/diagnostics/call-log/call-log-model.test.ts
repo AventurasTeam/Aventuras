@@ -161,6 +161,16 @@ describe('callMatches', () => {
     expect(callMatches(completed('a', 200), slot({ search: '"content":"hello mira"' }))).toBe(true)
   })
 
+  it('finds quoted dialogue and a backslash as typed, though the body holds them escaped', () => {
+    const content = '"Hello," Mira said, and opened C:\\Notes.'
+    const call = completed('a', 200, {
+      requestBody: JSON.stringify({ messages: [{ role: 'user', content }] }),
+    })
+    expect(callMatches(call, slot({ search: '"hello," Mira' }))).toBe(true)
+    expect(callMatches(call, slot({ search: 'c:\\notes' }))).toBe(true)
+    expect(callMatches(call, slot({ search: '"hello" Mira' }))).toBe(false)
+  })
+
   it('ignores the spaces around the search text, and passes every call for spaces alone', () => {
     expect(callMatches(completed('a', 200), slot({ search: ' hello mira ' }))).toBe(true)
     expect(callMatches(completed('a', 200), slot({ search: '   ' }))).toBe(true)

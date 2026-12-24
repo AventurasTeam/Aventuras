@@ -84,7 +84,10 @@ function matchesSearch(call: HttpCall, search: string): boolean {
   const needle = search.trim().toLowerCase()
   if (needle === '') return true
   const text = searchTextOf(call)
-  return text.url.includes(needle) || text.body.includes(needle)
+  if (text.url.includes(needle) || text.body.includes(needle)) return true
+  // A body is JSON text: dialogue typed as it reads has its quotes held as `\"`.
+  const escaped = JSON.stringify(needle).slice(1, -1)
+  return escaped !== needle && text.body.includes(escaped)
 }
 
 export function callMatches(call: HttpCall, slot: CallLogSlot): boolean {
