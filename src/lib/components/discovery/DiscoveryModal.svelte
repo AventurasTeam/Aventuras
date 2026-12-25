@@ -1,7 +1,9 @@
 <script lang="ts">
   import { X, Search, Loader2, Filter, Check, EyeOff, Eye, Blend, Globe } from '@lucide/svelte'
   import {
+    cardKey,
     discoveryService,
+    mergeCards,
     type DiscoveryCard,
     type SearchResult,
   } from '#lib/services/discovery/index.ts'
@@ -163,7 +165,7 @@
         result = await discoveryService.search(activeProviderId, searchOptions, mode)
       }
 
-      results = result.cards
+      results = mergeCards(result.cards)
       hasMore = result.hasMore
       currentPage = result.nextPage || 1
     } catch (error) {
@@ -196,7 +198,7 @@
         currentPage = result.nextPage || currentPage + 1
       }
 
-      results = [...results, ...result.cards]
+      results = mergeCards(results, result.cards)
       hasMore = result.hasMore
     } catch (error) {
       console.error('[Discovery] Load more error:', error)
@@ -557,7 +559,7 @@
           <div
             class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
           >
-            {#each results as card (card.id)}
+            {#each results as card (cardKey(card))}
               <DiscoveryCardComponent
                 {card}
                 onImport={handleImport}
