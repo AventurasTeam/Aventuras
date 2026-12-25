@@ -35,7 +35,8 @@ const HOLD = { minIndexForVisible: 0 }
 // to the end of those. VirtualizedList measures its next batch on the same 50 ms default.
 const FOCUS_RETRY_MS = 50
 // Two viewports either side: the default 21 would mount well over a hundred rows.
-const WINDOW_SIZE = 5
+const OVERSCAN_VIEWS = 2
+const WINDOW_SIZE = 1 + 2 * OVERSCAN_VIEWS
 // FlatList's own count, and one no view shows more collapsed rows than: a longer list can't fit.
 const INITIAL_ROWS = 10
 const INITIAL_ROWS_SHORT = 40
@@ -141,6 +142,11 @@ export function HubRowList<T>({
   const [hasFit, setHasFit] = useState(false)
   const fits = laidOut && contentHeight > 0 && !scrolls && items.length <= INITIAL_ROWS_SHORT
   if (!hasFit && fits) setHasFit(true)
+  // FlatList keeps its first rows mounted however far down it is, and sizes the gap below them from
+  // an average height. A row leaving the window can then move the content, the anchoring moves it
+  // back, and the row returns, for ever. Until the window leaves the top there is no gap.
+  const [leftTop, setLeftTop] = useState(false)
+  const firstRows = hasFit ? INITIAL_ROWS_SHORT : INITIAL_ROWS
   const scrollEnd = laidOut ? Math.max(0, contentHeight - viewHeight) : 0
   const latest = useRef({ items, keyOf, onExpandedChange, onFocusDone, scrollEnd })
   useLayoutEffect(() => {
@@ -266,10 +272,13 @@ export function HubRowList<T>({
         // can't scroll sends none, nor does one detached under another screen.
         maintainVisibleContentPosition={scrolls && routeFocused ? scrollAnchor(holding) : undefined}
         windowSize={WINDOW_SIZE}
-        initialNumToRender={hasFit ? INITIAL_ROWS_SHORT : INITIAL_ROWS}
+        initialNumToRender={leftTop ? 0 : firstRows}
         onLayout={(event) => setViewHeight(event.nativeEvent.layout.height)}
         onContentSizeChange={(_, height) => setContentHeight(height)}
-        onScroll={standOffTop.onScroll}
+        onScroll={(event) => {
+          standOffTop.onScroll(event)
+          setLeftTop(laidOut && event.nativeEvent.contentOffset.y > OVERSCAN_VIEWS * viewHeight)
+        }}
         onScrollBeginDrag={onScrollBeginDrag}
         onScrollEndDrag={() => standOffTop.onDrag(false)}
         // The row is below the last measured one, where the content ends. An estimate from the

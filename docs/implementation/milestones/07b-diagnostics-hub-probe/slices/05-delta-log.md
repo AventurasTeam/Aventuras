@@ -1179,10 +1179,10 @@ on an i9-12900K with Node 24.22.3. The plans are shortened:
   ([triage](../../../triage.md)). What follows from it:
   - **Known limit:** the loaded rows grow with the writes while the tab
     stays open, from 50 to 350 over a 300-delta close. The cost is under
-    [Monitor outcomes](#monitor-outcomes), M1. A growing list also makes
-    it likelier that the native list never comes to rest after a landing
-    ([triage](../../../triage.md), the native `HubRowList`'s scroll
-    faults).
+    [Monitor outcomes](#monitor-outcomes), M1. A growing list also
+    brought out a native list that never came to rest after a landing,
+    fixed in `row-list.native.tsx`: FlatList's first rows, kept mounted
+    far above, made the gap below them the wrong size by 20 dp here.
   - On the emulator both cases hold: the viewer stays open, and the same
     rows stay in view, 82 to 88 px lower after 40 writes in four bursts
     and 147 px after 40 at once, where a row is 334 px high.

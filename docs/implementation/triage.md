@@ -636,20 +636,12 @@ slice-planning gate forces its resolution before that slice is planned.
     300 rows loaded, it took about 6 s, with blank frames in between (the
     emulator, 2026-12-25, in Slice 7b.5). Nothing sends an arrival into
     the Delta log before Slice 7b.6. The fix: not chosen.
-  - After some landings the list never comes to rest: it renders about 25
-    times a second, on about 25% of a core of JS, and the rows can tremble
-    by 1 px. It ran for 40 s at least in one run; the next landing or a
-    small scroll ends it. To bring it out: the Delta log with 50 rows
-    loaded, scrolled to their end, then bursts of 10 rows. It began at 80
-    rows in 4 runs of 4, and at 130, by 40 rows at once, in 2 of 2; one
-    row at a time never did it, in 12 landings from further up. The Delta
-    log's refresh reads down to its last loaded row, so the list grows,
-    which makes this likelier: under the old rule it showed once in 33
-    landings. The Call log never showed it. The cause is inferred, not
-    proven: FlatList's window takes a row in and out while the anchoring
-    moves the content by a pixel. Seen on the emulator (2026-12-25, in
-    Slice 7b.5); a real phone and TalkBack weren't tried. The fix: not
-    chosen.
+  - With a hardware keyboard, a row focused far above the view could keep
+    the list from coming to rest: FlatList keeps the rows around it
+    mounted, as it kept its first rows before Slice 7b.5's review, and
+    sizes the gap below them from an average height. Read from source,
+    not tried. The fix: start that gap at the end of the row above it, in
+    `VirtualizedList`, which is a patch.
 
 - **On desktop a long Delta log arrival shows before it has settled.**
   For about 250 ms it shows its first rows, some unnamed. The rows are
