@@ -9,6 +9,8 @@ import { HUB_INITIAL_STATE, type HubState, type HubTabId } from '@/lib/stores'
 
 import { CallLogBadge } from './call-log/call-log-badge'
 import { CallLogTab } from './call-log/call-log-tab'
+import { DeltaLogBadge } from './delta-log/delta-log-badge'
+import { DeltaLogTab } from './delta-log/delta-log-tab'
 import { LogsBadge } from './logs/logs-badge'
 import { LogsTab } from './logs/logs-tab'
 import type { placeholderEntry } from './placeholder-tab'
@@ -25,6 +27,8 @@ vi.mock('@/components/ui/empty-state', async () => {
 })
 vi.mock('./call-log/call-log-tab', () => ({ CallLogTab: () => null }))
 vi.mock('./call-log/call-log-badge', () => ({ CallLogBadge: () => null }))
+vi.mock('./delta-log/delta-log-tab', () => ({ DeltaLogTab: () => null }))
+vi.mock('./delta-log/delta-log-badge', () => ({ DeltaLogBadge: () => null }))
 vi.mock('./logs/logs-tab', () => ({ LogsTab: () => null }))
 vi.mock('./logs/logs-badge', () => ({ LogsBadge: () => null }))
 
@@ -91,7 +95,7 @@ describe('HUB_TABS', () => {
     expect(activeTabOf(HUB_INITIAL_STATE)).toBe('turns')
   })
 
-  it.each(['probe', 'turns', 'deltas'] as const)(
+  it.each(['probe', 'turns'] as const)(
     'renders the %s placeholder as its own empty state, with no badge',
     (id) => {
       const entry = entryOf(id)
@@ -116,6 +120,8 @@ describe('placeholderEntry', () => {
     assertType<PlaceholderId>('calls')
     // @ts-expect-error — so is Logs.
     assertType<PlaceholderId>('logs')
+    // @ts-expect-error — and the Delta log.
+    assertType<PlaceholderId>('deltas')
   })
 })
 
@@ -190,5 +196,15 @@ describe('the Logs entry', () => {
     expect(logs.Body).toBe(LogsTab)
     expect(logs.Badge).toBe(LogsBadge)
     expect(logs.storyAnchored).toBe(false)
+  })
+})
+
+describe('the Delta log entry', () => {
+  it('mounts the Delta log tab and its badge, anchored to the story, with no step back', () => {
+    const deltas = entryOf('deltas')
+    expect(deltas.Body).toBe(DeltaLogTab)
+    expect(deltas.Badge).toBe(DeltaLogBadge)
+    expect(deltas.storyAnchored).toBe(true)
+    expect(deltas.back).toBeUndefined()
   })
 })

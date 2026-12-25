@@ -27,6 +27,8 @@ vi.mock('@/components/ui/empty-state', () => ({}))
 // The strip imports the registry, which loads each tab's body and badge.
 vi.mock('./call-log/call-log-tab', () => ({ CallLogTab: () => null }))
 vi.mock('./call-log/call-log-badge', () => ({ CallLogBadge: () => null }))
+vi.mock('./delta-log/delta-log-tab', () => ({ DeltaLogTab: () => null }))
+vi.mock('./delta-log/delta-log-badge', () => ({ DeltaLogBadge: () => null }))
 vi.mock('./logs/logs-tab', () => ({ LogsTab: () => null }))
 vi.mock('./logs/logs-badge', () => ({ LogsBadge: () => null }))
 const tier = vi.hoisted(() => ({ current: 'tablet' }))
