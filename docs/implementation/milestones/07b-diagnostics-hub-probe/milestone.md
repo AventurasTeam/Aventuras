@@ -156,10 +156,10 @@ planning pass with its own audit, which starts from this:
     branch of the story. It moves the selection to that capture's branch,
     as an inspector arrival does.
   - `Not in the story now` needs each capture's reply looked up by its
-    create delta. `deltas` has no index on `action_id` unless 7b.5 adds
-    one; the way that needs none goes, on each of the story's branches,
-    from `target_entry_id` to the next reply, then to its create through
-    `deltas_chain_idx`.
+    create delta. `deltas` has no index on `action_id` (7b.5 measured its
+    reads and added none), so the lookup goes, on each of the story's
+    branches, from `target_entry_id` to the next reply, then to its create
+    through `deltas_chain_idx`.
   - An edit of several budgets at once, which `Use current budgets`
     sends, can mark `entities`, `lore` and `happenings` in one result,
     each with its own reason; and a refused `chapters` marks
@@ -350,10 +350,14 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   same badge component through the Select's row renderer
   (`components/ui/select.tsx:540`, `:773-787`); it doesn't reuse
   `DetailTabs`, which takes counts as numbers. A badge reads stores or runs a query of its
-  own (the delta log's counts a table) and uses no React context but
+  own (the delta log's counts a table) and needs no React context but
   the query client's, whose provider sits above both portal hosts. The
   phone Sheet's rows render in a portal that drops every other context,
-  the navigation context included, so a badge may call no focus hook.
+  the navigation context included, so a badge calls no hook that needs
+  one (`useIsFocused`, `useFocusEffect`). It may read the focus through
+  `useIsRouteFocused`, which always reads focused in that portal: the
+  delta log's count does, to rest while another screen covers the hub.
+  Catching up on return comes from the hub store's `focusTick` (below).
   All five render the pill the shell exports, `HubTabBadge`. Canon gives two answers for the
   tablet form (the hub doc says a strip, the tabs pattern says a Select
   above three tabs); 7b.4 settles it and corrects the one that loses. A
@@ -415,9 +419,9 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
   else.
 - **The hub's focus is a store value.** The route's own focus effect
   bumps a counter in the hub store, and anything that must refetch when
-  the hub regains focus subscribes to that counter. A focus hook needs
-  a navigation context, which a badge in the phone Select or in
-  Storybook doesn't have
+  the hub regains focus subscribes to that counter. `useIsFocused` and
+  `useFocusEffect` need a navigation context, which a badge in the phone
+  Select or in Storybook doesn't have
   (`hooks/use-master-detail-back.ts:17-19`).
 - **The hub's branch reads never touch the reader's.** The branches
   store holds one story at a time and a refresh replaces it
@@ -454,7 +458,9 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
 
   The destination tab consumes the arrival once, applies canon's nudge
   rule, and keeps the `actionId` as its Turn tag until the user clears
-  it.
+  it. It passes the arrival it applied, `consumeArrival(held)`, which
+  does nothing once a newer one has replaced it: a body reads the
+  database first, and an arrival that lands meanwhile must survive.
 
   An arrival into the inspector also moves the selection, and 7b.4's
   store call owns that: it sets the branch from the run's capture or
@@ -591,29 +597,28 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
   one row (`lib/history/query.ts:149-152`,
   `lib/history/link-ends.ts:28-31`), and hands the matching ids to SQL
   after a 250 ms debounce. The hub has no such map. 7b.5 loads one per
-  branch in scope, once per scope and per refresh, never per
+  branch in scope and keeps it until the next refresh, never per
   keystroke, and matches substrings, as canon's Tab 5 filter says,
   where World matches word starts. Its id list keys branch, table and
   row id together: a row renamed on one fork must not match, or miss,
   the other branch's rows. Its field-path arm keeps World's
   label-matched paths and drops the arm that matches old field values
-  (`query.ts:61-66`, `:133-139`), which canon excludes for the hub. A
-  deleted row's name lives only in its delete delta's payload, and an
-  entry's label is an ordinal, not a column; 7b.5's planning settles
-  how far the match reaches into those.
+  (`query.ts:61-66`, `:133-139`), which canon excludes for the hub. The
+  match reaches whatever name a row shows, ruled at 7b.5's planning: a
+  deleted row's from its delete delta's payload, and an entry's label.
 - **A focus arrival reads down to its row.** A jump always carries the
   row's action id, and the arrival applies it as the Turn tag, so the
   read is already narrowed to that action's deltas. The arrival first
   reads the focus row itself by `(branchId, id)`: the nudges need its
   source, table and time, which the arrival doesn't carry, and the
   free-text filter is tested against it. A row the free text hides
-  shows the arrived-empty state with no paging. Otherwise the list
-  loads from the top of the filtered read until the row is in or the
+  shows an empty state that names the text, with no paging. Otherwise
+  the list loads from the top of the filtered read until the row is in or the
   read ends. It never starts mid-log: paging runs one way everywhere in
   the app, and no list here prepends rows. One action can hold many
   deltas (a chapter close writes every tool call under one id, and
-  `All branches` repeats each copy), so 7b.5's measurement includes
-  this read and its index decision covers `action_id`.
+  `All branches` repeats each copy), so 7b.5 measured this read too: it
+  needs no index on `action_id`.
 - **Lookups come from the database, per row branch (R1).** One loader
   takes a branch and the ids a page of rows refers to, and returns live
   names for entities, lore, threads and happenings, entry labels,
@@ -622,15 +627,18 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
   hub never reads names from the working-set stores, which hold one
   branch (`components/history/history-tab.tsx:54-71`) and would mark
   every other branch's refs deleted
-  (`baseRef` in `lib/history/diff-prose.ts`). Entry labels may reuse
-  `readEntryIndex` (`lib/entry-refs/read.ts:109`).
+  (`baseRef` in `lib/history/diff-prose.ts`). Entry labels come from a
+  read of `(id, position)` by id, not from `readEntryIndex`, which reads
+  every entry of the branch with its excerpt.
 - **Refresh.** The query layer refetches, once per burst, on the
   pipeline bus's delta events, on `onLogRewritten`
   (`lib/actions/delta/post-commit-hook.ts:9`) and on the hub regaining
   focus, which it reads from the hub store's counter (C2), not from a
   focus hook. A bus delta event names no branch
   (`lib/pipeline/types.ts:89-91`), so any delta event refetches the open
-  scope. Those three cover every writer that can run while the hub is
+  scope. While another screen covers the hub, neither a delta event nor
+  a rewritten log refetches it, and the regained focus catches it up.
+  Those three triggers cover every writer that can run while the hub is
   open: a run's writes reach the bus, a redo from a toast and a
   reversal fire `onLogRewritten`, a second window can't exist under the
   single-instance lock, and boot recovery ends before any screen.
@@ -647,8 +655,9 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
   fake ones.
 - **`DeltaLogRow`** (`components/compounds/delta-log-row.tsx`) gains
   the optional `branchLabel` on its `delta` prop, as the pattern doc
-  has it, with its accessible-label keys, and nothing else. World's, Plot's and the review window's rows pass
-  nothing and don't change.
+  has it, with its accessible-label keys, and an optional
+  `cutFieldPathFirst`. World's, Plot's and the review window's rows pass
+  neither and don't change.
 - **A hub row's controls sit in its footer (R2).** The row's press
   opens the Raw JSON Sheet. Canon draws the turn chip nested inside
   that button, which the row pattern forbids: a control in a
@@ -658,7 +667,8 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
   inspector the `↗`. The row passes `entryId: null`, as the review
   window's rows do, and the footer names the entry.
 - **The entry link (R2).** It shows when a reader of the row's branch
-  is in the navigation stack beneath the hub. A press sets `entry` on
+  is in the navigation stack beneath the hub and that branch is the open
+  story's (`currentStoryStore`). A press sets `entry` on
   that reader's route and dismisses to it, as `useSurfaceNavigate` does
   for a matched route (`hooks/use-surface-navigate.ts:62-72`), never by
   its push at `:74`. The reader re-reads `entry` when the param
@@ -671,19 +681,20 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
   the rows mount and again each time the hub regains focus, from the hub
   store's counter (C2), and the match is resolved again at the press: a
   story opened above a covered hub drops the other story's screens from
-  beneath it. A reader in the stack is on its story's current branch,
-  since a branch switch replaces the stack, so no separate
-  current-branch test is made; 7b.5's planning settles
-  [one path that breaks this](./slices/05-delta-log.md#open-questions).
+  beneath it. The open branch is read at the same three moments. A screen
+  with unsaved edits can keep another story's screens in the stack
+  (`hooks/use-replace-story-stack.ts`), and a reader opens its story only
+  as it mounts, so a link to that one would land on a reader with no open
+  story.
 
   The link opens no story and resets no stack. Opening a story from the
   hub needs the library's own recovery for a story that won't open and a
   rule for unsaved edits beneath, and replacing the hub with a reader
-  leaves a second reader over the first. The stack holds one story's
-  screens at a time
+  leaves a second reader over the first. The link goes only to a reader
+  of the open story
   ([Stack-aware Return](../../../ui/principles.md#stack-aware-return)),
-  so a dismiss to its reader stays in the story and the hub mounts no
-  leave guard of its own. The inspector's Deltas rows get the same link
+  so a dismiss to it stays in the story and the hub mounts no leave
+  guard of its own. The inspector's Deltas rows get the same link
   from the same host.
 
 - **The exported row host** takes the same three props as 7b.4's rows
@@ -693,7 +704,8 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
   needs each entry's create position in the log, which no read gives.
   7b.6 adds `readTurnBoundaries` to 7b.5's query module, the one read
   of `deltas` 7b.5 doesn't write, and its plan must use the chain
-  index (`lib/db/system/system.table.ts:90-94`).
+  index, `deltas_chain_idx`; `deltas` has one other,
+  `deltas_log_position_uniq`.
 - **The refresh is a hook other reads join.** 7b.5 exports its three
   triggers as one hook that takes a callback, so the inspector's reads
   refetch on the same bursts instead of subscribing a second time.
@@ -1005,10 +1017,10 @@ carries its side of those pairs.
   changes `use-diff-outcomes.ts`. 7b.5 follows 7b.3, so no pair.
 - **`lib/actions/delta/apply-delta-action.ts` and both
   `action-port.ts` files:** 7b.1, for C6.
-- **Migrations.** 7b.2 adds one, which recreates `probe_captures`, and
-  7b.5 may add one, an index on `deltas`, only if its measurement asks
-  for it. Each is generated last, on current `main`, so after Milestone
-  7's one migration, `0026_m7_reader_font_scale`. Of those and Milestone
+- **Migrations.** 7b.2 adds one, which recreates `probe_captures`. 7b.5
+  adds none: its measurement asked for no index on `deltas`. 7b.2's is
+  generated last, on current `main`, so after Milestone
+  7's one migration, `0026_m7_reader_font_scale`. Of it and Milestone
   7c's
   [Slice 7c.5](../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)'s
   (the lore cap column on `app_settings`), each that merges is
@@ -1094,8 +1106,9 @@ docs are written.
   a measured query, and a component test of the arrival over 10,000
   rows. 7b.6: the jump itself, end to end.)
 - **A row opens its entry.** With a reader of the row's branch beneath
-  the hub, the footer link lands that reader on the entry and Back from
-  there doesn't return to the hub. Opened from the library, and with a
+  the hub, and that branch the open one, the footer link lands that
+  reader on the entry and Back from there doesn't return to the hub.
+  Opened from the library, and with a
   different story beneath, the row has no link. (7b.5: E2E for the
   first, stories for the other two.)
 - **The inspector follows a run live.** Opened during a chapter
@@ -1189,7 +1202,9 @@ docs are written.
     press replace the hub, the second added opening a story from the
     library, and the navigation code supports neither safely; the last
     dropped a current-branch test that a reader in the stack already
-    implies. Canon: `diagnostics.md` (Row tap behavior, Tab 2's Deltas,
+    implies. 7b.5's planning put a test of the open story's branch back,
+    for the one path where it doesn't (C4).
+    Canon: `diagnostics.md` (Row tap behavior, Tab 2's Deltas,
     Tab 5's Implementation notes and Mobile expression),
     `delta-log-row.md` (Click behavior, which still points at the
     roadmap; Used by; the meta line's entry ref), and the `parked.md`
@@ -1220,7 +1235,11 @@ docs are written.
   on desktop and Android (C6). 7b.2: the identity run (C5). 7b.5: the
   delta query's cost on a 10,000-delta story and whether it needs an
   index migration, since `deltas` has no index on `created_at` or
-  `action_id` and no `story_id` (`lib/db/system/system.table.ts:90-94`).
+  `action_id` and no `story_id`. Settled: a desktop bench on an
+  in-memory database, with no IPC hop, puts every page, count, focus and
+  inspector read at a median under 4 ms, and the free text's name map at
+  about 20 ms for one branch and 35 ms for two, mostly mapping and naming
+  in JS, so `deltas` keeps its two indexes.
 - **What Milestone 7c takes from this one.** `TurnCaptureSummary` and
   `recordSummary`, for two sites: its Regenerate summary slice records
   the `chapter-summary-regen` variant, and its prompt-budget work moves

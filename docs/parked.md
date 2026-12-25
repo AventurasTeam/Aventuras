@@ -710,15 +710,15 @@ are built.
 #### A chapter update's undo payload keeps unchanged columns
 
 `updateChapter` (`lib/actions/chapters/register.ts`) records every
-column it names, where lore's handler drops the unchanged ones, because
-History reads an undo payload's keys as the fields that changed.
-Nothing reads a chapter's today: its only user caller, `saveChapter`,
-names only columns that changed (`lib/chapters/chapter-draft.ts`),
-History reads entities, lore, threads and happenings only, and no M5
-slice adds chapters to it. Threads and happenings keep unchanged columns
-too; Slice 5.5b owns those. **Revisit signal:** chapters joining History
-or the delta-log browser, or an `updateChapter` caller that doesn't
-pre-diff. Routed from triage 2026-11-07.
+column it names, where the lore, thread and happening handlers drop the
+unchanged ones, because History and the Diagnostics Hub's delta log read
+an undo payload's keys as the fields that changed. The delta log lists
+chapter rows, and none misreads today: `saveChapter` names only columns
+that changed (`lib/chapters/chapter-draft.ts`), and a close's report
+phase names `closeReport` alone
+(`lib/pipeline/definitions/chapter-close-report.ts`).
+**Revisit signal:** an `updateChapter` caller that doesn't pre-diff.
+Routed from triage 2026-11-07.
 
 #### Per-field provenance metadata for `entities.state`
 
@@ -3550,8 +3550,8 @@ presets' "now" anchor.
 #### Diagnostics Delta log — cross-hub-out detail-pane navigation
 
 The [Tab 5 row-body tap](./ui/screens/diagnostics/diagnostics.md#row-tap-behavior)
-opens the Raw JSON viewer Sheet (stays in hub for `undo_payload`
-inspection), and the row's footer links back to its entry in a reader
+opens the Raw JSON viewer Sheet (stays in hub, on the stored delta),
+and the row's footer links back to its entry in a reader
 beneath the hub. Nothing in the hub opens a row's target (the entity,
 lore, thread or happening) in World or Plot. Outside it, World's and
 Plot's own History rows open their entry in the reader, since the

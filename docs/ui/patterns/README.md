@@ -104,7 +104,7 @@ The split heuristic + when-to-add rules live in
   op-keyed badge (create / update / delete), pre-resolved target
   display name plus optional field path, host-rendered diff
   summary, source / entry-link / time meta. Used by World and
-  Plot history tabs and the future global delta-log surface.
+  Plot history tabs and the Diagnostics Hub's delta log.
 - [`data.md`](./data.md) — raw JSON viewer, import counterparts
   (file-based + Vault).
 - [`import-dialog.md`](./import-dialog.md) — pure-View Dialog that

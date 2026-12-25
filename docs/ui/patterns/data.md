@@ -27,9 +27,10 @@ Used by:
   (JSONBlock inline-use on tablet+ with Request / Response /
   Error sub-section split; Raw JSON viewer Sheet on phone
   tap-to-open with state-adaptive content)
-- [Diagnostics Hub · Delta log — undo_payload inspection](../screens/diagnostics/diagnostics.md#row-tap-behavior)
+- [Diagnostics Hub · Delta log — delta record inspection](../screens/diagnostics/diagnostics.md#row-tap-behavior)
   (Raw JSON viewer Sheet on row body tap, both desktop and
-  phone; header `Delta · <op> · <target> · <time>`)
+  phone, on the whole stored delta; header
+  `Delta · <op> · <target> · <time>`)
 
 ---
 

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { escapeRegExp, knownCopy } from '../harness/i18n'
+import { copyPattern, escapeRegExp, knownCopy } from '../harness/i18n'
 
 type HubTab = 'probe' | 'turns' | 'calls' | 'logs' | 'deltas'
 
@@ -41,4 +41,21 @@ export const diagnostics = {
   callStatus: (row: Locator): Locator => row.getByRole('img', { name: statusLabel() }),
 
   logRow: (page: Page, kind: string): Locator => hubRows(page, 'diagnostics-log-row', kind),
+
+  // The row with its footer, which sits outside the row's button (delta-log-row.md → Footer).
+  deltaRow: (page: Page, text: string | RegExp): Locator =>
+    hubRows(page, 'diagnostics-delta-row', text),
+  // A link only while the open story's reader sits beneath the hub on the row's branch.
+  deltaEntryLink: (row: Locator): Locator =>
+    row.getByRole('link', {
+      name: copyPattern('diagnostics:deltas.entryLink', { texts: ['entry'] }),
+    }),
+  deltaSearch: (page: Page): Locator =>
+    page.getByPlaceholder(knownCopy('diagnostics:deltas.search.placeholder'), { exact: true }),
+  // A segment Select's options are radios.
+  deltaScope: (page: Page, scope: 'branch' | 'all'): Locator =>
+    page.getByRole('radio', {
+      name: knownCopy(`diagnostics:deltas.filter.scopes.${scope}`),
+      exact: true,
+    }),
 }

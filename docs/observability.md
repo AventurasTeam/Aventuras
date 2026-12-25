@@ -459,15 +459,18 @@ convention, and the expectation that subsystems route through
   renders empty, which silently drops every world-time footer in the
   window), `pad_width_invalid`
 - `history.*` — the diff cache (`lib/history/diff-cache.ts`) and the
-  History tab (`components/history/history-tab.tsx`):
+  mistyped-value warning its two hosts share
+  (`components/history/use-mistyped-warnings.ts`, for World's and Plot's
+  History tabs and the Diagnostics Hub's delta log):
   `diff_walk_failed` (warn: a walk rejected, on a DB error or a target
   with no row, no head delete and no held copy, logged once for each
   delta it was asked for, with `branchId`, `deltaId` and `reason`; the
   row keeps its field-name summary, and the failure is remembered until
-  its branch's next eviction), `diff_prose_mistyped` (warn, from the
-  History tab: a walked entry holds a value that isn't its field's type,
+  its branch's next eviction), `diff_prose_mistyped` (warn, from that
+  file: a walked entry holds a value that isn't its field's type,
   so the row keeps its field-name summary; logged once for each walk
-  result, with `branchId`, `deltaId` and the first such `path`, so users
+  result, in the delta log only once its row is drawn, with `branchId`,
+  `deltaId` and the first such `path`, so users
   investigating why a row is less detailed than the others can find the
   cause; a path with no wording logs nothing) and
   `evict_listener_failed` (error: an eviction listener threw, with
@@ -594,7 +597,27 @@ convention, and the expectation that subsystems route through
   `history_load_failed` / `history_load_more_failed`
   (`components/history/use-history-chunks.ts` — a chunk load or a
   load-more rejected; a failed load-more keeps the rows already
-  shown and toasts), `world_story_load_failed` / `plot_story_load_failed` /
+  shown and toasts), `delta_log_load_failed` /
+  `delta_log_load_more_failed` (error,
+  `components/diagnostics/delta-log/use-delta-log-pages.ts`: a first
+  read of the delta log or a refresh, or a `Load older`, rejected, or
+  the read of the names its free text is matched against, with `scope` (`branch` or `story`), `branchIds` and `error`; a failed first
+  read shows the failed state with Retry, a failed refresh keeps the
+  rows, and a failed `Load older` keeps them and toasts),
+  `delta_log_count_failed` (error, `use-delta-log-count.ts` beside it:
+  the count behind the tab's badge and empty states rejected, with
+  `branchIds` and `error`; the badge keeps its last number, or shows
+  none before a first count, and a read that the next refresh superseded
+  logs nothing), `delta_lookups_failed` (error, `use-delta-lookups.ts`:
+  one branch's names and labels couldn't be read, with `branchId` and
+  `error`; its rows keep what they showed, at first the table's word
+  alone and no entry, and the branch isn't read again until the next
+  refresh), `delta_log_arrival_failed` (error,
+  `use-delta-log-arrival.ts`: the read of an arrival's focus row, or of
+  the names its free text is tested against, rejected, with `actionId`,
+  `branchId`, `deltaId` and `error`; the arrival keeps its Turn tag
+  alone, with no nudge, scroll or tint), `world_story_load_failed` /
+  `plot_story_load_failed` /
   `chapter_timeline_story_load_failed` (a cold mount's story open
   rejecting, `hooks/use-cold-open-story.ts`), `world_story_not_found` /
   `plot_story_not_found` / `chapter_timeline_story_not_found` (warn: the

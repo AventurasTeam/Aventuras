@@ -590,9 +590,9 @@ arrival, the captures, the delta row and the boundaries:
   resident: expand its turn, select the run, add its outcome to the
   chips if missing (the nudge rule, additive), scroll its row into
   view through the tree's `HubRowList` focus, on phone push the
-  detail, then call
-  `consumeArrival()`. A capture that evicted since shows the aged-out
-  state.
+  detail, then call `consumeArrival(held)` with the arrival it applied:
+  one that replaced it during the reads stays held and is applied next.
+  A capture that evicted since shows the aged-out state.
 - **`resolution: 'ready'`, a user-edit arrival.** Read the row through
   7b.5's `readDeltaRow(db, focusBranchId, focusDeltaId)` and the
   branch's boundaries, find the turn by the rule above, then land as a
@@ -605,7 +605,7 @@ arrival, the captures, the delta row and the boundaries:
   button.
 - **A state that can't land stays held.** The aged-out and dead-end
   states show while the arrival is held, and the next press in the tab
-  calls `consumeArrival()`, so the state goes with the next
+  calls `consumeArrival(held)`, so the state goes with the next
   interaction. 7b.4's `openTab`, a manual pick, `reset()`, an applied
   route param and a newer arrival drop it too.
 - **Outbound** (`↗`) leaves the slot as it is, so returning to the tab
@@ -740,10 +740,10 @@ task's files and its unordered pair with Milestone 7c on
   and the mouse Back button that leaves the hub with a detail pushed
   (recorded, not closed): [Slice 7b.4](./04-hub-shell-calls-logs.md).
 - The delta query layer (`readTurnDeltas`, `readDeltaRow` and the
-  rest), `useDeltaLogRefresh`, the lookups, `useDeltaRowViews`,
-  `DeltaLogHubRow` with its footer, turn chip and entry link, and any
-  index migration: [Slice 7b.5](./05-delta-log.md). This slice adds
-  `readTurnBoundaries` to that layer only (C4).
+  rest), `useDeltaLogRefresh`, the lookups, `useDeltaRowViews`, and
+  `DeltaLogHubRow` with its footer, turn chip and entry link:
+  [Slice 7b.5](./05-delta-log.md). This slice adds `readTurnBoundaries`
+  to that layer only (C4).
 - Force-cancel from the inspector, and free-text or time filters on
   the tree: parked until signal, as canon has them.
 - Cross-window aggregation on Electron: parked.
@@ -883,7 +883,7 @@ with `pnpm vitest run --project storybook <file>`. Story files are under
 17. `turns-tab.stories.tsx`, run arrivals seeded through `arrive` onto
     a branch of a ready story (no read) and the user-edit plans rendered
     from `planArrival`'s results: a landed arrival calls
-    `consumeArrival()` once; the aged-out state shows canon's copy with
+    `consumeArrival(held)` once; the aged-out state shows canon's copy with
     the short id and three buttons, each calling `arrive(…, db)` into
     its tab with the action id; while a plan is `wait` the body shows
     what it showed, with no loading line and no "Pick a story"; the
@@ -1068,6 +1068,14 @@ mutate, run, restore with `cp`; never `git stash`):
   close's burst of rows still jitters on Android is for the device check
   (criterion 21); the fallback is to hold inserts while scrolled away
   from the top and show them on return to it.
+- **An arrival into the Delta log can end before its row is reached.**
+  The native list steps down to a deep row for seconds, about 6 s to one
+  250 deep on the emulator ([triage](../../../triage.md)).
+  `onFocusDone` doesn't prove that the row was reached: the user's own
+  scroll ends the focus before that, and on Android those seconds are the
+  ones in which a user is likely to scroll. The Delta log's tint then
+  plays off screen and the arrival is over. This slice's `↗` sends the
+  first such arrival. Found in Slice 7b.5 (2026-12-25).
 - **Open rows the list doesn't know of.** The pane leaves `expandedId`
   unset so that a Calls row and a Logs row stay open at once
   ([The detail pane](#the-detail-pane)). On native `HubRowList` holds its
@@ -1077,14 +1085,8 @@ mutate, run, restore with `cp`; never `git stash`):
   ([7b.4 → For later slices](./04-hub-shell-calls-logs.md#for-later-slices)).
   Default: a `HubRowList` prop that names every open key, each treated
   as `expandedId` is. Planning settles it. Found at Slice 7b.4's review
-  (2026-12-24).
-- **A newer arrival lost to `consumeArrival()`.** It drops whatever
-  arrival is held, not the one the caller applied. This body consumes
-  after async reads, as 7b.5's does, so an arrival that replaced the
-  first meanwhile is dropped unseen. Probed at Slice 7b.4's review
-  (2026-12-24). Option: `consumeArrival(held)`, which does nothing once
-  `held` is no longer the current one; the signature is in 7b.4's,
-  7b.5's and this doc.
+  (2026-12-24). A Deltas row belongs here too: its viewer is a Sheet at
+  every tier.
 - **The Logs caveat reads index 0 as the oldest entry.** Scope: in and
   canon
   ([Buffer-truth indication](../../../../ui/screens/diagnostics/diagnostics.md#buffer-truth-indication-on-cross-cut-sections-per-turn-inspector))
@@ -1118,6 +1120,26 @@ mutate, run, restore with `cp`; never `git stash`):
     run (`per-turn` alone), and an `exit` always carries `durationMs`,
     so the bar's "else end minus start" is for an open or unmatched
     `enter` only.
+- **Which held arrival to consume.** `consumeArrival(held)` compares by
+  identity with the arrival the store holds now, and the store replaces
+  that object when a `resolving` turns arrival becomes `ready` or
+  `aged-out` (`lib/stores/ui/diagnostics-hub-arrival.ts`). An earlier one
+  consumes nothing, and the arrival stays held. Default: the body consumes
+  the object `useHeldArrival('turns')` gives at that moment, and drops a
+  plan made from an earlier one. Found in Slice 7b.5 (2026-12-25).
+- **The viewer's title loses its time beside a header button.** The title
+  takes two lines at most. At 320 px a button labelled `Open in Delta log`
+  leaves it 128 px, and `Delta · update · Entity · Kael · 2h ago` already
+  loses its time; with a dated time it is lost on desktop too, from a
+  target name of 8 or 9 characters. `Delta log` fits for `Kael` at
+  `2h ago`. With no button a long target name does it too. Measured
+  behind a branch label cut at 20 characters: at 320 px from about 31
+  characters at `2h ago`, 26 at a dated time and 20 with a year. This
+  slice's rows carry no branch label, and a 40-character name without one
+  still fit at 320 px. `JSONViewer` has no title suffix that never
+  shrinks. Default: a short label for this slice's button; whether the
+  viewer gains a suffix is this slice's call. Found in Slice 7b.5
+  (2026-12-25).
 - **The review cap.** About 53 non-doc files at this scope, 13 of them
   the classifier task's, well under CodeRabbit's 100.
 

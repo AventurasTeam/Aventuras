@@ -33,12 +33,18 @@ const PHONE_PRESS_CLASS = cn(
 const CHIP_COLUMN_CLASS = 'w-20 shrink-0'
 const EXPANSION_CLASS = 'border-t border-border pb-row-y-md pl-12 pr-row-x-sm'
 
-/** A host's own action on a row, drawn per tier: a row that offers it at all offers both forms. */
+/**
+ * A host's own action on a row, in two forms: a row that offers it takes both. A call or log row
+ * draws one per tier; a delta row shows both at every tier.
+ */
 export type RowActionProps =
   | {
-      /** Beside the trigger on tablet and desktop. An element: bare text crashes on native. */
+      /**
+       * Beside a call or log row's trigger; at the end of a delta row's footer. An element: bare
+       * text crashes on native.
+       */
       trailingAction: ReactElement
-      /** In the phone Sheet's header; a press closes the Sheet first. */
+      /** In the header of the row's Sheet; a press closes the Sheet first. */
       sheetAction: { label: string; onPress: () => void }
     }
   | { trailingAction?: undefined; sheetAction?: undefined }
@@ -183,8 +189,8 @@ export function PhoneRow({
 }
 
 /**
- * The phone row's Sheet. `mounted` holds from the first open on, so a close still animates out; a
- * row never opened has none.
+ * A row's Sheet: a call or log row's on phone, a delta row's viewer at every tier. `mounted` holds
+ * from the first open on, so a close still animates out; a row never opened has none.
  */
 export function useRowSheet(
   expanded: boolean,

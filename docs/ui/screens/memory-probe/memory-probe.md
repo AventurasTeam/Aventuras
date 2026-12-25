@@ -199,7 +199,8 @@ Card states:
 - **The entry link** follows the
   [delta log's rule](../diagnostics/diagnostics.md#row-tap-behavior):
   it is a link only while a reader of the capture's branch is beneath the
-  hub, and plain text otherwise or once the entry is gone.
+  hub and that branch is the open story's, and plain text otherwise or
+  once the entry is gone.
 - **The run's action chip** opens the turn's run in the per-turn
   inspector, with its calls and log lines, or the inspector's aged-out
   state once the run has left the buffer.

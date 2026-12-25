@@ -7,10 +7,11 @@ import { DIFF_TABLES } from './prose-fields'
 /** A row's naming columns by camelCase key, from the live row or an undo payload. */
 export type NamingRow = Readonly<Record<string, unknown>>
 
-/** By `targetKey`. */
-export type NamingRows = ReadonlyMap<string, { readonly row: NamingRow }>
+export type TargetKey = `${DiffTable}:${string}`
 
-export function targetKey(table: DiffTable, id: string): string {
+export type NamingRows = ReadonlyMap<TargetKey, { readonly row: NamingRow }>
+
+export function targetKey(table: DiffTable, id: string): TargetKey {
   return `${table}:${id}`
 }
 
@@ -31,7 +32,7 @@ export const NAMING_COLUMNS: Readonly<Record<DiffTable, readonly string[]>> = {
 }
 
 /** Each translation `target_kind`'s table. */
-export const TRANSLATION_TABLES: Readonly<Record<Translation['targetKind'], DiffTable>> = {
+const TRANSLATION_TABLES: Readonly<Record<Translation['targetKind'], DiffTable>> = {
   entity: 'entities',
   lore: 'lore',
   thread: 'threads',
@@ -112,12 +113,12 @@ function tableWording(): Readonly<Record<DiffTable, Template<'name'>>> {
   ) as Record<DiffTable, Template<'name'>>
 }
 
-function translatedTable(kind: unknown): DiffTable | undefined {
+export function translatedTable(kind: unknown): DiffTable | undefined {
   const tables: Readonly<Record<string, DiffTable | undefined>> = TRANSLATION_TABLES
   return typeof kind === 'string' ? tables[kind] : undefined
 }
 
-/** diagnostics.md → Row shape: table word first, else its fallback. Build once per `rows`. */
+/** diagnostics.md → Row shape: table word, then name or fallback. Build once per `rows`. */
 export function targetNamer(rows: NamingRows): (table: DiffTable, id: string) => string {
   const prefixed = tableWording()
   const chapter = chapterWording()

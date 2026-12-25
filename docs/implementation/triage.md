@@ -63,6 +63,12 @@ slice-planning gate forces its resolution before that slice is planned.
     `data-density` on `<body>` is the residual state the 2026-08-24
     observation named, so a serial run may behave differently now; it
     was not re-run serially.
+  - 2026-12-25, CI on Slice 7b.5's second pull request (#925, run
+    51813085628, `2b3522ede`): the job went red with no failed test.
+    `Browser connection was closed while running tests` ended the run at
+    `entry-jump-veil.stories.tsx`, after 195 of 210 files and 3,336
+    passing tests. The run before it was green, and the same commit
+    passed all 210 files in six chunks on a 24-core machine.
 
   **Revisit trigger.** A browser-project regression that a parallel run
   cannot localise. That is the moment the missing debugging move costs
@@ -271,14 +277,16 @@ slice-planning gate forces its resolution before that slice is planned.
   message alone, so the run's error, `pipeline.phase_exception` and every
   other log field built with it never say why; neither does
   `retrieval.status_refresh_failed`, which copies the idiom. The probe's
-  capture unwraps it for itself. Found at Slice 7b.2's review (2026-12-23); older
-  than the slice. **Settled by** unwrapping it in `messageOf`, which
+  capture unwraps it for itself. The parameters can be large: a page of
+  the delta log under a free text that matches 5,000 names logs 244 KB
+  per failed read, against 0.3 KB without one. Found at Slice 7b.2's
+  review (2026-12-23); older than the slice. **Settled by** unwrapping it in `messageOf`, which
   changes the text the crash-recovery screen shows (its story expects
   "Failed query"), or at the database boundary.
 
 - **Line references that Slice 7b.2 moved, in slices not built yet.** Its
-  code shifted lines that these docs cite: 7b.4, 7b.5, 7b.6 and
-  Milestone 7b's C4 (`system.table.ts:90-94` is now 93-97), 7c.1
+  code shifted lines that these docs cite: 7b.6
+  (`system.table.ts:90-94` is now 93-97), 7c.1
   (`lib/db/index.ts:180`), 7c.4 and 7c.8
   (`generation-context.test.ts:239`), and 7c.8 and Milestone 7c
   (`lib/retrieval/run.ts`, `source-rows.ts` and
@@ -600,8 +608,9 @@ slice-planning gate forces its resolution before that slice is planned.
     two-line layout for a frame or more, then jumps to one line. The
     covered screen is `display: none`, so the likely cause, read from the
     code, is `onLayout` reporting width 0, which reads as narrow. An
-    entity list pane pins `narrow` and is spared. The fix: ignore a width
-    of 0.
+    entity list pane pins `narrow` and is spared, and the delta log's
+    toolbar, which measures itself, already ignores a width of 0. The
+    fix: ignore a width of 0.
 
 - **The native `HubRowList` has scroll faults.** All in
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
@@ -625,6 +634,24 @@ slice-planning gate forces its resolution before that slice is planned.
     (`useStandOffTop`) would cut a bounce short, since an overscroll's
     offsets are negative. Read from source; iOS is deferred. The fix:
     step on Android alone, whose rounding it works around.
+  - A long arrival visibly steps down to its row: to a row 250 deep, with
+    300 rows loaded, it took about 6 s, with blank frames in between (the
+    emulator, 2026-12-25, in Slice 7b.5). Nothing sends an arrival into
+    the Delta log before Slice 7b.6. The fix: not chosen.
+  - With a hardware keyboard, a row focused far above the view could keep
+    the list from coming to rest: FlatList keeps the rows around it
+    mounted, as it kept its first rows before Slice 7b.5's review, and
+    sizes the gap below them from an average height. Read from source,
+    not tried. The fix: start that gap at the end of the row above it, in
+    `VirtualizedList`, which is a patch.
+
+- **On desktop a long Delta log arrival shows before it has settled.**
+  For about 250 ms it shows its first rows, some unnamed. The rows are
+  drawn before their branch's names are read (`useDeltaRowViews`), which
+  would account for the unnamed ones; the rest of the settle wasn't
+  traced. Nothing sends an arrival into the Delta log before Slice 7b.6.
+  Found in Slice 7b.5 (2026-12-25). **Settled by** holding the list back
+  until the arrival lands, or ruling it too brief to matter.
 
 - **The web `HubRowList` can lose its place in two rare ways.** Both in
   `components/diagnostics/row-list-anchor.ts`, within one scroll with no
@@ -753,3 +780,153 @@ slice-planning gate forces its resolution before that slice is planned.
   can't be busy until that switch ends, so it takes a chapter close
   started there afterwards. **Settled by** judging a pop by where it
   lands, or by whether a screen of the story stays on the stack.
+
+- **Two private `readableJson` variants stand beside the shared one.**
+  `lib/db/readable-json.ts` holds the `json_valid` guard, and
+  `lib/actions/stories/reset-settings.ts` and
+  `lib/stores/stories/stories.ts` each keep one of their own, the second
+  taking a `malformed` fallback the shared one lacks. Found in Slice 7b.5
+  (2026-12-25). **Settled by** pointing both at the shared one, which
+  grows that fallback, or saying why they stay.
+
+- **Every lint run prints two `import/no-duplicates` warnings.**
+  `lib/stores/__tests__/public-api.typecheck.ts` imports `@/lib/stores`
+  twice, as a type-only namespace and by name. Found in Slice 7b.5
+  (2026-12-25). **Settled by** one import, or a disable that says why
+  there are two.
+
+- **World's and Plot's History can page from rows a refresh has already
+  replaced.** Two races in `components/history/use-history-chunks.ts`,
+  both proved in a unit test at Slice 7b.5's review (2026-12-25). The
+  delta log's copy had both and holds them in tests
+  (`components/diagnostics/delta-log/use-delta-log-pages.ts`: the applied
+  rows go into a ref as they are set, and `loadMore` reads that ref).
+  **Settled by** the same there, or by one paging core under both hooks,
+  which are the same design written twice:
+  - `loadMore` reads the rendered cursor. With 50 of 200 rows loaded, a
+    refresh lands with one new row and `Load older` is pressed before the
+    render's effects have run: a row is skipped, or with one undone row a
+    row shows twice and stays. The window was 17 to 70 ms by the rows
+    loaded, on a dev build. A mouse press or Enter on desktop never fell
+    in it, since pressing flushes the effects first; a click with no
+    press did, and by reading so does a touch on Android, not tried.
+  - `appliedRef` is written from an effect, so a first page that lands
+    between a refresh's commit and its effects isn't seen as loaded. A
+    `Load older` then skips a row, and a refresh that fails clears the
+    list. The window is about 0.5 ms, after a change of sort, filter or
+    search as a run settles.
+
+- **A bare dropdown `Select` shows no value on native.** Its default
+  value text is `flex-1` (`Value`, `components/ui/select.tsx`), which by
+  Yoga's rules gets no width in a trigger sized by its content, so one
+  with neither a set width nor a `renderTrigger` reads empty. Computed,
+  not seen on a device. Found in Slice 7b.5 (2026-12-25), where the
+  delta log's phone branch picker takes a set width. **Settled by** a
+  look on a device, then a value that keeps its own width.
+
+- **An `xs` `Select` stands under the phone's touch floor.** Neither its
+  dropdown trigger nor its segment (`components/ui/select.tsx`) has a
+  `hitSlop`, so at `xs` they are `control-xs` high, under the 44 px floor
+  that the chips and `MultiSelect` triggers beside them reach through
+  theirs. The delta log's filter row holds three: `Toolbar.Sort`
+  (`components/compounds/toolbar.tsx`), which renders `Select`'s own
+  trigger; the scope segment; and on phone the branch picker
+  (`HubBranchPicker size="xs"` in `delta-log-toolbar.tsx`). Found in
+  Slice 7b.5 (2026-12-25), by reading. **Settled by** a hit slop in
+  `select.tsx`, on the dropdown trigger and the segment.
+
+- **On web a `MultiSelect` at phone width opens a popover.**
+  [multi-select.md → Opening surface](../ui/patterns/multi-select.md#opening-surface)
+  says a Sheet on phone, and `components/ui/multi-select.tsx` draws one
+  on native alone (`usesSheet`). Found in Slice 7b.5 (2026-12-25).
+  **Settled by** the Sheet on web too, or canon saying web keeps the
+  popover.
+
+- **`Tag`'s Android slack has no test.** `components/ui/tag.tsx` appends
+  `ANDROID_LABEL_SLACK` to a string label on Android, and the whole unit
+  project stays green without it; only `DeltaLogRow`'s use of the
+  constant is pinned (`delta-log-row.native.test.tsx`). Found in Slice
+  7b.5 (2026-12-25). **Settled by** a native case for `Tag`.
+
+- **World's and Plot's History drop their oldest loaded row on a new
+  delta.** Under `Newest first` a refresh reads as many rows as are
+  loaded (`components/history/use-history-chunks.ts`), so each new delta
+  pushes the oldest one out. It happens every time, proved through the
+  real tab at Slice 7b.5's review (2026-12-25): load all 100 rows, scroll
+  to the end, let a run or a save write to that row. After one delta the
+  last row goes and the rest move down by a row; after five, all five in
+  view are gone; and `Load older` appears where nothing older was hidden.
+  `use-history-chunks.test.tsx` ("refreshes in place when the version
+  changes") pins the fault, so a fix changes it. The delta log reads down
+  to its last loaded row (`readDownTo` in `use-delta-log-pages.ts`).
+  **Settled by** the same rule there: this cursor is a log position
+  alone, so a lower bound on the query is enough.
+
+- **A failed refresh leaves old rows with no mark, in the Delta log and
+  both History tabs.** The rows stay up as if they were current
+  (`components/diagnostics/delta-log/use-delta-log-pages.ts`,
+  `components/history/use-history-chunks.ts`). After an undo or a
+  rollback whose re-read fails, a removed delta stays listed and can be
+  opened until the next read. It takes a failed read of the local
+  database; the failure is logged, and the next write reads again, in the
+  Delta log a focus too. Its Retry, after a first read that failed,
+  brings back the rows but not the tab's badge, which waits for the same.
+  Found in Slice 7b.5 (2026-12-25). **Settled by** keeping the rows under a muted line that says they may
+  be out of date, with Retry, in all three at once, so that they stay
+  alike.
+
+- **A Delta log read slower than the gap between two bursts of writes
+  never lands.** A refresh replaces the one in flight
+  (`components/diagnostics/delta-log/use-delta-log-pages.ts`, and the
+  names and the count beside it), so while bursts come 150 ms or more
+  apart and each read takes longer than their gap, the rows stay as they
+  were until the writes pause, and each replaced refresh still runs its
+  reads to the end (`readDownTo` never asks if it is wanted). Shown with stand-in reads of 300 ms;
+  desktop reads take a few. A typed text on a phone comes nearest, since
+  it reads a name map per branch, and that wasn't timed under a live run.
+  Found at Slice 7b.5's review (2026-12-25). **Settled by** letting the
+  read in flight land and then reading once more, or a phone measurement
+  that shows it doesn't happen.
+
+- **Five types in the Delta log are looser than its design.** By
+  [Type design](../code-conventions.md#type-design), and no caller is
+  wrong today. Found at Slice 7b.5's review (2026-12-25). **Settled by**
+  tightening each when its file is next open:
+  - `nudgeDeltaLog` (`delta-log-slot.ts`) takes a focus with no selected
+    branch and stores it without its nudges: one argument for the pair.
+  - Both callers of `withDeltaShown` there add `WINDOW_SLACK_MS` to a
+    parameter named `nowMs`: add it inside.
+  - `useDeltaLogPages` takes `version` beside `mapsFor`, which already
+    changes with it.
+  - `NAMING_COLUMNS` (`lib/history/delta-target-names.ts`) lists plain
+    strings, not each table's columns.
+  - `loadDeltaLogPage` and `readTurnDeltas` (`delta-log-query.ts`) return
+    arrays a caller could sort in place.
+
+- **A search misses a name by a part that ends in a capital sigma.**
+  `searchText` (`lib/history/field-labels.ts`) lower-cases with
+  `toLocaleLowerCase`, which turns a word's last `Σ` into `ς` and any
+  other into `σ`: typing `ΟΔΥΣ` doesn't find `ΟΔΥΣΣΕΥΣ`, though the whole
+  name does. No other character of the basic plane does this. World's and
+  Plot's History and the Delta log share it. Found at Slice 7b.5's review
+  (2026-12-25); older than the slice. **Settled by** folding `ς` to `σ`
+  in `searchText`.
+
+- **A redo or an undo can throw on a pair that was deleted and added
+  again.** Both reproduced through the delta actions in a test database,
+  neither traced to a screen: an action that deletes an awareness row and
+  adds the same pair undoes, but its redo throws `UNIQUE constraint
+failed` on `happening_awareness`; and undoing a user's delete of a
+  relationship throws the same on `character_relationships` once a
+  classifier has added the pair again with no prose entry. Found at Slice
+  7b.5's review (2026-12-25); older than the slice. **Settled by**
+  showing whether a flow reaches either, then replaying deletes before
+  creates, or refusing the reversal in words.
+
+- **Relative times don't tick.** "2m ago" is worked out when the rows are
+  built (`components/diagnostics/delta-log/use-delta-row-views.ts`,
+  `components/history/history-tab.tsx`), so on a screen left open it
+  stays as it was until a write or a filter change rebuilds them, or, in
+  the Delta log, the hub regaining focus. Found in Slice 7b.5
+  (2026-12-25), by reading. **Settled by** a shared minute tick, or
+  ruling it fine.

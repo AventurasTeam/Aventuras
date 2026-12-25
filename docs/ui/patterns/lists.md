@@ -95,14 +95,19 @@ to users. Lean toward not virtualizing until measurements warrant it.
 The two patterns above are not exclusive. Log-shaped surfaces that
 grow past the threshold compose them: load-older governs **fetching**
 (which entries are in memory), virtualization governs **rendering**
-(which loaded entries hit the DOM). The reader / composer's narrative
-is the v1 surface that lands here, with a capped slice of its loaded
+(which loaded entries hit the DOM). Two v1 surfaces land here. The
+Diagnostics Hub's
+[Delta log](../screens/diagnostics/diagnostics.md#implementation-notes-delta-log)
+fetches on an explicit `Load older` and renders through a virtualizer:
+one story's log runs to thousands of rows, and an arrival can load
+hundreds at once. The reader / composer's narrative
+composes them with a capped slice of its loaded
 window, chosen at the data layer, in place of a virtualizer — its
 loaded-set behavior plus the
 auto-load-on-boundary deviation from the explicit-click rule are
 documented in
 [`reader-composer.md → Scroll behavior`](../screens/reader-composer/reader-composer.md#scroll-behavior).
-Other log-shaped surfaces (History tabs, delta logs) currently fit
+The other log-shaped surfaces, World's and Plot's History tabs, fit
 under the threshold and stay on plain load-older; they adopt
 virtualization only if their own scale demands it.
 

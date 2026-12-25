@@ -204,6 +204,209 @@ export const PressableDescribesTheChange: Story = {
   },
 }
 
+// All branches lists a copied delta once per branch, so its rows read alike but for this.
+const branchDelta: Delta = {
+  ...baseDelta,
+  id: 'delta-branch',
+  targetDisplayName: 'Entity · Kael',
+  branchLabel: 'fork-1',
+  entryId: null,
+}
+
+/** The one element reading `text` whole: a branch-labelled meta line is several texts. */
+const metaLine = (text: string) =>
+  screen.getByText((_, element) => element?.textContent?.replace(/\s+/g, ' ') === text)
+
+export const BranchLabelLeadsTheMetaLine: Story = {
+  args: { delta: branchDelta, onPress: fn() },
+  play: async () => {
+    expect(metaLine('fork-1 · classifier · 2h ago')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'update Entity · Kael, fork-1' }),
+    ).toHaveAccessibleDescription(
+      'state.traits Added "former soldier"; was ["brave", "loyal"] fork-1 · classifier · 2h ago',
+    )
+  },
+}
+
+export const BranchLabelWithEntry: Story = {
+  args: { delta: { ...branchDelta, entryId: 'entry #47' }, onPress: fn() },
+  play: async () => {
+    expect(metaLine('fork-1 · classifier · entry #47 · 2h ago')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'update Entity · Kael, fork-1, entry #47' }),
+    ).toBeVisible()
+  },
+}
+
+export const BranchLabelNonInteractive: Story = {
+  args: { delta: branchDelta },
+  play: async () => {
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(metaLine('fork-1 · classifier · 2h ago')).toBeVisible()
+  },
+}
+
+const LONG_BRANCH = 'What if Kael had never opened the gate under the drowned lantern'
+const longBranchDelta: Delta = {
+  ...branchDelta,
+  source: 'periodic_classifier',
+  branchLabel: LONG_BRANCH,
+}
+
+/** Where `part` of the row's text is drawn, cut or not, and the element that holds it. */
+function drawn(row: HTMLElement, part: string) {
+  const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+  for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
+    const at = text.textContent!.indexOf(part)
+    if (at < 0) continue
+    const range = document.createRange()
+    range.setStart(text, at)
+    range.setEnd(text, at + part.length)
+    const holder = text.parentElement!
+    return { rect: range.getBoundingClientRect(), holder, box: holder.getBoundingClientRect() }
+  }
+  throw new Error(`the row does not draw ${part}`)
+}
+
+const isCut = (holder: HTMLElement) => holder.scrollWidth > holder.clientWidth
+
+function atWidth(width: number): Story {
+  return {
+    args: { delta: longBranchDelta, onPress: fn() },
+    decorators: [
+      (Story) => (
+        <View style={{ width }}>
+          <Story />
+        </View>
+      ),
+    ],
+  }
+}
+
+/** The time ends inside the row and its own box, whatever else is cut. */
+async function expectWholeTime(row: HTMLElement): Promise<void> {
+  const time = drawn(row, '2h ago')
+  await expect(time.rect.right).toBeLessThanOrEqual(row.getBoundingClientRect().right)
+  await expect(time.rect.right).toBeLessThanOrEqual(time.box.right + 0.5)
+  await expect(isCut(time.holder)).toBe(false)
+}
+
+async function expectTheBranchGivesWay(): Promise<void> {
+  const row = screen.getByRole('button')
+  await expectWholeTime(row)
+  const source = drawn(row, 'periodic classifier')
+  await expect(source.rect.right).toBeLessThanOrEqual(source.box.right)
+  await expect(isCut(source.holder)).toBe(false)
+  const branch = drawn(row, LONG_BRANCH)
+  await expect(isCut(branch.holder)).toBe(true)
+  await expect(branch.box.width).toBeGreaterThanOrEqual(24)
+  await expect(row).toHaveAccessibleDescription(
+    `state.traits Added "former soldier"; was ["brave", "loyal"] ${LONG_BRANCH} · periodic classifier · 2h ago`,
+  )
+}
+
+export const LongBranchLabelAt390: Story = { ...atWidth(390), play: expectTheBranchGivesWay }
+
+export const LongBranchLabelAt320: Story = { ...atWidth(320), play: expectTheBranchGivesWay }
+
+/** Too narrow even with the branch at its floor, as under a large font: the source goes next. */
+export const SourceGivesWayAfterTheBranch: Story = {
+  ...atWidth(240),
+  play: async () => {
+    const row = screen.getByRole('button')
+    await expectWholeTime(row)
+    await expect(drawn(row, LONG_BRANCH).box.width).toBeCloseTo(24, 0)
+    await expect(isCut(drawn(row, 'periodic classifier').holder)).toBe(true)
+  },
+}
+
+const MANY_PATHS =
+  'metadata.sceneEntities, metadata.currentLocationId, metadata.worldTime, metadata.summary'
+
+function pathFirstAt(width: number, delta: Partial<Delta>): Story {
+  return {
+    ...atWidth(width),
+    args: {
+      delta: { ...longBranchDelta, branchLabel: null, ...delta },
+      cutFieldPathFirst: true,
+      onPress: fn(),
+    },
+  }
+}
+
+export const ManyFieldPathsLeaveTheNameWhole: Story = {
+  ...pathFirstAt(320, { targetDisplayName: 'Entry · entry #47', fieldPath: MANY_PATHS }),
+  play: async () => {
+    const row = screen.getByRole('button')
+    await expect(isCut(drawn(row, 'Entry · entry #47').holder)).toBe(false)
+    const path = drawn(row, MANY_PATHS)
+    await expect(isCut(path.holder)).toBe(true)
+    await expect(path.box.right).toBeLessThanOrEqual(row.getBoundingClientRect().right)
+  },
+}
+
+/** The two fit side by side, though the name alone takes most of the line. */
+export const NothingIsCutWhileBothFit: Story = {
+  ...pathFirstAt(414, {
+    targetDisplayName: 'Kael spares the bridge warden at dawn',
+    fieldPath: 'title',
+  }),
+  play: async () => {
+    const row = screen.getByRole('button')
+    await expect(isCut(drawn(row, 'Kael spares the bridge warden at dawn').holder)).toBe(false)
+    await expect(isCut(drawn(row, 'title').holder)).toBe(false)
+  },
+}
+
+/** The default: the path may be the one name its field has, as in the review window. */
+export const CutsBothAlikeByDefault: Story = {
+  ...atWidth(320),
+  args: {
+    delta: { ...longBranchDelta, branchLabel: null, fieldPath: MANY_PATHS },
+    onPress: fn(),
+  },
+  play: async () => {
+    const row = screen.getByRole('button')
+    await expect(isCut(drawn(row, 'Entity · Kael').holder)).toBe(true)
+    await expect(isCut(drawn(row, MANY_PATHS).holder)).toBe(true)
+  },
+}
+
+export const LongNameLeavesThePathAGlimpse: Story = {
+  ...pathFirstAt(320, { targetDisplayName: LONG_BRANCH, fieldPath: 'description' }),
+  play: async () => {
+    const row = screen.getByRole('button')
+    await expect(isCut(drawn(row, LONG_BRANCH).holder)).toBe(true)
+    await expect(drawn(row, 'description').box.width).toBeGreaterThan(24)
+  },
+}
+
+/** A name narrower than the floor takes its own width, with no gap after it. */
+export const ShortBranchLabelTakesItsOwnWidth: Story = {
+  args: { delta: { ...branchDelta, branchLabel: 'b2' } },
+  play: async () => {
+    const row = screen.getByTestId('delta-log-row')
+    const branch = drawn(row, 'b2')
+    await expect(branch.box.right - branch.rect.right).toBeLessThan(1)
+    // The separator keeps its leading space.
+    await expect(drawn(row, '· classifier').rect.left - branch.rect.right).toBeGreaterThan(2)
+  },
+}
+
+/** What a hub row passes in This branch: the row reads as one that passes nothing. */
+export const NullBranchLabel: Story = {
+  args: { delta: { ...baseDelta, branchLabel: null }, onPress: fn() },
+  play: async () => {
+    expect(screen.getByText('classifier · entry #47 · 2h ago')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'update Kael, entry #47' }),
+    ).toHaveAccessibleDescription(
+      'state.traits Added "former soldier"; was ["brave", "loyal"] classifier · entry #47 · 2h ago',
+    )
+  },
+}
+
 export const NonInteractiveIsNotAControl: Story = {
   args: { delta: baseDelta },
   play: async ({ canvasElement }) => {

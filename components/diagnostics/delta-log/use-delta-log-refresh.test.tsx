@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import { NavigationContext } from '@react-navigation/native'
 import { act, cleanup, renderHook } from '@testing-library/react'
+import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { PipelineAction } from '@/lib/actions'
@@ -8,6 +10,14 @@ import { __resetBus, pipelineEventBus } from '@/lib/pipeline'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { useDeltaLogRefresh } from './use-delta-log-refresh'
+
+// The real package reaches react-native's Flow source.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
+
+type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -37,6 +47,30 @@ function advance(ms: number): void {
   act(() => {
     vi.advanceTimersByTime(ms)
   })
+}
+
+/** The hook in a hub that another screen can cover. */
+function renderUnderRoute() {
+  let focused = true
+  const listeners = new Map<string, () => void>()
+  const navigation = {
+    isFocused: () => focused,
+    addListener: (event: string, listener: () => void) => {
+      listeners.set(event, listener)
+      return () => listeners.delete(event)
+    },
+  } as unknown as NavigationValue
+  const onRefresh = vi.fn<() => void>()
+  const { unmount } = renderHook(() => useDeltaLogRefresh(onRefresh), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <NavigationContext.Provider value={navigation}>{children}</NavigationContext.Provider>
+    ),
+  })
+  const cover = (covered: boolean) => {
+    focused = !covered
+    act(() => listeners.get(covered ? 'blur' : 'focus')?.())
+  }
+  return { onRefresh, cover, unmount }
 }
 
 describe('useDeltaLogRefresh', () => {
@@ -89,6 +123,38 @@ describe('useDeltaLogRefresh', () => {
       text: 'Aria',
       channel: 'text',
     })
+    advance(1_000)
+
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
+
+  // The hub stays mounted beneath a screen opened over it, where a run would keep it reading.
+  it('rests while another screen covers the hub, and reads once as the hub shows again', () => {
+    const { onRefresh, cover } = renderUnderRoute()
+
+    emitDelta()
+    cover(true)
+    advance(1_000)
+    emitDelta()
+    emitGroup()
+    logRewritten('br_main')
+    advance(1_000)
+    expect(onRefresh).not.toHaveBeenCalled()
+
+    regainFocus()
+    cover(false)
+    advance(150)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+    emitDelta()
+    advance(150)
+    expect(onRefresh).toHaveBeenCalledTimes(2)
+  })
+
+  it('drops a refresh that the focus of a hub above it asked for, once it unmounts covered', () => {
+    const { onRefresh, cover, unmount } = renderUnderRoute()
+    cover(true)
+    regainFocus()
+    unmount()
     advance(1_000)
 
     expect(onRefresh).not.toHaveBeenCalled()

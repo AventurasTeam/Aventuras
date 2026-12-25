@@ -128,7 +128,7 @@ day one:  7c.1   7c.3   7c.4   7c.5   7c.6   7c.7   7c.8
                            lands is declared in the registry, and
                            7c.4's parity tests pin renders the other
                            three change, C7)
-7c.5 ┄ M7b's 7b.2, 7b.5   (no edge: the migrations, C8)
+7c.5 ┄ M7b's 7b.2         (no edge: the migrations, C8)
 7c.6 ┄ M7b's 7b.1, 7b.6   (no edge: one pass body, C8)
 7c.7 ┄ M7b's 7b.1, 7b.3, 7b.6   (no edge: the summary type, two
                            pipeline literals, the undo copy, C6 and C8)
@@ -913,8 +913,8 @@ slice reads the earlier one's result.
 
 **The migration rule.** 7c.5 adds this milestone's only migration,
 generated on current `main`, so after `0026_m7_reader_font_scale`. It
-waits for no other: whichever of it, Slice 7b.2's and one Slice 7b.5 may
-add merges later is regenerated on top of the ones before it.
+waits for no other: of it and Slice 7b.2's, whichever merges later is
+regenerated on top of the other. Slice 7b.5 added none.
 
 ### C9 — Canon
 

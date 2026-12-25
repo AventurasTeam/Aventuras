@@ -164,7 +164,9 @@ export function Input({
         onBlur={handleBlur}
         className={cn(
           textInputClasses,
-          'h-full flex-1',
+          // Without it a web input keeps the browser's width and pushes `trailing` out of the
+          // field.
+          'h-full min-w-0 flex-1',
           leading == null && 'pl-3',
           trailing == null && 'pr-3',
         )}

@@ -29,9 +29,9 @@ export type ProseTarget =
   | { table: Exclude<DiffTable, 'character_relationships'>; side: null }
 
 export type ProseContext = ProseTarget & {
-  /** The working set's name for the row on the tab's branch, or null when the working set lacks it. */
+  /** The row's live name on the delta's branch, or null when that branch no longer holds it. */
   liveName: (id: string) => string | null
-  /** `entry #n` for an entry the branch's index holds, else null. */
+  /** `entry #n` for an entry the delta's branch holds, else null. */
   entryLabel: (entryId: string) => string | null
   /** `Chapter <seq>` or `Chapter <seq> · <title>` on the row's branch; null (or '') when unresolved. */
   chapterLabel: (chapterId: string) => string | null
@@ -382,7 +382,7 @@ function recordChange({ path, old, new: next }: At): Change {
 
 type BaseRef = { readonly label: string; readonly name: string; readonly deleted: boolean }
 
-// The working set holds every entity and happening of the branch, so a ref it lacks is gone.
+// A host's `liveName` answers for every row of the branch, so a ref it has no name for is gone.
 function baseRef(id: string, entry: DiffCacheEntry, context: ProseContext): BaseRef {
   const live = context.liveName(id)
   if (live !== null) return { label: live, name: live, deleted: false }

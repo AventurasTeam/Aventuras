@@ -5,6 +5,8 @@ import type { HubState, HubTabId } from '@/lib/stores'
 
 import { CallLogBadge } from './call-log/call-log-badge'
 import { CallLogTab } from './call-log/call-log-tab'
+import { DeltaLogBadge } from './delta-log/delta-log-badge'
+import { DeltaLogTab } from './delta-log/delta-log-tab'
 import { LogsBadge } from './logs/logs-badge'
 import { LogsTab } from './logs/logs-tab'
 import { placeholderEntry } from './placeholder-tab'
@@ -56,7 +58,13 @@ export const HUB_TABS: readonly HubTabEntry[] = [
     Body: LogsTab,
     Badge: LogsBadge,
   },
-  placeholderEntry('deltas', true),
+  {
+    id: 'deltas',
+    label: () => t('diagnostics:tabs.deltas'),
+    storyAnchored: true,
+    Body: DeltaLogTab,
+    Badge: DeltaLogBadge,
+  },
 ]
 
 export function activeTabOf(state: HubState): HubTabId {

@@ -8,8 +8,7 @@
   },
   "placeholder": {
     "probe": "The memory probe isn't available yet.",
-    "turns": "The per-turn inspector isn't available yet.",
-    "deltas": "The delta log isn't available yet."
+    "turns": "The per-turn inspector isn't available yet."
   },
   "format": {
     "seconds": "{{value}}s"

@@ -2,7 +2,14 @@ import { useQueries, useQueryClient, type UseQueryOptions } from '@tanstack/reac
 import { useEffect, useMemo } from 'react'
 
 import type { Delta } from '@/lib/db'
-import { deltaRowKey, DiffEvictedError, type DiffOutcome, type UpdateDelta } from '@/lib/history'
+import {
+  deltaRowKey,
+  DiffEvictedError,
+  isDiffTable,
+  type DeltaRowKey,
+  type DiffOutcome,
+  type UpdateDelta,
+} from '@/lib/history'
 
 import { useDiffLoader, type DiffLoader } from './diff-loader'
 
@@ -35,11 +42,14 @@ const outdated = (loader: DiffLoader, delta: Delta, outcome: DiffOutcome | undef
   outcome?.kind === 'entry' && !loader.isCurrent(delta.branchId, outcome.entry)
 
 /** Each update delta's diff outcome, by `deltaRowKey`; absent while pending, re-reading or failed. */
-export function useDiffOutcomes(deltas: readonly Delta[]): ReadonlyMap<string, DiffOutcome> {
+export function useDiffOutcomes(deltas: readonly Delta[]): ReadonlyMap<DeltaRowKey, DiffOutcome> {
   const loader = useDiffLoader()
   const client = useQueryClient()
   const updates = useMemo(
-    () => deltas.filter((delta): delta is UpdateDelta => delta.op === 'update'),
+    () =>
+      deltas.filter(
+        (delta): delta is UpdateDelta => delta.op === 'update' && isDiffTable(delta.targetTable),
+      ),
     [deltas],
   )
   const queries = updates.map(
@@ -53,6 +63,9 @@ export function useDiffOutcomes(deltas: readonly Delta[]): ReadonlyMap<string, D
       staleTime: Infinity,
       // `isCurrent` knows only the cache's own objects, which sharing rebuilds from the old data.
       structuralSharing: false,
+      // All that `combine` reads. Left out, TanStack tracks each read on every query's observer,
+      // which blocks a phone for seconds at a few hundred rows.
+      notifyOnChangeProps: ['data', 'status', 'isStale'],
     }),
   )
   // Plain values, so TanStack's structural sharing keeps them stable while no outcome changes.
@@ -86,5 +99,9 @@ export function useDiffOutcomes(deltas: readonly Delta[]): ReadonlyMap<string, D
     for (const branchId of stale) rereadBranch(branchId)
     return unsubscribe
   }, [loader, client, updates, staleBranches])
-  return useMemo(() => new Map(Object.entries(outcomes)), [outcomes])
+  // `Object.entries` widens the keys `deltaRowKey` gave.
+  return useMemo(
+    () => new Map(Object.entries(outcomes) as [DeltaRowKey, DiffOutcome][]),
+    [outcomes],
+  )
 }

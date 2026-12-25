@@ -203,6 +203,11 @@ module.exports = {
           '0%, 100%': { opacity: '0.4', transform: 'scale(1)' },
           '50%': { opacity: '1', transform: 'scale(1.05)' },
         },
+        // From the theme's landed tint, which only a dark theme lowers; native fades in Reanimated.
+        'hub-tint': {
+          from: { opacity: 'var(--landed-tint-share, 1)' },
+          to: { opacity: '0' },
+        },
       },
       animation: {
         'fade-in': 'fade-in 200ms var(--easing-standard)',
@@ -212,6 +217,7 @@ module.exports = {
         'accordion-down': 'accordion-down 200ms var(--easing-standard)',
         'accordion-up': 'accordion-up 200ms var(--easing-standard)',
         'hub-pulse': 'hub-pulse 1.5s ease-in-out infinite',
+        'hub-tint': 'hub-tint 1.5s ease-out',
       },
     },
   },

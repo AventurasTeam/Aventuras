@@ -7,7 +7,7 @@ import {
   NAMING_COLUMNS,
   targetKey,
   targetNamer,
-  TRANSLATION_TABLES,
+  translatedTable,
   type NamingRow,
   type NamingRows,
 } from './delta-target-names'
@@ -187,8 +187,7 @@ function refsOf({ table, row }: Found): DeltaTargetRef[] {
     case 'happening_awareness':
       return [...ref('entities', row.characterId), ...ref('happenings', row.happeningId)]
     case 'translations': {
-      const tables: Readonly<Record<string, DiffTable | undefined>> = TRANSLATION_TABLES
-      const target = typeof row.targetKind === 'string' ? tables[row.targetKind] : undefined
+      const target = translatedTable(row.targetKind)
       return target === undefined ? [] : ref(target, row.targetId)
     }
     case 'entry_assets':

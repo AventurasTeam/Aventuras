@@ -31,6 +31,7 @@ const native = vi.hoisted(() => ({
   /** False under another screen: the list is detached, so nothing anchors or reports a scroll. */
   attached: true,
   boxes: [] as { element: Element; top: number; height: number }[],
+  commits: 0,
   layoutHandlers: new WeakMap<Element, (event: LayoutEvent) => void>(),
   scrollTo: (_y: number): void => {},
 }))
@@ -133,6 +134,7 @@ function NativeScrollView({ ref, children, ...props }: ScrollViewProps) {
 
   useImperativeHandle(ref, () => ({ scrollTo: ({ y }: { y: number }) => moveTo(y) }))
   useLayoutEffect(() => {
+    native.commits += 1
     latest.current = props
     native.scrollTo = moveTo
     const from = native.offset
@@ -234,7 +236,11 @@ type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value'
 const settle = (ms = 1000) => act(() => vi.advanceTimersByTime(ms))
 
 /** A list of `count` rows, newest first, in a buffer that drops its oldest past the cap. */
-function mountList(count: number, expandedId: string | null = null) {
+function mountList(
+  count: number,
+  expandedId: string | null = null,
+  heightOf: (row: string) => number = () => ROW_HEIGHT,
+) {
   let made = 0
   const make = (rows: number) => Array.from({ length: rows }, () => `row ${++made}`).reverse()
   let items = make(count)
@@ -253,7 +259,7 @@ function mountList(count: number, expandedId: string | null = null) {
         items={items}
         keyOf={(row) => row}
         renderRow={(row, expansion) => (
-          <span data-row={row} data-height={expansion?.expanded ? OPEN_HEIGHT : ROW_HEIGHT} />
+          <span data-row={row} data-height={expansion?.expanded ? OPEN_HEIGHT : heightOf(row)} />
         )}
         expandedId={expandedId}
         onExpandedChange={() => {}}
@@ -305,6 +311,7 @@ beforeEach(() => {
   native.offset = 0
   native.attached = true
   native.boxes = []
+  native.commits = 0
 })
 
 afterEach(() => {
@@ -370,6 +377,28 @@ describe("the native hub row list's render window", () => {
     }
 
     expect(blankHeight()).toBe(0)
+  })
+
+  // A misjudged gap above can send a row out of the window and back for ever, at some offsets only.
+  it('comes to rest wherever it is scrolled to, below rows shorter than the ones it has measured', () => {
+    const SHORT = 50
+    const list = mountList(50, null, (row) => (Number(row.slice(4)) > 50 ? SHORT : ROW_HEIGHT))
+    for (let y = 0; y <= 50 * ROW_HEIGHT; y += 600) scrollTo(y)
+    for (let burst = 0; burst < 3; burst += 1) {
+      list.arrive(10)
+      settle()
+    }
+    const end = native.offset
+    scrollTo(end - 300)
+
+    const restless = Array.from({ length: 2 * ROW_HEIGHT }, (_, up) => up).filter((up) => {
+      scrollTo(end - 2 * ROW_HEIGHT + up)
+      const { commits } = native
+      settle()
+      return native.commits > commits
+    })
+
+    expect(restless).toEqual([])
   })
 
   // Android sends one scroll event for all the scrolls in a frame.

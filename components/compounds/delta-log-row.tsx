@@ -2,6 +2,7 @@ import { useId, type ReactElement } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
 import { describedBy } from '@/components/ui/accessible-description'
+import { ANDROID_LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -32,6 +33,8 @@ type Delta = {
   fieldPath: string | null
   /** Pre-rendered diff prose, host-formatted. Empty drops the line and its description part. */
   summary: string
+  /** The row's branch, in a list that spans branches. */
+  branchLabel?: string | null
   /** Pre-formatted "entry #47"-style label; null for non-entry events. */
   entryId: string | null
   /** Pre-formatted "2h ago" / "12 Apr 14:33". */
@@ -55,6 +58,8 @@ type DeltaLogRowProps = {
   showMeta?: boolean
   /** The summary's line clamp. Default 2; null for none. */
   summaryLines?: number | null
+  /** Default false, the two cut alike. True for rows of many targets, whose summary names the field. */
+  cutFieldPathFirst?: boolean
 }
 
 const OP_STYLES: Record<DeltaOp, { container: string; label: string }> = {
@@ -80,6 +85,54 @@ function OpBadge({ op, label, spacer = false }: { op: DeltaOp; label: string; sp
   )
 }
 
+// A non-breaking space leads it: a one-line text drops a plain one on web.
+const META_SEPARATOR = '\u00a0· '
+
+/** Cut order: the branch name first, then the rest once the name is down to 24px, the time never. */
+function BranchMetaLine({
+  id,
+  branch,
+  rest,
+  time,
+}: {
+  id: string
+  branch: string
+  rest: string
+  time: string
+}) {
+  // These two are sized to their text, which Android may then cut. Drawn only, never described.
+  const slack = Platform.OS === 'android' ? ANDROID_LABEL_SLACK : ''
+  // The floor is the line's padding, not a `minWidth`, and each level has one text that shrinks:
+  // Yoga missizes a shrinking sibling of an item it clamps to its minimum.
+  return (
+    <View nativeID={id} className="flex-row pl-6">
+      <Text variant="muted" size="xs" numberOfLines={1} className="-ml-6 shrink">
+        {branch}
+      </Text>
+      <View className="max-w-full shrink-0 flex-row">
+        <Text variant="muted" size="xs" numberOfLines={1} className="shrink">
+          {META_SEPARATOR + rest + slack}
+        </Text>
+        <Text variant="muted" size="xs" numberOfLines={1} className="shrink-0">
+          {META_SEPARATOR + time + slack}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
+// Rows of one target read alike, so a pressable row's name carries its branch and its entry.
+function rowLabelOf(delta: Delta, op: string): string {
+  const name = delta.targetDisplayName
+  const branch = delta.branchLabel ?? null
+  const entry = delta.entryId
+  if (branch !== null && entry !== null)
+    return t('history:rowLabelWithEntryAndBranch', { op, name, branch, entry })
+  if (branch !== null) return t('history:rowLabelWithBranch', { op, name, branch })
+  if (entry !== null) return t('history:rowLabelWithEntry', { op, name, entry })
+  return t('history:rowLabel', { op, name })
+}
+
 export function DeltaLogRow({
   delta,
   onPress,
@@ -87,26 +140,19 @@ export function DeltaLogRow({
   footer,
   showMeta = true,
   summaryLines = 2,
+  cutFieldPathFirst = false,
 }: DeltaLogRowProps) {
   const interactive = onPress != null
   const id = useId()
   const opLabel = t(`history:op.${delta.op}`)
-  // Rows of one target read alike, so a pressable row's name carries its entry.
-  const rowLabel =
-    interactive && delta.entryId != null
-      ? t('history:rowLabelWithEntry', {
-          op: opLabel,
-          name: delta.targetDisplayName,
-          entry: delta.entryId,
-        })
-      : t('history:rowLabel', { op: opLabel, name: delta.targetDisplayName })
 
-  const metaParts = [
-    t(`history:source.${delta.source}`),
-    delta.entryId != null ? delta.entryId : null,
-    delta.createdAtRelative,
-  ].filter((part): part is string => part != null)
-  const meta = metaParts.join(' · ')
+  const branch = delta.branchLabel ?? null
+  const middle = [t(`history:source.${delta.source}`), delta.entryId]
+    .filter((part): part is string => part != null)
+    .join(' · ')
+  const meta = [branch, middle, delta.createdAtRelative]
+    .filter((part): part is string => part != null)
+    .join(' · ')
   const fieldId = `${id}-field`
   const summaryId = `${id}-summary`
   const metaId = `${id}-meta`
@@ -117,31 +163,37 @@ export function DeltaLogRow({
     ...(showMeta ? [{ id: metaId, text: meta }] : []),
   ]
 
+  const fieldPath =
+    delta.fieldPath != null ? (
+      <>
+        <Text variant="muted" size="sm">
+          ·
+        </Text>
+        <Text nativeID={fieldId} variant="muted" size="sm" numberOfLines={1} className="shrink">
+          {delta.fieldPath}
+        </Text>
+      </>
+    ) : null
+  const pathFirst = cutFieldPathFirst && fieldPath !== null
+
   const content = (
     <>
       <OpBadge op={delta.op} label={opLabel} />
 
       <View className="min-w-0 flex-1 gap-0.5">
-        <View className="flex-row items-center gap-1.5">
-          <Text className="shrink font-medium" numberOfLines={1}>
+        {/* The path's floor is padding it draws over, not a `minWidth`: as in BranchMetaLine. */}
+        <View className={cn('flex-row items-center gap-1.5', pathFirst && 'pr-12')}>
+          <Text
+            className={cn('font-medium', pathFirst ? 'max-w-full shrink-0' : 'shrink')}
+            numberOfLines={1}
+          >
             {delta.targetDisplayName}
           </Text>
-          {delta.fieldPath != null ? (
-            <>
-              <Text variant="muted" size="sm">
-                ·
-              </Text>
-              <Text
-                nativeID={fieldId}
-                variant="muted"
-                size="sm"
-                numberOfLines={1}
-                className="shrink"
-              >
-                {delta.fieldPath}
-              </Text>
-            </>
-          ) : null}
+          {pathFirst ? (
+            <View className="-mr-12 min-w-0 shrink flex-row items-center gap-1.5">{fieldPath}</View>
+          ) : (
+            fieldPath
+          )}
         </View>
 
         {hasSummary ? (
@@ -150,11 +202,18 @@ export function DeltaLogRow({
           </Text>
         ) : null}
 
-        {showMeta ? (
+        {!showMeta ? null : branch === null ? (
           <Text nativeID={metaId} variant="muted" size="xs" numberOfLines={1}>
             {meta}
           </Text>
-        ) : null}
+        ) : (
+          <BranchMetaLine
+            id={metaId}
+            branch={branch}
+            rest={middle}
+            time={delta.createdAtRelative}
+          />
+        )}
       </View>
     </>
   )
@@ -175,7 +234,7 @@ export function DeltaLogRow({
       onPress={onPress}
       accessibilityRole="button"
       testID="delta-log-row"
-      aria-label={rowLabel}
+      aria-label={rowLabelOf(delta, opLabel)}
       // A button's name stands for its content, so the change itself rides as its description.
       {...describedBy(
         description.map((part) => part.id),

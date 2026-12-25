@@ -216,7 +216,7 @@ No product code. Each result goes in Implementation notes.
     deviation from C2's wording.
   - The native phone Sheet's half runs at the device check: the Sheet is
     a portal that drops custom contexts, which is why a badge reads
-    stores or runs a query of its own and uses no React context but the
+    stores or runs a query of its own and needs no React context but the
     query client's (C2).
 - **A row accordion inside the virtualized list.** A throwaway story puts
   one-item controlled `Accordion` rows inside a `@tanstack/react-virtual`
@@ -244,7 +244,7 @@ second.
 
 - **The hub store**, `lib/stores/ui/diagnostics-hub.ts`, through the
   `lib/stores` barrel: `diagnosticsHubStore` with `useHub`, `getHub`,
-  `openTab`, `setSlot`, `arrive(arrival, db)`, `consumeArrival`,
+  `openTab`, `setSlot`, `arrive(arrival, db)`, `consumeArrival(held)`,
   `selectFromParam`, `pickStory`, `pickBranch`, `refreshSelection`,
   `bumpFocusTick` and `reset`, and the state's `focusTick`; the types
   `HubTabId`, `HubState`, `HubSlots`, `HubSelection`, `HubArrival` and
@@ -345,8 +345,10 @@ type HubState = {
     later slot needs no setter of its own here. `update` is a function
     from the tab's current slot to its next slot, never a partial, so a
     nudge that adds to a set reads the set it adds to.
-  - The selection's actions and `arrive` (below), and `consumeArrival()`,
-    which 7b.5 and 7b.6 call once they have applied theirs.
+  - The selection's actions and `arrive` (below), and
+    `consumeArrival(held)`, which 7b.5 and 7b.6 call with the arrival they
+    applied. It does nothing once another has replaced that one (7b.5
+    added the argument).
   - `bumpFocusTick()`: advances `focusTick`. The route calls it from its
     own focus effect each time the hub gains focus. Code that can't
     reach a navigation context subscribes to `focusTick` instead: a
@@ -471,7 +473,7 @@ others.
 - **Into the delta log: held.** It is stored as `arrival` with the tab
   switch and the selection untouched. 7b.5 reads it through
   `useHeldArrival('deltas')`, applies its nudges and focus read (C4), and
-  calls `consumeArrival()`.
+  calls `consumeArrival(held)`.
 - **Into the inspector: held, and the selection moves.** The store call
   works out the target branch: the run's capture's `branchId` from
   `turnCaptures` (`getDiagnosticsSnapshot()`), or the user edit's
@@ -1201,7 +1203,8 @@ with `pnpm vitest run --project storybook <file>`.
    focus row that left the buffer sets the tag alone; no `arrival` is
    left pending. Logs: Level and Subsystem added the same way.
 8. Same file, delta log: the arrival is held with its fields and the
-   selection is untouched; `consumeArrival()` clears it. New
+   selection is untouched; `consumeArrival(held)` clears it, and one that
+   is no longer held clears nothing. New
    `components/diagnostics/use-held-arrival.test.tsx`, with two readers
    under navigation contexts of their own: the focused one gets the
    tab's arrival and the covered one null; when the focus moves, so does
@@ -1844,7 +1847,7 @@ came back to its tab, open row and scroll place.
   names only `title` and `headerAction`), and its stories drive the
   hub store through `createHubStoryReads` and `HUB_STORY_DB`.
 - **7b.5:** its
-  [open question on a deep focus](./05-delta-log.md#open-questions): a
+  [deep focus](./05-delta-log.md#questions-other-slices-asked): a
   native focus lands at any distance (188 rows in 4.0 s on the dev
   bundle, before the last fix to how it lands). `onFocusDone` doesn't
   prove the row was reached: the row leaving the list ends a focus too,

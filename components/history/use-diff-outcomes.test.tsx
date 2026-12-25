@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { useLayoutEffect } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -81,10 +81,13 @@ function renderOutcomes(
     </QueryClientProvider>
   )
   const view = render(tree(deltas))
-  return { seen, setDeltas: (next: readonly Delta[]) => view.rerender(tree(next)) }
+  return { seen, client, setDeltas: (next: readonly Delta[]) => view.rerender(tree(next)) }
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe('useDiffOutcomes', () => {
   it('re-reads a row seeded from the cache when its branch is evicted before the hook subscribes', async () => {
@@ -242,5 +245,101 @@ describe('useDiffOutcomes', () => {
         'br_2:d1': { kind: 'entry', entry: HOARSE },
       }),
     )
+  })
+
+  it('asks for no diff of a table that has none', async () => {
+    const walk = vi.fn<DiffWalk>(async () => walked({ delta_1: GRAVELLY }))
+    const unknown = { ...voiceUpdate(B1, 'delta_2'), targetTable: 'plot_beats' }
+    const { seen } = renderOutcomes(createDiffCache({ walk }), [
+      voiceUpdate(B1, 'delta_1'),
+      unknown,
+    ])
+    await waitFor(() => expect(seen.current?.size).toBe(1))
+    await settle()
+
+    expect(walk).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a row the moment its branch is evicted, and shows it again once its re-read lands', async () => {
+    let land!: (result: Awaited<ReturnType<DiffWalk>>) => void
+    const reread = new Promise<Awaited<ReturnType<DiffWalk>>>((resolve) => {
+      land = resolve
+    })
+    const walk = vi
+      .fn<DiffWalk>()
+      .mockResolvedValueOnce(walked({ d1: GRAVELLY }))
+      .mockReturnValueOnce(reread)
+    const cache = createDiffCache({ walk })
+    const { seen } = renderOutcomes(cache, [voiceUpdate(B1, 'd1')])
+    await waitFor(() =>
+      expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY }),
+    )
+    act(() => cache.evictBranch(B1))
+    await settle()
+    expect(walk).toHaveBeenCalledTimes(2)
+    expect(seen.current?.has('br_1:d1')).toBe(false)
+
+    land(walked({ d1: HOARSE }))
+    await waitFor(() =>
+      expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: HOARSE }),
+    )
+  })
+
+  it('shows what a re-read brings when no eviction marked the row stale first', async () => {
+    const populate = vi
+      .fn<DiffLoader['populate']>()
+      .mockResolvedValueOnce({ kind: 'entry', entry: GRAVELLY })
+      .mockResolvedValue({ kind: 'entry', entry: HOARSE })
+    const { seen, client } = renderOutcomes(
+      { peek: () => undefined, populate, isCurrent: () => true, onEvict: () => () => {} },
+      [voiceUpdate(B1, 'd1')],
+    )
+    await waitFor(() =>
+      expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY }),
+    )
+    await act(() => client.refetchQueries({ queryKey: ['diff', B1] }))
+    await settle()
+    expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: HOARSE })
+  })
+
+  // TanStack marks a failed re-read stale too, so only a bare status change shows this alone.
+  it('drops a row whose query turns to an error, its data held and unstale', async () => {
+    const cache = createDiffCache({ walk: async () => walked({ d1: GRAVELLY }) })
+    const { seen, client } = renderOutcomes(cache, [voiceUpdate(B1, 'd1')])
+    await waitFor(() =>
+      expect(seen.current?.get('br_1:d1')).toEqual({ kind: 'entry', entry: GRAVELLY }),
+    )
+    act(() =>
+      client
+        .getQueryCache()
+        .find({ queryKey: ['diff', B1, 'd1'] })
+        ?.setState({ status: 'error', error: new Error('disk I/O error') }),
+    )
+    await settle()
+    expect(seen.current?.has('br_1:d1')).toBe(false)
+  })
+
+  it('tracks no read of a row on every other row as the diffs land', async () => {
+    const lands: (() => void)[] = []
+    const walk: DiffWalk = ([delta]) =>
+      new Promise((resolve) => {
+        lands.push(() => resolve(walked({ [delta.id]: GRAVELLY })))
+      })
+    // A target each, so each has a walk of its own to land.
+    const deltas = Array.from({ length: 20 }, (_, i) => ({
+      ...voiceUpdate(B1, `d${i}`),
+      targetId: `char_${i}`,
+    }))
+    const trackProp = vi.spyOn(QueryObserver.prototype, 'trackProp')
+    const { seen } = renderOutcomes(createDiffCache({ walk }), deltas)
+    await settle()
+    expect(lands).toHaveLength(20)
+    for (const land of lands) {
+      land()
+      await settle()
+    }
+    expect(seen.current?.size).toBe(20)
+    // Three reads a row, in a recombine and a render per landing: 20 × 20 × 3 × 2.
+    expect(trackProp.mock.calls.length).toBeLessThanOrEqual(2400)
   })
 })

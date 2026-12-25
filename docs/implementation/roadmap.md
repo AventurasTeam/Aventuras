@@ -1567,7 +1567,9 @@ own.
   level as above. Raised in 4.5b's review, 2026-10-09. Verified the same
   day, with one shipped instance the entry misses: `JSONViewer`, the row
   detail's "View JSON" Sheet, is right-anchored and trigger-less, so
-  closing it on desktop drops focus to `<body>` today. Trigger-less
+  closing it on desktop drops focus to `<body>` today. In the Diagnostics
+  Hub's delta log that viewer is every row's main press, so a keyboard
+  user loses their place in the list each time (probed 2026-12-25). Trigger-less
   `Dialog` and `AlertDialog` take the same Radix path (inferred, not
   run). Routed from triage 2026-10-09. The trigger-less `AlertDialog`s
   are `RollbackConfirmModal` (`components/reader/rollback-confirm.tsx`),

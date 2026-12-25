@@ -7,6 +7,9 @@ import {
   type DeltaLogSlot,
 } from '@/lib/stores'
 
+// The list reads its window later than a nudge does: a row about to leave it counts as outside.
+export const WINDOW_SLACK_MS = 10_000
+
 // The store notifies its readers of any new slot, so a patch that changes nothing returns the old.
 function patched(slot: DeltaLogSlot, patch: Partial<DeltaLogSlot>): DeltaLogSlot {
   const keys = Object.keys(patch) as (keyof DeltaLogSlot)[]
