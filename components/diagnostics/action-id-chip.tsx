@@ -11,8 +11,13 @@ import { EMPTY_MARK, shortActionId } from './format'
 import { RowText } from './row-text'
 
 type ActionIdChipProps =
-  | { actionId: string; onPress?: () => void }
-  | { actionId?: undefined; onPress?: never }
+  | {
+      actionId: string
+      onPress?: () => void
+      /** What a press does when that isn't to open the run. */
+      hint?: string
+    }
+  | { actionId?: undefined; onPress?: never; hint?: never }
 
 const PRESS_CLASS = cn(
   'shrink-0 rounded-sm active:opacity-90',
@@ -25,7 +30,7 @@ const PRESS_CLASS = cn(
  * A row's run id: an info chip (short id, named by the full one), or a dashed, never-pressable
  * placeholder. `onPress` makes a plain button: a pressable Chip announces itself as a toggle.
  */
-export function ActionIdChip({ actionId, onPress }: ActionIdChipProps): ReactElement {
+export function ActionIdChip({ actionId, onPress, hint }: ActionIdChipProps): ReactElement {
   const hitSlop = useChipHitSlop()
   // `accessible` on the static forms: Fabric flattens a View with only a role and a label.
   if (actionId === undefined) {
@@ -60,6 +65,7 @@ export function ActionIdChip({ actionId, onPress }: ActionIdChipProps): ReactEle
       role="button"
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       onPress={onPress}
       hitSlop={hitSlop}
       className={PRESS_CLASS}

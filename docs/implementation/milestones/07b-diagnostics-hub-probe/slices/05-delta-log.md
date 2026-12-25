@@ -1276,6 +1276,15 @@ on an i9-12900K with Node 24.22.3. The plans are shortened:
   **Provisional:** the coordinator chose it and the developer may
   overrule. The alternative is one line cut at its end, where a long
   branch name pushes the source and time out.
+- **A field path is cut before the target's name,** which keeps up to
+  75% of the line beside one. On a phone an entry's metadata update read
+  `Entry · ent…`, its number lost. **Provisional:** the slice review chose
+  it. It is `DeltaLogRow`'s own line, so World's and Plot's rows cut the
+  same way. The alternative is both cut in proportion, as before.
+- **The turn chip tests for a capture before it tests for a user edit,**
+  as canon orders them, so a turn's own user entry opens its run.
+  **Provisional:** the slice review's. The brief's criterion 17 has every
+  `user_edit` row open by its own delta.
 - **The viewer's title cuts a branch name at 20 characters,** or a long
   one pushes the time out of its two lines.
 - **With a Turn tag the toolbar takes its narrow form below 1088 px** (M4).
@@ -1408,7 +1417,9 @@ a text set.
   row takes `showActionChip`, and `trailingAction` with `sheetAction` or
   neither.
 - **7b.6:** `readTurnDeltas` returns nothing for no action ids and no
-  span. A user edit's chip already sends
+  span. A chip whose run is captured sends `{ tab: 'turns', actionId }`,
+  also on a turn's own user entry, which is written as a `user_edit`
+  under its run's action id. Any other user edit's sends
   `{ tab: 'turns', focusBranchId, focusDeltaId }`, and an aged-out run's
   sends nothing.
 - **7b.6:** `plannedQueries` (`lib/db/__tests__/query-plans.ts`) gives

@@ -33,21 +33,23 @@ function TurnChip({ delta }: { delta: Delta }): ReactElement {
   const captured = useDiagnosticsStore((state) =>
     state.turnCaptures.some((run) => run.actionId === actionId),
   )
-  // A user edit belongs to no run, so it has no capture to age out: the inspector finds its turn.
+  // Mostly in no run, so with no capture to age out: the inspector finds its turn. A turn's own
+  // user entry is one too, and carries its run's action id.
   const userEdit = delta.source === 'user_edit'
-  const agedOut = !userEdit && !captured
+  const agedOut = !captured && !userEdit ? t('diagnostics:deltas.agedOut') : undefined
   const press = () => {
-    if (agedOut) toast.info(t('diagnostics:deltas.agedOut'))
-    else if (userEdit) {
+    if (agedOut !== undefined) toast.info(agedOut)
+    else if (captured) void diagnosticsHubStore.arrive({ tab: 'turns', actionId }, db)
+    else {
       void diagnosticsHubStore.arrive(
         { tab: 'turns', focusBranchId: branchId, focusDeltaId: id },
         db,
       )
-    } else void diagnosticsHubStore.arrive({ tab: 'turns', actionId }, db)
+    }
   }
   return (
-    <ReasonTooltip reason={agedOut ? t('diagnostics:deltas.agedOut') : undefined}>
-      <ActionIdChip actionId={actionId} onPress={press} />
+    <ReasonTooltip reason={agedOut}>
+      <ActionIdChip actionId={actionId} onPress={press} hint={agedOut} />
     </ReasonTooltip>
   )
 }

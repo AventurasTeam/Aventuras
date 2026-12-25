@@ -37,8 +37,10 @@ vi.mock('@/components/compounds/delta-log-row', () => ({
   DeltaLogRow: ({ footer }: { footer?: ReactNode }) => footer ?? null,
 }))
 vi.mock('../action-id-chip', () => ({
-  ActionIdChip: ({ actionId, onPress }: { actionId?: string; onPress?: () => void }) => (
-    <button onClick={onPress}>{actionId}</button>
+  ActionIdChip: (props: { actionId?: string; hint?: string; onPress?: () => void }) => (
+    <button onClick={props.onPress} data-hint={props.hint}>
+      {props.actionId}
+    </button>
   ),
 }))
 
@@ -90,6 +92,17 @@ describe("a delta row's turn chip", () => {
     expect(usedDb).toBe(db)
     expect(info).not.toHaveBeenCalled()
     expect(chip.closest('[title]')).toBeNull()
+    expect(chip.dataset.hint).toBeUndefined()
+  })
+
+  // A turn's own user entry is written as a user edit, under the action id of the run it starts.
+  it("opens a turn's own user entry on its run while that is captured", () => {
+    captureRun()
+    fireEvent.click(renderChip({ source: 'user_edit' }))
+
+    expect(arrive.mock.calls.map(([arrival]) => arrival)).toStrictEqual([
+      { tab: 'turns', actionId: ACTION_ID },
+    ])
   })
 
   it('says the run has aged out, and sends nothing, once its capture is gone', () => {
@@ -97,6 +110,7 @@ describe("a delta row's turn chip", () => {
     const chip = renderChip()
     act(() => clearBuffers())
     expect(chip.closest('[title]')?.getAttribute('title')).toBe(AGED_OUT)
+    expect(chip.dataset.hint).toBe(AGED_OUT)
     fireEvent.click(chip)
 
     expect(info.mock.calls).toEqual([[AGED_OUT]])
