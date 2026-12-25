@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { View } from 'react-native'
+import { useState } from 'react'
+import { useWindowDimensions, View } from 'react-native'
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
 import { waitForTier } from '@/hooks/tier-probe'
 import type { Delta } from '@/lib/db'
 import { DIFF_TABLES } from '@/lib/history'
@@ -26,9 +29,11 @@ import {
   findButton,
   openMenu,
   option,
+  pause,
   PHONE,
   queryButton,
   resetHub,
+  REST_MS,
   TabFrame,
   WAIT,
 } from '../stories/tab-plays'
@@ -115,7 +120,7 @@ const searchField = () => screen.getByPlaceholderText('Filter by name or field p
 const segment = () => screen.getByRole('radiogroup', { name: 'Branches' })
 const scopeCell = (name: string) => screen.getByRole('radio', { name })
 const timeTrigger = () => screen.getByRole('button', { name: /^Time: / })
-const turnTag = () => screen.getByText('Turn: a1b2c3').parentElement!
+const turnTag = () => screen.getByText(/^Turn: /).parentElement!
 
 function searchBox(): DOMRect {
   for (let node = searchField().parentElement; node !== null; node = node.parentElement) {
@@ -209,51 +214,237 @@ export const PhoneKeepsALongBranchNameInside: Story = {
   play: () => expectPhoneCluster(LONG_BRANCH_NAME),
 }
 
-const DESKTOP_1024 = { width: 1024 } as const
+/** The toolbar at `width`, inside the story's wider window. */
+function atWidth(width: number) {
+  return function SizedToolbar() {
+    return (
+      <View testID="sized" style={{ width }}>
+        <ToolbarHarness />
+      </View>
+    )
+  }
+}
+
+/** Every control after the search, by what it reads now. */
+function chrome(source = 'Source: all', target = 'Target: all'): HTMLElement[] {
+  const tag = slotNow().actionId === null ? [] : [turnTag()]
+  return [button(source), button(target), segment(), ...tag, timeTrigger()]
+}
+
+/** The longest each chip can read. */
+async function chromeAtItsLongest(): Promise<HTMLElement[]> {
+  writeSlot({ sources: DELTA_SOURCES.slice(1), tables: DIFF_TABLES.slice(1), timeRange: '24h' })
+  await waitFor(() => expect(queryButton('Target: 11 of 12')).not.toBeNull(), WAIT)
+  return chrome('Source: 6 of 7', 'Target: 11 of 12')
+}
+
+const middleOf = (element: Element) => box(element).top + box(element).height / 2
+
+async function expectRoomToType(): Promise<void> {
+  await expect(box(searchField()).width).toBeGreaterThanOrEqual(160)
+  await expectSearchHoldsItsContents()
+}
 
 async function expectOneLineWithRoomToType(controls: readonly HTMLElement[]): Promise<void> {
   await expectInOrder([searchField(), ...controls])
   const boxes = [searchBox(), ...controls.map(box)]
   const middles = boxes.map(({ top, height }) => top + height / 2)
   await expect(spread(middles)).toBeLessThan(1)
-  await expect(searchBox().width).toBeGreaterThanOrEqual(160)
-  await expectSearchHoldsItsContents()
+  await expectRoomToType()
 }
 
-/** Desktop at 1024 px with a tag set: one line, and still room to type. */
-export const DesktopHoldsOneLineAt1024: Story = {
-  beforeEach: () => writeSlot({ actionId: 'act_a1b2c3d4' }),
-  render: () => (
-    <View style={DESKTOP_1024}>
-      <ToolbarHarness />
-    </View>
-  ),
+/** The search across a bar of `width`, and every other control on one line under it. */
+async function expectStackedWithRoomToType(
+  controls: readonly HTMLElement[],
+  width: number,
+): Promise<void> {
+  await expectInOrder([searchField(), ...controls])
+  const field = searchBox()
+  await expect(field.width).toBe(width - 24)
+  await expect(spread(controls.map(middleOf))).toBeLessThan(1)
+  for (const control of controls) {
+    await expect(box(control).top).toBeGreaterThanOrEqual(field.bottom)
+    await expect(box(control).left).toBeGreaterThanOrEqual(field.left)
+    await expect(box(control).right).toBeLessThanOrEqual(field.right)
+  }
+  await expectRoomToType()
+}
+
+const oneLine = () => expect(middleOf(timeTrigger())).toBeCloseTo(middleOf(searchField()), 0)
+const stacked = () =>
+  expect(box(timeTrigger()).top).toBeGreaterThanOrEqual(box(searchField()).bottom)
+
+/** With a Turn tag one line has no room at 1024 px: the search takes a row of its own. */
+export const DesktopStacksAt1024WithATag: Story = {
+  beforeEach: () => writeSlot({ actionId: 'act_dddddd00' }),
+  render: atWidth(1024),
   play: async () => {
     await waitForTier('desktop', WAIT)
-    await expectOneLineWithRoomToType([
-      button('Source: all'),
-      button('Target: all'),
-      segment(),
-      turnTag(),
-      timeTrigger(),
-    ])
+    await waitFor(stacked, WAIT)
+    await expectStackedWithRoomToType(chrome(), 1024)
     // The story row above the body holds the picker off the phone tier.
     await expect(queryButton('Branch')).toBeNull()
 
-    // The longest each chip can read.
-    writeSlot({
-      sources: DELTA_SOURCES.slice(1),
-      tables: DIFF_TABLES.slice(1),
-      timeRange: '24h',
+    await expectStackedWithRoomToType(await chromeAtItsLongest(), 1024)
+  },
+}
+
+/** One line would leave the input 159 px here, so the tag still stacks it. */
+export const DesktopStacksAt1072WithATag: Story = {
+  beforeEach: () => writeSlot({ actionId: 'act_dddddd00' }),
+  render: atWidth(1072),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const controls = await chromeAtItsLongest()
+    await waitFor(stacked, WAIT)
+    await expectStackedWithRoomToType(controls, 1072)
+  },
+}
+
+export const DesktopHoldsOneLineAt1088WithATag: Story = {
+  beforeEach: () => writeSlot({ actionId: 'act_dddddd00' }),
+  render: atWidth(1088),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await waitFor(oneLine, WAIT)
+    await expectOneLineWithRoomToType(chrome('Source: all', 'Target: all'))
+    await expectOneLineWithRoomToType(await chromeAtItsLongest())
+  },
+}
+
+export const DesktopHoldsOneLineAt1024WithoutATag: Story = {
+  render: atWidth(1024),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await waitFor(oneLine, WAIT)
+    await expectOneLineWithRoomToType(chrome())
+    await expectOneLineWithRoomToType(await chromeAtItsLongest())
+  },
+}
+
+/** Under the desktop width the bar stacks with no tag at all. */
+export const StacksBelowTheDesktopWidthWithoutATag: Story = {
+  render: atWidth(1023),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await waitFor(stacked, WAIT)
+    await expectStackedWithRoomToType(chrome(), 1023)
+  },
+}
+
+/** The tag decides alone: no filter moves the bar, and clearing the tag gives the line back. */
+export const TurnTagAloneMovesTheToolbar: Story = {
+  render: atWidth(1060),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await waitFor(oneLine, WAIT)
+    await expectOneLineWithRoomToType(await chromeAtItsLongest())
+
+    writeSlot({ actionId: 'act_dddddd00', sources: null, tables: null, timeRange: 'all' })
+    await waitFor(stacked, WAIT)
+    await expectStackedWithRoomToType(chrome(), 1060)
+
+    await userEvent.click(button('Remove'))
+    await waitFor(oneLine, WAIT)
+    await expectOneLineWithRoomToType(chrome())
+  },
+}
+
+/** A window resized while the tag holds the bar stacked is still read once the tag goes. */
+export const ResizeUnderATagIsFollowed: Story = {
+  render: atWidth(1100),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await waitFor(oneLine, WAIT)
+    const frame = screen.getByTestId('sized')
+    writeSlot({ actionId: 'act_dddddd00' })
+    await expectShown(turnTag)
+    await expectOneLineWithRoomToType(chrome())
+
+    frame.style.width = '1000px'
+    await waitFor(stacked, WAIT)
+    await userEvent.click(button('Remove'))
+    await pause(REST_MS)
+    await expectStackedWithRoomToType(chrome(), 1000)
+
+    frame.style.width = '1100px'
+    await waitFor(oneLine, WAIT)
+    await expectOneLineWithRoomToType(chrome())
+  },
+}
+
+/** A screen covering the hub lays it out 0 px wide, which says nothing about its width. */
+export const HiddenToolbarKeepsItsLayout: Story = {
+  beforeEach: () => writeSlot({ actionId: 'act_dddddd00' }),
+  render: atWidth(1088),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await waitFor(oneLine, WAIT)
+    const input = searchField()
+    const frame = screen.getByTestId('sized')
+
+    frame.style.display = 'none'
+    await pause(REST_MS)
+    // A change of layout remounts the search.
+    await expect(input.isConnected).toBe(true)
+
+    frame.style.display = ''
+    await pause(REST_MS)
+    await expect(input.isConnected).toBe(true)
+  },
+}
+
+/** Mounts the toolbar on a press, once RN's window width is the viewport's. */
+function LateToolbar() {
+  const [shown, setShown] = useState(false)
+  const { width } = useWindowDimensions()
+  return (
+    <TabFrame>
+      <Text testID="window-width">{width}</Text>
+      <Button onPress={() => setShown(true)}>
+        <Text>Show the toolbar</Text>
+      </Button>
+      {shown ? <DeltaLogToolbar /> : null}
+    </TabFrame>
+  )
+}
+
+export const FirstFrameReadsTheWindow: Story = {
+  parameters: {
+    viewport: {
+      options: {
+        desktop1060: {
+          name: 'Desktop 1060',
+          styles: { width: '1060px', height: '800px' },
+          type: 'desktop',
+        },
+      },
+    },
+  },
+  globals: { viewport: { value: 'desktop1060' } },
+  beforeEach: () => writeSlot({ actionId: 'act_dddddd00' }),
+  render: () => <LateToolbar />,
+  play: async () => {
+    // Same tier as the suite's default viewport, so the preview doesn't sync it.
+    window.visualViewport?.dispatchEvent(new Event('resize'))
+    await waitFor(() => expect(screen.getByTestId('window-width')).toHaveTextContent('1060'), WAIT)
+    const inputs = new Set<Element>()
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of Array.from(record.addedNodes)) {
+          if (!(node instanceof Element)) continue
+          if (node.matches('input')) inputs.add(node)
+          for (const input of Array.from(node.querySelectorAll('input'))) inputs.add(input)
+        }
+      }
     })
-    await waitFor(() => expect(queryButton('Target: 11 of 12')).not.toBeNull(), WAIT)
-    await expectOneLineWithRoomToType([
-      button('Source: 6 of 7'),
-      button('Target: 11 of 12'),
-      segment(),
-      turnTag(),
-      timeTrigger(),
-    ])
+    observer.observe(document.body, { childList: true, subtree: true })
+    await userEvent.click(button('Show the toolbar'))
+    await waitFor(stacked, WAIT)
+    await pause(REST_MS)
+    observer.disconnect()
+    // A first frame in the other layout would have mounted a second search.
+    await expect(inputs.size).toBe(1)
   },
 }
 
