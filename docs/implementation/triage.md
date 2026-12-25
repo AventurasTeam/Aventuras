@@ -600,8 +600,9 @@ slice-planning gate forces its resolution before that slice is planned.
     two-line layout for a frame or more, then jumps to one line. The
     covered screen is `display: none`, so the likely cause, read from the
     code, is `onLayout` reporting width 0, which reads as narrow. An
-    entity list pane pins `narrow` and is spared. The fix: ignore a width
-    of 0.
+    entity list pane pins `narrow` and is spared, and the delta log's
+    toolbar, which measures itself, already ignores a width of 0. The
+    fix: ignore a width of 0.
 
 - **The native `HubRowList` has scroll faults.** All in
   `components/diagnostics/row-list.native.tsx`. Found at Slice 7b.4's
@@ -625,11 +626,18 @@ slice-planning gate forces its resolution before that slice is planned.
     (`useStandOffTop`) would cut a bounce short, since an overscroll's
     offsets are negative. Read from source; iOS is deferred. The fix:
     step on Android alone, whose rounding it works around.
-  - A long arrival visibly steps down to its row: at 350 rows it took
-    about 6 s, with blank frames in between (the emulator, 2026-12-25, in
-    Slice 7b.5). On desktop the same arrival shows its first rows, some
-    unnamed, for about 250 ms before it settles. Nothing sends an arrival
-    into the Delta log before Slice 7b.6. The fix: not chosen.
+  - A long arrival visibly steps down to its row: to a row 250 deep, with
+    300 rows loaded, it took about 6 s, with blank frames in between (the
+    emulator, 2026-12-25, in Slice 7b.5). Nothing sends an arrival into
+    the Delta log before Slice 7b.6. The fix: not chosen.
+
+- **On desktop a long Delta log arrival shows before it has settled.**
+  For about 250 ms it shows its first rows, some unnamed. The rows are
+  drawn before their branch's names are read (`useDeltaRowViews`), which
+  would account for the unnamed ones; the rest of the settle wasn't
+  traced. Nothing sends an arrival into the Delta log before Slice 7b.6.
+  Found in Slice 7b.5 (2026-12-25). **Settled by** holding the list back
+  until the arrival lands, or ruling it too brief to matter.
 
 - **The web `HubRowList` can lose its place in two rare ways.** Both in
   `components/diagnostics/row-list-anchor.ts`, within one scroll with no
