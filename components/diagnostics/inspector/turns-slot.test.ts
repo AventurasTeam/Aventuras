@@ -142,6 +142,16 @@ describe('selecting', () => {
       slot({ selection: { kind: 'run', actionId: 'act_pass' }, detailPushed: true }),
     )
   })
+
+  it('moves a turn selection to another turn', () => {
+    const onTurn = slot({ selection: { kind: 'turn', key: 'br_main:entry_45' } })
+    expect(selectTurn(onTurn, TURN_KEY).selection).toEqual({ kind: 'turn', key: TURN_KEY })
+  })
+
+  it('moves a run selection to another run', () => {
+    const onRun = slot({ selection: { kind: 'run', actionId: 'act_turn' } })
+    expect(selectRun(onRun, 'act_pass').selection).toEqual({ kind: 'run', actionId: 'act_pass' })
+  })
 })
 
 describe('setTurnExpanded', () => {
@@ -262,6 +272,16 @@ describe('pruneTurns', () => {
       })
     },
   )
+
+  it('clears a selected turn that is also expanded, dropping its key with the selection', () => {
+    const given = slot({
+      expandedTurns: ['br_main:entry_45', TURN_KEY],
+      selection: { kind: 'turn', key: 'br_main:entry_45' },
+    })
+    expect(pruneTurns(given, residentTurns(RUNS))).toStrictEqual(
+      slot({ expandedTurns: [TURN_KEY], agedOutNote: true }),
+    )
+  })
 
   it('keeps a selection and an expansion resident on another branch', () => {
     const elsewhere = residentTurns([
