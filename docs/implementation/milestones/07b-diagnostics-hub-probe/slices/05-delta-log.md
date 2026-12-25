@@ -1436,6 +1436,12 @@ a text set.
 - **7b.6:** a long arrival on native steps down to its row, for about 6 s
   to a row 250 deep, with blank frames, and on desktop shows its first
   rows, some unnamed, for about 250 ms ([triage](../../../triage.md)).
+- **7b.6:** a list that keeps a row's viewer open drops its key once the
+  row has left the list, as `DeltaLogList` does, or a redo that brings
+  the row back opens the viewer again.
+- **7b.6:** a story of rows from `useDeltaRowViews` needs both
+  `__setDeltaLogReads({ lookups })` (`createDeltaLogStoryReads` has one)
+  and a `DiffLoaderProvider`, or its names stay on the table's word.
 - **7b.6:** an action in a row's footer takes the phone touch floor from
   the row; don't add another.
 - **7b.7:** `useEntryLink()` gives the press for a branch and an entry, or

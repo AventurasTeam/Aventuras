@@ -1085,7 +1085,8 @@ mutate, run, restore with `cp`; never `git stash`):
   ([7b.4 → For later slices](./04-hub-shell-calls-logs.md#for-later-slices)).
   Default: a `HubRowList` prop that names every open key, each treated
   as `expandedId` is. Planning settles it. Found at Slice 7b.4's review
-  (2026-12-24).
+  (2026-12-24). A Deltas row belongs here too: its viewer is a Sheet at
+  every tier.
 - **The Logs caveat reads index 0 as the oldest entry.** Scope: in and
   canon
   ([Buffer-truth indication](../../../../ui/screens/diagnostics/diagnostics.md#buffer-truth-indication-on-cross-cut-sections-per-turn-inspector))

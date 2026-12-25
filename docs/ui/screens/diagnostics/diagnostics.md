@@ -1386,8 +1386,10 @@ over loaded rows can't find a delta on a page not loaded yet.
   parent's delete took with it, and the `entry #n` in an entry's name.
   The footer's entry isn't part of a name, and a raw table name, or the
   `Unknown row` of a row found nowhere, doesn't match. A field path
-  matches by its raw path or its label, on `update` rows. Old and new
-  values don't match
+  matches by its raw path or its label, on `update` rows; a
+  relationship's two views by `Character A's view` and `Character B's
+view`, since the names in the row's own label belong to its target,
+  which they find. Old and new values don't match
   ([Search is orthogonal](../../../architecture.md#search-is-orthogonal)).
   Typing applies once it has held still for 250 ms and clearing the
   field applies at once; a text of only spaces filters nothing.
@@ -1539,7 +1541,8 @@ Turn tag too.
 [World's History tab](../world/world.md#history-tab). When the first
 page can't be read, "The delta log couldn't be read" shows in place of
 the list, with `[Retry]`. A failed refresh keeps the rows. A failed
-`Load older` keeps them too, toasts, and leaves the button.
+`Load older` keeps them too, toasts, and leaves the button. Names that
+can't be read leave a row its table's word until the next refresh.
 
 #### State persistence (Delta log)
 

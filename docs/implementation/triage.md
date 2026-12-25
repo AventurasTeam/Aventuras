@@ -277,8 +277,10 @@ slice-planning gate forces its resolution before that slice is planned.
   message alone, so the run's error, `pipeline.phase_exception` and every
   other log field built with it never say why; neither does
   `retrieval.status_refresh_failed`, which copies the idiom. The probe's
-  capture unwraps it for itself. Found at Slice 7b.2's review (2026-12-23); older
-  than the slice. **Settled by** unwrapping it in `messageOf`, which
+  capture unwraps it for itself. The parameters can be large: a page of
+  the delta log under a free text that matches 5,000 names logs 244 KB
+  per failed read, against 0.3 KB without one. Found at Slice 7b.2's
+  review (2026-12-23); older than the slice. **Settled by** unwrapping it in `messageOf`, which
   changes the text the crash-recovery screen shows (its story expects
   "Failed query"), or at the database boundary.
 
@@ -793,17 +795,25 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-25). **Settled by** one import, or a disable that says why
   there are two.
 
-- **World's and Plot's History can page from state a refresh has already
-  replaced.** `components/history/use-history-chunks.ts` syncs its
-  `appliedRef` from an effect, and its `loadMore` reads the rendered
-  cursor. A first page that lands between a refresh's commit and its
-  effects isn't seen as loaded, and a `Load older` pressed between a
-  landed refresh and its render pages from the old cursor. The delta
-  log's copy of the pattern had both, with rows repeated or skipped,
-  reproduced and fixed in
-  `components/diagnostics/delta-log/use-delta-log-pages.ts`. Read, not
-  reproduced, in History. Found in Slice 7b.5 (2026-12-25). **Settled
-  by** the same fix there.
+- **World's and Plot's History can page from rows a refresh has already
+  replaced.** Two races in `components/history/use-history-chunks.ts`,
+  both proved in a unit test at Slice 7b.5's review (2026-12-25). The
+  delta log's copy had both and holds them in tests
+  (`components/diagnostics/delta-log/use-delta-log-pages.ts`: the applied
+  rows go into a ref as they are set, and `loadMore` reads that ref).
+  **Settled by** the same there:
+  - `loadMore` reads the rendered cursor. With 50 of 200 rows loaded, a
+    refresh lands with one new row and `Load older` is pressed before the
+    render's effects have run: a row is skipped, or with one undone row a
+    row shows twice and stays. The window was 17 to 70 ms by the rows
+    loaded, on a dev build. A mouse press or Enter on desktop never fell
+    in it, since pressing flushes the effects first; a click with no
+    press did, and by reading so does a touch on Android, not tried.
+  - `appliedRef` is written from an effect, so a first page that lands
+    between a refresh's commit and its effects isn't seen as loaded. A
+    `Load older` then skips a row, and a refresh that fails clears the
+    list. The window is about 0.5 ms, after a change of sort, filter or
+    search as a run settles.
 
 - **A bare dropdown `Select` shows no value on native.** Its default
   value text is `flex-1` (`Value`, `components/ui/select.tsx`), which by
@@ -838,15 +848,18 @@ slice-planning gate forces its resolution before that slice is planned.
   7b.5 (2026-12-25). **Settled by** a native case for `Tag`.
 
 - **World's and Plot's History drop their oldest loaded row on a new
-  delta.** A refresh reads as many rows as are loaded
-  (`components/history/use-history-chunks.ts`), so under `Newest first`,
-  once a chunk's worth is loaded, each new delta of that row pushes the
-  oldest loaded one out, and a reader at the end of the loaded rows loses
-  their place. Read, not reproduced. The Delta log had the same fault and
-  now reads down to its last loaded row (`readDownTo` in
-  `components/diagnostics/delta-log/use-delta-log-pages.ts`); the two
-  History tabs were left as they are. Found in Slice 7b.5 (2026-12-25).
-  **Settled by** the same rule there.
+  delta.** Under `Newest first` a refresh reads as many rows as are
+  loaded (`components/history/use-history-chunks.ts`), so each new delta
+  pushes the oldest one out. It happens every time, proved through the
+  real tab at Slice 7b.5's review (2026-12-25): load all 100 rows, scroll
+  to the end, let a run or a save write to that row. After one delta the
+  last row goes and the rest move down by a row; after five, all five in
+  view are gone; and `Load older` appears where nothing older was hidden.
+  `use-history-chunks.test.tsx` ("refreshes in place when the version
+  changes") pins the fault, so a fix changes it. The delta log reads down
+  to its last loaded row (`readDownTo` in `use-delta-log-pages.ts`).
+  **Settled by** the same rule there: this cursor is a log position
+  alone, so a lower bound on the query is enough.
 
 - **A failed refresh leaves old rows with no mark, in the Delta log and
   both History tabs.** The rows stay up as if they were current
@@ -855,10 +868,38 @@ slice-planning gate forces its resolution before that slice is planned.
   rollback whose re-read fails, a removed delta stays listed and can be
   opened until the next read. It takes a failed read of the local
   database; the failure is logged, and the next write reads again, in the
-  Delta log a focus too. Found in Slice 7b.5 (2026-12-25), by reading.
-  **Settled by** keeping the rows under a muted line that says they may
+  Delta log a focus too. Its Retry, after a first read that failed,
+  brings back the rows but not the tab's badge, which waits for the same.
+  Found in Slice 7b.5 (2026-12-25). **Settled by** keeping the rows under a muted line that says they may
   be out of date, with Retry, in all three at once, so that they stay
   alike.
+
+- **A Delta log read slower than the gap between two bursts of writes
+  never lands.** A refresh replaces the one in flight
+  (`components/diagnostics/delta-log/use-delta-log-pages.ts`, and the
+  names and the count beside it), so while bursts come 150 ms or more
+  apart and each read takes longer than their gap, the rows stay as they
+  were until the writes pause. Shown with stand-in reads of 300 ms;
+  desktop reads take a few. A typed text on a phone comes nearest, since
+  it reads a name map per branch, and that wasn't timed under a live run.
+  Found at Slice 7b.5's review (2026-12-25). **Settled by** letting the
+  read in flight land and then reading once more, or a phone measurement
+  that shows it doesn't happen.
+
+- **Five types in the Delta log are looser than its design.** By
+  [Type design](../code-conventions.md#type-design), and no caller is
+  wrong today. Found at Slice 7b.5's review (2026-12-25). **Settled by**
+  tightening each when its file is next open:
+  - `nudgeDeltaLog` (`delta-log-slot.ts`) takes a focus with no selected
+    branch and stores it without its nudges: one argument for the pair.
+  - Both callers of `withDeltaShown` there add `WINDOW_SLACK_MS` to a
+    parameter named `nowMs`: add it inside.
+  - `useDeltaLogPages` takes `version` beside `mapsFor`, which already
+    changes with it.
+  - `NAMING_COLUMNS` (`lib/history/delta-target-names.ts`) lists plain
+    strings, not each table's columns.
+  - `loadDeltaLogPage` and `readTurnDeltas` (`delta-log-query.ts`) return
+    arrays a caller could sort in place.
 
 - **Relative times don't tick.** "2m ago" is worked out when the rows are
   built (`components/diagnostics/delta-log/use-delta-row-views.ts`,

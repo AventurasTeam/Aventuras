@@ -600,8 +600,8 @@ convention, and the expectation that subsystems route through
   shown and toasts), `delta_log_load_failed` /
   `delta_log_load_more_failed` (error,
   `components/diagnostics/delta-log/use-delta-log-pages.ts`: a first
-  read of the delta log or a refresh, or a `Load older`, rejected, with
-  `scope` (`branch` or `story`), `branchIds` and `error`; a failed first
+  read of the delta log or a refresh, or a `Load older`, rejected, or
+  the read of the names its free text is matched against, with `scope` (`branch` or `story`), `branchIds` and `error`; a failed first
   read shows the failed state with Retry, a failed refresh keeps the
   rows, and a failed `Load older` keeps them and toasts),
   `delta_log_count_failed` (error, `use-delta-log-count.ts` beside it:

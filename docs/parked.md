@@ -3550,8 +3550,8 @@ presets' "now" anchor.
 #### Diagnostics Delta log — cross-hub-out detail-pane navigation
 
 The [Tab 5 row-body tap](./ui/screens/diagnostics/diagnostics.md#row-tap-behavior)
-opens the Raw JSON viewer Sheet (stays in hub for `undo_payload`
-inspection), and the row's footer links back to its entry in a reader
+opens the Raw JSON viewer Sheet (stays in hub, on the stored delta),
+and the row's footer links back to its entry in a reader
 beneath the hub. Nothing in the hub opens a row's target (the entity,
 lore, thread or happening) in World or Plot. Outside it, World's and
 Plot's own History rows open their entry in the reader, since the

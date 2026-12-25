@@ -266,7 +266,9 @@ to a fixed parent.
   Timeline loading it), every screen of any other story leaves the
   stack, its Story Settings included, and App Settings and the
   Diagnostics Hub stay where they are, in order, so Return from the new
-  story walks back through them to the story list. Viewing another
+  story walks back through them to the story list. The exception: a
+  screen with unsaved edits among those keeps them all in the stack, so
+  a way back to a reader checks that its story is the open one. Viewing another
   story's Story Settings without opening it, as App Settings' Embedding
   models rows do, changes nothing. While the active story is busy the
   opening asks first

@@ -683,11 +683,11 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
   The link opens no story and resets no stack. Opening a story from the
   hub needs the library's own recovery for a story that won't open and a
   rule for unsaved edits beneath, and replacing the hub with a reader
-  leaves a second reader over the first. The stack holds one story's
-  screens at a time
+  leaves a second reader over the first. The link goes only to a reader
+  of the open story
   ([Stack-aware Return](../../../ui/principles.md#stack-aware-return)),
-  so a dismiss to its reader stays in the story and the hub mounts no
-  leave guard of its own. The inspector's Deltas rows get the same link
+  so a dismiss to it stays in the story and the hub mounts no leave
+  guard of its own. The inspector's Deltas rows get the same link
   from the same host.
 
 - **The exported row host** takes the same three props as 7b.4's rows
