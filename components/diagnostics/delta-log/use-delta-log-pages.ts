@@ -128,8 +128,6 @@ export function useDeltaLogPages({
   const [applied, setApplied] = useState<Applied | null>(null)
   const [attempt, setAttempt] = useState(0)
   const generation = useRef(0)
-  // Two loadMore calls before a re-render share one closure's state; this stops the second.
-  const loadingMore = useRef(false)
   // A refresh replaces the rows, so a loadMore meanwhile would append to stale ones: it waits.
   const refreshing = useRef(false)
   const queuedMore = useRef(false)
@@ -155,13 +153,11 @@ export function useDeltaLogPages({
 
   const more = useCallback(
     (from: Run, cursor: DeltaLogCursor, maps: DeltaNameMaps) => {
-      loadingMore.current = true
       const mine = generation.current
       apply((current) => current && { ...current, status: 'loading-more' })
       readPage(from.request, maps, cursor).then(
         (page) => {
           if (generation.current !== mine) return
-          loadingMore.current = false
           apply(
             (current) =>
               current && {
@@ -174,7 +170,6 @@ export function useDeltaLogPages({
         },
         (error: unknown) => {
           if (generation.current !== mine) return
-          loadingMore.current = false
           logFailure('app.delta_log_load_more_failed', from.request, error)
           apply((current) => current && { ...current, status: 'ready' })
           toast.error(t('diagnostics:deltas.loadOlderFailed'))
@@ -193,7 +188,6 @@ export function useDeltaLogPages({
     // The cleanup orphaned any loadMore in flight; under a refresh it runs again once it lands.
     queuedMore.current = refresh && kept.status === 'loading-more'
     refreshing.current = refresh
-    loadingMore.current = false
     const settle = (next: DeltaLogCursor | null) => {
       refreshing.current = false
       const queued = queuedMore.current
@@ -230,15 +224,17 @@ export function useDeltaLogPages({
   }, [run, version, mapsFor, more, apply])
 
   const loadMore = useCallback(() => {
-    if (run === null || state.next === null) return
+    // Not the rendered state: a press can come after a read lands and before its rows render.
+    const now = latest.current
+    if (run === null || now?.for !== run || now.next === null) return
     if (refreshing.current) {
       queuedMore.current = true
       apply((current) => current && { ...current, status: 'loading-more' })
       return
     }
-    if (loadingMore.current || state.status !== 'ready') return
-    more(run, state.next, mapsFor)
-  }, [run, state, mapsFor, more, apply])
+    if (now.status !== 'ready') return
+    more(run, now.next, mapsFor)
+  }, [run, mapsFor, more, apply])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
 

@@ -314,6 +314,25 @@ describe('useDeltaLogPages', () => {
       expect(positions(hook.result.current)).toEqual([5, 4, 3])
     })
 
+    it('pages on from its own last row for a press before its rows render', async () => {
+      const { calls, hook, request } = await openOn(page([delta(4), delta(3)], true))
+      hook.rerender({ request, version: 1 })
+      await waitFor(() => expect(calls).toHaveLength(2))
+
+      // Nothing renders until the act ends, so the press comes from the last render's button.
+      await act(async () => {
+        calls[1].resolve(page([delta(6), delta(5)], true))
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(positions(hook.result.current)).toEqual([4, 3])
+        hook.result.current.loadMore()
+      })
+
+      await waitFor(() => expect(calls).toHaveLength(3))
+      expect(calls[2].query.cursor?.id).toBe('d_5')
+      await act(async () => calls[2].resolve(page([delta(4), delta(3)])))
+      expect(positions(hook.result.current)).toEqual([6, 5, 4, 3])
+    })
+
     it('hands a queued loadMore on to the refresh that overtakes it', async () => {
       const { calls, hook, request } = await openOn(page([delta(4), delta(3)], true))
       hook.rerender({ request, version: 1 })
@@ -517,17 +536,40 @@ describe('useDeltaLogPages', () => {
 
     it('reads down to a row 250 deep in one read, and a refresh keeps that many rows', async () => {
       const log = fakeLog(1_000)
-      const request = requestOf({ actionId: 'act_1' })
+      const request = requestOf({
+        sources: ['user_edit'],
+        tables: ['entities'],
+        actionId: 'act_1',
+        search: 'Kael',
+      })
+      const names: DeltaNameMap = [{ table: 'entities', id: 'char_kael', name: 'Entity · Kael' }]
+      const mapsFor: DeltaNameMaps = async () => new Map([['br_main', names]])
       const through = cursorOf(delta(751))
-      const hook = setup({ request, through })
+      const hook = setup({ request, through }, mapsFor)
       await waitFor(() => expect(hook.result.current.status).toBe('ready'))
 
+      const filters = {
+        sources: ['user_edit'],
+        tables: ['entities'],
+        since: null,
+        actionId: 'act_1',
+        text: {
+          tables: [],
+          targets: [{ branchId: 'br_main', table: 'entities', id: 'char_kael' }],
+          paths: {},
+        },
+      }
       expect(log.countThrough).toHaveBeenCalledExactlyOnceWith({
         scope: MAIN,
-        filters: { sources: null, tables: null, since: null, actionId: 'act_1', text: null },
+        filters,
         through: { createdAt: 751, logPosition: 751, branchId: 'br_main', id: 'd_751' },
       })
-      expect(log.limits()).toEqual([300])
+      expect(log.page).toHaveBeenCalledExactlyOnceWith({
+        scope: MAIN,
+        filters,
+        cursor: null,
+        limit: 300,
+      })
       expect(positions(hook.result.current)[249]).toBe(751)
       expect(hook.result.current.rows).toHaveLength(300)
 
