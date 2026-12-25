@@ -124,6 +124,21 @@ function searchBox(): DOMRect {
   throw new Error('the search field has no bordered box')
 }
 
+/** The text input and then the info button, both within the field's border, the button pressable. */
+async function expectSearchHoldsItsContents(): Promise<void> {
+  const field = searchBox()
+  const info = button('Search scope')
+  const { left, right, top, bottom, width, height } = box(info)
+  await expect(box(searchField()).right).toBeLessThanOrEqual(left)
+  await expect(left).toBeGreaterThanOrEqual(field.left)
+  await expect(right).toBeLessThanOrEqual(field.right)
+  await expect(top).toBeGreaterThanOrEqual(field.top)
+  await expect(bottom).toBeLessThanOrEqual(field.bottom)
+  await expect(info.contains(document.elementFromPoint(left + width / 2, top + height / 2))).toBe(
+    true,
+  )
+}
+
 /** The nearest element around every one of `controls`. */
 function clusterOf(controls: readonly HTMLElement[]): HTMLElement {
   const holdsAll = (node: HTMLElement) => controls.every((control) => node.contains(control))
@@ -202,6 +217,7 @@ async function expectOneLineWithRoomToType(controls: readonly HTMLElement[]): Pr
   const middles = boxes.map(({ top, height }) => top + height / 2)
   await expect(spread(middles)).toBeLessThan(1)
   await expect(searchBox().width).toBeGreaterThanOrEqual(160)
+  await expectSearchHoldsItsContents()
 }
 
 /** Desktop at 1024 px with a tag set: one line, and still room to type. */
