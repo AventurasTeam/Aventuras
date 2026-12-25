@@ -60,6 +60,23 @@ describe('delta registry', () => {
     expect(resolveByTable('character_relationships')).toBeUndefined()
   })
 
+  // A misspelled column reads as undefined on every row, so every pair would hold every key.
+  it('refuses a natural key naming no column or a column the table does not have', () => {
+    __resetRegistry()
+    const reg = (naturalKey: [string, ...string[]]) => () =>
+      register({
+        table: 'character_relationships',
+        descriptor: { table: characterRelationships, idCol: characterRelationships.id },
+        columnSchemas: {},
+        handlers: {},
+        naturalKey,
+      })
+    expect(reg(['aId', 'b_id'])).toThrow(/b_id/)
+    expect(reg([] as unknown as [string, ...string[]])).toThrow(/no natural-key column/)
+    expect(resolveByTable('character_relationships')).toBeUndefined()
+    expect(reg(['aId', 'bId'])).not.toThrow()
+  })
+
   it('refuses rowKeepingColumns on embedded tables; a tombstone reversal would orphan vectors', () => {
     __resetRegistry()
     expect(() =>

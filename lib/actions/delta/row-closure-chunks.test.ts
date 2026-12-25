@@ -5,6 +5,7 @@ import {
   type chunked,
   deltas,
   entities,
+  happeningAwareness,
   happeningInvolvements,
   happenings,
   stories,
@@ -134,6 +135,45 @@ describe('the reversal closure across bind chunks', () => {
     const statements = prepare.mock.calls.map(([sql]) => sql)
     expect(inListSizes(statements, '"deltas"."target_id"')).toEqual([2, 1, 2, 1])
     expect(inListSizes(statements, '"happening_involvements"."entity_id"')).toEqual([2, 1])
+  })
+})
+
+describe('the newer holders of restored keys across bind chunks', () => {
+  it('finds every one in one lookup a chunk, not one a delete', async () => {
+    const { sqlite, ctx } = await seed()
+    const pair = (id: string, c: string) => ({
+      id,
+      branchId: 'b1',
+      characterId: `char_${c}`,
+      happeningId: 'hap_1',
+      learnedAtEntryId: null,
+      decayResistance: null,
+      retrievalCount: 0,
+      source: null,
+    })
+    await ctx.db.insert(happeningAwareness).values(CHARS.map((c) => pair(`haw_new_${c}`, c)))
+    const onAwareness = (targetId: string) => ({ targetTable: 'happening_awareness', targetId })
+    const deletes = CHARS.map((c, i) =>
+      delta(`d_d${c}`, 10 + i, {
+        ...onAwareness(`haw_old_${c}`),
+        op: 'delete',
+        undoPayload: pair(`haw_old_${c}`, c),
+      }),
+    )
+    await ctx.db
+      .insert(deltas)
+      .values([
+        ...deletes,
+        ...CHARS.map((c, i) => delta(`d_n${c}`, 20 + i, onAwareness(`haw_new_${c}`))),
+      ])
+    const prepare = vi.spyOn(sqlite, 'prepare')
+
+    const set = await selectReversalSet(ctx, { branchId: 'b1', target: [...deletes].reverse() })
+
+    expect(set.rows.map((d) => d.id)).toEqual(['d_nc', 'd_nb', 'd_na', 'd_dc', 'd_db', 'd_da'])
+    const statements = prepare.mock.calls.map(([sql]) => sql)
+    expect(inListSizes(statements, '"happening_awareness"."character_id"')).toEqual([2, 1])
+    expect(inListSizes(statements, '"happening_awareness"."happening_id"')).toEqual([1, 1])
   })
 })
 

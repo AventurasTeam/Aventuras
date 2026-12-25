@@ -185,6 +185,59 @@ describe('a fork reaches every restore path', () => {
     })
     expect(rowOn(w, 'character_relationships', w.parentId, pairId)).toEqual(parentPair)
   })
+
+  it('restores a pair deleted inside the window over the one a pass added again since', async () => {
+    const w = await openForkWorld(1)
+    await landWrites(w, { actionId: 'act_fork_world', entryId: null }, [
+      createEntityAction(w, KAEL, 'Kael'),
+      createEntityAction(w, MIRA, 'Mira'),
+      {
+        kind: 'upsertCharacterRelationship',
+        source: 'user_edit',
+        payload: {
+          branchId: w.parentId,
+          subjectId: KAEL,
+          objectId: MIRA,
+          kind: 'ally',
+          inverseKind: 'ally',
+        },
+      },
+    ])
+    const [first] = rowsOn(w, 'character_relationships', w.parentId)
+    await appendTurns(w, 2)
+    await landWrites(w, { actionId: 'act_fork_delete_pair', entryId: null }, [
+      {
+        kind: 'deleteCharacterRelationship',
+        source: 'user_edit',
+        payload: { branchId: w.parentId, id: String(first.id) },
+      },
+    ])
+    // Anchored on the fork entry, before B, so the window spares the pass's pair.
+    await landWrites(w, { actionId: 'act_fork_pass', entryId: entryAt(3) }, [
+      {
+        kind: 'upsertCharacterRelationship',
+        source: 'periodic_classifier',
+        payload: {
+          branchId: w.parentId,
+          subjectId: KAEL,
+          objectId: MIRA,
+          kind: 'sworn ally',
+          proseEntryId: null,
+        },
+      },
+    ])
+    await seedVectorsWithWindowLore(w, entryAt(5), { kind: 'entity', id: KAEL })
+    const [second] = rowsOn(w, 'character_relationships', w.parentId)
+    expect(second.id).not.toBe(first.id)
+
+    const { childId } = await assertFork(w, entryAt(3))
+
+    expect(rowsOn(w, 'character_relationships', childId)).toEqual([
+      { ...first, branch_id: childId },
+    ])
+    expect(deltaRowsOf(w, childId, 'act_fork_pass')).toEqual([])
+    expect(rowsOn(w, 'character_relationships', w.parentId)).toEqual([second])
+  })
 })
 
 describe('a fork rewrites the log it keeps on the child alone', () => {

@@ -1943,7 +1943,8 @@ that takes a move takes each later move of that item with it: a
 rollback, a regenerate and CTRL-Z of a turn take everything after it
 but the facts of passes and closes, which move no items, and CTRL-Z
 reaches a World save only when nothing but passes sits above it.
-The rule has one exception. A machine `create`
+The rule has two exceptions. A pair added again since a delete goes when
+the deleted pair comes back (see the closure below). And a machine `create`
 still deletes its row, since an entity or happening exists only
 because of the reversed write, and takes every later write to that row
 with it, whatever its source (see the closure below), except in a
@@ -2113,7 +2114,8 @@ window spares a fact anchored to a surviving turn even when the fact
 names a row the window removes.
 
 The closure is a fixed point. The removed set starts as the rows whose
-`create` the set holds, and any row naming a removed row joins it —
+`create` the set holds and the newer pairs its deletes take out (below),
+and any row naming a removed row joins it —
 live in its table, held in a delete's `undo_payload`, or deleted on its
 own — until nothing new joins, except a row naming another through a
 `state` reference, a place's parent or a character's faction (below). One registry of references serves the
@@ -2158,7 +2160,8 @@ never does, as the next paragraph covers. A table registering
 `rowKeepingColumns` keeps its exemption only when the row's own create
 is reversed: a relationship the closure takes because a character it
 names is removed goes whatever views the user set, since it would
-otherwise name a row that exists nowhere. A fact taken by reference
+otherwise name a row that exists nowhere, and so does one taken for its
+key (below). A fact taken by reference
 goes whatever its survival anchor
 ([`data-model.md → Survival anchor`](./data-model.md#survival-anchor)).
 Left out, a link would name a row that exists nowhere, and a user edit
@@ -2202,6 +2205,36 @@ An undo of an update whose row is absent and that no delete holds
 writes nothing, and the delta is pruned with the set. Only the row-blind
 retrieval-count bump can log one, since it updates without reading its
 row (`bumpAwarenessRetrieval`); every other update reads its row first.
+
+**A restored pair takes out the one added since.** Restoring a deleted
+row gives its unique key back: a relationship's two characters, an
+awareness row's character and happening, or a translation's target, field
+and language. A row created after the delete can hold the same key.
+Rewording an entry below the head turn dates its prose past the delete,
+so a pass that reads it may add the pair again
+([`cadence.md → User edits and classifier writes`](./memory/cadence.md#user-edits-and-classifier-writes)),
+anchored on an entry the reversal spares. The table's unique index lets
+only one of them stand, so the newer row and its later writes join the
+set, whatever its anchor, whether it is live or a later delete holds it.
+Yielding to it, as an undo yields to any other later write, would drop
+the row the undo names. Refusing would leave CTRL-Z stuck at that delete
+for good, along with every rollback, regenerate and fork past it that
+spares the fact's entry.
+
+The newer row goes only to make room for a restored one. An earlier
+holder of the key stays in the delete that holds it, and a pair whose
+delete the set doesn't hold stays as it is. So does one newer than a
+pair the set both creates and deletes, as a rollback past both does:
+that pair is absent before the reversal and after it, so the walk leaves
+its deltas out and only prunes them. A view the user set on the newer
+pair doesn't keep it: a rollback, a regenerate and a fork reverse that
+edit with the delete, and CTRL-Z has undone it before it reaches the
+delete. The pass's newer fact is lost with its row. CTRL-Z's redo puts
+it back, but after the others nothing re-derives it, since the watermark
+stays past its entry. A table declares its key as `naturalKey`, in
+columns no update writes. `branch_era_flips` declares none: nothing
+writes it yet, and its key can move on an update, which the closure,
+finding the newer row by its create, would miss.
 
 **Four states are refused as integrity errors, writing nothing.** A
 delete the planner would prune that shares its action group with a
@@ -2260,7 +2293,9 @@ removes would stay cleared; that is a guard, since no sweep holds an
 entity create today. The snapshot also takes the payload of each
 surviving delta whose prior value the reversal rewrites on a row the
 snapshot restores, and redo writes each back; a survivor on a sweep's
-row keeps its rewrite, as that row keeps the undo. Every delta-logged write clears its branch's redo
+row keeps its rewrite, as that row keeps the undo. Redo replays the
+snapshot's deletes before its other writes, so a pair it puts back finds
+its key free. Every delta-logged write clears its branch's redo
 stack, so redo always meets the state its undo left.
 
 Abort is conceptually identical to user CTRL-Z — same

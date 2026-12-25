@@ -1,6 +1,6 @@
 import { and, eq, getTableColumns, inArray, ne, sql } from 'drizzle-orm'
 
-import { chunked, deltas, type Delta } from '@/lib/db'
+import { chunked, deltas, rowsPerInsert, type Delta } from '@/lib/db'
 
 import { isUserOriginatedSource, type DbCtx } from '../types'
 import { isPayloadMetaKey } from './delta-encoding'
@@ -28,7 +28,10 @@ import { ReversalIntegrityError } from './replay-errors'
 import { deltaLockKeys, type RowLockKey } from './row-locks'
 import { writesOutliving, wroteColumn, wroteField } from './user-precedence'
 
-type ReversalSetFields = Pick<ReversalSet, 'branchId' | 'rows' | 'redoRows' | 'held' | 'refClears'>
+type ReversalSetFields = Pick<
+  ReversalSet,
+  'branchId' | 'rows' | 'redoRows' | 'held' | 'refClears' | 'newerHolders'
+>
 
 /**
  * A JSON-path ref of a row the reversal keeps that, once the set's undos run, names a row the
@@ -54,6 +57,8 @@ class ReversalSet {
   readonly held: HeldRowIndex
   /** The refs the planner nulls, in a live row or a held copy, writing no delta. */
   readonly refClears: readonly RefClear[]
+  /** The rows taken for holding the unique key of one the set restores, live or held by a delete. */
+  readonly newerHolders: readonly RowRef[]
 
   constructor(fields: ReversalSetFields) {
     this.branchId = fields.branchId
@@ -61,6 +66,7 @@ class ReversalSet {
     this.redoRows = fields.redoRows
     this.held = fields.held
     this.refClears = fields.refClears
+    this.newerHolders = fields.newerHolders
   }
 }
 
@@ -264,13 +270,91 @@ function onlyNulledViews(delta: Delta, nulled: readonly string[]): boolean {
   return columns.length > 0 && columns.every((col) => nulled.includes(col))
 }
 
+/** Each row the deltas both create and delete, by its create: absent before their undo and after. */
+export function transientRows(rows: readonly Delta[]): ReadonlyMap<HeldKey, Delta> {
+  const keyOf = (d: Delta) => heldKey(d.targetTable, d.targetId)
+  const deleted = new Set(rows.filter((d) => d.op === 'delete').map(keyOf))
+  return new Map(
+    rows.filter((d) => d.op === 'create' && deleted.has(keyOf(d))).map((d) => [keyOf(d), d]),
+  )
+}
+
+const keyText = (columns: readonly string[], row: Readonly<Record<string, unknown>>) =>
+  JSON.stringify(columns.map((column) => row[column]))
+
+/**
+ * Rows created after a delete in the seed that hold the unique key its undo gives back, live or in
+ * a later delete: the restored row can't stand beside one. The key's earlier holders stay.
+ */
+async function newerKeyHolders(
+  ctx: DbCtx,
+  branchId: string,
+  seed: readonly Delta[],
+  held: HeldRowIndex,
+): Promise<RowRef[]> {
+  const transient = transientRows(seed)
+  const restoring = new Map<string, Delta[]>()
+  for (const d of seed) {
+    if (d.op !== 'delete' || resolveByTable(d.targetTable)?.naturalKey === undefined) continue
+    // The planner puts one back for a user view outside the set, but every window with both has it.
+    if (transient.has(heldKey(d.targetTable, d.targetId))) continue
+    const deletes = restoring.get(d.targetTable)
+    if (deletes) deletes.push(d)
+    else restoring.set(d.targetTable, [d])
+  }
+  const found: RowRef[] = []
+  for (const [name, deletes] of restoring) {
+    const { naturalKey, descriptor } = resolveByTable(name) ?? {}
+    if (naturalKey === undefined || descriptor === undefined) continue
+    // Each key's oldest delete: the row it restores is the one left at the end.
+    const oldest = new Map<string, Delta>()
+    for (const d of deletes) {
+      const key = keyText(naturalKey, d.undoPayload ?? {})
+      const seen = oldest.get(key)
+      if (!seen || d.logPosition < seen.logPosition) oldest.set(key, d)
+    }
+    const { table, branchCol } = descriptor
+    const columns = getTableColumns(table)
+    const rows: Readonly<Record<string, unknown>>[] = [...held.byRow.values()]
+      .filter((h) => h.table === name)
+      .map((h) => h.row)
+    // Column by column, so a chunk can match a row of no key in it: `oldest` decides.
+    for (const chunk of chunked([...oldest.values()], rowsPerInsert(naturalKey.length + 1))) {
+      const valuesOf = (column: string) => [...new Set(chunk.map((d) => d.undoPayload?.[column]))]
+      rows.push(
+        ...(await ctx.db
+          .select()
+          .from(table)
+          .where(
+            and(
+              branchCol ? eq(branchCol, branchId) : undefined,
+              ...naturalKey.map((column) => inArray(columns[column], valuesOf(column))),
+            ),
+          )),
+      )
+    }
+    const deleteOf = new Map<string, Delta>()
+    for (const row of rows) {
+      const restoringDelete = oldest.get(keyText(naturalKey, row))
+      if (restoringDelete && row.id !== restoringDelete.targetId)
+        deleteOf.set(row.id as string, restoringDelete)
+    }
+    const refs = [...deleteOf.keys()].map((id) => ({ table: name, id }))
+    for (const d of await writesTo(ctx, branchId, refs))
+      if (d.op === 'create' && d.logPosition > (deleteOf.get(d.targetId)?.logPosition ?? Infinity))
+        found.push({ table: name, id: d.targetId })
+  }
+  return found
+}
+
 type Closure = {
   /** Newest-first. */
   readonly rows: readonly Delta[]
   readonly removed: ReadonlyMap<HeldKey, RowRef>
+  readonly newerHolders: readonly RowRef[]
 }
 
-const NOTHING_CLOSED: Closure = { rows: [], removed: new Map() }
+const NOTHING_CLOSED: Closure = { rows: [], removed: new Map(), newerHolders: [] }
 
 // Fixed point of generation-pipeline.md → Reverse-replay: removed rows, then every row naming one.
 async function closeOver(
@@ -294,11 +378,16 @@ async function closeOver(
   }
   const isRemoved = (ref: LiveRef) => removed.has(heldKey(ref.table, ref.id))
 
+  const newerHolders = await newerKeyHolders(ctx, branchId, seed, held)
+  for (const holder of newerHolders) remove(holder, true)
+
   const seedIds = new Set(seed.map((d) => d.id))
   let seedCreates = new Map<HeldKey, Delta[]>()
   for (const d of seed) {
     if (d.op !== 'create') continue
     const key = heldKey(d.targetTable, d.targetId)
+    // No user view keeps a row whose key the set gives back to an older one.
+    if (byReference.has(key)) continue
     const creates = seedCreates.get(key)
     if (creates) creates.push(d)
     else seedCreates.set(key, [d])
@@ -338,7 +427,11 @@ async function closeOver(
         if (columnRefs(named.table, named.row).some(isRemoved)) remove(named, true)
     }
   }
-  return { rows: [...set.values()].sort((a, b) => b.logPosition - a.logPosition), removed }
+  return {
+    rows: [...set.values()].sort((a, b) => b.logPosition - a.logPosition),
+    removed,
+    newerHolders,
+  }
 }
 
 type PathRefValue = { readonly row: RowRef; readonly ref: RefPath; readonly id: string | null }
@@ -499,6 +592,7 @@ export async function selectReversalSet(ctx: DbCtx, seed: ReversalSeed): Promise
       redoRows: [],
       held: EMPTY_HELD_ROWS,
       refClears: [],
+      newerHolders: [],
     })
 
   const held = await loadHeldRows(ctx, branchId)
@@ -522,6 +616,7 @@ export async function selectReversalSet(ctx: DbCtx, seed: ReversalSeed): Promise
     redoRows: redo.rows,
     held,
     refClears,
+    newerHolders: closure.newerHolders,
   })
 }
 

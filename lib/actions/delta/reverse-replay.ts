@@ -51,6 +51,7 @@ import {
 import {
   reversalLockKeys,
   selectReversalSet,
+  transientRows,
   writesTo,
   type CountableSet,
   type RefClear,
@@ -869,8 +870,13 @@ async function buildUndoOps(
   const listVecTables = vecTableLister(ctx)
   const liveLinks = await liveLinkFilter(set.rows, ctx)
 
+  const transient = transientRows(set.rows)
   for (const delta of set.rows) {
     const target = undoTargetOf(walk, delta)
+    // Put back by its delete's undo, it could meet a surviving row that holds its unique key.
+    const create =
+      target.entry.naturalKey && transient.get(heldKey(delta.targetTable, delta.targetId))
+    if (create && laterUserEdits(walk, create).length === 0) continue
     if (delta.op === 'create') await undoCreate(walk, target, laterUserEdits(walk, delta))
     else if (delta.op === 'delete') undoDelete(walk, target, liveLinks)
     else await undoUpdate(walk, target)

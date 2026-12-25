@@ -912,16 +912,32 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-25); older than the slice. **Settled by** folding `ς` to `σ`
   in `searchText`.
 
-- **A redo or an undo can throw on a pair that was deleted and added
-  again.** Both reproduced through the delta actions in a test database,
-  neither traced to a screen: an action that deletes an awareness row and
-  adds the same pair undoes, but its redo throws `UNIQUE constraint
-failed` on `happening_awareness`; and undoing a user's delete of a
-  relationship throws the same on `character_relationships` once a
-  classifier has added the pair again with no prose entry. Found at Slice
-  7b.5's review (2026-12-25); older than the slice. **Settled by**
-  showing whether a flow reaches either, then replaying deletes before
-  creates, or refusing the reversal in words.
+- **Two reversals can leave duplicates without an error.** Both shown
+  through the delta actions in a test database, neither tried in the
+  app. A rollback past the user's delete of an involvement restores it
+  beside one a close added again since, from an entry reworded after the
+  delete, so an entity is involved twice: `happening_involvements` has
+  no unique key, so no `naturalKey` covers it
+  ([`generation-pipeline.md → Reverse-replay`](../generation-pipeline.md#reverse-replay)).
+  And `writeSystemEntry` (`lib/actions/story-entries/system-entry.ts`)
+  leaves the redo stack standing, so undoing a turn, a failure card
+  landing, then Redo puts the card and the restored action at one
+  position. Found while fixing the undo of a pair added again
+  (2026-12-25); older than the fix. **Settled by** showing whether a
+  flow reaches either.
+
+- **A restored link can name a row that is gone.** Undoing a link row's
+  delete doesn't check its far end: `undoDelete`
+  (`lib/actions/delta/reverse-replay.ts`) runs the live-link filter on
+  captured children only. Shown through the delta actions, not in the
+  app: the user deletes an awareness row, a close deletes its happening,
+  and a rollback that spares the close puts the row back naming nothing.
+  A close skips merging a happening whose link the user deleted after
+  the prose it cites (`userDeletedHappeningLink`), so a flow also needs
+  that entry reworded since. Found by the review of the undo fix for a
+  pair added again (2026-12-25); older than the fix. **Settled by**
+  running the filter on the delete's own row, or showing no flow reaches
+  it.
 
 - **Relative times don't tick.** "2m ago" is worked out when the rows are
   built (`components/diagnostics/delta-log/use-delta-row-views.ts`,

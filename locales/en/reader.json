@@ -464,7 +464,9 @@
     "targetMoved": "A newer change landed, so nothing was undone.",
     "noticeRedo": "Redo",
     "closeUndone": "Chapter {{number}}'s earlier close couldn't be restored, so its close was undone.",
-    "confirmCloseUndone": "This also undoes chapter {{number}}'s close: its earlier close can't be restored."
+    "confirmCloseUndone": "This also undoes chapter {{number}}'s close: its earlier close can't be restored.",
+    "confirmNewerPair_one": "This also removes the newer version added since.",
+    "confirmNewerPair_other": "This also removes the {{count}} newer versions added since."
   },
   "sceneEdit": {
     "title": "Edit scene",

@@ -557,7 +557,15 @@ to undo, activation keeps its "Nothing to undo" toast.
     by the check its undo itself runs, adds a line saying the undo takes
     chapter N's close too, since that earlier close can't be restored;
   - otherwise, up to five of the group's rows as History names them
-    (the row, then what changed), and "and N more".
+    (the row, then what changed), and "and N more". A pair the group
+    deleted may have been added again since, and the undo then takes the
+    newer one out
+    ([`generation-pipeline.md → Reverse-replay`](../../../generation-pipeline.md#reverse-replay)).
+    Only then, one more line under the rows says "This also removes the
+    newer version added since.", or "This also removes the N newer
+    versions added since." for several. It counts pairs still standing,
+    not one a later delete holds. A pass can add a pair while the confirm
+    is up; the undo takes that one without having said so.
 
   The buttons are Cancel and Undo. Undo is the default, and Esc
   cancels. The confirm is a blocking overlay, so the shortcut stands
