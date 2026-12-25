@@ -82,6 +82,43 @@ function OpBadge({ op, label, spacer = false }: { op: DeltaOp; label: string; sp
   )
 }
 
+// A non-breaking space leads it: a one-line text drops a plain one on web.
+const META_SEPARATOR = '\u00a0· '
+
+/**
+ * The meta line of a row that names its branch, as texts of their own: the name is cut first, the
+ * rest once the name is down to the reserved 24px, the time never.
+ */
+function BranchMetaLine({
+  id,
+  branch,
+  rest,
+  time,
+}: {
+  id: string
+  branch: string
+  rest: string
+  time: string
+}) {
+  // The floor is the line's padding, not a `minWidth`, and each level has one text that shrinks:
+  // Yoga missizes a shrinking sibling of an item it clamps to its minimum.
+  return (
+    <View nativeID={id} className="flex-row pl-6">
+      <Text variant="muted" size="xs" numberOfLines={1} className="-ml-6 shrink">
+        {branch}
+      </Text>
+      <View className="max-w-full shrink-0 flex-row">
+        <Text variant="muted" size="xs" numberOfLines={1} className="shrink">
+          {META_SEPARATOR + rest}
+        </Text>
+        <Text variant="muted" size="xs" numberOfLines={1} className="shrink-0">
+          {META_SEPARATOR + time}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
 // Rows of one target read alike, so a pressable row's name carries its branch and its entry.
 function rowLabelOf(delta: Delta, op: string): string {
   const name = delta.targetDisplayName
@@ -106,13 +143,13 @@ export function DeltaLogRow({
   const id = useId()
   const opLabel = t(`history:op.${delta.op}`)
 
-  const metaParts = [
-    delta.branchLabel ?? null,
-    t(`history:source.${delta.source}`),
-    delta.entryId,
-    delta.createdAtRelative,
-  ].filter((part): part is string => part != null)
-  const meta = metaParts.join(' · ')
+  const branch = delta.branchLabel ?? null
+  const middle = [t(`history:source.${delta.source}`), delta.entryId]
+    .filter((part): part is string => part != null)
+    .join(' · ')
+  const meta = [branch, middle, delta.createdAtRelative]
+    .filter((part): part is string => part != null)
+    .join(' · ')
   const fieldId = `${id}-field`
   const summaryId = `${id}-summary`
   const metaId = `${id}-meta`
@@ -156,11 +193,18 @@ export function DeltaLogRow({
           </Text>
         ) : null}
 
-        {showMeta ? (
+        {!showMeta ? null : branch === null ? (
           <Text nativeID={metaId} variant="muted" size="xs" numberOfLines={1}>
             {meta}
           </Text>
-        ) : null}
+        ) : (
+          <BranchMetaLine
+            id={metaId}
+            branch={branch}
+            rest={middle}
+            time={delta.createdAtRelative}
+          />
+        )}
       </View>
     </>
   )
