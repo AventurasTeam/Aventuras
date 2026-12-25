@@ -20,6 +20,7 @@ import {
   expectText,
   findButton,
   openMenu,
+  option,
   pause,
   PHONE,
   queryButton,
@@ -235,9 +236,26 @@ export const SearchNarrowsByName: Story = {
   },
 }
 
-/** No delta in the scope: canon's sentence under the toolbar, and a write brings the rows. */
+/** One target picked narrows the read to its table's rows. */
+export const OneTargetNarrowsTheRows: Story = {
+  play: async () => {
+    await expectRows(ON_MAIN)
+    await openMenu('Target: all', 'Entity')
+    await userEvent.click(button('Clear all'))
+    await waitFor(() => expect(option('Lore')).toHaveAttribute('aria-checked', 'false'), WAIT)
+    await userEvent.click(option('Lore'))
+    await closeMenu()
+    await expectRows(['create Lore · The Keep'])
+  },
+}
+
+/** No delta in the scope: canon's sentence whatever the filters, and a write brings the rows. */
 export const ScopeEmpty: Story = {
-  beforeEach: () => log.setRows([]),
+  // The filter leaves the count alone to tell this from a filtered-out scope.
+  beforeEach: () => {
+    log.setRows([])
+    writeSlot({ timeRange: '24h' })
+  },
   play: async () => {
     await expectText(SCOPE_EMPTY)
     await expect(searchField()).toBeVisible()
