@@ -208,13 +208,22 @@ function rowsInView(): { name: string | null; top: number }[] {
     .map(({ name, box }) => ({ name, top: Math.round(box.top - view.top) }))
 }
 
-/** `count` rows in the log, once the list has read them and drawn what it read. */
+/** The log each drawn row was read from: `Row N` of `longRows` is the Nth from the log's end. */
+const logSizesDrawn = () =>
+  deltaRows().map((row) => {
+    const position = pressOf(row)
+      .getAttribute('aria-label')
+      ?.match(/ Row (\d+)$/)?.[1]
+    const place = row.closest('[role="listitem"]')?.getAttribute('aria-posinset')
+    return Number(position) + Number(place) - 1
+  })
+
+/** `count` rows in the log, once the list draws what it read from them. */
 async function writeUpTo(count: number): Promise<void> {
-  const asked = log.pageQueries.length
   log.setRows(longRows(count))
   diagnosticsHubStore.bumpFocusTick()
-  await waitFor(() => expect(log.pageQueries.length).toBe(asked + 1), WAIT)
-  await pause(REST_MS)
+  // Not how many are loaded: a refresh that drops rows must land here too, for the caller to see.
+  await waitFor(() => expect([...new Set(logSizesDrawn())]).toEqual([count]), WAIT)
 }
 
 /** Scrolled down until the last loaded row is drawn at the end. */
@@ -518,6 +527,8 @@ export const FortyWritesKeepTheEndInView: Story = {
     await expect(before.length).toBeGreaterThan(2)
     for (const count of [70, 85, 100]) {
       await writeUpTo(count)
+      // At rest: the list can still correct its offset after it has drawn the rows.
+      await pause(REST_MS)
       await expect(rowsInView()).toEqual(before)
     }
     await waitFor(() => expect(loaded()).toBe('90'), WAIT)
