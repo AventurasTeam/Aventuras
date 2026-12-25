@@ -2,6 +2,7 @@ import { X } from 'lucide-react-native'
 import { type ReactNode } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
+import { ANDROID_LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Icon } from '@/components/ui/icon'
 import { Text, TextClassContext } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
@@ -67,10 +68,6 @@ const TONE_CLASSES: Record<
 // ~22px pill + 2 × 11 slop = 44 on paper (spacing.md's IconAction rule): RN Web ignores hitSlop
 // and Android clips it at the parent's bounds. Sideways stays small: adjacent pills sit 8px apart.
 export const TAG_HIT_SLOP = { top: 11, bottom: 11, left: 4, right: 4 }
-
-// Android may draw a label a sub-pixel past its Yoga frame and wrap the last word out of view;
-// a trailing hair space buys ~1dp of slack. lessons-learned/android-text-subpixel-wrap.md.
-const ANDROID_LABEL_SLACK = '\u200A'
 
 type TagProps = {
   /**

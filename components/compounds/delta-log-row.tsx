@@ -2,6 +2,7 @@ import { useId, type ReactElement } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
 import { describedBy } from '@/components/ui/accessible-description'
+import { ANDROID_LABEL_SLACK } from '@/components/ui/android-label-slack'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -100,6 +101,8 @@ function BranchMetaLine({
   rest: string
   time: string
 }) {
+  // These two are sized to their text, which Android may then cut. Drawn only, never described.
+  const slack = Platform.OS === 'android' ? ANDROID_LABEL_SLACK : ''
   // The floor is the line's padding, not a `minWidth`, and each level has one text that shrinks:
   // Yoga missizes a shrinking sibling of an item it clamps to its minimum.
   return (
@@ -109,10 +112,10 @@ function BranchMetaLine({
       </Text>
       <View className="max-w-full shrink-0 flex-row">
         <Text variant="muted" size="xs" numberOfLines={1} className="shrink">
-          {META_SEPARATOR + rest}
+          {META_SEPARATOR + rest + slack}
         </Text>
         <Text variant="muted" size="xs" numberOfLines={1} className="shrink-0">
-          {META_SEPARATOR + time}
+          {META_SEPARATOR + time + slack}
         </Text>
       </View>
     </View>
