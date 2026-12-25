@@ -286,7 +286,12 @@ export {
   type UndoResult,
 } from './story-entries/undo'
 export { clearSystemEntry, raiseSystemEntry, writeSystemEntry } from './story-entries/system-entry'
-export { readUndoImpact, readUndoTarget, type UndoTargetRead } from './story-entries/undo-target'
+export {
+  readNewerPairCount,
+  readUndoImpact,
+  readUndoTarget,
+  type UndoTargetRead,
+} from './story-entries/undo-target'
 export {
   updateEntrySceneFields,
   type SceneFieldsEdit,

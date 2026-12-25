@@ -9,6 +9,7 @@ import {
   happeningAwareness,
   happenings,
   stories,
+  translations,
   type DbCtx,
   type Delta,
   type NewEntity,
@@ -28,6 +29,7 @@ import { applyDeltaAction } from './apply-delta-action'
 import { shownCounts } from '../story-entries/__tests__/shown-counts'
 import { rollbackToEntry, updateStoryEntryContent } from '../story-entries/operational'
 import { redoLastAction, undoLastAction } from '../story-entries/undo'
+import { readNewerPairCount } from '../story-entries/undo-target'
 import type { PipelineAction } from '../types'
 
 const B = 'b1'
@@ -364,6 +366,109 @@ describe.each([
 
     await rollBackTo('u2')
     await expectRows(link, [first, other])
+  })
+})
+
+/** What the confirm for undoing the action reads. */
+async function newerPairs(actionId: string): Promise<number> {
+  const group = (await log()).filter((d) => d.actionId === actionId).reverse()
+  return readNewerPairCount(B, { actionId, deltas: group }, ctx)
+}
+
+// reader-composer.md → Undo and redo: the confirm's line shows for these alone.
+describe.each([
+  { table: 'character_relationships', link: relationships },
+  { table: 'happening_awareness', link: awareness },
+])('the newer pairs undoing a delete takes out, on $table', ({ link }) => {
+  it('counts the live pair added again since', async () => {
+    await readded(link)
+    expect(await newerPairs('act_delete')).toBe(1)
+  })
+
+  it('counts none for a deleted pair nothing added again', async () => {
+    await turn(1)
+    await land(link.user('ally'), 'act_pair')
+    await land(link.remove((await onlyRow(link)).id), 'act_delete')
+    await turn(2)
+    await land(link.pass('rival', 'r2', VORNE), 'act_pass', 'r2')
+    expect(await newerPairs('act_delete')).toBe(0)
+  })
+
+  it('counts none once a later delete holds the newer pair', async () => {
+    const { second } = await readded(link)
+    await land(link.remove(second.id), 'act_delete_2')
+    expect(await newerPairs('act_delete')).toBe(0)
+  })
+
+  it('counts each newer pair of a group, not each delete, and the undo takes just those', async () => {
+    await turn(1)
+    await land(link.user('ally'), 'act_pair')
+    await land(link.user('ally', VORNE), 'act_pair_2')
+    const deleted = await link.stored()
+    await turn(2)
+    for (const { id } of deleted) await land(link.remove(id), 'act_delete')
+    await reword('r1', 'r1 reworded')
+    await land(link.pass('sworn ally', 'r1'), 'act_pass', 'r1')
+    expect(await newerPairs('act_delete')).toBe(1)
+
+    await land(link.pass('sworn rival', 'r1', VORNE), 'act_pass', 'r1')
+    expect(await newerPairs('act_delete')).toBe(2)
+
+    await undoLastAction(B, ctx)
+    expect(await undoLastAction(B, ctx)).toEqual(OK)
+    await expectRows(link, deleted)
+  })
+})
+
+describe('the newer pair count', () => {
+  const translate = (targetId: string) => ({
+    id: 'trans_1',
+    branchId: B,
+    targetKind: 'character_relationship' as const,
+    targetId,
+    field: 'kind',
+    language: 'es',
+    translatedText: 'aliado',
+    createdAt: 1,
+    updatedAt: 1,
+  })
+
+  it('leaves out a row that goes only for naming the newer pair', async () => {
+    const { second } = await readded(relationships)
+    await land(
+      {
+        kind: 'createTranslation',
+        source: 'periodic_classifier',
+        payload: { entry: translate(second.id) },
+      },
+      'act_translate',
+      'r1',
+    )
+    expect(await newerPairs('act_delete')).toBe(1)
+  })
+
+  // The undo refuses the same set, and says so itself.
+  it('is none for a set the closure refuses', async () => {
+    const { second } = await readded(relationships)
+    await ctx.db.insert(translations).values(translate(second.id))
+    expect(await newerPairs('act_delete')).toBe(0)
+  })
+
+  it('reads nothing for a group that deletes no pair', async () => {
+    const unread = {} as DbCtx
+    await land(relationships.user('ally'), 'act_pair')
+    await land(
+      {
+        kind: 'deleteHappening',
+        source: 'user_edit',
+        payload: { branchId: B, id: happeningOf(VORNE) },
+      },
+      'act_other',
+    )
+    for (const actionId of ['act_pair', 'act_other']) {
+      const deltas = (await log()).filter((d) => d.actionId === actionId)
+      expect(await readNewerPairCount(B, { actionId, deltas }, unread)).toBe(0)
+    }
   })
 })
 

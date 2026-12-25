@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render as renderTree, renderHook, waitFor } from '@testing-library/react'
 import { useLayoutEffect, useState } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import {
   __redoGroupForTest,
   DeltaReplayError,
+  type readNewerPairCount,
   type readUndoImpact,
   type readUndoTarget,
   type redoLastAction,
@@ -19,6 +20,7 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
+  logger,
 } from '@/lib/diagnostics'
 import { makeLore } from '@/lib/list-modules/__tests__/fixtures'
 import {
@@ -36,6 +38,7 @@ import { useReaderUndo } from './use-reader-undo'
 const actions = vi.hoisted(() => ({
   readUndoTarget: vi.fn<typeof readUndoTarget>(),
   readUndoImpact: vi.fn<typeof readUndoImpact>(),
+  readNewerPairCount: vi.fn<typeof readNewerPairCount>(),
   undoLastAction: vi.fn<typeof undoLastAction>(),
   redoLastAction: vi.fn<typeof redoLastAction>(),
 }))
@@ -183,6 +186,7 @@ beforeEach(() => {
   dispatch.inFlight = false
   for (const fn of Object.values(actions)) fn.mockReset()
   actions.readUndoImpact.mockResolvedValue(null)
+  actions.readNewerPairCount.mockResolvedValue(0)
 })
 afterEach(() => cleanup())
 
@@ -937,6 +941,94 @@ describe('useReaderUndo — the reversal meter', () => {
 })
 
 // reader-composer.md → Undo and redo: the confirm says when the undo will take the close too.
+describe('useReaderUndo — a delete whose pair was added again', () => {
+  const lores = Array.from({ length: 7 }, (_, i) =>
+    delta({
+      actionId: 'act_save',
+      op: 'delete',
+      targetTable: 'lore',
+      targetId: `lore_${i}`,
+      undoPayload: { title: `Toll ${i}` },
+    }),
+  )
+  const SAVE: UndoTargetRead = { actionId: 'act_save', deltas: lores, entryPositions: {} }
+  const ROWS = [
+    'Toll 6: Deleted',
+    'Toll 5: Deleted',
+    'Toll 4: Deleted',
+    'Toll 3: Deleted',
+    'Toll 2: Deleted',
+    'and 2 more',
+  ]
+
+  async function confirmFor(read: UndoTargetRead) {
+    actions.readUndoTarget.mockResolvedValue(read)
+    const r = render()
+    act(() => r.result.current.undo('keyboard'))
+    await settle()
+    return r
+  }
+
+  it('says under the rows that the undo removes the newer version', async () => {
+    actions.readNewerPairCount.mockResolvedValue(1)
+    const r = await confirmFor(SAVE)
+    expect(r.result.current.confirm?.props.lines).toEqual([
+      ...ROWS,
+      'This also removes the newer version added since.',
+    ])
+    expect(actions.readNewerPairCount).toHaveBeenCalledWith(
+      'b1',
+      expect.objectContaining({ actionId: 'act_save', deltas: lores }),
+      ctx,
+    )
+  })
+
+  it('counts them when there are several', async () => {
+    actions.readNewerPairCount.mockResolvedValue(3)
+    const r = await confirmFor(SAVE)
+    expect(r.result.current.confirm?.props.lines).toEqual([
+      ...ROWS,
+      'This also removes the 3 newer versions added since.',
+    ])
+  })
+
+  it('lists the rows alone when there is none', async () => {
+    const r = await confirmFor(SAVE)
+    expect(r.result.current.confirm?.props.lines).toEqual(ROWS)
+  })
+
+  it('lists the rows alone when the read fails, logs it, and still undoes', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    onTestFinished(() => error.mockRestore())
+    actions.readNewerPairCount.mockRejectedValue(new Error('locked'))
+    undoLands(SAVE)
+    const r = await confirmFor(SAVE)
+    expect(r.result.current.confirm?.props.lines).toEqual(ROWS)
+    expect(error).toHaveBeenCalledWith('reader.undo_impact_read_failed', {
+      branchId: 'b1',
+      error: 'locked',
+    })
+
+    act(() => r.result.current.confirm?.props.onConfirm())
+    await settle()
+    expect(actions.undoLastAction).toHaveBeenCalledWith('b1', ctx, { expectedActionId: 'act_save' })
+  })
+
+  it("leaves a close's confirm as it is", async () => {
+    actions.readNewerPairCount.mockResolvedValue(1)
+    actions.readUndoImpact.mockResolvedValue({
+      createdLore: { count: 2, userEdited: false },
+      otherChanges: 4,
+    })
+    const r = await confirmFor(CLOSE)
+    expect(r.result.current.confirm?.props.lines).toEqual([
+      '2 lore rows removed',
+      '4 other changes reversed',
+    ])
+    expect(actions.readNewerPairCount).not.toHaveBeenCalled()
+  })
+})
+
 describe("useReaderUndo — a re-run's confirm", () => {
   const TAKES_CLOSE = "This also undoes chapter 3's close: its earlier close can't be restored."
 

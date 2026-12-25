@@ -7,9 +7,11 @@ import { resolveInvalidationForDeltas } from './classifier-facts'
 import { headUndoGroup } from './undo'
 import { reversalImpactOf, type ChapterDeletePreview } from '../chapters/chapter-delete-preview'
 import { withBranchWriteShared } from '../delta/branch-write-lock'
+import { heldKey } from '../delta/held-rows'
+import { resolveByTable } from '../delta/registry'
 import { closeUndoneBy } from '../delta/rerun-journal'
 import { ReversalIntegrityError } from '../delta/reverse-replay'
-import { selectReversalSet } from '../delta/row-closure'
+import { selectReversalSet, type ReversalSet } from '../delta/row-closure'
 import type { DbCtx } from '../types'
 
 const UNDO_IMPACT_LOCK_ID = 'undo-impact'
@@ -61,16 +63,13 @@ export type UndoImpact = Pick<ChapterDeletePreview, 'createdLore' | 'otherChange
   closeUndone?: { chapterNumber: number }
 }
 
-/**
- * The confirm's impact lines for undoing a close, its re-run or its kept work: the chapter delete
- * confirm's, counted over the set this undo would reverse. Null when the set can't be read, so the
- * confirm falls back to listing the group's rows.
- */
-export async function readUndoImpact(
+/** Reads the set undoing the action would reverse, as undo selects it; null when it can't be. */
+async function readUndoSet<T>(
   branchId: string,
   actionId: string,
   ctx: DbCtx,
-): Promise<UndoImpact | null> {
+  read: (set: ReversalSet, group: readonly Delta[]) => T | Promise<T>,
+): Promise<T | null> {
   return withBranchWriteShared(branchId, UNDO_IMPACT_LOCK_ID, async () => {
     const group = (await ctx.db
       .select()
@@ -86,13 +85,47 @@ export async function readUndoImpact(
         target: group,
         sweep: invalidation.rows,
       })
-      const impact = await reversalImpactOf(branchId, set, group, ctx)
-      // The undo's own predicate (undo.ts → undoBracketed), read here before it runs.
-      const closeUndone = await closeUndoneBy({ actionId, branchId, group }, ctx)
-      return closeUndone === null ? impact : { ...impact, closeUndone }
+      return await read(set, group)
     } catch (e) {
       if (e instanceof ReversalIntegrityError) return null
       throw e
     }
   })
+}
+
+/**
+ * The confirm's impact lines for undoing a close, its re-run or its kept work: the chapter delete
+ * confirm's, counted over the set this undo would reverse. Null when the set can't be read, so the
+ * confirm falls back to listing the group's rows.
+ */
+export async function readUndoImpact(
+  branchId: string,
+  actionId: string,
+  ctx: DbCtx,
+): Promise<UndoImpact | null> {
+  return readUndoSet(branchId, actionId, ctx, async (set, group) => {
+    const impact = await reversalImpactOf(branchId, set, group, ctx)
+    // The undo's own predicate (undo.ts → undoBracketed), read here before it runs.
+    const closeUndone = await closeUndoneBy({ actionId, branchId, group }, ctx)
+    return closeUndone === null ? impact : { ...impact, closeUndone }
+  })
+}
+
+/**
+ * How many live pairs, added again since the action deleted them, undoing it takes out: the
+ * confirm's line. Reads nothing for an action that deletes no pair; 0 when the set can't be read.
+ */
+export async function readNewerPairCount(
+  branchId: string,
+  target: { readonly actionId: string; readonly deltas: readonly Delta[] },
+  ctx: DbCtx,
+): Promise<number> {
+  const deletesPair = target.deltas.some(
+    (d) => d.op === 'delete' && resolveByTable(d.targetTable)?.naturalKey !== undefined,
+  )
+  if (!deletesPair) return 0
+  const live = await readUndoSet(branchId, target.actionId, ctx, ({ newerHolders, held }) =>
+    newerHolders.filter(({ table, id }) => !held.byRow.has(heldKey(table, id))),
+  )
+  return live?.length ?? 0
 }

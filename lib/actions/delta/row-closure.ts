@@ -28,7 +28,10 @@ import { ReversalIntegrityError } from './replay-errors'
 import { deltaLockKeys, type RowLockKey } from './row-locks'
 import { writesOutliving, wroteColumn, wroteField } from './user-precedence'
 
-type ReversalSetFields = Pick<ReversalSet, 'branchId' | 'rows' | 'redoRows' | 'held' | 'refClears'>
+type ReversalSetFields = Pick<
+  ReversalSet,
+  'branchId' | 'rows' | 'redoRows' | 'held' | 'refClears' | 'newerHolders'
+>
 
 /**
  * A JSON-path ref of a row the reversal keeps that, once the set's undos run, names a row the
@@ -54,6 +57,8 @@ class ReversalSet {
   readonly held: HeldRowIndex
   /** The refs the planner nulls, in a live row or a held copy, writing no delta. */
   readonly refClears: readonly RefClear[]
+  /** The rows taken for holding the unique key of one the set restores, live or held by a delete. */
+  readonly newerHolders: readonly RowRef[]
 
   constructor(fields: ReversalSetFields) {
     this.branchId = fields.branchId
@@ -61,6 +66,7 @@ class ReversalSet {
     this.redoRows = fields.redoRows
     this.held = fields.held
     this.refClears = fields.refClears
+    this.newerHolders = fields.newerHolders
   }
 }
 
@@ -345,9 +351,10 @@ type Closure = {
   /** Newest-first. */
   readonly rows: readonly Delta[]
   readonly removed: ReadonlyMap<HeldKey, RowRef>
+  readonly newerHolders: readonly RowRef[]
 }
 
-const NOTHING_CLOSED: Closure = { rows: [], removed: new Map() }
+const NOTHING_CLOSED: Closure = { rows: [], removed: new Map(), newerHolders: [] }
 
 // Fixed point of generation-pipeline.md → Reverse-replay: removed rows, then every row naming one.
 async function closeOver(
@@ -371,7 +378,8 @@ async function closeOver(
   }
   const isRemoved = (ref: LiveRef) => removed.has(heldKey(ref.table, ref.id))
 
-  for (const holder of await newerKeyHolders(ctx, branchId, seed, held)) remove(holder, true)
+  const newerHolders = await newerKeyHolders(ctx, branchId, seed, held)
+  for (const holder of newerHolders) remove(holder, true)
 
   const seedIds = new Set(seed.map((d) => d.id))
   let seedCreates = new Map<HeldKey, Delta[]>()
@@ -419,7 +427,11 @@ async function closeOver(
         if (columnRefs(named.table, named.row).some(isRemoved)) remove(named, true)
     }
   }
-  return { rows: [...set.values()].sort((a, b) => b.logPosition - a.logPosition), removed }
+  return {
+    rows: [...set.values()].sort((a, b) => b.logPosition - a.logPosition),
+    removed,
+    newerHolders,
+  }
 }
 
 type PathRefValue = { readonly row: RowRef; readonly ref: RefPath; readonly id: string | null }
@@ -580,6 +592,7 @@ export async function selectReversalSet(ctx: DbCtx, seed: ReversalSeed): Promise
       redoRows: [],
       held: EMPTY_HELD_ROWS,
       refClears: [],
+      newerHolders: [],
     })
 
   const held = await loadHeldRows(ctx, branchId)
@@ -603,6 +616,7 @@ export async function selectReversalSet(ctx: DbCtx, seed: ReversalSeed): Promise
     redoRows: redo.rows,
     held,
     refClears,
+    newerHolders: closure.newerHolders,
   })
 }
 

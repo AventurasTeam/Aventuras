@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX } f
 import { chapterImpactLines } from '@/components/chapters/chapter-impact-lines'
 import {
   describeDeltaReplayError,
+  readNewerPairCount,
   readUndoImpact,
   readUndoTarget,
   redoLastAction,
@@ -82,6 +83,14 @@ function redoLabelOf(top: RedoGroup | undefined, opened: OpenedRedo | null): str
 function rowLines(target: Target, branchId: string): string[] {
   const rows = firstRowOf(liveRowsOf(branchId), deletedRowsOf(target.deltas))
   return undoConfirmRows(target.deltas, target.names, rows)
+}
+
+// The confirm still lists the rows, and the undo reports its own failure.
+function logImpactReadFailed(branchId: string, err: unknown): void {
+  logger.error('reader.undo_impact_read_failed', {
+    branchId,
+    error: err instanceof Error ? err.message : String(err),
+  })
 }
 
 // Default-lane React work a reversal schedules (effects' setState, refetches keyed on its settle)
@@ -339,13 +348,9 @@ export function useReaderUndo({
   const confirmLines = useCallback(
     async (target: Target): Promise<string[]> => {
       if (CLOSE_KINDS.has(target.description.kind)) {
-        // A set it can't count still leaves the rows to list; the undo reports its own failure.
         const impact = await readUndoImpact(branchId, target.actionId, ctx).catch(
           (err: unknown) => {
-            logger.error('reader.undo_impact_read_failed', {
-              branchId,
-              error: err instanceof Error ? err.message : String(err),
-            })
+            logImpactReadFailed(branchId, err)
             return null
           },
         )
@@ -358,7 +363,14 @@ export function useReaderUndo({
         if (lines.length > 0) return [...lines, ...closeUndone]
         return [...rowLines(target, branchId), ...closeUndone]
       }
-      return rowLines(target, branchId)
+      const newerPairs = await readNewerPairCount(branchId, target, ctx).catch((err: unknown) => {
+        logImpactReadFailed(branchId, err)
+        return 0
+      })
+      const rows = rowLines(target, branchId)
+      return newerPairs === 0
+        ? rows
+        : [...rows, t('reader:undo.confirmNewerPair', { count: newerPairs })]
     },
     [branchId, ctx],
   )
