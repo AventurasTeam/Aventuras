@@ -536,6 +536,11 @@ describe('readTurnDeltas', () => {
     expect((await readTurnDeltas(db, { branchId: MAIN, ...query })).map(key)).toEqual(expected)
   })
 
+  it('ends a span at 0 there, not at the head', async () => {
+    const userEdits = { from: 0, to: 0 }
+    expect(await readTurnDeltas(db, { branchId: MAIN, actionIds: [], userEdits })).toEqual([])
+  })
+
   it('orders by log position where a later one has an earlier time', async () => {
     await seed([
       delta(8, { actionId: 'act_late' }),

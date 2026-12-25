@@ -18,8 +18,8 @@ export type {
   CloseReviewTarget,
 } from './close-review-types'
 export { deltaRowKey } from './delta-key'
-export { loadDeltaLookups, mergeLookups, missingRefs, worldTimeLabel } from './delta-log-lookups'
-export type { DeltaLookups, DeltaRefIds, WorldClock } from './delta-log-lookups'
+export { loadDeltaLookups, mergeLookups, missingRefs } from './delta-log-lookups'
+export type { DeltaLookups, DeltaRefIds } from './delta-log-lookups'
 export {
   countDeltaLog,
   countDeltaLogThrough,

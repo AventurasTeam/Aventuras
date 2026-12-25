@@ -42,7 +42,6 @@ export type HubDeltaContext = {
   onMistyped: (path: string) => void
 }
 
-/** The ids an entry's prose names. */
 const proseRefs = (table: DiffTable, entry: DiffCacheEntry): Omit<DeltaRefIds, 'targets'> => ({
   rows: refIdsOf(table, entry),
   entries: entryIdsOf(table, entry),

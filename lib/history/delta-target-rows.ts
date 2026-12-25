@@ -22,7 +22,7 @@ export type DeltaTargetRef = { readonly table: DiffTable; readonly id: string }
 export type DeltaNameMap = readonly (DeltaTargetRef & { readonly name: string })[]
 
 type Db = DbCtx['db']
-type Found = DeltaTargetRef & { readonly row: NamingRow; readonly live: boolean }
+type Found = DeltaTargetRef & { readonly row: NamingRow }
 type Deleted = DeltaTargetRef & { readonly row: NamingRow; readonly logPosition: number }
 type Selected = Readonly<Record<string, unknown>>
 
@@ -67,12 +67,7 @@ async function liveRows(
     .select({ id: idCol, ...naming })
     .from(source)
     .where(and(eq(branchCol, branchId), ids === null ? undefined : inJsonList(idCol, ids)))
-  return rows.map((row) => ({
-    table,
-    id: row.id as string,
-    row: namingRow(table, row),
-    live: true,
-  }))
+  return rows.map((row) => ({ table, id: row.id as string, row: namingRow(table, row) }))
 }
 
 async function ownDeletes(
@@ -175,7 +170,7 @@ async function findRows(
   const missing = targets?.filter((ref) => !found.has(keyOf(ref))) ?? null
   for (const { table, id, row } of await deletedRows(db, branchId, missing)) {
     const key = targetKey(table, id)
-    if (!found.has(key)) found.set(key, { table, id, row, live: false })
+    if (!found.has(key)) found.set(key, { table, id, row })
   }
   return [...found.values()]
 }
@@ -204,7 +199,7 @@ function refsOf({ table, row }: Found): DeltaTargetRef[] {
 }
 
 const namingRows = (found: readonly Found[]): NamingRows =>
-  new Map(found.map(({ table, id, row, live }) => [targetKey(table, id), { row, live }]))
+  new Map(found.map(({ table, id, row }) => [targetKey(table, id), { row }]))
 
 /**
  * The asked targets' naming columns and those of every row their names read; null asks for the

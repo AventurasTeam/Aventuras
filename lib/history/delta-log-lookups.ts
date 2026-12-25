@@ -4,9 +4,8 @@ import {
   FormatMiss,
   formatWorldTime,
   resolveCalendar,
-  type CalendarSystem,
+  type CalendarFrame,
   type EraFlip,
-  type TierTuple,
 } from '@/lib/calendar'
 import {
   branchEraFlips,
@@ -24,7 +23,13 @@ import {
 } from '@/lib/db'
 import { formatEntryRef } from '@/lib/entry-refs'
 
-import { chapterLabelOf, targetKey, targetNamer, type NamingRows } from './delta-target-names'
+import {
+  chapterLabelOf,
+  targetKey,
+  targetNamer,
+  textOf,
+  type NamingRows,
+} from './delta-target-names'
 import { readNamingRows, type DeltaTargetRef } from './delta-target-rows'
 import type { RelationshipViewers } from './field-labels'
 import { inJsonList } from './link-ends'
@@ -39,7 +44,7 @@ export type DeltaRefIds = {
   readonly chapters: readonly string[]
 }
 
-export type WorldClock = { calendar: CalendarSystem; origin: TierTuple; flips: EraFlip[] }
+export type WorldClock = CalendarFrame & { flips: EraFlip[] }
 
 /** An absent key wasn't asked for; a null value was, and the branch lacks it. */
 export type DeltaLookups = {
@@ -60,9 +65,7 @@ const answersFor = (ids: readonly string[], found: Answers): Answers =>
   new Map(ids.map((id) => [id, found.get(id) ?? null]))
 
 function entityName(rows: NamingRows, id: unknown): string | null {
-  if (typeof id !== 'string') return null
-  const name = rows.get(targetKey('entities', id))?.row.name
-  return typeof name === 'string' && name.trim() !== '' ? name : null
+  return typeof id === 'string' ? textOf(rows.get(targetKey('entities', id))?.row.name) : null
 }
 
 function viewersOf(rows: NamingRows, relationshipId: string): RelationshipViewers | null {

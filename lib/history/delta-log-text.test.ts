@@ -208,7 +208,7 @@ describe('the free text through the page read', () => {
     expect(await shown('Kael', 'b1', 'b2')).toEqual(['b1:d1'])
   })
 
-  // D1: whatever name a row shows is findable.
+  // Whatever name a row shows is findable.
   it('finds the older rows of a deleted entity, and of a link its delete took, by its name', async () => {
     await db.insert(entities).values(character('char_kael', 'Kael'))
     const pair = { id: 'rel_1', branchId: 'b1', aId: 'char_kael', bId: 'char_zed' }

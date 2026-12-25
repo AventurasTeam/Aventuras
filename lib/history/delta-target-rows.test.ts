@@ -250,14 +250,10 @@ describe('readNamingRows', () => {
     expect(Object.fromEntries(rows)).toEqual({
       'translations:trans_pair': {
         row: { targetKind: 'character_relationship', targetId: 'rel_1', language: 'fr' },
-        live: true,
       },
-      'character_relationships:rel_1': {
-        row: { aId: 'char_aria', bId: 'char_kael' },
-        live: true,
-      },
-      'entities:char_aria': { row: { name: 'Aria' }, live: true },
-      'entities:char_kael': { row: { name: 'Kael' }, live: true },
+      'character_relationships:rel_1': { row: { aId: 'char_aria', bId: 'char_kael' } },
+      'entities:char_aria': { row: { name: 'Aria' } },
+      'entities:char_kael': { row: { name: 'Kael' } },
     })
   })
 
@@ -303,7 +299,7 @@ describe('readNamingRows', () => {
       'translations:trans_kael',
       'translations:trans_pair',
     ])
-    expect(rows.get('entities:char_zed')).toEqual({ row: { name: 'Zed' }, live: false })
+    expect(rows.get('entities:char_zed')).toEqual({ row: { name: 'Zed' } })
   })
 
   it('leaves out a target found nowhere, and reads nothing for no targets', async () => {
@@ -353,7 +349,7 @@ describe('readNamingRows', () => {
     await db.insert(deltas).values(deleted(5, table, id, { id, ...payload }))
     await expectNamed(table, id, name)
     const found = await readNamingRows(db, 'b1', [{ table, id }])
-    expect(found.get(`${table}:${id}`)?.live).toBe(false)
+    expect(found.get(`${table}:${id}`)).toEqual({ row: payload })
   })
 
   it('names an update to a since-deleted entity from the latest of its deletes', async () => {

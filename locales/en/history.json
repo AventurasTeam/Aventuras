@@ -55,7 +55,11 @@
     "branch_era_flips": "Era flip",
     "entry_assets": "Asset"
   },
-  "target": { "pair": "{{a}} ↔ {{b}}", "withQualifier": "{{name}} ({{qualifier}})" },
+  "target": {
+    "pair": "{{a}} ↔ {{b}}",
+    "ends": "{{first}} · {{second}}",
+    "withQualifier": "{{name}} ({{qualifier}})"
+  },
   "summary": {
     "created": "Created",
     "deleted": "Deleted",

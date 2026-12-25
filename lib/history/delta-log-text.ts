@@ -6,7 +6,7 @@ import { DIFF_TABLES } from './prose-fields'
 
 /**
  * What a typed text matches, on any part of a name, where World matches word starts
- * (diagnostics.md → Filters). Null for a blank text. `maps` is keyed by branch id.
+ * (diagnostics.md → Filters (Delta log)). Null for a blank text. `maps` is keyed by branch id.
  */
 export function matchDeltaLogText(
   text: string,

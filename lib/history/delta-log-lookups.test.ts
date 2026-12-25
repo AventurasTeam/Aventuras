@@ -281,6 +281,32 @@ describe('loadDeltaLookups — names', () => {
     )
   })
 
+  it('leaves an end with a blank name unnamed', async () => {
+    await t.db.insert(entities).values({
+      id: 'char_blank',
+      branchId: MAIN,
+      kind: 'character',
+      name: '  ',
+      status: 'active',
+      injectionMode: 'auto',
+      ...AT,
+    })
+    await t.db.insert(characterRelationships).values({
+      id: 'rel_ab',
+      branchId: MAIN,
+      aId: 'char_aria',
+      bId: 'char_blank',
+      kind: 'ally',
+      ...AT,
+    })
+    const { viewers } = await loadDeltaLookups(
+      t.db,
+      MAIN,
+      refs({ targets: [{ table: 'character_relationships', id: 'rel_ab' }] }),
+    )
+    expect(viewers.get('rel_ab')).toEqual({ a: 'Aria', b: null })
+  })
+
   it('leaves an end that resolves nowhere unnamed', async () => {
     await t.db.insert(characterRelationships).values({
       id: 'rel_az',

@@ -21,7 +21,7 @@ import { DIFF_TABLES } from './prose-fields'
 type Seed = readonly [table: DiffTable, id: string, row: NamingRow]
 
 const rowsOf = (...seeds: readonly Seed[]): NamingRows =>
-  new Map(seeds.map(([table, id, row]) => [targetKey(table, id), { row, live: true }]))
+  new Map(seeds.map(([table, id, row]) => [targetKey(table, id), { row }]))
 
 const ARIA: Seed = ['entities', 'char_aria', { name: 'Aria' }]
 const KAEL: Seed = ['entities', 'char_kael', { name: 'Kael' }]
@@ -125,11 +125,11 @@ describe('targetNamer', () => {
     expect(nameOf('happening_awareness', 'haw_1')).toBe('Awareness · Unknown row · Unknown row')
   })
 
-  it('names an end known only from a delete', () => {
+  it("names a relationship from its two ends' rows", () => {
     const rows: NamingRows = new Map([
-      ['character_relationships:rel_1', { row: PAIR[2], live: false }],
-      ['entities:char_aria', { row: { name: 'Aria' }, live: true }],
-      ['entities:char_kael', { row: { name: 'Kael' }, live: false }],
+      ['character_relationships:rel_1', { row: PAIR[2] }],
+      ['entities:char_aria', { row: { name: 'Aria' } }],
+      ['entities:char_kael', { row: { name: 'Kael' } }],
     ])
     expect(targetNamer(rows)('character_relationships', 'rel_1')).toBe('Relationship · Aria ↔ Kael')
   })
@@ -202,17 +202,23 @@ describe('targetNamer', () => {
     __withTestUiLanguage('xx', {
       history: {
         table: { entities: 'Wesen' },
-        linkLabel: { character_relationships: 'Beziehung' },
+        linkLabel: {
+          character_relationships: 'Beziehung',
+          happening_involvements: 'Beteiligung',
+          happening_awareness: 'Kenntnis',
+        },
         link: { target: '{{name}} ({{label}})' },
-        target: { pair: '{{b}} mit {{a}}' },
+        target: { pair: '{{b}} mit {{a}}', ends: '{{second}} bei {{first}}' },
       },
     })
     const nameOf = targetNamer(ROWS)
     expect(nameOf('entities', 'char_kael')).toBe('Kael (Wesen)')
     expect(nameOf('character_relationships', 'rel_1')).toBe('Kael mit Aria (Beziehung)')
+    expect(nameOf('happening_involvements', 'hinv_1')).toBe('The keep burns bei Kael (Beteiligung)')
+    expect(nameOf('happening_awareness', 'haw_1')).toBe('The keep burns bei Aria (Kenntnis)')
   })
 
-  // I15's cost claim: a t() call per name would answer in the language applied after the build.
+  // A t() call per name would answer in the language applied after the build.
   it('renders its wording when built, not per name', () => {
     const nameOf = targetNamer(ROWS)
     __withTestUiLanguage('xx', {
@@ -240,7 +246,11 @@ describe('targetNamer', () => {
           branch_era_flips: 'T',
           entry_assets: 'T',
         },
-        target: { pair: '{{b}} mit {{a}}', withQualifier: '{{qualifier}}: {{name}}' },
+        target: {
+          pair: '{{b}} mit {{a}}',
+          ends: '{{second}} bei {{first}}',
+          withQualifier: '{{qualifier}}: {{name}}',
+        },
       },
     })
     expect(targetNamer(ROWS)('story_entries', 'ent_47')).toBe('Eintrag 47 (T)')
@@ -295,10 +305,10 @@ describe('NAMING_COLUMNS', () => {
 
   it('lists every column a name is read from', () => {
     const narrowed: NamingRows = new Map(
-      [...ROWS].map(([key, { row, live }]) => {
+      [...ROWS].map(([key, { row }]) => {
         const columns = NAMING_COLUMNS[key.split(':')[0] as DiffTable]
         const kept = Object.fromEntries(columns.map((column) => [column, row[column]]))
-        return [key, { row: kept, live }]
+        return [key, { row: kept }]
       }),
     )
     const nameOf = targetNamer(narrowed)

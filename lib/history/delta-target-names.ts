@@ -7,8 +7,8 @@ import { DIFF_TABLES } from './prose-fields'
 /** A row's naming columns by camelCase key, from the live row or an undo payload. */
 export type NamingRow = Readonly<Record<string, unknown>>
 
-/** By `targetKey`. `live` is false for a row known only from a delete's payload. */
-export type NamingRows = ReadonlyMap<string, { readonly row: NamingRow; readonly live: boolean }>
+/** By `targetKey`. */
+export type NamingRows = ReadonlyMap<string, { readonly row: NamingRow }>
 
 export function targetKey(table: DiffTable, id: string): string {
   return `${table}:${id}`
@@ -80,7 +80,7 @@ function template<Slot extends string>(
   return (values) => parts.map((part, i) => (i % 2 === 0 ? part : values[part as Slot])).join('')
 }
 
-const textOf = (value: unknown): string | null =>
+export const textOf = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value : null
 
 function chapterWording(): (row: NamingRow) => string | null {
@@ -127,7 +127,7 @@ export function targetNamer(rows: NamingRows): (table: DiffTable, id: string) =>
   const entry = template(['n'], ({ n }) => t('entryRef', { n }))
   const pair = template(['a', 'b'], ({ a, b }) => t('history:target.pair', { a, b }))
   const ends = template(['first', 'second'], ({ first, second }) =>
-    t('history:link.target', { label: first, name: second }),
+    t('history:target.ends', { first, second }),
   )
   const qualified = template(['name', 'qualifier'], ({ name, qualifier }) =>
     t('history:target.withQualifier', { name, qualifier }),
