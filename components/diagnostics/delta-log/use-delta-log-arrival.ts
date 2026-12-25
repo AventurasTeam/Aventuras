@@ -5,15 +5,12 @@ import { matchDeltaLogText } from '@/lib/history'
 import { diagnosticsHubStore, type DeltaLogFocus, type PendingArrival } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
 
-import { nudgeDeltaLog } from './delta-log-slot'
+import { nudgeDeltaLog, WINDOW_SLACK_MS } from './delta-log-slot'
 import { deltaLogReads } from './reads'
 import type { DeltaNameMaps } from './use-delta-name-maps'
 import { useHeldArrival } from '../use-held-arrival'
 
 type DeltaArrival = Extract<PendingArrival, { tab: 'deltas' }>
-
-// The list reads its window later than the nudge does: a row about to leave it counts as outside.
-const WINDOW_SLACK_MS = 10_000
 
 /** The selected branch, null unless the ready selection holds `branchId` as well. */
 function selectedBeside(branchId: string): string | null {
