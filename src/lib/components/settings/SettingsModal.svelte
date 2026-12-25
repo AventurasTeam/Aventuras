@@ -71,33 +71,38 @@
   let touchStartY = $state(0)
   let touchEndX = $state(0)
   let touchEndY = $state(0)
-  let isInteractiveTouch = $state(false)
+  let ignoreTouch = $state(false)
   let slideDirection = $state<'left' | 'right' | 'none'>('none')
   const SWIPE_THRESHOLD = 50
   const DIAGONAL_TOLERANCE = 0.5
 
   function handleTouchStart(e: TouchEvent) {
+    // A second finger ends the gesture as a swipe, until every finger is lifted.
+    if (e.touches.length > 1) {
+      ignoreTouch = true
+      return
+    }
+
     const touch = e.changedTouches[0]
     const target = e.target as HTMLElement
     // Plain buttons are absent: a swipe never clicks one. A popup trigger opens on any touch release.
     const interactiveSelector =
       'input, textarea, select, a, [data-slider-root], [role="switch"], [aria-haspopup], [data-owns-swipes]'
 
-    isInteractiveTouch = !!target.closest(interactiveSelector)
-    if (isInteractiveTouch) return
+    ignoreTouch = !!target.closest(interactiveSelector)
+    if (ignoreTouch) return
 
     touchStartX = touch.screenX
     touchStartY = touch.screenY
   }
 
   function handleTouchEnd(e: TouchEvent) {
-    if (isInteractiveTouch) return
+    if (ignoreTouch) return
 
     const touch = e.changedTouches[0]
     touchEndX = touch.screenX
     touchEndY = touch.screenY
     handleSwipe()
-    isInteractiveTouch = false
   }
 
   function handleSwipe() {
