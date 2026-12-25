@@ -79,8 +79,9 @@
   function handleTouchStart(e: TouchEvent) {
     const touch = e.changedTouches[0]
     const target = e.target as HTMLElement
+    // Plain buttons are absent: a swipe never clicks one. A popup trigger opens on any touch release.
     const interactiveSelector =
-      'input, textarea, select, [role="slider"], [role="switch"], button:not([role="radio"]), a'
+      'input, textarea, select, a, [data-slider-root], [role="switch"], [aria-haspopup], [data-owns-swipes]'
 
     isInteractiveTouch = !!target.closest(interactiveSelector)
     if (isInteractiveTouch) return

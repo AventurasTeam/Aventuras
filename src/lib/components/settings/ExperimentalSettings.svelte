@@ -722,7 +722,7 @@
 
       <!-- Results Table -->
       {#if queryResult && queryResult.rows.length > 0}
-        <div class="border-surface-700 max-h-72 overflow-auto rounded-md border">
+        <div class="border-surface-700 max-h-72 overflow-auto rounded-md border" data-owns-swipes>
           <table class="w-full text-xs">
             <thead class="bg-surface-800 sticky top-0">
               <tr>
