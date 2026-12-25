@@ -264,6 +264,61 @@ function onlyNulledViews(delta: Delta, nulled: readonly string[]): boolean {
   return columns.length > 0 && columns.every((col) => nulled.includes(col))
 }
 
+const keyText = (columns: readonly string[], row: Readonly<Record<string, unknown>>) =>
+  JSON.stringify(columns.map((column) => row[column]))
+
+/**
+ * Rows created after a delete in the seed that hold the unique key its undo writes back, live or in
+ * a later delete: the undo can't insert beside one. The key's earlier holders stay.
+ */
+async function newerKeyHolders(
+  ctx: DbCtx,
+  branchId: string,
+  seed: readonly Delta[],
+  held: HeldRowIndex,
+): Promise<RowRef[]> {
+  const keyed = new Map<string, Delta[]>()
+  for (const d of seed) {
+    if (d.op !== 'delete' || resolveByTable(d.targetTable)?.naturalKey === undefined) continue
+    const deletes = keyed.get(d.targetTable)
+    if (deletes) deletes.push(d)
+    else keyed.set(d.targetTable, [d])
+  }
+  const found: RowRef[] = []
+  for (const [name, deletes] of keyed) {
+    const { naturalKey, descriptor } = resolveByTable(name) ?? {}
+    if (naturalKey === undefined || descriptor === undefined) continue
+    // From each key's oldest delete: the row that one restores is the row left at the end.
+    const deletedAt = new Map<string, number>()
+    for (const { undoPayload, logPosition } of deletes) {
+      const key = keyText(naturalKey, undoPayload ?? {})
+      deletedAt.set(key, Math.min(deletedAt.get(key) ?? Infinity, logPosition))
+    }
+    const { table, branchCol } = descriptor
+    const lead = getTableColumns(table)[naturalKey[0]]
+    const rows: Readonly<Record<string, unknown>>[] = [...held.byRow.values()]
+      .filter((h) => h.table === name)
+      .map((h) => h.row)
+    for (const chunk of chunked([...new Set(deletes.map((d) => d.undoPayload?.[naturalKey[0]]))]))
+      rows.push(
+        ...(await ctx.db
+          .select()
+          .from(table)
+          .where(and(branchCol ? eq(branchCol, branchId) : undefined, inArray(lead, chunk)))),
+      )
+    const holders = new Map<string, number>()
+    for (const row of rows) {
+      const since = deletedAt.get(keyText(naturalKey, row))
+      if (since !== undefined) holders.set(row.id as string, since)
+    }
+    const refs = [...holders.keys()].map((id) => ({ table: name, id }))
+    for (const d of await writesTo(ctx, branchId, refs))
+      if (d.op === 'create' && d.logPosition > (holders.get(d.targetId) ?? Infinity))
+        found.push({ table: name, id: d.targetId })
+  }
+  return found
+}
+
 type Closure = {
   /** Newest-first. */
   readonly rows: readonly Delta[]
@@ -294,11 +349,15 @@ async function closeOver(
   }
   const isRemoved = (ref: LiveRef) => removed.has(heldKey(ref.table, ref.id))
 
+  for (const holder of await newerKeyHolders(ctx, branchId, seed, held)) remove(holder, true)
+
   const seedIds = new Set(seed.map((d) => d.id))
   let seedCreates = new Map<HeldKey, Delta[]>()
   for (const d of seed) {
     if (d.op !== 'create') continue
     const key = heldKey(d.targetTable, d.targetId)
+    // No user view keeps a row whose key the set gives back to an older one.
+    if (byReference.has(key)) continue
     const creates = seedCreates.get(key)
     if (creates) creates.push(d)
     else seedCreates.set(key, [d])

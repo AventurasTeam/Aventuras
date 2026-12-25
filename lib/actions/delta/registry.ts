@@ -155,6 +155,11 @@ export type DomainRegistration = {
    * spanning columns needs a one-field group: `docs/generation-pipeline.md` → Reverse-replay.
    */
   rowKeepingColumns?: readonly [string, ...string[]]
+  /**
+   * The table's unique key past its id and branch, in columns no update writes: a reversal finds a
+   * key's newer holder by its create (`docs/generation-pipeline.md` → Reverse-replay).
+   */
+  naturalKey?: readonly [string, ...string[]]
   /** Every array in a schema-backed column that declares one must be declared. */
   termLists?: readonly TermListField[]
   counter?: CounterField
@@ -173,21 +178,28 @@ export function register(reg: DomainRegistration): void {
     )
 
   // A misspelled name, or none, reads as null on every row: each update reversal would delete.
-  if (reg.rowKeepingColumns) {
-    if (reg.rowKeepingColumns.length === 0)
-      throw new Error(`register: ${reg.table} lists no row-keeping column`)
-    const columns = getTableColumns(reg.descriptor.table)
-    for (const col of reg.rowKeepingColumns) {
-      if (!Object.hasOwn(columns, col))
-        throw new Error(`register: ${reg.table} has no column ${col} to keep rows by`)
-    }
-  }
+  checkListedColumns(reg, reg.rowKeepingColumns, 'row-keeping')
+  // Read so, every row of the table would hold every key.
+  checkListedColumns(reg, reg.naturalKey, 'natural-key')
   checkFieldKinds(reg)
   const { handlers, ...tableEntry } = reg
   tableRegistry.set(reg.table, tableEntry)
   for (const [kind, handler] of Object.entries(handlers)) {
     actionRegistry.set(kind, { table: reg.table, handler })
   }
+}
+
+function checkListedColumns(
+  reg: DomainRegistration,
+  listed: readonly string[] | undefined,
+  kind: 'row-keeping' | 'natural-key',
+): void {
+  if (listed === undefined) return
+  if (listed.length === 0) throw new Error(`register: ${reg.table} lists no ${kind} column`)
+  const columns = getTableColumns(reg.descriptor.table)
+  for (const col of listed)
+    if (!Object.hasOwn(columns, col))
+      throw new Error(`register: ${reg.table} has no column ${col}, listed as ${kind}`)
 }
 
 const pathKey = (column: string, path: readonly string[]) => [column, ...path].join('.')

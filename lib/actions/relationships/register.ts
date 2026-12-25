@@ -318,5 +318,6 @@ export function registerCharacterRelationships(): void {
     },
     patcher: (branchId, p) => characterRelationshipsStore.patch(branchId, p),
     rowKeepingColumns: ['kind', 'inverseKind'],
+    naturalKey: ['aId', 'bId'],
   })
 }

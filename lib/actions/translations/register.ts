@@ -161,5 +161,6 @@ export function registerTranslations(): void {
       deleteTranslation: deleteHandler,
     },
     patcher: (branchId, p) => translationsStore.patch(branchId, p),
+    naturalKey: ['targetKind', 'targetId', 'field', 'language'],
   })
 }

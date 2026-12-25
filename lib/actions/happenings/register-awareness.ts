@@ -410,5 +410,6 @@ export function registerHappeningAwareness(): void {
       resetAwarenessRetrieval: resetRetrievalHandler,
     },
     patcher: (branchId, p) => happeningAwarenessStore.patch(branchId, p),
+    naturalKey: ['characterId', 'happeningId'],
   })
 }

@@ -387,6 +387,79 @@ describe('regenerateTurn', () => {
     expect(action.metadata?.leadId).toBe(VORNE)
   })
 
+  // The failed pass's retry: rewording the user action dates its prose past the delete, and the fact
+  // on it outlives the reply the regenerate discards.
+  it('restores a pair deleted after the reply over the one a pass added again from the action', async () => {
+    const VORNE = 'char_00000000-0000-4000-8000-000000000003'
+    const MIRA = 'char_00000000-0000-4000-8000-000000000002'
+    const { ctx, db } = await makeHarness()
+    await seedTwoTurnsWithCatchUp(ctx)
+    await openStory(db, 's1', 'b1')
+    await hydrateAppSettings(async () => WORKING_CONFIG)
+    await db.insert(entities).values(
+      [MIRA, VORNE].map(
+        (id): NewEntity => ({
+          id,
+          branchId: 'b1',
+          kind: 'character',
+          name: id,
+          status: 'active',
+          injectionMode: 'auto',
+          state: emptyEntityState('character'),
+          createdAt: 1,
+          updatedAt: 1,
+        }),
+      ),
+    )
+    entitiesStore.hydrate('b1', (await db.select().from(entities)) as never)
+    const land = async (action: PipelineAction, actionId: string, entryId?: string) =>
+      expect(
+        (await applyDeltaAction({ action, actionId, branchId: 'b1', entryId }, ctx)).status,
+      ).toBe('ok')
+    const pair = { branchId: 'b1', subjectId: MIRA, objectId: VORNE }
+    // Outside the log, as the wizard writes it: the regenerate's sweep would take a World edit.
+    await db.insert(characterRelationships).values({
+      id: 'rel_first',
+      branchId: 'b1',
+      aId: MIRA,
+      bId: VORNE,
+      kind: 'ally',
+      inverseKind: 'wary',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    const [first] = await db.select().from(characterRelationships)
+    await land(
+      {
+        kind: 'deleteCharacterRelationship',
+        source: 'user_edit',
+        payload: { branchId: 'b1', id: first.id },
+      },
+      'act_delete',
+    )
+    expect(await updateStoryEntryContent('b1', 'e_u2', 'I run across the bridge.', ctx)).toEqual({
+      status: 'ok',
+    })
+    await land(
+      {
+        kind: 'upsertCharacterRelationship',
+        source: 'periodic_classifier',
+        payload: { ...pair, kind: 'sworn ally', proseEntryId: 'e_u2' },
+      },
+      'act_pass',
+      'e_u2',
+    )
+
+    const regen = await regenerateTurn({ storyId: 's1', branchId: 'b1' }, 'e_r2', ctx, {
+      expectedCounts: undefined,
+    })
+
+    expect(regen.status).toBe('ran')
+    if (regen.status !== 'ran') return
+    expect(expectRan(regen.result).outcome).toBe('completed')
+    expect(await db.select().from(characterRelationships)).toEqual([first])
+  })
+
   it('older reply: deeper cascade through the same sweep, regenerating from that action', async () => {
     const { ctx, db } = await makeHarness()
     await seedTwoTurnsWithCatchUp(ctx)

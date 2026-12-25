@@ -305,7 +305,12 @@ async function applyRedoLocked(
   const restoredDeltas: Delta[] = []
   const cascadeInfo: Map<string, Record<string, Record<string, unknown>[]>> = new Map()
   const dead = await deadAfterRedo(ctx, snapshots, refRestores)
-  const restoredRows = snapshots.map(({ delta, rowBeforeUndo }) => ({
+  // Deletes first: a create here can hold the unique key of a row one of them takes out.
+  const replayed = [
+    ...snapshots.filter(({ delta }) => delta.op === 'delete'),
+    ...snapshots.filter(({ delta }) => delta.op !== 'delete'),
+  ]
+  const restoredRows = replayed.map(({ delta, rowBeforeUndo }) => ({
     delta,
     row: withoutDeadRefs(delta.targetTable, redoRow(delta, rowBeforeUndo), dead),
   }))
