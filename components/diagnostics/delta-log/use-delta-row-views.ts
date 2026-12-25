@@ -1,9 +1,15 @@
 import { useMemo } from 'react'
 
 import { useDiffOutcomes } from '@/components/history/use-diff-outcomes'
-import { useMistypedWarnings, type MistypedRow } from '@/components/history/use-mistyped-warnings'
+import { warnMistyped } from '@/components/history/use-mistyped-warnings'
 import type { Delta } from '@/lib/db'
-import { deltaRowKey, hubRefIds, humanizeHubDelta, type HubDeltaRow } from '@/lib/history'
+import {
+  deltaRowKey,
+  hubRefIds,
+  humanizeHubDelta,
+  type HubDeltaContext,
+  type HubDeltaRow,
+} from '@/lib/history'
 import { t } from '@/lib/i18n'
 import { diagnosticsHubStore, type BranchRow } from '@/lib/stores'
 
@@ -46,6 +52,33 @@ function sheetTitleOf(row: HubDeltaRow): string {
       })
 }
 
+/** Words the row when it is first drawn: a list mounts a few of its hundreds, and wording is slow. */
+function viewOf(
+  delta: Delta,
+  context: Omit<HubDeltaContext, 'onMistyped'>,
+  entry: DeltaRowView['entry'],
+): DeltaRowView {
+  const { outcome } = context
+  const onMistyped = (path: string) => {
+    if (outcome?.kind !== 'entry') return
+    const found = { entry: outcome.entry, delta, path }
+    queueMicrotask(() => warnMistyped(found))
+  }
+  let worded: HubDeltaRow | undefined
+  const rowOf = () => (worded ??= humanizeHubDelta(delta, { ...context, onMistyped }))
+  return {
+    key: deltaRowKey(delta),
+    delta,
+    get row() {
+      return rowOf()
+    },
+    get sheetTitle() {
+      return sheetTitleOf(rowOf())
+    },
+    entry,
+  }
+}
+
 /**
  * One view per delta, in order: at once, then again as its branch's lookups and its diff land.
  * `branchLabels` in a list that spans branches. Memoize `deltas`.
@@ -61,36 +94,24 @@ export function useDeltaRowViews(
   const branches = diagnosticsHubStore.useHub(({ selection }) =>
     branchLabels && selection.status === 'ready' ? selection.branches : NO_BRANCHES,
   )
-  const { views, mistyped } = useMemo(() => {
+  return useMemo(() => {
     const nowMs = Date.now()
     const branchNames = new Map(branches.map((branch) => [branch.id, branch.name]))
-    const found: MistypedRow[] = []
-    const shown = deltas.map((delta): DeltaRowView => {
-      const key = deltaRowKey(delta)
-      const held = lookups.get(delta.branchId)
-      const outcome = outcomes.get(key)
-      const row = humanizeHubDelta(delta, {
-        lookups: held,
-        outcome,
-        branchLabel: branchNames.get(delta.branchId) ?? null,
-        nowMs,
-        onMistyped: (path) => {
-          if (outcome?.kind === 'entry') found.push({ entry: outcome.entry, delta, path })
-        },
-      })
+    return deltas.map((delta) => {
       const { branchId, entryId } = delta
-      const label = entryId === null ? null : (held?.entryLabels.get(entryId) ?? null)
-      return {
-        key,
-        delta,
-        row,
-        sheetTitle: sheetTitleOf(row),
-        entry:
-          entryId === null || label === null ? null : { label, open: entryLink(branchId, entryId) },
+      const held = lookups.get(branchId)
+      const context = {
+        lookups: held,
+        outcome: outcomes.get(deltaRowKey(delta)),
+        branchLabel: branchNames.get(branchId) ?? null,
+        nowMs,
       }
+      const label = entryId === null ? null : (held?.entryLabels.get(entryId) ?? null)
+      return viewOf(
+        delta,
+        context,
+        entryId === null || label === null ? null : { label, open: entryLink(branchId, entryId) },
+      )
     })
-    return { views: shown, mistyped: found }
   }, [deltas, outcomes, lookups, entryLink, branches])
-  useMistypedWarnings(mistyped)
-  return views
 }

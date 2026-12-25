@@ -467,9 +467,10 @@ convention, and the expectation that subsystems route through
   delta it was asked for, with `branchId`, `deltaId` and `reason`; the
   row keeps its field-name summary, and the failure is remembered until
   its branch's next eviction), `diff_prose_mistyped` (warn, from that
-  hook: a walked entry holds a value that isn't its field's type,
+  file: a walked entry holds a value that isn't its field's type,
   so the row keeps its field-name summary; logged once for each walk
-  result, with `branchId`, `deltaId` and the first such `path`, so users
+  result, in the delta log only once its row is drawn, with `branchId`,
+  `deltaId` and the first such `path`, so users
   investigating why a row is less detailed than the others can find the
   cause; a path with no wording logs nothing) and
   `evict_listener_failed` (error: an eviction listener threw, with

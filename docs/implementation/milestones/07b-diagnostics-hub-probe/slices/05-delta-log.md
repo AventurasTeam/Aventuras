@@ -1337,11 +1337,12 @@ on an i9-12900K with Node 24.22.3. The plans are shortened:
     the app is busy for up to 0.8 s, with no single block past 0.4 s.
   - **A mid-range phone will be slower.** The emulator runs on a fast
     desktop CPU (i9-12900K), and no phone was measured.
-  - **Provisional: the cost is accepted, not solved.** The coordinator
-    chose it and the developer may overrule. The alternative is to reuse
-    the wording of rows that didn't change: `useDeltaRowViews` words every
-    loaded row again on each landing, which is most of the cost
-    ([triage](../../../triage.md)).
+  - **Most of it was wording, and is gone.** `useDeltaRowViews` worded
+    every loaded row again on each landing, twice per refresh. A row is
+    now worded when a mounted row first reads its view. On the emulator,
+    350 rows with 10 landing, medians of five or six refreshes on a busy
+    machine: the blocks sum to 209 ms, from 887 and 1,000 before, and the
+    longest is 125 ms, from 473 and 580. The table above predates it.
 
   **Watch the whole thread time a page costs.** The longest task, and even
   the sum of the long tasks, barely showed the fault: it sat in many
@@ -1401,7 +1402,9 @@ a text set.
   `hub-view.native.test.tsx`, which they leave out.
 - **7b.6:** `useDeltaRowViews(deltas)`, with no `branchLabels`, feeds
   `DeltaLogHubRow`. It loads the lookups and the diffs itself and
-  refreshes through `useDeltaLogRefresh`. Hand it a memoized array. The
+  refreshes through `useDeltaLogRefresh`. Hand it a memoized array. A
+  view words its `row` and `sheetTitle` when they are first read, so
+  read them in a mounted row alone, never over the whole list. The
   row takes `showActionChip`, and `trailingAction` with `sheetAction` or
   neither.
 - **7b.6:** `readTurnDeltas` returns nothing for no action ids and no

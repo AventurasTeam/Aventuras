@@ -454,17 +454,36 @@ describe('useDeltaRowViews', () => {
     expect(unselected.result.current[0].sheetTitle).toBe('Delta · update · Entity · Kael · 2h ago')
   })
 
+  // Read by the rows a list has mounted: the rest of a long log would block a phone at each landing.
+  it('words no row until something reads it', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const mistyped = diffOf({ description: 'calm' }, { description: 7 })
+    const deltas = [RENAME, { ...RENAME, id: 'delta_2', logPosition: 2 }]
+    const { result } = renderViews(deltas, {
+      walk: async () => walked({ delta_1: mistyped, delta_2: mistyped }),
+    })
+    await waitFor(() => {
+      expect(result.current[1].row.targetDisplayName).toBe('Entity · Kael')
+      expect(warn).toHaveBeenCalled()
+    })
+    expect(warn.mock.calls.map(([, fields]) => fields?.deltaId)).toEqual(['delta_2'])
+  })
+
   it('warns once for a value of the wrong type, and keeps the field-name summary', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
     const deltas = [RENAME]
     const { result } = renderViews(deltas, {
       walk: async () => walked({ delta_1: diffOf({ description: 'calm' }, { description: 7 }) }),
     })
-    await waitFor(() => expect(warn).toHaveBeenCalledTimes(1))
+    await waitFor(() => {
+      expect(result.current[0].row.summary).toBe('Modified Description')
+      expect(warn).toHaveBeenCalledTimes(1)
+    })
     const before = result.current
     act(() => diagnosticsHubStore.bumpFocusTick())
     expect(result.current).not.toBe(before)
     expect(result.current[0].row.summary).toBe('Modified Description')
+    await act(async () => {})
     expect(warn.mock.calls).toEqual([
       [
         'history.diff_prose_mistyped',

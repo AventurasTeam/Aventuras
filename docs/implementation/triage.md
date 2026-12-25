@@ -860,24 +860,6 @@ slice-planning gate forces its resolution before that slice is planned.
   be out of date, with Retry, in all three at once, so that they stay
   alike.
 
-- **The Delta log words every loaded row again on each landing.**
-  `useDeltaRowViews`
-  (`components/diagnostics/delta-log/use-delta-row-views.ts`) builds all
-  the views in one memo, so a refresh that brings new rows does it twice:
-  once for the rows, and once when their names or diffs land. On the
-  emulator, with 10 rows landing on about 400, that was 502 of 657 ms of
-  render work in one profile, 466 of them in `t()`. A list nobody paged
-  reaches 350 rows over a long close, so it meets this cost too; the
-  figures are in
-  [the slice's Monitor outcomes](./milestones/07b-diagnostics-hub-probe/slices/05-delta-log.md#monitor-outcomes),
-  and no phone was measured. Accepted for now, provisionally, not solved.
-  The catch in a cache: a row's wording holds its relative time, which
-  has to be kept apart or "2m ago" freezes. Slice 7b.6 embeds this hook.
-  Found in Slice 7b.5 (2026-12-25). **Settled by** reusing the wording of
-  rows whose delta, diff and names haven't changed, with the time worded
-  apart, or by a measurement on a mid-range phone that shows the cost is
-  fine.
-
 - **Relative times don't tick.** "2m ago" is worked out when the rows are
   built (`components/diagnostics/delta-log/use-delta-row-views.ts`,
   `components/history/history-tab.tsx`), so on a screen left open it
