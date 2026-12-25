@@ -8,6 +8,8 @@ import { TierMark } from '@/hooks/tier-probe'
 import { __resetDiagnosticsGate, clearBuffers } from '@/lib/diagnostics'
 import { appSettingsStore, diagnosticsHubStore } from '@/lib/stores'
 
+import { __setDeltaLogReads } from '../delta-log/reads'
+
 // CI runs plays several times slower than local; every wait uses this.
 export const WAIT = { timeout: 5000 }
 // Past the list's 150 ms rest window, with room for CI's slower clock.
@@ -42,6 +44,7 @@ export function resetHub(): void {
   clearBuffers()
   diagnosticsHubStore.reset()
   diagnosticsHubStore.__setReads()
+  __setDeltaLogReads()
   __resetDiagnosticsGate()
   appSettingsStore.__reset()
 }
