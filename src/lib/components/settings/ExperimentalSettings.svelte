@@ -44,6 +44,13 @@
   import { openFilters } from '#lib/utils/dialogFilters.ts'
   import { errMessage } from '#lib/utils/error.ts'
 
+  interface Props {
+    /** Work whose outcome only this tab shows is running, so the tab must stay mounted. */
+    onBusyChange?: (busy: boolean) => void
+  }
+
+  let { onBusyChange }: Props = $props()
+
   // Local mirror so we can revert the visual state if the confirm dialog is cancelled
   let stateTrackingChecked = $state(settings.experimentalFeatures.stateTracking)
   let closingTracking = $state(false)
@@ -83,6 +90,12 @@
   })
   $effect(() => {
     _showSqlEditor = showSqlEditor
+  })
+
+  const busy = $derived(isQuerying || isBackingUp || closingTracking)
+  $effect(() => {
+    onBusyChange?.(busy)
+    return () => onBusyChange?.(false)
   })
 
   async function handleRunQuery() {
