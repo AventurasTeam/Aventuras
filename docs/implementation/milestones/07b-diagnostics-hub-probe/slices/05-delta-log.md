@@ -1084,4 +1084,282 @@ are in [Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+### First task: the measurement
+
+`pnpm bench:delta-log`, in memory and through Drizzle, with no IPC hop,
+on an i9-12900K with Node 24.22.3. The plans are shortened:
+
+- **log:** `SEARCH deltas USING INDEX deltas_log_position_uniq (branch_id=?)`,
+  with any further term of the index named after it;
+- **key:** `SEARCH deltas USING INDEX sqlite_autoindex_deltas_1 (branch_id=? AND id=?)`;
+- **ids:** `LIST SUBQUERY 1; SCAN json_each VIRTUAL TABLE INDEX 1:; CREATE BLOOM FILTER`;
+- **sort:** `USE TEMP B-TREE FOR ORDER BY`.
+
+| Read (rows)                                      | Median ms | p90 ms | Plan                                                |
+| ------------------------------------------------ | --------- | ------ | --------------------------------------------------- |
+| This branch: first page (50)                     | 0.14      | 0.17   | log                                                 |
+| This branch: a page 9,000 rows down (50)         | 0.14      | 0.16   | log `log_position<?`                                |
+| This branch: source `user_edit` (50)             | 0.35      | 0.37   | log                                                 |
+| This branch: table `lore` (50)                   | 0.21      | 0.22   | log                                                 |
+| This branch: `Last 1h` (41)                      | 1.15      | 1.19   | log                                                 |
+| This branch: a close's action (50)               | 0.65      | 0.66   | log                                                 |
+| This branch: free text, 30 targets (40)          | 1.98      | 2.01   | log; ids                                            |
+| This branch: count (10,000)                      | 0.15      | 0.16   | log, covering                                       |
+| This branch: arrival 250 deep in a close (300)   | 1.68      | 1.72   | log `log_position>?`; log                           |
+| All branches: first page (50)                    | 3.59      | 3.63   | log; sort                                           |
+| All branches: a page 9,000 rows down (50)        | 2.69      | 2.73   | log; sort                                           |
+| All branches: source `user_edit` (50)            | 1.06      | 1.10   | log; sort                                           |
+| All branches: table `lore` (50)                  | 1.20      | 1.26   | log; sort                                           |
+| All branches: `Last 1h` (41)                     | 0.80      | 0.81   | log; sort                                           |
+| All branches: a close's action (50)              | 0.95      | 0.97   | log; sort                                           |
+| All branches: free text, 60 targets (50)         | 2.49      | 2.55   | log; ids; sort                                      |
+| All branches: count (17,000)                     | 0.25      | 0.27   | log, covering                                       |
+| All branches: arrival 250 deep in a close (550)  | 2.44      | 2.50   | log; log; sort                                      |
+| Name map, one branch (11,440)                    | 20.12     | 21.86  | an index search per live table (12), log five times |
+| Name map, both branches (21,023)                 | 35.47     | 37.24  | the one-branch plan, twice                          |
+| Focus row (1)                                    | 0.05      | 0.06   | key                                                 |
+| Focus row, under a text that hides it (0)        | 0.07      | 0.08   | key; ids                                            |
+| Inspector: a turn's three actions (7)            | 1.18      | 1.20   | log                                                 |
+| Inspector: a close's action and user edits (348) | 1.61      | 1.66   | log                                                 |
+
+- **No index and no migration (I1).** The proposed rule held: a read
+  needs an index when its plan scans `deltas` or sorts a whole story, and
+  its median passes 20 ms. No plan scans the table. `All branches` sorts
+  the story's rows, in at most 3.6 ms here, and at planning still did with
+  an index on branch, `created_at` and position in place; only one query
+  per branch, merged in memory, would use one. The only reads near or past
+  20 ms are the name maps, over four runs 18.7 to 20.1 ms for one branch
+  and 34.7 to 35.7 ms for two. About 3.4 ms of the one-branch load is on
+  `deltas` and 3.7 ms on the live tables, the rest, by subtraction, rows
+  mapped and named in JS, so no index would bring it under. An index on
+  branch, action and position took a close's read at planning from 0.95 ms
+  to 0.04 ms, which no one would see and every write would pay for. So
+  criterion 3 takes its second half and criterion 29 doesn't apply.
+- **Names come from one template per table (I15).** One `t()` call per
+  row took 54 ms for 11,300 names on desktop at planning, nearly three
+  times what the whole load takes now.
+
+### Developer decisions
+
+- **The free text matches whatever name the row shows (D1).** The brief's
+  default left out the older updates of a deleted row, though those rows
+  show its name. `targetNamer` (`lib/history/delta-target-names.ts`) words
+  the name for the row and for the filter, from live rows, from the
+  branch's latest delete payloads, and for a link row or a translation
+  from the payload of the parent whose delete took it. The limit: the
+  `Unknown row` of a row found nowhere doesn't match, though the table's
+  word finds it, and a raw table name doesn't, so no text finds a row of a
+  table outside the twelve.
+- **The entry link also needs the open story's branch (D2).** A screen
+  with unsaved edits keeps another story's screens in the stack, and that
+  story's reader opens its story only as it mounts, so a press would land
+  on a reader with no open story. The stack and the open branch are read
+  as the views mount and on each `focusTick`, and again at the press.
+- **A row's press shows the whole stored delta (D3),** at every op. A
+  create has no `undo_payload` (440 of a real story's 1,017 rows), and a
+  row draws none of its ids but the action's, cut short.
+
+### What differs from the brief
+
+- **`consumeArrival(held)` (I2)** takes the arrival the caller applied and
+  does nothing once another is held, so one that lands during this body's
+  reads is applied in its turn. It changed 7b.4's store call.
+- **The arrival is consumed before the list loads (I17).** The Turn tag,
+  the nudges and the focus row go into the slot and the arrival is
+  consumed with no `await` between, so no render shows rows under the old
+  filters.
+- **The nudge reads the time window 10 s ahead** (`WINDOW_SLACK_MS`): the
+  page read works out its own floor a moment later, and a row about to
+  leave `Last 1h` would drop out of it.
+- **A focus row the loaded list lacks ends the arrival.** The tag stays,
+  with no scroll and no tint, then or later. A focus kept would scroll and
+  tint at whatever later refresh brought the row back.
+- **A fourth empty state (I3)** names the text that hides the arrival's
+  row and offers `Clear filter`, as Call log and Logs do. "No deltas
+  match" would be false while the run's other rows do.
+- **The arrival loads in one read (I5),** sized by a count of the rows
+  down to the focus row, plus a page, against twelve paged reads for 600
+  rows. Writes between the two can push the row past it, so it counts and
+  reads again, three reads at most.
+- **The tint starts when the list reports the focus done (I6),** since a
+  deep native scroll outlasts 1.5 s.
+- **The aged-out note is a toast at every tier (I8),** on web also the
+  chip's hover title: the app has no tooltip that opens on a press.
+- **The badge and the hooks read through a module port (I16),**
+  `deltaLogReads` with `__setDeltaLogReads`
+  (`components/diagnostics/delta-log/reads.ts`). A loader context, as the
+  Tests section suggests, doesn't reach the badge in the phone Select's
+  portal.
+- **A name map is kept per branch until the next refresh (I18),** so a
+  scope change loads only the branches not held.
+- **A term inside a table's own word matches the whole table (I19),** by
+  `target_table IN`. `Entity` then finds rows whose name doesn't resolve,
+  and no id list is bound for them.
+- **`null` means every one in the slot's Source and Target (I20),** as in
+  the query's filters: `lib/stores` can't import a value from
+  `lib/history`. The slot's helpers that need the twelve live beside the
+  tab, in `delta-log-slot.ts`.
+- **Until a row's names land, its target line shows the table's word
+  alone (I4),** and a table outside the twelve its raw name (I10).
+- **The viewer mounts on a row's first open (I9),** through 7b.4's
+  `useRowSheet`, which also closes it when the hub is covered.
+- **Entry labels come from a read of `(id, position)` (I7),** not from
+  `readEntryIndex`, which reads every entry with its excerpt.
+- **`Select`'s segment mode honours `size="xs"` (I21),** so the scope
+  segment is at the toolbar cluster's height. Every other size draws as
+  before.
+- **The count cancels a read in flight before it reads again,** since a
+  refetch alone joins a first read that may predate the write. A failed
+  count logs once, however many badges read it.
+- **Two races in the planned paging hook** are fixed in
+  `use-delta-log-pages.ts`: a page landing between a refresh's commit and
+  its effects was taken for a first read, and a `Load older` pressed
+  between a landed refresh and its render paged from the old cursor. The
+  applied state now goes into a ref as it is set, and `loadMore` reads
+  that. World's and Plot's History has both patterns
+  ([triage](../../../triage.md)).
+- **Where the exports differ.** `readDeltaRow` takes an optional `text`,
+  answering null for a row it hides, which the signature above lacks.
+  `NamingRows` has no `live`, `worldTimeLabel` and `WorldClock` aren't on
+  the barrel, and a link row's two ends join through
+  `history:target.ends`.
+- **`updateChapter` is unchanged (I11).** Neither caller hands it an
+  unchanged column, so no chapter row misreads; the
+  [parked entry](../../../../parked.md#a-chapter-updates-undo-payload-keeps-unchanged-columns)
+  waits for one that does.
+- **A cancelled dismiss is accepted (I13).** If the user presses an entry
+  link and cancels a dirty screen's dialog further down, the reader keeps
+  the entry and jumps when next focused.
+- **The milestone's unaudited C4 items** were read against the code at
+  planning. The link without a current-branch test was the one that
+  didn't hold (D2).
+
+### The row and the toolbar
+
+- **A branch label is cut before the rest of the meta line**
+  (`BranchMetaLine`, `components/compounds/delta-log-row.tsx`): it is a
+  text of its own, the source gives way next, and the time never.
+  **Provisional:** the coordinator chose it and the developer may
+  overrule. The alternative is one line cut at its end, where a long
+  branch name pushes the source and time out.
+- **The viewer's title cuts a branch name at 20 characters,** or a long
+  one pushes the time out of its two lines.
+- **With a Turn tag the toolbar takes its narrow form below 1088 px** (M4).
+- **The phone branch picker is 144 px wide** (`w-36`, about 126 dp on
+  Android): unbounded it is as wide as its branch name on web and
+  collapses on native. With a Turn tag it follows the tag, not the scope
+  segment: the other order costs a fourth line at 360 px.
+- **Two more shared primitives changed.** `Input`'s field takes `min-w-0`, or
+  on web a narrow one pushes its trailing control, the search's ⓘ here,
+  outside. The Android label slack moved to
+  `components/ui/android-label-slack.ts`, which `Tag` and `DeltaLogRow`
+  share.
+
+### Monitor outcomes
+
+- **Diffs landing on many loaded rows (M1)** passed on desktop and hid a
+  fault. The packaged app's longest task stayed under 100 ms at 1,000
+  rows, while on Android the press that loaded the 300th row cost 7 s of
+  JS. `useDiffOutcomes` runs a query
+  per update row, and TanStack recorded each of `combine`'s reads on
+  every one of them, on every landing. `notifyOnChangeProps` in
+  `components/history/use-diff-outcomes.ts`, which the History tabs share,
+  stops it, so the planned fallback, diffs for the rows near the window
+  alone, wasn't needed. After the fix:
+  - Android, non-dev bundle: the `Load older` to 300 rows takes 0.83 to
+    0.85 s of JS CPU (was 7.1), and an arrival 250 rows deep draws its
+    first rows 1.0 to 2.0 s after the press (was 17 to 19.5) and tints at
+    about 7 s (was 23 to 26). A page still passes 1 s of CPU from about
+    450 loaded rows;
+  - desktop, dev bundle: the page reaching 1,000 rows takes 296 ms of
+    main-thread time (was 1,812), and coming back to the hub at 1,050 rows
+    has a longest task of 96 ms (was 122). The packaged build wasn't
+    measured again.
+
+  **Watch the whole thread time a page costs.** The longest task, and even
+  the sum of the long tasks, barely showed the fault: it sat in many
+  tasks under 50 ms.
+
+- **The name maps on Android (M2):** no stutter. The last key to filtered
+  rows, the 250 ms settle included, took 0.5 to 0.6 s, with the maps cold
+  or warm and with 2,000 delete payloads to read. A live turn with a text
+  set wasn't run.
+- **`All branches` on Android (M3):** the first page's read took 17 to
+  18 ms, median, and 4 to 5 ms on one branch, on about 10,200 deltas,
+  10,138 of them on main. Far under the 200 ms that would have asked for a
+  per-branch merge.
+- **The toolbar at 1024 px with a Turn tag (M4):** on one line the search
+  input had 111 to 169 px, by the chips' labels, under the 160 it needs.
+  Narrow below 1088 px, it keeps 160 with the longest labels. Measure the
+  `input`, not the field around it, which is 78 px wider.
+- **The viewer's title with a branch (M5):** with the branch cut at 20 the
+  time shows from 320 px to desktop for `Entity · Kael`, and on Android
+  beside a long branch name. A long target name still pushes it out
+  (below).
+
+### The emulator pass
+
+Run on the slot's Android emulator, on the debug client, before M1's fix;
+only M1 was measured again after it. Covered: an arrival, scrolling and
+`Load older`, the viewer, M2, M3, the phone toolbar, the `All branches`
+meta line at font scale 1.0 and 1.3, the turn chip's touch floor, the
+entry link, a live turn against the mock, and the names in a UI dump. Not
+covered: TalkBack, a physical phone, a release build, and a live turn with
+a text set.
+
+### Questions other slices asked
+
+- **A deep focus** ([7b.4](./04-hub-shell-calls-logs.md#for-later-slices))
+  lands: the arrival reads down to the row and `HubRowList` scrolls to it,
+  on Android 250 rows deep about 7 s after the press, some 6 s of them the
+  list stepping down. `onFocusDone` still doesn't prove the row was
+  reached; the tab tints the row if it is still listed, in view or not.
+- **What a cached `story_entries` entry weighs**
+  ([7b.3](./03-change-prose.md)): on a real 66-turn story an
+  entry-metadata update averaged about 2 KB, with no reasoning stored, and
+  one chapter's close report reached 17.5 KB, beside 409 to 424 bytes for
+  an average entry. The cap stays at 2,000 (I12);
+  [Cache shape and lifecycle](../../../../architecture.md#cache-shape-and-lifecycle)
+  has the figures.
+
+### For later slices
+
+- **7b.6:** call `consumeArrival(held)` right after the slot write, with
+  no `await` between. It compares by identity, so pass the arrival
+  `useHeldArrival('turns')` gives now, never an earlier one
+  ([its open question](./06-per-turn-inspector.md#open-questions)).
+- **7b.6 and 7b.7:** a new body and badge need mocks in four test files:
+  the three
+  [7b.4's notes](./04-hub-shell-calls-logs.md#for-later-slices) name, and
+  `hub-view.native.test.tsx`, which they leave out.
+- **7b.6:** `useDeltaRowViews(deltas)`, with no `branchLabels`, feeds
+  `DeltaLogHubRow`. It loads the lookups and the diffs itself and
+  refreshes through `useDeltaLogRefresh`. Hand it a memoized array. The
+  row takes `showActionChip`, and `trailingAction` with `sheetAction` or
+  neither.
+- **7b.6:** `readTurnDeltas` returns nothing for no action ids and no
+  span. A user edit's chip already sends
+  `{ tab: 'turns', focusBranchId, focusDeltaId }`, and an aged-out run's
+  sends nothing.
+- **7b.6:** `plannedQueries` (`lib/db/__tests__/query-plans.ts`) gives
+  each query a function issues with its plan, for `readTurnBoundaries`'
+  case: its plan must name `deltas_chain_idx`.
+- **7b.6 and 7b.7:** in `DeltaLookups`, an absent key wasn't answered yet.
+  A null one was, by a branch that lacks the row, as was a target name's
+  `Unknown row`. Only an answer may read as gone.
+- **7b.6 and 7b.7:** a badge's own query goes through a module-level port,
+  as `deltaLogReads` does, or no story can fake it in the phone Select.
+- **7b.6:** the viewer's title loses its time beside a header button, or
+  behind a long target name
+  ([its open question](./06-per-turn-inspector.md#open-questions)).
+- **7b.6:** a long arrival on native steps down to its row, for about 6 s
+  to a row 250 deep, with blank frames, and on desktop shows its first
+  rows, some unnamed, for about 250 ms ([triage](../../../triage.md)).
+- **7b.6:** an action in a row's footer takes the phone touch floor from
+  the row; don't add another.
+- **7b.7:** `useEntryLink()` gives the press for a branch and an entry, or
+  null, with D2's test in it; `readerBeneath` is its stack rule alone.
+- **7b.7:** `useDeltaLogRefresh(onRefresh)` needs no navigation context.
+- **7b.7:** `deltas` has no index on `action_id`, so
+  `Not in the story now` takes the way through `target_entry_id`
+  ([The probe's screen slices](../milestone.md#the-probes-screen-slices)).

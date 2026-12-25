@@ -1847,7 +1847,7 @@ came back to its tab, open row and scroll place.
   names only `title` and `headerAction`), and its stories drive the
   hub store through `createHubStoryReads` and `HUB_STORY_DB`.
 - **7b.5:** its
-  [open question on a deep focus](./05-delta-log.md#open-questions): a
+  [deep focus](./05-delta-log.md#questions-other-slices-asked): a
   native focus lands at any distance (188 rows in 4.0 s on the dev
   bundle, before the last fix to how it lands). `onFocusDone` doesn't
   prove the row was reached: the row leaving the list ends a focus too,

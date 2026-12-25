@@ -814,5 +814,5 @@ Docs and gates:
   names that only look alike, a row named like a placeholder word, and a
   respaced field dropped beside another clause.
 - **For Slice 7b.5:** the memory a cached `story_entries` entry takes is
-  a question in
-  [its Open questions](./05-delta-log.md#open-questions).
+  answered in
+  [its Implementation notes](./05-delta-log.md#questions-other-slices-asked).

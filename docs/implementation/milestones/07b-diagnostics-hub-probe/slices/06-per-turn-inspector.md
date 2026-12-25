@@ -1111,6 +1111,26 @@ mutate, run, restore with `cp`; never `git stash`):
     run (`per-turn` alone), and an `exit` always carries `durationMs`,
     so the bar's "else end minus start" is for an open or unmatched
     `enter` only.
+- **Which held arrival to consume.** `consumeArrival(held)` compares by
+  identity with the arrival the store holds now, and the store replaces
+  that object when a `resolving` turns arrival becomes `ready` or
+  `aged-out` (`lib/stores/ui/diagnostics-hub-arrival.ts`). An earlier one
+  consumes nothing, and the arrival stays held. Default: the body consumes
+  the object `useHeldArrival('turns')` gives at that moment, and drops a
+  plan made from an earlier one. Found in Slice 7b.5 (2026-12-25).
+- **The viewer's title loses its time beside a header button.** The title
+  takes two lines at most. At 320 px a button labelled `Open in Delta log`
+  leaves it 128 px, and `Delta · update · Entity · Kael · 2h ago` already
+  loses its time; with a dated time it is lost on desktop too, from a
+  target name of 8 or 9 characters. `Delta log` fits for `Kael` at
+  `2h ago`. With no button a long target name does it too. Measured
+  behind a branch label cut at 20 characters: at 320 px from about 31
+  characters at `2h ago`, 26 at a dated time and 20 with a year. This
+  slice's rows carry no branch label, and a 40-character name without one
+  still fit at 320 px. `JSONViewer` has no title suffix that never
+  shrinks. Default: a short label for this slice's button; whether the
+  viewer gains a suffix is this slice's call. Found in Slice 7b.5
+  (2026-12-25).
 - **The review cap.** About 53 non-doc files at this scope, 13 of them
   the classifier task's, well under CodeRabbit's 100.
 
