@@ -94,6 +94,7 @@ export function DeltaLogHubRow({
   trailingAction,
   sheetAction,
 }: DeltaLogHubRowProps): ReactElement {
+  const phone = useTier() === 'phone'
   const sheet = useRowSheet(expanded, onExpandedChange)
   const { delta, entry } = view
   const hasFooter = showActionChip || entry !== null || trailingAction !== undefined
@@ -104,7 +105,14 @@ export function DeltaLogHubRow({
         onPress={() => onExpandedChange(true)}
         footer={
           hasFooter ? (
-            <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+            <View
+              className={cn(
+                'flex-row flex-wrap items-center gap-x-2 gap-y-1',
+                // Android clips the chip's hit slop to this line. `content-center`, since a
+                // wrapping line otherwise sits at the floor's top.
+                phone ? 'min-h-touch content-center' : 'pt-1',
+              )}
+            >
               {showActionChip ? <TurnChip delta={delta} /> : null}
               {entry !== null ? <EntryRef {...entry} /> : null}
               {trailingAction !== undefined ? (

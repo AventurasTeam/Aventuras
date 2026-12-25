@@ -86,13 +86,20 @@ type HarnessProps = {
   view?: DeltaRowView
   showActionChip?: boolean
   rowAction?: RowActionProps
+  /** False in a story's second harness: `waitForTier` reads the one mark. */
+  tierMark?: boolean
 }
 
-function RowHarness({ view = PLAIN_VIEW, showActionChip = true, rowAction }: HarnessProps) {
+function RowHarness({
+  view = PLAIN_VIEW,
+  showActionChip = true,
+  rowAction,
+  tierMark = true,
+}: HarnessProps) {
   const [expanded, setExpanded] = useState(false)
   return (
     <View className="py-4">
-      <TierMark />
+      {tierMark ? <TierMark /> : null}
       <DeltaLogHubRow
         view={view}
         expanded={expanded}
@@ -135,6 +142,19 @@ function midline(element: HTMLElement): number {
   return top + height / 2
 }
 
+/** From the row's meta line down to `control`. */
+function spaceAbove(row: HTMLElement, control: HTMLElement): number {
+  const metaLine = within(row).getByText(/2h ago/)
+  return control.getBoundingClientRect().top - metaLine.getBoundingClientRect().bottom
+}
+
+function footerLine(control: HTMLElement): DOMRect {
+  for (let node = control.parentElement; node !== null; node = node.parentElement) {
+    if (getComputedStyle(node).flexWrap === 'wrap') return node.getBoundingClientRect()
+  }
+  throw new Error('the control is in no footer line')
+}
+
 /** The chip, the entry link and the host's action on one line, none of them inside the row's button. */
 export const FooterControls: Story = {
   args: { view: LINKED_VIEW, rowAction: ROW_ACTION },
@@ -156,6 +176,7 @@ export const FooterControls: Story = {
     }
     const lefts = controls.map((control) => control.getBoundingClientRect().left)
     await expect(lefts).toEqual([...lefts].sort((a, b) => a - b))
+    await expect(spaceAbove(row, chip)).toBeCloseTo(6, 0)
     const lineEnd = link.parentElement!.getBoundingClientRect().right
     await expect(lineEnd - action.getBoundingClientRect().right).toBeLessThanOrEqual(1)
 
@@ -311,6 +332,33 @@ export const PhoneFooterAndSheet: Story = {
     await expect(await within(viewer).findByText(/"undoPayload": \{/, {}, WAIT)).toBeVisible()
     await expect(within(viewer).getByRole('button', { name: ACTION_LABEL })).toBeVisible()
     await sheetAtRest()
+  },
+}
+
+/**
+ * Android clips the chip's hit slop to the footer line, so on phone the line holds the touch floor
+ * around the chip even with plain text or nothing beside it.
+ */
+export const PhoneChipHasTheTouchFloor: Story = {
+  globals: PHONE,
+  render: () => (
+    <View>
+      <RowHarness />
+      <RowHarness view={storyDeltaView({ entry: null })} tierMark={false} />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const rows = await screen.findAllByTestId(DELTA_ROW, {}, WAIT)
+    await expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      const chip = within(row).getByRole('button', { name: CHIP_LABEL })
+      const line = footerLine(chip)
+      await expect(midline(chip) - line.top).toBeGreaterThanOrEqual(22)
+      await expect(line.bottom - midline(chip)).toBeGreaterThanOrEqual(22)
+      // The floor is the space above the chip too: no more is added on phone.
+      await expect(spaceAbove(row, chip)).toBeCloseTo(6, 0)
+    }
   },
 }
 
