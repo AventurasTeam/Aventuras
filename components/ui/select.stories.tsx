@@ -15,6 +15,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from 'storybook/tes
 import { themes } from '@/lib/themes'
 
 import { Button } from './button'
+import { Chip } from './chip'
 import { Select, type SelectOption } from './select'
 import { Text } from './text'
 
@@ -64,6 +65,7 @@ function Stateful({
   initial: string
   options: SelectOption[]
   mode?: ComponentProps<typeof Select>['mode']
+  size?: ComponentProps<typeof Select>['size']
   placeholder?: string
   disabled?: boolean
   className?: string
@@ -106,6 +108,40 @@ export const SegmentWrapsALongLabel: Story = {
       expect(text.top).toBeGreaterThanOrEqual(groupBox.top)
       expect(text.bottom).toBeLessThanOrEqual(groupBox.bottom)
     }
+  },
+}
+
+const SCOPE_OPTIONS: SelectOption[] = [
+  { value: 'branch', label: 'This branch' },
+  { value: 'all', label: 'All branches' },
+]
+
+/** `xs` is level with a toolbar's chips; any other size keeps the form row's floor. */
+export const SegmentSizes: Story = {
+  render: () => (
+    <View className="flex-row items-center gap-2 p-4">
+      <Chip>Chip</Chip>
+      <Stateful initial="branch" mode="segment" size="xs" label="Scope" options={SCOPE_OPTIONS} />
+      <Stateful initial="branch" mode="segment" size="sm" label="Small" options={SCOPE_OPTIONS} />
+      <Stateful initial="branch" mode="segment" label="Default" options={SCOPE_OPTIONS} />
+    </View>
+  ),
+  play: async () => {
+    const group = (name: string) => screen.getByRole('radiogroup', { name })
+    const heightOf = (element: Element) => element.getBoundingClientRect().height
+    const chip = heightOf(screen.getByText('Chip').parentElement!)
+
+    expect(heightOf(group('Scope'))).toBe(chip)
+    expect(group('Small')).toHaveClass('min-h-control-md')
+    expect(heightOf(group('Small'))).toBe(heightOf(group('Default')))
+    expect(heightOf(group('Default'))).toBeGreaterThan(chip)
+
+    // Equal cells at the content's width would wrap the longer label.
+    const [short, long] = ['This branch', 'All branches'].map((label) =>
+      heightOf(within(group('Scope')).getByText(label)),
+    )
+    expect(short).toBe(20)
+    expect(long).toBe(20)
   },
 }
 

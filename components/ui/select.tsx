@@ -530,7 +530,8 @@ export type SelectProps = {
    * `'sm'` (`h-control-sm`, compact form), or `'md'` (`h-control-md`,
    * default form row). Only affects the trigger button on every
    * tier; Sheet sizing on phone is unaffected (driven by option
-   * count via `sheetSize`). Ignored for `segment` and `radio` modes.
+   * count via `sheetSize`). `segment` honours `'xs'` alone and keeps
+   * the `md` floor at any other; ignored for `radio`.
    */
   size?: TriggerSize
 
@@ -594,6 +595,13 @@ function groupOptions(options: SelectOption[]): {
 // each switch. NUL is no option value, and '' is the dropdown's placeholder.
 const NO_RADIO_VALUE = '\u0000'
 
+// At `xs` a segment sits in a toolbar's wrapping cluster, at its content's width: equal cells would
+// wrap its longer label, and the form row's padding would lift it past the chips beside it.
+const SEGMENT_CLASS = {
+  form: { root: 'min-h-control-md', cell: 'flex-1 px-3 py-1.5' },
+  xs: { root: 'min-h-control-xs', cell: 'flex-auto px-3 py-1' },
+} as const
+
 function SegmentBranch({
   options,
   value,
@@ -602,7 +610,9 @@ function SegmentBranch({
   disabledReason,
   className,
   label,
+  size,
 }: SelectProps) {
+  const sizing = SEGMENT_CLASS[size === 'xs' ? 'xs' : 'form']
   return (
     <RadioGroupBase.Root
       value={value ?? NO_RADIO_VALUE}
@@ -612,7 +622,8 @@ function SegmentBranch({
       accessibilityHint={disabled ? disabledReason : undefined}
       className={cn(
         // A floor, not a height: a label that wraps grows the row instead of clipping.
-        'min-h-control-md flex-row overflow-hidden rounded-md border border-border-strong bg-bg-base',
+        sizing.root,
+        'flex-row overflow-hidden rounded-md border border-border-strong bg-bg-base',
         className,
       )}
     >
@@ -625,7 +636,8 @@ function SegmentBranch({
             value={opt.value}
             disabled={optDisabled ?? undefined}
             className={cn(
-              'flex-1 items-center justify-center px-3 py-1.5',
+              'items-center justify-center',
+              sizing.cell,
               i > 0 && 'border-l border-l-border-strong',
               selected ? 'bg-accent' : 'active:bg-tint-press',
               Platform.select({
