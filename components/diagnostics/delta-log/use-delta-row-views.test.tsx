@@ -171,14 +171,14 @@ function openBranch(branchId: string): void {
   })
 }
 
-async function selectStory(): Promise<void> {
+async function selectStory(forkName = 'fork-1'): Promise<void> {
   const branch = { parentBranchId: null, forkEntryId: null, storyId: 'story_1' }
   diagnosticsHubStore.__setReads(
     createHubStoryReads({
       stories: [{ id: 'story_1', currentBranchId: 'br_main' }],
       branches: [
         { ...branch, id: 'br_main', name: 'main', createdAt: 1 },
-        { ...branch, id: 'br_fork', name: 'fork-1', createdAt: 2 },
+        { ...branch, id: 'br_fork', name: forkName, createdAt: 2 },
       ],
     }),
   )
@@ -386,6 +386,35 @@ describe('useDeltaRowViews', () => {
         ['fork-1', 'Delta · fork-1 · update · Entity · Kael Vex · 2h ago'],
       ]),
     )
+  })
+
+  it.each([
+    [
+      'a name of 20 whole',
+      'The lantern gate two',
+      'Delta · The lantern gate two · update · Entity · Kael Vex · 2h ago',
+    ],
+    [
+      'one of 21 cut',
+      'The lantern gate two!',
+      'Delta · The lantern gate two… · update · Entity · Kael Vex · 2h ago',
+    ],
+    [
+      'no space before the ellipsis',
+      'The lantern gate at dawn',
+      'Delta · The lantern gate at… · update · Entity · Kael Vex · 2h ago',
+    ],
+    [
+      'an emoji at the cut kept whole',
+      'The lantern gate tw🔥 burns',
+      'Delta · The lantern gate tw🔥… · update · Entity · Kael Vex · 2h ago',
+    ],
+  ])('cuts a long branch in the sheet title alone: %s', async (_case, name, title) => {
+    await selectStory(name)
+    const deltas = [{ ...RENAME, branchId: 'br_fork' }]
+    const { result } = renderViews(deltas, { branchLabels: true })
+    await waitFor(() => expect(result.current[0].sheetTitle).toBe(title))
+    expect(result.current[0].row.branchLabel).toBe(name)
   })
 
   it('labels its rows once a selection lands after them', async () => {

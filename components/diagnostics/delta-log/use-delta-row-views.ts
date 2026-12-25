@@ -22,6 +22,15 @@ export type DeltaRowView = {
 }
 
 const NO_BRANCHES: readonly BranchRow[] = []
+const TITLE_BRANCH_MAX = 20
+
+/** A branch name has no length cap, and a long one pushes the time out of the two-line title. */
+function titleBranch(name: string): string {
+  // Code points, so the cut never leaves half a surrogate pair.
+  const points = Array.from(name)
+  if (points.length <= TITLE_BRANCH_MAX) return name
+  return `${points.slice(0, TITLE_BRANCH_MAX).join('').trimEnd()}…`
+}
 
 function sheetTitleOf(row: HubDeltaRow): string {
   const parts = {
@@ -31,7 +40,10 @@ function sheetTitleOf(row: HubDeltaRow): string {
   }
   return row.branchLabel === null
     ? t('diagnostics:deltas.viewerTitle', parts)
-    : t('diagnostics:deltas.viewerTitleWithBranch', { ...parts, branch: row.branchLabel })
+    : t('diagnostics:deltas.viewerTitleWithBranch', {
+        ...parts,
+        branch: titleBranch(row.branchLabel),
+      })
 }
 
 /**

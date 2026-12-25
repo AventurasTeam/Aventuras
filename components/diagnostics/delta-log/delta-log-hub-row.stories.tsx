@@ -471,6 +471,53 @@ export const AllBranchesNamesTheBranch: Story = {
   },
 }
 
+const LONG_BRANCH_NAME = 'What if Kael had never opened the gate under the drowned lantern'
+
+/** A branch name has no length cap: the viewer's title cuts it, and keeps its time. */
+export const PhoneTitleKeepsItsTime: Story = {
+  globals: PHONE,
+  beforeEach: async () => {
+    diagnosticsHubStore.__setReads(
+      createHubStoryReads({
+        ...HUB_FIXTURE,
+        branches: HUB_FIXTURE.branches.map((branch) =>
+          branch.id === 'br_fork' ? { ...branch, name: LONG_BRANCH_NAME } : branch,
+        ),
+      }),
+    )
+    await diagnosticsHubStore.pickStory('story_1', HUB_STORY_DB)
+  },
+  render: () =>
+    withDiffs(
+      <View>
+        <TierMark />
+        <ResolvedRows deltas={ON_FORK} branchLabels />
+      </View>,
+    ),
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    // The row keeps the full name, in view and in its description.
+    const press = await screen.findByRole(
+      'button',
+      { name: `update Entity · Kael, ${LONG_BRANCH_NAME}` },
+      WAIT,
+    )
+    await userEvent.click(press)
+    const viewer = await screen.findByRole('dialog', {}, WAIT)
+    // The title's own element, which clamps it: its text, broken at most by `wbr`.
+    const title = within(viewer).getByText(
+      (_, element) =>
+        !!element?.textContent?.startsWith('Delta · ') &&
+        element.querySelector(':not(wbr)') === null,
+    )
+    await expect(title.scrollHeight).toBeLessThanOrEqual(title.clientHeight)
+    await expect(title).toHaveTextContent(
+      'Delta · What if Kael had nev… · update · Entity · Kael · 2h ago',
+    )
+    await sheetAtRest()
+  },
+}
+
 /** With a reader of the row's branch beneath, the press sets its entry and dismisses to it. */
 export const LinkReturnsToTheReader: Story = {
   beforeEach: () => {
