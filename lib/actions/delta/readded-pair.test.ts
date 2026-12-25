@@ -42,9 +42,7 @@ type Row = { id: string } & Record<string, unknown>
 
 /** A link table with a unique key: how the user and a pass write the pair, and its rows. */
 type LinkTable = {
-  /** The user's create, whole. */
   user: (value: string, other?: string) => PipelineAction
-  /** A pass's create from `prose`. */
   pass: (value: string, prose: string, other?: string) => PipelineAction
   remove: (id: string) => PipelineAction
   stored: () => Promise<Row[]>
@@ -192,7 +190,6 @@ beforeEach(async () => {
   entriesStore.hydrate(B, [])
 })
 
-/** The one stored row, for a test that has just written it. */
 async function onlyRow(link: LinkTable): Promise<Row> {
   const rows = await link.stored()
   expect(rows).toHaveLength(1)
@@ -313,6 +310,43 @@ describe.each([
     await expectRows(link, [first])
   })
 
+  it("keeps the newer pair when the reversal takes back the deleted pair's create too", async () => {
+    await turn(1)
+    await turn(2)
+    await land(link.user('ally'), 'act_pair')
+    await land(link.user('rival'), 'act_edit')
+    await land(link.remove((await onlyRow(link)).id), 'act_delete')
+    await reword('r1', 'r1 reworded')
+    await land(link.pass('sworn ally', 'r1'), 'act_pass', 'r1')
+    const newer = await onlyRow(link)
+
+    await rollBackTo('u2')
+    await expectRows(link, [newer])
+    const actions = (await log()).map((d) => d.actionId)
+    expect(actions).toContain('act_pass')
+    expect(actions).not.toContain('act_pair')
+    expect(actions).not.toContain('act_delete')
+  })
+
+  it('restores the oldest deleted pair whose create the reversal leaves', async () => {
+    await turn(1)
+    await turn(2)
+    await land(link.user('ally'), 'act_pair')
+    await land(link.remove((await onlyRow(link)).id), 'act_delete')
+    await reword('r1', 'r1 reworded')
+    await land(link.pass('sworn ally', 'r1'), 'act_pass', 'r1')
+    const spared = await onlyRow(link)
+    await land(link.remove(spared.id), 'act_delete_2')
+    await reword('r1', 'r1 reworded again')
+    await land(link.pass('blood brother', 'r1'), 'act_pass_2', 'r1')
+
+    await rollBackTo('u2')
+    await expectRows(link, [spared])
+    const actions = (await log()).map((d) => d.actionId)
+    expect(actions).toContain('act_pass')
+    expect(actions).not.toContain('act_pass_2')
+  })
+
   it('leaves the newer pair where the reversal does not hold the delete', async () => {
     const { second } = await readded(link)
     await turn(3)
@@ -366,4 +400,21 @@ describe('a view the user set on the re-added relationship', () => {
     await reverseRows(target, ctx)
     await expectRows(relationships, [first])
   })
+})
+
+// Every window that holds the delete holds the view too; reversed without it, the pair must stand.
+it("puts back a pass's deleted pair for a view of the user's outside the reversal", async () => {
+  await turn(1)
+  await land(relationships.pass('ally', 'r1'), 'act_pass', 'r1')
+  await land(relationships.user('rival'), 'act_view')
+  const [{ id }] = await relationships.stored()
+  await land(relationships.remove(id), 'act_delete')
+
+  await reverseRows(
+    (await log()).filter((d) => d.targetId === id && d.actionId !== 'act_view').reverse(),
+    ctx,
+  )
+  expect(await relationships.stored()).toEqual([
+    expect.objectContaining({ id, kind: 'rival', inverseKind: 'wary' }),
+  ])
 })

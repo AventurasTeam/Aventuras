@@ -179,7 +179,7 @@ export function register(reg: DomainRegistration): void {
 
   // A misspelled name, or none, reads as null on every row: each update reversal would delete.
   checkListedColumns(reg, reg.rowKeepingColumns, 'row-keeping')
-  // Read so, every row of the table would hold every key.
+  // Misspelled, every row of the table would hold every key.
   checkListedColumns(reg, reg.naturalKey, 'natural-key')
   checkFieldKinds(reg)
   const { handlers, ...tableEntry } = reg

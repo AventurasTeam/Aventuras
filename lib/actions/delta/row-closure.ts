@@ -1,6 +1,6 @@
 import { and, eq, getTableColumns, inArray, ne, sql } from 'drizzle-orm'
 
-import { chunked, deltas, type Delta } from '@/lib/db'
+import { chunked, deltas, rowsPerInsert, type Delta } from '@/lib/db'
 
 import { isUserOriginatedSource, type DbCtx } from '../types'
 import { isPayloadMetaKey } from './delta-encoding'
@@ -264,12 +264,21 @@ function onlyNulledViews(delta: Delta, nulled: readonly string[]): boolean {
   return columns.length > 0 && columns.every((col) => nulled.includes(col))
 }
 
+/** Each row the deltas both create and delete, by its create: absent before their undo and after. */
+export function transientRows(rows: readonly Delta[]): ReadonlyMap<HeldKey, Delta> {
+  const keyOf = (d: Delta) => heldKey(d.targetTable, d.targetId)
+  const deleted = new Set(rows.filter((d) => d.op === 'delete').map(keyOf))
+  return new Map(
+    rows.filter((d) => d.op === 'create' && deleted.has(keyOf(d))).map((d) => [keyOf(d), d]),
+  )
+}
+
 const keyText = (columns: readonly string[], row: Readonly<Record<string, unknown>>) =>
   JSON.stringify(columns.map((column) => row[column]))
 
 /**
- * Rows created after a delete in the seed that hold the unique key its undo writes back, live or in
- * a later delete: the undo can't insert beside one. The key's earlier holders stay.
+ * Rows created after a delete in the seed that hold the unique key its undo gives back, live or in
+ * a later delete: the restored row can't stand beside one. The key's earlier holders stay.
  */
 async function newerKeyHolders(
   ctx: DbCtx,
@@ -277,15 +286,17 @@ async function newerKeyHolders(
   seed: readonly Delta[],
   held: HeldRowIndex,
 ): Promise<RowRef[]> {
-  const keyed = new Map<string, Delta[]>()
+  const transient = transientRows(seed)
+  const restoring = new Map<string, Delta[]>()
   for (const d of seed) {
     if (d.op !== 'delete' || resolveByTable(d.targetTable)?.naturalKey === undefined) continue
-    const deletes = keyed.get(d.targetTable)
+    if (transient.has(heldKey(d.targetTable, d.targetId))) continue
+    const deletes = restoring.get(d.targetTable)
     if (deletes) deletes.push(d)
-    else keyed.set(d.targetTable, [d])
+    else restoring.set(d.targetTable, [d])
   }
   const found: RowRef[] = []
-  for (const [name, deletes] of keyed) {
+  for (const [name, deletes] of restoring) {
     const { naturalKey, descriptor } = resolveByTable(name) ?? {}
     if (naturalKey === undefined || descriptor === undefined) continue
     // Each key's oldest delete: the row it restores is the one left at the end.
@@ -296,21 +307,30 @@ async function newerKeyHolders(
       if (!seen || d.logPosition < seen.logPosition) oldest.set(key, d)
     }
     const { table, branchCol } = descriptor
-    const lead = getTableColumns(table)[naturalKey[0]]
+    const columns = getTableColumns(table)
     const rows: Readonly<Record<string, unknown>>[] = [...held.byRow.values()]
       .filter((h) => h.table === name)
       .map((h) => h.row)
-    for (const chunk of chunked([...new Set(deletes.map((d) => d.undoPayload?.[naturalKey[0]]))]))
+    // Column by column, so a chunk can match a row of no key in it: `oldest` decides.
+    for (const chunk of chunked([...oldest.values()], rowsPerInsert(naturalKey.length + 1))) {
+      const valuesOf = (column: string) => [...new Set(chunk.map((d) => d.undoPayload?.[column]))]
       rows.push(
         ...(await ctx.db
           .select()
           .from(table)
-          .where(and(branchCol ? eq(branchCol, branchId) : undefined, inArray(lead, chunk)))),
+          .where(
+            and(
+              branchCol ? eq(branchCol, branchId) : undefined,
+              ...naturalKey.map((column) => inArray(columns[column], valuesOf(column))),
+            ),
+          )),
       )
+    }
     const deleteOf = new Map<string, Delta>()
     for (const row of rows) {
-      const restoring = oldest.get(keyText(naturalKey, row))
-      if (restoring && row.id !== restoring.targetId) deleteOf.set(row.id as string, restoring)
+      const restoringDelete = oldest.get(keyText(naturalKey, row))
+      if (restoringDelete && row.id !== restoringDelete.targetId)
+        deleteOf.set(row.id as string, restoringDelete)
     }
     const refs = [...deleteOf.keys()].map((id) => ({ table: name, id }))
     for (const d of await writesTo(ctx, branchId, refs))
