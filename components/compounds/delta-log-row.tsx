@@ -166,7 +166,15 @@ export function DeltaLogRow({
 
       <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row items-center gap-1.5">
-          <Text className="shrink font-medium" numberOfLines={1}>
+          {/* The path gives way first: the summary words the same fields, and nothing else names
+              the row. The cap leaves a long name's path a glimpse. */}
+          <Text
+            className={cn(
+              'font-medium',
+              delta.fieldPath != null ? 'max-w-[75%] shrink-0' : 'shrink',
+            )}
+            numberOfLines={1}
+          >
             {delta.targetDisplayName}
           </Text>
           {delta.fieldPath != null ? (

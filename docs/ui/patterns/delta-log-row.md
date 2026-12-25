@@ -122,8 +122,9 @@ The op label renders inside the badge at `text-xs font-medium`.
 ### Target line
 
 `<targetDisplayName>` in `font-medium`, with `·` separator and
-`<fieldPath>` muted when present. Long target names or field
-paths truncate inline with ellipsis.
+`<fieldPath>` muted when present. When the two don't fit, the path is
+cut first and the name keeps up to 75% of the line: an entry's name is
+told apart by its number, and the summary words the same fields.
 
 The host encodes table type into `targetDisplayName` when needed
 — e.g., "Kael" implies entity in a per-entity History tab; for

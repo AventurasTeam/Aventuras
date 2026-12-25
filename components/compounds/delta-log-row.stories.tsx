@@ -321,6 +321,36 @@ export const SourceGivesWayAfterTheBranch: Story = {
   },
 }
 
+const MANY_PATHS =
+  'metadata.sceneEntities, metadata.currentLocationId, metadata.worldTime, metadata.summary'
+
+function atPhoneWidth(delta: Partial<Delta>): Story {
+  return {
+    ...atWidth(320),
+    args: { delta: { ...longBranchDelta, branchLabel: null, ...delta }, onPress: fn() },
+  }
+}
+
+export const ManyFieldPathsLeaveTheNameWhole: Story = {
+  ...atPhoneWidth({ targetDisplayName: 'Entry · entry #47', fieldPath: MANY_PATHS }),
+  play: async () => {
+    const row = screen.getByRole('button')
+    await expect(isCut(drawn(row, 'Entry · entry #47').holder)).toBe(false)
+    const path = drawn(row, MANY_PATHS)
+    await expect(isCut(path.holder)).toBe(true)
+    await expect(path.box.right).toBeLessThanOrEqual(row.getBoundingClientRect().right)
+  },
+}
+
+export const LongNameLeavesThePathAGlimpse: Story = {
+  ...atPhoneWidth({ targetDisplayName: LONG_BRANCH, fieldPath: 'description' }),
+  play: async () => {
+    const row = screen.getByRole('button')
+    await expect(isCut(drawn(row, LONG_BRANCH).holder)).toBe(true)
+    await expect(drawn(row, 'description').box.width).toBeGreaterThan(24)
+  },
+}
+
 /** A name narrower than the floor takes its own width, with no gap after it. */
 export const ShortBranchLabelTakesItsOwnWidth: Story = {
   args: { delta: { ...branchDelta, branchLabel: 'b2' } },
