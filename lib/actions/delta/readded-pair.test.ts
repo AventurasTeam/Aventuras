@@ -1,5 +1,5 @@
 import { asc, eq } from 'drizzle-orm'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 
 import {
   branches,
@@ -26,6 +26,7 @@ import {
 
 import { reverseRows } from './__tests__/reverse-rows'
 import { applyDeltaAction } from './apply-delta-action'
+import { holdBranchWriteExclusive, releaseBranchWriteExclusive } from './branch-write-lock'
 import { shownCounts } from '../story-entries/__tests__/shown-counts'
 import { rollbackToEntry, updateStoryEntryContent } from '../story-entries/operational'
 import { redoLastAction, undoLastAction } from '../story-entries/undo'
@@ -452,6 +453,19 @@ describe('the newer pair count', () => {
     const { second } = await readded(relationships)
     await ctx.db.insert(translations).values(translate(second.id))
     expect(await newerPairs('act_delete')).toBe(0)
+  })
+
+  it('waits for a reversal holding the branch, so it never counts one half done', async () => {
+    await readded(relationships)
+    await holdBranchWriteExclusive(B, 'act_reversal')
+    onTestFinished(() => releaseBranchWriteExclusive(B, 'act_reversal'))
+    let count: number | undefined
+    const reading = newerPairs('act_delete').then((n) => (count = n))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(count).toBeUndefined()
+
+    releaseBranchWriteExclusive(B, 'act_reversal')
+    expect(await reading).toBe(1)
   })
 
   it('reads nothing for a group that deletes no pair', async () => {

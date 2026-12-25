@@ -560,25 +560,26 @@ describe('useReaderUndo — review fixes', () => {
     expect(toasts).toHaveLength(0)
   })
 
+  const passRun = (): RunState => ({
+    runId: 'run_pass',
+    kind: 'periodic-classifier',
+    gateBehavior: 'hard-gate',
+    actionId: 'act_pass',
+    storyId: 's1',
+    branchId: 'b1',
+    abortController: new AbortController(),
+    currentPhase: 'classify',
+    intermediates: {},
+    terminal: new Promise<void>(() => {}),
+    resolveTerminal: () => {},
+    interruptible: 'pass',
+    beforeTurn: false,
+  })
+
   // A pass or close holding the gate refuses every undo but a turn's, and a turn is always seen.
   it('refuses an unseen target under a run without asking first', async () => {
     actions.readUndoTarget.mockResolvedValue(LORE_SAVE)
-    const run: RunState = {
-      runId: 'run_pass',
-      kind: 'periodic-classifier',
-      gateBehavior: 'hard-gate',
-      actionId: 'act_pass',
-      storyId: 's1',
-      branchId: 'b1',
-      abortController: new AbortController(),
-      currentPhase: 'classify',
-      intermediates: {},
-      terminal: new Promise<void>(() => {}),
-      resolveTerminal: () => {},
-      interruptible: 'pass',
-      beforeTurn: false,
-    }
-    generationStore.startRun(run)
+    generationStore.startRun(passRun())
     const r = render()
 
     act(() => r.result.current.undo('menu'))
@@ -588,6 +589,23 @@ describe('useReaderUndo — review fixes', () => {
     expect(actions.undoLastAction).not.toHaveBeenCalled()
     expect(toasts.map((toast) => toast.message)).toEqual(['Unavailable while generating.'])
     generationStore.__reset()
+  })
+
+  it("refuses without asking when a run starts while the confirm's lines are read", async () => {
+    onTestFinished(() => generationStore.__reset())
+    actions.readUndoTarget.mockResolvedValue(LORE_SAVE)
+    const count = Promise.withResolvers<number>()
+    actions.readNewerPairCount.mockReturnValue(count.promise)
+    const r = render()
+    act(() => r.result.current.undo('menu'))
+    await settle()
+
+    generationStore.startRun(passRun())
+    await act(async () => count.resolve(1))
+    await settle()
+
+    expect(r.result.current.confirmOpen).toBe(false)
+    expect(toasts.map((toast) => toast.message)).toEqual(['Unavailable while generating.'])
   })
 
   it('drops a confirm whose lines resolve after the screen lost focus', async () => {
@@ -750,6 +768,8 @@ describe('useReaderUndo — review fixes', () => {
   })
 
   it('lists the rows when the impact read fails, rather than failing the undo', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    onTestFinished(() => error.mockRestore())
     actions.readUndoTarget.mockResolvedValue(CLOSE)
     actions.readUndoImpact.mockRejectedValue(new Error('locked'))
     const r = render()
@@ -758,6 +778,10 @@ describe('useReaderUndo — review fixes', () => {
 
     expect(r.result.current.confirmOpen).toBe(true)
     expect(r.result.current.confirm?.props.lines).toEqual(['and 1 more'])
+    expect(error).toHaveBeenCalledWith('reader.undo_impact_read_failed', {
+      branchId: 'b1',
+      error: 'locked',
+    })
   })
 })
 
@@ -940,7 +964,6 @@ describe('useReaderUndo — the reversal meter', () => {
   })
 })
 
-// reader-composer.md → Undo and redo: the confirm says when the undo will take the close too.
 describe('useReaderUndo — a delete whose pair was added again', () => {
   const lores = Array.from({ length: 7 }, (_, i) =>
     delta({
@@ -1029,6 +1052,7 @@ describe('useReaderUndo — a delete whose pair was added again', () => {
   })
 })
 
+// reader-composer.md → Undo and redo: the confirm says when the undo will take the close too.
 describe("useReaderUndo — a re-run's confirm", () => {
   const TAKES_CLOSE = "This also undoes chapter 3's close: its earlier close can't be restored."
 

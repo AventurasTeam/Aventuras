@@ -414,6 +414,11 @@ export function useReaderUndo({
         }
         const lines = await confirmLines(target)
         if (stale()) return
+        // A run can start while the lines are read.
+        if (generationStore.isUserEditBlocked()) {
+          report('undo', GATED, origin)
+          return
+        }
         setConfirm({
           target: { ...target, description },
           title: undoConfirmTitle(description, target.names),
