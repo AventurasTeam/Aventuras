@@ -1605,7 +1605,8 @@ dependencies.
   regains focus. The list reads from the top down to its last loaded
   row, so that row stays and the loaded rows grow with the writes above
   it; once that row is gone, it reads at least as many rows as it had
-  loaded. The old rows stay up until the new ones land.
+  loaded. The old rows stay up until the new ones land. Under another
+  screen the hub reads nothing for a write: the focus catches it up.
 - **Branch toggle nudge** on cross-tab arrival: implementation
   hooks the same arrival-handling code path that nudges
   multi-select chips, just operating on the branch-segment

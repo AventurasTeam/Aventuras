@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 
+import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { onLogRewritten } from '@/lib/actions'
 import { pipelineEventBus } from '@/lib/pipeline'
 import { diagnosticsHubStore } from '@/lib/stores'
@@ -8,8 +9,9 @@ import { diagnosticsHubStore } from '@/lib/stores'
 export const DELTA_LOG_REFRESH_MS = 150
 
 /**
- * Calls `onRefresh` once per burst of delta writes, and after the hub regains the focus. The focus
- * comes from the hub store: a badge in the phone Select's portal has no navigation context.
+ * Calls `onRefresh` once per burst of a run's writes, a reversal or a redo, and after the hub
+ * regains the focus. A user's own save sends no event. That focus comes from the hub store, which
+ * a badge in the phone Select's portal can read without a navigation context.
  */
 export function useDeltaLogRefresh(onRefresh: () => void): void {
   const latest = useRef(onRefresh)
@@ -23,8 +25,11 @@ export function useDeltaLogRefresh(onRefresh: () => void): void {
     timer.current = setTimeout(() => latest.current(), DELTA_LOG_REFRESH_MS)
   }, [])
 
+  const covered = !useIsRouteFocused()
   useEffect(() => {
-    // No event names its branch, so any delta counts.
+    // The focus tick reads again as the hub shows, so work done beneath another screen is wasted.
+    if (covered) return
+    // A run's events name no branch, so a delta on any branch counts.
     const stops = [
       pipelineEventBus.subscribe('delta_emitted', schedule),
       pipelineEventBus.subscribe('delta_group_emitted', schedule),
@@ -34,7 +39,7 @@ export function useDeltaLogRefresh(onRefresh: () => void): void {
       for (const stop of stops) stop()
       clearTimeout(timer.current)
     }
-  }, [schedule])
+  }, [schedule, covered])
 
   const focusTick = diagnosticsHubStore.useHub((state) => state.focusTick)
   const seenTick = useRef(focusTick)

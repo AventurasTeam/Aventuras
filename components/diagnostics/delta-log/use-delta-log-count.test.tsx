@@ -16,6 +16,12 @@ import { __setDeltaLogReads, deltaLogReads, type DeltaLogReads } from './reads'
 import { useDeltaLogCount } from './use-delta-log-count'
 import { createHubStoryReads, HUB_STORY_DB, type HubStoryFixture } from '../stories/hub-story-reads'
 
+// The real package reaches react-native's Flow source.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
+
 const database = vi.hoisted(() => ({
   loadDeltaLogPage: vi.fn(),
   countDeltaLogThrough: vi.fn(),

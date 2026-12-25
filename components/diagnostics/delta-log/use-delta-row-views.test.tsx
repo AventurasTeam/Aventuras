@@ -146,6 +146,8 @@ function renderViews(deltas: readonly Delta[], { walk = NEVER, branchLabels, sta
       : ({
           getState: () => ({ routes: stack.routes, index: stack.routes.length - 1 }),
           dispatch,
+          isFocused: () => true,
+          addListener: () => () => {},
         } as unknown as NavigationValue)
   return renderHook(() => useDeltaRowViews(deltas, { branchLabels }), {
     wrapper: ({ children }: { children: ReactNode }) => (

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import { NavigationContext } from '@react-navigation/native'
 import { act, cleanup, renderHook } from '@testing-library/react'
+import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { PipelineAction } from '@/lib/actions'
@@ -8,6 +10,14 @@ import { __resetBus, pipelineEventBus } from '@/lib/pipeline'
 import { diagnosticsHubStore } from '@/lib/stores'
 
 import { useDeltaLogRefresh } from './use-delta-log-refresh'
+
+// The real package reaches react-native's Flow source.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
+
+type NavigationValue = ComponentProps<typeof NavigationContext.Provider>['value']
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -92,6 +102,46 @@ describe('useDeltaLogRefresh', () => {
     advance(1_000)
 
     expect(onRefresh).not.toHaveBeenCalled()
+  })
+
+  // The hub stays mounted beneath a screen opened over it, where a run would keep it reading.
+  it('rests while another screen covers the hub, and reads once as the hub shows again', () => {
+    let focused = true
+    const listeners = new Map<string, () => void>()
+    const navigation = {
+      isFocused: () => focused,
+      addListener: (event: string, listener: () => void) => {
+        listeners.set(event, listener)
+        return () => listeners.delete(event)
+      },
+    } as unknown as NavigationValue
+    const cover = (covered: boolean) => {
+      focused = !covered
+      act(() => listeners.get(covered ? 'blur' : 'focus')?.())
+    }
+    const onRefresh = vi.fn<() => void>()
+    renderHook(() => useDeltaLogRefresh(onRefresh), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <NavigationContext.Provider value={navigation}>{children}</NavigationContext.Provider>
+      ),
+    })
+
+    emitDelta()
+    cover(true)
+    advance(1_000)
+    emitDelta()
+    emitGroup()
+    logRewritten('br_main')
+    advance(1_000)
+    expect(onRefresh).not.toHaveBeenCalled()
+
+    regainFocus()
+    cover(false)
+    advance(150)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+    emitDelta()
+    advance(150)
+    expect(onRefresh).toHaveBeenCalledTimes(2)
   })
 
   it('calls the callback of the last render, through one subscription', () => {

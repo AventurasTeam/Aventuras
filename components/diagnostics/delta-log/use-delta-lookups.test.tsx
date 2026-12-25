@@ -12,6 +12,12 @@ import { __setDeltaLogReads, type DeltaLogReads } from './reads'
 import { DELTA_LOG_REFRESH_MS } from './use-delta-log-refresh'
 import { useDeltaLookups } from './use-delta-lookups'
 
+// The real package reaches react-native's Flow source.
+vi.mock('@react-navigation/native', async () => {
+  const { createContext } = await import('react')
+  return { NavigationContext: createContext<unknown>(undefined) }
+})
+
 type ReadLookups = DeltaLogReads['lookups']
 type Refs = ReadonlyMap<string, DeltaRefIds>
 
