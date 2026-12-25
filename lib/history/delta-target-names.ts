@@ -118,7 +118,7 @@ function translatedTable(kind: unknown): DiffTable | undefined {
   return typeof kind === 'string' ? tables[kind] : undefined
 }
 
-/** diagnostics.md → Row shape: the table's word, then the name or its fallback. Build once per `rows`. */
+/** diagnostics.md → Row shape: table word, then name or fallback. Build once per `rows`. */
 export function targetNamer(rows: NamingRows): (table: DiffTable, id: string) => string {
   const prefixed = tableWording()
   const chapter = chapterWording()

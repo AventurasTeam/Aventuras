@@ -33,8 +33,7 @@ function TurnChip({ delta }: { delta: Delta }): ReactElement {
   const captured = useDiagnosticsStore((state) =>
     state.turnCaptures.some((run) => run.actionId === actionId),
   )
-  // Mostly in no run, so with no capture to age out: the inspector finds its turn. A turn's own
-  // user entry is one too, and carries its run's action id.
+  // Outside a run it has no capture to age out: the inspector finds its turn by its position.
   const userEdit = delta.source === 'user_edit'
   const agedOut = !captured && !userEdit ? t('diagnostics:deltas.agedOut') : undefined
   const press = () => {

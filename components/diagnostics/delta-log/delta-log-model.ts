@@ -32,7 +32,7 @@ function holdsBranch(scope: DeltaLogScope, branchId: string): boolean {
   return scope.kind === 'branch' ? scope.branchId === branchId : scope.branchIds.includes(branchId)
 }
 
-/** The slot's focus while the scope holds its row's branch: a switch that takes the branch out of it drops it. */
+/** The slot's focus, null once a switch leaves its row's branch out of the scope. */
 export function focusInScope(
   focus: DeltaLogFocus | null,
   scope: DeltaLogScope | null,

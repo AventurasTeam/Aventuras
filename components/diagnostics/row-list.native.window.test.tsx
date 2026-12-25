@@ -379,8 +379,7 @@ describe("the native hub row list's render window", () => {
     expect(blankHeight()).toBe(0)
   })
 
-  // A row leaving the window moved the rows by what the ones above were misjudged by, which the
-  // anchoring undid, which brought the row back. Only some offsets did it, so this tries a row's.
+  // A misjudged gap above can send a row out of the window and back for ever, at some offsets only.
   it('comes to rest wherever it is scrolled to, below rows shorter than the ones it has measured', () => {
     const SHORT = 50
     const list = mountList(50, null, (row) => (Number(row.slice(4)) > 50 ? SHORT : ROW_HEIGHT))
