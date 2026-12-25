@@ -1176,7 +1176,13 @@ on an i9-12900K with Node 24.22.3. The plans are shortened:
   follows from it:
   - **Known limit:** the loaded rows grow with the writes while the tab
     stays open, from 50 to 350 over a 300-delta close. The cost is under
-    [Monitor outcomes](#monitor-outcomes), M1.
+    [Monitor outcomes](#monitor-outcomes), M1. A growing list also makes
+    it likelier that the native list never comes to rest after a landing
+    ([triage](../../../triage.md), the native `HubRowList`'s scroll
+    faults).
+  - On the emulator both cases hold: the viewer stays open, and the same
+    rows stay in view, 82 to 88 px lower after 40 writes in four bursts
+    and 147 px after 40 at once, where a row is 334 px high.
   - When the last loaded row is gone, a reversal's or one the time range
     has passed, the refresh reads at least the loaded count, or to the
     log's end. If writes made up for the row, the read down to its place
