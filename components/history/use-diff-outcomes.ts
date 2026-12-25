@@ -53,6 +53,9 @@ export function useDiffOutcomes(deltas: readonly Delta[]): ReadonlyMap<string, D
       staleTime: Infinity,
       // `isCurrent` knows only the cache's own objects, which sharing rebuilds from the old data.
       structuralSharing: false,
+      // All that `combine` reads. Left out, TanStack tracks each read on every query's observer,
+      // which blocks a phone for seconds at a few hundred rows.
+      notifyOnChangeProps: ['data', 'status', 'isStale'],
     }),
   )
   // Plain values, so TanStack's structural sharing keeps them stable while no outcome changes.
