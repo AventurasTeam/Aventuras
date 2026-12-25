@@ -1542,7 +1542,8 @@ Turn tag too.
 page can't be read, "The delta log couldn't be read" shows in place of
 the list, with `[Retry]`. A failed refresh keeps the rows. A failed
 `Load older` keeps them too, toasts, and leaves the button. Names that
-can't be read leave a row its table's word until the next refresh.
+can't be read leave a row what it showed, at first its table's word,
+until the next refresh.
 
 #### State persistence (Delta log)
 

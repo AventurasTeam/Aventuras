@@ -100,6 +100,7 @@ export function DeltaLogHubRow({
     <View testID={DELTA_ROW_TEST_ID} className="border-b border-border">
       <DeltaLogRow
         delta={view.row}
+        cutFieldPathFirst
         onPress={() => onExpandedChange(true)}
         footer={
           hasFooter ? (

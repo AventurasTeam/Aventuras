@@ -649,8 +649,9 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumers: 7b.6, and
   fake ones.
 - **`DeltaLogRow`** (`components/compounds/delta-log-row.tsx`) gains
   the optional `branchLabel` on its `delta` prop, as the pattern doc
-  has it, with its accessible-label keys, and nothing else. World's, Plot's and the review window's rows pass
-  nothing and don't change.
+  has it, with its accessible-label keys, and an optional
+  `cutFieldPathFirst`. World's, Plot's and the review window's rows pass
+  neither and don't change.
 - **A hub row's controls sit in its footer (R2).** The row's press
   opens the Raw JSON Sheet. Canon draws the turn chip nested inside
   that button, which the row pattern forbids: a control in a

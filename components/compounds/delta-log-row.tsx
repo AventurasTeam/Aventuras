@@ -58,6 +58,8 @@ type DeltaLogRowProps = {
   showMeta?: boolean
   /** The summary's line clamp. Default 2; null for none. */
   summaryLines?: number | null
+  /** Default false, the two cut alike. True for rows of many targets, whose summary names the field. */
+  cutFieldPathFirst?: boolean
 }
 
 const OP_STYLES: Record<DeltaOp, { container: string; label: string }> = {
@@ -138,6 +140,7 @@ export function DeltaLogRow({
   footer,
   showMeta = true,
   summaryLines = 2,
+  cutFieldPathFirst = false,
 }: DeltaLogRowProps) {
   const interactive = onPress != null
   const id = useId()
@@ -160,39 +163,37 @@ export function DeltaLogRow({
     ...(showMeta ? [{ id: metaId, text: meta }] : []),
   ]
 
+  const fieldPath =
+    delta.fieldPath != null ? (
+      <>
+        <Text variant="muted" size="sm">
+          ·
+        </Text>
+        <Text nativeID={fieldId} variant="muted" size="sm" numberOfLines={1} className="shrink">
+          {delta.fieldPath}
+        </Text>
+      </>
+    ) : null
+  const pathFirst = cutFieldPathFirst && fieldPath !== null
+
   const content = (
     <>
       <OpBadge op={delta.op} label={opLabel} />
 
       <View className="min-w-0 flex-1 gap-0.5">
-        <View className="flex-row items-center gap-1.5">
-          {/* The path gives way first: the summary words the same fields, and nothing else names
-              the row. The cap leaves a long name's path a glimpse. */}
+        {/* The path's floor is padding it draws over, not a `minWidth`: as in BranchMetaLine. */}
+        <View className={cn('flex-row items-center gap-1.5', pathFirst && 'pr-12')}>
           <Text
-            className={cn(
-              'font-medium',
-              delta.fieldPath != null ? 'max-w-[75%] shrink-0' : 'shrink',
-            )}
+            className={cn('font-medium', pathFirst ? 'max-w-full shrink-0' : 'shrink')}
             numberOfLines={1}
           >
             {delta.targetDisplayName}
           </Text>
-          {delta.fieldPath != null ? (
-            <>
-              <Text variant="muted" size="sm">
-                ·
-              </Text>
-              <Text
-                nativeID={fieldId}
-                variant="muted"
-                size="sm"
-                numberOfLines={1}
-                className="shrink"
-              >
-                {delta.fieldPath}
-              </Text>
-            </>
-          ) : null}
+          {pathFirst ? (
+            <View className="-mr-12 min-w-0 shrink flex-row items-center gap-1.5">{fieldPath}</View>
+          ) : (
+            fieldPath
+          )}
         </View>
 
         {hasSummary ? (

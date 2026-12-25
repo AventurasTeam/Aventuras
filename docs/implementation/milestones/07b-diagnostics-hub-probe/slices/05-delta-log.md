@@ -605,9 +605,9 @@ function DeltaLogHubRow(
     hub opened from the library or from Story Settings opened from the
     library;
   - no story is opened, no stack is reset, nothing is replaced, and the
-    hub mounts no leave guard (C4). The stack holds one story's screens
-    at a time, so a dismiss to its reader stays in the story and owes no
-    leave prompt. A World, Plot, Story Settings or App Settings screen
+    hub mounts no leave guard (C4). The link goes only to a reader of the
+    open story, so a dismiss to it stays in the story and owes no leave
+    prompt. A World, Plot, Story Settings or App Settings screen
     with unsaved edits between the hub and the reader still asks first:
     its `useUnsavedChangesGuard` holds the dismiss
     (`hooks/use-unsaved-changes-guard.ts:119-121`).
@@ -1276,11 +1276,11 @@ on an i9-12900K with Node 24.22.3. The plans are shortened:
   **Provisional:** the coordinator chose it and the developer may
   overrule. The alternative is one line cut at its end, where a long
   branch name pushes the source and time out.
-- **A field path is cut before the target's name,** which keeps up to
-  75% of the line beside one. On a phone an entry's metadata update read
-  `Entry · ent…`, its number lost. **Provisional:** the slice review chose
-  it. It is `DeltaLogRow`'s own line, so World's and Plot's rows cut the
-  same way. The alternative is both cut in proportion, as before.
+- **A field path is cut before the target's name**
+  (`cutFieldPathFirst` on `DeltaLogRow`, which the hub's rows alone
+  pass). On a phone an entry's metadata update read `Entry · ent…`, its
+  number lost. **Provisional:** the slice review chose it. The
+  alternative is both cut in proportion, as every other host draws them.
 - **The turn chip tests for a capture before it tests for a user edit,**
   as canon orders them, so a turn's own user entry opens its run.
   **Provisional:** the slice review's. The brief's criterion 17 has every

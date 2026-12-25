@@ -880,7 +880,8 @@ slice-planning gate forces its resolution before that slice is planned.
   (`components/diagnostics/delta-log/use-delta-log-pages.ts`, and the
   names and the count beside it), so while bursts come 150 ms or more
   apart and each read takes longer than their gap, the rows stay as they
-  were until the writes pause. Shown with stand-in reads of 300 ms;
+  were until the writes pause, and each replaced refresh still runs its
+  reads to the end (`readDownTo` never asks if it is wanted). Shown with stand-in reads of 300 ms;
   desktop reads take a few. A typed text on a phone comes nearest, since
   it reads a name map per branch, and that wasn't timed under a live run.
   Found at Slice 7b.5's review (2026-12-25). **Settled by** letting the

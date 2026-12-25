@@ -73,6 +73,7 @@ type DeltaLogRowProps = {
   className?: string // the outermost element, around the row and its footer
   footer?: ReactElement // under the row, outside its button, aligned to the summary
   showMeta?: boolean // default true; false drops the meta line
+  cutFieldPathFirst?: boolean // default false; see Target line
   summaryLines?: number | null // default 2; null for no clamp
 }
 ```
@@ -122,9 +123,12 @@ The op label renders inside the badge at `text-xs font-medium`.
 ### Target line
 
 `<targetDisplayName>` in `font-medium`, with `·` separator and
-`<fieldPath>` muted when present. When the two don't fit, the path is
-cut first and the name keeps up to 75% of the line: an entry's name is
-told apart by its number, and the summary words the same fields.
+`<fieldPath>` muted when present. Long target names or field
+paths truncate inline with ellipsis, both alike. With
+`cutFieldPathFirst` the name stays whole until the path is down to
+48 px: for a list whose rows span targets, where the name tells the row
+and the summary words the field again. The review window's summary
+doesn't, so it keeps the default.
 
 The host encodes table type into `targetDisplayName` when needed
 — e.g., "Kael" implies entity in a per-entity History tab; for

@@ -324,15 +324,19 @@ export const SourceGivesWayAfterTheBranch: Story = {
 const MANY_PATHS =
   'metadata.sceneEntities, metadata.currentLocationId, metadata.worldTime, metadata.summary'
 
-function atPhoneWidth(delta: Partial<Delta>): Story {
+function pathFirstAt(width: number, delta: Partial<Delta>): Story {
   return {
-    ...atWidth(320),
-    args: { delta: { ...longBranchDelta, branchLabel: null, ...delta }, onPress: fn() },
+    ...atWidth(width),
+    args: {
+      delta: { ...longBranchDelta, branchLabel: null, ...delta },
+      cutFieldPathFirst: true,
+      onPress: fn(),
+    },
   }
 }
 
 export const ManyFieldPathsLeaveTheNameWhole: Story = {
-  ...atPhoneWidth({ targetDisplayName: 'Entry · entry #47', fieldPath: MANY_PATHS }),
+  ...pathFirstAt(320, { targetDisplayName: 'Entry · entry #47', fieldPath: MANY_PATHS }),
   play: async () => {
     const row = screen.getByRole('button')
     await expect(isCut(drawn(row, 'Entry · entry #47').holder)).toBe(false)
@@ -342,8 +346,35 @@ export const ManyFieldPathsLeaveTheNameWhole: Story = {
   },
 }
 
+/** The two fit side by side, though the name alone takes most of the line. */
+export const NothingIsCutWhileBothFit: Story = {
+  ...pathFirstAt(414, {
+    targetDisplayName: 'Kael spares the bridge warden at dawn',
+    fieldPath: 'title',
+  }),
+  play: async () => {
+    const row = screen.getByRole('button')
+    await expect(isCut(drawn(row, 'Kael spares the bridge warden at dawn').holder)).toBe(false)
+    await expect(isCut(drawn(row, 'title').holder)).toBe(false)
+  },
+}
+
+/** The default: the path may be the one name its field has, as in the review window. */
+export const CutsBothAlikeByDefault: Story = {
+  ...atWidth(320),
+  args: {
+    delta: { ...longBranchDelta, branchLabel: null, fieldPath: MANY_PATHS },
+    onPress: fn(),
+  },
+  play: async () => {
+    const row = screen.getByRole('button')
+    await expect(isCut(drawn(row, 'Entity · Kael').holder)).toBe(true)
+    await expect(isCut(drawn(row, MANY_PATHS).holder)).toBe(true)
+  },
+}
+
 export const LongNameLeavesThePathAGlimpse: Story = {
-  ...atPhoneWidth({ targetDisplayName: LONG_BRANCH, fieldPath: 'description' }),
+  ...pathFirstAt(320, { targetDisplayName: LONG_BRANCH, fieldPath: 'description' }),
   play: async () => {
     const row = screen.getByRole('button')
     await expect(isCut(drawn(row, LONG_BRANCH).holder)).toBe(true)
