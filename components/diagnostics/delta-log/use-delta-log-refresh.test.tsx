@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { PipelineAction } from '@/lib/actions'
+import { logRewritten } from '@/lib/actions/delta/post-commit-hook'
+import { __resetBus, pipelineEventBus } from '@/lib/pipeline'
+import { diagnosticsHubStore } from '@/lib/stores'
+
+import { useDeltaLogRefresh } from './use-delta-log-refresh'
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  __resetBus()
+  diagnosticsHubStore.reset()
+})
+
+function emitDelta(): void {
+  pipelineEventBus.emit({ type: 'delta_emitted', action: {} as PipelineAction })
+}
+
+function emitGroup(): void {
+  pipelineEventBus.emit({ type: 'delta_group_emitted', actions: [], entryId: 'e_1' })
+}
+
+function regainFocus(): void {
+  act(() => diagnosticsHubStore.bumpFocusTick())
+}
+
+function advance(ms: number): void {
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+
+describe('useDeltaLogRefresh', () => {
+  it('calls back once per burst, 150 ms after its last write', () => {
+    const onRefresh = vi.fn<() => void>()
+    renderHook(() => useDeltaLogRefresh(onRefresh))
+
+    emitDelta()
+    advance(40)
+    emitGroup()
+    advance(40)
+    emitDelta()
+    advance(40)
+    logRewritten('br_other')
+    advance(149)
+    expect(onRefresh).not.toHaveBeenCalled()
+    advance(1)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+
+    advance(1_000)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+    emitDelta()
+    advance(150)
+    expect(onRefresh).toHaveBeenCalledTimes(2)
+  })
+
+  it.each<[string, () => void]>([
+    ['a delta', emitDelta],
+    ['a group of deltas', emitGroup],
+    ["a branch's rewritten log", () => logRewritten('br_main')],
+    ['the hub regaining the focus', regainFocus],
+  ])('hears %s on its own', (_, trigger) => {
+    const onRefresh = vi.fn<() => void>()
+    renderHook(() => useDeltaLogRefresh(onRefresh))
+
+    trigger()
+    advance(150)
+
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('hears neither the focus it mounts under nor an event that writes no delta', () => {
+    regainFocus()
+    const onRefresh = vi.fn<() => void>()
+    renderHook(() => useDeltaLogRefresh(onRefresh))
+
+    pipelineEventBus.emit({
+      type: 'stream_chunk',
+      targetEntryId: 'e_1',
+      text: 'Aria',
+      channel: 'text',
+    })
+    advance(1_000)
+
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
+
+  it('calls the callback of the last render, through one subscription', () => {
+    const subscribe = vi.spyOn(pipelineEventBus, 'subscribe')
+    const first = vi.fn<() => void>()
+    const last = vi.fn<() => void>()
+    const { rerender } = renderHook(({ onRefresh }) => useDeltaLogRefresh(onRefresh), {
+      initialProps: { onRefresh: first },
+    })
+
+    emitDelta()
+    advance(100)
+    rerender({ onRefresh: last })
+    advance(50)
+
+    expect(first).not.toHaveBeenCalled()
+    expect(last).toHaveBeenCalledTimes(1)
+    expect(subscribe.mock.calls.map(([type]) => type)).toStrictEqual([
+      'delta_emitted',
+      'delta_group_emitted',
+    ])
+  })
+
+  it('drops its pending burst and all three subscriptions on unmount', () => {
+    const onRefresh = vi.fn<() => void>()
+    const { unmount } = renderHook(() => useDeltaLogRefresh(onRefresh))
+
+    emitDelta()
+    unmount()
+    advance(1_000)
+    emitDelta()
+    emitGroup()
+    logRewritten('br_main')
+    regainFocus()
+    advance(1_000)
+
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
+
+  // The badge and the tab's reads each mount one, and the bus drops a listener by identity.
+  it('keeps one reader subscribed when another unmounts', () => {
+    const badge = vi.fn<() => void>()
+    const tab = vi.fn<() => void>()
+    renderHook(() => useDeltaLogRefresh(badge))
+    const { unmount } = renderHook(() => useDeltaLogRefresh(tab))
+
+    unmount()
+    emitDelta()
+    advance(150)
+
+    expect(badge).toHaveBeenCalledTimes(1)
+    expect(tab).not.toHaveBeenCalled()
+  })
+})
