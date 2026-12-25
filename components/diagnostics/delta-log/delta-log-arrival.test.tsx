@@ -88,15 +88,18 @@ vi.mock('./use-delta-row-views', async () => {
 const list = vi.hoisted(() => ({ props: null as unknown }))
 // Never lands on a row by itself, but as the real one ends at once a focus that no item has.
 vi.mock('../row-list', async () => {
-  const { useEffect } = await import('react')
+  const { useEffect, useLayoutEffect } = await import('react')
   const { useIsRouteFocused } = await import('@/hooks/use-is-route-focused')
   return {
     HubRowList: (props: HubRowListProps<DeltaRowView>) => {
       const { items, keyOf, renderRow, focusId, onFocusDone, footer } = props
       const routeFocused = useIsRouteFocused()
       const missing = focusId != null && !items.some((item) => keyOf(item) === focusId)
-      useEffect(() => {
+      // With the commit: a test that has just seen its rows reads the props that came with them.
+      useLayoutEffect(() => {
         list.props = props
+      })
+      useEffect(() => {
         if (missing && routeFocused) onFocusDone?.()
       })
       return (
@@ -223,15 +226,17 @@ const writeSlot = (over: Partial<DeltaLogSlot>) =>
   diagnosticsHubStore.setSlot('deltas', (current) => ({ ...current, ...over }))
 // The app's order: the arrival switches the tab, and the body mounts with it held.
 const arrive = (arrival: FocusArrival) => diagnosticsHubStore.arrive(arrival, HUB_STORY_DB)
-/** One more read of the list, as after a write; resolves once it has landed. */
-async function refreshed(): Promise<void> {
+/** Another read of the list by each tab mounted, as after a write; resolves once all have landed. */
+async function refreshed(tabs = 1): Promise<void> {
   const before = reads.page.mock.calls.length
   act(() => diagnosticsHubStore.bumpFocusTick())
-  await waitFor(() => expect(reads.page.mock.calls.length).toBe(before + 1))
+  await waitFor(() => expect(reads.page.mock.calls.length).toBe(before + tabs))
   await act(async () => {
-    await reads.page.mock.results.at(-1)?.value
+    await Promise.all(reads.page.mock.results.slice(before).map(({ value }) => value))
   })
 }
+/** Past the passive effects of the last commit, so a "no read" check can fail. */
+const idle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
 const expectRows = (count: number) => waitFor(() => expect(rows()).toHaveLength(count))
 
 describe('an arrival at a row deep in its action', () => {
@@ -274,6 +279,7 @@ describe('an arrival at a row deep in its action', () => {
     renderTab()
     expect(await screen.findByText('Loading the delta log…')).toBeDefined()
     expect(screen.getByTestId('toolbar')).toBeDefined()
+    await idle()
     expect(reads.page).not.toHaveBeenCalled()
     read.resolve(LOG[5150] ?? null)
     await expectRows(300)
@@ -284,6 +290,7 @@ describe('an arrival at a row deep in its action', () => {
     await arrive(DEEP)
     renderTab()
     await waitFor(() => expect(screen.getByTestId('empty').textContent).toBe('focus-hidden'))
+    await idle()
     expect(held()).toBeNull()
     expect(slot()).toMatchObject({
       actionId: 'act_close',
@@ -334,6 +341,7 @@ describe('an arrival with nothing to land on', () => {
     await arrive(DEEP)
     const { container } = renderTab()
     await waitFor(() => expect(held()).toBeNull())
+    await idle()
     expect(slot()).toEqual({ ...DELTA_LOG_SLOT_DEFAULTS, actionId: 'act_close' })
     expect(container.innerHTML).toBe('')
     for (const read of Object.values(reads)) expect(read).not.toHaveBeenCalled()
@@ -344,6 +352,7 @@ describe('an arrival with nothing to land on', () => {
     const { navigation } = renderTab({ focused: false })
     // The covered body goes on under its own filters.
     await expectRows(50)
+    await idle()
     expect(reads.row).not.toHaveBeenCalled()
     expect(held()).toEqual(DEEP)
     expect(slot()).toEqual(DELTA_LOG_SLOT_DEFAULTS)
@@ -378,7 +387,8 @@ describe('a focus whose row the list never shows', () => {
     now.mockReturnValue(NOW + 60_000)
     fireEvent.click(retry)
     await waitFor(() => expect(screen.getByTestId('empty').textContent).toBe('filters-with-tag'))
-    expect(slot()).toMatchObject({ timeRange: '5m', actionId: 'act_turn_1215', focus: null })
+    await waitFor(() => expect(slot().focus).toBeNull())
+    expect(slot()).toMatchObject({ timeRange: '5m', actionId: 'act_turn_1215' })
 
     now.mockReturnValue(NOW)
     await refreshed()
@@ -401,7 +411,7 @@ describe('a focus whose row the list never shows', () => {
     page.resolve()
     await waitFor(() => expect(slot().focus).toBeNull())
     expect(rows().length).toBeGreaterThan(0)
-    expect(listProps().focusId).toBeNull()
+    await waitFor(() => expect(listProps().focusId).toBeNull())
 
     log.setRows(ALL_ROWS)
     await refreshed()
@@ -442,7 +452,7 @@ describe('a focus whose row the list never shows', () => {
     await arrive(DEEP)
     renderTab()
     await expectRows(350)
-    await refreshed()
+    await refreshed(2)
     expect(slot().focus?.row.id).toBe('d_5151')
   })
 })
@@ -460,7 +470,7 @@ describe('a focus and what replaced it', () => {
     expect(screen.getByText('Loading the delta log…')).toBeDefined()
     read.resolve(LOG[5149] ?? null)
     await waitFor(() => expect(slot().focus?.row.id).toBe('d_5150'))
-    expect(screen.getByTestId('empty').textContent).toBe('focus-hidden')
+    await waitFor(() => expect(screen.getByTestId('empty').textContent).toBe('focus-hidden'))
   })
 
   it('outlives the done report of the arrival before it, at the same row too', async () => {
