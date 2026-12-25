@@ -926,6 +926,19 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-25); older than the fix. **Settled by** showing whether a
   flow reaches either.
 
+- **A restored link can name a row that is gone.** Undoing a link row's
+  delete doesn't check its far end: `undoDelete`
+  (`lib/actions/delta/reverse-replay.ts`) runs the live-link filter on
+  captured children only. Shown through the delta actions, not in the
+  app: the user deletes an awareness row, a close deletes its happening,
+  and a rollback that spares the close puts the row back naming nothing.
+  A close skips merging a happening whose link the user deleted after
+  the prose it cites (`userDeletedHappeningLink`), so a flow also needs
+  that entry reworded since. Found by the review of the undo fix for a
+  pair added again (2026-12-25); older than the fix. **Settled by**
+  running the filter on the delete's own row, or showing no flow reaches
+  it.
+
 - **Relative times don't tick.** "2m ago" is worked out when the rows are
   built (`components/diagnostics/delta-log/use-delta-row-views.ts`,
   `components/history/history-tab.tsx`), so on a screen left open it
