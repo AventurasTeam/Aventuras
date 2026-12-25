@@ -684,7 +684,7 @@ function DeltaLogHubRow(
   `Clear actionId`, and the free text hiding the arrival's focus row,
   which names the text and offers `Clear filter`. `Clear filters` resets
   the free text, Source, Target and Time and keeps the scope.
-- **A failed load**, which canon doesn't draw for Tab 5, follows
+- **A failed load** follows
   World's History tab: a failed first page shows a failed state with
   Retry; a failed `Load older` keeps the rows, toasts, and leaves the
   button.
