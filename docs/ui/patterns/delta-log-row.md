@@ -1,7 +1,7 @@
 # DeltaLogRow pattern
 
-History-tab row across World, Plot, and the future global
-delta-log surface. Renders one entry from the `deltas` table
+History-tab row across World and Plot, and the Diagnostics Hub's
+delta log. Renders one entry from the `deltas` table
 (schema in
 [data-model.md → Diagram](../../data-model.md#diagram); semantics
 in
@@ -28,11 +28,11 @@ Used by:
   First consumer adopting the table-type `targetDisplayName`
   prefixing variant (`Entity · Kael`, `Thread · Iron Pact`, etc.);
   host wires `onPress` to open the [Raw JSON viewer Sheet](./data.md#raw-json-viewer--shared-modal-pattern)
-  with the row's `undo_payload`, diverging from World's and Plot's
+  on the whole delta record, diverging from World's and Plot's
   History tabs, whose press opens the row's entry in the reader. Its
   [footer](#footer) holds the row's actionId chip and its entry, a link
-  back to a reader of the row's branch beneath the hub or plain text
-  otherwise, and the row passes `entryId: null`.
+  back to the open story's reader beneath the hub when the row is on its
+  branch, plain text otherwise, and the row passes `entryId: null`.
 - [Diagnostics Hub · Per-turn inspector — Deltas section](../screens/diagnostics/diagnostics.md#deltas-per-turn-inspector)
   — the deltas emitted during a turn (pipeline emissions +
   user-edit deltas), turn- or run-scoped; `source`-labeled per row.
@@ -195,6 +195,9 @@ Muted foreground (`text-fg-muted text-xs`), middle-dot separators:
   time follows the same rule
   ([story-card.md → Compound API](./story-card.md#compound-api)).
 
+When a line with a branch label doesn't fit, the label is cut first,
+down to a short stub, then the source and entry; the time is never cut.
+
 `showMeta={false}` drops the line, and its text leaves the row's
 description with it. The review window drops it: every row there comes
 from one close, so the source and the time repeat, and the entry rides
@@ -238,7 +241,7 @@ press has to go. A row whose anchor is deleted or off the branch
 passes none and stays non-interactive. The Diagnostics Hub's rows
 open the Raw JSON viewer instead and carry their entry link in the
 [footer](#footer), shown only when a reader of the row's branch is in
-the stack beneath the hub
+the stack beneath the hub and that branch is the open story's
 ([Row tap behavior](../screens/diagnostics/diagnostics.md#row-tap-behavior)).
 
 A pressable row is a button named `<op> <target>` (`update Kael`). A
@@ -248,7 +251,7 @@ a press opens different entries. A row whose `branchLabel` is non-null
 adds the branch name after a comma (`update Entity · Kael, fork-1`, via
 `history:rowLabelWithBranch`), because copied pre-fork rows in
 `All branches` read alike while a press opens different branches'
-payloads. A row with both adds the branch, then the entry
+records. A row with both adds the branch, then the entry
 (`history:rowLabelWithEntryAndBranch`); the Diagnostics Hub, the one host
 with branch labels, names its entry in the footer instead. That holds for
 any host's pressable row, whatever its press opens. A button's name

@@ -335,6 +335,14 @@ popover on tablet/desktop, Sheet on phone) is unaffected by Trigger
 size — Sheet sizing derives from option count per the
 [cardinality cascade](#auto-derivation-cascade).
 
+In `segment` mode `xs` alone counts: it lowers the group's floor to
+`xs` and drops the equal cell widths, for a segment that sits in a
+toolbar's secondary cluster (the Diagnostics Hub's
+[branch scope](../screens/diagnostics/diagnostics.md#filters-delta-log)).
+Any other size leaves the segment at its default floor, `md`. Either is a
+floor, not a height: a label that wraps still grows the group. `radio`
+mode has no trigger and ignores `size`.
+
 `lg` is intentionally absent — Select-as-hero-CTA isn't a v1 shape;
 buttons cover that role. See the
 [primitive height inventory](../foundations/spacing.md#primitive-height-inventory)

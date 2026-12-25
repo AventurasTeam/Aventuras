@@ -1227,6 +1227,9 @@ across all twelve registered `deltas.target_table` values:
 - `entry_assets`: `Asset · entry #<n>` (or `Asset · entry #<n> (<role>)`
   when `role` is non-null; fallback `Asset · Unknown entry`)
 
+The column is free text, so a value outside the twelve can turn up: its
+row shows the raw table name and `Modified` for an update, with no prose.
+
 Per [`delta-log-row.md → Target line`](../../patterns/delta-log-row.md):
 "the host can supply 'Entity · Kael' or 'Thread · Iron Pact'
 prefixed strings." Tab 5 is the first consumer adopting this
@@ -1273,10 +1276,13 @@ individually** (no collapsing or deduplication) under these rules:
   `formatWorldTime` (with that branch's `branch_era_flips`), live
   entity / lore / thread / happening names, and `diffCache` entry
   against **`delta.branchId`**, never against the story selector's
-  active branch. The names and labels come from one read of the row's
-  branch in the database per page of rows, the loaded branch included:
+  active branch. The names and labels come from reads of the row's
+  branch in the database, made as loaded rows ask for them, the loaded
+  branch included:
   the hub never reads the reader's working set, which holds one branch
-  and would mark every other branch's refs deleted. A ref the row's
+  and would mark every other branch's refs deleted. Until a row's read
+  lands, its target line shows the table's word alone (`Entity`) and its
+  footer no entry: `Unknown row` says the row is gone. A ref the row's
   branch doesn't hold reads `(deleted)`, under
   [World → Change prose](../world/world.md#change-prose)'s rule.
 - **Deterministic ordering and cursor paging:** `This branch` orders by
@@ -1302,30 +1308,38 @@ the row's button, each a control of its own:
 ```
 
 - **Row body** → opens the [Raw JSON viewer Sheet](../../patterns/data.md#raw-json-viewer--shared-modal-pattern)
-  showing the `undo_payload` JSON. Sheet header:
+  showing the whole stored delta as JSON, its `undoPayload` inside it: a
+  create stores no undo payload, and a row draws none of its ids but the
+  action's, cut short. Sheet header:
   - `This branch`: `Delta · <op> · <target> · <time>` (e.g.,
     `Delta · update · Entity · Kael · 2h ago`).
   - `All branches`: `Delta · <branch> · <op> · <target> · <time>` (e.g.,
     `Delta · fork-1 · update · Entity · Kael · 2h ago`).
-- **ActionId chip** (first in the footer) → cross-tab nav to per-turn inspector when present AND turn capture is
-  still in ring buffer. When the turn has aged out: chip is
-  informational only — tap shows
-  `this turn's diagnostic data has aged out — only its deltas
-remain` as a muted tooltip (desktop) / inline toast (phone).
+    A branch name over 20 characters is cut in the title, to its first
+    20 and `…`, so that a long one doesn't push the time out.
+- **ActionId chip** (first in the footer) → cross-tab nav to the
+  per-turn inspector while the run's capture is still in the ring
+  buffer, and always for a user edit
+  ([Cross-tab nav](#cross-tab-nav-delta-log)). When the turn has aged
+  out the chip goes nowhere. A press toasts, at every tier, "This turn's
+  diagnostic data has aged out — only its deltas remain", and on web the
+  chip's hover title says the same.
 - **Entry** (after the chip) → a link, `entry #47 →`, when a reader of
-  the row's branch is in the navigation stack beneath the hub. A press
-  sets that reader's entry and dismisses down to it, so the reader
-  lands on the entry; Back from there doesn't return to the hub. Every
-  other row shows `entry #47` as plain text: a branch with no reader
-  beneath, another branch of the story beneath, a different story, and
-  the hub opened from the Story List, or from Story Settings opened
-  from the Story List. A reader in the stack is on its story's current
-  branch, since a branch switch replaces the stack, so no separate
-  current-branch test is made. The link opens no story and resets no
-  stack, and the hub mounts no leave guard of its own; a World, Plot or
-  Story Settings screen with unsaved edits between the hub and the
-  reader asks first through its own guard. An entry whose label doesn't
-  resolve shows nothing, as World's rows drop it.
+  the row's branch is in the navigation stack beneath the hub and that
+  branch is the open story's. A press sets that reader's entry and
+  dismisses down to it, so the reader lands on the entry; Back from
+  there doesn't return to the hub. Every other row shows `entry #47` as
+  plain text: a branch with no reader beneath, another branch of the
+  story beneath, a different story, and the hub opened from the Story
+  List, or from Story Settings opened from the Story List. The open
+  branch is a test of its own because a screen with unsaved edits can
+  keep another story's reader in the stack, and a reader opens its story
+  only as it mounts: a link to that one would land on a reader with no
+  open story. The link opens no story and resets no stack, and the hub
+  mounts no leave guard of its own; a World, Plot, Story Settings or App
+  Settings screen with unsaved edits between the hub and the reader asks
+  first through its own guard. An entry whose label doesn't resolve
+  shows nothing, as World's rows drop it.
 
 The row passes `entryId: null` to the pattern, as the
 [review window](../chapter-timeline/chapter-timeline.md#review-window)'s
@@ -1335,7 +1349,7 @@ rows do, so the entry sits in the footer alone (the pattern's
 **No inline accordion expansion.** Tab 5 rows are already four
 lines (op badge + target line, summary, meta, footer). Stacking a
 tall expanded body below would dominate the list; the Sheet
-overlay is the right surface for the full `undo_payload`. The
+overlay is the right surface for the whole record. The
 previously-deferred [DeltaLogRow inline-diff-expansion](../../patterns/delta-log-row.md#what-this-design-defers)
 followup stays deferred.
 
@@ -1359,8 +1373,22 @@ Six dimensions composing the [Toolbar pattern](../../patterns/toolbar.md):
 The search field has no label, as on the
 [Call log](#filters-call-log).
 
-- **Filter** (free-text) — `Toolbar.Search` slot. Substring
-  match against target display names and field paths.
+Each of the six narrows the paged query, never the loaded rows: a filter
+over loaded rows can't find a delta on a page not loaded yet.
+
+- **Filter** (free-text) — `Toolbar.Search` slot. Substring match,
+  ignoring case, against target display names and field paths. A name
+  matches as the row shows it on its own branch, table word included, so
+  `Entity` finds every entity row. That covers whatever name a row can
+  show: a deleted row's, the name of a link row or a translation that a
+  parent's delete took with it, and the `entry #n` in an entry's name.
+  The footer's entry isn't part of a name, and a raw table name, or the
+  `Unknown row` of a row found nowhere, doesn't match. A field path
+  matches by its raw path or its label, on `update` rows. Old and new
+  values don't match
+  ([Search is orthogonal](../../../architecture.md#search-is-orthogonal)).
+  Typing applies once it has held still for 250 ms and clearing the
+  field applies at once; a text of only spaces filters nothing.
 - **Source** ([MultiSelect](../../patterns/multi-select.md)) —
   the 7 `deltas.source` values (`ai_classifier`,
   `piggyback_tagged_block`, `per_turn_classifier`,
@@ -1378,6 +1406,10 @@ branches]`. Inherits the story-selector's current branch; the
 - **Time range** Select — `Toolbar.Sort` slot. Single-select
   dropdown with presets `All time / Last 5m / Last 15m / Last 1h
 / Last 6h / Last 24h`. Default `All time`.
+- **Turn tag** (the action id) — set by an arrival, never picked here.
+  A removable `Turn: tr_a3kf` chip after the Branch segment narrows to
+  that action until its `×` or `Clear actionId` clears it
+  ([Cross-tab nav](#cross-tab-nav-delta-log)).
 
 ##### Branch segment — semantic two-option pick
 
@@ -1415,14 +1447,18 @@ the **turn it is positionally attributed to** within **`delta.branchId`**
 (latest anchor entry on `delta.branchId` ≤ its `log_position`),
 selected at turn-scope, where it appears in that turn's
 [Deltas section](#deltas-per-turn-inspector). Aged-out fallback
-(a run-emitted delta whose capture has evicted): tooltip / toast as
-documented in [Row tap behavior](#row-tap-behavior).
+(a run-emitted delta whose capture has evicted): the note
+[Row tap behavior](#row-tap-behavior) gives, and no navigation.
 
 Inbound from per-turn inspector clicking a specific delta:
 `actionId=X, focusBranchId=B, focusDeltaId=Y` arrival (composite
 `(branchId, deltaId)` so a copied pre-fork `delta.id` highlights the
-exact branch's row). Nudges per the Tab 4 substrate, with one Tab
-5-specific addition:
+exact branch's row). The tab reads that row first, by the composite: the
+nudges need its source, table and time, which the arrival doesn't carry.
+A row that no longer exists, since a reversal took it, that can't be
+read, or whose branch isn't one of the selected story's, makes the
+arrival a broad one: the Turn tag alone, with no nudge. Nudges per the
+Tab 4 substrate, with one Tab 5-specific addition:
 
 - **Branch toggle nudge**: if `focusBranchId` differs from the
   story selector's active branch while `[This branch]` is selected,
@@ -1430,18 +1466,26 @@ exact branch's row). Nudges per the Tab 4 substrate, with one Tab
   scope-expansion mirrors the Level / Subsystem additive nudge.
 - Multi-select chips and dropdowns (Source, Target) ADD the
   focus delta's values if missing.
-- Free-text Filter does NOT auto-clear; fall through to
-  empty-state if conflict.
+- Free-text Filter does NOT auto-clear. If it would hide the focus row,
+  no page loads and the
+  [empty state that names it](#empty-states-delta-log) shows.
 - Time range nudges to `All time` if the focus delta's
-  `created_at` falls outside the current window.
+  `created_at` falls outside the current window, or within 10 s of
+  leaving it: the list reads its window a moment after the nudge.
+
+The list then loads from the top of the filtered log down to the focus
+row, in one read sized by a count of the rows down to it (read again if
+new writes push the row past it). It never starts mid-log. A focus row
+the list doesn't hold once it has loaded (deleted meanwhile, say) ends
+the arrival: the Turn tag stays, with no scroll and no tint, then or
+later.
 
 **Auto-emphasis without accordion**: Tab 5 has no inline expand.
-Focus-row emphasis is scroll-into-view + a transient ~1.5s
-ease-out background tint that fades to normal. After the fade,
-the row is visually indistinct from neighbors. The Turn Tag chip
-
-- tint flash + scroll-into-view together communicate the
-  arrival.
+Focus-row emphasis is a scroll into view, then a transient ~1.5s
+ease-out background tint that fades to normal, starting when the scroll
+is done. After the fade, the row is visually indistinct from neighbors.
+The Turn Tag chip, the scroll and the tint together communicate the
+arrival.
 
 Inbound broad (`actionId=X` only): apply filter, preserve other
 filters, empty-state with clear-buttons if intersection is
@@ -1454,7 +1498,7 @@ Unfiltered count of persisted `deltas` rows in the current scope
 sum across all branches of the selected story, matching the list's 1:1
 row cardinality including copied pre-fork rows). Other within-scope
 filters (Source, Target, Time, Filter, actionId) do not affect the
-badge.
+badge. With no story selected there is no badge.
 
 **No severity dimension**: color stays neutral. The
 [`deltas` source / op enums](../../../data-model.md#diagram)
@@ -1463,15 +1507,36 @@ status. Confirms the Tab 4 close-out's per-tab note.
 
 #### Empty states (Delta log)
 
-Three flavors:
+Four flavors, as on the [Call log](#empty-states-call-log):
 
-- **Scope empty** (no deltas in branch): "No deltas in this
-  scope yet — turns produce deltas after the classifier runs."
+- **Scope empty** (no delta in the scope, whatever the filters): "No
+  deltas in this scope yet — turns produce deltas after the classifier
+  runs."
 - **Filters hide all, no actionId**: "No deltas match your
   filters · `[Clear filters]`."
 - **Filters hide all, actionId arrival**: "No deltas match your
   filters for Turn `tr_a3kf` · `[Clear other filters]`
-  `[Clear actionId]`."
+  `[Clear actionId]`." `Clear other filters` shows only while another
+  filter is off its default; otherwise `Clear actionId` stands alone.
+- **The free text hides the arrival's focus row** (the
+  [nudge rule](#nudge-rule) leaves the text as typed): a line that names
+  the text, with `[Clear filter]`, shown in place of the list until the
+  text changes, or a switch takes the row's branch out of the scope.
+  `Clear filter` clears the text, adds the row's own scope, Source,
+  Target and Time back where a filter changed since hides it, and keeps
+  the arrival's focus and the Turn tag as it is, so the row is then
+  scrolled to and tinted; typing in the field drops the focus instead.
+
+All four render below the filter row, in place of the list.
+`Clear filters` and `Clear other filters` reset the free text, Source,
+Target and Time and keep the scope; `Clear other filters` keeps the
+Turn tag too.
+
+**A failed load** follows
+[World's History tab](../world/world.md#history-tab). When the first
+page can't be read, "The delta log couldn't be read" shows in place of
+the list, with `[Retry]`. A failed refresh keeps the rows. A failed
+`Load older` keeps them too, toasts, and leaves the button.
 
 #### State persistence (Delta log)
 
@@ -1489,12 +1554,13 @@ footer's controls take the touch floor on phone, as the review
 window's footer link does.
 
 Filter row follows the [Toolbar cross-tier overflow rule](../../patterns/toolbar.md#cross-tier-overflow-rule):
-Filter on own row at `md`, secondary cluster (Source MS + Target
-MS + Branch segment + Time Select) wraps below at `xs`, possibly
-to 2 visual lines on phone. With actionId arrival, the Turn Tag
-chip joins the secondary cluster (3 visual lines worst-case).
-The tightest filter chrome in the hub, but acceptable for
-Tab 5's inspection focus.
+Filter on own row at `md`, and below it a secondary cluster that wraps
+at `xs`: Source MS, Target MS, Branch segment, the Turn Tag chip after
+an arrival, the branch picker on phone, and the Time Select. Measured on
+web, the cluster takes 3 lines from 360 to 414 px wide and 4 at 320 px,
+with or without the Turn Tag. On native the segment fills its line, so
+it can take 4 at the wider widths too. The tightest filter chrome in the
+hub, but acceptable for Tab 5's inspection focus.
 
 #### Cost notes
 
@@ -1509,22 +1575,32 @@ dependencies.
 #### Implementation notes (Delta log)
 
 - **Single-tap-target on row body**: `Pressable` row wires
-  `onPress` to open the Raw JSON viewer Sheet with the
-  delta's `undo_payload`. The actionId chip and the entry link sit in
+  `onPress` to open the Raw JSON viewer Sheet on the whole
+  delta record. The actionId chip and the entry link sit in
   the pattern's footer, outside the row's `Pressable`, never nested in it.
-- **The entry link reads the stack once**, when the rows mount: the
-  stack can't change while the hub is on top. A press sets `entry` on
-  the matched reader's route and dismisses to it, never pushing a
-  reader.
+- **The entry link reads the stack and the open story's branch** when
+  the rows mount and each time the hub regains focus, over the routes
+  below this hub alone: the stack can hold two hubs, and it can change
+  while this one is covered. A press tests both again on the stack as it
+  is then, sets `entry` on the matched reader's route and dismisses to
+  it, never pushing a reader; with no match left it does nothing.
 - **Auto-emphasis tint** on focus-row arrival: ~1.5s ease-out
   background tint via CSS keyframe (web) / Reanimated
-  `withTiming` (native). One-shot animation triggered by the
-  arrival nav.
+  `withTiming` (native). One-shot, started when the list reports the
+  focus done, not at the arrival: a deep scroll on native outlasts
+  1.5 s. The user's own scroll ends the focus early, and the tint then
+  starts on the row wherever it is.
 - **Virtualization** per [`patterns/lists.md`](../../patterns/lists.md).
-  Row data fetched via paged query against the `deltas` table
-  scoped to the branch toggle + time range; in-scope rows
-  rendered via virtualized list. Filter predicates apply on the
-  rendered rows.
+  Row data comes from a paged query against the `deltas` table, 50 rows
+  a page, the next page on an explicit `Load older`
+  ([Composing virtualization with load-older](../../patterns/lists.md#composing-virtualization-with-load-older)).
+  Every filter is a condition of that query. The loaded rows render
+  through the hub's shared row list, as the
+  [Call log's](#implementation-notes-call-log) do.
+- **Refresh**: the list and the badge read again once per burst of
+  writes to the log, reversals and redos included, and when the hub
+  regains focus. The list reads as many rows as it has loaded, and keeps
+  them up until the new ones land.
 - **Branch toggle nudge** on cross-tab arrival: implementation
   hooks the same arrival-handling code path that nudges
   multi-select chips, just operating on the branch-segment

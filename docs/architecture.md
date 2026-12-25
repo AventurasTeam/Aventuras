@@ -1917,8 +1917,11 @@ records unrequested retrieval bumps, one long awareness chain can't fill
 the cap below.
 
 LRU eviction, hard cap **2000 entries**; a `peek` hit and a `populate`
-both refresh recency. Conservative estimate
-~500 bytes per entry, ~1 MB at cap. Process lifetime; no
+both refresh recency. Measured on a real 66-turn story, an entry
+averages 409 to 424 bytes as JSON, so a full cache is about 0.85 MB. An
+entry-metadata update weighs more, since its new side is the whole live
+column: about 2 KB on average there, with no reasoning stored, and one
+chapter's close report reached 17.5 KB. Process lifetime; no
 persistence. Cold every launch by design, and cleared otherwise only
 by a reversal, a redo or a journal write-back, each evicting every
 entry of its branch
@@ -1971,7 +1974,7 @@ unchanged. Pre-walk and post-walk are both real strings; the
 post-walk version is richer.
 
 A host re-renders through TanStack Query, and the cache leaves it
-duties that History's host (`useDiffOutcomes(rows)`,
+duties that History's host (`useDiffOutcomes(deltas)`,
 `components/history/use-diff-outcomes.ts`) meets and a second host,
 such as the Diagnostics Hub's Delta log, owes too:
 
