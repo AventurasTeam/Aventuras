@@ -99,7 +99,7 @@
   })
 
   async function handleRunQuery() {
-    if (!sqlQuery.trim()) return
+    if (isQuerying || !sqlQuery.trim()) return
     isQuerying = true
     queryError = null
     queryResult = null
