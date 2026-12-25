@@ -343,10 +343,8 @@ export const PhoneFooterAndSheet: Story = {
   },
 }
 
-/**
- * Android clips the chip's hit slop to the footer line, so on phone the line holds the touch floor
- * around the chip even with plain text or nothing beside it.
- */
+/** Android clips the chip's hit slop to the footer line, so on phone the line holds the touch floor
+ * around the chip even with plain text or nothing beside it. */
 export const PhoneChipHasTheTouchFloor: Story = {
   globals: PHONE,
   render: () => (

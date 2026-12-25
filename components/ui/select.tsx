@@ -526,12 +526,9 @@ export type SelectProps = {
   className?: string
 
   /**
-   * Trigger height tier — `'xs'` (`h-control-xs`, dense controls),
-   * `'sm'` (`h-control-sm`, compact form), or `'md'` (`h-control-md`,
-   * default form row). Only affects the trigger button on every
-   * tier; Sheet sizing on phone is unaffected (driven by option
-   * count via `sheetSize`). `segment` honours `'xs'` alone and keeps
-   * the `md` floor at any other; ignored for `radio`.
+   * Trigger height tier: `'xs'` (dense controls), `'sm'` (compact form), `'md'` (default form
+   * row). Phone Sheet sizing follows `sheetSize`, not this. `segment` honours `'xs'` alone and
+   * keeps the `md` floor at any other; ignored for `radio`.
    */
   size?: TriggerSize
 

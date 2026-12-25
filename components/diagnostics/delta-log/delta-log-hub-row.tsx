@@ -82,10 +82,7 @@ function EntryRef({ label, open }: NonNullable<DeltaRowView['entry']>): ReactEle
   )
 }
 
-/**
- * One delta. Its press opens the Raw JSON viewer on the stored record at every tier; the turn chip,
- * the entry and the host's action are controls of their own in the footer.
- */
+/** A press opens the stored record's Raw JSON at every tier; footer controls act on their own. */
 export function DeltaLogHubRow({
   view,
   expanded,

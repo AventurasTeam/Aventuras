@@ -29,10 +29,8 @@ function setDeltas(update: (slot: DeltaLogSlot) => DeltaLogSlot): void {
   diagnosticsHubStore.setSlot('deltas', update)
 }
 
-/**
- * Measured here, not by `Toolbar`: web observes a layout handler only if the view mounted with one,
- * so its own would go stale once `narrow` had been set.
- */
+// Not measured by `Toolbar`: web observes a layout handler only if the view mounted with one, so
+// its own would go stale once `narrow` had been set.
 function useNarrowToolbar(tagged: boolean) {
   const windowWidth = useWindowDimensions().width
   const [measured, setMeasured] = useState<number | null>(null)

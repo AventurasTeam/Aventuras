@@ -109,9 +109,8 @@ function logFailure(
 }
 
 /**
- * patterns/lists.md → Load-older, over the delta log. A new `request` reads from the top; a new
- * `version` reads as many rows again as are loaded and swaps them in, running a `loadMore` pressed
- * meanwhile once it lands. A null `request` reads nothing and shows `loading`.
+ * patterns/lists.md → Load-older, over the delta log. New `request`: reads from the top. New
+ * `version`: re-reads the loaded depth, swaps it in, then runs a queued `loadMore`. Null: loading.
  */
 export function useDeltaLogPages({
   request,

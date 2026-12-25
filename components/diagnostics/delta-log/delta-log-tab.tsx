@@ -36,10 +36,7 @@ function useDeltaLogScope(): DeltaLogScope | null {
   return useMemo(() => JSON.parse(text) as DeltaLogScope | null, [text])
 }
 
-/**
- * The typed text once it has held still. At once when cleared, or the old text would read on, and
- * under a focus, which was tested against the text as typed: the old one could leave its row out.
- */
+/** Debounced; at once when cleared, or under a focus, whose row the old text could leave out. */
 function useSettledSearch(search: string, underFocus: boolean): string {
   const typed = search.trim()
   const [settled, setSettled] = useState(typed)
@@ -58,10 +55,8 @@ function dropFocus(focus: DeltaLogFocus): void {
   )
 }
 
-/**
- * Drops the slot's focus once `over`: kept, it would scroll and tint at whatever later refresh or
- * switch brought its row back. A covered hub leaves it to the one on top, which shares the slot.
- */
+// Kept once `over`, the focus would scroll and tint when a later refresh or switch brought its row
+// back. A covered hub leaves it to the one on top, which shares the slot.
 function useFocusEnd(focus: DeltaLogFocus | null, over: boolean): void {
   const routeFocused = useIsRouteFocused()
   useEffect(() => {

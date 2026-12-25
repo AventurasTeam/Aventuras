@@ -86,10 +86,7 @@ function OpBadge({ op, label, spacer = false }: { op: DeltaOp; label: string; sp
 // A non-breaking space leads it: a one-line text drops a plain one on web.
 const META_SEPARATOR = '\u00a0· '
 
-/**
- * The meta line of a row that names its branch, as texts of their own: the name is cut first, the
- * rest once the name is down to the reserved 24px, the time never.
- */
+/** Cut order: the branch name first, then the rest once the name is down to 24px, the time never. */
 function BranchMetaLine({
   id,
   branch,
