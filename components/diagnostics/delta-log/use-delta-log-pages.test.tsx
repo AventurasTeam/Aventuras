@@ -17,6 +17,7 @@ import { toast } from '@/lib/toast'
 import { __setDeltaLogReads, type DeltaLogReads } from './reads'
 import { useDeltaLogPages, type DeltaLogPages, type DeltaLogRequest } from './use-delta-log-pages'
 import type { DeltaNameMaps } from './use-delta-name-maps'
+import { createDeltaLogStoryReads } from '../stories/delta-log-story-reads'
 
 function delta(logPosition: number): Delta {
   return {
@@ -63,7 +64,10 @@ type PageCall = {
   reject: (error: Error) => void
 }
 
-/** Each page read waits until the test settles it, so answers can land out of order. */
+/**
+ * Each page read waits until the test settles it, so answers can land out of order. Counts answer
+ * at once, always the same, so a refresh whose rows lack the last loaded one takes it for gone.
+ */
 function manualPages(over: Partial<DeltaLogReads> = {}): PageCall[] {
   const calls: PageCall[] = []
   __setDeltaLogReads({
@@ -71,6 +75,7 @@ function manualPages(over: Partial<DeltaLogReads> = {}): PageCall[] {
       new Promise((resolve, reject) => {
         calls.push({ query, resolve, reject })
       }),
+    countThrough: async () => 0,
     ...over,
   })
   return calls
@@ -101,6 +106,10 @@ function fakeLog(size: number) {
   }
 }
 
+/** `from` down to `to`, both included. */
+const downFrom = (from: number, to: number): number[] =>
+  Array.from({ length: from - to + 1 }, (_, i) => from - i)
+
 const NO_MAPS: DeltaNameMaps = async () => new Map()
 
 type Props = { request: DeltaLogRequest | null; version: number; through?: DeltaLogCursor | null }
@@ -114,8 +123,12 @@ function setup(props: Partial<Props> = {}, mapsFor: DeltaNameMaps = NO_MAPS) {
 }
 
 /** Mounts a request and lands its first page. */
-async function openOn(first: DeltaLogPage, request = requestOf()) {
-  const calls = manualPages()
+async function openOn(
+  first: DeltaLogPage,
+  request = requestOf(),
+  over: Partial<DeltaLogReads> = {},
+) {
+  const calls = manualPages(over)
   const hook = setup({ request })
   await waitFor(() => expect(calls).toHaveLength(1))
   await act(async () => calls[0].resolve(first))
@@ -125,6 +138,20 @@ async function openOn(first: DeltaLogPage, request = requestOf()) {
 
 /** Past every promise and effect in flight, so a "no read" check can fail. */
 const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+
+/** A log of 200 with its newest 100 loaded, d_101 the last. */
+async function openHundred(request = requestOf()) {
+  const log = fakeLog(200)
+  const hook = setup({ request })
+  await waitFor(() => expect(hook.result.current.status).toBe('ready'))
+  await act(async () => hook.result.current.loadMore())
+  expect(positions(hook.result.current)).toEqual(downFrom(200, 101))
+  const refresh = async (version: number) => {
+    hook.rerender({ request, version })
+    await flush()
+  }
+  return { log, hook, refresh }
+}
 
 afterEach(() => {
   cleanup()
@@ -258,20 +285,181 @@ describe('useDeltaLogPages', () => {
   })
 
   describe('a refresh', () => {
-    it('keeps the rows up until as many, read again, replace them', async () => {
-      const { calls, hook, request } = await openOn(page(deltasFrom(110, 60), true))
+    it('keeps the rows up until those down to the last of them, read again, replace them', async () => {
+      const countThrough = vi.fn<DeltaLogReads['countThrough']>(async () => 62)
+      const { calls, hook, request } = await openOn(page(deltasFrom(110, 60), true), requestOf(), {
+        countThrough,
+      })
 
       hook.rerender({ request, version: 1 })
       expect(hook.result.current.status).toBe('ready')
       expect(hook.result.current.rows).toHaveLength(60)
       await waitFor(() => expect(calls).toHaveLength(2))
-      expect(calls[1].query).toMatchObject({ cursor: null, limit: 60 })
+      expect(countThrough.mock.calls.map(([query]) => query.through.id)).toEqual(['d_51'])
+      expect(calls[1].query).toMatchObject({ cursor: null, limit: 62 })
 
-      await act(async () => calls[1].resolve(page(deltasFrom(112, 60), true)))
-      expect(hook.result.current.rows).toHaveLength(60)
+      await act(async () => calls[1].resolve(page(deltasFrom(112, 62), true)))
+      expect(hook.result.current.rows).toHaveLength(62)
       expect(positions(hook.result.current)[0]).toBe(112)
       expect(hook.result.current.hasMore).toBe(true)
+      expect(calls).toHaveLength(2)
     })
+
+    it('grows with the writes, so the last loaded row stays', async () => {
+      const { log, hook, refresh } = await openHundred()
+      log.write(40)
+      await refresh(1)
+      expect(positions(hook.result.current)).toEqual(downFrom(240, 101))
+      log.write(3)
+      await refresh(2)
+      expect(positions(hook.result.current)).toEqual(downFrom(243, 101))
+      expect(log.limits()).toEqual([50, 50, 140, 143])
+    })
+
+    it('reads again, under the same floor, when a write between the count and the read pushed the last row out', async () => {
+      const { log, hook, refresh } = await openHundred(requestOf({ timeRange: '5m' }))
+      const now = vi.spyOn(Date, 'now').mockReturnValue(300_500)
+      log.countThrough.mockImplementationOnce(async () => {
+        now.mockReturnValue(300_900)
+        log.write(7)
+        return 100
+      })
+      await refresh(1)
+
+      expect(positions(hook.result.current)).toEqual(downFrom(207, 101))
+      expect(log.limits()).toEqual([50, 50, 100, 107])
+      expect(log.countThrough.mock.calls.map(([query]) => query.filters.since)).toEqual([500, 500])
+      const refreshed = log.page.mock.calls.slice(2)
+      expect(refreshed.map(([query]) => query.filters.since)).toEqual([500, 500])
+    })
+
+    it('stops at the last loaded row when rows above it are gone', async () => {
+      const { log, hook, refresh } = await openHundred()
+      log.drop(150)
+      await refresh(1)
+
+      expect(positions(hook.result.current)).toEqual([...downFrom(200, 151), ...downFrom(149, 101)])
+      expect(log.limits()).toEqual([50, 50, 99])
+      expect(log.countThrough).toHaveBeenCalledTimes(1)
+    })
+
+    it('reads as many rows as were loaded once the last of them is gone', async () => {
+      const { log, hook, refresh } = await openHundred()
+      log.drop(101)
+      log.drop(150)
+      await refresh(1)
+
+      expect(positions(hook.result.current)).toEqual([
+        ...downFrom(200, 151),
+        ...downFrom(149, 102),
+        100,
+        99,
+      ])
+      expect(log.limits()).toEqual([50, 50, 98, 100])
+      expect(log.countThrough).toHaveBeenCalledTimes(2)
+    })
+
+    it('reads once down to the place of a gone row when the writes make up for it', async () => {
+      const { log, hook, refresh } = await openHundred()
+      log.drop(101)
+      log.write(5)
+      await refresh(1)
+
+      expect(positions(hook.result.current)).toEqual(downFrom(205, 102))
+      expect(log.limits()).toEqual([50, 50, 104])
+    })
+
+    it('reads a whole page once every loaded row is gone', async () => {
+      const log = fakeLog(3)
+      const request = requestOf()
+      const hook = setup({ request })
+      await waitFor(() => expect(hook.result.current.rows).toHaveLength(3))
+      for (const position of [3, 2, 1]) log.drop(position)
+      for (const version of [1, 2]) {
+        hook.rerender({ request, version })
+        await flush()
+      }
+
+      expect(hook.result.current).toMatchObject({ rows: [], status: 'ready', hasMore: false })
+      expect(log.limits()).toEqual([50, 50, 50])
+    })
+
+    it('reads once when the time range has moved past the last loaded row', async () => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(300_000)
+      const log = createDeltaLogStoryReads(deltasFrom(200, 200))
+      const countThrough = vi.fn(log.reads.countThrough)
+      __setDeltaLogReads({ ...log.reads, countThrough })
+      const request = requestOf({ timeRange: '5m' })
+      const hook = setup({ request })
+      await waitFor(() => expect(hook.result.current.status).toBe('ready'))
+      await act(async () => hook.result.current.loadMore())
+      expect(positions(hook.result.current)).toEqual(downFrom(200, 101))
+
+      now.mockReturnValue(300_120)
+      hook.rerender({ request, version: 1 })
+      await waitFor(() => expect(hook.result.current.rows).toHaveLength(81))
+      await flush()
+      expect(positions(hook.result.current)).toEqual(downFrom(200, 120))
+      expect(hook.result.current.hasMore).toBe(false)
+      expect(log.pageQueries.map((query) => query.limit)).toEqual([50, 50, 81])
+      expect(countThrough).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      {
+        name: 'one branch',
+        scope: { kind: 'branch', branchId: 'br_main' } as const,
+        order: (newest: number) => downFrom(newest, 1).map((n) => `br_main:d_${n}`),
+        afterRefresh: 90,
+        lastLoaded: 'br_main:d_51',
+      },
+      {
+        // The top row has no copy, so the fiftieth is the fork's copy and its twin comes next.
+        name: 'every branch, the copies of one delta split by the page',
+        scope: { kind: 'story', branchIds: ['br_main', 'br_fork'] } as const,
+        order: (newest: number) => [
+          ...downFrom(newest, 100).map((n) => `br_main:d_${n}`),
+          ...downFrom(99, 1).flatMap((n) => [`br_fork:d_${n}`, `br_main:d_${n}`]),
+        ],
+        afterRefresh: 90,
+        lastLoaded: 'br_fork:d_75',
+      },
+    ])(
+      'runs a loadMore pressed meanwhile with no gap and no repeat, on $name',
+      async ({ scope, order, afterRefresh, lastLoaded }) => {
+        const forked = deltasFrom(99, 99).map((row) => ({ ...row, branchId: 'br_fork' }))
+        const log = createDeltaLogStoryReads([...deltasFrom(100, 100), ...forked])
+        const held = Promise.withResolvers<void>()
+        let hold = false
+        __setDeltaLogReads({
+          ...log.reads,
+          page: async (query) => {
+            const answer = await log.reads.page(query)
+            if (hold && query.cursor === null) await held.promise
+            return answer
+          },
+        })
+        const keys = () => hook.result.current.rows.map((row) => `${row.branchId}:${row.id}`)
+        const request = requestOf({ scope })
+        const hook = setup({ request })
+        await waitFor(() => expect(hook.result.current.status).toBe('ready'))
+        expect(keys()).toEqual(order(100).slice(0, 50))
+        expect(keys().at(-1)).toBe(lastLoaded)
+
+        log.setRows([...deltasFrom(140, 140), ...forked])
+        hold = true
+        hook.rerender({ request, version: 1 })
+        await flush()
+        act(() => hook.result.current.loadMore())
+        expect(hook.result.current.status).toBe('loading-more')
+        await flush()
+        expect(log.pageQueries.map((query) => query.limit)).toEqual([50, afterRefresh])
+
+        await act(async () => held.resolve())
+        await waitFor(() => expect(hook.result.current.status).toBe('ready'))
+        expect(keys()).toEqual(order(140).slice(0, afterRefresh + 50))
+      },
+    )
 
     it('reads a whole page when fewer rows are loaded', async () => {
       const { calls, hook, request } = await openOn(page([delta(4)]))
@@ -534,7 +722,7 @@ describe('useDeltaLogPages', () => {
   describe('through', () => {
     const MAIN = { kind: 'branch', branchId: 'br_main' }
 
-    it('reads down to a row 250 deep in one read, and a refresh keeps that many rows', async () => {
+    it('reads down to a row 250 deep in one read, and a refresh adds no page to that', async () => {
       const log = fakeLog(1_000)
       const request = requestOf({
         sources: ['user_edit'],
@@ -577,7 +765,13 @@ describe('useDeltaLogPages', () => {
       await waitFor(() => expect(log.page).toHaveBeenCalledTimes(2))
       await flush()
       expect(log.limits()).toEqual([300, 300])
-      expect(log.countThrough).toHaveBeenCalledTimes(1)
+      expect(log.countThrough).toHaveBeenCalledTimes(2)
+      expect(log.countThrough).toHaveBeenLastCalledWith({
+        scope: MAIN,
+        filters,
+        through: { createdAt: 701, logPosition: 701, branchId: 'br_main', id: 'd_701' },
+      })
+      expect(log.page).toHaveBeenLastCalledWith({ scope: MAIN, filters, cursor: null, limit: 300 })
     })
 
     it('reads again when a write between the count and the read pushed the row out', async () => {

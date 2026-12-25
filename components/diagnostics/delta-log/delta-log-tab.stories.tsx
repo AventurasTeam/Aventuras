@@ -19,6 +19,7 @@ import {
   expectShown,
   expectText,
   findButton,
+  listScroller,
   openMenu,
   option,
   pause,
@@ -123,22 +124,23 @@ const SCOPE_EMPTY = 'No deltas in this scope yet — turns produce deltas after 
 const NO_MATCH = 'No deltas match your filters'
 const FAILED = "The delta log couldn't be read"
 
-/** One turn's `count` rows on main, named `Entity · Row <position>`. */
-function longLog(count: number) {
-  const positions = Array.from({ length: count }, (_, index) => index + 1)
-  return createDeltaLogStoryReads(
-    positions.map((position) =>
-      created('br_tower_main', position, {
-        targetId: `row_${position}`,
-        actionId: 'act_f00d0001',
-        createdAt: START + position * 1000,
-      }),
-    ),
-    Object.fromEntries(
-      positions.map((position) => [`row_${position}`, `Entity · Row ${position}`]),
-    ),
+const positionsTo = (count: number) => Array.from({ length: count }, (_, index) => index + 1)
+
+/** One turn's `count` rows on main. */
+const longRows = (count: number): Delta[] =>
+  positionsTo(count).map((position) =>
+    created('br_tower_main', position, {
+      targetId: `row_${position}`,
+      actionId: 'act_f00d0001',
+      createdAt: START + position * 1000,
+    }),
   )
-}
+
+const LONG_NAMES = Object.fromEntries(
+  positionsTo(130).map((position) => [`row_${position}`, `Entity · Row ${position}`]),
+)
+
+const longLog = (count: number) => createDeltaLogStoryReads(longRows(count), LONG_NAMES)
 
 let log = createDeltaLogStoryReads(ROWS, NAMES)
 
@@ -193,6 +195,36 @@ function rowNamed(name: string): HTMLElement {
 
 /** What the list holds, drawn or not. */
 const loaded = () => screen.getAllByRole('listitem')[0]?.getAttribute('aria-setsize')
+
+/** The rows in view, top to bottom, and how far each is below the list's top. */
+function rowsInView(): { name: string | null; top: number }[] {
+  const view = listScroller().getBoundingClientRect()
+  return deltaRows()
+    .map((row) => ({
+      name: pressOf(row).getAttribute('aria-label'),
+      box: row.getBoundingClientRect(),
+    }))
+    .filter(({ box }) => box.bottom > view.top && box.top < view.bottom)
+    .map(({ name, box }) => ({ name, top: Math.round(box.top - view.top) }))
+}
+
+/** `count` rows in the log, once the list has read them and drawn what it read. */
+async function writeUpTo(count: number): Promise<void> {
+  const asked = log.pageQueries.length
+  log.setRows(longRows(count))
+  diagnosticsHubStore.bumpFocusTick()
+  await waitFor(() => expect(log.pageQueries.length).toBe(asked + 1), WAIT)
+  await pause(REST_MS)
+}
+
+/** Scrolled down until the last loaded row is drawn at the end. */
+async function scrollToTheEnd(lastRow: string): Promise<void> {
+  await waitFor(() => {
+    listScroller().scrollTop = listScroller().scrollHeight
+    expect(rowsInView().at(-1)?.name).toBe(lastRow)
+  }, WAIT)
+  await pause(REST_MS)
+}
 
 /** Newest first; across branches each copy shows, named with its branch, and the list follows. */
 export const RowsInBothScopes: Story = {
@@ -454,6 +486,42 @@ export const TheViewerClosesWithItsRow: Story = {
     await expectRows(ON_MAIN)
     await pause(REST_MS)
     await expect(screen.queryByRole('dialog')).toBeNull()
+  },
+}
+
+/** The viewer of the oldest loaded row stays open through a write that lands above it. */
+export const AWriteKeepsTheOldestRowsViewer: Story = {
+  beforeEach: () => installLog(longLog(60)),
+  play: async () => {
+    await findButton('Load older')
+    await scrollToTheEnd('create Entity · Row 11')
+    await userEvent.click(pressOf(rowNamed('create Entity · Row 11')))
+    const viewer = () =>
+      screen.getByRole('dialog', { name: /^Delta · create · Entity · Row 11 · / })
+    await expectShown(viewer)
+
+    await writeUpTo(61)
+    await expect(viewer()).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expectNoDialog()
+    await waitFor(() => expect(loaded()).toBe('51'), WAIT)
+  },
+}
+
+/** Scrolled to the end of the loaded rows, 40 writes leave the same rows in the same places. */
+export const FortyWritesKeepTheEndInView: Story = {
+  beforeEach: () => installLog(longLog(60)),
+  play: async () => {
+    await findButton('Load older')
+    await scrollToTheEnd('create Entity · Row 11')
+    const before = rowsInView()
+    await expect(before.length).toBeGreaterThan(2)
+    for (const count of [70, 85, 100]) {
+      await writeUpTo(count)
+      await expect(rowsInView()).toEqual(before)
+    }
+    await waitFor(() => expect(loaded()).toBe('90'), WAIT)
+    await expect(rowsInView()).toEqual(before)
   },
 }
 

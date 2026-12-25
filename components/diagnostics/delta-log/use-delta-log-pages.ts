@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Delta } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
+  cursorOf,
   DELTA_LOG_PAGE_SIZE,
   matchDeltaLogText,
   type DeltaLogCursor,
@@ -65,35 +66,53 @@ async function readPage(
   request: DeltaLogRequest,
   mapsFor: DeltaNameMaps,
   cursor: DeltaLogCursor | null,
-  limit: number = DELTA_LOG_PAGE_SIZE,
 ): Promise<DeltaLogPage> {
   const filters = await filtersFor(request, mapsFor)
-  return deltaLogReads.page({ scope: request.scope, filters, cursor, limit })
+  const { scope } = request
+  return deltaLogReads.page({ scope, filters, cursor, limit: DELTA_LOG_PAGE_SIZE })
 }
 
-/** From the top down to `through`, and a page past it. */
+/**
+ * From the top down to `through` and `past` rows more, a page at least. Once `through` is gone,
+ * `loaded` rows at least.
+ */
 async function readDownTo(
   request: DeltaLogRequest,
   mapsFor: DeltaNameMaps,
   through: DeltaLogCursor,
+  { past = 0, loaded = 0 }: { past?: number; loaded?: number },
 ): Promise<DeltaLogPage> {
   const { scope } = request
   const filters = await filtersFor(request, mapsFor)
-  const readTo = (depth: number) =>
-    deltaLogReads.page({ scope, filters, cursor: null, limit: depth + DELTA_LOG_PAGE_SIZE })
-  const holdsRow = (page: DeltaLogPage) =>
-    page.rows.some((row) => row.id === through.id && row.branchId === through.branchId)
+  const count = () => deltaLogReads.countThrough({ scope, filters, through })
+  const read = (rows: number) =>
+    deltaLogReads.page({ scope, filters, cursor: null, limit: Math.max(DELTA_LOG_PAGE_SIZE, rows) })
+  // A read that got to the log's end has shown that the row is gone, so it misses nothing.
+  const missesRow = ({ rows, next }: DeltaLogPage) =>
+    next !== null && !rows.some((row) => row.id === through.id && row.branchId === through.branchId)
 
-  let depth = await deltaLogReads.countThrough({ scope, filters, through })
-  let page = await readTo(depth)
-  for (let reads = 1; reads < MAX_READS_TO_ROW && !holdsRow(page); reads++) {
+  let depth = await count()
+  let page = await read(depth + past)
+  for (let reads = 1; reads < MAX_READS_TO_ROW && missesRow(page); reads++) {
     // Writes since the count push the row down. A count that holds means the row itself is gone.
-    const moved = await deltaLogReads.countThrough({ scope, filters, through })
+    const moved = await count()
     if (moved === depth) break
     depth = moved
-    page = await readTo(depth)
+    page = await read(depth + past)
   }
-  return page
+  return missesRow(page) && page.rows.length < loaded ? read(loaded) : page
+}
+
+/** Down to the last of `rows`: read by their number, each write would push one out. */
+function readAgain(
+  request: DeltaLogRequest,
+  mapsFor: DeltaNameMaps,
+  rows: readonly Delta[],
+): Promise<DeltaLogPage> {
+  const last = rows.at(-1)
+  return last === undefined
+    ? readPage(request, mapsFor, null)
+    : readDownTo(request, mapsFor, cursorOf(last), { loaded: rows.length })
 }
 
 function logFailure(
@@ -110,7 +129,8 @@ function logFailure(
 
 /**
  * patterns/lists.md → Load-older, over the delta log. New `request`: reads from the top. New
- * `version`: re-reads the loaded depth, swaps it in, then runs a queued `loadMore`. Null: loading.
+ * `version`: re-reads down to the last loaded row, so the rows grow with the writes above it, swaps
+ * them in, then runs a queued `loadMore`. Null: loading.
  */
 export function useDeltaLogPages({
   request,
@@ -195,10 +215,10 @@ export function useDeltaLogPages({
     }
     const target = throughRef.current
     const first = refresh
-      ? readPage(run.request, mapsFor, null, Math.max(DELTA_LOG_PAGE_SIZE, kept.rows.length))
+      ? readAgain(run.request, mapsFor, kept.rows)
       : target === null
         ? readPage(run.request, mapsFor, null)
-        : readDownTo(run.request, mapsFor, target)
+        : readDownTo(run.request, mapsFor, target, { past: DELTA_LOG_PAGE_SIZE })
     first.then(
       (page) => {
         if (generation.current !== mine) return
