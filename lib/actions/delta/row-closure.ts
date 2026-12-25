@@ -290,6 +290,7 @@ async function newerKeyHolders(
   const restoring = new Map<string, Delta[]>()
   for (const d of seed) {
     if (d.op !== 'delete' || resolveByTable(d.targetTable)?.naturalKey === undefined) continue
+    // The planner puts one back for a user view outside the set, but every window with both has it.
     if (transient.has(heldKey(d.targetTable, d.targetId))) continue
     const deletes = restoring.get(d.targetTable)
     if (deletes) deletes.push(d)
