@@ -1371,7 +1371,9 @@ Six dimensions composing the [Toolbar pattern](../../patterns/toolbar.md):
 ```
 
 The search field has no label, as on the
-[Call log](#filters-call-log).
+[Call log](#filters-call-log). With a Turn tag set, the toolbar takes its
+narrow form, the search on a row of its own, below 1088 px rather than
+the pattern's 1024, so the search input keeps at least 160 px.
 
 Each of the six narrows the paged query, never the loaded rows: a filter
 over loaded rows can't find a delta on a page not loaded yet.
@@ -1517,14 +1519,15 @@ Four flavors, as on the [Call log](#empty-states-call-log):
 - **Filters hide all, actionId arrival**: "No deltas match your
   filters for Turn `tr_a3kf` · `[Clear other filters]`
   `[Clear actionId]`." `Clear other filters` shows only while another
-  filter is off its default; otherwise `Clear actionId` stands alone.
+  filter, the scope aside, is off its default; otherwise
+  `Clear actionId` stands alone.
 - **The free text hides the arrival's focus row** (the
   [nudge rule](#nudge-rule) leaves the text as typed): a line that names
   the text, with `[Clear filter]`, shown in place of the list until the
   text changes, or a switch takes the row's branch out of the scope.
-  `Clear filter` clears the text, adds the row's own scope, Source,
-  Target and Time back where a filter changed since hides it, and keeps
-  the arrival's focus and the Turn tag as it is, so the row is then
+  `Clear filter` clears the text, adds the row's own Source, Target and
+  Time back where a filter changed since hides it, and keeps the
+  arrival's focus and the Turn tag as it is, so the row is then
   scrolled to and tinted; typing in the field drops the focus instead.
 
 All four render below the filter row, in place of the list.

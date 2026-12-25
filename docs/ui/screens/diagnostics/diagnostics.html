@@ -227,9 +227,11 @@
   .delta-row-fork { display: none; }
   body[data-mode="hub-all-branches"] .delta-row-fork { display: flex; }
   /* The badge counts the scope, one branch's rows or every branch's, whatever the filters; none without a story. */
-  .tc-all { display: none; }
+  .tc-all, .tc-zero { display: none; }
   body[data-mode="hub-all-branches"] .tc-this { display: none; }
   body[data-mode="hub-all-branches"] .tc-all { display: inline; }
+  body[data-mode="hub-empty"] .tc-this { display: none; }
+  body[data-mode="hub-empty"] .tc-zero { display: inline; }
   body[data-mode="hub-no-story"] .tc-delta { display: none; }
   /* A row's Raw JSON viewer: a right drawer; on phone a bottom sheet, not drawn (data.md → Raw JSON viewer). */
   .tab-body-delta-log { position: relative; }
@@ -561,7 +563,7 @@
         <div class="tab count-danger tab-perturn">Per-turn inspector <span class="tab-count">12</span></div>
         <div class="tab count-danger tab-calls">Call log <span class="tab-count">87</span></div>
         <div class="tab active count-danger tab-logs">Logs <span class="tab-count">42</span></div>
-        <div class="tab tab-delta">Delta log <span class="tab-count tc-delta"><span class="tc-this">312</span><span class="tc-all">587</span></span></div>
+        <div class="tab tab-delta">Delta log <span class="tab-count tc-delta"><span class="tc-this">312</span><span class="tc-all">587</span><span class="tc-zero">0</span></span></div>
       </div>
 
       <!-- Tab strip — tablet and phone tiers: a dropdown Select (tabs.md → Tab-strip overflow rule, five tabs).
@@ -574,7 +576,7 @@
             <div class="tab-select-row count-danger" data-tab-row="per-turn">Per-turn inspector <span class="tab-count">12</span></div>
             <div class="tab-select-row count-danger" data-tab-row="call-log">Call log <span class="tab-count">87</span></div>
             <div class="tab-select-row count-danger active" data-tab-row="logs">Logs <span class="tab-count">42</span></div>
-            <div class="tab-select-row" data-tab-row="delta-log">Delta log <span class="tab-count tc-delta"><span class="tc-this">312</span><span class="tc-all">587</span></span></div>
+            <div class="tab-select-row" data-tab-row="delta-log">Delta log <span class="tab-count tc-delta"><span class="tc-this">312</span><span class="tc-all">587</span><span class="tc-zero">0</span></span></div>
           </div>
         </div>
       </div>

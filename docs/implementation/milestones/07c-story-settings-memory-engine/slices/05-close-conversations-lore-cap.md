@@ -50,12 +50,9 @@
     [7c.6](./06-periodic-pass-window.md), on other descriptions in
     `lib/prompts/templateContextMap.ts`.
   - The migration, with
-    [Slice 7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md)'s
-    and any
-    [Slice 7b.5](../../07b-diagnostics-hub-probe/slices/05-delta-log.md)
-    adds: no edge. Whichever merges later is regenerated on top of the
-    ones before it (C8's migration rule), so this slice waits for
-    neither.
+    [Slice 7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md)'s:
+    no edge. Whichever merges later is regenerated on top of the other
+    (C8's migration rule), so this slice doesn't wait for it.
 - **Size:** about 22 tasks.
   - The lore cap, 6: the migration with its test 1; the schema key,
     defaults, store and the reset's test 1; the cap from the run's
@@ -227,8 +224,8 @@ half only in the call's system parameter.
   in `lib/db/app-settings/app-settings.table.ts` (`:12-54`), a constant
   default as the table's other columns have (`:48-53`). One migration,
   generated with `pnpm db:generate` on current `main`, so after
-  `0026_m7_reader_font_scale` and after whichever of Slice 7b.2's and
-  any 7b.5 adds has merged (C8). A migration test in
+  `0026_m7_reader_font_scale` and after Slice 7b.2's if that has merged
+  (C8). A migration test in
   `lib/db/__tests__/`, on `migration-runners.ts`, as
   `migrate-m7-reader-font-scale.test.ts` builds one: it finds its step
   by name, so another slice's migration can renumber it.
@@ -664,9 +661,9 @@ which a profile card and an override row both render.
    adding `close_lore_create_cap` to `app_settings` as an integer,
    `DEFAULT 3 NOT NULL`, journaled in `migrations.js`; `pnpm db:check`
    and `pnpm db:check:format` pass. It was generated on current `main`:
-   its journal entry follows `0026_m7_reader_font_scale` and those of
-   Slices 7b.2 and 7b.5 that merged first. (If planning takes the check,
-   a second migration follows it, the rebuild.)
+   its journal entry follows `0026_m7_reader_font_scale`, and Slice
+   7b.2's if that merged first. (If planning takes the check, a second
+   migration follows it, the rebuild.)
 2. `lib/db/__tests__/migrate-m7c-lore-cap.test.ts`, under both runners
    of `migration-runners.ts`: a singleton inserted at the previous tag
    reads `close_lore_create_cap` 3 after the migration, a row inserted

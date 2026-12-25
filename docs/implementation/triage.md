@@ -625,6 +625,11 @@ slice-planning gate forces its resolution before that slice is planned.
     (`useStandOffTop`) would cut a bounce short, since an overscroll's
     offsets are negative. Read from source; iOS is deferred. The fix:
     step on Android alone, whose rounding it works around.
+  - A long arrival visibly steps down to its row: at 350 rows it took
+    about 6 s, with blank frames in between (the emulator, 2026-12-25, in
+    Slice 7b.5). On desktop the same arrival shows its first rows, some
+    unnamed, for about 250 ms before it settles. Nothing sends an arrival
+    into the Delta log before Slice 7b.6. The fix: not chosen.
 
 - **The web `HubRowList` can lose its place in two rare ways.** Both in
   `components/diagnostics/row-list-anchor.ts`, within one scroll with no
@@ -788,13 +793,16 @@ slice-planning gate forces its resolution before that slice is planned.
   delta log's phone branch picker takes a set width. **Settled by** a
   look on a device, then a value that keeps its own width.
 
-- **Two `xs` controls stand under the phone's touch floor.**
-  `Toolbar.Sort`'s trigger (`components/compounds/toolbar.tsx`) and
-  `Select`'s `xs` segment (`components/ui/select.tsx`) are
-  `control-xs` high with no `hitSlop`, under the 44 px floor that the
-  chips and `MultiSelect` triggers beside them reach through theirs. The
-  delta log's filter row holds both. Found in Slice 7b.5 (2026-12-25), by
-  reading. **Settled by** a hit slop on both.
+- **An `xs` `Select` stands under the phone's touch floor.** Neither its
+  dropdown trigger nor its segment (`components/ui/select.tsx`) has a
+  `hitSlop`, so at `xs` they are `control-xs` high, under the 44 px floor
+  that the chips and `MultiSelect` triggers beside them reach through
+  theirs. The delta log's filter row holds three: `Toolbar.Sort`
+  (`components/compounds/toolbar.tsx`), which renders `Select`'s own
+  trigger; the scope segment; and on phone the branch picker
+  (`HubBranchPicker size="xs"` in `delta-log-toolbar.tsx`). Found in
+  Slice 7b.5 (2026-12-25), by reading. **Settled by** a hit slop in
+  `select.tsx`, on the dropdown trigger and the segment.
 
 - **On web a `MultiSelect` at phone width opens a popover.**
   [multi-select.md → Opening surface](../ui/patterns/multi-select.md#opening-surface)
@@ -808,3 +816,19 @@ slice-planning gate forces its resolution before that slice is planned.
   project stays green without it; only `DeltaLogRow`'s use of the
   constant is pinned (`delta-log-row.native.test.tsx`). Found in Slice
   7b.5 (2026-12-25). **Settled by** a native case for `Tag`.
+
+- **World's and Plot's History drop their oldest loaded row on a new
+  delta.** A refresh reads as many rows as are loaded
+  (`components/history/use-history-chunks.ts`), so under `Newest first`,
+  once a chunk's worth is loaded, each new delta of that row pushes the
+  oldest loaded one out, and a reader at the end of the loaded rows loses
+  their place. Read, not reproduced. Found in Slice 7b.5 (2026-12-25).
+  **Settled by** a refresh that reads down to the oldest loaded row.
+
+- **Relative times don't tick.** "2m ago" is worked out when the rows are
+  built (`components/diagnostics/delta-log/use-delta-row-views.ts`,
+  `components/history/history-tab.tsx`), so on a screen left open it
+  stays as it was until a write or a filter change rebuilds them, or, in
+  the Delta log, the hub regaining focus. Found in Slice 7b.5
+  (2026-12-25), by reading. **Settled by** a shared minute tick, or
+  ruling it fine.

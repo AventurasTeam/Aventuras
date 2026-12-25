@@ -740,10 +740,10 @@ task's files and its unordered pair with Milestone 7c on
   and the mouse Back button that leaves the hub with a detail pushed
   (recorded, not closed): [Slice 7b.4](./04-hub-shell-calls-logs.md).
 - The delta query layer (`readTurnDeltas`, `readDeltaRow` and the
-  rest), `useDeltaLogRefresh`, the lookups, `useDeltaRowViews`,
-  `DeltaLogHubRow` with its footer, turn chip and entry link, and any
-  index migration: [Slice 7b.5](./05-delta-log.md). This slice adds
-  `readTurnBoundaries` to that layer only (C4).
+  rest), `useDeltaLogRefresh`, the lookups, `useDeltaRowViews`, and
+  `DeltaLogHubRow` with its footer, turn chip and entry link:
+  [Slice 7b.5](./05-delta-log.md). This slice adds `readTurnBoundaries`
+  to that layer only (C4).
 - Force-cancel from the inspector, and free-text or time filters on
   the tree: parked until signal, as canon has them.
 - Cross-window aggregation on Electron: parked.

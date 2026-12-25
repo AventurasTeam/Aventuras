@@ -1228,10 +1228,11 @@ docs are written.
   on desktop and Android (C6). 7b.2: the identity run (C5). 7b.5: the
   delta query's cost on a 10,000-delta story and whether it needs an
   index migration, since `deltas` has no index on `created_at` or
-  `action_id` and no `story_id`. Settled: on desktop every page, count,
-  focus and inspector read has a median under 4 ms, and the free text's
-  name map takes about 20 ms for one branch and 35 ms for two, mostly
-  mapping and naming in JS, so `deltas` keeps its two indexes.
+  `action_id` and no `story_id`. Settled: a desktop bench on an
+  in-memory database, with no IPC hop, puts every page, count, focus and
+  inspector read at a median under 4 ms, and the free text's name map at
+  about 20 ms for one branch and 35 ms for two, mostly mapping and naming
+  in JS, so `deltas` keeps its two indexes.
 - **What Milestone 7c takes from this one.** `TurnCaptureSummary` and
   `recordSummary`, for two sites: its Regenerate summary slice records
   the `chapter-summary-regen` variant, and its prompt-budget work moves

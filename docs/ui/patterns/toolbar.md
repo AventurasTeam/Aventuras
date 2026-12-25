@@ -222,7 +222,8 @@ primary-input sizing.
 
 - **Desktop (`≥ 1024 px`)** — single horizontal row, two heights —
   Search at md, Chips and Sort at xs. The 8 px height delta reads
-  as visual hierarchy, not inconsistency.
+  as visual hierarchy, not inconsistency. The one exception is the
+  [Delta log with a Turn tag](../screens/diagnostics/diagnostics.md#filters-delta-log).
 - **Tablet / phone (`< 1024 px`)** — Search on its own row at md;
   Chips and Sort overflow into a secondary row, both at xs. The
   overflow row **is** the secondary cluster; everything in it is
