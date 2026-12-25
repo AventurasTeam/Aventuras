@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { expect, fireEvent, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { waitForTier } from '@/hooks/tier-probe'
 import type { Delta } from '@/lib/db'
@@ -88,14 +88,18 @@ function EmptyHarness() {
   )
 }
 
+async function openStory(fixture: HubStoryFixture): Promise<void> {
+  resetHub()
+  diagnosticsHubStore.__setReads(createHubStoryReads(fixture))
+  await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+}
+
 const meta: Meta<typeof ToolbarHarness> = {
   title: 'Compounds/Diagnostics/DeltaLogToolbar',
   component: ToolbarHarness,
   parameters: { layout: 'fullscreen' },
   beforeEach: async () => {
-    resetHub()
-    diagnosticsHubStore.__setReads(createHubStoryReads(FIXTURE))
-    await diagnosticsHubStore.pickStory('story_tower', HUB_STORY_DB)
+    await openStory(FIXTURE)
     return resetHub
   },
 }
@@ -135,36 +139,59 @@ async function expectInOrder(controls: readonly HTMLElement[]): Promise<void> {
   }
 }
 
-/** Phone: every control but the search wraps as one cluster, level at `xs`, nothing cut off. */
+/** Every control but the search wraps as one cluster, level at `xs`, nothing cut off. */
+async function expectPhoneCluster(branchName: string): Promise<void> {
+  await waitForTier('phone', WAIT)
+  await expectShown(turnTag)
+  const chrome = [
+    button('Source: all'),
+    button('Target: all'),
+    segment(),
+    button('Branch'),
+    timeTrigger(),
+  ]
+  const all = [...chrome.slice(0, 3), turnTag(), ...chrome.slice(3)]
+  await expectInOrder(all)
+
+  const cluster = clusterOf(all)
+  await expect(cluster.contains(searchField())).toBe(false)
+  await expect(getComputedStyle(cluster).flexWrap).toBe('wrap')
+  await expect(new Set(chrome.map((control) => box(control).top)).size).toBeGreaterThan(1)
+
+  await expect(button('Source: all')).toHaveClass('h-control-xs')
+  await expect(spread(chrome.map((control) => box(control).height))).toBeLessThan(0.5)
+  for (const control of all) {
+    await expect(box(control).left).toBeGreaterThanOrEqual(12)
+    await expect(box(control).right).toBeLessThanOrEqual(window.innerWidth - 12)
+  }
+  const picker = button('Branch')
+  await expect(box(picker).width).toBe(144)
+  const name = within(picker).getByText(branchName)
+  await expect(box(name).width).toBeGreaterThan(0)
+  await expect(box(name).right).toBeLessThanOrEqual(box(picker.querySelector('svg')!).left)
+  await expect(box(picker.querySelector('svg')!).right).toBeLessThanOrEqual(box(picker).right)
+}
+
+/** Phone: the chips, the picker and the time presets under the search. */
 export const PhoneWrapsOneClusterAtXs: Story = {
   globals: PHONE,
   beforeEach: () => writeSlot({ actionId: 'act_a1b2c3d4' }),
-  play: async () => {
-    await waitForTier('phone', WAIT)
-    await expectShown(turnTag)
-    const chrome = [
-      button('Source: all'),
-      button('Target: all'),
-      segment(),
-      button('Branch'),
-      timeTrigger(),
-    ]
-    const all = [...chrome.slice(0, 3), turnTag(), ...chrome.slice(3)]
-    await expectInOrder(all)
+  play: () => expectPhoneCluster('main'),
+}
 
-    const cluster = clusterOf(all)
-    await expect(cluster.contains(searchField())).toBe(false)
-    await expect(getComputedStyle(cluster).flexWrap).toBe('wrap')
-    await expect(new Set(chrome.map((control) => box(control).top)).size).toBeGreaterThan(1)
+const LONG_BRANCH_NAME = 'What if Kael had never opened the gate under the drowned lantern'
 
-    await expect(button('Source: all')).toHaveClass('h-control-xs')
-    await expect(spread(chrome.map((control) => box(control).height))).toBeLessThan(0.5)
-    for (const control of all) {
-      await expect(box(control).left).toBeGreaterThanOrEqual(12)
-      await expect(box(control).right).toBeLessThanOrEqual(window.innerWidth - 12)
-    }
-    await expect(button('Branch')).toHaveTextContent('main')
+/** A branch name has no length cap: the picker cuts it, and stays inside the screen. */
+export const PhoneKeepsALongBranchNameInside: Story = {
+  globals: PHONE,
+  beforeEach: async () => {
+    await openStory({
+      ...FIXTURE,
+      branches: FIXTURE.branches.map((branch) => ({ ...branch, name: LONG_BRANCH_NAME })),
+    })
+    writeSlot({ actionId: 'act_a1b2c3d4' })
   },
+  play: () => expectPhoneCluster(LONG_BRANCH_NAME),
 }
 
 const DESKTOP_1024 = { width: 1024 } as const
@@ -260,6 +287,11 @@ export const MultiSelectsWriteTheirSelections: Story = {
     await expect(slotNow().tables).toEqual(['lore'])
     await closeMenu()
     await expect(button('Target: 1 of 12')).toBeVisible()
+
+    await openMenu('Target: 1 of 12', 'Entity')
+    await userEvent.click(button('Select all'))
+    await expect(slotNow().tables).toBeNull()
+    await closeMenu()
   },
 }
 

@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { View } from 'react-native'
 
 import { Toolbar } from '@/components/compounds/toolbar'
 import { MultiSelect } from '@/components/ui/multi-select'
@@ -72,7 +73,12 @@ export function DeltaLogToolbar(): ReactElement {
             onClear={() => setDeltas((current) => ({ ...current, actionId: null }))}
           />
         ) : null}
-        {phone ? <HubBranchPicker size="xs" /> : null}
+        {phone ? (
+          // Unbounded, the trigger is as wide as its branch name on web and collapses on native.
+          <View className="w-36">
+            <HubBranchPicker size="xs" />
+          </View>
+        ) : null}
       </Toolbar.FilterChips>
       <Toolbar.Sort
         label={t('diagnostics:deltas.filter.time')}
