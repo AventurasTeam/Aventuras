@@ -1602,8 +1602,10 @@ dependencies.
   [Call log's](#implementation-notes-call-log) do.
 - **Refresh**: the list and the badge read again once per burst of
   writes to the log, reversals and redos included, and when the hub
-  regains focus. The list reads as many rows as it has loaded, and keeps
-  them up until the new ones land.
+  regains focus. The list reads from the top down to its last loaded
+  row, so that row stays and the loaded rows grow with the writes above
+  it; once that row is gone, it reads at least as many rows as it had
+  loaded. The old rows stay up until the new ones land.
 - **Branch toggle nudge** on cross-tab arrival: implementation
   hooks the same arrival-handling code path that nudges
   multi-select chips, just operating on the branch-segment

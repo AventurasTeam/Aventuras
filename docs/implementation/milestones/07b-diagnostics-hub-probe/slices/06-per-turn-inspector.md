@@ -1068,6 +1068,14 @@ mutate, run, restore with `cp`; never `git stash`):
   close's burst of rows still jitters on Android is for the device check
   (criterion 21); the fallback is to hold inserts while scrolled away
   from the top and show them on return to it.
+- **An arrival into the Delta log can end before its row is reached.**
+  The native list steps down to a deep row for seconds, about 6 s to one
+  250 deep on the emulator ([triage](../../../triage.md)).
+  `onFocusDone` doesn't prove that the row was reached: the user's own
+  scroll ends the focus before that, and on Android those seconds are the
+  ones in which a user is likely to scroll. The Delta log's tint then
+  plays off screen and the arrival is over. This slice's `↗` sends the
+  first such arrival. Found in Slice 7b.5 (2026-12-25).
 - **Open rows the list doesn't know of.** The pane leaves `expandedId`
   unset so that a Calls row and a Logs row stay open at once
   ([The detail pane](#the-detail-pane)). On native `HubRowList` holds its

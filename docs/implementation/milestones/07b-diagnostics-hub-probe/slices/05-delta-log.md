@@ -376,9 +376,13 @@ function useDeltaLogRefresh(onRefresh: () => void): void
   7b.6's two reads
   (`readTurnDeltas` and `readTurnBoundaries`) call it rather than
   subscribing a second time (C4).
-- **The list's refetch** re-reads as many rows as are loaded and swaps
-  them in, and a `Load older` pressed meanwhile runs after it lands, as
-  `useHistoryChunks` does (`components/history/use-history-chunks.ts`).
+- **The list's refetch** reads from the top down to the last loaded row
+  and swaps the rows in, so that row stays and the loaded rows grow with
+  the writes above it. Once that row is gone it reads at least as many
+  rows as were loaded. A `Load older` pressed meanwhile runs after it
+  lands, as in `useHistoryChunks`
+  (`components/history/use-history-chunks.ts`), which reads the loaded
+  count instead.
 
 ### Lookups per row branch (C4, R1)
 
@@ -895,8 +899,13 @@ of R2's and makes the rest:
     between renders is the one called, through one subscription;
     unmounting unsubscribes all three.
     `components/diagnostics/delta-log/use-delta-log-pages.test.tsx`: a
-    refetch keeps the loaded row count, and a `Load older` pressed
-    during it runs after it lands.
+    refetch reads down to the last loaded row, a page at least, also when
+    a write lands between its count and its read; once that row is gone
+    it reads at least the loaded count; and a `Load older` pressed during
+    it runs after it lands, with no gap and no repeat in both scopes.
+    `components/diagnostics/delta-log/delta-log-tab.stories.tsx`: a
+    viewer open on the oldest loaded row stays open through a write, and
+    a list scrolled to its end shows the same rows after 40.
 
 **Lookups, humanizer and outcomes.**
 
@@ -1158,6 +1167,22 @@ on an i9-12900K with Node 24.22.3. The plans are shortened:
 - **A row's press shows the whole stored delta (D3),** at every op. A
   create has no `undo_payload` (440 of a real story's 1,017 rows), and a
   row draws none of its ids but the action's, cut short.
+- **A refresh reads down to the last loaded row** (decided 2026-12-25).
+  The brief had it read as many rows as were loaded, so each write pushed
+  the oldest one out: one write closed the viewer open on that row, and
+  40 writes moved a list scrolled to rows 13 to 11 to rows 53 to 51. The
+  arrival's `readDownTo` does it, with no page past the row. World's and
+  Plot's History keep the old rule ([triage](../../../triage.md)). What
+  follows from it:
+  - **Known limit:** the loaded rows grow with the writes while the tab
+    stays open, from 50 to 350 over a 300-delta close. The cost is under
+    [Monitor outcomes](#monitor-outcomes), M1.
+  - When the last loaded row is gone, a reversal's or one the time range
+    has passed, the refresh reads at least the loaded count, or to the
+    log's end. If writes made up for the row, the read down to its place
+    is already that long and stays.
+  - A reversal above the last loaded row shortens the list, since the
+    read ends at that row, but never under a page while the log has one.
 
 ### What differs from the brief
 
@@ -1273,8 +1298,41 @@ on an i9-12900K with Node 24.22.3. The plans are shortened:
     450 loaded rows;
   - desktop, dev bundle: the page reaching 1,000 rows takes 296 ms of
     main-thread time (was 1,812), and coming back to the hub at 1,050 rows
-    has a longest task of 96 ms (was 122). The packaged build wasn't
-    measured again.
+    has a longest task of 96 ms (was 122).
+
+  **What a refresh costs** was measured with that fix in, for the old rule
+  (as many rows as loaded) and the new one (down to the last loaded row).
+  Lowest to highest run, in ms; the sum counts every block of 50 ms or
+  more in one refresh:
+
+  | Refresh                             | Longest, old | New     | Sum, old | New     |
+  | ----------------------------------- | ------------ | ------- | -------- | ------- |
+  | Emulator, 350 rows, nothing new     | 222–268      | 225–256 | 222–295  | 225–278 |
+  | Emulator, 350 rows, 10 landing      | 344–423      | 336–399 | 701–883  | 649–790 |
+  | Emulator, 50 rows, nothing new      | 0–57         | 0–52    | 0–57     | 0–52    |
+  | Emulator, 50 rows, 10 landing       | 122–178      | 137–209 | 305–440  | 272–429 |
+  | Desktop packaged, 1,000, no new     | 70–84        | 72–94   | 127–189  | 123–205 |
+  | Desktop packaged, 1,000, 40 landing | 69–84        | 74–94   | 138–250  | 202–283 |
+
+  The row counts are the ones each series started from: where rows land,
+  the old rule stays there and the new one grows, to 100, 400 and 1,200
+  rows over five refreshes. The emulator ran a non-dev bundle, its
+  refreshes set off by a delta event; the desktop's by coming back to the
+  hub. On the emulator coming back costs about twice as much, under both
+  rules (sums of 458 to 751 ms at 350 rows, nothing new), since the focus
+  alone words the rows again.
+  - **At one row count the new rule costs under 1 ms more,** the count.
+    What it changes is how many rows a list holds: one nobody paged stayed
+    at 50 and now reaches the 350-row cost over a long close.
+  - **The two blocks of a landing run back to back,** so on the emulator
+    the app is busy for up to 0.8 s, with no single block past 0.4 s.
+  - **A mid-range phone will be slower.** The emulator runs on a fast
+    desktop CPU (i9-12900K), and no phone was measured.
+  - **Provisional: the cost is accepted, not solved.** The coordinator
+    chose it and the developer may overrule. The alternative is to reuse
+    the wording of rows that didn't change: `useDeltaRowViews` words every
+    loaded row again on each landing, which is most of the cost
+    ([triage](../../../triage.md)).
 
   **Watch the whole thread time a page costs.** The longest task, and even
   the sum of the long tasks, barely showed the fault: it sat in many

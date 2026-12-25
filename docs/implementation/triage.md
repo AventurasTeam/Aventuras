@@ -830,8 +830,41 @@ slice-planning gate forces its resolution before that slice is planned.
   (`components/history/use-history-chunks.ts`), so under `Newest first`,
   once a chunk's worth is loaded, each new delta of that row pushes the
   oldest loaded one out, and a reader at the end of the loaded rows loses
-  their place. Read, not reproduced. Found in Slice 7b.5 (2026-12-25).
-  **Settled by** a refresh that reads down to the oldest loaded row.
+  their place. Read, not reproduced. The Delta log had the same fault and
+  now reads down to its last loaded row (`readDownTo` in
+  `components/diagnostics/delta-log/use-delta-log-pages.ts`); the two
+  History tabs were left as they are. Found in Slice 7b.5 (2026-12-25).
+  **Settled by** the same rule there.
+
+- **A failed refresh leaves old rows with no mark, in the Delta log and
+  both History tabs.** The rows stay up as if they were current
+  (`components/diagnostics/delta-log/use-delta-log-pages.ts`,
+  `components/history/use-history-chunks.ts`). After an undo or a
+  rollback whose re-read fails, a removed delta stays listed and can be
+  opened until the next read. It takes a failed read of the local
+  database; the failure is logged, and the next write reads again, in the
+  Delta log a focus too. Found in Slice 7b.5 (2026-12-25), by reading.
+  **Settled by** keeping the rows under a muted line that says they may
+  be out of date, with Retry, in all three at once, so that they stay
+  alike.
+
+- **The Delta log words every loaded row again on each landing.**
+  `useDeltaRowViews`
+  (`components/diagnostics/delta-log/use-delta-row-views.ts`) builds all
+  the views in one memo, so a refresh that brings new rows does it twice:
+  once for the rows, and once when their names or diffs land. On the
+  emulator, with 10 rows landing on about 400, that was 502 of 657 ms of
+  render work in one profile, 466 of them in `t()`. A list nobody paged
+  reaches 350 rows over a long close, so it meets this cost too; the
+  figures are in
+  [the slice's Monitor outcomes](./milestones/07b-diagnostics-hub-probe/slices/05-delta-log.md#monitor-outcomes),
+  and no phone was measured. Accepted for now, provisionally, not solved.
+  The catch in a cache: a row's wording holds its relative time, which
+  has to be kept apart or "2m ago" freezes. Slice 7b.6 embeds this hook.
+  Found in Slice 7b.5 (2026-12-25). **Settled by** reusing the wording of
+  rows whose delta, diff and names haven't changed, with the time worded
+  apart, or by a measurement on a mid-range phone that shows the cost is
+  fine.
 
 - **Relative times don't tick.** "2m ago" is worked out when the rows are
   built (`components/diagnostics/delta-log/use-delta-row-views.ts`,
