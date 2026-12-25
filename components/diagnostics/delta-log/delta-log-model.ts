@@ -5,6 +5,7 @@ import { deltaTableLabel, DIFF_TABLES, type DeltaLogScope } from '@/lib/history'
 import { t } from '@/lib/i18n'
 import { DELTA_TIME_RANGES, type DeltaLogFocus, type DeltaLogSlot } from '@/lib/stores'
 
+import { branchIdsOf } from './delta-log-scope'
 import { deltaLogFiltersAtDefault } from './delta-log-slot'
 import { emptyStateOf, type TabEmptyState } from '../tab-model'
 
@@ -28,17 +29,13 @@ export function selectedValues<T extends string>(
   return selection ?? all
 }
 
-function holdsBranch(scope: DeltaLogScope, branchId: string): boolean {
-  return scope.kind === 'branch' ? scope.branchId === branchId : scope.branchIds.includes(branchId)
-}
-
 /** The slot's focus, null once a switch leaves its row's branch out of the scope. */
 export function focusInScope(
   focus: DeltaLogFocus | null,
   scope: DeltaLogScope | null,
 ): DeltaLogFocus | null {
   if (focus === null || scope === null) return null
-  return holdsBranch(scope, focus.row.branchId) ? focus : null
+  return branchIdsOf(scope).includes(focus.row.branchId) ? focus : null
 }
 
 /** What the tab shows in place of its rows; null while they show. A hidden focus outranks them. */
